@@ -49,6 +49,7 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 
 - [Roadmap](docs/roadmap.md)
 - [File formats](docs/formats/README.md)
+- [NPC script behaviour](docs/systems/npc-scripts.md)
 - [DVD vs Steam inventory](docs/inventory.md)
 - [Reverse-engineering guide](docs/reverse-engineering.md)
 

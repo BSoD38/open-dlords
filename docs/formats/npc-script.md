@@ -135,7 +135,8 @@ from `04`, their source keywords are unknown.
 | `48` | `talkmode` | `w` | | | |
 | `4C` | `propanimate` | `w w w` | | | |
 
-What each instruction does to the game is not documented yet; that is the next step.
+What each instruction does is described in
+[systems/npc-scripts.md](../systems/npc-scripts.md).
 
 ## Expression functions
 
@@ -177,5 +178,5 @@ Seen in the [code files](text-and-scripts.md#code-file):
 - Names such as `CLASS-SHADOWLORD`, `GENDER-MALE` or `act-talk` are built-in constants.
 - A string ending in `" +` continues on the next line.
 - `~word~` inside a message marks a keyword the player can ask about.
-- In many arguments −1 and −2 select a character by role (for example the player talking to
-  the NPC, or the NPC itself); the exact meanings are not confirmed yet.
+- In many arguments negative numbers select a character by role; see
+  [systems/npc-scripts.md](../systems/npc-scripts.md#who-a-script-talks-about).

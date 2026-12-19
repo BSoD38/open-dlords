@@ -34,8 +34,10 @@
 
 ## Phase 2: reverse-engineer the logic
 
-- [ ] NPC script VM: what each instruction and expression function does, flag storage,
-      the 31 opcodes and 17 functions no shipped script uses
+- [x] NPC script VM, first pass: execution model, state, and what each used instruction
+      and function does ([systems/npc-scripts.md](systems/npc-scripts.md))
+- [x] Compare the Steam script interpreter with the DVD one
+- [ ] NPC script VM, second pass: behaviour modes and the helper routines still unread
 - [ ] Combat, spell, skill and levelling formulas of both releases, as two rulesets
 - [ ] Save game format
 - [ ] Behaviour comparison against the original running under Wine
@@ -56,5 +58,7 @@
 - [ ] Per-feature switches between DVD and Steam rules, UI, levelling and content
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
+- [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that
+      no shipped script uses
 - [ ] First test mod: a corrected French translation of the Steam release's added text,
       which is poorly translated in the original

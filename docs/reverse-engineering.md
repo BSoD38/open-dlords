@@ -40,6 +40,7 @@ analysed program and prints only the script's output. Each call takes a few seco
 | `StringRefs` | regex | Matching strings and the functions that reference them |
 | `Xrefs` | addresses or function names | References to each |
 | `Decompile` | addresses or function names | Decompiled C, for local reading only |
+| `Disasm` | start and end address | The instructions in that range |
 
 ```sh
 tools/ghidra/ghidra.sh steam StringRefs '\.PTH'
@@ -49,4 +50,10 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
 ## Known pitfalls
 
 - Many functions take arguments in registers with a custom convention, so the decompiler
-  often shows calls with missing parameters. Check the disassembly around the call.
+  often shows calls with missing parameters. Check the disassembly around the call with
+  `Disasm`.
+- Steam functions with local buffers end in a stack-cookie check, which hides their return
+  values from the decompiler. `Decompile` tells Ghidra to treat that check as a no-op.
+- The same routine rarely decompiles to the same shape in both releases. To compare them,
+  split both by switch case, replace addresses and variable names with placeholders and diff
+  the result; struct sizes differ between the releases and have to be mapped first.
