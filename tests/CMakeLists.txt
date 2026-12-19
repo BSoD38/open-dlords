@@ -1,0 +1,16 @@
+include(FetchContent)
+FetchContent_Declare(doctest
+    GIT_REPOSITORY https://github.com/doctest/doctest.git
+    GIT_TAG v2.4.12
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(doctest)
+
+add_executable(odl_tests
+    main.cpp
+    formats_test.cpp
+    game_data_test.cpp
+)
+target_link_libraries(odl_tests PRIVATE odl::formats doctest::doctest odl_warnings)
+
+add_test(NAME odl_tests COMMAND odl_tests)

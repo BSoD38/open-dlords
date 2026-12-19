@@ -1,0 +1,16 @@
+/build/
+/local/
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+compile_commands.json
+
+# Original game data and proprietary runtimes must never be committed.
+*.gr2
+*.GR2
+*.bik
+*.pak
+*.PAK
+*.exe
+*.dll

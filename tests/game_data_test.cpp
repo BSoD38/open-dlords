@@ -1,0 +1,120 @@
+#include "odl/formats/al_texture.h"
+#include "odl/formats/code_file.h"
+#include "odl/formats/io.h"
+#include "odl/formats/npc_pak.h"
+#include "odl/formats/string_table.h"
+#include "odl/formats/text_pak.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <filesystem>
+#include <regex>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace odl::formats;
+
+namespace {
+
+std::vector<fs::path> install_dirs() {
+    std::vector<fs::path> dirs;
+    for (const char* variable : {"DLORDS_DVD_DIR", "DLORDS_STEAM_DIR"}) {
+        if (const char* value = std::getenv(variable); value != nullptr && fs::is_directory(value)) {
+            dirs.emplace_back(value);
+        }
+    }
+    return dirs;
+}
+
+std::vector<fs::path> files_matching(const fs::path& root, const std::string& pattern) {
+    const std::regex regex(pattern, std::regex::icase);
+    std::vector<fs::path> matches;
+    for (const auto& entry : fs::recursive_directory_iterator(root)) {
+        if (entry.is_regular_file() && std::regex_match(entry.path().filename().string(), regex)) {
+            matches.push_back(entry.path());
+        }
+    }
+    return matches;
+}
+
+template <typename Check>
+void for_each_game_file(const std::string& pattern, std::size_t minimum_per_install, Check check) {
+    for (const auto& root : install_dirs()) {
+        const auto files = files_matching(root, pattern);
+        CHECK_MESSAGE(files.size() >= minimum_per_install, root.string() << " has too few files matching " << pattern);
+        for (const auto& path : files) {
+            CAPTURE(path.string());
+            const auto data = read_file(path);
+            check(data);
+        }
+    }
+}
+
+} // namespace
+
+// These read the user's own installs and do nothing when the variables are unset.
+TEST_CASE("game data: string tables parse and have ascending ids") {
+    for_each_game_file(R"(([a-z]?d6string|[a-z]?[imp]name)\.dat)", 4, [](const auto& data) {
+        const auto table = StringTable::parse(data);
+        CHECK(!table.entries.empty());
+        CHECK(std::is_sorted(table.entries.begin(), table.entries.end(),
+                             [](const auto& a, const auto& b) { return a.id < b.id; }));
+    });
+}
+
+TEST_CASE("game data: text paks parse") {
+    for_each_game_file(R"([a-z]?textpak\.000|[a-z]?questtext\.pak)", 1, [](const auto& data) {
+        CHECK(!TextPak::parse(data).entries.empty());
+    });
+}
+
+TEST_CASE("game data: npc paks parse and their slots cover the file") {
+    for_each_game_file(R"(.*npcdata\.pak)", 1, [](const auto& data) {
+        const auto pak = NpcPak::parse(data);
+        std::size_t total = pak.slots.size() * 8;
+        for (const auto& slot : pak.slots) {
+            total += slot.size();
+        }
+        CHECK(total == data.size());
+    });
+}
+
+TEST_CASE("game data: each code file fits inside the bytecode of the script with its number") {
+    for (const auto& root : install_dirs()) {
+        if (!fs::exists(root / "NPCDATA.PAK") || !fs::is_directory(root / "npccode")) {
+            continue;
+        }
+        const auto pak_data = read_file(root / "NPCDATA.PAK");
+        const auto pak = NpcPak::parse(pak_data);
+        for (const auto& path : files_matching(root / "npccode", R"(CODEFILE\.\d+)")) {
+            CAPTURE(path.string());
+            const auto script = static_cast<std::size_t>(std::stoul(path.extension().string().substr(1)));
+            REQUIRE(script <= pak.script_capacity());
+            const auto code_data = read_file(path);
+            const auto listing = CodeFile::parse(code_data);
+            REQUIRE(!listing.lines.empty());
+            CHECK(listing.lines.back().bytecode_offset < pak.bytecode(script).size());
+            CHECK_NOTHROW(pak.messages(script));
+            CHECK_NOTHROW(pak.keywords(script));
+        }
+    }
+}
+
+TEST_CASE("game data: code files parse with ascending bytecode offsets") {
+    for_each_game_file(R"(CODEFILE\.\d+)", 100, [](const auto& data) {
+        const auto file = CodeFile::parse(data);
+        CHECK(std::is_sorted(file.lines.begin(), file.lines.end(),
+                             [](const auto& a, const auto& b) { return a.bytecode_offset < b.bytecode_offset; }));
+    });
+}
+
+TEST_CASE("game data: al textures parse") {
+    for_each_game_file(R"(.*\.al[48])", 100, [](const auto& data) {
+        const auto texture = AlTexture::parse(data);
+        CHECK(!texture.frames.empty());
+    });
+}

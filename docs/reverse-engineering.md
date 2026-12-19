@@ -1,0 +1,52 @@
+# Reverse-engineering guide
+
+## Rules
+
+- Study the original executables to learn **what** the data means and **how** the game
+  behaves. Write that down in `docs/` in your own words, then implement from the notes.
+- Never paste decompiler output, disassembly or original data into the repository. Scratch
+  output belongs in `local/`, which is git-ignored.
+- Record addresses with the executable they belong to (`dvd` or `steam`), since the two differ.
+
+## The executables
+
+| Name | File | Built | Notes |
+|---|---|---|---|
+| `dvd` | `dlords.exe` | February 2006 | 32-bit, Direct3D 9, not packed |
+| `steam` | `DLSteamEdition.exe` | March 2016 | 32-bit, Direct3D 9, not packed; adds RakNet and Steamworks |
+
+Both keep many log and error strings, which make good anchors for finding code.
+
+## Setup
+
+1. Install a JDK (21 or newer) and [Ghidra](https://github.com/NationalSecurityAgency/ghidra/releases).
+   Set `GHIDRA_HOME` if it is not in `~/.local/opt/ghidra_12.2_PUBLIC`.
+2. Import and analyse both executables once, into `local/ghidra`:
+
+   ```sh
+   "$GHIDRA_HOME/support/analyzeHeadless" local/ghidra dlords \
+       -import "$DLORDS_DVD_DIR/dlords.exe" "$DLORDS_STEAM_DIR/DLSteamEdition.exe"
+   ```
+
+   This takes a few minutes. The project can also be opened in the Ghidra GUI.
+
+## Querying from the command line
+
+`tools/ghidra/ghidra.sh <dvd|steam> <Script> [args...]` runs a script read-only against the
+analysed program and prints only the script's output. Each call takes a few seconds.
+
+| Script | Arguments | Output |
+|---|---|---|
+| `StringRefs` | regex | Matching strings and the functions that reference them |
+| `Xrefs` | addresses or function names | References to each |
+| `Decompile` | addresses or function names | Decompiled C, for local reading only |
+
+```sh
+tools/ghidra/ghidra.sh steam StringRefs '\.PTH'
+tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
+```
+
+## Known pitfalls
+
+- Many functions take arguments in registers with a custom convention, so the decompiler
+  often shows calls with missing parameters. Check the disassembly around the call.

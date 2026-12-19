@@ -1,0 +1,58 @@
+# open-dlords
+
+An open-source reimplementation of the engine behind *Dungeon Lords* (Heuristic Park, 2005),
+covering both the original DVD release and the 2015 Steam Edition.
+
+The goals are better performance, native Windows, macOS and Linux builds, the ability to mix
+parts of the two releases (rules, UI, content), and eventually better graphics and modding.
+
+**Status: early reverse-engineering.** Nothing is playable yet. See [docs/roadmap.md](docs/roadmap.md).
+
+## You need your own copy of the game
+
+This repository contains only original code and format notes. It ships no game assets, no
+proprietary runtimes (Granny, Bink, Miles, Steamworks) and no code copied from the original
+executables. Every tool here reads the files of a game install you own.
+
+## Building
+
+Requirements: a C++20 compiler, CMake 3.24 or newer, and Ninja.
+
+```sh
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev
+```
+
+The `debug` preset builds with AddressSanitizer and UBSan.
+
+Tests that read real game data run only when these variables point at your installs:
+
+```sh
+export DLORDS_DVD_DIR="/path/to/Dungeon Lords"          # original release
+export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
+```
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `libs/formats` | Readers for the game's file formats (`odl::formats`) |
+| `tools/dltool` | Command-line inspector and extractor built on the readers |
+| `tools/inventory.py` | Compares a DVD and a Steam install file by file |
+| `tools/ghidra` | Scripts for studying the original executables with Ghidra |
+| `tests` | Unit tests, plus checks against real game data when available |
+| `docs/formats` | File format documentation |
+| `local/` | Git-ignored: your paths, Ghidra project, scratch output |
+
+## Documentation
+
+- [Roadmap](docs/roadmap.md)
+- [File formats](docs/formats/README.md)
+- [DVD vs Steam inventory](docs/inventory.md)
+- [Reverse-engineering guide](docs/reverse-engineering.md)
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). *Dungeon Lords* is a trademark of its respective owners; this
+project is not affiliated with or endorsed by them.
