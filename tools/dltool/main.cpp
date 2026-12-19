@@ -2,6 +2,7 @@
 #include "odl/formats/code_file.h"
 #include "odl/formats/io.h"
 #include "odl/formats/npc_pak.h"
+#include "odl/formats/npc_script.h"
 #include "odl/formats/string_table.h"
 #include "odl/formats/text_pak.h"
 
@@ -99,6 +100,34 @@ int cmd_npcscript(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_npcdis(std::span<const std::string> args) {
+    if (args.size() < 2) {
+        throw std::runtime_error("npcdis needs a script number");
+    }
+    const auto data = read_file(args[0]);
+    const auto pak = NpcPak::parse(data);
+    const auto script = static_cast<std::size_t>(std::stoul(args[1]));
+    if (script < 1 || script > pak.script_capacity()) {
+        throw std::runtime_error("script number out of range");
+    }
+    CodeFile listing;
+    if (args.size() > 2) {
+        const auto listing_data = read_file(args[2]);
+        listing = CodeFile::parse(listing_data);
+    }
+
+    const auto messages = pak.messages(script);
+    const auto keywords = pak.keywords(script);
+    auto line = listing.lines.begin();
+    for (const auto& instruction : disassemble_npc_script(pak.bytecode(script))) {
+        for (; line != listing.lines.end() && line->bytecode_offset <= instruction.offset; ++line) {
+            std::printf("      ; %s\n", line->text.c_str());
+        }
+        std::printf("%04X  %s\n", instruction.offset, format_npc_instruction(instruction, messages, keywords).c_str());
+    }
+    return 0;
+}
+
 int cmd_codefile(std::span<const std::string> args) {
     const auto data = read_file(args[0]);
     for (const auto& line : CodeFile::parse(data).lines) {
@@ -138,6 +167,8 @@ constexpr Command commands[] = {
     {"npcpak", "<file>", "List the scripts stored in NPCDATA.PAK", cmd_npcpak},
     {"npcscript", "<file> <number> [bytecode-out]", "Show one script's keywords and messages, optionally saving its bytecode",
      cmd_npcscript},
+    {"npcdis", "<file> <number> [codefile]", "Disassemble one script, optionally interleaved with its source listing",
+     cmd_npcdis},
     {"codefile", "<file>", "Print an npccode/CODEFILE.NNN listing with bytecode offsets", cmd_codefile},
     {"altex", "<file> [out-dir]", "Describe an .al8/.al4 texture, optionally exporting frames as TGA", cmd_altex},
 };

@@ -9,6 +9,7 @@ FetchContent_MakeAvailable(doctest)
 add_executable(odl_tests
     main.cpp
     formats_test.cpp
+    npc_script_test.cpp
     game_data_test.cpp
 )
 target_link_libraries(odl_tests PRIVATE odl::formats doctest::doctest odl_warnings)

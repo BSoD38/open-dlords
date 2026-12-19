@@ -1,7 +1,7 @@
 # File formats
 
-All multi-byte values are little-endian. Text is in a single-byte Windows code page that
-depends on the language of the file; nothing is UTF-8.
+All multi-byte values are little-endian. Text is in a legacy code page that depends on the
+language of the file; nothing is UTF-8.
 
 The engine is Heuristic Park's "Deep 6" engine (`D6` prefixes, `DEEP6 Config File` in the key
 binding files), first used for *Wizards & Warriors* (2000).
@@ -17,10 +17,20 @@ installs under test.
 | `TEXTPAK.000`, `QUESTTEXT.PAK` | Books, letters, quest log text | [text-and-scripts.md](text-and-scripts.md#text-pak) | `TextPak` |
 | `NPCDATA.PAK` | Compiled NPC scripts and dialogue | [text-and-scripts.md](text-and-scripts.md#npc-pak) | `NpcPak` |
 | `npccode/CODEFILE.NNN` | Script source listings with bytecode offsets | [text-and-scripts.md](text-and-scripts.md#code-file) | `CodeFile` |
+| Bytecode inside `NPCDATA.PAK` | NPC behaviour and dialogue logic | [npc-script.md](npc-script.md) | `disassemble_npc_script` |
 | `*.al8`, `*.al4` | Effect, sprite and sky textures | [al-texture.md](al-texture.md) | `AlTexture` |
 
-Language variants carry a one-letter prefix (`f` French, `g` German, and `j`, `m`, `r` in the
-Steam release), for example `fnpcdata.pak` or `gd6string.dat`.
+Language variants carry a one-letter prefix, for example `fnpcdata.pak` or `gd6string.dat`.
+The encodings were confirmed by decoding every message of each script pak.
+
+| Prefix | Language | Encoding | Release |
+|---|---|---|---|
+| none | English | Windows-1252 | both |
+| `f` | French | Windows-1252 | both |
+| `g` | German | Windows-1252 | Steam |
+| `j` | Japanese | Shift-JIS | Steam |
+| `m` | Traditional Chinese | Big5 | Steam |
+| `r` | Russian | Windows-1251 | Steam |
 
 ## Surveyed, not yet decoded
 

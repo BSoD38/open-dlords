@@ -23,6 +23,7 @@
 
 - [x] String tables, text paks, NPC script paks, script listings
 - [x] AL8/AL4 textures
+- [x] NPC script bytecode: instruction encoding and disassembler
 - [ ] Fonts (FNT + P16)
 - [ ] Data tables (`D6ITEM`, `D6MONS`, `D6NPC`, ...) and per-level scene tables
 - [ ] Configuration and key bindings
@@ -33,7 +34,8 @@
 
 ## Phase 2: reverse-engineer the logic
 
-- [ ] NPC script VM: opcodes, built-in functions, flags
+- [ ] NPC script VM: what each instruction and expression function does, flag storage,
+      the 31 opcodes and 17 functions no shipped script uses
 - [ ] Combat, spell, skill and levelling formulas of both releases, as two rulesets
 - [ ] Save game format
 - [ ] Behaviour comparison against the original running under Wine

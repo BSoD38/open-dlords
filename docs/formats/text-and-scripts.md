@@ -65,8 +65,7 @@ A message or keyword list is:
 The global keyword list in slot 0 has 5-byte index records instead: { u32 offset, u8 kind }.
 `kind` is 3 for every entry of every pak in both releases.
 
-The bytecode itself is not decoded yet. A script's last source line normally compiles to
-5 bytes, so the bytecode is 5 bytes longer than the last offset in the matching code file.
+The bytecode is described in [npc-script.md](npc-script.md).
 
 ## Code file
 
@@ -81,11 +80,10 @@ The file is a sequence of records until end of file:
 | u32 | Length `len` of the text, including the NUL |
 | `len` bytes | The source line, NUL-terminated, with its original tabs |
 
-Offsets never decrease. Lines that produce no code (labels, `endif`) share the offset of the
-next line.
+Offsets never decrease. `endif` produces no code and shares the offset of the next line.
 
-Because every line maps to a bytecode range, these files are the main key to decoding the
-script VM: compare each statement with the bytes it compiled to.
+Because every line maps to a bytecode range, these files were the key to decoding the
+[bytecode](npc-script.md). Label definitions are not listed.
 
 The language is line-oriented, for example:
 

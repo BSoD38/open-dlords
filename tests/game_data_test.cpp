@@ -2,6 +2,7 @@
 #include "odl/formats/code_file.h"
 #include "odl/formats/io.h"
 #include "odl/formats/npc_pak.h"
+#include "odl/formats/npc_script.h"
 #include "odl/formats/string_table.h"
 #include "odl/formats/text_pak.h"
 
@@ -12,7 +13,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <regex>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -100,6 +103,66 @@ TEST_CASE("game data: each code file fits inside the bytecode of the script with
             CHECK(listing.lines.back().bytecode_offset < pak.bytecode(script).size());
             CHECK_NOTHROW(pak.messages(script));
             CHECK_NOTHROW(pak.keywords(script));
+        }
+    }
+}
+
+TEST_CASE("game data: every script disassembles with valid jump targets and string indices") {
+    for_each_game_file(R"(.*npcdata\.pak)", 1, [](const auto& data) {
+        const auto pak = NpcPak::parse(data);
+        for (std::size_t script = 1; script <= pak.script_capacity(); ++script) {
+            if (pak.bytecode(script).empty()) {
+                continue;
+            }
+            CAPTURE(script);
+            const auto instructions = disassemble_npc_script(pak.bytecode(script));
+            REQUIRE(!instructions.empty());
+            CHECK(instructions.back().opcode == npc_opcode_end);
+
+            std::set<std::uint32_t> starts;
+            for (const auto& instruction : instructions) {
+                starts.insert(instruction.offset);
+            }
+            const auto message_count = pak.messages(script).size();
+            const auto keyword_count = pak.keywords(script).size();
+            bool operands_valid = true;
+            for (const auto& instruction : instructions) {
+                for (const auto& operand : instruction.operands) {
+                    const auto value = static_cast<std::size_t>(operand.value);
+                    operands_valid &= operand.kind != NpcOperand::Kind::Target || starts.contains(operand.value);
+                    operands_valid &= operand.kind != NpcOperand::Kind::Message || value < message_count;
+                    operands_valid &= operand.kind != NpcOperand::Kind::Keyword || value < keyword_count;
+                }
+            }
+            CHECK(operands_valid);
+        }
+    });
+}
+
+TEST_CASE("game data: every listing line starts on an instruction boundary") {
+    for (const auto& root : install_dirs()) {
+        for (const auto& [pak_name, listing_dir] : {std::pair{"NPCDATA.PAK", "npccode"},
+                                                     std::pair{"DLCEV15_NPCDATA.PAK", "DLCEV15_npccode"}}) {
+            if (!fs::exists(root / pak_name) || !fs::is_directory(root / listing_dir)) {
+                continue;
+            }
+            const auto pak_data = read_file(root / pak_name);
+            const auto pak = NpcPak::parse(pak_data);
+            for (const auto& path : files_matching(root / listing_dir, R"(CODEFILE\.\d+)")) {
+                CAPTURE(path.string());
+                const auto script = static_cast<std::size_t>(std::stoul(path.extension().string().substr(1)));
+                const auto bytecode = pak.bytecode(script);
+                std::set<std::uint32_t> starts;
+                for (const auto& instruction : disassemble_npc_script(bytecode)) {
+                    starts.insert(instruction.offset);
+                }
+                const auto listing_data = read_file(path);
+                bool aligned = true;
+                for (const auto& line : CodeFile::parse(listing_data).lines) {
+                    aligned &= starts.contains(line.bytecode_offset);
+                }
+                CHECK(aligned);
+            }
         }
     }
 }

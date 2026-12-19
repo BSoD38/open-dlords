@@ -3,6 +3,7 @@ add_library(odl_formats
     src/code_file.cpp
     src/io.cpp
     src/npc_pak.cpp
+    src/npc_script.cpp
     src/string_table.cpp
     src/text_pak.cpp
 )
