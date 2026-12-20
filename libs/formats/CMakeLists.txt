@@ -1,6 +1,7 @@
 add_library(odl_formats
     src/al_texture.cpp
     src/code_file.cpp
+    src/data_tables.cpp
     src/io.cpp
     src/npc_pak.cpp
     src/npc_script.cpp

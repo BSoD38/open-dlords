@@ -1,5 +1,6 @@
 #include "odl/formats/al_texture.h"
 #include "odl/formats/code_file.h"
+#include "odl/formats/data_tables.h"
 #include "odl/formats/io.h"
 #include "odl/formats/npc_pak.h"
 #include "odl/formats/npc_script.h"
@@ -154,6 +155,91 @@ int cmd_altex(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_table(std::span<const std::string> args) {
+    if (args.size() != 2) {
+        throw std::runtime_error("expected <npcs|lists|treasures|monsters|sounds> <file>");
+    }
+    const auto& kind = args[0];
+    const auto data = read_file(args[1]);
+    const auto each = [&data](std::size_t record_size, auto print) {
+        const auto table = RecordTable::parse(data, record_size);
+        for (std::size_t i = 1; i <= table.count(); ++i) {
+            std::cout << i << '\t';
+            print(table.record(i));
+            std::cout << '\n';
+        }
+    };
+
+    if (kind == "npcs") {
+        each(NpcRecord::size, [](auto record) {
+            const auto npc = NpcRecord::parse(record);
+            std::cout << npc.name << "\tgold " << npc.gold << "\tstock treasures " << npc.stock_treasures[0] << ' '
+                      << npc.stock_treasures[1] << "\tcapacity " << npc.stock_capacity;
+        });
+    } else if (kind == "lists") {
+        each(TreasureListRecord::size, [](auto record) {
+            const auto list = TreasureListRecord::parse(record);
+            std::cout << list.name << '\t';
+            for (const auto slot : list.slots) {
+                std::cout << ' ' << slot;
+            }
+        });
+    } else if (kind == "treasures") {
+        each(TreasureRecord::size, [](auto record) {
+            for (const auto& entry : TreasureRecord::parse(record).entries) {
+                if (entry.kind == TreasureRecord::Empty) {
+                    continue;
+                }
+                std::cout << ' ' << entry.chance << "% ";
+                if (entry.kind == TreasureRecord::List) {
+                    std::cout << "lists " << entry.lists[0] << '/' << entry.lists[1] << '/' << entry.lists[2] << " weights "
+                              << entry.list_weights[0] << '/' << entry.list_weights[1];
+                } else {
+                    std::cout << (entry.kind == TreasureRecord::Gold         ? "gold "
+                                  : entry.kind == TreasureRecord::Item       ? "item "
+                                  : entry.kind == TreasureRecord::Experience ? "experience "
+                                                                             : "kind? ")
+                              << entry.roll.count << 'd' << entry.roll.sides << '+' << entry.roll.base;
+                }
+                std::cout << ';';
+            }
+        });
+    } else if (kind == "monsters") {
+        each(MonsterRecord::size, [](auto record) {
+            const auto monster = MonsterRecord::parse(record);
+            std::cout << monster.name << "\ttype " << monster.type << "\tnpc " << monster.npc << "\thp "
+                      << monster.hit_points.count << 'd' << monster.hit_points.sides << '+' << monster.hit_points.base
+                      << "\texp " << monster.experience << "\tattributes";
+            for (const auto attribute : monster.attributes) {
+                std::cout << ' ' << attribute;
+            }
+            std::cout << "\ttreasures " << monster.treasures[0] << ' ' << monster.treasures[1] << "\tsounds "
+                      << monster.sound_set << "\tgear";
+            for (const auto& gear : monster.gear) {
+                std::cout << ' ' << int{gear.placement} << ':' << gear.item << '@' << int{gear.chance} << '%';
+            }
+        });
+    } else if (kind == "sounds") {
+        each(MonsterSoundRecord::size, [](auto record) {
+            const auto sounds = MonsterSoundRecord::parse(record);
+            std::cout << sounds.name << '\t';
+            for (std::size_t group = 0; group < sounds.groups.size(); ++group) {
+                if (sounds.groups[group].sounds.empty()) {
+                    continue;
+                }
+                std::cout << ' ' << group << ":";
+                for (const auto sound : sounds.groups[group].sounds) {
+                    std::cout << ' ' << sound;
+                }
+                std::cout << ';';
+            }
+        });
+    } else {
+        throw std::runtime_error("unknown table kind " + kind);
+    }
+    return 0;
+}
+
 struct Command {
     std::string_view name;
     std::string_view usage;
@@ -171,6 +257,8 @@ constexpr Command commands[] = {
      cmd_npcdis},
     {"codefile", "<file>", "Print an npccode/CODEFILE.NNN listing with bytecode offsets", cmd_codefile},
     {"altex", "<file> [out-dir]", "Describe an .al8/.al4 texture, optionally exporting frames as TGA", cmd_altex},
+    {"table", "<npcs|lists|treasures|monsters|sounds> <file>",
+     "List D6NPC.DAT, D6TRLIST.DAT, D6TREAS.DAT, D6MONS.DAT or D6MONSND.DAT", cmd_table},
 };
 
 int usage() {

@@ -25,7 +25,13 @@
 - [x] AL8/AL4 textures
 - [x] NPC script bytecode: instruction encoding and disassembler
 - [ ] Fonts (FNT + P16)
-- [ ] Data tables (`D6ITEM`, `D6MONS`, `D6NPC`, ...) and per-level scene tables
+- [x] Data tables: NPCs, monsters, treasure, treasure lists, monster sounds
+      ([formats/data-tables.md](formats/data-tables.md))
+- [ ] Item table, which the executables build in code: layout mapped, most field meanings
+      still to confirm ([formats/item-table.md](formats/item-table.md))
+- [ ] Extract the item table from the player's executable without Ghidra
+- [ ] Remaining fields of the monster and prop tables
+- [ ] Per-level scene tables
 - [ ] Configuration and key bindings
 - [ ] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
 - [ ] Overworld terrain (`TERRDATA.*`, `TREELIST.DAT`)
@@ -38,6 +44,7 @@
       and function does ([systems/npc-scripts.md](systems/npc-scripts.md))
 - [x] Compare the Steam script interpreter with the DVD one
 - [ ] NPC script VM, second pass: behaviour modes and the helper routines still unread
+- [x] Treasure rolls and shop stock ([systems/treasure.md](systems/treasure.md))
 - [ ] Combat, spell, skill and levelling formulas of both releases, as two rulesets
 - [ ] Save game format
 - [ ] Behaviour comparison against the original running under Wine

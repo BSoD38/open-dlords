@@ -1,5 +1,6 @@
 #include "odl/formats/al_texture.h"
 #include "odl/formats/code_file.h"
+#include "odl/formats/data_tables.h"
 #include "odl/formats/io.h"
 #include "odl/formats/npc_pak.h"
 #include "odl/formats/npc_script.h"
@@ -180,4 +181,55 @@ TEST_CASE("game data: al textures parse") {
         const auto texture = AlTexture::parse(data);
         CHECK(!texture.frames.empty());
     });
+}
+
+TEST_CASE("game data: data tables parse and their references stay inside the tables they point to") {
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto load = [&root](const std::string& name, std::size_t record_size) {
+            const auto matches = files_matching(root, name);
+            REQUIRE(!matches.empty());
+            return RecordTable::parse(read_file(matches.front()), record_size);
+        };
+        const auto npcs = load(R"(d6npc\.dat)", NpcRecord::size);
+        const auto lists = load(R"(d6trlist\.dat)", TreasureListRecord::size);
+        const auto treasures = load(R"(d6treas\.dat)", TreasureRecord::size);
+        const auto monsters = load(R"(d6mons\.dat)", MonsterRecord::size);
+        const auto sounds = load(R"(d6monsnd\.dat)", MonsterSoundRecord::size);
+        CHECK(load(R"(d6prop\.dat)", 64).count() > 0);
+
+        for (std::size_t i = 1; i <= npcs.count(); ++i) {
+            for (const auto treasure : NpcRecord::parse(npcs.record(i)).stock_treasures) {
+                CHECK(treasure <= treasures.count());
+            }
+        }
+        for (std::size_t i = 1; i <= lists.count(); ++i) {
+            CHECK_NOTHROW(TreasureListRecord::parse(lists.record(i)));
+        }
+        bool treasure_references_valid = true;
+        for (std::size_t i = 1; i <= treasures.count(); ++i) {
+            for (const auto& entry : TreasureRecord::parse(treasures.record(i)).entries) {
+                treasure_references_valid &= entry.kind <= TreasureRecord::List;
+                if (entry.kind == TreasureRecord::List) {
+                    for (const auto list : entry.lists) {
+                        treasure_references_valid &= list <= lists.count();
+                    }
+                }
+            }
+        }
+        CHECK(treasure_references_valid);
+        bool monster_references_valid = true;
+        for (std::size_t i = 1; i <= monsters.count(); ++i) {
+            const auto monster = MonsterRecord::parse(monsters.record(i));
+            for (const auto treasure : monster.treasures) {
+                monster_references_valid &= treasure >= 0 && static_cast<std::size_t>(treasure) <= treasures.count();
+            }
+            monster_references_valid &= monster.npc <= npcs.count();
+            monster_references_valid &= monster.sound_set >= 0 && static_cast<std::size_t>(monster.sound_set) <= sounds.count();
+        }
+        CHECK(monster_references_valid);
+        for (std::size_t i = 1; i <= sounds.count(); ++i) {
+            CHECK_NOTHROW(MonsterSoundRecord::parse(sounds.record(i)));
+        }
+    }
 }

@@ -1,0 +1,189 @@
+# Data tables
+
+The rule data is split between record files in the install root and tables that the
+executable builds in code. This page covers the files. The item table, which is built in
+code, is in [item-table.md](item-table.md). How the game turns treasure records into loot
+and shop stock is in [../systems/treasure.md](../systems/treasure.md).
+
+## Record files
+
+All the `D6*.DAT` tables below share one shape: fixed-size records numbered from 1. Record 0
+is not data: its first u32 is the number of records and the rest of it is zero. A file is
+therefore `(count + 1) × record size` bytes long.
+
+| File | Record size | Records (DVD / Steam) | Changed in Steam | Reader |
+|---|---|---|---|---|
+| `D6NPC.DAT` | 36 | 160 | nothing | `NpcRecord` |
+| `D6MONS.DAT` | 340 | 819 / 821 | 264 records, 2 added | `MonsterRecord` |
+| `D6TREAS.DAT` | 200 | 293 | 71 records | `TreasureRecord` |
+| `D6TRLIST.DAT` | 60 | 222 | 118 records | `TreasureListRecord` |
+| `D6MONSND.DAT` | 184 | 120 | nothing | `MonsterSoundRecord` |
+| `D6PROP.DAT` | 64 | 560 / 571 | 13 records, 11 added | `RecordTable` only |
+
+`RecordTable` checks the size rule and hands out records by number; the record types decode
+one record each. `dltool table <npcs|lists|treasures|monsters|sounds> <file>` lists a table.
+
+The DVD release reads a single record from disk each time it needs one, for example
+`D6MONS.DAT` whenever a monster is spawned and `D6TREAS.DAT` whenever a chest is opened.
+Only `D6TRLIST.DAT` is loaded whole at start-up. The Steam release also loads `D6TREAS.DAT`
+whole. Limits in the executables: 255 lists (both), 349 treasure records (Steam).
+
+| Loader | dvd | steam |
+|---|---|---|
+| `D6NPC.DAT` record | `004d0410` | `004ecce0` |
+| `D6MONS.DAT` record, with its treasure and sounds | `0049b9b0` | `004ad9e0` |
+| `D6TRLIST.DAT` | `0053c980` | `0056fba0` |
+| `D6TREAS.DAT`, whole | | `0056ff20` |
+| `D6PROP.DAT` record | `0050de30` | `00531680` |
+| `MONSOUND.DAT` | `0051d150` | `00540ff0` |
+
+## D6NPC.DAT
+
+One record per talking character. The record number is the NPC number: it selects the script
+in `NPCDATA.PAK`, and a monster record names its NPC by this number.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | char[24] | Name |
+| 0x18 | u32 | Gold the NPC starts with |
+| 0x1C | u16 | First stock treasure: a `D6TREAS.DAT` record, 0 for none |
+| 0x1E | i16 | Stock capacity: how many items the shop holds. Clamped to 0–256; 0 means the NPC sells nothing |
+| 0x20 | u16 | Always 0 |
+| 0x22 | u16 | Second stock treasure |
+
+17 NPCs have a capacity, all of them 250.
+
+## D6MONS.DAT
+
+One record per kind of creature, including the bodies of NPCs. `mname.dat` holds display
+names for records 385 and up; the lower records have only the name stored here.
+
+| Offset | Type | Meaning | Basis |
+|---|---|---|---|
+| 0x00 | char[22] | Name | |
+| 0x16 | u16 | Type, 0–15. Types 5, 12 and 14 set creature flags at spawn; the rest is not mapped | code |
+| 0x18 | u16 | NPC number, 0 for creatures that do not talk | code |
+| 0x1A | u16 | Gender, as scripts read it | code |
+| 0x1C | u16 | Race, as scripts read it | code |
+| 0x20 | u16 | Returned by script function 5; 0, 50 or 100 | code |
+| 0x28 | u32 | Becomes a float of the creature; up to 240 | code |
+| 0x2C | 6 × u16 | Attributes | code |
+| 0x4C | 6 × u16 | Percentages stored next to the attributes, probably resistances | code, values |
+| 0x6C | 3 × u32 | Hit points as a roll: count, sides, base | code |
+| 0x7A | 3 × i16 | Three combat values, scaled with the difficulty setting | code |
+| 0x9C | u32 | Experience given when it dies | code |
+| 0xA2 | 2 × i16 | Treasure records in `D6TREAS.DAT`, 0 for none | code |
+| 0xA8 | 2 × u32 | 0 in the file; pointers to the loaded treasure records at run time | code |
+| 0xBC | 16 × 4 bytes | Gear: u8 placement, u8 chance in percent, u16 item number | values |
+| 0x128 | u32 | Scaled with the difficulty setting; up to 6000 | code |
+| 0x130 | u32 | Flags. `0x100000` exempts the creature from difficulty scaling | code |
+| 0x14E | i16 | Sound set: a `D6MONSND.DAT` record | code |
+| 0x150 | u32 | 0 in the file; pointer to the loaded sound set at run time | code |
+
+A roll is `base` plus `count` rolls of 1 to `sides`. A hit point roll of 32,500 or more is
+replaced by 32,000 plus a random 0 to 499. The set-up routine that copies these fields into
+a new creature is `dvd` `00492b60`.
+
+Gear placements, judged by the items found in each: 1 main weapon, 4 shield, 5 hair or
+headgear, 6 ranged weapon, 7 to 9 shoulder pieces, 11 body armour, 12 leg armour, 13 belt,
+14 gloves, 15 boots. Placements 2, 3 and 10 hold a mix.
+
+The bytes not listed are not decoded, and most of them are in use.
+
+### Changes in the Steam release
+
+264 of the 819 shared records differ. The fields changed most often are the hit point roll
+(216 records), the experience (236) and the three values at 0x13C–0x147 (up to 37). Two
+records are added at the end.
+
+## D6TREAS.DAT
+
+One record describes what a creature carries, what a container holds or what a shop
+stocks. It has 10 entries of 20 bytes.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | u16 | Kind |
+| 2 | u16 | Chance in percent that the entry yields anything |
+| 4 | 3 × u32 | A roll (count, sides, base) or three list numbers, depending on the kind |
+| 16 | u16 | Weight of the first list, in percent |
+| 18 | u16 | Weight of the second list, in percent |
+
+| Kind | Meaning |
+|---|---|
+| 0 | Empty |
+| 1 | Item whose number is the roll. Every shipped use is a pile of gold |
+| 2 | Item whose number is the roll |
+| 3 | Item picked from one of up to three records of `D6TRLIST.DAT` |
+| 4 | Experience: the roll is an amount. Both executables handle it; no shipped record uses it |
+
+Kinds 1 and 2 behave alike for drops. Shops ignore kind 1. No shipped entry of kind 1 or 2
+has a count or sides, so the roll is always just the base, a fixed item number.
+
+A list number of 0 in the second or third place repeats the list before it.
+
+## D6TRLIST.DAT
+
+A named pool of items.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | char[20] | Name, for the designers only |
+| 0x14 | 20 × u16 | Slots |
+
+The slots are read in two ways, depending on who asks:
+
+- **Shop stock** takes the slots as up to 20 item numbers and stops at the first 0.
+  `TreasureListRecord::stock`.
+- **Drops** take the slots as 10 pairs. A pair whose first slot is 0 is skipped. Otherwise it
+  stands for the item numbers from the first slot up to the second, or just the first when
+  the second is not larger. `TreasureListRecord::ranges`.
+
+Lists written for drops leave every second slot at 0, or use it for a real range of
+consecutive items. Lists written for shops fill the slots back to back.
+
+## D6MONSND.DAT
+
+The sounds of one kind of creature.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | u32 | Not decoded; 0–94 |
+| 0x04 | char[20] | Name |
+| 0x18 | 16 × 10 bytes | Sound groups |
+
+A group is a u8 count from 0 to 3, a u8 parameter, a u16 that is always 0, and three u16
+sound numbers, of which the first `count` are set. The numbers refer to `MONSOUND.DAT`.
+Which group belongs to which event is not decoded; groups 0 to 4 and 8 are the ones in
+common use.
+
+## MONSOUND.DAT
+
+A text file listing every sound effect. `*` starts a comment that runs to the end of the
+line. The first value is the maximum number of sounds, 742. Each following line is
+
+```
+number, "file name", sample rate, [R,]
+```
+
+and a line with the number −1 ends the list. Numbers run from 0 to 741 with no gaps. The
+sample rate is 11025 or 22050. What the optional `R` marks is not established.
+
+## D6PROP.DAT
+
+One record per kind of prop: doors, chests, levers, furniture.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | char[22] | Name. Replaced at load by the first 21 characters of the `pname.dat` entry with the same number |
+| 0x16 | u16 | Different for nearly every record; probably the model number |
+| 0x24 | float | Mostly a power of two such as 512, 1024 or 8192 |
+| 0x28 | float | The same kind of value |
+
+The rest is not decoded. The 11 records the Steam release adds are placeholders.
+
+## Files nothing reads
+
+`D6ITEM.DAT` (284-byte records in the shape above, 858 of them) and `D6HELM.DAT` are not
+referenced by either executable. `D6ITEM.DAT` holds an older item list whose numbering does
+not match the one the game uses.

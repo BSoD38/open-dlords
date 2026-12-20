@@ -8,6 +8,7 @@
 struct ByteBuilder {
     std::vector<std::byte> bytes;
 
+    ByteBuilder& u8(std::uint8_t value) { return little_endian(value, 1); }
     ByteBuilder& u16(std::uint16_t value) { return little_endian(value, 2); }
     ByteBuilder& u32(std::uint32_t value) { return little_endian(value, 4); }
 
@@ -23,6 +24,13 @@ struct ByteBuilder {
         bytes.push_back(std::byte{0});
         return *this;
     }
+
+    ByteBuilder& fixed_text(std::string_view value, std::size_t width) {
+        text(value);
+        return fill(width - value.size(), 0);
+    }
+
+    ByteBuilder& pad_to(std::size_t size) { return fill(size - bytes.size(), 0); }
 
     ByteBuilder& fill(std::size_t count, std::uint8_t value) {
         bytes.insert(bytes.end(), count, std::byte{value});

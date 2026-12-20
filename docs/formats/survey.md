@@ -49,19 +49,12 @@ background instead.
 
 ## Game data tables
 
-Fixed-size record tables in the install root.
+The record tables (`D6NPC`, `D6MONS`, `D6TREAS`, `D6TRLIST`, `D6MONSND`, `D6PROP`),
+`MONSOUND.DAT` and the unused `D6ITEM.DAT` and `D6HELM.DAT` are described in
+[data-tables.md](data-tables.md). Still only surveyed:
 
 | File | Size (DVD / Steam) | Notes |
 |---|---|---|
-| `D6ITEM.DAT` | 243,956 | Identical in both releases |
-| `D6MONS.DAT` | 278,800 / 279,480 | *Guess*: 680-byte records, 410 and 411 monsters |
-| `D6PROP.DAT` | 35,904 / 36,608 | *Guess*: 176-byte records, 204 and 208 props |
-| `D6NPC.DAT` | 5,796 | Identical in both releases. *Guess*: 36-byte records, 161 entries |
-| `D6TREAS.DAT` | 58,800 | Treasure tables; same size, contents differ |
-| `D6TRLIST.DAT` | 13,380 | Contains names such as "Rare"; same size, contents differ |
-| `D6MONSND.DAT` | 22,264 | Identical in both releases |
-| `MONSOUND.DAT` | 32,609 / 32,611 | Monster sounds |
-| `D6HELM.DAT` | 14,856 | DVD only |
 | `D6WORLD.DAT` | 19,656 | Steam only |
 | `ROSTER.DAT` | 95,732 | Steam only |
 | `ROADBRID.DAT` | 3,101 | Plain text describing road and bridge pieces |

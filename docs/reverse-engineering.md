@@ -41,6 +41,7 @@ analysed program and prints only the script's output. Each call takes a few seco
 | `Xrefs` | addresses or function names | References to each |
 | `Decompile` | addresses or function names | Decompiled C, for local reading only |
 | `Disasm` | start and end address | The instructions in that range |
+| `Emulate` | function, start address, length, output file | Runs the function in Ghidra's emulator and saves that memory range, for local use only |
 
 ```sh
 tools/ghidra/ghidra.sh steam StringRefs '\.PTH'
@@ -54,6 +55,9 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   `Disasm`.
 - Steam functions with local buffers end in a stack-cookie check, which hides their return
   values from the decompiler. `Decompile` tells Ghidra to treat that check as a no-op.
+- Some tables are not loaded from files but built by very long routines of constant stores,
+  which the decompiler gives up on. Read them with `Disasm` and get their result with
+  `Emulate`; see [formats/item-table.md](formats/item-table.md).
 - The same routine rarely decompiles to the same shape in both releases. To compare them,
   split both by switch case, replace addresses and variable names with placeholders and diff
   the result; struct sizes differ between the releases and have to be mapped first.

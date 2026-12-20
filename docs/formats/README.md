@@ -19,6 +19,14 @@ installs under test.
 | `npccode/CODEFILE.NNN` | Script source listings with bytecode offsets | [text-and-scripts.md](text-and-scripts.md#code-file) | `CodeFile` |
 | Bytecode inside `NPCDATA.PAK` | NPC behaviour and dialogue logic | [npc-script.md](npc-script.md) | `disassemble_npc_script` |
 | `*.al8`, `*.al4` | Effect, sprite and sky textures | [al-texture.md](al-texture.md) | `AlTexture` |
+| `D6NPC.DAT`, `D6MONS.DAT`, `D6TREAS.DAT`, `D6TRLIST.DAT`, `D6MONSND.DAT` | NPCs, monsters, treasure and monster sounds | [data-tables.md](data-tables.md) | `RecordTable` and one type per table |
+
+Decoded in part:
+
+| Data | Document |
+|---|---|
+| Item table, built inside the executables | [item-table.md](item-table.md) |
+| `D6PROP.DAT`, `MONSOUND.DAT` | [data-tables.md](data-tables.md) |
 
 Language variants carry a one-letter prefix, for example `fnpcdata.pak` or `gd6string.dat`.
 The encodings were confirmed by decoding every message of each script pak.

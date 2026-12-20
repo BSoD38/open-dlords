@@ -1,0 +1,119 @@
+#include "byte_builder.h"
+
+#include "odl/formats/byte_reader.h"
+#include "odl/formats/data_tables.h"
+
+#include <doctest/doctest.h>
+
+#include <array>
+#include <vector>
+
+using namespace odl::formats;
+
+TEST_CASE("RecordTable") {
+    SUBCASE("numbers records from 1 and keeps record 0 for the count") {
+        const auto data = ByteBuilder().u32(2).u32(0).u32(0xAAAA).u32(1).u32(0xBBBB).u32(2).bytes;
+        const auto table = RecordTable::parse(data, 8);
+        CHECK(table.count() == 2);
+        CHECK(ByteReader(table.record(1)).read<std::uint32_t>() == 0xAAAA);
+        CHECK(ByteReader(table.record(2)).read<std::uint32_t>() == 0xBBBB);
+        CHECK_THROWS_AS(table.record(0), FormatError);
+        CHECK_THROWS_AS(table.record(3), FormatError);
+    }
+    SUBCASE("rejects a size that does not match the count") {
+        const auto data = ByteBuilder().u32(3).u32(0).fill(16, 0).bytes;
+        CHECK_THROWS_AS(RecordTable::parse(data, 8), FormatError);
+        CHECK_THROWS_AS(RecordTable::parse(ByteBuilder().u32(0).fill(3, 0).bytes, 8), FormatError);
+        CHECK_THROWS_AS(RecordTable::parse(ByteBuilder().u32(0).bytes, 2), FormatError);
+    }
+}
+
+TEST_CASE("NpcRecord") {
+    const auto data = ByteBuilder().fixed_text("Shopkeeper", 24).u32(2000).u16(110).u16(250).u16(0).u16(111).bytes;
+    const auto npc = NpcRecord::parse(data);
+    CHECK(npc.name == "Shopkeeper");
+    CHECK(npc.gold == 2000);
+    CHECK(npc.stock_treasures[0] == 110);
+    CHECK(npc.stock_capacity == 250);
+    CHECK(npc.stock_treasures[1] == 111);
+    CHECK_THROWS_AS(NpcRecord::parse(std::span(data).first(35)), FormatError);
+}
+
+TEST_CASE("TreasureListRecord") {
+    SUBCASE("stock stops at the first empty slot") {
+        const auto data = ByteBuilder().fixed_text("Shop", 20).u16(145).u16(29).u16(138).u16(0).u16(63).pad_to(60).bytes;
+        const auto list = TreasureListRecord::parse(data);
+        CHECK(list.name == "Shop");
+        CHECK(list.stock() == std::vector<std::uint16_t>{145, 29, 138});
+    }
+    SUBCASE("ranges pair the slots and skip pairs that start empty") {
+        const auto data =
+            ByteBuilder().fixed_text("Drops", 20).u16(226).u16(0).u16(0).u16(9).u16(30).u16(59).u16(40).u16(12).pad_to(60).bytes;
+        const auto ranges = TreasureListRecord::parse(data).ranges();
+        REQUIRE(ranges.size() == 3);
+        CHECK(ranges[0].first == 226);
+        CHECK(ranges[0].last == 226);
+        CHECK(ranges[1].first == 30);
+        CHECK(ranges[1].last == 59);
+        CHECK(ranges[2].first == 40);
+        CHECK(ranges[2].last == 40);
+    }
+}
+
+TEST_CASE("TreasureRecord") {
+    const auto data = ByteBuilder()
+                          .u16(TreasureRecord::Item).u16(100).u32(2).u32(6).u32(80).u16(100).u16(0)
+                          .u16(TreasureRecord::List).u16(50).u32(8).u32(39).u32(0).u16(70).u16(30)
+                          .pad_to(200)
+                          .bytes;
+    const auto treasure = TreasureRecord::parse(data);
+    CHECK(treasure.entries[0].kind == TreasureRecord::Item);
+    CHECK(treasure.entries[0].roll.count == 2);
+    CHECK(treasure.entries[0].roll.sides == 6);
+    CHECK(treasure.entries[0].roll.base == 80);
+    CHECK(treasure.entries[1].chance == 50);
+    CHECK(treasure.entries[1].lists == std::array<std::uint32_t, 3>{8, 39, 0});
+    CHECK(treasure.entries[1].list_weights == std::array<std::uint16_t, 2>{70, 30});
+    CHECK(treasure.entries[2].kind == TreasureRecord::Empty);
+}
+
+TEST_CASE("MonsterRecord") {
+    auto builder = ByteBuilder().fixed_text("Troll", 22).u16(1).u16(23).u16(1).u16(3).pad_to(0x2C);
+    builder.u16(48).u16(10).u16(20).u16(24).u16(74).u16(5).pad_to(0x6C).u32(24).u32(8).u32(640);
+    builder.pad_to(0x9C).u32(47008).pad_to(0xA2).u16(74).u16(0).pad_to(0xBC);
+    builder.u8(1).u8(100).u16(111).u8(0).u8(0).u16(0).u8(4).u8(15).u16(64);
+    const auto data = builder.pad_to(0x130).u32(0x400000).pad_to(0x14E).u16(28).pad_to(340).bytes;
+    const auto monster = MonsterRecord::parse(data);
+    CHECK(monster.name == "Troll");
+    CHECK(monster.type == 1);
+    CHECK(monster.npc == 23);
+    CHECK(monster.gender == 1);
+    CHECK(monster.race == 3);
+    CHECK(monster.attributes == std::array<std::uint16_t, 6>{48, 10, 20, 24, 74, 5});
+    CHECK(monster.hit_points.count == 24);
+    CHECK(monster.hit_points.sides == 8);
+    CHECK(monster.hit_points.base == 640);
+    CHECK(monster.experience == 47008);
+    CHECK(monster.treasures == std::array<std::int16_t, 2>{74, 0});
+    CHECK(monster.flags == 0x400000);
+    CHECK(monster.sound_set == 28);
+    REQUIRE(monster.gear.size() == 2);
+    CHECK(monster.gear[0].item == 111);
+    CHECK(monster.gear[1].placement == 4);
+    CHECK(monster.gear[1].chance == 15);
+}
+
+TEST_CASE("MonsterSoundRecord") {
+    SUBCASE("reads as many sounds as each group declares") {
+        const auto data = ByteBuilder().u32(15).fixed_text("NAGA", 20).u8(2).u8(3).u16(0).u16(270).u16(271).u16(0).pad_to(184).bytes;
+        const auto sounds = MonsterSoundRecord::parse(data);
+        CHECK(sounds.name == "NAGA");
+        CHECK(sounds.groups[0].parameter == 3);
+        CHECK(sounds.groups[0].sounds == std::vector<std::uint16_t>{270, 271});
+        CHECK(sounds.groups[1].sounds.empty());
+    }
+    SUBCASE("rejects a group with more than three sounds") {
+        const auto data = ByteBuilder().u32(0).fixed_text("X", 20).u8(4).pad_to(184).bytes;
+        CHECK_THROWS_AS(MonsterSoundRecord::parse(data), FormatError);
+    }
+}
