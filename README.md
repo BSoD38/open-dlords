@@ -38,6 +38,8 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 | Path | Contents |
 |---|---|
 | `libs/formats` | Readers for the game's file formats (`odl::formats`) |
+| `libs/data` | The engine's own data files (`odl::data`) |
+| `libs/importer` | One-time import of the data that the original executables build in code (`odl::importer`) |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |
 | `tools/inventory.py` | Compares a DVD and a Steam install file by file |
 | `tools/ghidra` | Scripts for studying the original executables with Ghidra |

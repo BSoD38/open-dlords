@@ -1,0 +1,16 @@
+#pragma once
+
+#include <filesystem>
+
+namespace odl::importer {
+
+std::filesystem::path find_game_executable(const std::filesystem::path& game_dir);
+
+// Writes the data the game keeps inside its executable into `output_dir`, in the engine's
+// own formats. Nothing else in the engine reads the executable.
+void import_game(const std::filesystem::path& game_dir, const std::filesystem::path& output_dir);
+
+// False only when `output_dir` holds an import of this executable in the current formats.
+bool import_needed(const std::filesystem::path& game_dir, const std::filesystem::path& output_dir);
+
+} // namespace odl::importer

@@ -17,6 +17,8 @@ else()
 endif()
 
 add_subdirectory(libs/formats)
+add_subdirectory(libs/data)
+add_subdirectory(libs/importer)
 add_subdirectory(tools/dltool)
 
 if(ODL_BUILD_TESTS)

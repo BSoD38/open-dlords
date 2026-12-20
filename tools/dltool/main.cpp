@@ -1,3 +1,4 @@
+#include "odl/data/item_table.h"
 #include "odl/formats/al_texture.h"
 #include "odl/formats/code_file.h"
 #include "odl/formats/data_tables.h"
@@ -6,6 +7,7 @@
 #include "odl/formats/npc_script.h"
 #include "odl/formats/string_table.h"
 #include "odl/formats/text_pak.h"
+#include "odl/importer/import.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -24,14 +26,6 @@ namespace fs = std::filesystem;
 using namespace odl::formats;
 
 namespace {
-
-void write_file(const fs::path& path, std::span<const std::byte> bytes) {
-    std::ofstream stream(path, std::ios::binary);
-    stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    if (!stream) {
-        throw std::runtime_error("cannot write " + path.string());
-    }
-}
 
 void write_tga(const fs::path& path, std::uint32_t width, std::uint32_t height, std::span<const std::byte> bgra) {
     const auto low = [](std::uint32_t value) { return static_cast<std::byte>(value & 0xFF); };
@@ -240,6 +234,40 @@ int cmd_table(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_import(std::span<const std::string> args) {
+    if (args.size() != 2) {
+        throw std::runtime_error("expected <game-dir> <out-dir>");
+    }
+    if (!odl::importer::import_needed(args[0], args[1])) {
+        std::cout << "already imported from this executable\n";
+        return 0;
+    }
+    odl::importer::import_game(args[0], args[1]);
+    std::cout << "wrote " << (fs::path(args[1]) / odl::data::ItemTable::file_name).string() << '\n';
+    return 0;
+}
+
+int cmd_items(std::span<const std::string> args) {
+    if (args.size() > 2) {
+        throw std::runtime_error("expected <items.odl> [iname.dat]");
+    }
+    const auto table = odl::data::ItemTable::parse(read_file(args[0]));
+    StringTable names;
+    if (args.size() == 2) {
+        names = StringTable::parse(read_file(args[1]));
+    }
+    for (std::size_t number = 1; number <= table.count; ++number) {
+        const auto item = odl::data::ItemRecord::parse(table.record(number));
+        if (!item.exists) {
+            continue;
+        }
+        const auto* name = names.find(static_cast<std::uint32_t>(number));
+        std::cout << number << '\t' << (name != nullptr ? *name : "") << "\tcategory " << item.category << " kind "
+                  << item.kind << "\tvalue " << item.value << "\tflags " << std::hex << item.flags << std::dec << '\n';
+    }
+    return 0;
+}
+
 struct Command {
     std::string_view name;
     std::string_view usage;
@@ -257,6 +285,9 @@ constexpr Command commands[] = {
      cmd_npcdis},
     {"codefile", "<file>", "Print an npccode/CODEFILE.NNN listing with bytecode offsets", cmd_codefile},
     {"altex", "<file> [out-dir]", "Describe an .al8/.al4 texture, optionally exporting frames as TGA", cmd_altex},
+    {"import", "<game-dir> <out-dir>",
+     "Import what the game keeps inside its executable into the engine's own files", cmd_import},
+    {"items", "<items.odl> [iname.dat]", "List an imported item table", cmd_items},
     {"table", "<npcs|lists|treasures|monsters|sounds> <file>",
      "List D6NPC.DAT, D6TRLIST.DAT, D6TREAS.DAT, D6MONS.DAT or D6MONSND.DAT", cmd_table},
 };

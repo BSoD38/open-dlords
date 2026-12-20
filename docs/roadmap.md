@@ -10,7 +10,10 @@
   unofficial ports are bonuses once everything else is complete.
 - **Layering.** Data, rules and rendering stay separate, so a ruleset (DVD or Steam) can be
   swapped without touching the renderer.
-- **Ghidra** is a first-class tool in every phase. Findings are written up in `docs/`.
+- **Ghidra** is a first-class tool for developers in every phase. Findings are written up
+  in `docs/`. Players never need it.
+- **Import once.** Data that the original keeps inside its executable is imported into the
+  engine's own files at first run. The running engine never opens the executable.
 
 ## Phase 0: tooling and groundwork
 
@@ -27,9 +30,9 @@
 - [ ] Fonts (FNT + P16)
 - [x] Data tables: NPCs, monsters, treasure, treasure lists, monster sounds
       ([formats/data-tables.md](formats/data-tables.md))
-- [ ] Item table, which the executables build in code: layout mapped, most field meanings
-      still to confirm ([formats/item-table.md](formats/item-table.md))
-- [ ] Extract the item table from the player's executable without Ghidra
+- [x] Item table, which the executables build in code: imported into the engine's own file
+      by a built-in x86 interpreter ([formats/item-table.md](formats/item-table.md))
+- [ ] Item table: confirm the field meanings that are still judged from values
 - [ ] Remaining fields of the monster and prop tables
 - [ ] Per-level scene tables
 - [ ] Configuration and key bindings
@@ -51,6 +54,8 @@
 
 ## Phase 3: playable engine
 
+- [ ] Run the import at first start and whenever the game's executable changes, into one
+      folder per install in the user's data directory, so both releases can sit side by side
 - [ ] Terrain and BSP rendering, animation, collision, pathfinding
 - [ ] Seamless overworld: stream terrain segments on a background thread, so crossing a
       segment boundary never pauses play the way the original's "Loading" stall does

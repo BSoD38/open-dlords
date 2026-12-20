@@ -57,7 +57,8 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   values from the decompiler. `Decompile` tells Ghidra to treat that check as a no-op.
 - Some tables are not loaded from files but built by very long routines of constant stores,
   which the decompiler gives up on. Read them with `Disasm` and get their result with
-  `Emulate`; see [formats/item-table.md](formats/item-table.md).
+  `Emulate`. The importer must then be able to get the same result without Ghidra, as it
+  does for the item table; see [formats/item-table.md](formats/item-table.md).
 - The same routine rarely decompiles to the same shape in both releases. To compare them,
   split both by switch case, replace addresses and variable names with placeholders and diff
   the result; struct sizes differ between the releases and have to be mapped first.

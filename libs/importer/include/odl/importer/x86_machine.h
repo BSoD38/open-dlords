@@ -1,0 +1,87 @@
+#pragma once
+
+#include "odl/importer/pe_image.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <unordered_map>
+#include <vector>
+
+namespace odl::importer {
+
+// Interprets the part of 32-bit x86 that the game's table-building routines are made of.
+// Anything else stops with a FormatError that names the instruction.
+class X86Machine {
+public:
+    enum Register { EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI };
+
+    struct Fill {
+        std::uint32_t address = 0;
+        std::uint32_t size = 0;
+        std::uint32_t value = 0;
+    };
+
+    explicit X86Machine(const PeImage& image);
+
+    // Runs the function at `entry`, without arguments, until it returns.
+    void call(std::uint32_t entry, std::uint64_t step_limit);
+
+    std::uint32_t reg(Register index) const { return regs_[index]; }
+    std::vector<std::byte> read(std::uint32_t address, std::size_t size) const;
+    // Every REP STOS that ran, in order.
+    const std::vector<Fill>& fills() const { return fills_; }
+
+private:
+    struct Operand {
+        bool is_register = false;
+        std::uint32_t location = 0;
+    };
+    struct ModRm {
+        int reg = 0;
+        Operand rm;
+    };
+    using Page = std::array<std::uint8_t, 4096>;
+
+    std::uint8_t read8(std::uint32_t address) const;
+    void write8(std::uint32_t address, std::uint8_t value);
+    std::uint32_t read_value(std::uint32_t address, int bytes) const;
+    void write_value(std::uint32_t address, std::uint32_t value, int bytes);
+
+    std::uint32_t fetch(int bytes);
+    std::uint32_t fetch_signed8();
+    ModRm decode_modrm();
+
+    std::uint32_t get_reg(int index, int bytes) const;
+    void set_reg(int index, std::uint32_t value, int bytes);
+    std::uint32_t load(const Operand& operand, int bytes) const;
+    void store(const Operand& operand, std::uint32_t value, int bytes);
+    void push(std::uint32_t value);
+    std::uint32_t pop();
+
+    std::uint32_t alu(int operation, std::uint32_t a, std::uint32_t b, int bytes);
+    std::uint32_t shift(int operation, std::uint32_t value, std::uint32_t count, int bytes);
+    bool condition(int code) const;
+
+    void step();
+    void string_operation(std::uint8_t opcode, std::uint8_t repeat, int operand_bytes);
+    void floating_point(std::uint8_t opcode);
+    void float_push(double value);
+    double float_pop();
+    [[noreturn]] void unsupported() const;
+
+    const PeImage& image_;
+    std::unordered_map<std::uint32_t, std::unique_ptr<Page>> pages_;
+    std::array<std::uint32_t, 8> regs_{};
+    std::uint32_t eip_ = 0;
+    std::uint32_t instruction_ = 0;
+    bool carry_ = false;
+    bool zero_ = false;
+    bool sign_ = false;
+    bool overflow_ = false;
+    std::vector<double> float_stack_;
+    std::vector<Fill> fills_;
+};
+
+} // namespace odl::importer

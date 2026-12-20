@@ -19,4 +19,12 @@ std::vector<std::byte> read_file(const std::filesystem::path& path) {
     return data;
 }
 
+void write_file(const std::filesystem::path& path, std::span<const std::byte> bytes) {
+    std::ofstream stream(path, std::ios::binary);
+    stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    if (!stream) {
+        throw std::runtime_error("cannot write " + path.string());
+    }
+}
+
 } // namespace odl::formats

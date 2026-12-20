@@ -23,15 +23,80 @@ returns the last item number. Record 0 is unused.
 
 ## Getting the table
 
-Because the data lives in code, it is extracted by running the builder in Ghidra's emulator
-and saving the memory it wrote. The output is original data and stays in `local/`.
+The running engine never opens the executable. An import step does, once: it extracts the
+table and writes it to `items.odl`, a file in the engine's own format, and everything else
+reads that file. The import is repeated only when the executable or the file format changes.
+
+```sh
+dltool import <game-dir> <out-dir>              # writes <out-dir>/items.odl
+dltool items <out-dir>/items.odl [iname.dat]    # lists the items
+```
+
+| Library | Role |
+|---|---|
+| `libs/importer` (`odl::importer`) | Reads the executable: `import_game`, `import_needed` |
+| `libs/data` (`odl::data`) | Reads the imported file: `ItemTable`, `ItemRecord` |
+
+### The imported file
+
+`items.odl` is little-endian.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | char[4] | `ODLI` |
+| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x08 | u64 | Size of the executable the table came from |
+| 0x10 | u64 | 64-bit FNV-1a hash of that executable |
+| 0x18 | u32 | Record size, 204 or 236 |
+| 0x1C | u32 | Item count |
+| 0x20 | | The records of items 1 to count, in the [layout below](#record-layout) |
+
+The size and hash tell the engine whether the file still matches the install. The file is
+original data: it belongs in the user's data folder and never in the repository.
+
+### How the extraction works
+
+`odl::importer::extract_item_table` finds the builder and runs it in a small x86
+interpreter. Nothing in it depends on the addresses of one build.
+
+1. **Load.** `PeImage` maps the sections of the executable to their addresses. The part of a
+   section that the file does not back, which is where the table lives, reads as zero.
+2. **Find.** The builder consists of thousands of `MOV word ptr [address], constant`
+   instructions, a form that hardly any other code uses: 2,658 of the 2,695 in the DVD
+   executable are in the builder. The middle one of them is therefore inside the builder,
+   and the builder's entry is a `CALL` target below it. The targets come from a scan of raw
+   bytes, so some are not real. They are tried from the nearest one down until one passes
+   the check; both known executables have one false target above the real entry.
+3. **Run.** `X86Machine` interprets the routine until it returns. It implements only what
+   these routines use: moves, basic arithmetic and shifts, conditional jumps, calls, the
+   string instructions and a few floating-point ones. Any other instruction ends the
+   attempt with an error that names it.
+4. **Check.** The builder clears each record before filling it and returns the last item
+   number. The size of the clears is the record size, and the cleared records must run from
+   item 1 to exactly the returned number. A candidate that fails is discarded.
+
+The records are identical, byte for byte, to those Ghidra's emulator produces for both
+releases. That cross-check stays available to developers:
 
 ```sh
 tools/ghidra/ghidra.sh dvd   Emulate 004ed7e0 030e0980 193596 local/tables/dvd_items.bin
 tools/ghidra/ghidra.sh steam Emulate 0050d6e0 03311080 225616 local/tables/steam_items.bin
 ```
 
-The lengths are `(last item number + 1) × record size`.
+The lengths are `(last item number + 1) × record size`: Ghidra's dump includes the unused
+record 0, which the imported file leaves out. Extracted tables are original data and stay
+in `local/`.
+
+### Limits
+
+- **Built-in names.** Two helpers name about a hundred spell items after their spell, through
+  a lookup table that a different start-up routine prepares. The extraction does not run
+  that routine, so those items come out without a name. This has no effect on the game or
+  the engine, because every name is replaced from `iname.dat`; take names from there and
+  never from the table.
+- **Other builds.** Only the two executables above were tested. Another build works if its
+  builder has the same shape. If it does not, extraction fails with an error instead of
+  returning a wrong table.
 
 ## Record layout
 
@@ -45,7 +110,7 @@ reliable. Meanings marked *code* were read from routines that use the field. Mea
 
 | Offset | Type | Meaning | Basis |
 |---|---|---|---|
-| 0x00 | char[32] | Name, replaced from `iname.dat`. 137 DVD items have no built-in name | code |
+| 0x00 | char[32] | Name, replaced from `iname.dat`. Not reliable as extracted; see [Limits](#limits) | code |
 | 0x20 | u16 | Category | code |
 | 0x22 | u16 | Kind within the category | values |
 | 0x26 | u16 | Spell or effect number, for potions, scrolls, crystals and spells. A scroll carries the number of the spell it casts | values |
@@ -96,9 +161,10 @@ Judged from the names of the items in each category.
 | 14 | Gold piles | |
 | 15 | Letters and other documents | |
 | 17 | Jewellery and belts | 0 bracelet or trinket, 1 ring, 2 belt |
-| 20 | Lockpicks | |
+| 20 | Tools | 0 lockpicks, 1 repair kit (Steam only) |
 | 21 | Nether spells | |
 | 22 | Rune spells | |
+| 23 | Abilities: the four class abilities, and item 660, which is a rune spell on DVD. Steam only | |
 
 ## Changes in the Steam release
 
@@ -123,6 +189,8 @@ Seven items are added: three repair kits (949 to 951) and the four class abiliti
 
 - Most field meanings above are judged from values. The routines that equip, use and
   describe an item will settle them.
-- An engine build for players cannot depend on Ghidra. It needs its own way to get the table
-  out of the player's executable, for instance by interpreting the builder routine, which
-  uses only a handful of instruction forms.
+- `ItemRecord` decodes only the fields marked *code*. The others wait for confirmation, and
+  those above 0x5A need the offset shift of the Steam layout.
+- `items.odl` keeps the records in the original layout of each release, because most fields
+  are not confirmed. Once they are, a new format version should store decoded fields under
+  one schema for both releases, which is also what mods will want to override.

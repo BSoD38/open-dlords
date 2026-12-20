@@ -1,0 +1,8 @@
+add_library(odl_data
+    src/item_table.cpp
+    src/source_id.cpp
+)
+add_library(odl::data ALIAS odl_data)
+
+target_include_directories(odl_data PUBLIC include)
+target_link_libraries(odl_data PUBLIC odl::formats PRIVATE odl_warnings)

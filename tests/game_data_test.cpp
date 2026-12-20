@@ -1,3 +1,4 @@
+#include "odl/data/item_table.h"
 #include "odl/formats/al_texture.h"
 #include "odl/formats/code_file.h"
 #include "odl/formats/data_tables.h"
@@ -6,6 +7,9 @@
 #include "odl/formats/npc_script.h"
 #include "odl/formats/string_table.h"
 #include "odl/formats/text_pak.h"
+#include "odl/importer/import.h"
+
+#include "temporary_directory.h"
 
 #include <doctest/doctest.h>
 
@@ -56,6 +60,16 @@ void for_each_game_file(const std::string& pattern, std::size_t minimum_per_inst
             check(data);
         }
     }
+}
+
+fs::path game_file(const fs::path& root, const std::string& pattern) {
+    const auto matches = files_matching(root, pattern);
+    REQUIRE_MESSAGE(!matches.empty(), root.string() << " has no file matching " << pattern);
+    return matches.front();
+}
+
+RecordTable load_table(const fs::path& root, const std::string& pattern, std::size_t record_size) {
+    return RecordTable::parse(read_file(game_file(root, pattern)), record_size);
 }
 
 } // namespace
@@ -186,17 +200,12 @@ TEST_CASE("game data: al textures parse") {
 TEST_CASE("game data: data tables parse and their references stay inside the tables they point to") {
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
-        const auto load = [&root](const std::string& name, std::size_t record_size) {
-            const auto matches = files_matching(root, name);
-            REQUIRE(!matches.empty());
-            return RecordTable::parse(read_file(matches.front()), record_size);
-        };
-        const auto npcs = load(R"(d6npc\.dat)", NpcRecord::size);
-        const auto lists = load(R"(d6trlist\.dat)", TreasureListRecord::size);
-        const auto treasures = load(R"(d6treas\.dat)", TreasureRecord::size);
-        const auto monsters = load(R"(d6mons\.dat)", MonsterRecord::size);
-        const auto sounds = load(R"(d6monsnd\.dat)", MonsterSoundRecord::size);
-        CHECK(load(R"(d6prop\.dat)", 64).count() > 0);
+        const auto npcs = load_table(root, R"(d6npc\.dat)", NpcRecord::size);
+        const auto lists = load_table(root, R"(d6trlist\.dat)", TreasureListRecord::size);
+        const auto treasures = load_table(root, R"(d6treas\.dat)", TreasureRecord::size);
+        const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
+        const auto sounds = load_table(root, R"(d6monsnd\.dat)", MonsterSoundRecord::size);
+        CHECK(load_table(root, R"(d6prop\.dat)", 64).count() > 0);
 
         for (std::size_t i = 1; i <= npcs.count(); ++i) {
             for (const auto treasure : NpcRecord::parse(npcs.record(i)).stock_treasures) {
@@ -231,5 +240,57 @@ TEST_CASE("game data: data tables parse and their references stay inside the tab
         for (std::size_t i = 1; i <= sounds.count(); ++i) {
             CHECK_NOTHROW(MonsterSoundRecord::parse(sounds.record(i)));
         }
+    }
+}
+
+TEST_CASE("game data: the imported item table covers every item the data refers to") {
+    using odl::data::ItemRecord;
+    using odl::data::ItemTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const TemporaryDirectory imported;
+        CHECK(odl::importer::import_needed(root, imported.path));
+        odl::importer::import_game(root, imported.path);
+        CHECK(!odl::importer::import_needed(root, imported.path));
+        const auto items = ItemTable::parse(read_file(imported.path / ItemTable::file_name));
+        CHECK((items.record_size == ItemTable::dvd_record_size || items.record_size == ItemTable::steam_record_size));
+
+        const auto names = StringTable::parse(read_file(game_file(root, R"(iname\.dat)")));
+        REQUIRE(!names.entries.empty());
+        CHECK(names.entries.size() == items.count);
+        CHECK(names.entries.back().id == items.count);
+
+        std::size_t existing = 0;
+        bool categories_valid = true;
+        for (std::size_t number = 1; number <= items.count; ++number) {
+            const auto item = ItemRecord::parse(items.record(number));
+            existing += item.exists ? 1 : 0;
+            categories_valid &= item.category <= 23;
+        }
+        CHECK(existing > 800);
+        CHECK(categories_valid);
+
+        bool references_valid = true;
+        const auto lists = load_table(root, R"(d6trlist\.dat)", TreasureListRecord::size);
+        for (std::size_t i = 1; i <= lists.count(); ++i) {
+            for (const auto slot : TreasureListRecord::parse(lists.record(i)).slots) {
+                references_valid &= slot <= items.count;
+            }
+        }
+        const auto treasures = load_table(root, R"(d6treas\.dat)", TreasureRecord::size);
+        for (std::size_t i = 1; i <= treasures.count(); ++i) {
+            for (const auto& entry : TreasureRecord::parse(treasures.record(i)).entries) {
+                if (entry.kind == TreasureRecord::Gold || entry.kind == TreasureRecord::Item) {
+                    references_valid &= entry.roll.base >= 1 && entry.roll.base <= items.count;
+                }
+            }
+        }
+        const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
+        for (std::size_t i = 1; i <= monsters.count(); ++i) {
+            for (const auto& gear : MonsterRecord::parse(monsters.record(i)).gear) {
+                references_valid &= gear.item >= 1 && gear.item <= items.count;
+            }
+        }
+        CHECK(references_valid);
     }
 }
