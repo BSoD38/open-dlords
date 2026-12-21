@@ -11,6 +11,9 @@
 #include "odl/importer/item_extraction.h"
 #include "odl/importer/pe_image.h"
 
+#include "level_commands.h"
+#include "tga.h"
+
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -28,19 +31,6 @@ namespace fs = std::filesystem;
 using namespace odl::formats;
 
 namespace {
-
-void write_tga(const fs::path& path, std::uint32_t width, std::uint32_t height, std::span<const std::byte> bgra) {
-    const auto low = [](std::uint32_t value) { return static_cast<std::byte>(value & 0xFF); };
-    const auto high = [](std::uint32_t value) { return static_cast<std::byte>((value >> 8) & 0xFF); };
-    // Uncompressed true-colour, 32 bits, top-left origin, 8 alpha bits.
-    std::vector<std::byte> file = {
-        std::byte{0}, std::byte{0}, std::byte{2},  std::byte{0},    std::byte{0}, std::byte{0},
-        std::byte{0}, std::byte{0}, std::byte{0},  std::byte{0},    std::byte{0}, std::byte{0},
-        low(width),   high(width),  low(height),   high(height),    std::byte{32}, std::byte{0x28},
-    };
-    file.insert(file.end(), bgra.begin(), bgra.end());
-    write_file(path, file);
-}
 
 int cmd_strings(std::span<const std::string> args) {
     const auto data = read_file(args[0]);
@@ -382,6 +372,9 @@ constexpr Command commands[] = {
      "Save the item table in the executable's own record layout, for studying a release", cmd_rawitems},
     {"table", "<npcs|lists|treasures|monsters|sounds> <file>",
      "List D6NPC.DAT, D6TRLIST.DAT, D6TREAS.DAT, D6MONS.DAT or D6MONSND.DAT", cmd_table},
+    {"level", "<file.bsp>", "Summarise a level from its .bsp and the files beside it", cmd_level},
+    {"levelobj", "<file.bsp> <out-dir>", "Export a level's geometry and textures as Wavefront OBJ, MTL and TGA", cmd_levelobj},
+    {"levelents", "<file.bsp>", "List a level's entities, lights, waypoints and placed objects", cmd_levelents},
 };
 
 int usage() {

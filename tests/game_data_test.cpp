@@ -3,6 +3,11 @@
 #include "odl/formats/code_file.h"
 #include "odl/formats/data_tables.h"
 #include "odl/formats/io.h"
+#include "odl/formats/level_bsp.h"
+#include "odl/formats/level_lighting.h"
+#include "odl/formats/level_navigation.h"
+#include "odl/formats/level_objects.h"
+#include "odl/formats/level_textures.h"
 #include "odl/formats/npc_pak.h"
 #include "odl/formats/npc_script.h"
 #include "odl/formats/string_table.h"
@@ -14,12 +19,15 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <regex>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -76,6 +84,106 @@ fs::path game_file(const fs::path& root, const std::string& pattern) {
 
 RecordTable load_table(const fs::path& root, const std::string& pattern, std::size_t record_size) {
     return RecordTable::parse(read_file(game_file(root, pattern)), record_size);
+}
+
+std::vector<std::byte> read_companion(const fs::path& bsp, const std::string& extension) {
+    const auto path = find_file_ignoring_case(bsp.parent_path(), bsp.stem().string() + "." + extension);
+    REQUIRE_MESSAGE(path.has_value(), bsp.string() << " has no ." << extension << " file");
+    return read_file(*path);
+}
+
+bool faces_use_existing_textures(const LevelBsp& bsp, const LevelTextures& textures) {
+    constexpr std::uint32_t flags_in_use = 0x1000 | 0x8000 | 0x20000;
+    bool valid = true;
+    for (const auto& info : bsp.texture_infos) {
+        valid &= info.flags == 0;
+        if (info.has_texture()) {
+            valid &= info.texture_index() < textures.textures.size() && (info.texture_flags() & ~flags_in_use) == 0;
+        } else {
+            valid &= info.texture == -1;
+        }
+    }
+    return valid;
+}
+
+// The rectangle the level compiler lays over a face: a grid of 64 units on two coordinate axes, one sample wider than the face on every side.
+LevelLightmaps::FaceLightmap compiled_lightmap(const LevelBsp& bsp, const LevelBsp::Face& face) {
+    const auto axes = lightmap_axes(bsp.planes[face.plane]);
+    const auto corners = bsp.face_vertices(face);
+    const auto span_along = [&](int axis) {
+        float low = INFINITY;
+        float high = -INFINITY;
+        for (const auto& corner : corners) {
+            const float value = axis == 0 ? corner.x : axis == 1 ? corner.y : corner.z;
+            low = std::min(low, value);
+            high = std::max(high, value);
+        }
+        const auto first = static_cast<std::int32_t>(std::floor(low / 64)) * 64 - 64;
+        const auto last = static_cast<std::int32_t>(std::ceil(high / 64)) * 64 + 64;
+        return std::pair{first, (last - first) / 64 + 1};
+    };
+    LevelLightmaps::FaceLightmap lightmap;
+    std::tie(lightmap.s_min, lightmap.width) = span_along(axes.s);
+    std::tie(lightmap.t_min, lightmap.height) = span_along(axes.t);
+    return lightmap;
+}
+
+struct LightmapTally {
+    std::size_t lit = 0;
+    std::size_t as_compiled = 0;
+};
+
+LightmapTally tally_lightmaps(const LevelBsp& bsp, const LevelLightmaps& lightmaps) {
+    LightmapTally tally;
+    for (std::size_t i = 0; i < bsp.faces.size(); ++i) {
+        const auto& stored = lightmaps.faces[i];
+        if (!stored.lit()) {
+            continue;
+        }
+        ++tally.lit;
+        const auto expected = compiled_lightmap(bsp, bsp.faces[i]);
+        tally.as_compiled += stored.s_min == expected.s_min && stored.t_min == expected.t_min && stored.width == expected.width &&
+                             stored.height == expected.height;
+    }
+    return tally;
+}
+
+bool doors_own_the_models_after_the_first(const LevelBsp& bsp) {
+    std::size_t doors = 0;
+    bool valid = !bsp.models.empty() && bsp.models.front().kind == LevelBsp::Model::World && !bsp.entities.empty() &&
+                 bsp.entities.front().find("classname") == "worldspawn";
+    for (const auto& entity : bsp.entities) {
+        if (entity.find("classname") != "func_door") {
+            continue;
+        }
+        ++doors;
+        const auto model = entity.find("model");
+        const auto kind = entity.find("d6type");
+        if (!model || !kind || model->size() < 2 || model->front() != '*') {
+            return false;
+        }
+        const auto index = static_cast<std::size_t>(std::stoul(std::string(model->substr(1))));
+        valid &= index >= 1 && index < bsp.models.size() && bsp.models[index].kind == std::stoul(std::string(*kind)) &&
+                 (bsp.models[index].kind == LevelBsp::Model::SlidingDoor || bsp.models[index].kind == LevelBsp::Model::RotatingDoor);
+    }
+    return valid && doors + 1 == bsp.models.size();
+}
+
+bool inside_world_model(const LevelBsp& bsp, const Vec3& point) {
+    const auto& world = bsp.models.front();
+    return point.x >= world.mins.x && point.x <= world.maxs.x && point.y >= world.mins.y && point.y <= world.maxs.y &&
+           point.z >= world.mins.z && point.z <= world.maxs.z;
+}
+
+bool leaves_see_themselves(const LevelBsp& bsp) {
+    bool valid = true;
+    // Leaf 0 is the solid leaf and has no bit of its own.
+    for (std::size_t leaf = 1; leaf < bsp.leaves.size(); ++leaf) {
+        if (bsp.leaves[leaf].visibility_offset != LevelBsp::Leaf::no_visibility) {
+            valid &= bsp.visible_leaves(leaf)[leaf];
+        }
+    }
+    return valid;
 }
 
 } // namespace
@@ -358,5 +466,74 @@ TEST_CASE("game data: the imported item table covers every item the data refers 
             }
         }
         CHECK(references_valid);
+    }
+}
+
+TEST_CASE("game data: the files of every level parse and agree with each other") {
+    for (const auto& root : install_dirs()) {
+        const auto prop_count = load_table(root, R"(d6prop\.dat)", 64).count();
+        const auto monster_count = load_table(root, R"(d6mons\.dat)", MonsterRecord::size).count();
+        const auto item_count = StringTable::parse(read_file(game_file(root, R"(iname\.dat)"))).entries.size();
+
+        const auto levels = files_matching(root, R"(.*\.bsp)");
+        CHECK(levels.size() >= 40);
+        std::size_t objects_placed = 0;
+        for (const auto& path : levels) {
+            CAPTURE(path.string());
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto textures = LevelTextures::parse(read_companion(path, "twd"));
+            const auto lightmaps = LevelLightmaps::parse(read_companion(path, "lf"), read_companion(path, "ls"));
+            const auto lights = LevelLights::parse(read_companion(path, "lgt"), read_companion(path, "rgb"), read_companion(path, "int"));
+            const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
+            const auto objects = LevelObjects::parse(read_companion(path, "bol"));
+
+            CHECK(faces_use_existing_textures(bsp, textures));
+            CHECK(doors_own_the_models_after_the_first(bsp));
+            CHECK(leaves_see_themselves(bsp));
+            CHECK(static_cast<std::size_t>(bsp.models.front().visible_leaf_count) < bsp.leaves.size());
+            CHECK(bsp.surface_edge_tags.size() == bsp.surface_edges.size());
+            CHECK(std::all_of(bsp.faces.begin(), bsp.faces.end(), [](const auto& face) {
+                return face.light_offset == -1 && face.styles == std::array<std::uint8_t, 4>{255, 255, 255, 255} && face.side <= 1;
+            }));
+            CHECK(std::all_of(textures.textures.begin(), textures.textures.end(), [](const auto& texture) { return texture.mips.size() == 4; }));
+
+            REQUIRE(lightmaps.faces.size() == bsp.faces.size());
+            const auto tally = tally_lightmaps(bsp, lightmaps);
+            CHECK(tally.as_compiled == tally.lit);
+
+            std::set<std::uint32_t> light_ids;
+            for (const auto& light : lights.lights) {
+                light_ids.insert(light.entity_id);
+            }
+            CHECK(light_ids.size() == lights.lights.size());
+            CHECK(std::all_of(lights.lights.begin(), lights.lights.end(), [&](const auto& light) { return inside_world_model(bsp, light.position); }));
+
+            CHECK(navigation.leaf_nodes.size() == bsp.leaves.size());
+            CHECK(navigation.next_id >= navigation.nodes.size());
+            CHECK(std::all_of(navigation.nodes.begin(), navigation.nodes.end(), [&](const auto& node) { return inside_world_model(bsp, node.position); }));
+
+            objects_placed += objects.objects.size();
+            bool objects_fit = true;
+            for (const auto& object : objects.objects) {
+                const auto& position = object.position;
+                objects_fit &= inside_world_model(bsp, {position.x / world_units_per_level_unit, position.y / world_units_per_level_unit,
+                                                          position.z / world_units_per_level_unit});
+                switch (object.kind) {
+                case LevelObjects::Kind::Prop:
+                    objects_fit &= object.number >= 1 && object.number <= prop_count;
+                    break;
+                case LevelObjects::Kind::Monster:
+                    objects_fit &= object.number >= 1 && object.number <= monster_count;
+                    break;
+                case LevelObjects::Kind::Item:
+                    objects_fit &= object.number >= 1 && object.number <= item_count;
+                    break;
+                default:
+                    objects_fit &= static_cast<char>(object.kind) == 'B' && object.number == 0;
+                }
+            }
+            CHECK(objects_fit);
+        }
+        CHECK(objects_placed > 3000);
     }
 }

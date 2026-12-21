@@ -1,5 +1,6 @@
 #pragma once
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -11,6 +12,14 @@ struct ByteBuilder {
     ByteBuilder& u8(std::uint8_t value) { return little_endian(value, 1); }
     ByteBuilder& u16(std::uint16_t value) { return little_endian(value, 2); }
     ByteBuilder& u32(std::uint32_t value) { return little_endian(value, 4); }
+    ByteBuilder& i16(std::int16_t value) { return u16(static_cast<std::uint16_t>(value)); }
+    ByteBuilder& i32(std::int32_t value) { return u32(static_cast<std::uint32_t>(value)); }
+    ByteBuilder& f32(float value) { return u32(std::bit_cast<std::uint32_t>(value)); }
+
+    ByteBuilder& append(const ByteBuilder& other) {
+        bytes.insert(bytes.end(), other.bytes.begin(), other.bytes.end());
+        return *this;
+    }
 
     ByteBuilder& text(std::string_view value) {
         for (const char c : value) {

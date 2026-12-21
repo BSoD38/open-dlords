@@ -5,31 +5,13 @@ needs confirming in Ghidra.
 
 ## Levels
 
-A level is a set of files sharing one stem in the install root, for example `moors79.*`. The
-The Collector's Edition has 40 levels; the Steam release has the same 40, byte-identical, plus `bsp_blank` and
-`camtestA01`.
+The files that make up a level (`.bsp`, `.twd`, `.lf`, `.ls`, `.lgt`, `.rgb`, `.int`, `.nvs`,
+`.l2n`, `.bol`) are decoded, see [level.md](level.md).
 
-| Extension | Largest | Notes |
-|---|---|---|
-| `.bsp` | 11.2 MiB | Geometry. Starts with a table of u32 offsets, so probably a lump directory |
-| `.twd` | 17.3 MiB | The largest file of most levels |
-| `.lf`, `.lfs` | 1.5 MiB | Always the same size as each other |
-| `.ls`, `.lss` | 2.9 MiB, 0.6 MiB | |
-| `.lgt` | 16 KiB | Lights (*guess* from the name) |
-| `.nvs` | 26 KiB | |
-| `.bol` | 25 KiB | Starts with a u32 count |
-| `.int` | 12 KiB | Descending u32 ids at the start |
-| `.l2n` | 59 KiB | |
-| `.rgb` | 4 KiB | |
-| `.db` | 3 KiB | Not present for every level; most differ between the releases |
-
-`bsp_blank` is the smallest possible level (a 2,788-byte `.bsp`), which makes it a good first
-target for working out each header.
-
-Each level also has scene tables numbered by level slot, `D6BOUNnn`, `D6LINKnn`, `D6SPECnn`,
+Still to do: the scene tables numbered by level slot, `D6BOUNnn`, `D6LINKnn`, `D6SPECnn`,
 `D6SWITnn`, `D6TRAPnn`, `D6TRIGnn` (`.DAT`, 64 slots each; boundaries, links, specials,
-switches, traps, triggers by name). They sit in the install root in the Collector's Edition and in
-`SceneData/` in the Steam release.
+switches, traps, triggers by name). They sit in the install root in the Collector's Edition
+and in `SceneData/` in the Steam release.
 
 ## Overworld
 

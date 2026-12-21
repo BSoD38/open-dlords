@@ -20,6 +20,12 @@ installs under test.
 | Bytecode inside `NPCDATA.PAK` | NPC behaviour and dialogue logic | [npc-script.md](npc-script.md) | `disassemble_npc_script` |
 | `*.al8`, `*.al4` | Effect, sprite and sky textures | [al-texture.md](al-texture.md) | `AlTexture` |
 | `D6NPC.DAT`, `D6MONS.DAT`, `D6TREAS.DAT`, `D6TRLIST.DAT`, `D6MONSND.DAT` | NPCs, monsters, treasure and monster sounds | [data-tables.md](data-tables.md) | `RecordTable` and one type per table |
+| `*.bsp` | Level geometry, collision, visibility, entities | [level.md](level.md#geometry-bsp) | `LevelBsp` |
+| `*.twd` | Level textures | [level.md](level.md#textures-twd) | `LevelTextures` |
+| `*.lf`, `*.ls` | Level lightmaps | [level.md](level.md#lightmaps-lf-and-ls) | `LevelLightmaps` |
+| `*.lgt`, `*.rgb`, `*.int` | Level lights | [level.md](level.md#lights-lgt-rgb-int) | `LevelLights` |
+| `*.nvs`, `*.l2n` | Level waypoints | [level.md](level.md#waypoints-nvs-and-l2n) | `LevelNavigation` |
+| `*.bol` | Props, monsters and items placed in a level | [level.md](level.md#objects-bol) | `LevelObjects` |
 
 Decoded in part:
 

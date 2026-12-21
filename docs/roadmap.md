@@ -38,7 +38,10 @@
 - [ ] Remaining fields of the monster and prop tables
 - [ ] Per-level scene tables
 - [ ] Configuration and key bindings
-- [ ] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
+- [x] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
+      ([formats/level.md](formats/level.md))
+- [ ] Level files: what the renderer and the door, liquid and waypoint code do with the
+      fields listed as open in that page
 - [ ] Overworld terrain (`TERRDATA.*`, `TREELIST.DAT`)
 - [ ] Granny GR2 models and animations
 - [ ] Standalone viewer: a level, an animated model, a texture

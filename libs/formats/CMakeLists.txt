@@ -3,6 +3,11 @@ add_library(odl_formats
     src/code_file.cpp
     src/data_tables.cpp
     src/io.cpp
+    src/level_bsp.cpp
+    src/level_lighting.cpp
+    src/level_navigation.cpp
+    src/level_objects.cpp
+    src/level_textures.cpp
     src/npc_pak.cpp
     src/npc_script.cpp
     src/string_table.cpp

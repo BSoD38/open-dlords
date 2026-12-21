@@ -70,6 +70,12 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   onwards, which hold most labels and messages, start at 1.5C `031171a0` and steam
   `0334eca0`, four bytes apart. A routine that prints a field next to such a label is the
   quickest way to learn what the field means.
+- Fields of a structure reached through a pointer have no cross-references, so `Xrefs`
+  cannot find their readers. Disassemble the code section with `objdump` and search for the
+  field's offset next to the offsets of its neighbours.
+- A loader is easiest to find from the extension it appends to a name. Extensions are too
+  short for Ghidra to define as strings, so `StringRefs` misses them: find the bytes in the
+  executable and give `Xrefs` their address.
 - The same routine rarely decompiles to the same shape in both releases. To compare them,
   split both by switch case, replace addresses and variable names with placeholders and diff
   the result; struct sizes differ between the releases and have to be mapped first.

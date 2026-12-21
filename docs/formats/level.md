@@ -1,0 +1,409 @@
+# Level files
+
+A level is a set of files sharing one stem in the install root, for example `Inn21.bsp`,
+`Inn21.twd`, `Inn21.lf`. File names are matched without regard to case; the installs mix
+`crypt32.bsp` with `Crypt32.twd`.
+
+The Collector's Edition has 40 levels. The Steam release has the same 40 plus `bsp_blank` and
+`camtestA01`. Every file of the 40 shared levels is byte-identical in both releases except
+`interior_weaponshop11.bol`, where one monster stands elsewhere.
+
+| Files | Contents | Largest | Reader |
+|---|---|---|---|
+| `.bsp` | Geometry, collision, visibility, entities | 11.2 MiB | `LevelBsp` |
+| `.twd` | Wall textures | 17.3 MiB | `LevelTextures` |
+| `.lf`, `.ls` | Lightmap rectangle of each face, and the samples | 1.5 and 2.9 MiB | `LevelLightmaps` |
+| `.lgt`, `.rgb`, `.int` | Point lights: place, colour, intensity | 16 KiB | `LevelLights` |
+| `.nvs`, `.l2n` | Waypoint graph, and the waypoint of each BSP leaf | 26 and 59 KiB | `LevelNavigation` |
+| `.bol` | Props, monsters and items placed in the level | 25 KiB | `LevelObjects` |
+| `.lfs`, `.lss`, `.db` | Not read by the game, see [below](#files-the-game-does-not-read) | | none |
+
+Every reader checks the references it can check on its own (indices, offsets, counts) and
+throws `FormatError` on a file that breaks them. The readers parse all 82 levels of both
+installs.
+
+The per-level scene tables (`D6BOUNnn.DAT` and the like) are a separate subject, see
+[survey.md](survey.md#levels).
+
+## Units and axes
+
+- Y is up. Floors are planes whose normal points along Y.
+- Lengths in `.bsp`, `.lgt` and `.nvs` are in level units. The game multiplies them by 16 to
+  get world units and then adds the level's origin in the world
+  (`world_units_per_level_unit`).
+- Positions in `.bol` are already in world units, measured from the level's origin.
+- Angles in `.bol` count 1024 to a full turn.
+
+## Geometry: `.bsp`
+
+The layout is Quake's BSP with the 16-bit indices widened to 32 bits, a few fields added and
+the texture and lighting lumps put to other uses.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | u32 | Version, 28 |
+| 4 | 15 × (u32 offset, u32 length) | The lumps, in the order below |
+
+| Lump | Contents | Record size |
+|---|---|---|
+| 0 | Entities, as text | |
+| 1 | Planes | 20 |
+| 2 | Empty in every level (Quake keeps textures here) | |
+| 3 | Vertices: 3 floats | 12 |
+| 4 | Visibility | |
+| 5 | Nodes | 32 |
+| 6 | Texture info | 52 |
+| 7 | Faces | 26 |
+| 8 | One u16 per surface edge (Quake keeps lighting here), see [open points](#open-points) | 2 |
+| 9 | Clip nodes | 12 |
+| 10 | Leaves | 32 |
+| 11 | Mark surfaces: u32 face numbers, listed per leaf | 4 |
+| 12 | Edges: two u32 vertex numbers | 8 |
+| 13 | Surface edges: i32 | 4 |
+| 14 | Models | 68 |
+
+The game refuses a level with 39,999 nodes or 79,999 faces, or more. The largest shipped
+level, `moors79`, has 32,899 and 63,924.
+
+### Plane
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | 3 floats | Normal |
+| 12 | float | Distance from the origin along the normal |
+| 16 | i32 | Type: 0, 1, 2 when the normal is exactly the X, Y or Z axis; 3, 4, 5 when it is mostly along X, Y or Z. Ties go to X, then Y |
+
+### Node
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | i32 | Plane |
+| 4 | 2 × i32 | Children: first the side the plane's normal points to, then the other. A negative child `c` is leaf `-(c + 1)` |
+| 12 | 3 × i16 | Bounding box minimum |
+| 18 | 3 × i16 | Bounding box maximum |
+| 24 | u32 | First face |
+| 28 | u32 | Number of faces |
+
+### Texture info
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | 4 floats | S axis: texture s = x·a + y·b + z·c + d, in texels |
+| 16 | 4 floats | T axis, likewise |
+| 32 | 3 floats | A point on the plane of the faces that use this record. No use of it by the game has been found; the `.lfs` lightmaps are measured from it, see [below](#files-the-game-does-not-read) |
+| 44 | i32 | Texture, see below |
+| 48 | u32 | 0 in every level. The game uses it as a scratch mark while it binds textures |
+
+The texture field is −1 for a face without a texture (315 records). Otherwise its low 12 bits
+are the number of a texture in the level's `.twd`. Dividing s and t by the texture's size
+gives texture coordinates that tile seamlessly across neighbouring faces.
+
+Higher bits of the texture field are flags:
+
+| Bit | Seen on | What the game does |
+|---|---|---|
+| `0x1000`, `0x4000`, `0x10000` | `0x1000` on 3 records | Cleared when the level is loaded |
+| `0x2000`, `0x8000` | `0x8000` on 58 records: water, lava, `grey` and a few others | The face is left out when textures are bound |
+| `0x20000` | 20 records: stained-glass windows and `bluishstonelght` | Not found yet |
+
+### Face
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | u32 | Plane |
+| 4 | u16 | Side: 1 when the face looks against the plane's normal |
+| 6 | u32 | First surface edge |
+| 10 | u32 | Number of surface edges |
+| 14 | u32 | Texture info |
+| 18 | 4 × u8 | Quake's light styles; 255 everywhere |
+| 22 | i32 | Quake's lightmap offset; −1 everywhere. Lighting is in `.lf` and `.ls` |
+
+A face's corners come from its surface edges in order. A surface edge `e` ≥ 0 gives the
+first vertex of edge `e`; a negative one gives the second vertex of edge `−e`. Faces have 3
+to 28 corners, listed clockwise as seen from the side the face looks to.
+
+After loading, the game computes one bit per corner of each face from the cross product of
+the two sides that meet there. It appears to tell real corners from points on a straight
+side.
+
+### Clip node
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | i32 | Plane |
+| 4 | 2 × i32 | Children. A negative child is the contents on that side: −1 open, −2 solid |
+
+### Leaf
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | i32 | Contents: −1 open, −2 solid, −3 and −4 liquids |
+| 4 | i32 | Offset of the leaf's visibility data in lump 4, or −1 |
+| 8 | 3 × i16 | Bounding box minimum |
+| 14 | 3 × i16 | Bounding box maximum |
+| 20 | u32 | First mark surface |
+| 24 | u32 | Number of mark surfaces |
+| 28 | 4 × u8 | See [open points](#open-points) |
+
+Leaf 0 is the one solid leaf: every solid side of a node points to it, and every other leaf
+hangs from exactly one node. Contents −3 marks 2,877 leaves and −4 marks 11; which liquid
+each stands for has not been checked against the game.
+
+### Visibility
+
+A leaf's visibility data is a row of bits, one per leaf starting with leaf 1, least
+significant bit first. The row covers as many leaves as the first model's visible leaf count.
+It is run-length coded as in Quake: a zero byte is followed by a count of zero bytes it stands
+for; any other byte is copied. In every level each leaf that has visibility data can see
+itself.
+
+`LevelBsp::visible_leaves` expands one row. A leaf without data is treated as seeing
+everything.
+
+### Model
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | 3 floats | Bounding box minimum |
+| 12 | 3 floats | Bounding box maximum |
+| 24 | 3 floats | Origin |
+| 36 | 4 × i32 | Head nodes: `[0]` in the nodes, `[1]` and `[2]` in the clip nodes, `[3]` unused |
+| 52 | i32 | Number of visible leaves |
+| 56 | u32 | First face |
+| 60 | u32 | Number of faces |
+| 64 | u32 | Kind: 0 the level itself, 1 a sliding door, 2 a rotating door |
+
+Model 0 is the level. Every other model belongs to exactly one `func_door` entity, and its
+kind equals that entity's `d6type`.
+
+### Entities
+
+Lump 0 is NUL-terminated text in Quake's form: `{`, pairs of quoted keys and values, `}`.
+Three classes occur.
+
+| Class | Keys |
+|---|---|
+| `worldspawn` | `worldtype` (always `0`) |
+| `func_door` | `model` (`*N`, a model number), `d6entid`, `d6type` (1 slides, 2 rotates), `d6axis` (0, 1, 2), `d6maxmove`, `d6rotx`, `d6roty`, `d6rotz`, `d6flags` (always `0`) |
+| `light` | `origin`, `d6light` (radius), `d6entid`, `d6type` (always `3`) |
+
+Sliding doors have all three rotations at zero; rotating doors never do. What `d6axis` and
+`d6maxmove` mean for each kind is still to be read from the door code.
+
+The `light` entities are only a part of the level's lights. The full list is in `.lgt`, where
+2,193 of the 2,282 light entities appear with the same position, radius and id.
+
+## Textures: `.twd`
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | i32 | −666 when every texture has 4 mip levels. Without it this field is the count and textures have one level |
+| 4 | u32 | Number of textures |
+
+Then for each texture:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | char[80] | The source bitmap's path with its dot replaced by a NUL, for example `dungmain\bluishstonelght`, NUL, `bmp`, NUL. Bytes after that are leftovers |
+| 80 | u32 | Width |
+| 84 | u32 | Height |
+| 88 | u16[] | Pixels of each mip level, largest first, each level half the size of the one before. Rows run top to bottom |
+
+Pixels are RGB565. Width and height must be equal and 512, 256 or 128; the game stops with
+"Invalid Texture Size in WADFILE" otherwise. Every shipped file has the −666 marker. Across
+both installs there are 2,891 textures: 2,275 of 256, 398 of 512, 218 of 128.
+
+The game identifies a texture by the part of the name before the NUL and shares one copy
+between levels that are loaded together.
+
+## Lightmaps: `.lf` and `.ls`
+
+`.ls` holds the samples:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | u32 | Number of bytes that follow |
+| 4 | u16[] | Samples, RGB565 |
+
+`.lf` holds one 24-byte record per face of the `.bsp`, in the same order:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | i32 | Position of the first sample along the lightmap's s axis, in level units |
+| 4 | i32 | Likewise along its t axis |
+| 8 | i32 | Width in samples |
+| 12 | i32 | Height in samples |
+| 16 | u32 | Width × height |
+| 20 | i32 | Byte offset of the face's samples in `.ls`, after its 4-byte header |
+
+A face without lighting has all six fields at zero. The game keeps the first four fields as
+16-bit numbers. While loading it brightens every sample a little (red +2, green +4, blue +3,
+each clamped), and converts to RGB555 when the display needs that.
+
+Samples lie on a grid of 64 level units (`LevelLightmaps::luxel_size`) along two coordinate
+axes chosen from the face's plane (`lightmap_axes`):
+
+| Plane type | s axis | t axis |
+|---|---|---|
+| 0 and 3 (facing X) | Z | Y |
+| 1 (flat floor or ceiling) | X | Z |
+| 2 and 5 (facing Z) | X | Y |
+| 4, normal's Y above 0.95 | X | Z |
+| 4 otherwise | Z and Y when the normal's X outweighs its Z, else X and Y | |
+
+The rectangle reaches one sample beyond the face on every side. With `lo` and `hi` the
+smallest and largest coordinate of the face's corners on an axis, the first sample is at
+`floor(lo / 64) × 64 − 64` and the last at `ceil(hi / 64) × 64 + 64`.
+
+This rule was derived from the files, not from the level compiler, and reproduces the
+rectangle of all 507,002 lit faces of the Collector's Edition. The exact slope where a
+type 4 plane stops counting as a floor lies between a normal Y of 0.9500 and 0.9521; no
+shipped face falls in between.
+
+## Lights: `.lgt`, `.rgb`, `.int`
+
+The three files list the same lights in the same order. The number of lights is the size of
+`.lgt` divided by 16.
+
+`.lgt`, 16 bytes per light:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | 3 floats | Position, in level units |
+| 12 | float | Radius. The game multiplies it by 20 |
+
+`.rgb`, 4 bytes per light: red, green, blue, and a zero byte. Without the file every light
+is white.
+
+`.int` starts with a u32 the game skips. It is not the number of lights; it looks like the
+editor's count of entities. Then 12 bytes per light:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | u32 | Intensity: 0 to 250 for most lights, at most 12,000. Without the file it is 0 |
+| 4 | u32 | Entity id, unique in the level; equals `d6entid` of the matching `light` entity |
+| 8 | u32 | Zero except on 20 lights each of `dungC180at512` and `dungC193` and one of `swampinterior_south_only14`, see [open points](#open-points) |
+
+Followed down the node tree, 6,109 of the 6,265 lights land in an open or liquid leaf whose
+box contains them. The other 156 sit inside solid geometry.
+
+## Waypoints: `.nvs` and `.l2n`
+
+`.nvs`:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | i32 | −666 |
+| 4 | u32 | Skipped by the game. At least the number of waypoints, usually the highest id plus one |
+| 8 | u32 | Number of waypoints |
+
+Then 32 bytes per waypoint:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | 3 floats | Position, in level units |
+| 12 | u32 | 0 |
+| 16 | 6 × i16 | Linked waypoints by index, −1 for an unused slot |
+| 28 | u16 | Flags; bits `0x01`, `0x02`, `0x08`, `0x10`, `0x20` occur, meanings not decoded |
+| 30 | u16 | Id, unique in the level and below 20,000. The game builds a table from id to waypoint |
+
+`.l2n` has one i32 per leaf of the `.bsp`: the index of that leaf's waypoint, or −1.
+
+In memory the game numbers waypoints from 1 and keeps 0 for "none", so it adds 1 to every
+link and every `.l2n` entry while loading.
+
+## Objects: `.bol`
+
+64-byte records. The first one only holds the total number of records as a u32, itself
+included. The others each place one object:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | char | Kind: `P` prop, `M` monster, `I` item |
+| 1 | char[3] | Number, three decimal digits: a `D6PROP.DAT` record, a `D6MONS.DAT` record, or an item |
+| 4 | 3 floats | Position, in world units from the level's origin |
+| 16 | 3 floats | Angles about X, Y and Z |
+| 28 | u32 | 0 |
+| 32 | 4 × u8 | Options, by kind, below |
+| 36 | 28 bytes | 0 |
+
+The game skips records of any other kind. 21 records of kind `B` exist, all numbered 000.
+
+The game keeps a handle for each object under its record number, counted from 1 and offset
+by the objects of the levels loaded before.
+
+Options:
+
+| Kind | Byte | Meaning |
+|---|---|---|
+| Prop | 0 | Non-zero on 64 props; effect not decoded |
+| Prop | 1 | Non-zero sets object flag `0x20000` |
+| Prop | 2 | Non-zero sets object flag `0x40000` |
+| Prop | 3 | Bit `0x01` sets object flag `0x100000`. The value 2 also occurs |
+| Monster | 0 | Spawn flags; bits `0x08`, `0x10`, `0x20`, `0x40` are tested |
+| Monster | 1 | A second spawn parameter: 0 to 5, 98 or 99 |
+| Item | 0 | Bits `0x01` and `0x02` are tested when the item is created; effect not decoded |
+
+The props, monsters and items of all levels: 3,200, 254 and 33 in the Collector's Edition;
+3,290, 256 and 40 in the Steam release, the difference being its two extra levels.
+
+## Files the game does not read
+
+Neither executable contains the names of these extensions.
+
+- `.lfs` and `.lss` are a second set of lightmaps: the layout of `.lf` and `.ls`, but one
+  byte per sample, an intensity from 0 to 31. They hold the same lighting without its colour.
+  On a face the values follow the brightest channel of the colour lightmap closely (median
+  correlation 0.89 over the 7,943 larger axis-aligned faces of four levels).
+
+  Their rectangles lie in the face's texture space instead of on coordinate axes. Positions
+  are measured from the texture info's anchor point along the S and T axes taken at unit
+  length. With `lo` and `hi` the extent of the face's corners, the first sample is at
+  `floor((lo − 1) / 64) × 64` and the last at `ceil(hi / 64) × 64`. This reproduces 506,068
+  of the 507,002 rectangles of the Collector's Edition.
+
+  Why the level compiler writes them is not known. A single-channel lightmap in texture space
+  is what Quake's tools produce, so they may be the format the engine used before it had
+  coloured lighting.
+- `.db` is the level compiler's log, plain text. Only the Collector's Edition ships it.
+
+## Where the game loads them
+
+Addresses are in the Collector's Edition executable.
+
+| Routine | Does |
+|---|---|
+| `0052df90` | Loads one level by name and places it in the world |
+| `00409f30` | Reads the collision half of a `.bsp`: models, planes, leaves, nodes, clip nodes, entities |
+| `0040a3d0` | Reads the rest of the `.bsp` and calls the loaders below |
+| `00409ad0` | `.lf` and `.ls` |
+| `005377b0` | `.twd` |
+| `00412010` | `.lgt`, `.rgb`, `.int` |
+| `004a5280` | `.nvs` and `.l2n` |
+| `005100c0` | `.bol` |
+
+The Steam executable opens the same extensions.
+
+## Tools
+
+- `dltool level <file.bsp>` prints the size of everything in a level.
+- `dltool levelents <file.bsp>` lists its entities, models, textures, lights, waypoints and
+  objects.
+- `dltool levelobj <file.bsp> <out-dir>` writes the geometry as Wavefront OBJ with one
+  material per texture, and the textures as TGA. Coordinates are written as stored. A
+  top-down render of `Inn21` made from this export shows the rooms, the tables and floor
+  textures that continue unbroken from face to face.
+
+## Open points
+
+- Lump 8 of the `.bsp`: a u16 per surface edge, 0 to 30, the same for every use of a vertex.
+  The game keeps the lump in memory; nothing that reads it has been found.
+- The last four bytes of a leaf. The first is a small number that varies from leaf to leaf;
+  the others are 255, or 0 in a few thousand leaves.
+- Texture flags `0x8000` and `0x20000`, and how the renderer treats such faces.
+- The third number of an `.int` record.
+- Waypoint flags, and what the game looks waypoints up by id for.
+- Door keys `d6axis` and `d6maxmove`, the `B` objects, and the option bytes of props and
+  monsters beyond the bits listed.
+- How a level is placed in the world: the caller of `0052df90` passes grid positions in
+  units of 1024 world units.
