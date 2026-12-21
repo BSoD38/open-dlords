@@ -30,12 +30,18 @@ namespace {
 
 std::vector<fs::path> install_dirs() {
     std::vector<fs::path> dirs;
-    for (const char* variable : {"DLORDS_DVD_DIR", "DLORDS_STEAM_DIR"}) {
+    for (const char* variable : {"DLORDS_COLLECTORS_DIR", "DLORDS_STEAM_DIR"}) {
         if (const char* value = std::getenv(variable); value != nullptr && fs::is_directory(value)) {
             dirs.emplace_back(value);
         }
     }
     return dirs;
+}
+
+bool is_steam_edition(const fs::path& install) {
+    auto name = odl::importer::find_game_executable(install).filename().string();
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return name == "dlsteamedition.exe";
 }
 
 std::vector<fs::path> files_matching(const fs::path& root, const std::string& pattern) {
@@ -253,14 +259,13 @@ TEST_CASE("game data: the imported item table covers every item the data refers 
         odl::importer::import_game(root, imported.path);
         CHECK(!odl::importer::import_needed(root, imported.path));
         const auto items = ItemTable::parse(read_file(imported.path / ItemTable::file_name));
-        CHECK((items.record_size == ItemTable::dvd_record_size || items.record_size == ItemTable::steam_record_size));
 
         const auto names = StringTable::parse(read_file(game_file(root, R"(iname\.dat)")));
         REQUIRE(!names.entries.empty());
-        CHECK(names.entries.size() == items.count);
-        CHECK(names.entries.back().id == items.count);
+        CHECK(names.entries.size() == items.count());
+        CHECK(names.entries.back().id == items.count());
 
-        const bool steam = items.record_size == ItemTable::steam_record_size;
+        const bool steam = is_steam_edition(root);
         std::size_t existing = 0;
         std::size_t bows = 0;
         std::size_t spells_with_mana_cost = 0;
@@ -269,14 +274,17 @@ TEST_CASE("game data: the imported item table covers every item the data refers 
         bool gold_amounts_ordered = true;
         bool flags_fit_categories = true;
         bool steam_fields_fit_release = true;
-        for (std::size_t number = 1; number <= items.count; ++number) {
-            const auto item = ItemRecord::parse(items.record(number));
+        bool ranges_ordered = true;
+        for (std::size_t number = 1; number <= items.count(); ++number) {
+            const auto& item = items.item(number);
             if (!item.exists()) {
                 continue;
             }
             ++existing;
             numbers_in_range &= item.category <= ItemRecord::ClassAbility && item.skill < 64 &&
-                                item.charge_type < 13 && item.ammunition_kind < 6 && item.identify_level <= 20;
+                                item.charge_type < 13 && item.ammunition_kind < 6 && item.identify_level <= 20 &&
+                                item.use_effect <= ItemRecord::RestoreMana && item.accuracy <= 8 &&
+                                item.recharge_seconds >= 0 && item.regeneration_seconds >= 0;
             for (const auto& hit : item.hit_effects) {
                 numbers_in_range &= hit.effect < 16 && hit.chance <= 100;
             }
@@ -286,15 +294,28 @@ TEST_CASE("game data: the imported item table covers every item the data refers 
             if (item.category == ItemRecord::Weapon && item.kind == 2) {
                 ++bows;
                 bows_fire_ammunition &= item.ammunition_kind == 1 && item.projectile_item >= 1 &&
-                                        item.projectile_item <= items.count &&
-                                        ItemRecord::parse(items.record(item.projectile_item)).category ==
-                                            ItemRecord::Ammunition;
+                                        item.projectile_item <= items.count() &&
+                                        items.item(item.projectile_item).category == ItemRecord::Ammunition;
+            }
+            if (item.medium_range != 0) {
+                ranges_ordered &= item.category == ItemRecord::Weapon && item.kind == 1 &&
+                                  item.reach <= item.medium_range && item.medium_range <= item.range;
             }
             if (item.category == ItemRecord::Gold) {
                 gold_amounts_ordered &= item.value >= 1 && item.value <= item.quantity;
             }
-            if (item.has(ItemRecord::TwoHanded) || item.has(ItemRecord::MagicWeaponUsableInMelee)) {
-                flags_fit_categories &= item.category == ItemRecord::Weapon;
+            if (item.has(ItemRecord::TwoHanded) || item.has(ItemRecord::MagicWeaponUsableInMelee) ||
+                item.has(ItemRecord::OffHand) || item.accuracy != 0) {
+                flags_fit_categories &= item.category == ItemRecord::Weapon || item.category == ItemRecord::Ammunition;
+            }
+            if (item.attack_flags != 0) {
+                flags_fit_categories &= item.attack_flags == ItemRecord::Axe && item.category == ItemRecord::Weapon;
+            }
+            if (item.has(ItemRecord::ReflectsProjectiles)) {
+                flags_fit_categories &= item.category == ItemRecord::Shield;
+            }
+            if (item.has(ItemRecord::FemaleOnly) || item.has(ItemRecord::WornInPlaceOfHair)) {
+                flags_fit_categories &= item.category == ItemRecord::Armour;
             }
             if (item.mana_cost != 0) {
                 ++spells_with_mana_cost;
@@ -312,27 +333,28 @@ TEST_CASE("game data: the imported item table covers every item the data refers 
         CHECK(gold_amounts_ordered);
         CHECK(flags_fit_categories);
         CHECK(steam_fields_fit_release);
+        CHECK(ranges_ordered);
         CHECK((spells_with_mana_cost > 50) == steam);
 
         bool references_valid = true;
         const auto lists = load_table(root, R"(d6trlist\.dat)", TreasureListRecord::size);
         for (std::size_t i = 1; i <= lists.count(); ++i) {
             for (const auto slot : TreasureListRecord::parse(lists.record(i)).slots) {
-                references_valid &= slot <= items.count;
+                references_valid &= slot <= items.count();
             }
         }
         const auto treasures = load_table(root, R"(d6treas\.dat)", TreasureRecord::size);
         for (std::size_t i = 1; i <= treasures.count(); ++i) {
             for (const auto& entry : TreasureRecord::parse(treasures.record(i)).entries) {
                 if (entry.kind == TreasureRecord::Gold || entry.kind == TreasureRecord::Item) {
-                    references_valid &= entry.roll.base >= 1 && entry.roll.base <= items.count;
+                    references_valid &= entry.roll.base >= 1 && entry.roll.base <= items.count();
                 }
             }
         }
         const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
         for (std::size_t i = 1; i <= monsters.count(); ++i) {
             for (const auto& gear : MonsterRecord::parse(monsters.record(i)).gear) {
-                references_valid &= gear.item >= 1 && gear.item <= items.count;
+                references_valid &= gear.item >= 1 && gear.item <= items.count();
             }
         }
         CHECK(references_valid);

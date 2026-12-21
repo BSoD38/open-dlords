@@ -12,7 +12,7 @@ instruction boundary.
 
 | | Interpreter | Expression evaluator |
 |---|---|---|
-| `dvd` | `004caed0` | `004c9610` |
+| `1.5C` | `004caed0` | `004c9610` |
 | `steam` | `004e8950` | `004e4870` |
 
 Both interpreters accept the same 120 opcodes (`01`–`7C` except `02`, `05`, `06`, `2E`) and

@@ -8,7 +8,7 @@ lists and monster gear all index this table.
 `D6ITEM.DAT` looks like the item table but nothing reads it; see
 [data-tables.md](data-tables.md#files-nothing-reads).
 
-| | dvd | steam |
+| | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
 | Builder routine | `004ed7e0` | `0050d6e0` |
 | Table in memory, record 0 | `030e0980` | `03311080` |
@@ -17,43 +17,109 @@ lists and monster gear all index this table.
 | Items that exist | 845 | 865 |
 | Name loader | `00437f80` | `00444690` |
 
-The builder is straight-line code, about 20,000 instructions in the DVD release: stores of
+The builder is straight-line code, about 20,000 instructions in the Collector's Edition: stores of
 constants into the table, with calls to seven small helpers that fill groups of fields. It
 returns the last item number. Record 0 is unused.
 
 ## Getting the table
 
 The running engine never opens the executable. An import step does, once: it extracts the
-table and writes it to `items.odl`, a file in the engine's own format, and everything else
-reads that file. The import is repeated only when the executable or the file format changes.
+table, decodes the records of whichever release it finds and writes them to `items.odl`, a
+file in the engine's own format that is the same for every release. Everything else reads
+that file. The import is repeated only when the executable or the file format changes.
 
 ```sh
 dltool import <game-dir> <out-dir>              # writes <out-dir>/items.odl
 dltool items <out-dir>/items.odl [iname.dat]    # lists the items
-dltool item <out-dir>/items.odl <number>        # prints every decoded field of one item
+dltool item <out-dir>/items.odl <number>        # prints every field of one item
+dltool rawitems <game-dir> <out-file>           # the records as the executable lays them out
 ```
 
 | Library | Role |
 |---|---|
-| `libs/importer` (`odl::importer`) | Reads the executable: `import_game`, `import_needed` |
+| `libs/importer` (`odl::importer`) | Reads the executable: `import_game`, `import_needed`, and under them `extract_item_table` and `decode_item_record` |
 | `libs/data` (`odl::data`) | Reads the imported file: `ItemTable`, `ItemRecord` |
 
 ### The imported file
 
-`items.odl` is little-endian.
+`items.odl` is little-endian: a 32-byte header, then one 176-byte record per item, for items
+1 to count.
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLI` |
-| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x04 | u32 | Format version, 2. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
-| 0x18 | u32 | Record size, 204 or 236 |
+| 0x18 | u32 | Record size, 176 |
 | 0x1C | u32 | Item count |
-| 0x20 | | The records of items 1 to count, in the [layout below](#record-layout) |
 
 The size and hash tell the engine whether the file still matches the install. The file is
 original data: it belongs in the user's data folder and never in the repository.
+
+A record holds every field of the [record in the executable](#record-layout-in-the-executable)
+that any item sets, apart from the name. The last column is the offset the field has there,
+where its meaning is described. Fields that only the Steam Edition has are zero in an import
+of the Collector's Edition. Numbers that name a skill, a spell or a string are those of the
+install the file was imported from.
+
+| Offset | Type | `ItemRecord` field | From |
+|---|---|---|---|
+| 0x00 | u16 | `category` | 0x20 |
+| 0x02 | u16 | `kind` | 0x22 |
+| 0x04 | u32 | `flags` | 0x4A |
+| 0x08 | u32 | `attack_flags` | 0x86 |
+| 0x0C | u32 | `value` | 0x3C |
+| 0x10 | float | `weight` | 0x30 |
+| 0x14 | u32 | `quantity` | 0x62 |
+| 0x18 | u32 | `charges_per_use` | 0x66 |
+| 0x1C | float | `recharge_seconds` | 0xC0 |
+| 0x20 | u16 | `durability` | 0x3A |
+| 0x22 | u16 | `identify_level` | 0x44 |
+| 0x24 | u16 | `stance` | 0x24 |
+| 0x26 | u16 | `small_icon` | 0x26 |
+| 0x28 | u16 | `icon` | 0x28 |
+| 0x2A | u16 | `worn_icon` | 0x2A |
+| 0x2C | u16 | `world_model` | 0x2C |
+| 0x2E | u16 | `body_variant` | 0x2E |
+| 0x30 | u16 | `sound_class` | 0x60 |
+| 0x32 | u16 | `blade_shape` | 0xA2 |
+| 0x34 | u32 | `pickup_text` | 0x40 |
+| 0x38 | u16 | `pickup_trigger` | 0xC4 |
+| 0x3A | u16 | `skill` | 0x48 |
+| 0x3C | u16 | `required_skill_level` | 0x6C |
+| 0x3E | u16 | `required_strength` | 0x6E |
+| 0x40 | u16 | `level` | 0xA4 |
+| 0x42 | u16 | `invoke` | 0x46 |
+| 0x44 | u32 | `use_effect` | 0x34 |
+| 0x48 | u16 | `use_parameter` | 0x38 |
+| 0x4A | u32 | `use_time_ms` | 0x5A |
+| 0x4E | u32 | `cooldown_ms` | Steam 0x5E |
+| 0x52 | u16 | `mana_cost` | Steam 0xE6 |
+| 0x54 | u32 | `reach` | 0x4E |
+| 0x58 | u32 | `medium_range` | 0x52 |
+| 0x5C | u32 | `range` | 0x56 |
+| 0x60 | 3 × u32 | `damage`: count, sides, base | 0x7A |
+| 0x6C | 4 × {u16, u16, u16} | `hit_effects`: effect, chance, strength | 0x8A |
+| 0x84 | u16 | `strike_effect` | 0x5C |
+| 0x86 | u16 | `charge_type` | 0x5E |
+| 0x88 | u16 | `ammunition_kind` | 0x72 |
+| 0x8A | u16 | `projectile_item` | 0x74 |
+| 0x8C | u16 | `accuracy` | 0x76 |
+| 0x8E | u16 | `effective_against` | 0xC6 |
+| 0x90 | i16 | `armour` | 0x6A |
+| 0x92 | i16 | `armour_bonus` | 0xA6 |
+| 0x94 | i16 | `strike_bonus` | 0xA8 |
+| 0x96 | i16 | `parry_bonus` | 0xAA |
+| 0x98 | i16 | `damage_bonus_percent` | 0xAC |
+| 0x9A | i16 | `attack_delay` | 0xAE |
+| 0x9C | i16 | `influence_bonus` | 0xB0 |
+| 0x9E | i16 | `critical_bonus` | Steam 0xE8 |
+| 0xA0 | i16 | `power_bonus` | Steam 0xEA |
+| 0xA2 | 6 × u8 | `resistances` | 0xB2 |
+| 0xA8 | float | `regeneration_seconds` | 0xB8 |
+| 0xAC | u16 | `quality` | Steam 0xCE |
+| 0xAE | u16 | `lowest_rolled_quality` | Steam 0xD0 |
 
 ### How the extraction works
 
@@ -63,8 +129,8 @@ interpreter. Nothing in it depends on the addresses of one build.
 1. **Load.** `PeImage` maps the sections of the executable to their addresses. The part of a
    section that the file does not back, which is where the table lives, reads as zero.
 2. **Find.** The builder consists of thousands of `MOV word ptr [address], constant`
-   instructions, a form that hardly any other code uses: 2,658 of the 2,695 in the DVD
-   executable are in the builder. The middle one of them is therefore inside the builder,
+   instructions, a form that hardly any other code uses: 2,658 of the 2,695 in the Collector's
+   Edition executable are in the builder. The middle one of them is therefore inside the builder,
    and the builder's entry is a `CALL` target below it. The targets come from a scan of raw
    bytes, so some are not real. They are tried from the nearest one down until one passes
    the check; both known executables have one false target above the real entry.
@@ -76,16 +142,16 @@ interpreter. Nothing in it depends on the addresses of one build.
    number. The size of the clears is the record size, and the cleared records must run from
    item 1 to exactly the returned number. A candidate that fails is discarded.
 
-The records are identical, byte for byte, to those Ghidra's emulator produces for both
-releases. That cross-check stays available to developers:
+The extracted records are identical, byte for byte, to those Ghidra's emulator produces for
+both releases. That cross-check stays available to developers:
 
 ```sh
-tools/ghidra/ghidra.sh dvd   Emulate 004ed7e0 030e0980 193596 local/tables/dvd_items.bin
-tools/ghidra/ghidra.sh steam Emulate 0050d6e0 03311080 225616 local/tables/steam_items.bin
+tools/ghidra/ghidra.sh collectors Emulate 004ed7e0 030e0980 193596 local/tables/collectors_items.bin
+tools/ghidra/ghidra.sh steam      Emulate 0050d6e0 03311080 225616 local/tables/steam_items.bin
 ```
 
 The lengths are `(last item number + 1) × record size`: Ghidra's dump includes the unused
-record 0, which the imported file leaves out. Extracted tables are original data and stay
+record 0, which `dltool rawitems` leaves out. Extracted tables are original data and stay
 in `local/`.
 
 ### Limits
@@ -99,17 +165,16 @@ in `local/`.
   builder has the same shape. If it does not, extraction fails with an error instead of
   returning a wrong table.
 
-## Record layout
+## Record layout in the executable
 
-Offsets are for the DVD record. The Steam record is the same up to 0x5A. There the u16 at
-0x5A becomes a u32 and a new u32 follows it at 0x5E, so every DVD offset above 0x5A is 6
-higher in the Steam record. The Steam record also has more fields at the end.
+Offsets are for the Collector's Edition record. The Steam record is the same up to 0x5A.
+There the u16 at 0x5A becomes a u32 and a new u32 follows it at 0x5E, so every offset above
+0x5A is 6 higher in the Steam record. The Steam record also has more fields at the end.
 
 Field boundaries and widths come from the store instructions of both builders. Meanings
-marked *code* were read from the DVD routines that use the field: the tooltip, equipment
-totals, combat, item use, shop and inventory routines. The tooltip is the best witness,
-because it prints most fields next to a label. Meanings marked *values* are judged from the
-numbers and still need confirming. `odl::data::ItemRecord` decodes the fields marked *code*.
+marked *code* were read from the Collector's Edition routines that use the field: the
+tooltip, equipment totals, combat, item use, shop and inventory routines. The tooltip is the
+best witness, because it prints most fields next to a label.
 
 | Offset | Type | Meaning | Basis |
 |---|---|---|---|
@@ -123,8 +188,8 @@ numbers and still need confirming. `odl::data::ItemRecord` decodes the fields ma
 | 0x2C | u16 | Model of the item as an object in the world. An item with 0 cannot be dropped, and shops skip it. Not 0 for every item that exists | code |
 | 0x2E | u16 | Which variant of the body part the character shows while wearing this armour or belt | code |
 | 0x30 | float | Weight of one unit. The game adds these up, but every item of both releases has 0 | code |
-| 0x34 | u32 | What using the item does: 1 restore, 4 cast an attack spell, 5 enchant the melee weapon in hand, 6 cast another spell, 7 cure. 8 and 9 are not decoded | code |
-| 0x38 | u16 | Parameter of that effect: the spell number, or which thing to restore or cure | code |
+| 0x34 | u32 | [Use effect](#use-effects): what using the item does | code |
+| 0x38 | u16 | Parameter of that effect: the spell number, the amount to restore, or what to cure | code |
 | 0x3A | u16 | Durability: the condition of a new item. The tooltip prints current / this | code |
 | 0x3C | u32 | Value in gold. For a gold pile, the smallest amount | code |
 | 0x40 | u32 | Number of the text shown when the item is picked up. Set on letters | code |
@@ -132,8 +197,8 @@ numbers and still need confirming. `odl::data::ItemRecord` decodes the fields ma
 | 0x46 | u16 | Invoke: 0 none, 1 special, 2 the item can be invoked for the effect at 0x34 | code |
 | 0x48 | u16 | Skill the item uses or needs | code |
 | 0x4A | u32 | [Flags](#flags) | code |
-| 0x4E | u32 | Reach of a melee weapon | code |
-| 0x52 | u32 | Set on thrown weapons only | values |
+| 0x4E | u32 | Reach of a melee weapon. First of three distances that the tooltip reads as an array | code |
+| 0x52 | u32 | The middle distance. Set on the eleven thrown weapons, between their reach and their range. No instruction reads it | values |
 | 0x56 | u32 | Range of every other kind of weapon, and of ammunition | code |
 | 0x5A | u16 | Time that using, casting or firing takes, in milliseconds. 200 is assumed for a weapon that needs no ammunition | code |
 | 0x5C | u16 | Strike effect of a weapon with flag 0x10000: 50 rune, 57 magic, 58 fire, 74 ice, 85 nether | code |
@@ -146,9 +211,9 @@ numbers and still need confirming. `odl::data::ItemRecord` decodes the fields ma
 | 0x6E | u16 | Strength the item requires | code |
 | 0x72 | u16 | Ammunition kind the weapon uses up: 0 none, 1 arrows, 4 magic charges | code |
 | 0x74 | u16 | Item number of the arrow a bow fires. The bow's tooltip shows that arrow's damage and effects | code |
-| 0x76 | u16 | 0 to 7 on weapons and ammunition, possibly a damage type | values |
+| 0x76 | u16 | Accuracy, 0 to 8, on weapons and ammunition. Counted twice in the attacker's total of the [hit roll](#the-hit-roll), in melee and for missiles | code |
 | 0x7A | 3 × u32 | Damage as a roll: count, sides, base. Rolled by the routine that rolls [treasure](../systems/treasure.md) | code |
-| 0x86 | u32 | Attack flags. The melee routine tests 0x8 and 0x100; not decoded | |
+| 0x86 | u32 | [Attack flags](#attack-flags) | code |
 | 0x8A | 4 × {u16, u16, u16} | Effects on a hit: effect, chance in percent, strength | code |
 | 0xA2 | u16 | Blade shape, 1 to 4: picks the part of the weapon that hits and leaves a trail | code |
 | 0xA4 | u16 | Level. On a weapon, the Magic Weaponry level its strike effect needs. On a lockpick, its level, worth 25 points each when picking | code |
@@ -159,12 +224,12 @@ numbers and still need confirming. `odl::data::ItemRecord` decodes the fields ma
 | 0xAE | i16 | Added to the wielder's attack delay. The tooltip shows it negated, as a speed bonus | code |
 | 0xB0 | i16 | Influence bonus | code |
 | 0xB2 | 6 × u8 | Resistances in percent: magic, fire, petrify, poison, ice, gas. A character's total stops at 100. Shields do not count | code |
-| 0xB8 | float | Regeneration | code |
-| 0xC0 | float | Time in which an equipped magic weapon regains one charge. Spell items, crystals and runes carry a number here too | code |
+| 0xB8 | float | Regeneration: seconds in which the wearer regains one point of health, on top of natural healing. See [below](#regeneration) | code |
+| 0xC0 | float | Seconds in which an equipped magic weapon regains one charge. Spell items, crystals and runes carry a number here too | code |
 | 0xC4 | u16 | Trigger on pick-up: bit 0x8000 set, and a number in the low byte that the pick-up routine branches on | code |
 | 0xC6 | u16 | Creature types the weapon is strong against, one bit per type | code |
 
-The remaining bytes up to 0xCC are not decoded. Most are zero in every item.
+The bytes not listed are zero in every item of both releases.
 
 ### Requirements
 
@@ -172,6 +237,40 @@ An item that asks for more than its wearer has is not refused. The shortfall in 
 (0x6E) and in skill level (0x6C), plus 5 or 10 when a skill that this one builds on is
 missing, becomes a penalty: it is taken off strike and parry, and 25 times it is added to
 the attack delay.
+
+### Use effects
+
+| 0x34 | Effect | Read from |
+|---|---|---|
+| 1 | Restores health by the parameter | code |
+| 4 | Casts the attack spell whose number is the parameter. The Steam Edition uses 4 for every spell | code |
+| 5 | Enchants the melee weapon in hand | code |
+| 6 | Casts another spell | code |
+| 7 | Cures the condition the parameter names | code |
+| 8 | Revives the character. Needs a charge | code |
+| 9 | Collector's Edition: uses one charge and refills every other crystal the character carries. Steam Edition: restores all mana | code |
+| 10 | Steam Edition only: restores mana by the parameter | code |
+
+The Steam Edition has no item with 5, 6 or 8.
+
+### The hit roll
+
+Melee and missile attacks share one routine (`1.5C` `00426cb0`) that turns the attacker's
+total A and the defender's total D into a chance to hit in percent:
+
+- 50 + (A − D) / 2;
+- when A is larger than D, plus A / 100 × (100 − that chance) × (1 − D / A);
+- kept between 5 and 95.
+
+A roll from 0 to 99 above the chance is a miss. The weapon's accuracy at 0x76 enters A twice.
+
+### Regeneration
+
+A character heals one point of health every 10 − 0.05 × an attribute seconds, at least
+every 0.05 seconds. Items shorten that: an interval of *a* seconds combined with one of *b*
+gives *a* × *b* / (*a* + *b*), first among the items worn and then with the natural interval.
+The combined interval of the items is never less than 50 ms. Which attribute counts was not
+read.
 
 ### Fields only the Steam record has
 
@@ -188,30 +287,41 @@ the attack delay.
 
 ## Flags
 
-Bits of the u32 at 0x4A. All were read from code except where noted.
+Bits of the u32 at 0x4A. Each was found by listing every instruction of both executables
+that tests the field.
 
 | Bit | Meaning |
 |---|---|
 | 0x1 | Quest item: cannot be dropped or sold, and a full shop still makes room for it |
 | 0x2 | Identified from the moment it is obtained |
 | 0x10 | Stackable: one inventory slot holds a quantity |
-| 0x20 | Set on 30 light weapons. Not decoded |
+| 0x20 | Light weapon that may be held in the off hand. Set on 30 weapons in both releases, but only the Steam Edition tests it |
 | 0x40 | Two-handed |
 | 0x200 | Has a model that is shown on the character |
 | 0x400 | A new item starts with quantity 1 instead of 0x62. No item uses it |
 | 0x800 | Left out of shop and loot lists |
-| 0x1000, 0x2000 | Set on letters and a few unique items. Not decoded |
+| 0x1000 | Set on 14 letters and unique items. Nothing tests it |
+| 0x2000 | Set on two or three unique items. Nothing tests it |
 | 0x10000 | Has the strike effect at 0x5C |
 | 0x20000 | A magic weapon that also works as a melee weapon |
 | 0x40000 | Bound to its owner: cannot be dropped, and is not dropped when the owner dies. Set on hair and other body parts |
-| 0x80000 | Set on hair. Tested when models are attached |
-| 0x100000 | Skips one step of the pick-up routine. Set on one item |
-| 0x200000 | Set on one group of keys. Tested when looking for a copy already carried |
+| 0x80000 | Head piece attached in the hair's place rather than as a helmet. Set on all hair and two helms |
+| 0x100000 | Picking it up plays an effect and a sound instead of taking it. Set on one item |
+| 0x200000 | Exempt from the [duplicate check](#item-instances). Set on keys and quest stones of which several are needed |
 | 0x400000 | Never wears out |
-| 0x800000 | Set on one shield. Not decoded |
+| 0x800000 | A shield that sends missiles and spells back while its bearer blocks facing them. Set on one shield |
 | 0x1000000 | Cannot be picked up. Set on arrows and other projectiles |
-| 0x2000000 | Wearable by one kind of character only |
+| 0x2000000 | For female characters only; the inventory of anyone else does not list it |
 | 0x4000000 | A shop never runs out of it, and does not stock a second copy when one is sold to it |
+
+### Attack flags
+
+Bits of the u32 at 0x86.
+
+| Bit | Meaning |
+|---|---|
+| 0x4, 0x8 | Tested by the routine that starts an attack (`1.5C` `0042cbb0`), which branches on the creature type. No item sets them |
+| 0x100 | Axe. A Dwarf wielding one gets +1 strike and 10 points more damage percentage; any other player character gets −2 strike. Set on 16 weapons |
 
 ## Categories
 
@@ -242,7 +352,7 @@ The game's own list. Its names are strings 9400 onwards of `D6STRING.DAT`.
 | 20 | Lockpick | Kind 0 lockpicks, kind 1 repair kits (Steam only) |
 | 21 | Netherspell | |
 | 22 | Runespell | |
-| 23 | Class action | Steam only: the four class abilities, and item 660, which is a rune spell on DVD |
+| 23 | Class action | Steam only: the four class abilities, and item 660, which is a rune spell in the Collector's Edition |
 
 ### Kinds
 
@@ -275,11 +385,18 @@ differently, so a skill number has to be read with the strings of its own releas
 
 ## Item instances
 
-An item in an inventory is a small record that starts from the table. On DVD it is 20 bytes:
-the item number, a flags word (1 equipped, 4 identified), the condition, which starts as the
-durability at 0x3A, and a count, which starts as the quantity at 0x62. The Steam record is
-48 bytes and also carries the item's own quality. Their full layout belongs with the save
-game format, which is not decoded.
+An item in an inventory is a small record that starts from the table. In the Collector's
+Edition it is 20 bytes: the item number, a flags word (1 equipped, 4 identified, 0x100
+duplicate), the condition, which starts as the durability at 0x3A, a count, which starts as
+the quantity at 0x62, and a float that times the recharging of a magic weapon. The Steam
+record is 48 bytes and also carries the item's own quality. Their full layout belongs with
+the save game format, which is not decoded.
+
+When a player character receives a weapon, armour, shield, jewellery or key of which they
+already hold a copy, the new one is marked as a duplicate (`1.5C` `0044bdb0`). Duplicates are
+left out of the ordinary inventory lists, and a character keeps at most 18: one more replaces
+the cheapest of them, or is refused when it is cheaper still. What duplicates are for was
+not read.
 
 ## Changes in the Steam release
 
@@ -290,11 +407,11 @@ game format, which is not decoded.
 | 0x3C value | 375 | Prices rebalanced |
 | 0x6C, 0x6E requirements | 317, 287 | Cleared on all but a few dozen items |
 | 0x48 skill | 216 | The Steam release has a different skill list |
-| 0x3A durability | 176 | No DVD weapon has a durability; 145 of the 177 Steam weapons do |
+| 0x3A durability | 176 | No Collector's Edition weapon has a durability; 145 of the 177 Steam weapons do |
 | 0x6A armour rating | 114 | |
 | 0x26 small icon, 0x34 use effect | 117, 124 | |
 | 0x5A use time | 88 | |
-| 0x76 | 85 | |
+| 0x76 accuracy | 85 | |
 | 0xA8 strike bonus | 73 | |
 
 Seven items are added: three repair kits (949 to 951) and the four class abilities (952 to
@@ -304,11 +421,12 @@ item quality are all new in this release.
 
 ## Open points
 
-- The fields marked *code* were read in the DVD executable. In the Steam executable the
-  equipment totals, the new-item routine and the spell tooltip were read and agree; the
-  rest relies on the two builders storing the same fields.
-- Not decoded: 0x52, 0x76, 0x86, the flags marked so, use effects 8 and 9, and the units of
-  the times at 0xB8 and 0xC0.
-- `items.odl` keeps the records in the original layout of each release. With the fields now
-  known, a new format version can store decoded fields under one schema for both releases,
-  which is also what mods will want to override.
+- The fields marked *code* were read in the Collector's Edition executable. In the Steam
+  executable the equipment totals, the new-item routine, the spell tooltip, item use and
+  the tests of the flags were read and agree; the rest relies on the two builders storing
+  the same fields.
+- Not decoded: what the middle distance at 0x52 and the flags 0x1000 and 0x2000 were meant
+  for, since nothing reads them; what a duplicate item instance is for; and the attribute
+  behind natural healing.
+- A record in `items.odl` has a fixed set of fields. Mods will need a way to override single
+  fields of single items without replacing the file.

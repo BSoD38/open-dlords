@@ -3,6 +3,7 @@
 #include "odl/data/item_table.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/io.h"
+#include "odl/importer/item_decoding.h"
 #include "odl/importer/item_extraction.h"
 #include "odl/importer/pe_image.h"
 
@@ -31,7 +32,7 @@ fs::path find_game_executable(const fs::path& game_dir) {
 void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     auto executable = formats::read_file(find_game_executable(game_dir));
     const auto source = data::SourceId::of(executable);
-    auto items = extract_item_table(PeImage::parse(std::move(executable)));
+    auto items = decode_item_table(extract_item_table(PeImage::parse(std::move(executable))));
     items.source = source;
 
     fs::create_directories(output_dir);

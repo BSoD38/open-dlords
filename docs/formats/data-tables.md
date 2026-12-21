@@ -11,7 +11,7 @@ All the `D6*.DAT` tables below share one shape: fixed-size records numbered from
 is not data: its first u32 is the number of records and the rest of it is zero. A file is
 therefore `(count + 1) × record size` bytes long.
 
-| File | Record size | Records (DVD / Steam) | Changed in Steam | Reader |
+| File | Record size | Records (1.5C / Steam) | Changed in Steam | Reader |
 |---|---|---|---|---|
 | `D6NPC.DAT` | 36 | 160 | nothing | `NpcRecord` |
 | `D6MONS.DAT` | 340 | 819 / 821 | 264 records, 2 added | `MonsterRecord` |
@@ -23,12 +23,12 @@ therefore `(count + 1) × record size` bytes long.
 `RecordTable` checks the size rule and hands out records by number; the record types decode
 one record each. `dltool table <npcs|lists|treasures|monsters|sounds> <file>` lists a table.
 
-The DVD release reads a single record from disk each time it needs one, for example
+The Collector's Edition reads a single record from disk each time it needs one, for example
 `D6MONS.DAT` whenever a monster is spawned and `D6TREAS.DAT` whenever a chest is opened.
 Only `D6TRLIST.DAT` is loaded whole at start-up. The Steam release also loads `D6TREAS.DAT`
 whole. Limits in the executables: 255 lists (both), 349 treasure records (Steam).
 
-| Loader | dvd | steam |
+| Loader | 1.5C | steam |
 |---|---|---|
 | `D6NPC.DAT` record | `004d0410` | `004ecce0` |
 | `D6MONS.DAT` record, with its treasure and sounds | `0049b9b0` | `004ad9e0` |
@@ -82,7 +82,7 @@ names for records 385 and up; the lower records have only the name stored here.
 
 A roll is `base` plus `count` rolls of 1 to `sides`. A hit point roll of 32,500 or more is
 replaced by 32,000 plus a random 0 to 499. The set-up routine that copies these fields into
-a new creature is `dvd` `00492b60`.
+a new creature is `1.5C` `00492b60`.
 
 Gear placements, judged by the items found in each: 1 main weapon, 4 shield, 5 hair or
 headgear, 6 ranged weapon, 7 to 9 shoulder pieces, 11 body armour, 12 leg armour, 13 belt,

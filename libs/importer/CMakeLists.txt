@@ -1,5 +1,6 @@
 add_library(odl_importer
     src/import.cpp
+    src/item_decoding.cpp
     src/item_extraction.cpp
     src/pe_image.cpp
     src/x86_machine.cpp

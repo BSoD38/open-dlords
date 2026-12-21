@@ -8,7 +8,7 @@
   OpenAL Soft or miniaudio for sound.
 - **Platforms.** Windows, macOS and Linux are first-class. Console homebrew and other
   unofficial ports are bonuses once everything else is complete.
-- **Layering.** Data, rules and rendering stay separate, so a ruleset (DVD or Steam) can be
+- **Layering.** Data, rules and rendering stay separate, so a ruleset (Collector's Edition or Steam) can be
   swapped without touching the renderer.
 - **Ghidra** is a first-class tool for developers in every phase. Findings are written up
   in `docs/`. Players never need it.
@@ -18,7 +18,7 @@
 ## Phase 0: tooling and groundwork
 
 - [x] Repository layout, CMake build, test harness
-- [x] DVD vs Steam inventory ([inventory.md](inventory.md))
+- [x] Collector's Edition vs Steam inventory ([inventory.md](inventory.md))
 - [x] Ghidra project and helper scripts ([reverse-engineering.md](reverse-engineering.md))
 - [x] Format documentation index ([formats/README.md](formats/README.md))
 
@@ -33,7 +33,8 @@
 - [x] Item table, which the executables build in code: imported into the engine's own file
       by a built-in x86 interpreter ([formats/item-table.md](formats/item-table.md))
 - [x] Item table: field meanings read from the routines that use them
-- [ ] Item table: the few fields and flags still undecoded, and one schema for both releases
+- [x] Item table: remaining fields and flags, and one record layout in `items.odl` for both
+      releases
 - [ ] Remaining fields of the monster and prop tables
 - [ ] Per-level scene tables
 - [ ] Configuration and key bindings
@@ -46,7 +47,7 @@
 
 - [x] NPC script VM, first pass: execution model, state, and what each used instruction
       and function does ([systems/npc-scripts.md](systems/npc-scripts.md))
-- [x] Compare the Steam script interpreter with the DVD one
+- [x] Compare the Steam script interpreter with the Collector's Edition one
 - [ ] NPC script VM, second pass: behaviour modes and the helper routines still unread
 - [x] Treasure rolls and shop stock ([systems/treasure.md](systems/treasure.md))
 - [ ] Combat, spell, skill and levelling formulas of both releases, as two rulesets
@@ -61,14 +62,14 @@
 - [ ] Seamless overworld: stream terrain segments on a background thread, so crossing a
       segment boundary never pauses play the way the original's "Loading" stall does
 - [ ] Script VM, dialogue, quests, inventory, saves
-- [ ] UI layer with swappable skins (DVD, Steam, widescreen-safe)
+- [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe)
 - [ ] Audio and video playback
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.
 
 ## Phase 4: beyond parity
 
-- [ ] Per-feature switches between DVD and Steam rules, UI, levelling and content
+- [ ] Per-feature switches between Collector's Edition and Steam rules, UI, levelling and content
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that

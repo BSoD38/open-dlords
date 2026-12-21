@@ -8,6 +8,8 @@
 #include "odl/formats/string_table.h"
 #include "odl/formats/text_pak.h"
 #include "odl/importer/import.h"
+#include "odl/importer/item_extraction.h"
+#include "odl/importer/pe_image.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -256,8 +258,8 @@ int cmd_items(std::span<const std::string> args) {
     if (args.size() == 2) {
         names = StringTable::parse(read_file(args[1]));
     }
-    for (std::size_t number = 1; number <= table.count; ++number) {
-        const auto item = odl::data::ItemRecord::parse(table.record(number));
+    for (std::size_t number = 1; number <= table.count(); ++number) {
+        const auto& item = table.item(number);
         if (!item.exists()) {
             continue;
         }
@@ -273,7 +275,7 @@ int cmd_item(std::span<const std::string> args) {
         throw std::runtime_error("expected <items.odl> <number>");
     }
     const auto table = odl::data::ItemTable::parse(read_file(args[0]));
-    const auto item = odl::data::ItemRecord::parse(table.record(std::stoul(args[1])));
+    const auto& item = table.item(std::stoul(args[1]));
     if (!item.exists()) {
         std::cout << "the game leaves this item number undefined\n";
         return 0;
@@ -281,7 +283,7 @@ int cmd_item(std::span<const std::string> args) {
     const auto line = [](const char* label, auto value) { std::cout << label << ": " << +value << '\n'; };
     line("category", item.category);
     line("kind", item.kind);
-    std::cout << "flags: " << std::hex << item.flags << std::dec << '\n';
+    std::cout << "flags: " << std::hex << item.flags << "\nattack flags: " << item.attack_flags << std::dec << '\n';
     line("value", item.value);
     line("weight", item.weight);
     line("stance", item.stance);
@@ -296,7 +298,7 @@ int cmd_item(std::span<const std::string> args) {
     line("durability", item.durability);
     line("quantity", item.quantity);
     line("charges per use", item.charges_per_use);
-    line("recharge interval", item.recharge_interval);
+    line("recharge seconds", item.recharge_seconds);
     line("pickup text", item.pickup_text);
     std::cout << "pickup trigger: " << std::hex << item.pickup_trigger << std::dec << '\n';
     line("skill", item.skill);
@@ -307,7 +309,10 @@ int cmd_item(std::span<const std::string> args) {
     line("use effect", item.use_effect);
     line("use parameter", item.use_parameter);
     line("use time ms", item.use_time_ms);
+    line("cooldown ms", item.cooldown_ms);
+    line("mana cost", item.mana_cost);
     line("reach", item.reach);
+    line("medium range", item.medium_range);
     line("range", item.range);
     std::cout << "damage: " << item.damage.count << " d " << item.damage.sides << " + " << item.damage.base << '\n';
     for (const auto& hit : item.hit_effects) {
@@ -319,6 +324,7 @@ int cmd_item(std::span<const std::string> args) {
     line("charge type", item.charge_type);
     line("ammunition kind", item.ammunition_kind);
     line("projectile item", item.projectile_item);
+    line("accuracy", item.accuracy);
     std::cout << "effective against: " << std::hex << item.effective_against << std::dec << '\n';
     line("armour", item.armour);
     line("armour bonus", item.armour_bonus);
@@ -327,20 +333,27 @@ int cmd_item(std::span<const std::string> args) {
     line("damage bonus percent", item.damage_bonus_percent);
     line("attack delay", item.attack_delay);
     line("influence bonus", item.influence_bonus);
+    line("critical bonus", item.critical_bonus);
+    line("power bonus", item.power_bonus);
     std::cout << "resistances:";
     for (const auto resistance : item.resistances) {
         std::cout << ' ' << +resistance;
     }
     std::cout << '\n';
-    line("regeneration", item.regeneration);
-    if (table.record_size == odl::data::ItemTable::steam_record_size) {
-        line("cooldown ms", item.cooldown_ms);
-        line("quality", item.quality);
-        line("lowest rolled quality", item.lowest_rolled_quality);
-        line("mana cost", item.mana_cost);
-        line("critical bonus", item.critical_bonus);
-        line("power bonus", item.power_bonus);
+    line("regeneration seconds", item.regeneration_seconds);
+    line("quality", item.quality);
+    line("lowest rolled quality", item.lowest_rolled_quality);
+    return 0;
+}
+
+int cmd_rawitems(std::span<const std::string> args) {
+    if (args.size() != 2) {
+        throw std::runtime_error("expected <game-dir> <out-file>");
     }
+    const auto image = odl::importer::PeImage::parse(read_file(odl::importer::find_game_executable(args[0])));
+    const auto table = odl::importer::extract_item_table(image);
+    write_file(args[1], table.records);
+    std::cout << table.count << " records of " << table.record_size << " bytes, starting with item 1\n";
     return 0;
 }
 
@@ -364,7 +377,9 @@ constexpr Command commands[] = {
     {"import", "<game-dir> <out-dir>",
      "Import what the game keeps inside its executable into the engine's own files", cmd_import},
     {"items", "<items.odl> [iname.dat]", "List an imported item table", cmd_items},
-    {"item", "<items.odl> <number>", "Print every decoded field of one item", cmd_item},
+    {"item", "<items.odl> <number>", "Print every field of one item", cmd_item},
+    {"rawitems", "<game-dir> <out-file>",
+     "Save the item table in the executable's own record layout, for studying a release", cmd_rawitems},
     {"table", "<npcs|lists|treasures|monsters|sounds> <file>",
      "List D6NPC.DAT, D6TRLIST.DAT, D6TREAS.DAT, D6MONS.DAT or D6MONSND.DAT", cmd_table},
 };

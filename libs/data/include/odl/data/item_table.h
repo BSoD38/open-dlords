@@ -12,26 +12,9 @@
 
 namespace odl::data {
 
-// The item table, imported from the game executable, which builds it in code.
-// Items are numbered from 1. Names come from iname.dat, not from here.
-struct ItemTable {
-    static constexpr std::string_view file_name = "items.odl";
-    static constexpr std::size_t dvd_record_size = 204;
-    static constexpr std::size_t steam_record_size = 236;
-
-    SourceId source;
-    std::size_t record_size = 0;
-    std::size_t count = 0;
-    std::vector<std::byte> records;
-
-    std::span<const std::byte> record(std::size_t number) const;
-
-    static ItemTable parse(std::span<const std::byte> file);
-    std::vector<std::byte> serialize() const;
-};
-
-// One item, decoded from either record layout. Numbers that name something (skills,
-// effects, kinds) are indices into the game's string table; see docs/formats/item-table.md.
+// One item, the same for every release. Numbers that name something (skills, spells,
+// effects, kinds) index the lists of the install the item was imported from; see
+// docs/formats/item-table.md.
 struct ItemRecord {
     enum Category : std::uint16_t {
         Special = 0,
@@ -64,28 +47,62 @@ struct ItemRecord {
         QuestItem = 0x1,
         AlwaysIdentified = 0x2,
         Stackable = 0x10,
+        OffHand = 0x20,
         TwoHanded = 0x40,
         ShownOnCharacter = 0x200,
         HiddenFromTrade = 0x800,
         HasStrikeEffect = 0x10000,
         MagicWeaponUsableInMelee = 0x20000,
         BoundToOwner = 0x40000,
+        WornInPlaceOfHair = 0x80000,
+        ConsumedWhenPickedUp = 0x100000,
+        ExemptFromDuplicateCheck = 0x200000,
         NeverWears = 0x400000,
+        ReflectsProjectiles = 0x800000,
         CannotBePickedUp = 0x1000000,
+        FemaleOnly = 0x2000000,
         EndlessShopStock = 0x4000000,
+    };
+
+    enum AttackFlag : std::uint32_t {
+        Axe = 0x100,
+    };
+
+    // The Steam Edition uses AttackSpell for every spell and has no 5, 6 or 8.
+    enum UseEffect : std::uint32_t {
+        RestoreHealth = 1,
+        AttackSpell = 4,
+        EnchantHeldWeapon = 5,
+        OtherSpell = 6,
+        Cure = 7,
+        Revive = 8,
+        // Collector's Edition: refills every other crystal carried. Steam Edition: all mana.
+        RestoreMagic = 9,
+        RestoreMana = 10,
     };
 
     struct HitEffect {
         std::uint16_t effect = 0;
         std::uint16_t chance = 0;
         std::uint16_t strength = 0;
+
+        bool operator==(const HitEffect&) const = default;
     };
 
     std::uint16_t category = 0;
     std::uint16_t kind = 0;
     std::uint32_t flags = 0;
+    std::uint32_t attack_flags = 0;
+
     std::uint32_t value = 0;
     float weight = 0;
+    // Stack size or charges of a new item; the largest amount of a gold pile, whose
+    // smallest amount is `value`.
+    std::uint32_t quantity = 0;
+    std::uint32_t charges_per_use = 0;
+    float recharge_seconds = 0;
+    std::uint16_t durability = 0;
+    std::uint16_t identify_level = 0;
 
     std::uint16_t stance = 0;
     std::uint16_t small_icon = 0;
@@ -97,13 +114,6 @@ struct ItemRecord {
     std::uint16_t sound_class = 0;
     std::uint16_t blade_shape = 0;
 
-    std::uint16_t identify_level = 0;
-    std::uint16_t durability = 0;
-    // Stack size or charges of a new item; the largest amount of a gold pile, whose
-    // smallest amount is `value`.
-    std::uint32_t quantity = 0;
-    std::uint32_t charges_per_use = 0;
-    float recharge_interval = 0;
     std::uint32_t pickup_text = 0;
     std::uint16_t pickup_trigger = 0;
 
@@ -117,8 +127,11 @@ struct ItemRecord {
     std::uint32_t use_effect = 0;
     std::uint16_t use_parameter = 0;
     std::uint32_t use_time_ms = 0;
+    std::uint32_t cooldown_ms = 0;
+    std::uint16_t mana_cost = 0;
 
     std::uint32_t reach = 0;
+    std::uint32_t medium_range = 0;
     std::uint32_t range = 0;
     formats::Dice damage;
     std::array<HitEffect, 4> hit_effects{};
@@ -126,6 +139,7 @@ struct ItemRecord {
     std::uint16_t charge_type = 0;
     std::uint16_t ammunition_kind = 0;
     std::uint16_t projectile_item = 0;
+    std::uint16_t accuracy = 0;
     std::uint16_t effective_against = 0;
 
     std::int16_t armour = 0;
@@ -136,23 +150,37 @@ struct ItemRecord {
     // Added to the wielder's attack delay, so a negative number is faster.
     std::int16_t attack_delay = 0;
     std::int16_t influence_bonus = 0;
-    std::array<std::uint8_t, 6> resistances{};
-    float regeneration = 0;
-
-    // Zero in an item from the DVD release, which has none of these.
-    std::uint32_t cooldown_ms = 0;
-    std::uint16_t quality = 0;
-    std::uint16_t lowest_rolled_quality = 0;
-    std::uint16_t mana_cost = 0;
     std::int16_t critical_bonus = 0;
     std::int16_t power_bonus = 0;
+    std::array<std::uint8_t, 6> resistances{};
+    // Seconds per health point; zero for none.
+    float regeneration_seconds = 0;
+
+    std::uint16_t quality = 0;
+    std::uint16_t lowest_rolled_quality = 0;
 
     static constexpr std::uint16_t rolled_quality = 6;
 
     bool exists() const { return world_model != 0; }
     bool has(Flag flag) const { return (flags & flag) != 0; }
+    bool has(AttackFlag flag) const { return (attack_flags & flag) != 0; }
 
-    static ItemRecord parse(std::span<const std::byte> record);
+    bool operator==(const ItemRecord&) const = default;
+};
+
+// The item table, which the importer takes from the game executable.
+// Items are numbered from 1. Names come from iname.dat, not from here.
+struct ItemTable {
+    static constexpr std::string_view file_name = "items.odl";
+
+    SourceId source;
+    std::vector<ItemRecord> items;
+
+    std::size_t count() const { return items.size(); }
+    const ItemRecord& item(std::size_t number) const;
+
+    static ItemTable parse(std::span<const std::byte> file);
+    std::vector<std::byte> serialize() const;
 };
 
 } // namespace odl::data

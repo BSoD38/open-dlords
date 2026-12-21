@@ -11,7 +11,6 @@
 
 namespace odl::importer {
 
-using data::ItemTable;
 using formats::ByteReader;
 using formats::FormatError;
 
@@ -63,7 +62,7 @@ std::vector<std::uint32_t> call_targets_up_to(const PeImage& image, const PeImag
 
 // The builder clears each record before filling it and returns the last item number, so
 // the fills give the record size and the place of item 1.
-std::optional<ItemTable> build_from(const PeImage& image, std::uint32_t entry) {
+std::optional<RawItemTable> build_from(const PeImage& image, std::uint32_t entry) {
     try {
         X86Machine machine(image);
         machine.call(entry, step_limit);
@@ -102,7 +101,7 @@ std::optional<ItemTable> build_from(const PeImage& image, std::uint32_t entry) {
             return std::nullopt;
         }
 
-        ItemTable table;
+        RawItemTable table;
         table.record_size = record_size;
         table.count = count;
         table.records = machine.read(first, std::size_t{count} * record_size);
@@ -114,7 +113,14 @@ std::optional<ItemTable> build_from(const PeImage& image, std::uint32_t entry) {
 
 } // namespace
 
-ItemTable extract_item_table(const PeImage& image) {
+std::span<const std::byte> RawItemTable::record(std::size_t number) const {
+    if (number < 1 || number > count) {
+        throw FormatError("item table: no such item");
+    }
+    return std::span(records).subspan((number - 1) * record_size, record_size);
+}
+
+RawItemTable extract_item_table(const PeImage& image) {
     for (const auto& section : image.sections()) {
         if (!section.executable) {
             continue;

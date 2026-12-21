@@ -6,14 +6,18 @@
   behaves. Write that down in `docs/` in your own words, then implement from the notes.
 - Never paste decompiler output, disassembly or original data into the repository. Scratch
   output belongs in `local/`, which is git-ignored.
-- Record addresses with the executable they belong to (`dvd` or `steam`), since the two differ.
+- Record addresses with the executable they belong to (`1.5C` or `steam`), since the two differ.
 
 ## The executables
 
-| Name | File | Built | Notes |
-|---|---|---|---|
-| `dvd` | `dlords.exe` | February 2006 | 32-bit, Direct3D 9, not packed |
-| `steam` | `DLSteamEdition.exe` | March 2016 | 32-bit, Direct3D 9, not packed; adds RakNet and Steamworks |
+| Name | Release | File | Built | Notes |
+|---|---|---|---|---|
+| `1.5C` | Collector's Edition, version 1.5 | `dlords.exe` | February 2006 | 32-bit, Direct3D 9, not packed |
+| `steam` | Steam Edition, version 1.6M.2 | `DLSteamEdition.exe` | March 2016 | 32-bit, Direct3D 9, not packed; adds RakNet and Steamworks |
+
+The original release exists in several versions and only the Collector's Edition was
+studied, so the docs always name it. Where a name cannot hold `1.5C`, as in script
+arguments, environment variables and identifiers, it is `collectors`.
 
 Both keep many log and error strings, which make good anchors for finding code.
 
@@ -25,14 +29,14 @@ Both keep many log and error strings, which make good anchors for finding code.
 
    ```sh
    "$GHIDRA_HOME/support/analyzeHeadless" local/ghidra dlords \
-       -import "$DLORDS_DVD_DIR/dlords.exe" "$DLORDS_STEAM_DIR/DLSteamEdition.exe"
+       -import "$DLORDS_COLLECTORS_DIR/dlords.exe" "$DLORDS_STEAM_DIR/DLSteamEdition.exe"
    ```
 
    This takes a few minutes. The project can also be opened in the Ghidra GUI.
 
 ## Querying from the command line
 
-`tools/ghidra/ghidra.sh <dvd|steam> <Script> [args...]` runs a script read-only against the
+`tools/ghidra/ghidra.sh <collectors|steam> <Script> [args...]` runs a script read-only against the
 analysed program and prints only the script's output. Each call takes a few seconds.
 
 | Script | Arguments | Output |
@@ -60,10 +64,10 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   which the decompiler gives up on. Read them with `Disasm` and get their result with
   `Emulate`. The importer must then be able to get the same result without Ghidra, as it
   does for the item table; see [formats/item-table.md](formats/item-table.md).
-- Text from `D6STRING.DAT` does not show up as strings in the code. The loader (dvd
+- Text from `D6STRING.DAT` does not show up as strings in the code. The loader (1.5C
   `004450e0`) keeps one pointer per string in arrays, a block of string numbers each, and
   code refers to those pointers. To name one, find its array in the loader. Strings 5000
-  onwards, which hold most labels and messages, start at dvd `031171a0` and steam
+  onwards, which hold most labels and messages, start at 1.5C `031171a0` and steam
   `0334eca0`, four bytes apart. A routine that prints a field next to such a label is the
   quickest way to learn what the field means.
 - The same routine rarely decompiles to the same shape in both releases. To compare them,

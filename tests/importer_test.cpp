@@ -6,6 +6,7 @@
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/io.h"
 #include "odl/importer/import.h"
+#include "odl/importer/item_decoding.h"
 #include "odl/importer/item_extraction.h"
 #include "odl/importer/pe_image.h"
 #include "odl/importer/x86_machine.h"
@@ -18,7 +19,6 @@
 #include <vector>
 
 using namespace odl::importer;
-using odl::data::ItemRecord;
 using odl::data::ItemTable;
 using odl::formats::ByteReader;
 using odl::formats::FormatError;
@@ -173,7 +173,7 @@ namespace {
 
 constexpr std::uint32_t table_address = 0x403000;
 constexpr std::uint32_t item_count = 40;
-constexpr std::uint32_t record_size = 204;
+constexpr std::uint32_t record_size = collectors_item_record_size;
 
 std::uint32_t test_value(std::uint32_t item) {
     return item * 1000 + 7;
@@ -226,14 +226,14 @@ TEST_CASE("extract_item_table") {
         CHECK(table.count == item_count);
         REQUIRE(table.records.size() == item_count * record_size);
 
-        const auto second = ItemRecord::parse(table.record(2));
+        const auto second = decode_item_record(table.record(2));
         CHECK(second.exists());
         CHECK(second.category == 2);
         CHECK(second.kind == 2);
         CHECK(second.value == test_value(2));
         CHECK(second.flags == 0x11);
-        CHECK(!ItemRecord::parse(table.record(9)).exists());
-        CHECK(ItemRecord::parse(table.record(item_count)).value == test_value(item_count));
+        CHECK(!decode_item_record(table.record(9)).exists());
+        CHECK(decode_item_record(table.record(item_count)).value == test_value(item_count));
         CHECK_THROWS_AS(table.record(0), FormatError);
         CHECK_THROWS_AS(table.record(item_count + 1), FormatError);
     }
@@ -259,8 +259,9 @@ TEST_CASE("import") {
 
         const auto table = ItemTable::parse(odl::formats::read_file(imported.path / ItemTable::file_name));
         CHECK(table.source == odl::data::SourceId::of(executable));
-        CHECK(table.count == item_count);
-        CHECK(ItemRecord::parse(table.record(2)).value == test_value(2));
+        REQUIRE(table.count() == item_count);
+        CHECK(table.item(2).value == test_value(2));
+        CHECK(!table.item(9).exists());
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);

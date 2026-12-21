@@ -1,7 +1,8 @@
 # open-dlords
 
 An open-source reimplementation of the engine behind *Dungeon Lords* (Heuristic Park, 2005),
-covering both the original DVD release and the 2015 Steam Edition.
+covering both the Collector's Edition (version 1.5C) of the original release and the 2015
+Steam Edition.
 
 The goals are better performance, native Windows, macOS and Linux builds, the ability to mix
 parts of the two releases (rules, UI, content), and eventually better graphics and modding.
@@ -29,7 +30,7 @@ The `debug` preset builds with AddressSanitizer and UBSan.
 Tests that read real game data run only when these variables point at your installs:
 
 ```sh
-export DLORDS_DVD_DIR="/path/to/Dungeon Lords"          # original release
+export DLORDS_COLLECTORS_DIR="/path/to/Dungeon Lords"   # Collector's Edition
 export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 ```
 
@@ -41,7 +42,7 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 | `libs/data` | The engine's own data files (`odl::data`) |
 | `libs/importer` | One-time import of the data that the original executables build in code (`odl::importer`) |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |
-| `tools/inventory.py` | Compares a DVD and a Steam install file by file |
+| `tools/inventory.py` | Compares a Collector's Edition and a Steam install file by file |
 | `tools/ghidra` | Scripts for studying the original executables with Ghidra |
 | `tests` | Unit tests, plus checks against real game data when available |
 | `docs/formats` | File format documentation |
@@ -53,7 +54,7 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 - [File formats](docs/formats/README.md)
 - [NPC script behaviour](docs/systems/npc-scripts.md)
 - [Treasure and shop stock](docs/systems/treasure.md)
-- [DVD vs Steam inventory](docs/inventory.md)
+- [Collector's Edition vs Steam inventory](docs/inventory.md)
 - [Reverse-engineering guide](docs/reverse-engineering.md)
 
 ## Licence

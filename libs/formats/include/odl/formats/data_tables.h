@@ -29,6 +29,8 @@ struct Dice {
     std::uint32_t count = 0;
     std::uint32_t sides = 0;
     std::uint32_t base = 0;
+
+    bool operator==(const Dice&) const = default;
 };
 
 // D6NPC.DAT. The record number is the NPC number scripts use.

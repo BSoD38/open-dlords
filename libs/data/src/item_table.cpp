@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <concepts>
 
 namespace odl::data {
 
@@ -13,22 +15,121 @@ using formats::FormatError;
 namespace {
 
 constexpr std::array magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'I'}};
-// Raise whenever the file layout or what the importer writes into it changes.
-constexpr std::uint32_t format_version = 1;
+// Raise whenever `each_field` or the meaning of a field changes.
+constexpr std::uint32_t format_version = 2;
 
-void append(std::vector<std::byte>& bytes, std::uint64_t value, int width) {
-    for (int i = 0; i < width; ++i) {
+void append(std::vector<std::byte>& bytes, std::uint64_t value, std::size_t width) {
+    for (std::size_t i = 0; i < width; ++i) {
         bytes.push_back(static_cast<std::byte>(value >> (8 * i)));
     }
 }
 
+// The fields of a record in file order, for reading and writing alike.
+template <typename Record, typename Field>
+void each_field(Record& item, Field&& field) {
+    field(item.category);
+    field(item.kind);
+    field(item.flags);
+    field(item.attack_flags);
+
+    field(item.value);
+    field(item.weight);
+    field(item.quantity);
+    field(item.charges_per_use);
+    field(item.recharge_seconds);
+    field(item.durability);
+    field(item.identify_level);
+
+    field(item.stance);
+    field(item.small_icon);
+    field(item.icon);
+    field(item.worn_icon);
+    field(item.world_model);
+    field(item.body_variant);
+    field(item.sound_class);
+    field(item.blade_shape);
+
+    field(item.pickup_text);
+    field(item.pickup_trigger);
+
+    field(item.skill);
+    field(item.required_skill_level);
+    field(item.required_strength);
+    field(item.level);
+
+    field(item.invoke);
+    field(item.use_effect);
+    field(item.use_parameter);
+    field(item.use_time_ms);
+    field(item.cooldown_ms);
+    field(item.mana_cost);
+
+    field(item.reach);
+    field(item.medium_range);
+    field(item.range);
+    field(item.damage.count);
+    field(item.damage.sides);
+    field(item.damage.base);
+    for (auto& hit : item.hit_effects) {
+        field(hit.effect);
+        field(hit.chance);
+        field(hit.strength);
+    }
+    field(item.strike_effect);
+    field(item.charge_type);
+    field(item.ammunition_kind);
+    field(item.projectile_item);
+    field(item.accuracy);
+    field(item.effective_against);
+
+    field(item.armour);
+    field(item.armour_bonus);
+    field(item.strike_bonus);
+    field(item.parry_bonus);
+    field(item.damage_bonus_percent);
+    field(item.attack_delay);
+    field(item.influence_bonus);
+    field(item.critical_bonus);
+    field(item.power_bonus);
+    for (auto& resistance : item.resistances) {
+        field(resistance);
+    }
+    field(item.regeneration_seconds);
+
+    field(item.quality);
+    field(item.lowest_rolled_quality);
+}
+
+struct FieldWriter {
+    std::vector<std::byte>& bytes;
+
+    void operator()(std::integral auto value) const { append(bytes, static_cast<std::uint64_t>(value), sizeof(value)); }
+    void operator()(float value) const { append(bytes, std::bit_cast<std::uint32_t>(value), sizeof(value)); }
+};
+
+struct FieldReader {
+    ByteReader& reader;
+
+    template <typename T>
+    void operator()(T& value) const {
+        value = reader.read<T>();
+    }
+};
+
+std::size_t encoded_record_size() {
+    std::vector<std::byte> bytes;
+    const ItemRecord blank;
+    each_field(blank, FieldWriter{bytes});
+    return bytes.size();
+}
+
 } // namespace
 
-std::span<const std::byte> ItemTable::record(std::size_t number) const {
-    if (number < 1 || number > count) {
+const ItemRecord& ItemTable::item(std::size_t number) const {
+    if (number < 1 || number > items.size()) {
         throw FormatError("item table: no such item");
     }
-    return std::span(records).subspan((number - 1) * record_size, record_size);
+    return items[number - 1];
 }
 
 ItemTable ItemTable::parse(std::span<const std::byte> file) {
@@ -44,14 +145,18 @@ ItemTable ItemTable::parse(std::span<const std::byte> file) {
     ItemTable table;
     table.source.size = reader.read<std::uint64_t>();
     table.source.hash = reader.read<std::uint64_t>();
-    table.record_size = reader.read<std::uint32_t>();
-    table.count = reader.read<std::uint32_t>();
-    if (table.record_size == 0 || reader.remaining() / table.record_size != table.count ||
-        reader.remaining() % table.record_size != 0) {
+    const std::size_t record_size = reader.read<std::uint32_t>();
+    const std::size_t count = reader.read<std::uint32_t>();
+    if (record_size != encoded_record_size()) {
+        throw FormatError("item table: unexpected record size");
+    }
+    if (reader.remaining() / record_size != count || reader.remaining() % record_size != 0) {
         throw FormatError("item table: file size does not match the item count");
     }
-    const auto records = reader.read_bytes(reader.remaining());
-    table.records.assign(records.begin(), records.end());
+    table.items.resize(count);
+    for (auto& item : table.items) {
+        each_field(item, FieldReader{reader});
+    }
     return table;
 }
 
@@ -60,102 +165,12 @@ std::vector<std::byte> ItemTable::serialize() const {
     append(file, format_version, 4);
     append(file, source.size, 8);
     append(file, source.hash, 8);
-    append(file, record_size, 4);
-    append(file, count, 4);
-    file.insert(file.end(), records.begin(), records.end());
+    append(file, encoded_record_size(), 4);
+    append(file, items.size(), 4);
+    for (const auto& item : items) {
+        each_field(item, FieldWriter{file});
+    }
     return file;
-}
-
-ItemRecord ItemRecord::parse(std::span<const std::byte> record) {
-    const bool steam = record.size() == ItemTable::steam_record_size;
-    if (!steam && record.size() != ItemTable::dvd_record_size) {
-        throw FormatError("item table: unknown record layout");
-    }
-    ByteReader reader(record);
-    // Offsets are those of the DVD record. The Steam record has six more bytes after
-    // 0x5A, which move everything behind them.
-    const auto seek = [&reader, steam](std::size_t dvd_offset) {
-        reader.seek(dvd_offset + (steam && dvd_offset > 0x5A ? 6 : 0));
-    };
-    const auto u16 = [&reader] { return reader.read<std::uint16_t>(); };
-    const auto i16 = [&reader] { return reader.read<std::int16_t>(); };
-    const auto u32 = [&reader] { return reader.read<std::uint32_t>(); };
-
-    ItemRecord item;
-    seek(0x20);
-    item.category = u16();
-    item.kind = u16();
-    item.stance = u16();
-    item.small_icon = u16();
-    item.icon = u16();
-    item.worn_icon = u16();
-    item.world_model = u16();
-    item.body_variant = u16();
-    item.weight = reader.read<float>();
-    item.use_effect = u32();
-    item.use_parameter = u16();
-    item.durability = u16();
-    item.value = u32();
-    item.pickup_text = u32();
-    item.identify_level = u16();
-    item.invoke = u16();
-    item.skill = u16();
-    item.flags = u32();
-    item.reach = u32();
-    seek(0x56);
-    item.range = u32();
-    if (steam) {
-        item.use_time_ms = u32();
-        item.cooldown_ms = u32();
-    } else {
-        item.use_time_ms = u16();
-    }
-    seek(0x5C);
-    item.strike_effect = u16();
-    item.charge_type = u16();
-    item.sound_class = u16();
-    item.quantity = u32();
-    item.charges_per_use = u32();
-    item.armour = i16();
-    item.required_skill_level = u16();
-    item.required_strength = u16();
-    seek(0x72);
-    item.ammunition_kind = u16();
-    item.projectile_item = u16();
-    seek(0x7A);
-    item.damage = {u32(), u32(), u32()};
-    seek(0x8A);
-    for (auto& hit : item.hit_effects) {
-        hit.effect = u16();
-        hit.chance = u16();
-        hit.strength = u16();
-    }
-    item.blade_shape = u16();
-    item.level = u16();
-    item.armour_bonus = i16();
-    item.strike_bonus = i16();
-    item.parry_bonus = i16();
-    item.damage_bonus_percent = i16();
-    item.attack_delay = i16();
-    item.influence_bonus = i16();
-    for (auto& resistance : item.resistances) {
-        resistance = reader.read<std::uint8_t>();
-    }
-    item.regeneration = reader.read<float>();
-    seek(0xC0);
-    item.recharge_interval = reader.read<float>();
-    item.pickup_trigger = u16();
-    item.effective_against = u16();
-    if (steam) {
-        reader.seek(0xCE);
-        item.quality = u16();
-        item.lowest_rolled_quality = u16();
-        reader.seek(0xE6);
-        item.mana_cost = u16();
-        item.critical_bonus = i16();
-        item.power_bonus = i16();
-    }
-    return item;
 }
 
 } // namespace odl::data

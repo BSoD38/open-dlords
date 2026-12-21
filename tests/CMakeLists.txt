@@ -11,6 +11,7 @@ add_executable(odl_tests
     data_tables_test.cpp
     imported_data_test.cpp
     importer_test.cpp
+    item_decoding_test.cpp
     formats_test.cpp
     npc_script_test.cpp
     game_data_test.cpp

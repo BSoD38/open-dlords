@@ -5,13 +5,13 @@ and from how the shipped scripts use each instruction. The byte encoding is in
 [formats/npc-script.md](../formats/npc-script.md).
 
 Entries marked **?** are inferred from the keyword and its use in scripts; the routine they
-call has not been read yet. Everything else was read from the DVD interpreter and then
+call has not been read yet. Everything else was read from the Collector's Edition interpreter and then
 compared, case by case, with the Steam one. The two behave the same except where
 [Differences between the releases](#differences-between-the-releases) says otherwise.
 
 | | Interpreter | Evaluator | First run | Per-update driver |
 |---|---|---|---|---|
-| `dvd` | `004caed0` | `004c9610` | `004cf660` | `004cf140` |
+| `1.5C` | `004caed0` | `004c9610` | `004cf660` | `004cf140` |
 | `steam` | `004e8950` | `004e4870` | `004ecb70` | `004ec5e0` |
 
 ## Who a script talks about
@@ -38,7 +38,7 @@ Not every instruction accepts every value.
 | `cflag` | this NPC, per party member | 8 × i32 | |
 | `mbits` | NPC number | 32 bits | Shared by every instance of the same NPC number |
 | `pflag` | party member, per NPC number | 32 bits | What this character has done with this NPC |
-| standing | party member, per NPC number | i8, −100…100 | Read by `pclevel` on DVD only |
+| standing | party member, per NPC number | i8, −100…100 | Read by `pclevel` in 1.5C only |
 | `qflag` | party member | 256 × i8 | Quest progress |
 | class slots | party member | 5 × i8 | A negative value is a class the character is still questing for |
 | `wflag` | world, per region ("spoke") | 64 × 256 × i8 | |
@@ -201,8 +201,8 @@ for messages and trade.
 | `gender(who)`, `race(who)` | Of a character |
 | `class(slot)` | The current party member's class in a slot, 0–4 |
 | `qclass(slot)` | The class pending in that slot, or 0 |
-| `checkclass(slotA)(slotB)(class)` | 1 when the current party member may take the class. DVD: one of the two slots is free, all six attributes meet the class minimums and its skill requirements are met. Steam: one of the two slots is free |
-| `pclevel` | DVD: the current party member's standing with this NPC, −100…100. Steam: the current party member's character level |
+| `checkclass(slotA)(slotB)(class)` | 1 when the current party member may take the class. 1.5C: one of the two slots is free, all six attributes meet the class minimums and its skill requirements are met. Steam: one of the two slots is free |
+| `pclevel` | 1.5C: the current party member's standing with this NPC, −100…100. Steam: the current party member's character level |
 | `gold(who)` | Gold of the NPC or of a party member |
 | `hpnts(who)` | Current hit points |
 | `haveitem(item)`, `partyhaveitem(item)` | Whether the current party member, or anyone taking part, has the item |
@@ -227,18 +227,18 @@ screen, were not compared.
 
 Rules that differ, and that a reimplementation has to switch with the rule set:
 
-| | DVD | Steam |
+| | 1.5C | Steam |
 |---|---|---|
-| `pclevel` | Standing with this NPC; no DVD script uses it | Character level. Twelve Steam scripts use it to require level 10 or 20 before a class quest |
+| `pclevel` | Standing with this NPC; no 1.5C script uses it | Character level. Twelve Steam scripts use it to require level 10 or 20 before a class quest |
 | `checkclass` | Free slot, attribute minimums and skill requirements | Free slot only; the level test above takes the place of the other requirements |
 | `setclass` with class 1–4 | Sets the class | Also gives item 952 (Charge), 953 (Flash), 954 (Divine Aura) or 955 (Sneak), which exist only in the Steam item list |
 
 Smaller differences:
 
-- `destnav` with level −1 and a non-zero navigation point uses a global table on DVD and does
+- `destnav` with level −1 and a non-zero navigation point uses a global table in 1.5C and does
   nothing on Steam. The one shipped use is `destnav(-1)(0)`, which clears the destination in
   both.
-- `goodbye` on DVD records the party member when any member sharing an unidentified grouping
+- `goodbye` in 1.5C records the party member when any member sharing an unidentified grouping
   byte with them is linked to the NPC; on Steam only when that member is.
 - `setpcdata` field 2 on Steam also caps maximum hit points at 65535.
 - `setfade` to fade out has a special case on Steam for creature kind 147.
@@ -247,7 +247,7 @@ Smaller differences:
 - Records are larger on Steam: 1764 bytes per creature against 1224, 47806 per party member
   against 32916, and 48 per NPC stock entry against 20.
 
-The scripts differ too: Steam's `NPCDATA.PAK` is about 5% larger than the DVD one.
+The scripts differ too: Steam's `NPCDATA.PAK` is about 5% larger than the Collector's Edition one.
 
 ## Not yet known
 

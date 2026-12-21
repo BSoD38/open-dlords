@@ -1,11 +1,11 @@
 # Treasure and shop stock
 
 How the records of `D6TREAS.DAT` and `D6TRLIST.DAT` become items. The file layouts are in
-[../formats/data-tables.md](../formats/data-tables.md). Everything here was read from the DVD
-executable; the list pick and the container routine were compared with the Steam executable
-and behave the same there.
+[../formats/data-tables.md](../formats/data-tables.md). Everything here was read from the
+Collector's Edition executable; the list pick and the container routine were compared with
+the Steam executable and behave the same there.
 
-| Routine | dvd | steam |
+| Routine | 1.5C | steam |
 |---|---|---|
 | Roll `base + count × (1..sides)` | `004462f0` | `004588e0` |
 | Pick an item from the lists of one entry | `0053ca80` | `0056fca0` |
@@ -47,7 +47,7 @@ Otherwise it is the first.
 ### The better of two
 
 For containers and props, the game first asks whether the party member involved qualifies
-for better loot (`dvd` `004eb3e0`; the condition itself is not read yet). If so, each item
+for better loot (`1.5C` `004eb3e0`; the condition itself is not read yet). If so, each item
 entry has one chance in three of being rolled a second time, and the more valuable of the
 two items is kept.
 
@@ -93,5 +93,5 @@ continues up to the capacity, or 1 slot short of it for list items.
 
 - What the `0x40` flag on carried and stocked items does.
 - The condition for the second roll.
-- Whether the Steam routines for creatures and shops differ from the DVD ones. Their record
-  sizes do: a stock entry is 20 bytes on DVD and 48 on Steam.
+- Whether the Steam routines for creatures and shops differ from the Collector's Edition ones. Their record
+  sizes do: a stock entry is 20 bytes in 1.5C and 48 on Steam.
