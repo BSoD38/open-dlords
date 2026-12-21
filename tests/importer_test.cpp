@@ -268,6 +268,15 @@ TEST_CASE("x86 decoding") {
         // Zeroes decode as instructions until the image ends without a return.
         CHECK_THROWS_AS(x86_read_routine(image, code_address + 28), FormatError);
     }
+    SUBCASE("notes the routines called and the tables picked from") {
+        // call +3; mov eax,[ecx*4+0x402100]; jmp [eax*4+0x402200]; mov eax,[ecx*8+0x402300];
+        // mov eax,[ebx+ecx*4+0x10]; mov eax,[0x402400]; call -34; ret
+        const auto image = image_with("e8 03 00 00 00 8b 04 8d 00 21 40 00 ff 24 85 00 22 40 00 8b 04 cd 00 23 40 00 "
+                                      "8b 44 8b 10 a1 00 24 40 00 e8 de ff ff ff c3");
+        const auto routine = x86_read_routine(image, code_address);
+        CHECK(routine.call_targets == std::vector<std::uint32_t>{code_address + 8, code_address + 6});
+        CHECK(routine.indexed_tables == std::vector<std::uint32_t>{0x402100, 0x402200});
+    }
 }
 
 namespace {
@@ -377,6 +386,8 @@ TEST_CASE("import") {
         REQUIRE(segments.segment(5).levels.size() == 2);
         CHECK(segments.segment(5).levels[1].name == "INTERIOR_INN23");
         CHECK(segments.segment(5).levels[1].objects == "INN_AT_NIGHT");
+        CHECK(segments.segment(5).settings->water_texture == "pool00.bmp");
+        CHECK(segments.segment(0).settings->terrain);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);

@@ -3,6 +3,8 @@
 #include "imported_file.h"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 
 namespace odl::data {
 
@@ -13,26 +15,66 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'S'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t format_version = 2;
+
+enum SegmentFlag : std::uint8_t {
+    HasSettings = 1,
+    Terrain = 2,
+};
+
+void append_text(std::vector<std::byte>& file, std::string_view text) {
+    append(file, text.size(), 1);
+    for (const char c : text) {
+        file.push_back(static_cast<std::byte>(c));
+    }
+}
+
+std::string read_text(ByteReader& reader) {
+    const auto bytes = reader.read_bytes(reader.read<std::uint8_t>());
+    std::string text(bytes.size(), '\0');
+    std::transform(bytes.begin(), bytes.end(), text.begin(), [](std::byte b) { return static_cast<char>(b); });
+    return text;
+}
 
 void append_name(std::vector<std::byte>& file, std::string_view name) {
     if (!SegmentTable::valid_name(name)) {
         throw FormatError("segment table: a level has no usable name");
     }
-    append(file, name.size(), 1);
-    for (const char c : name) {
-        file.push_back(static_cast<std::byte>(c));
-    }
+    append_text(file, name);
 }
 
 std::string read_name(ByteReader& reader) {
-    const auto text = reader.read_bytes(reader.read<std::uint8_t>());
-    std::string name(text.size(), '\0');
-    std::transform(text.begin(), text.end(), name.begin(), [](std::byte b) { return static_cast<char>(b); });
+    auto name = read_text(reader);
     if (!SegmentTable::valid_name(name)) {
         throw FormatError("segment table: a level has no usable name");
     }
     return name;
+}
+
+template <typename Settings, typename Field>
+void each_distance(Settings& settings, Field&& field) {
+    field(settings.fog_start);
+    field(settings.fog_end);
+    field(settings.device_fog_start);
+    field(settings.device_fog_end);
+}
+
+void require_whole(const Segment& segment) {
+    if (segment.levels.size() > SegmentTable::max_levels) {
+        throw FormatError("segment table: too many levels in a segment");
+    }
+    if (!segment.settings) {
+        if (!segment.levels.empty()) {
+            throw FormatError("segment table: a segment has levels and no settings");
+        }
+        return;
+    }
+    if (!SegmentTable::valid_settings(*segment.settings)) {
+        throw FormatError("segment table: a segment has settings that make no sense");
+    }
+    if (segment.settings->terrain && !segment.levels.empty()) {
+        throw FormatError("segment table: a segment has both terrain and levels");
+    }
 }
 
 template <typename Level, typename Field>
@@ -61,6 +103,21 @@ bool SegmentTable::valid_name(std::string_view name) {
     return !name.empty() && name.size() <= max_name_length && std::all_of(name.begin(), name.end(), usable);
 }
 
+bool SegmentTable::valid_texture_name(std::string_view name) {
+    const auto dot = name.find('.');
+    return dot != std::string_view::npos && valid_name(name.substr(0, dot)) && valid_name(name.substr(dot + 1)) &&
+           name.size() <= max_name_length;
+}
+
+bool SegmentTable::valid_settings(const SegmentSettings& settings) {
+    const auto range = [](float start, float end) {
+        return std::isfinite(start) && std::isfinite(end) && start >= 0.0F && start < end;
+    };
+    return (settings.water_texture.empty() || valid_texture_name(settings.water_texture)) &&
+           std::isfinite(settings.view_distance) && settings.view_distance > 0.0F &&
+           range(settings.fog_start, settings.fog_end) && range(settings.device_fog_start, settings.device_fog_end);
+}
+
 SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
     ByteReader reader(file);
     SegmentTable table;
@@ -70,6 +127,18 @@ SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
     }
     table.segments.resize(segment_count);
     for (auto& segment : table.segments) {
+        const auto flags = reader.read<std::uint8_t>();
+        if ((flags & ~(HasSettings | Terrain)) != 0 || flags == Terrain) {
+            throw FormatError("segment table: a segment of a kind the reader does not know");
+        }
+        if ((flags & HasSettings) != 0) {
+            auto& settings = segment.settings.emplace();
+            settings.terrain = (flags & Terrain) != 0;
+            settings.water_texture = read_text(reader);
+            settings.view_distance = reader.read<float>();
+            settings.fog_colour = reader.read<std::uint8_t>();
+            each_distance(settings, [&reader](float& value) { value = reader.read<float>(); });
+        }
         const std::size_t level_count = reader.read<std::uint8_t>();
         if (level_count > max_levels) {
             throw FormatError("segment table: too many levels in a segment");
@@ -83,6 +152,7 @@ SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
                 throw FormatError("segment table: a level has no footprint");
             }
         }
+        require_whole(segment);
     }
     if (!reader.at_end()) {
         throw FormatError("segment table: data after the last segment");
@@ -97,8 +167,15 @@ std::vector<std::byte> SegmentTable::serialize() const {
     auto file = start_imported_file(magic, format_version, source);
     append(file, segment_count, 4);
     for (const auto& segment : segments) {
-        if (segment.levels.size() > max_levels) {
-            throw FormatError("segment table: too many levels in a segment");
+        require_whole(segment);
+        if (const auto& settings = segment.settings) {
+            append(file, settings->terrain ? HasSettings | Terrain : HasSettings, 1);
+            append_text(file, settings->water_texture);
+            append(file, std::bit_cast<std::uint32_t>(settings->view_distance), 4);
+            append(file, settings->fog_colour, 1);
+            each_distance(*settings, [&file](float value) { append(file, std::bit_cast<std::uint32_t>(value), 4); });
+        } else {
+            append(file, 0, 1);
         }
         append(file, segment.levels.size(), 1);
         for (const auto& level : segment.levels) {

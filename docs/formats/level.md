@@ -244,7 +244,8 @@ A face without lighting has all six fields at zero. The game keeps the first fou
 each clamped), and converts to RGB555 when the display needs that.
 
 Samples lie on a grid of 64 level units (`LevelLightmaps::luxel_size`) along two coordinate
-axes chosen from the face's plane (`lightmap_axes`):
+axes chosen from the face's plane (`lightmap_axes`). The game keeps that size in a global
+(1.5C `0060070c`), which the segment loader sets to 64 for every segment with levels.
 
 | Plane type | s axis | t axis |
 |---|---|---|

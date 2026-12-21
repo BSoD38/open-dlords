@@ -346,6 +346,13 @@ int cmd_segments(std::span<const std::string> args) {
     }
     const auto table = odl::data::SegmentTable::parse(read_file(args[0]));
     for (std::size_t number = 0; number < table.segments.size(); ++number) {
+        if (const auto& settings = table.segments[number].settings) {
+            std::cout << "segment " << number << '\t' << (settings->terrain ? "terrain" : "levels") << "\tview "
+                      << settings->view_distance << "\tfog colour " << int{settings->fog_colour} << "\tfog "
+                      << settings->fog_start << " to " << settings->fog_end << "\tdevice fog "
+                      << settings->device_fog_start << " to " << settings->device_fog_end << "\twater "
+                      << (settings->water_texture.empty() ? "-" : settings->water_texture) << '\n';
+        }
         const auto& levels = table.segments[number].levels;
         for (std::size_t i = 0; i < levels.size(); ++i) {
             const auto& level = levels[i];
@@ -389,7 +396,7 @@ constexpr Command commands[] = {
      "Import what the game keeps inside its executable into the engine's own files", cmd_import},
     {"items", "<items.odl> [iname.dat]", "List an imported item table", cmd_items},
     {"item", "<items.odl> <number>", "Print every field of one item", cmd_item},
-    {"segments", "<segments.odl>", "List the levels of every segment of an imported segment table", cmd_segments},
+    {"segments", "<segments.odl>", "List the settings and levels of every segment of an imported segment table", cmd_segments},
     {"rawitems", "<game-dir> <out-file>",
      "Save the item table in the executable's own record layout, for studying a release", cmd_rawitems},
     {"table", "<npcs|lists|treasures|monsters|sounds> <file>",

@@ -41,8 +41,11 @@
 - [x] Segment table, which the executables hold as code: the levels of each segment and
       where they stand, imported by running the segment loader
       ([formats/segment-table.md](formats/segment-table.md))
-- [ ] Segment settings: the water texture, distances and other values the loader sets for
-      each segment, which differ between the releases
+- [x] Segment settings that the loader passes to routines: water texture, view distance
+      and fog of each segment, which differ between the releases, imported with the levels
+- [ ] Segment settings held elsewhere: the colours of the fog, the changes the frame
+      routine makes by level, the values the loader stores straight into globals, and
+      where the party arrives in a segment
 - [ ] Configuration and key bindings
 - [x] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
       ([formats/level.md](formats/level.md))

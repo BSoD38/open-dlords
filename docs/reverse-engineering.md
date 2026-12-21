@@ -74,6 +74,14 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
 - Two routines that follow each other closely can both seem to use a string when code is
   searched by distance from an entry. Read instruction by instruction and stop at the
   first `RET`.
+- A string is not always preceded by a zero byte. Constants and strings lie side by side,
+  and the Steam executable has a number right up against `LOAD SEGMENT: %d TERRAIN BEGIN`.
+  Strings start on four-byte boundaries, which is the other way to tell a whole string
+  from the end of a longer one.
+- A routine without text cannot be told by the size of the numbers it is given: the Steam
+  loader passes 1024 to the routine that reads the model of the sky, a number as good as a
+  view distance. Tell it by something it has to do, such as the routines it calls; see
+  step 7 in [formats/segment-table.md](formats/segment-table.md#getting-the-table).
 - Text from `D6STRING.DAT` does not show up as strings in the code. The loader (1.5C
   `004450e0`) keeps one pointer per string in arrays, a block of string numbers each, and
   code refers to those pointers. To name one, find its array in the loader. Strings 5000

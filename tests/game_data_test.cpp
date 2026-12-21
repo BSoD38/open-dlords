@@ -743,3 +743,58 @@ TEST_CASE("game data: the imported segment table gives the levels that the scene
         CHECK(scenes_without_levels == std::vector<std::size_t>{32, 39});
     }
 }
+
+TEST_CASE("game data: the imported segment settings fit the segments and the files of the game") {
+    using odl::data::SegmentTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const TemporaryDirectory imported;
+        odl::importer::import_game(root, imported.path);
+        const auto table = SegmentTable::parse(read_file(imported.path / SegmentTable::file_name));
+        const auto water_directory = find_file_ignoring_case(root, "waterart");
+        REQUIRE(water_directory.has_value());
+
+        std::vector<std::size_t> open_sky;
+        std::vector<std::size_t> set_up_without_levels;
+        std::set<std::string> water_textures;
+        std::set<float> view_distances;
+        std::set<int> fog_colours;
+        std::size_t with_water = 0;
+        for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
+            CAPTURE(number);
+            const auto& segment = table.segment(number);
+            if (!segment.settings) {
+                CHECK(segment.levels.empty());
+                continue;
+            }
+            const auto& settings = *segment.settings;
+            CHECK(settings.terrain == (number < 4));
+            if (!settings.terrain && segment.levels.empty()) {
+                set_up_without_levels.push_back(number);
+            }
+            if (!settings.water_texture.empty()) {
+                CHECK(find_file_ignoring_case(*water_directory, settings.water_texture).has_value());
+                water_textures.insert(settings.water_texture);
+                ++with_water;
+            }
+            if (settings.fog_colour == 1) {
+                open_sky.push_back(number);
+            }
+            view_distances.insert(settings.view_distance);
+            fog_colours.insert(settings.fog_colour);
+            if (settings.terrain) {
+                CHECK(settings.view_distance == (steam ? 106496.0F : 71680.0F));
+            }
+            CHECK(settings.fog_end < settings.view_distance);
+        }
+        CHECK(set_up_without_levels == std::vector<std::size_t>{39});
+        CHECK(open_sky == std::vector<std::size_t>{15, 36, 37, 39, 40, 41, 43, 46});
+        CHECK(with_water == 21);
+        CHECK(water_textures ==
+              std::set<std::string>{"lavawater00.bmp", "poolwater00.bmp", "sewerceilingB01.bmp", "skywrapE.bmp"});
+        CHECK(view_distances == (steam ? std::set<float>{49152.0F, 53248.0F, 65536.0F, 106496.0F}
+                                       : std::set<float>{49152.0F, 53248.0F, 65536.0F, 71680.0F}));
+        CHECK(fog_colours == (steam ? std::set<int>{0, 1, 2, 7} : std::set<int>{0, 1, 2}));
+    }
+}

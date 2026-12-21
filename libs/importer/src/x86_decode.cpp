@@ -2,8 +2,10 @@
 
 #include "odl/formats/byte_reader.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
+#include <optional>
 
 namespace odl::importer {
 
@@ -113,12 +115,21 @@ struct Decoded {
     std::uint8_t opcode = 0;
     bool two_byte_opcode = false;
     std::uint32_t immediate = 0;
+    std::optional<std::uint32_t> indexed_table;
 };
 
 [[noreturn]] void undecodable(std::uint32_t address) {
     char text[64];
     std::snprintf(text, sizeof text, "x86: cannot decode the instruction at %08x", static_cast<unsigned>(address));
     throw FormatError(text);
+}
+
+std::uint32_t little_endian(const PeImage& image, std::uint32_t address, std::uint32_t bytes) {
+    std::uint32_t value = 0;
+    for (std::uint32_t i = 0; i < bytes; ++i) {
+        value |= std::uint32_t{image.byte_at(address + i)} << (8 * i);
+    }
+    return value;
 }
 
 Decoded decode(const PeImage& image, std::uint32_t address) {
@@ -154,6 +165,10 @@ Decoded decode(const PeImage& image, std::uint32_t address) {
         if (mode != 3 && rm == 4) {
             const std::uint8_t sib = image.byte_at(at++);
             if (mode == 0 && (sib & 7) == 5) {
+                const bool index_times_four = (sib >> 6) == 2 && ((sib >> 3) & 7) != 4;
+                if (index_times_four) {
+                    decoded.indexed_table = little_endian(image, at, 4);
+                }
                 at += 4;
             }
         } else if (mode == 0 && rm == 5) {
@@ -171,9 +186,7 @@ Decoded decode(const PeImage& image, std::uint32_t address) {
     immediate_bytes += (shape & Imm16) != 0 ? 2 : 0;
     immediate_bytes += (shape & ImmOperand) != 0 ? static_cast<std::uint32_t>(operand_bytes) : 0;
     immediate_bytes += (shape & ImmAddress) != 0 ? 4 : 0;
-    for (std::uint32_t i = 0; i < immediate_bytes && i < 4; ++i) {
-        decoded.immediate |= std::uint32_t{image.byte_at(at + i)} << (8 * i);
-    }
+    decoded.immediate = little_endian(image, at, std::min<std::uint32_t>(immediate_bytes, 4));
     at += immediate_bytes;
     decoded.length = at - address;
     return decoded;
@@ -201,6 +214,12 @@ X86Routine x86_read_routine(const PeImage& image, std::uint32_t entry) {
             if (instruction.opcode == 0x68 && instruction.length == 5) {
                 routine.pushed_constants.push_back(instruction.immediate);
             }
+            if (instruction.opcode == 0xE8 && instruction.length == 5) {
+                routine.call_targets.push_back(address + 5 + instruction.immediate);
+            }
+        }
+        if (instruction.indexed_table) {
+            routine.indexed_tables.push_back(*instruction.indexed_table);
         }
         address += static_cast<std::uint32_t>(instruction.length);
     }

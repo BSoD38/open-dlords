@@ -15,6 +15,9 @@ struct X86Routine {
     // Bytes of arguments the RET takes off the stack.
     std::uint32_t stack_release = 0;
     std::vector<std::uint32_t> pushed_constants;
+    // Tables of four-byte entries that an instruction picks from with a register.
+    std::vector<std::uint32_t> indexed_tables;
+    std::vector<std::uint32_t> call_targets;
 };
 
 X86Routine x86_read_routine(const PeImage& image, std::uint32_t entry);
