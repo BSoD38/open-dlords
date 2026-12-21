@@ -362,9 +362,12 @@ Neither executable contains the names of these extensions.
   `floor((lo − 1) / 64) × 64` and the last at `ceil(hi / 64) × 64`. This reproduces 506,068
   of the 507,002 rectangles of the Collector's Edition.
 
-  Why the level compiler writes them is not known. A single-channel lightmap in texture space
-  is what Quake's tools produce, so they may be the format the engine used before it had
-  coloured lighting.
+  Why the level compiler writes them is not known. Two readings fit. They may be a cheaper
+  lighting option that never got its switch: over all levels the set has 42% of the samples
+  of the colour one and a fifth of its size, 5.1 against 24.2 MiB. Or they may be the format
+  the engine used before it had coloured lighting, since a single-channel lightmap in texture
+  space is what Quake's tools produce. The Collector's Edition loader opens `.ls` and `.lf`
+  whatever the settings; when either is missing it loads the level without lightmaps.
 - `.db` is the level compiler's log, plain text. Only the Collector's Edition ships it.
 
 ## Where the game loads them
