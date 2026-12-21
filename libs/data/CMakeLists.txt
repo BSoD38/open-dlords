@@ -1,5 +1,6 @@
 add_library(odl_data
     src/item_table.cpp
+    src/segment_table.cpp
     src/source_id.cpp
 )
 add_library(odl::data ALIAS odl_data)

@@ -1,25 +1,31 @@
 #include "byte_builder.h"
 #include "pe_builder.h"
+#include "segment_loader_code.h"
 #include "temporary_directory.h"
 
 #include "odl/data/item_table.h"
+#include "odl/data/segment_table.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/io.h"
 #include "odl/importer/import.h"
 #include "odl/importer/item_decoding.h"
 #include "odl/importer/item_extraction.h"
 #include "odl/importer/pe_image.h"
+#include "odl/importer/x86_decode.h"
 #include "odl/importer/x86_machine.h"
 
 #include <doctest/doctest.h>
 
 #include <bit>
+#include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace odl::importer;
 using odl::data::ItemTable;
+using odl::data::SegmentTable;
 using odl::formats::ByteReader;
 using odl::formats::FormatError;
 
@@ -151,6 +157,53 @@ TEST_CASE("X86Machine") {
         CHECK(machine.reg(X86Machine::EAX) == 0xFFFFFFFF);
         CHECK(machine.reg(X86Machine::EDX) == 0xFFFFFFFF);
     }
+    SUBCASE("jump tables, pushes from memory and more floating point") {
+        // mov eax,1; jmp [eax*4+0x402110]; ret
+        // push dword [0x402100]; pop eax; mov [0x402000],eax; fild dword [0x402100]; fst dword [0x402004]
+        // fld1; fmul st,st(1); fld qword [0x402108]; fstp dword [0x402008]; fstp dword [0x40200c]
+        // fstp dword [0x402010]; ret
+        const auto image = image_with("b8 01 00 00 00 ff 24 85 10 21 40 00 c3 ff 35 00 21 40 00 58 a3 00 20 40 00 "
+                                      "db 05 00 21 40 00 d9 15 04 20 40 00 d9 e8 d8 c9 dd 05 08 21 40 00 d9 1d 08 20 40 00 "
+                                      "d9 1d 0c 20 40 00 d9 1d 10 20 40 00 c3",
+                                      ByteBuilder().u32(6).u32(0).u32(0).u32(0x40040000).u32(0x40100C).u32(0x40100D).bytes);
+        X86Machine machine(image);
+        machine.call(code_address, step_limit);
+        CHECK(u32_at(machine, 0x402000) == 6);
+        CHECK(float_at(machine, 0x402004) == 6.0f);
+        CHECK(float_at(machine, 0x402008) == 2.5f);
+        CHECK(float_at(machine, 0x40200C) == 6.0f);
+        CHECK(float_at(machine, 0x402010) == 6.0f);
+    }
+    SUBCASE("calls can be replaced") {
+        // push 7; mov ecx,3; call f; mov [0x402000],eax; ret; int3
+        // f: mov dword [0x402004],1; ret 4
+        const auto image = image_with("6a 07 b9 03 00 00 00 e8 07 00 00 00 a3 00 20 40 00 c3 cc "
+                                      "c7 05 04 20 40 00 01 00 00 00 c2 04 00");
+        X86Machine machine(image);
+        const auto stack = machine.reg(X86Machine::ESP);
+        std::vector<std::uint32_t> seen;
+        machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
+            const auto top = m.reg(X86Machine::ESP);
+            seen = {target, m.reg(X86Machine::ECX), m.read_u32(top)};
+            m.set_reg(X86Machine::ESP, top + x86_read_routine(image, target).stack_release);
+            m.set_reg(X86Machine::EAX, 99);
+        });
+        machine.call(code_address, step_limit);
+        CHECK(seen == std::vector<std::uint32_t>{0x401013, 3, 7});
+        CHECK(u32_at(machine, 0x402000) == 99);
+        CHECK(u32_at(machine, 0x402004) == 0);
+        CHECK(machine.reg(X86Machine::ESP) == stack);
+    }
+    SUBCASE("memory outside the image can be mapped") {
+        // mov eax,[0]; add eax,5; mov [4],eax; ret
+        const auto image = image_with("a1 00 00 00 00 83 c0 05 a3 04 00 00 00 c3");
+        X86Machine machine(image);
+        machine.map(0, 8);
+        machine.call(code_address, step_limit);
+        CHECK(machine.read_u32(4) == 5);
+        CHECK_THROWS_AS(machine.read_u32(0x1000), FormatError);
+        CHECK_THROWS_AS(machine.write_u32(0x1000, 1), FormatError);
+    }
     SUBCASE("stops on what it cannot run") {
         const auto run = [](std::string_view code_hex) {
             const auto image = image_with(code_hex);
@@ -166,6 +219,54 @@ TEST_CASE("X86Machine") {
         CHECK_THROWS_AS(run("a3 00 00 50 00 c3"), FormatError);
         // fstp dword [0x402000]; ret
         CHECK_THROWS_AS(run("d9 1d 00 20 40 00 c3"), FormatError);
+    }
+}
+
+TEST_CASE("x86 decoding") {
+    SUBCASE("tells how long an instruction is") {
+        const std::pair<std::string_view, std::size_t> instructions[] = {
+            {"90", 1},                            // nop
+            {"c2 08 00", 3},                      // ret 8
+            {"6a 07", 2},                         // push 7
+            {"68 00 20 40 00", 5},                // push 0x402000
+            {"a1 cc 33 6a 00", 5},                // mov eax,[0x6a33cc]
+            {"66 a1 60 5c 60 00", 6},             // mov ax,[0x605c60]
+            {"81 ec 0c 01 00 00", 6},             // sub esp,0x10c
+            {"83 c4 08", 3},                      // add esp,8
+            {"8b 44 24 04", 4},                   // mov eax,[esp+4]
+            {"89 84 24 10 01 00 00", 7},          // mov [esp+0x110],eax
+            {"8d 44 40 01", 4},                   // lea eax,[eax+eax*2+1]
+            {"c7 05 04 20 40 00 01 00 00 00", 10}, // mov dword [0x402004],1
+            {"66 c7 05 04 20 40 00 34 12", 9},    // mov word [0x402004],0x1234
+            {"f6 05 0c 35 6a 00 01", 7},          // test byte [0x6a350c],1
+            {"f7 05 00 20 40 00 01 00 00 00", 10}, // test dword [0x402000],1
+            {"f7 d1", 2},                         // not ecx
+            {"ff 24 85 10 21 40 00", 7},          // jmp [eax*4+0x402110]
+            {"0f b6 d3", 3},                      // movzx edx,bl
+            {"0f 85 00 01 00 00", 6},             // jne +0x100
+            {"f3 a5", 2},                         // rep movsd
+            {"d9 1d 00 20 40 00", 6},             // fstp dword [0x402000]
+            {"d9 ee", 2},                         // fldz
+            {"e8 00 00 00 00", 5},                // call +0
+        };
+        for (const auto& [code, length] : instructions) {
+            CAPTURE(code);
+            CHECK(x86_instruction_length(image_with(code), code_address) == length);
+        }
+        // An address-size prefix, and a place past the last section.
+        CHECK_THROWS_AS(x86_instruction_length(image_with("67 8b 07"), code_address), FormatError);
+        CHECK_THROWS_AS(x86_instruction_length(image_with("90"), data_address + 0x1000), FormatError);
+    }
+    SUBCASE("reads a routine up to its return") {
+        // push 0x402100; push 7; push word 0x1234; mov eax,0xc3c3c3c3; add esp,10; ret 8; push 0x402104; ret
+        const auto image = image_with("68 00 21 40 00 6a 07 66 68 34 12 b8 c3 c3 c3 c3 83 c4 0a c2 08 00 68 04 21 40 00 c3");
+        const auto routine = x86_read_routine(image, code_address);
+        CHECK(routine.stack_release == 8);
+        CHECK(routine.pushed_constants == std::vector<std::uint32_t>{0x402100});
+        CHECK(x86_read_routine(image, code_address + 22).stack_release == 0);
+        CHECK(x86_read_routine(image, code_address + 22).pushed_constants == std::vector<std::uint32_t>{0x402104});
+        // Zeroes decode as instructions until the image ends without a return.
+        CHECK_THROWS_AS(x86_read_routine(image, code_address + 28), FormatError);
     }
 }
 
@@ -211,6 +312,14 @@ std::vector<std::byte> executable_with_code(const std::vector<std::byte>& code) 
     return build_pe(image_base, {{".text", 0x1000, 0x2000, code, true}, {".data", 0x3000, 0x10000, {}, false}});
 }
 
+std::vector<std::byte> game_executable() {
+    const auto loader = build_segment_loader(0x414000, 0x415000, test_segments());
+    return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(), true},
+                                 {".data", 0x3000, 0x10000, {}, false},
+                                 {".text2", 0x14000, 0x1000, loader.code, true},
+                                 {".rdata", 0x15000, 0x1000, loader.data, false}});
+}
+
 PeImage image_with_code(const std::vector<std::byte>& code) {
     return PeImage::parse(executable_with_code(code));
 }
@@ -249,10 +358,10 @@ TEST_CASE("extract_item_table") {
 TEST_CASE("import") {
     const TemporaryDirectory game;
     const TemporaryDirectory imported;
-    const auto executable = executable_with_code(builder_code());
+    const auto executable = game_executable();
     odl::formats::write_file(game.path / "DLords.EXE", executable);
 
-    SUBCASE("writes an item table that names the executable it came from") {
+    SUBCASE("writes tables that name the executable they came from") {
         CHECK(import_needed(game.path, imported.path));
         import_game(game.path, imported.path);
         CHECK(!import_needed(game.path, imported.path));
@@ -262,6 +371,12 @@ TEST_CASE("import") {
         REQUIRE(table.count() == item_count);
         CHECK(table.item(2).value == test_value(2));
         CHECK(!table.item(9).exists());
+
+        const auto segments = SegmentTable::parse(odl::formats::read_file(imported.path / SegmentTable::file_name));
+        CHECK(segments.source == odl::data::SourceId::of(executable));
+        REQUIRE(segments.segment(5).levels.size() == 2);
+        CHECK(segments.segment(5).levels[1].name == "INTERIOR_INN23");
+        CHECK(segments.segment(5).levels[1].objects == "INN_AT_NIGHT");
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);
@@ -274,6 +389,16 @@ TEST_CASE("import") {
         CHECK(!import_needed(game.path, imported.path));
         odl::formats::write_file(imported.path / ItemTable::file_name, from_hex("00 01 02"));
         CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        std::filesystem::remove(imported.path / SegmentTable::file_name);
+        CHECK(import_needed(game.path, imported.path));
+    }
+    SUBCASE("fails on an executable that lacks one of the tables") {
+        odl::formats::write_file(game.path / "DLords.EXE", executable_with_code(builder_code()));
+        CHECK_THROWS_AS(import_game(game.path, imported.path), FormatError);
+        CHECK(!std::filesystem::exists(imported.path / ItemTable::file_name));
     }
     SUBCASE("fails without a game executable") {
         const TemporaryDirectory empty;

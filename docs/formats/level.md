@@ -25,6 +25,9 @@ installs.
 The scene tables (`D6BOUNnn.DAT` and the like) belong to a segment, not to a level, see
 [scene-tables.md](scene-tables.md).
 
+Where a level stands in the world, and which `.bol` file it gets, depends on the segment
+that loads it: see [segment-table.md](segment-table.md).
+
 ## Units and axes
 
 - Y is up. Floors are planes whose normal points along Y.
@@ -408,5 +411,3 @@ The Steam executable opens the same extensions.
 - Waypoint flags, and what the game looks waypoints up by id for.
 - Door keys `d6axis` and `d6maxmove`, the `B` objects, and the option bytes of props and
   monsters beyond the bits listed.
-- How a level is placed in the world: the caller of `0052df90` passes grid positions in
-  units of 1024 world units.

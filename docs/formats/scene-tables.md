@@ -45,7 +45,8 @@ and the like).
   Flag 0 is an ordinary flag to the code, but nothing in the shipped data writes it; records
   that need no flag hold 0.
 - **Level slot.** The levels of a segment are numbered from 1 in the order the segment
-  loader loads them, up to 15. Terrain is −1 in areas and 0 in object ids.
+  loader loads them, up to 15 (see [segment-table.md](segment-table.md)). Terrain is −1 in
+  areas and 0 in object ids.
 - **Object id.** `level slot × 100000 + record number`, where the record number counts the
   records of that level's `.bol` file from 1 (see [level.md](level.md#objects-bol)). Ids
   below 100000 name objects placed on the terrain, whose file is not decoded yet. The game
@@ -276,7 +277,7 @@ Record sizes, limits and the loading code are the same in both executables.
 
 | Routine | 1.5C | Steam |
 |---|---|---|
-| Load a segment | `0043a630` | |
+| Load a segment | `0043a630` | `0044e0b0` |
 | Load events and the area, special, switch and trigger tables | `0045c810` | `004742d0` |
 | Read `EVENTS.DCL` | `00453670` | `004683b0` |
 | Read `EVENTS.COD` | `0045bf40` | `0046bb10` |
@@ -288,21 +289,13 @@ Record sizes, limits and the loading code are the same in both executables.
 | Read waypoint links | `004d35f0` | |
 | Object id to object handle | `0050ddf0` | |
 
-Which levels a segment loads is written into the code of the segment loader, one case per
-segment. The table is not extracted yet. For sixteen segments with a single level the names
-were read from the loader and checked against the data: every switch and trap id in them
-names a prop record of that level's `.bol`, and every special names monsters.
+Which levels a segment loads, and which object file each level gets, is written into the
+code of the segment loader. [segment-table.md](segment-table.md) lists them and describes
+how the importer takes them out. With that table, every object id in the scene tables of
+the segments that have levels names a record of the right kind in the right object file.
 
-| Segment | Level | Segment | Level |
-|---|---|---|---|
-| 4 | `DOJO02` | 12 | `GALDRYNSCHAMBER18` |
-| 5 | `INN21` | 35 | `DUNGC180AT512` |
-| 6 | `TOWER22` | 37 | `DLTOWNMANORB08` |
-| 7 | `TEMPLE05` | 38 | `CRYPT32` |
-| 8 | `WEAPON05` | 42 | `INTERIOR_MANOR66` |
-| 9 | `GUILDDUNGEON30` | 44 | `DLTOWNSEWER129` |
-| 10 | `APOTHECARY07` | 48 | `TOMB20` |
-| 11 | `VARTUGGFORTRESS17` | 49 | `OLDKEEP79` |
+The scene tables of segments 32 and 39 are shipped, but the loader gives those segments no
+levels, so nothing in the game reaches them.
 
 ## Tools
 
@@ -317,7 +310,6 @@ release.
 
 ## Open points
 
-- The segment table: which levels each segment loads and where it puts them.
 - The objects placed on the terrain, which ids below 100000 refer to.
 - The other 97 event opcodes in use.
 - The four groups of trap effects, and what the trap level feeds into.

@@ -38,8 +38,11 @@
 - [ ] Remaining fields of the monster and prop tables
 - [x] Scene tables of each segment and the event scripts they call: layouts and readers
       ([formats/scene-tables.md](formats/scene-tables.md))
-- [ ] Segment table, which the executables hold as code: the levels of each segment and
-      where they stand
+- [x] Segment table, which the executables hold as code: the levels of each segment and
+      where they stand, imported by running the segment loader
+      ([formats/segment-table.md](formats/segment-table.md))
+- [ ] Segment settings: the water texture, distances and other values the loader sets for
+      each segment, which differ between the releases
 - [ ] Configuration and key bindings
 - [x] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
       ([formats/level.md](formats/level.md))

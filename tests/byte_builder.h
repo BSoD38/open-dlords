@@ -21,6 +21,21 @@ struct ByteBuilder {
         return *this;
     }
 
+    // Pairs of hexadecimal digits; anything else between them is skipped.
+    ByteBuilder& hex(std::string_view digits) {
+        const auto value_of = [](char c) { return c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10; };
+        const auto is_digit = [](char c) { return (c >= '0' && c <= '9') || ((c | 0x20) >= 'a' && (c | 0x20) <= 'f'); };
+        for (std::size_t i = 0; i + 1 < digits.size();) {
+            if (is_digit(digits[i]) && is_digit(digits[i + 1])) {
+                bytes.push_back(static_cast<std::byte>(value_of(digits[i]) * 16 + value_of(digits[i + 1])));
+                i += 2;
+            } else {
+                ++i;
+            }
+        }
+        return *this;
+    }
+
     ByteBuilder& text(std::string_view value) {
         for (const char c : value) {
             bytes.push_back(static_cast<std::byte>(c));

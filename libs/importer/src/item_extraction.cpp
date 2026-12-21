@@ -1,10 +1,10 @@
 #include "odl/importer/item_extraction.h"
 
-#include "odl/importer/x86_machine.h"
+#include "code_search.h"
 #include "odl/formats/byte_reader.h"
+#include "odl/importer/x86_machine.h"
 
 #include <algorithm>
-#include <functional>
 #include <map>
 #include <optional>
 #include <utility>
@@ -17,7 +17,6 @@ using formats::FormatError;
 namespace {
 
 constexpr std::size_t minimum_constant_stores = 256;
-constexpr std::size_t maximum_candidates = 256;
 constexpr std::uint64_t step_limit = 4'000'000;
 constexpr std::uint32_t maximum_items = 0xFFFF;
 
@@ -37,27 +36,6 @@ std::vector<std::uint32_t> constant_stores(const PeImage& image, const PeImage::
         }
     }
     return found;
-}
-
-// Targets of CALL instructions that lie at or below `limit`, nearest first. A scan of raw
-// bytes also yields targets that are not real, so each one still has to prove itself.
-std::vector<std::uint32_t> call_targets_up_to(const PeImage& image, const PeImage::Section& section,
-                                              std::uint32_t limit) {
-    const auto code = image.file_data(section);
-    std::vector<std::uint32_t> targets;
-    for (std::size_t i = 0; i + 5 <= code.size(); ++i) {
-        if (code[i] != std::byte{0xE8}) {
-            continue;
-        }
-        const auto target = section.address + static_cast<std::uint32_t>(i) + 5 + read_u32(code, i + 1);
-        if (target >= section.address && target <= limit) {
-            targets.push_back(target);
-        }
-    }
-    std::sort(targets.begin(), targets.end(), std::greater<>());
-    targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
-    targets.resize(std::min(targets.size(), maximum_candidates));
-    return targets;
 }
 
 // The builder clears each record before filling it and returns the last item number, so

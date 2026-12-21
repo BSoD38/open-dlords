@@ -64,6 +64,16 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   which the decompiler gives up on. Read them with `Disasm` and get their result with
   `Emulate`. The importer must then be able to get the same result without Ghidra, as it
   does for the item table; see [formats/item-table.md](formats/item-table.md).
+- Other tables exist only as the arguments of calls, spread over the cases of a switch,
+  such as the levels of each segment. Do not read them out of the decompiler's text: run the
+  routine once for each case with every call replaced by a stub that notes its arguments.
+  The importer's interpreter does this; see
+  [formats/segment-table.md](formats/segment-table.md#getting-the-table). The stub has to
+  take the arguments off the stack when the real routine would, which the operand of that
+  routine's `RET` tells, and has to answer what keeps the caller on the path of interest.
+- Two routines that follow each other closely can both seem to use a string when code is
+  searched by distance from an entry. Read instruction by instruction and stop at the
+  first `RET`.
 - Text from `D6STRING.DAT` does not show up as strings in the code. The loader (1.5C
   `004450e0`) keeps one pointer per string in arrays, a block of string numbers each, and
   code refers to those pointers. To name one, find its array in the loader. Strings 5000

@@ -69,7 +69,8 @@ std::uint8_t X86Machine::read8(std::uint32_t address) const {
 }
 
 void X86Machine::write8(std::uint32_t address, std::uint8_t value) {
-    if (!in_stack(address) && image_.section_at(address) == nullptr) {
+    const bool mapped = mapped_pages_.contains(address / page_size);
+    if (!mapped && !in_stack(address) && image_.section_at(address) == nullptr) {
         throw FormatError("x86: write outside the image and the stack");
     }
     auto& page = pages_[address / page_size];
@@ -81,6 +82,16 @@ void X86Machine::write8(std::uint32_t address, std::uint8_t value) {
         }
     }
     (*page)[address % page_size] = value;
+}
+
+void X86Machine::map(std::uint32_t address, std::uint32_t size) {
+    for (std::uint64_t page = address / page_size; page * page_size < std::uint64_t{address} + size; ++page) {
+        const auto number = static_cast<std::uint32_t>(page);
+        mapped_pages_.insert(number);
+        if (auto& slot = pages_[number]; !slot) {
+            slot = std::make_unique<Page>();
+        }
+    }
 }
 
 std::uint32_t X86Machine::read_value(std::uint32_t address, int bytes) const {
@@ -460,8 +471,12 @@ void X86Machine::step() {
     }
     case 0xE8: {
         const auto offset = fetch(4);
-        push(eip_);
-        eip_ += offset;
+        if (call_hook_) {
+            call_hook_(*this, eip_ + offset);
+        } else {
+            push(eip_);
+            eip_ += offset;
+        }
         return;
     }
     case 0xE9: {
@@ -472,6 +487,17 @@ void X86Machine::step() {
     case 0xEB: {
         const auto offset = fetch_signed8();
         eip_ += offset;
+        return;
+    }
+    case 0xFF: {
+        const auto modrm = decode_modrm();
+        if (modrm.reg == 4) {
+            eip_ = load(modrm.rm, 4);
+        } else if (modrm.reg == 6) {
+            push(load(modrm.rm, 4));
+        } else {
+            unsupported();
+        }
         return;
     }
     case 0xF6:
@@ -528,26 +554,50 @@ void X86Machine::string_operation(std::uint8_t opcode, std::uint8_t repeat, int 
 
 void X86Machine::floating_point(std::uint8_t opcode) {
     if ((read8(eip_) >> 6) == 3) {
-        if (opcode == 0xD9 && fetch(1) == 0xEE) {
+        const auto second = fetch(1);
+        if (opcode == 0xD9 && second == 0xEE) {
             float_push(0.0);
-            return;
+        } else if (opcode == 0xD9 && second == 0xE8) {
+            float_push(1.0);
+        } else if (opcode == 0xD8 && (second & 0xF8) == 0xC8) {
+            const double other = float_at(second & 7);
+            float_push(float_pop() * other);
+        } else {
+            unsupported();
         }
-        unsupported();
+        return;
     }
 
     const auto modrm = decode_modrm();
     const auto address = modrm.rm.location;
     const auto low = read_value(address, 4);
+    const auto as_double = [&] {
+        return std::bit_cast<double>(std::uint64_t{low} | std::uint64_t{read_value(address + 4, 4)} << 32);
+    };
     double operand = 0.0;
     switch (opcode) {
     case 0xD9:
         if (modrm.reg == 0) {
             float_push(std::bit_cast<float>(low));
+        } else if (modrm.reg == 2) {
+            write_value(address, std::bit_cast<std::uint32_t>(static_cast<float>(float_at(0))), 4);
         } else if (modrm.reg == 3) {
             write_value(address, std::bit_cast<std::uint32_t>(static_cast<float>(float_pop())), 4);
         } else {
             unsupported();
         }
+        return;
+    case 0xDB:
+        if (modrm.reg != 0) {
+            unsupported();
+        }
+        float_push(static_cast<std::int32_t>(low));
+        return;
+    case 0xDD:
+        if (modrm.reg != 0) {
+            unsupported();
+        }
+        float_push(as_double());
         return;
     case 0xD8:
         operand = std::bit_cast<float>(low);
@@ -556,7 +606,7 @@ void X86Machine::floating_point(std::uint8_t opcode) {
         operand = static_cast<std::int32_t>(low);
         break;
     case 0xDC:
-        operand = std::bit_cast<double>(std::uint64_t{low} | std::uint64_t{read_value(address + 4, 4)} << 32);
+        operand = as_double();
         break;
     default:
         unsupported();
@@ -588,6 +638,13 @@ double X86Machine::float_pop() {
     const double value = float_stack_.back();
     float_stack_.pop_back();
     return value;
+}
+
+double X86Machine::float_at(std::size_t depth) const {
+    if (depth >= float_stack_.size()) {
+        throw FormatError("x86: floating-point stack underflow");
+    }
+    return float_stack_[float_stack_.size() - 1 - depth];
 }
 
 void X86Machine::unsupported() const {

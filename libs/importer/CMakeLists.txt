@@ -1,8 +1,11 @@
 add_library(odl_importer
+    src/code_search.cpp
     src/import.cpp
     src/item_decoding.cpp
     src/item_extraction.cpp
     src/pe_image.cpp
+    src/segment_extraction.cpp
+    src/x86_decode.cpp
     src/x86_machine.cpp
 )
 add_library(odl::importer ALIAS odl_importer)

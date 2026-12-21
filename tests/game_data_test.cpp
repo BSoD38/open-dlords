@@ -1,4 +1,5 @@
 #include "odl/data/item_table.h"
+#include "odl/data/segment_table.h"
 #include "odl/formats/al_texture.h"
 #include "odl/formats/code_file.h"
 #include "odl/formats/data_tables.h"
@@ -259,6 +260,29 @@ bool scene_references_fit(const SceneSlot& scene, std::size_t treasure_count) {
     }
     return fit;
 }
+
+bool geometry_inside_footprint(const LevelBsp& bsp, const odl::data::SegmentLevel& level) {
+    const float cells_per_unit = world_units_per_level_unit / odl::data::SegmentLevel::cell_size;
+    return std::all_of(bsp.vertices.begin(), bsp.vertices.end(), [&](const Vec3& vertex) {
+        const float x = vertex.x * cells_per_unit;
+        const float z = vertex.z * cells_per_unit;
+        return x >= static_cast<float>(level.min_x) && x <= static_cast<float>(level.min_x + level.width) &&
+               z >= static_cast<float>(level.min_z) && z <= static_cast<float>(level.min_z + level.depth);
+    });
+}
+
+// The objects of each level of a segment, for the ids that scene tables name them by.
+struct SegmentObjects {
+    std::vector<LevelObjects> levels;
+
+    bool has(SceneObjectId id, LevelObjects::Kind kind) const {
+        if (id.level() < 1 || id.level() > levels.size()) {
+            return false;
+        }
+        const auto& objects = levels[id.level() - 1].objects;
+        return id.record() >= 1 && id.record() <= objects.size() && objects[id.record() - 1].kind == kind;
+    }
+};
 
 } // namespace
 
@@ -632,5 +656,90 @@ TEST_CASE("game data: the scene tables of every segment parse and their referenc
             trigger_total += scene.triggers.triggers.size();
         }
         CHECK(trigger_total >= 2537);
+    }
+}
+
+TEST_CASE("game data: the imported segment table gives the levels that the scene tables count on") {
+    using odl::data::SegmentTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const TemporaryDirectory imported;
+        odl::importer::import_game(root, imported.path);
+        const auto table = SegmentTable::parse(read_file(imported.path / SegmentTable::file_name));
+        const auto level_directory = game_file(root, R"(.*\.bsp)").parent_path();
+        const auto scene_directory = game_file(root, R"(events\.dcl)").parent_path();
+
+        std::size_t level_total = 0;
+        std::size_t named_objects = 0;
+        std::vector<std::string> outside_their_footprint;
+        std::vector<std::size_t> scenes_without_levels;
+        for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
+            CAPTURE(number);
+            const auto& levels = table.segment(number).levels;
+            level_total += levels.size();
+
+            SegmentObjects objects;
+            bool files_shipped = true;
+            for (const auto& level : levels) {
+                CAPTURE(level.name);
+                const auto bsp = find_file_ignoring_case(level_directory, level.name + ".bsp");
+                const auto bol = find_file_ignoring_case(level_directory, level.objects + ".bol");
+                // The Collector's Edition loads this test level without shipping it.
+                if (level.name == "CAMTESTA01" && !is_steam_edition(root)) {
+                    CHECK(!bsp.has_value());
+                    files_shipped = false;
+                    continue;
+                }
+                REQUIRE(bsp.has_value());
+                REQUIRE(bol.has_value());
+                objects.levels.push_back(LevelObjects::parse(read_file(*bol)));
+                if (!geometry_inside_footprint(LevelBsp::parse(read_file(*bsp)), level)) {
+                    outside_their_footprint.push_back(level.name);
+                }
+            }
+
+            const auto scene = load_scene_slot(scene_directory, static_cast<int>(number));
+            const bool has_scene = !scene.bounds.areas.empty() || !scene.switches.switches.empty();
+            if (levels.empty() && has_scene && number >= 4) {
+                scenes_without_levels.push_back(number);
+            }
+            if (levels.empty() || !files_shipped) {
+                continue;
+            }
+            for (const auto& area : scene.bounds.areas) {
+                if (area.active) {
+                    const bool on_a_level = area.level >= 1 && area.level <= static_cast<int>(levels.size());
+                    CHECK((area.level == SceneBounds::terrain || on_a_level));
+                }
+                if (area.watch == SceneBounds::Watch::NamedCreature) {
+                    CHECK(objects.has(area.creature, LevelObjects::Kind::Monster));
+                    ++named_objects;
+                }
+            }
+            for (const auto& special : scene.specials.specials) {
+                for (const auto creature : special.values) {
+                    if (special.kind == SceneSpecials::Kind::CreaturesGone && creature != 0) {
+                        CHECK(objects.has(SceneObjectId{creature}, LevelObjects::Kind::Monster));
+                        ++named_objects;
+                    }
+                }
+            }
+            for (const auto& entry : scene.switches.switches) {
+                if (entry.object.value != 0) {
+                    CHECK(objects.has(entry.object, LevelObjects::Kind::Prop));
+                    ++named_objects;
+                }
+            }
+            for (const auto& trap : scene.traps.traps) {
+                if (trap.object.value != 0) {
+                    CHECK(objects.has(trap.object, LevelObjects::Kind::Prop));
+                    ++named_objects;
+                }
+            }
+        }
+        CHECK(level_total == 54);
+        CHECK(named_objects == (is_steam_edition(root) ? 723 : 721));
+        CHECK(outside_their_footprint == std::vector<std::string>{"NAGA_CHAMBER_FINAL26"});
+        CHECK(scenes_without_levels == std::vector<std::size_t>{32, 39});
     }
 }

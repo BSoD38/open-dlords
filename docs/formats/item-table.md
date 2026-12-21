@@ -29,7 +29,7 @@ file in the engine's own format that is the same for every release. Everything e
 that file. The import is repeated only when the executable or the file format changes.
 
 ```sh
-dltool import <game-dir> <out-dir>              # writes <out-dir>/items.odl
+dltool import <game-dir> <out-dir>              # writes <out-dir>/items.odl and segments.odl
 dltool items <out-dir>/items.odl [iname.dat]    # lists the items
 dltool item <out-dir>/items.odl <number>        # prints every field of one item
 dltool rawitems <game-dir> <out-file>           # the records as the executable lays them out

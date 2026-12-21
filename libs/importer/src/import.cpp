@@ -1,11 +1,13 @@
 #include "odl/importer/import.h"
 
 #include "odl/data/item_table.h"
+#include "odl/data/segment_table.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/io.h"
 #include "odl/importer/item_decoding.h"
 #include "odl/importer/item_extraction.h"
 #include "odl/importer/pe_image.h"
+#include "odl/importer/segment_extraction.h"
 
 #include <algorithm>
 #include <cctype>
@@ -32,21 +34,27 @@ fs::path find_game_executable(const fs::path& game_dir) {
 void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     auto executable = formats::read_file(find_game_executable(game_dir));
     const auto source = data::SourceId::of(executable);
-    auto items = decode_item_table(extract_item_table(PeImage::parse(std::move(executable))));
+    const auto image = PeImage::parse(std::move(executable));
+    auto items = decode_item_table(extract_item_table(image));
     items.source = source;
+    auto segments = extract_segment_table(image);
+    segments.source = source;
 
     fs::create_directories(output_dir);
     formats::write_file(output_dir / data::ItemTable::file_name, items.serialize());
+    formats::write_file(output_dir / data::SegmentTable::file_name, segments.serialize());
 }
 
 bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
     const auto items_path = output_dir / data::ItemTable::file_name;
-    if (!fs::exists(items_path)) {
+    const auto segments_path = output_dir / data::SegmentTable::file_name;
+    if (!fs::exists(items_path) || !fs::exists(segments_path)) {
         return true;
     }
     const auto source = data::SourceId::of(formats::read_file(find_game_executable(game_dir)));
     try {
-        return data::ItemTable::parse(formats::read_file(items_path)).source != source;
+        return data::ItemTable::parse(formats::read_file(items_path)).source != source ||
+               data::SegmentTable::parse(formats::read_file(segments_path)).source != source;
     } catch (const FormatError&) {
         return true;
     }
