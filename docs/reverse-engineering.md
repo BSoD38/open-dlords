@@ -42,6 +42,7 @@ analysed program and prints only the script's output. Each call takes a few seco
 | `Decompile` | addresses or function names | Decompiled C, for local reading only |
 | `Disasm` | start and end address | The instructions in that range |
 | `Emulate` | function, start address, length, output file | Runs the function in Ghidra's emulator and saves that memory range, for local use only |
+| `TableRefs` | start address, length | For a table the game indexes with a register: each function that addresses record 0, with the offsets it uses |
 
 ```sh
 tools/ghidra/ghidra.sh steam StringRefs '\.PTH'
@@ -59,6 +60,12 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   which the decompiler gives up on. Read them with `Disasm` and get their result with
   `Emulate`. The importer must then be able to get the same result without Ghidra, as it
   does for the item table; see [formats/item-table.md](formats/item-table.md).
+- Text from `D6STRING.DAT` does not show up as strings in the code. The loader (dvd
+  `004450e0`) keeps one pointer per string in arrays, a block of string numbers each, and
+  code refers to those pointers. To name one, find its array in the loader. Strings 5000
+  onwards, which hold most labels and messages, start at dvd `031171a0` and steam
+  `0334eca0`, four bytes apart. A routine that prints a field next to such a label is the
+  quickest way to learn what the field means.
 - The same routine rarely decompiles to the same shape in both releases. To compare them,
   split both by switch case, replace addresses and variable names with placeholders and diff
   the result; struct sizes differ between the releases and have to be mapped first.

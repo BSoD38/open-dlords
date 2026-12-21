@@ -260,15 +260,59 @@ TEST_CASE("game data: the imported item table covers every item the data refers 
         CHECK(names.entries.size() == items.count);
         CHECK(names.entries.back().id == items.count);
 
+        const bool steam = items.record_size == ItemTable::steam_record_size;
         std::size_t existing = 0;
-        bool categories_valid = true;
+        std::size_t bows = 0;
+        std::size_t spells_with_mana_cost = 0;
+        bool numbers_in_range = true;
+        bool bows_fire_ammunition = true;
+        bool gold_amounts_ordered = true;
+        bool flags_fit_categories = true;
+        bool steam_fields_fit_release = true;
         for (std::size_t number = 1; number <= items.count; ++number) {
             const auto item = ItemRecord::parse(items.record(number));
-            existing += item.exists ? 1 : 0;
-            categories_valid &= item.category <= 23;
+            if (!item.exists()) {
+                continue;
+            }
+            ++existing;
+            numbers_in_range &= item.category <= ItemRecord::ClassAbility && item.skill < 64 &&
+                                item.charge_type < 13 && item.ammunition_kind < 6 && item.identify_level <= 20;
+            for (const auto& hit : item.hit_effects) {
+                numbers_in_range &= hit.effect < 16 && hit.chance <= 100;
+            }
+            for (const auto resistance : item.resistances) {
+                numbers_in_range &= resistance <= 100;
+            }
+            if (item.category == ItemRecord::Weapon && item.kind == 2) {
+                ++bows;
+                bows_fire_ammunition &= item.ammunition_kind == 1 && item.projectile_item >= 1 &&
+                                        item.projectile_item <= items.count &&
+                                        ItemRecord::parse(items.record(item.projectile_item)).category ==
+                                            ItemRecord::Ammunition;
+            }
+            if (item.category == ItemRecord::Gold) {
+                gold_amounts_ordered &= item.value >= 1 && item.value <= item.quantity;
+            }
+            if (item.has(ItemRecord::TwoHanded) || item.has(ItemRecord::MagicWeaponUsableInMelee)) {
+                flags_fit_categories &= item.category == ItemRecord::Weapon;
+            }
+            if (item.mana_cost != 0) {
+                ++spells_with_mana_cost;
+            }
+            if (steam) {
+                steam_fields_fit_release &= item.quality <= ItemRecord::rolled_quality && item.lowest_rolled_quality <= 5;
+            } else {
+                steam_fields_fit_release &= item.weight == 0 && item.cooldown_ms == 0 && item.quality == 0;
+            }
         }
         CHECK(existing > 800);
-        CHECK(categories_valid);
+        CHECK(bows > 10);
+        CHECK(numbers_in_range);
+        CHECK(bows_fire_ammunition);
+        CHECK(gold_amounts_ordered);
+        CHECK(flags_fit_categories);
+        CHECK(steam_fields_fit_release);
+        CHECK((spells_with_mana_cost > 50) == steam);
 
         bool references_valid = true;
         const auto lists = load_table(root, R"(d6trlist\.dat)", TreasureListRecord::size);

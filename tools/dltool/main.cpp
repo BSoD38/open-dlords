@@ -258,12 +258,88 @@ int cmd_items(std::span<const std::string> args) {
     }
     for (std::size_t number = 1; number <= table.count; ++number) {
         const auto item = odl::data::ItemRecord::parse(table.record(number));
-        if (!item.exists) {
+        if (!item.exists()) {
             continue;
         }
         const auto* name = names.find(static_cast<std::uint32_t>(number));
         std::cout << number << '\t' << (name != nullptr ? *name : "") << "\tcategory " << item.category << " kind "
                   << item.kind << "\tvalue " << item.value << "\tflags " << std::hex << item.flags << std::dec << '\n';
+    }
+    return 0;
+}
+
+int cmd_item(std::span<const std::string> args) {
+    if (args.size() != 2) {
+        throw std::runtime_error("expected <items.odl> <number>");
+    }
+    const auto table = odl::data::ItemTable::parse(read_file(args[0]));
+    const auto item = odl::data::ItemRecord::parse(table.record(std::stoul(args[1])));
+    if (!item.exists()) {
+        std::cout << "the game leaves this item number undefined\n";
+        return 0;
+    }
+    const auto line = [](const char* label, auto value) { std::cout << label << ": " << +value << '\n'; };
+    line("category", item.category);
+    line("kind", item.kind);
+    std::cout << "flags: " << std::hex << item.flags << std::dec << '\n';
+    line("value", item.value);
+    line("weight", item.weight);
+    line("stance", item.stance);
+    line("small icon", item.small_icon);
+    line("icon", item.icon);
+    line("worn icon", item.worn_icon);
+    line("world model", item.world_model);
+    line("body variant", item.body_variant);
+    line("sound class", item.sound_class);
+    line("blade shape", item.blade_shape);
+    line("identify level", item.identify_level);
+    line("durability", item.durability);
+    line("quantity", item.quantity);
+    line("charges per use", item.charges_per_use);
+    line("recharge interval", item.recharge_interval);
+    line("pickup text", item.pickup_text);
+    std::cout << "pickup trigger: " << std::hex << item.pickup_trigger << std::dec << '\n';
+    line("skill", item.skill);
+    line("required skill level", item.required_skill_level);
+    line("required strength", item.required_strength);
+    line("level", item.level);
+    line("invoke", item.invoke);
+    line("use effect", item.use_effect);
+    line("use parameter", item.use_parameter);
+    line("use time ms", item.use_time_ms);
+    line("reach", item.reach);
+    line("range", item.range);
+    std::cout << "damage: " << item.damage.count << " d " << item.damage.sides << " + " << item.damage.base << '\n';
+    for (const auto& hit : item.hit_effects) {
+        if (hit.effect != 0) {
+            std::cout << "hit effect: " << hit.effect << " chance " << hit.chance << " strength " << hit.strength << '\n';
+        }
+    }
+    line("strike effect", item.strike_effect);
+    line("charge type", item.charge_type);
+    line("ammunition kind", item.ammunition_kind);
+    line("projectile item", item.projectile_item);
+    std::cout << "effective against: " << std::hex << item.effective_against << std::dec << '\n';
+    line("armour", item.armour);
+    line("armour bonus", item.armour_bonus);
+    line("strike bonus", item.strike_bonus);
+    line("parry bonus", item.parry_bonus);
+    line("damage bonus percent", item.damage_bonus_percent);
+    line("attack delay", item.attack_delay);
+    line("influence bonus", item.influence_bonus);
+    std::cout << "resistances:";
+    for (const auto resistance : item.resistances) {
+        std::cout << ' ' << +resistance;
+    }
+    std::cout << '\n';
+    line("regeneration", item.regeneration);
+    if (table.record_size == odl::data::ItemTable::steam_record_size) {
+        line("cooldown ms", item.cooldown_ms);
+        line("quality", item.quality);
+        line("lowest rolled quality", item.lowest_rolled_quality);
+        line("mana cost", item.mana_cost);
+        line("critical bonus", item.critical_bonus);
+        line("power bonus", item.power_bonus);
     }
     return 0;
 }
@@ -288,6 +364,7 @@ constexpr Command commands[] = {
     {"import", "<game-dir> <out-dir>",
      "Import what the game keeps inside its executable into the engine's own files", cmd_import},
     {"items", "<items.odl> [iname.dat]", "List an imported item table", cmd_items},
+    {"item", "<items.odl> <number>", "Print every decoded field of one item", cmd_item},
     {"table", "<npcs|lists|treasures|monsters|sounds> <file>",
      "List D6NPC.DAT, D6TRLIST.DAT, D6TREAS.DAT, D6MONS.DAT or D6MONSND.DAT", cmd_table},
 };

@@ -227,12 +227,12 @@ TEST_CASE("extract_item_table") {
         REQUIRE(table.records.size() == item_count * record_size);
 
         const auto second = ItemRecord::parse(table.record(2));
-        CHECK(second.exists);
+        CHECK(second.exists());
         CHECK(second.category == 2);
         CHECK(second.kind == 2);
         CHECK(second.value == test_value(2));
         CHECK(second.flags == 0x11);
-        CHECK(!ItemRecord::parse(table.record(9)).exists);
+        CHECK(!ItemRecord::parse(table.record(9)).exists());
         CHECK(ItemRecord::parse(table.record(item_count)).value == test_value(item_count));
         CHECK_THROWS_AS(table.record(0), FormatError);
         CHECK_THROWS_AS(table.record(item_count + 1), FormatError);

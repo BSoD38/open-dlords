@@ -32,7 +32,8 @@
       ([formats/data-tables.md](formats/data-tables.md))
 - [x] Item table, which the executables build in code: imported into the engine's own file
       by a built-in x86 interpreter ([formats/item-table.md](formats/item-table.md))
-- [ ] Item table: confirm the field meanings that are still judged from values
+- [x] Item table: field meanings read from the routines that use them
+- [ ] Item table: the few fields and flags still undecoded, and one schema for both releases
 - [ ] Remaining fields of the monster and prop tables
 - [ ] Per-level scene tables
 - [ ] Configuration and key bindings

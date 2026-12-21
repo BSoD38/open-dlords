@@ -25,7 +25,7 @@ Decoded in part:
 
 | Data | Document |
 |---|---|
-| Item table, built inside the executables | [item-table.md](item-table.md); imported with `odl::importer::import_game`, read with `odl::data::ItemTable` |
+| Item table, built inside the executables | [item-table.md](item-table.md); imported with `odl::importer::import_game`, read with `odl::data::ItemTable` and `ItemRecord` |
 | `D6PROP.DAT`, `MONSOUND.DAT` | [data-tables.md](data-tables.md) |
 
 Language variants carry a one-letter prefix, for example `fnpcdata.pak` or `gd6string.dat`.
