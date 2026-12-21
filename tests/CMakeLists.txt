@@ -15,6 +15,7 @@ add_executable(odl_tests
     formats_test.cpp
     level_test.cpp
     npc_script_test.cpp
+    scene_test.cpp
     game_data_test.cpp
 )
 target_link_libraries(odl_tests PRIVATE odl::importer odl::data odl::formats doctest::doctest odl_warnings)

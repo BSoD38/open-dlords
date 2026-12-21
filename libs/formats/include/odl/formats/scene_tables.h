@@ -1,0 +1,189 @@
+#pragma once
+
+#include "odl/formats/vec3.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace odl::formats {
+
+// The game numbers the records of a scene table from 1 in file order, traps from 0.
+
+// Every segment owns this many state flags. Nothing in the game data writes flag 0.
+constexpr std::size_t scene_state_count = 256;
+// Level slots of a segment are numbered from 1.
+constexpr std::int16_t scene_max_level = 15;
+
+// An object of a segment: a level slot and a record number of that level's .bol.
+// Level 0 holds the objects placed on the terrain.
+struct SceneObjectId {
+    static constexpr std::uint32_t ids_per_level = 100000;
+
+    std::uint32_t value = 0;
+
+    std::uint32_t level() const { return value / ids_per_level; }
+    std::uint32_t record() const { return value % ids_per_level; }
+    bool operator==(const SceneObjectId&) const = default;
+};
+
+enum class SceneRepeat : std::uint8_t {
+    Always = 0,
+    Once = 1,
+    OncePerPartyMember = 2,
+};
+
+// D6BOUNnn.DAT: boxes that report who stands in them.
+struct SceneBounds {
+    static constexpr std::size_t record_size = 38;
+    static constexpr std::size_t max_areas = 279;
+    static constexpr std::int16_t terrain = -1;
+
+    enum class Watch : std::uint8_t {
+        PartyMember = 0,
+        PlayerSlot = 1,         // creature slots 0 to 7
+        Creature = 2,
+        OtherCreature = 3,      // creature slots from 8 up
+        NamedCreature = 4,
+        CreatureUnfiltered = 5, // also counts creatures flagged 0x10000000
+        WholeParty = 6,         // occupied only while every party member is inside
+    };
+
+    struct Area {
+        // Follows the occupancy when the area has no trigger.
+        std::int16_t state = 0;
+        // The box is relative to this level's origin, or to the world for terrain.
+        std::int16_t level = terrain;
+        // Above 0: the trigger run for the creatures inside.
+        std::int16_t trigger = 0;
+        bool active = false;
+        SceneRepeat repeat = SceneRepeat::Always;
+        Watch watch = Watch::PartyMember;
+        Vec3 min; // world units
+        Vec3 max;
+        SceneObjectId creature; // for Watch::NamedCreature
+    };
+
+    std::vector<Area> areas;
+    static SceneBounds parse(std::span<const std::byte> data);
+};
+
+// D6SPECnn.DAT: conditions the game keeps testing.
+struct SceneSpecials {
+    static constexpr std::size_t record_size = 26;
+    static constexpr std::size_t max_specials = 127;
+
+    enum class Kind : std::uint8_t {
+        None = 0,
+        TimeWindow = 1,    // values[0] and values[1] bound the clock
+        CreaturesGone = 2, // every creature named in values is dead or absent
+        PartyItem = 3,     // a party member carries item values[0]
+    };
+
+    struct Special {
+        std::int16_t state = 0;
+        std::int16_t level = 0; // not read by the game
+        std::int16_t trigger = 0;
+        Kind kind = Kind::None;
+        bool active = false;
+        bool once = false;
+        std::array<std::uint32_t, 4> values{};
+    };
+
+    std::vector<Special> specials;
+    static SceneSpecials parse(std::span<const std::byte> data);
+};
+
+// D6SWITnn.DAT: props the player switches on and off.
+struct SceneSwitches {
+    static constexpr std::size_t record_size = 21;
+    static constexpr std::size_t max_switches = 254;
+
+    enum Flag : std::uint8_t {
+        Animated = 0x01,
+        ConsumesKey = 0x02,
+        HoldsKey = 0x08,       // the key item sits on the prop while the switch is on
+        StaysUnlocked = 0x10,
+        LockedBothWays = 0x20, // the key is needed to switch it off too
+    };
+
+    struct Switch {
+        SceneObjectId object;
+        // The next switch of a ring that changes together, or 0.
+        std::uint32_t next = 0;
+        // 0 and up: the state flag that follows the switch. Below 0: minus the trigger it runs.
+        std::int16_t target = 0;
+        std::int16_t sound = 0;  // replaces the prop's own sound when not 0
+        std::int16_t key = 0;    // item number, 0 for none
+        bool level_part = false; // object names a part of a level instead of a prop
+        std::uint8_t flags = 0;
+        bool enabled = false;
+        bool on = false;
+        bool once = false;
+    };
+
+    std::vector<Switch> switches;
+    static SceneSwitches parse(std::span<const std::byte> data);
+};
+
+// D6TRAPnn.DAT: the trap and the treasure of props that open.
+struct SceneTraps {
+    static constexpr std::size_t record_size = 36;
+    static constexpr std::size_t max_traps = 255;
+    static constexpr int effect_count = 14;
+
+    struct Trap {
+        SceneObjectId object;
+        // One bit per effect. The game picks one of the set bits; effect 0 does nothing.
+        std::uint32_t effects = 0;
+        bool armed = false;
+        std::int16_t treasure = 0; // D6TREAS.DAT record, 0 for none
+        std::int16_t state = 0;    // above 0: the state flag set once the trap is dealt with
+        std::int8_t level = 0;
+        // The trap gives way after going off more than twice its level.
+        bool wears_out = false;
+        std::int8_t harmless_chance = 0; // percent
+        std::int8_t ambush_chance = 0;   // percent, rolled only when the trap is harmless
+        std::int16_t ambush_monster = 0;
+        std::uint8_t flags = 0;
+    };
+
+    std::vector<Trap> traps;
+    static SceneTraps parse(std::span<const std::byte> data);
+};
+
+// D6TRIGnn.DAT: calls of event scripts.
+struct SceneTriggers {
+    static constexpr std::size_t record_size = 184;
+    static constexpr std::size_t max_triggers = 511;
+    static constexpr std::size_t max_arguments = 32;
+
+    enum class Condition : std::uint8_t {
+        Always = 0,
+        // Run by an area: only when a party member enters. Following a state flag: only when it is set.
+        Rising = 1,
+        // Following a state flag: only when it is cleared.
+        Falling = 2,
+    };
+
+    struct Trigger {
+        std::string event;
+        // The trigger runs when this state flag changes.
+        std::int16_t state = 0;
+        bool active = false;
+        SceneRepeat repeat = SceneRepeat::Always;
+        // The game replaces this with the count the event declares.
+        std::uint8_t argument_count = 0;
+        Condition condition = Condition::Always;
+        // The game uses the last two as scratch space of door events.
+        std::array<std::int32_t, max_arguments> arguments{};
+    };
+
+    std::vector<Trigger> triggers;
+    static SceneTriggers parse(std::span<const std::byte> data);
+};
+
+} // namespace odl::formats

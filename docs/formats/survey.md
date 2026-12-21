@@ -8,10 +8,9 @@ needs confirming in Ghidra.
 The files that make up a level (`.bsp`, `.twd`, `.lf`, `.ls`, `.lgt`, `.rgb`, `.int`, `.nvs`,
 `.l2n`, `.bol`) are decoded, see [level.md](level.md).
 
-Still to do: the scene tables numbered by level slot, `D6BOUNnn`, `D6LINKnn`, `D6SPECnn`,
-`D6SWITnn`, `D6TRAPnn`, `D6TRIGnn` (`.DAT`, 64 slots each; boundaries, links, specials,
-switches, traps, triggers by name). They sit in the install root in the Collector's Edition
-and in `SceneData/` in the Steam release.
+The scene tables numbered by segment (`D6BOUNnn`, `D6LINKnn`, `D6SPECnn`, `D6SWITnn`,
+`D6TRAPnn`, `D6TRIGnn`) and the event scripts (`EVENTS.DCL`, `EVENTS.COD`) are decoded too,
+see [scene-tables.md](scene-tables.md).
 
 ## Overworld
 

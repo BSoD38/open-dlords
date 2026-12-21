@@ -55,8 +55,10 @@ two items is kept.
 
 - **Containers.** Opening one rolls its treasure record and places the items beside it. The
   container is marked so that it yields only once.
-- **A second routine** does the same for another group of props and spreads the items over
-  five spots around the prop. Which props use it is not read yet.
+- **Props in a scene trap table.** A second routine does the same and spreads the items
+  over five spots around the prop. It takes the treasure number from the prop's record in
+  `D6TRAPnn.DAT` and runs when that prop is opened, see
+  [scene-logic.md](scene-logic.md#traps).
 - **Creatures.** At spawn the two treasure records of the monster record are rolled into the
   creature's inventory, which holds 10 items. Items from the second record are flagged
   `0x40` in the inventory. A creature without a first record whose value at creature offset

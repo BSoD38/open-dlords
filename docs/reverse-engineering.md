@@ -73,6 +73,10 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
 - Fields of a structure reached through a pointer have no cross-references, so `Xrefs`
   cannot find their readers. Disassemble the code section with `objdump` and search for the
   field's offset next to the offsets of its neighbours.
+- A file can be larger than what its loader reads. The rest is often what the developers'
+  editor kept beside the data: `EVENTS.DCL` goes on with a description of every event and a
+  name for every argument, which say more than the code does. Compare the bytes a loader
+  reads with the file size.
 - A loader is easiest to find from the extension it appends to a name. Extensions are too
   short for Ghidra to define as strings, so `StringRefs` misses them: find the bytes in the
   executable and give `Xrefs` their address.

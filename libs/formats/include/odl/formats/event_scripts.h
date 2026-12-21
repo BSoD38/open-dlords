@@ -1,0 +1,64 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace odl::formats {
+
+// EVENTS.DCL and EVENTS.COD: the scripts that scene triggers call by name.
+struct EventScripts {
+    // Room in the declaration tables; the game refuses a file that fills the last entry.
+    static constexpr std::size_t max_events = 1024;
+    static constexpr std::size_t max_arguments = 32;
+
+    enum Opcode : std::uint16_t {
+        End = 1,
+        Stop = 2,
+        Jump = 3,
+        JumpIfState = 4,
+        SetState = 8,
+        ToggleState = 9,
+        SetSwitch = 10,
+        ToggleSwitch = 11,
+        EnableTrigger = 12,
+        DisableTrigger = 13,
+        EnableArea = 14,
+        DisableArea = 15,
+        EnableSwitch = 16,
+        DisableSwitch = 17,
+        JumpIfPartyInArea = 43,
+        RunTrigger = 55,
+    };
+
+    struct Instruction {
+        std::uint16_t opcode = 0;
+        // The event waits here until the action has finished.
+        bool queued = false;
+        // Each one picks an argument of the trigger that runs the event.
+        std::vector<std::uint16_t> arguments;
+        // The instruction a jump opcode continues at when its test passes.
+        std::optional<std::size_t> jump;
+    };
+
+    struct Event {
+        std::string name;
+        std::string description;
+        // A name starting with '!' marks a state flag or a record of a scene table.
+        std::vector<std::string> arguments;
+        std::vector<Instruction> instructions;
+    };
+
+    std::vector<Event> events;
+
+    const Event* find(std::string_view name) const;
+
+    static bool has_jump(std::uint16_t opcode);
+    static EventScripts parse(std::span<const std::byte> declarations, std::span<const std::byte> code);
+};
+
+} // namespace odl::formats

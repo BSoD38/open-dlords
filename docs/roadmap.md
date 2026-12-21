@@ -36,7 +36,10 @@
 - [x] Item table: remaining fields and flags, and one record layout in `items.odl` for both
       releases
 - [ ] Remaining fields of the monster and prop tables
-- [ ] Per-level scene tables
+- [x] Scene tables of each segment and the event scripts they call: layouts and readers
+      ([formats/scene-tables.md](formats/scene-tables.md))
+- [ ] Segment table, which the executables hold as code: the levels of each segment and
+      where they stand
 - [ ] Configuration and key bindings
 - [x] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
       ([formats/level.md](formats/level.md))
@@ -53,6 +56,9 @@
 - [x] Compare the Steam script interpreter with the Collector's Edition one
 - [ ] NPC script VM, second pass: behaviour modes and the helper routines still unread
 - [x] Treasure rolls and shop stock ([systems/treasure.md](systems/treasure.md))
+- [x] Scene logic, first pass: areas, specials, switches, traps, triggers and how events
+      run ([systems/scene-logic.md](systems/scene-logic.md))
+- [ ] Scene logic, second pass: the event opcodes, trap effects and disarming
 - [ ] Combat, spell, skill and levelling formulas of both releases, as two rulesets
 - [ ] Save game format
 - [ ] Behaviour comparison against the original running under Wine

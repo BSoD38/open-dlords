@@ -2,6 +2,7 @@
 #include "odl/formats/al_texture.h"
 #include "odl/formats/code_file.h"
 #include "odl/formats/data_tables.h"
+#include "odl/formats/event_scripts.h"
 #include "odl/formats/io.h"
 #include "odl/formats/level_bsp.h"
 #include "odl/formats/level_lighting.h"
@@ -10,6 +11,7 @@
 #include "odl/formats/level_textures.h"
 #include "odl/formats/npc_pak.h"
 #include "odl/formats/npc_script.h"
+#include "odl/formats/scene_tables.h"
 #include "odl/formats/string_table.h"
 #include "odl/formats/text_pak.h"
 #include "odl/importer/import.h"
@@ -24,9 +26,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
 #include <regex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -184,6 +188,76 @@ bool leaves_see_themselves(const LevelBsp& bsp) {
         }
     }
     return valid;
+}
+
+struct SceneSlot {
+    SceneBounds bounds;
+    SceneSpecials specials;
+    SceneSwitches switches;
+    SceneTraps traps;
+    SceneTriggers triggers;
+};
+
+SceneSlot load_scene_slot(const fs::path& directory, int slot) {
+    const auto load = [&](const char* kind) {
+        const auto number = std::to_string(slot);
+        const auto name = std::string("D6") + kind + (slot < 10 ? "0" : "") + number + ".DAT";
+        const auto path = find_file_ignoring_case(directory, name);
+        REQUIRE_MESSAGE(path.has_value(), directory.string() << " has no " << name);
+        return read_file(*path);
+    };
+    return {SceneBounds::parse(load("BOUN")), SceneSpecials::parse(load("SPEC")), SceneSwitches::parse(load("SWIT")),
+            SceneTraps::parse(load("TRAP")), SceneTriggers::parse(load("TRIG"))};
+}
+
+// Record counts an event argument must stay below when its declared name starts with one of these.
+std::optional<std::size_t> reference_limit(const SceneSlot& scene, std::string_view argument) {
+    const std::pair<std::string_view, std::size_t> kinds[] = {
+        {"!STATE", scene_state_count},           {"!XSTATE", scene_state_count},
+        {"!WOCC", scene_state_count},            {"!SWITCH", scene.switches.switches.size() + 1},
+        {"!EVENT", scene.triggers.triggers.size() + 1}, {"!BOUNDNUM", scene.bounds.areas.size() + 1},
+    };
+    for (const auto& [prefix, limit] : kinds) {
+        if (argument.starts_with(prefix)) {
+            return limit;
+        }
+    }
+    return std::nullopt;
+}
+
+bool triggers_fit_their_events(const SceneSlot& scene, const EventScripts& scripts) {
+    for (const auto& trigger : scene.triggers.triggers) {
+        const auto* event = scripts.find(trigger.event);
+        if (event == nullptr || (trigger.active && trigger.argument_count != event->arguments.size())) {
+            return false;
+        }
+        for (std::size_t i = 0; i < event->arguments.size(); ++i) {
+            const auto limit = reference_limit(scene, event->arguments[i]);
+            if (limit && (trigger.arguments[i] < 0 || static_cast<std::size_t>(trigger.arguments[i]) >= *limit)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool scene_references_fit(const SceneSlot& scene, std::size_t treasure_count) {
+    const auto trigger_count = static_cast<int>(scene.triggers.triggers.size());
+    const auto in_a_level_slot = [](SceneObjectId id) { return id.level() <= static_cast<std::uint32_t>(scene_max_level); };
+    bool fit = true;
+    for (const auto& area : scene.bounds.areas) {
+        fit &= area.trigger <= trigger_count && in_a_level_slot(area.creature);
+    }
+    for (const auto& special : scene.specials.specials) {
+        fit &= special.trigger <= trigger_count;
+    }
+    for (const auto& entry : scene.switches.switches) {
+        fit &= entry.target >= -trigger_count && in_a_level_slot(entry.object) && entry.key >= 0;
+    }
+    for (const auto& trap : scene.traps.traps) {
+        fit &= in_a_level_slot(trap.object) && trap.treasure >= 0 && static_cast<std::size_t>(trap.treasure) <= treasure_count;
+    }
+    return fit;
 }
 
 } // namespace
@@ -535,5 +609,28 @@ TEST_CASE("game data: the files of every level parse and agree with each other")
             CHECK(objects_fit);
         }
         CHECK(objects_placed > 3000);
+    }
+}
+
+TEST_CASE("game data: the scene tables of every segment parse and their references stay inside the segment") {
+    constexpr int slot_count = 64;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto declarations = game_file(root, R"(events\.dcl)");
+        const auto code = find_file_ignoring_case(declarations.parent_path(), "EVENTS.COD");
+        REQUIRE(code.has_value());
+        const auto scripts = EventScripts::parse(read_file(declarations), read_file(*code));
+        CHECK(scripts.events.size() == 182);
+        const auto treasure_count = load_table(root, R"(d6treas\.dat)", TreasureRecord::size).count();
+
+        std::size_t trigger_total = 0;
+        for (int slot = 0; slot < slot_count; ++slot) {
+            CAPTURE(slot);
+            const auto scene = load_scene_slot(declarations.parent_path(), slot);
+            CHECK(triggers_fit_their_events(scene, scripts));
+            CHECK(scene_references_fit(scene, treasure_count));
+            trigger_total += scene.triggers.triggers.size();
+        }
+        CHECK(trigger_total >= 2537);
     }
 }

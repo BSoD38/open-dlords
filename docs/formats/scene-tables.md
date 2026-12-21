@@ -1,0 +1,325 @@
+# Scene tables and event scripts
+
+The game world is cut into *segments*: the overworld, or a group of levels loaded
+together. The game log calls loading one `LOAD SEGMENT`. Each segment has a two-digit
+number and six tables named after it, which hold everything in the segment that reacts to
+the player. Two more files hold the scripts the tables call.
+
+The files sit in the install root in the Collector's Edition and in `SceneData/` in the
+Steam release. Both have all 64 slots of every table; 31 slots hold records (0, 4 to 12, 14
+to 16, 32 and 34 to 50). How the game uses the tables is in
+[../systems/scene-logic.md](../systems/scene-logic.md).
+
+| File | Record | Most records | Contents | Reader |
+|---|---|---|---|---|
+| `D6BOUNnn.DAT` | 38 bytes | 279 | Areas: boxes that report who stands in them | `SceneBounds` |
+| `D6SPECnn.DAT` | 26 bytes | 127 | Specials: conditions tested every frame | `SceneSpecials` |
+| `D6SWITnn.DAT` | 21 bytes | 254 | Switches: props the player turns on and off | `SceneSwitches` |
+| `D6TRAPnn.DAT` | 36 bytes | 255 | Trap and treasure of props that open | `SceneTraps` |
+| `D6TRIGnn.DAT` | 184 bytes | 511 | Triggers: calls of event scripts | `SceneTriggers` |
+| `D6LINKnn.DAT` | 8 bytes | | Waypoint links; empty in every slot | none |
+| `EVENTS.DCL`, `EVENTS.COD` | | 1024 events | Event scripts: declarations and code | `EventScripts` |
+
+The readers parse every slot of both installs. The real-data test also checks that every
+reference stays inside its segment: triggers named by areas, specials and switches, rings of
+switches, event names, argument counts, and every event argument declared as a state flag,
+switch, trigger or area.
+
+## Common layout
+
+Each table is a row of fixed-size records. Record 0 holds the record count in its first four
+bytes; record `n` starts at `n × size`. The game reads the count and then seeks to each
+record, so two things are harmless and occur in the shipped files:
+
+- An empty table is often cut to its four count bytes.
+- Thirteen files of the Collector's Edition and fourteen of the Steam release carry leftover
+  bytes or whole records after the counted ones, and the rest of record 0 is not always
+  zero.
+
+A count above the limit in the table stops the game with an error (`MAX TRIGGERS EXCEEDED`
+and the like).
+
+### Values the tables share
+
+- **State flags.** A segment has 256 flags of one byte each, kept for every segment at once.
+  Flag 0 is an ordinary flag to the code, but nothing in the shipped data writes it; records
+  that need no flag hold 0.
+- **Level slot.** The levels of a segment are numbered from 1 in the order the segment
+  loader loads them, up to 15. Terrain is −1 in areas and 0 in object ids.
+- **Object id.** `level slot × 100000 + record number`, where the record number counts the
+  records of that level's `.bol` file from 1 (see [level.md](level.md#objects-bol)). Ids
+  below 100000 name objects placed on the terrain, whose file is not decoded yet. The game
+  also treats slot 16 as terrain.
+- **Repeat mode.** 0 keeps the record active, 1 switches it off after it has acted once, 2
+  lets it act once for each party member. For mode 2 the `active` byte is a mask with one
+  bit per party member, set to `0x3F` when the segment loads.
+
+## Areas: `D6BOUNnn.DAT`
+
+| Offset | Type | Field | |
+|---|---|---|---|
+| 0 | i16 | state | Flag that follows the occupancy, used when there is no trigger |
+| 2 | i16 | level | Level slot, or −1 for terrain |
+| 4 | i16 | trigger | Above 0: trigger run for the creatures inside. −1 for none |
+| 6 | u8 | active | The game skips the area while this is 0 |
+| 7 | u8 | | 0 in the files; at run time, the party members already inside |
+| 8 | u8 | repeat | Repeat mode |
+| 9 | u8 | watch | Who counts, see below |
+| 10 | f32 × 3 | min | Low corner of the box |
+| 22 | f32 × 3 | max | High corner |
+| 34 | u32 | creature | Object id, for watch mode 4 |
+
+The box is in world units. For a level it is measured from the level's origin, which the
+game adds at load; for terrain it is in world coordinates. A point is inside when
+`min ≤ p < max` on every axis. Two areas of segment 48 have `min.x` above `max.x` and can
+never be occupied.
+
+| Watch | Who counts |
+|---|---|
+| 0 | A member of the party list |
+| 1 | A creature in slots 0 to 7, the slots of player characters |
+| 2 | Any creature |
+| 3 | A creature in slot 8 or above |
+| 4 | The one creature named by the object id |
+| 5 | Any creature, including those flagged `0x10000000`, which the other modes skip |
+| 6 | The whole party: occupied only while every member of the party list is inside |
+
+170 areas have neither trigger nor flag and are inactive. They exist to be tested by events
+that take an area number.
+
+## Specials: `D6SPECnn.DAT`
+
+| Offset | Type | Field | |
+|---|---|---|---|
+| 0 | i16 | state | Flag that follows the condition, used when there is no trigger |
+| 2 | i16 | level | Level slot of the objects named; the game does not read it |
+| 4 | i16 | trigger | Above 0: trigger run when the condition holds |
+| 6 | u8 | kind | Which condition |
+| 7 | u8 | active | |
+| 8 | u8 | | 0 |
+| 9 | u8 | once | Switch the special off once the condition has held |
+| 10 | u32 × 4 | values | Meaning depends on the kind |
+
+| Kind | Condition |
+|---|---|
+| 1 | The game clock is between `values[0]` and `values[1]`; the window may wrap round |
+| 2 | Every creature named by an object id in `values` is dead or absent |
+| 3 | A party member carries item `values[0]` |
+
+All 20 specials in the files are of kind 2.
+
+## Switches: `D6SWITnn.DAT`
+
+| Offset | Type | Field | |
+|---|---|---|---|
+| 0 | u32 | object | Object id of the prop |
+| 4 | u32 | next | Next switch of a ring that changes together, or 0 |
+| 8 | i16 | target | 0 and up: flag that follows the switch. Below 0: minus the trigger it runs |
+| 10 | i16 | sound | Replaces the prop's own sound when not 0; 0 in every file |
+| 12 | i16 | key | Item needed to operate the switch, 0 for none |
+| 14 | i16 | | Zeroed at load; at run time, the key that has unlocked the switch for good |
+| 16 | u8 | kind | 0 prop. 1: the id names a part of a level instead; not used in the files |
+| 17 | u8 | flags | See below |
+| 18 | u8 | enabled | The switch ignores the player while this is 0 |
+| 19 | u8 | on | Starting position; 0 in every file |
+| 20 | u8 | once | Disable the switch after one use |
+
+| Flag | Meaning |
+|---|---|
+| `0x01` | The prop plays its animation when the switch changes |
+| `0x02` | The key is taken from the player |
+| `0x04` | Read when a player switches it off; not traced |
+| `0x08` | The key item is placed on the prop while the switch is on and removed when it goes off |
+| `0x10` | Once opened with the key, the switch needs no key again |
+| `0x20` | The key is needed to switch it off as well |
+| `0x40` | Skips the key check when the calling routine asks for it; not traced |
+
+Ten switches are blank records, all zero.
+
+## Traps: `D6TRAPnn.DAT`
+
+Despite the name this is the table of props that open, mostly chests: what they yield, and
+the trap on them if any. Trap numbers start at 0, so file record 1 is trap 0.
+
+| Offset | Type | Field | |
+|---|---|---|---|
+| 0 | u32 | object | Object id of the prop |
+| 4 | u32 | effects | One bit for each of 14 effects; the game picks one of the set bits |
+| 8 | u32 | | 0 in the files; at run time, the effect picked |
+| 12 | i16 | status | 1 armed, 0 done; 2 at run time once the trap has been rolled |
+| 14 | i16 | treasure | `D6TREAS.DAT` record dropped beside the prop when it opens, 0 for none |
+| 16 | i16 | state | Above 0: flag set once the trap is dealt with |
+| 18 | i16 | | 0 in the files; at run time, how often the trap has gone off |
+| 20 | i8 | level | Strength of the trap and difficulty of disarming it |
+| 21 | u8 | wears out | When set, the trap gives way after going off more than twice its level |
+| 22 | 6 bytes | | 0 in the files; cleared again at run time |
+| 28 | i8 | harmless chance | Percent chance that there is no trap after all |
+| 29 | i8 | ambush chance | Percent chance of an ambush, rolled only when there is no trap |
+| 30 | i16 | ambush monster | Number given to the creature spawner; 0 for none |
+| 32 | u8 | flags | Bit 0 raises the spot where the ambush appears |
+| 33 | 3 bytes | | 0 |
+
+Effect 0 does nothing, so a mask of `0x0001` marks a prop that only holds treasure. The
+other effects fall into four groups by the routine they end in (1, 2, 13; 3 to 6; 7, 10, 12;
+8, 9, 11); what each group does is not traced. The largest treasure number in the files,
+293, is the last record of `D6TREAS.DAT`.
+
+## Triggers: `D6TRIGnn.DAT`
+
+| Offset | Type | Field | |
+|---|---|---|---|
+| 0 | char[40] | event | Name of the event script, starting with `@` and ending in NUL |
+| 40 | u32 | | 162 in every record; replaced at load by the event's code offset |
+| 44 | i16 | | 3 in every record; replaced at load by the event's number |
+| 46 | i16 | state | The trigger runs when this flag changes |
+| 48 | u8 | active | |
+| 49 | u8 | | 0 in the files; at run time, the flag's value when last looked at |
+| 50 | u8 | repeat | Repeat mode |
+| 51 | u8 | argument count | Replaced at load by the count the event declares |
+| 52 | u8 | condition | See below |
+| 53 | 3 bytes | | 0 |
+| 56 | i32 × 32 | arguments | As many as the event declares; the rest 0 |
+
+Bytes after the NUL of the name are leftovers of longer names. The two stale values at 40
+and 44 are those of the event `@TEXTMSG`, the content of a blank record; 91 such blank,
+inactive triggers exist.
+
+| Condition | Run by an area | Following a flag |
+|---|---|---|
+| 0 | For every creature inside, every frame | On every change |
+| 1 | Only for a party member who has just entered | Only when the flag becomes set |
+| 2 | As 0 | Only when the flag becomes clear |
+
+The door instructions use the last two argument slots as working space, so an event with
+doors can take 30 arguments at most. The largest count declared is 20.
+
+## Waypoint links: `D6LINKnn.DAT`
+
+Records of 8 bytes, record 0 holding the count as in the other tables: two waypoint ids and
+the level slot of each, −1 for terrain. The game turns each into a link between a waypoint
+of the terrain and one of a level. Every file is empty in both releases, and the Steam
+executable no longer opens them.
+
+## Event scripts: `EVENTS.DCL` and `EVENTS.COD`
+
+Both files are identical in the two releases and define 182 events.
+
+`EVENTS.DCL` is a set of tables with room for 1024 events, of which the game accepts 1023:
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 4 | i32 event count |
+| 4 | 4096 | u32 per event: offset of its code in `EVENTS.COD` |
+| 4100 | 43008 | char[42] per event: its name |
+| 47108 | 4096 | u32 per event: index of its first argument name |
+| 51204 | 4096 | u32 per event: argument count |
+| 55300 | 4096 | u32 per event: offset of its description in the text block |
+| 59396 | 4 | u32 size of the text block |
+| 59400 | size | Descriptions, each ending in NUL |
+| then | 4 | u32 count of argument names in use |
+| then | 86016 | char[42] × 2048: argument names |
+
+The game reads the first five tables and stops at offset 55300. The rest serves the editor
+the tables were made with: a sentence describing each event and a name for each argument.
+An argument name starting with `!` marks a reference: `!STATE…`, `!XSTATE` and `!WOCC…` a
+state flag, `!SWITCH…` a switch, `!EVENT…` a trigger, `!BOUNDNUM` an area, `!ITEM…` an item.
+Every such argument in the shipped triggers is inside its table.
+
+`EVENTS.COD` is the code of all events end to end, with no header. An instruction is:
+
+| Type | |
+|---|---|
+| u16 | Opcode. Bit `0x8000` marks an action that takes time |
+| i16 | Argument count `n` |
+| u16 × `n` | Each picks an argument of the trigger running the event |
+| u32 | Only with bit `0x8000`: the offset where the event resumes, always the next instruction |
+| u32 | Only for the jump opcodes: offset of the jump target |
+
+The jump opcodes are 3, 4, 30, 43, 44, 50, 51, 60, 67, 81, 85 and 106. Every event ends with
+opcode 1. Walking all 182 events with these rules covers the file exactly, byte for byte,
+and every jump lands on an instruction of its own event. The files use 103 opcodes. Those
+read so far:
+
+| Opcode | | Arguments |
+|---|---|---|
+| 1 | End of the event | |
+| 2 | Stop here | |
+| 3 | Jump | |
+| 4 | Jump if a state flag is set | flag |
+| 8 | Set a state flag | flag, value |
+| 9 | Toggle a state flag | flag |
+| 10 | Set a switch and its ring | switch, position |
+| 11 | Toggle a switch and its ring | switch |
+| 12, 13 | Enable, disable a trigger | trigger |
+| 14, 15 | Enable, disable an area | area |
+| 16, 17 | Enable, disable a switch | switch |
+| 43 | Jump if every player character slot in use is inside an area | area |
+| 55 | Run a trigger, unless the argument is 0 | trigger |
+
+`EventScripts::parse` joins the two files, turns jump offsets into instruction indices and
+refuses code that uses an argument its event does not declare.
+
+## Differences between the releases
+
+Of the 384 table files, 365 are identical. The Steam release:
+
+- changes the level of 105 traps in 13 segments and nothing else in them;
+- gives segment 0 seven more areas, each running a trigger that tests a quest value before
+  it runs another trigger. Trigger 401 is rewritten for the first of them and seven records
+  are added to each table, one of them blank;
+- changes one argument in five triggers of segments 0, 12 and 44, the repeat mode of one
+  trigger of segment 6, and the watch mode of two areas of segment 6.
+
+Record sizes, limits and the loading code are the same in both executables.
+
+## Where the game loads them
+
+| Routine | 1.5C | Steam |
+|---|---|---|
+| Load a segment | `0043a630` | |
+| Load events and the area, special, switch and trigger tables | `0045c810` | `004742d0` |
+| Read `EVENTS.DCL` | `00453670` | `004683b0` |
+| Read `EVENTS.COD` | `0045bf40` | `0046bb10` |
+| Read triggers | `00453780` | `004684c0` |
+| Read areas | `004538b0` | `00468610` |
+| Read specials | `00453a40` | `00468800` |
+| Read switches | `00453b40` | `00468900` |
+| Read traps | `0053c210` | `0056f470` |
+| Read waypoint links | `004d35f0` | |
+| Object id to object handle | `0050ddf0` | |
+
+Which levels a segment loads is written into the code of the segment loader, one case per
+segment. The table is not extracted yet. For sixteen segments with a single level the names
+were read from the loader and checked against the data: every switch and trap id in them
+names a prop record of that level's `.bol`, and every special names monsters.
+
+| Segment | Level | Segment | Level |
+|---|---|---|---|
+| 4 | `DOJO02` | 12 | `GALDRYNSCHAMBER18` |
+| 5 | `INN21` | 35 | `DUNGC180AT512` |
+| 6 | `TOWER22` | 37 | `DLTOWNMANORB08` |
+| 7 | `TEMPLE05` | 38 | `CRYPT32` |
+| 8 | `WEAPON05` | 42 | `INTERIOR_MANOR66` |
+| 9 | `GUILDDUNGEON30` | 44 | `DLTOWNSEWER129` |
+| 10 | `APOTHECARY07` | 48 | `TOMB20` |
+| 11 | `VARTUGGFORTRESS17` | 49 | `OLDKEEP79` |
+
+## Tools
+
+```sh
+dltool events <folder>            # every event with its description
+dltool events <folder> <event>    # one event: arguments and instructions
+dltool scene <folder> <segment>   # the five tables of a segment, triggers with named arguments
+```
+
+`<folder>` is the install root of the Collector's Edition or `SceneData` of the Steam
+release.
+
+## Open points
+
+- The segment table: which levels each segment loads and where it puts them.
+- The objects placed on the terrain, which ids below 100000 refer to.
+- The other 97 event opcodes in use.
+- The four groups of trap effects, and what the trap level feeds into.
+- Switch flags `0x04` and `0x40`.
+- The difference between the party list and creature slots 0 to 7 in the watch modes.

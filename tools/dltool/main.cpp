@@ -12,6 +12,7 @@
 #include "odl/importer/pe_image.h"
 
 #include "level_commands.h"
+#include "scene_commands.h"
 #include "tga.h"
 
 #include <algorithm>
@@ -375,6 +376,8 @@ constexpr Command commands[] = {
     {"level", "<file.bsp>", "Summarise a level from its .bsp and the files beside it", cmd_level},
     {"levelobj", "<file.bsp> <out-dir>", "Export a level's geometry and textures as Wavefront OBJ, MTL and TGA", cmd_levelobj},
     {"levelents", "<file.bsp>", "List a level's entities, lights, waypoints and placed objects", cmd_levelents},
+    {"events", "<folder> [event]", "List the event scripts of EVENTS.DCL and EVENTS.COD, or show one with its instructions", cmd_events},
+    {"scene", "<folder> <segment>", "List the areas, specials, switches, traps and triggers of one segment", cmd_scene},
 };
 
 int usage() {

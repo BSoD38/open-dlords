@@ -1,0 +1,146 @@
+# Scene logic: areas, switches, traps, triggers and events
+
+What the game does with the scene tables and event scripts. Their layouts are in
+[../formats/scene-tables.md](../formats/scene-tables.md). Everything here was read from the
+Collector's Edition executable; the Steam executable loads the same tables with the same
+record sizes, and its run-time routines were not compared.
+
+| Routine | 1.5C |
+|---|---|
+| Scan the areas | `0045c170` |
+| Test the specials | `0045c630` |
+| Run triggers whose state flag changed | `0045c090` |
+| Run an event | `004575d0` |
+| Resume an event after a timed action | `00456190` |
+| Operate a switch | `00454d50` |
+| Set a switch and its ring | `00454830`, `00454a20` |
+| Does a creature carry an item | `0044c3a0` |
+| Roll a trap when first touched | `0053be80` |
+| A trap goes off | `0053c0e0`, `0053bd30` |
+| A trap is dealt with | `0053c130` |
+| Treasure dropped beside a prop | `0053b860` |
+
+## The pieces
+
+A segment's logic is a small network:
+
+- **State flags** hold what has happened: 256 bytes per segment.
+- **Areas**, **specials** and **switches** are the inputs. Each either writes a state flag or
+  runs a trigger.
+- **Triggers** are calls: an event name and its arguments. A trigger runs when an input
+  names it, when the state flag it follows changes, or when an event calls it.
+- **Events** are the code: short scripts shared by all segments, such as "open a door, wait,
+  close it" or "if a flag is set, make monsters appear".
+- **Traps** attach treasure, a trap and an optional ambush to a prop that opens.
+
+## Every update
+
+Each update of the scene logic runs three passes in this order: areas, specials, then
+triggers following a flag.
+
+### Areas
+
+For each active area the game lists the watched creatures inside the box. In most watch
+modes a creature counts only while its condition word is 0; a special of kind 2 treats a
+creature as gone once that word reaches 3. What the values stand for is not traced.
+
+Without a trigger, the area's state flag is set to whether anyone is inside. If someone is
+and the repeat mode is not 0, the area switches itself off.
+
+With a trigger, the game goes through the creatures inside and for each one:
+
+1. skips it if the trigger's repeat mode is 2 and this party member has already had its
+   turn, or if the trigger is inactive;
+2. skips it if the trigger's condition is 1 and this party member was already inside on the
+   last update. The area remembers who is inside as one bit per party member;
+3. runs the trigger's event with that creature as the actor;
+4. applies the repeat modes of the trigger and of the area: mode 1 switches the record off,
+   mode 2 clears the party member's bit.
+
+### Specials
+
+For each active special the game tests its condition. Without a trigger the state flag
+follows the result, and a special marked `once` switches itself off the first time the
+condition holds. With a trigger, the trigger runs while the condition holds and the trigger
+is active; afterwards a trigger whose repeat mode is not 0 is switched off, and so is a
+special marked `once`.
+
+### Triggers following a flag
+
+For each active trigger the game compares its state flag with the value it saw last. On a
+change it runs the event, or with condition 1 only on a change to set, or with condition 2
+only on a change to clear. A trigger whose repeat mode is not 0 is then switched off.
+
+Every trigger takes part, including those that areas and switches run, so all of them hold
+a flag number. Those with no flag of their own hold 0, a flag nothing writes.
+
+## Switches
+
+A switch record ties a prop to a state flag or a trigger. When a creature operates the prop:
+
+1. A disabled switch does nothing.
+2. If the switch has a key and is not unlocked for good, the user must carry the key item.
+   This applies when switching on, and with flag `0x20` when switching off too.
+3. The switch changes position.
+4. With flag `0x02` the key is used up: one is taken from a stack, or the item is removed.
+   If flag `0x10` is set as well, the switch stays unlocked from then on.
+5. The prop takes the animation of its new position. With flag `0x08` the key item just
+   taken appears on the prop when the switch goes on and is removed when it goes off.
+6. The target acts: a state flag takes the switch's position, or a trigger runs.
+7. A switch marked `once` is disabled.
+8. The prop's sound plays, or the switch's own.
+9. Every other switch of the ring takes the same position, with its animation and sound.
+   Their state flags are not written and their triggers do not run.
+
+Events set and toggle switches through the same ring routine. It then also writes the state
+flag of the switch the event names; a trigger target is not run.
+
+When a segment loads, a switch that starts on sets its state flag.
+
+## Traps
+
+A trap record belongs to a prop, mostly a chest. The first time a creature opens the prop
+the game rolls the record:
+
+1. With the harmless chance the trap is removed: its effect mask is cleared.
+2. If there is no trap, the state flag of the record is set. Then, with the ambush chance,
+   and if an ambush monster is given, the treasure drops, the monster appears at the prop
+   and the record is done.
+3. Otherwise one of the effects in the mask is picked at random and kept.
+
+A prop with a trap then goes through the disarming code, which was read only in part: the
+trap can go off against the creature, with the effect picked and the trap's level as
+parameters, and a record marked as wearing out gives way after going off more than twice
+its level.
+
+When the trap is dealt with, the state flag is set and the prop does what it is for,
+according to its `D6PROP.DAT` record: a container (flag `0x10` at offset 0x20) drops the
+treasure record beside it, and a switch prop (flag `0x01`) is operated.
+
+## Events
+
+An event runs with the arguments of the trigger that called it and with an actor, the
+creature that set it off or none. Instructions run one after another:
+
+- An instruction names its operands by position in the trigger's arguments, so the same code
+  serves every trigger that calls the event.
+- A jump instruction tests something and continues at its target when the test passes.
+- An instruction that takes time, such as moving a door or waiting, is put on a queue and
+  the event stops. When the action finishes, the event resumes at the next instruction. The
+  queue holds the trigger's arguments, so several triggers can be in the middle of the same
+  event at once.
+- Opcode 1 ends the event, and opcode 2 leaves it early.
+
+An event can call another trigger (opcode 55). The called trigger runs at once, inside the
+caller, and its repeat mode is applied afterwards.
+
+The meanings of the opcodes read so far are in the format page. The editor's description of
+each event, kept in `EVENTS.DCL`, says what it is for; `dltool events` prints them.
+
+## Not yet known
+
+- Most event opcodes. The interpreter is one routine with a case for each.
+- The disarming sequence of traps and the four groups of trap effects.
+- Where the segment number comes from when the player crosses into another segment, and the
+  table of levels per segment.
+- Whether the Steam executable's routines behave the same.

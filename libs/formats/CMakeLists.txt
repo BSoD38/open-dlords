@@ -2,6 +2,7 @@ add_library(odl_formats
     src/al_texture.cpp
     src/code_file.cpp
     src/data_tables.cpp
+    src/event_scripts.cpp
     src/io.cpp
     src/level_bsp.cpp
     src/level_lighting.cpp
@@ -10,6 +11,7 @@ add_library(odl_formats
     src/level_textures.cpp
     src/npc_pak.cpp
     src/npc_script.cpp
+    src/scene_tables.cpp
     src/string_table.cpp
     src/text_pak.cpp
 )

@@ -26,6 +26,8 @@ installs under test.
 | `*.lgt`, `*.rgb`, `*.int` | Level lights | [level.md](level.md#lights-lgt-rgb-int) | `LevelLights` |
 | `*.nvs`, `*.l2n` | Level waypoints | [level.md](level.md#waypoints-nvs-and-l2n) | `LevelNavigation` |
 | `*.bol` | Props, monsters and items placed in a level | [level.md](level.md#objects-bol) | `LevelObjects` |
+| `D6BOUNnn.DAT`, `D6SPECnn.DAT`, `D6SWITnn.DAT`, `D6TRAPnn.DAT`, `D6TRIGnn.DAT` | Areas, conditions, switches, traps and triggers of each segment | [scene-tables.md](scene-tables.md) | `SceneBounds`, `SceneSpecials`, `SceneSwitches`, `SceneTraps`, `SceneTriggers` |
+| `EVENTS.DCL`, `EVENTS.COD` | Event scripts that triggers call | [scene-tables.md](scene-tables.md#event-scripts-eventsdcl-and-eventscod) | `EventScripts` |
 
 Decoded in part:
 

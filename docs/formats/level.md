@@ -22,8 +22,8 @@ Every reader checks the references it can check on its own (indices, offsets, co
 throws `FormatError` on a file that breaks them. The readers parse all 82 levels of both
 installs.
 
-The per-level scene tables (`D6BOUNnn.DAT` and the like) are a separate subject, see
-[survey.md](survey.md#levels).
+The scene tables (`D6BOUNnn.DAT` and the like) belong to a segment, not to a level, see
+[scene-tables.md](scene-tables.md).
 
 ## Units and axes
 
