@@ -82,6 +82,12 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   loader passes 1024 to the routine that reads the model of the sky, a number as good as a
   view distance. Tell it by something it has to do, such as the routines it calls; see
   step 7 in [formats/segment-table.md](formats/segment-table.md#getting-the-table).
+- A routine that works from the game's objects can still be run without them. Point what
+  it loads at addresses where no memory is: the address of the read that fails tells which
+  object it wanted and which field. Put the value there and run it again. To learn which
+  global a result goes to, feed in numbers that cannot be mistaken for each other. The
+  importer finds where the party arrives this way; see steps 8 to 12 in
+  [formats/segment-table.md](formats/segment-table.md#getting-the-table).
 - Text from `D6STRING.DAT` does not show up as strings in the code. The loader (1.5C
   `004450e0`) keeps one pointer per string in arrays, a block of string numbers each, and
   code refers to those pointers. To name one, find its array in the loader. Strings 5000

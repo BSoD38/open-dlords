@@ -9,6 +9,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct TestLevelCall {
@@ -32,10 +33,33 @@ struct TestSettings {
     std::array<float, 5> fog{4096.0F, 6552.0F, 40960.0F, 82178.0F, 1.0F};
 };
 
+struct TestPlace {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+    std::uint32_t heading = 0;
+};
+
+// Where the party arrives in a segment of levels: `offset` from the origin of `level`.
+struct TestArrival {
+    std::array<float, 3> offset{};
+    std::uint32_t level = 1;
+    std::uint32_t heading = 0;
+};
+
 struct TestSegment {
     std::vector<TestLevelCall> levels;
     std::vector<TestObjectCall> objects;
     std::optional<TestSettings> settings = TestSettings{};
+    std::optional<TestArrival> arrival;
+};
+
+struct TestTerrainArrivals {
+    // By entry number, for segment 0.
+    std::vector<std::optional<TestPlace>> entries{TestPlace{108000, 0, 149000, 768}, std::nullopt,
+                                                  TestPlace{105600, 0, 121000, 295}};
+    TestPlace other_segments{4096, 0, 8192, 0};
+    bool called = true;
 };
 
 struct TestLoader {
@@ -44,6 +68,8 @@ struct TestLoader {
 };
 
 constexpr std::uint32_t first_test_segment = 4;
+// Of a level's origin inside the level, such that the origin lies across two pages.
+constexpr std::uint32_t test_origin_offset = 0x2FF8;
 constexpr std::array<const char*, 3> test_water_textures{"sky.bmp", "pool00.bmp", "lava00.bmp"};
 
 inline TestSettings test_terrain_settings() {
@@ -52,11 +78,15 @@ inline TestSettings test_terrain_settings() {
 
 inline std::vector<TestSegment> test_segments() {
     return {
-        {{{"DOJO02", {150, 150, 33, 44, 0, 0, 0, -17, -22, 0}}}, {{"DOJO02", 1}}},
+        {{{"DOJO02", {150, 150, 33, 44, 0, 0, 0, -17, -22, 0}}},
+         {{"DOJO02", 1}},
+         TestSettings{},
+         TestArrival{{-2560.5F, 512.0F, 1024.25F}, 1, 256}},
         {{{"TOWNMAIN72", {200, 100, 142, 112, 0, 0, 0, -46, -45, 0}},
           {"INTERIOR_INN23", {50, 50, 27, 25, 0, 0, 0, -14, -8, 0}}},
          {{"TOWNMAIN72", 1}, {"INN_AT_NIGHT", 2}},
-         TestSettings{1, 49152.0F, 1, 255, {1536.0F, 7192.0F, 14336.0F, 50272.0F, 1.0F}}},
+         TestSettings{1, 49152.0F, 1, 255, {1536.0F, 7192.0F, 14336.0F, 50272.0F, 1.0F}},
+         TestArrival{{1500.75F, -64.5F, -700.3F}, 2, 0}},
         {},
     };
 }
@@ -65,16 +95,34 @@ inline std::vector<TestSegment> test_segments() {
 // `segments` from `first_test_segment` on. It logs its segment number, takes the segments
 // below the first for terrain, where it stores through an unset pointer, reads levels
 // through one routine and, when another routine answers -1, object files through a third.
-// Each kind of setting goes through a routine of its own.
+// Each kind of setting goes through a routine of its own. One more routine sets where the
+// party arrives: by entry number in segment 0, at one place in the other terrain segments,
+// and from a level's origin elsewhere.
 inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t data_address,
                                        const std::vector<TestSegment>& segments,
-                                       const TestSettings& terrain = test_terrain_settings()) {
+                                       const TestSettings& terrain = test_terrain_settings(),
+                                       const TestTerrainArrivals& terrain_arrivals = {}) {
     ByteBuilder data;
     const auto place = [&data, data_address] { return data_address + static_cast<std::uint32_t>(data.bytes.size()); };
     const auto segment_variable = place();
     data.u32(0);
     const auto unset_pointer = place();
     data.u32(0).u32(0);
+    const auto global = [&data, &place] {
+        const auto address = place();
+        data.u32(0);
+        return address;
+    };
+    const auto entry_variable = global();
+    const auto arrival_flag = global();
+    // Apart, as the Steam release has them.
+    const auto arrival_z = global();
+    const auto arrival_heading = global();
+    const auto arrival_x = global();
+    data.u32(0);
+    const auto arrival_y = global();
+    const auto level_table = place();
+    data.fill(4 * 16, 0);
     const auto text = [&data, &place](const std::string& value) {
         const auto address = place();
         data.c_string(value);
@@ -141,6 +189,9 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
         .call("log")
         .hex("83 c4 08");
     set_view(terrain);
+    if (terrain_arrivals.called) {
+        code.call("arrival");
+    }
     code.hex("8b 0d").u32(unset_pointer) // mov ecx,[unset pointer]
         .hex("89 01"); // mov [ecx],eax
     // A number as large as a view distance, for a routine that sets none.
@@ -172,8 +223,11 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
         }
         code.jump("objects");
     }
-    code.label("objects")
-        .call("saved objects")
+    code.label("objects");
+    if (terrain_arrivals.called) {
+        code.call("arrival");
+    }
+    code.call("saved objects")
         .hex("83 f8 ff") // cmp eax,-1
         .hex("0f 85").relative("done") // jne done
         .hex("a1").u32(segment_variable)
@@ -200,7 +254,8 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     code.label("allocate").hex("33 c0 c3"); // xor eax,eax; ret
     code.label("fatal").hex("c3");
     code.label("saved objects").hex("33 c0 c3");
-    code.label("read level").hex("68").u32(level_pattern).hex("83 c4 04 c2 28 00"); // push pattern; add esp,4; ret 40
+    // push pattern; add esp,4; mov [ebx*4+levels],esi; ret 40
+    code.label("read level").hex("68").u32(level_pattern).hex("83 c4 04 89 34 9d").u32(level_table).hex("c2 28 00");
     code.label("read objects").hex("68").u32(object_pattern).hex("83 c4 04 c3");
     // push pattern; mov eax,[ecx*4+table]; add esp,4; ret
     code.label("water texture").hex("68").u32(water_pattern).hex("8b 04 8d").u32(water_table).hex("83 c4 04 c3");
@@ -209,5 +264,76 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     code.label("view distance").hex("ff 74 24 04").call("projection").hex("c2 04 00");
     code.label("scale model").call("log").hex("c2 04 00");
     code.label("fog").hex("c2 14 00"); // ret 20
+
+    const auto leave_arrival = [&code] { code.hex("5e 83 c4 0c c3"); }; // pop esi; add esp,12; ret
+    const auto set_place = [&](const TestPlace& where) {
+        // mov dword [global],value, four times
+        code.hex("c7 05").u32(arrival_x).u32(static_cast<std::uint32_t>(where.x));
+        code.hex("c7 05").u32(arrival_y).u32(static_cast<std::uint32_t>(where.y));
+        code.hex("c7 05").u32(arrival_z).u32(static_cast<std::uint32_t>(where.z));
+        code.hex("c7 05").u32(arrival_heading).u32(where.heading);
+        leave_arrival();
+    };
+    const auto entry_count = static_cast<std::uint8_t>(terrain_arrivals.entries.size());
+    code.label("arrival")
+        .hex("a1").u32(segment_variable)
+        .hex("83 ec 0c 56 33 f6") // sub esp,12; push esi; xor esi,esi
+        .hex("89 35").u32(arrival_flag) // mov [flag],esi
+        .hex("83 f8").u8(first_test_segment)
+        .hex("0f 8d").relative("arrival levels") // jge
+        .hex("85 c0 0f 85").relative("arrival elsewhere") // test eax,eax; jne
+        .hex("a1").u32(entry_variable)
+        .hex("83 f8").u8(static_cast<std::uint8_t>(entry_count - 1))
+        .hex("0f 87").relative("arrival nowhere") // ja
+        .hex("ff 24 85").absolute("arrival entries"); // jmp [eax*4+entries]
+    for (std::size_t i = 0; i < terrain_arrivals.entries.size(); ++i) {
+        if (const auto& entry = terrain_arrivals.entries[i]) {
+            code.label("arrival entry " + std::to_string(i));
+            set_place(*entry);
+        }
+    }
+    code.label("arrival elsewhere");
+    set_place(terrain_arrivals.other_segments);
+    code.label("arrival levels")
+        .hex("83 e8").u8(first_test_segment)
+        .hex("83 f8").u8(static_cast<std::uint8_t>(count - 1))
+        .hex("0f 87").relative("arrival nowhere")
+        .hex("ff 24 85").absolute("arrival level cases");
+    for (std::size_t i = 0; i < segments.size(); ++i) {
+        if (const auto& arrival = segments[i].arrival) {
+            code.label("arrival level " + std::to_string(i));
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                // mov dword [esp+4+4*axis],offset
+                code.hex("c7 44 24").u8(static_cast<std::uint8_t>(4 + 4 * axis)).u32(std::bit_cast<std::uint32_t>(arrival->offset[axis]));
+            }
+            code.hex("be").u32(arrival->heading) // mov esi,heading
+                .hex("8b 15").u32(level_table + 4 * arrival->level) // mov edx,[levels+4*level]
+                .hex("81 c2").u32(test_origin_offset) // add edx,offset of the origin
+                .jump("arrival from level");
+        }
+    }
+    code.label("arrival from level").hex("8d 4c 24 04").call("add vector"); // lea ecx,[esp+4]
+    for (const auto [slot, target] : {std::pair{4, arrival_x}, std::pair{8, arrival_y}, std::pair{12, arrival_z}}) {
+        // fld dword [esp+slot]; call; mov [global],eax
+        code.hex("d9 44 24").u8(static_cast<std::uint8_t>(slot)).call("to integer").hex("a3").u32(target);
+    }
+    code.hex("89 35").u32(arrival_heading); // mov [heading],esi
+    code.label("arrival nowhere");
+    leave_arrival();
+    code.label("arrival entries");
+    for (std::size_t i = 0; i < terrain_arrivals.entries.size(); ++i) {
+        code.absolute(terrain_arrivals.entries[i] ? "arrival entry " + std::to_string(i) : "arrival nowhere");
+    }
+    code.label("arrival level cases");
+    for (std::size_t i = 0; i < segments.size(); ++i) {
+        code.absolute(segments[i].arrival ? "arrival level " + std::to_string(i) : "arrival nowhere");
+    }
+    // [ecx] += [edx], three floats
+    code.label("add vector").hex("d9 01 d8 02 d9 19 d9 41 04 d8 42 04 d9 59 04 d9 41 08 d8 42 08 d9 59 08 c3");
+    // The number on the floating-point stack, cut off towards zero:
+    // push ebp; mov ebp,esp; sub esp,12; fnstcw [ebp-4]; fwait; mov ax,[ebp-4]; or ah,0x0c; mov [ebp-2],ax
+    // fldcw [ebp-2]; fistp qword [ebp-12]; fldcw [ebp-4]; mov eax,[ebp-12]; leave; ret
+    code.label("to integer")
+        .hex("55 8b ec 83 ec 0c d9 7d fc 9b 66 8b 45 fc 80 cc 0c 66 89 45 fe d9 6d fe df 7d f4 d9 6d fc 8b 45 f4 c9 c3");
     return {code.build(), data.bytes};
 }

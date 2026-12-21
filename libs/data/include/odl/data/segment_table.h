@@ -50,16 +50,44 @@ struct SegmentSettings {
     bool operator==(const SegmentSettings&) const = default;
 };
 
+// Where the loader puts the party, in world units, and the way it faces.
+struct SegmentArrival {
+    static constexpr std::uint16_t heading_units_per_turn = 1024;
+
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+    std::uint16_t heading = 0;
+
+    bool operator==(const SegmentArrival&) const = default;
+};
+
+struct SegmentEntry {
+    std::uint8_t number = 0;
+    SegmentArrival arrival;
+
+    bool operator==(const SegmentEntry&) const = default;
+};
+
 struct Segment {
     // In loading order. The scene tables count them from 1.
     std::vector<SegmentLevel> levels;
     // None for a segment number the loader does nothing for.
     std::optional<SegmentSettings> settings;
+    // Where the party arrives unless something else places it. None where the loader
+    // leaves the party's place as it was.
+    std::optional<SegmentArrival> arrival;
+    // Arrivals that go by the entry number the game holds, in rising order of number.
+    std::vector<SegmentEntry> entries;
+
+    // The arrival for an entry number: its own, or else the segment's.
+    std::optional<SegmentArrival> arrival_by(std::uint8_t entry) const;
 
     bool operator==(const Segment&) const = default;
 };
 
-// The levels and settings of every segment, which the importer takes from the game executable.
+// The levels, settings and arrivals of every segment, which the importer takes from the game
+// executable.
 struct SegmentTable {
     static constexpr std::string_view file_name = "segments.odl";
     static constexpr std::size_t segment_count = 64;
@@ -74,6 +102,7 @@ struct SegmentTable {
     static bool valid_name(std::string_view name);
     static bool valid_texture_name(std::string_view name);
     static bool valid_settings(const SegmentSettings& settings);
+    static bool valid_arrival(const SegmentArrival& arrival);
     static SegmentTable parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;
 };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "odl/formats/byte_reader.h"
 #include "odl/importer/pe_image.h"
 
 #include <array>
@@ -12,6 +13,14 @@
 #include <vector>
 
 namespace odl::importer {
+
+// A routine read memory that is not in the image, on the stack or mapped.
+class X86MissingMemory : public formats::FormatError {
+public:
+    explicit X86MissingMemory(std::uint32_t missing_address);
+
+    std::uint32_t address;
+};
 
 // Interprets the part of 32-bit x86 that the game's table-building routines are made of.
 // Anything else stops with a FormatError that names the instruction.
@@ -26,15 +35,19 @@ public:
     };
 
     using CallHook = std::function<void(X86Machine&, std::uint32_t target)>;
+    using StoreHook = std::function<void(std::uint32_t address, std::uint32_t value)>;
 
     explicit X86Machine(const PeImage& image);
 
-    // Runs the function at `entry`, without arguments, until it returns.
+    // Runs the function at `entry`, without arguments, until it returns. A machine can run
+    // one function after another.
     void call(std::uint32_t entry, std::uint64_t step_limit);
 
     // Every CALL then runs `hook` in place of the routine it names. The hook leaves the
     // registers and the stack as that routine would have.
     void replace_calls(CallHook hook) { call_hook_ = std::move(hook); }
+    // Runs `hook` after every four-byte store that an instruction makes outside the stack.
+    void watch_stores(StoreHook hook) { store_hook_ = std::move(hook); }
     // Makes the pages that hold a range readable and writable, zero-filled.
     void map(std::uint32_t address, std::uint32_t size);
 
@@ -42,7 +55,7 @@ public:
     void set_reg(Register index, std::uint32_t value) { regs_[index] = value; }
     std::vector<std::byte> read(std::uint32_t address, std::size_t size) const;
     std::uint32_t read_u32(std::uint32_t address) const { return read_value(address, 4); }
-    void write_u32(std::uint32_t address, std::uint32_t value) { write_value(address, value, 4); }
+    void write_u32(std::uint32_t address, std::uint32_t value);
     // Every REP STOS that ran, in order.
     const std::vector<Fill>& fills() const { return fills_; }
 
@@ -89,6 +102,7 @@ private:
     std::unordered_map<std::uint32_t, std::unique_ptr<Page>> pages_;
     std::unordered_set<std::uint32_t> mapped_pages_;
     CallHook call_hook_;
+    StoreHook store_hook_;
     std::array<std::uint32_t, 8> regs_{};
     std::uint32_t eip_ = 0;
     std::uint32_t instruction_ = 0;
@@ -97,6 +111,8 @@ private:
     bool sign_ = false;
     bool overflow_ = false;
     std::vector<double> float_stack_;
+    // Round to nearest, 53 bits of precision: what the game runs with.
+    std::uint16_t float_control_ = 0x027F;
     std::vector<Fill> fills_;
 };
 

@@ -271,6 +271,20 @@ bool geometry_inside_footprint(const LevelBsp& bsp, const odl::data::SegmentLeve
     });
 }
 
+bool inside_geometry(const LevelBsp& bsp, const odl::data::SegmentLevel& level, const odl::data::SegmentArrival& arrival) {
+    const auto in_level = [](std::int32_t place, std::int32_t origin_cell) {
+        return (static_cast<float>(place) - static_cast<float>(origin_cell) * odl::data::SegmentLevel::cell_size) /
+               world_units_per_level_unit;
+    };
+    const Vec3 point{in_level(arrival.x, level.x), in_level(arrival.y, 0), in_level(arrival.z, level.z)};
+    const auto within = [&](float Vec3::* axis) {
+        const auto [low, high] = std::minmax_element(bsp.vertices.begin(), bsp.vertices.end(),
+                                                     [axis](const Vec3& a, const Vec3& b) { return a.*axis < b.*axis; });
+        return point.*axis >= (*low).*axis && point.*axis <= (*high).*axis;
+    };
+    return !bsp.vertices.empty() && within(&Vec3::x) && within(&Vec3::y) && within(&Vec3::z);
+}
+
 // The objects of each level of a segment, for the ids that scene tables name them by.
 struct SegmentObjects {
     std::vector<LevelObjects> levels;
@@ -796,5 +810,57 @@ TEST_CASE("game data: the imported segment settings fit the segments and the fil
         CHECK(view_distances == (steam ? std::set<float>{49152.0F, 53248.0F, 65536.0F, 106496.0F}
                                        : std::set<float>{49152.0F, 53248.0F, 65536.0F, 71680.0F}));
         CHECK(fog_colours == (steam ? std::set<int>{0, 1, 2, 7} : std::set<int>{0, 1, 2}));
+    }
+}
+
+TEST_CASE("game data: the imported arrivals lie in the terrain and inside the levels of their segments") {
+    using odl::data::SegmentArrival;
+    using odl::data::SegmentTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const TemporaryDirectory imported;
+        odl::importer::import_game(root, imported.path);
+        const auto table = SegmentTable::parse(read_file(imported.path / SegmentTable::file_name));
+        const auto level_directory = game_file(root, R"(.*\.bsp)").parent_path();
+
+        std::vector<std::size_t> outside_every_level;
+        for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
+            CAPTURE(number);
+            const auto& segment = table.segment(number);
+            const bool terrain = segment.settings && segment.settings->terrain;
+            if (number == 0) {
+                // The overworld places the party by entry number alone.
+                CHECK(!segment.arrival);
+                REQUIRE(segment.entries.size() == 44);
+                CHECK(segment.entries.front().number == 0);
+                CHECK(segment.entries.back().number == 44);
+                CHECK(!segment.arrival_by(5));
+                for (const auto& entry : segment.entries) {
+                    CAPTURE(int{entry.number});
+                    CHECK(entry.arrival.x > 0);
+                    CHECK(entry.arrival.y == 0);
+                    CHECK(entry.arrival.z > 0);
+                }
+                // The one entry that the two releases place differently.
+                CHECK(segment.arrival_by(0) == (steam ? SegmentArrival{1090048, 0, 1496576, 640}
+                                                      : SegmentArrival{1084928, 0, 1497600, 768}));
+                continue;
+            }
+            CHECK(segment.entries.empty());
+            CHECK(segment.arrival.has_value() == (terrain || !segment.levels.empty()));
+            if (segment.levels.empty()) {
+                continue;
+            }
+            const bool inside_a_level = std::any_of(segment.levels.begin(), segment.levels.end(), [&](const auto& level) {
+                const auto bsp = find_file_ignoring_case(level_directory, level.name + ".bsp");
+                return bsp && inside_geometry(LevelBsp::parse(read_file(*bsp)), level, *segment.arrival);
+            });
+            if (!inside_a_level) {
+                outside_every_level.push_back(number);
+            }
+        }
+        // The Collector's Edition does not ship the test level of segment 34.
+        CHECK(outside_every_level == (steam ? std::vector<std::size_t>{} : std::vector<std::size_t>{34}));
     }
 }

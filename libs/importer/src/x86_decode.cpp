@@ -116,6 +116,8 @@ struct Decoded {
     bool two_byte_opcode = false;
     std::uint32_t immediate = 0;
     std::optional<std::uint32_t> indexed_table;
+    bool jumps_through_table = false;
+    std::optional<std::uint32_t> loaded_global;
 };
 
 [[noreturn]] void undecodable(std::uint32_t address) {
@@ -168,10 +170,14 @@ Decoded decode(const PeImage& image, std::uint32_t address) {
                 const bool index_times_four = (sib >> 6) == 2 && ((sib >> 3) & 7) != 4;
                 if (index_times_four) {
                     decoded.indexed_table = little_endian(image, at, 4);
+                    decoded.jumps_through_table = !decoded.two_byte_opcode && opcode == 0xFF && ((modrm >> 3) & 7) == 4;
                 }
                 at += 4;
             }
         } else if (mode == 0 && rm == 5) {
+            if (opcode == 0x8B && !decoded.two_byte_opcode && operand_bytes == 4) {
+                decoded.loaded_global = little_endian(image, at, 4);
+            }
             at += 4;
         }
         at += mode == 1 ? 1 : mode == 2 ? 4 : 0;
@@ -187,6 +193,9 @@ Decoded decode(const PeImage& image, std::uint32_t address) {
     immediate_bytes += (shape & ImmOperand) != 0 ? static_cast<std::uint32_t>(operand_bytes) : 0;
     immediate_bytes += (shape & ImmAddress) != 0 ? 4 : 0;
     decoded.immediate = little_endian(image, at, std::min<std::uint32_t>(immediate_bytes, 4));
+    if (opcode == 0xA1 && !decoded.two_byte_opcode && operand_bytes == 4) {
+        decoded.loaded_global = decoded.immediate;
+    }
     at += immediate_bytes;
     decoded.length = at - address;
     return decoded;
@@ -220,6 +229,12 @@ X86Routine x86_read_routine(const PeImage& image, std::uint32_t entry) {
         }
         if (instruction.indexed_table) {
             routine.indexed_tables.push_back(*instruction.indexed_table);
+            if (instruction.jumps_through_table) {
+                routine.jump_tables.push_back(*instruction.indexed_table);
+            }
+        }
+        if (instruction.loaded_global) {
+            routine.loaded_globals.push_back(*instruction.loaded_global);
         }
         address += static_cast<std::uint32_t>(instruction.length);
     }

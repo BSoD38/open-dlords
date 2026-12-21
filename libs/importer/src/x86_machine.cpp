@@ -3,7 +3,9 @@
 #include "odl/formats/byte_reader.h"
 
 #include <bit>
+#include <cmath>
 #include <cstdio>
+#include <string>
 
 namespace odl::importer {
 
@@ -36,7 +38,25 @@ constexpr bool in_stack(std::uint32_t address) {
     return address >= stack_top - stack_size && address < stack_top;
 }
 
+std::string missing_memory_message(std::uint32_t address) {
+    char text[64];
+    std::snprintf(text, sizeof text, "x86: read of memory that is not there, at %08x", static_cast<unsigned>(address));
+    return text;
+}
+
+double rounded(double value, std::uint16_t control) {
+    switch ((control >> 10) & 3) {
+    case 0: return std::nearbyint(value);
+    case 1: return std::floor(value);
+    case 2: return std::ceil(value);
+    default: return std::trunc(value);
+    }
+}
+
 } // namespace
+
+X86MissingMemory::X86MissingMemory(std::uint32_t missing_address)
+    : FormatError(missing_memory_message(missing_address)), address(missing_address) {}
 
 X86Machine::X86Machine(const PeImage& image) : image_(image) {
     regs_[ESP] = stack_top;
@@ -65,7 +85,13 @@ std::uint8_t X86Machine::read8(std::uint32_t address) const {
     if (const auto page = pages_.find(address / page_size); page != pages_.end()) {
         return (*page->second)[address % page_size];
     }
-    return in_stack(address) ? 0 : image_.byte_at(address);
+    if (in_stack(address)) {
+        return 0;
+    }
+    if (image_.section_at(address) == nullptr) {
+        throw X86MissingMemory(address);
+    }
+    return image_.byte_at(address);
 }
 
 void X86Machine::write8(std::uint32_t address, std::uint8_t value) {
@@ -105,6 +131,15 @@ std::uint32_t X86Machine::read_value(std::uint32_t address, int bytes) const {
 void X86Machine::write_value(std::uint32_t address, std::uint32_t value, int bytes) {
     for (int i = 0; i < bytes; ++i) {
         write8(address + static_cast<std::uint32_t>(i), static_cast<std::uint8_t>(value >> (8 * i)));
+    }
+    if (store_hook_ && bytes == 4 && !in_stack(address)) {
+        store_hook_(address, value);
+    }
+}
+
+void X86Machine::write_u32(std::uint32_t address, std::uint32_t value) {
+    for (std::uint32_t i = 0; i < 4; ++i) {
+        write8(address + i, static_cast<std::uint8_t>(value >> (8 * i)));
     }
 }
 
@@ -416,6 +451,7 @@ void X86Machine::step() {
         return;
     }
     case 0x90:
+    case 0x9B:
         return;
     case 0x99:
         regs_[EDX] = (regs_[EAX] & 0x80000000u) != 0 ? 0xFFFFFFFFu : 0;
@@ -469,6 +505,10 @@ void X86Machine::step() {
         store(modrm.rm, fetch(bytes), bytes);
         return;
     }
+    case 0xC9:
+        regs_[ESP] = regs_[EBP];
+        regs_[EBP] = pop();
+        return;
     case 0xE8: {
         const auto offset = fetch(4);
         if (call_hook_) {
@@ -559,9 +599,14 @@ void X86Machine::floating_point(std::uint8_t opcode) {
             float_push(0.0);
         } else if (opcode == 0xD9 && second == 0xE8) {
             float_push(1.0);
+        } else if (opcode == 0xD9 && (second & 0xF8) == 0xC0) {
+            float_push(float_at(second & 7));
         } else if (opcode == 0xD8 && (second & 0xF8) == 0xC8) {
             const double other = float_at(second & 7);
             float_push(float_pop() * other);
+        } else if (opcode == 0xDE && second == 0xE9) {
+            const double top = float_pop();
+            float_push(float_pop() - top);
         } else {
             unsupported();
         }
@@ -571,9 +616,8 @@ void X86Machine::floating_point(std::uint8_t opcode) {
     const auto modrm = decode_modrm();
     const auto address = modrm.rm.location;
     const auto low = read_value(address, 4);
-    const auto as_double = [&] {
-        return std::bit_cast<double>(std::uint64_t{low} | std::uint64_t{read_value(address + 4, 4)} << 32);
-    };
+    const auto eight_bytes = [&] { return std::uint64_t{low} | std::uint64_t{read_value(address + 4, 4)} << 32; };
+    const auto as_double = [&] { return std::bit_cast<double>(eight_bytes()); };
     double operand = 0.0;
     switch (opcode) {
     case 0xD9:
@@ -583,6 +627,26 @@ void X86Machine::floating_point(std::uint8_t opcode) {
             write_value(address, std::bit_cast<std::uint32_t>(static_cast<float>(float_at(0))), 4);
         } else if (modrm.reg == 3) {
             write_value(address, std::bit_cast<std::uint32_t>(static_cast<float>(float_pop())), 4);
+        } else if (modrm.reg == 5) {
+            float_control_ = static_cast<std::uint16_t>(low);
+        } else if (modrm.reg == 7) {
+            write_value(address, float_control_, 2);
+        } else {
+            unsupported();
+        }
+        return;
+    case 0xDF:
+        if (modrm.reg == 5) {
+            float_push(static_cast<double>(static_cast<std::int64_t>(eight_bytes())));
+        } else if (modrm.reg == 7) {
+            const double whole = rounded(float_pop(), float_control_);
+            // NaN fails this comparison too.
+            if (!(std::abs(whole) < 0x1p63)) {
+                throw FormatError("x86: a number that is too large for an integer");
+            }
+            const auto bits = static_cast<std::uint64_t>(static_cast<std::int64_t>(whole));
+            write_value(address, static_cast<std::uint32_t>(bits), 4);
+            write_value(address + 4, static_cast<std::uint32_t>(bits >> 32), 4);
         } else {
             unsupported();
         }

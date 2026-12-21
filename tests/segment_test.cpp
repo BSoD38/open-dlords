@@ -16,6 +16,8 @@
 #include <vector>
 
 using odl::data::Segment;
+using odl::data::SegmentArrival;
+using odl::data::SegmentEntry;
 using odl::data::SegmentLevel;
 using odl::data::SegmentSettings;
 using odl::data::SegmentTable;
@@ -30,8 +32,10 @@ SegmentTable small_table() {
     table.source = {1234, 0xFEEDFACECAFEBEEFULL};
     table.segments.resize(SegmentTable::segment_count);
     table.segments[0].settings = SegmentSettings{true, "sky.bmp", 71680.0F, 0, 2560.0F, 6540.0F, 25600.0F, 65400.0F};
+    table.segments[0].entries = {{0, {108000, 0, 149000, 768}}, {2, {105600, 0, 121000, 295}}};
     table.segments[4].settings = SegmentSettings{false, "", 65536.0F, 2, 4096.0F, 6552.0F, 40960.0F, 82178.0F};
     table.segments[4].levels = {{"DOJO02", "DOJO02", 150, 150, -17, -22, 33, 44}};
+    table.segments[4].arrival = SegmentArrival{151039, -512, 154624, 256};
     table.segments[39].settings = SegmentSettings{false, "pool00.bmp", 65536.0F, 1, 1536.0F, 7192.0F, 14336.0F, 65584.0F};
     table.segments[40].settings = SegmentSettings{false, "pool00.bmp", 49152.0F, 1, 1536.0F, 7192.0F, 14336.0F, 50272.0F};
     table.segments[40].levels = {{"TOWNMAIN72", "TOWNMAIN72", 200, 100, -46, -45, 142, 112},
@@ -73,6 +77,50 @@ TEST_CASE("SegmentTable") {
         CHECK(read.segment(39).settings->device_fog_end == 65584.0F);
         CHECK_THROWS_AS(read.segment(SegmentTable::segment_count), FormatError);
     }
+    SUBCASE("gives the arrival for an entry number") {
+        const auto table = SegmentTable::parse(small_table().serialize());
+        CHECK(table.segment(4).arrival == SegmentArrival{151039, -512, 154624, 256});
+        CHECK(table.segment(4).arrival_by(0) == table.segment(4).arrival);
+        CHECK(table.segment(4).arrival_by(200) == table.segment(4).arrival);
+        CHECK(!table.segment(0).arrival);
+        CHECK(table.segment(0).arrival_by(2) == SegmentArrival{105600, 0, 121000, 295});
+        CHECK(!table.segment(0).arrival_by(1));
+        CHECK(!table.segment(40).arrival_by(0));
+
+        auto both = small_table();
+        both.segments[0].arrival = SegmentArrival{1, 2, 3, 4};
+        const auto read = SegmentTable::parse(both.serialize());
+        CHECK(read.segments == both.segments);
+        CHECK(read.segment(0).arrival_by(1) == SegmentArrival{1, 2, 3, 4});
+        CHECK(read.segment(0).arrival_by(0) == SegmentArrival{108000, 0, 149000, 768});
+    }
+    SUBCASE("refuses arrivals that make no sense") {
+        const auto refused = [](auto&& change, const char* message = "segment table: a segment has arrivals that make no sense") {
+            auto table = small_table();
+            change(table);
+            CHECK_THROWS_WITH_AS(table.serialize(), message, FormatError);
+        };
+        CHECK(SegmentTable::valid_arrival({0, 0, 0, 1023}));
+        CHECK(!SegmentTable::valid_arrival({0, 0, 0, 1024}));
+        refused([](SegmentTable& table) { table.segments[4].arrival->heading = 1024; });
+        refused([](SegmentTable& table) { table.segments[0].entries[1].arrival.heading = 1024; });
+        refused([](SegmentTable& table) { table.segments[0].entries[1].number = 0; });
+        refused([](SegmentTable& table) { std::swap(table.segments[0].entries[0], table.segments[0].entries[1]); });
+        refused([](SegmentTable& table) { table.segments[0].entries.resize(256); });
+        refused([](SegmentTable& table) { table.segments[5].arrival = SegmentArrival{}; },
+                "segment table: a segment has arrivals and no settings");
+        refused([](SegmentTable& table) { table.segments[5].entries = {{0, {}}}; },
+                "segment table: a segment has arrivals and no settings");
+
+        // A heading of 256 is the bytes 00 01; with 00 05 it is 1280, more than a full turn.
+        auto turned = small_table();
+        turned.segments[4].arrival->heading = 257;
+        auto file = small_table().serialize();
+        const auto heading = first_difference(small_table(), turned);
+        REQUIRE(file[heading + 1] == std::byte{1});
+        file[heading + 1] = std::byte{5};
+        CHECK_THROWS_AS(SegmentTable::parse(file), FormatError);
+    }
     SUBCASE("refuses files that are not whole or not its own") {
         const auto file = small_table().serialize();
         CHECK_THROWS_AS(SegmentTable::parse(std::span(file).first(file.size() - 1)), FormatError);
@@ -89,7 +137,7 @@ TEST_CASE("SegmentTable") {
         // The first segment's kind follows the file's start and the segment count.
         const std::size_t first_kind = 24 + 4;
         REQUIRE(file[first_kind] == std::byte{3});
-        for (const int unknown_kind : {2, 4, 0x83}) {
+        for (const int unknown_kind : {2, 4, 6, 8, 0x83}) {
             auto other_segment = file;
             other_segment[first_kind] = static_cast<std::byte>(unknown_kind);
             CHECK_THROWS_AS(SegmentTable::parse(other_segment), FormatError);
@@ -195,6 +243,76 @@ TEST_CASE("extract_segment_table") {
                 CHECK(!settings);
             }
         }
+    }
+    SUBCASE("runs the arrival routine for every segment and entry number") {
+        const auto table = extract_segment_table(image_with_loader(test_segments()));
+        CHECK(!table.segments[0].arrival);
+        CHECK(table.segments[0].entries ==
+              std::vector<SegmentEntry>{{0, {108000, 0, 149000, 768}}, {2, {105600, 0, 121000, 295}}});
+        for (const std::size_t number : {1, 2, 3}) {
+            CAPTURE(number);
+            CHECK(table.segments[number].arrival == SegmentArrival{4096, 0, 8192, 0});
+            CHECK(table.segments[number].entries.empty());
+        }
+        // 2560.5 before and 1024.25 past the origin at 150 cells, which is 153600.
+        CHECK(table.segments[4].arrival == SegmentArrival{151039, 512, 154624, 256});
+        // From the second level, at 50 cells. Parts of a unit are cut off towards zero.
+        CHECK(table.segments[5].arrival == SegmentArrival{52700, -64, 50499, 0});
+        CHECK(table.segments[5].entries.empty());
+        // Settings, yet neither terrain nor levels.
+        REQUIRE(table.segments[6].settings);
+        CHECK(!table.segments[6].arrival);
+
+        // A level segment whose case sets nothing has no arrival.
+        auto segments = test_segments();
+        segments[1].arrival.reset();
+        const auto partly = extract_segment_table(image_with_loader(segments));
+        CHECK(partly.segments[4].arrival == table.segments[4].arrival);
+        CHECK(!partly.segments[5].arrival);
+    }
+    SUBCASE("says which segment it cannot place the party in") {
+        const auto fails_with = [](std::size_t index, const TestArrival& arrival, const std::string& reason) {
+            auto segments = test_segments();
+            segments[index].arrival = arrival;
+            const auto message = "segment table: segment " + std::to_string(first_test_segment + index) +
+                                 " places the party in a way the importer does not know (" + reason + ")";
+            CHECK_THROWS_WITH_AS(extract_segment_table(image_with_loader(segments)), message.c_str(), FormatError);
+        };
+        // The first segment has one level, and the levels stand 0x01000000 apart from 0x90000000.
+        fails_with(0, {{0.0F, 0.0F, 0.0F}, 2, 0}, "x86: read of memory that is not there, at 92002ff8");
+        fails_with(1, {{0.0F, 0.0F, 0.0F}, 3, 0}, "x86: read of memory that is not there, at 93002ff8");
+        fails_with(1, {{0.0F, 0.0F, 0.0F}, 2, 1024}, "it sets a heading of more than a full turn");
+        fails_with(0, {{std::numeric_limits<float>::quiet_NaN(), 0.0F, 0.0F}, 1, 0},
+                   "x86: a number that is too large for an integer");
+
+        const auto with_terrain = [](const TestTerrainArrivals& arrivals) {
+            const auto loader = build_segment_loader(0x401000, 0x402000, test_segments(), test_terrain_settings(), arrivals);
+            return PeImage::parse(build_pe(
+                0x400000, {{".text", 0x1000, 0x1000, loader.code, true}, {".data", 0x2000, 0x1000, loader.data, false}}));
+        };
+        const char* unknown_code = "segment table: the loader does not place the party in a way the importer knows";
+        TestTerrainArrivals never_called;
+        never_called.called = false;
+        CHECK_THROWS_WITH_AS(extract_segment_table(with_terrain(never_called)), unknown_code, FormatError);
+        TestTerrainArrivals turned_too_far;
+        turned_too_far.entries[2]->heading = 5000;
+        CHECK_THROWS_WITH_AS(extract_segment_table(with_terrain(turned_too_far)),
+                             "segment table: segment 0 places the party in a way the importer does not know "
+                             "(it sets a heading of more than a full turn)",
+                             FormatError);
+        // Without a heading that is ever set, the importer cannot tell which global holds it.
+        TestTerrainArrivals facing_one_way;
+        for (auto& entry : facing_one_way.entries) {
+            if (entry) {
+                entry->heading = 0;
+            }
+        }
+        auto segments = test_segments();
+        segments[0].arrival->heading = 0;
+        const auto loader = build_segment_loader(0x401000, 0x402000, segments, test_terrain_settings(), facing_one_way);
+        const auto image = PeImage::parse(build_pe(
+            0x400000, {{".text", 0x1000, 0x1000, loader.code, true}, {".data", 0x2000, 0x1000, loader.data, false}}));
+        CHECK_THROWS_WITH_AS(extract_segment_table(image), unknown_code, FormatError);
     }
     SUBCASE("says which segment it cannot set up") {
         const auto fails_with = [](const TestSettings& settings, const char* message) {

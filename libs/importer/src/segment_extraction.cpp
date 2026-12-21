@@ -9,7 +9,9 @@
 #include <array>
 #include <bit>
 #include <limits>
+#include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -17,6 +19,7 @@
 namespace odl::importer {
 
 using data::Segment;
+using data::SegmentArrival;
 using data::SegmentLevel;
 using data::SegmentSettings;
 using data::SegmentTable;
@@ -71,6 +74,42 @@ enum FogArgument : std::size_t {
 
 constexpr std::uint32_t fog_stack_bytes = 4 * FogArgumentCount;
 constexpr std::uint32_t full_opacity = 255;
+
+// The entry numbers the arrival routine is run with. The last stands for every number
+// that has no place of its own.
+constexpr std::uint32_t entry_numbers = 256;
+// Where the levels are made out to be, so that a read of one shows which it is.
+constexpr std::uint32_t level_objects = 0x90000000;
+constexpr std::uint32_t level_object_size = 0x01000000;
+
+using Origin = std::array<float, 3>;
+// Far apart and far from every place of the game, to tell the three axes by.
+constexpr Origin axis_markers{0x1p24F, 0x1p25F, 0x1p26F};
+constexpr std::int64_t marker_reach = 1 << 23;
+
+// The last value a run stored in each global.
+using Stored = std::map<std::uint32_t, std::uint32_t>;
+
+struct ArrivalCode {
+    std::uint32_t entry = 0;
+    std::uint32_t segment_variable = 0;
+    std::uint32_t entry_variable = 0;
+    std::optional<std::uint32_t> level_table;
+};
+
+struct ArrivalRuns {
+    std::vector<Stored> by_entry;
+    bool read_a_level = false;
+};
+
+struct ArrivalGlobals {
+    std::array<std::uint32_t, 3> place{};
+    std::uint32_t heading = 0;
+};
+
+FormatError unknown_arrival_code() {
+    return FormatError("segment table: the loader does not place the party in a way the importer knows");
+}
 
 struct FogCall {
     std::uint32_t colour = 0;
@@ -194,13 +233,41 @@ public:
         return result;
     }
 
+    // Of the routines the loader has called so far.
+    ArrivalCode arrival_code() const {
+        std::optional<ArrivalCode> found;
+        for (const auto& [target, routine] : routines_) {
+            if (routine.kind != Routine::Arrival) {
+                continue;
+            }
+            std::vector<std::uint32_t> globals;
+            for (const auto global : routine.other_globals) {
+                const bool in_level_table =
+                    level_table_ && global - *level_table_ <= 4 * static_cast<std::uint32_t>(SegmentTable::max_levels);
+                if (!in_level_table && std::find(globals.begin(), globals.end(), global) == globals.end()) {
+                    globals.push_back(global);
+                }
+            }
+            if (found || globals.size() != 1) {
+                throw unknown_arrival_code();
+            }
+            found = ArrivalCode{target, segment_variable_, globals.front(), level_table_};
+        }
+        if (!found) {
+            throw unknown_arrival_code();
+        }
+        return *found;
+    }
+
 private:
     struct Routine {
-        enum Kind { Other, LevelReader, ObjectReader, WaterTexture };
+        enum Kind { Other, LevelReader, ObjectReader, WaterTexture, Arrival };
         Kind kind = Other;
         std::uint32_t stack_release = 0;
         // Of the water textures' names, which the routine picks from by number.
         std::uint32_t table = 0;
+        // What the arrival routine loads besides the segment number.
+        std::vector<std::uint32_t> other_globals;
     };
 
     static std::string water_texture(const X86Machine& machine, std::uint32_t table, std::uint32_t number) {
@@ -271,10 +338,16 @@ private:
                 return std::find(code.pushed_constants.begin(), code.pushed_constants.end(), value) !=
                        code.pushed_constants.end();
             };
-            // Each of these builds a file name with a pattern of its own.
-            Routine routine{Routine::Other, code.stack_release, 0};
+            const bool loads_segment = std::find(code.loaded_globals.begin(), code.loaded_globals.end(),
+                                                 segment_variable_) != code.loaded_globals.end();
+            // Each of the first three builds a file name with a pattern of its own.
+            Routine routine{Routine::Other, code.stack_release, 0, {}};
             if (pushes(level_pattern_)) {
                 routine.kind = Routine::LevelReader;
+                // The level reader files each level under its number.
+                if (code.indexed_tables.size() == 1) {
+                    level_table_ = code.indexed_tables.front();
+                }
             } else if (pushes(object_pattern_)) {
                 routine.kind = Routine::ObjectReader;
             } else if (pushes(water_pattern_)) {
@@ -283,8 +356,17 @@ private:
                 }
                 routine.kind = Routine::WaterTexture;
                 routine.table = code.indexed_tables.front();
+            } else if (code.stack_release == 0 && loads_segment && !code.jump_tables.empty()) {
+                // No other routine that the loader calls without arguments loads the segment
+                // number and jumps through a table.
+                routine.kind = Routine::Arrival;
+                for (const auto global : code.loaded_globals) {
+                    if (global != segment_variable_) {
+                        routine.other_globals.push_back(global);
+                    }
+                }
             }
-            found = routines_.emplace(target, routine).first;
+            found = routines_.emplace(target, std::move(routine)).first;
         }
         return found->second;
     }
@@ -297,6 +379,7 @@ private:
     std::uint32_t object_pattern_;
     std::uint32_t water_pattern_;
     std::uint32_t segment_variable_;
+    std::optional<std::uint32_t> level_table_;
     std::unordered_map<std::uint32_t, Routine> routines_;
     std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> calls_;
 };
@@ -372,6 +455,175 @@ Segment segment_from(const LoaderRun& run, std::uint32_t number) {
     return segment;
 }
 
+std::uint32_t level_object(std::uint32_t level) {
+    return level_objects + level * level_object_size;
+}
+
+// The routine adds the origin of a level to the place it holds for a segment. No level is
+// there at first, so the read of an origin shows which level and where in it, and the
+// routine is run again with that origin in place.
+ArrivalRuns run_arrival(const PeImage& image, const ArrivalCode& code, std::uint32_t segment,
+                        std::span<const Origin> origins) {
+    std::map<std::uint32_t, std::uint32_t> origin_address_by_level;
+    for (;;) {
+        X86Machine machine(image);
+        machine.write_u32(code.segment_variable, segment);
+        for (std::uint32_t level = 1; code.level_table && level <= SegmentTable::max_levels; ++level) {
+            machine.write_u32(*code.level_table + 4 * level, level_object(level));
+        }
+        for (const auto& [level, address] : origin_address_by_level) {
+            machine.map(address, sizeof(Origin));
+            for (std::uint32_t axis = 0; axis < 3; ++axis) {
+                machine.write_u32(address + 4 * axis, std::bit_cast<std::uint32_t>(origins[level - 1][axis]));
+            }
+        }
+
+        ArrivalRuns runs;
+        runs.by_entry.resize(entry_numbers);
+        runs.read_a_level = !origin_address_by_level.empty();
+        Stored* stored = nullptr;
+        machine.watch_stores([&stored](std::uint32_t address, std::uint32_t value) { (*stored)[address] = value; });
+        try {
+            for (std::uint32_t entry = 0; entry < entry_numbers; ++entry) {
+                stored = &runs.by_entry[entry];
+                machine.write_u32(code.entry_variable, entry);
+                machine.call(code.entry, step_limit);
+            }
+            return runs;
+        } catch (const X86MissingMemory& missing) {
+            const auto level = (missing.address - level_objects) / level_object_size;
+            const bool in_a_level = missing.address >= level_object(1) && level <= origins.size();
+            if (!in_a_level || origin_address_by_level.contains(level)) {
+                throw;
+            }
+            origin_address_by_level[level] = missing.address;
+        }
+    }
+}
+
+std::vector<Origin> origins_of(const Segment& segment) {
+    std::vector<Origin> origins;
+    for (const auto& level : segment.levels) {
+        origins.push_back({static_cast<float>(level.x) * SegmentLevel::cell_size, 0.0F,
+                           static_cast<float>(level.z) * SegmentLevel::cell_size});
+    }
+    return origins;
+}
+
+std::optional<SegmentArrival> arrival_from(const Stored& stored, const ArrivalGlobals& globals) {
+    const std::array<std::uint32_t, 4> all{globals.place[0], globals.place[1], globals.place[2], globals.heading};
+    const auto set =
+        std::count_if(all.begin(), all.end(), [&](std::uint32_t global) { return stored.contains(global); });
+    if (set == 0) {
+        return std::nullopt;
+    }
+    if (set != 4) {
+        throw FormatError("it sets a part of the place and the heading only");
+    }
+    if (stored.at(globals.heading) >= SegmentArrival::heading_units_per_turn) {
+        throw FormatError("it sets a heading of more than a full turn");
+    }
+    return SegmentArrival{static_cast<std::int32_t>(stored.at(globals.place[0])),
+                          static_cast<std::int32_t>(stored.at(globals.place[1])),
+                          static_cast<std::int32_t>(stored.at(globals.place[2])),
+                          static_cast<std::uint16_t>(stored.at(globals.heading))};
+}
+
+// The three globals that move with the origin of a level are the party's place, in the
+// order of the origin's axes. The heading is the other global that is ever set to anything.
+ArrivalGlobals find_arrival_globals(const Stored& with_markers, const std::vector<ArrivalRuns>& runs) {
+    ArrivalGlobals globals;
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        std::vector<std::uint32_t> moved;
+        for (const auto& [global, value] : with_markers) {
+            const auto distance =
+                std::int64_t{static_cast<std::int32_t>(value)} - static_cast<std::int64_t>(axis_markers[axis]);
+            if (distance > -marker_reach && distance < marker_reach) {
+                moved.push_back(global);
+            }
+        }
+        if (moved.size() != 1) {
+            throw unknown_arrival_code();
+        }
+        globals.place[axis] = moved.front();
+    }
+    const auto holds = [](const auto& list, std::uint32_t global) {
+        return std::find(list.begin(), list.end(), global) != list.end();
+    };
+    std::vector<std::uint32_t> others;
+    for (const auto& segment_runs : runs) {
+        for (const auto& stored : segment_runs.by_entry) {
+            for (const auto& [global, value] : stored) {
+                if (value != 0 && !holds(globals.place, global) && !holds(others, global)) {
+                    others.push_back(global);
+                }
+            }
+        }
+    }
+    if (others.size() != 1) {
+        throw unknown_arrival_code();
+    }
+    globals.heading = others.front();
+    return globals;
+}
+
+void add_arrivals(const PeImage& image, const ArrivalCode& code, SegmentTable& table) {
+    const auto unknown = [](std::size_t number, const FormatError& cause) {
+        return FormatError("segment table: segment " + std::to_string(number) +
+                           " places the party in a way the importer does not know (" + cause.what() + ")");
+    };
+    // A segment without terrain or levels has nowhere to arrive.
+    const auto has_a_place = [](const Segment& segment) {
+        return segment.settings && (segment.settings->terrain || !segment.levels.empty());
+    };
+
+    std::vector<ArrivalRuns> runs(table.segments.size());
+    std::optional<Stored> with_markers;
+    for (std::size_t number = 0; number < table.segments.size(); ++number) {
+        const auto& segment = table.segments[number];
+        if (!has_a_place(segment)) {
+            continue;
+        }
+        try {
+            const auto origins = origins_of(segment);
+            runs[number] = run_arrival(image, code, static_cast<std::uint32_t>(number), origins);
+            if (runs[number].read_a_level && !with_markers) {
+                const std::vector<Origin> markers(origins.size(), axis_markers);
+                with_markers = run_arrival(image, code, static_cast<std::uint32_t>(number), markers).by_entry.front();
+            }
+        } catch (const FormatError& error) {
+            throw unknown(number, error);
+        }
+    }
+    if (!with_markers) {
+        throw unknown_arrival_code();
+    }
+
+    const auto globals = find_arrival_globals(*with_markers, runs);
+    for (std::size_t number = 0; number < table.segments.size(); ++number) {
+        auto& segment = table.segments[number];
+        if (!has_a_place(segment)) {
+            continue;
+        }
+        try {
+            const auto& by_entry = runs[number].by_entry;
+            segment.arrival = arrival_from(by_entry.back(), globals);
+            for (std::size_t entry = 0; entry + 1 < by_entry.size(); ++entry) {
+                const auto arrival = arrival_from(by_entry[entry], globals);
+                if (arrival == segment.arrival) {
+                    continue;
+                }
+                if (!arrival) {
+                    throw FormatError("it sets no place for one entry number, yet one for a number no entry has");
+                }
+                segment.entries.push_back({static_cast<std::uint8_t>(entry), *arrival});
+            }
+        } catch (const FormatError& error) {
+            throw unknown(number, error);
+        }
+    }
+}
+
 // A routine that runs to its end and announces the segment it was given is the loader.
 // What it does after that either makes a table or is something the importer has to learn.
 std::optional<SegmentTable> table_from(const PeImage& image, std::uint32_t entry, std::uint32_t message_push) {
@@ -394,6 +646,7 @@ std::optional<SegmentTable> table_from(const PeImage& image, std::uint32_t entry
     if (!any_level) {
         throw FormatError("segment table: the loader reads no level");
     }
+    add_arrivals(image, loader->arrival_code(), table);
     return table;
 }
 

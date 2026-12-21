@@ -15,12 +15,15 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'S'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 2;
+constexpr std::uint32_t format_version = 3;
 
 enum SegmentFlag : std::uint8_t {
     HasSettings = 1,
     Terrain = 2,
+    HasArrival = 4,
 };
+
+constexpr std::size_t max_entries = 255;
 
 void append_text(std::vector<std::byte>& file, std::string_view text) {
     append(file, text.size(), 1);
@@ -59,6 +62,35 @@ void each_distance(Settings& settings, Field&& field) {
     field(settings.device_fog_end);
 }
 
+void append_arrival(std::vector<std::byte>& file, const SegmentArrival& arrival) {
+    for (const auto place : {arrival.x, arrival.y, arrival.z}) {
+        append(file, static_cast<std::uint32_t>(place), 4);
+    }
+    append(file, arrival.heading, 2);
+}
+
+SegmentArrival read_arrival(ByteReader& reader) {
+    SegmentArrival arrival;
+    arrival.x = reader.read<std::int32_t>();
+    arrival.y = reader.read<std::int32_t>();
+    arrival.z = reader.read<std::int32_t>();
+    arrival.heading = reader.read<std::uint16_t>();
+    return arrival;
+}
+
+void require_whole_arrivals(const Segment& segment) {
+    const auto& entries = segment.entries;
+    const auto out_of_order = [](const SegmentEntry& a, const SegmentEntry& b) { return a.number >= b.number; };
+    const bool entries_in_order = std::adjacent_find(entries.begin(), entries.end(), out_of_order) == entries.end();
+    const bool arrivals_valid =
+        (!segment.arrival || SegmentTable::valid_arrival(*segment.arrival)) &&
+        std::all_of(entries.begin(), entries.end(),
+                    [](const SegmentEntry& entry) { return SegmentTable::valid_arrival(entry.arrival); });
+    if (entries.size() > max_entries || !entries_in_order || !arrivals_valid) {
+        throw FormatError("segment table: a segment has arrivals that make no sense");
+    }
+}
+
 void require_whole(const Segment& segment) {
     if (segment.levels.size() > SegmentTable::max_levels) {
         throw FormatError("segment table: too many levels in a segment");
@@ -67,8 +99,12 @@ void require_whole(const Segment& segment) {
         if (!segment.levels.empty()) {
             throw FormatError("segment table: a segment has levels and no settings");
         }
+        if (segment.arrival || !segment.entries.empty()) {
+            throw FormatError("segment table: a segment has arrivals and no settings");
+        }
         return;
     }
+    require_whole_arrivals(segment);
     if (!SegmentTable::valid_settings(*segment.settings)) {
         throw FormatError("segment table: a segment has settings that make no sense");
     }
@@ -88,6 +124,12 @@ void each_place_field(Level& level, Field&& field) {
 }
 
 } // namespace
+
+std::optional<SegmentArrival> Segment::arrival_by(std::uint8_t entry) const {
+    const auto found = std::find_if(entries.begin(), entries.end(),
+                                    [entry](const SegmentEntry& candidate) { return candidate.number == entry; });
+    return found != entries.end() ? found->arrival : arrival;
+}
 
 const Segment& SegmentTable::segment(std::size_t number) const {
     if (number >= segments.size()) {
@@ -118,6 +160,10 @@ bool SegmentTable::valid_settings(const SegmentSettings& settings) {
            range(settings.fog_start, settings.fog_end) && range(settings.device_fog_start, settings.device_fog_end);
 }
 
+bool SegmentTable::valid_arrival(const SegmentArrival& arrival) {
+    return arrival.heading < SegmentArrival::heading_units_per_turn;
+}
+
 SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
     ByteReader reader(file);
     SegmentTable table;
@@ -128,10 +174,11 @@ SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
     table.segments.resize(segment_count);
     for (auto& segment : table.segments) {
         const auto flags = reader.read<std::uint8_t>();
-        if ((flags & ~(HasSettings | Terrain)) != 0 || flags == Terrain) {
+        const bool has_settings = (flags & HasSettings) != 0;
+        if ((flags & ~(HasSettings | Terrain | HasArrival)) != 0 || (!has_settings && flags != 0)) {
             throw FormatError("segment table: a segment of a kind the reader does not know");
         }
-        if ((flags & HasSettings) != 0) {
+        if (has_settings) {
             auto& settings = segment.settings.emplace();
             settings.terrain = (flags & Terrain) != 0;
             settings.water_texture = read_text(reader);
@@ -152,6 +199,16 @@ SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
                 throw FormatError("segment table: a level has no footprint");
             }
         }
+        if ((flags & HasArrival) != 0) {
+            segment.arrival = read_arrival(reader);
+        }
+        if (has_settings) {
+            segment.entries.resize(reader.read<std::uint8_t>());
+            for (auto& entry : segment.entries) {
+                entry.number = reader.read<std::uint8_t>();
+                entry.arrival = read_arrival(reader);
+            }
+        }
         require_whole(segment);
     }
     if (!reader.at_end()) {
@@ -169,7 +226,7 @@ std::vector<std::byte> SegmentTable::serialize() const {
     for (const auto& segment : segments) {
         require_whole(segment);
         if (const auto& settings = segment.settings) {
-            append(file, settings->terrain ? HasSettings | Terrain : HasSettings, 1);
+            append(file, HasSettings | (settings->terrain ? Terrain : 0) | (segment.arrival ? HasArrival : 0), 1);
             append_text(file, settings->water_texture);
             append(file, std::bit_cast<std::uint32_t>(settings->view_distance), 4);
             append(file, settings->fog_colour, 1);
@@ -185,6 +242,16 @@ std::vector<std::byte> SegmentTable::serialize() const {
             append_name(file, level.name);
             append_name(file, level.objects);
             each_place_field(level, [&file](std::int32_t value) { append(file, static_cast<std::uint32_t>(value), 4); });
+        }
+        if (segment.arrival) {
+            append_arrival(file, *segment.arrival);
+        }
+        if (segment.settings) {
+            append(file, segment.entries.size(), 1);
+            for (const auto& entry : segment.entries) {
+                append(file, entry.number, 1);
+                append_arrival(file, entry.arrival);
+            }
         }
     }
     return file;

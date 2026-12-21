@@ -204,6 +204,67 @@ TEST_CASE("X86Machine") {
         CHECK_THROWS_AS(machine.read_u32(0x1000), FormatError);
         CHECK_THROWS_AS(machine.write_u32(0x1000, 1), FormatError);
     }
+    SUBCASE("numbers are rounded the way the control word says") {
+        // fld dword [0x402100]; call chop; mov [0x402000],eax; fld dword [0x402104]; call chop; mov [0x402004],eax
+        // fld dword [0x402100]; call near; mov [0x402008],eax; fld dword [0x402104]; call near; mov [0x40200c],eax
+        // fld dword [0x402108]; call near; mov [0x402010],eax; ret
+        // chop: push ebp; mov ebp,esp; sub esp,12; fnstcw [ebp-4]; fwait; mov ax,[ebp-4]; or ah,0x0c; mov [ebp-2],ax
+        //       fldcw [ebp-2]; fistp qword [ebp-12]; fldcw [ebp-4]; mov eax,[ebp-12]; leave; ret
+        // near: sub esp,8; fld st(0); fistp qword [esp]; fild qword [esp]; fsubp st(1),st
+        //       fstp dword [0x402020]; mov eax,[esp]; add esp,8; ret
+        const auto image = image_with(
+            "d9 05 00 21 40 00 e8 46 00 00 00 a3 00 20 40 00 d9 05 04 21 40 00 e8 36 00 00 00 a3 04 20 40 00 "
+            "d9 05 00 21 40 00 e8 49 00 00 00 a3 08 20 40 00 d9 05 04 21 40 00 e8 39 00 00 00 a3 0c 20 40 00 "
+            "d9 05 08 21 40 00 e8 29 00 00 00 a3 10 20 40 00 c3 "
+            "55 8b ec 83 ec 0c d9 7d fc 9b 66 8b 45 fc 80 cc 0c 66 89 45 fe d9 6d fe df 7d f4 d9 6d fc 8b 45 f4 c9 c3 "
+            "83 ec 08 d9 c0 df 3c 24 df 2c 24 de e9 d9 1d 20 20 40 00 8b 04 24 83 c4 08 c3",
+            ByteBuilder().f32(2.75F).f32(-2.75F).f32(2.5F).bytes);
+        X86Machine machine(image);
+        machine.call(code_address, step_limit);
+        CHECK(u32_at(machine, 0x402000) == 2);
+        CHECK(u32_at(machine, 0x402004) == static_cast<std::uint32_t>(-2));
+        CHECK(u32_at(machine, 0x402008) == 3);
+        CHECK(u32_at(machine, 0x40200C) == static_cast<std::uint32_t>(-3));
+        // Halfway goes to the even neighbour, and what the rounding took away is left.
+        CHECK(u32_at(machine, 0x402010) == 2);
+        CHECK(float_at(machine, 0x402020) == 0.5F);
+
+        // fld dword [0x402100]; sub esp,8; fistp qword [esp]; add esp,8; ret
+        const auto too_large = image_with("d9 05 00 21 40 00 83 ec 08 df 3c 24 83 c4 08 c3", ByteBuilder().f32(1e30F).bytes);
+        X86Machine overflowing(too_large);
+        CHECK_THROWS_WITH_AS(overflowing.call(code_address, step_limit), "x86: a number that is too large for an integer",
+                             FormatError);
+    }
+    SUBCASE("stores outside the stack can be watched, one run after another") {
+        // mov eax,[0x402100]; push eax; add eax,1; mov [0x402000],eax; mov [0x402004],ax; pop eax; ret
+        const auto image = image_with("a1 00 21 40 00 50 83 c0 01 a3 00 20 40 00 66 a3 04 20 40 00 58 c3",
+                                      ByteBuilder().u32(6).bytes);
+        X86Machine machine(image);
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> stores;
+        machine.watch_stores([&stores](std::uint32_t address, std::uint32_t value) { stores.push_back({address, value}); });
+        machine.call(code_address, step_limit);
+        machine.write_u32(0x402100, 40);
+        machine.call(code_address, step_limit);
+        CHECK(stores == std::vector<std::pair<std::uint32_t, std::uint32_t>>{{0x402000, 7}, {0x402000, 41}});
+        CHECK(machine.reg(X86Machine::EAX) == 40);
+    }
+    SUBCASE("tells which memory a routine could not read") {
+        // mov eax,[0x90001234]; ret
+        const auto image = image_with("a1 34 12 00 90 c3");
+        X86Machine machine(image);
+        try {
+            machine.call(code_address, step_limit);
+            FAIL("the read went through");
+        } catch (const X86MissingMemory& missing) {
+            CHECK(missing.address == 0x90001234);
+            CHECK(std::string(missing.what()) == "x86: read of memory that is not there, at 90001234");
+        }
+        X86Machine again(image);
+        again.map(0x90001234, 4);
+        again.write_u32(0x90001234, 9);
+        again.call(code_address, step_limit);
+        CHECK(again.reg(X86Machine::EAX) == 9);
+    }
     SUBCASE("stops on what it cannot run") {
         const auto run = [](std::string_view code_hex) {
             const auto image = image_with(code_hex);
@@ -276,6 +337,12 @@ TEST_CASE("x86 decoding") {
         const auto routine = x86_read_routine(image, code_address);
         CHECK(routine.call_targets == std::vector<std::uint32_t>{code_address + 8, code_address + 6});
         CHECK(routine.indexed_tables == std::vector<std::uint32_t>{0x402100, 0x402200});
+        CHECK(routine.jump_tables == std::vector<std::uint32_t>{0x402200});
+        CHECK(routine.loaded_globals == std::vector<std::uint32_t>{0x402400});
+        // mov ecx,[0x402500]; mov ax,[0x402600]; mov [0x402700],eax; mov edx,[ecx]; ret
+        const auto loads = x86_read_routine(image_with("8b 0d 00 25 40 00 66 a1 00 26 40 00 a3 00 27 40 00 8b 11 c3"), code_address);
+        CHECK(loads.loaded_globals == std::vector<std::uint32_t>{0x402500});
+        CHECK(loads.jump_tables.empty());
     }
 }
 
@@ -388,6 +455,8 @@ TEST_CASE("import") {
         CHECK(segments.segment(5).levels[1].objects == "INN_AT_NIGHT");
         CHECK(segments.segment(5).settings->water_texture == "pool00.bmp");
         CHECK(segments.segment(0).settings->terrain);
+        CHECK(segments.segment(0).arrival_by(2) == odl::data::SegmentArrival{105600, 0, 121000, 295});
+        CHECK(segments.segment(5).arrival == odl::data::SegmentArrival{52700, -64, 50499, 0});
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);

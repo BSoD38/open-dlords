@@ -17,7 +17,11 @@ struct X86Routine {
     std::vector<std::uint32_t> pushed_constants;
     // Tables of four-byte entries that an instruction picks from with a register.
     std::vector<std::uint32_t> indexed_tables;
+    // Those of them that hold the places a JMP goes to.
+    std::vector<std::uint32_t> jump_tables;
     std::vector<std::uint32_t> call_targets;
+    // Addresses that a MOV loads a 32-bit register from.
+    std::vector<std::uint32_t> loaded_globals;
 };
 
 X86Routine x86_read_routine(const PeImage& image, std::uint32_t entry);
