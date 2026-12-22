@@ -372,7 +372,51 @@ Gr2Scene::TrackGroup read_track_group(const Gr2Object& object) {
     return group;
 }
 
+// The uses that Granny takes for the colour of a surface, after the art tools it knows.
+constexpr std::string_view diffuse_uses[] = {"Diffuse Color", "color", "BaseColor"};
+
+bool is_diffuse_use(std::string_view usage) {
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+    const auto same = [&](std::string_view name) {
+        return std::equal(usage.begin(), usage.end(), name.begin(), name.end(),
+                          [&](char a, char b) { return lower(a) == lower(b); });
+    };
+    return std::any_of(std::begin(diffuse_uses), std::end(diffuse_uses), same);
+}
+
+std::optional<std::size_t> first_texture(const Gr2Scene& scene, std::size_t material, std::size_t depth) {
+    if (material >= scene.materials.size() || depth > scene.materials.size()) {
+        return std::nullopt;
+    }
+    const auto& found = scene.materials[material];
+    if (found.texture) {
+        return found.texture;
+    }
+    for (const auto& map : found.maps) {
+        if (map.material) {
+            if (const auto texture = first_texture(scene, *map.material, depth + 1)) {
+                return texture;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
+
+std::optional<std::size_t> Gr2Scene::diffuse_texture(std::size_t material) const {
+    if (material >= materials.size()) {
+        return std::nullopt;
+    }
+    for (const auto& map : materials[material].maps) {
+        if (map.material && is_diffuse_use(map.usage)) {
+            if (const auto texture = first_texture(*this, *map.material, 0)) {
+                return texture;
+            }
+        }
+    }
+    return std::nullopt;
+}
 
 Gr2Scene Gr2Scene::read(const Gr2File& file) {
     const auto root = Gr2Object::root(file);

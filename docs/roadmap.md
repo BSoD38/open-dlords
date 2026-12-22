@@ -73,7 +73,10 @@
       executables list imported ([formats/texture-rules.md](formats/texture-rules.md))
 - [ ] Granny GR2: the curves of the Steam release's sky domes, and working a curve out at
       a given time
-- [ ] Standalone viewer: a level, an animated model, a texture
+- [x] How the game draws a model: the pose, the placement, the two passes and the texture
+      of each group ([systems/model-drawing.md](systems/model-drawing.md))
+- [x] Standalone viewer: a model as its first animation starts ([viewer.md](viewer.md))
+- [ ] Standalone viewer: an animated model, a level, a texture
 
 ## Phase 2: reverse-engineer the logic
 
@@ -105,6 +108,10 @@
 ## Phase 4: beyond parity
 
 - [ ] Per-feature switches between Collector's Edition and Steam rules, UI, levelling and content
+- [ ] Settings that put right what the original draws wrongly, each off unless the player
+      turns it on. The first: blended triangles drawn farthest first instead of nearest
+      first ([systems/model-drawing.md](systems/model-drawing.md#the-second-pass)), which
+      the renderer and the viewer can already do
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that

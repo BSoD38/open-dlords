@@ -18,11 +18,13 @@
 #include "odl/formats/level_textures.h"
 #include "odl/formats/npc_pak.h"
 #include "odl/formats/npc_script.h"
+#include "odl/formats/picture.h"
 #include "odl/formats/scene_tables.h"
 #include "odl/formats/string_table.h"
 #include "odl/formats/terrain_files.h"
 #include "odl/formats/text_pak.h"
 #include "odl/importer/import.h"
+#include "odl/model/drawable.h"
 
 #include "temporary_directory.h"
 
@@ -1647,6 +1649,187 @@ TEST_CASE("game data: sections that two Granny files pack differently unpack to 
             CHECK(other_section.packing == twin.other_packing);
             CHECK(section.data.size() == twin.size);
             CHECK(section.data == other_section.data);
+        }
+    }
+}
+
+TEST_CASE("game data: the loose pictures of the texture cache read as pictures") {
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto cache = find_file_ignoring_case(root, "CacheTex");
+        REQUIRE(cache);
+        std::size_t with_alpha = 0;
+        std::size_t without = 0;
+        for (const auto& entry : fs::directory_iterator(*cache)) {
+            auto extension = entry.path().extension().string();
+            std::transform(extension.begin(), extension.end(), extension.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (!entry.is_regular_file() || (extension != ".bmp" && extension != ".tga")) {
+                continue;
+            }
+            CAPTURE(entry.path().string());
+            const auto picture = read_picture(read_file(entry.path()));
+            CHECK(picture.width <= 1024);
+            CHECK(picture.height <= 1024);
+            REQUIRE(picture.rgba.size() == std::size_t{picture.width} * picture.height * 4);
+            // The pictures with alpha are the TGA files.
+            CHECK(picture.has_alpha == (extension == ".tga"));
+            (picture.has_alpha ? with_alpha : without) += 1;
+            if (!picture.has_alpha) {
+                bool opaque = true;
+                for (std::size_t i = 3; i < picture.rgba.size(); i += 4) {
+                    opaque = opaque && picture.rgba[i] == std::byte{255};
+                }
+                CHECK(opaque);
+            }
+        }
+        CHECK(with_alpha == 71);
+        CHECK(without == 390);
+    }
+}
+
+TEST_CASE("game data: the models build into what the viewer draws") {
+    using odl::data::TextureRules;
+    using odl::model::Drawable;
+    using Source = odl::model::Texture::Source;
+
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const TemporaryDirectory imported;
+        odl::importer::import_game(root, imported.path);
+        const auto rules = TextureRules::parse(read_file(imported.path / TextureRules::file_name));
+        const auto cache_dir = find_file_ignoring_case(root, "CacheTex");
+        REQUIRE(cache_dir);
+        std::map<std::string, std::optional<Picture>, std::less<>> loose;
+        const auto cache = [&](std::string_view name) -> std::optional<Picture> {
+            auto known = loose.find(name);
+            if (known == loose.end()) {
+                std::optional<Picture> picture;
+                if (const auto path = find_file_ignoring_case(*cache_dir, name)) {
+                    try {
+                        picture = read_picture(read_file(*path));
+                    } catch (const FormatError&) {
+                    }
+                }
+                known = loose.emplace(std::string(name), std::move(picture)).first;
+            }
+            return known->second;
+        };
+        const auto model_file = [&](const char* name) {
+            const auto path = find_file_ignoring_case(root / "grn_model", name);
+            REQUIRE(path);
+            return Gr2Scene::parse(read_file(*path));
+        };
+        // How far the pose moves a vertex from where the file stores it, in parts of the mesh's size.
+        const auto moved_by_pose = [](const Gr2Scene& scene, const Drawable& drawable) {
+            float most = 0;
+            std::size_t next = 0;
+            for (const auto& model : scene.models) {
+                for (const auto index : model.meshes) {
+                    const auto& stored = scene.meshes[index].positions;
+                    const auto& posed = drawable.meshes[next++].vertices;
+                    float size = 1e-6F;
+                    for (const auto& position : stored) {
+                        size = std::max({size, std::abs(position.x), std::abs(position.y), std::abs(position.z)});
+                    }
+                    for (std::size_t i = 0; i < stored.size(); ++i) {
+                        const auto& a = stored[i];
+                        const auto& b = posed[i].position;
+                        most = std::max({most, std::abs(a.x - b.x) / size, std::abs(a.y - b.y) / size,
+                                         std::abs(a.z - b.z) / size});
+                    }
+                }
+            }
+            return most;
+        };
+
+        SUBCASE("a building whose bones rest apart is whole as its animation starts") {
+            const auto scene = model_file("AD_building_Inn.GR2");
+            CHECK(moved_by_pose(scene, Drawable::build(scene, rules, cache)) < 1e-3F);
+        }
+        SUBCASE("a skull is turned the way its animation holds it, not the way its mesh was made") {
+            const auto scene = model_file("Bone_SkullD.GR2");
+            CHECK(moved_by_pose(scene, Drawable::build(scene, rules, cache)) > 0.5F);
+        }
+        SUBCASE("a character's textures come from its file, the cape two-sided by the executable's list") {
+            const auto drawable = Drawable::build(model_file("ELFArindale_basemodel.GR2"), rules, cache);
+            REQUIRE(drawable.textures.size() == 8);
+            CHECK(drawable.textures[0].source == Source::File);
+            CHECK(drawable.textures[0].traits == odl::data::TextureTraits{odl::data::TextureTraits::TwoSided, 0, 0});
+        }
+        SUBCASE("a tree takes its textures from the loose pictures") {
+            const auto drawable = Drawable::build(model_file("TreeT2D.GR2"), rules, cache);
+            REQUIRE(drawable.textures.size() == 5);
+            for (const auto& texture : drawable.textures) {
+                CAPTURE(texture.name);
+                CHECK(texture.source == Source::Cache);
+            }
+            CHECK(drawable.textures[1].traits.has(odl::data::TextureTraits::Masked));
+            CHECK(drawable.textures[1].picture.has_alpha);
+        }
+        SUBCASE("one model file in sixteen") {
+            auto files = files_matching(root / "grn_model", R"(.*\.gr2)");
+            std::sort(files.begin(), files.end());
+            std::map<Source, std::size_t> sources;
+            std::size_t meshes = 0;
+            std::size_t untextured = 0;
+            std::size_t batches = 0;
+            std::size_t in_place = 0;
+            std::size_t built = 0;
+            std::size_t undefined_alpha = 0;
+            constexpr std::size_t every = 16;
+            for (std::size_t i = 0; i < files.size(); i += every) {
+                CAPTURE(files[i].string());
+                const auto scene = Gr2Scene::parse(read_file(files[i]));
+                const auto drawable = Drawable::build(scene, rules, cache);
+                ++built;
+                in_place += moved_by_pose(scene, drawable) < 0.01F;
+                for (const auto& texture : drawable.textures) {
+                    ++sources[texture.source];
+                    undefined_alpha += texture.alpha_is_undefined();
+                    if (texture.source == Source::Missing) {
+                        CHECK(texture.picture.rgba.empty());
+                        CHECK(texture.traits == odl::data::TextureTraits{});
+                    } else {
+                        CHECK(texture.picture.rgba.size() == std::size_t{texture.picture.width} * texture.picture.height * 4);
+                    }
+                }
+                for (const auto& mesh : drawable.meshes) {
+                    ++meshes;
+                    CAPTURE(mesh.name);
+                    CHECK(mesh.model < scene.models.size());
+                    bool sound = true;
+                    for (const auto& vertex : mesh.vertices) {
+                        for (const float number : {vertex.position.x, vertex.position.y, vertex.position.z, vertex.normal.x,
+                                                   vertex.normal.y, vertex.normal.z, vertex.texture_coordinates[0],
+                                                   vertex.texture_coordinates[1]}) {
+                            sound = sound && std::isfinite(number);
+                        }
+                        sound = sound && std::abs(vertex.position.x) < 1e5F && std::abs(vertex.position.y) < 1e5F &&
+                                std::abs(vertex.position.z) < 1e5F;
+                    }
+                    CHECK(sound);
+                    for (const auto& batch : mesh.batches) {
+                        ++batches;
+                        untextured += !batch.texture;
+                        CHECK(batch.index_count % 3 == 0);
+                        CHECK(std::size_t{batch.first_index} + batch.index_count <= mesh.indices.size());
+                        CHECK((!batch.texture || *batch.texture < drawable.textures.size()));
+                    }
+                }
+            }
+            MESSAGE(built << " files: " << meshes << " meshes, " << batches << " batches, " << untextured
+                          << " without a texture; textures: " << sources[Source::File] << " in files, "
+                          << sources[Source::Cache] << " loose, " << sources[Source::Missing] << " missing, "
+                          << undefined_alpha << " of undefined alpha; " << in_place << " files posed where stored");
+            CHECK(built > 300);
+            CHECK(meshes > 400);
+            CHECK(sources[Source::File] > 200);
+            CHECK(sources[Source::Cache] > 20);
+            CHECK(sources[Source::Missing] * 10 < sources[Source::File]);
+            CHECK(untextured * 4 < batches);
+            // Most models start their animation in the pose their meshes were made in.
+            CHECK(in_place * 10 > built * 8);
         }
     }
 }

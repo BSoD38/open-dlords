@@ -345,8 +345,10 @@ three, all of 32-bit floats but for the weights:
 
 Two more meshes have no vertices at all.
 
-- Vertices are in the space of the model at rest, in the units and axes that `ArtToolInfo`
-  gives.
+- Vertices are in the space of the model, where the bones' `InverseWorldTransform` expects
+  them. `ArtToolInfo` gives the units and axes the art tool had; the game does not read
+  them, and every file has Z up whatever it says there
+  ([model-drawing.md](../systems/model-drawing.md#the-pose)).
 - A weight is a byte out of 255, and the weights of a vertex add up to 255. A bone index
   counts in the mesh's `BoneBindings`, which name bones of the skeleton and give each a box
   in the bone's space.
@@ -400,9 +402,11 @@ next 6 and blue in the highest 5, and three of 32 bits with red in the lowest by
 Granny hands pixels over in the layout its caller asks for (granny `500032c0`): it moves
 each component so that its highest bit comes to lie where the highest bit of that
 component is to be, drops the bits that do not fit and leaves at 0 those it has nothing
-for, a whole component too. A texture without alpha so gets an alpha of 0. The reader here
-does otherwise in both: it widens a component of fewer than 8 bits to the nearest of 0 to
-255, and gives an alpha of 255 where a texture has none.
+for, a whole component too. A texture that is not packed and has no alpha so gets an alpha
+of 0. A packed one gets whatever was in the memory of a plane that Granny does not fill
+([model-drawing.md](../systems/model-drawing.md#textures-drawn-by-an-alpha-they-do-not-have)).
+The reader here does otherwise: it widens a component of fewer than 8 bits to the nearest
+of 0 to 255, and gives an alpha of 255 where a texture has none.
 
 **Packed.** Encoding 3 is Granny's own wavelet packing, named after Bink. Its 5,186 textures
 are 307 MiB of section 5, close to half of all the data in the files, and unpack to 283
@@ -420,9 +424,12 @@ From the executable of the Collector's Edition:
 - When it sets up a mesh, it asks Granny for the diffuse texture of each material
   (`GrannyGetMaterialTextureByType` with type 2, which Granny finds by the use
   `Diffuse Color`, or `color` in the files made with Maya) and looks for the texture's
-  name among those of the file. If the name is not there, or has no pixels, it loads the
-  picture `CacheTex/<name>` with D3DX, once for all models that name it (1.5C `0046f420`,
-  `0040c6b0`). It asks for no other use here, `Opacity` included.
+  name among those of the file. If the name is not there, or the first texture of that
+  name has no pixels, it loads the picture `CacheTex/<name>` with D3DX, once for all
+  models that name it (1.5C `0046f420`, `0040c6b0`). It asks for no other use here,
+  `Opacity` included. `Gr2Scene::diffuse_texture` finds the texture the way Granny does;
+  the steps are in
+  [model-drawing.md](../systems/model-drawing.md#the-texture-of-a-group).
 - So the 1,727 textures without pixels stand for pictures in `cachetex/`. They have 432
   different names, of which 15 have no picture there.
 - The name also decides the pixel format of the Direct3D texture and how the texture is
@@ -702,10 +709,13 @@ was left unread.
   pixels as the older one. The ten files that only the Steam release has were not
   compared with either.
 - The curves of the nine sky domes of the Steam release.
-- How a curve is worked out between its knots has not been written or tested here, nor
-  what a curve without knots stands for.
-- How the game brings files with different axes and units into one space, and what it does
-  with a file of several models.
+- How a curve is worked out between its knots has not been written or tested here. A curve
+  without knots is taken to leave its part of the transform out, as the counts above
+  suggest: most curves of scale and shear have none, and few of position. Granny's code
+  was not read for it.
+- How the game brings files with different units into one space. It leaves the axes as
+  they are and draws every model of a file
+  ([model-drawing.md](../systems/model-drawing.md)).
 - `InverseWorldTransform` of a root bone is not always the identity though the bone's own
   transform is; what else goes into it is not known.
 - Members that `Gr2Scene` does not read: `ExtendedData`, the light and camera of a bone,

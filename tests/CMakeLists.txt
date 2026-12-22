@@ -16,15 +16,28 @@ add_executable(odl_tests
     gr2_test.cpp
     gr2_texture_test.cpp
     level_test.cpp
+    model_test.cpp
     npc_script_test.cpp
+    picture_test.cpp
     scene_test.cpp
     segment_test.cpp
     terrain_test.cpp
     game_data_test.cpp
 )
-target_link_libraries(odl_tests PRIVATE odl::importer odl::data odl::formats doctest::doctest odl_warnings)
+target_link_libraries(odl_tests PRIVATE odl::model odl::importer odl::data odl::formats doctest::doctest odl_warnings)
 
 # The test packers for Granny sections and textures share the reader's tables of weights.
 target_include_directories(odl_tests PRIVATE ${PROJECT_SOURCE_DIR}/libs/formats/src)
 
 add_test(NAME odl_tests COMMAND odl_tests)
+
+if(TARGET odl_render)
+    # Draws made-up models with the graphics device of the machine and looks at the pixels.
+    add_executable(odl_render_tests
+        main.cpp
+        render_test.cpp
+    )
+    target_link_libraries(odl_render_tests PRIVATE odl::render doctest::doctest odl_warnings)
+    target_include_directories(odl_render_tests PRIVATE ${PROJECT_SOURCE_DIR}/libs/render/src)
+    add_test(NAME odl_render_tests COMMAND odl_render_tests)
+endif()

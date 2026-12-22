@@ -1,0 +1,619 @@
+#include "odl/data/texture_rules.h"
+#include "odl/formats/byte_reader.h"
+#include "odl/formats/gr2_scene.h"
+#include "odl/model/draw_rules.h"
+#include "odl/model/drawable.h"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <limits>
+#include <numbers>
+#include <optional>
+#include <string>
+#include <vector>
+
+using namespace odl;
+using formats::FormatError;
+using formats::Gr2Scene;
+using formats::Vec3;
+using model::Drawable;
+using Source = model::Texture::Source;
+using data::TextureTraits;
+
+namespace {
+
+// One pixel of four bytes, with or without alpha in its layout.
+Gr2Scene::Texture file_texture(std::string file, bool alpha) {
+    Gr2Scene::Texture texture;
+    texture.file = std::move(file);
+    texture.width = 1;
+    texture.height = 1;
+    texture.encoding = Gr2Scene::Texture::raw_encoding;
+    texture.bytes_per_pixel = 4;
+    texture.component_shifts = {16, 8, 0, 24};
+    texture.component_bits = {8, 8, 8, alpha ? 8 : 0};
+    texture.mip_levels.push_back({4, {std::byte{30}, std::byte{20}, std::byte{10}, std::byte{40}}});
+    return texture;
+}
+
+Gr2Scene::Texture named_texture(std::string file) {
+    Gr2Scene::Texture texture;
+    texture.file = std::move(file);
+    return texture;
+}
+
+// A material for each texture, coloured by it through a map as an art tool writes it. The
+// material of texture `i` is `2 * i`.
+void add_materials(Gr2Scene& scene) {
+    for (std::size_t i = 0; i < scene.textures.size(); ++i) {
+        Gr2Scene::Material surface;
+        surface.maps.push_back({"Diffuse Color", scene.materials.size() + 1});
+        scene.materials.push_back(surface);
+        Gr2Scene::Material map;
+        map.texture = i;
+        scene.materials.push_back(map);
+    }
+}
+
+// Triangles side by side along x, each with its own three vertices, in groups of one triangle
+// with the materials given.
+Gr2Scene::Mesh strip(std::vector<std::uint32_t> group_materials, std::vector<std::optional<std::size_t>> materials) {
+    Gr2Scene::Mesh mesh;
+    mesh.name = "strip";
+    mesh.materials = std::move(materials);
+    for (std::uint32_t i = 0; i < group_materials.size(); ++i) {
+        const auto x = static_cast<float>(i);
+        mesh.positions.insert(mesh.positions.end(), {{x, 0, 0}, {x + 1, 0, 0}, {x, 1, 0}});
+        mesh.normals.insert(mesh.normals.end(), 3, Vec3{0, 0, 1});
+        mesh.texture_coordinates.insert(mesh.texture_coordinates.end(), {{0.0F, 0.0F}, {1.0F, 0.0F}, {0.0F, 1.0F}});
+        mesh.indices.insert(mesh.indices.end(), {i * 3, i * 3 + 1, i * 3 + 2});
+        mesh.groups.push_back({group_materials[i], i, 1});
+    }
+    return mesh;
+}
+
+Gr2Scene scene_of(Gr2Scene::Mesh mesh) {
+    Gr2Scene scene;
+    scene.meshes.push_back(std::move(mesh));
+    Gr2Scene::Model model;
+    model.name = "model";
+    model.meshes = {0};
+    scene.models.push_back(model);
+    return scene;
+}
+
+formats::Gr2Transform at(float x, float y, float z) {
+    formats::Gr2Transform transform;
+    transform.position = {x, y, z};
+    return transform;
+}
+
+std::array<float, 16> matrix_to(float x, float y, float z) {
+    return {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1};
+}
+
+constexpr std::array<float, 16> no_change{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+// A quarter turn about z, which takes x to y.
+const std::array<float, 4> quarter_turn{0, 0, std::numbers::sqrt2_v<float> / 2, std::numbers::sqrt2_v<float> / 2};
+
+// A model of one triangle that follows the bone `bone` of a skeleton with the bones given.
+Gr2Scene boned(std::vector<Gr2Scene::Bone> bones, std::string bone) {
+    auto mesh = strip({0}, {});
+    mesh.bones.push_back({std::move(bone), {}, {}});
+    auto scene = scene_of(std::move(mesh));
+    scene.skeletons.push_back({"skeleton", std::move(bones)});
+    scene.models[0].skeleton = 0;
+    return scene;
+}
+
+Gr2Scene::Curve constant(std::vector<float> value) {
+    return {0, {0.0F}, std::move(value)};
+}
+
+void animate(Gr2Scene& scene, std::string group, std::vector<Gr2Scene::TransformTrack> tracks) {
+    Gr2Scene::TrackGroup track_group;
+    track_group.name = std::move(group);
+    track_group.transform_tracks = std::move(tracks);
+    scene.track_groups.push_back(std::move(track_group));
+    scene.animations.push_back({"animation", 1.0F, 1.0F / 30.0F, {scene.track_groups.size() - 1}});
+}
+
+std::vector<Vec3> positions_of(const Drawable& drawable) {
+    std::vector<Vec3> positions;
+    for (const auto& vertex : drawable.meshes.at(0).vertices) {
+        positions.push_back(vertex.position);
+    }
+    return positions;
+}
+
+void check_near(const Vec3& value, const Vec3& expected) {
+    CHECK(value.x == doctest::Approx(expected.x).epsilon(1e-5));
+    CHECK(value.y == doctest::Approx(expected.y).epsilon(1e-5));
+    CHECK(value.z == doctest::Approx(expected.z).epsilon(1e-5));
+}
+
+Drawable built(const Gr2Scene& scene) {
+    return Drawable::build(scene, data::TextureRules{}, nullptr);
+}
+
+} // namespace
+
+TEST_CASE("Gr2Scene::diffuse_texture follows the maps of a material the way Granny does") {
+    Gr2Scene scene;
+    scene.textures.resize(3);
+    const auto material = [&](std::optional<std::size_t> texture, std::vector<Gr2Scene::Material::Map> maps) {
+        Gr2Scene::Material made;
+        made.texture = texture;
+        made.maps = std::move(maps);
+        scene.materials.push_back(made);
+        return scene.materials.size() - 1;
+    };
+    const auto with_0 = material(0, {});
+    const auto with_1 = material(1, {});
+    const auto bare = material(std::nullopt, {});
+
+    SUBCASE("the texture of the map that colours the material") {
+        CHECK(scene.diffuse_texture(material(std::nullopt, {{"Diffuse Color", with_1}})) == 1);
+    }
+    SUBCASE("each art tool has its word for the colour, in any letter case") {
+        for (const char* usage : {"Diffuse Color", "diffuse color", "color", "COLOR", "BaseColor", "basecolor"}) {
+            CAPTURE(usage);
+            CHECK(scene.diffuse_texture(material(std::nullopt, {{usage, with_0}})) == 0);
+        }
+        for (const char* usage : {"Bump", "Diffuse", "Diffuse Color ", "", "Opacity"}) {
+            CAPTURE(usage);
+            CHECK(!scene.diffuse_texture(material(std::nullopt, {{usage, with_0}})));
+        }
+    }
+    SUBCASE("a material's own texture does not count") {
+        CHECK(!scene.diffuse_texture(with_0));
+        CHECK(scene.diffuse_texture(material(2, {{"Diffuse Color", with_1}})) == 1);
+    }
+    SUBCASE("the first map of the right use that leads to a texture") {
+        CHECK(scene.diffuse_texture(material(std::nullopt, {{"Bump", with_0}, {"color", with_1}})) == 1);
+        CHECK(scene.diffuse_texture(material(std::nullopt, {{"color", bare}, {"color", with_1}, {"color", with_0}})) == 1);
+        CHECK(scene.diffuse_texture(material(std::nullopt, {{"color", std::nullopt}, {"color", with_0}})) == 0);
+    }
+    SUBCASE("a map without a texture is looked into, its maps in turn") {
+        const auto inner = material(std::nullopt, {{"anything", bare}, {"anything", with_1}});
+        const auto middle = material(std::nullopt, {{"anything", inner}, {"anything", with_0}});
+        CHECK(scene.diffuse_texture(material(std::nullopt, {{"color", middle}})) == 1);
+    }
+    SUBCASE("materials that lead back to themselves end the search") {
+        const auto first = material(std::nullopt, {});
+        const auto second = material(std::nullopt, {{"color", first}});
+        scene.materials[first].maps.push_back({"color", second});
+        CHECK(!scene.diffuse_texture(first));
+        CHECK(!scene.diffuse_texture(second));
+    }
+    SUBCASE("a material or a map the scene does not have gives nothing") {
+        CHECK(!scene.diffuse_texture(scene.materials.size()));
+        CHECK(!scene.diffuse_texture(material(std::nullopt, {{"color", 999}})));
+    }
+}
+
+TEST_CASE("Drawable takes each texture from the model's file, else from the loose pictures") {
+    Gr2Scene scene = scene_of(strip({0, 1, 2, 3, 4, 0, 9}, {0, 2, 4, 6, 8, std::nullopt}));
+    scene.textures = {file_texture("c:/art/MASK_leaf.tga", true), named_texture("d:\\walls\\SCRLp2n1_wall.bmp"),
+                      named_texture("gone/MASK_gone.tga"), file_texture("ALPHA_veil.tif", false),
+                      file_texture("LITE_lamp.bmp", false)};
+    add_materials(scene);
+
+    std::vector<std::string> asked;
+    const auto cache = [&](std::string_view name) -> std::optional<formats::Picture> {
+        asked.emplace_back(name);
+        if (name != "SCRLp2n1_wall.bmp") {
+            return std::nullopt;
+        }
+        return formats::Picture{2, 1, false, std::vector<std::byte>(8, std::byte{9})};
+    };
+    const auto drawable = Drawable::build(scene, data::TextureRules{}, cache);
+
+    REQUIRE(drawable.textures.size() == 5);
+    const auto& leaf = drawable.textures[0];
+    CHECK(leaf.name == "MASK_leaf.tga");
+    CHECK(leaf.source == Source::File);
+    CHECK(leaf.traits == TextureTraits{TextureTraits::Masked, 0, 0});
+    CHECK(leaf.picture == formats::Picture{1, 1, true, {std::byte{10}, std::byte{20}, std::byte{30}, std::byte{40}}});
+    CHECK(!leaf.alpha_is_undefined());
+
+    const auto& wall = drawable.textures[1];
+    CHECK(wall.name == "SCRLp2n1_wall.bmp");
+    CHECK(wall.source == Source::Cache);
+    CHECK(wall.traits == TextureTraits{0, 2, -1});
+    CHECK(wall.picture.width == 2);
+    CHECK(!wall.alpha_is_undefined());
+
+    // What the game cannot find it draws as if the name said nothing.
+    const auto& gone = drawable.textures[2];
+    CHECK(gone.name == "MASK_gone.tga");
+    CHECK(gone.source == Source::Missing);
+    CHECK(gone.traits == TextureTraits{});
+    CHECK(gone.picture.rgba.empty());
+
+    const auto& veil = drawable.textures[3];
+    CHECK(veil.source == Source::File);
+    CHECK(veil.traits.has(TextureTraits::Blended));
+    CHECK(!veil.picture.has_alpha);
+    CHECK(veil.picture.rgba[3] == std::byte{255});
+    CHECK(veil.alpha_is_undefined());
+
+    const auto& lamp = drawable.textures[4];
+    CHECK(lamp.traits == TextureTraits{TextureTraits::Unlit, 0, 0});
+    CHECK(!lamp.alpha_is_undefined());
+
+    CHECK(asked == std::vector<std::string>{"SCRLp2n1_wall.bmp", "MASK_gone.tga"});
+
+    REQUIRE(drawable.meshes.size() == 1);
+    const auto& batches = drawable.meshes[0].batches;
+    REQUIRE(batches.size() == 7);
+    for (std::uint32_t i = 0; i < 7; ++i) {
+        CAPTURE(i);
+        CHECK(batches[i].first_index == i * 3);
+        CHECK(batches[i].index_count == 3);
+    }
+    CHECK(batches[0].texture == 0);
+    CHECK(batches[1].texture == 1);
+    CHECK(batches[2].texture == 2);
+    CHECK(batches[3].texture == 3);
+    CHECK(batches[4].texture == 4);
+    // A texture met again is the one already taken.
+    CHECK(batches[5].texture == 0);
+    // The mesh has no material in that place.
+    CHECK(!batches[6].texture);
+}
+
+TEST_CASE("Drawable knows a texture by its name, as the game does") {
+    SUBCASE("the first texture of a name stands for all of that name") {
+        Gr2Scene scene = scene_of(strip({0}, {2}));
+        scene.textures = {named_texture("a/skin.bmp"), file_texture("b/skin.bmp", false)};
+        add_materials(scene);
+        int asked = 0;
+        const auto drawable = Drawable::build(scene, data::TextureRules{}, [&](std::string_view) {
+            ++asked;
+            return std::optional<formats::Picture>{};
+        });
+        REQUIRE(drawable.textures.size() == 1);
+        CHECK(drawable.textures[0].source == Source::Missing);
+        CHECK(asked == 1);
+    }
+    SUBCASE("names differ by their letter case") {
+        Gr2Scene scene = scene_of(strip({0, 1}, {0, 2}));
+        scene.textures = {file_texture("Skin.bmp", false), file_texture("skin.bmp", false)};
+        add_materials(scene);
+        CHECK(built(scene).textures.size() == 2);
+    }
+    SUBCASE("the names the executable lists count") {
+        Gr2Scene scene = scene_of(strip({0}, {0}));
+        scene.textures = {file_texture("x/Cape.bmp", false)};
+        add_materials(scene);
+        data::TextureRules rules;
+        rules.names.push_back({"cape", TextureTraits::TwoSided});
+        const auto drawable = Drawable::build(scene, rules, nullptr);
+        CHECK(drawable.textures.at(0).traits == TextureTraits{TextureTraits::TwoSided, 0, 0});
+    }
+    SUBCASE("without a source of loose pictures those textures are missing") {
+        Gr2Scene scene = scene_of(strip({0}, {0}));
+        scene.textures = {named_texture("wall.bmp")};
+        add_materials(scene);
+        CHECK(built(scene).textures.at(0).source == Source::Missing);
+    }
+    SUBCASE("a material that leads to no texture leaves the batch without one") {
+        Gr2Scene scene = scene_of(strip({0, 1}, {0, 5}));
+        scene.materials.resize(1);
+        const auto drawable = built(scene);
+        CHECK(drawable.textures.empty());
+        CHECK(!drawable.meshes.at(0).batches.at(0).texture);
+        CHECK(!drawable.meshes.at(0).batches.at(1).texture);
+    }
+}
+
+TEST_CASE("Drawable gives the meshes of every model with their vertices and batches") {
+    auto first = strip({0, 0}, {});
+    first.groups = {{0, 0, 0}, {0, 0, 2}, {0, 2, 0}};
+    first.normals[1] = {std::numeric_limits<float>::quiet_NaN(), 2, std::numeric_limits<float>::infinity()};
+    first.texture_coordinates[2] = {std::numeric_limits<float>::quiet_NaN(), 0.5F};
+    auto second = strip({0}, {});
+    second.name = "skinned";
+    second.normals.clear();
+    second.texture_coordinates.clear();
+    second.bones = {{"a", {}, {}}, {"b", {}, {}}};
+
+    Gr2Scene scene;
+    scene.meshes = {first, second};
+    scene.models.resize(2);
+    scene.models[0].meshes = {1};
+    scene.models[1].meshes = {0, 1};
+    const auto drawable = built(scene);
+
+    REQUIRE(drawable.meshes.size() == 3);
+    CHECK(drawable.meshes[0].name == "skinned");
+    CHECK(drawable.meshes[0].model == 0);
+    CHECK(!drawable.meshes[0].rigid);
+    CHECK(drawable.meshes[1].name == "strip");
+    CHECK(drawable.meshes[1].model == 1);
+    CHECK(drawable.meshes[1].rigid);
+    CHECK(drawable.meshes[2].model == 1);
+
+    const auto& mesh = drawable.meshes[1];
+    CHECK(mesh.indices == first.indices);
+    // Groups without triangles are left out.
+    REQUIRE(mesh.batches.size() == 1);
+    CHECK(mesh.batches[0] == model::Batch{0, 6, std::nullopt});
+    REQUIRE(mesh.vertices.size() == 6);
+    CHECK(mesh.vertices[4] == model::Vertex{{2, 0, 0}, {0, 0, 1}, {1.0F, 0.0F}});
+    CHECK(mesh.vertices[1].normal == Vec3{0, 2, 0});
+    CHECK(mesh.vertices[2].texture_coordinates == std::array<float, 2>{0.0F, 0.5F});
+
+    CHECK(drawable.meshes[0].vertices[1] == model::Vertex{{1, 0, 0}, {0, 0, 0}, {0.0F, 0.0F}});
+}
+
+TEST_CASE("Drawable refuses a scene whose parts do not fit together") {
+    const auto refused = [](const Gr2Scene& scene, const char* why) {
+        CHECK_THROWS_WITH_AS(built(scene), why, FormatError);
+    };
+    const char* mesh_error = "model: a mesh whose vertices and triangles do not fit together";
+    {
+        auto mesh = strip({0}, {});
+        mesh.indices[2] = 3;
+        refused(scene_of(mesh), mesh_error);
+    }
+    {
+        auto mesh = strip({0}, {});
+        mesh.indices.pop_back();
+        refused(scene_of(mesh), mesh_error);
+    }
+    {
+        auto mesh = strip({0}, {});
+        mesh.normals.pop_back();
+        refused(scene_of(mesh), mesh_error);
+    }
+    {
+        auto mesh = strip({0}, {});
+        mesh.texture_coordinates.pop_back();
+        refused(scene_of(mesh), mesh_error);
+    }
+    {
+        auto mesh = strip({0}, {});
+        mesh.weights_per_vertex = 2;
+        mesh.bone_weights.assign(6, 0);
+        mesh.bone_indices.assign(5, 0);
+        refused(scene_of(mesh), mesh_error);
+    }
+    {
+        auto mesh = strip({0}, {});
+        mesh.groups = {{0, 1, 1}};
+        refused(scene_of(mesh), "model: a group of triangles that its mesh does not have");
+        mesh.groups = {{0, 0, 2}};
+        refused(scene_of(mesh), "model: a group of triangles that its mesh does not have");
+        mesh.groups = {{0, 0xFFFFFFFFu, 2}};
+        refused(scene_of(mesh), "model: a group of triangles that its mesh does not have");
+    }
+    {
+        auto scene = scene_of(strip({0}, {}));
+        scene.models[0].meshes = {1};
+        refused(scene, "model: a model with a mesh its file does not have");
+    }
+}
+
+TEST_CASE("Drawable puts a mesh where its bone is as the first animation starts") {
+    const std::vector<Vec3> stored{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    const auto moved_by = [&](const Gr2Scene& scene, const Vec3& by) {
+        const auto positions = positions_of(built(scene));
+        REQUIRE(positions.size() == stored.size());
+        for (std::size_t i = 0; i < stored.size(); ++i) {
+            CAPTURE(i);
+            check_near(positions[i], {stored[i].x + by.x, stored[i].y + by.y, stored[i].z + by.z});
+        }
+    };
+
+    SUBCASE("without an animation the bone's own transform places it") {
+        moved_by(boned({{"bone", std::nullopt, at(10, 0, 0), no_change}}, "bone"), {10, 0, 0});
+    }
+    SUBCASE("a bone that is where the file stored the mesh for leaves it there") {
+        const auto scene = boned({{"bone", std::nullopt, at(10, 2, -3), matrix_to(-10, -2, 3)}}, "bone");
+        CHECK(positions_of(built(scene)) == stored);
+    }
+    SUBCASE("a bone is placed in its parent") {
+        formats::Gr2Transform turned = at(0, 5, 0);
+        turned.orientation = quarter_turn;
+        const auto scene = boned({{"root", std::nullopt, turned, no_change}, {"bone", 0, at(1, 0, 0), no_change}}, "bone");
+        const auto positions = positions_of(built(scene));
+        // The child's step along x points along y once the parent has turned.
+        check_near(positions[0], {0, 6, 0});
+        check_near(positions[1], {0, 7, 0});
+        check_near(positions[2], {-1, 6, 0});
+    }
+    SUBCASE("scale comes before the turn") {
+        formats::Gr2Transform transform;
+        transform.orientation = quarter_turn;
+        transform.scale_shear = {2, 0, 0, 0, 3, 0, 0, 0, 1};
+        const auto positions = positions_of(built(boned({{"bone", std::nullopt, transform, no_change}}, "bone")));
+        check_near(positions[1], {0, 2, 0});
+        check_near(positions[2], {-3, 0, 0});
+    }
+    SUBCASE("the normals turn with the mesh") {
+        formats::Gr2Transform transform = at(4, 4, 4);
+        transform.orientation = {std::numbers::sqrt2_v<float> / 2, 0, 0, std::numbers::sqrt2_v<float> / 2};
+        const auto drawable = built(boned({{"bone", std::nullopt, transform, no_change}}, "bone"));
+        check_near(drawable.meshes[0].vertices[0].normal, {0, -1, 0});
+    }
+    SUBCASE("the curves of the animation's track take the place of the bone's transform") {
+        formats::Gr2Transform own = at(10, 0, 0);
+        own.orientation = quarter_turn;
+        own.scale_shear = {2, 0, 0, 0, 2, 0, 0, 0, 2};
+        auto scene = boned({{"bone", std::nullopt, own, no_change}}, "bone");
+
+        SUBCASE("a curve of one knot is its value") {
+            animate(scene, "model", {{"other", constant({9, 9, 9}), {}, {}},
+                                     {"bone", constant({0, 5, 0}), constant({0, 0, 0, 1}),
+                                      constant({1, 0, 0, 0, 1, 0, 0, 0, 1})}});
+            moved_by(scene, {0, 5, 0});
+        }
+        SUBCASE("a curve of several knots starts at its first control") {
+            animate(scene, "model", {{"bone", Gr2Scene::Curve{2, {0.0F, 0.5F, 1.0F}, {1, 2, 3, 7, 7, 7, 8, 8, 8}},
+                                      constant({0, 0, 0, 1}), constant({1, 0, 0, 0, 1, 0, 0, 0, 1})}});
+            moved_by(scene, {1, 2, 3});
+        }
+        SUBCASE("a curve without knots leaves its part out") {
+            animate(scene, "model", {{"bone", Gr2Scene::Curve{}, Gr2Scene::Curve{}, Gr2Scene::Curve{}}});
+            moved_by(scene, {0, 0, 0});
+        }
+        SUBCASE("a curve the reader left out keeps the bone's own") {
+            animate(scene, "model", {{"bone", std::nullopt, constant({0, 0, 0, 1}), std::nullopt}});
+            const auto positions = positions_of(built(scene));
+            check_near(positions[0], {10, 0, 0});
+            check_near(positions[1], {12, 0, 0});
+            check_near(positions[2], {10, 2, 0});
+        }
+        SUBCASE("an orientation is brought to length one") {
+            animate(scene, "model", {{"bone", constant({0, 0, 0}), constant({0, 0, 3, 3}),
+                                      constant({1, 0, 0, 0, 1, 0, 0, 0, 1})}});
+            const auto positions = positions_of(built(scene));
+            check_near(positions[1], {0, 1, 0});
+            check_near(positions[2], {-1, 0, 0});
+        }
+        SUBCASE("a bone without a track keeps its own transform") {
+            animate(scene, "model", {{"other", constant({9, 9, 9}), {}, {}}});
+            check_near(positions_of(built(scene))[0], {10, 0, 0});
+        }
+        SUBCASE("only the track group of the model's name moves it") {
+            animate(scene, "another model", {{"bone", constant({0, 5, 0}), Gr2Scene::Curve{}, Gr2Scene::Curve{}}});
+            check_near(positions_of(built(scene))[0], {10, 0, 0});
+        }
+        SUBCASE("only the first animation counts") {
+            animate(scene, "model", {{"bone", constant({0, 5, 0}), Gr2Scene::Curve{}, Gr2Scene::Curve{}}});
+            animate(scene, "model", {{"bone", constant({0, 0, 8}), Gr2Scene::Curve{}, Gr2Scene::Curve{}}});
+            moved_by(scene, {0, 5, 0});
+        }
+    }
+    SUBCASE("a mesh whose bone the skeleton lacks, or whose model has no skeleton, stays where it is stored") {
+        auto scene = boned({{"bone", std::nullopt, at(10, 0, 0), no_change}}, "no such bone");
+        CHECK(positions_of(built(scene)) == stored);
+        scene = boned({{"bone", std::nullopt, at(10, 0, 0), no_change}}, "bone");
+        scene.models[0].skeleton = std::nullopt;
+        CHECK(positions_of(built(scene)) == stored);
+        scene.models[0].skeleton = 5;
+        CHECK(positions_of(built(scene)) == stored);
+    }
+    SUBCASE("a mesh without bones stays where it is stored") {
+        auto scene = boned({{"bone", std::nullopt, at(10, 0, 0), no_change}}, "bone");
+        scene.meshes[0].bones.clear();
+        CHECK(positions_of(built(scene)) == stored);
+    }
+}
+
+TEST_CASE("Drawable moves each vertex of a skinned mesh by the weights of its bones") {
+    auto mesh = strip({0, 0}, {});
+    mesh.bones = {{"still", {}, {}}, {"raised", {}, {}}, {"missing", {}, {}}};
+    mesh.weights_per_vertex = 2;
+    mesh.bone_weights = {255, 0, 0, 255, 51, 204, 255, 0, 128, 127, 255, 0};
+    mesh.bone_indices = {0, 1, 0, 1, 0, 1, 1, 0, 2, 1, 9, 0};
+    auto scene = scene_of(std::move(mesh));
+    scene.skeletons.push_back({"skeleton",
+                               {{"still", std::nullopt, {}, no_change}, {"raised", std::nullopt, at(0, 0, 10), no_change}}});
+    scene.models[0].skeleton = 0;
+
+    const auto drawable = built(scene);
+    REQUIRE(!drawable.meshes.at(0).rigid);
+    const auto positions = positions_of(drawable);
+    check_near(positions[0], {0, 0, 0});
+    check_near(positions[1], {1, 0, 10});
+    check_near(positions[2], {0, 1, 8});
+    check_near(positions[3], {1, 0, 10});
+    // A bone the skeleton lacks, and one the mesh does not have, hold a vertex where it is stored.
+    check_near(positions[4], {2, 0, 10.0F * 127 / 255});
+    check_near(positions[5], {1, 1, 0});
+    check_near(drawable.meshes[0].vertices[2].normal, {0, 0, 1});
+}
+
+TEST_CASE("scrolling_texture is that of the first batch that moves, on a rigid mesh") {
+    Gr2Scene scene = scene_of(strip({9, 0, 1, 2}, {0, 2, 4}));
+    scene.textures = {file_texture("plain.bmp", false), file_texture("SCRLp1p0_sky.bmp", false),
+                      file_texture("SCRAn3p2_cloud.tif", true)};
+    add_materials(scene);
+    auto drawable = built(scene);
+    REQUIRE(drawable.textures.size() == 3);
+
+    const auto* moving = model::scrolling_texture(drawable, drawable.meshes[0]);
+    REQUIRE(moving != nullptr);
+    CHECK(moving->name == "SCRLp1p0_sky.bmp");
+
+    drawable.meshes[0].rigid = false;
+    CHECK(model::scrolling_texture(drawable, drawable.meshes[0]) == nullptr);
+
+    drawable.meshes[0].rigid = true;
+    drawable.meshes[0].batches.resize(2);
+    CHECK(model::scrolling_texture(drawable, drawable.meshes[0]) == nullptr);
+}
+
+TEST_CASE("advance moves texture coordinates a fifth of a texture a second for each unit") {
+    SUBCASE("a step forward") {
+        model::Scroll scroll;
+        model::advance(scroll, {0, 2, 0}, {0.25F, 0.5F}, 0.05F);
+        CHECK(scroll.u == doctest::Approx(0.02F));
+        CHECK(scroll.v == 0.0F);
+    }
+    SUBCASE("a step back is made as a step forward of the rest of a texture") {
+        model::Scroll scroll;
+        model::advance(scroll, {0, 0, -5}, {0.0F, 0.0F}, 0.05F);
+        CHECK(scroll.u == 0.0F);
+        CHECK(scroll.v == doctest::Approx(0.95F));
+    }
+    SUBCASE("a whole texture comes off once the first vertex is past two") {
+        model::Scroll scroll{1.6F, 0.0F};
+        model::advance(scroll, {0, 5, 0}, {0.5F, 0.0F}, 0.1F);
+        CHECK(scroll.u == doctest::Approx(0.7F));
+        scroll = {1.4F, 0.0F};
+        model::advance(scroll, {0, 5, 0}, {0.5F, 0.0F}, 0.1F);
+        CHECK(scroll.u == doctest::Approx(1.5F));
+    }
+    SUBCASE("over many frames the coordinates stay near and keep the pace") {
+        for (const int amount : {1, -3, 9, -9}) {
+            CAPTURE(amount);
+            model::Scroll scroll;
+            const std::array<float, 2> first{0.3F, -0.4F};
+            const float frame = 1.0F / 60.0F;
+            for (int i = 1; i <= 2000; ++i) {
+                model::advance(scroll, {0, amount, -amount}, first, frame);
+                REQUIRE(first[0] + scroll.u < 3.0F);
+                REQUIRE(first[0] + scroll.u > -1.0F);
+                REQUIRE(first[1] + scroll.v < 3.0F);
+                if (i % 500 == 0) {
+                    const double wanted = amount * 0.2 * (i / 60.0);
+                    const double off = scroll.u - wanted;
+                    CHECK(std::abs(off - std::round(off)) < 2e-3);
+                    const double other = scroll.v + wanted;
+                    CHECK(std::abs(other - std::round(other)) < 2e-3);
+                }
+            }
+        }
+    }
+    CHECK(model::longest_frame == 0.1F);
+}
+
+TEST_CASE("ordered_by_depth puts the triangle with the nearest corner first") {
+    const std::vector<float> depths{0.9F, 0.8F, 0.7F, 0.2F, 0.95F, 0.99F, 0.5F, 0.5F, 0.5F, 0.2F};
+    SUBCASE("by the nearest of the three corners") {
+        const std::vector<std::uint32_t> indices{0, 1, 2, 3, 4, 5, 6, 7, 8};
+        CHECK(model::ordered_by_depth(indices, depths) == std::vector<std::uint32_t>{3, 4, 5, 6, 7, 8, 0, 1, 2});
+    }
+    SUBCASE("triangles as near as each other keep their order") {
+        const std::vector<std::uint32_t> indices{6, 7, 8, 9, 0, 1, 8, 7, 6, 3, 1, 0};
+        CHECK(model::ordered_by_depth(indices, depths) == std::vector<std::uint32_t>{9, 0, 1, 3, 1, 0, 6, 7, 8, 8, 7, 6});
+    }
+    SUBCASE("nothing to order") {
+        CHECK(model::ordered_by_depth({}, depths).empty());
+    }
+}
+
+TEST_CASE("order_blended puts the batches of the farthest model first") {
+    std::vector<model::Blended> queue{{0, 0, 5.0F}, {1, 0, 9.0F}, {2, 0, 5.0F}, {2, 1, 5.0F}, {3, 0, 1.0F}, {4, 2, 9.0F}};
+    model::order_blended(queue);
+    std::vector<std::pair<std::size_t, std::size_t>> order;
+    for (const auto& blended : queue) {
+        order.emplace_back(blended.mesh, blended.batch);
+    }
+    CHECK(order == std::vector<std::pair<std::size_t, std::size_t>>{{1, 0}, {4, 2}, {0, 0}, {2, 0}, {2, 1}, {3, 0}});
+}

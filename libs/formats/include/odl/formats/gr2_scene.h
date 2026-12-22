@@ -153,6 +153,10 @@ struct Gr2Scene {
     std::vector<TrackGroup> track_groups;
     std::vector<Animation> animations;
 
+    // The texture Granny gives for the colour of a material: that of the first of its maps with a
+    // use of that meaning whose material, or one below it, has a texture.
+    std::optional<std::size_t> diffuse_texture(std::size_t material) const;
+
     static Gr2Scene read(const Gr2File& file);
     static Gr2Scene parse(std::span<const std::byte> file) { return read(Gr2File::parse(file)); }
 };

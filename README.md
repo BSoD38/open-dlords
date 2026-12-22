@@ -17,7 +17,8 @@ executables. Every tool here reads the files of a game install you own.
 
 ## Building
 
-Requirements: a C++20 compiler, CMake 3.24 or newer, and Ninja.
+Requirements: a C++20 compiler, CMake 3.24 or newer, and Ninja. The viewer also needs the
+Vulkan headers and loader, `glslc`, SDL 3 and GLM; without them everything else is built.
 
 ```sh
 cmake --preset dev
@@ -41,7 +42,10 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 | `libs/formats` | Readers for the game's file formats (`odl::formats`) |
 | `libs/data` | The engine's own data files (`odl::data`) |
 | `libs/importer` | One-time import of the data that the original executables build in code (`odl::importer`) |
+| `libs/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
+| `libs/render` | Drawing with Vulkan (`odl::render`) |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |
+| `tools/dlview` | Viewer that shows a model the way the game draws it |
 | `tools/inventory.py` | Compares a Collector's Edition and a Steam install file by file |
 | `tools/ghidra` | Scripts for studying the original executables with Ghidra |
 | `tests` | Unit tests, plus checks against real game data when available |
@@ -52,6 +56,8 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 
 - [Roadmap](docs/roadmap.md)
 - [File formats](docs/formats/README.md)
+- [The model viewer](docs/viewer.md)
+- [How the game draws a model](docs/systems/model-drawing.md)
 - [NPC script behaviour](docs/systems/npc-scripts.md)
 - [Treasure and shop stock](docs/systems/treasure.md)
 - [Collector's Edition vs Steam inventory](docs/inventory.md)

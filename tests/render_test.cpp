@@ -1,0 +1,564 @@
+#include "mip_levels.h"
+#include "odl/render/device.h"
+#include "odl/render/model_renderer.h"
+#include "odl/render/targets.h"
+
+#include <doctest/doctest.h>
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <array>
+#include <cstdlib>
+#include <initializer_list>
+#include <memory>
+#include <optional>
+#include <vector>
+
+using namespace odl;
+using data::TextureTraits;
+using render::ModelRenderer;
+using Source = model::Texture::Source;
+
+// Mesa's drivers keep a little memory that they take once, or on threads of their own. They are
+// unloaded before the leak check of a sanitizer build runs, which then cannot see that the
+// memory was still in use. Nothing here starts a thread.
+extern "C" const char* __lsan_default_suppressions() {
+    return "leak:pthread_once\nleak:asan_thread_start\n";
+}
+
+namespace {
+
+constexpr VkExtent2D frame_size{64, 64};
+constexpr render::Colour blue{0.0F, 0.0F, 1.0F, 1.0F};
+constexpr int slack = 2;
+
+using Rgb = std::array<int, 3>;
+
+// The device named by ODL_RENDER_TEST_DEVICE, or the one the renderer would choose. None on a
+// machine without Vulkan, where these tests have nothing to check.
+const render::Device* device() {
+    static const std::unique_ptr<render::Device> made = [] {
+        render::DeviceOptions options;
+        options.validate = true;
+        if (const char* name = std::getenv("ODL_RENDER_TEST_DEVICE"); name != nullptr) {
+            options.device_name = name;
+        }
+        try {
+            auto graphics = std::make_unique<render::Device>(options);
+            if (!graphics->validating()) {
+                MESSAGE("no validation layer, so the calls to Vulkan go unchecked");
+            }
+            return graphics;
+        } catch (const render::RenderError& error) {
+            MESSAGE("no graphics device, so nothing is drawn: " << error.what());
+            return std::unique_ptr<render::Device>();
+        }
+    }();
+    return made.get();
+}
+
+formats::Picture picture(std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
+    formats::Picture made{width, height, true, {}};
+    for (const auto value : rgba) {
+        made.rgba.push_back(std::byte{value});
+    }
+    return made;
+}
+
+model::Texture texture(std::string name, std::uint8_t flags, formats::Picture pixels, Source source = Source::File) {
+    return {std::move(name), source, TextureTraits{flags, 0, 0}, std::move(pixels)};
+}
+
+// A rectangle facing the camera at depth z, as one batch. Its texture coordinates run from
+// `from` at the upper left to `to` at the lower right.
+void add_rectangle(model::Mesh& mesh, float left, float bottom, float right, float top, float z,
+                   std::optional<std::size_t> texture_index, bool clockwise = true, std::array<float, 2> from = {0, 0},
+                   std::array<float, 2> to = {1, 1}) {
+    const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+    const formats::Vec3 towards_camera{0, 0, -1};
+    mesh.vertices.push_back({{left, bottom, z}, towards_camera, {from[0], to[1]}});
+    mesh.vertices.push_back({{left, top, z}, towards_camera, {from[0], from[1]}});
+    mesh.vertices.push_back({{right, top, z}, towards_camera, {to[0], from[1]}});
+    mesh.vertices.push_back({{right, bottom, z}, towards_camera, {to[0], to[1]}});
+    const auto first_index = static_cast<std::uint32_t>(mesh.indices.size());
+    for (const std::uint32_t corner : {0u, 1u, 2u, 0u, 2u, 3u}) {
+        mesh.indices.push_back(first + corner);
+    }
+    if (!clockwise) {
+        std::swap(mesh.indices[first_index + 1], mesh.indices[first_index + 2]);
+        std::swap(mesh.indices[first_index + 4], mesh.indices[first_index + 5]);
+    }
+    mesh.batches.push_back({first_index, 6, texture_index});
+}
+
+// Looks along +z from in front of the origin, x to the right and y up, with one unit from the
+// middle of the picture to each edge and no perspective.
+render::View flat_view() {
+    render::View view;
+    view.eye = {0.0F, 0.0F, -5.0F};
+    view.camera = glm::lookAtLH(view.eye, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
+    view.projection = glm::orthoLH_ZO(-1.0F, 1.0F, -1.0F, 1.0F, 0.1F, 20.0F);
+    view.projection[1][1] = -view.projection[1][1];
+    view.light_colour = glm::vec3(0.0F);
+    view.ambient = glm::vec3(1.0F);
+    return view;
+}
+
+Rgb colour_at(const formats::Picture& drawn, float x, float y) {
+    const auto column = static_cast<std::size_t>((x + 1.0F) / 2.0F * static_cast<float>(drawn.width));
+    const auto row = static_cast<std::size_t>((1.0F - y) / 2.0F * static_cast<float>(drawn.height));
+    const std::size_t at = (row * drawn.width + column) * 4;
+    return {std::to_integer<int>(drawn.rgba[at]), std::to_integer<int>(drawn.rgba[at + 1]),
+            std::to_integer<int>(drawn.rgba[at + 2])};
+}
+
+void check_colour(const formats::Picture& drawn, float x, float y, const Rgb& expected) {
+    CAPTURE(x);
+    CAPTURE(y);
+    const auto colour = colour_at(drawn, x, y);
+    CAPTURE(colour[0]);
+    CAPTURE(colour[1]);
+    CAPTURE(colour[2]);
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(std::abs(colour[i] - expected[i]) <= slack);
+    }
+}
+
+constexpr Rgb background{0, 0, 255};
+constexpr Rgb white{255, 255, 255};
+constexpr Rgb red{255, 0, 0};
+constexpr Rgb green{0, 255, 0};
+
+struct Scene {
+    explicit Scene(const render::Device& graphics)
+        : target(graphics, frame_size), renderer(graphics, target.render_pass()), device_(graphics) {}
+    ~Scene() { CHECK(device_.complaints() == 0); }
+
+    formats::Picture draw(const render::View& view) {
+        return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, view); },
+                             blue);
+    }
+    formats::Picture draw(model::Drawable drawable, const render::View& view = flat_view()) {
+        renderer.load(std::move(drawable));
+        return draw(view);
+    }
+
+    render::PictureTarget target;
+    ModelRenderer renderer;
+
+private:
+    const render::Device& device_;
+};
+
+model::Drawable one_mesh(std::vector<model::Texture> textures, model::Mesh mesh) {
+    model::Drawable drawable;
+    drawable.textures = std::move(textures);
+    drawable.meshes.push_back(std::move(mesh));
+    return drawable;
+}
+
+// Two pixels of each, so that a point well inside a half has one colour whatever the filter.
+const formats::Picture red_and_green =
+    picture(4, 1, {255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255});
+
+} // namespace
+
+TEST_CASE("mip_levels halves a picture down to one pixel") {
+    const auto levels = render::mip_levels(picture(4, 2, {0,   0,  0, 255, 100, 10, 0, 255, 40, 0, 0, 0,   40, 0, 0, 0,
+                                                          200, 20, 1, 255, 100, 10, 2, 255, 40, 0, 0, 255, 41, 0, 0, 255}));
+    REQUIRE(levels.size() == 3);
+    CHECK(levels[0].width == 4);
+    CHECK(levels[1] == picture(2, 1, {100, 10, 1, 255, 40, 0, 0, 128}));
+    CHECK(levels[2] == picture(1, 1, {70, 5, 1, 192}));
+
+    const auto uneven = render::mip_levels(picture(1, 3, {10, 0, 0, 255, 20, 0, 0, 255, 90, 0, 0, 255}));
+    REQUIRE(uneven.size() == 2);
+    CHECK(uneven[1].width == 1);
+    CHECK(uneven[1].height == 1);
+    CHECK(render::mip_levels(picture(1, 1, {1, 2, 3, 4})).size() == 1);
+}
+
+TEST_CASE("the game's axes: models stand up, and what is higher is drawn higher") {
+    const auto upright = ModelRenderer::upright();
+    const auto turned = upright * glm::vec4(1.0F, 2.0F, 3.0F, 1.0F);
+    CHECK(turned.x == doctest::Approx(1.0F));
+    CHECK(turned.y == doctest::Approx(3.0F));
+    CHECK(turned.z == doctest::Approx(-2.0F).epsilon(1e-5));
+
+    const auto projection = ModelRenderer::perspective(1.0F, 2.0F, 1.0F, 100.0F);
+    const auto above_and_right = projection * glm::vec4(1.0F, 1.0F, 10.0F, 1.0F);
+    CHECK(above_and_right.x > 0.0F);
+    CHECK(above_and_right.y < 0.0F);
+    const auto nearest = projection * glm::vec4(0.0F, 0.0F, 1.0F, 1.0F);
+    const auto farthest = projection * glm::vec4(0.0F, 0.0F, 100.0F, 1.0F);
+    CHECK(nearest.z / nearest.w == doctest::Approx(0.0F));
+    CHECK(farthest.z / farthest.w == doctest::Approx(1.0F));
+}
+
+TEST_CASE("a frame without a model is the background") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    const auto empty = scene.draw(flat_view());
+    CHECK(empty.width == frame_size.width);
+    CHECK(empty.height == frame_size.height);
+    REQUIRE(empty.rgba.size() == frame_size.width * frame_size.height * 4);
+    check_colour(empty, 0.0F, 0.0F, background);
+    CHECK(empty.rgba[3] == std::byte{255});
+    check_colour(scene.draw(model::Drawable{}), -0.9F, 0.9F, background);
+}
+
+TEST_CASE("faces that turn clockwise on the screen are drawn, the others only when two-sided") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    model::Mesh mesh;
+    add_rectangle(mesh, 0.2F, 0.2F, 0.8F, 0.8F, 0.0F, std::nullopt, true);
+    add_rectangle(mesh, -0.8F, 0.2F, -0.2F, 0.8F, 0.0F, std::nullopt, false);
+    add_rectangle(mesh, -0.8F, -0.8F, -0.2F, -0.2F, 0.0F, 0, false);
+    add_rectangle(mesh, 0.2F, -0.8F, 0.8F, -0.2F, 0.0F, 0, true);
+    Scene scene(*graphics);
+
+    SUBCASE("without perspective") {
+        const auto drawn = scene.draw(
+            one_mesh({texture("cape", TextureTraits::TwoSided, picture(1, 1, {255, 0, 0, 255}))}, mesh));
+        check_colour(drawn, 0.5F, 0.5F, white);
+        check_colour(drawn, -0.5F, 0.5F, background);
+        check_colour(drawn, -0.5F, -0.5F, red);
+        check_colour(drawn, 0.5F, -0.5F, red);
+        check_colour(drawn, 0.0F, 0.0F, background);
+    }
+    SUBCASE("with the viewer's perspective") {
+        auto view = flat_view();
+        view.eye = {0.0F, 0.0F, -2.0F};
+        view.camera = glm::lookAtLH(view.eye, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
+        // One unit to each edge at the distance of the model.
+        view.projection = ModelRenderer::perspective(2.0F * std::atan(0.5F), 1.0F, 0.1F, 20.0F);
+        const auto drawn = scene.draw(
+            one_mesh({texture("cape", TextureTraits::TwoSided, picture(1, 1, {255, 0, 0, 255}))}, mesh), view);
+        check_colour(drawn, 0.5F, 0.5F, white);
+        check_colour(drawn, -0.5F, 0.5F, background);
+        check_colour(drawn, -0.5F, -0.5F, red);
+        check_colour(drawn, 0.5F, -0.5F, red);
+    }
+}
+
+TEST_CASE("a texture lies on a face with its first row at the top") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    model::Mesh mesh;
+    add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    // Red and green above white and black, each two pixels wide and high.
+    formats::Picture quarters{4, 4, false, {}};
+    const std::array<std::array<std::uint8_t, 3>, 4> colours{{{255, 0, 0}, {0, 255, 0}, {255, 255, 255}, {0, 0, 0}}};
+    for (std::size_t y = 0; y < 4; ++y) {
+        for (std::size_t x = 0; x < 4; ++x) {
+            const auto& colour = colours[y / 2 * 2 + x / 2];
+            quarters.rgba.insert(quarters.rgba.end(),
+                                 {std::byte{colour[0]}, std::byte{colour[1]}, std::byte{colour[2]}, std::byte{255}});
+        }
+    }
+    Scene scene(*graphics);
+    const auto drawn = scene.draw(one_mesh({texture("four", 0, quarters)}, mesh));
+    check_colour(drawn, -0.5F, 0.5F, red);
+    check_colour(drawn, 0.5F, 0.5F, green);
+    check_colour(drawn, -0.5F, -0.5F, white);
+    check_colour(drawn, 0.5F, -0.5F, {0, 0, 0});
+}
+
+TEST_CASE("the nearer of two faces hides the other, whichever is drawn first") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    model::Mesh mesh;
+    add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 1.0F, 0);
+    add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 2.0F, std::nullopt);
+    add_rectangle(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 1.0F, 0);
+    Scene scene(*graphics);
+    const auto drawn = scene.draw(one_mesh({texture("red", 0, picture(1, 1, {255, 0, 0, 255}))}, mesh));
+    check_colour(drawn, -0.5F, 0.0F, red);
+    check_colour(drawn, 0.5F, 0.0F, red);
+}
+
+TEST_CASE("only the textures named for it are drawn by their alpha") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    // Four pixels side by side: red of alpha 0, 39, 40 and 128.
+    const auto steps = picture(4, 1, {255, 0, 0, 0, 255, 0, 0, 39, 255, 0, 0, 40, 255, 0, 0, 128});
+    const auto strip = [](std::size_t texture_index) {
+        model::Mesh mesh;
+        for (int i = 0; i < 4; ++i) {
+            const float left = -1.0F + 0.5F * static_cast<float>(i);
+            const float u = (static_cast<float>(i) + 0.5F) / 4.0F;
+            add_rectangle(mesh, left, -1.0F, left + 0.5F, 1.0F, 0.0F, texture_index, true, {u, 0.5F}, {u, 0.5F});
+        }
+        return mesh;
+    };
+    Scene scene(*graphics);
+
+    SUBCASE("a plain texture covers whatever its alpha") {
+        const auto drawn = scene.draw(one_mesh({texture("plain", 0, steps)}, strip(0)));
+        for (const float x : {-0.75F, -0.25F, 0.25F, 0.75F}) {
+            check_colour(drawn, x, 0.0F, red);
+        }
+    }
+    SUBCASE("a masked texture leaves out the pixels of an alpha below 40 of 255 and covers with the rest") {
+        const auto drawn = scene.draw(one_mesh({texture("masked", TextureTraits::Masked, steps)}, strip(0)));
+        check_colour(drawn, -0.75F, 0.0F, background);
+        check_colour(drawn, -0.25F, 0.0F, background);
+        check_colour(drawn, 0.25F, 0.0F, red);
+        check_colour(drawn, 0.75F, 0.0F, red);
+    }
+    SUBCASE("a blended texture is mixed with what is behind it by its alpha, and left out only at none") {
+        const auto drawn = scene.draw(one_mesh({texture("blended", TextureTraits::Blended, steps)}, strip(0)));
+        check_colour(drawn, -0.75F, 0.0F, background);
+        check_colour(drawn, -0.25F, 0.0F, {39, 0, 216});
+        check_colour(drawn, 0.25F, 0.0F, {40, 0, 215});
+        check_colour(drawn, 0.75F, 0.0F, {128, 0, 127});
+    }
+    SUBCASE("a file's picture without alpha is drawn whole, or not at all when asked") {
+        auto opaque = picture(1, 1, {255, 0, 0, 255});
+        opaque.has_alpha = false;
+        model::Mesh mesh;
+        add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
+        add_rectangle(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 0.0F, 1);
+        const auto drawable = one_mesh({texture("masked", TextureTraits::Masked, opaque),
+                                        texture("blended", TextureTraits::Blended, opaque)}, mesh);
+        REQUIRE(drawable.textures[0].alpha_is_undefined());
+        auto drawn = scene.draw(drawable);
+        check_colour(drawn, -0.5F, 0.0F, red);
+        check_colour(drawn, 0.5F, 0.0F, red);
+        scene.renderer.undefined_alpha = ModelRenderer::UndefinedAlpha::Clear;
+        drawn = scene.draw(flat_view());
+        check_colour(drawn, -0.5F, 0.0F, background);
+        check_colour(drawn, 0.5F, 0.0F, background);
+    }
+}
+
+TEST_CASE("blended faces are drawn after the others and do not hide what is behind them") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    // Red on the left and green on the right, both of alpha 128.
+    const auto halves = picture(2, 1, {255, 0, 0, 128, 0, 255, 0, 128});
+    const std::array<float, 2> in_red{0.25F, 0.5F};
+    const std::array<float, 2> in_green{0.75F, 0.5F};
+    Scene scene(*graphics);
+
+    SUBCASE("a face in front of a blended one hides it, and one behind shows through") {
+        model::Mesh mesh;
+        add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 2.0F, 0, true, in_red, in_red);
+        add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 1.0F, std::nullopt);
+        add_rectangle(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 3.0F, std::nullopt);
+        const auto drawn = scene.draw(one_mesh({texture("glass", TextureTraits::Blended, halves)}, mesh));
+        check_colour(drawn, -0.5F, 0.0F, white);
+        check_colour(drawn, 0.5F, 0.0F, {255, 127, 127});
+    }
+    SUBCASE("the triangles of a batch go nearest first, as the game sorts them") {
+        model::Mesh mesh;
+        mesh.vertices = {{{-1, -1, 3}, {0, 0, -1}, in_green}, {{-1, 1, 3}, {0, 0, -1}, in_green},
+                         {{1, 1, 3}, {0, 0, -1}, in_green},   {{-1, -1, 1}, {0, 0, -1}, in_red},
+                         {{-1, 1, 1}, {0, 0, -1}, in_red},    {{1, 1, 1}, {0, 0, -1}, in_red}};
+        mesh.indices = {0, 1, 2, 3, 4, 5};
+        mesh.batches = {{0, 6, 0}};
+        scene.renderer.load(one_mesh({texture("glass", TextureTraits::Blended, halves)}, mesh));
+        // The far green goes over the near red.
+        check_colour(scene.draw(flat_view()), -0.5F, 0.5F, {64, 128, 64});
+        scene.renderer.triangle_order = ModelRenderer::TriangleOrder::FarthestFirst;
+        check_colour(scene.draw(flat_view()), -0.5F, 0.5F, {128, 64, 64});
+    }
+    SUBCASE("the batches of the farther model go first") {
+        model::Drawable drawable;
+        drawable.textures = {texture("glass", TextureTraits::Blended, halves)};
+        model::Mesh near_mesh;
+        near_mesh.model = 0;
+        add_rectangle(near_mesh, -1.0F, -1.0F, 1.0F, 1.0F, 1.0F, 0, true, in_red, in_red);
+        model::Mesh far_mesh;
+        far_mesh.model = 1;
+        add_rectangle(far_mesh, -1.0F, -1.0F, 1.0F, 1.0F, 3.0F, 0, true, in_green, in_green);
+        drawable.meshes = {near_mesh, far_mesh};
+        check_colour(scene.draw(drawable), 0.0F, 0.0F, {128, 64, 64});
+        std::swap(drawable.meshes[0], drawable.meshes[1]);
+        check_colour(scene.draw(drawable), 0.0F, 0.0F, {128, 64, 64});
+    }
+}
+
+TEST_CASE("an unlit texture keeps its brightness and the others take the light") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    model::Mesh mesh;
+    add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
+    add_rectangle(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 0.0F, 1);
+    Scene scene(*graphics);
+    scene.renderer.load(one_mesh({texture("lit", 0, picture(1, 1, {200, 100, 50, 255})),
+                                  texture("unlit", TextureTraits::Unlit, picture(1, 1, {200, 100, 50, 255}))}, mesh));
+    auto view = flat_view();
+    view.ambient = glm::vec3(0.5F);
+    view.light_colour = glm::vec3(0.25F);
+
+    view.light_direction = {0.0F, 1.0F, 0.0F};
+    auto drawn = scene.draw(view);
+    check_colour(drawn, -0.5F, 0.0F, {100, 50, 25});
+    check_colour(drawn, 0.5F, 0.0F, {200, 100, 50});
+
+    view.light_direction = {0.0F, 0.0F, -3.0F};
+    drawn = scene.draw(view);
+    check_colour(drawn, -0.5F, 0.0F, {150, 75, 38});
+    check_colour(drawn, 0.5F, 0.0F, {200, 100, 50});
+
+    view.light_colour = glm::vec3(4.0F);
+    check_colour(scene.draw(view), -0.5F, 0.0F, {200, 100, 50});
+}
+
+TEST_CASE("a scrolling texture moves the coordinates of its whole mesh") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    model::Mesh mesh;
+    add_rectangle(mesh, -1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 0);
+    add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 0.0F, 0.0F, 1);
+    auto moving = texture("moving", 0, red_and_green);
+    moving.traits.scroll_u = 5;
+    auto drawable = one_mesh({moving, texture("carried along", 0, red_and_green)}, mesh);
+    Scene scene(*graphics);
+
+    SUBCASE("one texture a second for five units, in frames of a tenth of a second at most") {
+        scene.renderer.load(drawable);
+        check_colour(scene.draw(flat_view()), -0.5F, 0.5F, red);
+        check_colour(scene.draw(flat_view()), 0.5F, 0.5F, green);
+        for (int frame = 0; frame < 5; ++frame) {
+            scene.renderer.advance(0.1F);
+        }
+        auto drawn = scene.draw(flat_view());
+        check_colour(drawn, -0.5F, 0.5F, green);
+        check_colour(drawn, 0.5F, 0.5F, red);
+        check_colour(drawn, -0.5F, -0.5F, green);
+        check_colour(drawn, 0.5F, -0.5F, red);
+    }
+    SUBCASE("a frame of any length counts as a tenth of a second") {
+        scene.renderer.load(drawable);
+        scene.renderer.advance(30.0F);
+        // A tenth of a texture on: just inside the green half, where thirty whole textures would not be.
+        check_colour(scene.draw(flat_view()), 0.1F, 0.5F, green);
+        check_colour(scene.draw(flat_view()), -0.9F, 0.5F, red);
+    }
+    SUBCASE("a mesh that follows several bones does not scroll") {
+        drawable.meshes[0].rigid = false;
+        scene.renderer.load(drawable);
+        for (int frame = 0; frame < 5; ++frame) {
+            scene.renderer.advance(0.1F);
+        }
+        check_colour(scene.draw(flat_view()), -0.5F, 0.5F, red);
+    }
+    SUBCASE("loading a model starts it afresh") {
+        scene.renderer.load(drawable);
+        for (int frame = 0; frame < 5; ++frame) {
+            scene.renderer.advance(0.1F);
+        }
+        scene.renderer.load(drawable);
+        check_colour(scene.draw(flat_view()), -0.5F, 0.5F, red);
+    }
+}
+
+TEST_CASE("a loose picture is drawn from smaller levels when it is far, a file's from its one level") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    // Stripes four pixels wide. Drawn at an eighth of its size, every pixel of the frame falls in
+    // the middle of a black stripe of the picture itself, and on grey in its smaller levels.
+    formats::Picture stripes{64, 64, false, {}};
+    for (std::uint32_t y = 0; y < 64; ++y) {
+        for (std::uint32_t x = 0; x < 64; ++x) {
+            const auto value = (x + 2) / 4 % 2 == 0 ? std::byte{255} : std::byte{0};
+            stripes.rgba.insert(stripes.rgba.end(), {value, value, value, std::byte{255}});
+        }
+    }
+    model::Mesh mesh;
+    add_rectangle(mesh, -0.125F, -0.125F, 0.125F, 0.125F, 0.0F, 0);
+    const std::array<float, 4> inside{-0.09F, -0.03F, 0.03F, 0.09F};
+    Scene scene(*graphics);
+
+    auto drawn = scene.draw(one_mesh({texture("loose", 0, stripes, Source::Cache)}, mesh));
+    for (const float x : inside) {
+        for (const float y : inside) {
+            const auto colour = colour_at(drawn, x, y);
+            CAPTURE(colour[0]);
+            CHECK(std::abs(colour[0] - 128) <= 4);
+        }
+    }
+
+    drawn = scene.draw(one_mesh({texture("in the file", 0, stripes, Source::File)}, mesh));
+    for (const float x : inside) {
+        for (const float y : inside) {
+            check_colour(drawn, x, y, {0, 0, 0});
+        }
+    }
+}
+
+TEST_CASE("a renderer takes one model after another") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    for (int round = 0; round < 3; ++round) {
+        model::Mesh mesh;
+        add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, round == 1 ? std::optional<std::size_t>() : 0);
+        const auto drawn = scene.draw(one_mesh({texture("red", 0, picture(1, 1, {255, 0, 0, 255})),
+                                                texture("never drawn", 0, picture(3, 5, {}))}, mesh));
+        check_colour(drawn, 0.0F, 0.0F, round == 1 ? white : red);
+        CHECK(scene.renderer.drawable().meshes.size() == 1);
+    }
+    check_colour(scene.draw(model::Drawable{}), 0.0F, 0.0F, background);
+}
+
+TEST_CASE("a renderer refuses a model whose parts do not fit together and keeps the one it has") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    model::Mesh sound;
+    add_rectangle(sound, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    const auto good = one_mesh({texture("red", 0, picture(1, 1, {255, 0, 0, 255}))}, sound);
+    Scene scene(*graphics);
+    scene.renderer.load(good);
+
+    const auto refused = [&](const model::Drawable& drawable) {
+        CHECK_THROWS_AS(scene.renderer.load(drawable), render::RenderError);
+        check_colour(scene.draw(flat_view()), 0.0F, 0.0F, red);
+    };
+    auto bad = good;
+    bad.meshes[0].indices[4] = 4;
+    refused(bad);
+    bad = good;
+    bad.meshes[0].batches[0].texture = 1;
+    refused(bad);
+    bad = good;
+    bad.meshes[0].batches[0].index_count = 9;
+    refused(bad);
+    bad = good;
+    bad.meshes[0].batches[0].first_index = 3;
+    refused(bad);
+    bad = good;
+    bad.meshes[0].batches[0].index_count = 4;
+    refused(bad);
+    bad = good;
+    bad.textures[0].picture.width = 2;
+    refused(bad);
+    bad = good;
+    bad.textures[0].picture = formats::Picture{0, 1, true, {std::byte{1}}};
+    refused(bad);
+}

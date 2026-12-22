@@ -18,6 +18,7 @@ add_library(odl_formats
     src/level_textures.cpp
     src/npc_pak.cpp
     src/npc_script.cpp
+    src/picture.cpp
     src/scene_tables.cpp
     src/string_table.cpp
     src/terrain.cpp

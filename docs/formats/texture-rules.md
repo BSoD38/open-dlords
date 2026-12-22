@@ -101,7 +101,8 @@ and canopies of trees.
 
 ## What the game does with the traits
 
-Read in the Collector's Edition only.
+Read in the Collector's Edition only. The whole of how a model is drawn, with the pose, the
+placement and the states, is in [model-drawing.md](../systems/model-drawing.md).
 
 A model is drawn one triangle group after the other, each with the texture of its material
 (`00470ef0`).
@@ -110,9 +111,10 @@ A model is drawn one triangle group after the other, each with the texture of it
   or more of 255. It is not blended, unless the whole object is fading.
 - **Blended.** The group is not drawn with the others. It goes into a list ordered by
   distance (`00466ae0`), and once the rest is drawn the list is drawn from the farthest
-  entry to the nearest (`00466600`). For each entry the triangles of the group are sorted
-  by depth again (`00467240`). Source alpha and one less source alpha are the blend
-  factors, also for the unlit textures, and pixels with an alpha of 0 are left out.
+  entry to the nearest (`00466600`), without writing depth. For each entry the triangles
+  of the group are sorted by depth (`00467240`), the nearest first. Source alpha and one
+  less source alpha are the blend factors, also for the unlit textures, and pixels with an
+  alpha of 0 are left out.
 - **Two-sided.** The group is drawn without culling. The later pass of the blended groups
   sets the culling itself and does not look at the trait; no texture of the game is both
   blended and two-sided.
@@ -170,7 +172,8 @@ the four with the foliage mark are not among them.
 
 Of the textures that come with their pixels in the Collector's Edition, 1,620 have alpha
 and keep it, 130 have alpha that the game drops, and 29 are masked or blended without
-having any.
+having any. What the game draws of those 29 is not defined: see
+[model-drawing.md](../systems/model-drawing.md#textures-drawn-by-an-alpha-they-do-not-have).
 
 ## Getting the rules
 

@@ -1,0 +1,404 @@
+#include "model_library.h"
+#include "orbit.h"
+
+#include "odl/formats/io.h"
+#include "odl/formats/picture.h"
+#include "odl/render/device.h"
+#include "odl/render/model_renderer.h"
+#include "odl/render/targets.h"
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
+
+#include <algorithm>
+#include <charconv>
+#include <cstdint>
+#include <exception>
+#include <filesystem>
+#include <iostream>
+#include <numbers>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace odl;
+
+namespace {
+
+constexpr render::Colour background{0.16F, 0.18F, 0.22F, 1.0F};
+constexpr float still_frame = 1.0F / 60.0F;
+
+struct Options {
+    fs::path game_dir;
+    std::string model;
+    fs::path import_dir;
+    std::optional<fs::path> shot;
+    VkExtent2D size{1280, 720};
+    Orbit orbit;
+    float seconds = 0;
+    std::optional<std::uint64_t> frames;
+    render::DeviceOptions device;
+    bool farthest_first = false;
+    bool clear_undefined_alpha = false;
+    bool list_devices = false;
+};
+
+int usage() {
+    std::cerr << "usage: dlview <game-dir> [model] [options]\n\n"
+                 "Shows a model of the game the way the game draws it. <model> is the name of a file\n"
+                 "in the game's grn_model folder, with or without .gr2; without it the first is shown.\n\n"
+                 "  --shot <out.png>      Draw one picture, write it and leave, without a window\n"
+                 "  --size <W>x<H>        Size of the window or the picture, 1280x720 if not given\n"
+                 "  --yaw <degrees>       Where the camera stands around the model\n"
+                 "  --pitch <degrees>     How far above the horizon it stands\n"
+                 "  --zoom <factor>       Above 1 the camera is nearer\n"
+                 "  --seconds <s>         With --shot: how long scrolling textures have run\n"
+                 "  --farthest-first      Order blended triangles for blending, not as the game does\n"
+                 "  --clear-undefined     Leave out textures whose alpha the game reads from memory\n"
+                 "                        that nothing wrote, as it does when that memory is fresh\n"
+                 "  --import-dir <dir>    Where the data imported from the game's executable is kept\n"
+                 "  --device <name>       Part of the name of the graphics device to use\n"
+                 "  --devices             List the graphics devices and leave\n"
+                 "  --validate            Have Vulkan's validation layer check every call\n"
+                 "  --frames <n>          Leave after showing n frames\n\n"
+                 "In the window: drag to turn, wheel to zoom, Left and Right for the model before and\n"
+                 "after, Page Up and Page Down to go by 25, R to reset the view, L for lighting,\n"
+                 "T for the order of blended triangles, U for textures of undefined alpha, Space to\n"
+                 "stop the scrolling, Escape to leave.\n";
+    return 2;
+}
+
+template <typename Number>
+Number number(std::string_view text, const char* what) {
+    Number value{};
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
+        throw std::runtime_error(std::string("not ") + what + ": " + std::string(text));
+    }
+    return value;
+}
+
+float radians(std::string_view degrees) {
+    return number<float>(degrees, "an angle") * std::numbers::pi_v<float> / 180.0F;
+}
+
+fs::path default_import_dir() {
+    char* folder = SDL_GetPrefPath("", "open-dlords");
+    if (folder == nullptr) {
+        throw std::runtime_error("no folder for the imported data; give one with --import-dir");
+    }
+    const fs::path path = fs::path(folder) / "imported";
+    SDL_free(folder);
+    return path;
+}
+
+std::optional<Options> parse(const std::vector<std::string_view>& args) {
+    Options options;
+    std::vector<std::string_view> names;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const auto arg = args[i];
+        const auto value = [&]() {
+            if (i + 1 >= args.size()) {
+                throw std::runtime_error(std::string(arg) + " needs a value");
+            }
+            return args[++i];
+        };
+        if (arg == "--shot") {
+            options.shot = fs::path(value());
+        } else if (arg == "--size") {
+            const auto size = value();
+            const auto x = size.find('x');
+            if (x == std::string_view::npos) {
+                throw std::runtime_error("a size is written like 1280x720");
+            }
+            options.size = {number<std::uint32_t>(size.substr(0, x), "a width"),
+                            number<std::uint32_t>(size.substr(x + 1), "a height")};
+            if (options.size.width == 0 || options.size.height == 0 || options.size.width > formats::Picture::max_side ||
+                options.size.height > formats::Picture::max_side) {
+                throw std::runtime_error("a size the viewer cannot draw");
+            }
+        } else if (arg == "--yaw") {
+            options.orbit.yaw = radians(value());
+        } else if (arg == "--pitch") {
+            options.orbit.pitch = radians(value());
+        } else if (arg == "--zoom") {
+            options.orbit.zoom = number<float>(value(), "a factor");
+        } else if (arg == "--seconds") {
+            options.seconds = number<float>(value(), "a time");
+        } else if (arg == "--farthest-first") {
+            options.farthest_first = true;
+        } else if (arg == "--clear-undefined") {
+            options.clear_undefined_alpha = true;
+        } else if (arg == "--import-dir") {
+            options.import_dir = fs::path(value());
+        } else if (arg == "--device") {
+            options.device.device_name = value();
+        } else if (arg == "--devices") {
+            options.list_devices = true;
+        } else if (arg == "--validate") {
+            options.device.validate = true;
+        } else if (arg == "--frames") {
+            options.frames = number<std::uint64_t>(value(), "a number of frames");
+        } else if (arg.starts_with("--")) {
+            return std::nullopt;
+        } else {
+            names.push_back(arg);
+        }
+    }
+    if (options.list_devices) {
+        return options;
+    }
+    if (names.empty() || names.size() > 2 || options.orbit.zoom <= 0.0F || options.seconds < 0.0F) {
+        return std::nullopt;
+    }
+    options.game_dir = fs::path(names[0]);
+    options.model = names.size() == 2 ? std::string(names[1]) : std::string();
+    if (options.import_dir.empty()) {
+        options.import_dir = default_import_dir();
+    }
+    return options;
+}
+
+// Loads a model into the renderer and says what it holds; a file that cannot be read shows nothing.
+void load(render::ModelRenderer& renderer, Orbit& orbit, const ModelLibrary& library, std::size_t index) {
+    const auto& file = library.files()[index];
+    model::Drawable drawable;
+    std::cout << file.filename().string() << " (" << index + 1 << " of " << library.files().size() << "): ";
+    try {
+        drawable = library.load(file);
+        std::cout << describe(drawable);
+    } catch (const std::exception& error) {
+        std::cout << "cannot be shown: " << error.what() << '\n';
+    }
+    orbit.frame(drawable);
+    renderer.load(std::move(drawable));
+}
+
+void apply(const Options& options, render::ModelRenderer& renderer) {
+    using Renderer = render::ModelRenderer;
+    renderer.triangle_order = options.farthest_first ? Renderer::TriangleOrder::FarthestFirst : Renderer::TriangleOrder::Game;
+    renderer.undefined_alpha =
+        options.clear_undefined_alpha ? Renderer::UndefinedAlpha::Clear : Renderer::UndefinedAlpha::Opaque;
+}
+
+int finish(const render::Device& device) {
+    if (device.complaints() != 0) {
+        std::cerr << "dlview: Vulkan's validation layer found fault " << device.complaints() << " times\n";
+        return 3;
+    }
+    return 0;
+}
+
+int shoot(const Options& options, const ModelLibrary& library, std::size_t index) {
+    const render::Device device(options.device);
+    render::PictureTarget target(device, options.size);
+    render::ModelRenderer renderer(device, target.render_pass());
+    apply(options, renderer);
+    Orbit orbit = options.orbit;
+    load(renderer, orbit, library, index);
+    for (float done = 0; done + still_frame <= options.seconds; done += still_frame) {
+        renderer.advance(still_frame);
+    }
+    const auto view = orbit.view(static_cast<float>(options.size.width) / static_cast<float>(options.size.height));
+    const auto picture = target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, view); }, background);
+    formats::write_file(*options.shot, formats::encode_png(picture));
+    std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
+    return finish(device);
+}
+
+struct Sdl {
+    Sdl() {
+        if (!SDL_Init(SDL_INIT_VIDEO)) {
+            throw std::runtime_error(std::string("SDL: ") + SDL_GetError());
+        }
+    }
+    ~Sdl() { SDL_Quit(); }
+    Sdl(const Sdl&) = delete;
+    Sdl& operator=(const Sdl&) = delete;
+};
+
+struct Window {
+    explicit Window(VkExtent2D size)
+        : handle(SDL_CreateWindow("dlview", static_cast<int>(size.width), static_cast<int>(size.height),
+                                  SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY)) {
+        if (handle == nullptr) {
+            throw std::runtime_error(std::string("SDL: ") + SDL_GetError());
+        }
+    }
+    ~Window() { SDL_DestroyWindow(handle); }
+    Window(const Window&) = delete;
+    Window& operator=(const Window&) = delete;
+
+    VkExtent2D pixels() const {
+        int width = 0;
+        int height = 0;
+        SDL_GetWindowSizeInPixels(handle, &width, &height);
+        return {static_cast<std::uint32_t>(std::max(width, 0)), static_cast<std::uint32_t>(std::max(height, 0))};
+    }
+
+    SDL_Window* handle;
+};
+
+int show(const Options& options, const ModelLibrary& library, std::size_t index) {
+    constexpr float turn_per_pixel = 0.008F;
+    constexpr float highest_pitch = 1.5F;
+    constexpr float zoom_per_notch = 1.1F;
+    constexpr std::size_t page = 25;
+
+    const Sdl sdl;
+    const Window window(options.size);
+    auto device_options = options.device;
+    Uint32 extension_count = 0;
+    const char* const* extensions = SDL_Vulkan_GetInstanceExtensions(&extension_count);
+    if (extensions == nullptr) {
+        throw std::runtime_error(std::string("SDL: ") + SDL_GetError());
+    }
+    device_options.instance_extensions.assign(extensions, extensions + extension_count);
+    device_options.make_surface = [&window](VkInstance instance) {
+        VkSurfaceKHR surface = VK_NULL_HANDLE;
+        if (!SDL_Vulkan_CreateSurface(window.handle, instance, nullptr, &surface)) {
+            throw std::runtime_error(std::string("SDL: ") + SDL_GetError());
+        }
+        return surface;
+    };
+    const render::Device device(device_options);
+    render::WindowTarget target(device, window.pixels());
+    render::ModelRenderer renderer(device, target.render_pass());
+    apply(options, renderer);
+    Orbit orbit = options.orbit;
+    const auto show_model = [&](std::size_t wanted) {
+        index = wanted;
+        load(renderer, orbit, library, index);
+        const auto title = library.files()[index].filename().string() + " (" + std::to_string(index + 1) + " of " +
+                           std::to_string(library.files().size()) + ") - dlview";
+        SDL_SetWindowTitle(window.handle, title.c_str());
+    };
+    show_model(index);
+
+    const std::size_t count = library.files().size();
+    bool scrolling = true;
+    std::uint64_t shown = 0;
+    Uint64 last = SDL_GetTicksNS();
+    for (bool running = true; running;) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            switch (event.type) {
+            case SDL_EVENT_QUIT:
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                running = false;
+                break;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                target.resize(window.pixels());
+                break;
+            case SDL_EVENT_MOUSE_MOTION:
+                if ((event.motion.state & SDL_BUTTON_LMASK) != 0) {
+                    orbit.yaw += event.motion.xrel * turn_per_pixel;
+                    orbit.pitch = std::clamp(orbit.pitch + event.motion.yrel * turn_per_pixel, -highest_pitch, highest_pitch);
+                }
+                break;
+            case SDL_EVENT_MOUSE_WHEEL:
+                orbit.zoom *= event.wheel.y > 0 ? zoom_per_notch : 1.0F / zoom_per_notch;
+                break;
+            case SDL_EVENT_KEY_DOWN:
+                switch (event.key.key) {
+                case SDLK_ESCAPE:
+                    running = false;
+                    break;
+                case SDLK_RIGHT:
+                    show_model((index + 1) % count);
+                    break;
+                case SDLK_LEFT:
+                    show_model((index + count - 1) % count);
+                    break;
+                case SDLK_PAGEDOWN:
+                    show_model((index + page) % count);
+                    break;
+                case SDLK_PAGEUP:
+                    show_model((index + count - page % count) % count);
+                    break;
+                case SDLK_R:
+                    orbit.yaw = options.orbit.yaw;
+                    orbit.pitch = options.orbit.pitch;
+                    orbit.zoom = options.orbit.zoom;
+                    break;
+                case SDLK_L:
+                    orbit.lit = !orbit.lit;
+                    break;
+                case SDLK_T:
+                    renderer.triangle_order = renderer.triangle_order == render::ModelRenderer::TriangleOrder::Game
+                                                  ? render::ModelRenderer::TriangleOrder::FarthestFirst
+                                                  : render::ModelRenderer::TriangleOrder::Game;
+                    break;
+                case SDLK_U:
+                    renderer.undefined_alpha = renderer.undefined_alpha == render::ModelRenderer::UndefinedAlpha::Opaque
+                                                   ? render::ModelRenderer::UndefinedAlpha::Clear
+                                                   : render::ModelRenderer::UndefinedAlpha::Opaque;
+                    break;
+                case SDLK_SPACE:
+                    scrolling = !scrolling;
+                    break;
+                default:
+                    break;
+                }
+                break;
+            default:
+                break;
+            }
+        }
+
+        const Uint64 now = SDL_GetTicksNS();
+        if (scrolling) {
+            renderer.advance(static_cast<float>(now - last) * 1e-9F);
+        }
+        last = now;
+        const auto size = target.extent();
+        const auto view = orbit.view(size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height));
+        const bool drawn = target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, view); }, background);
+        if (!drawn) {
+            SDL_Delay(20);
+        }
+        if (drawn && options.frames && ++shown >= *options.frames) {
+            running = false;
+        }
+    }
+    device.wait_idle();
+    return finish(device);
+}
+
+} // namespace
+
+// Mesa's drivers keep a little memory that they take once, or on threads of their own. They are
+// unloaded before the leak check of a sanitizer build runs, which then cannot see that the
+// memory was still in use. Nothing here starts a thread. SDL's X11 start-up leaves some as well.
+extern "C" const char* __lsan_default_suppressions() {
+    return "leak:pthread_once\nleak:asan_thread_start\nleak:SDL_InitSubSystem\n";
+}
+
+int main(int argc, char** argv) {
+    try {
+        const auto options = parse({argv + std::min(argc, 1), argv + argc});
+        if (!options) {
+            return usage();
+        }
+        if (options->list_devices) {
+            for (const auto& name : render::Device::device_names()) {
+                std::cout << name << '\n';
+            }
+            return 0;
+        }
+        const ModelLibrary library(options->game_dir, options->import_dir);
+        if (library.files().empty()) {
+            throw std::runtime_error("no models in " + options->game_dir.string());
+        }
+        const auto index = options->model.empty() ? 0 : library.find(options->model);
+        return options->shot ? shoot(*options, library, index) : show(*options, library, index);
+    } catch (const std::exception& error) {
+        std::cerr << "dlview: " << error.what() << '\n';
+        return 1;
+    }
+}

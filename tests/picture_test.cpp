@@ -1,0 +1,267 @@
+#include "byte_builder.h"
+#include "odl/formats/byte_reader.h"
+#include "odl/formats/picture.h"
+
+#include <doctest/doctest.h>
+
+#include <cstdint>
+#include <initializer_list>
+#include <span>
+#include <vector>
+
+using namespace odl::formats;
+
+namespace {
+
+std::vector<std::byte> pixels(std::initializer_list<std::uint8_t> values) {
+    std::vector<std::byte> bytes;
+    for (const auto value : values) {
+        bytes.push_back(std::byte{value});
+    }
+    return bytes;
+}
+
+// `rows` are as the file holds them, each padded to four bytes for a BMP of 24 bits.
+std::vector<std::byte> bmp(std::int32_t width, std::int32_t height, int bits, std::initializer_list<std::uint8_t> rows,
+                           std::uint32_t compression = 0, std::uint32_t header_size = 40) {
+    ByteBuilder file;
+    file.text("BM").u32(0).u32(0).u32(14 + header_size);
+    file.u32(header_size).i32(width).i32(height).u16(1).u16(static_cast<std::uint16_t>(bits)).u32(compression);
+    file.fill(header_size - 20, 0);
+    for (const auto value : rows) {
+        file.fill(1, value);
+    }
+    return file.bytes;
+}
+
+std::vector<std::byte> tga(std::uint32_t width, std::uint32_t height, int bits, std::uint8_t descriptor,
+                           std::initializer_list<std::uint8_t> rows, std::uint8_t kind = 2, std::uint8_t id_length = 0) {
+    ByteBuilder file;
+    file.fill(1, id_length).fill(1, 0).fill(1, kind).fill(5, 0).fill(4, 0);
+    file.u16(static_cast<std::uint16_t>(width)).u16(static_cast<std::uint16_t>(height));
+    file.u8(static_cast<std::uint8_t>(bits)).u8(descriptor);
+    file.fill(id_length, 0x55);
+    for (const auto value : rows) {
+        file.fill(1, value);
+    }
+    return file.bytes;
+}
+
+std::uint32_t big_endian(std::span<const std::byte> bytes, std::size_t at) {
+    return std::to_integer<std::uint32_t>(bytes[at]) << 24 | std::to_integer<std::uint32_t>(bytes[at + 1]) << 16 |
+           std::to_integer<std::uint32_t>(bytes[at + 2]) << 8 | std::to_integer<std::uint32_t>(bytes[at + 3]);
+}
+
+std::uint32_t crc_of(std::span<const std::byte> bytes) {
+    std::uint32_t crc = 0xFFFFFFFFu;
+    for (const auto byte : bytes) {
+        crc ^= std::to_integer<std::uint32_t>(byte);
+        for (int bit = 0; bit < 8; ++bit) {
+            crc = (crc >> 1) ^ ((crc & 1u) != 0 ? 0xEDB88320u : 0u);
+        }
+    }
+    return ~crc;
+}
+
+struct Chunk {
+    std::string kind;
+    std::vector<std::byte> body;
+};
+
+// Takes a PNG apart, checking the sum of every chunk.
+std::vector<Chunk> chunks_of(std::span<const std::byte> png) {
+    const auto signature = pixels({0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
+    REQUIRE(png.size() >= signature.size());
+    REQUIRE(std::equal(signature.begin(), signature.end(), png.begin()));
+    std::vector<Chunk> chunks;
+    std::size_t at = signature.size();
+    while (at < png.size()) {
+        REQUIRE(png.size() - at >= 12);
+        const std::size_t length = big_endian(png, at);
+        REQUIRE(png.size() - at - 12 >= length);
+        Chunk chunk;
+        for (std::size_t i = 0; i < 4; ++i) {
+            chunk.kind += std::to_integer<char>(png[at + 4 + i]);
+        }
+        chunk.body.assign(png.begin() + static_cast<std::ptrdiff_t>(at + 8),
+                          png.begin() + static_cast<std::ptrdiff_t>(at + 8 + length));
+        CHECK(big_endian(png, at + 8 + length) == crc_of(png.subspan(at + 4, 4 + length)));
+        chunks.push_back(std::move(chunk));
+        at += 12 + length;
+    }
+    return chunks;
+}
+
+// Unpacks a zlib stream of blocks that are stored as they are, checking its sum.
+std::vector<std::byte> stored(std::span<const std::byte> stream) {
+    REQUIRE(stream.size() >= 6);
+    const auto header = std::to_integer<unsigned>(stream[0]) << 8 | std::to_integer<unsigned>(stream[1]);
+    CHECK((std::to_integer<unsigned>(stream[0]) & 0x0Fu) == 8);
+    CHECK(header % 31 == 0);
+    std::vector<std::byte> out;
+    std::size_t at = 2;
+    for (bool last = false; !last;) {
+        REQUIRE(stream.size() - at >= 5);
+        const auto first = std::to_integer<unsigned>(stream[at]);
+        REQUIRE((first & 0x06u) == 0);
+        last = (first & 1u) != 0;
+        const auto length = std::to_integer<unsigned>(stream[at + 1]) | std::to_integer<unsigned>(stream[at + 2]) << 8;
+        const auto inverse = std::to_integer<unsigned>(stream[at + 3]) | std::to_integer<unsigned>(stream[at + 4]) << 8;
+        REQUIRE((length ^ inverse) == 0xFFFFu);
+        REQUIRE(stream.size() - at - 5 >= length);
+        out.insert(out.end(), stream.begin() + static_cast<std::ptrdiff_t>(at + 5),
+                   stream.begin() + static_cast<std::ptrdiff_t>(at + 5 + length));
+        at += 5 + length;
+    }
+    REQUIRE(stream.size() - at == 4);
+    std::uint32_t a = 1;
+    std::uint32_t b = 0;
+    for (const auto byte : out) {
+        a = (a + std::to_integer<std::uint32_t>(byte)) % 65521u;
+        b = (b + a) % 65521u;
+    }
+    CHECK(big_endian(stream, at) == (b << 16 | a));
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("read_bmp gives the rows from the top, red first") {
+    SUBCASE("24 bits, rows from the bottom, padded to four bytes") {
+        const auto picture = read_bmp(bmp(3, 2, 24, {// lower row: blue, green, red
+                                                      1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0,
+                                                      // upper row
+                                                      11, 12, 13, 14, 15, 16, 17, 18, 19, 0, 0, 0}));
+        CHECK(picture.width == 3);
+        CHECK(picture.height == 2);
+        CHECK(!picture.has_alpha);
+        CHECK(picture.rgba == pixels({13, 12, 11, 255, 16, 15, 14, 255, 19, 18, 17, 255,
+                                      3,  2,  1,  255, 6,  5,  4,  255, 9,  8,  7,  255}));
+    }
+    SUBCASE("a negative height puts the first row at the top") {
+        const auto picture = read_bmp(bmp(1, -2, 24, {1, 2, 3, 0, 4, 5, 6, 0}));
+        CHECK(picture.height == 2);
+        CHECK(picture.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
+    }
+    SUBCASE("the fourth byte of 32 bits is not an alpha") {
+        const auto picture = read_bmp(bmp(2, 1, 32, {1, 2, 3, 0, 4, 5, 6, 77}));
+        CHECK(!picture.has_alpha);
+        CHECK(picture.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
+    }
+    SUBCASE("a longer header") {
+        const auto picture = read_bmp(bmp(1, 1, 24, {1, 2, 3, 0}, 0, 124));
+        CHECK(picture.rgba == pixels({3, 2, 1, 255}));
+    }
+}
+
+TEST_CASE("read_bmp refuses what it cannot read") {
+    const auto good = bmp(2, 2, 24, {1, 2, 3, 4, 5, 6, 0, 0, 7, 8, 9, 10, 11, 12, 0, 0});
+    CHECK_NOTHROW(read_bmp(good));
+    // Only the padding after the last row can be missing.
+    constexpr std::size_t padding = 2;
+    for (std::size_t length = 0; length < good.size(); ++length) {
+        CAPTURE(length);
+        if (length < good.size() - padding) {
+            CHECK_THROWS_AS(read_bmp(std::span(good).first(length)), FormatError);
+        } else {
+            CHECK(read_bmp(std::span(good).first(length)) == read_bmp(good));
+        }
+    }
+    auto other = good;
+    other[0] = std::byte{'X'};
+    CHECK_THROWS_WITH_AS(read_bmp(other), "bmp: bad magic", FormatError);
+    CHECK_THROWS_WITH_AS(read_bmp(bmp(1, 1, 8, {1, 0, 0, 0})), "bmp: a kind the reader does not know", FormatError);
+    CHECK_THROWS_WITH_AS(read_bmp(bmp(1, 1, 24, {1, 2, 3, 0}, 1)), "bmp: a kind the reader does not know", FormatError);
+    CHECK_THROWS_WITH_AS(read_bmp(bmp(0, 1, 24, {})), "bmp: implausible dimensions", FormatError);
+    CHECK_THROWS_WITH_AS(read_bmp(bmp(1, 0, 24, {})), "bmp: implausible dimensions", FormatError);
+    CHECK_THROWS_WITH_AS(read_bmp(bmp(-1, 1, 24, {})), "bmp: implausible dimensions", FormatError);
+    CHECK_THROWS_WITH_AS(read_bmp(bmp(static_cast<std::int32_t>(Picture::max_side) + 1, 1, 24, {})),
+                         "bmp: implausible dimensions", FormatError);
+}
+
+TEST_CASE("read_tga gives the rows from the top, red first") {
+    SUBCASE("32 bits with alpha, rows from the bottom") {
+        const auto picture = read_tga(tga(2, 2, 32, 8, {1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18}));
+        CHECK(picture.width == 2);
+        CHECK(picture.height == 2);
+        CHECK(picture.has_alpha);
+        CHECK(picture.rgba == pixels({13, 12, 11, 14, 17, 16, 15, 18, 3, 2, 1, 4, 7, 6, 5, 8}));
+    }
+    SUBCASE("rows from the top") {
+        const auto picture = read_tga(tga(1, 2, 32, 0x28, {1, 2, 3, 4, 5, 6, 7, 8}));
+        CHECK(picture.rgba == pixels({3, 2, 1, 4, 7, 6, 5, 8}));
+    }
+    SUBCASE("32 bits that the file says hold no alpha") {
+        const auto picture = read_tga(tga(1, 1, 32, 0, {1, 2, 3, 4}));
+        CHECK(!picture.has_alpha);
+        CHECK(picture.rgba == pixels({3, 2, 1, 255}));
+    }
+    SUBCASE("24 bits, after a note the file carries") {
+        const auto picture = read_tga(tga(2, 1, 24, 0, {1, 2, 3, 4, 5, 6}, 2, 5));
+        CHECK(!picture.has_alpha);
+        CHECK(picture.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
+    }
+}
+
+TEST_CASE("read_tga refuses what it cannot read") {
+    const auto good = tga(2, 2, 24, 0, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
+    CHECK_NOTHROW(read_tga(good));
+    for (std::size_t length = 0; length < good.size(); ++length) {
+        CAPTURE(length);
+        CHECK_THROWS_AS(read_tga(std::span(good).first(length)), FormatError);
+    }
+    CHECK_THROWS_WITH_AS(read_tga(tga(1, 1, 24, 0, {1, 2, 3}, 10)), "tga: a kind the reader does not know", FormatError);
+    CHECK_THROWS_WITH_AS(read_tga(tga(1, 1, 16, 0, {1, 2})), "tga: a kind the reader does not know", FormatError);
+    CHECK_THROWS_WITH_AS(read_tga(tga(1, 1, 24, 0x10, {1, 2, 3})), "tga: a kind the reader does not know", FormatError);
+    CHECK_THROWS_WITH_AS(read_tga(tga(0, 1, 24, 0, {})), "tga: implausible dimensions", FormatError);
+    CHECK_THROWS_WITH_AS(read_tga(tga(1, 0, 24, 0, {})), "tga: implausible dimensions", FormatError);
+    CHECK_THROWS_WITH_AS(read_tga(tga(Picture::max_side + 1, 1, 24, 0, {})), "tga: implausible dimensions", FormatError);
+}
+
+TEST_CASE("read_picture tells a BMP from a TGA") {
+    CHECK(read_picture(bmp(1, 1, 24, {1, 2, 3, 0})).rgba == pixels({3, 2, 1, 255}));
+    CHECK(read_picture(tga(1, 1, 24, 0, {4, 5, 6})).rgba == pixels({6, 5, 4, 255}));
+    CHECK_THROWS_AS(read_picture({}), FormatError);
+}
+
+TEST_CASE("encode_png writes a picture that any reader takes") {
+    SUBCASE("with alpha") {
+        const Picture picture{2, 2, true, pixels({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16})};
+        const auto chunks = chunks_of(encode_png(picture));
+        REQUIRE(chunks.size() == 3);
+        CHECK(chunks[0].kind == "IHDR");
+        CHECK(chunks[0].body == pixels({0, 0, 0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 0}));
+        CHECK(chunks[1].kind == "IDAT");
+        CHECK(stored(chunks[1].body) == pixels({0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 9, 10, 11, 12, 13, 14, 15, 16}));
+        CHECK(chunks[2].kind == "IEND");
+        CHECK(chunks[2].body.empty());
+    }
+    SUBCASE("without alpha") {
+        const Picture picture{1, 2, false, pixels({1, 2, 3, 255, 5, 6, 7, 255})};
+        const auto chunks = chunks_of(encode_png(picture));
+        REQUIRE(chunks.size() == 3);
+        CHECK(chunks[0].body == pixels({0, 0, 0, 1, 0, 0, 0, 2, 8, 2, 0, 0, 0}));
+        CHECK(stored(chunks[1].body) == pixels({0, 1, 2, 3, 0, 5, 6, 7}));
+    }
+    SUBCASE("more bytes than one stored block holds") {
+        Picture picture{200, 100, true, {}};
+        for (std::size_t i = 0; i < 200 * 100 * 4; ++i) {
+            picture.rgba.push_back(static_cast<std::byte>(i * 7 % 251));
+        }
+        const auto chunks = chunks_of(encode_png(picture));
+        REQUIRE(chunks.size() == 3);
+        const auto rows = stored(chunks[1].body);
+        REQUIRE(rows.size() == 100 * (1 + 200 * 4));
+        for (std::size_t y = 0; y < 100; ++y) {
+            CAPTURE(y);
+            const auto row = std::span(rows).subspan(y * 801, 801);
+            CHECK(row[0] == std::byte{0});
+            CHECK(std::equal(row.begin() + 1, row.end(), picture.rgba.begin() + static_cast<std::ptrdiff_t>(y * 800)));
+        }
+    }
+    SUBCASE("a picture whose pixels do not fit its size is refused") {
+        CHECK_THROWS_WITH_AS(encode_png(Picture{2, 2, true, pixels({1, 2, 3, 4})}),
+                             "png: a picture whose size and pixels do not fit", FormatError);
+        CHECK_THROWS_AS(encode_png(Picture{}), FormatError);
+    }
+}

@@ -1,0 +1,78 @@
+#pragma once
+
+#include <vulkan/vulkan.h>
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace odl::render {
+
+class RenderError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+// Throws a RenderError that says `what` could not be done, unless the call succeeded.
+void check(VkResult result, const char* what);
+
+struct DeviceOptions {
+    std::vector<const char*> instance_extensions;
+    // Makes the surface of the window to draw to. Without it the device draws to pictures only.
+    std::function<VkSurfaceKHR(VkInstance)> make_surface;
+    // Has the validation layer watch every call, if the layer is installed.
+    bool validate = false;
+    // Part of the name of the graphics device to use. Empty: a real one before a software one.
+    std::string device_name;
+};
+
+class Device {
+public:
+    explicit Device(const DeviceOptions& options);
+    ~Device();
+    Device(const Device&) = delete;
+    Device& operator=(const Device&) = delete;
+
+    VkInstance instance() const { return instance_; }
+    VkPhysicalDevice physical() const { return physical_; }
+    VkDevice handle() const { return device_; }
+    VkSurfaceKHR surface() const { return surface_; }
+    VkQueue queue() const { return queue_; }
+    std::uint32_t queue_family() const { return queue_family_; }
+    VkCommandPool command_pool() const { return command_pool_; }
+    const std::string& name() const { return name_; }
+
+    bool validating() const { return messenger_ != VK_NULL_HANDLE; }
+    // How often the validation layer has found fault.
+    std::uint32_t complaints() const { return complaints_; }
+
+    std::uint32_t memory_type(std::uint32_t allowed, VkMemoryPropertyFlags properties) const;
+    VkFormat depth_format() const;
+    // Runs commands at once and waits until they are done.
+    void run(const std::function<void(VkCommandBuffer)>& commands) const;
+    void wait_idle() const;
+
+    static std::vector<std::string> device_names();
+
+private:
+    void make_instance(const DeviceOptions& options);
+    void choose_physical(const DeviceOptions& options);
+    void make_device();
+    void destroy();
+
+    VkInstance instance_ = VK_NULL_HANDLE;
+    VkDebugUtilsMessengerEXT messenger_ = VK_NULL_HANDLE;
+    VkSurfaceKHR surface_ = VK_NULL_HANDLE;
+    VkPhysicalDevice physical_ = VK_NULL_HANDLE;
+    VkDevice device_ = VK_NULL_HANDLE;
+    VkQueue queue_ = VK_NULL_HANDLE;
+    VkCommandPool command_pool_ = VK_NULL_HANDLE;
+    std::uint32_t queue_family_ = 0;
+    std::string name_;
+    std::atomic<std::uint32_t> complaints_{0};
+};
+
+} // namespace odl::render
