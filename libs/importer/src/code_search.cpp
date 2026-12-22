@@ -46,6 +46,18 @@ std::vector<std::uint32_t> pushes_of(const PeImage& image, const PeImage::Sectio
     return found;
 }
 
+std::vector<std::uint32_t> calls_to(const PeImage& image, const PeImage::Section& section, std::uint32_t target) {
+    const auto code = image.file_data(section);
+    std::vector<std::uint32_t> found;
+    for (std::size_t i = 0; i + 5 <= code.size(); ++i) {
+        const auto address = section.address + static_cast<std::uint32_t>(i);
+        if (code[i] == std::byte{0xE8} && address + 5 + read_u32(code, i + 1) == target) {
+            found.push_back(address);
+        }
+    }
+    return found;
+}
+
 std::vector<std::uint32_t> call_targets_up_to(const PeImage& image, const PeImage::Section& section,
                                               std::uint32_t limit) {
     const auto code = image.file_data(section);

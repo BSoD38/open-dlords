@@ -4,6 +4,7 @@ add_library(odl_importer
     src/import.cpp
     src/item_decoding.cpp
     src/item_extraction.cpp
+    src/level_settings.cpp
     src/pe_image.cpp
     src/segment_extraction.cpp
     src/x86_decode.cpp

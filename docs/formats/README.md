@@ -34,7 +34,7 @@ Decoded in part:
 | Data | Document |
 |---|---|
 | Item table, built inside the executables | [item-table.md](item-table.md); imported with `odl::importer::import_game`, read with `odl::data::ItemTable` and `ItemRecord` |
-| Segment table, held as code inside the executables: the levels, settings and arrivals of each segment, the colours of the fog and the daylight | [segment-table.md](segment-table.md); imported with `odl::importer::import_game`, read with `odl::data::SegmentTable` |
+| Segment table, held as code inside the executables: the levels, settings and arrivals of each segment, the settings of single levels, the colours of the fog and the daylight | [segment-table.md](segment-table.md); imported with `odl::importer::import_game`, read with `odl::data::SegmentTable` |
 | `D6PROP.DAT`, `MONSOUND.DAT` | [data-tables.md](data-tables.md) |
 
 Language variants carry a one-letter prefix, for example `fnpcdata.pak` or `gd6string.dat`.

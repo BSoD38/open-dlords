@@ -13,24 +13,6 @@
 
 namespace odl::data {
 
-// One level of a segment. Places count cells of 1024 world units.
-struct SegmentLevel {
-    static constexpr float cell_size = 1024.0F;
-
-    std::string name;    // of the level's files
-    std::string objects; // of its object file, which need not be the level's name
-    std::int32_t x = 0;  // where the level's origin stands
-    std::int32_t z = 0;
-    // The footprint, counted from the origin. The game takes the first level whose
-    // footprint holds a position as the level at that position.
-    std::int32_t min_x = 0;
-    std::int32_t min_z = 0;
-    std::int32_t width = 0;
-    std::int32_t depth = 0;
-
-    bool operator==(const SegmentLevel&) const = default;
-};
-
 // What the loader sets before it reads a segment's levels. Distances are in world units.
 struct SegmentSettings {
     // The overworld's terrain stands where other segments have levels.
@@ -49,6 +31,27 @@ struct SegmentSettings {
     float device_fog_end = 0.0F;
 
     bool operator==(const SegmentSettings&) const = default;
+};
+
+// One level of a segment. Places count cells of 1024 world units.
+struct SegmentLevel {
+    static constexpr float cell_size = 1024.0F;
+
+    std::string name;    // of the level's files
+    std::string objects; // of its object file, which need not be the level's name
+    std::int32_t x = 0;  // where the level's origin stands
+    std::int32_t z = 0;
+    // The footprint, counted from the origin. The game takes the first level whose
+    // footprint holds a position as the level at that position.
+    std::int32_t min_x = 0;
+    std::int32_t min_z = 0;
+    std::int32_t width = 0;
+    std::int32_t depth = 0;
+    // What stands in for the segment's settings while the party is on this level. The
+    // terrain and the water texture stay the segment's.
+    std::optional<SegmentSettings> settings;
+
+    bool operator==(const SegmentLevel&) const = default;
 };
 
 // Where the loader puts the party, in world units, and the way it faces.
@@ -83,6 +86,9 @@ struct Segment {
 
     // The arrival for an entry number: its own, or else the segment's.
     std::optional<SegmentArrival> arrival_by(std::uint8_t entry) const;
+    // The settings while the party is on a level, counted from 1: its own, or else the
+    // segment's.
+    const SegmentSettings& settings_on(std::size_t level) const;
 
     bool operator==(const Segment&) const = default;
 };

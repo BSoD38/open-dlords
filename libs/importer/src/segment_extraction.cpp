@@ -2,6 +2,7 @@
 
 #include "code_search.h"
 #include "fog_colours.h"
+#include "level_settings.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/importer/x86_decode.h"
 #include "odl/importer/x86_machine.h"
@@ -189,6 +190,7 @@ public:
         machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
             const auto& routine = routine_at(target);
             const auto stack = m.reg(X86Machine::ESP);
+            last_call_ = std::max(last_call_, m.instruction());
             if (m.read_u32(stack) == message_) {
                 announced = m.read_u32(stack + 4) == segment;
             }
@@ -214,6 +216,7 @@ public:
                 }
                 result.fog.push_back(call);
                 narrow_colour_variables(stored, call.colour);
+                fog_routine_ = target;
             } else if (routine.code.stack_release == 4) {
                 one_number_calls.push_back({target, float_at(m, stack)});
             }
@@ -234,6 +237,7 @@ public:
                 });
             if (sets_view_distance) {
                 result.view_distances.push_back(number);
+                view_distance_routine_ = target;
             }
         }
         return result;
@@ -290,6 +294,38 @@ public:
             throw unknown;
         }
         return *found;
+    }
+
+    // What the runs so far tell about the code that the frame routine shares with the loader.
+    FrameCode frame_code() {
+        FrameCode code;
+        code.segment_variable = segment_variable_;
+        code.loader_start = entry_;
+        code.loader_end = last_call_;
+        code.colour = fog_colour_code();
+        const auto called_with = [this](std::uint32_t routine, std::uint32_t argument_bytes) {
+            std::vector<std::uint32_t> found;
+            for (const auto target : calls_of(routine)) {
+                try {
+                    if (image_.section_at(target) != nullptr &&
+                        x86_read_routine(image_, target).stack_release == argument_bytes) {
+                        found.push_back(target);
+                    }
+                } catch (const FormatError&) {
+                    // A routine the decoder cannot read is not one of those looked for.
+                }
+            }
+            return found;
+        };
+        if (view_distance_routine_) {
+            code.view_distance_routines = called_with(*view_distance_routine_, 4);
+            code.view_distance_routines.push_back(*view_distance_routine_);
+        }
+        if (fog_routine_) {
+            code.fog_routine = *fog_routine_;
+            code.fog_number_routines = called_with(*fog_routine_, fog_stack_bytes);
+        }
+        return code;
     }
 
 private:
@@ -424,6 +460,10 @@ private:
     std::optional<std::uint32_t> level_table_;
     // The globals that could hold the colour rule, once the loader has set a fog.
     std::optional<std::vector<std::uint32_t>> colour_variables_;
+    std::optional<std::uint32_t> fog_routine_;
+    std::optional<std::uint32_t> view_distance_routine_;
+    // Where the last of the calls lies that the loader has made so far.
+    std::uint32_t last_call_ = 0;
     std::unordered_map<std::uint32_t, Routine> routines_;
     std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> calls_;
 };
@@ -672,9 +712,15 @@ void add_arrivals(const PeImage& image, const ArrivalCode& code, SegmentTable& t
 // a number without a rule.
 void add_fog_colours(FogColours colours, SegmentTable& table) {
     std::size_t rules = 0;
+    const auto goes_by = [&rules](const std::optional<SegmentSettings>& settings) {
+        if (settings) {
+            rules = std::max(rules, std::size_t{settings->fog_colour} + 1);
+        }
+    };
     for (const auto& segment : table.segments) {
-        if (segment.settings) {
-            rules = std::max(rules, std::size_t{segment.settings->fog_colour} + 1);
+        goes_by(segment.settings);
+        for (const auto& level : segment.levels) {
+            goes_by(level.settings);
         }
     }
     for (std::size_t rule = 0; rule < colours.by_rule.size(); ++rule) {
@@ -710,7 +756,9 @@ std::optional<SegmentTable> table_from(const PeImage& image, std::uint32_t entry
         throw FormatError("segment table: the loader reads no level");
     }
     add_arrivals(image, loader->arrival_code(), table);
-    add_fog_colours(extract_fog_colours(image, loader->fog_colour_code()), table);
+    const auto frame_code = loader->frame_code();
+    add_level_settings(image, frame_code, table);
+    add_fog_colours(extract_fog_colours(image, frame_code.colour), table);
     return table;
 }
 

@@ -47,8 +47,10 @@
       imported by running the game's arrival routine
 - [x] The colours of the fog for each colour rule and the daylight of each hour, imported
       by running the game's colour routine
-- [ ] Segment settings held elsewhere: the changes the frame routine makes by level and by
-      place, and the values the loader stores straight into globals
+- [x] The settings that the frame routine gives single levels of a segment, imported by
+      running it for each level
+- [ ] Segment settings held elsewhere: the changes the frame routine makes by the party's
+      place and under water, and the values the loader stores straight into globals
 - [ ] Configuration and key bindings
 - [x] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
       ([formats/level.md](formats/level.md))

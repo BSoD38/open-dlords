@@ -47,11 +47,24 @@ struct TestArrival {
     std::uint32_t heading = 0;
 };
 
+// What the frame routine sets while the party is on `from_level` or on a later one.
+struct TestLevelSettings {
+    std::uint8_t from_level = 2;
+    std::vector<float> view_distances{32768.0F};
+    std::optional<std::uint32_t> fog_colour = 3;
+    // Each is start, end, Direct3D's start and end, and the fifth number.
+    std::vector<std::array<float, 5>> fog{{1024.0F, 7370.0F, 12384.0F, 33179.0F, 1.0F}};
+    // With an opacity the colour rule and the numbers go to the fog routine itself, and
+    // else the rule into its global and the numbers to the routine that takes them alone.
+    std::optional<std::uint32_t> fog_opacity;
+};
+
 struct TestSegment {
     std::vector<TestLevelCall> levels;
     std::vector<TestObjectCall> objects;
     std::optional<TestSettings> settings = TestSettings{};
     std::optional<TestArrival> arrival;
+    std::optional<TestLevelSettings> level_settings;
 };
 
 struct TestTerrainArrivals {
@@ -93,12 +106,14 @@ inline std::vector<TestSegment> test_segments() {
         {{{"DOJO02", {150, 150, 33, 44, 0, 0, 0, -17, -22, 0}}},
          {{"DOJO02", 1}},
          TestSettings{},
-         TestArrival{{-2560.5F, 512.0F, 1024.25F}, 1, 256}},
+         TestArrival{{-2560.5F, 512.0F, 1024.25F}, 1, 256},
+         std::nullopt},
         {{{"TOWNMAIN72", {200, 100, 142, 112, 0, 0, 0, -46, -45, 0}},
           {"INTERIOR_INN23", {50, 50, 27, 25, 0, 0, 0, -14, -8, 0}}},
          {{"TOWNMAIN72", 1}, {"INN_AT_NIGHT", 2}},
          TestSettings{1, 49152.0F, 1, 255, {1536.0F, 7192.0F, 14336.0F, 50272.0F, 1.0F}},
-         TestArrival{{1500.75F, -64.5F, -700.3F}, 2, 0}},
+         TestArrival{{1500.75F, -64.5F, -700.3F}, 2, 0},
+         TestLevelSettings{}},
         {},
     };
 }
@@ -111,11 +126,14 @@ inline std::vector<TestSegment> test_segments() {
 // party arrives: by entry number in segment 0, at one place in the other terrain segments,
 // and from a level's origin elsewhere. The last works out the colour of the fog, between
 // the two colours of the rule by the daylight of the hour, and hands it to a renderer that
-// it reaches through a pointer that nothing has set.
+// it reaches through a pointer that nothing has set. A frame routine, which the caller
+// calls unless `frame_called` is false, asks for the level under the party, changes the
+// settings by it and calls the colour routine.
 inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t data_address,
                                        const std::vector<TestSegment>& segments,
                                        const TestSettings& terrain = test_terrain_settings(),
-                                       const TestTerrainArrivals& terrain_arrivals = {}, const TestFog& fog = {}) {
+                                       const TestTerrainArrivals& terrain_arrivals = {}, const TestFog& fog = {},
+                                       bool frame_called = true) {
     ByteBuilder data;
     const auto place = [&data, data_address] { return data_address + static_cast<std::uint32_t>(data.bytes.size()); };
     const auto segment_variable = place();
@@ -194,10 +212,13 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
             code.call("view distance");
         }
     };
-    const auto set_fog = [&](const TestSettings& settings) {
-        for (auto number = settings.fog.rbegin(); number != settings.fog.rend(); ++number) {
+    const auto push_fog = [&push](const std::array<float, 5>& numbers) {
+        for (auto number = numbers.rbegin(); number != numbers.rend(); ++number) {
             push(*number);
         }
+    };
+    const auto set_fog = [&](const TestSettings& settings) {
+        push_fog(settings.fog);
         code.hex("b9").u32(settings.fog_colour); // mov ecx,colour
         if (fog.rule_kept_in_a_global) {
             code.hex("89 0d").u32(colour_rule); // mov [rule],ecx
@@ -207,8 +228,13 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
             code.call("fog colour");
         }
     };
-    // The second call is never run: read as raw bytes it names a place inside the loader.
-    code.call("loader").hex("c3").call("loader", 3).hex("cc cc cc cc cc cc");
+    code.call("loader");
+    if (frame_called) {
+        code.call("frame");
+    }
+    // The call after the return is never run: read as raw bytes it names a place inside the
+    // loader.
+    code.hex("c3").call("loader", 3).hex("cc cc cc cc cc cc");
     code.label("loader")
         .hex("83 ec 40") // sub esp,0x40
         .hex("a1").u32(segment_variable) // mov eax,[segment]
@@ -296,7 +322,9 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     code.label("projection").hex("ff 74 24 04").call("zoom").hex("c2 04 00"); // push [esp+4]
     code.label("view distance").hex("ff 74 24 04").call("projection").hex("c2 04 00");
     code.label("scale model").call("log").hex("c2 04 00");
-    code.label("fog").hex("c2 14 00"); // ret 20
+    // push dword [esp+20], five times; call; ret 20
+    code.label("fog").hex("ff 74 24 14 ff 74 24 14 ff 74 24 14 ff 74 24 14 ff 74 24 14").call("fog numbers").hex("c2 14 00");
+    code.label("fog numbers").hex("c2 14 00");
 
     const auto leave_arrival = [&code] { code.hex("5e 83 c4 0c c3"); }; // pop esi; add esp,12; ret
     const auto set_place = [&](const TestPlace& where) {
@@ -395,5 +423,38 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
         .hex("8b 42 04 8b 10") // mov eax,[edx+4]; mov edx,[eax]
         .hex("51 6a").u8(fog.render_state) // push ecx; push state
         .hex("50 ff 92 e4 00 00 00 c3"); // push eax; call [edx+0xe4]; ret
+
+    code.label("level under the party").hex("33 c0 c3");
+    code.label("frame").call("log").call("level under the party").hex("8b 0d").u32(segment_variable); // mov ecx,[segment]
+    for (std::size_t i = 0; i < segments.size(); ++i) {
+        const auto& settings = segments[i].level_settings;
+        if (!settings) {
+            continue;
+        }
+        const auto next = "frame past " + std::to_string(i);
+        code.hex("83 f9").u8(static_cast<std::uint8_t>(first_test_segment + i)) // cmp ecx,segment
+            .hex("0f 85").relative(next) // jne
+            .hex("83 f8").u8(settings->from_level) // cmp eax,level
+            .hex("0f 8c").relative("frame done"); // jl
+        for (const float view_distance : settings->view_distances) {
+            push(view_distance);
+            code.call("projection");
+        }
+        if (settings->fog_colour && !settings->fog_opacity) {
+            code.hex("c7 05").u32(colour_rule).u32(*settings->fog_colour); // mov dword [rule],colour
+        }
+        for (const auto& numbers : settings->fog) {
+            push_fog(numbers);
+            if (settings->fog_opacity) {
+                // mov ecx,colour; mov edx,opacity
+                code.hex("b9").u32(settings->fog_colour.value_or(0)).hex("ba").u32(*settings->fog_opacity).call("fog");
+            } else {
+                code.call("fog numbers");
+            }
+        }
+        code.jump("frame done");
+        code.label(next);
+    }
+    code.label("frame done").call("fog colour").hex("c3");
     return {code.build(), data.bytes};
 }

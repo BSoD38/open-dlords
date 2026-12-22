@@ -20,6 +20,7 @@ the colour of the fog.
 | Fog colour | `00439160` | `004455c0` |
 | Colour rule | `006a353c` | `007dadb4` |
 | Daylight | `004390b0` | `00445500` |
+| Frame routine | `00442b90` | `00451a40` |
 | Arrival | `004400f0` | `00448660` |
 | Entry number | `006a33d0` | `007dab38` |
 | Levels loaded, over all segments | 54 | 54 |
@@ -267,8 +268,9 @@ own. The colour routine treats rules 0 and 1 alike.
 ### Changes while a segment runs
 
 The frame routine (1.5C `00442b90`, Steam `00451a40`) looks up the level the party stands
-on, or its place on the terrain, and changes the settings with it. It puts the loader's
-settings back when the party leaves. None of this is imported yet.
+on (1.5C `00417510`), or its place on the terrain, and changes the settings with it. It
+stores the colour rule itself and calls the parts of the view distance routine and of the
+fog routine that take the numbers alone.
 
 | Segment | Where | Collector's Edition | Steam Edition |
 |---|---|---|---|
@@ -284,6 +286,20 @@ The flag is `006b01e4` in the Collector's Edition and `007f0f2c` in the Steam re
 camera routine sets it from a height and a flag of the place it looks at (1.5C
 `0051c39a`). The colour of rule 4 suggests the camera being under water; this has not been
 read further.
+
+The rows of segments 45, 47 and 50 are imported, as settings of the levels they hold for:
+levels 2 to 13 of segment 45 and level 2 of segments 47 and 50. `dltool segments` lists
+them. The other rows are not imported: they go by the party's place or by a flag that the
+importer has no way to find, or they set flags of the sky. Nor is the flag that the routine
+sets on level 2 of segments 47 and 50 (1.5C `006a3514`, Steam `007dac8c`), which
+[has the screen cleared to black](#settings-that-are-not-imported).
+
+The routine notes that it has changed the settings (1.5C `006a3608`) and puts the loader's
+back once, when the party is on level 1 again: the fog from where the fog routine kept the
+loader's numbers (1.5C `00604ce8` and on), the view distance from a number of its own. In
+the Steam release that number is 53248 for segment 45, whose loader sets 65536, so level 1
+is seen less far after a visit to another level than before. The imported table leaves
+this out: level 1 has the segment's settings.
 
 ### Settings that are not imported
 
@@ -434,7 +450,27 @@ The colours of the fog come from a third pass, which runs the colour routine:
 16. Each rule number is then run twice more, with the daylight routine replaced by one that
     answers 0 and by one that answers 1: the night colour and the day colour. Number 255
     stands for a number without a rule. The table ends with the last rule that a segment
-    goes by or that gives another colour than number 255.
+    or a level goes by or that gives another colour than number 255.
+
+The settings of single levels come from a fourth pass, which runs the frame routine:
+
+17. The frame routine calls the colour routine. So do the loader and a part of the fog
+    routine. The importer leaves out the calls that lie between the loader's entry and the
+    last call the loader made in any run. Around each call that is left it looks for the
+    routine it belongs to: of the places up to 8192 bytes before it that some instruction
+    calls, and from which the segment number is loaded before a `RET`, the first from which
+    a run arrives at that call. There has to be exactly one such routine.
+18. A run has every call replaced, as for the loader, and each answers the level number,
+    which is what the routine that looks up the level under the party would answer. The
+    first page of memory is mapped, as the routine looks at the party's place through a
+    pointer that nothing has set. The run ends at the call of the colour routine.
+19. The importer runs the routine for each level of each segment. A call of the view
+    distance routine, or of a routine that it calls with one number, sets the view
+    distance. A call of a routine that the fog routine hands its five numbers on to sets
+    the fog, and a store to the global of the colour rule sets the rule. A call of the fog
+    routine itself sets both, as it does for the loader.
+20. What a run sets takes the place of the segment's own settings on that level. A level
+    whose settings come out as the segment's has none of its own.
 
 The importer refuses:
 
@@ -453,16 +489,20 @@ The importer refuses:
   the way above, and a segment that goes by rule 255;
 - a colour routine that sets another render state than the fog colour or none at all, that
   calls no routine or more than one that could give the daylight, or whose colours the
-  daylight does not change, and a daylight outside 0 to 1.
+  daylight does not change, and a daylight outside 0 to 1;
+- an executable in which step 17 finds no frame routine or more than one;
+- a level on which the frame routine sets two view distances, the fog more than once, a fog
+  that is not opaque or whose fifth number is not 1, colour rule 255 or numbers that a
+  segment's settings could not have, or on which it does not come to the colour routine.
 
 | Library | Role |
 |---|---|
 | `libs/importer` (`odl::importer`) | `extract_segment_table`, over `X86Machine` and `x86_read_routine` |
 | `libs/data` (`odl::data`) | Reads the imported file: `SegmentTable`, `Segment`, `SegmentSettings`, `SegmentLevel`, `SegmentArrival`, `SegmentEntry`, `FogColour` |
 
-`FogColour::at` gives the colour of a rule for a daylight, rounded to the nearest whole
-number as the Steam release does, and `SegmentTable::daylight_at` the daylight for an hour
-and a part of it.
+`Segment::settings_on` gives the settings for the level the party is on. `FogColour::at`
+gives the colour of a rule for a daylight, rounded to the nearest whole number as the Steam
+release does, and `SegmentTable::daylight_at` the daylight for an hour and a part of it.
 
 ### The imported file
 
@@ -472,7 +512,7 @@ then the colours of the fog and the daylight.
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLS` |
-| 0x04 | u32 | Format version, 4. A file of another version is imported again |
+| 0x04 | u32 | Format version, 5. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Segment count, 64 |
@@ -498,6 +538,8 @@ settings, and a terrain segment has no levels.
 | i32 × 2 | x and z of the origin, in cells |
 | i32 × 2 | x and z of the footprint's lowest corner, counted from the origin |
 | i32 × 2 | Width and depth of the footprint, above 0 |
+| u8 | 1 when the level has settings of its own, else 0 |
+| f32, u8, f32 × 4 | Only then: the view distance, the colour rule and the two ranges of the fog, as in the segment's settings. The water texture is the segment's |
 
 After the levels comes the segment's own arrival, when the flags say it has one. A segment
 with settings then has a u8 count of entries and the entries, in rising order of their
@@ -524,8 +566,11 @@ original data: it belongs in the user's data folder and never in the repository.
 
 ## Open points
 
-- The settings the frame routine changes by level and by place, and the settings the loader
-  stores straight into globals, above. None is imported.
+- The settings the frame routine changes by the party's place on the terrain and while its
+  flag is set, the sky it takes away in segment 46, and the settings the loader stores
+  straight into globals, above. None is imported.
+- The opacity that the frame routine stores beside the colour rule is not read. It is 255
+  wherever the imported settings come from.
 - The grey of the Steam release's fourth sky and the mist of its rules 7 and 8, above,
   which are not imported, and what tells rule 8 from rule 7.
 - What the number that the fog routine makes from the daylight does (1.5C `0052cf60`).

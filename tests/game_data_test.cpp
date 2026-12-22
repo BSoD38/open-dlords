@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <optional>
 #include <regex>
+#include <map>
 #include <set>
 #include <string>
 #include <string_view>
@@ -810,6 +811,53 @@ TEST_CASE("game data: the imported segment settings fit the segments and the fil
         CHECK(view_distances == (steam ? std::set<float>{49152.0F, 53248.0F, 65536.0F, 106496.0F}
                                        : std::set<float>{49152.0F, 53248.0F, 65536.0F, 71680.0F}));
         CHECK(fog_colours == (steam ? std::set<int>{0, 1, 2, 7} : std::set<int>{0, 1, 2}));
+    }
+}
+
+TEST_CASE("game data: the imported settings of single levels are those the frame routine sets") {
+    using odl::data::SegmentSettings;
+    using odl::data::SegmentTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const TemporaryDirectory imported;
+        odl::importer::import_game(root, imported.path);
+        const auto table = SegmentTable::parse(read_file(imported.path / SegmentTable::file_name));
+
+        std::map<std::size_t, std::size_t> levels_with_settings;
+        for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
+            CAPTURE(number);
+            const auto& segment = table.segment(number);
+            for (std::size_t level = 1; level <= segment.levels.size(); ++level) {
+                CAPTURE(level);
+                const auto& own = segment.levels[level - 1].settings;
+                if (!own) {
+                    continue;
+                }
+                ++levels_with_settings[number];
+                // The first level of a segment keeps the segment's settings.
+                CHECK(level > 1);
+                CHECK(*own != *segment.settings);
+                CHECK(own->water_texture == segment.settings->water_texture);
+                CHECK(own->fog_end < own->view_distance);
+                CHECK(own->device_fog_end >= own->view_distance);
+                CHECK(*own == *segment.levels[1].settings);
+            }
+        }
+        CHECK(levels_with_settings == std::map<std::size_t, std::size_t>{{45, 12}, {47, 1}, {50, 1}});
+
+        const auto& shadow_realm = table.segment(45).settings_on(2);
+        CHECK(shadow_realm.view_distance == 131072.0F);
+        CHECK(shadow_realm.fog_colour == 3);
+        CHECK(shadow_realm.fog_end == (steam ? 12800.0F : 6552.0F));
+        const auto& chamber = table.segment(47).settings_on(2);
+        CHECK(chamber.view_distance == 32768.0F);
+        CHECK(chamber.fog_colour == table.segment(47).settings->fog_colour);
+        CHECK(chamber.fog_end == (steam ? 3200.0F : 7370.0F));
+        CHECK(table.segment(50).settings_on(2) ==
+              SegmentSettings{false, table.segment(50).settings->water_texture, chamber.view_distance,
+                              chamber.fog_colour, chamber.fog_start, chamber.fog_end, chamber.device_fog_start,
+                              chamber.device_fog_end});
     }
 }
 

@@ -15,7 +15,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'S'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 4;
+constexpr std::uint32_t format_version = 5;
 
 enum SegmentFlag : std::uint8_t {
     HasSettings = 1,
@@ -61,6 +61,18 @@ void each_distance(Settings& settings, Field&& field) {
     field(settings.fog_end);
     field(settings.device_fog_start);
     field(settings.device_fog_end);
+}
+
+void append_view(std::vector<std::byte>& file, const SegmentSettings& settings) {
+    append(file, std::bit_cast<std::uint32_t>(settings.view_distance), 4);
+    append(file, settings.fog_colour, 1);
+    each_distance(settings, [&file](float value) { append(file, std::bit_cast<std::uint32_t>(value), 4); });
+}
+
+void read_view(ByteReader& reader, SegmentSettings& settings) {
+    settings.view_distance = reader.read<float>();
+    settings.fog_colour = reader.read<std::uint8_t>();
+    each_distance(settings, [&reader](float& value) { value = reader.read<float>(); });
 }
 
 void append_arrival(std::vector<std::byte>& file, const SegmentArrival& arrival) {
@@ -112,6 +124,14 @@ void require_whole(const Segment& segment) {
     if (segment.settings->terrain && !segment.levels.empty()) {
         throw FormatError("segment table: a segment has both terrain and levels");
     }
+    for (const auto& level : segment.levels) {
+        const bool own_settings_valid =
+            !level.settings || (SegmentTable::valid_settings(*level.settings) && !level.settings->terrain &&
+                                level.settings->water_texture == segment.settings->water_texture);
+        if (!own_settings_valid) {
+            throw FormatError("segment table: a level has settings that make no sense");
+        }
+    }
 }
 
 void require_whole_fog(const SegmentTable& table) {
@@ -121,8 +141,13 @@ void require_whole_fog(const SegmentTable& table) {
     if (table.fog_colours.size() > max_fog_colours || !daylight_valid) {
         throw FormatError("segment table: fog colours or daylight that make no sense");
     }
+    const auto held = [&table](const std::optional<SegmentSettings>& settings) {
+        return !settings || settings->fog_colour < table.fog_colours.size();
+    };
     for (const auto& segment : table.segments) {
-        if (segment.settings && segment.settings->fog_colour >= table.fog_colours.size()) {
+        const bool levels_held = std::all_of(segment.levels.begin(), segment.levels.end(),
+                                             [&held](const SegmentLevel& level) { return held(level.settings); });
+        if (!held(segment.settings) || !levels_held) {
             throw FormatError("segment table: a segment has a fog colour that the table does not hold");
         }
     }
@@ -144,6 +169,15 @@ std::optional<SegmentArrival> Segment::arrival_by(std::uint8_t entry) const {
     const auto found = std::find_if(entries.begin(), entries.end(),
                                     [entry](const SegmentEntry& candidate) { return candidate.number == entry; });
     return found != entries.end() ? found->arrival : arrival;
+}
+
+const SegmentSettings& Segment::settings_on(std::size_t level) const {
+    if (level < 1 || level > levels.size()) {
+        throw FormatError("segment table: no such level");
+    }
+    const auto& own = levels[level - 1].settings;
+    // A segment with levels has settings.
+    return own ? *own : settings.value();
 }
 
 FogColour::Rgb FogColour::at(float daylight) const {
@@ -217,9 +251,7 @@ SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
             auto& settings = segment.settings.emplace();
             settings.terrain = (flags & Terrain) != 0;
             settings.water_texture = read_text(reader);
-            settings.view_distance = reader.read<float>();
-            settings.fog_colour = reader.read<std::uint8_t>();
-            each_distance(settings, [&reader](float& value) { value = reader.read<float>(); });
+            read_view(reader, settings);
         }
         const std::size_t level_count = reader.read<std::uint8_t>();
         if (level_count > max_levels) {
@@ -232,6 +264,14 @@ SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
             each_place_field(level, [&reader](std::int32_t& value) { value = reader.read<std::int32_t>(); });
             if (level.width <= 0 || level.depth <= 0) {
                 throw FormatError("segment table: a level has no footprint");
+            }
+            const auto has_own_settings = reader.read<std::uint8_t>();
+            if (has_own_settings > 1 || (has_own_settings == 1 && !segment.settings)) {
+                throw FormatError("segment table: a level has settings that make no sense");
+            }
+            if (has_own_settings == 1) {
+                level.settings = segment.settings;
+                read_view(reader, *level.settings);
             }
         }
         if ((flags & HasArrival) != 0) {
@@ -276,9 +316,7 @@ std::vector<std::byte> SegmentTable::serialize() const {
         if (const auto& settings = segment.settings) {
             append(file, HasSettings | (settings->terrain ? Terrain : 0) | (segment.arrival ? HasArrival : 0), 1);
             append_text(file, settings->water_texture);
-            append(file, std::bit_cast<std::uint32_t>(settings->view_distance), 4);
-            append(file, settings->fog_colour, 1);
-            each_distance(*settings, [&file](float value) { append(file, std::bit_cast<std::uint32_t>(value), 4); });
+            append_view(file, *settings);
         } else {
             append(file, 0, 1);
         }
@@ -290,6 +328,10 @@ std::vector<std::byte> SegmentTable::serialize() const {
             append_name(file, level.name);
             append_name(file, level.objects);
             each_place_field(level, [&file](std::int32_t value) { append(file, static_cast<std::uint32_t>(value), 4); });
+            append(file, level.settings ? 1 : 0, 1);
+            if (level.settings) {
+                append_view(file, *level.settings);
+            }
         }
         if (segment.arrival) {
             append_arrival(file, *segment.arrival);

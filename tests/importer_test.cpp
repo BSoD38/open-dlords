@@ -222,6 +222,24 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x402004) == 0);
         CHECK(machine.reg(X86Machine::ESP) == stack);
     }
+    SUBCASE("a hook can end the run and tell where the call was made") {
+        // call f; mov dword [0x402000],1; call f; mov dword [0x402004],2; ret; f: ret
+        const auto image = image_with("e8 1a 00 00 00 c7 05 00 20 40 00 01 00 00 00 e8 0b 00 00 00 "
+                                      "c7 05 04 20 40 00 02 00 00 00 c3 c3");
+        X86Machine machine(image);
+        std::vector<std::uint32_t> made_at;
+        machine.replace_calls([&](X86Machine& m, std::uint32_t) {
+            made_at.push_back(m.instruction());
+            if (made_at.size() == 2) {
+                m.stop();
+            }
+            return true;
+        });
+        machine.call(code_address, step_limit);
+        CHECK(made_at == std::vector<std::uint32_t>{0x401000, 0x40100F});
+        CHECK(u32_at(machine, 0x402000) == 1);
+        CHECK(u32_at(machine, 0x402004) == 0);
+    }
     SUBCASE("comparisons of numbers set what the game's jumps go by") {
         // The number at 0x402100, kept between 0 and 255:
         // fld dword [0x402100]; fcom dword [0x402104]; fnstsw ax; test ah,1; je not_below; fstp st(0); fldz
@@ -562,6 +580,7 @@ TEST_CASE("import") {
         CHECK(segments.segment(0).settings->terrain);
         CHECK(segments.segment(0).arrival_by(2) == odl::data::SegmentArrival{105600, 0, 121000, 295});
         CHECK(segments.segment(5).arrival == odl::data::SegmentArrival{52700, -64, 50499, 0});
+        CHECK(segments.segment(5).settings_on(2).view_distance == 32768.0F);
         REQUIRE(segments.fog_colours.size() == 4);
         CHECK(segments.fog_colours[1].day == odl::data::FogColour::Rgb{48, 108, 120});
         CHECK(segments.daylight_at(7, 0.5F) == 0.625F);

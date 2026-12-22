@@ -35,12 +35,14 @@ SegmentTable small_table() {
     table.segments[0].settings = SegmentSettings{true, "sky.bmp", 71680.0F, 0, 2560.0F, 6540.0F, 25600.0F, 65400.0F};
     table.segments[0].entries = {{0, {108000, 0, 149000, 768}}, {2, {105600, 0, 121000, 295}}};
     table.segments[4].settings = SegmentSettings{false, "", 65536.0F, 2, 4096.0F, 6552.0F, 40960.0F, 82178.0F};
-    table.segments[4].levels = {{"DOJO02", "DOJO02", 150, 150, -17, -22, 33, 44}};
+    table.segments[4].levels = {{"DOJO02", "DOJO02", 150, 150, -17, -22, 33, 44, {}}};
     table.segments[4].arrival = SegmentArrival{151039, -512, 154624, 256};
     table.segments[39].settings = SegmentSettings{false, "pool00.bmp", 65536.0F, 1, 1536.0F, 7192.0F, 14336.0F, 65584.0F};
     table.segments[40].settings = SegmentSettings{false, "pool00.bmp", 49152.0F, 1, 1536.0F, 7192.0F, 14336.0F, 50272.0F};
-    table.segments[40].levels = {{"TOWNMAIN72", "TOWNMAIN72", 200, 100, -46, -45, 142, 112},
-                                 {"INTERIOR_INN23", "INN_AT_NIGHT", 50, 50, -14, -8, 27, 25}};
+    table.segments[40].levels = {
+        {"TOWNMAIN72", "TOWNMAIN72", 200, 100, -46, -45, 142, 112, {}},
+        {"INTERIOR_INN23", "INN_AT_NIGHT", 50, 50, -14, -8, 27, 25,
+         SegmentSettings{false, "pool00.bmp", 32768.0F, 3, 1024.0F, 7370.0F, 12384.0F, 33179.0F}}};
     table.fog_colours = {{{11, 15, 24}, {48, 108, 120}}, {{11, 15, 24}, {48, 108, 120}}, {}, {{8, 24, 28}, {8, 24, 28}}};
     table.daylight = {0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.25F, 0.5F, 0.75F, 1.0F, 1.0F, 1.0F,
                       1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 0.75F, 0.5F, 0.25F, 0.0F, 0.0F, 0.0F};
@@ -55,8 +57,10 @@ std::size_t first_difference(const SegmentTable& a, const SegmentTable& b) {
                                     file_a.begin());
 }
 
-PeImage image_with_loader(const std::vector<TestSegment>& segments, const TestFog& fog = {}) {
-    const auto loader = build_segment_loader(0x401000, 0x402000, segments, test_terrain_settings(), {}, fog);
+PeImage image_with_loader(const std::vector<TestSegment>& segments, const TestFog& fog = {},
+                          bool frame_called = true) {
+    const auto loader =
+        build_segment_loader(0x401000, 0x402000, segments, test_terrain_settings(), {}, fog, frame_called);
     return PeImage::parse(
         build_pe(0x400000, {{".text", 0x1000, 0x1000, loader.code, true}, {".data", 0x2000, 0x1000, loader.data, false}}));
 }
@@ -126,6 +130,41 @@ TEST_CASE("SegmentTable") {
         REQUIRE(file[heading + 1] == std::byte{1});
         file[heading + 1] = std::byte{5};
         CHECK_THROWS_AS(SegmentTable::parse(file), FormatError);
+    }
+    SUBCASE("gives the settings for the level the party is on") {
+        const auto table = SegmentTable::parse(small_table().serialize());
+        const auto& town = table.segment(40);
+        CHECK(town.settings_on(1) == *town.settings);
+        CHECK(town.settings_on(2) ==
+              SegmentSettings{false, "pool00.bmp", 32768.0F, 3, 1024.0F, 7370.0F, 12384.0F, 33179.0F});
+        CHECK(!town.levels[0].settings);
+        CHECK_THROWS_AS(town.settings_on(0), FormatError);
+        CHECK_THROWS_AS(town.settings_on(3), FormatError);
+        CHECK_THROWS_AS(table.segment(0).settings_on(1), FormatError);
+
+        const auto refused = [](auto&& change, const char* message = "segment table: a level has settings that make no sense") {
+            auto changed = small_table();
+            change(*changed.segments[40].levels[1].settings);
+            CHECK_THROWS_WITH_AS(changed.serialize(), message, FormatError);
+        };
+        refused([](SegmentSettings& settings) { settings.view_distance = -1.0F; });
+        refused([](SegmentSettings& settings) { settings.fog_end = settings.fog_start; });
+        refused([](SegmentSettings& settings) { settings.terrain = true; });
+        refused([](SegmentSettings& settings) { settings.water_texture = "lava00.bmp"; });
+        refused([](SegmentSettings& settings) { settings.fog_colour = 4; },
+                "segment table: a segment has a fog colour that the table does not hold");
+
+        // A level's own settings are a byte of 1 and then 21 bytes: the view distance, the
+        // colour rule and the four numbers of the fog.
+        auto without = small_table();
+        without.segments[40].levels[1].settings.reset();
+        const auto with_file = small_table().serialize();
+        const auto flag = first_difference(without, small_table());
+        REQUIRE(with_file[flag] == std::byte{1});
+        auto file = with_file;
+        file[flag] = std::byte{2};
+        CHECK_THROWS_AS(SegmentTable::parse(file), FormatError);
+        CHECK(with_file.size() == without.serialize().size() + 21);
     }
     SUBCASE("colours the fog by the daylight of the hour") {
         const auto table = SegmentTable::parse(small_table().serialize());
@@ -284,9 +323,12 @@ TEST_CASE("extract_segment_table") {
             CAPTURE(number);
             CHECK(table.segments[number].levels.size() == (number == 4 ? 1 : number == 5 ? 2 : 0));
         }
-        CHECK(table.segments[4].levels[0] == SegmentLevel{"DOJO02", "DOJO02", 150, 150, -17, -22, 33, 44});
-        CHECK(table.segments[5].levels[0] == SegmentLevel{"TOWNMAIN72", "TOWNMAIN72", 200, 100, -46, -45, 142, 112});
-        CHECK(table.segments[5].levels[1] == SegmentLevel{"INTERIOR_INN23", "INN_AT_NIGHT", 50, 50, -14, -8, 27, 25});
+        CHECK(table.segments[4].levels[0] == SegmentLevel{"DOJO02", "DOJO02", 150, 150, -17, -22, 33, 44, {}});
+        CHECK(table.segments[5].levels[0] ==
+              SegmentLevel{"TOWNMAIN72", "TOWNMAIN72", 200, 100, -46, -45, 142, 112, {}});
+        CHECK(table.segments[5].levels[1] ==
+              SegmentLevel{"INTERIOR_INN23", "INN_AT_NIGHT", 50, 50, -14, -8, 27, 25,
+                           SegmentSettings{false, "pool00.bmp", 32768.0F, 3, 1024.0F, 7370.0F, 12384.0F, 33179.0F}});
         CHECK(SegmentTable::parse(table.serialize()).segments == table.segments);
 
         const SegmentSettings terrain{true, "sky.bmp", 71680.0F, 0, 2560.0F, 6540.0F, 25600.0F, 65400.0F};
@@ -331,6 +373,72 @@ TEST_CASE("extract_segment_table") {
         CHECK(partly.segments[4].arrival == table.segments[4].arrival);
         CHECK(!partly.segments[5].arrival);
     }
+    SUBCASE("runs the frame routine for every level and notes the settings it changes") {
+        const SegmentSettings town{false, "pool00.bmp", 49152.0F, 1, 1536.0F, 7192.0F, 14336.0F, 50272.0F};
+        const SegmentSettings indoors{false, "pool00.bmp", 32768.0F, 3, 1024.0F, 7370.0F, 12384.0F, 33179.0F};
+        const auto table = extract_segment_table(image_with_loader(test_segments()));
+        CHECK(!table.segments[4].levels[0].settings);
+        CHECK(!table.segments[5].levels[0].settings);
+        CHECK(table.segments[5].levels[1].settings == indoors);
+        CHECK(table.segments[5].settings_on(1) == town);
+        CHECK(table.segments[5].settings_on(2) == indoors);
+        CHECK(SegmentTable::parse(table.serialize()).segments == table.segments);
+
+        const auto with = [](auto&& change) {
+            auto segments = test_segments();
+            change(*segments[1].level_settings);
+            return extract_segment_table(image_with_loader(segments)).segments[5];
+        };
+        const auto everywhere = with([](TestLevelSettings& settings) { settings.from_level = 1; });
+        CHECK(everywhere.levels[0].settings == indoors);
+        CHECK(everywhere.levels[1].settings == indoors);
+        const auto nowhere = with([](TestLevelSettings& settings) { settings.from_level = 3; });
+        CHECK(!nowhere.levels[1].settings);
+
+        // What the routine leaves alone stays the segment's.
+        const auto farther = with([](TestLevelSettings& settings) {
+            settings.view_distances = {131072.0F, 131072.0F};
+            settings.fog_colour.reset();
+            settings.fog.clear();
+        });
+        CHECK(farther.levels[1].settings ==
+              SegmentSettings{false, "pool00.bmp", 131072.0F, 1, 1536.0F, 7192.0F, 14336.0F, 50272.0F});
+        const auto same = with([](TestLevelSettings& settings) {
+            settings.view_distances = {49152.0F};
+            settings.fog_colour = 1;
+            settings.fog = {{1536.0F, 7192.0F, 14336.0F, 50272.0F, 1.0F}};
+        });
+        CHECK(!same.levels[1].settings);
+
+        const auto through_the_fog_routine = with([](TestLevelSettings& settings) { settings.fog_opacity = 255; });
+        CHECK(through_the_fog_routine.levels[1].settings == indoors);
+    }
+    SUBCASE("says which level it cannot change the settings on") {
+        const auto fails_with = [](auto&& change, const std::string& reason) {
+            auto segments = test_segments();
+            change(*segments[1].level_settings);
+            const auto message = "segment table: segment 5 changes its settings on level 2 in a way the importer "
+                                 "does not know (" + reason + ")";
+            CHECK_THROWS_WITH_AS(extract_segment_table(image_with_loader(segments)), message.c_str(), FormatError);
+        };
+        fails_with([](TestLevelSettings& settings) { settings.view_distances = {32768.0F, 65536.0F}; },
+                   "it sets two view distances");
+        fails_with([](TestLevelSettings& settings) { settings.view_distances = {0.0F}; },
+                   "it sets a view distance or a fog that makes no sense");
+        fails_with([](TestLevelSettings& settings) { settings.fog[0][1] = settings.fog[0][0]; },
+                   "it sets a view distance or a fog that makes no sense");
+        fails_with([](TestLevelSettings& settings) { settings.fog[0][4] = 0.5F; },
+                   "it sets a fog whose fifth number is not 1");
+        fails_with([](TestLevelSettings& settings) { settings.fog.push_back(settings.fog[0]); },
+                   "it sets the fog more than once");
+        fails_with([](TestLevelSettings& settings) { settings.fog_colour = 255; },
+                   "it sets a colour rule the importer cannot hold");
+        fails_with([](TestLevelSettings& settings) { settings.fog_opacity = 170; }, "it sets a fog that is not opaque");
+
+        CHECK_THROWS_WITH_AS(extract_segment_table(image_with_loader(test_segments(), {}, false)),
+                             "segment table: no routine changes the settings by level in a way the importer knows",
+                             FormatError);
+    }
     SUBCASE("runs the colour routine for every rule and the daylight routine for every hour") {
         const auto table = extract_segment_table(image_with_loader(test_segments()));
         CHECK(table.fog_colours == std::vector<FogColour>{{{11, 15, 24}, {48, 108, 120}},
@@ -347,10 +455,10 @@ TEST_CASE("extract_segment_table") {
                               {0, 0, 0, 0, 0, 0}};
         five_rules.daylight.fill(0.5F);
         const auto trimmed = extract_segment_table(image_with_loader(test_segments(), five_rules));
-        // The test segments go by the rules 0 to 2. Past the third rule, each is black, as is
-        // a number without a rule.
+        // The test segments go by the rules 0 to 2 and one of their levels by rule 3. The
+        // fifth rule is black, as is a number without a rule.
         CHECK(trimmed.fog_colours ==
-              std::vector<FogColour>{{{0, 0, 0}, {255, 255, 255}}, {}, {{1, 2, 3}, {1, 2, 3}}});
+              std::vector<FogColour>{{{0, 0, 0}, {255, 255, 255}}, {}, {{1, 2, 3}, {1, 2, 3}}, {}});
         CHECK(trimmed.daylight[23] == 0.5F);
 
         // A rule that no segment goes by and that is black ends the table before it.

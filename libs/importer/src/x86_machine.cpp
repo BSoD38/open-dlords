@@ -91,7 +91,8 @@ X86Machine::X86Machine(const PeImage& image) : image_(image) {
 void X86Machine::call(std::uint32_t entry, std::uint64_t step_limit) {
     push(return_address);
     eip_ = entry;
-    for (std::uint64_t steps = 0; eip_ != return_address; ++steps) {
+    stopped_ = false;
+    for (std::uint64_t steps = 0; eip_ != return_address && !stopped_; ++steps) {
         if (steps == step_limit) {
             throw FormatError("x86: routine did not return within the step limit");
         }

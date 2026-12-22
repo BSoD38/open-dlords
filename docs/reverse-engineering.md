@@ -94,6 +94,12 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   for the method and read its arguments from the stack; a method of a COM object takes them
   off itself. The importer reads the colour of the fog this way; see steps 13 to 16 in
   [formats/segment-table.md](formats/segment-table.md#getting-the-table).
+- An executable has no list of where its routines start. To find the routine around an
+  instruction, take the places below it that some `CALL` names and run from each: the first
+  of them from which a run arrives at the instruction is the entry. A place inside the
+  routine also arrives there, so do not take the nearest. The importer finds the frame
+  routine this way from its call of the colour routine; see step 17 in
+  [formats/segment-table.md](formats/segment-table.md#getting-the-table).
 - Text from `D6STRING.DAT` does not show up as strings in the code. The loader (1.5C
   `004450e0`) keeps one pointer per string in arrays, a block of string numbers each, and
   code refers to those pointers. To name one, find its array in the loader. Strings 5000

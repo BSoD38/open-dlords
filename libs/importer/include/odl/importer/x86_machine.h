@@ -43,6 +43,11 @@ public:
     // Runs the function at `entry`, without arguments, until it returns. A machine can run
     // one function after another.
     void call(std::uint32_t entry, std::uint64_t step_limit);
+    // For a hook: ends the run after the instruction that is running. The function is left
+    // where it stood.
+    void stop() { stopped_ = true; }
+    // Where the instruction that is running lies.
+    std::uint32_t instruction() const { return instruction_; }
 
     // Every CALL then runs `hook`, which can stand in for the routine the CALL names. It
     // then leaves the registers and the stack as that routine would have.
@@ -117,6 +122,7 @@ private:
     bool sign_ = false;
     bool overflow_ = false;
     bool parity_ = false;
+    bool stopped_ = false;
     std::vector<double> float_stack_;
     std::uint16_t float_status_ = 0;
     // Round to nearest, 53 bits of precision: what the game runs with.

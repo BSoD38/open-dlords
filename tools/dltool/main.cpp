@@ -345,13 +345,16 @@ int cmd_segments(std::span<const std::string> args) {
         throw std::runtime_error("expected <segments.odl>");
     }
     const auto table = odl::data::SegmentTable::parse(read_file(args[0]));
+    const auto print_view = [](const odl::data::SegmentSettings& settings) {
+        std::cout << "\tview " << settings.view_distance << "\tfog colour " << int{settings.fog_colour} << "\tfog "
+                  << settings.fog_start << " to " << settings.fog_end << "\tdevice fog " << settings.device_fog_start
+                  << " to " << settings.device_fog_end;
+    };
     for (std::size_t number = 0; number < table.segments.size(); ++number) {
         if (const auto& settings = table.segments[number].settings) {
-            std::cout << "segment " << number << '\t' << (settings->terrain ? "terrain" : "levels") << "\tview "
-                      << settings->view_distance << "\tfog colour " << int{settings->fog_colour} << "\tfog "
-                      << settings->fog_start << " to " << settings->fog_end << "\tdevice fog "
-                      << settings->device_fog_start << " to " << settings->device_fog_end << "\twater "
-                      << (settings->water_texture.empty() ? "-" : settings->water_texture) << '\n';
+            std::cout << "segment " << number << '\t' << (settings->terrain ? "terrain" : "levels");
+            print_view(*settings);
+            std::cout << "\twater " << (settings->water_texture.empty() ? "-" : settings->water_texture) << '\n';
         }
         const auto print_arrival = [number](const std::string& entry, const odl::data::SegmentArrival& arrival) {
             std::cout << "segment " << number << "\tarrival " << entry << "\tat " << arrival.x << ' ' << arrival.y << ' '
@@ -369,6 +372,11 @@ int cmd_segments(std::span<const std::string> args) {
             std::cout << "segment " << number << "\tlevel " << i + 1 << '\t' << level.name << "\tobjects " << level.objects
                       << "\tat " << level.x << ' ' << level.z << "\tfootprint " << level.min_x << ' ' << level.min_z
                       << " to " << level.min_x + level.width << ' ' << level.min_z + level.depth << '\n';
+            if (level.settings) {
+                std::cout << "segment " << number << "\tlevel " << i + 1 << "\tsettings";
+                print_view(*level.settings);
+                std::cout << '\n';
+            }
         }
     }
     const auto print_colour = [](const odl::data::FogColour::Rgb& colour) {
