@@ -383,7 +383,7 @@ The running engine never opens the executable. The import step that writes the
 `segments.odl`.
 
 ```sh
-dltool import <game-dir> <out-dir>        # writes <out-dir>/items.odl and segments.odl
+dltool import <game-dir> <out-dir>        # writes items.odl, segments.odl and sprites.odl
 dltool segments <out-dir>/segments.odl    # every segment, the fog colours and the daylight
 ```
 

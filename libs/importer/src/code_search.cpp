@@ -58,6 +58,21 @@ std::vector<std::uint32_t> calls_to(const PeImage& image, const PeImage::Section
     return found;
 }
 
+bool code_mentions(const PeImage& image, std::uint32_t value) {
+    for (const auto& section : image.sections()) {
+        if (!section.executable) {
+            continue;
+        }
+        const auto code = image.file_data(section);
+        for (std::size_t i = 0; i + 4 <= code.size(); ++i) {
+            if (read_u32(code, i) == value) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 std::vector<std::uint32_t> call_targets_up_to(const PeImage& image, const PeImage::Section& section,
                                               std::uint32_t limit) {
     const auto code = image.file_data(section);

@@ -2,12 +2,15 @@
 
 #include "odl/data/item_table.h"
 #include "odl/data/source_id.h"
+#include "odl/data/sprite_kind_table.h"
 #include "odl/formats/byte_reader.h"
 
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <limits>
 #include <span>
+#include <string>
 #include <vector>
 
 using namespace odl::data;
@@ -129,3 +132,69 @@ TEST_CASE("ItemTable file") {
         CHECK_THROWS_AS(ItemTable::parse(std::span(file).first(10)), FormatError);
     }
 }
+
+TEST_CASE("SpriteKindTable file") {
+    SpriteKindTable table;
+    table.source = {4321, 0x8877665544332211ULL};
+    table.kinds = {{"REED_A.AL8", 900.0F, 0.5F}, {"moss_64.bmp", 4.5F, 0.0F}};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip and numbers kinds from 0") {
+        CHECK(file.size() == 24 + 4 + (1 + 10 + 8) + (1 + 11 + 8));
+        const auto loaded = SpriteKindTable::parse(file);
+        CHECK(loaded.source == table.source);
+        REQUIRE(loaded.kinds.size() == 2);
+        CHECK(loaded.kind(0) == SpriteKind{"REED_A.AL8", 900.0F, 0.5F});
+        CHECK(loaded.kind(1) == SpriteKind{"moss_64.bmp", 4.5F, 0.0F});
+        CHECK_THROWS_WITH_AS(loaded.kind(2), "sprite kinds: no such kind", FormatError);
+        CHECK(SpriteKindTable::parse(SpriteKindTable{}.serialize()).kinds.empty());
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(SpriteKindTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(SpriteKindTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(SpriteKindTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(SpriteKindTable::parse(longer), "sprite kinds: more data than the kinds take", FormatError);
+        auto endless = file;
+        endless[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(SpriteKindTable::parse(endless), "sprite kinds: too many kinds", FormatError);
+    }
+    SUBCASE("holds only kinds that name a picture and have a size") {
+        const auto refused = [&table](const SpriteKind& kind) {
+            CAPTURE(kind.file);
+            CHECK(!SpriteKindTable::valid_kind(kind));
+            table.kinds.back() = kind;
+            CHECK_THROWS_WITH_AS(table.serialize(), "sprite kinds: a kind that makes no sense", FormatError);
+        };
+        refused({"", 900.0F, 0.5F});
+        refused({"REED", 900.0F, 0.5F});
+        refused({".AL8", 900.0F, 0.5F});
+        refused({"REED.", 900.0F, 0.5F});
+        refused({"REED.A.AL8", 900.0F, 0.5F});
+        refused({"../REED.AL8", 900.0F, 0.5F});
+        refused({"RE ED.AL8", 900.0F, 0.5F});
+        refused({std::string(76, 'R') + ".AL8", 900.0F, 0.5F});
+        refused({"REED.AL8", 0.0F, 0.5F});
+        refused({"REED.AL8", -1.0F, 0.5F});
+        refused({"REED.AL8", std::numeric_limits<float>::quiet_NaN(), 0.5F});
+        refused({"REED.AL8", 900.0F, -0.1F});
+        refused({"REED.AL8", 900.0F, std::numeric_limits<float>::infinity()});
+        CHECK(SpriteKindTable::valid_kind({std::string(75, 'R') + ".AL8", 900.0F, 0.5F}));
+
+        auto senseless = file;
+        senseless[29] = std::byte{'/'};
+        CHECK_THROWS_WITH_AS(SpriteKindTable::parse(senseless), "sprite kinds: a kind that makes no sense", FormatError);
+    }
+    SUBCASE("refuses more kinds than a file may hold") {
+        table.kinds.assign(SpriteKindTable::max_kinds + 1, {"REED.AL8", 900.0F, 0.5F});
+        CHECK_THROWS_WITH_AS(table.serialize(), "sprite kinds: too many kinds", FormatError);
+    }
+}
+

@@ -19,6 +19,10 @@ std::vector<std::uint32_t> pushes_of(const PeImage& image, const PeImage::Sectio
 // yield places that are not instructions.
 std::vector<std::uint32_t> calls_to(const PeImage& image, const PeImage::Section& section, std::uint32_t target);
 
+// Whether the four bytes of `value` occur in an executable section, as they do where an
+// instruction names that address.
+bool code_mentions(const PeImage& image, std::uint32_t value);
+
 // Targets of CALL instructions that lie at or below `limit`, nearest first. A scan of raw
 // bytes also yields targets that are not real, so each one still has to prove itself.
 std::vector<std::uint32_t> call_targets_up_to(const PeImage& image, const PeImage::Section& section,

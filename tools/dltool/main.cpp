@@ -1,5 +1,6 @@
 #include "odl/data/item_table.h"
 #include "odl/data/segment_table.h"
+#include "odl/data/sprite_kind_table.h"
 #include "odl/formats/al_texture.h"
 #include "odl/formats/code_file.h"
 #include "odl/formats/data_tables.h"
@@ -238,7 +239,8 @@ int cmd_import(std::span<const std::string> args) {
         return 0;
     }
     odl::importer::import_game(args[0], args[1]);
-    for (const auto name : {odl::data::ItemTable::file_name, odl::data::SegmentTable::file_name}) {
+    for (const auto name : {odl::data::ItemTable::file_name, odl::data::SegmentTable::file_name,
+                            odl::data::SpriteKindTable::file_name}) {
         std::cout << "wrote " << (fs::path(args[1]) / name).string() << '\n';
     }
     return 0;
@@ -398,6 +400,18 @@ int cmd_segments(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_sprites(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <sprites.odl>");
+    }
+    const auto table = odl::data::SpriteKindTable::parse(read_file(args[0]));
+    for (std::size_t number = 0; number < table.kinds.size(); ++number) {
+        const auto& kind = table.kinds[number];
+        std::cout << number << '\t' << kind.file << "\tsize " << kind.size << "\tsway " << kind.sway << '\n';
+    }
+    return 0;
+}
+
 int cmd_rawitems(std::span<const std::string> args) {
     if (args.size() != 2) {
         throw std::runtime_error("expected <game-dir> <out-file>");
@@ -431,6 +445,7 @@ constexpr Command commands[] = {
     {"items", "<items.odl> [iname.dat]", "List an imported item table", cmd_items},
     {"item", "<items.odl> <number>", "Print every field of one item", cmd_item},
     {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table", cmd_segments},
+    {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
     {"rawitems", "<game-dir> <out-file>",
      "Save the item table in the executable's own record layout, for studying a release", cmd_rawitems},
     {"table", "<npcs|lists|treasures|monsters|sounds> <file>",

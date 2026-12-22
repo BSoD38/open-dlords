@@ -230,9 +230,9 @@ props have a height below the ground at their place: by 128 units at least, abou
 thousand as a rule, and tens of thousands for some of the numbers 508 to 511.
 
 Sprites are the ground cover: grass, scrub and flowers. Their kinds are a table inside the
-executable (1.5C `0064cf38`, 30 records of 96 bytes) that names a file of `sprites/` and a
-size for each. The terrain uses the kinds 6, 8 to 14 and 24 to 28. Trees and rocks are
-props.
+executable that gives the picture and the size of each; see
+[sprite-kinds.md](sprite-kinds.md). The terrain uses the kinds 6, 8 to 14 and 24 to 28.
+Trees and rocks are props.
 
 | | Collector's Edition | Steam |
 |---|---|---|
@@ -320,8 +320,6 @@ Neither executable contains the names of these files.
 
 - How the editor worked out a node's roughness.
 - The flag `0x04` of scenery records.
-- The fields of a sprite kind besides its file and size, and importing the table from the
-  executables.
 - Prop number 17 among the scenery, which the game treats apart from the others.
 - The numbers of the editor in `TERRDATA.TOB`, and `TERRGRID.RAW`.
 - `terrmap/RGBBUMPMAP.BMP`: read by the game, use not decoded.

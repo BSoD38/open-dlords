@@ -1,16 +1,19 @@
 #include "byte_builder.h"
 #include "pe_builder.h"
 #include "segment_loader_code.h"
+#include "sprite_kind_code.h"
 #include "temporary_directory.h"
 
 #include "odl/data/item_table.h"
 #include "odl/data/segment_table.h"
+#include "odl/data/sprite_kind_table.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/io.h"
 #include "odl/importer/import.h"
 #include "odl/importer/item_decoding.h"
 #include "odl/importer/item_extraction.h"
 #include "odl/importer/pe_image.h"
+#include "odl/importer/sprite_extraction.h"
 #include "odl/importer/x86_decode.h"
 #include "odl/importer/x86_machine.h"
 
@@ -27,6 +30,8 @@
 using namespace odl::importer;
 using odl::data::ItemTable;
 using odl::data::SegmentTable;
+using odl::data::SpriteKind;
+using odl::data::SpriteKindTable;
 using odl::formats::ByteReader;
 using odl::formats::FormatError;
 
@@ -516,7 +521,15 @@ std::vector<std::byte> game_executable() {
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
-                                 {".rdata", 0x15000, 0x1000, loader.data, false}});
+                                 {".rdata", 0x15000, 0x1000, loader.data, false},
+                                 {".text3", 0x16000, 0x1000, build_sprite_code(0x416000, test_sprite_kinds()), true}});
+}
+
+constexpr std::uint32_t sprite_code_address = 0x401000;
+
+PeImage image_with_sprites(const std::vector<TestSpriteKind>& kinds, const TestSpriteCode& shape = {}) {
+    return PeImage::parse(
+        build_pe(image_base, {{".text", 0x1000, 0x1000, build_sprite_code(sprite_code_address, kinds, shape), true}}));
 }
 
 PeImage image_with_code(const std::vector<std::byte>& code) {
@@ -554,6 +567,55 @@ TEST_CASE("extract_item_table") {
     }
 }
 
+TEST_CASE("extract_sprite_kinds") {
+    SUBCASE("finds the table through the routine that names a kind's picture and reads it to its end") {
+        const auto table = extract_sprite_kinds(image_with_sprites(test_sprite_kinds()));
+        REQUIRE(table.kinds.size() == 3);
+        CHECK(table.kinds[0] == SpriteKind{"REED_A.AL8", 900.0F, 0.5F});
+        CHECK(table.kinds[1] == SpriteKind{"MOSS_64.BMP", 4.5F, 1.0F});
+        CHECK(table.kinds[2] == SpriteKind{"THISTLE.AL8", 1280.0F, 0.25F});
+        CHECK(table.source == odl::data::SourceId{});
+    }
+    SUBCASE("fails when no routine puts a kind's name into the path first") {
+        CHECK_THROWS_WITH_AS(extract_sprite_kinds(image_with_code(from_hex("C3"))),
+                             "sprite kinds: no routine in the executable builds the path of a sprite's picture",
+                             FormatError);
+        TestSpriteCode other_call_first;
+        other_call_first.formats_first = false;
+        CHECK_THROWS_AS(extract_sprite_kinds(image_with_sprites(test_sprite_kinds(), other_call_first)), FormatError);
+    }
+    SUBCASE("fails on records it does not know the layout of") {
+        TestSpriteCode smaller_records;
+        smaller_records.record_multiplier = 2;
+        CHECK_THROWS_WITH_AS(extract_sprite_kinds(image_with_sprites(test_sprite_kinds(), smaller_records)),
+                             "sprite kinds: records of a size the importer does not know", FormatError);
+        const char* other_fields = "sprite kinds: the game reads the records in a way the importer does not know";
+        TestSpriteCode size_elsewhere;
+        size_elsewhere.reads_size = false;
+        CHECK_THROWS_WITH_AS(extract_sprite_kinds(image_with_sprites(test_sprite_kinds(), size_elsewhere)),
+                             other_fields, FormatError);
+        TestSpriteCode sway_elsewhere;
+        sway_elsewhere.reads_sway = false;
+        CHECK_THROWS_WITH_AS(extract_sprite_kinds(image_with_sprites(test_sprite_kinds(), sway_elsewhere)),
+                             other_fields, FormatError);
+    }
+    SUBCASE("fails on a record that is not a kind, and on a table without kinds") {
+        const char* senseless = "sprite kinds: a record the importer cannot make sense of";
+        const auto fails_with = [&](const TestSpriteKind& kind) {
+            CHECK_THROWS_WITH_AS(extract_sprite_kinds(image_with_sprites({test_sprite_kinds().front(), kind})),
+                                 senseless, FormatError);
+        };
+        fails_with({"REED_B.AL8", 0.0F, 0.5F});
+        fails_with({"REED_B.AL8", 900.0F, -0.5F});
+        fails_with({"REED_B.AL8", std::numeric_limits<float>::infinity(), 0.5F});
+        fails_with({"REED_B", 900.0F, 0.5F});
+        fails_with({"..\\REED.AL8", 900.0F, 0.5F});
+        fails_with({"REED_B.AL8", 900.0F, 0.5F, "x"});
+        CHECK_THROWS_WITH_AS(extract_sprite_kinds(image_with_sprites({})), "sprite kinds: the table is empty",
+                             FormatError);
+    }
+}
+
 TEST_CASE("import") {
     const TemporaryDirectory game;
     const TemporaryDirectory imported;
@@ -584,6 +646,11 @@ TEST_CASE("import") {
         REQUIRE(segments.fog_colours.size() == 4);
         CHECK(segments.fog_colours[1].day == odl::data::FogColour::Rgb{48, 108, 120});
         CHECK(segments.daylight_at(7, 0.5F) == 0.625F);
+
+        const auto sprites = SpriteKindTable::parse(odl::formats::read_file(imported.path / SpriteKindTable::file_name));
+        CHECK(sprites.source == odl::data::SourceId::of(executable));
+        REQUIRE(sprites.kinds.size() == 3);
+        CHECK(sprites.kind(2) == SpriteKind{"THISTLE.AL8", 1280.0F, 0.25F});
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);
@@ -600,6 +667,11 @@ TEST_CASE("import") {
         import_game(game.path, imported.path);
         CHECK(!import_needed(game.path, imported.path));
         std::filesystem::remove(imported.path / SegmentTable::file_name);
+        CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        std::filesystem::remove(imported.path / SpriteKindTable::file_name);
         CHECK(import_needed(game.path, imported.path));
     }
     SUBCASE("fails on an executable that lacks one of the tables") {

@@ -1,5 +1,6 @@
 #include "odl/data/item_table.h"
 #include "odl/data/segment_table.h"
+#include "odl/data/sprite_kind_table.h"
 #include "odl/formats/al_texture.h"
 #include "odl/formats/code_file.h"
 #include "odl/formats/data_tables.h"
@@ -1155,5 +1156,59 @@ TEST_CASE("game data: the terrain files parse and agree with each other") {
             }
         }
         CHECK(other_pixels == 0);
+    }
+}
+
+TEST_CASE("game data: the imported sprite kinds name pictures of the game and cover the terrain's sprites") {
+    using odl::data::SpriteKind;
+    using odl::data::SpriteKindTable;
+    std::vector<SpriteKindTable> tables;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const TemporaryDirectory imported;
+        odl::importer::import_game(root, imported.path);
+        const auto table = SpriteKindTable::parse(read_file(imported.path / SpriteKindTable::file_name));
+        REQUIRE(table.kinds.size() == (is_steam_edition(root) ? 43 : 30));
+        CHECK(table.kind(0) == SpriteKind{"FERNA_256.BMP", 5.0F, 1.0F});
+        CHECK(table.kind(9) == SpriteKind{"FLOWERSA.AL8", 768.0F, 0.35F});
+        CHECK(table.kind(29) == SpriteKind{"TREANTA.AL8", 1024.0F, 1.0F});
+
+        const auto folder = find_file_ignoring_case(root, "sprites");
+        REQUIRE(folder);
+        for (const auto& kind : table.kinds) {
+            CAPTURE(kind.file);
+            const auto picture = find_file_ignoring_case(*folder, kind.file);
+            REQUIRE(picture);
+            if (kind.file.ends_with(".AL8")) {
+                const auto texture = AlTexture::parse(read_file(*picture));
+                CHECK(texture.frames.size() == 1);
+                CHECK(texture.height >= texture.width);
+            }
+        }
+
+        const auto terrain_directory = TerrainFiles::find(root);
+        REQUIRE(terrain_directory);
+        const TerrainFiles terrain(*terrain_directory);
+        std::set<std::int16_t> used;
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            for (const auto& object : terrain.objects(block)) {
+                if (object.kind == TerrainObject::Kind::Sprite) {
+                    used.insert(object.number);
+                }
+            }
+        }
+        for (const auto number : used) {
+            CAPTURE(number);
+            REQUIRE(number >= 0);
+            const auto& kind = table.kind(static_cast<std::size_t>(number));
+            CHECK(kind.file.ends_with(".AL8"));
+            // Sizes in world units; the kinds with .BMP pictures have sizes of a few units.
+            CHECK(kind.size >= 768.0F);
+        }
+        tables.push_back(table);
+    }
+    if (tables.size() == 2) {
+        // The Steam release only adds kinds.
+        CHECK(std::equal(tables[0].kinds.begin(), tables[0].kinds.end(), tables[1].kinds.begin()));
     }
 }

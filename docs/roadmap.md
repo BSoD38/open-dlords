@@ -58,8 +58,11 @@
       fields listed as open in that page
 - [x] Overworld terrain: heights, water, quadtree, textures, scenery and placed objects
       ([formats/terrain.md](formats/terrain.md))
-- [ ] Overworld terrain: the sprite kinds held in the executables, and the fields listed as
-      open in that page
+- [x] Sprite kinds, imported from the table in the executables
+      ([formats/sprite-kinds.md](formats/sprite-kinds.md))
+- [ ] Overworld terrain: the fields listed as open in that page
+- [ ] The table of models inside the executables, which names the files of each model and
+      the sprite kind of a tree
 - [ ] Granny GR2 models and animations
 - [ ] Standalone viewer: a level, an animated model, a texture
 

@@ -2,12 +2,14 @@
 
 #include "odl/data/item_table.h"
 #include "odl/data/segment_table.h"
+#include "odl/data/sprite_kind_table.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/io.h"
 #include "odl/importer/item_decoding.h"
 #include "odl/importer/item_extraction.h"
 #include "odl/importer/pe_image.h"
 #include "odl/importer/segment_extraction.h"
+#include "odl/importer/sprite_extraction.h"
 
 #include <algorithm>
 #include <cctype>
@@ -39,22 +41,27 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     items.source = source;
     auto segments = extract_segment_table(image);
     segments.source = source;
+    auto sprites = extract_sprite_kinds(image);
+    sprites.source = source;
 
     fs::create_directories(output_dir);
     formats::write_file(output_dir / data::ItemTable::file_name, items.serialize());
     formats::write_file(output_dir / data::SegmentTable::file_name, segments.serialize());
+    formats::write_file(output_dir / data::SpriteKindTable::file_name, sprites.serialize());
 }
 
 bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
     const auto items_path = output_dir / data::ItemTable::file_name;
     const auto segments_path = output_dir / data::SegmentTable::file_name;
-    if (!fs::exists(items_path) || !fs::exists(segments_path)) {
+    const auto sprites_path = output_dir / data::SpriteKindTable::file_name;
+    if (!fs::exists(items_path) || !fs::exists(segments_path) || !fs::exists(sprites_path)) {
         return true;
     }
     const auto source = data::SourceId::of(formats::read_file(find_game_executable(game_dir)));
     try {
         return data::ItemTable::parse(formats::read_file(items_path)).source != source ||
-               data::SegmentTable::parse(formats::read_file(segments_path)).source != source;
+               data::SegmentTable::parse(formats::read_file(segments_path)).source != source ||
+               data::SpriteKindTable::parse(formats::read_file(sprites_path)).source != source;
     } catch (const FormatError&) {
         return true;
     }
