@@ -31,12 +31,14 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
 #include <regex>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -1408,6 +1410,92 @@ TEST_CASE("game data: the Granny files unpack to meshes, skeletons and curves th
         CHECK(curves_fit_their_knots);
         CHECK(largest_coordinate < 5000.0F);
         CHECK(longest_normal < 1.001F);
+    }
+}
+
+TEST_CASE("game data: the textures of the Granny files unpack to pictures") {
+    // Granny's own library unpacks these to the same pixels.
+    struct Known {
+        const char* file;
+        std::size_t texture;
+        std::uint32_t width;
+        std::uint32_t height;
+        bool alpha;
+        std::uint64_t pixels;
+    };
+    const std::array<Known, 8> known{{
+        {"4HeadSpinnerA_Basemodel.GR2", 1, 64, 256, true, 0xEF6C5242D22E3DF2},
+        {"4HeadSpinnerA_Basemodel.GR2", 4, 256, 128, false, 0xB7D580686807D492},
+        {"AD_Bridge_WholeB.GR2", 0, 512, 128, true, 0x9CAA6314F1297655},
+        {"Activator_ElvenArin_On.GR2", 1, 128, 32, false, 0x71B7D8E9929BE00E},
+        {"BushT2LargeA.GR2", 0, 8, 8, false, 0xC6ECA08EBDFAB925},
+        {"Candle_celesA.GR2", 1, 16, 64, true, 0x9CE27A630CC812D3},
+        {"Scorab_basemodel.GR2", 0, 64, 64, true, 0xC1111A50936B2D0F},
+        {"ring_talendor.GR2", 0, 128, 32, false, 0x880DC8941CD8DFFD},
+    }};
+    const auto fnv1a = [](std::span<const std::byte> bytes) {
+        std::uint64_t hash = 0xCBF29CE484222325;
+        for (const std::byte byte : bytes) {
+            hash = (hash ^ std::to_integer<std::uint64_t>(byte)) * 0x100000001B3;
+        }
+        return hash;
+    };
+
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        for (const auto& picture : known) {
+            CAPTURE(picture.file);
+            CAPTURE(picture.texture);
+            const auto path = find_file_ignoring_case(root / "grn_model", picture.file);
+            REQUIRE(path);
+            const auto scene = Gr2Scene::parse(read_file(*path));
+            REQUIRE(picture.texture < scene.textures.size());
+            const auto& texture = scene.textures[picture.texture];
+            CHECK(texture.width == picture.width);
+            CHECK(texture.height == picture.height);
+            CHECK(texture.has_alpha() == picture.alpha);
+            CHECK(fnv1a(texture.rgba()) == picture.pixels);
+        }
+
+        auto files = files_matching(root / "grn_model", R"(.*\.gr2)");
+        std::sort(files.begin(), files.end());
+        std::map<std::int32_t, std::size_t> pictures;
+        std::size_t named_only = 0;
+        bool opaque_where_without_alpha = true;
+        constexpr std::size_t every = 16;
+        for (std::size_t i = 0; i < files.size(); i += every) {
+            CAPTURE(files[i].string());
+            const auto scene = Gr2Scene::parse(read_file(files[i]));
+            for (const auto& texture : scene.textures) {
+                if (!texture.has_pixels()) {
+                    ++named_only;
+                    continue;
+                }
+                const auto pixels = texture.rgba();
+                REQUIRE(pixels.size() == std::size_t{texture.width} * texture.height * 4);
+                ++pictures[texture.encoding];
+                if (!texture.has_alpha()) {
+                    for (std::size_t at = 3; at < pixels.size(); at += 4) {
+                        opaque_where_without_alpha &= pixels[at] == std::byte{0xFF};
+                    }
+                }
+            }
+        }
+        CHECK(pictures[Gr2Scene::Texture::bink_encoding] > 250);
+        CHECK(named_only > 50);
+        CHECK(opaque_where_without_alpha);
+
+        // The only pictures that are not packed.
+        const auto shack = find_file_ignoring_case(root / "grn_model", "ShackA.GR2");
+        REQUIRE(shack);
+        std::size_t plain = 0;
+        for (const auto& texture : Gr2Scene::parse(read_file(*shack)).textures) {
+            if (texture.encoding == Gr2Scene::Texture::raw_encoding && texture.has_pixels()) {
+                ++plain;
+                CHECK(texture.rgba().size() == std::size_t{texture.width} * texture.height * 4);
+            }
+        }
+        CHECK(plain == 8);
     }
 }
 

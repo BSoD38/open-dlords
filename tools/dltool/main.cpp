@@ -483,6 +483,7 @@ constexpr Command commands[] = {
     {"gr2", "<file.gr2> [bones|tracks]", "Summarise the models and animations of a Granny file", cmd_gr2},
     {"gr2tree", "<file.gr2> [depth] [elements]", "Show every structure of a Granny file by its members' names",
      cmd_gr2tree},
+    {"gr2texture", "<file.gr2> <texture> <out.tga>", "Unpack a texture of a Granny file into a picture", cmd_gr2texture},
     {"gr2check", "<folder>", "Read every Granny file under a folder and say which cannot be read", cmd_gr2check},
     {"terrain", "<game-dir>", "Summarise the overworld's terrain and list what is placed on it", cmd_terrain},
     {"terrainmap", "<game-dir> <out.tga>", "Draw the overworld from above, one pixel for each tile of ground", cmd_terrainmap},

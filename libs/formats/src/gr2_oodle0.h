@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -51,5 +52,81 @@ private:
     std::array<std::uint32_t, bin_count> bins_{};
     std::uint32_t total_ = 0;
 };
+
+// 32-bit little-endian words, read from the lowest bit up. Past the stream's end it reads zeros.
+class BitSource {
+public:
+    explicit BitSource(std::span<const std::byte> bytes) : bytes_(bytes) {}
+
+    std::uint32_t bit() {
+        if (left_ == 0) {
+            word_ = 0;
+            for (std::size_t i = 0; i < 4 && position_ < bytes_.size(); ++i, ++position_) {
+                word_ |= std::to_integer<std::uint32_t>(bytes_[position_]) << (8 * i);
+            }
+            left_ = 32;
+        }
+        const std::uint32_t value = word_ & 1;
+        word_ >>= 1;
+        --left_;
+        return value;
+    }
+
+    // The first bit read is the lowest of the number.
+    std::uint32_t bits(unsigned count) {
+        std::uint32_t value = 0;
+        for (unsigned i = 0; i < count; ++i) {
+            value |= bit() << i;
+        }
+        return value;
+    }
+
+private:
+    std::span<const std::byte> bytes_;
+    std::size_t position_ = 0;
+    std::uint32_t word_ = 0;
+    unsigned left_ = 0;
+};
+
+// An arithmetic decoder of 31 bits: the code read so far always lies between low_ and high_.
+class ArithmeticDecoder {
+public:
+    explicit ArithmeticDecoder(std::span<const std::byte> stream);
+
+    // Where the code lies when the range between low_ and high_ is cut into `scale` parts.
+    std::uint32_t point(std::uint32_t scale) const;
+    void take(std::uint32_t start, std::uint32_t weight, std::uint32_t scale);
+    // A value below `limit` that is coded with the same weight as every other.
+    std::uint32_t plain(std::uint32_t limit);
+
+private:
+    static constexpr std::uint32_t code_mask = 0x7FFFFFFF;
+
+    std::uint64_t width() const { return std::uint64_t{high_ - low_} + 1; }
+
+    BitSource bits_;
+    std::uint32_t low_ = 0;
+    std::uint32_t high_ = code_mask;
+    std::uint32_t code_ = 0;
+};
+
+// The next value of a stream. `fresh` gives a value that has no entry in the table yet.
+template <class Fresh>
+std::uint32_t next_value_or(Oodle0Table& table, ArithmeticDecoder& coder, Fresh&& fresh) {
+    const std::uint32_t scale = table.total();
+    const auto entry = table.entry_at(coder.point(scale));
+    coder.take(entry.start, entry.weight, scale);
+    if (!table.count(entry.index)) {
+        return table.value(entry.index);
+    }
+    const std::uint32_t value = fresh();
+    table.learn(static_cast<std::uint16_t>(value));
+    return value;
+}
+
+// The same, with a fresh value below `limit` that the coder itself gives.
+inline std::uint32_t next_value(Oodle0Table& table, ArithmeticDecoder& coder, std::uint32_t limit) {
+    return next_value_or(table, coder, [&] { return coder.plain(limit); });
+}
 
 } // namespace odl::formats::gr2

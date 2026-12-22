@@ -15,72 +15,6 @@ constexpr std::uint32_t low_reach_bits = 2;
 constexpr std::uint32_t middle_reach_bits = 8;
 constexpr std::uint32_t high_reach_shift = low_reach_bits + middle_reach_bits;
 
-// A range decoder. Past the stream's end it reads zeros.
-class RangeDecoder {
-public:
-    explicit RangeDecoder(std::span<const std::byte> stream) : bytes_(stream) {
-        const std::uint32_t first = next_byte();
-        low_ = first >> 1;
-        spare_bit_ = first & 1;
-    }
-
-    std::uint32_t point(std::uint32_t scale) {
-        if (scale == 0) {
-            throw FormatError("gr2: an Oodle1 stream with a value that has no range");
-        }
-        while (range_ <= 0x800000) {
-            const std::uint32_t byte = next_byte();
-            low_ = (low_ << 8) | (spare_bit_ << 7) | (byte >> 1);
-            spare_bit_ = byte & 1;
-            range_ <<= 8;
-        }
-        step_ = range_ / scale;
-        return std::min(low_ / step_, scale - 1);
-    }
-
-    // To follow `point` with the same scale.
-    void take(std::uint32_t start, std::uint32_t share, std::uint32_t scale) {
-        low_ -= step_ * start;
-        range_ = start + share < scale ? step_ * share : range_ - step_ * start;
-    }
-
-    std::uint32_t plain(std::uint32_t limit) {
-        const std::uint32_t value = point(limit);
-        take(value, 1, limit);
-        return value;
-    }
-
-private:
-    std::uint32_t next_byte() {
-        return position_ < bytes_.size() ? std::to_integer<std::uint32_t>(bytes_[position_++]) : 0;
-    }
-
-    std::span<const std::byte> bytes_;
-    std::size_t position_ = 0;
-    std::uint32_t low_ = 0;
-    std::uint32_t range_ = 0x80;
-    std::uint32_t step_ = 0;
-    std::uint32_t spare_bit_ = 0;
-};
-
-std::uint32_t next_value(Oodle1Table& table, RangeDecoder& coder, std::uint32_t limit) {
-    table.settle_if_due();
-    const std::uint32_t index = table.entry_at(coder.point(Oodle1Table::scale));
-    coder.take(table.start(index), table.share(index), Oodle1Table::scale);
-    table.count(index);
-    if (index != 0) {
-        return table.value(index);
-    }
-    if (table.late() != 0 && coder.plain(2) == 1) {
-        const std::uint32_t late = table.settled() + 1 + coder.plain(table.late());
-        table.count_late(late);
-        return table.value(late);
-    }
-    const std::uint32_t value = coder.plain(limit);
-    table.add(static_cast<std::uint16_t>(value));
-    return value;
-}
-
 struct RunTables {
     explicit RunTables(const RunSettings& settings)
         : low_reach_limit(std::min(settings.reach + 1, 1u << low_reach_bits)),
@@ -117,6 +51,41 @@ struct RunTables {
 };
 
 } // namespace
+
+RangeDecoder::RangeDecoder(std::span<const std::byte> stream) : bytes_(stream) {
+    const std::uint32_t first = next_byte();
+    low_ = first >> 1;
+    spare_bit_ = first & 1;
+}
+
+std::uint32_t RangeDecoder::point(std::uint32_t scale) {
+    if (scale == 0) {
+        throw FormatError("gr2: an Oodle1 stream with a value that has no range");
+    }
+    while (range_ <= 0x800000) {
+        const std::uint32_t byte = next_byte();
+        low_ = (low_ << 8) | (spare_bit_ << 7) | (byte >> 1);
+        spare_bit_ = byte & 1;
+        range_ <<= 8;
+    }
+    step_ = range_ / scale;
+    return std::min(low_ / step_, scale - 1);
+}
+
+void RangeDecoder::take(std::uint32_t start, std::uint32_t share, std::uint32_t scale) {
+    low_ -= step_ * start;
+    range_ = start + share < scale ? step_ * share : range_ - step_ * start;
+}
+
+std::uint32_t RangeDecoder::plain(std::uint32_t limit) {
+    const std::uint32_t value = point(limit);
+    take(value, 1, limit);
+    return value;
+}
+
+std::uint32_t RangeDecoder::next_byte() {
+    return position_ < bytes_.size() ? std::to_integer<std::uint32_t>(bytes_[position_++]) : 0;
+}
 
 Oodle1Table::Oodle1Table(std::uint32_t largest_value, std::uint32_t distinct_values)
     : distinct_(distinct_values), halve_at_(std::clamp(largest_value * 32, 256u, 15160u)),

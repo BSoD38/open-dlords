@@ -12,101 +12,10 @@ namespace odl::formats::gr2 {
 namespace {
 
 constexpr std::uint32_t code_bits = 31;
-constexpr std::uint32_t code_mask = 0x7FFFFFFF;
 constexpr std::uint32_t top_bit = 0x40000000;
 constexpr std::uint32_t second_bit = 0x20000000;
 
 constexpr std::uint32_t low_reach_bits = 2;
-
-// 32-bit little-endian words, read from the lowest bit up. Past the stream's end it reads zeros.
-class BitSource {
-public:
-    explicit BitSource(std::span<const std::byte> bytes) : bytes_(bytes) {}
-
-    std::uint32_t bit() {
-        if (left_ == 0) {
-            word_ = 0;
-            for (std::size_t i = 0; i < 4 && position_ < bytes_.size(); ++i, ++position_) {
-                word_ |= std::to_integer<std::uint32_t>(bytes_[position_]) << (8 * i);
-            }
-            left_ = 32;
-        }
-        const std::uint32_t value = word_ & 1;
-        word_ >>= 1;
-        --left_;
-        return value;
-    }
-
-private:
-    std::span<const std::byte> bytes_;
-    std::size_t position_ = 0;
-    std::uint32_t word_ = 0;
-    unsigned left_ = 0;
-};
-
-// An arithmetic decoder of 31 bits: the code read so far always lies between low_ and high_.
-class ArithmeticDecoder {
-public:
-    explicit ArithmeticDecoder(std::span<const std::byte> stream) : bits_(stream) {
-        for (std::uint32_t i = 0; i < code_bits; ++i) {
-            code_ = (code_ << 1) | bits_.bit();
-        }
-    }
-
-    std::uint32_t point(std::uint32_t scale) const {
-        if (scale == 0) {
-            throw FormatError("gr2: an Oodle0 stream with a value that has no range");
-        }
-        return static_cast<std::uint32_t>(((std::uint64_t{code_ - low_} + 1) * scale - 1) / width());
-    }
-
-    void take(std::uint32_t start, std::uint32_t weight, std::uint32_t scale) {
-        const std::uint64_t whole = width();
-        high_ = low_ + static_cast<std::uint32_t>(whole * (start + weight) / scale) - 1;
-        low_ = low_ + static_cast<std::uint32_t>(whole * start / scale);
-        for (;;) {
-            if (((low_ ^ high_) & top_bit) == 0) {
-                low_ = (low_ << 1) & code_mask;
-                high_ = ((high_ << 1) | 1) & code_mask;
-                code_ = ((code_ << 1) | bits_.bit()) & code_mask;
-            } else if ((low_ & second_bit) != 0 && (high_ & second_bit) == 0) {
-                // low_ starts 01 and high_ 10: the second bit goes and the first stays.
-                low_ = (low_ & (second_bit - 1)) << 1;
-                high_ = ((high_ << 1) | top_bit | 1) & code_mask;
-                code_ = (((code_ ^ second_bit) << 1) | bits_.bit()) & code_mask;
-            } else {
-                return;
-            }
-        }
-    }
-
-    // A value below `limit` that is coded with the same weight as every other.
-    std::uint32_t plain(std::uint32_t limit) {
-        const std::uint32_t value = point(limit);
-        take(value, 1, limit);
-        return value;
-    }
-
-private:
-    std::uint64_t width() const { return std::uint64_t{high_ - low_} + 1; }
-
-    BitSource bits_;
-    std::uint32_t low_ = 0;
-    std::uint32_t high_ = code_mask;
-    std::uint32_t code_ = 0;
-};
-
-std::uint32_t next_value(Oodle0Table& table, ArithmeticDecoder& coder, std::uint32_t limit) {
-    const std::uint32_t scale = table.total();
-    const auto entry = table.entry_at(coder.point(scale));
-    coder.take(entry.start, entry.weight, scale);
-    if (!table.count(entry.index)) {
-        return table.value(entry.index);
-    }
-    const std::uint32_t value = coder.plain(limit);
-    table.learn(static_cast<std::uint16_t>(value));
-    return value;
-}
 
 std::vector<Oodle0Table> length_tables(const RunSettings& settings) {
     std::vector<Oodle0Table> tables;
@@ -118,6 +27,45 @@ std::vector<Oodle0Table> length_tables(const RunSettings& settings) {
 }
 
 } // namespace
+
+ArithmeticDecoder::ArithmeticDecoder(std::span<const std::byte> stream) : bits_(stream) {
+    for (std::uint32_t i = 0; i < code_bits; ++i) {
+        code_ = (code_ << 1) | bits_.bit();
+    }
+}
+
+std::uint32_t ArithmeticDecoder::point(std::uint32_t scale) const {
+    if (scale == 0) {
+        throw FormatError("gr2: an Oodle0 stream with a value that has no range");
+    }
+    return static_cast<std::uint32_t>(((std::uint64_t{code_ - low_} + 1) * scale - 1) / width());
+}
+
+void ArithmeticDecoder::take(std::uint32_t start, std::uint32_t weight, std::uint32_t scale) {
+    const std::uint64_t whole = width();
+    high_ = low_ + static_cast<std::uint32_t>(whole * (start + weight) / scale) - 1;
+    low_ = low_ + static_cast<std::uint32_t>(whole * start / scale);
+    for (;;) {
+        if (((low_ ^ high_) & top_bit) == 0) {
+            low_ = (low_ << 1) & code_mask;
+            high_ = ((high_ << 1) | 1) & code_mask;
+            code_ = ((code_ << 1) | bits_.bit()) & code_mask;
+        } else if ((low_ & second_bit) != 0 && (high_ & second_bit) == 0) {
+            // low_ starts 01 and high_ 10: the second bit goes and the first stays.
+            low_ = (low_ & (second_bit - 1)) << 1;
+            high_ = ((high_ << 1) | top_bit | 1) & code_mask;
+            code_ = (((code_ ^ second_bit) << 1) | bits_.bit()) & code_mask;
+        } else {
+            return;
+        }
+    }
+}
+
+std::uint32_t ArithmeticDecoder::plain(std::uint32_t limit) {
+    const std::uint32_t value = point(limit);
+    take(value, 1, limit);
+    return value;
+}
 
 Oodle0Table::Oodle0Table(std::uint32_t distinct_values)
     : distinct_(distinct_values), weights_((std::size_t{distinct_values} + 5) & ~std::size_t{3}),

@@ -31,7 +31,7 @@ installs under test.
 | `TERRDATA.GRD`, `TERRDATA.QAD` | Overworld: heights, water, level of detail, and the texture and road of each tile | [terrain.md](terrain.md) | `TerrainGrid`, `TerrainQuadtree` |
 | `TERRDATA.TEX` | Overworld ground textures | [terrain.md](terrain.md#textures-terrdatatex) | `TerrainTextureIndex`, `TerrainTexture` |
 | `TERRDATA.OBJ`, `TERRDATA.LST` | Overworld scenery and placed props, items and monsters | [terrain.md](terrain.md#scenery-terrdataobj) | `TerrainObject`, `TerrainPlacement` |
-| `*.gr2` | Models and animations: meshes, skeletons, materials and curves. The textures packed inside are not unpacked yet | [gr2.md](gr2.md) | `Gr2File`, `Gr2Object`, `Gr2Scene` |
+| `*.gr2` | Models and animations: meshes, skeletons, materials, curves and the textures packed inside | [gr2.md](gr2.md) | `Gr2File`, `Gr2Object`, `Gr2Scene` |
 
 Decoded in part:
 

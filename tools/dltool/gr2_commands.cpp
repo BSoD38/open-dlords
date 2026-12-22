@@ -4,6 +4,7 @@
 #include "odl/formats/gr2.h"
 #include "odl/formats/gr2_scene.h"
 #include "odl/formats/io.h"
+#include "tga.h"
 
 #include <algorithm>
 #include <cctype>
@@ -15,6 +16,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -275,12 +277,12 @@ int cmd_gr2(std::span<const std::string> args) {
         const auto& texture = scene.textures[i];
         std::size_t stored = 0;
         for (const auto& level : texture.mip_levels) {
-            stored += level.size();
+            stored += level.pixels.size();
         }
         std::cout << "texture " << i << ": " << texture.width << " x " << texture.height << ", encoding "
                   << texture.encoding << '/' << texture.sub_format << ", " << texture.bytes_per_pixel
-                  << " bytes a pixel, " << stored << " bytes in " << numbered(texture.mip_levels.size(), "level", "levels")
-                  << ", from " << texture.file << '\n';
+                  << " bytes a pixel, " << (texture.has_alpha() ? "with alpha, " : "") << stored << " bytes in "
+                  << numbered(texture.mip_levels.size(), "level", "levels") << ", from " << texture.file << '\n';
     }
     for (std::size_t i = 0; i < scene.materials.size(); ++i) {
         const auto& material = scene.materials[i];
@@ -366,6 +368,28 @@ int cmd_gr2tree(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_gr2texture(std::span<const std::string> args) {
+    if (args.size() != 3) {
+        throw std::runtime_error("expected <file.gr2> <texture> <out.tga>");
+    }
+    const auto bytes = read_file(args[0]);
+    const auto scene = Gr2Scene::read(Gr2File::parse(bytes));
+    const std::size_t index = std::stoul(args[1]);
+    if (index >= scene.textures.size()) {
+        std::cerr << "the file has " << numbered(scene.textures.size(), "texture", "textures") << '\n';
+        return 1;
+    }
+    const auto& texture = scene.textures[index];
+    auto pixels = texture.rgba();
+    for (std::size_t i = 0; i + 3 < pixels.size(); i += 4) {
+        std::swap(pixels[i], pixels[i + 2]);
+    }
+    write_tga(args[2], texture.width, texture.height, pixels);
+    std::cout << texture.width << " x " << texture.height << (texture.has_alpha() ? " with alpha" : "") << ", from "
+              << texture.file << '\n';
+    return 0;
+}
+
 int cmd_gr2check(std::span<const std::string> args) {
     const auto files = granny_files(args[0]);
     const auto started = std::chrono::steady_clock::now();
@@ -379,6 +403,8 @@ int cmd_gr2check(std::span<const std::string> args) {
     std::size_t bones = 0;
     std::size_t tracks = 0;
     std::size_t unread_curves = 0;
+    std::size_t textures = 0;
+    std::size_t texture_pixels = 0;
     std::map<std::uint32_t, std::size_t> tags;
     for (const auto& path : files) {
         try {
@@ -406,6 +432,12 @@ int cmd_gr2check(std::span<const std::string> args) {
                     unread_curves += !track.position + !track.orientation + !track.scale_shear;
                 }
             }
+            for (const auto& texture : scene.textures) {
+                if (texture.has_pixels()) {
+                    ++textures;
+                    texture_pixels += texture.rgba().size() / 4;
+                }
+            }
             for (const auto& section : file.sections) {
                 unpacked += section.data.size();
             }
@@ -420,7 +452,8 @@ int cmd_gr2check(std::span<const std::string> args) {
               << " with a wrong checksum\n"
               << objects << " structures in " << unpacked << " bytes of data, read in " << taken.count() << " s\n"
               << meshes << " meshes with " << vertices << " vertices and " << triangles << " triangles, " << bones
-              << " bones, " << tracks << " animation tracks, " << unread_curves << " curves not read\n";
+              << " bones, " << tracks << " animation tracks, " << unread_curves << " curves not read\n"
+              << textures << " textures unpacked to " << texture_pixels << " pixels\n";
     for (const auto& [tag, count] : tags) {
         std::printf("tag %08X: %zu files\n", tag, count);
     }

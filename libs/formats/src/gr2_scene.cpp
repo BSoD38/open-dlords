@@ -205,15 +205,16 @@ Gr2Scene::Texture read_texture(const Gr2Object& object) {
         for (std::size_t i = 0; i < levels.size(); ++i) {
             // Later revisions of Granny's structures name the member PixelBytes.
             const auto pixels = levels[i].array(levels[i].has("Pixels") ? "Pixels" : "PixelBytes");
+            auto& level = texture.mip_levels.emplace_back();
+            level.stride = count_of(levels[i], "Stride");
             if (pixels.empty()) {
-                texture.mip_levels.emplace_back();
                 continue;
             }
             if (!pixels.contiguous() || pixels.type().size != 1) {
                 unknown_layout("Pixels");
             }
             const auto data = object.file().bytes(*pixels.place(), pixels.size());
-            texture.mip_levels.emplace_back(data.begin(), data.end());
+            level.pixels.assign(data.begin(), data.end());
         }
     }
     return texture;

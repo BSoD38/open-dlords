@@ -4,10 +4,12 @@ add_library(odl_formats
     src/data_tables.cpp
     src/event_scripts.cpp
     src/gr2.cpp
+    src/gr2_bink.cpp
     src/gr2_oodle0.cpp
     src/gr2_oodle1.cpp
     src/gr2_packing.cpp
     src/gr2_scene.cpp
+    src/gr2_texture.cpp
     src/io.cpp
     src/level_bsp.cpp
     src/level_lighting.cpp

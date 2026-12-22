@@ -9,10 +9,12 @@ this project and needs no `granny2.dll`.
 | `Gr2File` | The sections of a file, unpacked, and where their pointers lead |
 | `Gr2Object`, `Gr2Array`, `Gr2Type` | Any structure of a file, read by the names of its members |
 | `Gr2Scene` | The models of a file: textures, materials, skeletons, meshes, models and animations |
+| `Gr2Scene::Texture::rgba()` | The pixels of a texture, [packed](#packed-textures) or not |
 
 Verified: all 4,965 files of the Collector's Edition and all 4,974 of the Steam release
-unpack, their checksums hold and every structure in them can be walked. Two parts of their
-contents are [not decoded](#open-points): the packed textures and nine files' curves.
+unpack, their checksums hold, every structure in them can be walked and every texture in
+them unpacks to a picture. One part of their contents is [not decoded](#open-points): nine
+files' curves.
 
 ## The files
 
@@ -88,7 +90,7 @@ The sections each have a use:
 | 2 | Indices of those meshes |
 | 3 | Vertices of meshes that bend between bones |
 | 4 | Indices of those meshes |
-| 5 | Pixels of textures, never packed |
+| 5 | Pixels of textures. The section is never packed; the textures in it [are](#packed-textures) |
 | 6 | What can be thrown away after loading: the descriptions of the structures |
 | 7 | What is not loaded |
 
@@ -382,12 +384,49 @@ A texture says how it is stored:
 |---|---|---|---|---|
 | 1 | 0 | 4 | 1,727 | No pixels in the file, only the name of the picture it was made from |
 | 1 | 0 | 2 or 4 | 8 | Pixels as they are, row after row |
-| 3 | 0, 4 or 6 | 3 | 3,439 | Packed |
-| 3 | 0, 1 or 5 | 4 | 1,747 | Packed |
+| 3 | 0, 4 or 6 | 3 | 3,439 | [Packed](#packed-textures) |
+| 3 | 0, 1 or 5 | 4 | 1,747 | [Packed](#packed-textures), with alpha |
 
-Encoding 3 is Granny's own wavelet packing, named after Bink. Its 5,186 textures are 307 MiB
-of section 5, close to half of all the data in the files. They are
-[not unpacked yet](#open-points); the reader hands their bytes over as they are.
+A texture with pixels has one image of one level here. `Gr2Scene::Texture::rgba()` gives
+its pixels as four bytes each, red, green, blue and alpha, rows from the top.
+
+**Pixels as they are.** A level has a `Stride`, the bytes from one row to the next, and
+`Layout` says where a colour lies in a pixel: a pixel is a little-endian number of
+`BytesPerPixel` bytes, and component `i` of red, green, blue and alpha is the
+`BitsForComponent[i]` bits from bit `ShiftForComponent[i]` up. The eight textures of this
+kind are those of one model: five of 16 bits with red in the lowest 5 bits, green in the
+next 6 and blue in the highest 5, and three of 32 bits with red in the lowest byte.
+
+Granny hands pixels over in the layout its caller asks for (granny `500032c0`): it moves
+each component so that its highest bit comes to lie where the highest bit of that
+component is to be, drops the bits that do not fit and leaves at 0 those it has nothing
+for, a whole component too. A texture without alpha so gets an alpha of 0. The reader here
+does otherwise in both: it widens a component of fewer than 8 bits to the nearest of 0 to
+255, and gives an alpha of 255 where a texture has none.
+
+**Packed.** Encoding 3 is Granny's own wavelet packing, named after Bink. Its 5,186 textures
+are 307 MiB of section 5, close to half of all the data in the files, and unpack to 283
+million pixels.
+
+### How the game uses the textures
+
+From the executable of the Collector's Edition:
+
+- When it loads a model's file, the game goes through the file's `Textures` (1.5C
+  `0046e440`). It names each by its `FromFileName` without the folders, and for one whose
+  `Width` and `Height` are not 0 it makes a Direct3D texture of one level and has Granny
+  copy the first level of the first image into it with `GrannyCopyTextureImage` (1.5C
+  `0046e520`).
+- When it sets up a mesh, it asks Granny for the diffuse texture of each material
+  (`GrannyGetMaterialTextureByType` with type 2, which Granny finds by the use
+  `Diffuse Color`, or `color` in the files made with Maya) and looks for the texture's
+  name among those of the file. If the name is not there, or has no pixels, it loads the
+  picture `CacheTex/<name>` with D3DX, once for all models that name it (1.5C `0046f420`,
+  `0040c6b0`). It asks for no other use here, `Opacity` included.
+- So the 1,727 textures without pixels stand for pictures in `cachetex/`. They have 432
+  different names, of which 15 have no picture there.
+- The name also decides the pixel format of the Direct3D texture and sets flags for how
+  it is drawn (1.5C `0046e6a0`). This is [not read yet](#open-points).
 
 ### Animations
 
@@ -429,6 +468,166 @@ Other figures of the Collector's Edition: 2,405 files with meshes, 3,252 models,
 meshes with 1,266,408 vertices and 1,365,837 triangles, 70,805 bones, 285,788 transform
 tracks. 72 files hold several models, one of them 81. The largest mesh has 5,047 vertices.
 
+## Packed textures
+
+Encoding 3 takes each plane of a picture apart with a wavelet, four times over, and codes
+what is left with the decoder and the tables of one of the two
+[section packings](#packed-sections). Granny's routine for it is
+`GrannyBinkDecompressTexture` (granny `5000a320`). Three bits of `SubFormat` say how a
+picture is packed:
+
+| Bit, by its value | When set | When clear |
+|---|---|---|
+| 1, alpha | A fourth plane holds alpha | Three planes |
+| 2, plain colours | The planes are red, green and blue, four times as large | The planes are a mean of the colours and two differences |
+| 4, coder | The decoder and tables of [Oodle1](#oodle1) | Those of [Oodle0](#oodle0) |
+
+Before it unpacks a texture, Granny sets the bit for alpha itself if the `Layout` has bits
+for alpha (granny `50034d50`).
+
+| `SubFormat` | Decoder | Planes | Textures (Collector's Edition) |
+|---|---|---|---|
+| 0 | Oodle0 | Mean and differences; alpha too in the 95 whose layout has it | 1,126 |
+| 1 | Oodle0 | Mean, differences and alpha | 369 |
+| 4 | Oodle1 | Mean and differences | 2,405 |
+| 5 | Oodle1 | Mean, differences and alpha | 1,283 |
+| 6 | Oodle1 | Red, green and blue | 3 |
+
+The sides of these textures are powers of two from 8 to 1,024. The `Stride` of a packed
+level is 0.
+
+### A picture of few pixels
+
+A picture of 256 pixels or fewer is not packed. Its bytes are the colours, row after row:
+red, green, blue and, with the bit for alpha, alpha. Two textures of 8 by 8 are stored so.
+
+### The stream
+
+For any other picture both sides are rounded up to a multiple of 16, which is the size of
+the planes: `w` by `h`. The game's textures need no rounding.
+
+| Offset | Size | |
+|---|---|---|
+| 0 | 4 | The bytes of memory Granny's decoder asks for. Not needed |
+| 4 | | The planes, one after the other |
+
+A plane:
+
+| Offset | Size | |
+|---|---|---|
+| 0 | 4 | `c`, the bytes of the code stream |
+| 4 | 4 | `b`, the bytes of the bit stream |
+| 8 | `c` | The code stream: what the decoder of Oodle0 or Oodle1 reads, started anew for each plane |
+| 8 + `c` | `b` | The bit stream: 32-bit little-endian words whose bits are taken from the lowest up |
+
+Below, a **number of `k` bits** comes from the bit stream, its lowest bit first, and a
+**plain number** from the decoder. A **table up to `m`** is a table of the plane's decoder
+for the numbers 0 to `m`: for Oodle0 one that will see `m + 1` different numbers, for
+Oodle1 one with `L = m` and `n = m + 1`. The number after the escape of such a table is a
+plain number below `m + 1`, unless said otherwise. A **sign** is one bit, 1 for negative,
+and follows only a number that is not 0. `bits(x)` is how many bits it takes to write `x`,
+0 for 0.
+
+A plane is `w × h` samples of 16 bits with a sign. The stream gives it as 13 **bands** and
+a flag for each row:
+
+1. The averages, `w/16` by `h/16`.
+2. For each level `l` from 4 down to 1, three bands of differences of `w >> l` by `h >> l`:
+   the differences along the rows, those along the columns, and those of both.
+3. The row flags.
+
+**The averages.** One bit says whether all are the same; if so, a number of 16 bits is that
+average. Otherwise `m`, a number of 16 bits, then the first average, a number of 16 bits. A
+table up to `m` gives every other average, row after row, as a size with a sign that is
+added to a guess: the average before it in the first row, the one above it in the first
+column, and elsewhere half the sum of the one above and the one before, rounded towards
+zero.
+
+**A band of differences.** A number of 16 bits is the scale `q` of the band: what is read
+is multiplied by it. One bit says whether all differences are the same; if so, a number of
+16 bits, times `q` and kept to 16 bits, is that difference. Otherwise:
+
+1. `m`, a number of 16 bits. There are `min(15, bits(m × q)) + 1` tables up to `m` for
+   the differences, a table up to 63 for the runs of values and a table up to 255 for the
+   runs of zeros. After the escape of the last two the number comes from the bit stream,
+   6 and 8 bits.
+2. The first difference is a plain number below `m + 1` with a sign.
+3. The rest follows row after row in turns. A turn reads a number from the table of the
+   runs of values, then one from the table of the runs of zeros. That many differences
+   follow, each a size from one of the tables with a sign, and after them that many zeros.
+   A run goes on into the next row, and the band ends with its last row, whatever is left
+   of a run.
+
+| Table | Number | Stands for |
+|---|---|---|
+| Runs of values | 0 to 59 | As many differences |
+| | 60, 61, 62, 63 | 128, 256, 512, 1,024 differences |
+| Runs of zeros | 0 | No zeros |
+| | 1 to 251 | The number + 2 zeros |
+| | 252, 253, 254, 255 | 514, 1,026, 2,050, 3,074 zeros |
+
+The table of a difference is `min(15, bits(s >> 2))`, where `s` adds up the sizes of four
+differences of the band that are already known, after their scaling: the one before it,
+and the three above it to the left, straight above and to the right.
+
+- The first of a row has none before it and none above to the left: the one straight above
+  stands for both.
+- The last of a row has none above to the right: the one before it counts twice instead.
+- The first row has none above it. The row itself stands for it, two places back: for the
+  difference in column `x` the one "above to the right" is column `x − 1`, the one "above"
+  column `x − 2` and the one "above to the left" column `x − 3`, column 0 standing for
+  those before it.
+
+**The row flags.** A plain number below `h + 1` is `z`, how many rows are without detail.
+Then for each of the `h` rows the decoder chooses between two weights that add up to `h`:
+`z` for a row without detail, then `h − z` for a row with it.
+
+### Putting a plane together
+
+Level 4 comes first. A level takes its averages and its three bands, all of the same size,
+and gives averages twice as wide and twice as high for the level below, the last level
+giving the plane:
+
+1. Each row of the averages is merged with the same row of the differences along the rows.
+   Each row of the differences along the columns is merged with the same row of the
+   differences of both.
+2. Each column of what the first gave is merged with the same column of what the second
+   gave.
+
+In the last level each merge of step 1 has a flag: flag `2k` is for row `k` of the
+averages and flag `2k + 1` for row `k` of the differences along the columns. A row
+without detail is merged as if what it is merged with were all zero.
+
+Merging `n` averages `L` and `n` differences `H` gives `2n` samples. Where a row is of 12
+samples or more, or a column of 10 or more, it is done with the filters of the 9/7 wavelet
+of Cohen, Daubechies and Feauveau in 65,536ths:
+
+```
+even[k] = 51674 × L[k] − 2667 × (L[k−1] + L[k+1])
+        + 24733 × (H[k−1] + H[k]) − 1563 × (H[k−2] + H[k+1])
+odd[k]  = 27400 × (L[k] + L[k+1]) − 4230 × (L[k−1] + L[k+2])
+        − 55882 × H[k] + 7250 × (H[k−1] + H[k+1]) − 2479 × (H[k−2] + H[k+2])
+```
+
+Past the ends both are mirrored: `L[−1] = L[1]`, `L[n + i] = L[n − 1 − i]`,
+`H[−1 − i] = H[i]` and `H[n + i] = H[n − 2 − i]`. The sums are of 32 bits and wrap. A
+sample is `(sum + 32767) >> 16`, the shift keeping the sign, kept to 16 bits. A merge by
+these filters takes averages that are √2 times the samples they stand for: where every
+merge is done with them, an average of level 4 is 16 times the mean of its 256 samples.
+
+A shorter row or column is merged without the filters: `even[k] = half(2 × L[k] + H[k])`
+and `odd[k] = half(2 × L[k] − H[k])`, where `half(x)` is `(x + 1) / 2` for `x` of 0 or
+more and `(x − 2) / 2` below, both rounded towards zero.
+
+### Colours
+
+The planes are cut down to the size of the picture and each sample becomes a byte, kept
+between 0 and 255:
+
+- Without the bit for plain colours: `green = p0 − (p1 + p2) / 4`, the division rounded
+  towards zero, `red = p1 + green`, `blue = p2 + green`, and alpha is `p3`.
+- With it every plane is shifted down by 2 bits: red, green, blue and alpha.
+
 ## How the reader was checked
 
 - Every file of both releases unpacks to the size its header gives, its checksum holds,
@@ -443,7 +642,18 @@ tracks. 72 files hold several models, one of them 81. The largest mesh has 5,047
 - The tests pack data with packers of their own and unpack it again, and feed the reader
   damaged files. The packers share the reader's tables, so these tests do not show that the
   tables are right; the game's files do.
-- The unpacked bytes have **not** been compared with those `granny2.dll` gives.
+- The unpacked bytes of sections have **not** been compared with those `granny2.dll` gives.
+- 37 packed textures were unpacked by Granny's own routine, run in Ghidra's emulator from
+  the `granny2.dll` of the Collector's Edition (`DecodeTexture` in
+  [the guide](../reverse-engineering.md#querying-from-the-command-line)), and the reader
+  gives the same bytes for every one. They cover each `SubFormat` the game has, with and
+  without alpha, sides from 16 to 1,024, and the picture of 8 by 8 that is not packed. The
+  tests of the game's data hold eight of them by a checksum of their pixels.
+- The planes of every packed texture of both releases end exactly where its bytes end.
+- The tests pack pictures with a packer of their own, which takes a picture apart with the
+  wavelet in floating point, and get them back to within 3 of each colour, or 1 where the
+  planes are red, green and blue. They cover what the game's textures do not: sides that
+  are not powers of two and every combination of the bits of `SubFormat`.
 
 ## Tools
 
@@ -451,8 +661,10 @@ tracks. 72 files hold several models, one of them 81. The largest mesh has 5,047
   models and animations of a file, with every bone or every track if asked.
 - `dltool gr2tree <file.gr2> [depth] [elements]` prints every structure of a file with the
   names of its members.
-- `dltool gr2check <folder>` reads every Granny file under a folder and names those it
-  cannot read.
+- `dltool gr2texture <file.gr2> <texture> <out.tga>` unpacks one texture of a file into a
+  picture.
+- `dltool gr2check <folder>` reads every Granny file under a folder, unpacks its textures
+  and names the files it cannot read.
 
 ## Sources
 
@@ -468,11 +680,27 @@ this project from these implementations, without copying their code:
 
 Their notices are in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
+The packing of textures was worked out for this project from the `granny2.dll` that comes
+with the Collector's Edition, version 2.4.0.11, read the way
+[the guide](../reverse-engineering.md) describes for the game's executables. Addresses
+marked `granny` are that file's. No open description of the packing was used: the one open
+decoder that was found says of itself that Granny's own source was consulted for it, and
+was left unread.
+
 ## Open points
 
-- The packed textures (encoding 3) are not unpacked. Nor is it known where the 1,727
-  textures without pixels get theirs; `grn_texture/` holds bitmaps for the player's
-  characters.
+- What the name of a texture changes in how it is drawn (1.5C `0046e6a0`): the routine
+  knows a few beginnings of names and a long list of whole names.
+- The 15 names of textures without pixels that have no picture in `cachetex/`, and what
+  the bitmaps of `grn_texture/` replace.
+- Packed textures of kinds that the game has none of were never compared with Granny:
+  the bit for plain colours together with alpha or with the tables of Oodle0, and sides
+  that are not powers of two, among them the columns of 10 samples that are the only ones to
+  be merged with the filters where a row of the same length is not. Encoding 2, which is
+  S3TC, is not read; no file uses it.
+- Whether the newer `granny2.dll` of the Steam release unpacks a texture to the same
+  pixels as the older one. The ten files that only the Steam release has were not
+  compared with either.
 - The curves of the nine sky domes of the Steam release.
 - How a curve is worked out between its knots has not been written or tested here, nor
   what a curve without knots stands for.

@@ -890,8 +890,11 @@ TEST_CASE("Gr2Scene") {
         CHECK(texture.component_shifts == std::array<std::int32_t, 4>{0, 8, 16, 24});
         CHECK(texture.component_bits == std::array<std::int32_t, 4>{8, 8, 8, 8});
         REQUIRE(texture.mip_levels.size() == 1);
-        REQUIRE(texture.mip_levels[0].size() == 16);
-        CHECK(texture.mip_levels[0][5] == std::byte{15});
+        CHECK(texture.mip_levels[0].stride == 8);
+        REQUIRE(texture.mip_levels[0].pixels.size() == 16);
+        CHECK(texture.mip_levels[0].pixels[5] == std::byte{15});
+        CHECK(texture.has_alpha());
+        CHECK(texture.rgba() == texture.mip_levels[0].pixels);
 
         REQUIRE(scene.materials.size() == 2);
         CHECK(scene.materials[0].name == "bark");

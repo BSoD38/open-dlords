@@ -180,7 +180,9 @@ private:
     std::uint32_t waiting_ = 0;
 };
 
-inline void put(Oodle0Table& table, ArithmeticWriter& writer, std::uint32_t value, std::uint32_t limit) {
+// `fresh` writes a value that has no entry in the table yet.
+template <class Fresh>
+void put_or(Oodle0Table& table, ArithmeticWriter& writer, std::uint32_t value, Fresh&& fresh) {
     const std::uint32_t scale = table.total();
     const auto values = table.values();
     const auto weights = table.weights();
@@ -199,9 +201,13 @@ inline void put(Oodle0Table& table, ArithmeticWriter& writer, std::uint32_t valu
     }
     writer.put(start, weights[index], scale);
     if (table.count(index)) {
-        writer.plain(value, limit);
+        fresh();
         table.learn(static_cast<std::uint16_t>(value));
     }
+}
+
+inline void put(Oodle0Table& table, ArithmeticWriter& writer, std::uint32_t value, std::uint32_t limit) {
+    put_or(table, writer, value, [&] { writer.plain(value, limit); });
 }
 
 inline std::vector<std::byte> pack_oodle0(std::span<const std::byte> data, const SectionRuns& runs) {
@@ -319,7 +325,8 @@ private:
     bool started_ = false;
 };
 
-inline void put(Oodle1Table& table, RangeWriter& writer, std::uint32_t value, std::uint32_t limit) {
+template <class Fresh>
+void put_or(Oodle1Table& table, RangeWriter& writer, std::uint32_t value, Fresh&& fresh) {
     table.settle_if_due();
     for (std::uint32_t index = 1; index <= table.settled(); ++index) {
         if (table.value(index) == value) {
@@ -344,8 +351,12 @@ inline void put(Oodle1Table& table, RangeWriter& writer, std::uint32_t value, st
     if (table.late() != 0) {
         writer.plain(0, 2);
     }
-    writer.plain(value, limit);
+    fresh();
     table.add(static_cast<std::uint16_t>(value));
+}
+
+inline void put(Oodle1Table& table, RangeWriter& writer, std::uint32_t value, std::uint32_t limit) {
+    put_or(table, writer, value, [&] { writer.plain(value, limit); });
 }
 
 inline std::vector<std::byte> pack_oodle1(std::span<const std::byte> data, const SectionRuns& runs) {

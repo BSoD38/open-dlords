@@ -28,15 +28,27 @@ struct Gr2Scene {
         static constexpr std::int32_t raw_encoding = 1;
         static constexpr std::int32_t bink_encoding = 3;
 
+        struct Level {
+            std::uint32_t stride = 0; // bytes from one row to the next; 0 in a packed level
+            std::vector<std::byte> pixels;
+        };
+
         std::string file; // as the art tool knew it
         std::uint32_t width = 0;
         std::uint32_t height = 0;
         std::int32_t encoding = 0;
         std::int32_t sub_format = 0;
+        // Where red, green, blue and alpha lie in a pixel of a level that is not packed.
         std::uint32_t bytes_per_pixel = 0;
         std::array<std::int32_t, 4> component_shifts{};
         std::array<std::int32_t, 4> component_bits{};
-        std::vector<std::vector<std::byte>> mip_levels; // of the first image, as the file holds them
+        std::vector<Level> mip_levels; // of the first image, as the file holds them, largest first
+
+        // False for a record that only names a file.
+        bool has_pixels() const { return !mip_levels.empty() && !mip_levels.front().pixels.empty(); }
+        bool has_alpha() const;
+        // The largest level: rows from the top, four bytes for each pixel, red, green, blue and alpha.
+        std::vector<std::byte> rgba() const;
     };
 
     struct Material {

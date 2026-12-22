@@ -21,6 +21,12 @@ arguments, environment variables and identifiers, it is `collectors`.
 
 Both keep many log and error strings, which make good anchors for finding code.
 
+One library that comes with the game was studied too, under the same rules:
+
+| Name | File | Notes |
+|---|---|---|
+| `granny` | `granny2.dll` of the Collector's Edition, version 2.4.0.11 | For the textures packed in the [Granny files](formats/gr2.md#packed-textures). Loads at `50000000` |
+
 ## Setup
 
 1. Install a JDK (21 or newer) and [Ghidra](https://github.com/NationalSecurityAgency/ghidra/releases).
@@ -33,11 +39,18 @@ Both keep many log and error strings, which make good anchors for finding code.
    ```
 
    This takes a few minutes. The project can also be opened in the Ghidra GUI.
+3. Only for work on the packed textures, import the Granny library the same way:
+
+   ```sh
+   "$GHIDRA_HOME/support/analyzeHeadless" local/ghidra dlords \
+       -import "$DLORDS_COLLECTORS_DIR/granny2.dll"
+   ```
 
 ## Querying from the command line
 
-`tools/ghidra/ghidra.sh <collectors|steam> <Script> [args...]` runs a script read-only against the
-analysed program and prints only the script's output. Each call takes a few seconds.
+`tools/ghidra/ghidra.sh <collectors|steam|granny> <Script> [args...]` runs a script read-only
+against the analysed program and prints only the script's output. Each call takes a few
+seconds. Only one call can use the project at a time: a second one prints nothing.
 
 | Script | Arguments | Output |
 |---|---|---|
@@ -47,6 +60,8 @@ analysed program and prints only the script's output. Each call takes a few seco
 | `Disasm` | start and end address | The instructions in that range |
 | `Emulate` | function, start address, length, output file | Runs the function in Ghidra's emulator and saves that memory range, for local use only |
 | `TableRefs` | start address, length | For a table the game indexes with a register: each function that addresses record 0, with the offsets it uses |
+| `CallTree` | function, depth | The functions it calls and those they call, each once with its size |
+| `DecodeTexture` | width, height, flags, packed file, output file | `granny` only: runs the library's own routine on the bytes of a packed texture in Ghidra's emulator and saves the pixels, for comparing with the reader's. For local use only |
 
 ```sh
 tools/ghidra/ghidra.sh steam StringRefs '\.PTH'
