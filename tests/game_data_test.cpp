@@ -7,6 +7,8 @@
 #include "odl/formats/code_file.h"
 #include "odl/formats/data_tables.h"
 #include "odl/formats/event_scripts.h"
+#include "odl/formats/gr2.h"
+#include "odl/formats/gr2_scene.h"
 #include "odl/formats/io.h"
 #include "odl/formats/level_bsp.h"
 #include "odl/formats/level_lighting.h"
@@ -1321,5 +1323,172 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
         CHECK(placed == (steam ? 32040 : 37973));
         CHECK(placed_with_leaves == (steam ? 10681 : 15766));
         CHECK(placed_without_file == 0);
+    }
+}
+
+TEST_CASE("game data: the Granny files unpack to meshes, skeletons and curves that make sense") {
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        auto files = files_matching(root, R"(.*\.gr2)");
+        std::sort(files.begin(), files.end());
+        CHECK(files.size() == (is_steam_edition(root) ? 4974 : 4965));
+
+        std::map<Gr2File::Packing, std::size_t> sections;
+        std::size_t meshes = 0;
+        std::size_t curves = 0;
+        float largest_coordinate = 0;
+        float longest_normal = 0;
+        bool numbers_are_finite = true;
+        bool curves_fit_their_knots = true;
+        const auto measure = [&](float value) {
+            numbers_are_finite &= std::isfinite(value);
+            return std::abs(value);
+        };
+        const auto check_curve = [&](const std::optional<Gr2Scene::Curve>& curve, std::size_t dimensions) {
+            if (!curve) {
+                return;
+            }
+            ++curves;
+            curves_fit_their_knots &= curve->controls.size() == curve->knots.size() * dimensions &&
+                                      std::is_sorted(curve->knots.begin(), curve->knots.end()) &&
+                                      curve->degree >= 0 && curve->degree <= 3;
+            for (const float number : curve->controls) {
+                measure(number);
+            }
+        };
+
+        constexpr std::size_t every = 16;
+        for (std::size_t i = 0; i < files.size(); i += every) {
+            CAPTURE(files[i].string());
+            const auto bytes = read_file(files[i]);
+            REQUIRE(Gr2File::checksum(bytes) == Gr2File::stored_checksum(bytes));
+            const auto file = Gr2File::parse(bytes);
+            for (const auto& section : file.sections) {
+                sections[section.packing] += !section.data.empty();
+            }
+            const auto scene = Gr2Scene::read(file);
+            meshes += scene.meshes.size();
+            for (const auto& mesh : scene.meshes) {
+                REQUIRE((mesh.normals.empty() || mesh.normals.size() == mesh.positions.size()));
+                REQUIRE((mesh.texture_coordinates.empty() || mesh.texture_coordinates.size() == mesh.positions.size()));
+                REQUIRE(mesh.bone_weights.size() == mesh.positions.size() * mesh.weights_per_vertex);
+                for (const auto& position : mesh.positions) {
+                    largest_coordinate = std::max({largest_coordinate, measure(position.x), measure(position.y),
+                                                   measure(position.z)});
+                }
+                for (const auto& normal : mesh.normals) {
+                    longest_normal = std::max(longest_normal, measure(std::hypot(normal.x, normal.y, normal.z)));
+                }
+                for (const auto& coordinates : mesh.texture_coordinates) {
+                    measure(coordinates[0]);
+                    measure(coordinates[1]);
+                }
+            }
+            for (const auto& skeleton : scene.skeletons) {
+                for (const auto& bone : skeleton.bones) {
+                    for (const float number : bone.inverse_world) {
+                        measure(number);
+                    }
+                }
+            }
+            for (const auto& group : scene.track_groups) {
+                for (const auto& track : group.transform_tracks) {
+                    check_curve(track.position, 3);
+                    check_curve(track.orientation, 4);
+                    check_curve(track.scale_shear, 9);
+                }
+            }
+        }
+        CHECK(sections[Gr2File::Packing::None] > 100);
+        CHECK(sections[Gr2File::Packing::Oodle0] > 500);
+        CHECK(sections[Gr2File::Packing::Oodle1] > 200);
+        CHECK(meshes > 500);
+        CHECK(curves > 40000);
+        CHECK(numbers_are_finite);
+        CHECK(curves_fit_their_knots);
+        CHECK(largest_coordinate < 5000.0F);
+        CHECK(longest_normal < 1.001F);
+    }
+}
+
+TEST_CASE("game data: the models that the table gives leaves have bones for them") {
+    using odl::data::ModelTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const TemporaryDirectory imported;
+        odl::importer::import_game(root, imported.path);
+        const auto table = ModelTable::parse(read_file(imported.path / ModelTable::file_name));
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+
+        std::size_t checked = 0;
+        std::size_t with_second_leaf_bones = 0;
+        for (std::size_t number = 1; number < table.models.size(); ++number) {
+            const auto& model = table.models[number];
+            if (!model.leaves) {
+                continue;
+            }
+            const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(model.file));
+            if (!file) {
+                continue;
+            }
+            CAPTURE(number);
+            // A tree in a pot is two models, each with a skeleton.
+            const auto scene = Gr2Scene::parse(read_file(*file));
+            std::size_t leaf_bones = 0;
+            std::size_t second_leaf_bones = 0;
+            for (const auto& skeleton : scene.skeletons) {
+                for (const auto& bone : skeleton.bones) {
+                    leaf_bones += bone.name.starts_with("LeafBase");
+                    second_leaf_bones += bone.name.starts_with("BLeafBase");
+                }
+            }
+            CHECK(leaf_bones > 0);
+            // The snow-covered pine of the Steam release has the bones without the second leaves.
+            CHECK((second_leaf_bones > 0 || !model.second_leaves));
+            with_second_leaf_bones += second_leaf_bones > 0;
+            ++checked;
+        }
+        const bool steam = is_steam_edition(root);
+        CHECK(checked == (steam ? 27 : 15));
+        CHECK(with_second_leaf_bones == (steam ? 2 : 1));
+    }
+}
+
+TEST_CASE("game data: sections that two Granny files pack differently unpack to the same bytes") {
+    using Packing = Gr2File::Packing;
+    struct Twin {
+        std::string_view file;
+        Packing packing;
+        std::string_view other_file;
+        Packing other_packing;
+        std::size_t section;
+        std::size_t size;
+    };
+    const Twin twins[] = {
+        {"Souldevourer_talk_UTP_talk_1.GR2", Packing::None, "Souldevourer_talk_UTP_talk_2.GR2", Packing::Oodle0, 1, 1024},
+        {"Souldevourer_Attack_Thrash.GR2", Packing::None, "Souldevourer_attack_combo1_A.GR2", Packing::Oodle0, 1, 256},
+        {"armor_helm_draedothG_PCZM.GR2", Packing::Oodle0, "armor_helm_draedothG_PCWM.GR2", Packing::Oodle1, 2, 6528},
+        {"armor_helm_hornedB_attach_PCZM.GR2", Packing::Oodle0, "armor_helm_hornedB_attach_PCWM.GR2", Packing::Oodle1, 2,
+         5688},
+        {"armor_SA_R_SpikeA_PCDM.GR2", Packing::Oodle0, "armor_SA_R_SpikeA_PCDT.GR2", Packing::Oodle1, 2, 3936},
+    };
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        for (const auto& twin : twins) {
+            CAPTURE(twin.file);
+            const auto path = find_file_ignoring_case(*folder, twin.file);
+            const auto other_path = find_file_ignoring_case(*folder, twin.other_file);
+            REQUIRE(path);
+            REQUIRE(other_path);
+            const auto section = Gr2File::parse(read_file(*path)).sections.at(twin.section);
+            const auto other_section = Gr2File::parse(read_file(*other_path)).sections.at(twin.section);
+            CHECK(section.packing == twin.packing);
+            CHECK(other_section.packing == twin.other_packing);
+            CHECK(section.data.size() == twin.size);
+            CHECK(section.data == other_section.data);
+        }
     }
 }

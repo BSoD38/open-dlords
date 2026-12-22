@@ -94,6 +94,11 @@ model's skeleton:
 - If the model has a second kind, a bone whose name starts with `BLeafBase` gets one of the
   second kind.
 
+The [Granny files](gr2.md) of all models with leaves have such bones: from 22 to 112 named
+`LeafBase…`, and in `treeT2PineA` alone 47 more named `BLeafBase…`. The Steam release has a
+second model of that file, model 14, with one kind of leaves only, so the `BLeafBase…`
+bones of that one carry none.
+
 A leaf is a square that faces the camera, with the bone at its centre. Its side is
 
 ```
@@ -212,8 +217,6 @@ Imported files are original data and stay out of the repository.
 
 ## Open points
 
-- The names of the bones have not been checked against the tree models: the Granny files
-  are compressed and their [reader](gr2.md) is still to come.
 - What each of the three numbers at 0x54 does to the light on a prop.
 - Whether anything makes the props with snow-covered leaves of the Steam release, or the
   eleven models it has no files for.

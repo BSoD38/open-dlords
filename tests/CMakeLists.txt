@@ -13,6 +13,7 @@ add_executable(odl_tests
     importer_test.cpp
     item_decoding_test.cpp
     formats_test.cpp
+    gr2_test.cpp
     level_test.cpp
     npc_script_test.cpp
     scene_test.cpp
@@ -21,5 +22,8 @@ add_executable(odl_tests
     game_data_test.cpp
 )
 target_link_libraries(odl_tests PRIVATE odl::importer odl::data odl::formats doctest::doctest odl_warnings)
+
+# The test packers for Granny sections share the reader's tables of weights.
+target_include_directories(odl_tests PRIVATE ${PROJECT_SOURCE_DIR}/libs/formats/src)
 
 add_test(NAME odl_tests COMMAND odl_tests)

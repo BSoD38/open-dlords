@@ -1,5 +1,6 @@
 add_executable(dltool
     main.cpp
+    gr2_commands.cpp
     level_commands.cpp
     scene_commands.cpp
     terrain_commands.cpp

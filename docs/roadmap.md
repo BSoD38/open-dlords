@@ -65,7 +65,10 @@
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
 - [ ] The light factors in that table, and the models of creatures, which are set up in
       code
-- [ ] Granny GR2 models and animations
+- [x] Granny GR2 models and animations: the container, both packings, meshes, skeletons,
+      materials and animation curves ([formats/gr2.md](formats/gr2.md))
+- [ ] Granny GR2: the textures packed inside the files, the curves of the Steam release's
+      sky domes, and working a curve out at a given time
 - [ ] Standalone viewer: a level, an animated model, a texture
 
 ## Phase 2: reverse-engineer the logic

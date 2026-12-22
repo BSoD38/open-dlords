@@ -61,3 +61,6 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 
 MIT, see [LICENSE](LICENSE). *Dungeon Lords* is a trademark of its respective owners; this
 project is not affiliated with or endorsed by them.
+
+The open work that the reader of Granny files builds on is named in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
