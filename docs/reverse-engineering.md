@@ -62,6 +62,7 @@ seconds. Only one call can use the project at a time: a second one prints nothin
 | `TableRefs` | start address, length | For a table the game indexes with a register: each function that addresses record 0, with the offsets it uses |
 | `CallTree` | function, depth | The functions it calls and those they call, each once with its size |
 | `DecodeTexture` | width, height, flags, packed file, output file | `granny` only: runs the library's own routine on the bytes of a packed texture in Ghidra's emulator and saves the pixels, for comparing with the reader's. For local use only |
+| `EmulateCalls` | function, address of a block, file of the block, file of calls, output file | Puts the block in memory and calls the function once for each line of the calls file, which holds the words the function finds on its stack, in hexadecimal. Saves the block afterwards. For comparing code of our own with a routine of the game on inputs of our making; the results are for local use only |
 
 ```sh
 tools/ghidra/ghidra.sh steam StringRefs '\.PTH'

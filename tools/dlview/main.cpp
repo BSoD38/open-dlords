@@ -34,6 +34,7 @@ constexpr float still_frame = 1.0F / 60.0F;
 struct Options {
     fs::path game_dir;
     std::string model;
+    std::string animation;
     fs::path import_dir;
     std::optional<fs::path> shot;
     VkExtent2D size{1280, 720};
@@ -41,6 +42,7 @@ struct Options {
     float seconds = 0;
     std::optional<std::uint64_t> frames;
     render::DeviceOptions device;
+    bool once = false;
     bool farthest_first = false;
     bool clear_undefined_alpha = false;
     bool list_devices = false;
@@ -55,7 +57,10 @@ int usage() {
                  "  --yaw <degrees>       Where the camera stands around the model\n"
                  "  --pitch <degrees>     How far above the horizon it stands\n"
                  "  --zoom <factor>       Above 1 the camera is nearer\n"
-                 "  --seconds <s>         With --shot: how long scrolling textures have run\n"
+                 "  --animation <file>    Play the animation of another file of grn_model on the model\n"
+                 "  --once                Play the animation once and hold its end, not round and round\n"
+                 "  --seconds <s>         With --shot: how long the animation and the scrolling\n"
+                 "                        textures have run\n"
                  "  --farthest-first      Order blended triangles for blending, not as the game does\n"
                  "  --clear-undefined     Leave out textures whose alpha the game reads from memory\n"
                  "                        that nothing wrote, as it does when that memory is fresh\n"
@@ -65,9 +70,10 @@ int usage() {
                  "  --validate            Have Vulkan's validation layer check every call\n"
                  "  --frames <n>          Leave after showing n frames\n\n"
                  "In the window: drag to turn, wheel to zoom, Left and Right for the model before and\n"
-                 "after, Page Up and Page Down to go by 25, R to reset the view, L for lighting,\n"
-                 "T for the order of blended triangles, U for textures of undefined alpha, Space to\n"
-                 "stop the scrolling, Escape to leave.\n";
+                 "after, Page Up and Page Down to go by 25, Up and Down for the animations that go\n"
+                 "with the model, O to play them once at a time, Space to stop time, R to reset the\n"
+                 "view, L for lighting, T for the order of blended triangles, U for textures of\n"
+                 "undefined alpha, Escape to leave.\n";
     return 2;
 }
 
@@ -126,8 +132,12 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.orbit.pitch = radians(value());
         } else if (arg == "--zoom") {
             options.orbit.zoom = number<float>(value(), "a factor");
+        } else if (arg == "--animation") {
+            options.animation = value();
         } else if (arg == "--seconds") {
             options.seconds = number<float>(value(), "a time");
+        } else if (arg == "--once") {
+            options.once = true;
         } else if (arg == "--farthest-first") {
             options.farthest_first = true;
         } else if (arg == "--clear-undefined") {
@@ -162,20 +172,123 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     return options;
 }
 
-// Loads a model into the renderer and says what it holds; a file that cannot be read shows nothing.
-void load(render::ModelRenderer& renderer, Orbit& orbit, const ModelLibrary& library, std::size_t index) {
-    const auto& file = library.files()[index];
-    model::Drawable drawable;
-    std::cout << file.filename().string() << " (" << index + 1 << " of " << library.files().size() << "): ";
-    try {
-        drawable = library.load(file);
-        std::cout << describe(drawable);
-    } catch (const std::exception& error) {
-        std::cout << "cannot be shown: " << error.what() << '\n';
+// The model on show and the animation that plays on it.
+class Stage {
+public:
+    Stage(render::ModelRenderer& renderer, Orbit& orbit, const ModelLibrary& library)
+        : renderer_(renderer), orbit_(orbit), library_(library) {}
+
+    std::size_t index() const { return index_; }
+    float seconds = 0;
+    // Played once at a time, an animation holds its ends; otherwise it goes round without end,
+    // as the game has the animation of a model it has just made do.
+    bool once = false;
+
+    // Loads a model and says what it holds; a file that cannot be read shows nothing. With a
+    // direction, goes on that way past the files that hold nothing to draw.
+    void show(std::size_t wanted, int direction) {
+        const std::size_t count = library_.files().size();
+        model::Drawable drawable;
+        std::string report;
+        for (std::size_t tried = 1;; ++tried) {
+            drawable = {};
+            try {
+                drawable = library_.load(library_.files()[wanted]);
+                report = describe(drawable);
+            } catch (const std::exception& error) {
+                report = std::string("cannot be shown: ") + error.what() + '\n';
+            }
+            if (direction == 0 || !drawable.meshes.empty() || tried >= count) {
+                break;
+            }
+            wanted = (wanted + (direction > 0 ? 1 : count - 1)) % count;
+        }
+        index_ = wanted;
+        std::cout << library_.files()[index_].filename().string() << " (" << index_ + 1 << " of " << count
+                  << "): " << report;
+        renderer_.load(std::move(drawable));
+        others_ = library_.animations_of(index_);
+        seconds = 0;
+        // A new object of a model with animations in the game's table plays the first of them.
+        play(others_.listed && !others_.files.empty() ? 1 : 0);
+        orbit_.frame(renderer_.drawable(), posture());
     }
-    orbit.frame(drawable);
-    renderer.load(std::move(drawable));
-}
+
+    void play_file(const fs::path& file) {
+        auto place = std::find(others_.files.begin(), others_.files.end(), file);
+        if (place == others_.files.end()) {
+            place = others_.files.insert(others_.files.begin(), file);
+        }
+        play(static_cast<std::size_t>(place - others_.files.begin()) + 1);
+    }
+
+    void play_next(bool forwards) {
+        const std::size_t choices = others_.files.size() + 1;
+        play((playing_ + (forwards ? 1 : choices - 1)) % choices);
+    }
+
+    void pose() { renderer_.pose(posture()); }
+
+    void advance(float passed) {
+        seconds += passed;
+        const auto* playing = animation();
+        if (once && playing != nullptr && seconds > playing->duration + rest_at_end) {
+            seconds = 0;
+        }
+        pose();
+    }
+
+    std::string title() const {
+        auto title = library_.files()[index_].filename().string() + " (" + std::to_string(index_ + 1) + " of " +
+                     std::to_string(library_.files().size()) + ")";
+        if (playing_ != 0) {
+            title += " playing " + others_.files[playing_ - 1].filename().string();
+        }
+        if (once) {
+            title += ", once at a time";
+        }
+        return title + " - dlview";
+    }
+
+private:
+    // How long an animation played once stays at its end before the viewer starts it again.
+    static constexpr float rest_at_end = 1.0F;
+
+    model::Posture posture() const { return renderer_.drawable().posture(animation(), seconds, once ? 1 : 0); }
+
+    const model::Animation* animation() const {
+        const auto& playing = playing_ != 0 ? other_ : renderer_.drawable().animation;
+        return playing ? &*playing : nullptr;
+    }
+
+    // 0 for the model's own animation, else one more than a place in `others_.files`.
+    void play(std::size_t choice) {
+        playing_ = choice;
+        other_.reset();
+        seconds = 0;
+        if (choice != 0 && !renderer_.drawable().models.empty()) {
+            const auto& file = others_.files[choice - 1];
+            std::cout << "  playing " << file.filename().string() << ": ";
+            try {
+                other_ = library_.animation(file, renderer_.drawable().models.front());
+                std::cout << (other_ ? std::to_string(other_->duration) + " s\n" : "it has nothing for this model\n");
+            } catch (const std::exception& error) {
+                std::cout << "cannot be read: " << error.what() << '\n';
+            }
+        } else if (!others_.files.empty()) {
+            std::cout << "  playing its own animation\n";
+        }
+        pose();
+    }
+
+    render::ModelRenderer& renderer_;
+    Orbit& orbit_;
+    const ModelLibrary& library_;
+    std::size_t index_ = 0;
+    ModelLibrary::Animations others_;
+    std::size_t playing_ = 0;
+    std::optional<model::Animation> other_;
+};
 
 void apply(const Options& options, render::ModelRenderer& renderer) {
     using Renderer = render::ModelRenderer;
@@ -192,13 +305,21 @@ int finish(const render::Device& device) {
     return 0;
 }
 
-int shoot(const Options& options, const ModelLibrary& library, std::size_t index) {
+int shoot(const Options& options, const ModelLibrary& library, std::size_t index,
+          std::optional<std::size_t> animation) {
     const render::Device device(options.device);
     render::PictureTarget target(device, options.size);
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
     Orbit orbit = options.orbit;
-    load(renderer, orbit, library, index);
+    Stage stage(renderer, orbit, library);
+    stage.once = options.once;
+    stage.show(index, 0);
+    if (animation) {
+        stage.play_file(library.files()[*animation]);
+    }
+    stage.seconds = options.seconds;
+    stage.pose();
     for (float done = 0; done + still_frame <= options.seconds; done += still_frame) {
         renderer.advance(still_frame);
     }
@@ -243,7 +364,8 @@ struct Window {
     SDL_Window* handle;
 };
 
-int show(const Options& options, const ModelLibrary& library, std::size_t index) {
+int show(const Options& options, const ModelLibrary& library, std::size_t index,
+         std::optional<std::size_t> animation) {
     constexpr float turn_per_pixel = 0.008F;
     constexpr float highest_pitch = 1.5F;
     constexpr float zoom_per_notch = 1.1F;
@@ -270,17 +392,21 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index)
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
     Orbit orbit = options.orbit;
-    const auto show_model = [&](std::size_t wanted) {
-        index = wanted;
-        load(renderer, orbit, library, index);
-        const auto title = library.files()[index].filename().string() + " (" + std::to_string(index + 1) + " of " +
-                           std::to_string(library.files().size()) + ") - dlview";
-        SDL_SetWindowTitle(window.handle, title.c_str());
-    };
-    show_model(index);
-
+    Stage stage(renderer, orbit, library);
+    stage.once = options.once;
+    const auto name_window = [&]() { SDL_SetWindowTitle(window.handle, stage.title().c_str()); };
     const std::size_t count = library.files().size();
-    bool scrolling = true;
+    const auto show_model = [&](std::size_t steps, bool forwards) {
+        stage.show((stage.index() + (forwards ? steps : count - steps % count)) % count, forwards ? 1 : -1);
+        name_window();
+    };
+    stage.show(index, 0);
+    if (animation) {
+        stage.play_file(library.files()[*animation]);
+    }
+    name_window();
+
+    bool moving = true;
     std::uint64_t shown = 0;
     Uint64 last = SDL_GetTicksNS();
     for (bool running = true; running;) {
@@ -309,16 +435,30 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index)
                     running = false;
                     break;
                 case SDLK_RIGHT:
-                    show_model((index + 1) % count);
+                    show_model(1, true);
                     break;
                 case SDLK_LEFT:
-                    show_model((index + count - 1) % count);
+                    show_model(1, false);
                     break;
                 case SDLK_PAGEDOWN:
-                    show_model((index + page) % count);
+                    show_model(page, true);
                     break;
                 case SDLK_PAGEUP:
-                    show_model((index + count - page % count) % count);
+                    show_model(page, false);
+                    break;
+                case SDLK_DOWN:
+                    stage.play_next(true);
+                    name_window();
+                    break;
+                case SDLK_UP:
+                    stage.play_next(false);
+                    name_window();
+                    break;
+                case SDLK_O:
+                    stage.once = !stage.once;
+                    stage.seconds = 0;
+                    stage.pose();
+                    name_window();
                     break;
                 case SDLK_R:
                     orbit.yaw = options.orbit.yaw;
@@ -339,7 +479,7 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index)
                                                    : render::ModelRenderer::UndefinedAlpha::Opaque;
                     break;
                 case SDLK_SPACE:
-                    scrolling = !scrolling;
+                    moving = !moving;
                     break;
                 default:
                     break;
@@ -351,8 +491,10 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index)
         }
 
         const Uint64 now = SDL_GetTicksNS();
-        if (scrolling) {
-            renderer.advance(static_cast<float>(now - last) * 1e-9F);
+        if (moving) {
+            const float passed = static_cast<float>(now - last) * 1e-9F;
+            renderer.advance(passed);
+            stage.advance(passed);
         }
         last = now;
         const auto size = target.extent();
@@ -396,7 +538,10 @@ int main(int argc, char** argv) {
             throw std::runtime_error("no models in " + options->game_dir.string());
         }
         const auto index = options->model.empty() ? 0 : library.find(options->model);
-        return options->shot ? shoot(*options, library, index) : show(*options, library, index);
+        const auto animation = options->animation.empty() ? std::optional<std::size_t>()
+                                                          : library.find(options->animation);
+        return options->shot ? shoot(*options, library, index, animation)
+                             : show(*options, library, index, animation);
     } catch (const std::exception& error) {
         std::cerr << "dlview: " << error.what() << '\n';
         return 1;

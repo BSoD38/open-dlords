@@ -13,16 +13,91 @@ The game makes an object of a model's file in `0046d100`.
 
 - Every model of the file becomes a Granny model instance, and every one is drawn. A file
   of several models has each tested against the view on its own.
-- Unless the caller asks for an object without animation, the game starts the file's first
-  animation on it at once (`0046f6a0`: animation 0, repeating without end), with
+- Unless the caller asks for an object without animation, the game starts the file's own
+  animation on it at once (`0046f6a0`: animation number 0, repeating without end), with
   `GrannyPlayControlledAnimation` at the game's clock. An object whose animation cannot be
   started is thrown away.
 
 So the game does not show a model in the pose of its skeleton's own transforms. It shows
-the first animation, from its start. That matters: in 364 of the 4,964 files the bones' own
+an animation, from its start. That matters: in 364 of the 4,964 files the bones' own
 transforms put a mesh somewhere else than its vertices are stored, by more than a hundredth
-of the mesh's size, and 362 of those files have an animation that moves the bone. A
+of the mesh's size, and the start of the file's animation brings 157 of them back. A
 building of several parts whose bones rest apart is whole once its animation holds it.
+
+## Playing an animation
+
+All but three of the files with a model have an animation of their own, and a model can
+have more in other files. An object keeps them by number: the
+[model table](../formats/model-table.md#animations) lists those of a prop. Four routines
+start one (`0046f6a0`, `004701e0`, `004704e0`, `00470770`). Each takes the animation's
+number and how many times to play it, 0 for without end, and each plays it on the instance
+of the file's **first model**. The other models of a file get no animation and stay as
+their bones' own transforms have them. 72 files hold several models; in 10 of them the
+file's animation has curves that would move a later one.
+
+The routines differ in the weight they give the animation and in how they ease it in and
+out. The code here plays one animation at full weight and eases nothing.
+
+Granny ties the animation to the model by names (granny `50016330`):
+
+- Of the animation's track groups it takes the first whose name is the model's, in any
+  letter case (granny `50007890`). Without one nothing is played.
+- Each bone takes the track of exactly its own name (granny `500362a0`). When the track
+  group's `AccumulationFlags` have the bit of value 2, the tracks are in the order of
+  their names and Granny finds one by halving the group; otherwise it takes the first of
+  that name.
+- A bone without a track keeps its own transform (granny `50025050`).
+
+Each frame the game gives every model instance its clock, which counts seconds
+(`GrannySetModelClock`, `00470ef0`), and has Granny sample the animations.
+
+### The time
+
+The time in an animation is the clock since it was started, times the speed the game gave
+it, 1 unless the object has its own. Each time it passes the animation's duration, Granny
+takes a duration off and counts a round, until the last round, where the time stops at the
+duration (granny `500157f0`, `50015640`). Without end there is no last round.
+
+### A track at a time
+
+Granny works out each of a track's three curves by itself (granny `50038660`):
+
+| Curve | Gives |
+|---|---|
+| Without knots | Nothing: no movement, no turn, a scale of 1. Not the bone's own transform |
+| One knot | Its control |
+| More | A B-spline of the curve's degree over its knots and controls (granny `50038720`) |
+
+For a time t, Granny finds the first knot, from the second on, that t has not passed
+(granny `500112b0`). Call it knot i, and the degree d. The value is the B-spline of the
+d + 1 controls from i − d to i, over the 2d knots from i − d to i + d − 1 (granny
+`500113a0`, and `50010560`, `500107a0`, `50010bd0` for the degrees 1 to 3). Degree 0 gives
+control i itself, and degree 1 a straight line from control i − 1 to control i.
+
+Near an end of the curve some of those knots and controls do not exist. What stands in for
+them depends on whether a round of the animation comes before this one, and whether one
+follows (granny `50015450`). Without end both are so.
+
+| End | No round beyond it | A round beyond it |
+|---|---|---|
+| Start | The first knot and control, repeated | The knots and controls before the last, one duration earlier |
+| End | The last knot and control, repeated | The first knots and controls, one duration later. The last knot stands for the first of the next round, and above degree 0 the last control is not read |
+
+So an animation played once starts at the first control of each curve and ends at the
+last. Played round and round, a curve of degree 1 ends each round at its first control,
+and one of degree 2 or 3 goes from one round to the next between the controls on both
+sides of the seam, touching neither the first nor the last.
+
+A quaternion is the weighted sum of its controls, not a turn along the sphere. Where the
+controls were gathered across an end, each is first given the sign that puts it on the side
+of the one before. Granny brings the sum near length 1, by the factor (3 − length²) / 2,
+and normalises it when the pose is done (granny `50025050`).
+
+In the game's files the knots of a curve rise, the last is the duration of its animation,
+and a curve of several knots has more of them than its degree. 2,205 files have meshes and
+an animation for their first model. In every one a round ends where it began, to within a
+thousandth of the mesh's size, and in 474 the animation moves a mesh by more than a
+hundredth.
 
 ## The pose
 
@@ -154,11 +229,12 @@ none with such a name.
 ## What the code here does not do
 
 - Lighting. The game's lights belong to its levels. The viewer has one light of its own.
-- A pose later than the start of the first animation. The value of a curve at the start is
-  taken to be its first control, and a curve without knots to leave its part of the
-  transform out. Neither was checked against Granny. 233 files start their animation in
-  another pose than their vertices are stored in.
-- Animations kept in other files than the model's, as those of the characters are.
+- More than one animation at a time: weights, easing in and out, and the speed the game
+  gives an animation.
+- What moves an object along with its animation: `LoopTranslation` and the first bit of
+  `AccumulationFlags`.
+- Which animations a creature or a character has. They are not in the model table, and
+  where the game keeps them was not read; the viewer goes by the names of the files.
 - Mirrored objects, fading, shadows, and the pictures of `grn_texture/` that take the place
   of a character's textures.
 
@@ -170,5 +246,9 @@ none with such a name.
 - What the two distances are that a blended group is listed by.
 - Whether nearest first is what the game was meant to do. A screen capture of the game
   with a blended model would settle how it looks.
-- What a curve without knots stands for, and the value of a curve at its start, from
-  Granny's own code.
+- The routine that makes an object starts animation number 0, and the model table's page
+  has a new prop play the first animation of its chain. How the two follow each other was
+  not read, nor which animations the game plays once.
+- The curves were compared with Granny's on made-up curves alone
+  ([gr2.md](../formats/gr2.md#how-the-reader-was-checked)). A whole pose of the game's has
+  not been set beside one of the code here.

@@ -452,7 +452,15 @@ In the files of the two older tags a curve is three members:
 | `Knots` | Times in seconds, rising |
 | `Controls` | For each knot 3 numbers of a position, 4 of an orientation or 9 of scale and shear |
 
-A curve of one knot is a constant, and many curves have no knots at all.
+A curve of one knot is a constant, and a curve without knots stands for no movement, no
+turn or a scale of 1. How Granny works out the others at a time is in
+[model-drawing.md](../systems/model-drawing.md#a-track-at-a-time); `odl::model::sample`
+does the same.
+
+Of a track group's `AccumulationFlags`, the bit of value 2 says that the tracks are in the
+order of their names, which is how Granny then looks for one. 6,369 track groups have it
+and 1,354 do not; every group that has it is in order. 202 tracks share their name with
+another of their group.
 
 | Curve | Without knots | One knot | Degree 0 | Degree 1 | Degree 2 | Degree 3 |
 |---|---|---|---|---|---|---|
@@ -659,6 +667,14 @@ between 0 and 255:
   without alpha, sides from 16 to 1,024, and the picture of 8 by 8 that is not packed. The
   tests of the game's data hold eight of them by a checksum of their pixels.
 - The planes of every packed texture of both releases end exactly where its bytes end.
+- Granny's own routine for a curve (granny `50038720`) was run in Ghidra's emulator on
+  279 curves made up for it (`EmulateCalls` in
+  [the guide](../reverse-engineering.md#querying-from-the-command-line)): positions,
+  orientations and scales of every degree, of 2 to 12 knots. Each was worked out 40 times:
+  with each end held or wrapping, at its ends, at knots and between them.
+  `odl::model::sample` gives the same numbers to within 0.000002. In 120 of the 11,160
+  cases the emulator gives a quaternion the other sign, which is the same turn; it comes
+  from the emulator taking −0 for less than 0 where Granny compares two quaternions.
 - The tests pack pictures with a packer of their own, which takes a picture apart with the
   wavelet in floating point, and get them back to within 3 of each colour, or 1 where the
   planes are red, green and blue. They cover what the game's textures do not: sides that
@@ -709,10 +725,9 @@ was left unread.
   pixels as the older one. The ten files that only the Steam release has were not
   compared with either.
 - The curves of the nine sky domes of the Steam release.
-- How a curve is worked out between its knots has not been written or tested here. A curve
-  without knots is taken to leave its part of the transform out, as the counts above
-  suggest: most curves of scale and shear have none, and few of position. Granny's code
-  was not read for it.
+- Whether the newer `granny2.dll` of the Steam release works a curve out the same way.
+- `LoopTranslation` of a track group and the first bit of its `AccumulationFlags`, which
+  have to do with moving a model along with its animation.
 - How the game brings files with different units into one space. It leaves the axes as
   they are and draws every model of a file
   ([model-drawing.md](../systems/model-drawing.md)).

@@ -11,8 +11,8 @@ struct Orbit {
 
     // The view of a frame that is `aspect` times as wide as it is high.
     odl::render::View view(float aspect) const;
-    // Circles the model that `drawable` holds.
-    void frame(const odl::model::Drawable& drawable);
+    // Circles the model that `drawable` holds, where `posture` has it.
+    void frame(const odl::model::Drawable& drawable, const odl::model::Posture& posture);
 
 private:
     glm::vec3 centre_{0.0F};

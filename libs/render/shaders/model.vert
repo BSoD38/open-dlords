@@ -9,6 +9,7 @@ layout(set = 0, binding = 0) uniform Frame {
 } frame;
 
 layout(push_constant) uniform Batch {
+    mat4 placement;
     vec2 scroll;
     float alpha_reference;
     float lit;
@@ -23,11 +24,11 @@ layout(location = 0) out vec2 out_coordinates;
 layout(location = 1) out vec3 out_light;
 
 void main() {
-    gl_Position = frame.to_clip * vec4(position, 1.0);
+    gl_Position = frame.to_clip * (batch.placement * vec4(position, 1.0));
     out_coordinates = texture_coordinates + batch.scroll;
     out_light = vec3(1.0);
     if (batch.lit != 0.0) {
-        vec3 outward = mat3(frame.to_world) * normal;
+        vec3 outward = mat3(frame.to_world) * (mat3(batch.placement) * normal);
         float size = length(outward);
         float facing = size > 0.0 ? max(dot(outward / size, frame.light_direction.xyz), 0.0) : 0.0;
         out_light = min(frame.ambient.rgb + frame.light_colour.rgb * facing, vec3(1.0));

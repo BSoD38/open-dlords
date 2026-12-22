@@ -1,6 +1,7 @@
 #include "odl/data/texture_rules.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/gr2_scene.h"
+#include "odl/model/animation.h"
 #include "odl/model/draw_rules.h"
 #include "odl/model/drawable.h"
 
@@ -119,12 +120,24 @@ void animate(Gr2Scene& scene, std::string group, std::vector<Gr2Scene::Transform
     scene.animations.push_back({"animation", 1.0F, 1.0F / 30.0F, {scene.track_groups.size() - 1}});
 }
 
-std::vector<Vec3> positions_of(const Drawable& drawable) {
+// Where the vertices of a mesh are as the file's own animation starts.
+std::vector<Vec3> positions_of(const Drawable& drawable, std::size_t mesh = 0) {
     std::vector<Vec3> positions;
-    for (const auto& vertex : drawable.meshes.at(0).vertices) {
+    for (const auto& vertex : drawable.posed(drawable.first_posture(), mesh)) {
         positions.push_back(vertex.position);
     }
     return positions;
+}
+
+// A curve of one dimension at a time.
+float value_of(const Gr2Scene::Curve& curve, float seconds, model::Wrap wrap) {
+    std::array<float, 1> value{-99.0F};
+    model::sample(curve, seconds, wrap, value);
+    return value[0];
+}
+
+float value_of(const Gr2Scene::Curve& curve, float seconds, bool goes_round) {
+    return value_of(curve, seconds, model::Wrap{goes_round, goes_round});
 }
 
 void check_near(const Vec3& value, const Vec3& expected) {
@@ -347,6 +360,46 @@ TEST_CASE("Drawable gives the meshes of every model with their vertices and batc
     CHECK(mesh.vertices[2].texture_coordinates == std::array<float, 2>{0.0F, 0.5F});
 
     CHECK(drawable.meshes[0].vertices[1] == model::Vertex{{1, 0, 0}, {0, 0, 0}, {0.0F, 0.0F}});
+
+    REQUIRE(drawable.models.size() == 2);
+    CHECK(drawable.models[0].bones.empty());
+    CHECK(!drawable.animation);
+}
+
+TEST_CASE("Drawable knows the bones of each model and which of them a mesh follows") {
+    auto rigid = strip({0}, {});
+    rigid.bones = {{"second", {}, {}}};
+    auto skinned = strip({0}, {});
+    skinned.bones = {{"second", {}, {}}, {"no such bone", {}, {}}, {"first", {}, {}}};
+    skinned.weights_per_vertex = 2;
+    skinned.bone_weights = {255, 0, 255, 0, 128, 127};
+    skinned.bone_indices = {0, 0, 2, 0, 0, 2};
+
+    Gr2Scene scene;
+    scene.meshes = {rigid, skinned};
+    scene.skeletons.push_back({"skeleton", {{"first", std::nullopt, at(1, 0, 0), no_change}, {"second", 0, {}, no_change}}});
+    scene.models.resize(2);
+    scene.models[0].name = "boned";
+    scene.models[0].skeleton = 0;
+    scene.models[0].meshes = {0, 1};
+    scene.models[1].name = "boneless";
+    scene.models[1].meshes = {0};
+    const auto drawable = built(scene);
+
+    REQUIRE(drawable.models.size() == 2);
+    CHECK(drawable.models[0].name == "boned");
+    REQUIRE(drawable.models[0].bones.size() == 2);
+    CHECK(drawable.models[0].bones[1].name == "second");
+    CHECK(drawable.models[1].bones.empty());
+
+    REQUIRE(drawable.meshes.size() == 3);
+    CHECK(drawable.meshes[0].bones == std::vector<std::optional<std::size_t>>{1});
+    CHECK(drawable.meshes[0].bone_weights.empty());
+    CHECK(drawable.meshes[1].bones == std::vector<std::optional<std::size_t>>{1, std::nullopt, 0});
+    CHECK(drawable.meshes[1].weights_per_vertex == 2);
+    CHECK(drawable.meshes[1].bone_weights == skinned.bone_weights);
+    CHECK(drawable.meshes[1].bone_indices == skinned.bone_indices);
+    CHECK(drawable.meshes[2].bones == std::vector<std::optional<std::size_t>>{std::nullopt});
 }
 
 TEST_CASE("Drawable refuses a scene whose parts do not fit together") {
@@ -397,6 +450,219 @@ TEST_CASE("Drawable refuses a scene whose parts do not fit together") {
     }
 }
 
+TEST_CASE("sample works a curve out the way Granny does") {
+    SUBCASE("a curve without knots, or without a control for a knot, leaves the value alone") {
+        CHECK(value_of({2, {}, {}}, 0.5F, false) == -99.0F);
+        CHECK(value_of({2, {0.0F, 1.0F}, {}}, 0.5F, false) == -99.0F);
+    }
+    SUBCASE("a curve of one knot is its control") {
+        CHECK(value_of({2, {0.0F}, {7.0F}}, 0.5F, true) == 7.0F);
+    }
+    SUBCASE("of degree 0, it is the control of the first knot from the second on that the time has not passed") {
+        const Gr2Scene::Curve steps{0, {0.0F, 1.0F, 2.0F}, {10, 20, 30}};
+        CHECK(value_of(steps, 0.0F, false) == 20.0F);
+        CHECK(value_of(steps, 1.0F, false) == 20.0F);
+        CHECK(value_of(steps, 1.5F, false) == 30.0F);
+        CHECK(value_of(steps, 2.0F, true) == 30.0F);
+    }
+    SUBCASE("of degree 1, it goes straight from each control to the next") {
+        const Gr2Scene::Curve line{1, {0.0F, 1.0F, 3.0F}, {0, 10, 30}};
+        CHECK(value_of(line, 0.0F, false) == doctest::Approx(0.0F));
+        CHECK(value_of(line, 0.5F, false) == doctest::Approx(5.0F));
+        CHECK(value_of(line, 2.0F, false) == doctest::Approx(20.0F));
+        CHECK(value_of(line, 3.0F, false) == doctest::Approx(30.0F));
+        SUBCASE("and going round, from the control before the last to the first") {
+            CHECK(value_of(line, 0.5F, true) == doctest::Approx(5.0F));
+            CHECK(value_of(line, 2.0F, true) == doctest::Approx(5.0F));
+            CHECK(value_of(line, 3.0F, true) == doctest::Approx(0.0F));
+            // With two knots that leaves the first control alone.
+            CHECK(value_of({1, {0.0F, 2.0F}, {3, 9}}, 1.0F, true) == doctest::Approx(3.0F));
+        }
+    }
+    SUBCASE("of degree 2, it passes half way between two controls at an even knot") {
+        const Gr2Scene::Curve curve{2, {0.0F, 1.0F, 2.0F, 3.0F}, {0, 8, 4, 20}};
+        CHECK(value_of(curve, 2.0F, false) == doctest::Approx(6.0F));
+        SUBCASE("held at its ends, it starts at its first control and ends at its last") {
+            CHECK(value_of(curve, 0.0F, false) == doctest::Approx(0.0F));
+            CHECK(value_of(curve, 1.0F, false) == doctest::Approx(4.0F));
+            CHECK(value_of(curve, 3.0F, false) == doctest::Approx(20.0F));
+        }
+        SUBCASE("going round, it starts and ends between the control before the last and the first") {
+            CHECK(value_of(curve, 0.0F, true) == doctest::Approx(2.0F));
+            CHECK(value_of(curve, 3.0F, true) == doctest::Approx(2.0F));
+            CHECK(value_of(curve, 2.0F, true) == doctest::Approx(6.0F));
+        }
+        SUBCASE("each end wraps or holds by itself") {
+            const model::Wrap first_round{false, true};
+            CHECK(value_of(curve, 0.0F, first_round) == doctest::Approx(0.0F));
+            CHECK(value_of(curve, 3.0F, first_round) == doctest::Approx(2.0F));
+            const model::Wrap last_round{true, false};
+            CHECK(value_of(curve, 0.0F, last_round) == doctest::Approx(2.0F));
+            CHECK(value_of(curve, 3.0F, last_round) == doctest::Approx(20.0F));
+        }
+        SUBCASE("a short first span brings the start of a round close to the first control") {
+            const Gr2Scene::Curve exported{2, {0.0F, 0.001F, 1.0F, 2.0F}, {0, 8, 4, 20}};
+            CHECK(value_of(exported, 0.0F, true) == doctest::Approx(0.0F).epsilon(0.01).scale(4.0));
+        }
+    }
+    SUBCASE("of degree 3, it takes a sixth, two thirds and a sixth of three controls at an even knot") {
+        const Gr2Scene::Curve curve{3, {0, 1, 2, 3, 4, 5, 6}, {0, 6, 12, 36, 6, 0, 60}};
+        CHECK(value_of(curve, 3.0F, false) == doctest::Approx((6.0F + 4 * 12.0F + 36.0F) / 6));
+        CHECK(value_of(curve, 0.0F, false) == doctest::Approx(0.0F));
+        CHECK(value_of(curve, 6.0F, false) == doctest::Approx(60.0F));
+        // Round the end: the controls before the last two, then the first.
+        CHECK(value_of(curve, 6.0F, true) == doctest::Approx((6.0F + 4 * 0.0F + 0.0F) / 6));
+        CHECK(value_of(curve, 0.0F, true) == doctest::Approx((6.0F + 4 * 0.0F + 0.0F) / 6));
+    }
+    SUBCASE("a curve that goes round is where it started when its time is up, and one of equal controls never moves") {
+        for (std::int32_t degree = 0; degree <= 3; ++degree) {
+            CAPTURE(degree);
+            const Gr2Scene::Curve curve{degree, {0.0F, 0.002F, 0.4F, 1.1F, 1.5F, 2.0F, 2.6F}, {3, -1, 4, 1, -5, 9, 2}};
+            if (degree > 0) {
+                CHECK(value_of(curve, 0.0F, true) == doctest::Approx(value_of(curve, 2.6F, true)));
+            }
+            const Gr2Scene::Curve level{degree, curve.knots, {5, 5, 5, 5, 5, 5, 5}};
+            for (const float seconds : {0.0F, 0.001F, 0.3F, 1.1F, 1.9F, 2.5F, 2.6F}) {
+                CAPTURE(seconds);
+                CHECK(value_of(level, seconds, true) == doctest::Approx(5.0F));
+                CHECK(value_of(level, seconds, false) == doctest::Approx(5.0F));
+            }
+        }
+    }
+    SUBCASE("a curve with fewer knots than its degree asks for still runs from its first control to its last") {
+        const Gr2Scene::Curve curve{3, {0.0F, 2.0F}, {1, 9}};
+        CHECK(value_of(curve, 0.0F, false) == doctest::Approx(1.0F));
+        CHECK(value_of(curve, 2.0F, false) == doctest::Approx(9.0F));
+        CHECK(std::isfinite(value_of(curve, 1.0F, true)));
+    }
+    SUBCASE("a degree Granny does not know gives the first control") {
+        CHECK(value_of({4, {0.0F, 1.0F}, {3, 5}}, 1.0F, false) == 3.0F);
+        CHECK(value_of({-1, {0.0F, 1.0F}, {3, 5}}, 1.0F, false) == 3.0F);
+    }
+    SUBCASE("every dimension of the value has its own controls") {
+        const Gr2Scene::Curve line{1, {0.0F, 2.0F}, {0, 10, 100, 2, 30, 500}};
+        std::array<float, 3> value{};
+        model::sample(line, 1.0F, {}, value);
+        CHECK(value[0] == doctest::Approx(1.0F));
+        CHECK(value[1] == doctest::Approx(20.0F));
+        CHECK(value[2] == doctest::Approx(300.0F));
+    }
+    SUBCASE("quaternions gathered across an end are put on one side before they are mixed") {
+        // The same turn written with either sign, at the two ends that going round brings together.
+        const Gr2Scene::Curve turns{1, {0.0F, 1.0F, 2.0F}, {0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 1}};
+        std::array<float, 4> value{};
+        model::sample(turns, 1.5F, {true, true}, value);
+        CHECK(value[3] == doctest::Approx(-1.0F));
+        SUBCASE("those of a span inside the curve are mixed as the file has them") {
+            const Gr2Scene::Curve inside{1, {0.0F, 1.0F, 2.0F, 3.0F}, {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 1}};
+            model::sample(inside, 1.5F, {}, value);
+            CHECK(value[3] == doctest::Approx(0.0F));
+        }
+    }
+}
+
+TEST_CASE("Animation finds the tracks of a model's bones the way Granny does") {
+    const model::Model model{"Model", {{"a", std::nullopt, {}, no_change}, {"b", 0, {}, no_change}, {"c", 1, {}, no_change}}};
+    Gr2Scene scene;
+    const auto group = [&](std::string name, std::vector<std::string> tracks, std::int32_t flags) {
+        Gr2Scene::TrackGroup track_group;
+        track_group.name = std::move(name);
+        track_group.accumulation_flags = flags;
+        float mark = 0;
+        for (auto& track : tracks) {
+            track_group.transform_tracks.push_back({std::move(track), constant({++mark, 0, 0}), {}, {}});
+        }
+        scene.track_groups.push_back(std::move(track_group));
+        return scene.track_groups.size() - 1;
+    };
+    const auto marks = [&](const model::Animation& animation) {
+        std::vector<float> found;
+        for (const auto& track : animation.tracks) {
+            found.push_back(track ? track->position->controls[0] : 0.0F);
+        }
+        return found;
+    };
+
+    SUBCASE("the first track group of the model's name, in any letter case") {
+        scene.animations.push_back({"animation", 2.5F, 0.1F, {group("other", {"a"}, 0), 9, group("MODEL", {"b"}, 0),
+                                                              group("Model", {"c"}, 0)}});
+        const auto animation = model::Animation::bind(scene, 0, model);
+        REQUIRE(animation);
+        CHECK(animation->duration == 2.5F);
+        CHECK(marks(*animation) == std::vector<float>{0, 1, 0});
+    }
+    SUBCASE("nothing without such a group, or without the animation") {
+        scene.animations.push_back({"animation", 1.0F, 0.1F, {group("Model 2", {"a"}, 0)}});
+        CHECK(!model::Animation::bind(scene, 0, model));
+        CHECK(!model::Animation::bind(scene, 1, model));
+    }
+    SUBCASE("a track by the exact name of its bone, the first of that name") {
+        scene.animations.push_back({"animation", 1.0F, 0.1F, {group("Model", {"B", "c", "b", "b"}, 0)}});
+        CHECK(marks(*model::Animation::bind(scene, 0, model)) == std::vector<float>{0, 3, 2});
+    }
+    SUBCASE("in a group marked as sorted, the track that halving the group lands on") {
+        scene.animations.push_back({"animation", 1.0F, 0.1F, {group("Model", {"a", "b", "b", "b", "c"}, 2)}});
+        CHECK(marks(*model::Animation::bind(scene, 0, model)) == std::vector<float>{1, 3, 5});
+        SUBCASE("which misses a track that is out of order") {
+            scene.track_groups.clear();
+            scene.animations = {{"animation", 1.0F, 0.1F, {group("Model", {"c", "b", "a"}, 2)}}};
+            CHECK(marks(*model::Animation::bind(scene, 0, model)) == std::vector<float>{0, 2, 0});
+        }
+    }
+}
+
+TEST_CASE("Animation::pose goes round with the time") {
+    const model::Model model{"model", {{"bone", std::nullopt, at(5, 5, 5), no_change}, {"still", 0, at(1, 2, 3), no_change}}};
+    model::Animation animation;
+    animation.duration = 2.0F;
+    animation.tracks.resize(2);
+    animation.tracks[0] = Gr2Scene::TransformTrack{
+        "bone", Gr2Scene::Curve{1, {0.0F, 1.0F, 2.0F}, {0, 0, 0, 10, 0, 0, 0, 0, 0}}, Gr2Scene::Curve{}, Gr2Scene::Curve{}};
+    const auto x_at = [&](float seconds) { return animation.pose(model, seconds).at(0).position[0]; };
+
+    CHECK(x_at(0.0F) == doctest::Approx(0.0F));
+    CHECK(x_at(0.5F) == doctest::Approx(5.0F));
+    CHECK(x_at(1.0F) == doctest::Approx(10.0F));
+    CHECK(x_at(1.5F) == doctest::Approx(5.0F));
+    CHECK(x_at(2.0F) == doctest::Approx(0.0F));
+    CHECK(x_at(2.5F) == doctest::Approx(5.0F));
+    CHECK(x_at(7.0F) == doctest::Approx(10.0F));
+    CHECK(x_at(-0.5F) == doctest::Approx(5.0F));
+    CHECK(x_at(std::numeric_limits<float>::infinity()) == doctest::Approx(0.0F));
+
+    const auto pose = animation.pose(model, 0.5F);
+    REQUIRE(pose.size() == 2);
+    CHECK(pose[0].orientation == std::array<float, 4>{0, 0, 0, 1});
+    CHECK(pose[1] == at(1, 2, 3));
+
+    SUBCASE("an animation without a length stays at its start") {
+        animation.duration = 0.0F;
+        CHECK(x_at(1.0F) == doctest::Approx(0.0F));
+    }
+    SUBCASE("played a number of times, it holds its ends and stays at the last") {
+        // Held, the curve ends at its last control and not at its first again.
+        animation.tracks[0]->position->controls = {0, 0, 0, 10, 0, 0, 4, 0, 0};
+        const auto once = [&](float seconds) { return animation.pose(model, seconds, 1).at(0).position[0]; };
+        CHECK(once(0.0F) == doctest::Approx(0.0F));
+        CHECK(once(1.5F) == doctest::Approx(7.0F));
+        CHECK(once(2.0F) == doctest::Approx(4.0F));
+        CHECK(once(2.5F) == doctest::Approx(4.0F));
+        CHECK(once(99.0F) == doctest::Approx(4.0F));
+        CHECK(once(-1.0F) == doctest::Approx(0.0F));
+
+        const auto twice = [&](float seconds) { return animation.pose(model, seconds, 2).at(0).position[0]; };
+        CHECK(twice(1.5F) == doctest::Approx(5.0F));
+        CHECK(twice(2.5F) == doctest::Approx(5.0F));
+        CHECK(twice(3.5F) == doctest::Approx(7.0F));
+        CHECK(twice(4.0F) == doctest::Approx(4.0F));
+        CHECK(twice(9.0F) == doctest::Approx(4.0F));
+
+        // Without end, the last control is never reached.
+        CHECK(x_at(1.5F) == doctest::Approx(5.0F));
+        CHECK(x_at(2.0F) == doctest::Approx(0.0F));
+    }
+}
+
 TEST_CASE("Drawable puts a mesh where its bone is as the first animation starts") {
     const std::vector<Vec3> stored{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
     const auto moved_by = [&](const Gr2Scene& scene, const Vec3& by) {
@@ -437,7 +703,8 @@ TEST_CASE("Drawable puts a mesh where its bone is as the first animation starts"
         formats::Gr2Transform transform = at(4, 4, 4);
         transform.orientation = {std::numbers::sqrt2_v<float> / 2, 0, 0, std::numbers::sqrt2_v<float> / 2};
         const auto drawable = built(boned({{"bone", std::nullopt, transform, no_change}}, "bone"));
-        check_near(drawable.meshes[0].vertices[0].normal, {0, -1, 0});
+        check_near(drawable.posed(drawable.first_posture(), 0)[0].normal, {0, -1, 0});
+        CHECK(drawable.meshes[0].vertices[0].normal == Vec3{0, 0, 1});
     }
     SUBCASE("the curves of the animation's track take the place of the bone's transform") {
         formats::Gr2Transform own = at(10, 0, 0);
@@ -451,10 +718,10 @@ TEST_CASE("Drawable puts a mesh where its bone is as the first animation starts"
                                       constant({1, 0, 0, 0, 1, 0, 0, 0, 1})}});
             moved_by(scene, {0, 5, 0});
         }
-        SUBCASE("a curve of several knots starts at its first control") {
+        SUBCASE("a curve of several knots is where going round starts it") {
             animate(scene, "model", {{"bone", Gr2Scene::Curve{2, {0.0F, 0.5F, 1.0F}, {1, 2, 3, 7, 7, 7, 8, 8, 8}},
                                       constant({0, 0, 0, 1}), constant({1, 0, 0, 0, 1, 0, 0, 0, 1})}});
-            moved_by(scene, {1, 2, 3});
+            moved_by(scene, {4, 4.5F, 5});
         }
         SUBCASE("a curve without knots leaves its part out") {
             animate(scene, "model", {{"bone", Gr2Scene::Curve{}, Gr2Scene::Curve{}, Gr2Scene::Curve{}}});
@@ -480,7 +747,9 @@ TEST_CASE("Drawable puts a mesh where its bone is as the first animation starts"
         }
         SUBCASE("only the track group of the model's name moves it") {
             animate(scene, "another model", {{"bone", constant({0, 5, 0}), Gr2Scene::Curve{}, Gr2Scene::Curve{}}});
-            check_near(positions_of(built(scene))[0], {10, 0, 0});
+            const auto drawable = built(scene);
+            CHECK(!drawable.animation);
+            check_near(positions_of(drawable)[0], {10, 0, 0});
         }
         SUBCASE("only the first animation counts") {
             animate(scene, "model", {{"bone", constant({0, 5, 0}), Gr2Scene::Curve{}, Gr2Scene::Curve{}}});
@@ -504,6 +773,61 @@ TEST_CASE("Drawable puts a mesh where its bone is as the first animation starts"
     }
 }
 
+TEST_CASE("Drawable::posture plays an animation on the first model alone") {
+    auto scene = boned({{"bone", std::nullopt, at(10, 0, 0), no_change}}, "bone");
+    scene.models.push_back(scene.models[0]);
+    scene.models[1].name = "second";
+    Gr2Scene::TrackGroup first{
+        "model", {{"bone", Gr2Scene::Curve{1, {0.0F, 2.0F, 4.0F}, {0, 0, 0, 0, 0, 8, 0, 0, 0}}, {}, {}}}, {}, 0, {}};
+    Gr2Scene::TrackGroup second = first;
+    second.name = "second";
+    scene.track_groups = {first, second};
+    scene.animations.push_back({"animation", 4.0F, 0.1F, {0, 1}});
+    const auto drawable = built(scene);
+    REQUIRE(drawable.meshes.size() == 2);
+    REQUIRE(drawable.animation);
+
+    const auto origin = [&](const model::Posture& posture, std::size_t mesh) {
+        return drawable.posed(posture, mesh).at(0).position;
+    };
+    SUBCASE("the other models keep their bones where the bones' own transforms have them") {
+        const auto posture = drawable.posture(&*drawable.animation, 1.0F);
+        check_near(origin(posture, 0), {0, 0, 4});
+        check_near(origin(posture, 1), {10, 0, 0});
+    }
+    SUBCASE("without an animation the first model does too") {
+        const auto posture = drawable.posture(nullptr, 1.0F);
+        check_near(origin(posture, 0), {10, 0, 0});
+        check_near(origin(posture, 1), {10, 0, 0});
+    }
+    SUBCASE("a rigid mesh is moved as a whole, by a matrix") {
+        const auto posture = drawable.posture(&*drawable.animation, 1.0F);
+        REQUIRE(posture.placements.size() == 2);
+        CHECK(posture.placements[0] == matrix_to(0, 0, 4));
+        CHECK(posture.placements[1] == matrix_to(10, 0, 0));
+        CHECK(posture.deformed[0].empty());
+    }
+    SUBCASE("the first posture is that of the file's own animation as it starts") {
+        const auto posture = drawable.first_posture();
+        check_near(origin(posture, 0), {0, 0, 0});
+        check_near(origin(posture, 1), {10, 0, 0});
+    }
+    SUBCASE("an animation of another file plays on the model") {
+        Gr2Scene other;
+        other.track_groups.push_back({"MODEL", {{"bone", constant({0, 3, 0}), {}, {}}}, {}, 0, {}});
+        other.animations.push_back({"other", 1.0F, 0.1F, {0}});
+        const auto animation = model::Animation::bind(other, 0, drawable.models.front());
+        REQUIRE(animation);
+        check_near(origin(drawable.posture(&*animation, 0.5F), 0), {0, 3, 0});
+    }
+    SUBCASE("played once, an animation ends where its curves end") {
+        check_near(origin(drawable.posture(&*drawable.animation, 3.0F), 0), {0, 0, 4});
+        check_near(origin(drawable.posture(&*drawable.animation, 3.0F, 1), 0), {0, 0, 4});
+        check_near(origin(drawable.posture(&*drawable.animation, 5.0F), 0), {0, 0, 4});
+        check_near(origin(drawable.posture(&*drawable.animation, 5.0F, 1), 0), {0, 0, 0});
+    }
+}
+
 TEST_CASE("Drawable moves each vertex of a skinned mesh by the weights of its bones") {
     auto mesh = strip({0, 0}, {});
     mesh.bones = {{"still", {}, {}}, {"raised", {}, {}}, {"missing", {}, {}}};
@@ -517,6 +841,9 @@ TEST_CASE("Drawable moves each vertex of a skinned mesh by the weights of its bo
 
     const auto drawable = built(scene);
     REQUIRE(!drawable.meshes.at(0).rigid);
+    const auto posture = drawable.first_posture();
+    CHECK(posture.placements.at(0) == no_change);
+    REQUIRE(posture.deformed.at(0).size() == drawable.meshes[0].vertices.size());
     const auto positions = positions_of(drawable);
     check_near(positions[0], {0, 0, 0});
     check_near(positions[1], {1, 0, 10});
@@ -525,7 +852,20 @@ TEST_CASE("Drawable moves each vertex of a skinned mesh by the weights of its bo
     // A bone the skeleton lacks, and one the mesh does not have, hold a vertex where it is stored.
     check_near(positions[4], {2, 0, 10.0F * 127 / 255});
     check_near(positions[5], {1, 1, 0});
-    check_near(drawable.meshes[0].vertices[2].normal, {0, 0, 1});
+    check_near(posture.deformed[0][2].normal, {0, 0, 1});
+    CHECK(drawable.meshes[0].vertices[1].position == Vec3{1, 0, 0});
+
+    SUBCASE("the bones move it again at each moment of an animation") {
+        scene.track_groups.push_back(
+            {"model", {{"raised", Gr2Scene::Curve{1, {0.0F, 1.0F, 2.0F}, {0, 0, 0, 0, 0, 20, 0, 0, 0}}, {}, {}}}, {}, 0, {}});
+        scene.animations.push_back({"animation", 2.0F, 0.1F, {0}});
+        const auto animated = built(scene);
+        REQUIRE(animated.animation);
+        const auto half_way = animated.posture(&*animated.animation, 0.5F);
+        check_near(half_way.deformed.at(0).at(1).position, {1, 0, 10});
+        check_near(half_way.deformed[0][2].position, {0, 1, 8});
+        check_near(animated.first_posture().deformed.at(0).at(1).position, {1, 0, 0});
+    }
 }
 
 TEST_CASE("scrolling_texture is that of the first batch that moves, on a rigid mesh") {

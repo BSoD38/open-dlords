@@ -3,6 +3,7 @@
 #include "mip_levels.h"
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <cstring>
@@ -35,6 +36,7 @@ struct FrameData {
 };
 
 struct BatchData {
+    glm::mat4 placement{1.0F};
     float scroll_u = 0;
     float scroll_v = 0;
     float alpha_reference = 0;
@@ -377,6 +379,8 @@ void ModelRenderer::unload() {
     }
     white_set_ = VK_NULL_HANDLE;
     drawable_ = {};
+    posture_ = {};
+    deformed_stale_ = false;
 }
 
 void ModelRenderer::load(model::Drawable drawable) {
@@ -432,8 +436,6 @@ void ModelRenderer::load(model::Drawable drawable) {
     ordered_indices_ = Buffer(device_, std::max<std::size_t>(blended_count, 1) * sizeof(std::uint32_t),
                               VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
 
-    std::vector<glm::vec3> lowest(model_count, glm::vec3(std::numeric_limits<float>::max()));
-    std::vector<glm::vec3> highest(model_count, glm::vec3(std::numeric_limits<float>::lowest()));
     std::uint32_t first_vertex = 0;
     std::uint32_t first_index = 0;
     for (const auto& mesh : drawable.meshes) {
@@ -445,19 +447,45 @@ void ModelRenderer::load(model::Drawable drawable) {
             std::memcpy(indices_.data() + first_index * sizeof(std::uint32_t), mesh.indices.data(),
                         mesh.indices.size() * sizeof(std::uint32_t));
         }
-        meshes_.push_back({first_vertex, first_index, {}});
+        meshes_.push_back({first_vertex, first_index, {}, glm::mat4(1.0F)});
         first_vertex += static_cast<std::uint32_t>(mesh.vertices.size());
         first_index += static_cast<std::uint32_t>(mesh.indices.size());
-        for (const auto& vertex : mesh.vertices) {
-            lowest[mesh.model] = glm::min(lowest[mesh.model], to_glm(vertex.position));
-            highest[mesh.model] = glm::max(highest[mesh.model], to_glm(vertex.position));
+    }
+    models_.assign(model_count, Sphere{});
+    drawable_ = std::move(drawable);
+    pose(drawable_.first_posture());
+}
+
+void ModelRenderer::pose(model::Posture posture) {
+    const auto& meshes = drawable_.meshes;
+    bool fits = posture.placements.size() == meshes.size() && posture.deformed.size() == meshes.size();
+    for (std::size_t i = 0; fits && i < meshes.size(); ++i) {
+        fits = meshes[i].rigid || posture.deformed[i].size() == meshes[i].vertices.size();
+    }
+    if (!fits) {
+        throw RenderError("a posture of another model than the one loaded");
+    }
+    posture_ = std::move(posture);
+    deformed_stale_ = true;
+
+    std::vector<glm::vec3> lowest(models_.size(), glm::vec3(std::numeric_limits<float>::max()));
+    std::vector<glm::vec3> highest(models_.size(), glm::vec3(std::numeric_limits<float>::lowest()));
+    for (std::size_t i = 0; i < meshes.size(); ++i) {
+        const auto& mesh = meshes[i];
+        // Granny's matrices are for a vector written as a row, which stores them as GLM stores
+        // those for a column.
+        meshes_[i].placement = glm::make_mat4(posture_.placements[i].data());
+        for (const auto& vertex : mesh.rigid ? mesh.vertices : posture_.deformed[i]) {
+            const auto position = mesh.rigid ? glm::vec3(meshes_[i].placement * glm::vec4(to_glm(vertex.position), 1.0F))
+                                             : to_glm(vertex.position);
+            lowest[mesh.model] = glm::min(lowest[mesh.model], position);
+            highest[mesh.model] = glm::max(highest[mesh.model], position);
         }
     }
-    for (std::size_t i = 0; i < model_count; ++i) {
+    for (std::size_t i = 0; i < models_.size(); ++i) {
         const bool empty = lowest[i].x > highest[i].x;
-        models_.push_back(empty ? Sphere{} : Sphere{(lowest[i] + highest[i]) * 0.5F, glm::length(highest[i] - lowest[i]) * 0.5F});
+        models_[i] = empty ? Sphere{} : Sphere{(lowest[i] + highest[i]) * 0.5F, glm::length(highest[i] - lowest[i]) * 0.5F};
     }
-    drawable_ = std::move(drawable);
 }
 
 void ModelRenderer::advance(float seconds) {
@@ -473,6 +501,15 @@ void ModelRenderer::advance(float seconds) {
 void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& view) {
     if (meshes_.empty()) {
         return;
+    }
+    if (deformed_stale_) {
+        for (std::size_t i = 0; i < meshes_.size(); ++i) {
+            if (const auto& deformed = posture_.deformed[i]; !drawable_.meshes[i].rigid && !deformed.empty()) {
+                std::memcpy(vertices_.data() + meshes_[i].first_vertex * sizeof(model::Vertex), deformed.data(),
+                            deformed.size() * sizeof(model::Vertex));
+            }
+        }
+        deformed_stale_ = false;
     }
     const glm::mat4 to_clip = view.projection * view.camera * view.world;
     const FrameData frame{to_clip, view.world, glm::vec4(glm::normalize(view.light_direction), 0.0F),
@@ -502,6 +539,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             bound = pipeline;
         }
         BatchData constants;
+        constants.placement = meshes_[mesh].placement;
         constants.scroll_u = meshes_[mesh].scroll.u;
         constants.scroll_v = meshes_[mesh].scroll.v;
         constants.alpha_reference =
@@ -545,8 +583,9 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         auto& depth = depths[queued.mesh];
         if (depth.empty()) {
             depth.reserve(mesh.vertices.size());
-            for (const auto& vertex : mesh.vertices) {
-                const auto clip = to_clip * glm::vec4(to_glm(vertex.position), 1.0F);
+            const glm::mat4 placed_to_clip = to_clip * meshes_[queued.mesh].placement;
+            for (const auto& vertex : mesh.rigid ? mesh.vertices : posture_.deformed[queued.mesh]) {
+                const auto clip = placed_to_clip * glm::vec4(to_glm(vertex.position), 1.0F);
                 const float seen = clip.w != 0.0F ? clip.z / clip.w : 0.0F;
                 depth.push_back(triangle_order == TriangleOrder::Game ? seen : -seen);
             }

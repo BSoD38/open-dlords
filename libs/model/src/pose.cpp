@@ -1,42 +1,6 @@
-#include "pose.h"
-
-#include <algorithm>
-#include <cmath>
+#include "odl/model/pose.h"
 
 namespace odl::model {
-
-namespace {
-
-using formats::Gr2Scene;
-
-// A curve without knots leaves its part of the transform out; one in a form the reader does not
-// take apart keeps the bone's own. The value at the start is taken to be the first control.
-template <std::size_t N>
-void start(std::array<float, N>& value, const std::optional<Gr2Scene::Curve>& curve, const std::array<float, N>& none) {
-    if (!curve) {
-        return;
-    }
-    if (curve->knots.empty() || curve->controls.size() < N) {
-        value = none;
-        return;
-    }
-    std::copy_n(curve->controls.begin(), N, value.begin());
-}
-
-void normalise(std::array<float, 4>& quaternion) {
-    float length = 0;
-    for (const float part : quaternion) {
-        length += part * part;
-    }
-    length = std::sqrt(length);
-    if (length > 0.0F && std::isfinite(length)) {
-        for (float& part : quaternion) {
-            part /= length;
-        }
-    }
-}
-
-} // namespace
 
 Matrix matrix_of(const formats::Gr2Transform& transform) {
     const float x = transform.orientation[0];
@@ -82,48 +46,12 @@ formats::Vec3 moved(const Matrix& m, const formats::Vec3& point) {
     return {v.x + m[12], v.y + m[13], v.z + m[14]};
 }
 
-std::vector<formats::Gr2Transform> starting_pose(const Gr2Scene& scene, const Gr2Scene::Model& model) {
-    std::vector<formats::Gr2Transform> pose;
-    if (!model.skeleton || *model.skeleton >= scene.skeletons.size()) {
-        return pose;
-    }
-    const auto& bones = scene.skeletons[*model.skeleton].bones;
-    for (const auto& bone : bones) {
-        pose.push_back(bone.transform);
-    }
-    if (scene.animations.empty()) {
-        return pose;
-    }
-    // Granny gives a model the track group of its name.
-    const Gr2Scene::TrackGroup* group = nullptr;
-    for (const auto index : scene.animations.front().track_groups) {
-        if (index < scene.track_groups.size() && scene.track_groups[index].name == model.name) {
-            group = &scene.track_groups[index];
-            break;
-        }
-    }
-    if (group == nullptr) {
-        return pose;
-    }
+std::vector<Matrix> composites(std::span<const formats::Gr2Scene::Bone> bones,
+                               std::span<const formats::Gr2Transform> pose) {
+    std::vector<Matrix> world(bones.size());
+    std::vector<Matrix> result(bones.size());
     for (std::size_t i = 0; i < bones.size(); ++i) {
-        const auto track = std::find_if(group->transform_tracks.begin(), group->transform_tracks.end(),
-                                        [&](const Gr2Scene::TransformTrack& t) { return t.name == bones[i].name; });
-        if (track == group->transform_tracks.end()) {
-            continue;
-        }
-        start(pose[i].position, track->position, {0, 0, 0});
-        start(pose[i].orientation, track->orientation, {0, 0, 0, 1});
-        start(pose[i].scale_shear, track->scale_shear, {1, 0, 0, 0, 1, 0, 0, 0, 1});
-        normalise(pose[i].orientation);
-    }
-    return pose;
-}
-
-std::vector<Matrix> composites(const Gr2Scene::Skeleton& skeleton, std::span<const formats::Gr2Transform> pose) {
-    std::vector<Matrix> world(skeleton.bones.size());
-    std::vector<Matrix> result(skeleton.bones.size());
-    for (std::size_t i = 0; i < skeleton.bones.size(); ++i) {
-        const auto& bone = skeleton.bones[i];
+        const auto& bone = bones[i];
         world[i] = matrix_of(i < pose.size() ? pose[i] : bone.transform);
         if (bone.parent && *bone.parent < i) {
             world[i] = product(world[i], world[*bone.parent]);

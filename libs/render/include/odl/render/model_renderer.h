@@ -35,10 +35,14 @@ public:
     ModelRenderer(const ModelRenderer&) = delete;
     ModelRenderer& operator=(const ModelRenderer&) = delete;
 
-    // Takes the place of the model loaded before. Throws a RenderError, and keeps that model, when
-    // an index of the new one points outside what it holds.
+    // Takes the place of the model loaded before, and shows it as the game shows a model it has
+    // just made. Throws a RenderError, and keeps the model before, when an index of the new one
+    // points outside what it holds.
     void load(model::Drawable drawable);
     const model::Drawable& drawable() const { return drawable_; }
+    // Puts the meshes where a posture of the loaded model has them. Throws a RenderError when the
+    // posture is that of another model.
+    void pose(model::Posture posture);
     // Moves the scrolling textures on by one frame.
     void advance(float seconds);
     // To be called inside the render pass, once for a frame.
@@ -70,6 +74,7 @@ private:
         std::uint32_t first_vertex = 0;
         std::uint32_t first_index = 0;
         model::Scroll scroll;
+        glm::mat4 placement{1.0F};
     };
     struct Sphere {
         glm::vec3 centre{0.0F};
@@ -99,6 +104,9 @@ private:
     VkDescriptorSet white_set_ = VK_NULL_HANDLE;
 
     model::Drawable drawable_;
+    model::Posture posture_;
+    // The vertices that bones move are not yet in `vertices_` as the posture has them.
+    bool deformed_stale_ = false;
     std::vector<LoadedTexture> textures_;
     std::vector<LoadedMesh> meshes_;
     std::vector<Sphere> models_;

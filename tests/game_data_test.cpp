@@ -1720,36 +1720,84 @@ TEST_CASE("game data: the models build into what the viewer draws") {
             REQUIRE(path);
             return Gr2Scene::parse(read_file(*path));
         };
-        // How far the pose moves a vertex from where the file stores it, in parts of the mesh's size.
-        const auto moved_by_pose = [](const Gr2Scene& scene, const Drawable& drawable) {
+        // How far apart two postures have a vertex at most, in parts of its mesh's size; with one
+        // posture, how far that one has it from where the file stores it.
+        const auto apart = [](const Drawable& drawable, const odl::model::Posture& posture,
+                              const odl::model::Posture* other = nullptr) {
             float most = 0;
-            std::size_t next = 0;
-            for (const auto& model : scene.models) {
-                for (const auto index : model.meshes) {
-                    const auto& stored = scene.meshes[index].positions;
-                    const auto& posed = drawable.meshes[next++].vertices;
-                    float size = 1e-6F;
-                    for (const auto& position : stored) {
-                        size = std::max({size, std::abs(position.x), std::abs(position.y), std::abs(position.z)});
-                    }
-                    for (std::size_t i = 0; i < stored.size(); ++i) {
-                        const auto& a = stored[i];
-                        const auto& b = posed[i].position;
-                        most = std::max({most, std::abs(a.x - b.x) / size, std::abs(a.y - b.y) / size,
-                                         std::abs(a.z - b.z) / size});
-                    }
+            for (std::size_t mesh = 0; mesh < drawable.meshes.size(); ++mesh) {
+                const auto& stored = drawable.meshes[mesh].vertices;
+                const auto there = drawable.posed(posture, mesh);
+                const auto here = other != nullptr ? drawable.posed(*other, mesh) : stored;
+                float size = 1e-6F;
+                for (const auto& vertex : stored) {
+                    size = std::max({size, std::abs(vertex.position.x), std::abs(vertex.position.y),
+                                     std::abs(vertex.position.z)});
+                }
+                for (std::size_t i = 0; i < stored.size(); ++i) {
+                    const auto& a = here[i].position;
+                    const auto& b = there[i].position;
+                    most = std::max({most, std::abs(a.x - b.x) / size, std::abs(a.y - b.y) / size,
+                                     std::abs(a.z - b.z) / size});
                 }
             }
             return most;
         };
 
         SUBCASE("a building whose bones rest apart is whole as its animation starts") {
-            const auto scene = model_file("AD_building_Inn.GR2");
-            CHECK(moved_by_pose(scene, Drawable::build(scene, rules, cache)) < 1e-3F);
+            const auto drawable = Drawable::build(model_file("AD_building_Inn.GR2"), rules, cache);
+            REQUIRE(drawable.animation);
+            CHECK(apart(drawable, drawable.first_posture()) < 1e-3F);
+            CHECK(apart(drawable, drawable.posture(nullptr, 0.0F)) > 0.05F);
         }
         SUBCASE("a skull is turned the way its animation holds it, not the way its mesh was made") {
-            const auto scene = model_file("Bone_SkullD.GR2");
-            CHECK(moved_by_pose(scene, Drawable::build(scene, rules, cache)) > 0.5F);
+            const auto drawable = Drawable::build(model_file("Bone_SkullD.GR2"), rules, cache);
+            CHECK(apart(drawable, drawable.first_posture()) > 0.5F);
+        }
+        SUBCASE("a chest opens with the animation of another file, and a ghost strikes with one") {
+            for (const auto& [model, animation] : {std::pair{"chest.gr2", "ChestOpening.gr2"},
+                                                   std::pair{"Ghost_basemodel.GR2", "Ghost_attack_chain1_a.GR2"}}) {
+                CAPTURE(model);
+                const auto drawable = Drawable::build(model_file(model), rules, cache);
+                REQUIRE(!drawable.models.empty());
+                const auto playing = odl::model::Animation::bind(model_file(animation), 0, drawable.models.front());
+                REQUIRE(playing);
+                CHECK(playing->duration > 0.3F);
+                const auto start = drawable.posture(&*playing, 0.0F);
+                const auto middle = drawable.posture(&*playing, playing->duration * 0.5F);
+                const auto end = drawable.posture(&*playing, playing->duration);
+                CHECK(apart(drawable, middle, &start) > 0.05F);
+                CHECK(apart(drawable, middle, &start) < 3.0F);
+                // Going round, an animation ends where it started.
+                CHECK(apart(drawable, end, &start) < 1e-3F);
+            }
+        }
+        SUBCASE("played once, the opening of a chest starts shut and stays open") {
+            const auto drawable = Drawable::build(model_file("chest.gr2"), rules, cache);
+            const auto opening = odl::model::Animation::bind(model_file("ChestOpening.gr2"), 0, drawable.models.at(0));
+            const auto shut = odl::model::Animation::bind(model_file("ChestReadyClosed.gr2"), 0, drawable.models.at(0));
+            const auto open = odl::model::Animation::bind(model_file("ChestReadyOpen.gr2"), 0, drawable.models.at(0));
+            REQUIRE(opening);
+            REQUIRE(shut);
+            REQUIRE(open);
+            const auto start = drawable.posture(&*opening, 0.0F, 1);
+            const auto end = drawable.posture(&*opening, opening->duration, 1);
+            const auto later = drawable.posture(&*opening, opening->duration + 5.0F, 1);
+            CHECK(apart(drawable, end, &start) > 0.2F);
+            CHECK(apart(drawable, later, &end) == 0.0F);
+            const auto resting_shut = drawable.posture(&*shut, 0.0F);
+            const auto resting_open = drawable.posture(&*open, 0.0F);
+            CHECK(apart(drawable, start, &resting_shut) < 0.01F);
+            CHECK(apart(drawable, end, &resting_open) < 0.01F);
+            // Going round, the opening starts a little open already.
+            const auto round = drawable.posture(&*opening, 0.0F);
+            CHECK(apart(drawable, round, &resting_shut) > 0.01F);
+        }
+        SUBCASE("a file that is only an animation holds nothing to draw") {
+            const auto drawable = Drawable::build(model_file("Ghost_attack_chain1_a.GR2"), rules, cache);
+            CHECK(drawable.meshes.empty());
+            CHECK(drawable.models.empty());
+            CHECK(!drawable.animation);
         }
         SUBCASE("a character's textures come from its file, the cape two-sided by the executable's list") {
             const auto drawable = Drawable::build(model_file("ELFArindale_basemodel.GR2"), rules, cache);
@@ -1776,6 +1824,8 @@ TEST_CASE("game data: the models build into what the viewer draws") {
             std::size_t batches = 0;
             std::size_t in_place = 0;
             std::size_t built = 0;
+            std::size_t animated = 0;
+            std::size_t moving = 0;
             std::size_t undefined_alpha = 0;
             constexpr std::size_t every = 16;
             for (std::size_t i = 0; i < files.size(); i += every) {
@@ -1783,7 +1833,23 @@ TEST_CASE("game data: the models build into what the viewer draws") {
                 const auto scene = Gr2Scene::parse(read_file(files[i]));
                 const auto drawable = Drawable::build(scene, rules, cache);
                 ++built;
-                in_place += moved_by_pose(scene, drawable) < 0.01F;
+                const auto start = drawable.first_posture();
+                in_place += apart(drawable, start) < 0.01F;
+                if (drawable.animation && !drawable.meshes.empty()) {
+                    ++animated;
+                    const float duration = drawable.animation->duration;
+                    const auto end = drawable.posture(&*drawable.animation, duration);
+                    CHECK(apart(drawable, end, &start) < 1e-3F);
+                    bool moves = false;
+                    for (const float part : {0.21F, 0.5F, 0.83F}) {
+                        const auto posture = drawable.posture(&*drawable.animation, duration * part);
+                        const float far = apart(drawable, posture, &start);
+                        CHECK(std::isfinite(far));
+                        CHECK(far < 100.0F);
+                        moves = moves || far > 0.01F;
+                    }
+                    moving += moves;
+                }
                 for (const auto& texture : drawable.textures) {
                     ++sources[texture.source];
                     undefined_alpha += texture.alpha_is_undefined();
@@ -1794,12 +1860,13 @@ TEST_CASE("game data: the models build into what the viewer draws") {
                         CHECK(texture.picture.rgba.size() == std::size_t{texture.picture.width} * texture.picture.height * 4);
                     }
                 }
+                const std::size_t first_mesh = meshes;
                 for (const auto& mesh : drawable.meshes) {
                     ++meshes;
                     CAPTURE(mesh.name);
                     CHECK(mesh.model < scene.models.size());
                     bool sound = true;
-                    for (const auto& vertex : mesh.vertices) {
+                    for (const auto& vertex : drawable.posed(start, meshes - 1 - first_mesh)) {
                         for (const float number : {vertex.position.x, vertex.position.y, vertex.position.z, vertex.normal.x,
                                                    vertex.normal.y, vertex.normal.z, vertex.texture_coordinates[0],
                                                    vertex.texture_coordinates[1]}) {
@@ -1821,7 +1888,8 @@ TEST_CASE("game data: the models build into what the viewer draws") {
             MESSAGE(built << " files: " << meshes << " meshes, " << batches << " batches, " << untextured
                           << " without a texture; textures: " << sources[Source::File] << " in files, "
                           << sources[Source::Cache] << " loose, " << sources[Source::Missing] << " missing, "
-                          << undefined_alpha << " of undefined alpha; " << in_place << " files posed where stored");
+                          << undefined_alpha << " of undefined alpha; " << in_place << " files posed where stored; "
+                          << animated << " models with an animation of their own, " << moving << " that it moves");
             CHECK(built > 300);
             CHECK(meshes > 400);
             CHECK(sources[Source::File] > 200);
@@ -1830,6 +1898,8 @@ TEST_CASE("game data: the models build into what the viewer draws") {
             CHECK(untextured * 4 < batches);
             // Most models start their animation in the pose their meshes were made in.
             CHECK(in_place * 10 > built * 8);
+            CHECK(animated > 100);
+            CHECK(moving > 10);
         }
     }
 }

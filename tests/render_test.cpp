@@ -508,6 +508,131 @@ TEST_CASE("a loose picture is drawn from smaller levels when it is far, a file's
     }
 }
 
+TEST_CASE("a posture puts each mesh where its bones have it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    const auto red_texture = texture("red", 0, picture(1, 1, {255, 0, 0, 255}));
+
+    SUBCASE("a rigid mesh goes with its bone through an animation") {
+        model::Mesh mesh;
+        add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
+        mesh.bones = {0};
+        auto drawable = one_mesh({red_texture}, mesh);
+        drawable.models.push_back({"model", {{"bone", std::nullopt, {}, model::identity}}});
+        model::Animation slide;
+        slide.duration = 2.0F;
+        slide.tracks = {formats::Gr2Scene::TransformTrack{
+            "bone", formats::Gr2Scene::Curve{1, {0.0F, 1.0F, 2.0F}, {0, 0, 0, 1, 0, 0, 0, 0, 0}}, {}, {}}};
+        drawable.animation = slide;
+
+        auto drawn = scene.draw(drawable);
+        check_colour(drawn, -0.5F, 0.0F, red);
+        check_colour(drawn, 0.5F, 0.0F, background);
+
+        scene.renderer.pose(drawable.posture(&slide, 1.0F));
+        drawn = scene.draw(flat_view());
+        check_colour(drawn, -0.5F, 0.0F, background);
+        check_colour(drawn, 0.5F, 0.0F, red);
+
+        scene.renderer.pose(drawable.posture(&slide, 2.5F));
+        drawn = scene.draw(flat_view());
+        check_colour(drawn, -0.75F, 0.0F, background);
+        check_colour(drawn, 0.0F, 0.0F, red);
+        check_colour(drawn, 0.75F, 0.0F, background);
+    }
+    SUBCASE("the vertices that bones move are drawn where the posture has them") {
+        model::Mesh mesh;
+        add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
+        mesh.rigid = false;
+        const auto drawable = one_mesh({red_texture}, mesh);
+        check_colour(scene.draw(drawable), 0.5F, 0.0F, background);
+
+        auto posture = drawable.first_posture();
+        REQUIRE(posture.deformed.at(0).size() == 4);
+        posture.deformed[0][2].position.x = 1.0F;
+        posture.deformed[0][3].position.x = 1.0F;
+        scene.renderer.pose(posture);
+        auto drawn = scene.draw(flat_view());
+        check_colour(drawn, -0.5F, 0.0F, red);
+        check_colour(drawn, 0.5F, 0.0F, red);
+
+        scene.renderer.pose(drawable.first_posture());
+        check_colour(scene.draw(flat_view()), 0.5F, 0.0F, background);
+    }
+    SUBCASE("the light falls on a face as its bone has turned it") {
+        model::Mesh mesh;
+        add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+        const auto drawable = one_mesh({texture("grey", TextureTraits::TwoSided, picture(1, 1, {200, 200, 200, 255}))}, mesh);
+        scene.renderer.load(drawable);
+        auto view = flat_view();
+        view.ambient = glm::vec3(0.5F);
+        view.light_colour = glm::vec3(0.5F);
+        view.light_direction = {0.0F, 0.0F, -1.0F};
+        check_colour(scene.draw(view), 0.0F, 0.0F, {200, 200, 200});
+
+        auto posture = drawable.first_posture();
+        // Half a turn about y: the face shows its back to the light.
+        posture.placements.at(0) = {-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1};
+        scene.renderer.pose(posture);
+        check_colour(scene.draw(view), 0.0F, 0.0F, {100, 100, 100});
+    }
+    SUBCASE("blended triangles are ordered by where the posture has them") {
+        const auto halves = picture(2, 1, {255, 0, 0, 128, 0, 255, 0, 128});
+        const std::array<float, 2> in_red{0.25F, 0.5F};
+        const std::array<float, 2> in_green{0.75F, 0.5F};
+        model::Mesh mesh;
+        // Stored with their backs to the camera, the red one nearer.
+        mesh.vertices = {{{-1, -1, 1}, {0, 0, 1}, in_red},   {{1, 1, 1}, {0, 0, 1}, in_red},
+                         {{-1, 1, 1}, {0, 0, 1}, in_red},    {{-1, -1, 3}, {0, 0, 1}, in_green},
+                         {{1, 1, 3}, {0, 0, 1}, in_green},   {{-1, 1, 3}, {0, 0, 1}, in_green}};
+        mesh.indices = {0, 1, 2, 3, 4, 5};
+        mesh.batches = {{0, 6, 0}};
+        const auto drawable = one_mesh({texture("glass", TextureTraits::Blended, halves)}, mesh);
+        check_colour(scene.draw(drawable), -0.5F, 0.5F, background);
+
+        SUBCASE("a rigid mesh by its placement") {
+            auto posture = drawable.first_posture();
+            // Half a turn about y brings the green one nearer, so that the red goes over it.
+            posture.placements.at(0) = {-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1};
+            scene.renderer.pose(posture);
+            check_colour(scene.draw(flat_view()), 0.5F, 0.5F, {128, 64, 64});
+        }
+        SUBCASE("a mesh that bones move by its moved vertices") {
+            auto skinned = drawable;
+            skinned.meshes[0].rigid = false;
+            scene.renderer.load(skinned);
+            auto posture = skinned.first_posture();
+            for (auto& vertex : posture.deformed.at(0)) {
+                vertex.position.x = -vertex.position.x;
+                vertex.position.z = -vertex.position.z;
+            }
+            scene.renderer.pose(posture);
+            check_colour(scene.draw(flat_view()), 0.5F, 0.5F, {128, 64, 64});
+        }
+    }
+    SUBCASE("a posture of another model is refused, and the model stays as it was") {
+        model::Mesh mesh;
+        add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+        mesh.rigid = false;
+        const auto drawable = one_mesh({red_texture}, mesh);
+        scene.renderer.load(drawable);
+        const auto refused = [&](const model::Posture& posture) {
+            CHECK_THROWS_AS(scene.renderer.pose(posture), render::RenderError);
+            check_colour(scene.draw(flat_view()), 0.0F, 0.0F, red);
+        };
+        refused({});
+        auto posture = drawable.first_posture();
+        posture.deformed[0].pop_back();
+        refused(posture);
+        posture = drawable.first_posture();
+        posture.placements.push_back(model::identity);
+        refused(posture);
+    }
+}
+
 TEST_CASE("a renderer takes one model after another") {
     const auto* graphics = device();
     if (graphics == nullptr) {

@@ -71,12 +71,15 @@
       ([formats/gr2.md](formats/gr2.md#packed-textures))
 - [x] What the name of a model's texture changes in how it is drawn, with the names the
       executables list imported ([formats/texture-rules.md](formats/texture-rules.md))
-- [ ] Granny GR2: the curves of the Steam release's sky domes, and working a curve out at
-      a given time
+- [x] Granny GR2: working a curve out at a given time, as Granny does
+      ([systems/model-drawing.md](systems/model-drawing.md#playing-an-animation))
+- [ ] Granny GR2: the curves of the Steam release's sky domes
 - [x] How the game draws a model: the pose, the placement, the two passes and the texture
       of each group ([systems/model-drawing.md](systems/model-drawing.md))
 - [x] Standalone viewer: a model as its first animation starts ([viewer.md](viewer.md))
-- [ ] Standalone viewer: an animated model, a level, a texture
+- [x] Standalone viewer: a model playing its animations ([viewer.md](viewer.md#animations))
+- [ ] The animations of creatures and characters: which files, and when each is played
+- [ ] Standalone viewer: a level, a texture
 
 ## Phase 2: reverse-engineer the logic
 

@@ -57,6 +57,7 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
         importer::import_game(game_dir, import_dir);
     }
     rules_ = data::TextureRules::parse(formats::read_file(import_dir / data::TextureRules::file_name));
+    table_ = data::ModelTable::parse(formats::read_file(import_dir / data::ModelTable::file_name));
 
     const auto models = formats::find_file_ignoring_case(game_dir, model_dir);
     if (!models) {
@@ -79,7 +80,7 @@ std::size_t ModelLibrary::find(std::string_view name) const {
         return lower(file.filename().string()) == wanted || lower(file.stem().string()) == wanted;
     });
     if (found == files_.end()) {
-        throw std::runtime_error("no model named " + std::string(name));
+        throw std::runtime_error("grn_model has no file named " + std::string(name));
     }
     return static_cast<std::size_t>(found - files_.begin());
 }
@@ -99,6 +100,43 @@ model::Drawable ModelLibrary::load(const fs::path& file) const {
     });
 }
 
+ModelLibrary::Animations ModelLibrary::animations_of(std::size_t index) const {
+    constexpr std::string_view base = "_basemodel";
+    Animations animations;
+    const auto name = lower(files_.at(index).filename().string());
+    const auto named = [&](std::string_view wanted) {
+        return std::find_if(files_.begin(), files_.end(),
+                            [&](const fs::path& file) { return lower(file.filename().string()) == wanted; });
+    };
+    for (const auto& model : table_.models) {
+        if (model.animations.empty() || lower(data::ModelTable::opened_file(model.file)) != name) {
+            continue;
+        }
+        animations.listed = true;
+        for (const auto& animation : model.animations) {
+            if (const auto file = named(lower(data::ModelTable::opened_file(animation.file))); file != files_.end()) {
+                animations.files.push_back(*file);
+            }
+        }
+        return animations;
+    }
+    const auto stem = lower(files_[index].stem().string());
+    if (const auto end = stem.find(base); end != std::string::npos) {
+        const auto start = stem.substr(0, end) + "_";
+        for (const auto& file : files_) {
+            const auto other = lower(file.stem().string());
+            if (other.starts_with(start) && other.find(base) == std::string::npos) {
+                animations.files.push_back(file);
+            }
+        }
+    }
+    return animations;
+}
+
+std::optional<model::Animation> ModelLibrary::animation(const fs::path& file, const model::Model& model) const {
+    return model::Animation::bind(formats::Gr2Scene::parse(formats::read_file(file)), 0, model);
+}
+
 std::string describe(const model::Drawable& drawable) {
     std::size_t triangles = 0;
     std::size_t vertices = 0;
@@ -109,6 +147,13 @@ std::string describe(const model::Drawable& drawable) {
     std::ostringstream out;
     out << drawable.meshes.size() << " meshes, " << vertices << " vertices, " << triangles << " triangles, "
         << drawable.textures.size() << " textures\n";
+    if (drawable.meshes.empty()) {
+        out << "  nothing to draw: a file of this kind holds an animation for another file's model\n";
+    } else if (drawable.animation) {
+        out << "  its own animation lasts " << drawable.animation->duration << " s\n";
+    } else {
+        out << "  no animation of its own that the game can play on its first model\n";
+    }
     for (const auto& texture : drawable.textures) {
         using Source = model::Texture::Source;
         out << "  " << texture.name << ": ";

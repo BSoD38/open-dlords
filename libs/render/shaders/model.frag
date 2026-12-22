@@ -3,6 +3,7 @@
 layout(set = 0, binding = 1) uniform sampler2D picture;
 
 layout(push_constant) uniform Batch {
+    mat4 placement;
     vec2 scroll;
     float alpha_reference;
     float lit;
