@@ -56,7 +56,10 @@
       ([formats/level.md](formats/level.md))
 - [ ] Level files: what the renderer and the door, liquid and waypoint code do with the
       fields listed as open in that page
-- [ ] Overworld terrain (`TERRDATA.*`, `TREELIST.DAT`)
+- [x] Overworld terrain: heights, water, quadtree, textures, scenery and placed objects
+      ([formats/terrain.md](formats/terrain.md))
+- [ ] Overworld terrain: the sprite kinds held in the executables, and the fields listed as
+      open in that page
 - [ ] Granny GR2 models and animations
 - [ ] Standalone viewer: a level, an animated model, a texture
 

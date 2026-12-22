@@ -14,6 +14,7 @@
 #include "odl/formats/npc_script.h"
 #include "odl/formats/scene_tables.h"
 #include "odl/formats/string_table.h"
+#include "odl/formats/terrain_files.h"
 #include "odl/formats/text_pak.h"
 #include "odl/importer/import.h"
 
@@ -961,5 +962,198 @@ TEST_CASE("game data: the imported arrivals lie in the terrain and inside the le
         }
         // The Collector's Edition does not ship the test level of segment 34.
         CHECK(outside_every_level == (steam ? std::vector<std::size_t>{} : std::vector<std::size_t>{34}));
+    }
+}
+
+TEST_CASE("game data: the terrain files parse and agree with each other") {
+    using odl::data::SegmentTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto directory = TerrainFiles::find(root);
+        REQUIRE(directory);
+        CHECK((*directory != root) == steam);
+        const TerrainFiles terrain(*directory);
+
+        const auto& textures = terrain.textures().textures;
+        CHECK(textures.size() == (steam ? 659 : 674));
+        for (std::size_t i = 0; i < textures.size(); ++i) {
+            CHECK(textures[i].offset == TerrainTextureIndex::size + i * TerrainTextureIndex::texture_bytes);
+        }
+        CHECK(fs::file_size(*find_file_ignoring_case(*directory, "TERRDATA.TEX")) ==
+              TerrainTextureIndex::size + textures.size() * TerrainTextureIndex::texture_bytes);
+
+        struct Edges {
+            std::vector<float> west, east, south, north;
+        };
+        std::vector<Edges> edges(Terrain::block_count);
+        float lowest = 1.0e30F;
+        float highest = -1.0e30F;
+        std::size_t water_tiles = 0;
+        std::size_t road_tiles = 0;
+        std::size_t tiles_kept_fine = 0;
+        std::size_t texture_of_other_ground = 0;
+        std::size_t props = 0;
+        std::size_t sprites = 0;
+        std::set<std::int16_t> sprite_kinds;
+        std::size_t wrong_highest = 0;
+        std::size_t objects_outside_their_block = 0;
+        std::size_t odd_objects = 0;
+        std::size_t tiles_without_texture = 0;
+        std::size_t dry_water_tiles = 0;
+        std::size_t wet_tiles_without_water = 0;
+
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            const auto grid = terrain.grid(block);
+            for (const auto& point : grid.points) {
+                lowest = std::min(lowest, point.height);
+                highest = std::max(highest, point.height);
+            }
+            for (std::size_t i = 0; i < Terrain::points_per_side; ++i) {
+                edges[block].west.push_back(grid.at(0, i).height);
+                edges[block].east.push_back(grid.at(Terrain::cells_per_block, i).height);
+                edges[block].south.push_back(grid.at(i, 0).height);
+                edges[block].north.push_back(grid.at(i, Terrain::cells_per_block).height);
+            }
+
+            const auto tree = terrain.quadtree(block);
+            for (std::size_t level = 0; level < TerrainQuadtree::level_count; ++level) {
+                const std::size_t half = std::size_t{1} << level;
+                for (std::size_t z = 0; z < TerrainQuadtree::nodes_per_side(level); ++z) {
+                    for (std::size_t x = 0; x < TerrainQuadtree::nodes_per_side(level); ++x) {
+                        float top = -1.0e30F;
+                        for (std::size_t dz = 0; dz <= 2; ++dz) {
+                            for (std::size_t dx = 0; dx <= 2; ++dx) {
+                                top = std::max(top, grid.at((2 * x + dx) * half, (2 * z + dz) * half).height);
+                            }
+                        }
+                        wrong_highest += tree.node(level, x, z).highest == top ? 0 : 1;
+                    }
+                }
+            }
+            for (std::size_t z = 0; z < TerrainQuadtree::tiles_per_side; ++z) {
+                for (std::size_t x = 0; x < TerrainQuadtree::tiles_per_side; ++x) {
+                    const auto& tile = tree.tile(x, z);
+                    if (tile.texture >= textures.size()) {
+                        ++tiles_without_texture;
+                        continue;
+                    }
+                    texture_of_other_ground += tile.ground_of_texture() == textures[tile.texture].ground ? 0 : 1;
+                    road_tiles += tile.road ? 1 : 0;
+                    bool wet = false;
+                    for (const std::size_t dz : {0, 2}) {
+                        for (const std::size_t dx : {0, 2}) {
+                            const auto& corner = grid.at(2 * x + dx, 2 * z + dz);
+                            wet = wet || corner.water_height > corner.height;
+                        }
+                    }
+                    water_tiles += tile.water ? 1 : 0;
+                    dry_water_tiles += tile.water && !wet ? 1 : 0;
+                    wet_tiles_without_water += wet && !tile.water ? 1 : 0;
+                }
+            }
+            tiles_kept_fine += static_cast<std::size_t>(std::count(tree.always_tiles.begin(), tree.always_tiles.end(), true));
+
+            const float west = static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size;
+            const float south = static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size;
+            for (const auto& object : terrain.objects(block)) {
+                const auto& at = object.position;
+                const bool inside = at.x >= west && at.x < west + Terrain::block_size && at.z >= south &&
+                                    at.z < south + Terrain::block_size;
+                objects_outside_their_block += inside ? 0 : 1;
+                bool usual = object.angles.x == 0.0F && object.angles.z == 0.0F && object.scale > 0.25F &&
+                             object.scale < 4.0F;
+                if (object.kind == TerrainObject::Kind::Sprite) {
+                    ++sprites;
+                    sprite_kinds.insert(object.number);
+                    usual = usual && at.y == 0.0F && object.angles.y == 0.0F && !object.marked;
+                } else {
+                    ++props;
+                    usual = usual && object.angles.y >= 0.0F && object.angles.y < Terrain::angle_units_per_turn;
+                }
+                odd_objects += usual ? 0 : 1;
+            }
+        }
+
+        CHECK(lowest == terrain.grid_header().lowest);
+        CHECK(highest == terrain.grid_header().highest);
+        CHECK(lowest == (steam ? -48748.01171875F : -45792.48046875F));
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            CAPTURE(block);
+            if (block % Terrain::blocks_per_side + 1 < Terrain::blocks_per_side) {
+                CHECK(edges[block].east == edges[block + 1].west);
+            }
+            if (block + Terrain::blocks_per_side < Terrain::block_count) {
+                CHECK(edges[block].north == edges[block + Terrain::blocks_per_side].south);
+            }
+        }
+        CHECK(wrong_highest == 0);
+        CHECK(water_tiles == 97423);
+        CHECK(road_tiles == 12688);
+        CHECK(tiles_kept_fine == 30909);
+        // The mark of water and the water heights are two things: the surface lies above the ground at a
+        // corner of most marked tiles and of few others.
+        CHECK(dry_water_tiles < water_tiles / 8);
+        CHECK(wet_tiles_without_water < 5000);
+        // A few hundred tiles have a texture whose grounds are not theirs.
+        CHECK(texture_of_other_ground < 1000);
+        CHECK(tiles_without_texture == 0);
+        CHECK(objects_outside_their_block == 0);
+        // Sprites stand upright on the ground; props only turn about the vertical.
+        CHECK(odd_objects == 0);
+        CHECK(props == (steam ? 32040 : 37973));
+        CHECK(sprites == (steam ? 1147148 : 1010990));
+        CHECK(sprite_kinds == std::set<std::int16_t>{6, 8, 9, 10, 11, 12, 13, 14, 24, 25, 26, 27, 28});
+
+        const auto placements = terrain.placements();
+        REQUIRE(placements.size() == 910);
+        std::map<TerrainPlacement::Kind, std::size_t> by_kind;
+        for (std::size_t i = 0; i < placements.size(); ++i) {
+            CAPTURE(i);
+            const auto& placement = placements[i];
+            ++by_kind[placement.kind];
+            CHECK(placement.id == static_cast<std::int32_t>(i) + 1);
+            CHECK((placement.flags & TerrainPlacement::Present) != 0);
+            CHECK((placement.flags & ~0x23) == 0);
+            CHECK(placement.saved_state == -1);
+            CHECK(placement.position.x >= 0.0F);
+            CHECK(placement.position.x < Terrain::block_size * Terrain::blocks_per_side);
+            CHECK(placement.position.z >= 0.0F);
+            CHECK(placement.position.z < Terrain::block_size * Terrain::blocks_per_side);
+            if (placement.kind != TerrainPlacement::Kind::Monster) {
+                CHECK(placement.spawn_option == 0);
+                CHECK(placement.spawn_flags == 0);
+            }
+        }
+        CHECK(by_kind[TerrainPlacement::Kind::Prop] == 809);
+        CHECK(by_kind[TerrainPlacement::Kind::Item] == 6);
+        CHECK(by_kind[TerrainPlacement::Kind::Monster] == 95);
+
+        // A texture of one ground is that ground's bitmap, with the colours cut to 16 bits.
+        const auto bitmap_folder = find_file_ignoring_case(root, "terrtex_tf");
+        REQUIRE(bitmap_folder);
+        const auto bitmap_path = find_file_ignoring_case(*bitmap_folder, "terraintexture91.bmp");
+        REQUIRE(bitmap_path);
+        const auto bitmap = read_file(*bitmap_path);
+        const auto uniform = std::find_if(textures.begin(), textures.end(), [](const auto& entry) {
+            return entry.ground == std::array<std::uint8_t, 4>{10, 10, 10, 10};
+        });
+        REQUIRE(uniform != textures.end());
+        const auto texture = terrain.texture(static_cast<std::size_t>(uniform - textures.begin()));
+        constexpr std::size_t bitmap_header = 54;
+        constexpr std::size_t side = TerrainTextureIndex::side;
+        REQUIRE(bitmap.size() >= bitmap_header + side * side * 3);
+        std::size_t other_pixels = 0;
+        for (std::size_t y = 0; y < side; ++y) {
+            for (std::size_t x = 0; x < side; ++x) {
+                // A bitmap's rows run from the bottom.
+                const auto* bgr = &bitmap[bitmap_header + ((side - 1 - y) * side + x) * 3];
+                const auto word = static_cast<std::uint16_t>(((std::to_integer<unsigned>(bgr[2]) >> 3) << 11) |
+                                                             ((std::to_integer<unsigned>(bgr[1]) >> 2) << 5) |
+                                                             (std::to_integer<unsigned>(bgr[0]) >> 3));
+                other_pixels += texture.pixels[y * side + x] == word ? 0 : 1;
+            }
+        }
+        CHECK(other_pixels == 0);
     }
 }

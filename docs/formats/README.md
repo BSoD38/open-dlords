@@ -28,6 +28,9 @@ installs under test.
 | `*.bol` | Props, monsters and items placed in a level | [level.md](level.md#objects-bol) | `LevelObjects` |
 | `D6BOUNnn.DAT`, `D6SPECnn.DAT`, `D6SWITnn.DAT`, `D6TRAPnn.DAT`, `D6TRIGnn.DAT` | Areas, conditions, switches, traps and triggers of each segment | [scene-tables.md](scene-tables.md) | `SceneBounds`, `SceneSpecials`, `SceneSwitches`, `SceneTraps`, `SceneTriggers` |
 | `EVENTS.DCL`, `EVENTS.COD` | Event scripts that triggers call | [scene-tables.md](scene-tables.md#event-scripts-eventsdcl-and-eventscod) | `EventScripts` |
+| `TERRDATA.GRD`, `TERRDATA.QAD` | Overworld: heights, water, level of detail, and the texture and road of each tile | [terrain.md](terrain.md) | `TerrainGrid`, `TerrainQuadtree` |
+| `TERRDATA.TEX` | Overworld ground textures | [terrain.md](terrain.md#textures-terrdatatex) | `TerrainTextureIndex`, `TerrainTexture` |
+| `TERRDATA.OBJ`, `TERRDATA.LST` | Overworld scenery and placed props, items and monsters | [terrain.md](terrain.md#scenery-terrdataobj) | `TerrainObject`, `TerrainPlacement` |
 
 Decoded in part:
 

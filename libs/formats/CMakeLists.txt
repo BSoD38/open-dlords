@@ -13,6 +13,8 @@ add_library(odl_formats
     src/npc_script.cpp
     src/scene_tables.cpp
     src/string_table.cpp
+    src/terrain.cpp
+    src/terrain_files.cpp
     src/text_pak.cpp
 )
 add_library(odl::formats ALIAS odl_formats)

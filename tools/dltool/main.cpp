@@ -14,6 +14,7 @@
 
 #include "level_commands.h"
 #include "scene_commands.h"
+#include "terrain_commands.h"
 #include "tga.h"
 
 #include <algorithm>
@@ -439,6 +440,8 @@ constexpr Command commands[] = {
     {"levelents", "<file.bsp>", "List a level's entities, lights, waypoints and placed objects", cmd_levelents},
     {"events", "<folder> [event]", "List the event scripts of EVENTS.DCL and EVENTS.COD, or show one with its instructions", cmd_events},
     {"scene", "<folder> <segment>", "List the areas, specials, switches, traps and triggers of one segment", cmd_scene},
+    {"terrain", "<game-dir>", "Summarise the overworld's terrain and list what is placed on it", cmd_terrain},
+    {"terrainmap", "<game-dir> <out.tga>", "Draw the overworld from above, one pixel for each tile of ground", cmd_terrainmap},
 };
 
 int usage() {

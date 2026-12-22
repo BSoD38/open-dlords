@@ -15,19 +15,17 @@ and imported from them, see [segment-table.md](segment-table.md).
 
 ## Overworld
 
-`TERRDATA.TEX`, `.GRD`, `.OBJ`, `.QAD`, `.LST`, `.NFO`, `.TOB` hold the outdoor terrain, about
-205 MiB. They are in the install root in the Collector's Edition and in `Spoke0/` in the Steam release, which
-adds `TERRGRID.RAW` and `TREELIST.DAT`. `terrtex_tf/`, `terrtex_blend/`, `terrmap/` and
-`roadway/` hold the matching textures.
+`TERRDATA.TEX`, `.GRD`, `.OBJ`, `.QAD` and `.LST` hold the outdoor terrain, about 205 MiB.
+They are decoded: see [terrain.md](terrain.md), which also lists the files beside them that
+the game does not read.
 
 The engine calls a world region a "spoke" (`Spoke0/`, `maps/spoke%03d.map`), and loads the
 terrain in segments. In the original, running across a segment boundary freezes play for
 about a second under a "Loading" tooltip (string 3027 of `D6STRING.DAT`). The log strings of
 the Steam executable's `NewSpokeSegment` routine (`steam` `00452730`) describe a blocking
 sequence: hold all players, save the current segment, unload it, load the new one, resume.
-The Collector's Edition executable opens the `TERRDATA.*` files in `1.5C` `005320b0`. Whether that routine is
-the cause of the stall is not confirmed yet; the engine here must stream segments in the
-background instead.
+The terrain itself is read a block at a time while the party walks. What exactly stalls is
+not confirmed yet; the engine here must stream segments in the background instead.
 
 ## Game data tables
 
