@@ -61,8 +61,10 @@
 - [x] Sprite kinds, imported from the table in the executables
       ([formats/sprite-kinds.md](formats/sprite-kinds.md))
 - [ ] Overworld terrain: the fields listed as open in that page
-- [ ] The table of models inside the executables, which names the files of each model and
-      the sprite kind of a tree
+- [x] The table of models inside the executables, imported: the file, scale, animations
+      and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
+- [ ] The light factors in that table, and the models of creatures, which are set up in
+      code
 - [ ] Granny GR2 models and animations
 - [ ] Standalone viewer: a level, an animated model, a texture
 

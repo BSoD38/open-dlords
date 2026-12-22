@@ -1,7 +1,9 @@
 #include "odl/data/item_table.h"
+#include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
 #include "odl/formats/al_texture.h"
+#include "odl/formats/byte_reader.h"
 #include "odl/formats/code_file.h"
 #include "odl/formats/data_tables.h"
 #include "odl/formats/event_scripts.h"
@@ -1210,5 +1212,114 @@ TEST_CASE("game data: the imported sprite kinds name pictures of the game and co
     if (tables.size() == 2) {
         // The Steam release only adds kinds.
         CHECK(std::equal(tables[0].kinds.begin(), tables[0].kinds.end(), tables[1].kinds.begin()));
+    }
+}
+
+TEST_CASE("game data: the imported models name files of the game and give the overworld's trees their leaves") {
+    using odl::data::Model;
+    using odl::data::ModelTable;
+    using odl::data::SpriteKindTable;
+    constexpr std::size_t prop_record_size = 64;
+    constexpr std::size_t prop_model_offset = 0x16;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const TemporaryDirectory imported;
+        odl::importer::import_game(root, imported.path);
+        const auto table = ModelTable::parse(read_file(imported.path / ModelTable::file_name));
+        const auto sprites = SpriteKindTable::parse(read_file(imported.path / SpriteKindTable::file_name));
+        REQUIRE(table.models.size() == (steam ? 575 : 564));
+        CHECK(table.model(0) == Model{"", 8.0F, {}, {}, {}});
+        CHECK(table.model(18) == Model{"treeT2PineA.grn", 12.34F, {}, 21, 22});
+        const Model chest{"chest.grn",
+                          7.34F,
+                          {{100, "ChestReadyClosed.grn"}, {101, "ChestOpening.grn"}, {102, "ChestReadyOpen.grn"}},
+                          {},
+                          {}};
+        CHECK(table.model(32) == chest);
+        CHECK(table.model(548) == Model{"TreePot.GR2", 5.5F, {}, 29, {}});
+
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        std::set<std::string> files;
+        for (const auto& entry : fs::directory_iterator(*folder)) {
+            auto name = entry.path().filename().string();
+            std::transform(name.begin(), name.end(), name.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            files.insert(name);
+        }
+        const auto shipped = [&files](std::string_view name) {
+            auto opened = ModelTable::opened_file(name);
+            std::transform(opened.begin(), opened.end(), opened.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return files.contains(opened);
+        };
+        std::vector<std::size_t> models_without_file;
+        std::size_t animations_without_file = 0;
+        std::size_t with_leaves = 0;
+        std::size_t with_second_leaves = 0;
+        std::size_t leaves_without_picture = 0;
+        for (std::size_t number = 1; number < table.models.size(); ++number) {
+            const auto& model = table.models[number];
+            CAPTURE(number);
+            REQUIRE(!model.file.empty());
+            if (!shipped(model.file)) {
+                models_without_file.push_back(number);
+            }
+            for (const auto& animation : model.animations) {
+                animations_without_file += !shipped(animation.file);
+            }
+            with_leaves += model.leaves.has_value();
+            with_second_leaves += model.second_leaves.has_value();
+            for (const auto kind : {model.leaves, model.second_leaves}) {
+                leaves_without_picture += kind && !sprites.kind(*kind).file.ends_with(".AL8");
+            }
+        }
+        // The game cannot open model 388, whose name lacks an extension, and the Steam
+        // release names eleven models it has no files for.
+        std::vector<std::size_t> expected_without_file{388};
+        for (std::size_t number = 564; number < table.models.size(); ++number) {
+            expected_without_file.push_back(number);
+        }
+        CHECK(models_without_file == expected_without_file);
+        CHECK(animations_without_file == 0);
+        CHECK(with_leaves == (steam ? 27 : 15));
+        CHECK(with_second_leaves == 1);
+        CHECK(leaves_without_picture == 0);
+
+        const auto props = load_table(root, R"(d6prop\.dat)", prop_record_size);
+        const auto model_of_prop = [&](std::size_t prop) {
+            ByteReader reader(props.record(prop));
+            reader.seek(prop_model_offset);
+            return reader.read<std::int16_t>();
+        };
+        for (std::size_t prop = 1; prop <= props.count(); ++prop) {
+            CAPTURE(prop);
+            const auto model = model_of_prop(prop);
+            REQUIRE(model >= 0);
+            REQUIRE(static_cast<std::size_t>(model) < table.models.size());
+        }
+
+        const auto terrain_directory = TerrainFiles::find(root);
+        REQUIRE(terrain_directory);
+        const TerrainFiles terrain(*terrain_directory);
+        std::size_t placed = 0;
+        std::size_t placed_with_leaves = 0;
+        std::size_t placed_without_file = 0;
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            for (const auto& object : terrain.objects(block)) {
+                if (object.kind != TerrainObject::Kind::Prop) {
+                    continue;
+                }
+                const auto prop = static_cast<std::size_t>(object.number);
+                const auto& model = table.model(static_cast<std::size_t>(model_of_prop(prop)));
+                ++placed;
+                placed_with_leaves += model.leaves.has_value();
+                placed_without_file += !shipped(model.file);
+            }
+        }
+        CHECK(placed == (steam ? 32040 : 37973));
+        CHECK(placed_with_leaves == (steam ? 10681 : 15766));
+        CHECK(placed_without_file == 0);
     }
 }

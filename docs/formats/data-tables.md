@@ -176,7 +176,8 @@ One record per kind of prop: doors, chests, levers, furniture.
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[22] | Name. Replaced at load by the first 21 characters of the `pname.dat` entry with the same number |
-| 0x16 | u16 | Different for nearly every record; probably the model number |
+| 0x16 | i16 | Model, a number of the [model table](model-table.md). The game refuses a prop whose number is not below the number of models |
+| 0x18 | i16 | A second model, loaded as well when above 0. Nine records of the Collector's Edition and seven of the Steam release have one |
 | 0x24 | float | Mostly a power of two such as 512, 1024 or 8192 |
 | 0x28 | float | The same kind of value |
 

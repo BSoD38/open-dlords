@@ -1,6 +1,7 @@
 #include "byte_builder.h"
 
 #include "odl/data/item_table.h"
+#include "odl/data/model_table.h"
 #include "odl/data/source_id.h"
 #include "odl/data/sprite_kind_table.h"
 #include "odl/formats/byte_reader.h"
@@ -198,3 +199,85 @@ TEST_CASE("SpriteKindTable file") {
     }
 }
 
+
+TEST_CASE("ModelTable file") {
+    ModelTable table;
+    table.source = {4321, 0x8877665544332211ULL};
+    const Model well{"well_base.grn", 30.0F, {{100, "well_idle.grn"}, {90, "well_crank.grn"}}, {}, {}};
+    table.models = {{"", 8.0F, {}, {}, {}}, {"OldOak.GR2", 12.25F, {}, 1, 2}, well, {"signboard", 2.0F, {}, 3, {}}};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip and numbers models from 0") {
+        CHECK(file.size() == 24 + 4 + 7 + 21 + 51 + 18);
+        const auto loaded = ModelTable::parse(file);
+        CHECK(loaded.source == table.source);
+        REQUIRE(loaded.models.size() == 4);
+        CHECK(loaded.model(0) == table.models[0]);
+        CHECK(loaded.model(1) == table.models[1]);
+        CHECK(loaded.model(2) == well);
+        CHECK(loaded.model(3) == table.models[3]);
+        CHECK_THROWS_WITH_AS(loaded.model(4), "model table: no such model", FormatError);
+        CHECK(ModelTable::parse(ModelTable{}.serialize()).models.empty());
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(ModelTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(ModelTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(ModelTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(ModelTable::parse(longer), "model table: more data than the models take", FormatError);
+        auto endless = file;
+        endless[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(ModelTable::parse(endless), "model table: too many models", FormatError);
+        auto other_kind = file;
+        other_kind[28 + 1 + 4] = std::byte{4};
+        CHECK_THROWS_WITH_AS(ModelTable::parse(other_kind), "model table: a model of a kind the reader does not know",
+                             FormatError);
+        auto senseless = file;
+        senseless[28 + 7 + 2] = std::byte{'/'};
+        CHECK_THROWS_WITH_AS(ModelTable::parse(senseless), "model table: a model that makes no sense", FormatError);
+    }
+    SUBCASE("holds only models whose files stay in their folder and whose parts fit together") {
+        const auto refused = [&table](const Model& model) {
+            CAPTURE(model.file);
+            CHECK(!ModelTable::valid_model(model));
+            table.models.back() = model;
+            CHECK_THROWS_WITH_AS(table.serialize(), "model table: a model that makes no sense", FormatError);
+        };
+        refused({"../oak.gr2", 2.0F, {}, {}, {}});
+        refused({"trees/oak.gr2", 2.0F, {}, {}, {}});
+        refused({"trees\\oak.gr2", 2.0F, {}, {}, {}});
+        refused({".gr2", 2.0F, {}, {}, {}});
+        refused({"old oak.gr2", 2.0F, {}, {}, {}});
+        refused({std::string(76, 'o') + ".gr2", 2.0F, {}, {}, {}});
+        refused({"oak.gr2", 0.0F, {}, {}, {}});
+        refused({"oak.gr2", -2.0F, {}, {}, {}});
+        refused({"oak.gr2", std::numeric_limits<float>::quiet_NaN(), {}, {}, {}});
+        refused({"oak.gr2", 2.0F, {}, {}, 2});
+        refused({"oak.gr2", 2.0F, {{100, "sway/oak.gr2"}}, {}, {}});
+        refused({"oak.gr2", 2.0F, {{100, ""}}, {}, {}});
+        refused({"oak.gr2", 2.0F, std::vector<Model::Animation>(256, {100, "sway.gr2"}), {}, {}});
+        refused({"", 2.0F, {{100, "sway.gr2"}}, {}, {}});
+        refused({"", 2.0F, {}, 1, {}});
+        CHECK(ModelTable::valid_model({std::string(75, 'o') + ".gr2", 2.0F, {}, {}, {}}));
+        CHECK(ModelTable::valid_model({"oak.gr2", 2.0F, std::vector<Model::Animation>(255, {100, "sway.gr2"}), 0, 0}));
+    }
+    SUBCASE("refuses more models than a file may hold") {
+        table.models.assign(ModelTable::max_models + 1, {"oak.gr2", 2.0F, {}, {}, {}});
+        CHECK_THROWS_WITH_AS(table.serialize(), "model table: too many models", FormatError);
+    }
+    SUBCASE("gives the name the game opens a file by") {
+        CHECK(ModelTable::opened_file("treeT2PineA.grn") == "treeT2PineA.gr2");
+        CHECK(ModelTable::opened_file("TreePot.GR2") == "TreePot.GR2");
+        CHECK(ModelTable::opened_file("chest.gr2") == "chest.gr2");
+        CHECK(ModelTable::opened_file("keyhookA") == "keyhook2");
+        CHECK(ModelTable::opened_file("gr2") == "gr2");
+        CHECK(ModelTable::opened_file("").empty());
+    }
+}

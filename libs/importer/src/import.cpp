@@ -1,18 +1,21 @@
 #include "odl/importer/import.h"
 
 #include "odl/data/item_table.h"
+#include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/io.h"
 #include "odl/importer/item_decoding.h"
 #include "odl/importer/item_extraction.h"
+#include "odl/importer/model_extraction.h"
 #include "odl/importer/pe_image.h"
 #include "odl/importer/segment_extraction.h"
 #include "odl/importer/sprite_extraction.h"
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -43,25 +46,37 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     segments.source = source;
     auto sprites = extract_sprite_kinds(image);
     sprites.source = source;
+    auto models = extract_models(image);
+    models.source = source;
+    const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
+    if (!std::all_of(models.models.begin(), models.models.end(), [&](const data::Model& model) {
+            return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
+        })) {
+        throw FormatError("import: a model has leaves of a sprite kind that the game does not have");
+    }
 
     fs::create_directories(output_dir);
     formats::write_file(output_dir / data::ItemTable::file_name, items.serialize());
     formats::write_file(output_dir / data::SegmentTable::file_name, segments.serialize());
     formats::write_file(output_dir / data::SpriteKindTable::file_name, sprites.serialize());
+    formats::write_file(output_dir / data::ModelTable::file_name, models.serialize());
 }
 
 bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
     const auto items_path = output_dir / data::ItemTable::file_name;
     const auto segments_path = output_dir / data::SegmentTable::file_name;
     const auto sprites_path = output_dir / data::SpriteKindTable::file_name;
-    if (!fs::exists(items_path) || !fs::exists(segments_path) || !fs::exists(sprites_path)) {
+    const auto models_path = output_dir / data::ModelTable::file_name;
+    if (!fs::exists(items_path) || !fs::exists(segments_path) || !fs::exists(sprites_path) ||
+        !fs::exists(models_path)) {
         return true;
     }
     const auto source = data::SourceId::of(formats::read_file(find_game_executable(game_dir)));
     try {
         return data::ItemTable::parse(formats::read_file(items_path)).source != source ||
                data::SegmentTable::parse(formats::read_file(segments_path)).source != source ||
-               data::SpriteKindTable::parse(formats::read_file(sprites_path)).source != source;
+               data::SpriteKindTable::parse(formats::read_file(sprites_path)).source != source ||
+               data::ModelTable::parse(formats::read_file(models_path)).source != source;
     } catch (const FormatError&) {
         return true;
     }

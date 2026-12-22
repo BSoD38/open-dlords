@@ -220,7 +220,7 @@ release.
 
 | Flag | Meaning |
 |---|---|
-| `0x01` | A prop: a model, see [data-tables.md](data-tables.md). The scale multiplies the model's own |
+| `0x01` | A prop: a model, which the prop's [`D6PROP.DAT`](data-tables.md#d6propdat) record names in the [model table](model-table.md). The scale multiplies the model's own |
 | `0x02` | Without `0x01`: a sprite, a picture that turns to face the camera |
 | `0x04` | Set on 12,893 props of the Collector's Edition and 7,129 of the Steam release, never on sprites. The game does not read it |
 
@@ -232,7 +232,8 @@ thousand as a rule, and tens of thousands for some of the numbers 508 to 511.
 Sprites are the ground cover: grass, scrub and flowers. Their kinds are a table inside the
 executable that gives the picture and the size of each; see
 [sprite-kinds.md](sprite-kinds.md). The terrain uses the kinds 6, 8 to 14 and 24 to 28.
-Trees and rocks are props.
+Trees and rocks are props. The leaves of a tree are sprites again, which the game draws at
+bones of the tree's model: see [model-table.md](model-table.md#leaves).
 
 | | Collector's Edition | Steam |
 |---|---|---|

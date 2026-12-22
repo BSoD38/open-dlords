@@ -1,4 +1,5 @@
 #include "odl/data/item_table.h"
+#include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
 #include "odl/formats/al_texture.h"
@@ -240,7 +241,7 @@ int cmd_import(std::span<const std::string> args) {
     }
     odl::importer::import_game(args[0], args[1]);
     for (const auto name : {odl::data::ItemTable::file_name, odl::data::SegmentTable::file_name,
-                            odl::data::SpriteKindTable::file_name}) {
+                            odl::data::SpriteKindTable::file_name, odl::data::ModelTable::file_name}) {
         std::cout << "wrote " << (fs::path(args[1]) / name).string() << '\n';
     }
     return 0;
@@ -412,6 +413,28 @@ int cmd_sprites(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_models(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <models.odl>");
+    }
+    const auto table = odl::data::ModelTable::parse(read_file(args[0]));
+    for (std::size_t number = 0; number < table.models.size(); ++number) {
+        const auto& model = table.models[number];
+        std::cout << number << '\t' << (model.file.empty() ? "-" : model.file) << "\tscale " << model.scale;
+        if (model.leaves) {
+            std::cout << "\tleaves " << *model.leaves;
+        }
+        if (model.second_leaves) {
+            std::cout << " and " << *model.second_leaves;
+        }
+        for (const auto& animation : model.animations) {
+            std::cout << '\t' << int{animation.number} << ' ' << animation.file;
+        }
+        std::cout << '\n';
+    }
+    return 0;
+}
+
 int cmd_rawitems(std::span<const std::string> args) {
     if (args.size() != 2) {
         throw std::runtime_error("expected <game-dir> <out-file>");
@@ -446,6 +469,7 @@ constexpr Command commands[] = {
     {"item", "<items.odl> <number>", "Print every field of one item", cmd_item},
     {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table", cmd_segments},
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
+    {"models", "<models.odl>", "List the models of an imported model table with their animations and leaves", cmd_models},
     {"rawitems", "<game-dir> <out-file>",
      "Save the item table in the executable's own record layout, for studying a release", cmd_rawitems},
     {"table", "<npcs|lists|treasures|monsters|sounds> <file>",

@@ -15,9 +15,13 @@ struct PeSection {
     bool executable = false;
 };
 
-// A minimal PE32 file with up to five sections.
+// A minimal PE32 file.
 inline std::vector<std::byte> build_pe(std::uint32_t image_base, const std::vector<PeSection>& sections) {
-    constexpr std::size_t headers_size = 0x200;
+    constexpr std::size_t fixed_headers_size = 0x138;
+    constexpr std::size_t section_header_size = 40;
+    constexpr std::size_t alignment = 0x200;
+    const auto headers_size =
+        (fixed_headers_size + sections.size() * section_header_size + alignment - 1) / alignment * alignment;
     ByteBuilder file;
     file.text("MZ").pad_to(0x3C).u32(0x40);
     file.text("PE").u16(0);

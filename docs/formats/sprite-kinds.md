@@ -1,9 +1,9 @@
 # Sprite kinds
 
-A sprite is a picture that the game draws upright and turned to the camera. The grass,
-scrub and flowers of the overworld are sprites, and so are trees in one of their forms. What
-a sprite shows and how large it is depends on its kind, a number into a table that is not
-in a data file: each executable holds it as initialised data.
+A sprite is a picture that the game draws turned to the camera. The grass, scrub and
+flowers of the overworld are sprites, and so are the leaves of its trees and bushes. What a
+sprite shows and how large it is depends on its kind, a number into a table that is not in
+a data file: each executable holds it as initialised data.
 
 | | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
@@ -30,31 +30,45 @@ Records of 96 bytes, kind 0 first. A record whose name is empty follows the last
 
 ## What the game does with a kind
 
-- **Picture.** The game loads `sprites/<name>` the first time a kind is needed and keeps it.
+The game loads `sprites/<name>` the first time a kind is needed and keeps it. Two things
+are drawn with it.
+
+### Ground cover
+
+The scenery of the overworld names a kind in each sprite record of
+[`TERRDATA.OBJ`](terrain.md#scenery-terrdataobj). It uses the kinds 6, 8 to 14 and 24 to
+28: grass, scrub and flowers, and their swamp variants. The routines in the table above
+make and draw these sprites, and only the loader of the scenery has them made.
+
 - **Size.** A sprite is `size × scale` world units wide, the scale being that of the single
-  sprite, as in a record of [`TERRDATA.OBJ`](terrain.md#scenery-terrdataobj). Its height is
-  the width times the picture's height over its width. The game divides the two as whole
-  numbers, so a picture that is wider than tall would give a height of 0; none is.
+  sprite's record. Its height is the width times the picture's height over its width. The
+  game divides the two as whole numbers, so a picture that is wider than tall would give a
+  height of 0; none is.
 - **Standing on the ground.** A sprite placed at height 0 is put at the height of the
-  ground and raised by half its own height.
+  ground and raised by half its own height. It stays upright.
 - **Sway.** While it draws, the game moves the top edge of each sprite: along X by
   `24 × sway × sin(a)` world units and along Z by `36 × sway × sin(a + 270°)`. The angle
-  `a` follows the sprite's Z and a clock. Flowers sway least, grass less than scrub and
-  trees.
+  `a` follows the sprite's Z and a clock. Flowers sway least, grass less than scrub.
 - Every second sprite of a group is drawn mirrored.
 
-## Who uses which kind
+### Leaves
 
-- The scenery of the overworld names a kind in each sprite record. It uses the kinds 6, 8
-  to 14 and 24 to 28: grass, scrub and flowers, and their swamp variants.
-- A table of models inside the executable (1.5C `0063b700`, Steam `00773358`, records of
-  100 bytes) names a kind for some models at offset 0x62: the kinds 15 to 21 and 23 for the
-  tree and bush models and 29 for model 548. The routine that loads a model (1.5C
-  `0050e610`, Steam `00531ec0`) loads that kind with it, and for model 18 the next kind as
-  well. That brings in kind 22, the picture of kind 21 at another size. In the Steam release
-  models between 1 and 14 name the snow-covered trees, 36 to 42.
-- Nothing has been found that uses the kinds 0 to 5, whose pictures are `.BMP` files and
-  whose sizes are 3 to 5.5 instead of hundreds of world units, or the Steam kinds 30 to 35.
+A tree or a bush is a model whose leaves are sprites. The [model table](model-table.md)
+names the kind: 15 to 21 and 23 for the trees and bushes, 29 for the potted tree, and in
+the Steam release 36 to 42 for trees and bushes with snow on them. One model has two kinds
+of leaves, 21 and 22, which are one picture at two sizes.
+
+The game draws a leaf at each bone of the model that is named for one: a square that faces
+the camera fully, `size` world units on a side for a model at its own scale, and rolled to
+and fro by a wind. The kind's sway is not used. [model-table.md](model-table.md#leaves) has
+the rules.
+
+### Kinds without a user
+
+Nothing has been found that uses the kinds 0 to 5, whose pictures are `.BMP` files and
+whose sizes are 3 to 5.5 instead of hundreds of world units, or the snow-covered ground
+cover of the Steam release, 30 to 35. No code names a kind by a constant, the scenery does
+not use these, and no model has them as leaves.
 
 ## Getting the table
 
@@ -63,7 +77,7 @@ The running engine never opens the executable. The import step that writes the
 `sprites.odl`.
 
 ```sh
-dltool import <game-dir> <out-dir>      # writes <out-dir>/items.odl, segments.odl and sprites.odl
+dltool import <game-dir> <out-dir>      # writes <out-dir>/sprites.odl among others
 dltool sprites <out-dir>/sprites.odl    # every kind with its file, size and sway
 ```
 
@@ -109,7 +123,4 @@ Imported files are original data and stay out of the repository.
 ## Open points
 
 - The u16 at 0x50 of a record.
-- When the game draws the sprite that a model names: in place of the model from afar, or
-  with it.
-- The users of the kinds 0 to 5 and of the Steam kinds 30 to 35.
-- The table of models itself.
+- Whether anything was meant to use the kinds 0 to 5 and the Steam kinds 30 to 35.

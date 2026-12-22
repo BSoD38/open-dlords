@@ -5,6 +5,7 @@ add_library(odl_importer
     src/item_decoding.cpp
     src/item_extraction.cpp
     src/level_settings.cpp
+    src/model_extraction.cpp
     src/pe_image.cpp
     src/segment_extraction.cpp
     src/sprite_extraction.cpp

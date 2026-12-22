@@ -1,10 +1,12 @@
 #include "byte_builder.h"
+#include "model_code.h"
 #include "pe_builder.h"
 #include "segment_loader_code.h"
 #include "sprite_kind_code.h"
 #include "temporary_directory.h"
 
 #include "odl/data/item_table.h"
+#include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
 #include "odl/formats/byte_reader.h"
@@ -12,6 +14,7 @@
 #include "odl/importer/import.h"
 #include "odl/importer/item_decoding.h"
 #include "odl/importer/item_extraction.h"
+#include "odl/importer/model_extraction.h"
 #include "odl/importer/pe_image.h"
 #include "odl/importer/sprite_extraction.h"
 #include "odl/importer/x86_decode.h"
@@ -29,6 +32,8 @@
 
 using namespace odl::importer;
 using odl::data::ItemTable;
+using odl::data::Model;
+using odl::data::ModelTable;
 using odl::data::SegmentTable;
 using odl::data::SpriteKind;
 using odl::data::SpriteKindTable;
@@ -516,13 +521,18 @@ std::vector<std::byte> executable_with_code(const std::vector<std::byte>& code) 
     return build_pe(image_base, {{".text", 0x1000, 0x2000, code, true}, {".data", 0x3000, 0x10000, {}, false}});
 }
 
-std::vector<std::byte> game_executable() {
+constexpr std::uint32_t model_memory_address = 0x418000;
+
+std::vector<std::byte> game_executable(const std::vector<TestModel>& models = test_models()) {
     const auto loader = build_segment_loader(0x414000, 0x415000, test_segments());
+    const auto model_code = build_model_code(0x417000, model_memory_address, models, test_animations());
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
                                  {".rdata", 0x15000, 0x1000, loader.data, false},
-                                 {".text3", 0x16000, 0x1000, build_sprite_code(0x416000, test_sprite_kinds()), true}});
+                                 {".text3", 0x16000, 0x1000, build_sprite_code(0x416000, test_sprite_kinds()), true},
+                                 {".text4", 0x17000, 0x1000, model_code, true},
+                                 {".bss", 0x18000, 0x1000, {}, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -530,6 +540,12 @@ constexpr std::uint32_t sprite_code_address = 0x401000;
 PeImage image_with_sprites(const std::vector<TestSpriteKind>& kinds, const TestSpriteCode& shape = {}) {
     return PeImage::parse(
         build_pe(image_base, {{".text", 0x1000, 0x1000, build_sprite_code(sprite_code_address, kinds, shape), true}}));
+}
+
+PeImage image_with_models(const std::vector<TestModel>& models, const TestModelCode& shape = {}) {
+    const auto code = build_model_code(code_address, data_address, models, test_animations(), shape);
+    return PeImage::parse(
+        build_pe(image_base, {{".text", 0x1000, 0x1000, code, true}, {".bss", 0x2000, 0x1000, {}, false}}));
 }
 
 PeImage image_with_code(const std::vector<std::byte>& code) {
@@ -616,6 +632,62 @@ TEST_CASE("extract_sprite_kinds") {
     }
 }
 
+TEST_CASE("extract_models") {
+    SUBCASE("runs the loader for each number and takes the scales from the table") {
+        const auto table = extract_models(image_with_models(test_models()));
+        REQUIRE(table.models.size() == 6);
+        CHECK(table.models[0] == Model{"", 8.0F, {}, {}, {}});
+        CHECK(table.models[1] == Model{"gate_post.grn", 7.5F, {}, {}, {}});
+        CHECK(table.models[2] == Model{"OldOak.GR2", 12.25F, {}, 1, 2});
+        CHECK(table.models[3] == Model{"well_base.grn", 30.0F, {{100, "well_idle.grn"}, {90, "well_crank.grn"}}, {}, {}});
+        CHECK(table.models[4] == Model{"signboard", 2.0F, {}, {}, {}});
+        CHECK(table.models[5] == Model{"reed_bed.grn", 9.0F, {}, 2, {}});
+        CHECK(table.source == odl::data::SourceId{});
+    }
+    SUBCASE("ends where the loader is out of room when the table fills it") {
+        TestModelCode full;
+        full.room = 6;
+        CHECK(extract_models(image_with_models(test_models(), full)).models.size() == 6);
+    }
+    SUBCASE("fails when no routine loads a model by its number") {
+        const char* none = "models: no routine in the executable loads a model by its number";
+        CHECK_THROWS_WITH_AS(extract_models(image_with_code(from_hex("C3"))), none, FormatError);
+        CHECK_THROWS_WITH_AS(extract_models(image_with_models({{"", 8.0F}})), none, FormatError);
+    }
+    SUBCASE("fails when the game takes numbers up to somewhere else than the table's end") {
+        const char* other_end = "models: the table ends where the game does not stop taking model numbers";
+        TestModelCode longer;
+        longer.refused_from = 7;
+        CHECK_THROWS_WITH_AS(extract_models(image_with_models(test_models(), longer)), other_end, FormatError);
+        TestModelCode shorter;
+        shorter.refused_from = 5;
+        CHECK_THROWS_WITH_AS(extract_models(image_with_models(test_models(), shorter)), other_end, FormatError);
+    }
+    SUBCASE("fails on records it does not know the layout of") {
+        TestModelCode larger_records;
+        larger_records.record_size = 104;
+        CHECK_THROWS_WITH_AS(extract_models(image_with_models(test_models(), larger_records)),
+                             "models: the names do not lie in a table the importer knows", FormatError);
+        TestModelCode scale_elsewhere;
+        scale_elsewhere.reads_scale = false;
+        CHECK_THROWS_WITH_AS(extract_models(image_with_models(test_models(), scale_elsewhere)),
+                             "models: the game reads a model's scale in a way the importer does not know",
+                             FormatError);
+    }
+    SUBCASE("fails on a record that is not a model") {
+        const char* senseless = "models: a model the importer cannot make sense of";
+        const auto fails_with = [&](const TestModel& model) {
+            auto models = test_models();
+            models[4] = model;
+            CHECK_THROWS_WITH_AS(extract_models(image_with_models(models)), senseless, FormatError);
+        };
+        fails_with({"..\\signboard.gr2", 2.0F});
+        fails_with({"sign board.gr2", 2.0F});
+        fails_with({"signboard.gr2", 0.0F});
+        fails_with({"signboard.gr2", std::numeric_limits<float>::infinity()});
+    }
+}
+
 TEST_CASE("import") {
     const TemporaryDirectory game;
     const TemporaryDirectory imported;
@@ -651,6 +723,12 @@ TEST_CASE("import") {
         CHECK(sprites.source == odl::data::SourceId::of(executable));
         REQUIRE(sprites.kinds.size() == 3);
         CHECK(sprites.kind(2) == SpriteKind{"THISTLE.AL8", 1280.0F, 0.25F});
+
+        const auto models = ModelTable::parse(odl::formats::read_file(imported.path / ModelTable::file_name));
+        CHECK(models.source == odl::data::SourceId::of(executable));
+        REQUIRE(models.models.size() == 6);
+        CHECK(models.model(2) == Model{"OldOak.GR2", 12.25F, {}, 1, 2});
+        CHECK(models.model(3).animations.size() == 2);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);
@@ -673,6 +751,19 @@ TEST_CASE("import") {
         CHECK(!import_needed(game.path, imported.path));
         std::filesystem::remove(imported.path / SpriteKindTable::file_name);
         CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        std::filesystem::remove(imported.path / ModelTable::file_name);
+        CHECK(import_needed(game.path, imported.path));
+    }
+    SUBCASE("fails when a model has leaves of a sprite kind that the table of kinds lacks") {
+        auto models = test_models();
+        models[5].leaves = 3;
+        odl::formats::write_file(game.path / "DLords.EXE", game_executable(models));
+        CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
+                             "import: a model has leaves of a sprite kind that the game does not have", FormatError);
+        CHECK(!std::filesystem::exists(imported.path / ModelTable::file_name));
     }
     SUBCASE("fails on an executable that lacks one of the tables") {
         odl::formats::write_file(game.path / "DLords.EXE", executable_with_code(builder_code()));

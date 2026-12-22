@@ -58,19 +58,22 @@ std::vector<std::uint32_t> calls_to(const PeImage& image, const PeImage::Section
     return found;
 }
 
-bool code_mentions(const PeImage& image, std::uint32_t value) {
-    for (const auto& section : image.sections()) {
-        if (!section.executable) {
-            continue;
-        }
-        const auto code = image.file_data(section);
-        for (std::size_t i = 0; i + 4 <= code.size(); ++i) {
-            if (read_u32(code, i) == value) {
-                return true;
-            }
+std::vector<std::uint32_t> mentions_of(const PeImage& image, const PeImage::Section& section, std::uint32_t value) {
+    const auto code = image.file_data(section);
+    std::vector<std::uint32_t> found;
+    for (std::size_t i = 0; i + 4 <= code.size(); ++i) {
+        if (read_u32(code, i) == value) {
+            found.push_back(section.address + static_cast<std::uint32_t>(i));
         }
     }
-    return false;
+    return found;
+}
+
+bool code_mentions(const PeImage& image, std::uint32_t value) {
+    const auto& sections = image.sections();
+    return std::any_of(sections.begin(), sections.end(), [&](const PeImage::Section& section) {
+        return section.executable && !mentions_of(image, section, value).empty();
+    });
 }
 
 std::vector<std::uint32_t> call_targets_up_to(const PeImage& image, const PeImage::Section& section,

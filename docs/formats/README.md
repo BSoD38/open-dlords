@@ -39,6 +39,7 @@ Decoded in part:
 | Item table, built inside the executables | [item-table.md](item-table.md); imported with `odl::importer::import_game`, read with `odl::data::ItemTable` and `ItemRecord` |
 | Segment table, held as code inside the executables: the levels, settings and arrivals of each segment, the settings of single levels, the colours of the fog and the daylight | [segment-table.md](segment-table.md); imported with `odl::importer::import_game`, read with `odl::data::SegmentTable` |
 | Sprite kinds, a table inside the executables: the picture, size and sway of each kind of sprite | [sprite-kinds.md](sprite-kinds.md); imported with `odl::importer::import_game`, read with `odl::data::SpriteKindTable` |
+| Model table, inside the executables: the file, scale, animations and leaves of each model that props are drawn with | [model-table.md](model-table.md); imported with `odl::importer::import_game`, read with `odl::data::ModelTable` |
 | `D6PROP.DAT`, `MONSOUND.DAT` | [data-tables.md](data-tables.md) |
 
 Language variants carry a one-letter prefix, for example `fnpcdata.pak` or `gd6string.dat`.
