@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+using odl::data::FogColour;
 using odl::data::Segment;
 using odl::data::SegmentArrival;
 using odl::data::SegmentEntry;
@@ -40,6 +41,9 @@ SegmentTable small_table() {
     table.segments[40].settings = SegmentSettings{false, "pool00.bmp", 49152.0F, 1, 1536.0F, 7192.0F, 14336.0F, 50272.0F};
     table.segments[40].levels = {{"TOWNMAIN72", "TOWNMAIN72", 200, 100, -46, -45, 142, 112},
                                  {"INTERIOR_INN23", "INN_AT_NIGHT", 50, 50, -14, -8, 27, 25}};
+    table.fog_colours = {{{11, 15, 24}, {48, 108, 120}}, {{11, 15, 24}, {48, 108, 120}}, {}, {{8, 24, 28}, {8, 24, 28}}};
+    table.daylight = {0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.25F, 0.5F, 0.75F, 1.0F, 1.0F, 1.0F,
+                      1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 0.75F, 0.5F, 0.25F, 0.0F, 0.0F, 0.0F};
     return table;
 }
 
@@ -51,8 +55,8 @@ std::size_t first_difference(const SegmentTable& a, const SegmentTable& b) {
                                     file_a.begin());
 }
 
-PeImage image_with_loader(const std::vector<TestSegment>& segments) {
-    const auto loader = build_segment_loader(0x401000, 0x402000, segments);
+PeImage image_with_loader(const std::vector<TestSegment>& segments, const TestFog& fog = {}) {
+    const auto loader = build_segment_loader(0x401000, 0x402000, segments, test_terrain_settings(), {}, fog);
     return PeImage::parse(
         build_pe(0x400000, {{".text", 0x1000, 0x1000, loader.code, true}, {".data", 0x2000, 0x1000, loader.data, false}}));
 }
@@ -65,6 +69,8 @@ TEST_CASE("SegmentTable") {
         const auto read = SegmentTable::parse(table.serialize());
         CHECK(read.source == table.source);
         CHECK(read.segments == table.segments);
+        CHECK(read.fog_colours == table.fog_colours);
+        CHECK(read.daylight == table.daylight);
         CHECK(read.segment(40).levels[1].objects == "INN_AT_NIGHT");
         CHECK(read.segment(5).levels.empty());
         CHECK(!read.segment(5).settings);
@@ -119,6 +125,61 @@ TEST_CASE("SegmentTable") {
         const auto heading = first_difference(small_table(), turned);
         REQUIRE(file[heading + 1] == std::byte{1});
         file[heading + 1] = std::byte{5};
+        CHECK_THROWS_AS(SegmentTable::parse(file), FormatError);
+    }
+    SUBCASE("colours the fog by the daylight of the hour") {
+        const auto table = SegmentTable::parse(small_table().serialize());
+        const auto& by_day = table.fog_colours[0];
+        CHECK(by_day.at(0.0F) == FogColour::Rgb{11, 15, 24});
+        CHECK(by_day.at(1.0F) == FogColour::Rgb{48, 108, 120});
+        // A quarter of the way from 11 to 48 is 20.25, from 15 to 108 it is 38.25.
+        CHECK(by_day.at(0.25F) == FogColour::Rgb{20, 38, 48});
+        CHECK(by_day.at(-1.0F) == by_day.night);
+        CHECK(by_day.at(7.0F) == by_day.day);
+        CHECK(table.fog_colours[3].at(0.5F) == FogColour::Rgb{8, 24, 28});
+
+        CHECK(table.daylight_at(0, 0.5F) == 0.0F);
+        CHECK(table.daylight_at(6, 0.0F) == 0.25F);
+        CHECK(table.daylight_at(6, 0.5F) == 0.375F);
+        CHECK(table.daylight_at(12, 0.9F) == 1.0F);
+        CHECK(table.daylight_at(20, 0.5F) == 0.125F);
+        CHECK(table.daylight_at(6, 3.0F) == 0.5F);
+        CHECK(table.daylight_at(6, -3.0F) == 0.25F);
+        CHECK_THROWS_AS(table.daylight_at(24, 0.0F), FormatError);
+
+        // The last hour runs on into the first.
+        auto bright_midnight = small_table();
+        bright_midnight.daylight[0] = 1.0F;
+        CHECK(bright_midnight.daylight_at(23, 0.25F) == 0.25F);
+    }
+    SUBCASE("refuses fog colours and daylight that make no sense") {
+        const auto refused = [](auto&& change, const char* message) {
+            auto table = small_table();
+            change(table);
+            CHECK_THROWS_WITH_AS(table.serialize(), message, FormatError);
+        };
+        const char* no_colour = "segment table: a segment has a fog colour that the table does not hold";
+        const char* no_sense = "segment table: fog colours or daylight that make no sense";
+        refused([](SegmentTable& table) { table.fog_colours.resize(2); }, no_colour);
+        refused([](SegmentTable& table) { table.segments[39].settings->fog_colour = 4; }, no_colour);
+        refused([](SegmentTable& table) { table.fog_colours.resize(256); }, no_sense);
+        refused([](SegmentTable& table) { table.daylight[12] = 1.5F; }, no_sense);
+        refused([](SegmentTable& table) { table.daylight[3] = -0.25F; }, no_sense);
+        refused([](SegmentTable& table) { table.daylight[3] = std::numeric_limits<float>::quiet_NaN(); }, no_sense);
+        auto full = small_table();
+        full.fog_colours.resize(255);
+        CHECK(SegmentTable::parse(full.serialize()).fog_colours.size() == 255);
+
+        // The file ends with the daylight of the last hour, which is 0: four zero bytes.
+        auto file = small_table().serialize();
+        file[file.size() - 1] = std::byte{0x40};
+        CHECK_THROWS_WITH_AS(SegmentTable::parse(file), no_sense, FormatError);
+        // Before the 24 numbers of the daylight lie the four colour rules of six bytes each
+        // and, before those, their count.
+        file = small_table().serialize();
+        const std::size_t rule_count = file.size() - 4 * 24 - 6 * 4 - 1;
+        REQUIRE(file[rule_count] == std::byte{4});
+        file[rule_count] = std::byte{3};
         CHECK_THROWS_AS(SegmentTable::parse(file), FormatError);
     }
     SUBCASE("refuses files that are not whole or not its own") {
@@ -270,6 +331,69 @@ TEST_CASE("extract_segment_table") {
         CHECK(partly.segments[4].arrival == table.segments[4].arrival);
         CHECK(!partly.segments[5].arrival);
     }
+    SUBCASE("runs the colour routine for every rule and the daylight routine for every hour") {
+        const auto table = extract_segment_table(image_with_loader(test_segments()));
+        CHECK(table.fog_colours == std::vector<FogColour>{{{11, 15, 24}, {48, 108, 120}},
+                                                          {{11, 15, 24}, {48, 108, 120}},
+                                                          {},
+                                                          {{30, 20, 10}, {30, 20, 10}}});
+        CHECK(table.daylight == TestFog{}.daylight);
+        const auto read = SegmentTable::parse(table.serialize());
+        CHECK(read.fog_colours == table.fog_colours);
+        CHECK(read.daylight == table.daylight);
+
+        TestFog five_rules;
+        five_rules.colours = {{0, 0, 0, 255, 255, 255}, {0, 0, 0, 0, 0, 0}, {1, 2, 3, 1, 2, 3}, {0, 0, 0, 0, 0, 0},
+                              {0, 0, 0, 0, 0, 0}};
+        five_rules.daylight.fill(0.5F);
+        const auto trimmed = extract_segment_table(image_with_loader(test_segments(), five_rules));
+        // The test segments go by the rules 0 to 2. Past the third rule, each is black, as is
+        // a number without a rule.
+        CHECK(trimmed.fog_colours ==
+              std::vector<FogColour>{{{0, 0, 0}, {255, 255, 255}}, {}, {{1, 2, 3}, {1, 2, 3}}});
+        CHECK(trimmed.daylight[23] == 0.5F);
+
+        // A rule that no segment goes by and that is black ends the table before it.
+        auto one_segment = test_segments();
+        one_segment.resize(1);
+        one_segment[0].settings->fog_colour = 0;
+        TestFog two_rules;
+        two_rules.colours = {{5, 6, 7, 50, 60, 70}, {0, 0, 0, 0, 0, 0}};
+        const auto shortest = extract_segment_table(image_with_loader(one_segment, two_rules));
+        CHECK(shortest.fog_colours == std::vector<FogColour>{{{5, 6, 7}, {50, 60, 70}}});
+    }
+    SUBCASE("says how it cannot colour the fog") {
+        const auto fails_with = [](const TestFog& fog, const std::string& message) {
+            CHECK_THROWS_WITH_AS(extract_segment_table(image_with_loader(test_segments(), fog)), message.c_str(),
+                                 FormatError);
+        };
+        const std::string unknown_loader = "segment table: the loader does not colour the fog in a way the importer knows";
+        const auto unknown = [](const std::string& reason) {
+            return "segment table: the fog is not coloured in a way the importer knows (" + reason + ")";
+        };
+        TestFog fog;
+        fog.rule_kept_in_a_global = false;
+        fails_with(fog, unknown_loader);
+        fog = {};
+        fog.called = false;
+        fails_with(fog, unknown_loader);
+        fog = {};
+        fog.render_state = 7;
+        fails_with(fog, unknown("the colour routine sets something else than the colour of the fog"));
+        fog = {};
+        fog.daylight[12] = 1.5F;
+        fails_with(fog, unknown("the daylight of an hour is not between 0 and 1"));
+        // The colour routine is run with the hour at 0 before the daylight routine is known.
+        fog = {};
+        fog.daylight[0] = std::numeric_limits<float>::quiet_NaN();
+        fails_with(fog, unknown("x86: a number that is too large for an integer"));
+        fog = {};
+        fog.daylight[1] = std::numeric_limits<float>::quiet_NaN();
+        fails_with(fog, unknown("the daylight of an hour is not between 0 and 1"));
+        fog = {};
+        fog.colours = {{1, 2, 3, 1, 2, 3}, {4, 5, 6, 4, 5, 6}, {7, 8, 9, 7, 8, 9}};
+        fails_with(fog, unknown("the daylight changes no colour"));
+    }
     SUBCASE("says which segment it cannot place the party in") {
         const auto fails_with = [](std::size_t index, const TestArrival& arrival, const std::string& reason) {
             auto segments = test_segments();
@@ -335,6 +459,10 @@ TEST_CASE("extract_segment_table") {
         fails_with(settings, unknown);
         settings = {};
         settings.fog_colour = 0x100;
+        fails_with(settings, unknown);
+        // The last number the colour routine is run with stands for those without a rule.
+        settings = {};
+        settings.fog_colour = 0xFF;
         fails_with(settings, unknown);
         settings = {};
         settings.water = static_cast<std::uint32_t>(test_water_textures.size());

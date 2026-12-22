@@ -18,6 +18,7 @@
 
 #include <bit>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -187,12 +188,116 @@ TEST_CASE("X86Machine") {
             seen = {target, m.reg(X86Machine::ECX), m.read_u32(top)};
             m.set_reg(X86Machine::ESP, top + x86_read_routine(image, target).stack_release);
             m.set_reg(X86Machine::EAX, 99);
+            return true;
         });
         machine.call(code_address, step_limit);
         CHECK(seen == std::vector<std::uint32_t>{0x401013, 3, 7});
         CHECK(u32_at(machine, 0x402000) == 99);
         CHECK(u32_at(machine, 0x402004) == 0);
         CHECK(machine.reg(X86Machine::ESP) == stack);
+    }
+    SUBCASE("a hook can let a call go ahead, also one through a register or through memory") {
+        // mov eax,f; call eax; mov edx,[0x402100]; call [edx+4]; ret
+        // f, at 0x401020: mov dword [0x402000],1; ret
+        // g: mov dword [0x402004],2; ret
+        const std::string_view code = "b8 20 10 40 00 ff d0 8b 15 00 21 40 00 ff 52 04 c3 "
+                                      "cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc "
+                                      "c7 05 00 20 40 00 01 00 00 00 c3 c7 05 04 20 40 00 02 00 00 00 c3";
+        const auto image = image_with(code, ByteBuilder().u32(0x402104).u32(0).u32(0x40102B).bytes);
+        X86Machine plain(image);
+        plain.call(code_address, step_limit);
+        CHECK(u32_at(plain, 0x402000) == 1);
+        CHECK(u32_at(plain, 0x402004) == 2);
+
+        X86Machine machine(image);
+        const auto stack = machine.reg(X86Machine::ESP);
+        std::vector<std::uint32_t> seen;
+        machine.replace_calls([&](X86Machine&, std::uint32_t target) {
+            seen.push_back(target);
+            return target == 0x40102B;
+        });
+        machine.call(code_address, step_limit);
+        CHECK(seen == std::vector<std::uint32_t>{0x401020, 0x40102B});
+        CHECK(u32_at(machine, 0x402000) == 1);
+        CHECK(u32_at(machine, 0x402004) == 0);
+        CHECK(machine.reg(X86Machine::ESP) == stack);
+    }
+    SUBCASE("comparisons of numbers set what the game's jumps go by") {
+        // The number at 0x402100, kept between 0 and 255:
+        // fld dword [0x402100]; fcom dword [0x402104]; fnstsw ax; test ah,1; je not_below; fstp st(0); fldz
+        // jmp kept; not_below: fcom qword [0x402108]; fnstsw ax; test ah,0x41; jne kept; fstp st(0)
+        // fld dword [0x402110]; kept: fstp dword [0x402000]
+        // 2 where 1 is less than the number, else 1:
+        // fld dword [0x402100]; fld1; fcomp st(1); fnstsw ax; fstp st(0); mov dword [0x402004],1; test ah,5
+        // jp done; mov dword [0x402004],2
+        // What comparing 0 with the number leaves in the status word:
+        // done: fld dword [0x402100]; fldz; fcompp; fnstsw ax; mov [0x402008],eax; ret
+        const auto image = image_with(
+            "d9 05 00 21 40 00 d8 15 04 21 40 00 df e0 f6 c4 01 74 06 dd d8 d9 ee eb 15 dc 15 08 21 40 00 df e0 f6 c4 41 "
+            "75 08 dd d8 d9 05 10 21 40 00 d9 1d 00 20 40 00 d9 05 00 21 40 00 d9 e8 d8 d9 df e0 dd d8 c7 05 04 20 40 00 "
+            "01 00 00 00 f6 c4 05 7a 0a c7 05 04 20 40 00 02 00 00 00 d9 05 00 21 40 00 d9 ee de d9 df e0 a3 08 20 40 00 "
+            "c3",
+            ByteBuilder().f32(0.0F).f32(0.0F).u32(0).u32(0x406FE000).f32(255.0F).bytes);
+        X86Machine machine(image);
+        const auto run_with = [&](float number) {
+            machine.write_u32(0x402100, std::bit_cast<std::uint32_t>(number));
+            machine.call(code_address, step_limit);
+        };
+        run_with(-3.0F);
+        CHECK(float_at(machine, 0x402000) == 0.0F);
+        CHECK(u32_at(machine, 0x402004) == 1);
+        CHECK(u32_at(machine, 0x402008) == 0);
+        run_with(100.5F);
+        CHECK(float_at(machine, 0x402000) == 100.5F);
+        CHECK(u32_at(machine, 0x402004) == 2);
+        CHECK(u32_at(machine, 0x402008) == 0x0100);
+        run_with(300.0F);
+        CHECK(float_at(machine, 0x402000) == 255.0F);
+        CHECK(u32_at(machine, 0x402004) == 2);
+        run_with(0.0F);
+        CHECK(float_at(machine, 0x402000) == 0.0F);
+        CHECK(u32_at(machine, 0x402004) == 1);
+        CHECK(u32_at(machine, 0x402008) == 0x4000);
+        // What is not a number compares as below, equal and unordered at once.
+        run_with(std::numeric_limits<float>::quiet_NaN());
+        CHECK(float_at(machine, 0x402000) == 0.0F);
+        CHECK(u32_at(machine, 0x402004) == 1);
+        CHECK(u32_at(machine, 0x402008) == 0x4500);
+    }
+    SUBCASE("arithmetic between the registers of the floating-point stack") {
+        // fld dword [0x402100]; fld dword [0x402104]; fld st(1); fsub st,st(1); fdiv st(1),st; fxch st(1)
+        // fadd st,st(2); fmul st(2),st; fsubrp st(1),st; fdivp st(1),st
+        // fldz; fld1; fstp st(1); fmulp st(1),st; fstp dword [0x402000]; ret
+        const auto image = image_with("d9 05 00 21 40 00 d9 05 04 21 40 00 d9 c1 d8 e1 dc f9 d9 c9 d8 c2 dc ca de e1 de f9 "
+                                      "d9 ee d9 e8 dd d9 de c9 d9 1d 00 20 40 00 c3",
+                                      ByteBuilder().f32(6.0F).f32(2.0F).bytes);
+        X86Machine machine(image);
+        machine.call(code_address, step_limit);
+        // 6 - 2 is 4, 2 / 4 is 0.5, plus 6 is 6.5, 6 * 6.5 is 39, 6.5 - 4 is 2.5, and 39 / 2.5 is 15.6.
+        CHECK(float_at(machine, 0x402000) == 15.6F);
+    }
+    SUBCASE("a routine hands back a number on the floating-point stack") {
+        // fld1; ret; fstp dword [0x402000]; ret
+        const auto image = image_with("d9 e8 c3 d9 1d 00 20 40 00 c3");
+        X86Machine machine(image);
+        machine.call(code_address, step_limit);
+        CHECK(machine.float_pop() == 1.0);
+        CHECK_THROWS_AS(machine.float_pop(), FormatError);
+        machine.float_push(2.5);
+        machine.call(code_address + 3, step_limit);
+        CHECK(float_at(machine, 0x402000) == 2.5F);
+    }
+    SUBCASE("division, with and without a sign") {
+        // mov eax,-7; cdq; mov ecx,2; idiv ecx; mov [0x402000],eax; mov [0x402004],edx
+        // mov eax,7; xor edx,edx; div ecx; mov [0x402008],eax; mov [0x40200c],edx; xor ecx,ecx; div ecx; ret
+        const auto image = image_with("b8 f9 ff ff ff 99 b9 02 00 00 00 f7 f9 a3 00 20 40 00 89 15 04 20 40 00 b8 07 00 00 00 "
+                                      "31 d2 f7 f1 a3 08 20 40 00 89 15 0c 20 40 00 31 c9 f7 f1 c3");
+        X86Machine machine(image);
+        CHECK_THROWS_WITH_AS(machine.call(code_address, step_limit), "x86: a division without a quotient", FormatError);
+        CHECK(u32_at(machine, 0x402000) == 0xFFFFFFFD);
+        CHECK(u32_at(machine, 0x402004) == 0xFFFFFFFF);
+        CHECK(u32_at(machine, 0x402008) == 3);
+        CHECK(u32_at(machine, 0x40200C) == 1);
     }
     SUBCASE("memory outside the image can be mapped") {
         // mov eax,[0]; add eax,5; mov [4],eax; ret
@@ -457,6 +562,9 @@ TEST_CASE("import") {
         CHECK(segments.segment(0).settings->terrain);
         CHECK(segments.segment(0).arrival_by(2) == odl::data::SegmentArrival{105600, 0, 121000, 295});
         CHECK(segments.segment(5).arrival == odl::data::SegmentArrival{52700, -64, 50499, 0});
+        REQUIRE(segments.fog_colours.size() == 4);
+        CHECK(segments.fog_colours[1].day == odl::data::FogColour::Rgb{48, 108, 120});
+        CHECK(segments.daylight_at(7, 0.5F) == 0.625F);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);

@@ -62,6 +62,18 @@ struct TestTerrainArrivals {
     bool called = true;
 };
 
+struct TestFog {
+    // By colour rule: red, green and blue without daylight, then in full daylight.
+    std::vector<std::array<std::int16_t, 6>> colours{
+        {11, 15, 24, 48, 108, 120}, {11, 15, 24, 48, 108, 120}, {0, 0, 0, 0, 0, 0}, {30, 20, 10, 30, 20, 10}};
+    std::array<float, 24> daylight{0.0F, 0.0F, 0.0F, 0.0F, 0.0F,  0.0F, 0.25F, 0.5F, 0.75F, 1.0F, 1.0F, 1.0F,
+                                   1.0F, 1.0F, 1.0F, 1.0F, 1.0F,  1.0F, 0.75F, 0.5F, 0.25F, 0.0F, 0.0F, 0.0F};
+    // What the colour routine tells the renderer it sets.
+    std::uint8_t render_state = 34;
+    bool rule_kept_in_a_global = true;
+    bool called = true;
+};
+
 struct TestLoader {
     std::vector<std::byte> code;
     std::vector<std::byte> data;
@@ -97,11 +109,13 @@ inline std::vector<TestSegment> test_segments() {
 // through one routine and, when another routine answers -1, object files through a third.
 // Each kind of setting goes through a routine of its own. One more routine sets where the
 // party arrives: by entry number in segment 0, at one place in the other terrain segments,
-// and from a level's origin elsewhere.
+// and from a level's origin elsewhere. The last works out the colour of the fog, between
+// the two colours of the rule by the daylight of the hour, and hands it to a renderer that
+// it reaches through a pointer that nothing has set.
 inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t data_address,
                                        const std::vector<TestSegment>& segments,
                                        const TestSettings& terrain = test_terrain_settings(),
-                                       const TestTerrainArrivals& terrain_arrivals = {}) {
+                                       const TestTerrainArrivals& terrain_arrivals = {}, const TestFog& fog = {}) {
     ByteBuilder data;
     const auto place = [&data, data_address] { return data_address + static_cast<std::uint32_t>(data.bytes.size()); };
     const auto segment_variable = place();
@@ -123,6 +137,19 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     const auto arrival_y = global();
     const auto level_table = place();
     data.fill(4 * 16, 0);
+    const auto colour_rule = global();
+    const auto hour = global();
+    const auto renderer = global();
+    const auto colour_table = place();
+    for (const auto& colours : fog.colours) {
+        for (const auto part : colours) {
+            data.i16(part);
+        }
+    }
+    const auto daylight_table = place();
+    for (const float share : fog.daylight) {
+        data.f32(share);
+    }
     const auto text = [&data, &place](const std::string& value) {
         const auto address = place();
         data.c_string(value);
@@ -167,12 +194,18 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
             code.call("view distance");
         }
     };
-    const auto set_fog = [&code, &push](const TestSettings& settings) {
+    const auto set_fog = [&](const TestSettings& settings) {
         for (auto number = settings.fog.rbegin(); number != settings.fog.rend(); ++number) {
             push(*number);
         }
-        // mov ecx,colour; mov edx,opacity
-        code.hex("b9").u32(settings.fog_colour).hex("ba").u32(settings.fog_opacity).call("fog");
+        code.hex("b9").u32(settings.fog_colour); // mov ecx,colour
+        if (fog.rule_kept_in_a_global) {
+            code.hex("89 0d").u32(colour_rule); // mov [rule],ecx
+        }
+        code.hex("ba").u32(settings.fog_opacity).call("fog"); // mov edx,opacity
+        if (fog.called) {
+            code.call("fog colour");
+        }
     };
     // The second call is never run: read as raw bytes it names a place inside the loader.
     code.call("loader").hex("c3").call("loader", 3).hex("cc cc cc cc cc cc");
@@ -335,5 +368,32 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     // fldcw [ebp-2]; fistp qword [ebp-12]; fldcw [ebp-4]; mov eax,[ebp-12]; leave; ret
     code.label("to integer")
         .hex("55 8b ec 83 ec 0c d9 7d fc 9b 66 8b 45 fc 80 cc 0c 66 89 45 fe d9 6d fe df 7d f4 d9 6d fc 8b 45 f4 c9 c3");
+
+    code.label("daylight").hex("8b 0d").u32(hour).hex("d9 04 8d").u32(daylight_table).hex("c3"); // fld [ecx*4+table]
+    code.label("fog colour")
+        .hex("a1").u32(colour_rule)
+        .hex("83 f8").u8(static_cast<std::uint8_t>(fog.colours.size() - 1))
+        .hex("0f 87").relative("fog colour none") // ja
+        .hex("8d 34 40 c1 e6 02 81 c6").u32(colour_table) // lea esi,[eax+eax*2]; shl esi,2; add esi,table
+        .call("daylight")
+        .hex("33 c9"); // xor ecx,ecx
+    for (std::uint8_t part = 0; part < 3; ++part) {
+        code.hex("0f bf 46").u8(static_cast<std::uint8_t>(2 * part)) // movsx eax,word [esi+night]
+            .hex("0f bf 56").u8(static_cast<std::uint8_t>(6 + 2 * part)) // movsx edx,word [esi+day]
+            .hex("2b d0 52") // sub edx,eax; push edx
+            .hex("db 04 24 d8 c9") // fild dword [esp]; fmul st,st(1)
+            .hex("89 04 24 da 04 24") // mov [esp],eax; fiadd dword [esp]
+            .hex("83 c4 04 51") // add esp,4; push ecx
+            .call("to integer")
+            .hex("59 c1 e1 08 0b c8"); // pop ecx; shl ecx,8; or ecx,eax
+    }
+    code.hex("dd d8").jump("fog colour set"); // fstp st(0)
+    code.label("fog colour none").hex("33 c9");
+    code.label("fog colour set")
+        .hex("81 c9 00 00 00 ff") // or ecx,0xff000000
+        .hex("8b 15").u32(renderer) // mov edx,[renderer]
+        .hex("8b 42 04 8b 10") // mov eax,[edx+4]; mov edx,[eax]
+        .hex("51 6a").u8(fog.render_state) // push ecx; push state
+        .hex("50 ff 92 e4 00 00 00 c3"); // push eax; call [edx+0xe4]; ret
     return {code.build(), data.bytes};
 }

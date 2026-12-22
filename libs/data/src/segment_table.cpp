@@ -15,7 +15,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'S'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 3;
+constexpr std::uint32_t format_version = 4;
 
 enum SegmentFlag : std::uint8_t {
     HasSettings = 1,
@@ -24,6 +24,7 @@ enum SegmentFlag : std::uint8_t {
 };
 
 constexpr std::size_t max_entries = 255;
+constexpr std::size_t max_fog_colours = 255;
 
 void append_text(std::vector<std::byte>& file, std::string_view text) {
     append(file, text.size(), 1);
@@ -113,6 +114,20 @@ void require_whole(const Segment& segment) {
     }
 }
 
+void require_whole_fog(const SegmentTable& table) {
+    const bool daylight_valid = std::all_of(table.daylight.begin(), table.daylight.end(), [](float share) {
+        return share >= 0.0F && share <= 1.0F;
+    });
+    if (table.fog_colours.size() > max_fog_colours || !daylight_valid) {
+        throw FormatError("segment table: fog colours or daylight that make no sense");
+    }
+    for (const auto& segment : table.segments) {
+        if (segment.settings && segment.settings->fog_colour >= table.fog_colours.size()) {
+            throw FormatError("segment table: a segment has a fog colour that the table does not hold");
+        }
+    }
+}
+
 template <typename Level, typename Field>
 void each_place_field(Level& level, Field&& field) {
     field(level.x);
@@ -129,6 +144,26 @@ std::optional<SegmentArrival> Segment::arrival_by(std::uint8_t entry) const {
     const auto found = std::find_if(entries.begin(), entries.end(),
                                     [entry](const SegmentEntry& candidate) { return candidate.number == entry; });
     return found != entries.end() ? found->arrival : arrival;
+}
+
+FogColour::Rgb FogColour::at(float daylight) const {
+    const float share = std::clamp(daylight, 0.0F, 1.0F);
+    Rgb colour{};
+    for (std::size_t part = 0; part < colour.size(); ++part) {
+        const float between = static_cast<float>(night[part]) +
+                              share * (static_cast<float>(day[part]) - static_cast<float>(night[part]));
+        colour[part] = static_cast<std::uint8_t>(std::lround(between));
+    }
+    return colour;
+}
+
+float SegmentTable::daylight_at(std::size_t hour, float part_of_hour) const {
+    if (hour >= hours_per_day) {
+        throw FormatError("segment table: no such hour");
+    }
+    const float from = daylight[hour];
+    const float to = daylight[(hour + 1) % hours_per_day];
+    return from + std::clamp(part_of_hour, 0.0F, 1.0F) * (to - from);
 }
 
 const Segment& SegmentTable::segment(std::size_t number) const {
@@ -211,8 +246,20 @@ SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
         }
         require_whole(segment);
     }
+    table.fog_colours.resize(reader.read<std::uint8_t>());
+    for (auto& colour : table.fog_colours) {
+        for (auto* rgb : {&colour.night, &colour.day}) {
+            for (auto& part : *rgb) {
+                part = reader.read<std::uint8_t>();
+            }
+        }
+    }
+    for (auto& share : table.daylight) {
+        share = reader.read<float>();
+    }
+    require_whole_fog(table);
     if (!reader.at_end()) {
-        throw FormatError("segment table: data after the last segment");
+        throw FormatError("segment table: data after the daylight");
     }
     return table;
 }
@@ -221,6 +268,7 @@ std::vector<std::byte> SegmentTable::serialize() const {
     if (segments.size() != segment_count) {
         throw FormatError("segment table: unexpected number of segments");
     }
+    require_whole_fog(*this);
     auto file = start_imported_file(magic, format_version, source);
     append(file, segment_count, 4);
     for (const auto& segment : segments) {
@@ -253,6 +301,17 @@ std::vector<std::byte> SegmentTable::serialize() const {
                 append_arrival(file, entry.arrival);
             }
         }
+    }
+    append(file, fog_colours.size(), 1);
+    for (const auto& colour : fog_colours) {
+        for (const auto& rgb : {colour.night, colour.day}) {
+            for (const auto part : rgb) {
+                append(file, part, 1);
+            }
+        }
+    }
+    for (const float share : daylight) {
+        append(file, std::bit_cast<std::uint32_t>(share), 4);
     }
     return file;
 }

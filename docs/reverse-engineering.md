@@ -88,6 +88,12 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   global a result goes to, feed in numbers that cannot be mistaken for each other. The
   importer finds where the party arrives this way; see steps 8 to 12 in
   [formats/segment-table.md](formats/segment-table.md#getting-the-table).
+- What a routine hands to Direct3D can be read without a device. Leave the device's pointer
+  at zero and map the first page of memory: the pointers the routine follows all read as
+  zero, and the call of the device's method names a routine at address 0. Take that call
+  for the method and read its arguments from the stack; a method of a COM object takes them
+  off itself. The importer reads the colour of the fog this way; see steps 13 to 16 in
+  [formats/segment-table.md](formats/segment-table.md#getting-the-table).
 - Text from `D6STRING.DAT` does not show up as strings in the code. The loader (1.5C
   `004450e0`) keeps one pointer per string in arrays, a block of string numbers each, and
   code refers to those pointers. To name one, find its array in the loader. Strings 5000

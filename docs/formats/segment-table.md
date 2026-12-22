@@ -5,7 +5,8 @@ levels that stand side by side in one world. Which levels belong to a segment, w
 one stands, how far the view reaches, how the fog lies and where the party arrives is not
 in any data file. The segment loader of each executable holds it as code: one case per
 segment number that calls the level reader with a name and ten numbers, and other routines
-with the settings. A routine it calls holds the arrivals the same way.
+with the settings. A routine it calls holds the arrivals the same way, and another makes
+the colour of the fog.
 
 | | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
@@ -16,12 +17,16 @@ with the settings. A routine it calls holds the arrivals the same way.
 | Water texture | `00438fb0` | `00445490` |
 | View distance | `0043a600` | `00447220` |
 | Fog | `00439050` | `0044df00` |
+| Fog colour | `00439160` | `004455c0` |
+| Colour rule | `006a353c` | `007dadb4` |
+| Daylight | `004390b0` | `00445500` |
 | Arrival | `004400f0` | `00448660` |
 | Entry number | `006a33d0` | `007dab38` |
 | Levels loaded, over all segments | 54 | 54 |
 
 Both loaders give the same levels the same places in every segment. They differ in the
-[settings](#settings-of-a-segment) of a segment and in two of the
+[settings](#settings-of-a-segment) of a segment, in the
+[colours of the fog](#the-colour-of-the-fog) and in two of the
 [arrivals](#where-the-party-arrives).
 
 ## What the loader does
@@ -197,51 +202,87 @@ The water texture is the same in both releases:
 
 ### The colour of the fog
 
-The colour rule is kept in `006a353c` (1.5C) and `00439160` makes the colour from it
-(Steam `004455c0`). The screen is cleared to the same colour where the sky shows.
+The loader stores the colour rule in a global of the game (1.5C `006a353c`) before it hands
+the same number to the fog routine. The colour routine (1.5C `00439160`, Steam `004455c0`)
+makes a colour from that global every frame and sets it as Direct3D's fog colour, render
+state 34 (1.5C `0040e640`). The screen is cleared to the same colour where the sky shows.
 
-| Rule | Colour | Set by |
-|---|---|---|
-| 0, 1 | From the night colour to the day colour with the daylight | The loader: 0 for the terrain, 1 for levels under the sky |
-| 2 | Black | The loader, for closed levels |
-| 3 | Fixed | The frame routine, see [below](#changes-while-a-segment-runs) |
-| 4 | Fixed | The frame routine, see below |
-| 5 | As rule 0 with another day colour | The frame routine, in segment 0 while the party is below 393216 in x and 786432 in z (1.5C `00604a4c`), where the sky has other textures too (`0051a880`) |
-| 7, 8 | Steam only: a second pair of night and day colours, mixed with the first by a weight that moves with time | The Steam loader passes 7 for segment 1 |
+A rule has a colour for the night and one for the day. Each of red, green and blue is
 
-The daylight (1.5C `004390b0`) comes from a table of one number per hour at `00604d00`,
-taken between the hour and the next by the minutes: 0 from 21 to 5 o'clock, 0.25, 0.5 and
-0.75 at 6, 7 and 8, 1 from 9 to 17, and 0.75, 0.5 and 0.25 at 18, 19 and 20.
+    night + (day − night) × daylight
 
-The colours of the Collector's Edition are 16-bit red, green and blue from `00604b64`:
+kept between 0 and 255. The Collector's Edition cuts the fraction off and the Steam release
+rounds to the nearest whole number.
 
-| Address | Colour | Use |
-|---|---|---|
-| `00604b64` | 48, 108, 120 | Day |
-| `00604b6a` | 11, 15, 24 | Night |
-| `00604b76` | 11, 15, 24 | Rule 3 |
-| `00604b7c` | 8, 24, 28 | Rule 4 |
-| `00604b82` | 48, 8, 0 | Day of rule 5 |
+| Rule | Night, 1.5C | Day, 1.5C | Night, Steam | Day, Steam | Set by |
+|---|---|---|---|---|---|
+| 0, 1 | 11, 15, 24 | 48, 108, 120 | 12, 16, 24 | 40, 70, 120 | The loader: 0 for the terrain, 1 for levels under the sky |
+| 2 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 | The loader, for closed levels |
+| 3 | 11, 15, 24 | 11, 15, 24 | 11, 15, 24 | 11, 15, 24 | The frame routine, see [below](#changes-while-a-segment-runs) |
+| 4 | 8, 24, 28 | 8, 24, 28 | 8, 24, 28 | 8, 24, 28 | The frame routine |
+| 5 | 11, 15, 24 | 48, 8, 0 | 12, 16, 24 | 48, 8, 0 | The frame routine, in a part of segment 0 where the sky has other textures too (1.5C `0051a880`) |
+| 7, 8 | | | 8, 10, 18 | 112, 130, 160 | The Steam loader passes 7 for segment 1, and the frame routine sets 7 there |
+
+A number without a rule gives black: 6 and up in the Collector's Edition, 6 and 9 and up in
+the Steam release. Nothing was found that sets rule 8.
+
+The daylight (1.5C `004390b0`, Steam `00445500`) comes from a table of one number per hour
+(1.5C `00604d00`), taken evenly between the hour and the next by the minutes and seconds,
+the last hour running on into the first:
+
+| Hour | 0 to 4 | 5 | 6 | 7 | 8 | 9 to 17 | 18 | 19 | 20 | 21 | 22, 23 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Collector's Edition | 0 | 0 | 0.25 | 0.5 | 0.75 | 1 | 0.75 | 0.5 | 0.25 | 0 | 0 |
+| Steam Edition | 0 | 0.25 | 0.5 | 0.7 | 0.9 | 1 | 0.9 | 0.7 | 0.5 | 0.25 | 0 |
+
+Two more routines of the Collector's Edition ask for the daylight: `0051ac40`, which lies
+among the routines of the sky, and the part of the fog routine that passes 0.8 less the
+daylight, and no less than 0, on to `0052cf60`. What either does with it has not been read.
+
+The colours are 16-bit numbers in the data of the executable, from `00604b64` in the
+Collector's Edition and `00754a9c` in the Steam release, and the rules are the cases of a
+switch. The importer takes both from the colour routine itself: see
+[Getting the table](#getting-the-table).
+
+The Steam release adds two things to the routine, neither of which is imported:
+
+- Under rules 0 and 1, while `008c0088` is 3, the colour is a grey: 0.384, 0.504 and 0.552
+  of what the blue would have been. That global holds a number from 0 to 3, which
+  `00533680` draws anew at random when the hour changes, one time in twelve. A routine that
+  makes a colour for a light (`004a4800`) turns grey with it as well. It looks like a kind
+  of weather and has not been read further.
+- Rules 7 and 8 mix their colour with that of rule 0 by a share from 0 to 255
+  (`007dadac`). The fog routine sets the share to 255 for these two rules and a countdown
+  to 10000 (`00754a98`), which the colour routine lowers by the time of a frame
+  (`007f0580`). Each time it runs out it starts again at 39 and the share moves by 1: up
+  while `008c09b0` is set, down while it is not, and at 0 the rule becomes 1. The frame
+  routine sets `008c09b0` in three parts of segment 1. If the time of a frame is in
+  milliseconds, this is a mist that lies in those parts and lifts within 10 seconds
+  outside them, 10 seconds after the segment was loaded at the earliest.
 
 The loader sets up the sky (1.5C `0051b650`, Steam `0053f120`) for exactly the segments it
 gives rule 1, in both releases: 15, 36, 37, 39, 40, 41, 43 and 46. The terrain sets up its
-own.
+own. The colour routine treats rules 0 and 1 alike.
 
 ### Changes while a segment runs
 
-The frame routine of the Collector's Edition (`00442b90`) looks up the level the party
-stands on and changes the settings of four segments with it. It puts the loader's settings
-back when the party leaves. None of this is imported yet.
+The frame routine (1.5C `00442b90`, Steam `00451a40`) looks up the level the party stands
+on, or its place on the terrain, and changes the settings with it. It puts the loader's
+settings back when the party leaves. None of this is imported yet.
 
-| Segment | Where | Change |
-|---|---|---|
-| 45 | Levels 2 and up | View distance 131072, colour rule 3, fog 4096 to 6552, Direct3D fog 40960 to 132770 |
-| 46 | Levels 2 and up | No sky |
-| 47, 50 | Levels 2 and up | View distance 32768, fog 1024 to 7370, Direct3D fog 12384 to 33179 |
-| Any | While `006b01e4` is set | Colour rule 4, fog 0 to 640, Direct3D fog −25600 to 25600 with opacity 170, or −7072 to 7072 with opacity 255 on the terrain |
+| Segment | Where | Collector's Edition | Steam Edition |
+|---|---|---|---|
+| 0 | x below 393216 and z below 786432 | Colour rule 5 | Colour rule 5, fog 2560 to 6540, Direct3D fog 25600 to 65400 |
+| 1 | z below 364544, or x above 1196032 and z below 847872, or x below 425984 and z above 1718272 | | Colour rule 7, see above |
+| 45 | Levels 2 and up | View distance 131072, colour rule 3, fog 4096 to 6552, Direct3D fog 40960 to 132770 | View distance 131072, colour rule 3, fog 3072 to 12800, Direct3D fog 30720 to 131072 |
+| 46 | Levels 2 and up | No sky | No sky |
+| 47, 50 | Levels 2 and up | View distance 32768, fog 1024 to 7370, Direct3D fog 12384 to 33179 | View distance 32768, fog 1024 to 3200, Direct3D fog 10240 to 32768 |
+| Any with levels | While the flag below is set | Colour rule 4, fog 0 to 640, Direct3D fog −25600 to 25600, opacity 170 | The same |
+| 0 to 3 | While the flag below is set | Colour rule 4, fog 0 to 640, Direct3D fog −7072 to 7072 | Colour rule 4, fog 0 to 1728, Direct3D fog 0 to half the loader's end |
 
-The camera routine sets `006b01e4` from a height and a flag of the place it looks at
-(`0051c39a`). The colour of rule 4 suggests the camera being under water; this has not been
+The flag is `006b01e4` in the Collector's Edition and `007f0f2c` in the Steam release. The
+camera routine sets it from a height and a flag of the place it looks at (1.5C
+`0051c39a`). The colour of rule 4 suggests the camera being under water; this has not been
 read further.
 
 ### Settings that are not imported
@@ -327,7 +368,7 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>        # writes <out-dir>/items.odl and segments.odl
-dltool segments <out-dir>/segments.odl    # the settings, arrivals and levels of every segment
+dltool segments <out-dir>/segments.odl    # every segment, the fog colours and the daylight
 ```
 
 The importer does not look for the table in the loader's code. It runs the loader:
@@ -376,6 +417,25 @@ replaced:
 12. The arrival for entry number 255 is the segment's own. The numbers that give another
     one are kept as its entries.
 
+The colours of the fog come from a third pass, which runs the colour routine:
+
+13. The global of the colour rule is the one that, in every run of the loader, last had the
+    number stored to it that the loader then hands to the fog routine. The colour routine is
+    the one routine the loader calls without arguments that loads that global.
+14. No renderer is there when the routine runs. The pointers that lead to it read as zero,
+    so the call of its method names no routine of the executable. The importer takes that
+    call for `SetRenderState`: the second argument has to be 34, the fog colour, and the
+    third is the colour.
+15. The importer runs the routine with the rule numbers 0 to 255 and notes the routines it
+    calls. The daylight routine is the one of them that picks from a table with a register
+    and loads a single global, which is the hour. The minutes and seconds are 0 in the
+    executable as it is loaded, so the routine, run for each hour from 0 to 23, leaves the
+    table's number for that hour on the floating-point stack.
+16. Each rule number is then run twice more, with the daylight routine replaced by one that
+    answers 0 and by one that answers 1: the night colour and the day colour. Number 255
+    stands for a number without a rule. The table ends with the last rule that a segment
+    goes by or that gives another colour than number 255.
+
 The importer refuses:
 
 - levels that use arguments 5 to 7 or 10, which no shipped segment does and whose reading
@@ -388,22 +448,31 @@ The importer refuses:
   or the one of the heading cannot be told in the way above;
 - a segment whose arrival reads something that is not there and is not the origin of one of
   its own levels, sets a part of the place and the heading only, or sets a heading of 1024
-  or more.
+  or more;
+- a loader in which the global of the colour rule or the colour routine cannot be told in
+  the way above, and a segment that goes by rule 255;
+- a colour routine that sets another render state than the fog colour or none at all, that
+  calls no routine or more than one that could give the daylight, or whose colours the
+  daylight does not change, and a daylight outside 0 to 1.
 
 | Library | Role |
 |---|---|
 | `libs/importer` (`odl::importer`) | `extract_segment_table`, over `X86Machine` and `x86_read_routine` |
-| `libs/data` (`odl::data`) | Reads the imported file: `SegmentTable`, `Segment`, `SegmentSettings`, `SegmentLevel`, `SegmentArrival`, `SegmentEntry` |
+| `libs/data` (`odl::data`) | Reads the imported file: `SegmentTable`, `Segment`, `SegmentSettings`, `SegmentLevel`, `SegmentArrival`, `SegmentEntry`, `FogColour` |
+
+`FogColour::at` gives the colour of a rule for a daylight, rounded to the nearest whole
+number as the Steam release does, and `SegmentTable::daylight_at` the daylight for an hour
+and a part of it.
 
 ### The imported file
 
-`segments.odl` is little-endian: a 28-byte header, then 64 segments in order of their
-number.
+`segments.odl` is little-endian: a 28-byte header, 64 segments in order of their number,
+then the colours of the fog and the daylight.
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLS` |
-| 0x04 | u32 | Format version, 3. A file of another version is imported again |
+| 0x04 | u32 | Format version, 4. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Segment count, 64 |
@@ -442,13 +511,24 @@ number; each is a u8 entry number and an arrival.
 The party arrives by the entry that has the game's entry number, or else at the segment's
 own arrival, or else stays where it was.
 
+After the last segment:
+
+| Type | Meaning |
+|---|---|
+| u8 | Count of colour rules, at most 255. Every segment's colour rule is below it |
+| u8 × 6 per rule | Red, green and blue of the night colour, then of the day colour |
+| f32 × 24 | Daylight at each full hour from 0 to 23, from 0 to 1 |
+
 Names are spelled as in the executable; the files on disk are not always. The file is
 original data: it belongs in the user's data folder and never in the repository.
 
 ## Open points
 
-- The settings the frame routine changes by level, the colours of the fog and the settings
-  the loader stores straight into globals, above. None is imported.
+- The settings the frame routine changes by level and by place, and the settings the loader
+  stores straight into globals, above. None is imported.
+- The grey of the Steam release's fourth sky and the mist of its rules 7 and 8, above,
+  which are not imported, and what tells rule 8 from rule 7.
+- What the number that the fog routine makes from the daylight does (1.5C `0052cf60`).
 - The unit of the depth that the fog of a vertex is taken from, and so how the fog's two
   ranges compare. The Direct3D range is ten times the other on the terrain of the
   Collector's Edition.

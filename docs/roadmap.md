@@ -45,8 +45,10 @@
       and fog of each segment, which differ between the releases, imported with the levels
 - [x] Where the party arrives in each segment, and on the overworld by entry number,
       imported by running the game's arrival routine
-- [ ] Segment settings held elsewhere: the colours of the fog, the changes the frame
-      routine makes by level, and the values the loader stores straight into globals
+- [x] The colours of the fog for each colour rule and the daylight of each hour, imported
+      by running the game's colour routine
+- [ ] Segment settings held elsewhere: the changes the frame routine makes by level and by
+      place, and the values the loader stores straight into globals
 - [ ] Configuration and key bindings
 - [x] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
       ([formats/level.md](formats/level.md))

@@ -1,5 +1,6 @@
 add_library(odl_importer
     src/code_search.cpp
+    src/fog_colours.cpp
     src/import.cpp
     src/item_decoding.cpp
     src/item_extraction.cpp

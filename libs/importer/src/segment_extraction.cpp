@@ -1,6 +1,7 @@
 #include "odl/importer/segment_extraction.h"
 
 #include "code_search.h"
+#include "fog_colours.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/importer/x86_decode.h"
 #include "odl/importer/x86_machine.h"
@@ -183,6 +184,8 @@ public:
         LoaderRun result;
         bool announced = false;
         std::vector<std::pair<std::uint32_t, float>> one_number_calls;
+        Stored stored;
+        machine.watch_stores([&stored](std::uint32_t address, std::uint32_t value) { stored[address] = value; });
         machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
             const auto& routine = routine_at(target);
             const auto stack = m.reg(X86Machine::ESP);
@@ -202,20 +205,23 @@ public:
             } else if (routine.kind == Routine::ObjectReader) {
                 result.objects.push_back({name_at(m, m.reg(X86Machine::ECX)), m.reg(X86Machine::EDX)});
             } else if (routine.kind == Routine::WaterTexture) {
-                result.water_textures.push_back(water_texture(m, routine.table, m.reg(X86Machine::ECX)));
-            } else if (routine.stack_release == fog_stack_bytes) {
+                const auto table = routine.code.indexed_tables.front();
+                result.water_textures.push_back(water_texture(m, table, m.reg(X86Machine::ECX)));
+            } else if (routine.code.stack_release == fog_stack_bytes) {
                 FogCall call{m.reg(X86Machine::ECX), m.reg(X86Machine::EDX), {}};
                 for (std::size_t i = 0; i < call.arguments.size(); ++i) {
                     call.arguments[i] = float_at(m, stack + 4 * static_cast<std::uint32_t>(i));
                 }
                 result.fog.push_back(call);
-            } else if (routine.stack_release == 4) {
+                narrow_colour_variables(stored, call.colour);
+            } else if (routine.code.stack_release == 4) {
                 one_number_calls.push_back({target, float_at(m, stack)});
             }
-            m.set_reg(X86Machine::ESP, stack + routine.stack_release);
+            m.set_reg(X86Machine::ESP, stack + routine.code.stack_release);
             // To the loader, -1 is a container that was allocated and a segment without
             // saved objects, which is when it goes on to read the object files.
             m.set_reg(X86Machine::EAX, 0xFFFFFFFF);
+            return true;
         });
         machine.call(entry_, step_limit);
         if (!announced) {
@@ -241,10 +247,11 @@ public:
                 continue;
             }
             std::vector<std::uint32_t> globals;
-            for (const auto global : routine.other_globals) {
+            for (const auto global : routine.code.loaded_globals) {
                 const bool in_level_table =
                     level_table_ && global - *level_table_ <= 4 * static_cast<std::uint32_t>(SegmentTable::max_levels);
-                if (!in_level_table && std::find(globals.begin(), globals.end(), global) == globals.end()) {
+                const bool other = global != segment_variable_ && !in_level_table;
+                if (other && std::find(globals.begin(), globals.end(), global) == globals.end()) {
                     globals.push_back(global);
                 }
             }
@@ -259,16 +266,57 @@ public:
         return *found;
     }
 
+    // Of the routines the loader has called so far, and after it has set the fog.
+    FogColourCode fog_colour_code() const {
+        const auto unknown = FormatError("segment table: the loader does not colour the fog in a way the importer knows");
+        if (!colour_variables_ || colour_variables_->size() != 1) {
+            throw unknown;
+        }
+        const auto rule_variable = colour_variables_->front();
+        std::optional<FogColourCode> found;
+        for (const auto& [target, routine] : routines_) {
+            const auto& loaded = routine.code.loaded_globals;
+            const bool goes_by_the_rule = routine.code.stack_release == 0 &&
+                                          std::find(loaded.begin(), loaded.end(), rule_variable) != loaded.end();
+            if (!goes_by_the_rule) {
+                continue;
+            }
+            if (found) {
+                throw unknown;
+            }
+            found = FogColourCode{target, rule_variable};
+        }
+        if (!found) {
+            throw unknown;
+        }
+        return *found;
+    }
+
 private:
     struct Routine {
         enum Kind { Other, LevelReader, ObjectReader, WaterTexture, Arrival };
         Kind kind = Other;
-        std::uint32_t stack_release = 0;
-        // Of the water textures' names, which the routine picks from by number.
-        std::uint32_t table = 0;
-        // What the arrival routine loads besides the segment number.
-        std::vector<std::uint32_t> other_globals;
+        X86Routine code;
     };
+
+    // The loader stores the number of the colour rule in a global of the game before it
+    // hands the same number to the fog routine. `stored` is what the loader has stored so
+    // far, and `colour` what it hands over.
+    void narrow_colour_variables(const Stored& stored, std::uint32_t colour) {
+        if (!colour_variables_) {
+            colour_variables_.emplace();
+            for (const auto& [global, value] : stored) {
+                if (value == colour) {
+                    colour_variables_->push_back(global);
+                }
+            }
+            return;
+        }
+        std::erase_if(*colour_variables_, [&](std::uint32_t global) {
+            const auto last = stored.find(global);
+            return last == stored.end() || last->second != colour;
+        });
+    }
 
     static std::string water_texture(const X86Machine& machine, std::uint32_t table, std::uint32_t number) {
         const auto entry = table + std::uint64_t{4} * number;
@@ -341,7 +389,7 @@ private:
             const bool loads_segment = std::find(code.loaded_globals.begin(), code.loaded_globals.end(),
                                                  segment_variable_) != code.loaded_globals.end();
             // Each of the first three builds a file name with a pattern of its own.
-            Routine routine{Routine::Other, code.stack_release, 0, {}};
+            Routine routine{Routine::Other, code};
             if (pushes(level_pattern_)) {
                 routine.kind = Routine::LevelReader;
                 // The level reader files each level under its number.
@@ -355,16 +403,10 @@ private:
                     throw FormatError("segment table: the water textures are not named the way the importer knows");
                 }
                 routine.kind = Routine::WaterTexture;
-                routine.table = code.indexed_tables.front();
             } else if (code.stack_release == 0 && loads_segment && !code.jump_tables.empty()) {
                 // No other routine that the loader calls without arguments loads the segment
                 // number and jumps through a table.
                 routine.kind = Routine::Arrival;
-                for (const auto global : code.loaded_globals) {
-                    if (global != segment_variable_) {
-                        routine.other_globals.push_back(global);
-                    }
-                }
             }
             found = routines_.emplace(target, std::move(routine)).first;
         }
@@ -380,6 +422,8 @@ private:
     std::uint32_t water_pattern_;
     std::uint32_t segment_variable_;
     std::optional<std::uint32_t> level_table_;
+    // The globals that could hold the colour rule, once the loader has set a fog.
+    std::optional<std::vector<std::uint32_t>> colour_variables_;
     std::unordered_map<std::uint32_t, Routine> routines_;
     std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> calls_;
 };
@@ -394,7 +438,7 @@ std::optional<SegmentSettings> settings_from(const LoaderRun& run, std::uint32_t
         throw unknown;
     }
     const auto& fog = run.fog.front();
-    if (fog.colour > 0xFF || fog.opacity != full_opacity || fog.arguments[Fifth] != 1.0F) {
+    if (fog.colour >= FogColours::rule_numbers - 1 || fog.opacity != full_opacity || fog.arguments[Fifth] != 1.0F) {
         throw unknown;
     }
     SegmentSettings settings;
@@ -624,6 +668,25 @@ void add_arrivals(const PeImage& image, const ArrivalCode& code, SegmentTable& t
     }
 }
 
+// The table ends with the last rule that a segment goes by or that colours the fog unlike
+// a number without a rule.
+void add_fog_colours(FogColours colours, SegmentTable& table) {
+    std::size_t rules = 0;
+    for (const auto& segment : table.segments) {
+        if (segment.settings) {
+            rules = std::max(rules, std::size_t{segment.settings->fog_colour} + 1);
+        }
+    }
+    for (std::size_t rule = 0; rule < colours.by_rule.size(); ++rule) {
+        if (colours.by_rule[rule] != colours.by_rule.back()) {
+            rules = std::max(rules, rule + 1);
+        }
+    }
+    colours.by_rule.resize(rules);
+    table.fog_colours = std::move(colours.by_rule);
+    table.daylight = colours.daylight;
+}
+
 // A routine that runs to its end and announces the segment it was given is the loader.
 // What it does after that either makes a table or is something the importer has to learn.
 std::optional<SegmentTable> table_from(const PeImage& image, std::uint32_t entry, std::uint32_t message_push) {
@@ -647,6 +710,7 @@ std::optional<SegmentTable> table_from(const PeImage& image, std::uint32_t entry
         throw FormatError("segment table: the loader reads no level");
     }
     add_arrivals(image, loader->arrival_code(), table);
+    add_fog_colours(extract_fog_colours(image, loader->fog_colour_code()), table);
     return table;
 }
 

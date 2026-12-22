@@ -34,7 +34,8 @@ public:
         std::uint32_t value = 0;
     };
 
-    using CallHook = std::function<void(X86Machine&, std::uint32_t target)>;
+    // False lets the call go ahead.
+    using CallHook = std::function<bool(X86Machine&, std::uint32_t target)>;
     using StoreHook = std::function<void(std::uint32_t address, std::uint32_t value)>;
 
     explicit X86Machine(const PeImage& image);
@@ -43,8 +44,8 @@ public:
     // one function after another.
     void call(std::uint32_t entry, std::uint64_t step_limit);
 
-    // Every CALL then runs `hook` in place of the routine it names. The hook leaves the
-    // registers and the stack as that routine would have.
+    // Every CALL then runs `hook`, which can stand in for the routine the CALL names. It
+    // then leaves the registers and the stack as that routine would have.
     void replace_calls(CallHook hook) { call_hook_ = std::move(hook); }
     // Runs `hook` after every four-byte store that an instruction makes outside the stack.
     void watch_stores(StoreHook hook) { store_hook_ = std::move(hook); }
@@ -58,6 +59,9 @@ public:
     void write_u32(std::uint32_t address, std::uint32_t value);
     // Every REP STOS that ran, in order.
     const std::vector<Fill>& fills() const { return fills_; }
+    // The floating-point stack, on which a routine returns a number.
+    void float_push(double value);
+    double float_pop();
 
 private:
     struct Operand {
@@ -92,10 +96,12 @@ private:
 
     void step();
     void string_operation(std::uint8_t opcode, std::uint8_t repeat, int operand_bytes);
+    void call_routine(std::uint32_t target);
+    void divide(std::uint32_t divisor, int bytes, bool is_signed);
     void floating_point(std::uint8_t opcode);
-    void float_push(double value);
-    double float_pop();
-    double float_at(std::size_t depth) const;
+    void float_registers(std::uint8_t opcode, std::uint8_t second);
+    void float_compare(double top, double operand);
+    double& float_at(std::size_t depth);
     [[noreturn]] void unsupported() const;
 
     const PeImage& image_;
@@ -110,7 +116,9 @@ private:
     bool zero_ = false;
     bool sign_ = false;
     bool overflow_ = false;
+    bool parity_ = false;
     std::vector<double> float_stack_;
+    std::uint16_t float_status_ = 0;
     // Round to nearest, 53 bits of precision: what the game runs with.
     std::uint16_t float_control_ = 0x027F;
     std::vector<Fill> fills_;

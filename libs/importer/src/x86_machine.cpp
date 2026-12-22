@@ -5,7 +5,10 @@
 #include <bit>
 #include <cmath>
 #include <cstdio>
+#include <limits>
+#include <optional>
 #include <string>
+#include <utility>
 
 namespace odl::importer {
 
@@ -42,6 +45,29 @@ std::string missing_memory_message(std::uint32_t address) {
     char text[64];
     std::snprintf(text, sizeof text, "x86: read of memory that is not there, at %08x", static_cast<unsigned>(address));
     return text;
+}
+
+// Of the low byte, as the processor counts it.
+bool even_parity(std::uint32_t value) {
+    return std::popcount(value & 0xFF) % 2 == 0;
+}
+
+// What a comparison leaves in the status word.
+constexpr std::uint16_t float_below = 0x0100;
+constexpr std::uint16_t float_equal = 0x4000;
+constexpr std::uint16_t float_unordered = 0x4500;
+
+// The x87 operations 0 to 7 on ST(0) and an operand, apart from the two that compare.
+std::optional<double> float_operation(int operation, double top, double operand) {
+    switch (operation) {
+    case 0: return top + operand;
+    case 1: return top * operand;
+    case 4: return top - operand;
+    case 5: return operand - top;
+    case 6: return top / operand;
+    case 7: return operand / top;
+    default: return std::nullopt;
+    }
 }
 
 double rounded(double value, std::uint16_t control) {
@@ -259,6 +285,7 @@ std::uint32_t X86Machine::alu(int operation, std::uint32_t a, std::uint32_t b, i
     }
     zero_ = result == 0;
     sign_ = (result & sign) != 0;
+    parity_ = even_parity(result);
     return result;
 }
 
@@ -292,6 +319,7 @@ std::uint32_t X86Machine::shift(int operation, std::uint32_t value, std::uint32_
     }
     zero_ = result == 0;
     sign_ = (result & sign_of(bytes)) != 0;
+    parity_ = even_parity(result);
     return result;
 }
 
@@ -303,6 +331,7 @@ bool X86Machine::condition(int code) const {
     case 2: holds = zero_; break;
     case 3: holds = carry_ || zero_; break;
     case 4: holds = sign_; break;
+    case 5: holds = parity_; break;
     case 6: holds = sign_ != overflow_; break;
     case 7: holds = zero_ || sign_ != overflow_; break;
     default: unsupported();
@@ -511,12 +540,7 @@ void X86Machine::step() {
         return;
     case 0xE8: {
         const auto offset = fetch(4);
-        if (call_hook_) {
-            call_hook_(*this, eip_ + offset);
-        } else {
-            push(eip_);
-            eip_ += offset;
-        }
+        call_routine(eip_ + offset);
         return;
     }
     case 0xE9: {
@@ -531,7 +555,9 @@ void X86Machine::step() {
     }
     case 0xFF: {
         const auto modrm = decode_modrm();
-        if (modrm.reg == 4) {
+        if (modrm.reg == 2) {
+            call_routine(load(modrm.rm, 4));
+        } else if (modrm.reg == 4) {
             eip_ = load(modrm.rm, 4);
         } else if (modrm.reg == 6) {
             push(load(modrm.rm, 4));
@@ -550,6 +576,8 @@ void X86Machine::step() {
             store(modrm.rm, ~value, bytes);
         } else if (modrm.reg == 3) {
             store(modrm.rm, alu(Sub, 0, value, bytes), bytes);
+        } else if (modrm.reg == 6 || modrm.reg == 7) {
+            divide(value, bytes, modrm.reg == 7);
         } else {
             unsupported();
         }
@@ -557,6 +585,45 @@ void X86Machine::step() {
     }
     default:
         unsupported();
+    }
+}
+
+void X86Machine::call_routine(std::uint32_t target) {
+    if (call_hook_ && call_hook_(*this, target)) {
+        return;
+    }
+    push(eip_);
+    eip_ = target;
+}
+
+void X86Machine::divide(std::uint32_t divisor, int bytes, bool is_signed) {
+    if (bytes != 4) {
+        unsupported();
+    }
+    const auto dividend = std::uint64_t{regs_[EDX]} << 32 | regs_[EAX];
+    const auto no_quotient = FormatError("x86: a division without a quotient");
+    if (divisor == 0) {
+        throw no_quotient;
+    }
+    if (is_signed) {
+        const auto by = std::int64_t{static_cast<std::int32_t>(divisor)};
+        const auto of = static_cast<std::int64_t>(dividend);
+        // The one quotient that C++ cannot form.
+        if (of == std::numeric_limits<std::int64_t>::min() && by == -1) {
+            throw no_quotient;
+        }
+        const auto quotient = of / by;
+        if (quotient < std::numeric_limits<std::int32_t>::min() || quotient > std::numeric_limits<std::int32_t>::max()) {
+            throw no_quotient;
+        }
+        regs_[EAX] = static_cast<std::uint32_t>(quotient);
+        regs_[EDX] = static_cast<std::uint32_t>(of % by);
+    } else {
+        if (dividend / divisor > std::numeric_limits<std::uint32_t>::max()) {
+            throw no_quotient;
+        }
+        regs_[EAX] = static_cast<std::uint32_t>(dividend / divisor);
+        regs_[EDX] = static_cast<std::uint32_t>(dividend % divisor);
     }
 }
 
@@ -594,22 +661,7 @@ void X86Machine::string_operation(std::uint8_t opcode, std::uint8_t repeat, int 
 
 void X86Machine::floating_point(std::uint8_t opcode) {
     if ((read8(eip_) >> 6) == 3) {
-        const auto second = fetch(1);
-        if (opcode == 0xD9 && second == 0xEE) {
-            float_push(0.0);
-        } else if (opcode == 0xD9 && second == 0xE8) {
-            float_push(1.0);
-        } else if (opcode == 0xD9 && (second & 0xF8) == 0xC0) {
-            float_push(float_at(second & 7));
-        } else if (opcode == 0xD8 && (second & 0xF8) == 0xC8) {
-            const double other = float_at(second & 7);
-            float_push(float_pop() * other);
-        } else if (opcode == 0xDE && second == 0xE9) {
-            const double top = float_pop();
-            float_push(float_pop() - top);
-        } else {
-            unsupported();
-        }
+        float_registers(opcode, static_cast<std::uint8_t>(fetch(1)));
         return;
     }
 
@@ -676,16 +728,62 @@ void X86Machine::floating_point(std::uint8_t opcode) {
         unsupported();
     }
 
-    const double top = float_pop();
-    switch (modrm.reg) {
-    case 0: float_push(top + operand); break;
-    case 1: float_push(top * operand); break;
-    case 4: float_push(top - operand); break;
-    case 5: float_push(operand - top); break;
-    case 6: float_push(top / operand); break;
-    case 7: float_push(operand / top); break;
-    default: unsupported();
+    if (modrm.reg == 2 || modrm.reg == 3) {
+        float_compare(float_at(0), operand);
+        if (modrm.reg == 3) {
+            float_pop();
+        }
+        return;
     }
+    float_at(0) = float_operation(modrm.reg, float_at(0), operand).value();
+}
+
+// The forms that name no memory: `second` picks the operation and the register ST(i).
+void X86Machine::float_registers(std::uint8_t opcode, std::uint8_t second) {
+    const int operation = (second >> 3) & 7;
+    const std::size_t other = second & 7;
+    if (opcode == 0xD9 && second == 0xEE) {
+        float_push(0.0);
+    } else if (opcode == 0xD9 && second == 0xE8) {
+        float_push(1.0);
+    } else if (opcode == 0xD9 && operation == 0) {
+        float_push(float_at(other));
+    } else if (opcode == 0xD9 && operation == 1) {
+        std::swap(float_at(0), float_at(other));
+    } else if (opcode == 0xDD && (operation == 2 || operation == 3)) {
+        float_at(other) = float_at(0);
+        if (operation == 3) {
+            float_pop();
+        }
+    } else if (opcode == 0xDF && second == 0xE0) {
+        set_reg(EAX, float_status_, 2);
+    } else if (opcode == 0xDE && second == 0xD9) {
+        float_compare(float_at(0), float_at(1));
+        float_pop();
+        float_pop();
+    } else if (opcode == 0xD8 && (operation == 2 || operation == 3)) {
+        float_compare(float_at(0), float_at(other));
+        if (operation == 3) {
+            float_pop();
+        }
+    } else if (opcode == 0xD8 || opcode == 0xDC || opcode == 0xDE) {
+        // DC and DE put the result in ST(i), where the two ways round of a subtraction
+        // and of a division trade places.
+        const auto result = float_operation(operation, float_at(0), float_at(other));
+        if (!result) {
+            unsupported();
+        }
+        float_at(opcode == 0xD8 ? 0 : other) = *result;
+        if (opcode == 0xDE) {
+            float_pop();
+        }
+    } else {
+        unsupported();
+    }
+}
+
+void X86Machine::float_compare(double top, double operand) {
+    float_status_ = top > operand ? 0 : top < operand ? float_below : top == operand ? float_equal : float_unordered;
 }
 
 void X86Machine::float_push(double value) {
@@ -704,7 +802,7 @@ double X86Machine::float_pop() {
     return value;
 }
 
-double X86Machine::float_at(std::size_t depth) const {
+double& X86Machine::float_at(std::size_t depth) {
     if (depth >= float_stack_.size()) {
         throw FormatError("x86: floating-point stack underflow");
     }

@@ -371,6 +371,21 @@ int cmd_segments(std::span<const std::string> args) {
                       << " to " << level.min_x + level.width << ' ' << level.min_z + level.depth << '\n';
         }
     }
+    const auto print_colour = [](const odl::data::FogColour::Rgb& colour) {
+        std::cout << int{colour[0]} << ' ' << int{colour[1]} << ' ' << int{colour[2]};
+    };
+    for (std::size_t rule = 0; rule < table.fog_colours.size(); ++rule) {
+        std::cout << "fog colour " << rule << "\tnight ";
+        print_colour(table.fog_colours[rule].night);
+        std::cout << "\tday ";
+        print_colour(table.fog_colours[rule].day);
+        std::cout << '\n';
+    }
+    std::cout << "daylight by hour";
+    for (const float share : table.daylight) {
+        std::cout << ' ' << share;
+    }
+    std::cout << '\n';
     return 0;
 }
 
@@ -406,7 +421,7 @@ constexpr Command commands[] = {
      "Import what the game keeps inside its executable into the engine's own files", cmd_import},
     {"items", "<items.odl> [iname.dat]", "List an imported item table", cmd_items},
     {"item", "<items.odl> <number>", "Print every field of one item", cmd_item},
-    {"segments", "<segments.odl>", "List the settings, arrivals and levels of every segment of an imported segment table", cmd_segments},
+    {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table", cmd_segments},
     {"rawitems", "<game-dir> <out-file>",
      "Save the item table in the executable's own record layout, for studying a release", cmd_rawitems},
     {"table", "<npcs|lists|treasures|monsters|sounds> <file>",

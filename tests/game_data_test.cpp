@@ -813,6 +813,57 @@ TEST_CASE("game data: the imported segment settings fit the segments and the fil
     }
 }
 
+TEST_CASE("game data: the imported fog colours follow the daylight the way the game's rules do") {
+    using odl::data::FogColour;
+    using odl::data::SegmentTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const TemporaryDirectory imported;
+        odl::importer::import_game(root, imported.path);
+        const auto table = SegmentTable::parse(read_file(imported.path / SegmentTable::file_name));
+
+        const auto& colours = table.fog_colours;
+        REQUIRE(colours.size() == (steam ? 9 : 6));
+        const FogColour black;
+        CHECK(colours[0].day == (steam ? FogColour::Rgb{40, 70, 120} : FogColour::Rgb{48, 108, 120}));
+        CHECK(colours[0].night != colours[0].day);
+        CHECK(colours[1] == colours[0]);
+        CHECK(colours[2] == black);
+        CHECK(colours[3].night == colours[3].day);
+        CHECK(colours[4].night == colours[4].day);
+        CHECK(colours[3] != colours[4]);
+        CHECK(colours[5].night == colours[0].night);
+        CHECK(colours[5].day != colours[0].day);
+        if (steam) {
+            CHECK(colours[6] == black);
+            CHECK(colours[7].night != colours[7].day);
+            CHECK(colours[7] != colours[0]);
+            CHECK(colours[8] == colours[7]);
+        }
+
+        const auto& by_hour = table.daylight;
+        // Day breaks an hour earlier in the Steam Edition, and night falls an hour later.
+        const std::size_t first_light = steam ? 5 : 6;
+        for (std::size_t hour = 0; hour < by_hour.size(); ++hour) {
+            CAPTURE(hour);
+            const bool night = hour < first_light || hour > 26 - first_light;
+            const bool day = hour >= 9 && hour <= 17;
+            CHECK((by_hour[hour] == 0.0F) == night);
+            CHECK((by_hour[hour] == 1.0F) == day);
+            // The evening mirrors the morning.
+            if (hour >= 3) {
+                CHECK(by_hour[hour] == by_hour[26 - hour]);
+            }
+            if (hour >= 4 && hour < 9) {
+                CHECK(by_hour[hour] <= by_hour[hour + 1]);
+            }
+        }
+        CHECK(by_hour[first_light] == 0.25F);
+        CHECK(table.daylight_at(6, 0.5F) == (steam ? 0.6F : 0.375F));
+    }
+}
+
 TEST_CASE("game data: the imported arrivals lie in the terrain and inside the levels of their segments") {
     using odl::data::SegmentArrival;
     using odl::data::SegmentTable;

@@ -2,6 +2,7 @@
 
 #include "odl/data/source_id.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -37,7 +38,7 @@ struct SegmentSettings {
     // A file of the waterart folder. Empty when the segment keeps the texture in use.
     std::string water_texture;
     float view_distance = 0.0F;
-    // The game's number for the rule that colours the fog.
+    // The game's number for the rule that colours the fog: one of the table's `fog_colours`.
     std::uint8_t fog_colour = 0;
     // For what the game transforms itself. Outside the terrain the Collector's Edition
     // scales the end by the view distance over 71680.
@@ -86,18 +87,39 @@ struct Segment {
     bool operator==(const Segment&) const = default;
 };
 
-// The levels, settings and arrivals of every segment, which the importer takes from the game
-// executable.
+// What one of the game's colour rules makes of the fog: red, green and blue, without
+// daylight and in full daylight.
+struct FogColour {
+    using Rgb = std::array<std::uint8_t, 3>;
+
+    Rgb night{};
+    Rgb day{};
+
+    // In between, each part goes evenly from one to the other.
+    Rgb at(float daylight) const;
+
+    bool operator==(const FogColour&) const = default;
+};
+
+// The levels, settings and arrivals of every segment and the colours of their fog, which the
+// importer takes from the game executable.
 struct SegmentTable {
     static constexpr std::string_view file_name = "segments.odl";
     static constexpr std::size_t segment_count = 64;
     static constexpr std::size_t max_levels = 15;
     static constexpr std::size_t max_name_length = 31;
+    static constexpr std::size_t hours_per_day = 24;
 
     SourceId source;
     std::vector<Segment> segments;
+    // By the number of the colour rule.
+    std::vector<FogColour> fog_colours;
+    // How much daylight there is at each full hour, from 0 to 1.
+    std::array<float, hours_per_day> daylight{};
 
     const Segment& segment(std::size_t number) const;
+    // Between two full hours the daylight goes evenly from one to the other.
+    float daylight_at(std::size_t hour, float part_of_hour) const;
 
     static bool valid_name(std::string_view name);
     static bool valid_texture_name(std::string_view name);
