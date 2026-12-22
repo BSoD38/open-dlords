@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace odl::formats {
@@ -44,6 +45,8 @@ struct Gr2Scene {
         std::array<std::int32_t, 4> component_bits{};
         std::vector<Level> mip_levels; // of the first image, as the file holds them, largest first
 
+        // `file` without its folders, which is what the game knows a texture by.
+        std::string_view name() const;
         // False for a record that only names a file.
         bool has_pixels() const { return !mip_levels.empty() && !mip_levels.front().pixels.empty(); }
         bool has_alpha() const;

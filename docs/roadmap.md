@@ -69,8 +69,10 @@
       materials and animation curves ([formats/gr2.md](formats/gr2.md))
 - [x] Granny GR2: the textures packed inside the files
       ([formats/gr2.md](formats/gr2.md#packed-textures))
-- [ ] Granny GR2: the curves of the Steam release's sky domes, working a curve out at a
-      given time, and what the name of a texture changes in how it is drawn
+- [x] What the name of a model's texture changes in how it is drawn, with the names the
+      executables list imported ([formats/texture-rules.md](formats/texture-rules.md))
+- [ ] Granny GR2: the curves of the Steam release's sky domes, and working a curve out at
+      a given time
 - [ ] Standalone viewer: a level, an animated model, a texture
 
 ## Phase 2: reverse-engineer the logic

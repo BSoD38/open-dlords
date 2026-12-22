@@ -2,6 +2,7 @@
 #include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
+#include "odl/data/texture_rules.h"
 #include "odl/formats/al_texture.h"
 #include "odl/formats/code_file.h"
 #include "odl/formats/data_tables.h"
@@ -31,6 +32,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -242,7 +244,8 @@ int cmd_import(std::span<const std::string> args) {
     }
     odl::importer::import_game(args[0], args[1]);
     for (const auto name : {odl::data::ItemTable::file_name, odl::data::SegmentTable::file_name,
-                            odl::data::SpriteKindTable::file_name, odl::data::ModelTable::file_name}) {
+                            odl::data::SpriteKindTable::file_name, odl::data::ModelTable::file_name,
+                            odl::data::TextureRules::file_name}) {
         std::cout << "wrote " << (fs::path(args[1]) / name).string() << '\n';
     }
     return 0;
@@ -436,6 +439,41 @@ int cmd_models(std::span<const std::string> args) {
     return 0;
 }
 
+std::string traits_text(const odl::data::TextureTraits& traits) {
+    using odl::data::TextureTraits;
+    constexpr std::pair<TextureTraits::Flag, std::string_view> words[] = {
+        {TextureTraits::Masked, "masked"}, {TextureTraits::Blended, "blended"}, {TextureTraits::TwoSided, "two-sided"},
+        {TextureTraits::Unlit, "unlit"},   {TextureTraits::Sorted, "sorted"},   {TextureTraits::Foliage, "foliage"},
+    };
+    std::string text;
+    for (const auto& [flag, word] : words) {
+        if (traits.has(flag)) {
+            text += (text.empty() ? "" : " ") + std::string(word);
+        }
+    }
+    if (traits.scroll_u != 0 || traits.scroll_v != 0) {
+        text += (text.empty() ? "" : " ") + std::string("scroll ") + std::to_string(traits.scroll_u) + ' ' +
+                std::to_string(traits.scroll_v);
+    }
+    return text.empty() ? "plain" : text;
+}
+
+int cmd_textures(std::span<const std::string> args) {
+    if (args.empty()) {
+        throw std::runtime_error("expected <textures.odl> [file-name...]");
+    }
+    const auto rules = odl::data::TextureRules::parse(read_file(args[0]));
+    if (args.size() == 1) {
+        for (const auto& named : rules.names) {
+            std::cout << named.name << '\t' << traits_text(rules.traits_of(named.name)) << '\n';
+        }
+    }
+    for (const auto& file : args.subspan(1)) {
+        std::cout << file << '\t' << traits_text(rules.traits_of(file)) << '\n';
+    }
+    return 0;
+}
+
 int cmd_rawitems(std::span<const std::string> args) {
     if (args.size() != 2) {
         throw std::runtime_error("expected <game-dir> <out-file>");
@@ -471,6 +509,9 @@ constexpr Command commands[] = {
     {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table", cmd_segments},
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
     {"models", "<models.odl>", "List the models of an imported model table with their animations and leaves", cmd_models},
+    {"textures", "<textures.odl> [file-name...]",
+     "List the texture names an import holds with their traits, or say how the given texture files are drawn",
+     cmd_textures},
     {"rawitems", "<game-dir> <out-file>",
      "Save the item table in the executable's own record layout, for studying a release", cmd_rawitems},
     {"table", "<npcs|lists|treasures|monsters|sounds> <file>",

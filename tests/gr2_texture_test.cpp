@@ -388,3 +388,17 @@ TEST_CASE("Gr2Scene::Texture gives its pixels as red, green, blue and alpha") {
                 "gr2: a texture with colours outside its pixels");
     }
 }
+
+TEST_CASE("Gr2Scene::Texture is known by its file's name without the folders") {
+    Gr2Scene::Texture texture;
+    texture.file = "d:\\art\\props/fence\\MASK_wire.tif";
+    CHECK(texture.name() == "MASK_wire.tif");
+    texture.file = "art\\props/ALPH_veil.tga";
+    CHECK(texture.name() == "ALPH_veil.tga");
+    texture.file = "stone.bmp";
+    CHECK(texture.name() == "stone.bmp");
+    texture.file = "art/props/";
+    CHECK(texture.name().empty());
+    texture.file.clear();
+    CHECK(texture.name().empty());
+}

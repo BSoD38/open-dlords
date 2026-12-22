@@ -4,14 +4,18 @@
 #include "odl/data/model_table.h"
 #include "odl/data/source_id.h"
 #include "odl/data/sprite_kind_table.h"
+#include "odl/data/texture_rules.h"
 #include "odl/formats/byte_reader.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace odl::data;
@@ -279,5 +283,167 @@ TEST_CASE("ModelTable file") {
         CHECK(ModelTable::opened_file("keyhookA") == "keyhook2");
         CHECK(ModelTable::opened_file("gr2") == "gr2");
         CHECK(ModelTable::opened_file("").empty());
+    }
+}
+
+TEST_CASE("TextureRules reads a texture's traits from its name") {
+    constexpr std::uint8_t masked = TextureTraits::Masked;
+    constexpr std::uint8_t blended = TextureTraits::Blended;
+    constexpr std::uint8_t two_sided = TextureTraits::TwoSided;
+    constexpr std::uint8_t unlit = TextureTraits::Unlit;
+    constexpr std::uint8_t sorted = TextureTraits::Sorted;
+    TextureRules rules;
+    rules.names = {{"FenceWire", masked | two_sided}, {"SMOKEPUFF", blended}, {"REEDTOPS", masked | TextureTraits::Foliage}};
+
+    SUBCASE("a name without a tag that is not listed is plain") {
+        CHECK(rules.traits_of("stonewall.tga") == TextureTraits{});
+        CHECK(rules.traits_of("") == TextureTraits{});
+        CHECK(!TextureTraits{}.keeps_alpha());
+    }
+    SUBCASE("a tag at the start of a name gives it its traits, whatever the letter case") {
+        const std::pair<std::string_view, std::uint8_t> tags[] = {
+            {"ALPH", blended},
+            {"ALPD", blended | two_sided},
+            {"SORT", blended | sorted},
+            {"SORD", blended | sorted | two_sided},
+            {"GLOW", blended | unlit},
+            {"GSRT", blended | sorted | unlit},
+            {"LITE", unlit},
+            {"MASK", masked},
+            {"MASD", masked | two_sided},
+        };
+        for (const auto& [tag, flags] : tags) {
+            CAPTURE(tag);
+            std::string lower(tag);
+            for (auto& c : lower) {
+                c = static_cast<char>(c - 'A' + 'a');
+            }
+            CHECK(rules.traits_of(std::string(tag) + "_veil.tga") == TextureTraits{flags, 0, 0});
+            CHECK(rules.traits_of(lower + "veil.TGA") == TextureTraits{flags, 0, 0});
+            CHECK(rules.traits_of(tag) == TextureTraits{flags, 0, 0});
+            CHECK(rules.traits_of(tag.substr(0, 3)) == TextureTraits{});
+            CHECK(rules.traits_of("x" + std::string(tag) + ".tga") == TextureTraits{});
+        }
+        CHECK(TextureRules::tags().size() == 10);
+    }
+    SUBCASE("only masked and blended textures keep their alpha") {
+        CHECK(rules.traits_of("MASK_grate.tga").keeps_alpha());
+        CHECK(rules.traits_of("ALPH_veil.tga").keeps_alpha());
+        CHECK(!rules.traits_of("LITE_lamp.tga").keeps_alpha());
+        CHECK(rules.traits_of("GLOW_lamp.tga").has(TextureTraits::Unlit));
+        CHECK(!rules.traits_of("GLOW_lamp.tga").has(TextureTraits::Masked));
+    }
+    SUBCASE("a name that starts with SCR holds a surface and two scroll amounts") {
+        CHECK(rules.traits_of("SCRAP1N2_brook.tga") == TextureTraits{blended, 1, -2});
+        CHECK(rules.traits_of("scrgn3p0_lava.tga") == TextureTraits{blended | unlit, -3, 0});
+        CHECK(rules.traits_of("SCRLP0P9_sky.psd") == TextureTraits{0, 0, 9});
+        CHECK(rules.traits_of("scran7n4.tga") == TextureTraits{blended, -7, -4});
+    }
+    SUBCASE("any letter but N scrolls forwards and any character counts as a digit") {
+        CHECK(rules.traits_of("SCRAX4x5.tga") == TextureTraits{blended, 4, 5});
+        CHECK(rules.traits_of("SCRAPAPB.tga") == TextureTraits{blended, 'A' - '0', 'B' - '0'});
+        CHECK(rules.traits_of("SCRAN\xE9P1.tga") == TextureTraits{blended, 0x17 + '0', 1});
+    }
+    SUBCASE("a scrolling name that ends early is read as if zeros followed it") {
+        CHECK(rules.traits_of("SCR") == TextureTraits{0, -'0', -'0'});
+        CHECK(rules.traits_of("SCRGN") == TextureTraits{blended | unlit, '0', -'0'});
+        CHECK(rules.traits_of("scrap5") == TextureTraits{blended, 5, -'0'});
+    }
+    SUBCASE("a listed name counts without its extension and whatever the letter case") {
+        CHECK(rules.traits_of("fencewire.TGA") == TextureTraits{masked | two_sided, 0, 0});
+        CHECK(rules.traits_of("FENCEWIRE") == TextureTraits{masked | two_sided, 0, 0});
+        CHECK(rules.traits_of("SmokePuff.bmp") == TextureTraits{blended, 0, 0});
+        CHECK(rules.traits_of("reedtops.tif").has(TextureTraits::Foliage));
+        CHECK(rules.traits_of("fencewire2.tga") == TextureTraits{});
+        CHECK(rules.traits_of("fencewir.tga") == TextureTraits{});
+        CHECK(rules.traits_of("fencewire.old.tga") == TextureTraits{});
+        CHECK(rules.traits_of("fencewire.") == TextureTraits{masked | two_sided, 0, 0});
+    }
+    SUBCASE("a tag that settles the surface keeps a name from being looked up") {
+        rules.names = {{"MASKEDGATE", two_sided}, {"ALPHABET", masked}};
+        CHECK(rules.traits_of("maskedgate.tga") == TextureTraits{masked, 0, 0});
+        CHECK(rules.traits_of("alphabet.tga") == TextureTraits{blended, 0, 0});
+    }
+    SUBCASE("a name that starts with LITE or SCR is still looked up, and blending wins over the mask") {
+        rules.names = {{"LITEFUNGUS", masked}, {"SCRAP1P0_MIST", masked | two_sided}, {"SCRLP1P0_MIST", masked}};
+        CHECK(rules.traits_of("litefungus.tga") == TextureTraits{unlit | masked, 0, 0});
+        CHECK(rules.traits_of("scrap1p0_mist.tga") == TextureTraits{blended | two_sided, 1, 0});
+        CHECK(rules.traits_of("scrlp1p0_mist.tga") == TextureTraits{masked, 1, 0});
+    }
+}
+
+TEST_CASE("TextureRules file") {
+    TextureRules rules;
+    rules.source = {4321, 0x8877665544332211ULL};
+    rules.names = {{"FenceWire", TextureTraits::Masked | TextureTraits::TwoSided},
+                   {"SMOKEPUFF", TextureTraits::Blended},
+                   {"1REED.TOPS", TextureTraits::Masked | TextureTraits::Foliage}};
+    const auto file = rules.serialize();
+
+    SUBCASE("survives a round trip") {
+        CHECK(file.size() == 24 + 4 + 11 + 11 + 12);
+        const auto loaded = TextureRules::parse(file);
+        CHECK(loaded.source == rules.source);
+        CHECK(loaded.names == rules.names);
+        CHECK(TextureRules::parse(TextureRules{}.serialize()).names.empty());
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(TextureRules::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(TextureRules::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(TextureRules::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(TextureRules::parse(longer), "texture rules: more data than the names take", FormatError);
+        auto endless = file;
+        endless[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(TextureRules::parse(endless), "texture rules: too many names", FormatError);
+        auto senseless = file;
+        senseless[28 + 1 + 2] = std::byte{' '};
+        CHECK_THROWS_WITH_AS(TextureRules::parse(senseless), "texture rules: a name that makes no sense", FormatError);
+        auto other_trait = file;
+        other_trait[28 + 10] = std::byte{TextureTraits::Unlit};
+        CHECK_THROWS_WITH_AS(TextureRules::parse(other_trait), "texture rules: a name that makes no sense",
+                             FormatError);
+    }
+    SUBCASE("holds only names the game could list") {
+        const auto refused = [&rules](const TextureRules::Named& named) {
+            CAPTURE(named.name);
+            CHECK(!TextureRules::valid_name(named));
+            rules.names.back() = named;
+            CHECK_THROWS_WITH_AS(rules.serialize(), "texture rules: a name that makes no sense", FormatError);
+        };
+        refused({"", TextureTraits::Masked});
+        refused({"SIGN BOARD", TextureTraits::Masked});
+        refused({"SIGN\tBOARD", TextureTraits::Masked});
+        refused({"SIGN\xE9", TextureTraits::Masked});
+        refused({std::string(63, 'W'), TextureTraits::Masked});
+        refused({"SIGNBOARD", 0});
+        refused({"SIGNBOARD", TextureTraits::Unlit});
+        refused({"SIGNBOARD", TextureTraits::Masked | TextureTraits::Sorted});
+        refused({"SIGNBOARD", 0x40});
+        refused({"SIGNBOARD", TextureTraits::Masked | TextureTraits::Blended});
+        CHECK(TextureRules::valid_name({std::string(62, 'W'), TextureTraits::TwoSided}));
+        CHECK(TextureRules::valid_name({"SIGNBOARD", TextureTraits::Blended | TextureTraits::TwoSided | TextureTraits::Foliage}));
+    }
+    SUBCASE("refuses a name listed twice, whatever the letter case") {
+        rules.names.push_back({"fencewire", TextureTraits::Blended});
+        CHECK_THROWS_WITH_AS(rules.serialize(), "texture rules: a name listed twice", FormatError);
+        auto twice = file;
+        const std::string_view second = "FENCEWIRE";
+        std::transform(second.begin(), second.end(), twice.begin() + 28 + 11 + 1, [](char c) { return std::byte(c); });
+        CHECK_THROWS_WITH_AS(TextureRules::parse(twice), "texture rules: a name listed twice", FormatError);
+    }
+    SUBCASE("refuses more names than a file may hold") {
+        rules.names.clear();
+        for (std::size_t i = 0; i <= TextureRules::max_names; ++i) {
+            rules.names.push_back({"WALL" + std::to_string(i), TextureTraits::Masked});
+        }
+        CHECK_THROWS_WITH_AS(rules.serialize(), "texture rules: too many names", FormatError);
     }
 }

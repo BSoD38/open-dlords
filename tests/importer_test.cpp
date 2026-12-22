@@ -4,11 +4,13 @@
 #include "segment_loader_code.h"
 #include "sprite_kind_code.h"
 #include "temporary_directory.h"
+#include "texture_name_code.h"
 
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
+#include "odl/data/texture_rules.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/io.h"
 #include "odl/importer/import.h"
@@ -17,6 +19,7 @@
 #include "odl/importer/model_extraction.h"
 #include "odl/importer/pe_image.h"
 #include "odl/importer/sprite_extraction.h"
+#include "odl/importer/texture_extraction.h"
 #include "odl/importer/x86_decode.h"
 #include "odl/importer/x86_machine.h"
 
@@ -37,6 +40,8 @@ using odl::data::ModelTable;
 using odl::data::SegmentTable;
 using odl::data::SpriteKind;
 using odl::data::SpriteKindTable;
+using odl::data::TextureRules;
+using odl::data::TextureTraits;
 using odl::formats::ByteReader;
 using odl::formats::FormatError;
 
@@ -526,13 +531,15 @@ constexpr std::uint32_t model_memory_address = 0x418000;
 std::vector<std::byte> game_executable(const std::vector<TestModel>& models = test_models()) {
     const auto loader = build_segment_loader(0x414000, 0x415000, test_segments());
     const auto model_code = build_model_code(0x417000, model_memory_address, models, test_animations());
+    const auto texture_code = build_texture_name_code(0x419000, test_texture_names());
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
                                  {".rdata", 0x15000, 0x1000, loader.data, false},
                                  {".text3", 0x16000, 0x1000, build_sprite_code(0x416000, test_sprite_kinds()), true},
                                  {".text4", 0x17000, 0x1000, model_code, true},
-                                 {".bss", 0x18000, 0x1000, {}, false}});
+                                 {".bss", 0x18000, 0x1000, {}, false},
+                                 {".text5", 0x19000, 0x1000, texture_code, true}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -546,6 +553,11 @@ PeImage image_with_models(const std::vector<TestModel>& models, const TestModelC
     const auto code = build_model_code(code_address, data_address, models, test_animations(), shape);
     return PeImage::parse(
         build_pe(image_base, {{".text", 0x1000, 0x1000, code, true}, {".bss", 0x2000, 0x1000, {}, false}}));
+}
+
+PeImage image_with_textures(const std::vector<TestTextureName>& names, const TestTextureCode& shape = {}) {
+    return PeImage::parse(
+        build_pe(image_base, {{".text", 0x1000, 0x1000, build_texture_name_code(code_address, names, shape), true}}));
 }
 
 PeImage image_with_code(const std::vector<std::byte>& code) {
@@ -688,6 +700,65 @@ TEST_CASE("extract_models") {
     }
 }
 
+TEST_CASE("extract_texture_rules") {
+    using Named = TextureRules::Named;
+
+    SUBCASE("takes the names the routine lists with what it gives each, but for those it gives nothing") {
+        const auto rules = extract_texture_rules(image_with_textures(test_texture_names()));
+        REQUIRE(rules.names.size() == 5);
+        CHECK(rules.names[0] == Named{"FENCEWIRE", TextureTraits::Masked | TextureTraits::TwoSided});
+        CHECK(rules.names[1] == Named{"OakLeaves", TextureTraits::Masked});
+        CHECK(rules.names[2] == Named{"BANNERSILK", TextureTraits::TwoSided});
+        CHECK(rules.names[3] == Named{"SMOKEPUFF", TextureTraits::Blended});
+        CHECK(rules.names[4] == Named{"REEDTOPS", TextureTraits::Masked | TextureTraits::Foliage});
+        CHECK(rules.source == odl::data::SourceId{});
+    }
+    SUBCASE("fails when no routine reads a texture's traits from its name") {
+        const char* none = "textures: no routine in the executable reads a texture's traits from its name";
+        CHECK_THROWS_WITH_AS(extract_texture_rules(image_with_code(from_hex("C3"))), none, FormatError);
+        TestTextureCode other_plain_format;
+        other_plain_format.format_without_alpha = 1;
+        CHECK_THROWS_WITH_AS(extract_texture_rules(image_with_textures(test_texture_names(), other_plain_format)), none,
+                             FormatError);
+    }
+    SUBCASE("fails when the routine does not read names as TextureRules does") {
+        TestTextureCode one_more_tag;
+        one_more_tag.extra_tag = "WAVE";
+        CHECK_THROWS_WITH_AS(
+            extract_texture_rules(image_with_textures(test_texture_names(), one_more_tag)),
+            "textures: the game looks for tags at the start of a name that are not the ones the importer knows",
+            FormatError);
+        TestTextureCode masks_two_sided;
+        masks_two_sided.mask_tag_flags = 0x02;
+        CHECK_THROWS_WITH_AS(extract_texture_rules(image_with_textures(test_texture_names(), masks_two_sided)),
+                             "textures: the game reads the name 'MASK' in a way the importer does not know",
+                             FormatError);
+        TestTextureCode other_letter;
+        other_letter.backwards = 'M';
+        CHECK_THROWS_WITH_AS(extract_texture_rules(image_with_textures(test_texture_names(), other_letter)),
+                             "textures: the game reads the name 'SCRGN' in a way the importer does not know",
+                             FormatError);
+        TestTextureCode other_alpha_format;
+        other_alpha_format.format_with_alpha = 1;
+        CHECK_THROWS_WITH_AS(
+            extract_texture_rules(image_with_textures(test_texture_names(), other_alpha_format)),
+            "textures: the game picks a texture's pixel format in a way the importer does not know", FormatError);
+    }
+    SUBCASE("fails on a listed name it cannot make sense of") {
+        const char* senseless = "textures: a listed name the importer cannot make sense of";
+        const auto fails_with = [](const TestTextureName& name, const char* message) {
+            CAPTURE(name.name);
+            CHECK_THROWS_WITH_AS(extract_texture_rules(image_with_textures({test_texture_names().front(), name})),
+                                 message, FormatError);
+        };
+        fails_with({"SIGN BOARD", 0x02, 0}, senseless);
+        fails_with({"SCRAP1N2_BROOK", 0x02, 0}, senseless);
+        const std::string too_long(TextureRules::max_name_length + 1, 'W');
+        fails_with({too_long, 0x02, 0}, senseless);
+        fails_with({"GLASSPANE", 0x80, 0}, "textures: the game gives a texture a trait the importer does not know");
+    }
+}
+
 TEST_CASE("import") {
     const TemporaryDirectory game;
     const TemporaryDirectory imported;
@@ -729,6 +800,11 @@ TEST_CASE("import") {
         REQUIRE(models.models.size() == 6);
         CHECK(models.model(2) == Model{"OldOak.GR2", 12.25F, {}, 1, 2});
         CHECK(models.model(3).animations.size() == 2);
+
+        const auto textures = TextureRules::parse(odl::formats::read_file(imported.path / TextureRules::file_name));
+        CHECK(textures.source == odl::data::SourceId::of(executable));
+        REQUIRE(textures.names.size() == 5);
+        CHECK(textures.traits_of("oakleaves.tga").flags == TextureTraits::Masked);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);
@@ -755,6 +831,11 @@ TEST_CASE("import") {
         import_game(game.path, imported.path);
         CHECK(!import_needed(game.path, imported.path));
         std::filesystem::remove(imported.path / ModelTable::file_name);
+        CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        std::filesystem::remove(imported.path / TextureRules::file_name);
         CHECK(import_needed(game.path, imported.path));
     }
     SUBCASE("fails when a model has leaves of a sprite kind that the table of kinds lacks") {

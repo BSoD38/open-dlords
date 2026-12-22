@@ -2,6 +2,7 @@
 #include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
+#include "odl/data/texture_rules.h"
 #include "odl/formats/al_texture.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/code_file.h"
@@ -1496,6 +1497,75 @@ TEST_CASE("game data: the textures of the Granny files unpack to pictures") {
             }
         }
         CHECK(plain == 8);
+    }
+}
+
+TEST_CASE("game data: the imported texture rules read the names of the textures in the Granny files") {
+    using odl::data::TextureRules;
+    using odl::data::TextureTraits;
+    constexpr std::uint8_t masked = TextureTraits::Masked;
+    constexpr std::uint8_t blended = TextureTraits::Blended;
+    constexpr std::uint8_t two_sided = TextureTraits::TwoSided;
+    constexpr std::uint8_t unlit = TextureTraits::Unlit;
+    struct Known {
+        const char* file;
+        std::size_t texture;
+        TextureTraits traits;
+    };
+    const std::array<Known, 8> known{{
+        {"SR_skysphere.GR2", 0, {blended, 3, 0}},
+        {"SR_skysphere.GR2", 1, {0, 1, 0}},
+        {"SR_skysphere.GR2", 2, {blended, 2, 0}},
+        {"Fountain_SnakeA.GR2", 7, {blended | unlit, 0, -5}},
+        {"Ghost_basemodel.GR2", 2, {unlit, 0, 0}},
+        {"Activator_ElvenArin_basemodel.GR2", 3, {blended | unlit | TextureTraits::Sorted, 0, 0}},
+        {"cobwebA.gr2", 0, {blended, 0, 0}},
+        {"PineC.gr2", 0, {masked | two_sided, 0, 0}},
+    }};
+
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const TemporaryDirectory imported;
+        odl::importer::import_game(root, imported.path);
+        const auto rules = TextureRules::parse(read_file(imported.path / TextureRules::file_name));
+        const auto listed_as = [&rules](std::uint8_t flags) {
+            return std::count_if(rules.names.begin(), rules.names.end(),
+                                 [flags](const TextureRules::Named& named) { return named.flags == flags; });
+        };
+        REQUIRE(rules.names.size() == 82);
+        CHECK(listed_as(masked) == 32);
+        CHECK(listed_as(masked | two_sided) == 27);
+        CHECK(listed_as(two_sided) == 13);
+        CHECK(listed_as(blended) == 6);
+        CHECK(listed_as(masked | TextureTraits::Foliage) == 4);
+
+        for (const auto& texture : known) {
+            CAPTURE(texture.file);
+            CAPTURE(texture.texture);
+            const auto path = find_file_ignoring_case(root / "grn_model", texture.file);
+            REQUIRE(path);
+            const auto scene = Gr2Scene::parse(read_file(*path));
+            REQUIRE(texture.texture < scene.textures.size());
+            CHECK(rules.traits_of(scene.textures[texture.texture].name()) == texture.traits);
+        }
+
+        auto files = files_matching(root / "grn_model", R"(.*\.gr2)");
+        std::sort(files.begin(), files.end());
+        std::size_t special = 0;
+        constexpr std::size_t every = 16;
+        for (std::size_t i = 0; i < files.size(); i += every) {
+            CAPTURE(files[i].string());
+            for (const auto& texture : Gr2Scene::parse(read_file(files[i])).textures) {
+                CAPTURE(texture.name());
+                const auto traits = rules.traits_of(texture.name());
+                special += traits != TextureTraits{};
+                CHECK(std::abs(traits.scroll_u) <= 9);
+                CHECK(std::abs(traits.scroll_v) <= 9);
+                CHECK((traits.has(TextureTraits::Blended) || !traits.has(TextureTraits::Sorted)));
+                CHECK(!traits.has(TextureTraits::Foliage));
+            }
+        }
+        CHECK(special > 60);
     }
 }
 

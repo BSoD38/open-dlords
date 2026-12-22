@@ -425,8 +425,10 @@ From the executable of the Collector's Edition:
   `0040c6b0`). It asks for no other use here, `Opacity` included.
 - So the 1,727 textures without pixels stand for pictures in `cachetex/`. They have 432
   different names, of which 15 have no picture there.
-- The name also decides the pixel format of the Direct3D texture and sets flags for how
-  it is drawn (1.5C `0046e6a0`). This is [not read yet](#open-points).
+- The name also decides the pixel format of the Direct3D texture and how the texture is
+  drawn: blended, masked, from both sides, unlit or scrolling (1.5C `0046e6a0`). See
+  [texture-rules.md](texture-rules.md). A texture keeps its alpha only when its name makes
+  it masked or blended.
 
 ### Animations
 
@@ -689,8 +691,6 @@ was left unread.
 
 ## Open points
 
-- What the name of a texture changes in how it is drawn (1.5C `0046e6a0`): the routine
-  knows a few beginnings of names and a long list of whole names.
 - The 15 names of textures without pixels that have no picture in `cachetex/`, and what
   the bitmaps of `grn_texture/` replace.
 - Packed textures of kinds that the game has none of were never compared with Granny:

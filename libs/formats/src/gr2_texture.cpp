@@ -59,6 +59,11 @@ std::vector<std::byte> plain_rgba(const Gr2Scene::Texture& texture) {
 
 } // namespace
 
+std::string_view Gr2Scene::Texture::name() const {
+    const auto folders_end = file.find_last_of("\\/");
+    return std::string_view(file).substr(folders_end == std::string::npos ? 0 : folders_end + 1);
+}
+
 bool Gr2Scene::Texture::has_alpha() const {
     return component_bits[alpha] != 0 ||
            (encoding == bink_encoding && (static_cast<std::uint32_t>(sub_format) & gr2::bink_flags::alpha) != 0);
