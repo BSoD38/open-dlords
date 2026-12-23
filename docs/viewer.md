@@ -135,15 +135,19 @@ dlview "/path/to/Dungeon Lords" --level Inn21
 ```
 
 `--level` names a level by its `.bsp` file in the install, with or without `.bsp` and in any
-case. The viewer shows the walls of the level with their textures, laid as the game lays
-them ([systems/level-drawing.md](systems/level-drawing.md)), and a camera that flies
-through them. It needs nothing of [the import](#the-import).
+case. The viewer shows the walls of the level with their textures and the light of the
+level's lightmaps, both laid as the game lays them
+([systems/level-drawing.md](systems/level-drawing.md)), and a camera that flies through
+them. It needs nothing of [the import](#the-import).
 
 | Option | Does |
 |---|---|
 | `--waypoint <number>` | Stands at that waypoint of the level, eyes a little above it, looking the way of its first link. Without it the viewer takes the first waypoint that leads to another; some levels begin with waypoints outside their walls that lead nowhere |
 | `--at <x>,<y>,<z>` | Stands at that place, in the level's units |
 | `--yaw <degrees>`, `--pitch <degrees>` | Looks that way: from the level's Z towards its X, and above the horizon |
+| `--unlit` | Shows the walls without their light |
+| `--light-alone` | Shows the light on white walls |
+| `--light-where-taken` | Moves the light a quarter of a sample, to where the level compiler worked it out ([systems/level-drawing.md](systems/level-drawing.md#coordinates)). The game draws it without that |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -157,14 +161,17 @@ through them. It needs nothing of [the import](#the-import).
 | N, P | Stands at the next waypoint, the one before |
 | Page Up, Page Down | The level before, the level after |
 | R | Back to where the level was entered |
+| L | The walls with their light, without it, the light alone |
+| M | Moves the light to where it was worked out, and back |
 | Escape | Leaves |
 
-The window's title has the level's name, the number of faces drawn and where the camera is,
-which `--at` takes.
+The window's title has the level's name, the number of faces drawn, what is shown of the
+light when that is not the game's, and where the camera is, which `--at` takes.
 
 What is not there yet:
 
-- Light. Walls show their textures at full brightness.
+- The lights that are not in the lightmaps, the fog, and the gamma that the game sets on
+  the display. Levels are as dark as their lightmaps make them.
 - Water and lava, which the game draws apart from the walls.
 - Doors open or moving: they stand closed.
 - The props, monsters and items of the level, and the sky.
@@ -191,8 +198,8 @@ are written again only when the executable is another one or the formats have ch
 | `odl::model` draw rules | The order of the blended pass and of a batch's triangles, and the scrolling |
 | `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window |
 | `odl::render::ModelRenderer` | Draws a `Drawable` with the game's passes and states |
-| `odl::level::LevelMesh` | The walls of a level as triangles with texture coordinates, in batches by door and texture |
-| `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures |
+| `odl::level::LevelMesh` | The walls of a level as triangles with texture and lightmap coordinates, in batches by door and texture, and the level's lightmap as one picture |
+| `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures times its lightmap |
 | `tools/dlview` | The window, the camera and the command line |
 
 `odl::model` and `odl::level` need no graphics device, and neither do their tests.

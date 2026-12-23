@@ -2,6 +2,7 @@
 
 #include "odl/formats/io.h"
 #include "odl/formats/level_bsp.h"
+#include "odl/formats/level_lighting.h"
 #include "odl/formats/level_navigation.h"
 #include "odl/formats/level_textures.h"
 
@@ -66,7 +67,14 @@ Level LevelLibrary::load(std::size_t index) const {
     for (const auto& texture : textures) {
         sizes.push_back(texture.size);
     }
-    level.mesh = level::LevelMesh::build(bsp, sizes);
+    // The game loads a level without lightmaps when either of their files is missing.
+    if (const auto faces = file(".lf"), samples = file(".ls"); faces && samples) {
+        const auto lightmaps = formats::LevelLightmaps::parse(formats::read_file(*faces), formats::read_file(*samples));
+        level.mesh = level::LevelMesh::build(bsp, sizes, &lightmaps);
+        level.has_lightmaps = true;
+    } else {
+        level.mesh = level::LevelMesh::build(bsp, sizes);
+    }
     for (const auto& texture : textures) {
         level.textures.push_back(level::pictures(texture));
     }

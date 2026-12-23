@@ -257,17 +257,35 @@ axes chosen from the face's plane (`lightmap_axes`). The game keeps that size in
 | 0 and 3 (facing X) | Z | Y |
 | 1 (flat floor or ceiling) | X | Z |
 | 2 and 5 (facing Z) | X | Y |
-| 4, normal's Y above 0.95 | X | Z |
+| 4, normal's Y at least 0.95 | X | Z |
 | 4 otherwise | Z and Y when the normal's X outweighs its Z, else X and Y | |
 
 The rectangle reaches one sample beyond the face on every side. With `lo` and `hi` the
 smallest and largest coordinate of the face's corners on an axis, the first sample is at
 `floor(lo / 64) × 64 − 64` and the last at `ceil(hi / 64) × 64 + 64`.
 
-This rule was derived from the files, not from the level compiler, and reproduces the
-rectangle of all 507,002 lit faces of the Collector's Edition. The exact slope where a
-type 4 plane stops counting as a floor lies between a normal Y of 0.9500 and 0.9521; no
-shipped face falls in between.
+The rule of the rectangle was derived from the files, not from the level compiler, and
+reproduces the rectangle of all 507,002 lit faces of the Collector's Edition. The axes are
+those the game's drawing code takes from a plane (1.5C `00404cd0`).
+
+### Where the samples were taken
+
+The files do not say at which point of the face the level compiler worked out a sample. The
+light itself does: under a light of the `.lgt` that stands over the inside of a face, the
+samples are brightest at the light's foot and darken with the distance from it. On some two
+hundred such faces of the Collector's Edition, the samples fit best when sample `k` is taken
+to lie a quarter of a step past the place `k` of the grid, on both axes:
+
+```
+place of sample k = first sample + 64 × (k + 0.25)
+```
+
+With the samples taken to lie on the grid's places instead, the brightest spot, worked out
+from the brightest sample and the two beside it, falls a median 0.26 steps short of the
+light's foot on either axis. And of offsets an eighth of a step apart, a quarter makes the
+brightness of the samples around the foot follow the distance best, for nearly half of the
+faces and on average. This is a measurement. Averaging four points taken half a step apart
+would give such a quarter, but the level compiler has not been seen.
 
 ## Lights: `.lgt`, `.rgb`, `.int`
 
@@ -404,8 +422,8 @@ The Steam executable opens the same extensions.
 - `dltool levelobj <file.bsp> <out-dir>` writes the geometry as Wavefront OBJ with one
   material per texture, and the textures as TGA. Positions are written as stored, and
   every face is written, those the game does not draw as walls too.
-- `dlview <game-dir> --level <name>` shows the walls of a level with their textures, to fly
-  through ([viewer.md](../viewer.md#levels)).
+- `dlview <game-dir> --level <name>` shows the walls of a level with their textures and
+  their light, to fly through ([viewer.md](../viewer.md#levels)).
 
 ## Open points
 

@@ -93,7 +93,8 @@
 - [ ] A character with what it wears, each piece a model of its own on the body's bones
 - [x] Standalone viewer: the walls of a level with their textures
       ([viewer.md](viewer.md#levels))
-- [ ] Standalone viewer: a level's light, from its lightmaps as the game maps them
+- [x] Standalone viewer: a level's light, from its lightmaps as the game maps them
+- [ ] Standalone viewer: a level's moving lights and its fog
 - [ ] Standalone viewer: the props placed in a level, its doors and its water
 - [ ] Standalone viewer: the overworld
 
@@ -130,10 +131,10 @@
 - [ ] Settings that put right what the original draws wrongly, each off unless the player
       turns it on. The first: blended triangles drawn farthest first instead of nearest
       first ([systems/model-drawing.md](systems/model-drawing.md#the-second-pass)), which
-      the renderer and the viewer can already do. To look into once lightmaps are drawn:
-      whether the half sample between a lightmap's places and the middles of its texels
-      ([systems/level-drawing.md](systems/level-drawing.md#lightmap-coordinates)) is such a
-      fault
+      the renderer and the viewer can already do. The second: a level's light moved by
+      the quarter of a sample between where the game draws it and where it was worked out
+      ([systems/level-drawing.md](systems/level-drawing.md#coordinates)), which they can
+      do too
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that

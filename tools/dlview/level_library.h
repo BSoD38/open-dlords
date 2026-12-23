@@ -20,6 +20,7 @@ struct Level {
 
     std::string name;
     odl::level::LevelMesh mesh;
+    bool has_lightmaps = false;
     std::vector<std::vector<odl::formats::Picture>> textures;
     std::vector<Waypoint> waypoints;
     glm::vec3 centre{0.0F};

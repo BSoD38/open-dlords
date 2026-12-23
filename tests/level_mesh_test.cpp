@@ -1,9 +1,13 @@
 #include "odl/formats/byte_reader.h"
+#include "odl/formats/rgb565.h"
 #include "odl/level/level_mesh.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <initializer_list>
+#include <span>
 #include <vector>
 
 using namespace odl;
@@ -56,6 +60,53 @@ void add_model(LevelBsp& bsp, std::uint32_t first_face, std::uint32_t face_count
 
 const std::array<float, 4> across{0.5F, 0, 0, 0};
 const std::array<float, 4> down{0, -0.5F, 0, 0};
+
+struct Patch {
+    std::uint32_t x = 0;
+    std::uint32_t y = 0;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+
+    bool apart_from(const Patch& other) const {
+        return x + width <= other.x || other.x + other.width <= x || y + height <= other.y ||
+               other.y + other.height <= y;
+    }
+};
+
+// Where in the lightmap the samples of a face lie, given where its first corner falls among them.
+Patch patch_of(const level::LevelMesh& mesh, std::size_t first_vertex, std::array<float, 2> among_its_samples,
+               std::uint32_t width, std::uint32_t height) {
+    const auto at = mesh.vertices.at(first_vertex).lightmap_coordinates;
+    const std::array<float, 2> corner{at[0] - among_its_samples[0], at[1] - among_its_samples[1]};
+    REQUIRE(corner[0] == std::floor(corner[0]));
+    REQUIRE(corner[1] == std::floor(corner[1]));
+    REQUIRE(corner[0] >= 0.0F);
+    REQUIRE(corner[1] >= 0.0F);
+    const Patch patch{static_cast<std::uint32_t>(corner[0]), static_cast<std::uint32_t>(corner[1]), width, height};
+    REQUIRE(patch.x + width <= mesh.lightmap.width);
+    REQUIRE(patch.y + height <= mesh.lightmap.height);
+    return patch;
+}
+
+std::array<std::uint8_t, 4> texel(const formats::Picture& picture, std::uint32_t x, std::uint32_t y) {
+    std::array<std::uint8_t, 4> parts{};
+    for (std::size_t part = 0; part < parts.size(); ++part) {
+        parts[part] = std::to_integer<std::uint8_t>(picture.rgba.at((std::size_t{y} * picture.width + x) * 4 + part));
+    }
+    return parts;
+}
+
+bool holds(const formats::Picture& picture, const Patch& patch, std::span<const std::uint16_t> samples) {
+    bool same = samples.size() == std::size_t{patch.width} * patch.height;
+    for (std::uint32_t row = 0; same && row < patch.height; ++row) {
+        for (std::uint32_t column = 0; column < patch.width; ++column) {
+            const auto colour = formats::rgb565_to_rgb888(level::brightened(samples[row * patch.width + column]));
+            same &= texel(picture, patch.x + column, patch.y + row) ==
+                    std::array<std::uint8_t, 4>{colour[0], colour[1], colour[2], 255};
+        }
+    }
+    return same;
+}
 
 } // namespace
 
@@ -124,10 +175,137 @@ TEST_CASE("a level mesh has the walls of each model by texture, turned for the g
     CHECK(mesh.batches[1] == level::Batch{0, 1, 3, 15});
     CHECK(mesh.batches[2] == level::Batch{1, 1, 18, 3});
     REQUIRE(mesh.vertices.size() == 15);
-    CHECK(mesh.vertices[1] == level::Vertex{{32, 0, 0}, {0.5F, 0.0F}});
-    CHECK(mesh.vertices[5] == level::Vertex{{64, 64, 0}, {0.5F, -0.5F}});
-    CHECK(mesh.vertices[14] == level::Vertex{{100, 32, 0}, {200.0F / 256, -0.25F}});
+    CHECK(mesh.vertices[1].position == Vec3{32, 0, 0});
+    CHECK(mesh.vertices[1].texture_coordinates == std::array{0.5F, 0.0F});
+    CHECK(mesh.vertices[5].position == Vec3{64, 64, 0});
+    CHECK(mesh.vertices[5].texture_coordinates == std::array{0.5F, -0.5F});
+    CHECK(mesh.vertices[14].position == Vec3{100, 32, 0});
+    CHECK(mesh.vertices[14].texture_coordinates == std::array{200.0F / 256, -0.25F});
     CHECK(mesh.indices == std::vector<std::uint32_t>{0, 2, 1, 3, 5, 4, 3, 6, 5, 7, 9, 8, 7, 10, 9, 7, 11, 10, 12, 14, 13});
+}
+
+TEST_CASE("a level's samples are a little brighter in each colour once loaded, up to full") {
+    CHECK(level::brightened(0) == (2 << 11 | 4 << 5 | 3));
+    CHECK(level::brightened(10 << 11 | 20 << 5 | 5) == (12 << 11 | 24 << 5 | 8));
+    CHECK(level::brightened(30 << 11 | 61 << 5 | 29) == 0xFFFF);
+    CHECK(level::brightened(0xFFFF) == 0xFFFF);
+    CHECK(level::brightened(31 << 11) == (31 << 11 | 4 << 5 | 3));
+}
+
+TEST_CASE("a level mesh lays the samples of each lit face in its lightmap, and the face's corners on them") {
+    LevelBsp bsp;
+    bsp.texture_infos = {texture_info(across, down, {0, 0, 0}, 0)};
+    bsp.planes = {{{0, 0, 1}, 0, 2}, {{0, 1, 0}, 0, 1}};
+    add_face(bsp, {{64, 64, 0}, {192, 64, 0}, {192, 128, 0}, {64, 128, 0}}, 0);
+    add_face(bsp, {{0, 0, 0}, {0, 0, 100}, {40, 0, 100}}, 0);
+    bsp.faces.back().plane = 1;
+    add_face(bsp, {{0, 0, 0}, {32, 0, 0}, {0, 32, 0}}, 0);
+    add_face(bsp, {{0, 0, 0}, {960, 0, 0}, {0, 32, 0}}, 0);
+    add_model(bsp, 0, 4);
+    formats::LevelLightmaps lightmaps;
+    for (std::uint32_t i = 0; i < 49; ++i) {
+        lightmaps.samples.push_back(static_cast<std::uint16_t>(i * 1301 + 7));
+    }
+    lightmaps.faces = {{0, 0, 5, 4, 0}, {-64, -64, 3, 4, 20}, {}, {0, 0, 17, 1, 32}};
+    const std::vector<std::uint32_t> sizes{128};
+
+    const auto mesh = level::LevelMesh::build(bsp, sizes, &lightmaps);
+
+    CHECK(mesh.drawn_faces == 3);
+    CHECK(mesh.faces_with_too_large_a_lightmap == 1);
+    REQUIRE(mesh.vertices.size() == 10);
+    CHECK(mesh.lightmap.width == 16);
+    CHECK(mesh.lightmap.height == 16);
+    REQUIRE(mesh.lightmap.rgba.size() == 16 * 16 * 4);
+
+    // The wall lies on x and y, a sample to 64 units from where its lightmap begins.
+    const auto wall = patch_of(mesh, 0, {1, 1}, 5, 4);
+    CHECK(holds(mesh.lightmap, wall, std::span(lightmaps.samples).subspan(0, 20)));
+    const auto from_wall = [&](std::size_t vertex) {
+        const auto at = mesh.vertices[vertex].lightmap_coordinates;
+        return std::array{at[0] - static_cast<float>(wall.x), at[1] - static_cast<float>(wall.y)};
+    };
+    CHECK(from_wall(1) == std::array{3.0F, 1.0F});
+    CHECK(from_wall(2) == std::array{3.0F, 2.0F});
+    CHECK(from_wall(3) == std::array{1.0F, 2.0F});
+
+    // The floor lies on x and z.
+    const auto floor = patch_of(mesh, 4, {1, 1}, 3, 4);
+    CHECK(holds(mesh.lightmap, floor, std::span(lightmaps.samples).subspan(20, 12)));
+    CHECK(mesh.vertices[5].lightmap_coordinates ==
+          std::array{static_cast<float>(floor.x) + 1.0F, static_cast<float>(floor.y) + 164.0F / 64});
+    CHECK(mesh.vertices[6].lightmap_coordinates ==
+          std::array{static_cast<float>(floor.x) + 104.0F / 64, static_cast<float>(floor.y) + 164.0F / 64});
+
+    // The face without samples has all its corners in the middle of four white ones.
+    const auto white = patch_of(mesh, 7, {1, 1}, 2, 2);
+    CHECK(mesh.vertices[8].lightmap_coordinates == mesh.vertices[7].lightmap_coordinates);
+    CHECK(mesh.vertices[9].lightmap_coordinates == mesh.vertices[7].lightmap_coordinates);
+    for (const std::uint32_t x : {0U, 1U}) {
+        for (const std::uint32_t y : {0U, 1U}) {
+            CHECK(texel(mesh.lightmap, white.x + x, white.y + y) == std::array<std::uint8_t, 4>{255, 255, 255, 255});
+        }
+    }
+
+    CHECK(wall.apart_from(floor));
+    CHECK(wall.apart_from(white));
+    CHECK(floor.apart_from(white));
+}
+
+TEST_CASE("a level mesh without lightmaps has a white one, and every corner on it") {
+    LevelBsp bsp;
+    bsp.texture_infos = {texture_info(across, down, {0, 0, 0}, 0)};
+    add_face(bsp, {{0, 0, 0}, {32, 0, 0}, {0, 32, 0}}, 0);
+    add_model(bsp, 0, 1);
+    const std::vector<std::uint32_t> sizes{128};
+
+    const auto mesh = level::LevelMesh::build(bsp, sizes);
+
+    CHECK(mesh.lightmap.width > 0);
+    CHECK(mesh.lightmap.rgba.size() == std::size_t{mesh.lightmap.width} * mesh.lightmap.height * 4);
+    CHECK(std::all_of(mesh.lightmap.rgba.begin(), mesh.lightmap.rgba.end(),
+                      [](std::byte part) { return part == std::byte{0xFF}; }));
+    for (const auto& vertex : mesh.vertices) {
+        CHECK(vertex.lightmap_coordinates == std::array{1.0F, 1.0F});
+    }
+}
+
+TEST_CASE("a level mesh keeps many lightmaps apart, in a picture that grows to hold them") {
+    LevelBsp bsp;
+    bsp.texture_infos = {texture_info(across, down, {0, 0, 0}, 0)};
+    bsp.planes = {{{0, 0, 1}, 0, 2}};
+    formats::LevelLightmaps lightmaps;
+    constexpr std::uint32_t count = 300;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        add_face(bsp, {{64, 64, 0}, {96, 64, 0}, {64, 96, 0}}, 0);
+        const auto width = static_cast<std::int32_t>(3 + i % 14);
+        const auto height = static_cast<std::int32_t>(3 + i * 7 % 14);
+        lightmaps.faces.push_back({0, 0, width, height, static_cast<std::uint32_t>(lightmaps.samples.size())});
+        lightmaps.samples.insert(lightmaps.samples.end(), static_cast<std::size_t>(width * height),
+                                 static_cast<std::uint16_t>(i * 211));
+    }
+    add_model(bsp, 0, count);
+    const std::vector<std::uint32_t> sizes{128};
+
+    const auto mesh = level::LevelMesh::build(bsp, sizes, &lightmaps);
+
+    CHECK(mesh.lightmap.width > 16);
+    CHECK(mesh.lightmap.width <= 256);
+    CHECK(mesh.lightmap.height <= 256);
+    std::vector<Patch> patches;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const auto& face = lightmaps.faces[i];
+        patches.push_back(patch_of(mesh, std::size_t{i} * 3, {1, 1}, static_cast<std::uint32_t>(face.width),
+                                   static_cast<std::uint32_t>(face.height)));
+        CHECK(holds(mesh.lightmap, patches.back(), lightmaps.samples_of(face)));
+    }
+    bool apart = true;
+    for (std::size_t a = 0; a < patches.size(); ++a) {
+        for (std::size_t b = a + 1; b < patches.size(); ++b) {
+            apart &= patches[a].apart_from(patches[b]);
+        }
+    }
+    CHECK(apart);
 }
 
 TEST_CASE("a level mesh refuses faces that name what the level does not have") {
@@ -155,6 +333,36 @@ TEST_CASE("a level mesh refuses faces that name what the level does not have") {
     bad = sound;
     bad.edges[2].vertices = {40, 41};
     refused(bad, sizes);
+}
+
+TEST_CASE("a level mesh refuses lightmaps that are not those of its faces") {
+    LevelBsp bsp;
+    bsp.texture_infos = {texture_info(across, down, {0, 0, 0}, 0)};
+    bsp.planes = {{{0, 0, 1}, 0, 2}};
+    add_face(bsp, {{0, 0, 0}, {32, 0, 0}, {0, 32, 0}}, 0);
+    add_model(bsp, 0, 1);
+    const std::vector<std::uint32_t> sizes{128};
+    formats::LevelLightmaps sound;
+    sound.samples.assign(9, 0x1234);
+    sound.faces = {{-64, -64, 3, 3, 0}};
+    CHECK(level::LevelMesh::build(bsp, sizes, &sound).drawn_faces == 1);
+
+    const auto refused = [&](const LevelBsp& level, const formats::LevelLightmaps& lightmaps) {
+        CHECK_THROWS_AS(level::LevelMesh::build(level, sizes, &lightmaps), formats::FormatError);
+    };
+    auto bad = sound;
+    bad.faces.push_back({});
+    refused(bsp, bad);
+    refused(bsp, {});
+    bad = sound;
+    bad.samples.pop_back();
+    refused(bsp, bad);
+    bad = sound;
+    bad.faces[0].first_sample = 1;
+    refused(bsp, bad);
+    auto without_plane = bsp;
+    without_plane.faces[0].plane = 1;
+    refused(without_plane, sound);
 }
 
 TEST_CASE("a level texture's pictures widen its colours, level by level") {

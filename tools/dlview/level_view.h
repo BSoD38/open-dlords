@@ -19,6 +19,9 @@ struct LevelOptions {
     std::optional<std::size_t> waypoint;
     std::optional<float> yaw;
     std::optional<float> pitch;
+    bool textured = true;
+    bool lit = true;
+    bool lightmaps_where_taken = false;
     std::optional<std::uint64_t> frames;
     odl::render::DeviceOptions device;
 };

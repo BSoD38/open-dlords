@@ -12,8 +12,9 @@
 
 namespace odl::render {
 
-// Draws the walls of a level, each batch with its texture. The world is the game's: left-handed
-// with Y up. Only the triangles that turn clockwise on the screen are drawn.
+// Draws the walls of a level, each batch with its texture times the level's lightmap. The world
+// is the game's: left-handed with Y up. Only the triangles that turn clockwise on the screen are
+// drawn.
 class LevelRenderer {
 public:
     LevelRenderer(const Device& device, VkRenderPass render_pass);
@@ -30,6 +31,13 @@ public:
     // level to Vulkan's screen.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip);
 
+    // Without the one the walls are white, without the other at full brightness.
+    bool textured = true;
+    bool lit = true;
+    // How far the lightmap is moved from where the game lays it, in samples, along both of a
+    // face's lightmap axes. `level::lightmap_correction` puts the samples where they were taken.
+    float lightmap_shift = 0.0F;
+
 private:
     struct LoadedTexture {
         Image image;
@@ -38,7 +46,7 @@ private:
 
     void make_layouts();
     void make_pipeline(VkRenderPass render_pass);
-    void make_sampler();
+    void make_samplers();
     void unload();
     void destroy();
 
@@ -47,8 +55,10 @@ private:
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     VkSampler sampler_ = VK_NULL_HANDLE;
+    VkSampler lightmap_sampler_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
     std::vector<LoadedTexture> textures_;
+    Image lightmap_;
     std::vector<level::Batch> batches_;
     Buffer vertices_;
     Buffer indices_;

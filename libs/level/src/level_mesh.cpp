@@ -3,6 +3,7 @@
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/rgb565.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <stdexcept>
@@ -30,6 +31,91 @@ float along(const std::array<float, 4>& axis, Vec3 from_anchor, bool stretched) 
     return (texels_per_axis_unit * distance / cut + axis[3]) / cut;
 }
 
+constexpr auto sample_step = static_cast<float>(formats::LevelLightmaps::luxel_size);
+constexpr std::uint32_t white_patch_side = 2;
+constexpr std::array<float, 2> middle_of_white_patch{white_patch_side / 2.0F, white_patch_side / 2.0F};
+
+struct Rectangle {
+    std::uint32_t x = 0;
+    std::uint32_t y = 0;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+};
+
+// Lays the rectangles in rows, the highest first, in a picture `width` wide. Gives the height
+// they take, with their places filled in.
+std::uint32_t lay_in_rows(std::vector<Rectangle>& rectangles, std::uint32_t width) {
+    std::vector<std::size_t> order(rectangles.size());
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        order[i] = i;
+    }
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t a, std::size_t b) { return rectangles[a].height > rectangles[b].height; });
+    std::uint32_t x = 0;
+    std::uint32_t y = 0;
+    std::uint32_t row_height = 0;
+    for (const auto index : order) {
+        auto& rectangle = rectangles[index];
+        if (x + rectangle.width > width) {
+            x = 0;
+            y += row_height;
+            row_height = 0;
+        }
+        rectangle.x = x;
+        rectangle.y = y;
+        x += rectangle.width;
+        row_height = std::max(row_height, rectangle.height);
+    }
+    return y + row_height;
+}
+
+// The first rectangle is the white patch; each of the others holds the samples of the face in
+// `lit_faces` at the same place less one.
+formats::Picture lightmap_picture(std::vector<Rectangle>& rectangles, const std::vector<std::size_t>& lit_faces,
+                                  const formats::LevelLightmaps* lightmaps) {
+    std::size_t area = 0;
+    for (const auto& rectangle : rectangles) {
+        area += std::size_t{rectangle.width} * rectangle.height;
+    }
+    std::uint32_t width = largest_lightmap_side;
+    std::uint32_t height = largest_lightmap_side;
+    const auto grow = [&] {
+        (height < width ? height : width) *= 2;
+        if (width > formats::Picture::max_side) {
+            throw FormatError("level: more lightmaps than one picture holds");
+        }
+    };
+    while (std::size_t{width} * height < area) {
+        grow();
+    }
+    while (lay_in_rows(rectangles, width) > height) {
+        grow();
+    }
+
+    formats::Picture picture;
+    picture.width = width;
+    picture.height = height;
+    picture.rgba.assign(std::size_t{width} * height * 4, std::byte{0xFF});
+    for (std::size_t i = 0; i < lit_faces.size(); ++i) {
+        const auto& rectangle = rectangles[i + 1];
+        const auto samples = lightmaps->samples_of(lightmaps->faces[lit_faces[i]]);
+        for (std::uint32_t row = 0; row < rectangle.height; ++row) {
+            auto* texel = &picture.rgba[(std::size_t{rectangle.y + row} * width + rectangle.x) * 4];
+            for (std::uint32_t column = 0; column < rectangle.width; ++column) {
+                for (const auto part : formats::rgb565_to_rgb888(brightened(samples[row * rectangle.width + column]))) {
+                    *texel++ = static_cast<std::byte>(part);
+                }
+                ++texel;
+            }
+        }
+    }
+    return picture;
+}
+
+float component(Vec3 point, int axis) {
+    return axis == 0 ? point.x : axis == 1 ? point.y : point.z;
+}
+
 } // namespace
 
 std::array<float, 2> texture_coordinates(const LevelBsp::TextureInfo& info, Vec3 point, std::uint32_t texture_size) {
@@ -39,8 +125,23 @@ std::array<float, 2> texture_coordinates(const LevelBsp::TextureInfo& info, Vec3
     return {along(info.s_axis, from_anchor, stretched) / size, along(info.t_axis, from_anchor, stretched) / size};
 }
 
-LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> texture_sizes) {
+std::uint16_t brightened(std::uint16_t sample) {
+    const auto red = std::min((sample >> 11) + 2, 0x1F);
+    const auto green = std::min(((sample >> 5) & 0x3F) + 4, 0x3F);
+    const auto blue = std::min((sample & 0x1F) + 3, 0x1F);
+    return static_cast<std::uint16_t>(red << 11 | green << 5 | blue);
+}
+
+LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> texture_sizes,
+                           const formats::LevelLightmaps* lightmaps) {
+    if (lightmaps != nullptr && lightmaps->faces.size() != bsp.faces.size()) {
+        throw FormatError("level: not a lightmap for each face");
+    }
     LevelMesh mesh;
+    std::vector<Rectangle> rectangles{{0, 0, white_patch_side, white_patch_side}};
+    std::vector<std::size_t> lit_faces;
+    // For each vertex its face's rectangle, to place the lightmap coordinates once those are laid.
+    std::vector<std::size_t> rectangle_of_vertex;
     try {
         for (std::uint32_t number = 0; number < bsp.models.size(); ++number) {
             const auto& model = bsp.models[number];
@@ -54,6 +155,9 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
                     ++mesh.liquid_faces;
                 } else if (info.texture_index() >= texture_sizes.size() || texture_sizes[info.texture_index()] == 0) {
                     throw FormatError("level: a face with a texture the level does not have");
+                } else if (lightmaps != nullptr && (lightmaps->faces[face].width > largest_lightmap_side ||
+                                                    lightmaps->faces[face].height > largest_lightmap_side)) {
+                    ++mesh.faces_with_too_large_a_lightmap;
                 } else {
                     faces_by_texture[static_cast<std::uint32_t>(info.texture_index())].push_back(face);
                 }
@@ -64,8 +168,28 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
                     const auto& info = bsp.texture_infos[bsp.faces[face].texture_info];
                     const auto corners = bsp.face_vertices(bsp.faces[face]);
                     const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+
+                    std::size_t rectangle = 0;
+                    formats::LightmapAxes axes;
+                    const formats::LevelLightmaps::FaceLightmap* samples = nullptr;
+                    if (lightmaps != nullptr && lightmaps->faces[face].lit()) {
+                        samples = &lightmaps->faces[face];
+                        axes = formats::lightmap_axes(bsp.planes.at(bsp.faces[face].plane));
+                        rectangle = rectangles.size();
+                        rectangles.push_back({0, 0, static_cast<std::uint32_t>(samples->width),
+                                              static_cast<std::uint32_t>(samples->height)});
+                        lit_faces.push_back(face);
+                    }
                     for (const auto& corner : corners) {
-                        mesh.vertices.push_back({corner, texture_coordinates(info, corner, texture_sizes[texture])});
+                        const auto among_samples = [&](int axis, std::int32_t first_sample) {
+                            return (component(corner, axis) - static_cast<float>(first_sample)) / sample_step;
+                        };
+                        const auto on_lightmap = samples == nullptr ? middle_of_white_patch
+                                                                    : std::array{among_samples(axes.s, samples->s_min),
+                                                                                 among_samples(axes.t, samples->t_min)};
+                        mesh.vertices.push_back(
+                            {corner, texture_coordinates(info, corner, texture_sizes[texture]), on_lightmap});
+                        rectangle_of_vertex.push_back(rectangle);
                     }
                     for (std::uint32_t i = 1; i + 1 < corners.size(); ++i) {
                         mesh.indices.insert(mesh.indices.end(), {first, first + i + 1, first + i});
@@ -80,6 +204,13 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
         }
     } catch (const std::out_of_range&) {
         throw FormatError("level: a face, an edge or a corner the level does not have");
+    }
+
+    mesh.lightmap = lightmap_picture(rectangles, lit_faces, lightmaps);
+    for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
+        const auto& rectangle = rectangles[rectangle_of_vertex[i]];
+        mesh.vertices[i].lightmap_coordinates[0] += static_cast<float>(rectangle.x);
+        mesh.vertices[i].lightmap_coordinates[1] += static_cast<float>(rectangle.y);
     }
     return mesh;
 }

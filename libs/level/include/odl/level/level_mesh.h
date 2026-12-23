@@ -1,6 +1,7 @@
 #pragma once
 
 #include "odl/formats/level_bsp.h"
+#include "odl/formats/level_lighting.h"
 #include "odl/formats/level_textures.h"
 #include "odl/formats/picture.h"
 
@@ -17,13 +18,26 @@ constexpr std::uint32_t liquid_flags = 0x8000 | 0x2000;
 // Texture flag: the longer the texture's axes, the larger the texture is laid, not the smaller.
 constexpr std::uint32_t stretched_flag = 0x20000;
 
+// The game draws a face only with a lightmap of at most this many samples each way.
+constexpr std::int32_t largest_lightmap_side = 16;
+// The level compiler took sample k of a lightmap 0.25 steps past place k of its grid, and the
+// game draws it 0.5 steps past. Added to a lightmap coordinate, this puts the samples where they
+// were taken.
+constexpr float lightmap_correction = 0.25F;
+
 // Where a point of a face falls in the face's texture, counted in sides of the texture.
 std::array<float, 2> texture_coordinates(const formats::LevelBsp::TextureInfo& info, formats::Vec3 point,
                                          std::uint32_t texture_size);
 
+// A lightmap sample as the game has it once a level is loaded.
+std::uint16_t brightened(std::uint16_t sample);
+
 struct Vertex {
     formats::Vec3 position; // in level units
     std::array<float, 2> texture_coordinates{};
+    // In texels of the mesh's lightmap, as the game lays a face's samples on it: place k of the
+    // face's grid on the edge between samples k - 1 and k.
+    std::array<float, 2> lightmap_coordinates{};
 
     bool operator==(const Vertex&) const = default;
 };
@@ -46,13 +60,19 @@ struct LevelMesh {
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
     std::vector<Batch> batches; // by model, then by texture
+    // The samples of every face drawn, side by side and brightened. A face without samples has
+    // its coordinates in the middle of a white patch.
+    formats::Picture lightmap;
     std::size_t drawn_faces = 0;
     std::size_t liquid_faces = 0;
     std::size_t faces_without_texture = 0;
+    std::size_t faces_with_too_large_a_lightmap = 0;
 
-    // `texture_sizes[i]` is the side of texture i of the level's .twd. Throws a FormatError when
-    // a face names something the level or its textures do not have.
-    static LevelMesh build(const formats::LevelBsp& bsp, std::span<const std::uint32_t> texture_sizes);
+    // `texture_sizes[i]` is the side of texture i of the level's .twd. Without `lightmaps` no
+    // face has samples. Throws a FormatError when a face names something the level, its textures
+    // or its lightmaps do not have.
+    static LevelMesh build(const formats::LevelBsp& bsp, std::span<const std::uint32_t> texture_sizes,
+                           const formats::LevelLightmaps* lightmaps = nullptr);
 };
 
 // A texture's levels of detail, largest first.

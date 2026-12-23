@@ -2,8 +2,6 @@
 
 #include "texture_upload.h"
 
-#include <glm/gtc/type_ptr.hpp>
-
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -20,12 +18,24 @@ constexpr std::uint32_t fragment_code[] = {
 #include "level.frag.inc"
 };
 
-static_assert(sizeof(level::Vertex) == 20);
+static_assert(sizeof(level::Vertex) == 28);
+
+struct FrameData {
+    glm::mat4 to_clip;
+    glm::vec2 lightmap_texel;
+    float lightmap_shift;
+    float textured;
+    float lit;
+};
 
 bool fits_together(const level::LevelMesh& mesh, std::span<const std::vector<formats::Picture>> textures) {
     const auto vertex_count = mesh.vertices.size();
     if (std::any_of(mesh.indices.begin(), mesh.indices.end(),
                     [vertex_count](std::uint32_t index) { return index >= vertex_count; })) {
+        return false;
+    }
+    const bool nothing_to_draw = mesh.batches.empty() || mesh.indices.empty();
+    if (!nothing_to_draw && !can_upload(std::span(&mesh.lightmap, 1))) {
         return false;
     }
     return std::all_of(mesh.batches.begin(), mesh.batches.end(), [&](const level::Batch& batch) {
@@ -41,7 +51,7 @@ LevelRenderer::LevelRenderer(const Device& device, VkRenderPass render_pass) : d
     try {
         make_layouts();
         make_pipeline(render_pass);
-        make_sampler();
+        make_samplers();
     } catch (...) {
         destroy();
         throw;
@@ -56,8 +66,10 @@ void LevelRenderer::destroy() {
     vkDeviceWaitIdle(device_.handle());
     unload();
     const auto device = device_.handle();
-    if (sampler_ != VK_NULL_HANDLE) {
-        vkDestroySampler(device, sampler_, nullptr);
+    for (const auto sampler : {sampler_, lightmap_sampler_}) {
+        if (sampler != VK_NULL_HANDLE) {
+            vkDestroySampler(device, sampler, nullptr);
+        }
     }
     if (pipeline_ != VK_NULL_HANDLE) {
         vkDestroyPipeline(device, pipeline_, nullptr);
@@ -71,20 +83,22 @@ void LevelRenderer::destroy() {
 }
 
 void LevelRenderer::make_layouts() {
-    VkDescriptorSetLayoutBinding picture{};
-    picture.binding = 0;
-    picture.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    picture.descriptorCount = 1;
-    picture.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    std::array<VkDescriptorSetLayoutBinding, 2> pictures{};
+    for (std::uint32_t binding = 0; binding < pictures.size(); ++binding) {
+        pictures[binding].binding = binding;
+        pictures[binding].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        pictures[binding].descriptorCount = 1;
+        pictures[binding].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
     VkDescriptorSetLayoutCreateInfo sets{};
     sets.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    sets.bindingCount = 1;
-    sets.pBindings = &picture;
+    sets.bindingCount = static_cast<std::uint32_t>(pictures.size());
+    sets.pBindings = pictures.data();
     check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout_), "lay out the shaders' data");
 
     VkPushConstantRange frame{};
-    frame.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-    frame.size = sizeof(glm::mat4);
+    frame.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    frame.size = sizeof(FrameData);
     VkPipelineLayoutCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     info.setLayoutCount = 1;
@@ -114,9 +128,10 @@ void LevelRenderer::make_pipeline(VkRenderPass render_pass) {
         stages[1].pName = "main";
 
         const VkVertexInputBindingDescription binding{0, sizeof(level::Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
-        const std::array<VkVertexInputAttributeDescription, 2> attributes{{
+        const std::array<VkVertexInputAttributeDescription, 3> attributes{{
             {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(level::Vertex, position)},
             {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(level::Vertex, texture_coordinates)},
+            {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(level::Vertex, lightmap_coordinates)},
         }};
         VkPipelineVertexInputStateCreateInfo input{};
         input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
@@ -188,7 +203,7 @@ void LevelRenderer::make_pipeline(VkRenderPass render_pass) {
     drop_shaders();
 }
 
-void LevelRenderer::make_sampler() {
+void LevelRenderer::make_samplers() {
     VkSamplerCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
     info.magFilter = VK_FILTER_LINEAR;
@@ -202,10 +217,21 @@ void LevelRenderer::make_sampler() {
     info.anisotropyEnable = device_.max_anisotropy() > 1.0F ? VK_TRUE : VK_FALSE;
     info.maxAnisotropy = device_.max_anisotropy();
     check(vkCreateSampler(device_.handle(), &info, nullptr, &sampler_), "make a sampler");
+
+    VkSamplerCreateInfo light{};
+    light.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    light.magFilter = VK_FILTER_LINEAR;
+    light.minFilter = VK_FILTER_LINEAR;
+    light.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    light.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    light.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    light.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    check(vkCreateSampler(device_.handle(), &light, nullptr, &lightmap_sampler_), "make a sampler");
 }
 
 void LevelRenderer::unload() {
     textures_.clear();
+    lightmap_ = Image();
     batches_.clear();
     vertices_ = Buffer();
     indices_ = Buffer();
@@ -231,7 +257,7 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
             used[batch.texture] = true;
         }
         const auto sets = static_cast<std::uint32_t>(std::count(used.begin(), used.end(), true));
-        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets};
+        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * sets};
         VkDescriptorPoolCreateInfo pool{};
         pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         pool.maxSets = sets;
@@ -239,6 +265,9 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
         pool.pPoolSizes = &size;
         check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &pool_), "make room for shader data");
 
+        lightmap_ = upload_texture(device_, std::span(&mesh.lightmap, 1));
+        const VkDescriptorImageInfo light{lightmap_sampler_, lightmap_.view(),
+                                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         textures_.resize(textures.size());
         for (std::size_t i = 0; i < textures.size(); ++i) {
             if (!used[i]) {
@@ -253,14 +282,17 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
             check(vkAllocateDescriptorSets(device_.handle(), &allocate, &textures_[i].set), "make a set of shader data");
             const VkDescriptorImageInfo picture{sampler_, textures_[i].image.view(),
                                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            VkWriteDescriptorSet write{};
-            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            write.dstSet = textures_[i].set;
-            write.dstBinding = 0;
-            write.descriptorCount = 1;
-            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            write.pImageInfo = &picture;
-            vkUpdateDescriptorSets(device_.handle(), 1, &write, 0, nullptr);
+            std::array<VkWriteDescriptorSet, 2> writes{};
+            for (std::uint32_t binding = 0; binding < writes.size(); ++binding) {
+                writes[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                writes[binding].dstSet = textures_[i].set;
+                writes[binding].dstBinding = binding;
+                writes[binding].descriptorCount = 1;
+                writes[binding].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                writes[binding].pImageInfo = binding == 0 ? &picture : &light;
+            }
+            vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0,
+                                   nullptr);
         }
 
         vertices_ = Buffer(device_, mesh.vertices.size() * sizeof(level::Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
@@ -283,7 +315,11 @@ void LevelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm:
     vkCmdSetViewport(commands, 0, 1, &viewport);
     vkCmdSetScissor(commands, 0, 1, &scissor);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-    vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4), glm::value_ptr(to_clip));
+    const auto size = lightmap_.extent();
+    const FrameData frame{to_clip, {1.0F / static_cast<float>(size.width), 1.0F / static_cast<float>(size.height)},
+                          lightmap_shift, textured ? 1.0F : 0.0F, lit ? 1.0F : 0.0F};
+    vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(frame),
+                       &frame);
     const VkBuffer vertex_buffer = vertices_.handle();
     const VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(commands, 0, 1, &vertex_buffer, &offset);

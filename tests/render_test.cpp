@@ -160,21 +160,43 @@ model::Drawable one_mesh(std::vector<model::Texture> textures, model::Mesh mesh)
 
 using LevelTexture = std::vector<formats::Picture>;
 
+formats::Picture plain(std::uint32_t side, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+    formats::Picture made{side, side, false, {}};
+    for (std::uint32_t i = 0; i < side * side; ++i) {
+        made.rgba.insert(made.rgba.end(), {std::byte{r}, std::byte{g}, std::byte{b}, std::byte{255}});
+    }
+    return made;
+}
+
 // A wall facing the camera at depth z, as one batch, its triangles turning clockwise unless it
 // is turned away. Its texture coordinates run from 0 at the upper left to `repeats` at the lower
-// right.
+// right. It is in full light: a level without a lightmap gets a white one.
 void add_wall(level::LevelMesh& mesh, float left, float bottom, float right, float top, float z, std::uint32_t texture,
               float repeats = 1.0F, bool turned_away = false) {
+    if (mesh.lightmap.rgba.empty()) {
+        mesh.lightmap = plain(2, 255, 255, 255);
+    }
+    const std::array<float, 2> in_the_light{1.0F, 1.0F};
     const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
-    mesh.vertices.push_back({{left, bottom, z}, {0, repeats}});
-    mesh.vertices.push_back({{left, top, z}, {0, 0}});
-    mesh.vertices.push_back({{right, top, z}, {repeats, 0}});
-    mesh.vertices.push_back({{right, bottom, z}, {repeats, repeats}});
+    mesh.vertices.push_back({{left, bottom, z}, {0, repeats}, in_the_light});
+    mesh.vertices.push_back({{left, top, z}, {0, 0}, in_the_light});
+    mesh.vertices.push_back({{right, top, z}, {repeats, 0}, in_the_light});
+    mesh.vertices.push_back({{right, bottom, z}, {repeats, repeats}, in_the_light});
     const auto first_index = static_cast<std::uint32_t>(mesh.indices.size());
     for (const std::uint32_t corner : turned_away ? std::array{0U, 2U, 1U, 0U, 3U, 2U} : std::array{0U, 1U, 2U, 0U, 2U, 3U}) {
         mesh.indices.push_back(first + corner);
     }
     mesh.batches.push_back({0, texture, first_index, 6});
+}
+
+// Lays the wall added last on its level's lightmap: its upper left corner at `from` and its
+// lower right one at `to`, both in texels.
+void lay_on_lightmap(level::LevelMesh& mesh, std::array<float, 2> from, std::array<float, 2> to) {
+    const auto corners = std::span(mesh.vertices).last(4);
+    corners[0].lightmap_coordinates = {from[0], to[1]};
+    corners[1].lightmap_coordinates = from;
+    corners[2].lightmap_coordinates = {to[0], from[1]};
+    corners[3].lightmap_coordinates = to;
 }
 
 struct LevelScene {
@@ -199,14 +221,6 @@ struct LevelScene {
 private:
     const render::Device& device_;
 };
-
-formats::Picture plain(std::uint32_t side, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-    formats::Picture made{side, side, false, {}};
-    for (std::uint32_t i = 0; i < side * side; ++i) {
-        made.rgba.insert(made.rgba.end(), {std::byte{r}, std::byte{g}, std::byte{b}, std::byte{255}});
-    }
-    return made;
-}
 
 // Two pixels of each, so that a point well inside a half has one colour whatever the filter.
 const formats::Picture red_and_green =
@@ -788,6 +802,79 @@ TEST_CASE("a level's texture repeats, and is drawn from the smaller levels it co
     filled_with(64.0F, white);
 }
 
+TEST_CASE("a level's walls are drawn with their textures times the light laid on them") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_wall(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
+    add_wall(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    // One sample on each quarter of the lightmap, and each wall on the middle of one of them.
+    mesh.lightmap = picture(2, 2, {128, 255, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 128, 64, 255});
+    lay_on_lightmap(mesh, {0.5F, 0.5F}, {0.5F, 0.5F});
+    for (auto& corner : std::span(mesh.vertices).first(4)) {
+        corner.lightmap_coordinates = {1.5F, 1.5F};
+    }
+    LevelScene scene(*graphics);
+    const std::vector<LevelTexture> textures{{plain(1, 200, 100, 50)}};
+
+    auto drawn = scene.draw(mesh, textures);
+    check_colour(drawn, -0.5F, 0.0F, {200, 50, 13});
+    check_colour(drawn, 0.5F, 0.0F, {100, 100, 0});
+
+    scene.renderer.lit = false;
+    drawn = scene.draw();
+    check_colour(drawn, -0.5F, 0.0F, {200, 100, 50});
+    check_colour(drawn, 0.5F, 0.0F, {200, 100, 50});
+
+    scene.renderer.lit = true;
+    scene.renderer.textured = false;
+    drawn = scene.draw();
+    check_colour(drawn, -0.5F, 0.0F, {255, 128, 64});
+    check_colour(drawn, 0.5F, 0.0F, {128, 255, 0});
+
+    scene.renderer.lit = false;
+    check_colour(scene.draw(), 0.5F, 0.0F, white);
+}
+
+TEST_CASE("a level's light passes smoothly from one sample to the next, and moves by the shift it is given") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_wall(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    // Two rows alike, so that only the place along them counts: dark, light, dark, dark.
+    mesh.lightmap = picture(4, 2, {0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255,
+                                   0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255});
+    constexpr float from = 1.25F;
+    constexpr float to = 1.75F;
+    lay_on_lightmap(mesh, {from, 1.0F}, {to, 1.0F});
+    LevelScene scene(*graphics);
+    scene.draw(mesh, {{plain(1, 255, 255, 255)}});
+
+    // The light sample is all there is in the middle of its texel, 1.5 texels from the left, and
+    // half of what there is on either edge of it.
+    const auto shade_at = [&](float x, float shift) {
+        const float pixel = std::floor((x + 1.0F) / 2.0F * static_cast<float>(frame_size.width)) + 0.5F;
+        const float texels = from + (to - from) * pixel / static_cast<float>(frame_size.width) + shift;
+        return static_cast<int>(std::lround(255.0F * std::max(0.0F, 1.0F - std::abs(texels - 1.5F))));
+    };
+    for (const float shift : {0.0F, level::lightmap_correction, 0.5F, -1.0F}) {
+        CAPTURE(shift);
+        scene.renderer.lightmap_shift = shift;
+        const auto drawn = scene.draw();
+        for (const float x : {-0.9F, -0.5F, 0.0F, 0.5F, 0.9F}) {
+            CAPTURE(x);
+            const int shade = shade_at(x, shift);
+            check_colour(drawn, x, 0.3F, {shade, shade, shade});
+        }
+    }
+    CHECK(shade_at(0.0F, 0.0F) > 250);
+    CHECK(shade_at(0.5F, 0.5F) < 100);
+}
+
 TEST_CASE("a level renderer takes one level after another, and none") {
     const auto* graphics = device();
     if (graphics == nullptr) {
@@ -841,6 +928,13 @@ TEST_CASE("a level renderer refuses a level whose parts do not fit together and 
     refused(bad, pictures);
     bad = good;
     bad.batches[0].index_count = 4;
+    refused(bad, pictures);
+
+    bad = good;
+    bad.lightmap = {};
+    refused(bad, pictures);
+    bad = good;
+    bad.lightmap.rgba.pop_back();
     refused(bad, pictures);
 
     refused(good, {});

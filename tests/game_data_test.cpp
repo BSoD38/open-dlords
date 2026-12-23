@@ -20,6 +20,7 @@
 #include "odl/formats/npc_pak.h"
 #include "odl/formats/npc_script.h"
 #include "odl/formats/picture.h"
+#include "odl/formats/rgb565.h"
 #include "odl/formats/scene_tables.h"
 #include "odl/formats/string_table.h"
 #include "odl/formats/terrain_files.h"
@@ -178,6 +179,80 @@ LightmapTally tally_lightmaps(const LevelBsp& bsp, const LevelLightmaps& lightma
         const auto expected = compiled_lightmap(bsp, bsp.faces[i]);
         tally.as_compiled += stored.s_min == expected.s_min && stored.t_min == expected.t_min && stored.width == expected.width &&
                              stored.height == expected.height;
+    }
+    return tally;
+}
+
+struct LightTally {
+    std::size_t lit = 0;
+    std::size_t found_in_the_lightmap = 0;
+    std::size_t with_a_sample_to_spare = 0;
+};
+
+// Looks for the samples of every wall in the mesh's lightmap, where the wall's corners point. The
+// mesh has the walls of each model by texture, in the order of the level's faces.
+LightTally tally_light(const LevelBsp& bsp, const LevelLightmaps& lightmaps, const odl::level::LevelMesh& mesh) {
+    constexpr float close = 0.01F;
+    LightTally tally;
+    std::size_t vertex = 0;
+    for (const auto& model : bsp.models) {
+        std::map<std::uint32_t, std::vector<std::size_t>> by_texture;
+        for (std::size_t i = 0; i < model.face_count; ++i) {
+            const auto& info = bsp.texture_infos[bsp.faces[model.first_face + i].texture_info];
+            if (info.has_texture() && (info.texture_flags() & odl::level::liquid_flags) == 0) {
+                by_texture[static_cast<std::uint32_t>(info.texture_index())].push_back(model.first_face + i);
+            }
+        }
+        for (const auto& [texture, faces] : by_texture) {
+            for (const auto index : faces) {
+                const auto& face = bsp.faces[index];
+                const auto& stored = lightmaps.faces[index];
+                const auto first = vertex;
+                vertex += face.edge_count;
+                if (!stored.lit()) {
+                    continue;
+                }
+                ++tally.lit;
+                const auto axes = lightmap_axes(bsp.planes[face.plane]);
+                const std::array<float, 2> size{static_cast<float>(stored.width), static_cast<float>(stored.height)};
+                const auto among_its_samples = [&](const Vec3& corner) {
+                    const auto along = [&](int axis) {
+                        return axis == 0 ? corner.x : axis == 1 ? corner.y : corner.z;
+                    };
+                    return std::array{(along(axes.s) - static_cast<float>(stored.s_min)) / 64,
+                                      (along(axes.t) - static_cast<float>(stored.t_min)) / 64};
+                };
+                const auto start = among_its_samples(mesh.vertices[first].position);
+                const auto& first_laid = mesh.vertices[first].lightmap_coordinates;
+                const std::array<float, 2> patch{std::round(first_laid[0] - start[0]),
+                                                 std::round(first_laid[1] - start[1])};
+                bool found = patch[0] >= 0 && patch[1] >= 0 &&
+                             patch[0] + size[0] <= static_cast<float>(mesh.lightmap.width) &&
+                             patch[1] + size[1] <= static_cast<float>(mesh.lightmap.height);
+                bool spare = true;
+                for (std::size_t corner = first; corner < vertex; ++corner) {
+                    const auto at = among_its_samples(mesh.vertices[corner].position);
+                    const auto& laid = mesh.vertices[corner].lightmap_coordinates;
+                    for (std::size_t axis = 0; axis < 2; ++axis) {
+                        found &= std::abs(laid[axis] - patch[axis] - at[axis]) < close;
+                        spare &= at[axis] >= 1 - close && at[axis] <= size[axis] - 2 + close;
+                    }
+                }
+                const auto samples = lightmaps.samples_of(stored);
+                const auto width = static_cast<std::size_t>(stored.width);
+                for (std::size_t sample = 0; found && sample < samples.size(); ++sample) {
+                    const auto x = static_cast<std::size_t>(patch[0]) + sample % width;
+                    const auto y = static_cast<std::size_t>(patch[1]) + sample / width;
+                    const auto colour = rgb565_to_rgb888(odl::level::brightened(samples[sample]));
+                    const auto* texel = &mesh.lightmap.rgba[(y * mesh.lightmap.width + x) * 4];
+                    found = std::to_integer<std::uint8_t>(texel[0]) == colour[0] &&
+                            std::to_integer<std::uint8_t>(texel[1]) == colour[1] &&
+                            std::to_integer<std::uint8_t>(texel[2]) == colour[2];
+                }
+                tally.found_in_the_lightmap += found;
+                tally.with_a_sample_to_spare += spare;
+            }
+        }
     }
     return tally;
 }
@@ -679,7 +754,7 @@ TEST_CASE("game data: the files of every level parse and agree with each other")
     }
 }
 
-TEST_CASE("game data: the walls of every level make a mesh, textured as the game textures them") {
+TEST_CASE("game data: the walls of every level make a mesh, textured and lit as the game draws them") {
     constexpr float close = 0.02F;
     const auto whole = [](float number) { return std::abs(number - std::round(number)) < close; };
     for (const auto& root : install_dirs()) {
@@ -691,10 +766,12 @@ TEST_CASE("game data: the walls of every level make a mesh, textured as the game
         std::size_t door_faces_fitted = 0;
         std::size_t windows = 0;
         std::size_t windows_fitted = 0;
+        std::size_t lit = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto bsp = LevelBsp::parse(read_file(path));
             const auto textures = LevelTextures::parse(read_companion(path, "twd")).textures;
+            const auto lightmaps = LevelLightmaps::parse(read_companion(path, "lf"), read_companion(path, "ls"));
             std::vector<std::uint32_t> sizes;
             for (const auto& texture : textures) {
                 sizes.push_back(texture.size);
@@ -703,9 +780,22 @@ TEST_CASE("game data: the walls of every level make a mesh, textured as the game
                 CHECK(pictures.back().width == texture.size / 8);
             }
 
-            const auto mesh = odl::level::LevelMesh::build(bsp, sizes);
+            const auto mesh = odl::level::LevelMesh::build(bsp, sizes, &lightmaps);
             REQUIRE(mesh.drawn_faces + mesh.liquid_faces + mesh.faces_without_texture == bsp.faces.size());
+            CHECK(mesh.faces_with_too_large_a_lightmap == 0);
             drawn += mesh.drawn_faces;
+
+            // Every wall has samples and lies at least one of them inside its own on every side,
+            // so that light drawn smoothly owes nothing to the lightmaps laid beside the wall's.
+            const auto light = tally_light(bsp, lightmaps, mesh);
+            CHECK(light.lit == mesh.drawn_faces);
+            CHECK(light.found_in_the_lightmap == light.lit);
+            CHECK(light.with_a_sample_to_spare == light.lit);
+            lit += light.lit;
+            // The largest picture every Vulkan device takes.
+            CHECK(mesh.lightmap.width <= 4096);
+            CHECK(mesh.lightmap.height <= 4096);
+            CHECK(mesh.lightmap.rgba.size() == std::size_t{mesh.lightmap.width} * mesh.lightmap.height * 4);
             liquid += mesh.liquid_faces;
             untextured += mesh.faces_without_texture;
 
@@ -761,6 +851,7 @@ TEST_CASE("game data: the walls of every level make a mesh, textured as the game
             CHECK(corners >= mesh.vertices.size());
         }
         CHECK(drawn > 490000);
+        CHECK(lit == drawn);
         CHECK(liquid == 7530);
         CHECK(untextured > 3000);
         CHECK(door_faces > 300);

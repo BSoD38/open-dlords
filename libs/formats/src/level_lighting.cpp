@@ -15,8 +15,8 @@ constexpr std::size_t position_record_size = 16;
 constexpr std::size_t colour_record_size = 4;
 constexpr std::size_t intensity_record_size = 12;
 
-// Sloped floors steeper than this are lit like walls. The shipped levels only pin it down to between 0.9500 and 0.9521.
-constexpr float floor_normal_y = 0.951F;
+// A sloped face whose normal has less Y than this is lit like a wall (1.5C 00404cd0).
+constexpr double floor_normal_y = 0.95;
 
 constexpr LightmapAxes wall_facing_x{2, 1};
 constexpr LightmapAxes floor{0, 2};
@@ -82,7 +82,7 @@ LightmapAxes lightmap_axes(const LevelBsp::Plane& plane) {
     default:
         break;
     }
-    if (std::abs(plane.normal.y) > floor_normal_y) {
+    if (static_cast<double>(std::abs(plane.normal.y)) >= floor_normal_y) {
         return floor;
     }
     return std::abs(plane.normal.x) > std::abs(plane.normal.z) ? wall_facing_x : wall_facing_z;

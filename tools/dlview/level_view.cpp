@@ -53,6 +53,22 @@ public:
 
     void back_to_start() { camera = start_; }
 
+    // Walls with their light, then their textures alone, then their light alone.
+    void show_next_part() {
+        if (renderer_.textured && renderer_.lit) {
+            renderer_.lit = false;
+        } else if (renderer_.textured) {
+            renderer_.textured = false;
+            renderer_.lit = true;
+        } else {
+            renderer_.textured = true;
+        }
+    }
+
+    void move_lightmaps() {
+        renderer_.lightmap_shift = renderer_.lightmap_shift == 0.0F ? level::lightmap_correction : 0.0F;
+    }
+
     // Stands at a waypoint, looking along its first link; in the middle of a level without any.
     void stand_at(std::size_t waypoint) {
         camera = {};
@@ -79,8 +95,21 @@ public:
 
     std::string title() const {
         const auto whole = [](float number) { return std::to_string(std::lround(number)); };
-        return level_.name + ", " + std::to_string(level_.mesh.drawn_faces) + " faces, at " + whole(camera.position.x) +
-               "," + whole(camera.position.y) + "," + whole(camera.position.z) + " - dlview";
+        std::string shown;
+        if (!level_.has_lightmaps) {
+            shown += ", no lightmaps";
+        }
+        if (!renderer_.lit) {
+            shown += ", unlit";
+        } else if (!renderer_.textured) {
+            shown += ", light alone";
+        }
+        if (renderer_.lit && renderer_.lightmap_shift != 0.0F) {
+            shown += ", light where its samples were taken";
+        }
+        return level_.name + ", " + std::to_string(level_.mesh.drawn_faces) + " faces" + shown + ", at " +
+               whole(camera.position.x) + "," + whole(camera.position.y) + "," + whole(camera.position.z) +
+               " - dlview";
     }
 
 private:
@@ -103,6 +132,12 @@ private:
     std::size_t waypoint_ = 0;
 };
 
+void apply(const LevelOptions& options, render::LevelRenderer& renderer) {
+    renderer.textured = options.textured;
+    renderer.lit = options.lit;
+    renderer.lightmap_shift = options.lightmaps_where_taken ? level::lightmap_correction : 0.0F;
+}
+
 std::size_t first_level(const LevelLibrary& library, const LevelOptions& options) {
     if (library.names().empty()) {
         throw std::runtime_error("no levels in " + options.game_dir.string());
@@ -118,6 +153,7 @@ int shoot_level(const LevelOptions& options) {
     const render::Device device(options.device);
     render::PictureTarget target(device, options.size);
     render::LevelRenderer renderer(device, target.render_pass());
+    apply(options, renderer);
     Stage stage(renderer, library, options);
     stage.show(index, true);
     const auto to_clip = stage.camera.to_clip(aspect(options.size));
@@ -141,6 +177,7 @@ int show_level(const LevelOptions& options) {
     const render::Device device(for_window(options.device, window));
     render::WindowTarget target(device, window.pixels());
     render::LevelRenderer renderer(device, target.render_pass());
+    apply(options, renderer);
     Stage stage(renderer, library, options);
     stage.show(index, true);
 
@@ -187,6 +224,12 @@ int show_level(const LevelOptions& options) {
                     break;
                 case SDLK_R:
                     stage.back_to_start();
+                    break;
+                case SDLK_L:
+                    stage.show_next_part();
+                    break;
+                case SDLK_M:
+                    stage.move_lightmaps();
                     break;
                 default:
                     break;

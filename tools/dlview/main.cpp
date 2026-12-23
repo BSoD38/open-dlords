@@ -42,6 +42,9 @@ struct Options {
     std::optional<std::size_t> waypoint;
     std::optional<float> yaw;
     std::optional<float> pitch;
+    bool unlit = false;
+    bool light_alone = false;
+    bool lightmaps_where_taken = false;
     fs::path import_dir;
     std::optional<fs::path> shot;
     VkExtent2D size{1280, 720};
@@ -66,6 +69,10 @@ int usage() {
                  "  --waypoint <number>   Stand at that waypoint of the level; if not given, at the\n"
                  "                        first that leads to another\n"
                  "  --at <x>,<y>,<z>      Stand at that place of the level, in the level's units\n"
+                 "  --unlit               Show a level's walls without their lightmaps\n"
+                 "  --light-alone         Show a level's lightmaps without the textures\n"
+                 "  --light-where-taken   Lay a level's lightmaps where their samples were taken,\n"
+                 "                        a quarter of a sample from where the game lays them\n"
                  "  --body <number>       Show the model of a creature's body, by its number in the\n"
                  "                        game's table, with the animations the game plays on it\n"
                  "  --style <0-6>         Give a body the animations of a way of holding a weapon\n"
@@ -97,7 +104,9 @@ int usage() {
                  "In a level: the four keys where W, A, S and D are on a QWERTY keyboard to move, those\n"
                  "of Q and E to sink and rise, Shift to hurry, wheel for the speed, drag or the arrows\n"
                  "to look around, N and P for the next and the previous waypoint, Page Up and Page\n"
-                 "Down for the level before and after, R to go back to the start, Escape to leave.\n";
+                 "Down for the level before and after, R to go back to the start, L for the walls lit,\n"
+                 "unlit and as light alone, M to move the lightmaps where their samples were taken and\n"
+                 "back, Escape to leave.\n";
     return 2;
 }
 
@@ -171,6 +180,12 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.waypoint = number<std::size_t>(value(), "a waypoint's number");
         } else if (arg == "--at") {
             options.place = place(value());
+        } else if (arg == "--unlit") {
+            options.unlit = true;
+        } else if (arg == "--light-alone") {
+            options.light_alone = true;
+        } else if (arg == "--light-where-taken") {
+            options.lightmaps_where_taken = true;
         } else if (arg == "--zoom") {
             options.orbit.zoom = number<float>(value(), "a factor");
         } else if (arg == "--animation") {
@@ -208,9 +223,11 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     }
     const bool names_a_model_twice = names.size() == 2 && options.body;
     const bool names_a_model = names.size() == 2 || options.body;
+    const bool for_a_level_only = options.waypoint || options.place || options.unlit || options.light_alone ||
+                                  options.lightmaps_where_taken;
     if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
         options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count) ||
-        (options.level ? names_a_model : options.waypoint || options.place)) {
+        (options.level ? names_a_model : for_a_level_only) || (options.unlit && options.light_alone)) {
         return std::nullopt;
     }
     options.game_dir = fs::path(names[0]);
@@ -602,8 +619,20 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (options->level) {
-            const LevelOptions level{options->game_dir, *options->level, options->shot, options->size, options->place,
-                                     options->waypoint, options->yaw, options->pitch, options->frames, options->device};
+            LevelOptions level;
+            level.game_dir = options->game_dir;
+            level.level = *options->level;
+            level.shot = options->shot;
+            level.size = options->size;
+            level.position = options->place;
+            level.waypoint = options->waypoint;
+            level.yaw = options->yaw;
+            level.pitch = options->pitch;
+            level.textured = !options->light_alone;
+            level.lit = !options->unlit;
+            level.lightmaps_where_taken = options->lightmaps_where_taken;
+            level.frames = options->frames;
+            level.device = options->device;
             return options->shot ? shoot_level(level) : show_level(level);
         }
         const ModelLibrary library(options->game_dir, options->import_dir);

@@ -81,13 +81,29 @@ wall texture.
 - Each of the ten windows shows its texture exactly once, from edge to edge. Without the
   rule the round window, 224 level units wide, would show its texture 3.06 times.
 
-## Lightmap coordinates
+## Lightmaps
 
 A face's samples are copied into a corner of a texture of 16 by 16 texels (`00414090`), so
-sample `k` of a row is texel `k`. Only a lightmap of at most 16 by 16 samples gets one
-(`00414200`). With `LS` and `LT` the [lightmap axes](../formats/level.md#lightmaps-lf-and-ls)
-of the face (`0044e620`), `s0` and `t0` the place of its first sample and 64 the distance
-between samples:
+sample `k` of a row is texel `k`. The textures are a cache (`00414200`): a face keeps the
+one it was given until another face needs it. The texture is locked with `DISCARD` and only
+the face's samples are written, so the texels beyond them hold whatever the driver left
+there.
+
+A lightmap wider or higher than 16 samples gets no texture, and **a face without a lightmap
+texture is not drawn** (`0040d9a0`). No wall of the shipped levels is in that case: each has
+samples, 16 by 16 at most.
+
+The samples are the file's, brightened once when the level is loaded
+([formats/level.md](../formats/level.md#lightmaps-lf-and-ls)). After that `0040a870` raises
+every sample of a door's faces to at least red 2, green 4 and blue 3 (`0040a920`), which is
+what the brightening has already made of a black sample: on a level just loaded it changes
+nothing.
+
+### Coordinates
+
+With `LS` and `LT` the [lightmap axes](../formats/level.md#lightmaps-lf-and-ls) of the face,
+which the face routine takes from the face's plane (`00404cd0`), `s0` and `t0` the place of
+its first sample and 64 the distance between samples:
 
 ```
 lu = (p · LS − s0) / 64 / 16
@@ -98,8 +114,23 @@ The place `s0 + 64 k` thus falls on the edge between texels `k − 1` and `k`, n
 middle of texel `k`. Filtered, the game shows there the mean of two samples, and sample
 `k` itself half a step further along both axes.
 
-When a level is loaded, `0040a870` raises every sample of a door's faces to a least
-brightness (`0040a920`).
+By what the samples themselves show, the level compiler took sample `k`
+[a quarter of a step](../formats/level.md#where-the-samples-were-taken) past the place
+`s0 + 64 k`. The game then shows a level's light a quarter of a step, 16 units, further
+along both lightmap axes of each face than where it was worked out.
+
+A face lies at least one sample inside its rectangle on every side: between 1 and width − 2
+steps from the first sample. Drawn as above, a point of it takes its light from samples 0 to
+width − 2 only, never from the texels beyond the face's samples.
+
+### Moving lights
+
+A level has up to 31 lights that are not in its lightmaps (`0044e500` adds one, `0044e580`
+removes them all). At the start of a frame the game goes down the level's tree for each of
+them and marks the faces of every node whose plane is within the light's reach (`0044e3e0`,
+`0044e440`). Before it draws a marked face it copies the face's samples (`0044eb00`), raises
+the copy towards each light's colour by the distance from the light (`0044e620`), and draws
+the face with the copy. Removing the lights gives every face its own samples back.
 
 ## Textures and their levels of detail
 
@@ -151,6 +182,16 @@ stand as the file has them, closed. The corners of a face turn counter-clockwise
 screen in the game's left-handed world; the mesh turns its triangles the other way, which
 is what the renderer takes for the front.
 
+The mesh has one lightmap for the whole level: the samples of every face drawn, brightened
+as the game brightens them, side by side in one picture. A corner's lightmap coordinates
+are the game's, counted in samples and moved to where the face's samples lie in the
+picture. Nothing separates one face's samples from the next face's, since no face of the
+shipped levels reaches the edge of its own; a level made otherwise would show its
+neighbours' light there, where the game shows what the driver left. A face whose lightmap
+is too large for the game is left out, as the game leaves it out. A face without samples,
+or a level without lightmap files, is drawn at full brightness; what the game draws of a
+level it loaded without lightmaps has not been looked at.
+
 `LevelRenderer` draws them with Vulkan. It differs from the game where the result is the
 same or better:
 
@@ -160,11 +201,18 @@ same or better:
   chooses between them for each pixel, filtering between two levels. The game's choice of
   one level for a face shows as a jump in sharpness from one face to the next. Within a
   level the filter is the game's: anisotropic to the device's limit.
-- Colours are widened from RGB565 to eight bits a channel.
+- Colours are widened from RGB565 to eight bits a channel, those of the lightmap too. The
+  game turns its lightmaps into RGB555 on a display of that kind.
+- The lightmap is one texture, filtered linearly as the game's are.
+
+`LevelRenderer::lightmap_shift` moves the light along both lightmap axes of every face.
+At `odl::level::lightmap_correction`, a quarter of a sample, it puts the samples where the
+level compiler took them; the faces stay inside their own samples then too. At zero the
+light is where the game draws it.
 
 It does not yet draw:
 
-- Light: the lightmaps, the lights, the fog. Walls show their textures at full brightness.
+- The moving lights, the lights of the `.lgt` and the fog.
 - The faces of water and lava.
 - Doors anywhere but closed.
 - Only what can be seen: every wall of the level is drawn in every frame.
@@ -177,5 +225,10 @@ It does not yet draw:
   corner before clipping.
 - What makes a level ask for the choice of a level of detail.
 - The fog.
+- What the game draws of a level whose lightmap files are missing.
+- What gives a level its moving lights, and their exact rule of brightness.
+- The gamma of the display: the game gives the device a ramp made from its gamma setting
+  (`00413190`). Until that is known, a level here may be darker or lighter than on the
+  game's screen.
 - The water code.
 - The Steam release.
