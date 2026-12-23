@@ -4,6 +4,7 @@
 #include "odl/data/model_table.h"
 #include "odl/formats/data_tables.h"
 #include "odl/formats/level_bsp.h"
+#include "odl/level/doors.h"
 #include "odl/level/level_mesh.h"
 #include "odl/level/lighting.h"
 #include "odl/level/props.h"
@@ -34,6 +35,7 @@ struct Level {
     std::vector<odl::level::PointLight> lights;
     // What hides a light from a prop.
     odl::formats::LevelBsp solids;
+    std::vector<odl::level::Door> doors;
     glm::vec3 centre{0.0F};
 };
 

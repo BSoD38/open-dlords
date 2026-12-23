@@ -147,6 +147,13 @@ through them. The walls have the light that props such as torches paint on them
 props need [the import](#the-import); with `--no-props` the viewer needs nothing of it,
 and shows the walls as the level's files light them.
 
+The level's doors stand shut, as its files have them, until F opens them: each then slides
+or turns the way the game moves it ([systems/level-drawing.md](systems/level-drawing.md#doors)),
+and a prop is lit by a light that an open door no longer hides. In the game an event moves
+a door, each at the speed its trigger gives it. The viewer runs no events: it moves all the
+doors of a level together, at the speed that most of the game's triggers give, and a door
+that turns without end turns for as long as the doors are open.
+
 | Option | Does |
 |---|---|
 | `--waypoint <number>` | Stands at that waypoint of the level, eyes a little above it, looking the way of its first link. Without it the viewer takes the first waypoint that leads to another; some levels begin with waypoints outside their walls that lead nowhere |
@@ -156,6 +163,7 @@ and shows the walls as the level's files light them.
 | `--light-alone` | Shows the light on white walls |
 | `--light-where-taken` | Moves the light a quarter of a sample, to where the level compiler worked it out ([systems/level-drawing.md](systems/level-drawing.md#coordinates)). The game draws it without that |
 | `--no-props` | Shows the walls alone, and imports nothing |
+| `--doors <0-1>` | Shows every level with its doors that far open: 0 for shut, 1 for open |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -172,11 +180,12 @@ and shows the walls as the level's files light them.
 | L | The walls with their light, without it, the light alone. Without it the props are lit by one far light of the viewer's own |
 | M | Moves the light to where it was worked out, and back |
 | O | The props, shown and hidden |
+| F | Opens the level's doors, or shuts them |
 | Escape | Leaves |
 
 The window's title has the level's name, the number of faces drawn, what is shown of the
-light when that is not the game's, the number of props, and where the camera is, which
-`--at` takes.
+light when that is not the game's, the number of props, the number of doors and whether
+they are open, and where the camera is, which `--at` takes.
 
 What is not there yet:
 
@@ -184,7 +193,8 @@ What is not there yet:
   the display. Levels are as dark as their lightmaps make them, and a prop is black where
   neither a light of the level's files nor one that a prop carries reaches it.
 - Water and lava, which the game draws apart from the walls.
-- Doors open or moving: they stand closed.
+- Doors moved by the game's events, one at a time, and what stands in a door's way: the
+  viewer's doors go through anything.
 - Props that move or change: each holds the start of its model's own animation, and
   chests, switches and doors made of models are not in the state the game starts them in.
 - The sprites and flames that go with a prop, such as a torch's flame, a tree's leaves and
@@ -226,7 +236,8 @@ are written again only when the executable is another one or the formats have ch
 | `odl::level::carried_lights`, `bone_in_the_world` | The lights that the game gives a placed prop, and where a bone of its model is |
 | `odl::level::wall_lights`, `paint` | The lights that a placed prop paints on the walls, and their painting on a level's lightmap |
 | `odl::level::LevelMesh` | The walls of a level as triangles with texture and lightmap coordinates, in batches by door and texture, and the level's lightmap as one picture |
-| `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures times its lightmap |
+| `odl::level::doors_of`, `Door`, `placements` | The doors of a level, how far each opens and where its model stands at a place between shut and open |
+| `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures times its lightmap, each of the level's models where it is placed |
 | `tools/dlview` | The window, the camera and the command line |
 
 `odl::model` and `odl::level` need no graphics device, and neither do their tests.

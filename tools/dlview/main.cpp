@@ -46,6 +46,7 @@ struct Options {
     bool light_alone = false;
     bool lightmaps_where_taken = false;
     bool no_props = false;
+    std::optional<float> doors;
     fs::path import_dir;
     std::optional<fs::path> shot;
     VkExtent2D size{1280, 720};
@@ -76,6 +77,7 @@ int usage() {
                  "                        a quarter of a sample from where the game lays them\n"
                  "  --no-props            Show a level without the props that stand in it, which\n"
                  "                        needs nothing imported from the game's executable\n"
+                 "  --doors <0-1>         How far open a level's doors stand: 0 for shut, 1 for open\n"
                  "  --body <number>       Show the model of a creature's body, by its number in the\n"
                  "                        game's table, with the animations the game plays on it\n"
                  "  --style <0-6>         Give a body the animations of a way of holding a weapon\n"
@@ -109,7 +111,7 @@ int usage() {
                  "to look around, N and P for the next and the previous waypoint, Page Up and Page\n"
                  "Down for the level before and after, R to go back to the start, L for the walls lit,\n"
                  "unlit and as light alone, M to move the lightmaps where their samples were taken and\n"
-                 "back, O for the props, Escape to leave.\n";
+                 "back, O for the props, F to open and to shut the doors, Escape to leave.\n";
     return 2;
 }
 
@@ -191,6 +193,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.lightmaps_where_taken = true;
         } else if (arg == "--no-props") {
             options.no_props = true;
+        } else if (arg == "--doors") {
+            options.doors = number<float>(value(), "how far open the doors stand");
         } else if (arg == "--zoom") {
             options.orbit.zoom = number<float>(value(), "a factor");
         } else if (arg == "--animation") {
@@ -229,10 +233,12 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool names_a_model_twice = names.size() == 2 && options.body;
     const bool names_a_model = names.size() == 2 || options.body;
     const bool for_a_level_only = options.waypoint || options.place || options.unlit || options.light_alone ||
-                                  options.lightmaps_where_taken || options.no_props;
+                                  options.lightmaps_where_taken || options.no_props || options.doors;
+    const bool doors_too_far = options.doors && !(*options.doors >= 0.0F && *options.doors <= 1.0F);
     if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
         options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count) ||
-        (options.level ? names_a_model : for_a_level_only) || (options.unlit && options.light_alone)) {
+        (options.level ? names_a_model : for_a_level_only) || (options.unlit && options.light_alone) ||
+        doors_too_far) {
         return std::nullopt;
     }
     options.game_dir = fs::path(names[0]);
@@ -637,6 +643,7 @@ int main(int argc, char** argv) {
             level.lit = !options->unlit;
             level.lightmaps_where_taken = options->lightmaps_where_taken;
             level.props = !options->no_props;
+            level.doors = options->doors.value_or(0.0F);
             level.import_dir = options->import_dir;
             level.frames = options->frames;
             level.device = options->device;

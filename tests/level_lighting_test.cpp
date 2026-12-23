@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -117,6 +118,69 @@ TEST_CASE("sees tries every model whose box the stretch comes near, each from wh
     CHECK(sees(bsp, {195, 19, 0}, {185, 19, 0}));
     CHECK(sees(bsp, {150, 0, 0}, {181, 0, 0}));
     CHECK_FALSE(sees(bsp, {150, 0, 0}, {183, 0, 0}));
+}
+
+// The level with the wall and a door in the open: a slab from x = 100 to x = 110, 100 high and
+// from z = 0 to z = 60.
+LevelBsp level_with_a_door() {
+    auto bsp = level_with_a_wall();
+    bsp.planes.push_back({{1, 0, 0}, 110.0F, 0});
+    bsp.planes.push_back({{1, 0, 0}, 100.0F, 0});
+    bsp.nodes.resize(4);
+    bsp.nodes[2].plane = 2;
+    bsp.nodes[2].children = {leaf(1), 3};
+    bsp.nodes[3].plane = 3;
+    bsp.nodes[3].children = {leaf(0), leaf(2)};
+    LevelBsp::Model door;
+    door.mins = {100, -50, 0};
+    door.maxs = {110, 50, 60};
+    door.head_nodes[0] = 2;
+    door.kind = LevelBsp::Model::RotatingDoor;
+    bsp.models.push_back(door);
+    return bsp;
+}
+
+TEST_CASE("sees asks a model that has moved from where the model stands") {
+    const auto bsp = level_with_a_door();
+    const formats::Vec3 before{50, 0, 30};
+    const formats::Vec3 behind{150, 0, 30};
+    CHECK_FALSE(sees(bsp, before, behind));
+
+    SUBCASE("a door that has slid aside hides what is where it went") {
+        const level::Door door{1, 0, level::Door::Kind::Sliding, 2, 200.0F, {}};
+        const auto open = level::placements(bsp, std::span(&door, 1), std::vector<float>{200.0F});
+        CHECK(sees(bsp, before, behind, open));
+        CHECK_FALSE(sees(bsp, {50, 0, 230}, {150, 0, 230}, open));
+        CHECK(sees(bsp, {50, 0, 230}, {150, 0, 230}));
+
+        const auto ajar = level::placements(bsp, std::span(&door, 1), std::vector<float>{20.0F});
+        CHECK_FALSE(sees(bsp, before, behind, ajar));
+        CHECK(sees(bsp, {50, 0, -15}, {150, 0, -15}, ajar));
+    }
+    SUBCASE("a door that has turned on its hinge lies along another line") {
+        const level::Door door{1, 0, level::Door::Kind::Turning, 1, 256.0F, {100, 0, 0}};
+        const auto open = level::placements(bsp, std::span(&door, 1), std::vector<float>{256.0F});
+        // It now reaches from x = 100 to x = 160, between z = -10 and z = 0.
+        CHECK(sees(bsp, before, behind, open));
+        CHECK_FALSE(sees(bsp, {130, 0, -30}, {130, 0, 30}, open));
+        CHECK(sees(bsp, {130, 0, -30}, {130, 0, 30}));
+        CHECK(sees(bsp, {130, 0, 5}, {130, 0, 30}, open));
+    }
+    SUBCASE("the level itself and a model without a place stand as the file has them") {
+        const std::vector<level::ModelPlacement> world_alone(1);
+        CHECK_FALSE(sees(bsp, before, behind, world_alone));
+        CHECK_FALSE(sees(bsp, {5, 0, 0}, {-20, 0, 0}, world_alone));
+    }
+}
+
+TEST_CASE("lighting_of lets through an open door the light that the door hides when shut") {
+    const auto bsp = level_with_a_door();
+    const std::vector<PointLight> lights{{{150, 0, 30}, 500.0F, grey(1.0F)}};
+    const level::Door door{1, 0, level::Door::Kind::Sliding, 2, 200.0F, {}};
+    const auto open = level::placements(bsp, std::span(&door, 1), std::vector<float>{200.0F});
+
+    CHECK(lighting_of(lights, bsp, {50, 0, 30}, 30.0F, usual).lights.empty());
+    CHECK(lighting_of(lights, bsp, {50, 0, 30}, 30.0F, usual, open).lights.size() == 1);
 }
 
 TEST_CASE("sees comes to an end in a file whose tree is not one") {

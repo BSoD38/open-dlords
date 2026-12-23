@@ -1,0 +1,199 @@
+#include "odl/level/doors.h"
+
+#include "odl/formats/byte_reader.h"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace odl;
+using formats::FormatError;
+using formats::LevelBsp;
+using formats::Vec3;
+using level::Door;
+using level::doors_of;
+using level::ModelPlacement;
+
+namespace {
+
+LevelBsp level_of(const std::string& entities, std::size_t models = 3) {
+    LevelBsp bsp;
+    bsp.entities = LevelBsp::parse_entities(entities);
+    bsp.models.resize(models);
+    return bsp;
+}
+
+const std::string world = R"({ "classname" "worldspawn" "worldtype" "0" })";
+
+std::string door(const std::string& keys) {
+    return world + "{ \"classname\" \"func_door\" " + keys + " }";
+}
+
+const std::string sliding = R"("model" "*2" "d6entid" "7" "d6type" "1" "d6axis" "1" "d6maxmove" "-96" "d6flags" "0")";
+
+void check_place(const Vec3& found, const Vec3& expected) {
+    CHECK(found.x == doctest::Approx(expected.x).epsilon(0.0001));
+    CHECK(found.y == doctest::Approx(expected.y).epsilon(0.0001));
+    CHECK(found.z == doctest::Approx(expected.z).epsilon(0.0001));
+}
+
+Door turning(std::uint8_t axis, float open_at, const Vec3& hinge = {}) {
+    return {1, 0, Door::Kind::Turning, axis, open_at, hinge};
+}
+
+} // namespace
+
+TEST_CASE("doors_of makes a door of every entity that names a model, in the order of the entities") {
+    const auto bsp = level_of(
+        world + "{ \"classname\" \"func_door\" " + sliding + " }" +
+        R"({ "classname" "light" "origin" "1 2 3" "d6light" "200" "d6entid" "3" "d6type" "3" })" +
+        R"({ "classname" "gate" "model" "*1" "d6entid" "12" "d6type" "2" "d6axis" "2" "d6maxmove" "256"
+             "d6rotx" "10" "d6roty" "0.5" "d6rotz" "-20" })");
+
+    const auto doors = doors_of(bsp);
+
+    REQUIRE(doors.size() == 2);
+    CHECK(doors[0] == Door{2, 7, Door::Kind::Sliding, 1, -96.0F, {}});
+    CHECK(doors[1] == Door{1, 12, Door::Kind::Turning, 2, 256.0F, {10.0F, 0.5F, -20.0F}});
+    CHECK(doors_of(level_of(world, 1)).empty());
+}
+
+TEST_CASE("doors_of refuses a door the game could not move") {
+    const auto refused = [](const std::string& keys, std::size_t models = 3) {
+        CHECK_THROWS_AS(doors_of(level_of(door(keys), models)), FormatError);
+    };
+    CHECK(doors_of(level_of(door(sliding))).size() == 1);
+
+    SUBCASE("of a model the level does not have, of the level itself, or of none by its name") {
+        refused(sliding, 2);
+        refused(R"("model" "*0" "d6entid" "7" "d6type" "1" "d6axis" "1" "d6maxmove" "-96")");
+        refused(R"("model" "2" "d6entid" "7" "d6type" "1" "d6axis" "1" "d6maxmove" "-96")");
+        refused(R"("model" "*two" "d6entid" "7" "d6type" "1" "d6axis" "1" "d6maxmove" "-96")");
+    }
+    SUBCASE("of a model another door has") {
+        CHECK_THROWS_AS(doors_of(level_of(door(sliding) + "{ " + sliding + " }")), FormatError);
+    }
+    SUBCASE("of a kind or along an axis that is none") {
+        refused(R"("model" "*2" "d6entid" "7" "d6type" "3" "d6axis" "1" "d6maxmove" "-96")");
+        refused(R"("model" "*2" "d6entid" "7" "d6type" "0" "d6axis" "1" "d6maxmove" "-96")");
+        refused(R"("model" "*2" "d6entid" "7" "d6type" "1" "d6axis" "3" "d6maxmove" "-96")");
+    }
+    SUBCASE("with an id beyond the game's table of doors") {
+        refused(R"("model" "*2" "d6entid" "2048" "d6type" "1" "d6axis" "1" "d6maxmove" "-96")");
+        refused(R"("model" "*2" "d6entid" "-1" "d6type" "1" "d6axis" "1" "d6maxmove" "-96")");
+        CHECK(doors_of(level_of(door(R"("model" "*2" "d6entid" "2047" "d6type" "1" "d6axis" "1" "d6maxmove" "1")")))
+                  .front()
+                  .id == 2047);
+    }
+    SUBCASE("without its kind, its axis, its id or how far it opens") {
+        refused(R"("model" "*2" "d6entid" "7" "d6axis" "1" "d6maxmove" "-96")");
+        refused(R"("model" "*2" "d6entid" "7" "d6type" "1" "d6maxmove" "-96")");
+        refused(R"("model" "*2" "d6type" "1" "d6axis" "1" "d6maxmove" "-96")");
+        refused(R"("model" "*2" "d6entid" "7" "d6type" "1" "d6axis" "1")");
+    }
+    SUBCASE("with a length that is no number") {
+        refused(R"("model" "*2" "d6entid" "7" "d6type" "1" "d6axis" "1" "d6maxmove" "far")");
+        refused(R"("model" "*2" "d6entid" "7" "d6type" "1" "d6axis" "1" "d6maxmove" "inf")");
+        refused(R"("model" "*2" "d6entid" "7" "d6type" "2" "d6axis" "1" "d6maxmove" "256" "d6rotx" "nan")");
+        refused(R"("model" "*2" "d6entid" "7" "d6type" "2" "d6axis" "1" "d6maxmove" "256" "d6rotz" "1 2")");
+    }
+}
+
+TEST_CASE("a sliding door stands its place along its axis from where the file has it") {
+    const Vec3 corner{4, 5, 6};
+    check_place(Door{1, 0, Door::Kind::Sliding, 0, 64.0F, {}}.placement(16.0F).placed(corner), {20, 5, 6});
+    check_place(Door{1, 0, Door::Kind::Sliding, 1, -96.0F, {}}.placement(-96.0F).placed(corner), {4, -91, 6});
+    check_place(Door{1, 0, Door::Kind::Sliding, 2, 64.0F, {}}.placement(64.0F).placed(corner), {4, 5, 70});
+    CHECK(Door{1, 0, Door::Kind::Sliding, 2, 64.0F, {}}.placement(0.0F) == ModelPlacement{});
+}
+
+TEST_CASE("a turning door turns about its axis through its hinge, 1024 places to the turn") {
+    SUBCASE("about x, from y towards z") {
+        check_place(turning(0, 256.0F).placement(256.0F).placed({5, 8, 0}), {5, 0, 8});
+        check_place(turning(0, 256.0F).placement(256.0F).placed({5, 0, 8}), {5, -8, 0});
+    }
+    SUBCASE("about y, from z towards x") {
+        check_place(turning(1, 256.0F).placement(256.0F).placed({0, 5, 8}), {8, 5, 0});
+        check_place(turning(1, 256.0F).placement(256.0F).placed({8, 5, 0}), {0, 5, -8});
+    }
+    SUBCASE("about z, from x towards y") {
+        check_place(turning(2, 256.0F).placement(256.0F).placed({8, 0, 5}), {0, 8, 5});
+        check_place(turning(2, 256.0F).placement(256.0F).placed({0, 8, 5}), {-8, 0, 5});
+    }
+    SUBCASE("the other way for a place below nothing") {
+        check_place(turning(1, -256.0F).placement(-256.0F).placed({0, 5, 8}), {-8, 5, 0});
+        check_place(turning(1, -256.0F).placement(-128.0F).placed({0, 0, 1}), {-std::sqrt(0.5F), 0, std::sqrt(0.5F)});
+    }
+    SUBCASE("about the hinge, which stays where it is") {
+        const auto door = turning(1, 256.0F, {10, 0, -20});
+        check_place(door.placement(256.0F).placed({10, 5, -82}), {-52, 5, -20});
+        check_place(door.placement(100.0F).placed({10, 77, -20}), {10, 77, -20});
+        check_place(door.placement(512.0F).placed({13, 5, -27}), {7, 5, -13});
+    }
+    SUBCASE("a door at place nothing stands as the file has it") {
+        CHECK(turning(1, 256.0F, {10, 0, -20}).placement(0.0F) == ModelPlacement{});
+    }
+}
+
+TEST_CASE("a placement takes a point back to where the file has it") {
+    const auto placement = turning(2, 480.0F, {3, -4, 5}).placement(333.0F);
+    const Vec3 corner{40, 50, 60};
+
+    check_place(placement.in_the_file(placement.placed(corner)), corner);
+    check_place(Door{1, 0, Door::Kind::Sliding, 0, 64.0F, {}}.placement(16.0F).in_the_file({20, 5, 6}), {4, 5, 6});
+    check_place(ModelPlacement{}.in_the_file(corner), corner);
+}
+
+TEST_CASE("a door moves towards open and towards shut and stops at either") {
+    SUBCASE("one that opens upwards of nothing") {
+        const auto door = turning(1, 256.0F);
+        CHECK(door.nearer_open(0.0F, 100.0F) == 100.0F);
+        CHECK(door.nearer_open(200.0F, 100.0F) == 256.0F);
+        CHECK(door.nearer_open(256.0F, 1.0F) == 256.0F);
+        CHECK(door.nearer_shut(100.0F, 30.0F) == 70.0F);
+        CHECK(door.nearer_shut(20.0F, 30.0F) == 0.0F);
+        CHECK_FALSE(door.turns_without_end());
+    }
+    SUBCASE("one that opens downwards of nothing") {
+        const Door door{1, 0, Door::Kind::Sliding, 1, -96.0F, {}};
+        CHECK(door.nearer_open(0.0F, 40.0F) == -40.0F);
+        CHECK(door.nearer_open(-80.0F, 40.0F) == -96.0F);
+        CHECK(door.nearer_shut(-40.0F, 30.0F) == -10.0F);
+        CHECK(door.nearer_shut(-10.0F, 30.0F) == 0.0F);
+    }
+    SUBCASE("one that opens by a full turn turns on without end, the one way") {
+        const auto door = turning(2, 1024.0F);
+        CHECK(door.turns_without_end());
+        CHECK(door.nearer_open(1000.0F, 40.0F) == 16.0F);
+        CHECK(door.nearer_shut(1000.0F, 40.0F) == 16.0F);
+        const auto other = turning(2, -1024.0F);
+        CHECK(other.turns_without_end());
+        CHECK(other.nearer_open(10.0F, 40.0F) == 994.0F);
+        CHECK(other.nearer_shut(994.0F, 40.0F) == 954.0F);
+    }
+    SUBCASE("a door that slides 1024 units is a door like any other") {
+        const Door door{1, 0, Door::Kind::Sliding, 0, 1024.0F, {}};
+        CHECK_FALSE(door.turns_without_end());
+        CHECK(door.nearer_open(1000.0F, 40.0F) == 1024.0F);
+    }
+}
+
+TEST_CASE("placements gives every model of a level its place, those that are no doors as the file has them") {
+    const auto bsp = level_of(world, 4);
+    const std::vector<Door> doors{{3, 0, Door::Kind::Sliding, 0, 64.0F, {}}, turning(1, 256.0F, {10, 0, -20})};
+
+    const auto made = level::placements(bsp, doors, std::vector<float>{16.0F, 256.0F});
+
+    REQUIRE(made.size() == 4);
+    CHECK(made[0] == ModelPlacement{});
+    CHECK(made[2] == ModelPlacement{});
+    CHECK(made[1] == doors[1].placement(256.0F));
+    CHECK(made[3] == doors[0].placement(16.0F));
+    CHECK_THROWS_AS(level::placements(bsp, doors, std::vector<float>{16.0F}), std::invalid_argument);
+    CHECK_THROWS_AS(level::placements(level_of(world, 2), doors, std::vector<float>{16.0F, 256.0F}), std::out_of_range);
+}

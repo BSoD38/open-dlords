@@ -306,7 +306,8 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
     }
 }
 
-void LevelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip) {
+void LevelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip,
+                         std::span<const glm::mat4> model_places) {
     if (batches_.empty()) {
         return;
     }
@@ -324,7 +325,15 @@ void LevelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm:
     const VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(commands, 0, 1, &vertex_buffer, &offset);
     vkCmdBindIndexBuffer(commands, indices_.handle(), 0, VK_INDEX_TYPE_UINT32);
+    const glm::mat4* placed = nullptr;
     for (const auto& batch : batches_) {
+        const glm::mat4* place = batch.model < model_places.size() ? &model_places[batch.model] : nullptr;
+        if (place != placed) {
+            const glm::mat4 model_to_clip = place != nullptr ? to_clip * *place : to_clip;
+            vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                               sizeof(model_to_clip), &model_to_clip);
+            placed = place;
+        }
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &textures_[batch.texture].set,
                                 0, nullptr);
         vkCmdDrawIndexed(commands, batch.index_count, 1, batch.first_index, 0, 0);

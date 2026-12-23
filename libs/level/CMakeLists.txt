@@ -1,4 +1,5 @@
 add_library(odl_level
+    src/doors.cpp
     src/level_mesh.cpp
     src/lighting.cpp
     src/props.cpp

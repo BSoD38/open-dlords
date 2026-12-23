@@ -158,16 +158,25 @@ std::vector<WallLight> wall_lights(const data::PropLightTable& table, const Plac
     return made;
 }
 
-bool sees(const formats::LevelBsp& bsp, const Vec3& from, const Vec3& to) {
-    const Stretch stretch{from, to};
-    return std::none_of(bsp.models.begin(), bsp.models.end(), [&](const LevelBsp::Model& model) {
-        return boxes_meet(model, stretch) &&
-               meets_solid(bsp, model.head_nodes[0], {from - model.origin, to - model.origin}, 0);
-    });
+bool sees(const formats::LevelBsp& bsp, const Vec3& from, const Vec3& to,
+          std::span<const ModelPlacement> placements) {
+    for (std::size_t i = 0; i < bsp.models.size(); ++i) {
+        const auto& model = bsp.models[i];
+        // A model that has moved is asked from where the two points are in the file (`0044df80`).
+        const Stretch stretch =
+            i < placements.size() ? Stretch{placements[i].in_the_file(from), placements[i].in_the_file(to)}
+                                  : Stretch{from, to};
+        if (boxes_meet(model, stretch) &&
+            meets_solid(bsp, model.head_nodes[0], {stretch.from - model.origin, stretch.to - model.origin}, 0)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp, const Vec3& centre,
-                           float radius, const data::LightFactors& factors) {
+                           float radius, const data::LightFactors& factors,
+                           std::span<const ModelPlacement> placements) {
     struct Reaching {
         std::size_t source = 0;
         float range = 0;
@@ -180,7 +189,7 @@ ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::Le
         const Vec3 away = light.position - centre;
         const float distance = std::sqrt(dot(away, away));
         const bool reaches = distance - radius < light.range;
-        if (!reaches || (light.hidden_by_walls && !sees(bsp, light.position, centre))) {
+        if (!reaches || (light.hidden_by_walls && !sees(bsp, light.position, centre, placements))) {
             continue;
         }
         Reaching found{i, std::max(light.range, least_range), {}, 0};

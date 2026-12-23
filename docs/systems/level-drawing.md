@@ -18,9 +18,8 @@ What a level's files hold is in [level.md](../formats/level.md). `odl::level` an
    with `004054f0`.
 
 The faces of doors are not drawn from the tree. Their polygons are cut along the world's
-tree (`0040c0f0`) and drawn by a routine of their own (`0040ab30`). It gives them texture
-coordinates by the same rule, with the anchor moved to where the level stands in the world,
-and has a branch of its own for doors that turn.
+tree (`0040c0f0`) and drawn by a routine of their own (`0040ab30`), each where its door
+[stands at that moment](#doors).
 
 ## Which faces
 
@@ -222,13 +221,75 @@ coordinates. A face is cut into a fan of triangles (`0040d5d0`) and drawn with
 On a device that cannot draw two textures at once the game draws a face twice: the lightmap
 (`0040d3c0`), then the texture blended over it (`0040d720`).
 
+## Doors
+
+A door is a model of the level with an entity of its own, which
+[level.md](../formats/level.md#doors) describes. The game keeps one number for where a door
+is, its place: 0 when the door is shut, as the file has it, and the entity's `d6maxmove`
+when it is open.
+
+- A door that slides keeps its place in its model's origin, along the door's axis. Every
+  corner of the model is drawn that far along the axis from where the file has it.
+- A door that turns keeps its place as an angle, 1024 to the full turn, and its origin at
+  zero. A corner `p` is drawn at `hinge + R · (p − hinge)`, where the hinge is the entity's
+  `d6rotx`, `d6roty` and `d6rotz` and `R` turns by the angle about the door's axis: about x
+  from y towards z, about y from z towards x, about z from x towards y (`0040b220`, with the
+  turns of `0053e6a0`, `0053e6f0` and `0053e740`). The game takes the sine and cosine of the
+  angle from tables of 1,024 steps, so that a door is drawn at whole steps only.
+
+One routine moves a door, tells its place or sets it (`00452400`). Asked to open a door by an
+amount, it moves the place by that much towards `d6maxmove` and no farther, and says when the
+door has arrived; asked to shut it, likewise towards 0. A turning door moves by whole steps:
+the amount is rounded to the nearest, and a door asked to move by less than half a step does
+not move at all, as a slow one is in every frame that is short enough. A turning door whose
+`d6maxmove` is 1024 or −1024 turns on by the amount whichever way it is asked to go, in the
+direction of the sign, and its place is kept within one turn. Before it moves a door the
+routine looks at the creatures and props near it: a door pushes some of them along and stops
+for others. That part was read in outline only.
+
+What moves doors is the game's events, by a few
+[instructions](../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod) that are carried
+out a little each frame (`0045ae10`). An event gives a door a speed, and each frame the door
+is moved by the speed × the frame's milliseconds ÷ 35: the speed is what the door moves in
+35 ms. A frame's time is the mean of the last seven and at most 100 ms (`004608f0`). Of the
+392 triggers of the Collector's Edition that give a door a speed, 246 give it 4, which opens
+a door of a quarter turn in 2.2 seconds; the others give between 1 and 16. The Steam release
+has two more of them that give 24.
+
+After the walls of the level, the game goes through the doors and draws those it takes to
+be in view (`0040b8d0`). It turns the planes of a turning door's faces with the door for as
+long as it draws it, and puts them back. A face's place in its texture and on its lightmap
+is worked out from where the corner is in the file: for a door that slides the texture's
+anchor is moved along with the door, for one that turns the corner is turned back first
+(`0040ab30`). A door therefore carries its texture and its light with it, and its lightmap
+stays the one that was made with the door shut.
+
+When it reads a level the game widens the box of every turning door so that the door is
+inside it at any angle: across the axis the box reaches `floor(√2 · d + 1)` from the hinge
+on either side, `d` being the farthest that the box reached from the hinge along either of
+those two directions (`00408e70`).
+
+A door hides a light from a thing by where the door is at that moment, see
+[model-drawing.md](model-drawing.md#the-lights-of-an-object).
+
+Both releases have the same code: the Steam release reads the entities at `0040ba50`, moves
+a door at `004674e0` and carries out the events' instructions at `00474c20`, with the same
+35 ms.
+
 ## What the code here does
 
 `odl::level::LevelMesh` holds the walls of a level: the faces chosen as above, each a fan
-of triangles with the texture coordinates above, in batches by model and texture. Doors
-stand as the file has them, closed. The corners of a face turn counter-clockwise on the
+of triangles with the texture coordinates above, in batches by model and texture, every
+model where the file has it. The corners of a face turn counter-clockwise on the
 screen in the game's left-handed world; the mesh turns its triangles the other way, which
 is what the renderer takes for the front.
+
+`odl::level::doors_of` gives the doors of a level. `Door::placement` gives where a door's
+model stands at a place, as a turn and a shift, and `Door::nearer_open` and
+`Door::nearer_shut` move a place the way the game does. The angle is not rounded to whole
+steps: a door moves by any amount, however small, and is drawn at the angle it is at.
+`odl::render::LevelRenderer::draw` takes a place for each model and draws the model's
+batches there, with the texture and lightmap coordinates of the mesh.
 
 The mesh has one lightmap for the whole level: the samples of every face drawn, brightened
 as the game brightens them, side by side in one picture. A corner's lightmap coordinates
@@ -290,13 +351,14 @@ It does not yet draw:
 
 - The moving lights, the lights of the `.lgt` and the fog.
 - The faces of water and lava.
-- Doors anywhere but closed.
+- Doors pushing what stands in their way, or stopping for it.
 - Only what can be seen: every wall of the level is drawn in every frame.
 - The monsters and items placed in a level.
 
 ## Open points
 
-- `0040b8d0`, called after the world's faces, and how a door's place moves its polygons.
+- How the game tells that a door is in view (`0040b960`).
+- What a door does to the creatures and props in its way, and which of them stop it.
 - A bit for each corner of a face, kept with the level, which the face routine copies to the
   corner before clipping.
 - What makes a level ask for the choice of a level of detail.
@@ -308,8 +370,6 @@ It does not yet draw:
   can paint one (`004575d0`), was not read.
 - What the game's grid of lights does to the look of a level: which props a wide light
   misses.
-- Whether a turning door is asked at rest the way a level's other models are, when a light
-  looks for an object.
 - How the game's moving code sets a prop down: what it does on a ledge or on another prop.
 - Which animation a prop is left in once the game has made it, for doors, chests and
   switches.

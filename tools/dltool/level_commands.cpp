@@ -9,6 +9,7 @@
 #include "odl/formats/level_objects.h"
 #include "odl/formats/level_textures.h"
 #include "odl/formats/rgb565.h"
+#include "odl/level/doors.h"
 #include "odl/level/level_mesh.h"
 
 #include <algorithm>
@@ -121,6 +122,18 @@ int cmd_levelents(std::span<const std::string> args) {
         std::printf("model %zu: kind %u, %u faces, box %g %g %g to %g %g %g\n", i, model.kind, model.face_count,
                     static_cast<double>(model.mins.x), static_cast<double>(model.mins.y), static_cast<double>(model.mins.z),
                     static_cast<double>(model.maxs.x), static_cast<double>(model.maxs.y), static_cast<double>(model.maxs.z));
+    }
+    const auto doors = odl::level::doors_of(level.bsp);
+    for (std::size_t i = 0; i < doors.size(); ++i) {
+        const auto& door = doors[i];
+        const bool turns = door.kind == odl::level::Door::Kind::Turning;
+        std::printf("door %zu: id %u, model %u, %s %c to %g", i, door.id, door.model,
+                    turns ? "turns about" : "slides along", "xyz"[door.axis], static_cast<double>(door.open_at));
+        if (turns) {
+            std::printf(", hinge at %g %g %g", static_cast<double>(door.hinge.x), static_cast<double>(door.hinge.y),
+                        static_cast<double>(door.hinge.z));
+        }
+        std::printf("\n");
     }
     for (std::size_t i = 0; i < level.textures.textures.size(); ++i) {
         const auto& texture = level.textures.textures[i];

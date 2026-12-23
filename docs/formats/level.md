@@ -182,7 +182,9 @@ everything.
 | 64 | u32 | Kind: 0 the level itself, 1 a sliding door, 2 a rotating door |
 
 Model 0 is the level. Every other model belongs to exactly one `func_door` entity, and its
-kind equals that entity's `d6type`.
+kind equals that entity's `d6type`. The game does not read the kind: when it reads the
+entities it writes in its place the number of the door that the model belongs to
+(`00408e70`).
 
 ### Entities
 
@@ -192,14 +194,41 @@ Three classes occur.
 | Class | Keys |
 |---|---|
 | `worldspawn` | `worldtype` (always `0`) |
-| `func_door` | `model` (`*N`, a model number), `d6entid`, `d6type` (1 slides, 2 rotates), `d6axis` (0, 1, 2), `d6maxmove`, `d6rotx`, `d6roty`, `d6rotz`, `d6flags` (always `0`) |
+| `func_door` | `model`, `d6entid`, `d6type`, `d6axis`, `d6maxmove`, `d6rotx`, `d6roty`, `d6rotz`, `d6flags`: see [below](#doors) |
 | `light` | `origin`, `d6light` (radius), `d6entid`, `d6type` (always `3`) |
-
-Sliding doors have all three rotations at zero; rotating doors never do. What `d6axis` and
-`d6maxmove` mean for each kind is still to be read from the door code.
 
 The `light` entities are only a part of the level's lights. The full list is in `.lgt`, where
 2,193 of the 2,282 light entities appear with the same position, radius and id.
+
+### Doors
+
+The game makes a door of every entity that has a `model` key, whatever its class, and keeps
+nothing of the others (`00408e70`). A door is any model of the level that the game's events
+move, whether it looks like a door or not.
+
+| Key | Meaning |
+|---|---|
+| `model` | `*N`: the model the door is made of |
+| `d6entid` | The door's id. An event names a door by the level's slot × 100000 + this id. The game's table of ids has room for 2,048 |
+| `d6type` | 1 for a door that slides, 2 for one that turns |
+| `d6axis` | 0, 1 or 2 for x, y or z: what the door slides along or turns about |
+| `d6maxmove` | Where the door is when open, counted from where the file has it: in level units along the axis for a door that slides, in 1024ths of a turn about it for one that turns. Its sign is the way the door goes |
+| `d6rotx`, `d6roty`, `d6rotz` | For a door that turns, a point of the line it turns about, in level units. Zero for one that slides |
+| `d6flags` | `0` in every level |
+| `d6string` | Up to 15 characters that the game keeps with the door. No level has the key |
+
+The corners of a door are where the door stands when shut, in the level's own places like
+every other corner of the file, and its model's origin is zero. A turning door whose
+`d6maxmove` is 1024 or −1024 has no open and no shut: it turns on, one way.
+[level-drawing.md](../systems/level-drawing.md#doors) has how the game moves a door and draws
+it where it has moved to.
+
+Either release has 493 doors, in 35 of its levels. 322 slide, 60 along x, 211 along y and 51
+along z, by 8 to 1,312 units. 171 turn, 159 of them about y: 162 by a quarter turn one way
+or the other, seven by 308, 384 or 480, and two of `moors79` without end. Every number is
+whole. The ids of a level's doors differ and run from 0 to 115.
+
+`odl::level::doors_of` reads them, and `dltool levelents <file.bsp>` lists them.
 
 ## Textures: `.twd`
 
@@ -337,8 +366,8 @@ Then 32 bytes per waypoint:
 | 0 | 3 floats | Position, in level units |
 | 12 | u32 | 0 |
 | 16 | 6 × i16 | Linked waypoints by index, −1 for an unused slot |
-| 28 | u16 | Flags; bits `0x01`, `0x02`, `0x08`, `0x10`, `0x20` occur, meanings not decoded |
-| 30 | u16 | Id, unique in the level and below 20,000. The game builds a table from id to waypoint |
+| 28 | u16 | Flags; bits `0x01`, `0x02`, `0x08`, `0x10`, `0x20` occur. An event that moves a [door](#doors) sets bit `0x01` of the waypoint it names when the door has shut and clears it when the door has opened (`0045ae10`); the others are not decoded |
+| 30 | u16 | Id, unique in the level and below 20,000. The game builds a table from id to waypoint, by which the events that move doors find theirs |
 
 `.l2n` has one i32 per leaf of the `.bsp`: the index of that leaf's waypoint, or −1.
 
@@ -472,6 +501,6 @@ The Steam executable opens the same extensions.
   the others are 255, or 0 in a few thousand leaves.
 - What the water code does with the faces of texture flag `0x8000`.
 - The third number of an `.int` record.
-- Waypoint flags, and what the game looks waypoints up by id for.
-- Door keys `d6axis` and `d6maxmove`, the `B` objects, and the option bytes of props and
-  monsters beyond the bits listed.
+- Waypoint flags other than `0x01`, and what the game's path finding does with that one.
+- What the game does with a door's `d6flags` and `d6string`.
+- The `B` objects, and the option bytes of props and monsters beyond the bits listed.

@@ -28,8 +28,10 @@ public:
     void load(const level::LevelMesh& mesh, std::span<const std::vector<formats::Picture>> textures);
 
     // To be called inside the render pass, once for a frame. `to_clip` takes a place in the
-    // level to Vulkan's screen.
-    void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip);
+    // level to Vulkan's screen. `model_places[i]` takes model i of the level from where the file
+    // has it to where it stands; a model without one stands as the file has it.
+    void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip,
+              std::span<const glm::mat4> model_places = {});
 
     // Without the one the walls are white, without the other at full brightness.
     bool textured = true;

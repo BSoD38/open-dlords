@@ -57,8 +57,11 @@
 - [x] How the game draws the walls of a level: which faces, their texture and lightmap
       coordinates, the levels of detail and the states
       ([systems/level-drawing.md](systems/level-drawing.md))
-- [ ] Level files: what the door, liquid and waypoint code do with the fields listed as
-      open in that page
+- [x] Level files: the doors of a level, how the game moves them and draws them moved
+      ([formats/level.md](formats/level.md#doors),
+      [systems/level-drawing.md](systems/level-drawing.md#doors))
+- [ ] Level files: what the liquid and waypoint code do with the fields listed as open in
+      that page
 - [x] Overworld terrain: heights, water, quadtree, textures, scenery and placed objects
       ([formats/terrain.md](formats/terrain.md))
 - [x] Sprite kinds, imported from the table in the executables
@@ -109,7 +112,8 @@
 - [ ] Standalone viewer: the animations and states of props, and setting them down on the
       ground
 - [ ] Standalone viewer: a level's moving lights and its fog
-- [ ] Standalone viewer: the props placed in a level, its doors and its water
+- [x] Standalone viewer: a level's doors, opening and shutting
+- [ ] Standalone viewer: a level's water
 - [ ] Standalone viewer: the overworld
 
 ## Phase 2: reverse-engineer the logic

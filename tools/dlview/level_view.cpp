@@ -18,6 +18,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -30,6 +31,8 @@ namespace {
 
 // Waypoints float 64 level units over the floor, about a third of a door's height.
 constexpr float eyes_over_waypoint = 80.0F;
+// The speed that most of the game's triggers give a door.
+constexpr float door_speed = 4.0F;
 
 float aspect(VkExtent2D size) {
     return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
@@ -51,6 +54,13 @@ public:
     void show(std::size_t index, bool where_the_options_say) {
         level_ = library_.load(index);
         index_ = index;
+        door_places_.clear();
+        for (const auto& door : level_.doors) {
+            door_places_.push_back(door.turns_without_end() ? 0.0F : door.open_at * options_.doors);
+        }
+        doors_open_ = options_.doors >= 1.0F;
+        doors_moving_ = false;
+        place_models();
         load_props();
         renderer_.load(level_.mesh, level_.textures);
         level_.textures.clear();
@@ -82,7 +92,7 @@ public:
 
     void draw(VkCommandBuffer commands, VkExtent2D extent) {
         const auto to_clip = camera.to_clip(aspect(extent));
-        renderer_.draw(commands, extent, to_clip);
+        renderer_.draw(commands, extent, to_clip, model_places_);
         if (props_shown && !props_.empty()) {
             render::View view;
             view.world = glm::scale(glm::mat4(1.0F), glm::vec3(1.0F / level::world_units_per_level_unit)) *
@@ -94,7 +104,33 @@ public:
         }
     }
 
-    void advance(float seconds) { prop_renderer_.advance(seconds); }
+    void advance(float seconds) {
+        prop_renderer_.advance(seconds);
+        const bool turning_on = doors_open_ && std::ranges::any_of(level_.doors, &level::Door::turns_without_end);
+        if (seconds <= 0.0F || !(doors_moving_ || turning_on)) {
+            return;
+        }
+        const float amount = door_speed * seconds / level::seconds_per_door_speed;
+        doors_moving_ = false;
+        for (std::size_t i = 0; i < level_.doors.size(); ++i) {
+            const auto& door = level_.doors[i];
+            if (door.turns_without_end()) {
+                door_places_[i] = doors_open_ ? door.nearer_open(door_places_[i], amount) : door_places_[i];
+                continue;
+            }
+            const float place = doors_open_ ? door.nearer_open(door_places_[i], amount)
+                                            : door.nearer_shut(door_places_[i], amount);
+            doors_moving_ = doors_moving_ || place != door_places_[i];
+            door_places_[i] = place;
+        }
+        place_models();
+        light_props();
+    }
+
+    void open_or_shut_doors() {
+        doors_open_ = !doors_open_;
+        doors_moving_ = !level_.doors.empty();
+    }
 
     void move_lightmaps() {
         renderer_.lightmap_shift = renderer_.lightmap_shift == 0.0F ? level::lightmap_correction : 0.0F;
@@ -141,6 +177,10 @@ public:
         if (models_ != nullptr) {
             shown += ", " + std::to_string(props_.size()) + (props_shown ? " props" : " props hidden");
         }
+        if (!level_.doors.empty()) {
+            shown += ", " + std::to_string(level_.doors.size()) + (level_.doors.size() == 1 ? " door" : " doors") +
+                     (doors_moving_ ? (doors_open_ ? " opening" : " shutting") : doors_open_ ? " open" : "");
+        }
         return level_.name + ", " + std::to_string(level_.mesh.drawn_faces) + " faces" + shown + ", at " +
                whole(camera.position.x) + "," + whole(camera.position.y) + "," + whole(camera.position.z) +
                " - dlview";
@@ -163,6 +203,8 @@ private:
     void load_props() {
         props_.clear();
         props_in_the_viewers_light_.clear();
+        lit_props_.clear();
+        lights_.clear();
         prop_lights_.clear();
         prop_renderer_.clear();
         if (models_ == nullptr || !library_.prop_kinds()) {
@@ -199,7 +241,7 @@ private:
             return found->second ? &*found->second : nullptr;
         };
 
-        auto lights = level_.lights;
+        lights_ = level_.lights;
         for (const auto& prop : level_.props.props) {
             const auto* model = model_of(prop);
             const auto kind = formats::PropRecord::parse(library_.prop_kinds()->record(prop.kind));
@@ -208,13 +250,12 @@ private:
                                         : std::nullopt;
             };
             const auto carried = level::carried_lights(models_->prop_lights(), prop, kind, bone_place);
-            lights.insert(lights.end(), carried.begin(), carried.end());
+            lights_.insert(lights_.end(), carried.begin(), carried.end());
             for (const auto& light : level::wall_lights(models_->prop_lights(), prop, kind, bone_place)) {
                 level::paint(level_.mesh, level_.solids, light);
             }
         }
 
-        std::vector<level::ObjectLighting> lightings;
         std::size_t left_out = 0;
         for (const auto& prop : level_.props.props) {
             if (prop.hidden) {
@@ -229,16 +270,33 @@ private:
                 model->number = prop_renderer_.add(std::move(model->whole));
             }
             props_in_the_viewers_light_.push_back({*model->number, glm::make_mat4(prop.placement.data())});
-            const auto ball = level::ball_of(model->shape, model->posture, prop.placement);
-            const auto factors = models_->prop_lights().factors_of(prop.kind, models_->models().model(prop.model));
-            lightings.push_back(ball ? level::lighting_of(lights, level_.solids, ball->centre, ball->radius, factors)
-                                     : level::ObjectLighting{});
+            lit_props_.push_back(
+                {level::ball_of(model->shape, model->posture, prop.placement),
+                 models_->prop_lights().factors_of(prop.kind, models_->models().model(prop.model))});
+        }
+        props_ = props_in_the_viewers_light_;
+        light_props();
+        if (left_out != 0) {
+            std::cerr << "dlview: " << level_.name << ": " << left_out
+                      << " props left out, their models cannot be shown\n";
+        }
+    }
+
+    // The game chooses the lights of a thing anew whenever it draws the thing, so what a door
+    // hides changes as the door moves.
+    void light_props() {
+        prop_lights_.clear();
+        std::vector<level::ObjectLighting> lightings;
+        lightings.reserve(lit_props_.size());
+        for (const auto& prop : lit_props_) {
+            lightings.push_back(prop.ball ? level::lighting_of(lights_, level_.solids, prop.ball->centre,
+                                                               prop.ball->radius, prop.factors, placements_)
+                                          : level::ObjectLighting{});
             for (const auto& light : lightings.back().lights) {
-                const auto& place = lights[light.source].position;
+                const auto& place = lights_[light.source].position;
                 prop_lights_.push_back({{place.x, place.y, place.z}, light.range, glm::make_vec3(light.colour.data())});
             }
         }
-        props_ = props_in_the_viewers_light_;
         std::size_t first_light = 0;
         for (std::size_t i = 0; i < props_.size(); ++i) {
             const auto& lighting = lightings[i];
@@ -246,8 +304,21 @@ private:
                                                   glm::make_vec3(lighting.ambient.data()), glm::vec3(0.0F)};
             first_light += lighting.lights.size();
         }
-        if (left_out != 0) {
-            std::cerr << "dlview: " << level_.name << ": " << left_out << " props left out, their models cannot be shown\n";
+    }
+
+    void place_models() {
+        placements_.clear();
+        model_places_.clear();
+        if (level_.doors.empty()) {
+            return;
+        }
+        placements_ = level::placements(level_.solids, level_.doors, door_places_);
+        for (const auto& placement : placements_) {
+            const auto& turn = placement.turn;
+            model_places_.emplace_back(glm::vec4(turn[0], turn[3], turn[6], 0.0F),
+                                       glm::vec4(turn[1], turn[4], turn[7], 0.0F),
+                                       glm::vec4(turn[2], turn[5], turn[8], 0.0F),
+                                       glm::vec4(placement.shift.x, placement.shift.y, placement.shift.z, 1.0F));
         }
     }
 
@@ -260,6 +331,21 @@ private:
     std::vector<render::ModelRenderer::Placed> props_;
     std::vector<render::ModelRenderer::Placed> props_in_the_viewers_light_;
     std::vector<render::Light> prop_lights_;
+    // Every light of the level and of what its props carry.
+    std::vector<level::PointLight> lights_;
+    struct LitProp {
+        std::optional<level::Ball> ball;
+        data::LightFactors factors;
+    };
+    // One for each of `props_`.
+    std::vector<LitProp> lit_props_;
+    // One for each of the level's doors.
+    std::vector<float> door_places_;
+    bool doors_open_ = false;
+    bool doors_moving_ = false;
+    // One for each of the level's models, or none in a level without doors.
+    std::vector<level::ModelPlacement> placements_;
+    std::vector<glm::mat4> model_places_;
     Fly start_;
     std::size_t index_ = 0;
     std::size_t waypoint_ = 0;
@@ -373,6 +459,9 @@ int show_level(const LevelOptions& options) {
                     break;
                 case SDLK_O:
                     stage.props_shown = !stage.props_shown;
+                    break;
+                case SDLK_F:
+                    stage.open_or_shut_doors();
                     break;
                 default:
                     break;

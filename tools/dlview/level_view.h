@@ -24,6 +24,8 @@ struct LevelOptions {
     bool lightmaps_where_taken = false;
     // Without them nothing is imported from the game's executable, and `import_dir` is not used.
     bool props = true;
+    // How far open the doors stand at first, from 0 for shut to 1 for open.
+    float doors = 0.0F;
     std::filesystem::path import_dir;
     std::optional<std::uint64_t> frames;
     odl::render::DeviceOptions device;

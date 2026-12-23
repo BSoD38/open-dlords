@@ -200,7 +200,9 @@ widened by 8 level units, meets the box of the two points (`0044df10`). The stre
 the points is followed down the model's tree and cut in two at each plane it crosses; a
 point within 0.001 of a plane is on neither side, and a stretch with no point behind a plane
 goes to its front. The light is hidden when a piece ends in a solid leaf (`0044e0e0`,
-`0044e190`). A turning door is asked as it is turned at that moment (`0044df80`).
+`0044e190`). A [door](level-drawing.md#doors) is asked where it stands at that moment: the
+two points are taken back to where they are in the file, by the place of a door that has
+slid and by the turn of one that has turned (`0044df80`).
 
 The lights taken are ranked by what each has left at the centre: its colour times
 `(range - distance) / range`, nothing beyond the range, a range below one world unit
@@ -299,7 +301,6 @@ each placed model and sums them as above.
   Collector's Edition have such a range.
 - Lights of one strength are ranked in the order of the level's file; the game ranks them
   in the order its grid gives them.
-- Doors are asked as the file has them, shut.
 - A prop's ball is measured once, on its model as the model's own animation starts, and
   so is the bone that a light is at.
 - A light at a bone that the model does not have is left out. The game's files have no

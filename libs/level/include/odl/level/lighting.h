@@ -5,6 +5,7 @@
 #include "odl/formats/level_bsp.h"
 #include "odl/formats/level_lighting.h"
 #include "odl/formats/vec3.h"
+#include "odl/level/doors.h"
 #include "odl/level/props.h"
 #include "odl/level/wall_light.h"
 
@@ -49,8 +50,10 @@ std::vector<PointLight> carried_lights(const data::PropLightTable& table, const 
 std::vector<WallLight> wall_lights(const data::PropLightTable& table, const PlacedProp& prop,
                                    const formats::PropRecord& kind, const BonePlace& bone_place);
 
-// Whether nothing solid of the level stands between two points. Doors stand as the file has them.
-bool sees(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to);
+// Whether nothing solid of the level stands between two points. `placements[i]` is where model i
+// of the level stands; a model without one stands as the file has it, a door shut.
+bool sees(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
+          std::span<const ModelPlacement> placements = {});
 
 // The light on one thing in a level, to be summed as docs/systems/model-drawing.md has it.
 struct ObjectLighting {
@@ -77,6 +80,7 @@ inline constexpr std::size_t lights_on_a_thing = 2;
 // Chooses the lights of a thing the game takes for a ball, as the game does before it draws the
 // thing. Among lights of one strength the earlier of the level comes first.
 ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp,
-                           const formats::Vec3& centre, float radius, const data::LightFactors& factors);
+                           const formats::Vec3& centre, float radius, const data::LightFactors& factors,
+                           std::span<const ModelPlacement> placements = {});
 
 } // namespace odl::level

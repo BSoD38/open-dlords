@@ -209,7 +209,8 @@ struct LevelScene {
         const auto view = flat_view();
         const glm::mat4 to_clip = view.projection * view.camera;
         return target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, to_clip); }, blue);
+            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, to_clip, model_places); },
+            blue);
     }
     formats::Picture draw(const level::LevelMesh& mesh, const std::vector<LevelTexture>& textures) {
         renderer.load(mesh, textures);
@@ -218,6 +219,7 @@ struct LevelScene {
 
     render::PictureTarget target;
     render::LevelRenderer renderer;
+    std::vector<glm::mat4> model_places;
 
 private:
     const render::Device& device_;
@@ -1050,6 +1052,34 @@ TEST_CASE("a level's walls are drawn with their textures where their triangles t
     check_colour(drawn, -0.5F, 0.5F, background);
     // Behind the wall that is turned away, which hides nothing.
     check_colour(drawn, 0.5F, 0.5F, red);
+}
+
+TEST_CASE("a level's models are drawn where they are placed, and one without a place as the file has it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_wall(mesh, -1.0F, -1.0F, 0.0F, 0.0F, 0.0F, 0);
+    add_wall(mesh, 0.0F, -1.0F, 1.0F, 0.0F, 0.0F, 1);
+    mesh.batches.back().model = 1;
+    add_wall(mesh, -1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 2);
+    mesh.batches.back().model = 2;
+    LevelScene scene(*graphics);
+    const std::vector<LevelTexture> textures{{plain(1, 255, 0, 0)}, {plain(1, 0, 255, 0)}, {plain(1, 255, 255, 255)}};
+
+    const auto as_in_the_file = scene.draw(mesh, textures);
+    check_colour(as_in_the_file, -0.5F, -0.5F, red);
+    check_colour(as_in_the_file, 0.5F, -0.5F, green);
+    check_colour(as_in_the_file, -0.5F, 0.5F, {255, 255, 255});
+    check_colour(as_in_the_file, 0.5F, 0.5F, background);
+
+    scene.model_places = {glm::mat4(1.0F), glm::translate(glm::mat4(1.0F), {0.0F, 1.0F, 0.0F})};
+    const auto moved = scene.draw();
+    check_colour(moved, -0.5F, -0.5F, red);
+    check_colour(moved, 0.5F, -0.5F, background);
+    check_colour(moved, 0.5F, 0.5F, green);
+    check_colour(moved, -0.5F, 0.5F, {255, 255, 255});
 }
 
 TEST_CASE("a level's texture repeats, and is drawn from the smaller levels it comes with when far") {

@@ -27,6 +27,7 @@
 #include "odl/formats/terrain_files.h"
 #include "odl/formats/text_pak.h"
 #include "odl/importer/import.h"
+#include "odl/level/doors.h"
 #include "odl/level/level_mesh.h"
 #include "odl/level/lighting.h"
 #include "odl/level/props.h"
@@ -754,6 +755,64 @@ TEST_CASE("game data: the files of every level parse and agree with each other")
             CHECK(objects_fit);
         }
         CHECK(objects_placed > 3000);
+    }
+}
+
+TEST_CASE("game data: the doors of every level are those of its models, and turn the way that keeps them out of rock") {
+    for (const auto& root : install_dirs()) {
+        std::size_t sliding = 0;
+        std::size_t turning = 0;
+        std::size_t without_end = 0;
+        std::size_t into_rock = 0;
+        std::size_t into_rock_the_other_way = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto doors = odl::level::doors_of(bsp);
+            CHECK(doors.size() + 1 == bsp.models.size());
+            auto walls = bsp;
+            walls.models.resize(1);
+            std::set<std::uint32_t> ids;
+            for (const auto& door : doors) {
+                const auto& model = bsp.models[door.model];
+                CHECK(ids.insert(door.id).second);
+                CHECK(static_cast<std::uint32_t>(door.kind) == model.kind);
+                CHECK(model.origin == Vec3{});
+                CHECK(door.open_at == std::round(door.open_at));
+                sliding += door.kind == odl::level::Door::Kind::Sliding;
+                turning += door.kind == odl::level::Door::Kind::Turning;
+                without_end += door.turns_without_end();
+                if (door.kind != odl::level::Door::Kind::Turning || door.turns_without_end()) {
+                    continue;
+                }
+                const Vec3 middle{(model.mins.x + model.maxs.x) / 2, (model.mins.y + model.maxs.y) / 2,
+                                  (model.mins.z + model.maxs.z) / 2};
+                const auto in_rock = [&](float place) {
+                    const auto placement = door.placement(place);
+                    for (const float x : {model.mins.x, model.maxs.x}) {
+                        for (const float y : {model.mins.y, model.maxs.y}) {
+                            for (const float z : {model.mins.z, model.maxs.z}) {
+                                const Vec3 inside{(x + middle.x) / 2, (y + middle.y) / 2, (z + middle.z) / 2};
+                                const auto there = placement.placed(inside);
+                                if (!odl::level::sees(walls, there, there)) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                    return false;
+                };
+                into_rock += in_rock(door.open_at);
+                into_rock_the_other_way += in_rock(-door.open_at);
+            }
+        }
+        CHECK(sliding == 322);
+        CHECK(turning == 171);
+        CHECK(without_end == 2);
+        // A door turned the other way about its hinge would open into the rock beside it far
+        // more often.
+        CHECK(into_rock < 10);
+        CHECK(into_rock_the_other_way > 90);
     }
 }
 

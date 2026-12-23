@@ -113,6 +113,7 @@ Level LevelLibrary::load(std::size_t index) const {
         level.centre = (glm::vec3(world.mins.x, world.mins.y, world.mins.z) +
                         glm::vec3(world.maxs.x, world.maxs.y, world.maxs.z)) * 0.5F;
     }
+    level.doors = level::doors_of(bsp);
     level.solids = std::move(bsp);
     return level;
 }

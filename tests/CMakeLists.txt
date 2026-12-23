@@ -15,6 +15,7 @@ add_executable(odl_tests
     formats_test.cpp
     gr2_test.cpp
     gr2_texture_test.cpp
+    level_doors_test.cpp
     level_mesh_test.cpp
     level_lighting_test.cpp
     level_wall_light_test.cpp

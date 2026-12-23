@@ -247,6 +247,8 @@ read so far:
 | 2 | Stop here | |
 | 3 | Jump | |
 | 4 | Jump if a state flag is set | flag |
+| 5, 6 | Open, shut a [door](level.md#doors) | door, speed, waypoint, sound |
+| 7 | Wait | milliseconds |
 | 8 | Set a state flag | flag, value |
 | 9 | Toggle a state flag | flag |
 | 10 | Set a switch and its ring | switch, position |
@@ -254,8 +256,18 @@ read so far:
 | 12, 13 | Enable, disable a trigger | trigger |
 | 14, 15 | Enable, disable an area | area |
 | 16, 17 | Enable, disable a switch | switch |
+| 35, 36 | Open, shut two doors together | door, door, speed, waypoint, sound |
 | 43 | Jump if every player character slot in use is inside an area | area |
 | 55 | Run a trigger, unless the argument is 0 | trigger |
+
+The door instructions take time: the game moves the door a little each frame until it has
+arrived (`0045ae10`), as [level-drawing.md](../systems/level-drawing.md#doors) describes. The
+door is an object id made of the level's slot and the door's `d6entid`, and the speed is what
+the door moves in 35 ms. Once the door has opened the game clears bit 0 of the flags of the
+waypoint named, and sets it once the door has shut; a waypoint of 0 names none. The last
+argument is a sound for the movement, which was not followed. Opcodes 47 and 105 move doors
+too, the first by a limited way and the second for as long as a state flag is set; only the
+names of their arguments were read.
 
 `EventScripts::parse` joins the two files, turns jump offsets into instruction indices and
 refuses code that uses an argument its event does not declare.
@@ -311,7 +323,7 @@ release.
 ## Open points
 
 - The objects placed on the terrain, which ids below 100000 refer to.
-- The other 97 event opcodes in use.
+- The other 82 event opcodes in use, among them 47 and 105, which move doors.
 - The four groups of trap effects, and what the trap level feeds into.
 - Switch flags `0x04` and `0x40`.
 - The difference between the party list and creature slots 0 to 7 in the watch modes.
