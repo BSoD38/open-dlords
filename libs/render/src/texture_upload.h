@@ -19,4 +19,8 @@ bool can_upload(std::span<const formats::Picture> levels);
 // pictures that cannot be uploaded.
 Image upload_texture(const Device& device, std::span<const formats::Picture> levels);
 
+// A texture of two signed parts for each texel, by rows from the top. Throws a RenderError when
+// the parts are not those of a picture of that size.
+Image upload_signed_pairs(const Device& device, VkExtent2D extent, std::span<const std::int8_t> pairs);
+
 } // namespace odl::render

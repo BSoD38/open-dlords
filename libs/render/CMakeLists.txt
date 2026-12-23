@@ -11,7 +11,7 @@ add_library(odl::render ALIAS odl_render)
 
 set(shader_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${shader_dir})
-foreach(shader model.vert model.frag level.vert level.frag)
+foreach(shader model.vert model.frag level.vert level.frag water.vert water.frag)
     add_custom_command(
         OUTPUT ${shader_dir}/${shader}.inc
         COMMAND Vulkan::glslc -mfmt=num -o ${shader_dir}/${shader}.inc ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}

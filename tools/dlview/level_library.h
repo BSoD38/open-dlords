@@ -2,12 +2,14 @@
 
 #include "odl/formats/picture.h"
 #include "odl/data/model_table.h"
+#include "odl/data/segment_table.h"
 #include "odl/formats/data_tables.h"
 #include "odl/formats/level_bsp.h"
 #include "odl/level/doors.h"
 #include "odl/level/level_mesh.h"
 #include "odl/level/lighting.h"
 #include "odl/level/props.h"
+#include "odl/level/water.h"
 
 #include <glm/glm.hpp>
 
@@ -36,6 +38,8 @@ struct Level {
     // What hides a light from a prop.
     odl::formats::LevelBsp solids;
     std::vector<odl::level::Door> doors;
+    // Of a level with water, when the install has the pictures.
+    std::optional<odl::level::WaterPictures> water;
     glm::vec3 centre{0.0F};
 };
 
@@ -43,8 +47,11 @@ struct Level {
 class LevelLibrary {
 public:
     // `models` is the game's table of models, which the props of a level are made by. Without
-    // it the levels have no props.
-    explicit LevelLibrary(std::filesystem::path game_dir, const odl::data::ModelTable* models = nullptr);
+    // it the levels have no props. `segments` tells which picture the water of a level mirrors;
+    // without it, and on a level of no segment that names one, the water mirrors the picture
+    // the game starts with.
+    explicit LevelLibrary(std::filesystem::path game_dir, const odl::data::ModelTable* models = nullptr,
+                          const odl::data::SegmentTable* segments = nullptr);
 
     const std::vector<std::string>& names() const { return names_; }
     // The index of the level of that name, written with or without .bsp and in any case.
@@ -54,8 +61,11 @@ public:
     const std::optional<odl::formats::RecordTable>& prop_kinds() const { return prop_kinds_; }
 
 private:
+    std::optional<odl::level::WaterPictures> water_of(const std::string& level) const;
+
     std::filesystem::path game_dir_;
     const odl::data::ModelTable* models_ = nullptr;
+    const odl::data::SegmentTable* segments_ = nullptr;
     std::optional<odl::formats::RecordTable> prop_kinds_;
     std::vector<std::string> names_;
 };

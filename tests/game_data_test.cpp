@@ -31,6 +31,7 @@
 #include "odl/level/level_mesh.h"
 #include "odl/level/lighting.h"
 #include "odl/level/props.h"
+#include "odl/level/water.h"
 #include "odl/model/drawable.h"
 
 #include "temporary_directory.h"
@@ -85,10 +86,13 @@ const fs::path& imported_from(const fs::path& install) {
     return place->second.path;
 }
 
-bool is_steam_edition(const fs::path& install) {
-    auto name = odl::importer::find_game_executable(install).filename().string();
+std::string lower(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return name == "dlsteamedition.exe";
+    return name;
+}
+
+bool is_steam_edition(const fs::path& install) {
+    return lower(odl::importer::find_game_executable(install).filename().string()) == "dlsteamedition.exe";
 }
 
 std::vector<fs::path> files_matching(const fs::path& root, const std::string& pattern) {
@@ -870,8 +874,9 @@ TEST_CASE("game data: the walls of every level make a mesh, textured and lit as 
                 CHECK(batch.texture < textures.size());
                 batched += batch.index_count;
             }
-            CHECK(batched == mesh.indices.size());
-            CHECK(mesh.indices.size() == 3 * (mesh.vertices.size() - 2 * mesh.drawn_faces));
+            CHECK(batched == mesh.first_water_index);
+            CHECK(batched + mesh.water_index_count == mesh.indices.size());
+            CHECK(mesh.indices.size() == 3 * (mesh.vertices.size() - 2 * (mesh.drawn_faces + mesh.water_faces)));
             CHECK(std::all_of(mesh.indices.begin(), mesh.indices.end(),
                               [&](std::uint32_t index) { return index < mesh.vertices.size(); }));
             CHECK(std::all_of(mesh.vertices.begin(), mesh.vertices.end(), [](const odl::level::Vertex& vertex) {
@@ -920,6 +925,116 @@ TEST_CASE("game data: the walls of every level make a mesh, textured and lit as 
         CHECK(door_faces_fitted * 5 > door_faces * 4);
         CHECK(windows == 10);
         CHECK(windows_fitted == windows);
+    }
+}
+
+TEST_CASE("game data: every level's water is half its liquid faces, lit, and mirrors a picture its segment names") {
+    using odl::data::SegmentTable;
+    using odl::level::WavePicture;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto table = SegmentTable::parse(read_file(imported_from(root) / SegmentTable::file_name));
+        const auto water_directory = find_file_ignoring_case(root, "waterart");
+        REQUIRE(water_directory.has_value());
+        const auto picture_file = [&](const std::string& name) {
+            const auto path = find_file_ignoring_case(*water_directory, name);
+            REQUIRE(path.has_value());
+            return read_file(*path);
+        };
+
+        const auto waves = WavePicture::from_heights(read_indexed_bmp(picture_file("WaterbumpB01.bmp")));
+        CHECK(waves.width == 512);
+        CHECK(waves.height == 512);
+        // The heights fall gently enough that no difference comes round.
+        const auto steepest = std::ranges::max(waves.slopes, {}, [](std::int8_t slope) { return std::abs(slope); });
+        CHECK(std::abs(steepest) == 89);
+
+        std::size_t water = 0;
+        std::size_t upright = 0;
+        std::size_t sloping = 0;
+        std::map<std::string, std::size_t> by_picture;
+        std::set<std::string> levels_with_water;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto lightmaps = LevelLightmaps::parse(read_companion(path, "lf"), read_companion(path, "ls"));
+            std::vector<std::uint32_t> sizes;
+            for (const auto& texture : LevelTextures::parse(read_companion(path, "twd")).textures) {
+                sizes.push_back(texture.size);
+            }
+            const auto mesh = odl::level::LevelMesh::build(bsp, sizes, &lightmaps);
+            CHECK(mesh.water_faces * 2 == mesh.liquid_faces);
+            if (mesh.water_faces == 0) {
+                CHECK(mesh.water_index_count == 0);
+                continue;
+            }
+
+            // All of it is in the level's first model, which no door moves.
+            REQUIRE(!bsp.models.empty());
+            std::size_t triangles = 0;
+            std::size_t faces = 0;
+            for (std::size_t i = 0; i < bsp.models.front().face_count; ++i) {
+                const auto index = bsp.models.front().first_face + i;
+                const auto& face = bsp.faces[index];
+                const auto& info = bsp.texture_infos[face.texture_info];
+                if (!info.has_texture() || (info.texture_flags() & odl::level::liquid_flags) == 0) {
+                    continue;
+                }
+                CHECK((info.texture_flags() & odl::level::liquid_flags) == odl::level::water_flag);
+                CHECK(lightmaps.faces[index].lit());
+                if (face.side != 0) {
+                    continue;
+                }
+                ++faces;
+                triangles += face.edge_count - 2;
+                const auto& normal = bsp.planes[face.plane].normal;
+                upright += normal.y == 0.0F ? 1 : 0;
+                sloping += normal.y != 0.0F && normal.y != 1.0F ? 1 : 0;
+            }
+            CHECK(faces == mesh.water_faces);
+            CHECK(mesh.water_index_count == triangles * 3);
+            for (std::size_t i = 0; i < mesh.water_index_count; ++i) {
+                const auto& corner = mesh.vertices[mesh.indices[mesh.first_water_index + i]];
+                CHECK(corner.texture_coordinates[0] == corner.position.x / 1024);
+                CHECK(corner.texture_coordinates[1] == corner.position.z / 1024);
+                CHECK(corner.lightmap_coordinates[0] >= 0.0F);
+                CHECK(corner.lightmap_coordinates[1] >= 0.0F);
+                CHECK(corner.lightmap_coordinates[0] <= static_cast<float>(mesh.lightmap.width));
+                CHECK(corner.lightmap_coordinates[1] <= static_cast<float>(mesh.lightmap.height));
+            }
+            water += mesh.water_faces;
+
+            const auto name = lower(path.stem().string());
+            levels_with_water.insert(name);
+            std::set<std::string> mirrored;
+            for (const auto& segment : table.segments) {
+                const bool holds_it = std::ranges::any_of(
+                    segment.levels, [&](const odl::data::SegmentLevel& level) { return lower(level.name) == name; });
+                if (holds_it) {
+                    REQUIRE(segment.settings.has_value());
+                    mirrored.insert(segment.settings->water_texture);
+                }
+            }
+            // Whichever of its segments the party is in, the level's water mirrors the same picture.
+            REQUIRE(mirrored.size() == 1);
+            CHECK(!mirrored.begin()->empty());
+            by_picture[*mirrored.begin()] += mesh.water_faces;
+        }
+        CHECK(water == 3765);
+        CHECK(upright == 15);
+        CHECK(sloping == 6);
+        CHECK(levels_with_water.size() == 13);
+        CHECK(by_picture == std::map<std::string, std::size_t>{
+                                {"lavawater00.bmp", 1054}, {"poolwater00.bmp", 265}, {"sewerceilingB01.bmp", 2446}});
+
+        // Each picture the water mirrors has an alpha of its own.
+        for (const auto& name : {"lavawater00.bmp", "poolwater00.bmp", "sewerceilingB01.bmp", "skywrapE.bmp"}) {
+            CAPTURE(name);
+            const auto picture = read_bmp_with_alpha(picture_file(name));
+            CHECK(picture.has_alpha);
+            CHECK(picture.height == 512);
+            CHECK(picture.width == (std::string_view(name) == "skywrapE.bmp" ? 1024 : 512));
+        }
     }
 }
 
@@ -2050,6 +2165,7 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
         std::size_t painted = 0;
         std::size_t painted_to_no_effect = 0;
         std::size_t samples_raised = 0;
+        std::size_t samples_of_water_changed = 0;
         std::size_t levels_painted = 0;
         std::size_t lit_by_their_models = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
@@ -2120,6 +2236,21 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
             painted += on_walls.size();
             samples_raised += raised_here;
             levels_painted += raised_here != 0;
+            for (const auto& patch : mesh.patches) {
+                const auto& info = bsp.texture_infos[bsp.faces[patch.face].texture_info];
+                if ((info.texture_flags() & odl::level::water_flag) == 0) {
+                    continue;
+                }
+                for (std::uint32_t y = 0; y < patch.height; ++y) {
+                    for (std::uint32_t x = 0; x < patch.width; ++x) {
+                        const auto at = (std::size_t{patch.y + y} * mesh.lightmap.width + patch.x + x) * 4;
+                        samples_of_water_changed +=
+                            !std::equal(unpainted.begin() + static_cast<std::ptrdiff_t>(at),
+                                        unpainted.begin() + static_cast<std::ptrdiff_t>(at + 4),
+                                        mesh.lightmap.rgba.begin() + static_cast<std::ptrdiff_t>(at));
+                    }
+                }
+            }
             // Nothing gets darker, and no sample changes that no light raised.
             CHECK((raised_here != 0) == (mesh.lightmap.rgba != unpainted));
             CHECK(std::ranges::equal(unpainted, mesh.lightmap.rgba,
@@ -2179,7 +2310,8 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
         CHECK(lit_at_their_edge_alone == 234);
         CHECK(painted == (steam ? 325 : 314));
         CHECK(painted_to_no_effect == (steam ? 21 : 16));
-        CHECK(samples_raised == (steam ? 187772 : 187467));
+        CHECK(samples_raised == (steam ? 187785 : 187480));
+        CHECK(samples_of_water_changed == 13);
         CHECK(levels_painted == (steam ? 34 : 33));
         CHECK(lit_by_their_models == 493);
     }

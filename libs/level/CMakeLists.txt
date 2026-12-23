@@ -4,6 +4,7 @@ add_library(odl_level
     src/lighting.cpp
     src/props.cpp
     src/wall_light.cpp
+    src/water.cpp
 )
 add_library(odl::level ALIAS odl_level)
 

@@ -129,19 +129,119 @@ TEST_CASE("a level mesh has the walls of each model by texture, turned for the g
 
     CHECK(mesh.drawn_faces == 4);
     CHECK(mesh.liquid_faces == 2);
+    CHECK(mesh.water_faces == 1);
     CHECK(mesh.faces_without_texture == 1);
     REQUIRE(mesh.batches.size() == 3);
     CHECK(mesh.batches[0] == level::Batch{0, 0, 0, 3});
     CHECK(mesh.batches[1] == level::Batch{0, 1, 3, 15});
     CHECK(mesh.batches[2] == level::Batch{1, 1, 18, 3});
-    REQUIRE(mesh.vertices.size() == 15);
+    CHECK(mesh.first_water_index == 21);
+    CHECK(mesh.water_index_count == 3);
+    REQUIRE(mesh.vertices.size() == 18);
     CHECK(mesh.vertices[1].position == Vec3{32, 0, 0});
     CHECK(mesh.vertices[1].texture_coordinates == std::array{0.5F, 0.0F});
     CHECK(mesh.vertices[5].position == Vec3{64, 64, 0});
     CHECK(mesh.vertices[5].texture_coordinates == std::array{0.5F, -0.5F});
     CHECK(mesh.vertices[14].position == Vec3{100, 32, 0});
     CHECK(mesh.vertices[14].texture_coordinates == std::array{200.0F / 256, -0.25F});
-    CHECK(mesh.indices == std::vector<std::uint32_t>{0, 2, 1, 3, 5, 4, 3, 6, 5, 7, 9, 8, 7, 10, 9, 7, 11, 10, 12, 14, 13});
+    CHECK(mesh.indices == std::vector<std::uint32_t>{0,  2,  1, 3,  5,  4,  3,  6,  5,  7,  9,  8,
+                                                     7,  10, 9, 7,  11, 10, 12, 14, 13, 15, 17, 16});
+}
+
+TEST_CASE("a level mesh has the water of every model after the walls: faces with the flag that look as their planes") {
+    LevelBsp bsp;
+    bsp.texture_infos = {
+        texture_info(across, down, {0, 0, 0}, 0),
+        // The texture a water face names is not drawn, and the level need not have it.
+        texture_info(across, down, {0, 0, 0}, static_cast<std::int32_t>(0x8000 | 9)),
+        texture_info(across, down, {0, 0, 0}, static_cast<std::int32_t>(0x2000 | 0)),
+        texture_info(across, down, {0, 0, 0}, static_cast<std::int32_t>(0x8000 | 0x2000 | 0)),
+    };
+    add_face(bsp, {{0, 10, 0}, {0, 10, 512}, {256, 10, 512}, {256, 10, 0}}, 1);
+    add_face(bsp, {{0, 10, 0}, {256, 10, 0}, {256, 10, 512}, {0, 10, 512}}, 1);
+    bsp.faces.back().side = 1;
+    add_face(bsp, {{0, 0, 0}, {32, 0, 0}, {0, 32, 0}}, 2);
+    add_face(bsp, {{0, 0, 0}, {32, 0, 0}, {0, 32, 0}}, 0);
+    add_face(bsp, {{-1024, 5, 2048}, {-512, 5, 2048}, {-512, 9, 3072}}, 3);
+    add_model(bsp, 0, 4);
+    add_model(bsp, 4, 1);
+    const std::vector<std::uint32_t> sizes{128};
+
+    const auto mesh = level::LevelMesh::build(bsp, sizes);
+
+    CHECK(mesh.drawn_faces == 1);
+    CHECK(mesh.liquid_faces == 4);
+    CHECK(mesh.water_faces == 2);
+    REQUIRE(mesh.batches.size() == 1);
+    CHECK(mesh.batches[0] == level::Batch{0, 0, 0, 3});
+    CHECK(mesh.first_water_index == 3);
+    CHECK(mesh.water_index_count == 9);
+    CHECK(mesh.indices == std::vector<std::uint32_t>{0, 2, 1, 3, 5, 4, 3, 6, 5, 7, 9, 8});
+    REQUIRE(mesh.vertices.size() == 10);
+    // The wave picture is laid by x and z, once over 1024 units.
+    CHECK(mesh.vertices[3].position == Vec3{0, 10, 0});
+    CHECK(mesh.vertices[3].texture_coordinates == std::array{0.0F, 0.0F});
+    CHECK(mesh.vertices[4].texture_coordinates == std::array{0.0F, 0.5F});
+    CHECK(mesh.vertices[5].position == Vec3{256, 10, 512});
+    CHECK(mesh.vertices[5].texture_coordinates == std::array{0.25F, 0.5F});
+    CHECK(mesh.vertices[6].texture_coordinates == std::array{0.25F, 0.0F});
+    CHECK(mesh.vertices[7].texture_coordinates == std::array{-1.0F, 2.0F});
+    CHECK(mesh.vertices[9].position == Vec3{-512, 9, 3072});
+    CHECK(mesh.vertices[9].texture_coordinates == std::array{-0.5F, 3.0F});
+}
+
+TEST_CASE("a level mesh lights the corners of water by the height of their face's highest corner") {
+    LevelBsp bsp;
+    bsp.texture_infos = {texture_info(across, down, {0, 0, 0}, static_cast<std::int32_t>(0x8000 | 0))};
+    bsp.planes = {{{0, 0, 1}, 0, 2}, {{0, 1, 0}, 0, 1}};
+    // Water that stands upright, on x and y.
+    add_face(bsp, {{0, 0, 0}, {64, 0, 0}, {64, 128, 0}, {0, 128, 0}}, 0);
+    add_face(bsp, {{0, 0, 0}, {0, 0, 128}, {64, 0, 128}}, 0);
+    bsp.faces.back().plane = 1;
+    add_face(bsp, {{0, 0, 0}, {0, 0, 128}, {64, 0, 128}}, 0);
+    bsp.faces.back().plane = 1;
+    add_face(bsp, {{0, 0, 0}, {0, 0, 128}, {64, 0, 128}}, 0);
+    bsp.faces.back().plane = 1;
+    add_model(bsp, 0, 4);
+    formats::LevelLightmaps lightmaps;
+    for (std::uint32_t i = 0; i < 32; ++i) {
+        lightmaps.samples.push_back(static_cast<std::uint16_t>(i * 977 + 5));
+    }
+    lightmaps.faces = {{0, 0, 2, 3, 0}, {0, 0, 2, 3, 6}, {}, {0, 0, 17, 1, 12}};
+
+    const auto mesh = level::LevelMesh::build(bsp, {}, &lightmaps);
+
+    CHECK(mesh.water_faces == 3);
+    CHECK(mesh.faces_with_too_large_a_lightmap == 1);
+    CHECK(mesh.first_water_index == 0);
+    CHECK(mesh.water_index_count == 12);
+    REQUIRE(mesh.vertices.size() == 10);
+
+    const auto upright = patch_of(mesh, 0, {0, 2}, 2, 3);
+    CHECK(holds(mesh.lightmap, upright, std::span(lightmaps.samples).subspan(0, 6)));
+    const auto on_upright = [&](std::size_t vertex) {
+        const auto at = mesh.vertices[vertex].lightmap_coordinates;
+        return std::array{at[0] - static_cast<float>(upright.x), at[1] - static_cast<float>(upright.y)};
+    };
+    CHECK(mesh.vertices[1].position == Vec3{64, 0, 0});
+    CHECK(on_upright(1) == std::array{1.0F, 2.0F});
+    CHECK(on_upright(2) == std::array{1.0F, 2.0F});
+    CHECK(on_upright(3) == std::array{0.0F, 2.0F});
+
+    const auto level_water = patch_of(mesh, 4, {0, 0}, 2, 3);
+    CHECK(holds(mesh.lightmap, level_water, std::span(lightmaps.samples).subspan(6, 6)));
+    CHECK(mesh.vertices[6].lightmap_coordinates ==
+          std::array{static_cast<float>(level_water.x) + 1.0F, static_cast<float>(level_water.y) + 2.0F});
+
+    // Water without samples is in full light.
+    const auto white = patch_of(mesh, 7, {1, 1}, 2, 2);
+    CHECK(mesh.vertices[9].lightmap_coordinates == mesh.vertices[7].lightmap_coordinates);
+    CHECK(texel(mesh.lightmap, white.x, white.y) == std::array<std::uint8_t, 4>{255, 255, 255, 255});
+
+    // What paints a light on the level finds the samples of its water as it finds those of its walls.
+    REQUIRE(mesh.patches.size() == 2);
+    CHECK(mesh.patches[0] == level::LightmapPatch{0, upright.x, upright.y, 2, 3, 0, 0});
+    CHECK(mesh.patches[1] == level::LightmapPatch{1, level_water.x, level_water.y, 2, 3, 0, 0});
 }
 
 TEST_CASE("a level's samples are a little brighter in each colour once loaded, up to full") {

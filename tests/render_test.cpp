@@ -1,4 +1,5 @@
 #include "mip_levels.h"
+#include "odl/level/water.h"
 #include "odl/render/device.h"
 #include "odl/render/level_renderer.h"
 #include "odl/render/model_renderer.h"
@@ -8,6 +9,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <initializer_list>
@@ -200,10 +202,56 @@ void lay_on_lightmap(level::LevelMesh& mesh, std::array<float, 2> from, std::arr
     corners[3].lightmap_coordinates = to;
 }
 
+// Water facing the camera at depth z, after the walls of its level, in full light. All of it has
+// one place in the wave picture.
+void add_water(level::LevelMesh& mesh, float left, float bottom, float right, float top, float z,
+               std::array<float, 2> in_the_waves = {0.5F, 0.5F}, bool turned_away = false) {
+    if (mesh.lightmap.rgba.empty()) {
+        mesh.lightmap = plain(2, 255, 255, 255);
+    }
+    const std::array<float, 2> in_the_light{1.0F, 1.0F};
+    const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+    mesh.vertices.push_back({{left, bottom, z}, in_the_waves, in_the_light});
+    mesh.vertices.push_back({{left, top, z}, in_the_waves, in_the_light});
+    mesh.vertices.push_back({{right, top, z}, in_the_waves, in_the_light});
+    mesh.vertices.push_back({{right, bottom, z}, in_the_waves, in_the_light});
+    if (mesh.water_index_count == 0) {
+        mesh.first_water_index = static_cast<std::uint32_t>(mesh.indices.size());
+    }
+    const auto corners = turned_away ? std::array{0U, 2U, 1U, 0U, 3U, 2U} : std::array{0U, 1U, 2U, 0U, 2U, 3U};
+    for (const std::uint32_t corner : corners) {
+        mesh.indices.push_back(first + corner);
+    }
+    mesh.water_index_count += 6;
+}
+
+const level::WavePicture level_waves{1, 1, {0, 0}};
+
+level::WavePicture waves_of_one_slope(std::int8_t to_the_right, std::int8_t downwards) {
+    return {1, 1, {to_the_right, downwards}};
+}
+
+// So far away that the way to it is the same from everywhere in the picture.
+glm::vec3 far_towards(glm::vec3 direction) {
+    return glm::normalize(direction) * 1.0e6F;
+}
+
 struct LevelScene {
     explicit LevelScene(const render::Device& graphics)
         : target(graphics, frame_size), renderer(graphics, target.render_pass()), device_(graphics) {}
     ~LevelScene() { CHECK(device_.complaints() == 0); }
+
+    // The walls, then the water as it is seen from `eye`.
+    formats::Picture draw_with_water(const glm::vec3& eye, const level::WaterMotion& motion = {}) {
+        const auto view = flat_view();
+        const glm::mat4 to_clip = view.projection * view.camera;
+        return target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                renderer.draw(commands, extent, to_clip, model_places);
+                renderer.draw_water(commands, extent, to_clip, eye, motion);
+            },
+            blue);
+    }
 
     formats::Picture draw() {
         const auto view = flat_view();
@@ -1250,4 +1298,335 @@ TEST_CASE("a level renderer refuses a level whose parts do not fit together and 
     short_of_pixels[0][0].rgba.pop_back();
     refused(good, short_of_pixels);
     refused(good, {{formats::Picture{0, 0, false, {}}}});
+}
+
+TEST_CASE("a level's water looked down on glints by the alpha of what it mirrors and lets a quarter through") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_wall(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 1.0F, 0);
+    add_water(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.5F);
+    const std::vector<LevelTexture> textures{{plain(1, 255, 0, 0)}};
+    const auto from_above = far_towards({0.0F, 1.0F, 0.0F});
+    LevelScene scene(*graphics);
+
+    level::WaterPictures water{picture(1, 1, {40, 80, 120, 255}), level_waves};
+    scene.renderer.load(mesh, textures, &water);
+    auto drawn = scene.draw_with_water(from_above);
+    check_colour(drawn, -0.5F, 0.0F, {159, 86, 67});
+    check_colour(drawn, 0.5F, 0.0F, red);
+
+    water.mirrored = picture(1, 1, {40, 80, 120, 102});
+    scene.renderer.load(mesh, textures, &water);
+    check_colour(scene.draw_with_water(from_above), -0.5F, 0.0F, {102, 34, 27});
+
+    water.mirrored = picture(1, 1, {40, 80, 120, 0});
+    scene.renderer.load(mesh, textures, &water);
+    check_colour(scene.draw_with_water(from_above), -0.5F, 0.0F, {64, 0, 0});
+}
+
+TEST_CASE("a level's water mirrors more the lower it is looked at from, and is not seen through from low down") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_wall(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 1.0F, 0);
+    add_water(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F);
+    const std::vector<LevelTexture> textures{{plain(1, 255, 0, 0)}};
+    LevelScene scene(*graphics);
+
+    level::WaterPictures water{picture(1, 1, {40, 80, 120, 0}), level_waves};
+    scene.renderer.load(mesh, textures, &water);
+    check_colour(scene.draw_with_water(far_towards({0.0F, 0.0F, -1.0F})), 0.0F, 0.0F, {40, 80, 120});
+    check_colour(scene.draw_with_water(far_towards({0.0F, 0.6F, -0.8F})), 0.0F, 0.0F, {16, 32, 48});
+    check_colour(scene.draw_with_water(far_towards({0.0F, 0.8F, -0.6F})), 0.0F, 0.0F, {33, 14, 22});
+    // From under the water.
+    check_colour(scene.draw_with_water(far_towards({0.0F, -1.0F, 0.0F})), 0.0F, 0.0F, {40, 80, 120});
+
+    water.mirrored = picture(1, 1, {40, 80, 120, 255});
+    scene.renderer.load(mesh, textures, &water);
+    check_colour(scene.draw_with_water(far_towards({0.0F, 0.0F, -1.0F})), 0.0F, 0.0F, {168, 195, 209});
+}
+
+TEST_CASE("which part of its picture a level's water mirrors goes by the way to the eye across the ground") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_water(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F);
+    LevelScene scene(*graphics);
+
+    // Red on the left and green on the right.
+    level::WaterPictures water{picture(4, 1, {255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0}), level_waves};
+    scene.renderer.load(mesh, {}, &water);
+    check_colour(scene.draw_with_water(far_towards({0.3F, 0.0F, -0.954F})), 0.0F, 0.0F, red);
+    check_colour(scene.draw_with_water(far_towards({-0.3F, 0.0F, -0.954F})), 0.0F, 0.0F, green);
+    check_colour(scene.draw_with_water(far_towards({0.3F, 0.0F, 0.954F})), 0.0F, 0.0F, red);
+
+    // Red at the top and green at the bottom.
+    water.mirrored = picture(1, 4, {255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0});
+    scene.renderer.load(mesh, {}, &water);
+    check_colour(scene.draw_with_water(far_towards({0.954F, 0.0F, 0.3F})), 0.0F, 0.0F, red);
+    check_colour(scene.draw_with_water(far_towards({0.954F, 0.0F, -0.3F})), 0.0F, 0.0F, green);
+}
+
+TEST_CASE("the wave picture bends what a level's water mirrors, turned and slid by the water's motion") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_water(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F, {0.25F, 0.5F});
+    LevelScene scene(*graphics);
+
+    // Black, then 64 more red with each of four pixels, then red: 0.04 of the picture's width
+    // makes 51 of red where it rises.
+    formats::Picture rising{20, 1, true, {}};
+    for (int column = 0; column < 20; ++column) {
+        const auto redness = static_cast<std::uint8_t>(std::clamp((column - 8) * 64, 0, 255));
+        rising.rgba.insert(rising.rgba.end(), {std::byte{redness}, std::byte{0}, std::byte{0}, std::byte{0}});
+    }
+    // Mirrors 0.46 of the way across the picture, between the pixel that is black and the first that is not.
+    const auto eye = far_towards({0.04F, 0.0F, -1.0F});
+    const level::WaterMotion still;
+    const level::WaterMotion quarter_turn{{0.0F, 0.0F}, {0.0F, 1.0F}};
+    const auto redness_with = [&](const level::WavePicture& waves, const level::WaterMotion& motion) {
+        const level::WaterPictures water{rising, waves};
+        scene.renderer.load(mesh, {}, &water);
+        const auto colour = colour_at(scene.draw_with_water(eye, motion), 0.0F, 0.0F);
+        CHECK(colour[1] == 0);
+        CHECK(colour[2] == 0);
+        return colour[0];
+    };
+    const int unbent = 45;
+    const int bent_right = 96;
+
+    CHECK(std::abs(redness_with(level_waves, still) - unbent) <= slack);
+    CHECK(std::abs(redness_with(waves_of_one_slope(127, 0), still) - bent_right) <= slack);
+    CHECK(redness_with(waves_of_one_slope(-127, 0), still) == 0);
+    CHECK(redness_with(waves_of_one_slope(-128, 0), still) == 0);
+    // A slope downwards bends the picture downwards, which this one does not show.
+    CHECK(std::abs(redness_with(waves_of_one_slope(0, 127), still) - unbent) <= slack);
+
+    CHECK(std::abs(redness_with(waves_of_one_slope(127, 0), quarter_turn) - unbent) <= slack);
+    CHECK(std::abs(redness_with(waves_of_one_slope(0, 127), quarter_turn) - bent_right) <= slack);
+    CHECK(redness_with(waves_of_one_slope(0, -127), quarter_turn) == 0);
+
+    // The water is at a quarter of a picture that slopes one way on its left half and the other on its right.
+    const level::WavePicture two_slopes{2, 1, {127, 0, -127, 0}};
+    CHECK(std::abs(redness_with(two_slopes, still) - bent_right) <= slack);
+    CHECK(redness_with(two_slopes, {{0.5F, 0.0F}, {1.0F, 0.0F}}) == 0);
+    CHECK(std::abs(redness_with(two_slopes, {{0.25F, 0.0F}, {1.0F, 0.0F}}) - unbent) <= slack);
+    CHECK(std::abs(redness_with(two_slopes, {{0.0F, 0.75F}, {1.0F, 0.0F}}) - bent_right) <= slack);
+}
+
+TEST_CASE("a level's water faces the eye a little more where its waves lean to it, and never less") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_water(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F);
+    LevelScene scene(*graphics);
+    const auto brightness = [&](const level::WavePicture& waves, glm::vec3 towards, const level::WaterMotion& motion) {
+        const level::WaterPictures water{picture(1, 1, {255, 255, 255, 0}), waves};
+        scene.renderer.load(mesh, {}, &water);
+        return colour_at(scene.draw_with_water(far_towards(towards), motion), 0.0F, 0.0F)[0];
+    };
+    const level::WaterMotion still;
+    const level::WaterMotion quarter_turn{{0.0F, 0.0F}, {0.0F, 1.0F}};
+    const int leaning = 250; // a fiftieth less of what it mirrors
+
+    CHECK(brightness(level_waves, {1.0F, 0.0F, 0.0F}, still) == 255);
+    CHECK(std::abs(brightness(waves_of_one_slope(127, 0), {1.0F, 0.0F, 0.0F}, still) - leaning) <= 1);
+    CHECK(brightness(waves_of_one_slope(-127, 0), {1.0F, 0.0F, 0.0F}, still) == 255);
+    CHECK(brightness(waves_of_one_slope(127, 0), {-1.0F, 0.0F, 0.0F}, still) == 255);
+    CHECK(brightness(waves_of_one_slope(127, 0), {0.0F, 0.0F, 1.0F}, still) == 255);
+    CHECK(std::abs(brightness(waves_of_one_slope(0, 127), {0.0F, 0.0F, 1.0F}, still) - leaning) <= 1);
+
+    CHECK(std::abs(brightness(waves_of_one_slope(127, 0), {0.0F, 0.0F, 1.0F}, quarter_turn) - leaning) <= 1);
+    CHECK(brightness(waves_of_one_slope(127, 0), {1.0F, 0.0F, 0.0F}, quarter_turn) == 255);
+    CHECK(std::abs(brightness(waves_of_one_slope(0, -127), {1.0F, 0.0F, 0.0F}, quarter_turn) - leaning) <= 1);
+}
+
+TEST_CASE("a level's water takes the light laid on it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_water(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.5F);
+    add_water(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 0.5F);
+    mesh.lightmap = picture(2, 2, {128, 255, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 128, 64, 255});
+    for (auto& corner : std::span(mesh.vertices).first(4)) {
+        corner.lightmap_coordinates = {1.5F, 1.5F};
+    }
+    for (auto& corner : std::span(mesh.vertices).last(4)) {
+        corner.lightmap_coordinates = {0.5F, 0.5F};
+    }
+    const level::WaterPictures water{picture(1, 1, {200, 100, 50, 0}), level_waves};
+    const auto eye = far_towards({0.0F, 0.0F, -1.0F});
+    LevelScene scene(*graphics);
+    scene.renderer.load(mesh, {}, &water);
+
+    auto drawn = scene.draw_with_water(eye);
+    check_colour(drawn, -0.5F, 0.0F, {200, 50, 13});
+    check_colour(drawn, 0.5F, 0.0F, {100, 100, 0});
+
+    scene.renderer.lit = false;
+    drawn = scene.draw_with_water(eye);
+    check_colour(drawn, -0.5F, 0.0F, {200, 100, 50});
+    check_colour(drawn, 0.5F, 0.0F, {200, 100, 50});
+
+    // The light of the water moves with that of the walls: half a sample towards the black one.
+    scene.renderer.lit = true;
+    scene.renderer.lightmap_shift = -0.5F;
+    for (auto& corner : std::span(mesh.vertices).first(4)) {
+        corner.lightmap_coordinates = {1.0F, 2.0F};
+    }
+    scene.renderer.load(mesh, {}, &water);
+    check_colour(scene.draw_with_water(eye), -0.5F, 0.0F, {0, 0, 0});
+}
+
+TEST_CASE("a level's water is seen from both sides, and hides what is drawn after it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_wall(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 1.0F, 0);
+    add_wall(mesh, 0.0F, 0.0F, 1.0F, 1.0F, 0.25F, 0);
+    add_water(mesh, -1.0F, 0.0F, 1.0F, 1.0F, 0.5F);
+    add_water(mesh, -1.0F, -1.0F, 1.0F, 0.0F, 0.5F, {0.5F, 0.5F}, true);
+    const std::vector<LevelTexture> textures{{plain(1, 255, 0, 0)}};
+    const level::WaterPictures water{picture(1, 1, {0, 0, 0, 255}), level_waves};
+    const auto from_above = far_towards({0.0F, 1.0F, 0.0F});
+    const Rgb over_red{159, 86, 67};
+    const Rgb over_the_background{96, 86, 131};
+    LevelScene scene(*graphics);
+    scene.renderer.load(mesh, textures, &water);
+
+    auto drawn = scene.draw_with_water(from_above);
+    check_colour(drawn, -0.5F, 0.5F, over_red);
+    check_colour(drawn, -0.5F, -0.5F, over_red);
+    check_colour(drawn, 0.5F, -0.5F, over_the_background);
+    // The wall in front of the water.
+    check_colour(drawn, 0.5F, 0.5F, red);
+
+    const auto view = flat_view();
+    const glm::mat4 to_clip = view.projection * view.camera;
+    drawn = scene.target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) {
+            scene.renderer.draw_water(commands, extent, to_clip, from_above);
+            scene.renderer.draw(commands, extent, to_clip);
+        },
+        blue);
+    check_colour(drawn, -0.5F, 0.5F, over_the_background);
+    check_colour(drawn, -0.5F, -0.5F, over_the_background);
+    check_colour(drawn, 0.5F, 0.5F, red);
+}
+
+TEST_CASE("a level renderer draws the water it has pictures for, of a level with walls or without") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_wall(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 1.0F, 0);
+    add_water(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F);
+    level::LevelMesh water_alone;
+    add_water(water_alone, 0.0F, -1.0F, 1.0F, 1.0F, 0.5F);
+    level::LevelMesh dry;
+    add_wall(dry, -1.0F, -1.0F, 0.0F, 1.0F, 1.0F, 0);
+    const std::vector<LevelTexture> textures{{plain(1, 255, 0, 0)}};
+    const level::WaterPictures water{picture(1, 1, {40, 80, 120, 0}), level_waves};
+    const auto eye = far_towards({0.0F, 0.0F, -1.0F});
+    const Rgb mirrored{40, 80, 120};
+    LevelScene scene(*graphics);
+
+    check_colour(scene.draw_with_water(eye), 0.0F, 0.0F, background);
+
+    scene.renderer.load(mesh, textures);
+    auto drawn = scene.draw_with_water(eye);
+    check_colour(drawn, -0.5F, 0.0F, red);
+    check_colour(drawn, 0.5F, 0.0F, background);
+
+    scene.renderer.load(mesh, textures, &water);
+    drawn = scene.draw_with_water(eye);
+    check_colour(drawn, -0.5F, 0.0F, mirrored);
+    check_colour(drawn, 0.5F, 0.0F, mirrored);
+    // Only what is asked for is drawn.
+    check_colour(scene.draw(), 0.5F, 0.0F, background);
+
+    scene.renderer.load(water_alone, {}, &water);
+    drawn = scene.draw_with_water(eye);
+    check_colour(drawn, -0.5F, 0.0F, background);
+    check_colour(drawn, 0.5F, 0.0F, mirrored);
+
+    scene.renderer.load(water_alone, {});
+    check_colour(scene.draw_with_water(eye), 0.5F, 0.0F, background);
+
+    scene.renderer.load(mesh, textures, &water);
+    scene.renderer.load(dry, textures, &water);
+    drawn = scene.draw_with_water(eye);
+    check_colour(drawn, -0.5F, 0.0F, red);
+    check_colour(drawn, 0.5F, 0.0F, background);
+}
+
+TEST_CASE("a level renderer refuses water whose parts do not fit together and keeps the level it has") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh good;
+    add_water(good, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F);
+    const level::WaterPictures water{picture(1, 1, {40, 80, 120, 0}), level_waves};
+    const auto eye = far_towards({0.0F, 0.0F, -1.0F});
+    LevelScene scene(*graphics);
+    scene.renderer.load(good, {}, &water);
+
+    const auto refused = [&](const level::LevelMesh& mesh, const level::WaterPictures* pictures) {
+        CHECK_THROWS_AS(scene.renderer.load(mesh, {}, pictures), render::RenderError);
+        check_colour(scene.draw_with_water(eye), 0.0F, 0.0F, {40, 80, 120});
+    };
+    auto bad = good;
+    bad.water_index_count = 9;
+    refused(bad, &water);
+    refused(bad, nullptr);
+    bad = good;
+    bad.water_index_count = 4;
+    refused(bad, &water);
+    bad = good;
+    bad.first_water_index = 3;
+    refused(bad, &water);
+    bad = good;
+    bad.first_water_index = 7;
+    bad.water_index_count = 0;
+    refused(bad, nullptr);
+    bad = good;
+    bad.indices[2] = 4;
+    refused(bad, &water);
+    bad = good;
+    bad.lightmap = {};
+    refused(bad, &water);
+
+    auto pictures = water;
+    pictures.waves.slopes.pop_back();
+    refused(good, &pictures);
+    pictures = water;
+    pictures.waves = {0, 1, {}};
+    refused(good, &pictures);
+    pictures = water;
+    pictures.waves = {2, 1, {0, 0}};
+    refused(good, &pictures);
+    pictures = water;
+    pictures.mirrored.rgba.pop_back();
+    refused(good, &pictures);
+    pictures = water;
+    pictures.mirrored = {};
+    refused(good, &pictures);
 }

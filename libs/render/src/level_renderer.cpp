@@ -1,5 +1,6 @@
 #include "odl/render/level_renderer.h"
 
+#include "mip_levels.h"
 #include "texture_upload.h"
 
 #include <algorithm>
@@ -17,8 +18,17 @@ constexpr std::uint32_t vertex_code[] = {
 constexpr std::uint32_t fragment_code[] = {
 #include "level.frag.inc"
 };
+constexpr std::uint32_t water_vertex_code[] = {
+#include "water.vert.inc"
+};
+constexpr std::uint32_t water_fragment_code[] = {
+#include "water.frag.inc"
+};
 
 static_assert(sizeof(level::Vertex) == 28);
+
+constexpr std::uint32_t wall_pictures = 2;
+constexpr std::uint32_t water_pictures = 3;
 
 struct FrameData {
     glm::mat4 to_clip;
@@ -28,19 +38,58 @@ struct FrameData {
     float lit;
 };
 
-bool fits_together(const level::LevelMesh& mesh, std::span<const std::vector<formats::Picture>> textures) {
+struct WaterFrameData {
+    glm::mat4 to_clip;
+    glm::vec4 eye;
+    glm::vec2 lightmap_texel;
+    glm::vec2 slide;
+    glm::vec2 turn;
+    float lightmap_shift;
+    float lit;
+};
+
+void draw_on_all_of(VkCommandBuffer commands, VkExtent2D extent) {
+    const VkViewport viewport{0.0F, 0.0F, static_cast<float>(extent.width), static_cast<float>(extent.height),
+                              0.0F, 1.0F};
+    const VkRect2D scissor{{0, 0}, extent};
+    vkCmdSetViewport(commands, 0, 1, &viewport);
+    vkCmdSetScissor(commands, 0, 1, &scissor);
+}
+
+bool in_the_mesh(const level::LevelMesh& mesh, std::uint32_t first_index, std::uint32_t index_count) {
+    return index_count % 3 == 0 && first_index <= mesh.indices.size() &&
+           index_count <= mesh.indices.size() - first_index;
+}
+
+bool nothing_to_draw(const level::LevelMesh& mesh, const level::WaterPictures* water) {
+    const bool no_water = water == nullptr || mesh.water_index_count == 0;
+    return mesh.indices.empty() || (mesh.batches.empty() && no_water);
+}
+
+bool fits_together(const level::LevelMesh& mesh, std::span<const std::vector<formats::Picture>> textures,
+                   const level::WaterPictures* water) {
     const auto vertex_count = mesh.vertices.size();
     if (std::any_of(mesh.indices.begin(), mesh.indices.end(),
                     [vertex_count](std::uint32_t index) { return index >= vertex_count; })) {
         return false;
     }
-    const bool nothing_to_draw = mesh.batches.empty() || mesh.indices.empty();
-    if (!nothing_to_draw && !can_upload(std::span(&mesh.lightmap, 1))) {
+    if (!nothing_to_draw(mesh, water) && !can_upload(std::span(&mesh.lightmap, 1))) {
         return false;
     }
+    if (!in_the_mesh(mesh, mesh.first_water_index, mesh.water_index_count)) {
+        return false;
+    }
+    if (water != nullptr && mesh.water_index_count != 0) {
+        const auto& waves = water->waves;
+        const bool sound_waves = waves.width != 0 && waves.height != 0 && waves.width <= formats::Picture::max_side &&
+                                 waves.height <= formats::Picture::max_side &&
+                                 waves.slopes.size() == std::size_t{waves.width} * waves.height * 2;
+        if (!sound_waves || !can_upload(std::span(&water->mirrored, 1))) {
+            return false;
+        }
+    }
     return std::all_of(mesh.batches.begin(), mesh.batches.end(), [&](const level::Batch& batch) {
-        return batch.index_count % 3 == 0 && batch.first_index <= mesh.indices.size() &&
-               batch.index_count <= mesh.indices.size() - batch.first_index && batch.texture < textures.size() &&
+        return in_the_mesh(mesh, batch.first_index, batch.index_count) && batch.texture < textures.size() &&
                can_upload(textures[batch.texture]);
     });
 }
@@ -50,7 +99,7 @@ bool fits_together(const level::LevelMesh& mesh, std::span<const std::vector<for
 LevelRenderer::LevelRenderer(const Device& device, VkRenderPass render_pass) : device_(device) {
     try {
         make_layouts();
-        make_pipeline(render_pass);
+        make_pipelines(render_pass);
         make_samplers();
     } catch (...) {
         destroy();
@@ -71,136 +120,162 @@ void LevelRenderer::destroy() {
             vkDestroySampler(device, sampler, nullptr);
         }
     }
-    if (pipeline_ != VK_NULL_HANDLE) {
-        vkDestroyPipeline(device, pipeline_, nullptr);
+    for (const auto pipeline : {pipeline_, water_pipeline_}) {
+        if (pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, pipeline, nullptr);
+        }
     }
-    if (layout_ != VK_NULL_HANDLE) {
-        vkDestroyPipelineLayout(device, layout_, nullptr);
+    for (const auto layout : {layout_, water_layout_}) {
+        if (layout != VK_NULL_HANDLE) {
+            vkDestroyPipelineLayout(device, layout, nullptr);
+        }
     }
-    if (set_layout_ != VK_NULL_HANDLE) {
-        vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
+    for (const auto layout : {set_layout_, water_set_layout_}) {
+        if (layout != VK_NULL_HANDLE) {
+            vkDestroyDescriptorSetLayout(device, layout, nullptr);
+        }
     }
 }
 
 void LevelRenderer::make_layouts() {
-    std::array<VkDescriptorSetLayoutBinding, 2> pictures{};
-    for (std::uint32_t binding = 0; binding < pictures.size(); ++binding) {
-        pictures[binding].binding = binding;
-        pictures[binding].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        pictures[binding].descriptorCount = 1;
-        pictures[binding].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    }
-    VkDescriptorSetLayoutCreateInfo sets{};
-    sets.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    sets.bindingCount = static_cast<std::uint32_t>(pictures.size());
-    sets.pBindings = pictures.data();
-    check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout_), "lay out the shaders' data");
+    const auto lay_out = [this](std::uint32_t picture_count, std::uint32_t frame_size,
+                                VkDescriptorSetLayout& set_layout, VkPipelineLayout& layout) {
+        std::vector<VkDescriptorSetLayoutBinding> pictures(picture_count);
+        for (std::uint32_t binding = 0; binding < pictures.size(); ++binding) {
+            pictures[binding].binding = binding;
+            pictures[binding].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            pictures[binding].descriptorCount = 1;
+            pictures[binding].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        }
+        VkDescriptorSetLayoutCreateInfo sets{};
+        sets.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+        sets.bindingCount = picture_count;
+        sets.pBindings = pictures.data();
+        check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout), "lay out the shaders' data");
 
-    VkPushConstantRange frame{};
-    frame.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    frame.size = sizeof(FrameData);
-    VkPipelineLayoutCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    info.setLayoutCount = 1;
-    info.pSetLayouts = &set_layout_;
-    info.pushConstantRangeCount = 1;
-    info.pPushConstantRanges = &frame;
-    check(vkCreatePipelineLayout(device_.handle(), &info, nullptr, &layout_), "lay out the pipelines");
+        VkPushConstantRange frame{};
+        frame.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        frame.size = frame_size;
+        VkPipelineLayoutCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        info.setLayoutCount = 1;
+        info.pSetLayouts = &set_layout;
+        info.pushConstantRangeCount = 1;
+        info.pPushConstantRanges = &frame;
+        check(vkCreatePipelineLayout(device_.handle(), &info, nullptr, &layout), "lay out the pipelines");
+    };
+    lay_out(wall_pictures, sizeof(FrameData), set_layout_, layout_);
+    lay_out(water_pictures, sizeof(WaterFrameData), water_set_layout_, water_layout_);
 }
 
-void LevelRenderer::make_pipeline(VkRenderPass render_pass) {
-    const auto vertex = make_shader(device_, vertex_code);
-    VkShaderModule fragment = VK_NULL_HANDLE;
-    const auto drop_shaders = [&] {
-        vkDestroyShaderModule(device_.handle(), vertex, nullptr);
-        vkDestroyShaderModule(device_.handle(), fragment, nullptr);
-    };
-    try {
-        fragment = make_shader(device_, fragment_code);
-        std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
-        stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-        stages[0].module = vertex;
-        stages[0].pName = "main";
-        stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[1].module = fragment;
-        stages[1].pName = "main";
+void LevelRenderer::make_pipelines(VkRenderPass render_pass) {
+    // Water is seen from both sides and through, and hides what is drawn after it.
+    const auto make = [&](std::span<const std::uint32_t> vertex_shader, std::span<const std::uint32_t> fragment_shader,
+                          VkPipelineLayout layout, bool water, VkPipeline& pipeline) {
+        const auto vertex = make_shader(device_, vertex_shader);
+        VkShaderModule fragment = VK_NULL_HANDLE;
+        const auto drop_shaders = [&] {
+            vkDestroyShaderModule(device_.handle(), vertex, nullptr);
+            vkDestroyShaderModule(device_.handle(), fragment, nullptr);
+        };
+        try {
+            fragment = make_shader(device_, fragment_shader);
+            std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
+            stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+            stages[0].module = vertex;
+            stages[0].pName = "main";
+            stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+            stages[1].module = fragment;
+            stages[1].pName = "main";
 
-        const VkVertexInputBindingDescription binding{0, sizeof(level::Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
-        const std::array<VkVertexInputAttributeDescription, 3> attributes{{
-            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(level::Vertex, position)},
-            {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(level::Vertex, texture_coordinates)},
-            {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(level::Vertex, lightmap_coordinates)},
-        }};
-        VkPipelineVertexInputStateCreateInfo input{};
-        input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-        input.vertexBindingDescriptionCount = 1;
-        input.pVertexBindingDescriptions = &binding;
-        input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size());
-        input.pVertexAttributeDescriptions = attributes.data();
+            const VkVertexInputBindingDescription binding{0, sizeof(level::Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
+            const std::array<VkVertexInputAttributeDescription, 3> attributes{{
+                {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(level::Vertex, position)},
+                {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(level::Vertex, texture_coordinates)},
+                {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(level::Vertex, lightmap_coordinates)},
+            }};
+            VkPipelineVertexInputStateCreateInfo input{};
+            input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+            input.vertexBindingDescriptionCount = 1;
+            input.pVertexBindingDescriptions = &binding;
+            input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size());
+            input.pVertexAttributeDescriptions = attributes.data();
 
-        VkPipelineInputAssemblyStateCreateInfo assembly{};
-        assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-        assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+            VkPipelineInputAssemblyStateCreateInfo assembly{};
+            assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+            assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 
-        VkPipelineViewportStateCreateInfo viewport{};
-        viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-        viewport.viewportCount = 1;
-        viewport.scissorCount = 1;
+            VkPipelineViewportStateCreateInfo viewport{};
+            viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+            viewport.viewportCount = 1;
+            viewport.scissorCount = 1;
 
-        VkPipelineRasterizationStateCreateInfo raster{};
-        raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-        raster.polygonMode = VK_POLYGON_MODE_FILL;
-        raster.cullMode = VK_CULL_MODE_BACK_BIT;
-        raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
-        raster.lineWidth = 1.0F;
+            VkPipelineRasterizationStateCreateInfo raster{};
+            raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+            raster.polygonMode = VK_POLYGON_MODE_FILL;
+            raster.cullMode = water ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
+            raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
+            raster.lineWidth = 1.0F;
 
-        VkPipelineMultisampleStateCreateInfo samples{};
-        samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-        samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+            VkPipelineMultisampleStateCreateInfo samples{};
+            samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+            samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
-        VkPipelineDepthStencilStateCreateInfo depth{};
-        depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-        depth.depthTestEnable = VK_TRUE;
-        depth.depthWriteEnable = VK_TRUE;
-        depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+            VkPipelineDepthStencilStateCreateInfo depth{};
+            depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+            depth.depthTestEnable = VK_TRUE;
+            depth.depthWriteEnable = VK_TRUE;
+            depth.depthCompareOp = water ? VK_COMPARE_OP_LESS : VK_COMPARE_OP_LESS_OR_EQUAL;
 
-        VkPipelineColorBlendAttachmentState attachment{};
-        attachment.colorWriteMask =
-            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-        VkPipelineColorBlendStateCreateInfo blend{};
-        blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-        blend.attachmentCount = 1;
-        blend.pAttachments = &attachment;
+            VkPipelineColorBlendAttachmentState attachment{};
+            attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
+                                        VK_COLOR_COMPONENT_A_BIT;
+            if (water) {
+                attachment.blendEnable = VK_TRUE;
+                attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+                attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                attachment.colorBlendOp = VK_BLEND_OP_ADD;
+                attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+                attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                attachment.alphaBlendOp = VK_BLEND_OP_ADD;
+            }
+            VkPipelineColorBlendStateCreateInfo blend{};
+            blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+            blend.attachmentCount = 1;
+            blend.pAttachments = &attachment;
 
-        const std::array<VkDynamicState, 2> dynamic_states{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-        VkPipelineDynamicStateCreateInfo dynamic{};
-        dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-        dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamic_states.size());
-        dynamic.pDynamicStates = dynamic_states.data();
+            const std::array<VkDynamicState, 2> dynamic_states{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+            VkPipelineDynamicStateCreateInfo dynamic{};
+            dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+            dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamic_states.size());
+            dynamic.pDynamicStates = dynamic_states.data();
 
-        VkGraphicsPipelineCreateInfo info{};
-        info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-        info.stageCount = static_cast<std::uint32_t>(stages.size());
-        info.pStages = stages.data();
-        info.pVertexInputState = &input;
-        info.pInputAssemblyState = &assembly;
-        info.pViewportState = &viewport;
-        info.pRasterizationState = &raster;
-        info.pMultisampleState = &samples;
-        info.pDepthStencilState = &depth;
-        info.pColorBlendState = &blend;
-        info.pDynamicState = &dynamic;
-        info.layout = layout_;
-        info.renderPass = render_pass;
-        check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &info, nullptr, &pipeline_),
-              "make a pipeline");
-    } catch (...) {
+            VkGraphicsPipelineCreateInfo info{};
+            info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+            info.stageCount = static_cast<std::uint32_t>(stages.size());
+            info.pStages = stages.data();
+            info.pVertexInputState = &input;
+            info.pInputAssemblyState = &assembly;
+            info.pViewportState = &viewport;
+            info.pRasterizationState = &raster;
+            info.pMultisampleState = &samples;
+            info.pDepthStencilState = &depth;
+            info.pColorBlendState = &blend;
+            info.pDynamicState = &dynamic;
+            info.layout = layout;
+            info.renderPass = render_pass;
+            check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &info, nullptr, &pipeline),
+                  "make a pipeline");
+        } catch (...) {
+            drop_shaders();
+            throw;
+        }
         drop_shaders();
-        throw;
-    }
-    drop_shaders();
+    };
+    make(vertex_code, fragment_code, layout_, false, pipeline_);
+    make(water_vertex_code, water_fragment_code, water_layout_, true, water_pipeline_);
 }
 
 void LevelRenderer::make_samplers() {
@@ -233,6 +308,11 @@ void LevelRenderer::unload() {
     textures_.clear();
     lightmap_ = Image();
     batches_.clear();
+    waves_ = Image();
+    mirrored_ = Image();
+    water_set_ = VK_NULL_HANDLE;
+    first_water_index_ = 0;
+    water_index_count_ = 0;
     vertices_ = Buffer();
     indices_ = Buffer();
     if (pool_ != VK_NULL_HANDLE) {
@@ -241,26 +321,50 @@ void LevelRenderer::unload() {
     }
 }
 
-void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vector<formats::Picture>> textures) {
-    if (!fits_together(mesh, textures)) {
+VkDescriptorSet LevelRenderer::make_set(VkDescriptorSetLayout layout, std::span<const VkDescriptorImageInfo> pictures) {
+    VkDescriptorSetAllocateInfo allocate{};
+    allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocate.descriptorPool = pool_;
+    allocate.descriptorSetCount = 1;
+    allocate.pSetLayouts = &layout;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &set), "make a set of shader data");
+    std::vector<VkWriteDescriptorSet> writes(pictures.size());
+    for (std::uint32_t binding = 0; binding < writes.size(); ++binding) {
+        writes[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[binding].dstSet = set;
+        writes[binding].dstBinding = binding;
+        writes[binding].descriptorCount = 1;
+        writes[binding].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[binding].pImageInfo = &pictures[binding];
+    }
+    vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
+    return set;
+}
+
+void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vector<formats::Picture>> textures,
+                         const level::WaterPictures* water) {
+    if (!fits_together(mesh, textures, water)) {
         throw RenderError("a level whose parts do not fit together");
     }
     device_.wait_idle();
     unload();
-    if (mesh.batches.empty() || mesh.indices.empty()) {
+    if (nothing_to_draw(mesh, water)) {
         return;
     }
+    const bool with_water = water != nullptr && mesh.water_index_count != 0;
     try {
         // Only the textures that a batch is drawn with are kept.
         std::vector<bool> used(textures.size(), false);
         for (const auto& batch : mesh.batches) {
             used[batch.texture] = true;
         }
-        const auto sets = static_cast<std::uint32_t>(std::count(used.begin(), used.end(), true));
-        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * sets};
+        const auto wall_sets = static_cast<std::uint32_t>(std::count(used.begin(), used.end(), true));
+        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                        wall_pictures * wall_sets + water_pictures};
         VkDescriptorPoolCreateInfo pool{};
         pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        pool.maxSets = sets;
+        pool.maxSets = wall_sets + 1;
         pool.poolSizeCount = 1;
         pool.pPoolSizes = &size;
         check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &pool_), "make room for shader data");
@@ -274,25 +378,18 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
                 continue;
             }
             textures_[i].image = upload_texture(device_, textures[i]);
-            VkDescriptorSetAllocateInfo allocate{};
-            allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-            allocate.descriptorPool = pool_;
-            allocate.descriptorSetCount = 1;
-            allocate.pSetLayouts = &set_layout_;
-            check(vkAllocateDescriptorSets(device_.handle(), &allocate, &textures_[i].set), "make a set of shader data");
             const VkDescriptorImageInfo picture{sampler_, textures_[i].image.view(),
                                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            std::array<VkWriteDescriptorSet, 2> writes{};
-            for (std::uint32_t binding = 0; binding < writes.size(); ++binding) {
-                writes[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-                writes[binding].dstSet = textures_[i].set;
-                writes[binding].dstBinding = binding;
-                writes[binding].descriptorCount = 1;
-                writes[binding].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-                writes[binding].pImageInfo = binding == 0 ? &picture : &light;
-            }
-            vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0,
-                                   nullptr);
+            textures_[i].set = make_set(set_layout_, std::array{picture, light});
+        }
+        if (with_water) {
+            waves_ = upload_signed_pairs(device_, {water->waves.width, water->waves.height}, water->waves.slopes);
+            mirrored_ = upload_texture(device_, mip_levels(water->mirrored));
+            const VkDescriptorImageInfo waves{sampler_, waves_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            const VkDescriptorImageInfo mirrored{sampler_, mirrored_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            water_set_ = make_set(water_set_layout_, std::array{waves, mirrored, light});
+            first_water_index_ = mesh.first_water_index;
+            water_index_count_ = mesh.water_index_count;
         }
 
         vertices_ = Buffer(device_, mesh.vertices.size() * sizeof(level::Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
@@ -311,10 +408,7 @@ void LevelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm:
     if (batches_.empty()) {
         return;
     }
-    const VkViewport viewport{0.0F, 0.0F, static_cast<float>(extent.width), static_cast<float>(extent.height), 0.0F, 1.0F};
-    const VkRect2D scissor{{0, 0}, extent};
-    vkCmdSetViewport(commands, 0, 1, &viewport);
-    vkCmdSetScissor(commands, 0, 1, &scissor);
+    draw_on_all_of(commands, extent);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     const auto size = lightmap_.extent();
     const FrameData frame{to_clip, {1.0F / static_cast<float>(size.width), 1.0F / static_cast<float>(size.height)},
@@ -338,6 +432,31 @@ void LevelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm:
                                 0, nullptr);
         vkCmdDrawIndexed(commands, batch.index_count, 1, batch.first_index, 0, 0);
     }
+}
+
+void LevelRenderer::draw_water(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip,
+                               const glm::vec3& eye, const level::WaterMotion& motion) {
+    if (water_set_ == VK_NULL_HANDLE) {
+        return;
+    }
+    draw_on_all_of(commands, extent);
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, water_pipeline_);
+    const auto size = lightmap_.extent();
+    const WaterFrameData frame{to_clip,
+                               glm::vec4(eye, 1.0F),
+                               {1.0F / static_cast<float>(size.width), 1.0F / static_cast<float>(size.height)},
+                               {motion.slide[0], motion.slide[1]},
+                               {motion.turn[0], motion.turn[1]},
+                               lightmap_shift,
+                               lit ? 1.0F : 0.0F};
+    vkCmdPushConstants(commands, water_layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                       sizeof(frame), &frame);
+    const VkBuffer vertex_buffer = vertices_.handle();
+    const VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(commands, 0, 1, &vertex_buffer, &offset);
+    vkCmdBindIndexBuffer(commands, indices_.handle(), 0, VK_INDEX_TYPE_UINT32);
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, water_layout_, 0, 1, &water_set_, 0, nullptr);
+    vkCmdDrawIndexed(commands, water_index_count_, 1, first_water_index_, 0, 0);
 }
 
 } // namespace odl::render

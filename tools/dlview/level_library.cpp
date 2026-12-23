@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iostream>
 #include <optional>
 #include <stdexcept>
 
@@ -17,6 +18,10 @@ using namespace odl;
 
 namespace {
 
+constexpr std::string_view water_folder = "waterart";
+constexpr std::string_view wave_heights = "WaterbumpB01.bmp";
+constexpr std::string_view mirrored_at_the_start = "skywrapE.bmp";
+
 std::string lower(std::string_view text) {
     std::string result(text);
     std::transform(result.begin(), result.end(), result.begin(),
@@ -24,10 +29,26 @@ std::string lower(std::string_view text) {
     return result;
 }
 
+// The picture that the first segment with the level has its water mirror.
+std::string mirrored_on(const data::SegmentTable* segments, const std::string& level) {
+    if (segments != nullptr) {
+        const auto wanted = lower(level);
+        for (const auto& segment : segments->segments) {
+            const bool holds_it = std::ranges::any_of(
+                segment.levels, [&](const data::SegmentLevel& candidate) { return lower(candidate.name) == wanted; });
+            if (holds_it && segment.settings && !segment.settings->water_texture.empty()) {
+                return segment.settings->water_texture;
+            }
+        }
+    }
+    return std::string(mirrored_at_the_start);
+}
+
 } // namespace
 
-LevelLibrary::LevelLibrary(fs::path game_dir, const data::ModelTable* models)
-    : game_dir_(std::move(game_dir)), models_(models) {
+LevelLibrary::LevelLibrary(fs::path game_dir, const data::ModelTable* models,
+                           const data::SegmentTable* segments)
+    : game_dir_(std::move(game_dir)), models_(models), segments_(segments) {
     if (const auto kinds = formats::find_file_ignoring_case(game_dir_, "D6PROP.DAT"); models_ != nullptr && kinds) {
         prop_kinds_ = formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size);
     }
@@ -51,6 +72,26 @@ std::size_t LevelLibrary::find(std::string_view name) const {
         throw std::runtime_error("no level named " + std::string(name) + " in " + game_dir_.string());
     }
     return static_cast<std::size_t>(found - names_.begin());
+}
+
+std::optional<level::WaterPictures> LevelLibrary::water_of(const std::string& level) const {
+    const auto mirrored = mirrored_on(segments_, level);
+    try {
+        const auto folder = formats::find_file_ignoring_case(game_dir_, water_folder);
+        const auto picture = [&](std::string_view name) {
+            const auto path = folder ? formats::find_file_ignoring_case(*folder, name) : std::nullopt;
+            if (!path) {
+                throw std::runtime_error("no " + std::string(water_folder) + "/" + std::string(name));
+            }
+            return formats::read_file(*path);
+        };
+        return level::WaterPictures{
+            formats::read_bmp_with_alpha(picture(mirrored)),
+            level::WavePicture::from_heights(formats::read_indexed_bmp(picture(wave_heights)))};
+    } catch (const std::exception& error) {
+        std::cerr << "dlview: " << level << ": no water, " << error.what() << '\n';
+        return std::nullopt;
+    }
 }
 
 Level LevelLibrary::load(std::size_t index) const {
@@ -114,6 +155,9 @@ Level LevelLibrary::load(std::size_t index) const {
                         glm::vec3(world.maxs.x, world.maxs.y, world.maxs.z)) * 0.5F;
     }
     level.doors = level::doors_of(bsp);
+    if (level.mesh.water_faces != 0) {
+        level.water = water_of(name);
+    }
     level.solids = std::move(bsp);
     return level;
 }

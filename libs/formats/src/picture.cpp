@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <string_view>
 
 namespace odl::formats {
@@ -108,9 +109,16 @@ std::vector<std::byte> stored(std::span<const std::byte> bytes) {
     return stream;
 }
 
-} // namespace
+struct BmpRows {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::size_t bytes_per_pixel = 0;
+    std::size_t stride = 0;
+    bool bottom_up = false;
+    std::span<const std::byte> rows;
+};
 
-Picture read_bmp(std::span<const std::byte> file) {
+BmpRows bmp_rows(std::span<const std::byte> file, std::initializer_list<std::uint16_t> depths) {
     constexpr std::uint32_t info_header_size = 40;
     ByteReader reader(file);
     if (reader.read<std::uint8_t>() != 'B' || reader.read<std::uint8_t>() != 'M') {
@@ -124,16 +132,65 @@ Picture read_bmp(std::span<const std::byte> file) {
     reader.read<std::uint16_t>();
     const auto bits = reader.read<std::uint16_t>();
     const auto compression = reader.read<std::uint32_t>();
-    if (header_size < info_header_size || compression != 0 || (bits != 24 && bits != 32)) {
+    const bool known_depth = std::find(depths.begin(), depths.end(), bits) != depths.end();
+    if (header_size < info_header_size || compression != 0 || !known_depth) {
         throw FormatError("bmp: a kind the reader does not know");
     }
-    const bool bottom_up = height > 0;
-    auto picture = empty_picture(width, bottom_up ? height : -std::int64_t{height}, false, "bmp: implausible dimensions");
-    const std::size_t bytes_per_pixel = bits / 8;
-    const std::size_t stride = (picture.width * bytes_per_pixel + 3) / 4 * 4;
+    BmpRows bmp;
+    bmp.bottom_up = height > 0;
+    const std::int64_t rows = bmp.bottom_up ? height : -std::int64_t{height};
+    constexpr std::int64_t max_side = Picture::max_side;
+    if (width <= 0 || rows <= 0 || width > max_side || rows > max_side) {
+        throw FormatError("bmp: implausible dimensions");
+    }
+    bmp.width = static_cast<std::uint32_t>(width);
+    bmp.height = static_cast<std::uint32_t>(rows);
+    bmp.bytes_per_pixel = bits / 8;
+    bmp.stride = (bmp.width * bmp.bytes_per_pixel + 3) / 4 * 4;
     // The padding after the last row may be missing.
-    const auto rows = reader.slice(pixels_at, stride * (picture.height - 1) + picture.width * bytes_per_pixel);
-    copy_rows(picture, rows, stride, bytes_per_pixel, bottom_up);
+    bmp.rows = reader.slice(pixels_at, bmp.stride * (bmp.height - 1) + bmp.width * bmp.bytes_per_pixel);
+    return bmp;
+}
+
+Picture true_colour_bmp(std::span<const std::byte> file, bool with_alpha) {
+    const auto bmp = bmp_rows(file, {24, 32});
+    bool has_alpha = false;
+    if (with_alpha && bmp.bytes_per_pixel == 4) {
+        for (std::uint32_t y = 0; y < bmp.height && !has_alpha; ++y) {
+            const auto row = bmp.rows.subspan(std::size_t{y} * bmp.stride);
+            for (std::uint32_t x = 0; x < bmp.width && !has_alpha; ++x) {
+                has_alpha = row[std::size_t{x} * 4 + 3] != std::byte{0};
+            }
+        }
+    }
+    auto picture = empty_picture(bmp.width, bmp.height, has_alpha, "bmp: implausible dimensions");
+    copy_rows(picture, bmp.rows, bmp.stride, bmp.bytes_per_pixel, bmp.bottom_up);
+    return picture;
+}
+
+} // namespace
+
+Picture read_bmp(std::span<const std::byte> file) {
+    return true_colour_bmp(file, false);
+}
+
+Picture read_bmp_with_alpha(std::span<const std::byte> file) {
+    return true_colour_bmp(file, true);
+}
+
+IndexedPicture read_indexed_bmp(std::span<const std::byte> file) {
+    const auto bmp = bmp_rows(file, {8});
+    IndexedPicture picture;
+    picture.width = bmp.width;
+    picture.height = bmp.height;
+    picture.indices.reserve(std::size_t{bmp.width} * bmp.height);
+    for (std::uint32_t y = 0; y < bmp.height; ++y) {
+        const auto from_the_top = bmp.bottom_up ? bmp.height - 1 - y : y;
+        const auto row = bmp.rows.subspan(std::size_t{from_the_top} * bmp.stride, bmp.width);
+        for (const auto index : row) {
+            picture.indices.push_back(std::to_integer<std::uint8_t>(index));
+        }
+    }
     return picture;
 }
 

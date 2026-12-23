@@ -26,6 +26,9 @@ struct LevelOptions {
     bool props = true;
     // How far open the doors stand at first, from 0 for shut to 1 for open.
     float doors = 0.0F;
+    bool water = true;
+    // How long the level's clock has run when a shot is taken.
+    float seconds = 0.0F;
     std::filesystem::path import_dir;
     std::optional<std::uint64_t> frames;
     odl::render::DeviceOptions device;

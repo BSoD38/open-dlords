@@ -148,7 +148,7 @@ Distances are in world units.
 
 | Setting | Passed | Meaning |
 |---|---|---|
-| Water texture | A number in ECX | Which file of the `waterart` folder covers the water: the routine picks the name from a table of four (1.5C `00604a38`). A segment that does not call it keeps the texture of the segment before |
+| Water texture | A number in ECX | Which file of the `waterart` folder [the water mirrors](../systems/level-drawing.md#water): the routine picks the name from a table of four (1.5C `00604a38`). A segment that does not call it keeps the texture of the segment before |
 | View distance | One number | Where the far side of the view lies (1.5C `00612824`, the far plane built by `00460b90`) |
 | Fog | A colour rule in ECX, an opacity in EDX, five numbers | See below |
 
@@ -200,6 +200,10 @@ The water texture is the same in both releases:
 | `sewerceilingB01.bmp` | 35, 38, 44 to 49 |
 | `lavawater00.bmp` | 50 |
 | Not set | 4 to 8, 10 to 12, 14, 16, 34, 42 |
+
+Every level with water is in segments that set a texture, and the same one where it is in
+two: `poolwater00.bmp` for the water of four levels, `sewerceilingB01.bmp` for that of
+seven, and `lavawater00.bmp` for the lava of two.
 
 ### The colour of the fog
 

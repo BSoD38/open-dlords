@@ -142,6 +142,42 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
     std::vector<std::size_t> lit_faces;
     // For each vertex its face's rectangle, to place the lightmap coordinates once those are laid.
     std::vector<std::size_t> rectangle_of_vertex;
+    // `lit_at` gives the place whose light a corner takes.
+    const auto add_fan = [&](std::size_t face, const auto& texture_coordinates_of, const auto& lit_at) {
+        const auto corners = bsp.face_vertices(bsp.faces[face]);
+        const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+
+        std::size_t rectangle = 0;
+        formats::LightmapAxes axes;
+        const formats::LevelLightmaps::FaceLightmap* samples = nullptr;
+        if (lightmaps != nullptr && lightmaps->faces[face].lit()) {
+            samples = &lightmaps->faces[face];
+            axes = formats::lightmap_axes(bsp.planes.at(bsp.faces[face].plane));
+            rectangle = rectangles.size();
+            rectangles.push_back(
+                {0, 0, static_cast<std::uint32_t>(samples->width), static_cast<std::uint32_t>(samples->height)});
+            lit_faces.push_back(face);
+        }
+        for (const auto& corner : corners) {
+            const Vec3 lit = lit_at(corner, corners);
+            const auto among_samples = [&](int axis, std::int32_t first_sample) {
+                return (component(lit, axis) - static_cast<float>(first_sample)) / sample_step;
+            };
+            const auto on_lightmap = samples == nullptr ? middle_of_white_patch
+                                                        : std::array{among_samples(axes.s, samples->s_min),
+                                                                     among_samples(axes.t, samples->t_min)};
+            mesh.vertices.push_back({corner, texture_coordinates_of(corner), on_lightmap});
+            rectangle_of_vertex.push_back(rectangle);
+        }
+        for (std::uint32_t i = 1; i + 1 < corners.size(); ++i) {
+            mesh.indices.insert(mesh.indices.end(), {first, first + i + 1, first + i});
+        }
+    };
+    const auto too_large_a_lightmap = [&](std::size_t face) {
+        return lightmaps != nullptr && (lightmaps->faces[face].width > largest_lightmap_side ||
+                                        lightmaps->faces[face].height > largest_lightmap_side);
+    };
+    std::vector<std::size_t> water;
     try {
         for (std::uint32_t number = 0; number < bsp.models.size(); ++number) {
             const auto& model = bsp.models[number];
@@ -149,15 +185,19 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
             for (std::size_t i = 0; i < model.face_count; ++i) {
                 const auto face = std::size_t{model.first_face} + i;
                 const auto& info = bsp.texture_infos.at(bsp.faces.at(face).texture_info);
+                const bool liquid = info.has_texture() && (info.texture_flags() & liquid_flags) != 0;
+                mesh.liquid_faces += liquid ? 1 : 0;
                 if (!info.has_texture()) {
                     ++mesh.faces_without_texture;
-                } else if ((info.texture_flags() & liquid_flags) != 0) {
-                    ++mesh.liquid_faces;
-                } else if (info.texture_index() >= texture_sizes.size() || texture_sizes[info.texture_index()] == 0) {
+                } else if (liquid && ((info.texture_flags() & water_flag) == 0 || bsp.faces[face].side != 0)) {
+                    continue;
+                } else if (!liquid &&
+                           (info.texture_index() >= texture_sizes.size() || texture_sizes[info.texture_index()] == 0)) {
                     throw FormatError("level: a face with a texture the level does not have");
-                } else if (lightmaps != nullptr && (lightmaps->faces[face].width > largest_lightmap_side ||
-                                                    lightmaps->faces[face].height > largest_lightmap_side)) {
+                } else if (too_large_a_lightmap(face)) {
                     ++mesh.faces_with_too_large_a_lightmap;
+                } else if (liquid) {
+                    water.push_back(face);
                 } else {
                     faces_by_texture[static_cast<std::uint32_t>(info.texture_index())].push_back(face);
                 }
@@ -166,34 +206,10 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
                 Batch batch{number, texture, static_cast<std::uint32_t>(mesh.indices.size()), 0};
                 for (const auto face : faces) {
                     const auto& info = bsp.texture_infos[bsp.faces[face].texture_info];
-                    const auto corners = bsp.face_vertices(bsp.faces[face]);
-                    const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
-
-                    std::size_t rectangle = 0;
-                    formats::LightmapAxes axes;
-                    const formats::LevelLightmaps::FaceLightmap* samples = nullptr;
-                    if (lightmaps != nullptr && lightmaps->faces[face].lit()) {
-                        samples = &lightmaps->faces[face];
-                        axes = formats::lightmap_axes(bsp.planes.at(bsp.faces[face].plane));
-                        rectangle = rectangles.size();
-                        rectangles.push_back({0, 0, static_cast<std::uint32_t>(samples->width),
-                                              static_cast<std::uint32_t>(samples->height)});
-                        lit_faces.push_back(face);
-                    }
-                    for (const auto& corner : corners) {
-                        const auto among_samples = [&](int axis, std::int32_t first_sample) {
-                            return (component(corner, axis) - static_cast<float>(first_sample)) / sample_step;
-                        };
-                        const auto on_lightmap = samples == nullptr ? middle_of_white_patch
-                                                                    : std::array{among_samples(axes.s, samples->s_min),
-                                                                                 among_samples(axes.t, samples->t_min)};
-                        mesh.vertices.push_back(
-                            {corner, texture_coordinates(info, corner, texture_sizes[texture]), on_lightmap});
-                        rectangle_of_vertex.push_back(rectangle);
-                    }
-                    for (std::uint32_t i = 1; i + 1 < corners.size(); ++i) {
-                        mesh.indices.insert(mesh.indices.end(), {first, first + i + 1, first + i});
-                    }
+                    add_fan(
+                        face,
+                        [&](Vec3 corner) { return texture_coordinates(info, corner, texture_sizes[texture]); },
+                        [](Vec3 corner, std::span<const Vec3>) { return corner; });
                     ++mesh.drawn_faces;
                 }
                 batch.index_count = static_cast<std::uint32_t>(mesh.indices.size()) - batch.first_index;
@@ -202,6 +218,19 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
                 }
             }
         }
+        mesh.first_water_index = static_cast<std::uint32_t>(mesh.indices.size());
+        for (const auto face : water) {
+            add_fan(
+                face,
+                [](Vec3 corner) { return std::array{corner.x / wave_picture_span, corner.z / wave_picture_span}; },
+                [](Vec3 corner, std::span<const Vec3> corners) {
+                    const auto highest = std::max_element(corners.begin(), corners.end(),
+                                                          [](Vec3 a, Vec3 b) { return a.y < b.y; });
+                    return Vec3{corner.x, highest->y, corner.z};
+                });
+            ++mesh.water_faces;
+        }
+        mesh.water_index_count = static_cast<std::uint32_t>(mesh.indices.size()) - mesh.first_water_index;
     } catch (const std::out_of_range&) {
         throw FormatError("level: a face, an edge or a corner the level does not have");
     }

@@ -15,6 +15,11 @@ namespace odl::level {
 
 // Texture flags of a face that the game hands to its water and does not draw as a wall.
 constexpr std::uint32_t liquid_flags = 0x8000 | 0x2000;
+// The one of them that makes water of a face, when the face looks the way its plane does. The
+// water is seen from both sides, and the face that looks the other way is not drawn.
+constexpr std::uint32_t water_flag = 0x8000;
+// The game's wave picture covers this many level units each way, and goes on without end.
+constexpr float wave_picture_span = 1024.0F;
 // Texture flag: the longer the texture's axes, the larger the texture is laid, not the smaller.
 constexpr std::uint32_t stretched_flag = 0x20000;
 
@@ -34,6 +39,8 @@ std::uint16_t brightened(std::uint16_t sample);
 
 struct Vertex {
     formats::Vec3 position; // in level units
+    // Of water: where the corner falls in the wave picture of a level that stands at the world's
+    // origin, by its x and z.
     std::array<float, 2> texture_coordinates{};
     // In texels of the mesh's lightmap, as the game lays a face's samples on it: place k of the
     // face's grid on the edge between samples k - 1 and k.
@@ -68,20 +75,26 @@ struct LightmapPatch {
     bool operator==(const LightmapPatch&) const = default;
 };
 
-// The faces of a level that the game draws as walls, each cut into a fan of triangles. In the
-// game's left-handed world a triangle turns clockwise seen from the side its face looks to, which
-// is the other way round from the corners of the face in the file. Doors stand as the file has
-// them.
+// The faces of a level that the game draws as walls and as water, each cut into a fan of
+// triangles. In the game's left-handed world a triangle turns clockwise seen from the side its
+// face looks to, which is the other way round from the corners of the face in the file. Doors
+// stand as the file has them.
 struct LevelMesh {
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
-    std::vector<Batch> batches; // by model, then by texture
+    std::vector<Batch> batches; // of the walls: by model, then by texture
+    // The water of every model, after the walls. The game leaves a door's water where the file
+    // has it. The light of a corner is the light at the height of its face's highest corner.
+    std::uint32_t first_water_index = 0;
+    std::uint32_t water_index_count = 0;
     // The samples of every face drawn, side by side and brightened. A face without samples has
     // its coordinates in the middle of a white patch.
     formats::Picture lightmap;
     // Of the faces drawn that have samples, in the order of the faces.
     std::vector<LightmapPatch> patches;
-    std::size_t drawn_faces = 0;
+    std::size_t drawn_faces = 0; // walls
+    std::size_t water_faces = 0;
+    // Faces with a liquid flag, those drawn as water among them.
     std::size_t liquid_faces = 0;
     std::size_t faces_without_texture = 0;
     std::size_t faces_with_too_large_a_lightmap = 0;

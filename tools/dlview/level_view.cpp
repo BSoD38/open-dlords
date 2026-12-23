@@ -5,11 +5,13 @@
 #include "model_library.h"
 #include "window.h"
 
+#include "odl/data/segment_table.h"
 #include "odl/formats/data_tables.h"
 #include "odl/formats/io.h"
 #include "odl/formats/picture.h"
 #include "odl/level/lighting.h"
 #include "odl/level/props.h"
+#include "odl/level/water.h"
 #include "odl/model/drawable.h"
 #include "odl/render/level_renderer.h"
 #include "odl/render/model_renderer.h"
@@ -44,10 +46,12 @@ public:
     // `models` is nothing when the props are not wanted.
     Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, const LevelLibrary& library,
           const ModelLibrary* models, const LevelOptions& options)
-        : renderer_(renderer), prop_renderer_(prop_renderer), library_(library), models_(models), options_(options) {}
+        : water_shown(options.water), renderer_(renderer), prop_renderer_(prop_renderer), library_(library),
+          models_(models), options_(options) {}
 
     Fly camera;
     bool props_shown = true;
+    bool water_shown = true;
 
     std::size_t index() const { return index_; }
 
@@ -62,8 +66,10 @@ public:
         doors_moving_ = false;
         place_models();
         load_props();
-        renderer_.load(level_.mesh, level_.textures);
+        renderer_.load(level_.mesh, level_.textures, level_.water ? &*level_.water : nullptr);
         level_.textures.clear();
+        has_water_ = level_.water.has_value();
+        level_.water.reset();
         if (where_the_options_say && options_.waypoint && *options_.waypoint >= level_.waypoints.size()) {
             throw std::runtime_error(level_.name + " has " + std::to_string(level_.waypoints.size()) + " waypoints");
         }
@@ -102,9 +108,13 @@ public:
             view.light_direction = {0.4F, 1.0F, 0.3F};
             prop_renderer_.draw(commands, extent, view, renderer_.lit ? props_ : props_in_the_viewers_light_);
         }
+        if (water_shown) {
+            renderer_.draw_water(commands, extent, to_clip, camera.position, level::WaterMotion::at(seconds_));
+        }
     }
 
     void advance(float seconds) {
+        seconds_ += std::max(seconds, 0.0F);
         prop_renderer_.advance(seconds);
         const bool turning_on = doors_open_ && std::ranges::any_of(level_.doors, &level::Door::turns_without_end);
         if (seconds <= 0.0F || !(doors_moving_ || turning_on)) {
@@ -180,6 +190,9 @@ public:
         if (!level_.doors.empty()) {
             shown += ", " + std::to_string(level_.doors.size()) + (level_.doors.size() == 1 ? " door" : " doors") +
                      (doors_moving_ ? (doors_open_ ? " opening" : " shutting") : doors_open_ ? " open" : "");
+        }
+        if (has_water_) {
+            shown += water_shown ? ", water" : ", water hidden";
         }
         return level_.name + ", " + std::to_string(level_.mesh.drawn_faces) + " faces" + shown + ", at " +
                whole(camera.position.x) + "," + whole(camera.position.y) + "," + whole(camera.position.z) +
@@ -346,6 +359,8 @@ private:
     // One for each of the level's models, or none in a level without doors.
     std::vector<level::ModelPlacement> placements_;
     std::vector<glm::mat4> model_places_;
+    bool has_water_ = false;
+    double seconds_ = 0.0;
     Fly start_;
     std::size_t index_ = 0;
     std::size_t waypoint_ = 0;
@@ -361,6 +376,14 @@ std::optional<ModelLibrary> models_for(const LevelOptions& options) {
     return options.props ? std::optional<ModelLibrary>(std::in_place, options.game_dir, options.import_dir) : std::nullopt;
 }
 
+// To be asked once the models are: making their library imports what the table is read from.
+std::optional<data::SegmentTable> segments_for(const LevelOptions& options) {
+    if (!options.props) {
+        return std::nullopt;
+    }
+    return data::SegmentTable::parse(formats::read_file(options.import_dir / data::SegmentTable::file_name));
+}
+
 std::size_t first_level(const LevelLibrary& library, const LevelOptions& options) {
     if (library.names().empty()) {
         throw std::runtime_error("no levels in " + options.game_dir.string());
@@ -372,7 +395,9 @@ std::size_t first_level(const LevelLibrary& library, const LevelOptions& options
 
 int shoot_level(const LevelOptions& options) {
     const auto models = models_for(options);
-    const LevelLibrary library(options.game_dir, models ? &models->models() : nullptr);
+    const auto segments = segments_for(options);
+    const LevelLibrary library(options.game_dir, models ? &models->models() : nullptr,
+                               segments ? &*segments : nullptr);
     const auto index = first_level(library, options);
     const render::Device device(options.device);
     render::PictureTarget target(device, options.size);
@@ -381,6 +406,7 @@ int shoot_level(const LevelOptions& options) {
     apply(options, renderer);
     Stage stage(renderer, prop_renderer, library, models ? &*models : nullptr, options);
     stage.show(index, true);
+    stage.advance(options.seconds);
     const auto picture = target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, background);
     formats::write_file(*options.shot, formats::encode_png(picture));
@@ -395,7 +421,9 @@ int show_level(const LevelOptions& options) {
     constexpr float hurry = 4.0F;
 
     const auto models = models_for(options);
-    const LevelLibrary library(options.game_dir, models ? &models->models() : nullptr);
+    const auto segments = segments_for(options);
+    const LevelLibrary library(options.game_dir, models ? &models->models() : nullptr,
+                               segments ? &*segments : nullptr);
     const auto index = first_level(library, options);
     const Sdl sdl;
     const Window window(options.size);
@@ -462,6 +490,9 @@ int show_level(const LevelOptions& options) {
                     break;
                 case SDLK_F:
                     stage.open_or_shut_doors();
+                    break;
+                case SDLK_H:
+                    stage.water_shown = !stage.water_shown;
                     break;
                 default:
                     break;

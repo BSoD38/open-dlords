@@ -27,6 +27,40 @@ void change_layout(VkCommandBuffer commands, const Image& image, VkImageLayout f
                          0, nullptr, 1, &barrier);
 }
 
+struct Level {
+    VkExtent2D extent;
+    std::span<const std::byte> bytes;
+};
+
+// A texture with those levels of detail, largest first.
+Image upload(const Device& device, VkFormat format, std::span<const Level> levels) {
+    VkDeviceSize size = 0;
+    for (const auto& level : levels) {
+        size += level.bytes.size();
+    }
+    const Buffer staging(device, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    std::vector<VkBufferImageCopy> regions;
+    VkDeviceSize offset = 0;
+    for (std::uint32_t i = 0; i < levels.size(); ++i) {
+        std::memcpy(staging.data() + offset, levels[i].bytes.data(), levels[i].bytes.size());
+        VkBufferImageCopy region{};
+        region.bufferOffset = offset;
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
+        region.imageExtent = {levels[i].extent.width, levels[i].extent.height, 1};
+        regions.push_back(region);
+        offset += levels[i].bytes.size();
+    }
+    Image image(device, levels.front().extent, format, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                VK_IMAGE_ASPECT_COLOR_BIT, static_cast<std::uint32_t>(levels.size()));
+    device.run([&](VkCommandBuffer commands) {
+        change_layout(commands, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        vkCmdCopyBufferToImage(commands, staging.handle(), image.handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                               static_cast<std::uint32_t>(regions.size()), regions.data());
+        change_layout(commands, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    });
+    return image;
+}
+
 } // namespace
 
 VkShaderModule make_shader(const Device& device, std::span<const std::uint32_t> code) {
@@ -62,32 +96,20 @@ Image upload_texture(const Device& device, std::span<const formats::Picture> lev
     if (!can_upload(levels)) {
         throw RenderError("a texture whose pictures do not fit together");
     }
-    VkDeviceSize size = 0;
+    std::vector<Level> parts;
     for (const auto& level : levels) {
-        size += level.rgba.size();
+        parts.push_back({{level.width, level.height}, std::as_bytes(std::span(level.rgba))});
     }
-    const Buffer staging(device, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-    std::vector<VkBufferImageCopy> regions;
-    VkDeviceSize offset = 0;
-    for (std::uint32_t i = 0; i < levels.size(); ++i) {
-        std::memcpy(staging.data() + offset, levels[i].rgba.data(), levels[i].rgba.size());
-        VkBufferImageCopy region{};
-        region.bufferOffset = offset;
-        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
-        region.imageExtent = {levels[i].width, levels[i].height, 1};
-        regions.push_back(region);
-        offset += levels[i].rgba.size();
+    return upload(device, texture_format, parts);
+}
+
+Image upload_signed_pairs(const Device& device, VkExtent2D extent, std::span<const std::int8_t> pairs) {
+    if (extent.width == 0 || extent.height == 0 || extent.width > formats::Picture::max_side ||
+        extent.height > formats::Picture::max_side || pairs.size() != std::size_t{extent.width} * extent.height * 2) {
+        throw RenderError("a texture whose parts do not fit its size");
     }
-    Image image(device, {levels.front().width, levels.front().height}, texture_format,
-                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
-                static_cast<std::uint32_t>(levels.size()));
-    device.run([&](VkCommandBuffer commands) {
-        change_layout(commands, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        vkCmdCopyBufferToImage(commands, staging.handle(), image.handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                               static_cast<std::uint32_t>(regions.size()), regions.data());
-        change_layout(commands, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    });
-    return image;
+    const Level whole{extent, std::as_bytes(pairs)};
+    return upload(device, VK_FORMAT_R8G8_SNORM, std::span(&whole, 1));
 }
 
 } // namespace odl::render

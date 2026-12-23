@@ -111,7 +111,7 @@ Higher bits of the texture field are flags:
 | Bit | Seen on | What the game does |
 |---|---|---|
 | `0x1000`, `0x4000`, `0x10000` | `0x1000` on 3 records | Cleared when the level is loaded |
-| `0x2000`, `0x8000` | `0x8000` on 58 records: water, lava, `grey` and a few others | The face is left out when textures are bound, and drawn by the water code instead of as a wall |
+| `0x2000`, `0x8000` | `0x8000` on 58 records: water, lava, `grey` and a few others | The face is left out when textures are bound, and is not drawn as a wall. With `0x8000` and a side field of 0 it makes [a water surface](../systems/level-drawing.md#water), which does not show the texture the record names. Such faces come in pairs, one of each side on the same corners |
 | `0x20000` | 20 records: stained-glass windows and `bluishstonelght` | The texture is [stretched](../systems/level-drawing.md#stretched-textures): the longer its axes, the larger it is laid |
 
 ### Face
@@ -499,7 +499,8 @@ The Steam executable opens the same extensions.
   The game keeps the lump in memory; nothing that reads it has been found.
 - The last four bytes of a leaf. The first is a small number that varies from leaf to leaf;
   the others are 255, or 0 in a few thousand leaves.
-- What the water code does with the faces of texture flag `0x8000`.
+- What texture flag `0x2000` was for. The game takes a face that has it for a liquid of a
+  second kind and makes no water surface of it; no shipped face has it.
 - The third number of an `.int` record.
 - Waypoint flags other than `0x01`, and what the game's path finding does with that one.
 - What the game does with a door's `d6flags` and `d6string`.

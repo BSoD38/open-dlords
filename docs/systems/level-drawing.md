@@ -1,7 +1,7 @@
 # How the game draws a level
 
-Read in the executable of the Collector's Edition (1.5C); addresses are its own. The Steam
-release was not read.
+Read in the executable of the Collector's Edition (1.5C); addresses are its own. Of the
+Steam release only [the water](#water) was compared.
 
 What a level's files hold is in [level.md](../formats/level.md). `odl::level` and
 `odl::render::LevelRenderer` follow this page as far as [they go](#what-the-code-here-does);
@@ -27,8 +27,9 @@ tree (`0040c0f0`) and drawn by a routine of their own (`0040ab30`), each where i
 
 - A face whose texture field is negative is not drawn: 3,217 faces of the 1.5C levels, most
   of them in the town.
-- A face with texture flag `0x8000` or `0x2000` goes to the water code (`0053ea20`), as its
-  kind 1 or 2, and is not drawn as a wall. `0x8000` is on 7,530 faces; `0x2000` is on none.
+- A face with texture flag `0x8000` or `0x2000` goes to [the water code](#water)
+  (`0053ea20`), as its kind 1 or 2, and is not drawn as a wall. `0x8000` is on 7,530 faces;
+  `0x2000` is on none.
 - A face is left out when the eye is behind it: more than 0.01 level units on the wrong
   side of its plane, by the face's side field.
 
@@ -276,6 +277,115 @@ Both releases have the same code: the Steam release reads the entities at `0040b
 a door at `004674e0` and carries out the events' instructions at `00474c20`, with the same
 35 ms.
 
+## Water
+
+A face with texture flag `0x8000` is water or lava. The texture the face names is not
+drawn. The face is drawn as a mirror: a picture of the `waterart` folder, looked up by the
+direction the face is seen from, bent by a texture of waves that slides and turns with the
+clock, lit by the face's lightmap and blended over what is behind it.
+
+### Surfaces
+
+When the levels of a segment are loaded, `0053e820` makes one water surface (`0053ee30`)
+for each face of a level whose side field is 0, whose texture field is not negative and
+whose texture flags have `0x8000`. Flag `0x2000` alone makes none. The water faces of the
+shipped levels come in pairs, one of each side on the same corners: the 7,530 faces of
+either release, in 13 levels, make 3,765 surfaces. 3,744 of them lie flat, 6 slope and 15
+stand upright. All have lightmaps of 16 samples a side or less. All are in the first model
+of their level, which no door moves; a surface made of a door's face would stay where the
+file has it.
+
+A surface keeps its box and centre, its neighbours across each edge, and which axis its
+plane faces most. Its mesh (`0053f270`) is the face cut into squares of 64 level units.
+A vertex has:
+
+- a position in the world's units, 16 to the level unit, counted from the surface's centre;
+- first coordinates, for the waves: the world's x and z divided by 16,384, each counted
+  from a multiple of 16,384. The wave texture so comes round every 1,024 level units along
+  x and z, whichever way the surface faces;
+- second coordinates, for the lightmap: [those of a wall](#coordinates), with the height of
+  every vertex taken to be that of the surface's highest corner.
+
+The walk of the level hands each water face it would draw to `0053ea20`, which marks the
+face's surface as seen. `0053ed90` draws the seen surfaces. The frame routine (`00442b90`)
+calls it right after the routine that draws the level, its doors and its props
+(`0052e6a0`).
+
+### Two ways of drawing
+
+At start-up `00402f80` looks at the device. Where it has vertex and pixel shaders of
+version 1.1 and the game's four shader files load, water is drawn with shaders. Elsewhere
+the game moves the vertices of the mesh itself, in waves it works out each frame
+(`005401b0`). This page has the shaders' way, which any card made since 2002 takes. The
+water of a level uses `shaders\BumpWaveF.vso` and `shaders\BumpWaveP.pso`.
+
+The same routine loads two textures:
+
+- The picture to mirror: the file of `waterart` that
+  [the segment names](../formats/segment-table.md#settings-of-a-segment), or `skywrapE.bmp`
+  until a segment names one, with every level of detail down to one pixel. The four
+  pictures are BMP files of 32 bits a pixel whose fourth byte is an alpha the artists made:
+  0 to 31 in `poolwater00.bmp`, 21 to 55 in `lavawater00.bmp`, 15 to 46 in
+  `sewerceilingB01.bmp`, and the clouds of `skywrapE.bmp` up to 162.
+- The waves: `waterart\WaterbumpB01.bmp`, 512 pixels a side and 8 bits a pixel, read as
+  heights without its palette (`00402dc0`). The game makes of them a texture of two signed
+  bytes a pixel and one level of detail: the height of the pixel on the left less that of
+  the pixel on the right, and the height of the pixel above less that of the pixel below,
+  going round at the picture's edges, each cut to a byte. The steepest slope of the shipped
+  picture is 89 of 127.
+
+### States
+
+`00403390` sets the device for water, and `00403b50` gives the shaders the matrices of a
+surface and the place of the eye.
+
+| State | Value |
+|---|---|
+| Stage 0 | The wave texture, at the first coordinates moved by the slide |
+| Stage 1 | The picture to mirror, where the pixel shader looks it up |
+| Stage 2 | The lightmap texture of the surface's face, at the second coordinates, linear filter |
+| Blending | Source alpha over one less source alpha |
+| Alpha test, lighting, specular | Off |
+| Culling | None: a surface is seen from above and from below |
+| Depth | Written, and tested with `GREATER` where a wall has `GREATEREQUAL` |
+| Fog | On, by the distance from the eye between the fog's start and end |
+
+### What a pixel shows
+
+The clock is the game's count of seconds (`00b324e0`), which goes back to zero at 3,600.
+With t its value:
+
+- the wave coordinates slide by the fractional parts of 0.024 t and 0.03 t;
+- the waves turn by an angle a of 7 t radians.
+
+For a pixel, let U and V be the slopes the wave texture has there, as numbers between −1
+and 1, and E the direction from the point of the surface to the eye, of length 1, with y
+upwards. The vertex shader works E out at each vertex and the device spreads it between
+them.
+
+1. The picture is read at u = 0.5 − E.x + 0.04 (U cos a + V sin a) and
+   v = 0.5 − E.z + 0.04 (V cos a − U sin a). Looked straight down on, water mirrors the
+   middle of its picture. The lower the eye, the further from the middle it reads, the way
+   the eye looks across the ground: a whole picture further with the eye at the height of
+   the water.
+2. The water leans by 0.02 (U cos a − V sin a) towards x and 0.02 (U sin a + V cos a)
+   towards z, neither less than 0. How much it faces the eye is f = E.y plus each lean
+   times the part of E along it, between 0 and 1.
+3. Colour = picture × (1 − f) + (0.5, 0.45, 0.35) × the picture's alpha, with nothing above
+   1, times the lightmap.
+4. Alpha = 0.75 × (2 − f), with nothing above 1: 0.75 looked straight down on, and 1 with
+   the eye less than 42 degrees above level water, or below it.
+
+The water so shows its picture where it is looked at from low down, and a glint of warm
+grey as strong as the picture's alpha where it is looked down on, with a quarter of what
+is under it.
+
+### The Steam release
+
+The Steam release has the same pictures and the same shader files, byte for byte, in
+`WaterArt` and `Shaders`. Its routine that sets the device up for water (`00404c80` loads
+the textures) uses the same numbers.
+
 ## What the code here does
 
 `odl::level::LevelMesh` holds the walls of a level: the faces chosen as above, each a fan
@@ -339,7 +449,8 @@ is not the game's:
   that only the faces turned to those lights are lit.
 - The walls take the light that props paint on them
   ([above](#the-light-that-props-paint)). In the 40 levels of the Collector's Edition 314
-  props paint, in 33 of the levels, and raise 187,467 samples; 16 of them raise none.
+  props paint, in 33 of the levels, and raise 187,480 samples, 13 of them on water; 16 of
+  the props raise none.
 - Every prop holds the start of its model's own animation. Nothing moves, and a door or a
   chest is not in the state the game starts it in.
 - No prop is set down on the ground. Most are stored where the game leaves them; 130 of
@@ -347,10 +458,25 @@ is not the game's:
 - The second model of a prop, the sprites of leaves and flames, and what is hidden by
   walls: every prop of the level is drawn in every frame.
 
+`LevelMesh` also holds the water: the faces that make surfaces in the game, after the
+walls, with the wave coordinates above in place of a wall's texture coordinates and with
+their samples in the level's lightmap. `odl::level::WavePicture` makes the wave texture
+from the heights of the game's picture, and `odl::level::WaterMotion` gives the slide and
+the turn at a time. `LevelRenderer::draw_water` draws the water as above, after the walls
+and the props. It differs from the game in this:
+
+- The direction to the eye is worked out for each pixel. The game's is exact at the
+  vertices of its mesh and a little short between them.
+- A level stands at the world's origin here, and its waves are laid from there. In the game
+  a level's place in the world moves the pattern.
+- The fog does not reach the water yet, as it does not reach the walls.
+- `odl::level::paint` paints a light on the samples of water as on those of a wall, since
+  the game paints every face of a node alike.
+
 It does not yet draw:
 
 - The moving lights, the lights of the `.lgt` and the fog.
-- The faces of water and lava.
+- Water as a device without shaders draws it.
 - Doors pushing what stands in their way, or stopping for it.
 - Only what can be seen: every wall of the level is drawn in every frame.
 - The monsters and items placed in a level.
@@ -376,5 +502,16 @@ It does not yet draw:
 - The gamma of the display: the game gives the device a ramp made from its gamma setting
   (`00413190`). Until that is known, a level here may be darker or lighter than on the
   game's screen.
-- The water code.
-- The Steam release.
+- Water without shaders: the waves the game works out itself, and the mesh it moves.
+- The filters and the wrapping of the wave texture and of the mirrored picture, which the
+  water's set-up leaves as they were. Linear, with levels of detail, and repeating is what
+  the code here takes.
+- Whether the loader keeps the fourth byte of a water picture as its alpha. It asks
+  Direct3D's helper library for a texture with alpha, and that library is known to keep
+  the byte of a BMP that has it set in any pixel; the code here does the same.
+- What the game shows of water whose face has no lightmap texture. No shipped face is
+  without one; here such water is in full light.
+- What the frame draws after the water. Anything drawn later and standing under a surface
+  is hidden by the depth the water wrote.
+- Which water the second pair of shader files (`BumpWaveQ`) draws.
+- The Steam release, but for the water.

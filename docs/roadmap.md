@@ -60,8 +60,10 @@
 - [x] Level files: the doors of a level, how the game moves them and draws them moved
       ([formats/level.md](formats/level.md#doors),
       [systems/level-drawing.md](systems/level-drawing.md#doors))
-- [ ] Level files: what the liquid and waypoint code do with the fields listed as open in
-      that page
+- [x] Level files: the faces of water and lava, and how the game's shaders draw them
+      ([systems/level-drawing.md](systems/level-drawing.md#water))
+- [ ] Level files: what the game does with the liquid leaves and the waypoint fields listed
+      as open in that page
 - [x] Overworld terrain: heights, water, quadtree, textures, scenery and placed objects
       ([formats/terrain.md](formats/terrain.md))
 - [x] Sprite kinds, imported from the table in the executables
@@ -113,7 +115,7 @@
       ground
 - [ ] Standalone viewer: a level's moving lights and its fog
 - [x] Standalone viewer: a level's doors, opening and shutting
-- [ ] Standalone viewer: a level's water
+- [x] Standalone viewer: a level's water and lava
 - [ ] Standalone viewer: the overworld
 
 ## Phase 2: reverse-engineer the logic

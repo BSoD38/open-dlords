@@ -23,11 +23,13 @@ std::vector<std::byte> pixels(std::initializer_list<std::uint8_t> values) {
 
 // `rows` are as the file holds them, each padded to four bytes for a BMP of 24 bits.
 std::vector<std::byte> bmp(std::int32_t width, std::int32_t height, int bits, std::initializer_list<std::uint8_t> rows,
-                           std::uint32_t compression = 0, std::uint32_t header_size = 40) {
+                           std::uint32_t compression = 0, std::uint32_t header_size = 40,
+                           std::uint32_t palette_colours = 0) {
     ByteBuilder file;
-    file.text("BM").u32(0).u32(0).u32(14 + header_size);
+    file.text("BM").u32(0).u32(0).u32(14 + header_size + palette_colours * 4);
     file.u32(header_size).i32(width).i32(height).u16(1).u16(static_cast<std::uint16_t>(bits)).u32(compression);
     file.fill(header_size - 20, 0);
+    file.fill(palette_colours * 4, 0xEE);
     for (const auto value : rows) {
         file.fill(1, value);
     }
@@ -152,6 +154,48 @@ TEST_CASE("read_bmp gives the rows from the top, red first") {
         const auto picture = read_bmp(bmp(1, 1, 24, {1, 2, 3, 0}, 0, 124));
         CHECK(picture.rgba == pixels({3, 2, 1, 255}));
     }
+}
+
+TEST_CASE("read_bmp_with_alpha takes the fourth byte for alpha unless no pixel has any") {
+    SUBCASE("one pixel with alpha gives every pixel its own") {
+        const auto picture = read_bmp_with_alpha(bmp(2, 2, 32, {1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 77, 10, 11, 12, 0}));
+        CHECK(picture.has_alpha);
+        CHECK(picture.rgba == pixels({9, 8, 7, 77, 12, 11, 10, 0, 3, 2, 1, 0, 6, 5, 4, 0}));
+    }
+    SUBCASE("no pixel with alpha leaves the picture without") {
+        const auto picture = read_bmp_with_alpha(bmp(2, 1, 32, {1, 2, 3, 0, 4, 5, 6, 0}));
+        CHECK(!picture.has_alpha);
+        CHECK(picture.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
+    }
+    SUBCASE("24 bits have none") {
+        const auto file = bmp(1, 1, 24, {1, 2, 3, 0});
+        CHECK(read_bmp_with_alpha(file) == read_bmp(file));
+    }
+    CHECK_THROWS_WITH_AS(read_bmp_with_alpha(bmp(1, 1, 8, {1, 0, 0, 0})), "bmp: a kind the reader does not know",
+                         FormatError);
+}
+
+TEST_CASE("read_indexed_bmp gives the numbers of the pixels by rows from the top, without the palette") {
+    SUBCASE("rows from the bottom, padded to four bytes, after a palette") {
+        const auto picture = read_indexed_bmp(bmp(3, 2, 8, {1, 2, 3, 0, 4, 5, 6, 0}, 0, 40, 256));
+        CHECK(picture.width == 3);
+        CHECK(picture.height == 2);
+        CHECK(picture.indices == std::vector<std::uint8_t>{4, 5, 6, 1, 2, 3});
+    }
+    SUBCASE("a negative height puts the first row at the top") {
+        const auto picture = read_indexed_bmp(bmp(1, -2, 8, {200, 0, 0, 0, 7, 0, 0, 0}));
+        CHECK(picture.indices == std::vector<std::uint8_t>{200, 7});
+    }
+    SUBCASE("only the padding after the last row can be missing") {
+        const auto good = bmp(1, 2, 8, {1, 0, 0, 0, 2, 0, 0, 0}, 0, 40, 2);
+        CHECK(read_indexed_bmp(std::span(good).first(good.size() - 3)) == read_indexed_bmp(good));
+        CHECK_THROWS_AS(read_indexed_bmp(std::span(good).first(good.size() - 4)), FormatError);
+    }
+    CHECK_THROWS_WITH_AS(read_indexed_bmp(bmp(1, 1, 24, {1, 2, 3, 0})), "bmp: a kind the reader does not know",
+                         FormatError);
+    CHECK_THROWS_WITH_AS(read_indexed_bmp(bmp(1, 1, 8, {1, 0, 0, 0}, 1)), "bmp: a kind the reader does not know",
+                         FormatError);
+    CHECK_THROWS_WITH_AS(read_indexed_bmp(bmp(0, 1, 8, {})), "bmp: implausible dimensions", FormatError);
 }
 
 TEST_CASE("read_bmp refuses what it cannot read") {

@@ -154,6 +154,14 @@ a door, each at the speed its trigger gives it. The viewer runs no events: it mo
 doors of a level together, at the speed that most of the game's triggers give, and a door
 that turns without end turns for as long as the doors are open.
 
+Water and lava are drawn as the game's shaders draw them
+([systems/level-drawing.md](systems/level-drawing.md#water)): a mirror of the picture that
+the level's segment names in the install's `waterart` folder, bent by waves that slide and
+turn, lit by the level's lightmap and blended over what is under it. Which segment a level
+is in comes from [the import](#the-import); with `--no-props`, which imports nothing, the
+water mirrors the sky picture the game starts with. If a picture cannot be read the viewer
+says so and shows the level without its water.
+
 | Option | Does |
 |---|---|
 | `--waypoint <number>` | Stands at that waypoint of the level, eyes a little above it, looking the way of its first link. Without it the viewer takes the first waypoint that leads to another; some levels begin with waypoints outside their walls that lead nowhere |
@@ -164,6 +172,8 @@ that turns without end turns for as long as the doors are open.
 | `--light-where-taken` | Moves the light a quarter of a sample, to where the level compiler worked it out ([systems/level-drawing.md](systems/level-drawing.md#coordinates)). The game draws it without that |
 | `--no-props` | Shows the walls alone, and imports nothing |
 | `--doors <0-1>` | Shows every level with its doors that far open: 0 for shut, 1 for open |
+| `--no-water` | Shows every level without its water |
+| `--seconds <s>` | With `--shot`: how long the level has run, for its water, the scrolling textures of its props and, with `--doors`, a door that turns without end |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -181,18 +191,20 @@ that turns without end turns for as long as the doors are open.
 | M | Moves the light to where it was worked out, and back |
 | O | The props, shown and hidden |
 | F | Opens the level's doors, or shuts them |
+| H | The water, hidden and shown |
 | Escape | Leaves |
 
 The window's title has the level's name, the number of faces drawn, what is shown of the
 light when that is not the game's, the number of props, the number of doors and whether
-they are open, and where the camera is, which `--at` takes.
+they are open, whether the level has water, and where the camera is, which `--at` takes.
 
 What is not there yet:
 
 - The lights that are not in the lightmaps, the fog, and the gamma that the game sets on
   the display. Levels are as dark as their lightmaps make them, and a prop is black where
   neither a light of the level's files nor one that a prop carries reaches it.
-- Water and lava, which the game draws apart from the walls.
+- What is under water is as clear as what is above it: the fog is not there yet, and the
+  game's colours for a camera under water are not either.
 - Doors moved by the game's events, one at a time, and what stands in a door's way: the
   viewer's doors go through anything.
 - Props that move or change: each holds the start of its model's own animation, and
@@ -235,9 +247,11 @@ are written again only when the executable is another one or the formats have ch
 | `odl::level::point_lights`, `sees`, `lighting_of` | The lights of a level's files, whether a wall stands between two points, and the lights the game chooses for a thing in the level |
 | `odl::level::carried_lights`, `bone_in_the_world` | The lights that the game gives a placed prop, and where a bone of its model is |
 | `odl::level::wall_lights`, `paint` | The lights that a placed prop paints on the walls, and their painting on a level's lightmap |
-| `odl::level::LevelMesh` | The walls of a level as triangles with texture and lightmap coordinates, in batches by door and texture, and the level's lightmap as one picture |
+| `odl::level::LevelMesh` | The walls of a level as triangles with texture and lightmap coordinates, in batches by door and texture, its water, and the level's lightmap as one picture |
+| `odl::formats::read_bmp_with_alpha`, `read_indexed_bmp` | The pictures of the water as the game takes them: one with the alpha of its fourth bytes, one as bare heights |
+| `odl::level::WavePicture`, `WaterMotion` | The slopes of the water's waves from a picture of heights, and how far the waves have slid and turned at a time |
 | `odl::level::doors_of`, `Door`, `placements` | The doors of a level, how far each opens and where its model stands at a place between shut and open |
-| `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures times its lightmap, each of the level's models where it is placed |
+| `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures times its lightmap, each of the level's models where it is placed, and then its water with the game's arithmetic |
 | `tools/dlview` | The window, the camera and the command line |
 
 `odl::model` and `odl::level` need no graphics device, and neither do their tests.
