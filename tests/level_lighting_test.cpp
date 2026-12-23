@@ -243,7 +243,9 @@ TEST_CASE("lighting_of takes a light that a prop carries through a wall") {
 TEST_CASE("carried_lights makes the lights of a prop's kind where the game puts them") {
     data::PropLightTable table;
     table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 51, 0}, 1024},
+                    {3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 180, 80}, 1024, true},
                     {3, true, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0, {0, 255, 102}, 640},
+                    {3, true, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0, {255, 180, 80}, 320, true},
                     {4, false, "", 0, 1, {}, 0, 160, 32, {255, 255, 255}, 320},
                     {5, false, "Wick", 0.5F, 0.5F, {16, 0, 0}, 0, 0, 0, {255, 255, 255}, 800}};
     level::PlacedProp prop;
@@ -314,5 +316,37 @@ TEST_CASE("carried_lights makes the lights of a prop's kind where the game puts 
     SUBCASE("a kind that the table does not have carries no light") {
         prop.kind = 9;
         CHECK(level::carried_lights(table, prop, kind, no_bones).empty());
+    }
+}
+
+TEST_CASE("wall_lights makes the lights that a prop's kind paints on walls, apart from those it carries") {
+    data::PropLightTable table;
+    table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 51, 0}, 1024},
+                    {3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 180, 80}, 1024, true},
+                    {3, true, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0, {0, 255, 102}, 640, true}};
+    level::PlacedProp prop;
+    prop.kind = 3;
+    prop.position = {1600, 320, -480};
+    formats::PropRecord kind;
+    kind.flags = formats::PropRecord::Sized;
+    kind.height = 64.0F;
+    const level::BonePlace no_bones = [](std::string_view) { return std::optional<formats::Vec3>(); };
+    const level::BonePlace wick = [](std::string_view bone) {
+        return bone == "Wick" ? std::optional(formats::Vec3{1616, 400, -448}) : std::nullopt;
+    };
+
+    SUBCASE("in level units, with the colour as the table has it") {
+        const auto lights = level::wall_lights(table, prop, kind, no_bones);
+        REQUIRE(lights.size() == 1);
+        CHECK(lights[0] == level::WallLight{{100, 34, -30}, 64, {255, 180, 80}});
+        CHECK(level::carried_lights(table, prop, kind, no_bones).size() == 1);
+    }
+    SUBCASE("a kind with an emitter paints the lights that come with one, each where its bone is") {
+        kind.emitter = 2;
+        const auto lights = level::wall_lights(table, prop, kind, wick);
+        REQUIRE(lights.size() == 2);
+        CHECK(lights[1] == level::WallLight{{101, 23, -28}, 40, {0, 255, 102}});
+        CHECK(level::wall_lights(table, prop, kind, no_bones).size() == 1);
+        CHECK(level::carried_lights(table, prop, kind, wick).size() == 1);
     }
 }

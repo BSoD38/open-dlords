@@ -210,12 +210,12 @@ TEST_CASE("PropLightTable file") {
     PropLightTable table;
     table.source = {4321, 0x8877665544332211ULL};
     table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 40, 0, {0x30, 0x60, 0x90}, 1024},
-                    {3, true, "", 0, 1, {}, 0, 0, 12, {0x10, 0x20, 0x30}, 320},
+                    {3, true, "", 0, 1, {}, 0, 0, 12, {0x10, 0x20, 0x30}, 320, true},
                     {7, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xF0, 0xA0, 0x20}, 640}};
     const auto file = table.serialize();
 
     SUBCASE("survives a round trip") {
-        CHECK(file.size() == 24 + 4 + 43 + 43 + (43 + 4));
+        CHECK(file.size() == 24 + 4 + 44 + 44 + (44 + 4));
         const auto loaded = PropLightTable::parse(file);
         CHECK(loaded.source == table.source);
         CHECK(loaded.lights == table.lights);
@@ -271,6 +271,9 @@ TEST_CASE("PropLightTable file") {
         auto neither_with_nor_without = file;
         neither_with_nor_without[30] = std::byte{2};
         CHECK_THROWS_WITH_AS(PropLightTable::parse(neither_with_nor_without), senseless, FormatError);
+        auto neither_on_walls_nor_on_things = file;
+        neither_on_walls_nor_on_things[28 + 43] = std::byte{2};
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(neither_on_walls_nor_on_things), senseless, FormatError);
     }
     SUBCASE("holds its lights in the order of their kinds, and no more than a file may hold") {
         const char* out_of_order = "prop lights: the lights are not in the order of their kinds";

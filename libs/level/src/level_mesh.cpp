@@ -207,6 +207,14 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
     }
 
     mesh.lightmap = lightmap_picture(rectangles, lit_faces, lightmaps);
+    for (std::size_t i = 0; i < lit_faces.size(); ++i) {
+        const auto& rectangle = rectangles[i + 1];
+        const auto& samples = lightmaps->faces[lit_faces[i]];
+        mesh.patches.push_back({static_cast<std::uint32_t>(lit_faces[i]), rectangle.x, rectangle.y, rectangle.width,
+                                rectangle.height, samples.s_min, samples.t_min});
+    }
+    std::sort(mesh.patches.begin(), mesh.patches.end(),
+              [](const LightmapPatch& a, const LightmapPatch& b) { return a.face < b.face; });
     for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
         const auto& rectangle = rectangles[rectangle_of_vertex[i]];
         mesh.vertices[i].lightmap_coordinates[0] += static_cast<float>(rectangle.x);

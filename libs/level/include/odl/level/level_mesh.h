@@ -52,6 +52,22 @@ struct Batch {
     bool operator==(const Batch&) const = default;
 };
 
+// Where the samples of a face lie in the mesh's lightmap.
+struct LightmapPatch {
+    std::uint32_t face = 0;
+    // Of the face's first sample, in texels.
+    std::uint32_t x = 0;
+    std::uint32_t y = 0;
+    // In samples.
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    // Where the first sample lies on the face's lightmap axes, in level units.
+    std::int32_t s_min = 0;
+    std::int32_t t_min = 0;
+
+    bool operator==(const LightmapPatch&) const = default;
+};
+
 // The faces of a level that the game draws as walls, each cut into a fan of triangles. In the
 // game's left-handed world a triangle turns clockwise seen from the side its face looks to, which
 // is the other way round from the corners of the face in the file. Doors stand as the file has
@@ -63,6 +79,8 @@ struct LevelMesh {
     // The samples of every face drawn, side by side and brightened. A face without samples has
     // its coordinates in the middle of a white patch.
     formats::Picture lightmap;
+    // Of the faces drawn that have samples, in the order of the faces.
+    std::vector<LightmapPatch> patches;
     std::size_t drawn_faces = 0;
     std::size_t liquid_faces = 0;
     std::size_t faces_without_texture = 0;

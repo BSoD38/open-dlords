@@ -15,7 +15,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'P'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t format_version = 2;
 
 bool valid_bone(std::string_view name) {
     return name.size() <= PropLightTable::max_bone_length &&
@@ -33,6 +33,14 @@ void require_whole(const PropLightTable& table) {
     if (!std::is_sorted(table.lights.begin(), table.lights.end(), by_kind)) {
         throw FormatError("prop lights: the lights are not in the order of their kinds");
     }
+}
+
+bool read_flag(ByteReader& reader) {
+    const auto flag = reader.read<std::uint8_t>();
+    if (flag > 1) {
+        throw FormatError("prop lights: a light that makes no sense");
+    }
+    return flag == 1;
 }
 
 void append_number(std::vector<std::byte>& file, float number) {
@@ -70,11 +78,7 @@ PropLightTable PropLightTable::parse(std::span<const std::byte> file) {
     table.lights.resize(count);
     for (auto& light : table.lights) {
         light.kind = reader.read<std::uint16_t>();
-        const auto with_emitter = reader.read<std::uint8_t>();
-        if (with_emitter > 1) {
-            throw FormatError("prop lights: a light that makes no sense");
-        }
-        light.with_emitter = with_emitter == 1;
+        light.with_emitter = read_flag(reader);
         light.bone = read_text(reader);
         light.of_bone = reader.read<float>();
         light.of_prop = reader.read<float>();
@@ -88,6 +92,7 @@ PropLightTable PropLightTable::parse(std::span<const std::byte> file) {
             channel = reader.read<std::uint8_t>();
         }
         light.range = reader.read<float>();
+        light.on_walls = read_flag(reader);
     }
     if (!reader.at_end()) {
         throw FormatError("prop lights: more data than the lights take");
@@ -116,6 +121,7 @@ std::vector<std::byte> PropLightTable::serialize() const {
             append(file, channel, 1);
         }
         append_number(file, light.range);
+        append(file, light.on_walls ? 1 : 0, 1);
     }
     return file;
 }

@@ -50,10 +50,10 @@ public:
 
     void show(std::size_t index, bool where_the_options_say) {
         level_ = library_.load(index);
-        renderer_.load(level_.mesh, level_.textures);
         index_ = index;
-        level_.textures.clear();
         load_props();
+        renderer_.load(level_.mesh, level_.textures);
+        level_.textures.clear();
         if (where_the_options_say && options_.waypoint && *options_.waypoint >= level_.waypoints.size()) {
             throw std::runtime_error(level_.name + " has " + std::to_string(level_.waypoints.size()) + " waypoints");
         }
@@ -158,7 +158,8 @@ private:
     }
 
     // The props the game draws, each with the model of its kind, in the light of the level and
-    // of what the props carry. A model loaded once serves every prop made of it.
+    // of what the props carry, and on the level's walls the light that props paint there. A model
+    // loaded once serves every prop made of it.
     void load_props() {
         props_.clear();
         props_in_the_viewers_light_.clear();
@@ -201,14 +202,16 @@ private:
         auto lights = level_.lights;
         for (const auto& prop : level_.props.props) {
             const auto* model = model_of(prop);
-            const auto carried = level::carried_lights(
-                models_->prop_lights(), prop, formats::PropRecord::parse(library_.prop_kinds()->record(prop.kind)),
-                [&](std::string_view bone) {
-                    return model != nullptr
-                               ? level::bone_in_the_world(model->shape, model->posture, prop.placement, bone)
-                               : std::nullopt;
-                });
+            const auto kind = formats::PropRecord::parse(library_.prop_kinds()->record(prop.kind));
+            const auto bone_place = [&](std::string_view bone) {
+                return model != nullptr ? level::bone_in_the_world(model->shape, model->posture, prop.placement, bone)
+                                        : std::nullopt;
+            };
+            const auto carried = level::carried_lights(models_->prop_lights(), prop, kind, bone_place);
             lights.insert(lights.end(), carried.begin(), carried.end());
+            for (const auto& light : level::wall_lights(models_->prop_lights(), prop, kind, bone_place)) {
+                level::paint(level_.mesh, level_.solids, light);
+            }
         }
 
         std::vector<level::ObjectLighting> lightings;

@@ -487,8 +487,9 @@ int cmd_proplights(std::span<const std::string> args) {
         return std::string(text);
     };
     for (const auto& light : table.lights) {
-        std::cout << light.kind << '	' << (light.with_emitter ? "with an emitter" : "always") << "	colour "
-                  << colour(light.colour) << "	range " << light.range << "	at";
+        std::cout << light.kind << '	' << (light.with_emitter ? "with an emitter" : "always") << '	'
+                  << (light.on_walls ? "on walls" : "on things") << "	colour " << colour(light.colour) << "	range "
+                  << light.range << "	at";
         if (!light.bone.empty()) {
             std::cout << ' ' << light.of_bone << " x bone " << light.bone << " +";
         }
@@ -581,7 +582,8 @@ constexpr Command commands[] = {
      "List the bodies of an imported body table with their animations, then the animations of each style", cmd_bodies},
     {"models", "<models.odl>", "List the models of an imported model table with their animations and leaves", cmd_models},
     {"proplights", "<prop_lights.odl>",
-     "List the lights of an imported table of prop lights: the kind of prop, the colour, the range and the place",
+     "List the lights of an imported table of prop lights: the kind of prop, what a light falls on, its colour, "
+     "range and place",
      cmd_proplights},
     {"textures", "<textures.odl> [file-name...]",
      "List the texture names an import holds with their traits, or say how the given texture files are drawn",

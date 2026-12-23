@@ -142,8 +142,10 @@ file places in it, each where the game stands it
 ([systems/model-drawing.md](systems/model-drawing.md#where-a-prop-stands)) and lit by the
 level's lights as the game lights a model
 ([systems/model-drawing.md](systems/model-drawing.md#the-light)), and a camera that flies
-through them. The props need [the import](#the-import); with `--no-props` the
-viewer needs nothing of it.
+through them. The walls have the light that props such as torches paint on them
+([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint)). The
+props need [the import](#the-import); with `--no-props` the viewer needs nothing of it,
+and shows the walls as the level's files light them.
 
 | Option | Does |
 |---|---|
@@ -187,7 +189,6 @@ What is not there yet:
   ([systems/model-drawing.md](systems/model-drawing.md#the-light)), and one that none of
   them reaches is black. Bushes take more of the light that falls on a face and less of
   the ambient light than in the game.
-- The light that some props paint on the walls around them.
 - Props that move or change: each holds the start of its model's own animation, and
   chests, switches and doors made of models are not in the state the game starts them in.
 - The sprites and flames that go with a prop, such as a torch's flame, a tree's leaves and
@@ -205,7 +206,7 @@ in its level `BSP_BLANK`.
 The viewer needs the names that the executable lists for its textures
 ([formats/texture-rules.md](formats/texture-rules.md#getting-the-rules)), the table of
 bodies, and for the props of a level the table of models and the lights that props carry
-([formats/prop-lights.md](formats/prop-lights.md)). Before it shows the first model
+and paint ([formats/prop-lights.md](formats/prop-lights.md)). Before it shows the first model
 or level, it has the importer write them, with the rest of what the importer takes out of
 the executable. Without `--import-dir` the imported files go
 into a folder `imported` in the per-user data folder that SDL gives for `open-dlords`. They
@@ -226,6 +227,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::level::ball_of` | The ball the game measures around a placed model, by which it chooses the model's lights |
 | `odl::level::point_lights`, `sees`, `lighting_of` | The lights of a level's files, whether a wall stands between two points, and the lights the game chooses for a thing in the level |
 | `odl::level::carried_lights`, `bone_in_the_world` | The lights that the game gives a placed prop, and where a bone of its model is |
+| `odl::level::wall_lights`, `paint` | The lights that a placed prop paints on the walls, and their painting on a level's lightmap |
 | `odl::level::LevelMesh` | The walls of a level as triangles with texture and lightmap coordinates, in batches by door and texture, and the level's lightmap as one picture |
 | `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures times its lightmap |
 | `tools/dlview` | The window, the camera and the command line |

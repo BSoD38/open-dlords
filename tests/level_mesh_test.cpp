@@ -1,3 +1,5 @@
+#include "level_faces.h"
+
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/rgb565.h"
 #include "odl/level/level_mesh.h"
@@ -15,48 +17,6 @@ using formats::LevelBsp;
 using formats::Vec3;
 
 namespace {
-
-LevelBsp::TextureInfo texture_info(std::array<float, 4> s_axis, std::array<float, 4> t_axis, Vec3 anchor,
-                                   std::int32_t texture) {
-    LevelBsp::TextureInfo info;
-    info.s_axis = s_axis;
-    info.t_axis = t_axis;
-    info.anchor = anchor;
-    info.texture = texture;
-    return info;
-}
-
-// Adds a face with the given corners, each with an edge of its own that every second corner
-// reads backwards. Edge 0 cannot be read backwards, so it stays unused.
-void add_face(LevelBsp& bsp, std::initializer_list<Vec3> corners, std::uint32_t info) {
-    if (bsp.edges.empty()) {
-        bsp.edges.push_back({});
-    }
-    LevelBsp::Face face;
-    face.first_edge = static_cast<std::uint32_t>(bsp.surface_edges.size());
-    face.edge_count = static_cast<std::uint32_t>(corners.size());
-    face.texture_info = info;
-    bool backwards = false;
-    for (const auto& corner : corners) {
-        const auto vertex = static_cast<std::uint32_t>(bsp.vertices.size());
-        const auto edge = static_cast<std::int32_t>(bsp.edges.size());
-        bsp.vertices.push_back(corner);
-        bsp.vertices.push_back({-1, -1, -1});
-        LevelBsp::Edge made;
-        made.vertices = backwards ? decltype(made.vertices){vertex + 1, vertex} : decltype(made.vertices){vertex, vertex + 1};
-        bsp.edges.push_back(made);
-        bsp.surface_edges.push_back(backwards ? -edge : edge);
-        backwards = !backwards;
-    }
-    bsp.faces.push_back(face);
-}
-
-void add_model(LevelBsp& bsp, std::uint32_t first_face, std::uint32_t face_count) {
-    LevelBsp::Model model;
-    model.first_face = first_face;
-    model.face_count = face_count;
-    bsp.models.push_back(model);
-}
 
 const std::array<float, 4> across{0.5F, 0, 0, 0};
 const std::array<float, 4> down{0, -0.5F, 0, 0};
@@ -250,6 +210,11 @@ TEST_CASE("a level mesh lays the samples of each lit face in its lightmap, and t
     CHECK(wall.apart_from(floor));
     CHECK(wall.apart_from(white));
     CHECK(floor.apart_from(white));
+
+    // The mesh says where the samples of each lit face it draws are, and where they begin on the face.
+    REQUIRE(mesh.patches.size() == 2);
+    CHECK(mesh.patches[0] == level::LightmapPatch{0, wall.x, wall.y, 5, 4, 0, 0});
+    CHECK(mesh.patches[1] == level::LightmapPatch{1, floor.x, floor.y, 3, 4, -64, -64});
 }
 
 TEST_CASE("a level mesh without lightmaps has a white one, and every corner on it") {
@@ -268,6 +233,7 @@ TEST_CASE("a level mesh without lightmaps has a white one, and every corner on i
     for (const auto& vertex : mesh.vertices) {
         CHECK(vertex.lightmap_coordinates == std::array{1.0F, 1.0F});
     }
+    CHECK(mesh.patches.empty());
 }
 
 TEST_CASE("a level mesh keeps many lightmaps apart, in a picture that grows to hold them") {

@@ -230,6 +230,8 @@ and so do windows, tapestries, thrones and the islands of the shadow realm.
   that level whether the light sees an object. A prop's light is put there without a level
   and is never asked: it lights through walls.
 - None is a special light, so none gives a highlight.
+- Such a light does nothing to the walls. 36 of the kinds paint theirs into the level's
+  lightmaps besides ([level-drawing.md](level-drawing.md#the-light-that-props-paint)).
 
 The 56 object files of the Collector's Edition place 623 props that carry a light, 756
 lights in all. The 40 levels with walls have 567 of them beside the 6,265 lights of their
@@ -395,8 +397,6 @@ none with such a name.
 ## What the code here does not do
 
 - Special lights: no highlight is drawn in a level.
-- The light that a prop paints on the walls around it
-  ([prop-lights.md](../formats/prop-lights.md#open-points)).
 - The light factors of a model: every prop is lit with 1.33 and 0.5.
 - The sun outdoors and the fog.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).

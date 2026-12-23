@@ -38,6 +38,12 @@ constexpr std::uint32_t maker_stack_bytes = 12;
 // The routine that keeps a light takes a place and a colour in registers, and on the stack the
 // range and two numbers more, the second of them 0 for a light like any other.
 constexpr std::uint32_t light_stack_bytes = 12;
+// The routine that paints a light on the walls takes a place in a register, and on the stack how
+// far the light reaches, a number that is 0, and the red, green and blue of the light, each up
+// to 255.
+constexpr std::uint32_t paint_stack_bytes = 20;
+// The routine that paints measures in level units, the one that keeps a light in world units.
+constexpr float world_units_per_level_unit = 16.0F;
 // The routine that finds a bone takes a model and a name in registers, and on the stack where to
 // put the bone's place and how it is turned.
 constexpr std::uint32_t bone_stack_bytes = 8;
@@ -90,6 +96,7 @@ struct Made {
     float range = 0;
     // The bone asked for before it, if one was.
     std::string bone;
+    bool on_walls = false;
 };
 
 std::uint32_t bits(float number) {
@@ -161,10 +168,17 @@ public:
         if (!light_routine_) {
             return false;
         }
+        paint_routine_.reset();
+        for (const auto target : flow.call_targets) {
+            if (target != *light_routine_ && paints_on_walls(target)) {
+                paint_routine_ = target;
+                break;
+            }
+        }
         light_sites_.clear();
         sites_reached_.clear();
         for (std::size_t i = 0; i < flow.call_targets.size(); ++i) {
-            if (flow.call_targets[i] == *light_routine_) {
+            if (flow.call_targets[i] == *light_routine_ || flow.call_targets[i] == paint_routine_) {
                 light_sites_.insert(flow.call_sites[i]);
             }
         }
@@ -183,6 +197,9 @@ public:
     }
 
     PropLightTable table() {
+        if (!paint_routine_) {
+            throw FormatError("prop lights: the routine that makes a prop calls none that paints a light on walls");
+        }
         PropLightTable table;
         for (std::uint32_t kind = 0; kind < kinds_; ++kind) {
             try {
@@ -330,6 +347,57 @@ private:
         });
     }
 
+    // Whether the routine at `target` hands the five numbers it is given on, in a row, to a routine
+    // it calls.
+    bool paints_on_walls(std::uint32_t target) {
+        if (flow_of(target).stack_release != paint_stack_bytes) {
+            return false;
+        }
+        constexpr std::array given{224.5F, 0.75F, 201.25F, 101.5F, 51.125F};
+        bool handed_on = false;
+        try {
+            X86Machine machine(image_);
+            machine.map(0, nothing_size);
+            machine.map(scratch, scratch_size);
+            write_place(machine, scratch, {1234.5F, -77.25F, 9001.0F});
+            machine.replace_calls([&](X86Machine& m, std::uint32_t inner) {
+                const auto numbers = m.reg(X86Machine::ECX);
+                try {
+                    bool same = true;
+                    for (std::size_t i = 0; i < given.size(); ++i) {
+                        same = same && m.read_u32(numbers + static_cast<std::uint32_t>(i) * 4) == bits(given[i]);
+                    }
+                    handed_on = handed_on || same;
+                } catch (const FormatError&) {
+                }
+                return skip(m, flow_of(inner).stack_release);
+            });
+            machine.set_reg(X86Machine::ECX, scratch);
+            const auto stack = machine.reg(X86Machine::ESP) - paint_stack_bytes;
+            machine.set_reg(X86Machine::ESP, stack);
+            for (std::size_t i = 0; i < given.size(); ++i) {
+                machine.write_u32(stack + static_cast<std::uint32_t>(i) * 4, bits(given[i]));
+            }
+            machine.call(target, step_limit);
+        } catch (const FormatError&) {
+            return false;
+        }
+        return handed_on;
+    }
+
+    // The colour that three numbers of red, green and blue make, each a whole number up to 255.
+    static std::uint32_t colour_of(const X86Machine& machine, std::uint32_t address) {
+        std::uint32_t colour = 0;
+        for (std::uint32_t channel = 0; channel < 3; ++channel) {
+            const auto number = std::bit_cast<float>(machine.read_u32(address + channel * 4));
+            if (!(number >= 0.0F && number <= 255.0F) || number != std::floor(number)) {
+                throw NotAsExpected{};
+            }
+            colour = colour << 8 | static_cast<std::uint32_t>(number);
+        }
+        return colour;
+    }
+
     std::vector<Made> run(std::uint32_t kind, const Probe& probe) {
         X86Machine machine(image_);
         const auto stack_top = machine.reg(X86Machine::ESP);
@@ -356,6 +424,15 @@ private:
                 made.push_back({read_place(m, m.reg(X86Machine::ECX)), m.reg(X86Machine::EDX),
                                 std::bit_cast<float>(m.read_u32(stack)), bone});
                 return skip(m, light_stack_bytes);
+            }
+            if (target == paint_routine_) {
+                if (m.read_u32(stack + 4) != 0) {
+                    throw NotAsExpected{};
+                }
+                sites_reached_.insert(m.instruction());
+                made.push_back({read_place(m, m.reg(X86Machine::ECX)), colour_of(m, stack + 8),
+                                std::bit_cast<float>(m.read_u32(stack)) * world_units_per_level_unit, bone, true});
+                return skip(m, paint_stack_bytes);
             }
             if (part_of(target) == Part::Skipped && flow_of(target).stack_release == bone_stack_bytes &&
                 on_the_stack(m.read_u32(stack)) && on_the_stack(m.read_u32(stack + 4))) {
@@ -401,7 +478,7 @@ private:
             }
             for (std::size_t i = 0; i < made.size(); ++i) {
                 if (made[i].colour != at_rest[i].colour || made[i].range != at_rest[i].range ||
-                    made[i].bone != at_rest[i].bone) {
+                    made[i].bone != at_rest[i].bone || made[i].on_walls != at_rest[i].on_walls) {
                     throw NotAsExpected{};
                 }
             }
@@ -471,6 +548,7 @@ private:
                 throw NotAsExpected{};
             }
             light.range = at_rest[i].range;
+            light.on_walls = at_rest[i].on_walls;
             lights.push_back(light);
         }
         return lights;
@@ -495,6 +573,7 @@ private:
     std::uint32_t records_ = 0;
     std::uint32_t kinds_ = 0;
     std::optional<std::uint32_t> light_routine_;
+    std::optional<std::uint32_t> paint_routine_;
     // The CALLs of the routine that hand over a light, and those of them that a run came to.
     std::set<std::uint32_t> light_sites_;
     std::set<std::uint32_t> sites_reached_;

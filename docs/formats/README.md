@@ -44,7 +44,7 @@ Decoded in part:
 | Model table, inside the executables: the file, scale, animations and leaves of each model that props are drawn with | [model-table.md](model-table.md); imported with `odl::importer::import_game`, read with `odl::data::ModelTable` |
 | Body table, held as code inside the executables: the model, scale and animations of each body that a creature or a character is drawn as, and the animations of each way to hold a weapon | [body-table.md](body-table.md); imported with `odl::importer::import_game`, read with `odl::data::BodyTable` |
 | Texture rules, inside the executables: how a model's texture is drawn, which the game reads from the texture's name | [texture-rules.md](texture-rules.md); the listed names are imported with `odl::importer::import_game`, a name is read with `odl::data::TextureRules` |
-| Prop lights, held as code inside the executables: the place, colour and range of the light that a prop of some kinds carries | [prop-lights.md](prop-lights.md); imported with `odl::importer::import_game`, read with `odl::data::PropLightTable` |
+| Prop lights, held as code inside the executables: the place, colour and range of the light that a prop of some kinds carries, and of the one it paints on the walls | [prop-lights.md](prop-lights.md); imported with `odl::importer::import_game`, read with `odl::data::PropLightTable` |
 | `D6PROP.DAT`, `MONSOUND.DAT` | [data-tables.md](data-tables.md) |
 
 Language variants carry a one-letter prefix, for example `fnpcdata.pak` or `gd6string.dat`.

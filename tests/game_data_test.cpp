@@ -1940,7 +1940,7 @@ TEST_CASE("game data: the props of every level are made of models the game has")
     }
 }
 
-TEST_CASE("game data: the lights of a level and of its props reach most of the props that stand in it") {
+TEST_CASE("game data: the lights of a level and of its props reach most of the props that stand in it, and its walls") {
     using odl::data::ModelTable;
     using odl::data::PropLightTable;
     using odl::model::Drawable;
@@ -1983,6 +1983,10 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
         std::size_t lights_at_a_bone = 0;
         std::size_t bones_outside_their_prop = 0;
         std::size_t lit_by_a_prop = 0;
+        std::size_t painted = 0;
+        std::size_t painted_to_no_effect = 0;
+        std::size_t samples_raised = 0;
+        std::size_t levels_painted = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto objects = find_file_ignoring_case(root, path.stem().string() + ".bol");
@@ -1999,17 +2003,24 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
                 odl::level::point_lights(LevelLights::parse(companion(".lgt"), companion(".rgb"), companion(".int")));
             const auto lights_of_the_level = lights.size();
             const auto placed = odl::level::placed_props(LevelObjects::parse(read_file(*objects)), kinds, table);
+            std::vector<odl::level::WallLight> on_walls;
             for (const auto& prop : placed.props) {
                 const auto& shape = shape_of(prop.model);
                 const auto kind = PropRecord::parse(kinds.record(prop.kind));
-                const auto its_lights = odl::level::carried_lights(prop_lights, prop, kind, [&](std::string_view bone) {
+                const auto bone_place = [&](std::string_view bone) {
                     return shape ? odl::level::bone_in_the_world(shape->drawable, shape->posture, prop.placement, bone)
                                  : std::nullopt;
-                });
-                left_out += prop_lights.of(prop.kind, kind.emitter > 0).size() - its_lights.size();
+                };
+                const auto its_lights = odl::level::carried_lights(prop_lights, prop, kind, bone_place);
+                const auto its_wall_lights = odl::level::wall_lights(prop_lights, prop, kind, bone_place);
+                on_walls.insert(on_walls.end(), its_wall_lights.begin(), its_wall_lights.end());
+                const auto of_its_kind = prop_lights.of(prop.kind, kind.emitter > 0);
+                left_out += static_cast<std::size_t>(std::ranges::count_if(
+                                of_its_kind, [](const auto& light) { return !light.on_walls; })) -
+                            its_lights.size();
                 lights.insert(lights.end(), its_lights.begin(), its_lights.end());
-                for (const auto& light : prop_lights.of(prop.kind, kind.emitter > 0)) {
-                    if (!shape || light.of_bone != 1.0F || light.offset != odl::formats::Vec3{}) {
+                for (const auto& light : of_its_kind) {
+                    if (!shape || light.on_walls || light.of_bone != 1.0F || light.offset != odl::formats::Vec3{}) {
                         continue;
                     }
                     const auto bone =
@@ -2024,6 +2035,30 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
                 }
             }
             carried += lights.size() - lights_of_the_level;
+
+            std::vector<std::uint32_t> sizes;
+            for (const auto& texture : LevelTextures::parse(read_companion(path, "twd")).textures) {
+                sizes.push_back(texture.size);
+            }
+            const auto lightmaps = LevelLightmaps::parse(read_companion(path, "lf"), read_companion(path, "ls"));
+            auto mesh = odl::level::LevelMesh::build(bsp, sizes, &lightmaps);
+            const auto unpainted = mesh.lightmap.rgba;
+            // The tree that the game paints by, from its first node, is that of the level's first model.
+            REQUIRE(!bsp.models.empty());
+            CHECK(bsp.models.front().head_nodes[0] == 0);
+            std::size_t raised_here = 0;
+            for (const auto& light : on_walls) {
+                const auto raised = odl::level::paint(mesh, bsp, light);
+                painted_to_no_effect += raised == 0;
+                raised_here += raised;
+            }
+            painted += on_walls.size();
+            samples_raised += raised_here;
+            levels_painted += raised_here != 0;
+            // Nothing gets darker, and no sample changes that no light raised.
+            CHECK((raised_here != 0) == (mesh.lightmap.rgba != unpainted));
+            CHECK(std::ranges::equal(unpainted, mesh.lightmap.rgba,
+                                     [](std::byte before, std::byte after) { return before <= after; }));
             for (const auto& prop : placed.props) {
                 const auto& shape = shape_of(prop.model);
                 if (prop.hidden || !shape) {
@@ -2075,6 +2110,10 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
         CHECK(props_by_lights[1] == (steam ? 630 : 629));
         CHECK(props_by_lights[2] == (steam ? 2290 : 2213));
         CHECK(lit_at_their_edge_alone == 234);
+        CHECK(painted == (steam ? 325 : 314));
+        CHECK(painted_to_no_effect == (steam ? 21 : 16));
+        CHECK(samples_raised == (steam ? 187772 : 187467));
+        CHECK(levels_painted == (steam ? 34 : 33));
     }
 }
 
@@ -2091,14 +2130,34 @@ TEST_CASE("game data: the imported prop lights are of kinds the game has, at bon
         const auto folder = find_file_ignoring_case(root, "grn_model");
         REQUIRE(folder);
 
-        CHECK(table.lights.size() == (steam ? 69 : 68));
+        CHECK(table.lights.size() == (steam ? 106 : 104));
         std::set<std::uint16_t> kinds_with_lights;
+        std::set<std::uint16_t> kinds_that_paint;
         std::set<std::string> bones;
         std::size_t with_emitter = 0;
         std::size_t at_a_bone = 0;
         std::size_t without_their_bone = 0;
-        for (const auto& light : table.lights) {
+        std::size_t painted = 0;
+        std::size_t painted_with_emitter = 0;
+        std::size_t painted_at_a_bone = 0;
+        std::size_t painted_in_the_colour_carried = 0;
+        for (std::size_t i = 0; i < table.lights.size(); ++i) {
+            const auto& light = table.lights[i];
             CAPTURE(light.kind);
+            if (light.on_walls) {
+                // A light is painted where the kind has just been given one to carry, as far as that one reaches.
+                REQUIRE(i > 0);
+                auto carried = table.lights[i - 1];
+                painted_in_the_colour_carried += carried.colour == light.colour;
+                carried.colour = light.colour;
+                carried.on_walls = true;
+                CHECK(carried == light);
+                ++painted;
+                painted_with_emitter += light.with_emitter;
+                painted_at_a_bone += !light.bone.empty();
+                kinds_that_paint.insert(light.kind);
+                continue;
+            }
             kinds_with_lights.insert(light.kind);
             with_emitter += light.with_emitter;
             REQUIRE(light.kind < kinds.count());
@@ -2123,27 +2182,38 @@ TEST_CASE("game data: the imported prop lights are of kinds the game has, at bon
         CHECK(with_emitter == (steam ? 34 : 33));
         CHECK(at_a_bone == (steam ? 32 : 31));
         CHECK(without_their_bone == 0);
+        CHECK(painted == (steam ? 37 : 36));
+        CHECK(kinds_that_paint.size() == painted);
+        CHECK(painted_with_emitter == (steam ? 31 : 30));
+        CHECK(painted_at_a_bone == (steam ? 28 : 27));
+        CHECK(painted_in_the_colour_carried == 10);
         CHECK(bones == (steam ? std::set<std::string>{"EmitBase", "EmitBase00", "EmitBaseA"}
                               : std::set<std::string>{"EmitBase", "EmitBaseA"}));
-        // A camp fire, which the Steam release alone makes with a light.
-        CHECK(table.of(0xFD, true).size() == (steam ? 1 : 0));
+        // A camp fire, which the Steam release alone makes with a light, carried and painted.
+        CHECK(table.of(0xFD, true).size() == (steam ? 2 : 0));
 
         std::size_t props_with_lights = 0;
         std::size_t lights = 0;
         std::size_t hidden_with_lights = 0;
+        std::size_t props_that_paint = 0;
         for (const auto& path : files_matching(root, R"(.*\.bol)")) {
             CAPTURE(path.string());
             const auto placed = odl::level::placed_props(LevelObjects::parse(read_file(path)), kinds, models);
             for (const auto& prop : placed.props) {
                 const auto its_lights = table.of(prop.kind, PropRecord::parse(kinds.record(prop.kind)).emitter > 0);
+                const auto its_painted = static_cast<std::size_t>(
+                    std::ranges::count_if(its_lights, [](const auto& light) { return light.on_walls; }));
                 props_with_lights += !its_lights.empty();
                 hidden_with_lights += prop.hidden && !its_lights.empty();
-                lights += its_lights.size();
+                lights += its_lights.size() - its_painted;
+                REQUIRE(its_painted <= 1);
+                props_that_paint += its_painted;
             }
         }
         CHECK(props_with_lights == (steam ? 637 : 623));
         CHECK(lights == (steam ? 770 : 756));
         CHECK(hidden_with_lights == 0);
+        CHECK(props_that_paint == (steam ? 338 : 327));
     }
 }
 

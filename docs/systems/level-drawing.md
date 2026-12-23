@@ -132,6 +132,54 @@ them and marks the faces of every node whose plane is within the light's reach (
 the copy towards each light's colour by the distance from the light (`0044e620`), and draws
 the face with the copy. Removing the lights gives every face its own samples back.
 
+### The light that props paint
+
+A prop of some kinds, a torch or a lamp post, paints its light into the samples themselves
+when the game makes it ([prop-lights.md](../formats/prop-lights.md#painted-on-the-walls)).
+The game makes a level's props after it has loaded the level, so the walls have that light
+from the first frame on. The routine (`0044f560`, Steam `00463490`) is given a place, how
+far the light reaches, and a colour of three numbers up to 255. It finds the level the place
+is in (`00417580`), takes the place into level units (`00409eb0`), and goes down the level's
+tree from its first node (`0044f5d0`): past a node whose plane is further from the light
+than the light reaches it takes only the side the light is on, and at any other node it
+paints each of the node's faces (`0044f110`) and takes both sides.
+
+On a face, with `d` the distance of the light from the face's plane, counted in whole
+numbers as the Collector's Edition does:
+
+```
+reach  = max(reach, 1)
+radius = reach − |d|                  nothing is painted when this is less than 1
+foot   = the light's place, moved onto the plane
+
+for sample k, l of the face, at s0 + 64 k and t0 + 64 l on its lightmap axes:
+    a, b   = how far the sample is from the foot along each axis
+    away   = max(a, b) + min(a, b) / 2
+    if away < radius:
+        sample = max(what it was, colour of the light × (radius − away) / reach)
+```
+
+So a wall takes the full colour only where the light touches it, and the spot shrinks and
+dims evenly with the distance of the wall: at half the reach it is half as wide and half as
+bright at its middle. `away` is never less than the true distance and up to 12% more, which
+makes the spot an octagon. A sample is only ever raised, each of its three colours by
+itself, and the result is cut to the five, six and five bits of a sample.
+
+What follows from the routine as it is:
+
+- Nothing asks whether a wall stands between the light and a face. A torch lights the back
+  of the wall it hangs on, where another room has a face there, as it lights the front.
+- A face takes the light from either side.
+- Only the faces of the level's first model are painted, whose tree starts at the first
+  node: a door keeps its own light.
+- The samples are painted at the places `s0 + 64 k`, and the game draws sample `k` half a
+  step further along both axes ([above](#coordinates)). The spot is seen 32 units from the
+  foot of the light, along both lightmap axes of each face.
+
+The Steam release does the same with fractions where the Collector's Edition counts in
+whole numbers: its radius is not cut to a whole number, which makes a spot wider by less
+than one unit.
+
 ## Textures and their levels of detail
 
 The game keeps wall textures in a cache of Direct3D textures (`004149c0`), in three pools
@@ -192,6 +240,10 @@ is too large for the game is left out, as the game leaves it out. A face without
 or a level without lightmap files, is drawn at full brightness; what the game draws of a
 level it loaded without lightmaps has not been looked at.
 
+`odl::level::paint` paints a light on that lightmap as the Collector's Edition paints it on
+the samples, by the tree of the level, and `odl::level::wall_lights` gives the lights that a
+placed prop paints. The mesh says where each face's samples are (`LevelMesh::patches`).
+
 `LevelRenderer` draws them with Vulkan. It differs from the game where the result is the
 same or better:
 
@@ -224,8 +276,9 @@ is not the game's:
   294 none: those are black here, as the game draws a model that no light reaches. 867
   take the light of a prop. 234 have lights that reach their ball and not its centre, so
   that only the faces turned to those lights are lit.
-- The walls do not take the light that some props paint on them
-  ([prop-lights.md](../formats/prop-lights.md#open-points)).
+- The walls take the light that props paint on them
+  ([above](#the-light-that-props-paint)). In the 40 levels of the Collector's Edition 314
+  props paint, in 33 of the levels, and raise 187,467 samples; 16 of them raise none.
 - Every prop holds the start of its model's own animation. Nothing moves, and a door or a
   chest is not in the state the game starts it in.
 - No prop is set down on the ground. Most are stored where the game leaves them; 130 of
@@ -250,6 +303,9 @@ It does not yet draw:
 - The fog.
 - What the game draws of a level whose lightmap files are missing.
 - What gives a level its moving lights, and their exact rule of brightness.
+- The routine that paints a prop's light marks none of the faces it paints. How a face that
+  already has its lightmap texture comes to show a light painted later, as the game's events
+  can paint one (`004575d0`), was not read.
 - What the game's grid of lights does to the look of a level: which props a wide light
   misses.
 - Whether a turning door is asked at rest the way a level's other models are, when a light

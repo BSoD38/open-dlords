@@ -15,9 +15,11 @@ has a case for each such kind.
 | Finds where a bone is | `00473340` | `00486ef0` |
 | Gives a point ahead | `0051bfb0` | `00540030` |
 | Paints a light on the walls | `0044f560` | `00463490` |
+| Calls of it in the routine | 5 | 4 |
+| Kinds that paint their light | 36 | 37 |
 
 The Steam release has the lights of the Collector's Edition, each with the same numbers, and
-one more: a camp fire, kind 253. Its compiler laid the same cases out as more calls.
+one more: a camp fire, kind 253. Its compiler laid the same cases out as other calls.
 
 ## What the routine does
 
@@ -75,6 +77,34 @@ releases.
 A statue, the two islands of the shadow realm and a potted tree have two lights each. The
 game makes them one after the other.
 
+### Painted on the walls
+
+The light above lights the things that stand near the prop. It does nothing to the walls,
+whose light is in the level's lightmaps. For 36 kinds, 37 in the Steam release, the routine
+therefore goes on to a second call, which paints the light into the lightmaps of the level
+the prop stands in:
+
+| Argument | Meaning |
+|---|---|
+| ECX | Points to the place, three floats in world units |
+| Stack | How far the light reaches, a float in level units, 16 world units each |
+| Stack | A float that is 0 in every case. It would be added to the reach on every wall |
+| Stack × 3 | Red, green and blue, each a float up to 255 |
+
+How the samples of the walls change is in
+[level-drawing.md](../systems/level-drawing.md#the-light-that-props-paint).
+
+In every case the call follows the one that keeps the light, with the same place, and
+reaches as far as that light: a sixteenth of its range, 160 to 512 level units. The colour
+is its own. 10 kinds paint the colour they carry. The other 26 paint one a little off it:
+the 23 that carry an orange of red 255, green 192 and blue 64 paint 255, 180 and 80.
+
+The kinds that paint are mostly those with a flame or a lamp: torches, braziers, lamp
+posts, wall lamps, lanterns, candles, fire stones and the alchemist's tables, and with them
+three thrones and a bridge. 30 of the 36 do so in the case that makes the emitter. Windows,
+tapestries and the islands of the shadow realm light the things near them and paint
+nothing. Many cases share one call, which is why the routine has so few.
+
 ## Getting the table
 
 The running engine never opens the executable. The import step that writes the
@@ -96,10 +126,12 @@ kind and watches what comes out:
    number below 4,096 that it compares anything with is the last kind.
 3. Among the routines it calls, the one that keeps a light is found by trying: run with a
    place, a colour and a range, it has to store the place, the range and each part of the
-   colour as a float.
+   colour as a float. The one that paints is found the same way: it takes 20 bytes of
+   arguments off the stack and hands its five numbers on, in a row, to a routine it calls.
 4. The routine is then run in the importer's x86 interpreter, once for each kind, with a
    record the importer makes up. Calls do not go ahead as they are:
    - the call that keeps a light is noted, with its place, colour and range;
+   - the call that paints one is noted, with its place, colour and reach;
    - a call that takes two addresses on the stack and a name in EDX is the search for a
      bone, and gets a place the importer makes up;
    - a short routine that only works something out is run;
@@ -116,9 +148,11 @@ kind and watches what comes out:
 
 The import fails, naming the kind, when a light does not fit: flags other than 0, a place
 that follows the radius, shares that differ from one axis to another, two bones before one
-light, or a light that a half turn does not move as the quarter turn says. It also fails
-when the routine holds a call that keeps a light and no run came to it, so a light behind a
-condition the importer does not meet is not passed over.
+light, or a light that a half turn does not move as the quarter turn says. A painted light
+does not fit when its second number is not 0, or when a part of its colour is not a whole
+number up to 255. The import also fails when the routine holds a call that keeps or paints
+a light and no run came to it, so a light behind a condition the importer does not meet is
+not passed over, and when the routine calls nothing that paints.
 
 `odl::data::PropLightTable` reads the imported file.
 
@@ -130,7 +164,7 @@ kind, those of one kind in the order the game makes them.
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLP` |
-| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x04 | u32 | Format version, 2. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Number of lights |
@@ -151,17 +185,17 @@ A light:
 | f32 | Distance aside, along `(cos a, 0, -sin a)` |
 | u8 × 3 | Red, green, blue |
 | f32 | Range |
+| u8 | 1 for a light painted on the walls, 0 for one that lights the things near the prop |
 
-Lengths are in world units, rounded to 1/4096.
+Lengths are in world units, rounded to 1/4096. The range of a painted light is the reach
+the game's routine is given, times 16.
 
 Imported files are original data and stay out of the repository.
 
 ## Open points
 
 - The number 32 or 0 that every light is made with.
-- At five places, four in the Steam release, the same routine also paints a light into the
-  lightmaps of the level around the prop (`0044f560`): a radius, and a colour for each wall
-  texel within it. They are not imported.
-- One more routine (`004575d0`) keeps a light and paints one. It was not read.
+- One more routine (`004575d0`, Steam `0046f3f0`) keeps a light and paints one, with numbers
+  it works out. It was not read.
 - The bone's place is taken once, as the prop is made. Whether the game moves the light of
   a prop that moves afterwards was not read.

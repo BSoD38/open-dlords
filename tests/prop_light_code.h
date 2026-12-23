@@ -22,6 +22,13 @@ struct TestPropCode {
     bool unknown_instruction = false;
     // Kind 6 gets one more light when a number is set that is 0 as the importer runs the code.
     bool light_behind_a_setting = false;
+    // Likewise one more light painted on walls.
+    bool paint_behind_a_setting = false;
+    // Kind 5's light is painted on walls too. Without it the code has no routine that paints.
+    bool paints_walls = true;
+    // The second number that the routine that paints is handed, and the green of the light.
+    float painted_extra = 0.0F;
+    float painted_green = 180.0F;
 };
 
 // A routine shaped like the game's that makes a prop, with the routines it calls, its texts and
@@ -29,7 +36,8 @@ struct TestPropCode {
 //
 // Kind 3 gets a light 96 over where the prop stands, twice its height higher and 40 ahead of it,
 // and with an emitter one more 12 to its side. Kind 5 gets one 24 under the bone Wick, with an
-// emitter only. Kind 6 gets one half-way between the bone Wick02 and the prop, 10 along X.
+// emitter only, and paints it on the walls 40 level units around in a colour of its own. Kind 6
+// gets one half-way between the bone Wick02 and the prop, 10 along X.
 inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32_t data,
                                               const TestPropCode& shape = {}) {
     const std::uint32_t records = data;
@@ -49,6 +57,14 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     const auto move_ahead = [&] { code.hex("8D 55 F0  8D 4D F0").call("ahead"); };
     // mov edx,colour; lea ecx,[ebp-0x10]; call light
     const auto keep_light = [&](std::uint32_t colour) { code.hex("BA").u32(colour).hex("8D 4D F0").call("light"); };
+    // push blue; push green; push red; push extra; push reach; lea ecx,[ebp-0x10]; call paint
+    const auto paint_light = [&](float reach, float extra, float red, float green, float blue) {
+        for (const float pushed : {blue, green, red, extra, reach}) {
+            code.hex("68");
+            number(pushed);
+        }
+        code.hex("8D 4D F0").call("paint");
+    };
     // mov eax,[ebp+0xC]; mov eax,[eax+4]; push eax
     const auto push_y_angle = [&] { code.hex("8B 45 0C  8B 40 04  50"); };
     // lea eax,[ebp-0x20]; push eax; lea eax,[ebp-0x10]; push eax; xor ecx,ecx; mov edx,name; call find_bone
@@ -112,6 +128,9 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     code.hex("6A 00  6A 00  68");
     number(640.0F);
     keep_light(0xF0A020);
+    if (shape.paints_walls) {
+        paint_light(40.0F, shape.painted_extra, 255.0F, shape.painted_green, 80.0F);
+    }
     code.jump("done");
 
     // cmp edi,6; jne done
@@ -137,6 +156,10 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
         number(512.0F);
         keep_light(0x404040);
     }
+    if (shape.paint_behind_a_setting) {
+        code.hex("83 3D").u32(outside + 8).hex("00  0F 84").relative("done");
+        paint_light(128.0F, 0.0F, 64.0F, 64.0F, 64.0F);
+    }
 
     // pop edi; pop esi; mov esp,ebp; pop ebp; ret 0xC
     code.label("done").hex("5F  5E  8B E5  5D  C2 0C 00").hex("CC CC");
@@ -160,6 +183,18 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
         code.hex("FF 05").u32(light_count).hex("83 C4 08");
     }
     code.hex("C2 0C 00");
+
+    if (shape.paints_walls) {
+        // sub esp,0x14; the five numbers from [esp+0x18] on to [esp] on; mov ecx,esp; call walk
+        code.label("paint").hex("83 EC 14  8B 44 24 18  89 04 24");
+        for (std::uint8_t at = 4; at < 0x14; at = static_cast<std::uint8_t>(at + 4)) {
+            code.hex("8B 44 24").u8(static_cast<std::uint8_t>(0x18 + at)).hex("89 44 24").u8(at);
+        }
+        code.hex("8B CC").call("walk");
+        // add esp,0x14; ret 0x14
+        code.hex("83 C4 14  C2 14 00");
+        code.label("walk").hex("FF 15").u32(outside).hex("C3");
+    }
 
     // fld [esp+4]; fadd [esp+0xC]; fmul [to_radians]; fld st0
     code.label("ahead").hex("D9 44 24 04  D8 44 24 0C  D8 0D").absolute("to_radians").hex("D9 C0");

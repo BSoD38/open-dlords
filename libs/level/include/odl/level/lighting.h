@@ -6,6 +6,7 @@
 #include "odl/formats/level_lighting.h"
 #include "odl/formats/vec3.h"
 #include "odl/level/props.h"
+#include "odl/level/wall_light.h"
 
 #include <array>
 #include <cstddef>
@@ -39,9 +40,14 @@ std::vector<PointLight> point_lights(const formats::LevelLights& lights);
 using BonePlace = std::function<std::optional<formats::Vec3>(std::string_view bone)>;
 
 // The lights that the game gives a prop of `kind` when it makes the prop (`0050e7e0`), as `table`
-// has them. A light at a bone that the prop's model does not have is left out.
+// has them: those that light the things near the prop. A light at a bone that the prop's model
+// does not have is left out.
 std::vector<PointLight> carried_lights(const data::PropLightTable& table, const PlacedProp& prop,
                                        const formats::PropRecord& kind, const BonePlace& bone_place);
+
+// Likewise the lights that the game paints on the walls around the prop when it makes it.
+std::vector<WallLight> wall_lights(const data::PropLightTable& table, const PlacedProp& prop,
+                                   const formats::PropRecord& kind, const BonePlace& bone_place);
 
 // Whether nothing solid of the level stands between two points. Doors stand as the file has them.
 bool sees(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to);

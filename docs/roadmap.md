@@ -69,7 +69,8 @@
 - [ ] The light factors in that table
 - [x] The lights that the executables give props in code, imported: the place, colour and
       range of each ([formats/prop-lights.md](formats/prop-lights.md))
-- [ ] The lights that props paint on the walls of a level
+- [x] The lights that props paint on the walls of a level, imported with those they carry
+      ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint))
 - [x] The bodies of creatures and characters, which the executables set up in code,
       imported: the model, scale and animations of each, and the animations of each way
       to hold a weapon ([formats/body-table.md](formats/body-table.md))
@@ -147,7 +148,10 @@
       ([systems/level-drawing.md](systems/level-drawing.md#coordinates)), which they can
       do too. A third to weigh: every light that reaches an object lighting it, where the
       game keeps the two strongest
-      ([systems/model-drawing.md](systems/model-drawing.md#the-lights-of-an-object))
+      ([systems/model-drawing.md](systems/model-drawing.md#the-lights-of-an-object)). A
+      fourth: the light a prop paints on walls kept from the far side of a wall, and painted
+      where the samples are drawn, not half a step from there
+      ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint))
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that

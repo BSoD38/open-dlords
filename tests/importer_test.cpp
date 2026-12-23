@@ -767,15 +767,18 @@ TEST_CASE("extract_sprite_kinds") {
 
 TEST_CASE("extract_prop_lights") {
     const auto check_the_lights = [](const PropLightTable& table) {
-        REQUIRE(table.lights.size() == 4);
+        REQUIRE(table.lights.size() == 5);
         CHECK(table.lights[0] == PropLight{3, false, "", 0, 1, {0, 96, 0}, 2, 40, 0, {0x30, 0x60, 0x90}, 1024});
         CHECK(table.lights[1] == PropLight{3, true, "", 0, 1, {}, 0, 0, 12, {0x10, 0x20, 0x30}, 320});
         CHECK(table.lights[2] == PropLight{5, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xF0, 0xA0, 0x20}, 640});
-        CHECK(table.lights[3] == PropLight{6, false, "Wick02", 0.5F, 0.5F, {10, 0, 0}, 0, 0, 0, {0x00, 0x80, 0xFF}, 2048});
+        CHECK(table.lights[3] ==
+              PropLight{5, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xFF, 0xB4, 0x50}, 640, true});
+        CHECK(table.lights[4] ==
+              PropLight{6, false, "Wick02", 0.5F, 0.5F, {10, 0, 0}, 0, 0, 0, {0x00, 0x80, 0xFF}, 2048});
         CHECK(table.source == odl::data::SourceId{});
     };
 
-    SUBCASE("runs the routine for every kind and notes how the place of each light is made") {
+    SUBCASE("runs the routine for every kind and notes how the place of each light is made, and what it falls on") {
         check_the_lights(extract_prop_lights(image_with_props()));
     }
     SUBCASE("stands in for a C library's sine, cosine and square root") {
@@ -790,11 +793,34 @@ TEST_CASE("extract_prop_lights") {
         keeps_nothing.keeps_lights = false;
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(keeps_nothing)), none, FormatError);
     }
+    SUBCASE("fails when the routine calls none that hands five numbers on to paint a light on walls") {
+        TestPropCode paints_nothing;
+        paints_nothing.paints_walls = false;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(paints_nothing)),
+                             "prop lights: the routine that makes a prop calls none that paints a light on walls",
+                             FormatError);
+    }
     SUBCASE("fails when the routine hands over a light in a case that no run comes to") {
+        const char* unreached = "prop lights: the game makes a light in a case the importer does not reach";
         TestPropCode behind_a_setting;
         behind_a_setting.light_behind_a_setting = true;
-        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(behind_a_setting)),
-                             "prop lights: the game makes a light in a case the importer does not reach", FormatError);
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(behind_a_setting)), unreached, FormatError);
+        TestPropCode painted_behind_a_setting;
+        painted_behind_a_setting.paint_behind_a_setting = true;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(painted_behind_a_setting)), unreached, FormatError);
+    }
+    SUBCASE("fails on a painted light with the number the game leaves at 0, or with a colour that is no whole number") {
+        const char* unknown =
+            "prop lights: the game gives a prop of kind 5 a light in a way the importer does not know";
+        TestPropCode with_the_number;
+        with_the_number.painted_extra = 8.0F;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(with_the_number)), unknown, FormatError);
+        TestPropCode between_two_greens;
+        between_two_greens.painted_green = 180.5F;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(between_two_greens)), unknown, FormatError);
+        TestPropCode too_green;
+        too_green.painted_green = 256.0F;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(too_green)), unknown, FormatError);
     }
     SUBCASE("fails on a light that is set apart from the others, and on code it cannot run") {
         TestPropCode special;
@@ -1061,7 +1087,7 @@ TEST_CASE("import") {
         const auto prop_lights =
             PropLightTable::parse(odl::formats::read_file(imported.path / PropLightTable::file_name));
         CHECK(prop_lights.source == odl::data::SourceId::of(executable));
-        REQUIRE(prop_lights.lights.size() == 4);
+        REQUIRE(prop_lights.lights.size() == 5);
         CHECK(prop_lights.lights[2].bone == "Wick");
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {

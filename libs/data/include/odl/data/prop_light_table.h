@@ -35,6 +35,9 @@ struct PropLight {
     std::array<std::uint8_t, 3> colour{};
     // The light falls evenly from full where it is to nothing this far from it.
     float range = 0;
+    // Painted once on the walls of the level around the prop, where the others light the things
+    // near them for as long as the prop is there.
+    bool on_walls = false;
 
     bool operator==(const PropLight&) const = default;
 };
