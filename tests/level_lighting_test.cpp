@@ -48,6 +48,8 @@ level::Colour grey(float brightness) {
     return {brightness, brightness, brightness};
 }
 
+constexpr data::LightFactors usual{1.33F, 0.5F, 0.5F};
+
 } // namespace
 
 TEST_CASE("point_lights gives a level's lights their range in level units and their colours from 0 to 1") {
@@ -141,7 +143,7 @@ TEST_CASE("lighting_of keeps the two lights that are strongest at the middle of 
         {{0, 0, -10}, 400.0F, {1.0F, 0.0F, 0.0F}}, // nearly all of one colour, which outweighs the first
     };
 
-    const auto lighting = lighting_of(lights, open, {0, 0, 0}, 0.0F);
+    const auto lighting = lighting_of(lights, open, {0, 0, 0}, 0.0F, usual);
     REQUIRE(lighting.lights.size() == 2);
     CHECK(lighting.lights[0].source == 2);
     CHECK(lighting.lights[0].range == 400.0F);
@@ -156,7 +158,7 @@ TEST_CASE("lighting_of keeps the two lights that are strongest at the middle of 
     CHECK(lighting.ambient[2] == 0.0F);
 
     SUBCASE("a thing takes of its lights what its factors say") {
-        const auto dim = lighting_of(lights, open, {0, 0, 0}, 0.0F, {0.6F, 1.9F});
+        const auto dim = lighting_of(lights, open, {0, 0, 0}, 0.0F, {0.6F, 0.0F, 1.9F});
         CHECK(dim.lights[0].colour[0] == doctest::Approx(0.6F));
         CHECK(dim.lights[1].colour[2] == doctest::Approx(0.6F));
         CHECK(dim.ambient[0] == doctest::Approx(0.975F * 0.33F * 1.9F));
@@ -164,13 +166,13 @@ TEST_CASE("lighting_of keeps the two lights that are strongest at the middle of 
     SUBCASE("of two lights of one strength the earlier comes first") {
         const std::vector<PointLight> twins{
             {{0, 0, 30}, 60.0F, grey(1.0F)}, {{0, 30, 0}, 60.0F, grey(1.0F)}, {{30, 0, 0}, 60.0F, grey(1.0F)}};
-        const auto chosen = lighting_of(twins, open, {0, 0, 0}, 0.0F);
+        const auto chosen = lighting_of(twins, open, {0, 0, 0}, 0.0F, usual);
         REQUIRE(chosen.lights.size() == 2);
         CHECK(chosen.lights[0].source == 0);
         CHECK(chosen.lights[1].source == 1);
     }
     SUBCASE("nothing is lit where there are no lights") {
-        CHECK(lighting_of({}, open, {0, 0, 0}, 50.0F) == level::ObjectLighting{});
+        CHECK(lighting_of({}, open, {0, 0, 0}, 50.0F, usual) == level::ObjectLighting{});
     }
 }
 
@@ -178,19 +180,19 @@ TEST_CASE("lighting_of takes a light that reaches the ball of a thing, even one 
     const LevelBsp open;
     const std::vector<PointLight> lights{{{300, 0, 0}, 200.0F, grey(1.0F)}};
 
-    CHECK(lighting_of(lights, open, {0, 0, 0}, 0.0F).lights.empty());
-    CHECK(lighting_of(lights, open, {0, 0, 0}, 99.0F).lights.empty());
+    CHECK(lighting_of(lights, open, {0, 0, 0}, 0.0F, usual).lights.empty());
+    CHECK(lighting_of(lights, open, {0, 0, 0}, 99.0F, usual).lights.empty());
     // Just reaching it is not enough.
-    CHECK(lighting_of(lights, open, {0, 0, 0}, 100.0F).lights.empty());
+    CHECK(lighting_of(lights, open, {0, 0, 0}, 100.0F, usual).lights.empty());
 
-    const auto lighting = lighting_of(lights, open, {0, 0, 0}, 150.0F);
+    const auto lighting = lighting_of(lights, open, {0, 0, 0}, 150.0F, usual);
     REQUIRE(lighting.lights.size() == 1);
     CHECK(lighting.lights[0] == level::ObjectLighting::Light{0, 200.0F, {1.33F, 1.33F, 1.33F}});
     CHECK(lighting.ambient == level::Colour{});
 
     SUBCASE("such a light comes after any that lights the middle") {
         const std::vector<PointLight> both{{{300, 0, 0}, 200.0F, grey(1.0F)}, {{0, 190, 0}, 200.0F, grey(0.1F)}};
-        const auto chosen = lighting_of(both, open, {0, 0, 0}, 150.0F);
+        const auto chosen = lighting_of(both, open, {0, 0, 0}, 150.0F, usual);
         REQUIRE(chosen.lights.size() == 2);
         CHECK(chosen.lights[0].source == 1);
         CHECK(chosen.ambient[0] == doctest::Approx(0.05F * 0.1F * 0.33F * 0.5F));
@@ -201,8 +203,8 @@ TEST_CASE("lighting_of sums a light that reaches less than a world unit as reach
     const LevelBsp open;
     const std::vector<PointLight> lights{{{0, 0, 0}, 0.0F, grey(0.8F)}};
 
-    CHECK(lighting_of(lights, open, {0, 0, 0}, 0.0F).lights.empty());
-    const auto lighting = lighting_of(lights, open, {0, 0, 0}, 1.0F);
+    CHECK(lighting_of(lights, open, {0, 0, 0}, 0.0F, usual).lights.empty());
+    const auto lighting = lighting_of(lights, open, {0, 0, 0}, 1.0F, usual);
     REQUIRE(lighting.lights.size() == 1);
     CHECK(lighting.lights[0].range == 1.0F / 16.0F);
     CHECK(lighting.ambient[0] == doctest::Approx(0.8F * 0.33F * 0.5F));
@@ -216,12 +218,12 @@ TEST_CASE("lighting_of leaves out the lights that do not see the middle of a thi
         {{-5, 0, 0}, 500.0F, grey(1.0F)},  // in the wall
     };
 
-    const auto lighting = lighting_of(lights, bsp, {20, 0, 0}, 30.0F);
+    const auto lighting = lighting_of(lights, bsp, {20, 0, 0}, 30.0F, usual);
     REQUIRE(lighting.lights.size() == 1);
     CHECK(lighting.lights[0].source == 1);
 
     // A thing whose middle is in the rock has no light at all.
-    CHECK(lighting_of(lights, bsp, {-5, 10, 0}, 30.0F).lights.empty());
+    CHECK(lighting_of(lights, bsp, {-5, 10, 0}, 30.0F, usual).lights.empty());
 }
 
 TEST_CASE("lighting_of takes a light that a prop carries through a wall") {
@@ -232,12 +234,12 @@ TEST_CASE("lighting_of takes a light that a prop carries through a wall") {
         {{60, 0, 0}, 500.0F, grey(0.2F)},
     };
 
-    const auto lighting = lighting_of(lights, bsp, {20, 0, 0}, 30.0F);
+    const auto lighting = lighting_of(lights, bsp, {20, 0, 0}, 30.0F, usual);
     REQUIRE(lighting.lights.size() == 2);
     CHECK(lighting.lights[0].source == 1);
     CHECK(lighting.lights[1].source == 2);
 
-    CHECK(lighting_of(lights, bsp, {-5, 10, 0}, 30.0F).lights.size() == 1);
+    CHECK(lighting_of(lights, bsp, {-5, 10, 0}, 30.0F, usual).lights.size() == 1);
 }
 
 TEST_CASE("carried_lights makes the lights of a prop's kind where the game puts them") {

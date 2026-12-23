@@ -29,6 +29,18 @@ struct TestPropCode {
     // The second number that the routine that paints is handed, and the green of the light.
     float painted_extra = 0.0F;
     float painted_green = 180.0F;
+    // The routine that makes a prop notes the prop's kind by its slot.
+    bool notes_kinds = true;
+    // The code has the routine that sets the light factors of a prop.
+    bool sets_factors = true;
+    // That routine gives kind 6 its second and third numbers the other way round.
+    bool factors_out_of_order = false;
+    // Its way to kind 6's numbers holds an instruction that the importer does not run.
+    bool unknown_factor_instruction = false;
+    // It takes from kind 2 the light on its faces, not the highlight.
+    bool takes_light_off = false;
+    // The third of the factors the code starts with.
+    float usual_ambient = 0.75F;
 };
 
 // A routine shaped like the game's that makes a prop, with the routines it calls, its texts and
@@ -38,11 +50,16 @@ struct TestPropCode {
 // and with an emitter one more 12 to its side. Kind 5 gets one 24 under the bone Wick, with an
 // emitter only, and paints it on the walls 40 level units around in a colour of its own. Kind 6
 // gets one half-way between the bone Wick02 and the prop, 10 along X.
+//
+// Another routine, shaped like the game's that sets the light factors of a thing before it is
+// drawn, gives a prop of kind 4 or 6 three numbers of its own for the three the code starts with,
+// 1.25, 0.5 and 0.75, and sets the second to 0 for kind 2.
 inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32_t data,
                                               const TestPropCode& shape = {}) {
     const std::uint32_t records = data;
     const std::uint32_t light_count = data + 0x100;
     const std::uint32_t lights = data + 0x110;
+    const std::uint32_t kinds_by_slot = data + 0x400;
     const std::uint32_t outside = data + 0x7F0;
     Assembler code(address);
     const auto number = [&code](float value) { code.u32(std::bit_cast<std::uint32_t>(value)); };
@@ -73,9 +90,16 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     };
 
     code.call("make").hex("C3").hex("CC CC");
+    if (shape.sets_factors) {
+        code.call("set_factors").hex("C3").hex("CC CC");
+    }
 
     // push ebp; mov ebp,esp; sub esp,0x20; push esi; push edi; mov edi,edx
     code.label("make").hex("55  8B EC  83 EC 20  56  57  8B FA");
+    if (shape.notes_kinds) {
+        // mov [ecx*4 + kinds_by_slot],edx
+        code.hex("89 14 8D").u32(kinds_by_slot);
+    }
     // test eax,eax; jz over; push edi; push message; call complain; add esp,8; jmp done
     code.call("load_record").hex("85 C0  74 13  57  68").absolute("message");
     code.call("complain").hex("83 C4 08").jump("done");
@@ -196,6 +220,40 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
         code.label("walk").hex("FF 15").u32(outside).hex("C3");
     }
 
+    if (shape.sets_factors) {
+        // mov ecx,[esi+field]; mov [to],ecx
+        const auto copy = [&](std::uint8_t field, const std::string& to) {
+            code.hex("8B 4E").u8(field).hex("89 0D").absolute(to);
+        };
+        // push esi; mov esi,ecx; call choose; mov dword [outside+0xC],0
+        code.label("set_factors").hex("56  8B F1").call("choose").hex("C7 05").u32(outside + 0xC).u32(0);
+        // mov eax,[esi+0x30]; test eax,0x08000000; jz factors_set
+        code.hex("8B 46 30  A9 00 00 00 08  0F 84").relative("factors_set");
+        // and eax,0xFFFF; mov eax,[eax*4 + kinds_by_slot]
+        code.hex("25 FF FF 00 00  8B 04 85").u32(kinds_by_slot);
+        // cmp eax,4; je own; cmp eax,6; je own_of_6; cmp eax,2; jne factors_set
+        code.hex("83 F8 04  0F 84").relative("own");
+        code.hex("83 F8 06  0F 84").relative("own_of_6");
+        code.hex("83 F8 02  0F 85").relative("factors_set");
+        // mov dword [the factor],0
+        code.hex("C7 05").absolute(shape.takes_light_off ? "lit" : "highlight").u32(0).jump("factors_set");
+        code.label("own");
+        copy(0x40, "lit");
+        copy(0x44, "highlight");
+        copy(0x48, "ambient");
+        code.jump("factors_set");
+        code.label("own_of_6");
+        if (shape.unknown_factor_instruction) {
+            code.hex("0F 0B");
+        }
+        copy(0x40, "lit");
+        copy(shape.factors_out_of_order ? 0x48 : 0x44, "highlight");
+        copy(shape.factors_out_of_order ? 0x44 : 0x48, "ambient");
+        // pop esi; ret
+        code.label("factors_set").hex("5E  C3");
+        code.label("choose").hex("FF 15").u32(outside).hex("C3");
+    }
+
     // fld [esp+4]; fadd [esp+0xC]; fmul [to_radians]; fld st0
     code.label("ahead").hex("D9 44 24 04  D8 44 24 0C  D8 0D").absolute("to_radians").hex("D9 C0");
     function("library_sine", "D9 FE");
@@ -237,5 +295,11 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     number(10.0F);
     code.label("to_radians");
     number(2.0F * std::numbers::pi_v<float> / 1024.0F);
+    code.label("lit");
+    number(1.25F);
+    code.label("highlight");
+    number(0.5F);
+    code.label("ambient");
+    number(shape.usual_ambient);
     return code.build();
 }

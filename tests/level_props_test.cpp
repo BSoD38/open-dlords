@@ -32,7 +32,7 @@ formats::RecordTable kinds_with_models(std::initializer_list<std::int16_t> model
 data::ModelTable models_with_scales(std::initializer_list<std::pair<const char*, float>> models) {
     data::ModelTable table;
     for (const auto& [file, scale] : models) {
-        table.models.push_back({file, scale, {}, {}, {}});
+        table.models.push_back({file, scale, {}, {}, {}, {}});
     }
     return table;
 }

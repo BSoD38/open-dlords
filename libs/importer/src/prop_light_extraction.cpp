@@ -9,6 +9,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -72,6 +73,15 @@ constexpr int deepest_run_calls = 2;
 // or to another routine for it.
 constexpr std::size_t longest_library_routine = 32;
 
+// A thing says in one number that it is a prop, and in the lower half of that number which slot
+// it has.
+constexpr std::uint32_t is_a_prop = 0x08000000;
+constexpr std::uint32_t slot = 5;
+constexpr std::uint32_t thing = scratch;
+constexpr std::uint32_t thing_fields = scratch_size / 4;
+// How far into a routine a mention of the table of kinds may lie.
+constexpr std::uint32_t farthest_kind_from_entry = 0x1000;
+
 constexpr float quarter_turn = 256.0F;
 // How far a probe moves what it moves.
 constexpr float step = 1024.0F;
@@ -101,6 +111,16 @@ struct Made {
 
 std::uint32_t bits(float number) {
     return std::bit_cast<std::uint32_t>(number);
+}
+
+bool in_the_image(std::uint32_t address) {
+    return address >= nothing_size && (address < scratch || address >= scratch + scratch_size);
+}
+
+bool skip(X86Machine& machine, std::uint32_t stack_bytes) {
+    machine.set_reg(X86Machine::EAX, 0);
+    machine.set_reg(X86Machine::ESP, machine.reg(X86Machine::ESP) + stack_bytes);
+    return true;
 }
 
 Vec3 read_place(const X86Machine& machine, std::uint32_t address) {
@@ -234,6 +254,27 @@ public:
         return table;
     }
 
+    std::uint32_t kinds() const { return kinds_; }
+
+    // Where the routine notes the kind of the prop it makes in the first slot: what it stores the
+    // kind to, whichever the kind.
+    std::set<std::uint32_t> notes_of_the_kind() {
+        const auto noted = [&](std::uint32_t kind) {
+            std::set<std::uint32_t> places;
+            run(kind, Probe{}, &places);
+            return places;
+        };
+        if (kinds_ < 2) {
+            return {};
+        }
+        const auto of_one = noted(kinds_ - 1);
+        const auto of_another = noted(kinds_ - 2);
+        std::set<std::uint32_t> of_both;
+        std::set_intersection(of_one.begin(), of_one.end(), of_another.begin(), of_another.end(),
+                              std::inserter(of_both, of_both.end()));
+        return of_both;
+    }
+
 private:
     enum class Part { Skipped, Run, Sine, Cosine, SquareRoot };
 
@@ -288,12 +329,6 @@ private:
             found = parts_.emplace(target, part).first;
         }
         return found->second;
-    }
-
-    static bool skip(X86Machine& machine, std::uint32_t stack_bytes) {
-        machine.set_reg(X86Machine::EAX, 0);
-        machine.set_reg(X86Machine::ESP, machine.reg(X86Machine::ESP) + stack_bytes);
-        return true;
     }
 
     // Runs what works something out, stands in for the C library, and skips the rest.
@@ -398,11 +433,18 @@ private:
         return colour;
     }
 
-    std::vector<Made> run(std::uint32_t kind, const Probe& probe) {
+    std::vector<Made> run(std::uint32_t kind, const Probe& probe, std::set<std::uint32_t>* notes = nullptr) {
         X86Machine machine(image_);
         const auto stack_top = machine.reg(X86Machine::ESP);
         machine.map(0, nothing_size);
         machine.map(scratch, scratch_size);
+        if (notes != nullptr) {
+            machine.watch_stores([=](std::uint32_t address, std::uint32_t value) {
+                if (value == kind && in_the_image(address)) {
+                    notes->insert(address);
+                }
+            });
+        }
         machine.write_u32(records_ + kind * 4, record);
         machine.write_u32(record + flags_offset, has_its_own_size);
         machine.write_u32(record + radius_offset, bits(probe.radius));
@@ -581,6 +623,186 @@ private:
     std::unordered_map<std::uint32_t, Part> parts_;
 };
 
+// The routine that says, before the game draws a prop, how much the prop takes of the light on it.
+class FactorSetter {
+public:
+    FactorSetter(const PeImage& image, std::uint32_t kinds) : image_(image), kinds_(kinds) {}
+
+    // Whether `entry` is the routine: one that picks the kind of a prop from `kinds_by_slot` and,
+    // for some kind, puts three numbers of the prop that lie in a row where three others lie in a
+    // row.
+    bool take(std::uint32_t entry, std::uint32_t kinds_by_slot) {
+        try {
+            const auto& flow = flow_of(entry);
+            const auto& tables = flow.indexed_tables;
+            if (flow.stack_release != 0 || std::find(tables.begin(), tables.end(), kinds_by_slot) == tables.end()) {
+                return false;
+            }
+            entry_ = entry;
+            kinds_by_slot_ = kinds_by_slot;
+            for (std::uint32_t kind = 0; kind < kinds_; ++kind) {
+                if (const auto copied = own_numbers(run(kind))) {
+                    factors_ = copied->to;
+                    first_field_ = copied->field;
+                    return true;
+                }
+            }
+        } catch (const FormatError&) {
+        } catch (const NotAsExpected&) {
+        }
+        return false;
+    }
+
+    void fill(PropLightTable& table) {
+        // The game has the three numbers hold the usual factors whenever it has not just set them
+        // for a prop, from the start on.
+        const X86Machine untouched(image_);
+        const auto number = [&](std::uint32_t factor) {
+            return std::bit_cast<float>(untouched.read_u32(factors_ + factor * 4));
+        };
+        table.usual = {number(0), number(1), number(2)};
+        if (!PropLightTable::valid_factors(table.usual)) {
+            throw FormatError("prop lights: light factors the importer cannot make sense of");
+        }
+        std::optional<std::vector<Store>> elsewhere;
+        for (std::uint32_t kind = 0; kind < kinds_; ++kind) {
+            try {
+                const auto stores = run(kind);
+                std::vector<Store> on_the_factors;
+                std::vector<Store> others;
+                for (const auto& store : stores) {
+                    const bool factor = store.address >= factors_ && store.address < factors_ + 12;
+                    (factor ? on_the_factors : others).push_back(store);
+                }
+                if (!elsewhere) {
+                    elsewhere = others;
+                }
+                if (others != *elsewhere) {
+                    throw NotAsExpected{};
+                }
+                if (const auto copied = own_numbers(stores)) {
+                    if (copied->to != factors_ || copied->field != first_field_ || on_the_factors.size() != 3) {
+                        throw NotAsExpected{};
+                    }
+                    table.lit_by_their_models.push_back(static_cast<std::uint16_t>(kind));
+                } else if (on_the_factors == std::vector{Store{factors_ + 4, 0}}) {
+                    table.without_highlight.push_back(static_cast<std::uint16_t>(kind));
+                } else if (!on_the_factors.empty()) {
+                    throw NotAsExpected{};
+                }
+            } catch (const FormatError& error) {
+                throw FormatError("prop lights: the game lights a prop of kind " + std::to_string(kind) +
+                                  " in a way the importer cannot follow (" + error.what() + ")");
+            } catch (const NotAsExpected&) {
+                throw FormatError("prop lights: the game lights a prop of kind " + std::to_string(kind) +
+                                  " in a way the importer does not know");
+            }
+        }
+    }
+
+private:
+    struct Store {
+        std::uint32_t address = 0;
+        std::uint32_t value = 0;
+
+        bool operator==(const Store&) const = default;
+    };
+
+    struct Copied {
+        std::uint32_t to = 0;
+        std::uint32_t field = 0;
+    };
+
+    // Every number of the thing passes for the one that says it is a prop in the slot, and says
+    // which number of the thing it is.
+    static constexpr std::uint32_t field_mark(std::uint32_t field) { return is_a_prop | field << 16 | slot; }
+
+    // Where a run put three numbers of the thing that lie in a row, in their order, and which.
+    static std::optional<Copied> own_numbers(const std::vector<Store>& stores) {
+        std::vector<Copied> copies;
+        for (const auto& store : stores) {
+            const auto field = (store.value >> 16) % thing_fields;
+            if (store.value == field_mark(field)) {
+                copies.push_back({store.address, field});
+            }
+        }
+        if (copies.empty()) {
+            return std::nullopt;
+        }
+        const bool in_a_row = copies.size() == 3 && copies[1].to == copies[0].to + 4 &&
+                              copies[2].to == copies[0].to + 8 && copies[1].field == copies[0].field + 1 &&
+                              copies[2].field == copies[0].field + 2;
+        if (!in_a_row) {
+            throw NotAsExpected{};
+        }
+        return copies.front();
+    }
+
+    const X86Flow& flow_of(std::uint32_t target) {
+        auto found = flows_.find(target);
+        if (found == flows_.end()) {
+            found = flows_.emplace(target, x86_follow_routine(image_, target)).first;
+        }
+        return found->second;
+    }
+
+    // What the routine stores for a prop of a kind, with every routine it calls left out.
+    std::vector<Store> run(std::uint32_t kind) {
+        X86Machine machine(image_);
+        machine.map(0, nothing_size);
+        machine.map(thing, scratch_size);
+        for (std::uint32_t field = 0; field < thing_fields; ++field) {
+            machine.write_u32(thing + field * 4, field_mark(field));
+        }
+        machine.write_u32(kinds_by_slot_ + slot * 4, kind);
+        std::vector<Store> stores;
+        machine.watch_stores([&](std::uint32_t address, std::uint32_t value) {
+            if (in_the_image(address)) {
+                stores.push_back({address, value});
+            }
+        });
+        machine.replace_calls(
+            [&](X86Machine& m, std::uint32_t target) { return skip(m, flow_of(target).stack_release); });
+        machine.set_reg(X86Machine::ECX, thing);
+        machine.call(entry_, step_limit);
+        return stores;
+    }
+
+    const PeImage& image_;
+    std::uint32_t kinds_ = 0;
+    std::uint32_t entry_ = 0;
+    std::uint32_t kinds_by_slot_ = 0;
+    // The first of the three numbers the game lights by, and which number of a thing it is set
+    // from for a prop that is lit by its model.
+    std::uint32_t factors_ = 0;
+    std::uint32_t first_field_ = 0;
+    std::unordered_map<std::uint32_t, X86Flow> flows_;
+};
+
+void add_factors(const PeImage& image, PropMaker& maker, PropLightTable& table) {
+    FactorSetter setter(image, maker.kinds());
+    std::set<std::uint32_t> tried;
+    for (const auto kinds_by_slot : maker.notes_of_the_kind()) {
+        for (const auto& section : image.sections()) {
+            if (!section.executable) {
+                continue;
+            }
+            for (const auto mention : mentions_of(image, section, kinds_by_slot)) {
+                for (const auto entry : call_targets_up_to(image, section, mention)) {
+                    if (mention - entry > farthest_kind_from_entry) {
+                        break;
+                    }
+                    if (tried.insert(entry).second && setter.take(entry, kinds_by_slot)) {
+                        setter.fill(table);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    throw FormatError("prop lights: no routine in the executable lights a prop of some kind by its model");
+}
+
 } // namespace
 
 PropLightTable extract_prop_lights(const PeImage& image) {
@@ -596,7 +818,9 @@ PropLightTable extract_prop_lights(const PeImage& image) {
                         break;
                     }
                     if (maker.take(entry)) {
-                        return maker.table();
+                        auto table = maker.table();
+                        add_factors(image, maker, table);
+                        return table;
                     }
                 }
             }

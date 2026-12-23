@@ -140,7 +140,7 @@ level's lightmaps, both laid as the game lays them
 ([systems/level-drawing.md](systems/level-drawing.md)), the props that the level's object
 file places in it, each where the game stands it
 ([systems/model-drawing.md](systems/model-drawing.md#where-a-prop-stands)) and lit by the
-level's lights as the game lights a model
+level's lights as the game lights a model of its kind in the release that is shown
 ([systems/model-drawing.md](systems/model-drawing.md#the-light)), and a camera that flies
 through them. The walls have the light that props such as torches paint on them
 ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint)). The
@@ -181,14 +181,10 @@ light when that is not the game's, the number of props, and where the camera is,
 What is not there yet:
 
 - The lights that are not in the lightmaps, the fog, and the gamma that the game sets on
-  the display. Levels are as dark as their lightmaps make them.
+  the display. Levels are as dark as their lightmaps make them, and a prop is black where
+  neither a light of the level's files nor one that a prop carries reaches it.
 - Water and lava, which the game draws apart from the walls.
 - Doors open or moving: they stand closed.
-- The light factors that some kinds of props have for themselves. Props are lit by the
-  lights of the level's files and by the lights that props carry, such as a torch's
-  ([systems/model-drawing.md](systems/model-drawing.md#the-light)), and one that none of
-  them reaches is black. Bushes take more of the light that falls on a face and less of
-  the ambient light than in the game.
 - Props that move or change: each holds the start of its model's own animation, and
   chests, switches and doors made of models are not in the state the game starts them in.
 - The sprites and flames that go with a prop, such as a torch's flame, a tree's leaves and
@@ -205,8 +201,9 @@ in its level `BSP_BLANK`.
 
 The viewer needs the names that the executable lists for its textures
 ([formats/texture-rules.md](formats/texture-rules.md#getting-the-rules)), the table of
-bodies, and for the props of a level the table of models and the lights that props carry
-and paint ([formats/prop-lights.md](formats/prop-lights.md)). Before it shows the first model
+bodies, and for the props of a level the table of models, the lights that props carry and
+paint, and how much a prop takes of the light on it
+([formats/prop-lights.md](formats/prop-lights.md)). Before it shows the first model
 or level, it has the importer write them, with the rest of what the importer takes out of
 the executable. Without `--import-dir` the imported files go
 into a folder `imported` in the per-user data folder that SDL gives for `open-dlords`. They

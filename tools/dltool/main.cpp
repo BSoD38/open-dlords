@@ -463,7 +463,8 @@ int cmd_models(std::span<const std::string> args) {
     const auto table = odl::data::ModelTable::parse(read_file(args[0]));
     for (std::size_t number = 0; number < table.models.size(); ++number) {
         const auto& model = table.models[number];
-        std::cout << number << '\t' << (model.file.empty() ? "-" : model.file) << "\tscale " << model.scale;
+        std::cout << number << '\t' << (model.file.empty() ? "-" : model.file) << "\tscale " << model.scale
+                  << "\tlight " << model.light.lit << ' ' << model.light.highlight << ' ' << model.light.ambient;
         if (model.leaves) {
             std::cout << "\tleaves " << *model.leaves;
         }
@@ -506,6 +507,17 @@ int cmd_proplights(std::span<const std::string> args) {
         }
         std::cout << '\n';
     }
+    std::cout << "usual light factors\t" << table.usual.lit << ' ' << table.usual.highlight << ' '
+              << table.usual.ambient << '\n';
+    const auto list = [](std::string_view what, const std::vector<std::uint16_t>& kinds) {
+        std::cout << what;
+        for (const auto kind : kinds) {
+            std::cout << ' ' << kind;
+        }
+        std::cout << '\n';
+    };
+    list("lit by their models\t", table.lit_by_their_models);
+    list("without highlight\t", table.without_highlight);
     return 0;
 }
 
@@ -580,10 +592,11 @@ constexpr Command commands[] = {
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
     {"bodies", "<bodies.odl>",
      "List the bodies of an imported body table with their animations, then the animations of each style", cmd_bodies},
-    {"models", "<models.odl>", "List the models of an imported model table with their animations and leaves", cmd_models},
+    {"models", "<models.odl>",
+     "List the models of an imported model table with their light factors, animations and leaves", cmd_models},
     {"proplights", "<prop_lights.odl>",
      "List the lights of an imported table of prop lights: the kind of prop, what a light falls on, its colour, "
-     "range and place",
+     "range and place; then the usual light factors and the kinds of prop that are lit another way",
      cmd_proplights},
     {"textures", "<textures.odl> [file-name...]",
      "List the texture names an import holds with their traits, or say how the given texture files are drawn",

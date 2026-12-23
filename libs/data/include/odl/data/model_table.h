@@ -12,6 +12,16 @@
 
 namespace odl::data {
 
+// How much a thing takes of the light on it, as docs/systems/model-drawing.md sums it.
+struct LightFactors {
+    // Of the light that falls on a face.
+    float lit = 0;
+    float highlight = 0;
+    float ambient = 0;
+
+    bool operator==(const LightFactors&) const = default;
+};
+
 // A model that props are made of: a Granny file, the animation files that go with it and,
 // for a tree, the sprites the game draws as its leaves.
 struct Model {
@@ -34,6 +44,9 @@ struct Model {
     std::optional<std::uint16_t> leaves;
     // The sprite kind drawn at each bone whose name starts with BLeafBase.
     std::optional<std::uint16_t> second_leaves;
+    // The game lights a prop by these only if the prop is of one of some kinds. The model of a
+    // body has none of its own.
+    LightFactors light;
 
     bool operator==(const Model&) const = default;
 };

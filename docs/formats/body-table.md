@@ -235,7 +235,7 @@ Then the bodies: a u32 with their number, between 1 and 1,024, and for each body
 
 | Type | Meaning |
 |---|---|
-| model | As a model of [`models.odl`](model-table.md#the-imported-file): file name, scale, leaves and animations. The animations are in the order of their numbers, each number once. A body without a model has an empty name and no animations |
+| model | As a model of [`models.odl`](model-table.md#the-imported-file) without its light factors: file name, scale, leaves and animations. The animations are in the order of their numbers, each number once. A body without a model has an empty name and no animations |
 | u8 | The style the set-up gives it, `0xFF` for none |
 | u8 | Which set of styles is the body's |
 

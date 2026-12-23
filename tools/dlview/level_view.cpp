@@ -230,7 +230,8 @@ private:
             }
             props_in_the_viewers_light_.push_back({*model->number, glm::make_mat4(prop.placement.data())});
             const auto ball = level::ball_of(model->shape, model->posture, prop.placement);
-            lightings.push_back(ball ? level::lighting_of(lights, level_.solids, ball->centre, ball->radius)
+            const auto factors = models_->prop_lights().factors_of(prop.kind, models_->models().model(prop.model));
+            lightings.push_back(ball ? level::lighting_of(lights, level_.solids, ball->centre, ball->radius, factors)
                                      : level::ObjectLighting{});
             for (const auto& light : lightings.back().lights) {
                 const auto& place = lights[light.source].position;

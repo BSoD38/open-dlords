@@ -41,7 +41,8 @@ void require_whole(const BodyTable& table) {
         throw FormatError("body table: too many sets of styles");
     }
     const auto valid_body = [&](const Body& body) {
-        return ModelTable::valid_model(body.model) && in_order(body.model.animations) &&
+        return ModelTable::valid_model(body.model) && body.model.light == LightFactors{} &&
+               in_order(body.model.animations) &&
                (!body.style || *body.style < BodyTable::style_count) && body.style_set < table.style_sets.size();
     };
     const auto valid_set = [](const BodyTable::StyleSet& set) { return std::all_of(set.begin(), set.end(), valid_style); };

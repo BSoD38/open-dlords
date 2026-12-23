@@ -261,10 +261,12 @@ character it is the light's colour that is multiplied by 0.7 instead.
 The glint is `g = max(N.H, 0)` with `H = (L + V) / 2` for the main light, made sharper
 twice by `g = max(g x (2g - 1), 0)` and then squared.
 
-The factors are 1.33, 0.5 and 0.5. A prop of one of some forty kinds that the code lists
-(`0048d480`) takes the three numbers of its model instead
-([model-table.md](../formats/model-table.md#light)); two more groups of kinds have their
-`b` set to 0.
+The factors are 1.33, 0.5 and 0.5 in the Collector's Edition and 1.33, 0.5 and 0.65 in the
+Steam release, which so has everything take more of the ambient light. In a level, a prop of
+one of 46 kinds that the code lists (`0048d480`) takes the three numbers of its model
+instead, and a prop of one of 11 more has its `b` set to 0
+([prop-lights.md](../formats/prop-lights.md#the-light-factors-of-a-kind)). Bushes are of
+the 46: with 0.6 for `a` and 1.9 for `c` a bush is lit more evenly than a thing beside it.
 
 A model that no light reaches is black, whatever its texture. A texture with the unlit
 trait is drawn without the shaders ([below](#the-first-pass)). The alpha of a pixel is the
@@ -282,7 +284,9 @@ chooses the lights of a thing in a level by the rules above, with `odl::level::s
 the walls between, and `odl::level::point_lights` makes the lights of a level's files.
 `odl::level::carried_lights` makes the lights of a placed prop from the imported table
 ([prop-lights.md](../formats/prop-lights.md#getting-the-table)), with
-`odl::level::bone_in_the_world` for the place of a bone.
+`odl::level::bone_in_the_world` for the place of a bone. `PropLightTable::factors_of` of
+that table gives the factors of a prop, by its kind and its model, as the game has them
+where there is no terrain.
 `odl::render::ModelRenderer` takes a list of lights, an ambient colour and a highlight for
 each placed model and sums them as above.
 
@@ -397,8 +401,7 @@ none with such a name.
 ## What the code here does not do
 
 - Special lights: no highlight is drawn in a level.
-- The light factors of a model: every prop is lit with 1.33 and 0.5.
-- The sun outdoors and the fog.
+- The sun outdoors, the light factors of a prop there, and the fog.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).
   It was not read; it may be the object's shadow.
 - A model shown by itself is lit by one far light of the viewer's own.

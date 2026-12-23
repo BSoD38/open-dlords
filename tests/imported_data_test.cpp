@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <span>
 #include <string>
 #include <string_view>
@@ -212,14 +213,34 @@ TEST_CASE("PropLightTable file") {
     table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 40, 0, {0x30, 0x60, 0x90}, 1024},
                     {3, true, "", 0, 1, {}, 0, 0, 12, {0x10, 0x20, 0x30}, 320, true},
                     {7, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xF0, 0xA0, 0x20}, 640}};
+    table.usual = {1.25F, 0.5F, 0.75F};
+    table.lit_by_their_models = {4, 6, 300};
+    table.without_highlight = {2, 7};
     const auto file = table.serialize();
+    const std::size_t lights_end = 24 + 4 + 44 + 44 + (44 + 4);
 
     SUBCASE("survives a round trip") {
-        CHECK(file.size() == 24 + 4 + 44 + 44 + (44 + 4));
+        CHECK(file.size() == lights_end + 12 + (4 + 3 * 2) + (4 + 2 * 2));
         const auto loaded = PropLightTable::parse(file);
         CHECK(loaded.source == table.source);
         CHECK(loaded.lights == table.lights);
-        CHECK(PropLightTable::parse(PropLightTable{}.serialize()).lights.empty());
+        CHECK(loaded.usual == table.usual);
+        CHECK(loaded.lit_by_their_models == table.lit_by_their_models);
+        CHECK(loaded.without_highlight == table.without_highlight);
+        const auto empty = PropLightTable::parse(PropLightTable{}.serialize());
+        CHECK(empty.lights.empty());
+        CHECK(empty.lit_by_their_models.empty());
+        CHECK(empty.without_highlight.empty());
+    }
+    SUBCASE("gives a prop the usual light factors, those of its model, or the usual ones without the highlight") {
+        Model bush;
+        bush.light = {0.6F, 0.0F, 1.9F};
+        CHECK(table.factors_of(5, bush) == LightFactors{1.25F, 0.5F, 0.75F});
+        CHECK(table.factors_of(4, bush) == bush.light);
+        CHECK(table.factors_of(300, bush) == bush.light);
+        CHECK(table.factors_of(2, bush) == LightFactors{1.25F, 0.0F, 0.75F});
+        CHECK(table.factors_of(7, bush) == LightFactors{1.25F, 0.0F, 0.75F});
+        CHECK(table.factors_of(301, bush) == table.usual);
     }
     SUBCASE("gives the lights of a kind, those of its emitter only to a prop that has one") {
         CHECK(table.of(3, false) == std::vector<PropLight>{table.lights[0]});
@@ -240,7 +261,8 @@ TEST_CASE("PropLightTable file") {
         CHECK_THROWS_AS(PropLightTable::parse(truncated), FormatError);
         auto longer = file;
         longer.push_back(std::byte{0});
-        CHECK_THROWS_WITH_AS(PropLightTable::parse(longer), "prop lights: more data than the lights take", FormatError);
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(longer), "prop lights: more data than the lights and the kinds take",
+                             FormatError);
         auto endless = file;
         endless[26] = std::byte{1};
         CHECK_THROWS_WITH_AS(PropLightTable::parse(endless), "prop lights: too many lights", FormatError);
@@ -286,17 +308,64 @@ TEST_CASE("PropLightTable file") {
         table.lights.assign(PropLightTable::max_lights + 1, PropLight{});
         CHECK_THROWS_WITH_AS(table.serialize(), "prop lights: too many lights", FormatError);
     }
+    SUBCASE("holds light factors that make sense, and each list of kinds in rising order without a kind of the other") {
+        const char* senseless = "prop lights: light factors that make no sense";
+        const auto refused = [&](const LightFactors& factors) {
+            CHECK(!PropLightTable::valid_factors(factors));
+            auto changed = table;
+            changed.usual = factors;
+            CHECK_THROWS_WITH_AS(changed.serialize(), senseless, FormatError);
+        };
+        refused({-0.5F, 0.5F, 0.75F});
+        refused({1.25F, std::numeric_limits<float>::quiet_NaN(), 0.75F});
+        refused({1.25F, 0.5F, std::numeric_limits<float>::infinity()});
+        CHECK(PropLightTable::valid_factors({}));
+        auto negative = file;
+        negative[lights_end + 3] = std::byte{0xBF};
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(negative), senseless, FormatError);
+
+        const char* out_of_order = "prop lights: the kinds are not in rising order";
+        auto falling = table;
+        falling.lit_by_their_models = {6, 4};
+        CHECK_THROWS_WITH_AS(falling.serialize(), out_of_order, FormatError);
+        auto twice = table;
+        twice.without_highlight = {2, 2};
+        CHECK_THROWS_WITH_AS(twice.serialize(), out_of_order, FormatError);
+        auto swapped = file;
+        swapped[lights_end + 12 + 4] = std::byte{9};
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(swapped), out_of_order, FormatError);
+
+        const char* two_ways = "prop lights: a kind that is lit in two ways";
+        auto in_both = table;
+        in_both.without_highlight = {2, 6};
+        CHECK_THROWS_WITH_AS(in_both.serialize(), two_ways, FormatError);
+        auto also_listed = file;
+        also_listed[lights_end + 12 + 10 + 4] = std::byte{4};
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(also_listed), two_ways, FormatError);
+
+        auto endless = file;
+        endless[lights_end + 12 + 2] = std::byte{1};
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(endless), "prop lights: too many kinds", FormatError);
+        auto too_many = table;
+        too_many.without_highlight.clear();
+        too_many.lit_by_their_models.resize(PropLightTable::max_kinds + 1);
+        std::iota(too_many.lit_by_their_models.begin(), too_many.lit_by_their_models.end(), std::uint16_t{0});
+        CHECK_THROWS_WITH_AS(too_many.serialize(), "prop lights: too many kinds", FormatError);
+    }
 }
 
 TEST_CASE("ModelTable file") {
     ModelTable table;
     table.source = {4321, 0x8877665544332211ULL};
-    const Model well{"well_base.grn", 30.0F, {{100, "well_idle.grn"}, {90, "well_crank.grn"}}, {}, {}};
-    table.models = {{"", 8.0F, {}, {}, {}}, {"OldOak.GR2", 12.25F, {}, 1, 2}, well, {"signboard", 2.0F, {}, 3, {}}};
+    const Model well{"well_base.grn", 30.0F, {{100, "well_idle.grn"}, {90, "well_crank.grn"}}, {}, {}, {0, 1, 0.5F}};
+    table.models = {{"", 8.0F, {}, {}, {}, {}},
+                    {"OldOak.GR2", 12.25F, {}, 1, 2, {0.6F, 0.0F, 1.9F}},
+                    well,
+                    {"signboard", 2.0F, {}, 3, {}, {1.33F, 0.1F, 0.5F}}};
     const auto file = table.serialize();
 
     SUBCASE("survives a round trip and numbers models from 0") {
-        CHECK(file.size() == 24 + 4 + 7 + 21 + 51 + 18);
+        CHECK(file.size() == 24 + 4 + (7 + 12) + (21 + 12) + (51 + 12) + (18 + 12));
         const auto loaded = ModelTable::parse(file);
         CHECK(loaded.source == table.source);
         REQUIRE(loaded.models.size() == 4);
@@ -328,7 +397,7 @@ TEST_CASE("ModelTable file") {
         CHECK_THROWS_WITH_AS(ModelTable::parse(other_kind), "model table: a model of a kind the reader does not know",
                              FormatError);
         auto senseless = file;
-        senseless[28 + 7 + 2] = std::byte{'/'};
+        senseless[28 + 19 + 2] = std::byte{'/'};
         CHECK_THROWS_WITH_AS(ModelTable::parse(senseless), "model table: a model that makes no sense", FormatError);
     }
     SUBCASE("holds only models whose files stay in their folder and whose parts fit together") {
@@ -338,26 +407,30 @@ TEST_CASE("ModelTable file") {
             table.models.back() = model;
             CHECK_THROWS_WITH_AS(table.serialize(), "model table: a model that makes no sense", FormatError);
         };
-        refused({"../oak.gr2", 2.0F, {}, {}, {}});
-        refused({"trees/oak.gr2", 2.0F, {}, {}, {}});
-        refused({"trees\\oak.gr2", 2.0F, {}, {}, {}});
-        refused({".gr2", 2.0F, {}, {}, {}});
-        refused({"old oak.gr2", 2.0F, {}, {}, {}});
-        refused({std::string(76, 'o') + ".gr2", 2.0F, {}, {}, {}});
-        refused({"oak.gr2", 0.0F, {}, {}, {}});
-        refused({"oak.gr2", -2.0F, {}, {}, {}});
-        refused({"oak.gr2", std::numeric_limits<float>::quiet_NaN(), {}, {}, {}});
-        refused({"oak.gr2", 2.0F, {}, {}, 2});
-        refused({"oak.gr2", 2.0F, {{100, "sway/oak.gr2"}}, {}, {}});
-        refused({"oak.gr2", 2.0F, {{100, ""}}, {}, {}});
-        refused({"oak.gr2", 2.0F, std::vector<Model::Animation>(256, {100, "sway.gr2"}), {}, {}});
-        refused({"", 2.0F, {{100, "sway.gr2"}}, {}, {}});
-        refused({"", 2.0F, {}, 1, {}});
-        CHECK(ModelTable::valid_model({std::string(75, 'o') + ".gr2", 2.0F, {}, {}, {}}));
-        CHECK(ModelTable::valid_model({"oak.gr2", 2.0F, std::vector<Model::Animation>(255, {100, "sway.gr2"}), 0, 0}));
+        refused({"../oak.gr2", 2.0F, {}, {}, {}, {}});
+        refused({"trees/oak.gr2", 2.0F, {}, {}, {}, {}});
+        refused({"trees\\oak.gr2", 2.0F, {}, {}, {}, {}});
+        refused({".gr2", 2.0F, {}, {}, {}, {}});
+        refused({"old oak.gr2", 2.0F, {}, {}, {}, {}});
+        refused({std::string(76, 'o') + ".gr2", 2.0F, {}, {}, {}, {}});
+        refused({"oak.gr2", 0.0F, {}, {}, {}, {}});
+        refused({"oak.gr2", -2.0F, {}, {}, {}, {}});
+        refused({"oak.gr2", std::numeric_limits<float>::quiet_NaN(), {}, {}, {}, {}});
+        refused({"oak.gr2", 2.0F, {}, {}, 2, {}});
+        refused({"oak.gr2", 2.0F, {{100, "sway/oak.gr2"}}, {}, {}, {}});
+        refused({"oak.gr2", 2.0F, {{100, ""}}, {}, {}, {}});
+        refused({"oak.gr2", 2.0F, std::vector<Model::Animation>(256, {100, "sway.gr2"}), {}, {}, {}});
+        refused({"", 2.0F, {{100, "sway.gr2"}}, {}, {}, {}});
+        refused({"", 2.0F, {}, 1, {}, {}});
+        refused({"oak.gr2", 2.0F, {}, {}, {}, {-0.5F, 0.0F, 0.5F}});
+        refused({"oak.gr2", 2.0F, {}, {}, {}, {0.6F, std::numeric_limits<float>::infinity(), 0.5F}});
+        refused({"oak.gr2", 2.0F, {}, {}, {}, {0.6F, 0.0F, std::numeric_limits<float>::quiet_NaN()}});
+        CHECK(ModelTable::valid_model({std::string(75, 'o') + ".gr2", 2.0F, {}, {}, {}, {}}));
+        const std::vector<Model::Animation> most(255, {100, "sway.gr2"});
+        CHECK(ModelTable::valid_model({"oak.gr2", 2.0F, most, 0, 0, {}}));
     }
     SUBCASE("refuses more models than a file may hold") {
-        table.models.assign(ModelTable::max_models + 1, {"oak.gr2", 2.0F, {}, {}, {}});
+        table.models.assign(ModelTable::max_models + 1, {"oak.gr2", 2.0F, {}, {}, {}, {}});
         CHECK_THROWS_WITH_AS(table.serialize(), "model table: too many models", FormatError);
     }
     SUBCASE("gives the name the game opens a file by") {
@@ -380,10 +453,11 @@ TEST_CASE("BodyTable file") {
     BodyTable::StyleSet women;
     women[1] = {{9, "woman_guard.grn"}};
     table.style_sets = {men, women};
-    const Body wolf{{"wolf_base.grn", 7.6F, {{0, "wolf_idle.grn"}, {15, "wolf_bite.grn"}}, {}, {}}, {}, 0};
-    const Body guard{{"guard.GR2", 7.2F, {{0, "man_idle.grn"}, {9, "man_wait.grn"}, {40, "man_hit.grn"}}, {}, {}}, 1, 0};
-    const Body witch{{"witch.GR2", 7.0F, {{0, "woman_idle.grn"}}, {}, {}}, {}, 1};
-    const Body walker{{"oak_walker.GR2", 10.0F, {}, 2, {}}, {}, 0};
+    const Body wolf{{"wolf_base.grn", 7.6F, {{0, "wolf_idle.grn"}, {15, "wolf_bite.grn"}}, {}, {}, {}}, {}, 0};
+    const Body guard{
+        {"guard.GR2", 7.2F, {{0, "man_idle.grn"}, {9, "man_wait.grn"}, {40, "man_hit.grn"}}, {}, {}, {}}, 1, 0};
+    const Body witch{{"witch.GR2", 7.0F, {{0, "woman_idle.grn"}}, {}, {}, {}}, {}, 1};
+    const Body walker{{"oak_walker.GR2", 10.0F, {}, 2, {}, {}}, {}, 0};
     table.bodies = {wolf, Body{}, guard, witch, walker};
     const auto file = table.serialize();
 
@@ -441,11 +515,13 @@ TEST_CASE("BodyTable file") {
             changed.bodies.back() = body;
             CHECK_THROWS_WITH_AS(changed.serialize(), senseless, FormatError);
         };
-        refused({{"../oak.gr2", 10.0F, {}, {}, {}}, {}, 0});
-        refused({{"oak.gr2", 10.0F, {{1, "walk.grn"}, {0, "idle.grn"}}, {}, {}}, {}, 0});
-        refused({{"oak.gr2", 10.0F, {{1, "walk.grn"}, {1, "idle.grn"}}, {}, {}}, {}, 0});
-        refused({{"oak.gr2", 10.0F, {}, {}, {}}, 7, 0});
-        refused({{"oak.gr2", 10.0F, {}, {}, {}}, {}, 2});
+        refused({{"../oak.gr2", 10.0F, {}, {}, {}, {}}, {}, 0});
+        refused({{"oak.gr2", 10.0F, {{1, "walk.grn"}, {0, "idle.grn"}}, {}, {}, {}}, {}, 0});
+        refused({{"oak.gr2", 10.0F, {{1, "walk.grn"}, {1, "idle.grn"}}, {}, {}, {}}, {}, 0});
+        refused({{"oak.gr2", 10.0F, {}, {}, {}, {}}, 7, 0});
+        // A body table has no room for light factors.
+        refused({{"oak.gr2", 10.0F, {}, {}, {}, {0.6F, 0.0F, 1.9F}}, {}, 0});
+        refused({{"oak.gr2", 10.0F, {}, {}, {}, {}}, {}, 2});
         auto unordered = table;
         unordered.style_sets[0][1] = {{10, "man_cut.grn"}, {9, "man_guard.grn"}};
         CHECK_THROWS_WITH_AS(unordered.serialize(), senseless, FormatError);

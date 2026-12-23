@@ -43,6 +43,7 @@ using namespace odl::importer;
 using odl::data::Body;
 using odl::data::BodyTable;
 using odl::data::ItemTable;
+using odl::data::LightFactors;
 using odl::data::Model;
 using odl::data::ModelTable;
 using odl::data::PropLight;
@@ -775,11 +776,50 @@ TEST_CASE("extract_prop_lights") {
               PropLight{5, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xFF, 0xB4, 0x50}, 640, true});
         CHECK(table.lights[4] ==
               PropLight{6, false, "Wick02", 0.5F, 0.5F, {10, 0, 0}, 0, 0, 0, {0x00, 0x80, 0xFF}, 2048});
+        CHECK(table.usual == LightFactors{1.25F, 0.5F, 0.75F});
+        CHECK(table.lit_by_their_models == std::vector<std::uint16_t>{4, 6});
+        CHECK(table.without_highlight == std::vector<std::uint16_t>{2});
         CHECK(table.source == odl::data::SourceId{});
     };
 
     SUBCASE("runs the routine for every kind and notes how the place of each light is made, and what it falls on") {
         check_the_lights(extract_prop_lights(image_with_props()));
+    }
+    SUBCASE("takes the usual light factors as the code starts with them") {
+        TestPropCode brighter;
+        brighter.usual_ambient = 0.875F;
+        CHECK(extract_prop_lights(image_with_props(brighter)).usual == LightFactors{1.25F, 0.5F, 0.875F});
+        TestPropCode senseless;
+        senseless.usual_ambient = -0.5F;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(senseless)),
+                             "prop lights: light factors the importer cannot make sense of", FormatError);
+    }
+    SUBCASE("fails when nothing leads to a routine that lights props of some kind by numbers of their own") {
+        const char* none = "prop lights: no routine in the executable lights a prop of some kind by its model";
+        TestPropCode without_the_routine;
+        without_the_routine.sets_factors = false;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(without_the_routine)), none, FormatError);
+        TestPropCode without_notes;
+        without_notes.notes_kinds = false;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(without_notes)), none, FormatError);
+    }
+    SUBCASE("fails on a kind that the routine lights in another way, and on code it cannot run") {
+        TestPropCode out_of_order;
+        out_of_order.factors_out_of_order = true;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(out_of_order)),
+                             "prop lights: the game lights a prop of kind 6 in a way the importer does not know",
+                             FormatError);
+        TestPropCode darkened;
+        darkened.takes_light_off = true;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(darkened)),
+                             "prop lights: the game lights a prop of kind 2 in a way the importer does not know",
+                             FormatError);
+        TestPropCode unknown;
+        unknown.unknown_factor_instruction = true;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(unknown)),
+                             doctest::Contains("prop lights: the game lights a prop of kind 6 in a way the importer "
+                                               "cannot follow (x86: unsupported instruction"),
+                             FormatError);
     }
     SUBCASE("stands in for a C library's sine, cosine and square root") {
         TestPropCode with_a_library;
@@ -838,15 +878,17 @@ TEST_CASE("extract_prop_lights") {
 }
 
 TEST_CASE("extract_models") {
-    SUBCASE("runs the loader for each number and takes the scales from the table") {
+    SUBCASE("runs the loader for each number and takes the scales and the light factors from the table") {
+        const LightFactors plain{0.0F, 1.0F, 0.5F};
         const auto table = extract_models(image_with_models(test_models()));
         REQUIRE(table.models.size() == 6);
-        CHECK(table.models[0] == Model{"", 8.0F, {}, {}, {}});
-        CHECK(table.models[1] == Model{"gate_post.grn", 7.5F, {}, {}, {}});
-        CHECK(table.models[2] == Model{"OldOak.GR2", 12.25F, {}, 1, 2});
-        CHECK(table.models[3] == Model{"well_base.grn", 30.0F, {{100, "well_idle.grn"}, {90, "well_crank.grn"}}, {}, {}});
-        CHECK(table.models[4] == Model{"signboard", 2.0F, {}, {}, {}});
-        CHECK(table.models[5] == Model{"reed_bed.grn", 9.0F, {}, 2, {}});
+        CHECK(table.models[0] == Model{"", 8.0F, {}, {}, {}, plain});
+        CHECK(table.models[1] == Model{"gate_post.grn", 7.5F, {}, {}, {}, plain});
+        CHECK(table.models[2] == Model{"OldOak.GR2", 12.25F, {}, 1, 2, {0.6F, 0.0F, 1.9F}});
+        CHECK(table.models[3] ==
+              Model{"well_base.grn", 30.0F, {{100, "well_idle.grn"}, {90, "well_crank.grn"}}, {}, {}, plain});
+        CHECK(table.models[4] == Model{"signboard", 2.0F, {}, {}, {}, plain});
+        CHECK(table.models[5] == Model{"reed_bed.grn", 9.0F, {}, 2, {}, plain});
         CHECK(table.source == odl::data::SourceId{});
     }
     SUBCASE("ends where the loader is out of room when the table fills it") {
@@ -878,6 +920,11 @@ TEST_CASE("extract_models") {
         CHECK_THROWS_WITH_AS(extract_models(image_with_models(test_models(), scale_elsewhere)),
                              "models: the game reads a model's scale in a way the importer does not know",
                              FormatError);
+        TestModelCode two_factors;
+        two_factors.factors_read = 2;
+        CHECK_THROWS_WITH_AS(extract_models(image_with_models(test_models(), two_factors)),
+                             "models: the game reads a model's light factors in a way the importer does not know",
+                             FormatError);
     }
     SUBCASE("fails on a record that is not a model") {
         const char* senseless = "models: a model the importer cannot make sense of";
@@ -890,6 +937,8 @@ TEST_CASE("extract_models") {
         fails_with({"sign board.gr2", 2.0F});
         fails_with({"signboard.gr2", 0.0F});
         fails_with({"signboard.gr2", std::numeric_limits<float>::infinity()});
+        fails_with({"signboard.gr2", 2.0F, 0, 0, {0.0F, -1.0F, 0.5F}});
+        fails_with({"signboard.gr2", 2.0F, 0, 0, {0.0F, 1.0F, std::numeric_limits<float>::quiet_NaN()}});
     }
 }
 
@@ -900,16 +949,17 @@ TEST_CASE("extract_bodies") {
         const auto table = extract_bodies(image_with_bodies(test_bodies()));
         REQUIRE(table.bodies.size() == 7);
         const Animations guard{{0, "guard_idle.grn"}, {1, "guard_walk.grn"}, {40, "guard_hit.grn"}};
-        CHECK(table.bodies[0] == Body{{"guard_base.grn", 7.5F, guard, {}, {}}, {}, 0});
+        CHECK(table.bodies[0] == Body{{"guard_base.grn", 7.5F, guard, {}, {}, {}}, {}, 0});
         CHECK(table.bodies[2] == Body{});
-        CHECK(table.bodies[4].model == Model{"oak_walker.GR2", 10.0F, {{0, "oak_idle.grn"}, {131, "oak_wake.grn"}}, 2, {}});
+        CHECK(table.bodies[4].model ==
+              Model{"oak_walker.GR2", 10.0F, {{0, "oak_idle.grn"}, {131, "oak_wake.grn"}}, 2, {}, {}});
         CHECK(table.source == odl::data::SourceId{});
     }
     SUBCASE("takes a name as the routine hands it on, in the order of the numbers") {
         const auto table = extract_bodies(image_with_bodies(test_bodies()));
         const Animations man{{0, "MANA_idle.grn"}, {1, "MANA_walk.grn"}, {70, "MANA_look.grn"}};
-        CHECK(table.bodies[1].model == Model{"MANA_base.gr2", 7.2F, man, {}, {}});
-        CHECK(table.bodies[3].model == Model{"WOMA_base.gr2", 7.0F, {{0, "WOMA_idle.grn"}}, {}, {}});
+        CHECK(table.bodies[1].model == Model{"MANA_base.gr2", 7.2F, man, {}, {}, {}});
+        CHECK(table.bodies[3].model == Model{"WOMA_base.gr2", 7.0F, {{0, "WOMA_idle.grn"}}, {}, {}, {}});
     }
     SUBCASE("a body whose set-up names no model is no body, whatever animations it gets") {
         CHECK(extract_bodies(image_with_bodies(test_bodies())).bodies[5] == Body{});
@@ -1070,7 +1120,7 @@ TEST_CASE("import") {
         const auto models = ModelTable::parse(odl::formats::read_file(imported.path / ModelTable::file_name));
         CHECK(models.source == odl::data::SourceId::of(executable));
         REQUIRE(models.models.size() == 6);
-        CHECK(models.model(2) == Model{"OldOak.GR2", 12.25F, {}, 1, 2});
+        CHECK(models.model(2) == Model{"OldOak.GR2", 12.25F, {}, 1, 2, {0.6F, 0.0F, 1.9F}});
         CHECK(models.model(3).animations.size() == 2);
 
         const auto textures = TextureRules::parse(odl::formats::read_file(imported.path / TextureRules::file_name));

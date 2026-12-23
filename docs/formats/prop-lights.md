@@ -17,9 +17,16 @@ has a case for each such kind.
 | Paints a light on the walls | `0044f560` | `00463490` |
 | Calls of it in the routine | 5 | 4 |
 | Kinds that paint their light | 36 | 37 |
+| Sets the light factors of a thing | `0048d480` | `004a4800` |
+| The usual light factors | 1.33, 0.5, 0.5 | 1.33, 0.5, 0.65 |
+| Kinds lit by the factors of their models | 46 | 46 |
+| Kinds without a highlight | 11 | 11 |
 
 The Steam release has the lights of the Collector's Edition, each with the same numbers, and
 one more: a camp fire, kind 253. Its compiler laid the same cases out as other calls.
+
+Code also says how much a prop takes of the light that falls on it, by its kind
+([below](#the-light-factors-of-a-kind)). The same import takes that out of the executable.
 
 ## What the routine does
 
@@ -105,6 +112,49 @@ three thrones and a bridge. 30 of the 36 do so in the case that makes the emitte
 tapestries and the islands of the shadow realm light the things near them and paint
 nothing. Many cases share one call, which is why the routine has so few.
 
+## The light factors of a kind
+
+The game sums the light on a thing with three factors: one for the light that falls on its
+faces, one for a highlight and one for the ambient light
+([model-drawing.md](../systems/model-drawing.md#the-sums)). They are three numbers in the
+executable's memory that start as the usual factors. The routines that draw a thing put the
+usual factors back when they have drawn it, so the numbers hold something else only for the
+thing that is being drawn.
+
+| | Collector's Edition | Steam Edition |
+|---|---|---|
+| The three numbers | `006166a8` | `00759d40` |
+| Their values from the start | 1.33, 0.5, 0.5 | 1.33, 0.5, 0.65 |
+| The kind of the prop in each slot | `009f5ae0` | `00bd6940` |
+
+So whatever keeps the usual factors takes 1.3 times as much of the ambient light in the
+Steam release as in the Collector's Edition. The sums are the same in both.
+
+Before the game draws a thing, one routine (`0048d480`, Steam `004a4800`) chooses the
+thing's lights and then looks at what the thing is. For a prop it takes the prop's kind from
+a table that the routine that makes a prop fills, by the prop's slot, and holds it against
+numbers in its code. What follows is what it does in a segment without terrain, which is
+every segment that has a level with walls:
+
+- A prop of one of 46 kinds gets the three factors of its model
+  ([model-table.md](model-table.md#light)) in place of the usual ones. Those kinds are the
+  doors and gates, locks, levers, buttons and a loose brick, which all have 1.33, 0 and 0.5:
+  the usual light without a highlight. Fifteen kinds of bush and grass have 0.6, 0 and 1.9,
+  less of the light on their faces and much more of the ambient light, which evens them
+  out. The islands of the shadow realm have 1, 0.5 and 1.
+- A prop of one of 11 kinds, the ten tapestries and a potted tree, keeps the usual factors
+  but for the highlight, which is set to 0.
+- Any other prop, and anything that is not a prop, keeps the usual factors.
+
+The Collector's Edition places 665 props of the 46 kinds in its object files, 429 of them
+bushes.
+
+In a segment with terrain the routine goes another way, which was read and is not imported.
+It works out the light of the sun for the thing. Only the pieces of Fargrove's wall and
+gates then get the factors of their models, and the trees and some landmarks lose the
+highlight, in the Steam release the trees with snow as well. The lists of the two ways
+differ, and the doors and bushes are not on the outdoor one.
+
 ## Getting the table
 
 The running engine never opens the executable. The import step that writes the
@@ -113,7 +163,8 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>            # writes <out-dir>/prop_lights.odl among others
-dltool proplights <out-dir>/prop_lights.odl   # every light: kind, colour, range and place
+dltool proplights <out-dir>/prop_lights.odl   # every light: kind, colour, range and place;
+                                              # then the usual factors and the kinds
 ```
 
 The importer (`extract_prop_lights`) does not read the cases. It runs the routine for every
@@ -154,17 +205,40 @@ number up to 255. The import also fails when the routine holds a call that keeps
 a light and no run came to it, so a light behind a condition the importer does not meet is
 not passed over, and when the routine calls nothing that paints.
 
-`odl::data::PropLightTable` reads the imported file.
+The light factors come from another routine, which the importer finds through the first:
+
+1. While the routine that makes a prop runs for two kinds, the importer notes where it
+   stores the number of the kind. A place it stores both to is where the game keeps the
+   kind of a prop, by the prop's slot.
+2. It looks for the routines that name that place in their code. The one it wants takes
+   nothing from the stack, picks a kind from the table, and for some kind copies three
+   numbers that lie in a row in the thing it is given to three that lie in a row in the
+   executable's memory.
+3. To see that, it runs each such routine for every kind, with every call left out, on a
+   thing it makes up: each number of the thing says that the thing is a prop in a slot the
+   importer has put the kind in, and says which number of the thing it is.
+4. The three places the copies go to are the factors. What they hold in the executable's
+   file are the usual factors.
+5. A kind for which the three are copied is lit by its model. A kind for which the routine
+   stores 0 to the second and nothing else has no highlight.
+
+The import fails, naming the kind, when the routine stores anything else to the three
+numbers for a kind, copies from other numbers of the thing or in another order, or stores
+elsewhere what it does not store for every kind. It also fails when no routine does what
+the second step asks for.
+
+`odl::data::PropLightTable` reads the imported file, and `PropLightTable::factors_of` gives
+the factors of a prop of a kind and a model.
 
 ### The imported file
 
 `prop_lights.odl` is little-endian: a 28-byte header, then the lights in order of their
-kind, those of one kind in the order the game makes them.
+kind, those of one kind in the order the game makes them, then the light factors.
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLP` |
-| 0x04 | u32 | Format version, 2. A file of another version is imported again |
+| 0x04 | u32 | Format version, 3. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Number of lights |
@@ -190,6 +264,18 @@ A light:
 Lengths are in world units, rounded to 1/4096. The range of a painted light is the reach
 the game's routine is given, times 16.
 
+After the lights:
+
+| Type | Meaning |
+|---|---|
+| f32 × 3 | The usual factors: for the light on a face, the highlight, the ambient light |
+| u32 | Number of kinds that are lit by the factors of their models |
+| u16 each | Those kinds, in rising order |
+| u32 | Number of kinds without a highlight |
+| u16 each | Those kinds, in rising order. None is in the list before |
+
+Both lists are those of a segment without terrain.
+
 Imported files are original data and stay out of the repository.
 
 ## Open points
@@ -199,3 +285,7 @@ Imported files are original data and stay out of the repository.
   it works out. It was not read.
 - The bone's place is taken once, as the prop is made. Whether the game moves the light of
   a prop that moves afterwards was not read.
+- The light factors of a prop in a segment with terrain, where the routine has other lists
+  and the sun. They are not imported.
+- The routines that draw a thing (`0048dad0`, `0048e030`) set the highlight factor to 0, 0.1
+  or 0.2 for some things that are not props. That was not followed.

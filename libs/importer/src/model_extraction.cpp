@@ -33,6 +33,7 @@ constexpr std::uint32_t loader_stack_bytes = 12;
 constexpr std::uint32_t record_size = 100;
 constexpr std::size_t name_size = 0x50;
 constexpr std::size_t scale_offset = 0x50;
+constexpr std::uint32_t light_offset = 0x54;
 
 std::optional<std::string> text_at(const X86Machine& machine, std::uint32_t address) {
     std::string text;
@@ -209,12 +210,17 @@ std::uint32_t table_holding(const PeImage& image, const std::vector<Model>& mode
     throw FormatError("models: the names do not lie in a table the importer knows");
 }
 
-void read_scales(const PeImage& image, std::vector<Model>& models) {
+void read_numbers(const PeImage& image, std::vector<Model>& models) {
     const auto table = table_holding(image, models);
-    // The game reads a model's scale straight from the table, by the field's address in
-    // record 0 and the model's offset.
+    // The game reads a model's scale and its three light factors straight from the table, each by
+    // the field's address in record 0 and the model's offset.
     if (!code_mentions(image, table + scale_offset)) {
         throw FormatError("models: the game reads a model's scale in a way the importer does not know");
+    }
+    for (std::uint32_t factor = 0; factor < 3; ++factor) {
+        if (!code_mentions(image, table + light_offset + factor * 4)) {
+            throw FormatError("models: the game reads a model's light factors in a way the importer does not know");
+        }
     }
     const X86Machine memory(image);
     for (std::size_t number = 0; number < models.size(); ++number) {
@@ -222,6 +228,9 @@ void read_scales(const PeImage& image, std::vector<Model>& models) {
         ByteReader reader(record);
         reader.seek(scale_offset);
         models[number].scale = reader.read<float>();
+        models[number].light.lit = reader.read<float>();
+        models[number].light.highlight = reader.read<float>();
+        models[number].light.ambient = reader.read<float>();
         if (!ModelTable::valid_model(models[number])) {
             throw FormatError("models: a model the importer cannot make sense of");
         }
@@ -234,7 +243,7 @@ ModelTable table_loaded_by(const PeImage& image, Loader& loader) {
     if (!callers_stop_at(image, loader.entry(), table.models.size())) {
         throw FormatError("models: the table ends where the game does not stop taking model numbers");
     }
-    read_scales(image, table.models);
+    read_numbers(image, table.models);
     return table;
 }
 

@@ -1431,15 +1431,20 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
         const auto table = ModelTable::parse(read_file(imported / ModelTable::file_name));
         const auto sprites = SpriteKindTable::parse(read_file(imported / SpriteKindTable::file_name));
         REQUIRE(table.models.size() == (steam ? 575 : 564));
-        CHECK(table.model(0) == Model{"", 8.0F, {}, {}, {}});
-        CHECK(table.model(18) == Model{"treeT2PineA.grn", 12.34F, {}, 21, 22});
+        CHECK(table.model(0) == Model{"", 8.0F, {}, {}, {}, {0.0F, 1.0F, 0.5F}});
+        CHECK(table.model(18) == Model{"treeT2PineA.grn", 12.34F, {}, 21, 22, {0.0F, 1.0F, 0.33F}});
         const Model chest{"chest.grn",
                           7.34F,
                           {{100, "ChestReadyClosed.grn"}, {101, "ChestOpening.grn"}, {102, "ChestReadyOpen.grn"}},
                           {},
-                          {}};
+                          {},
+                          {0.0F, 1.0F, 0.5F}};
         CHECK(table.model(32) == chest);
-        CHECK(table.model(548) == Model{"TreePot.GR2", 5.5F, {}, 29, {}});
+        CHECK(table.model(548) == Model{"TreePot.GR2", 5.5F, {}, 29, {}, {0.0F, 1.0F, 0.33F}});
+        CHECK(table.model(133).light == odl::data::LightFactors{0.6F, 0.0F, 1.9F});
+        // Most models have numbers with which nothing of a light would fall on their faces.
+        CHECK(std::ranges::count_if(table.models, [](const Model& model) { return model.light.lit != 0.0F; }) ==
+              (steam ? 61 : 60));
 
         const auto folder = find_file_ignoring_case(root, "grn_model");
         REQUIRE(folder);
@@ -1987,6 +1992,7 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
         std::size_t painted_to_no_effect = 0;
         std::size_t samples_raised = 0;
         std::size_t levels_painted = 0;
+        std::size_t lit_by_their_models = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto objects = find_file_ignoring_case(root, path.stem().string() + ".bol");
@@ -2066,7 +2072,9 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
                 }
                 const auto ball = odl::level::ball_of(shape->drawable, shape->posture, prop.placement);
                 REQUIRE(ball);
-                const auto lighting = odl::level::lighting_of(lights, bsp, ball->centre, ball->radius);
+                const auto factors = prop_lights.factors_of(prop.kind, table.models[prop.model]);
+                lit_by_their_models += std::ranges::binary_search(prop_lights.lit_by_their_models, prop.kind);
+                const auto lighting = odl::level::lighting_of(lights, bsp, ball->centre, ball->radius, factors);
                 REQUIRE(lighting.lights.size() <= odl::level::lights_on_a_thing);
                 ++props_by_lights[lighting.lights.size()];
                 bool by_a_prop = false;
@@ -2114,6 +2122,7 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
         CHECK(painted_to_no_effect == (steam ? 21 : 16));
         CHECK(samples_raised == (steam ? 187772 : 187467));
         CHECK(levels_painted == (steam ? 34 : 33));
+        CHECK(lit_by_their_models == 493);
     }
 }
 
@@ -2192,10 +2201,29 @@ TEST_CASE("game data: the imported prop lights are of kinds the game has, at bon
         // A camp fire, which the Steam release alone makes with a light, carried and painted.
         CHECK(table.of(0xFD, true).size() == (steam ? 2 : 0));
 
+        // The Steam release has everything take more of the ambient light.
+        CHECK(table.usual == odl::data::LightFactors{1.33F, 0.5F, steam ? 0.65F : 0.5F});
+        CHECK(table.lit_by_their_models.size() == 46);
+        CHECK(table.without_highlight.size() == 11);
+        std::size_t kinds_of_bush = 0;
+        for (const auto listed : table.lit_by_their_models) {
+            CAPTURE(listed);
+            REQUIRE(listed <= kinds.count());
+            const auto kind = PropRecord::parse(kinds.record(listed));
+            REQUIRE(kind.model > 0);
+            const auto& light = models.model(static_cast<std::size_t>(kind.model)).light;
+            // None is a model with the numbers that most have.
+            CHECK(light.lit >= 0.6F);
+            kinds_of_bush += light == odl::data::LightFactors{0.6F, 0.0F, 1.9F};
+        }
+        CHECK(kinds_of_bush == 15);
+
         std::size_t props_with_lights = 0;
         std::size_t lights = 0;
         std::size_t hidden_with_lights = 0;
         std::size_t props_that_paint = 0;
+        std::size_t props_lit_by_their_models = 0;
+        std::size_t bushes = 0;
         for (const auto& path : files_matching(root, R"(.*\.bol)")) {
             CAPTURE(path.string());
             const auto placed = odl::level::placed_props(LevelObjects::parse(read_file(path)), kinds, models);
@@ -2208,8 +2236,14 @@ TEST_CASE("game data: the imported prop lights are of kinds the game has, at bon
                 lights += its_lights.size() - its_painted;
                 REQUIRE(its_painted <= 1);
                 props_that_paint += its_painted;
+                if (std::ranges::binary_search(table.lit_by_their_models, prop.kind)) {
+                    ++props_lit_by_their_models;
+                    bushes += models.model(prop.model).light == odl::data::LightFactors{0.6F, 0.0F, 1.9F};
+                }
             }
         }
+        CHECK(props_lit_by_their_models == 665);
+        CHECK(bushes == 429);
         CHECK(props_with_lights == (steam ? 637 : 623));
         CHECK(lights == (steam ? 770 : 756));
         CHECK(hidden_with_lights == 0);

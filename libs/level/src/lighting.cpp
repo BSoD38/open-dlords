@@ -167,7 +167,7 @@ bool sees(const formats::LevelBsp& bsp, const Vec3& from, const Vec3& to) {
 }
 
 ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp, const Vec3& centre,
-                           float radius, const LightFactors& factors) {
+                           float radius, const data::LightFactors& factors) {
     struct Reaching {
         std::size_t source = 0;
         float range = 0;

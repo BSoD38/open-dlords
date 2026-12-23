@@ -1,5 +1,6 @@
 #pragma once
 
+#include "odl/data/model_table.h"
 #include "odl/data/source_id.h"
 #include "odl/formats/vec3.h"
 
@@ -42,20 +43,31 @@ struct PropLight {
     bool operator==(const PropLight&) const = default;
 };
 
-// The lights of props, which the importer takes from the game executable.
+// The lights of props and the kinds of prop that take light in a way of their own, which the
+// importer takes from the game executable.
 struct PropLightTable {
     static constexpr std::string_view file_name = "prop_lights.odl";
     static constexpr std::size_t max_lights = 4096;
     static constexpr std::size_t max_bone_length = 31;
+    static constexpr std::size_t max_kinds = 4096;
 
     SourceId source;
     // By kind, those of one kind in the order the game makes them.
     std::vector<PropLight> lights;
+    // What the game has a thing take of the light on it, unless it is a prop of a kind below.
+    LightFactors usual;
+    // The kinds of prop that the game lights by the numbers of their models where there is no
+    // terrain, in rising order.
+    std::vector<std::uint16_t> lit_by_their_models;
+    // The kinds on which it shows no highlight there, in rising order. None is in both lists.
+    std::vector<std::uint16_t> without_highlight;
 
     // The lights of a kind, those it has only with an emitter among them when `has_emitter`.
     std::vector<PropLight> of(std::uint16_t kind, bool has_emitter) const;
+    LightFactors factors_of(std::uint16_t kind, const Model& model) const;
 
     static bool valid_light(const PropLight& light);
+    static bool valid_factors(const LightFactors& factors);
     static PropLightTable parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;
 };

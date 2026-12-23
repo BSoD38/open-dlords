@@ -140,16 +140,16 @@ One creature has leaves as well. The routine that sets up the
 
 Each prop takes the three numbers at 0x54 from its model. They are the factors of
 [the light on a model](../systems/model-drawing.md#the-sums): the first is for the light
-that falls on a face, the second for the highlight, the third for the ambient light. The
-game uses a model's numbers only for props of some forty kinds that its code lists
-(`0048d480`), and 1.33, 0.5 and 0.5 for every other object. These numbers are not imported
-yet.
+that falls on a face, the second for the highlight, the third for the ambient light. Where
+there is no terrain the game uses a model's numbers only for props of 46 kinds that its code
+lists (`0048d480`), and its usual factors for every other object
+([prop-lights.md](prop-lights.md#the-light-factors-of-a-kind)).
 
-Most models have 0, 1 and 0.5, which the game never uses: with them a model would take no
-light on its faces. The trees have 0, 1 and 0.33, some forty doors and gates have 1.33, 0
-and 0.5, and fifteen bushes and tufts of grass have 0.6, 0 and 1.9. The two islands of the
-shadow realm have 1, 0.5 and 1. Of the 3,650 props placed in the Collector's Edition, 665
-are of a listed kind, 429 of them bushes.
+Most models have 0, 1 and 0.5: with them a model would take no light on its faces. No kind
+that the code lists has such a model. The trees have 0, 1 and 0.33, some forty doors, gates
+and switches have 1.33, 0 and 0.5, and fifteen bushes and tufts of grass have 0.6, 0 and
+1.9. The two islands of the shadow realm have 1, 0.5 and 1. Of the 3,650 props placed in
+the Collector's Edition, 665 are of a listed kind, 429 of them bushes.
 
 ## Getting the table
 
@@ -158,7 +158,7 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>     # writes <out-dir>/models.odl among others
-dltool models <out-dir>/models.odl     # every model with its file, scale, leaves and animations
+dltool models <out-dir>/models.odl     # every model: file, scale, light, leaves, animations
 ```
 
 The importer (`extract_models`) finds the models without fixed addresses:
@@ -182,9 +182,10 @@ The importer (`extract_models`) finds the models without fixed addresses:
 5. The loader copies a name before it hands it on, so the names do not say where the table
    lies. The importer looks for the name of model 1 in the executable, and takes the place
    where all the names lie 100 bytes apart. The code has to name the address of the scale
-   of record 0 there, which is how the game reads the scale of any model.
-6. Each model has to have a plain file name, a scale above 0 and animations with plain file
-   names. The leaves have to be kinds of the [sprite table](sprite-kinds.md), which is
+   of record 0 there, which is how the game reads the scale of any model, and likewise the
+   address of each of the three light factors.
+6. Each model has to have a plain file name, a scale above 0, light factors that are not
+   below 0 and animations with plain file names. The leaves have to be kinds of the [sprite table](sprite-kinds.md), which is
    imported in the same step.
 
 Running the loader rather than reading its table gives the second kind of leaves of model
@@ -200,7 +201,7 @@ name the game opens a file by.
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLM` |
-| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x04 | u32 | Format version, 2. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Number of models |
@@ -217,6 +218,7 @@ A model:
 | u16 | Sprite kind of the second leaves, if any |
 | u8 | Number of animations |
 | animations | For each: u8 number, u8 length of the file name, file name |
+| f32 × 3 | Light factors: for the light on a face, the highlight, the ambient light |
 
 Imported files are original data and stay out of the repository.
 

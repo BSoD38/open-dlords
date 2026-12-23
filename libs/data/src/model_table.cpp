@@ -16,7 +16,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'M'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t format_version = 2;
 
 void require_whole(const ModelTable& table) {
     if (table.models.size() > ModelTable::max_models) {
@@ -61,7 +61,10 @@ std::string ModelTable::opened_file(std::string_view name) {
 bool ModelTable::valid_model(const Model& model) {
     const bool exists = !model.file.empty();
     const bool has_parts = !model.animations.empty() || model.leaves || model.second_leaves;
+    const auto factors = {model.light.lit, model.light.highlight, model.light.ambient};
     return (exists ? valid_file(model.file) : !has_parts) && std::isfinite(model.scale) && model.scale > 0.0F &&
+           std::all_of(factors.begin(), factors.end(),
+                       [](float factor) { return std::isfinite(factor) && factor >= 0.0F; }) &&
            model.animations.size() <= 255 && (model.leaves || !model.second_leaves) &&
            std::all_of(model.animations.begin(), model.animations.end(),
                        [](const Model::Animation& animation) { return valid_file(animation.file); });
@@ -78,6 +81,9 @@ ModelTable ModelTable::parse(std::span<const std::byte> file) {
     table.models.resize(count);
     for (auto& model : table.models) {
         model = read_model(reader, "model table");
+        model.light.lit = reader.read<float>();
+        model.light.highlight = reader.read<float>();
+        model.light.ambient = reader.read<float>();
     }
     if (!reader.at_end()) {
         throw FormatError("model table: more data than the models take");
@@ -92,6 +98,9 @@ std::vector<std::byte> ModelTable::serialize() const {
     append(file, models.size(), 4);
     for (const auto& model : models) {
         append_model(file, model);
+        for (const float factor : {model.light.lit, model.light.highlight, model.light.ambient}) {
+            append(file, std::bit_cast<std::uint32_t>(factor), 4);
+        }
     }
     return file;
 }

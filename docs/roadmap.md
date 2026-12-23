@@ -66,7 +66,9 @@
 - [ ] Overworld terrain: the fields listed as open in that page
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
-- [ ] The light factors in that table
+- [x] The light factors in that table, and from the code the kinds of prop that are lit by
+      them and the factors of everything else
+      ([formats/prop-lights.md](formats/prop-lights.md#the-light-factors-of-a-kind))
 - [x] The lights that the executables give props in code, imported: the place, colour and
       range of each ([formats/prop-lights.md](formats/prop-lights.md))
 - [x] The lights that props paint on the walls of a level, imported with those they carry
@@ -103,7 +105,7 @@
       its shaders ([systems/model-drawing.md](systems/model-drawing.md#the-light))
 - [x] Standalone viewer: the lights of a level's files on its props
 - [x] Standalone viewer: the lights that props carry
-- [ ] Standalone viewer: the light factors that some kinds of props have for themselves
+- [x] Standalone viewer: the light factors that some kinds of props have for themselves
 - [ ] Standalone viewer: the animations and states of props, and setting them down on the
       ground
 - [ ] Standalone viewer: a level's moving lights and its fog

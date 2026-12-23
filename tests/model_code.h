@@ -2,6 +2,7 @@
 
 #include "x86_assembly.h"
 
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -21,11 +22,14 @@ struct TestModel {
     float scale = 1;
     std::uint16_t first_animation = 0;
     std::uint16_t leaves = 0;
+    std::array<float, 3> light{0.0F, 1.0F, 0.5F};
 };
 
 struct TestModelCode {
     std::uint8_t record_size = 100;
     bool reads_scale = true;
+    // How many of a model's three light factors the code reads from the table.
+    std::uint32_t factors_read = 3;
     // The number from which the routine that calls the loader refuses models: by default
     // the number of models.
     std::optional<std::uint32_t> refused_from = {};
@@ -39,7 +43,7 @@ constexpr std::uint8_t test_model_with_two_leaf_kinds = 2;
 inline std::vector<TestModel> test_models() {
     return {{"", 8.0F},
             {"gate_post.grn", 7.5F},
-            {"OldOak.GR2", 12.25F, 0, 1},
+            {"OldOak.GR2", 12.25F, 0, 1, {0.6F, 0.0F, 1.9F}},
             {"well_base.grn", 30.0F, 1},
             {"signboard", 2.0F},
             {"reed_bed.grn", 9.0F, 0, 2}};
@@ -50,8 +54,9 @@ inline std::vector<TestAnimation> test_animations() {
 }
 
 // A routine that refuses numbers past the table and calls the loader with a model's scale,
-// a loader shaped like the game's, and behind them the message of the loader, the table of
-// models and the table of animations. The loader keeps each model in 0x80 bytes of `memory`.
+// a loader shaped like the game's, a routine that reads a model's light factors, and behind
+// them the message of the loader, the table of models and the table of animations. The loader
+// keeps each model in 0x80 bytes of `memory`.
 inline std::vector<std::byte> build_model_code(std::uint32_t address, std::uint32_t memory,
                                                const std::vector<TestModel>& models,
                                                const std::vector<TestAnimation>& animations,
@@ -96,6 +101,12 @@ inline std::vector<std::byte> build_model_code(std::uint32_t address, std::uint3
     code.label("keep_file").hex("C2 04 00");
     code.label("set_leaves").hex("C2 08 00");
     code.label("make_object").hex("C3");
+    // IMUL EAX, ECX, size / MOV EDX, [EAX + factor] for each / RET
+    code.hex("6B C1").u8(shape.record_size);
+    for (std::uint32_t factor = 0; factor < shape.factors_read; ++factor) {
+        code.hex("8B 90").absolute("table", 0x54 + factor * 4);
+    }
+    code.hex("C3");
     code.label("complain").hex("C3  00");
 
     code.label("message");
@@ -107,7 +118,9 @@ inline std::vector<std::byte> build_model_code(std::uint32_t address, std::uint3
         text(model.file);
         zeros(name_size - model.file.size());
         code.u32(std::bit_cast<std::uint32_t>(model.scale));
-        code.u32(0).u32(std::bit_cast<std::uint32_t>(1.0F)).u32(std::bit_cast<std::uint32_t>(0.5F));
+        for (const float factor : model.light) {
+            code.u32(std::bit_cast<std::uint32_t>(factor));
+        }
         u16(model.first_animation);
         u16(model.leaves);
         zeros(shape.record_size - 100U);
