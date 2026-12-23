@@ -9,8 +9,10 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <numbers>
 #include <span>
+#include <utility>
 
 namespace odl::render {
 
@@ -113,7 +115,10 @@ ModelRenderer::~ModelRenderer() {
 
 void ModelRenderer::destroy() {
     vkDeviceWaitIdle(device_.handle());
-    unload();
+    for (auto& loaded : loaded_) {
+        release(*loaded);
+    }
+    loaded_.clear();
     const auto device = device_.handle();
     if (sampler_ != VK_NULL_HANDLE) {
         vkDestroySampler(device, sampler_, nullptr);
@@ -284,10 +289,10 @@ Image ModelRenderer::upload(const formats::Picture& picture, bool with_levels) {
     return upload_texture(device_, with_levels ? mip_levels(picture) : std::vector<formats::Picture>{picture});
 }
 
-VkDescriptorSet ModelRenderer::make_set(VkImageView view) {
+VkDescriptorSet ModelRenderer::make_set(VkDescriptorPool pool, VkImageView view) {
     VkDescriptorSetAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    allocate.descriptorPool = pool_;
+    allocate.descriptorPool = pool;
     allocate.descriptorSetCount = 1;
     allocate.pSetLayouts = &set_layout_;
     VkDescriptorSet set = VK_NULL_HANDLE;
@@ -312,98 +317,115 @@ VkDescriptorSet ModelRenderer::make_set(VkImageView view) {
     return set;
 }
 
-void ModelRenderer::unload() {
-    textures_.clear();
-    meshes_.clear();
-    models_.clear();
-    vertices_ = Buffer();
-    indices_ = Buffer();
-    ordered_indices_ = Buffer();
-    if (pool_ != VK_NULL_HANDLE) {
-        vkDestroyDescriptorPool(device_.handle(), pool_, nullptr);
-        pool_ = VK_NULL_HANDLE;
+void ModelRenderer::release(Loaded& loaded) {
+    if (loaded.pool != VK_NULL_HANDLE) {
+        vkDestroyDescriptorPool(device_.handle(), loaded.pool, nullptr);
+        loaded.pool = VK_NULL_HANDLE;
     }
-    white_set_ = VK_NULL_HANDLE;
-    drawable_ = {};
-    posture_ = {};
-    deformed_stale_ = false;
+}
+
+void ModelRenderer::clear() {
+    device_.wait_idle();
+    for (auto& loaded : loaded_) {
+        release(*loaded);
+    }
+    loaded_.clear();
+}
+
+const model::Drawable& ModelRenderer::drawable(std::size_t model) const {
+    static const model::Drawable none;
+    return model < loaded_.size() ? loaded_[model]->drawable : none;
 }
 
 void ModelRenderer::load(model::Drawable drawable) {
+    auto made = make(std::move(drawable));
+    clear();
+    loaded_.push_back(std::move(made));
+}
+
+std::size_t ModelRenderer::add(model::Drawable drawable) {
+    loaded_.push_back(make(std::move(drawable)));
+    return loaded_.size() - 1;
+}
+
+std::unique_ptr<ModelRenderer::Loaded> ModelRenderer::make(model::Drawable drawable) {
     if (!fits_together(drawable)) {
         throw RenderError("a model whose parts do not fit together");
     }
-    device_.wait_idle();
-    unload();
+    auto loaded = std::make_unique<Loaded>();
+    try {
+        const auto sets = static_cast<std::uint32_t>(drawable.textures.size() + 1);
+        const std::array<VkDescriptorPoolSize, 2> sizes{{
+            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, sets},
+            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets},
+        }};
+        VkDescriptorPoolCreateInfo pool{};
+        pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        pool.maxSets = sets;
+        pool.poolSizeCount = static_cast<std::uint32_t>(sizes.size());
+        pool.pPoolSizes = sizes.data();
+        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &loaded->pool), "make room for shader data");
+        loaded->white_set = make_set(loaded->pool, white_.view());
 
-    const auto sets = static_cast<std::uint32_t>(drawable.textures.size() + 1);
-    const std::array<VkDescriptorPoolSize, 2> sizes{{
-        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, sets},
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets},
-    }};
-    VkDescriptorPoolCreateInfo pool{};
-    pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool.maxSets = sets;
-    pool.poolSizeCount = static_cast<std::uint32_t>(sizes.size());
-    pool.pPoolSizes = sizes.data();
-    check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &pool_), "make room for shader data");
-    white_set_ = make_set(white_.view());
-
-    for (auto& texture : drawable.textures) {
-        LoadedTexture loaded;
-        loaded.set = white_set_;
-        if (!texture.picture.rgba.empty()) {
-            // The game makes one level for a picture from a model's file and all levels for a loose one.
-            loaded.image = upload(texture.picture, texture.source == model::Texture::Source::Cache);
-            loaded.set = make_set(loaded.image.view());
-            texture.picture.rgba = {};
-        }
-        textures_.push_back(std::move(loaded));
-    }
-
-    std::size_t vertex_count = 0;
-    std::size_t index_count = 0;
-    std::size_t blended_count = 0;
-    std::size_t model_count = 0;
-    for (const auto& mesh : drawable.meshes) {
-        vertex_count += mesh.vertices.size();
-        index_count += mesh.indices.size();
-        model_count = std::max(model_count, mesh.model + 1);
-        for (const auto& batch : mesh.batches) {
-            if (batch.texture && drawable.textures[*batch.texture].traits.has(data::TextureTraits::Blended)) {
-                blended_count += batch.index_count;
+        for (auto& texture : drawable.textures) {
+            LoadedTexture made;
+            made.set = loaded->white_set;
+            if (!texture.picture.rgba.empty()) {
+                // The game makes one level for a picture from a model's file and all levels for a loose one.
+                made.image = upload(texture.picture, texture.source == model::Texture::Source::Cache);
+                made.set = make_set(loaded->pool, made.image.view());
+                texture.picture.rgba = {};
             }
+            loaded->textures.push_back(std::move(made));
         }
-    }
-    vertices_ = Buffer(device_, std::max<std::size_t>(vertex_count, 1) * sizeof(model::Vertex),
-                       VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-    indices_ = Buffer(device_, std::max<std::size_t>(index_count, 1) * sizeof(std::uint32_t),
-                      VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-    ordered_indices_ = Buffer(device_, std::max<std::size_t>(blended_count, 1) * sizeof(std::uint32_t),
-                              VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
 
-    std::uint32_t first_vertex = 0;
-    std::uint32_t first_index = 0;
-    for (const auto& mesh : drawable.meshes) {
-        if (!mesh.vertices.empty()) {
-            std::memcpy(vertices_.data() + first_vertex * sizeof(model::Vertex), mesh.vertices.data(),
-                        mesh.vertices.size() * sizeof(model::Vertex));
+        std::size_t vertex_count = 0;
+        std::size_t index_count = 0;
+        std::size_t model_count = 0;
+        for (const auto& mesh : drawable.meshes) {
+            vertex_count += mesh.vertices.size();
+            index_count += mesh.indices.size();
+            model_count = std::max(model_count, mesh.model + 1);
         }
-        if (!mesh.indices.empty()) {
-            std::memcpy(indices_.data() + first_index * sizeof(std::uint32_t), mesh.indices.data(),
-                        mesh.indices.size() * sizeof(std::uint32_t));
+        loaded->vertices = Buffer(device_, std::max<std::size_t>(vertex_count, 1) * sizeof(model::Vertex),
+                                  VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        loaded->indices = Buffer(device_, std::max<std::size_t>(index_count, 1) * sizeof(std::uint32_t),
+                                 VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+
+        std::uint32_t first_vertex = 0;
+        std::uint32_t first_index = 0;
+        for (const auto& mesh : drawable.meshes) {
+            if (!mesh.vertices.empty()) {
+                std::memcpy(loaded->vertices.data() + first_vertex * sizeof(model::Vertex), mesh.vertices.data(),
+                            mesh.vertices.size() * sizeof(model::Vertex));
+            }
+            if (!mesh.indices.empty()) {
+                std::memcpy(loaded->indices.data() + first_index * sizeof(std::uint32_t), mesh.indices.data(),
+                            mesh.indices.size() * sizeof(std::uint32_t));
+            }
+            loaded->meshes.push_back({first_vertex, first_index, {}, glm::mat4(1.0F)});
+            first_vertex += static_cast<std::uint32_t>(mesh.vertices.size());
+            first_index += static_cast<std::uint32_t>(mesh.indices.size());
         }
-        meshes_.push_back({first_vertex, first_index, {}, glm::mat4(1.0F)});
-        first_vertex += static_cast<std::uint32_t>(mesh.vertices.size());
-        first_index += static_cast<std::uint32_t>(mesh.indices.size());
+        loaded->models.assign(model_count, Sphere{});
+        loaded->drawable = std::move(drawable);
+        pose(*loaded, loaded->drawable.first_posture());
+    } catch (...) {
+        release(*loaded);
+        throw;
     }
-    models_.assign(model_count, Sphere{});
-    drawable_ = std::move(drawable);
-    pose(drawable_.first_posture());
+    return loaded;
 }
 
-void ModelRenderer::pose(model::Posture posture) {
-    const auto& meshes = drawable_.meshes;
+void ModelRenderer::pose(model::Posture posture, std::size_t model) {
+    if (model >= loaded_.size()) {
+        throw RenderError("a posture of a model that is not loaded");
+    }
+    pose(*loaded_[model], std::move(posture));
+}
+
+void ModelRenderer::pose(Loaded& loaded, model::Posture posture) {
+    const auto& meshes = loaded.drawable.meshes;
     bool fits = posture.placements.size() == meshes.size() && posture.deformed.size() == meshes.size();
     for (std::size_t i = 0; fits && i < meshes.size(); ++i) {
         fits = meshes[i].rigid || posture.deformed[i].size() == meshes[i].vertices.size();
@@ -411,51 +433,70 @@ void ModelRenderer::pose(model::Posture posture) {
     if (!fits) {
         throw RenderError("a posture of another model than the one loaded");
     }
-    posture_ = std::move(posture);
-    deformed_stale_ = true;
+    loaded.posture = std::move(posture);
+    loaded.deformed_stale = true;
 
-    std::vector<glm::vec3> lowest(models_.size(), glm::vec3(std::numeric_limits<float>::max()));
-    std::vector<glm::vec3> highest(models_.size(), glm::vec3(std::numeric_limits<float>::lowest()));
+    std::vector<glm::vec3> lowest(loaded.models.size(), glm::vec3(std::numeric_limits<float>::max()));
+    std::vector<glm::vec3> highest(loaded.models.size(), glm::vec3(std::numeric_limits<float>::lowest()));
     for (std::size_t i = 0; i < meshes.size(); ++i) {
         const auto& mesh = meshes[i];
+        auto& placement = loaded.meshes[i].placement;
         // Granny's matrices are for a vector written as a row, which stores them as GLM stores
         // those for a column.
-        meshes_[i].placement = glm::make_mat4(posture_.placements[i].data());
-        for (const auto& vertex : mesh.rigid ? mesh.vertices : posture_.deformed[i]) {
-            const auto position = mesh.rigid ? glm::vec3(meshes_[i].placement * glm::vec4(to_glm(vertex.position), 1.0F))
+        placement = glm::make_mat4(loaded.posture.placements[i].data());
+        for (const auto& vertex : mesh.rigid ? mesh.vertices : loaded.posture.deformed[i]) {
+            const auto position = mesh.rigid ? glm::vec3(placement * glm::vec4(to_glm(vertex.position), 1.0F))
                                              : to_glm(vertex.position);
             lowest[mesh.model] = glm::min(lowest[mesh.model], position);
             highest[mesh.model] = glm::max(highest[mesh.model], position);
         }
     }
-    for (std::size_t i = 0; i < models_.size(); ++i) {
+    for (std::size_t i = 0; i < loaded.models.size(); ++i) {
         const bool empty = lowest[i].x > highest[i].x;
-        models_[i] = empty ? Sphere{} : Sphere{(lowest[i] + highest[i]) * 0.5F, glm::length(highest[i] - lowest[i]) * 0.5F};
+        loaded.models[i] =
+            empty ? Sphere{} : Sphere{(lowest[i] + highest[i]) * 0.5F, glm::length(highest[i] - lowest[i]) * 0.5F};
     }
 }
 
 void ModelRenderer::advance(float seconds) {
     const float frame = std::min(seconds, model::longest_frame);
-    for (std::size_t i = 0; i < meshes_.size(); ++i) {
-        const auto& mesh = drawable_.meshes[i];
-        if (const auto* texture = model::scrolling_texture(drawable_, mesh); texture != nullptr && !mesh.vertices.empty()) {
-            model::advance(meshes_[i].scroll, texture->traits, mesh.vertices.front().texture_coordinates, frame);
+    for (auto& loaded : loaded_) {
+        for (std::size_t i = 0; i < loaded->meshes.size(); ++i) {
+            const auto& mesh = loaded->drawable.meshes[i];
+            if (const auto* texture = model::scrolling_texture(loaded->drawable, mesh);
+                texture != nullptr && !mesh.vertices.empty()) {
+                model::advance(loaded->meshes[i].scroll, texture->traits, mesh.vertices.front().texture_coordinates,
+                               frame);
+            }
         }
     }
 }
 
 void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& view) {
-    if (meshes_.empty()) {
+    if (!loaded_.empty()) {
+        const Placed first;
+        draw(commands, extent, view, std::span(&first, 1));
+    }
+}
+
+void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& view, std::span<const Placed> placed) {
+    if (std::any_of(placed.begin(), placed.end(), [this](const Placed& p) { return p.model >= loaded_.size(); })) {
+        throw RenderError("a model that is not loaded");
+    }
+    if (placed.empty()) {
         return;
     }
-    if (deformed_stale_) {
-        for (std::size_t i = 0; i < meshes_.size(); ++i) {
-            if (const auto& deformed = posture_.deformed[i]; !drawable_.meshes[i].rigid && !deformed.empty()) {
-                std::memcpy(vertices_.data() + meshes_[i].first_vertex * sizeof(model::Vertex), deformed.data(),
-                            deformed.size() * sizeof(model::Vertex));
+    for (auto& loaded : loaded_) {
+        if (!loaded->deformed_stale) {
+            continue;
+        }
+        for (std::size_t i = 0; i < loaded->meshes.size(); ++i) {
+            if (const auto& deformed = loaded->posture.deformed[i]; !loaded->drawable.meshes[i].rigid && !deformed.empty()) {
+                std::memcpy(loaded->vertices.data() + loaded->meshes[i].first_vertex * sizeof(model::Vertex),
+                            deformed.data(), deformed.size() * sizeof(model::Vertex));
             }
         }
-        deformed_stale_ = false;
+        loaded->deformed_stale = false;
     }
     const glm::mat4 to_clip = view.projection * view.camera * view.world;
     const FrameData frame{to_clip, view.world, glm::vec4(glm::normalize(view.light_direction), 0.0F),
@@ -466,17 +507,18 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     const VkRect2D scissor{{0, 0}, extent};
     vkCmdSetViewport(commands, 0, 1, &viewport);
     vkCmdSetScissor(commands, 0, 1, &scissor);
-    const VkBuffer vertex_buffer = vertices_.handle();
-    const VkDeviceSize no_offset = 0;
-    vkCmdBindVertexBuffers(commands, 0, 1, &vertex_buffer, &no_offset);
 
     using data::TextureTraits;
     VkPipeline bound = VK_NULL_HANDLE;
-    const auto draw_batch = [&](std::size_t mesh, const model::Batch& batch, std::uint32_t first_index, bool in_blended_pass) {
-        if (batch.texture && undefined_alpha == UndefinedAlpha::Clear && drawable_.textures[*batch.texture].alpha_is_undefined()) {
+    const Loaded* bound_model = nullptr;
+    const auto draw_batch = [&](const Placed& object, std::size_t mesh, const model::Batch& batch, std::uint32_t first_index,
+                                bool in_blended_pass) {
+        const Loaded& loaded = *loaded_[object.model];
+        const auto& drawable = loaded.drawable;
+        if (batch.texture && undefined_alpha == UndefinedAlpha::Clear && drawable.textures[*batch.texture].alpha_is_undefined()) {
             return;
         }
-        const TextureTraits traits = batch.texture ? drawable_.textures[*batch.texture].traits : TextureTraits{};
+        const TextureTraits traits = batch.texture ? drawable.textures[*batch.texture].traits : TextureTraits{};
         // The pass of the blended batches culls by the model alone.
         const VkPipeline pipeline =
             in_blended_pass ? blended_ : traits.has(TextureTraits::TwoSided) ? two_sided_ : one_sided_;
@@ -484,34 +526,49 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             bound = pipeline;
         }
+        if (&loaded != bound_model) {
+            const VkBuffer vertex_buffer = loaded.vertices.handle();
+            const VkDeviceSize no_offset = 0;
+            vkCmdBindVertexBuffers(commands, 0, 1, &vertex_buffer, &no_offset);
+            if (!in_blended_pass) {
+                vkCmdBindIndexBuffer(commands, loaded.indices.handle(), 0, VK_INDEX_TYPE_UINT32);
+            }
+            bound_model = &loaded;
+        }
         BatchData constants;
-        constants.placement = meshes_[mesh].placement;
-        constants.scroll_u = meshes_[mesh].scroll.u;
-        constants.scroll_v = meshes_[mesh].scroll.v;
+        constants.placement = object.placement * loaded.meshes[mesh].placement;
+        constants.scroll_u = loaded.meshes[mesh].scroll.u;
+        constants.scroll_v = loaded.meshes[mesh].scroll.v;
         constants.alpha_reference =
             in_blended_pass ? blended_reference : traits.has(TextureTraits::Masked) ? masked_reference : 0.0F;
         constants.lit = traits.has(TextureTraits::Unlit) ? 0.0F : 1.0F;
         constants.keeps_alpha = traits.keeps_alpha() ? 1.0F : 0.0F;
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(constants), &constants);
-        const VkDescriptorSet set = batch.texture ? textures_[*batch.texture].set : white_set_;
+        const VkDescriptorSet set = batch.texture ? loaded.textures[*batch.texture].set : loaded.white_set;
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0, nullptr);
-        vkCmdDrawIndexed(commands, batch.index_count, 1, first_index, static_cast<std::int32_t>(meshes_[mesh].first_vertex),
-                         0);
+        vkCmdDrawIndexed(commands, batch.index_count, 1, first_index,
+                         static_cast<std::int32_t>(loaded.meshes[mesh].first_vertex), 0);
     };
 
     std::vector<model::Blended> queue;
-    vkCmdBindIndexBuffer(commands, indices_.handle(), 0, VK_INDEX_TYPE_UINT32);
-    for (std::size_t i = 0; i < meshes_.size(); ++i) {
-        const auto& mesh = drawable_.meshes[i];
-        for (std::size_t b = 0; b < mesh.batches.size(); ++b) {
-            const auto& batch = mesh.batches[b];
-            if (batch.texture && drawable_.textures[*batch.texture].traits.has(TextureTraits::Blended)) {
-                const auto& sphere = models_[mesh.model];
-                const auto centre = glm::vec3(view.world * glm::vec4(sphere.centre, 1.0F));
-                queue.push_back({i, b, std::max(glm::distance(centre, view.eye), sphere.radius)});
-            } else {
-                draw_batch(i, batch, meshes_[i].first_index + batch.first_index, false);
+    std::size_t blended_indices = 0;
+    for (std::size_t object = 0; object < placed.size(); ++object) {
+        const Loaded& loaded = *loaded_[placed[object].model];
+        const glm::mat4 to_world = view.world * placed[object].placement;
+        const float scale = glm::length(glm::vec3(to_world[0]));
+        for (std::size_t i = 0; i < loaded.meshes.size(); ++i) {
+            const auto& mesh = loaded.drawable.meshes[i];
+            for (std::size_t b = 0; b < mesh.batches.size(); ++b) {
+                const auto& batch = mesh.batches[b];
+                if (batch.texture && loaded.drawable.textures[*batch.texture].traits.has(TextureTraits::Blended)) {
+                    const auto& sphere = loaded.models[mesh.model];
+                    const auto centre = glm::vec3(to_world * glm::vec4(sphere.centre, 1.0F));
+                    queue.push_back({i, b, std::max(glm::distance(centre, view.eye), sphere.radius * scale), object});
+                    blended_indices += batch.index_count;
+                } else {
+                    draw_batch(placed[object], i, batch, loaded.meshes[i].first_index + batch.first_index, false);
+                }
             }
         }
     }
@@ -519,18 +576,26 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         return;
     }
 
+    if (blended_indices > ordered_capacity_) {
+        device_.wait_idle();
+        ordered_indices_ = Buffer(device_, blended_indices * sizeof(std::uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        ordered_capacity_ = blended_indices;
+    }
     model::order_blended(queue);
     vkCmdBindIndexBuffer(commands, ordered_indices_.handle(), 0, VK_INDEX_TYPE_UINT32);
-    std::vector<std::vector<float>> depths(meshes_.size());
+    bound_model = nullptr;
+    std::map<std::pair<std::size_t, std::size_t>, std::vector<float>> depths;
     std::uint32_t written = 0;
     for (const auto& queued : queue) {
-        const auto& mesh = drawable_.meshes[queued.mesh];
+        const Placed& object = placed[queued.object];
+        const Loaded& loaded = *loaded_[object.model];
+        const auto& mesh = loaded.drawable.meshes[queued.mesh];
         const auto& batch = mesh.batches[queued.batch];
-        auto& depth = depths[queued.mesh];
+        auto& depth = depths[{queued.object, queued.mesh}];
         if (depth.empty()) {
             depth.reserve(mesh.vertices.size());
-            const glm::mat4 placed_to_clip = to_clip * meshes_[queued.mesh].placement;
-            for (const auto& vertex : mesh.rigid ? mesh.vertices : posture_.deformed[queued.mesh]) {
+            const glm::mat4 placed_to_clip = to_clip * object.placement * loaded.meshes[queued.mesh].placement;
+            for (const auto& vertex : mesh.rigid ? mesh.vertices : loaded.posture.deformed[queued.mesh]) {
                 const auto clip = placed_to_clip * glm::vec4(to_glm(vertex.position), 1.0F);
                 const float seen = clip.w != 0.0F ? clip.z / clip.w : 0.0F;
                 depth.push_back(triangle_order == TriangleOrder::Game ? seen : -seen);
@@ -540,7 +605,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             model::ordered_by_depth(std::span(mesh.indices).subspan(batch.first_index, batch.index_count), depth);
         std::memcpy(ordered_indices_.data() + written * sizeof(std::uint32_t), ordered.data(),
                     ordered.size() * sizeof(std::uint32_t));
-        draw_batch(queued.mesh, batch, written, true);
+        draw_batch(object, queued.mesh, batch, written, true);
         written += batch.index_count;
     }
 }

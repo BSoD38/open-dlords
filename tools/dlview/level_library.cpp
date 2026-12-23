@@ -4,6 +4,7 @@
 #include "odl/formats/level_bsp.h"
 #include "odl/formats/level_lighting.h"
 #include "odl/formats/level_navigation.h"
+#include "odl/formats/level_objects.h"
 #include "odl/formats/level_textures.h"
 
 #include <algorithm>
@@ -25,7 +26,11 @@ std::string lower(std::string_view text) {
 
 } // namespace
 
-LevelLibrary::LevelLibrary(fs::path game_dir) : game_dir_(std::move(game_dir)) {
+LevelLibrary::LevelLibrary(fs::path game_dir, const data::ModelTable* models)
+    : game_dir_(std::move(game_dir)), models_(models) {
+    if (const auto kinds = formats::find_file_ignoring_case(game_dir_, "D6PROP.DAT"); models_ != nullptr && kinds) {
+        prop_kinds_ = formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size);
+    }
     for (const auto& entry : fs::directory_iterator(game_dir_)) {
         if (entry.is_regular_file() && lower(entry.path().extension().string()) == ".bsp") {
             names_.push_back(entry.path().stem().string());
@@ -90,6 +95,10 @@ Level LevelLibrary::load(std::size_t index) const {
             }
             level.waypoints.push_back(std::move(waypoint));
         }
+    }
+    if (const auto objects = file(".bol"); objects && prop_kinds_) {
+        level.props = level::placed_props(formats::LevelObjects::parse(formats::read_file(*objects)), *prop_kinds_,
+                                          *models_);
     }
     if (!bsp.models.empty()) {
         const auto& world = bsp.models.front();

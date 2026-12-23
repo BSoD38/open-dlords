@@ -27,6 +27,7 @@
 #include "odl/formats/text_pak.h"
 #include "odl/importer/import.h"
 #include "odl/level/level_mesh.h"
+#include "odl/level/props.h"
 #include "odl/model/drawable.h"
 
 #include "temporary_directory.h"
@@ -1885,6 +1886,55 @@ TEST_CASE("game data: the imported texture rules read the names of the textures 
             }
         }
         CHECK(special > 60);
+    }
+}
+
+TEST_CASE("game data: the props of every level are made of models the game has") {
+    using odl::data::ModelTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto table = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
+        const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+
+        std::size_t props = 0;
+        std::size_t hidden = 0;
+        std::size_t tilted = 0;
+        std::set<std::size_t> models;
+        std::set<std::size_t> models_of_the_blank_level;
+        for (const auto& path : files_matching(root, R"(.*\.bol)")) {
+            CAPTURE(path.string());
+            const auto objects = LevelObjects::parse(read_file(path));
+            const auto placed = odl::level::placed_props(objects, kinds, table);
+            CHECK(placed.refused == 0);
+            CHECK(placed.without_model == 0);
+            // A level of the Steam release alone, most of whose props are of models it has no files for.
+            auto& its_models = path.stem() == "BSP_BLANK" ? models_of_the_blank_level : models;
+            for (const auto& prop : placed.props) {
+                its_models.insert(prop.model);
+                hidden += prop.hidden;
+            }
+            for (const auto& object : objects.objects) {
+                if (object.kind == LevelObjects::Kind::Prop) {
+                    const auto& angles = object.angles;
+                    tilted += angles.x != 0.0F || angles.z != 0.0F;
+                    CHECK((angles.x == std::trunc(angles.x) && angles.y == std::trunc(angles.y) && angles.z == std::trunc(angles.z)));
+                }
+            }
+            props += placed.props.size();
+        }
+        const auto has_file = [&](std::size_t number) {
+            return find_file_ignoring_case(*folder, ModelTable::opened_file(table.models[number].file)).has_value();
+        };
+        CHECK(std::all_of(models.begin(), models.end(), has_file));
+        CHECK(std::count_if(models_of_the_blank_level.begin(), models_of_the_blank_level.end(), has_file) ==
+              (steam ? 1 : 0));
+        CHECK(models_of_the_blank_level.size() == (steam ? 12 : 0));
+        CHECK(props == (steam ? 3740 : 3650));
+        CHECK(hidden == 79);
+        CHECK(tilted == 120);
     }
 }
 

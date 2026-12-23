@@ -164,4 +164,15 @@ MonsterSoundRecord MonsterSoundRecord::parse(std::span<const std::byte> record) 
     return sounds;
 }
 
+PropRecord PropRecord::parse(std::span<const std::byte> record) {
+    auto reader = reader_for(record, size, "prop table");
+    PropRecord prop;
+    prop.name = c_string(reader.read_bytes(22));
+    prop.model = reader.read<std::int16_t>();
+    prop.second_model = reader.read<std::int16_t>();
+    reader.seek(0x20);
+    prop.flags = reader.read<std::uint32_t>();
+    return prop;
+}
+
 } // namespace odl::formats

@@ -2,6 +2,7 @@ add_library(odl_model
     src/animation.cpp
     src/drawable.cpp
     src/draw_rules.cpp
+    src/placement.cpp
     src/pose.cpp
 )
 add_library(odl::model ALIAS odl_model)

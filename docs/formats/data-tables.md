@@ -18,7 +18,7 @@ therefore `(count + 1) × record size` bytes long.
 | `D6TREAS.DAT` | 200 | 293 | 71 records | `TreasureRecord` |
 | `D6TRLIST.DAT` | 60 | 222 | 118 records | `TreasureListRecord` |
 | `D6MONSND.DAT` | 184 | 120 | nothing | `MonsterSoundRecord` |
-| `D6PROP.DAT` | 64 | 560 / 571 | 13 records, 11 added | `RecordTable` only |
+| `D6PROP.DAT` | 64 | 560 / 571 | 13 records, 11 added | `PropRecord` |
 
 `RecordTable` checks the size rule and hands out records by number; the record types decode
 one record each. `dltool table <npcs|lists|treasures|monsters|sounds> <file>` lists a table.
@@ -183,10 +183,14 @@ One record per kind of prop: doors, chests, levers, furniture.
 | 0x00 | char[22] | Name. Replaced at load by the first 21 characters of the `pname.dat` entry with the same number |
 | 0x16 | i16 | Model, a number of the [model table](model-table.md). The game refuses a prop whose number is not below the number of models |
 | 0x18 | i16 | A second model, loaded as well when above 0. Nine records of the Collector's Edition and seven of the Steam release have one |
-| 0x24 | float | Mostly a power of two such as 512, 1024 or 8192 |
-| 0x28 | float | The same kind of value |
+| 0x1A | i16 | 1 on three placed props, which makes their objects of another kind |
+| 0x20 | u32 | Flags. `0x20`: the prop is [set down on the ground](level.md#props) when it is placed in the open. `0x02`: the two values below are its radius and height, 512 each otherwise. The other bits are not decoded |
+| 0x24 | float | Radius. Mostly a power of two such as 512, 1024 or 8192 |
+| 0x28 | float | Height, the same kind of value |
+| 0x2C | float | 0 in every record. Above 0 it would keep the prop from being set down on the ground |
 
-The rest is not decoded. The 11 records the Steam release adds are placeholders.
+The rest is not decoded. The 11 records the Steam release adds are placeholders, named
+`DLII MON TEST`: their models are creatures the release has no files for.
 
 ## Files nothing reads
 

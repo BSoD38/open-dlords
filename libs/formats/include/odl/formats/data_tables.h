@@ -137,4 +137,22 @@ struct MonsterSoundRecord {
     static MonsterSoundRecord parse(std::span<const std::byte> record);
 };
 
+// D6PROP.DAT: one kind of prop.
+struct PropRecord {
+    static constexpr std::size_t size = 64;
+
+    enum Flag : std::uint32_t {
+        // Set down on the ground when it is put in the open.
+        Grounded = 0x20,
+    };
+
+    std::string name;
+    // Numbers of the model table. A second model above 0 is loaded as well.
+    std::int16_t model = 0;
+    std::int16_t second_model = 0;
+    std::uint32_t flags = 0;
+
+    static PropRecord parse(std::span<const std::byte> record);
+};
+
 } // namespace odl::formats

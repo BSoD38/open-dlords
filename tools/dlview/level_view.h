@@ -22,6 +22,9 @@ struct LevelOptions {
     bool textured = true;
     bool lit = true;
     bool lightmaps_where_taken = false;
+    // Without them nothing is imported from the game's executable, and `import_dir` is not used.
+    bool props = true;
+    std::filesystem::path import_dir;
     std::optional<std::uint64_t> frames;
     odl::render::DeviceOptions device;
 };

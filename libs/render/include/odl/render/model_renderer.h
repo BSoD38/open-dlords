@@ -8,7 +8,10 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <span>
 #include <vector>
 
 namespace odl::render {
@@ -26,27 +29,40 @@ struct View {
     glm::vec3 ambient{0.5F};
 };
 
-// Draws a model the way the game does: what is not blended first, then the blended batches
-// without writing depth, and each texture by its traits.
+// Draws models the way the game does: what is not blended first, then the blended batches of
+// them all without writing depth, and each texture by its traits.
 class ModelRenderer {
 public:
+    // One of the models loaded, standing somewhere: `placement` goes before the world of the view.
+    struct Placed {
+        std::size_t model = 0;
+        glm::mat4 placement{1.0F};
+    };
+
     ModelRenderer(const Device& device, VkRenderPass render_pass);
     ~ModelRenderer();
     ModelRenderer(const ModelRenderer&) = delete;
     ModelRenderer& operator=(const ModelRenderer&) = delete;
 
-    // Takes the place of the model loaded before, and shows it as the game shows a model it has
-    // just made. Throws a RenderError, and keeps the model before, when an index of the new one
-    // points outside what it holds.
+    // Takes the place of every model loaded before, and shows it as the game shows a model it
+    // has just made. Throws a RenderError, and keeps the models before, when an index of the new
+    // one points outside what it holds.
     void load(model::Drawable drawable);
-    const model::Drawable& drawable() const { return drawable_; }
-    // Puts the meshes where a posture of the loaded model has them. Throws a RenderError when the
+    // Loads one more model and gives its number. Throws as `load` does.
+    std::size_t add(model::Drawable drawable);
+    void clear();
+    std::size_t count() const { return loaded_.size(); }
+    // An empty one when there is no model of that number.
+    const model::Drawable& drawable(std::size_t model = 0) const;
+    // Puts the meshes where a posture of a loaded model has them. Throws a RenderError when the
     // posture is that of another model.
-    void pose(model::Posture posture);
+    void pose(model::Posture posture, std::size_t model = 0);
     // Moves the scrolling textures on by one frame.
     void advance(float seconds);
-    // To be called inside the render pass, once for a frame.
+    // To be called inside the render pass, once for a frame: either the first model where the
+    // view has the world, or the models of `placed`.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const View& view);
+    void draw(VkCommandBuffer commands, VkExtent2D extent, const View& view, std::span<const Placed> placed);
 
     // Turns the axes of a Granny file into the world's, as the game does.
     static glm::mat4 upright();
@@ -80,14 +96,29 @@ private:
         glm::vec3 centre{0.0F};
         float radius = 0;
     };
+    struct Loaded {
+        model::Drawable drawable;
+        model::Posture posture;
+        // The vertices that bones move are not yet in `vertices` as the posture has them.
+        bool deformed_stale = false;
+        std::vector<LoadedTexture> textures;
+        std::vector<LoadedMesh> meshes;
+        std::vector<Sphere> models;
+        Buffer vertices;
+        Buffer indices;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        VkDescriptorSet white_set = VK_NULL_HANDLE;
+    };
 
     void make_layouts();
     void make_pipelines(VkRenderPass render_pass);
     VkPipeline make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment, bool two_sided,
                              bool blended);
     void make_sampler();
-    void unload();
-    VkDescriptorSet make_set(VkImageView view);
+    std::unique_ptr<Loaded> make(model::Drawable drawable);
+    void release(Loaded& loaded);
+    static void pose(Loaded& loaded, model::Posture posture);
+    VkDescriptorSet make_set(VkDescriptorPool pool, VkImageView view);
     Image upload(const formats::Picture& picture, bool with_levels);
     void destroy();
 
@@ -98,21 +129,12 @@ private:
     VkPipeline two_sided_ = VK_NULL_HANDLE;
     VkPipeline blended_ = VK_NULL_HANDLE;
     VkSampler sampler_ = VK_NULL_HANDLE;
-    VkDescriptorPool pool_ = VK_NULL_HANDLE;
     Buffer frame_data_;
     Image white_;
-    VkDescriptorSet white_set_ = VK_NULL_HANDLE;
 
-    model::Drawable drawable_;
-    model::Posture posture_;
-    // The vertices that bones move are not yet in `vertices_` as the posture has them.
-    bool deformed_stale_ = false;
-    std::vector<LoadedTexture> textures_;
-    std::vector<LoadedMesh> meshes_;
-    std::vector<Sphere> models_;
-    Buffer vertices_;
-    Buffer indices_;
+    std::vector<std::unique_ptr<Loaded>> loaded_;
     Buffer ordered_indices_;
+    std::size_t ordered_capacity_ = 0;
 };
 
 } // namespace odl::render

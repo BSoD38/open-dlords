@@ -1,12 +1,16 @@
 #pragma once
 
 #include "odl/formats/picture.h"
+#include "odl/data/model_table.h"
+#include "odl/formats/data_tables.h"
 #include "odl/level/level_mesh.h"
+#include "odl/level/props.h"
 
 #include <glm/glm.hpp>
 
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,13 +27,17 @@ struct Level {
     bool has_lightmaps = false;
     std::vector<std::vector<odl::formats::Picture>> textures;
     std::vector<Waypoint> waypoints;
+    // Those of the level's object file; none in a library made without the game's models.
+    odl::level::PlacedProps props;
     glm::vec3 centre{0.0F};
 };
 
 // The levels of an install, by the names of its .bsp files.
 class LevelLibrary {
 public:
-    explicit LevelLibrary(std::filesystem::path game_dir);
+    // `models` is the game's table of models, which the props of a level are made by. Without
+    // it the levels have no props.
+    explicit LevelLibrary(std::filesystem::path game_dir, const odl::data::ModelTable* models = nullptr);
 
     const std::vector<std::string>& names() const { return names_; }
     // The index of the level of that name, written with or without .bsp and in any case.
@@ -38,5 +46,7 @@ public:
 
 private:
     std::filesystem::path game_dir_;
+    const odl::data::ModelTable* models_ = nullptr;
+    std::optional<odl::formats::RecordTable> prop_kinds_;
     std::vector<std::string> names_;
 };

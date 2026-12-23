@@ -109,6 +109,13 @@ std::optional<std::size_t> ModelLibrary::opened(std::string_view name) const {
     return found == places_.end() ? std::nullopt : std::optional(found->second);
 }
 
+std::optional<std::size_t> ModelLibrary::file_of_model(std::size_t number) const {
+    if (number >= table_.models.size() || table_.models[number].file.empty()) {
+        return std::nullopt;
+    }
+    return opened(table_.models[number].file);
+}
+
 std::vector<std::size_t> ModelLibrary::bodies_of(std::size_t index) const {
     std::vector<std::size_t> bodies;
     for (std::size_t body = 0; body < bodies_.bodies.size(); ++body) {

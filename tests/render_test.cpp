@@ -715,6 +715,96 @@ TEST_CASE("a renderer takes one model after another") {
     check_colour(scene.draw(model::Drawable{}), 0.0F, 0.0F, background);
 }
 
+TEST_CASE("several models are drawn, each wherever it is placed and as often as it is placed") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    const auto square = [](std::uint8_t r, std::uint8_t g) {
+        model::Mesh mesh;
+        add_rectangle(mesh, -0.25F, -0.25F, 0.25F, 0.25F, 0.0F, 0);
+        return one_mesh({texture("paint", 0, picture(1, 1, {r, g, 0, 255}))}, mesh);
+    };
+    const auto at = [](std::size_t model, float x, float y, float size = 1.0F) {
+        return ModelRenderer::Placed{model, glm::scale(glm::translate(glm::mat4(1.0F), {x, y, 0.0F}), glm::vec3(size))};
+    };
+    Scene scene(*graphics);
+    const auto draw = [&scene](const std::vector<ModelRenderer::Placed>& placed) {
+        return scene.target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, flat_view(), placed); },
+            blue);
+    };
+    CHECK(scene.renderer.add(square(255, 0)) == 0);
+    CHECK(scene.renderer.add(square(0, 255)) == 1);
+    CHECK(scene.renderer.count() == 2);
+
+    const auto drawn = draw({at(0, -0.5F, 0.5F), at(1, 0.5F, 0.5F), at(0, 0.5F, -0.5F), at(1, -0.5F, -0.5F, 2.0F)});
+    check_colour(drawn, -0.5F, 0.5F, red);
+    check_colour(drawn, 0.5F, 0.5F, green);
+    check_colour(drawn, 0.5F, -0.5F, red);
+    check_colour(drawn, 0.0F, 0.5F, background);
+    check_colour(drawn, 0.9F, 0.9F, background);
+    // The one placed at twice its size reaches the corner.
+    check_colour(drawn, -0.9F, -0.9F, green);
+
+    SUBCASE("without a list, the first model is drawn where the view has the world") {
+        const auto first = scene.draw(flat_view());
+        check_colour(first, 0.0F, 0.0F, red);
+        check_colour(first, 0.5F, 0.5F, background);
+    }
+    SUBCASE("an empty list draws nothing") {
+        check_colour(draw({}), 0.0F, 0.0F, background);
+    }
+    SUBCASE("a posture goes to the model it is given for") {
+        auto posture = scene.renderer.drawable(1).first_posture();
+        posture.placements.at(0) = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.5F, 0, 0, 1};
+        scene.renderer.pose(std::move(posture), 1);
+        const auto moved = draw({at(0, 0.0F, 0.0F), at(1, 0.0F, 0.0F)});
+        check_colour(moved, -0.15F, 0.0F, red);
+        check_colour(moved, 0.6F, 0.0F, green);
+        CHECK_THROWS_AS(scene.renderer.pose(scene.renderer.drawable(1).first_posture(), 2), render::RenderError);
+    }
+    SUBCASE("a model that is not loaded is refused before anything is drawn") {
+        const std::vector<ModelRenderer::Placed> placed{at(0, 0.0F, 0.0F), at(2, 0.0F, 0.0F)};
+        CHECK_THROWS_AS(scene.renderer.draw(VK_NULL_HANDLE, frame_size, flat_view(), placed), render::RenderError);
+    }
+    SUBCASE("a renderer that is cleared has nothing left to draw") {
+        scene.renderer.clear();
+        CHECK(scene.renderer.count() == 0);
+        check_colour(scene.draw(flat_view()), 0.0F, 0.0F, background);
+        CHECK(scene.renderer.add(square(0, 255)) == 0);
+        check_colour(draw({at(0, 0.0F, 0.0F)}), 0.0F, 0.0F, green);
+    }
+}
+
+TEST_CASE("the blended batches of the farther of two placed models go first, whichever is listed first") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    const auto pane = [](std::uint8_t r, std::uint8_t g) {
+        model::Mesh mesh;
+        add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+        return one_mesh({texture("glass", TextureTraits::Blended, picture(1, 1, {r, g, 0, 128}))}, mesh);
+    };
+    Scene scene(*graphics);
+    scene.renderer.add(pane(255, 0));
+    scene.renderer.add(pane(0, 255));
+    const ModelRenderer::Placed near_red{0, glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 1.0F})};
+    const ModelRenderer::Placed far_green{1, glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 3.0F})};
+    for (const auto& placed : {std::vector{near_red, far_green}, std::vector{far_green, near_red}}) {
+        const auto drawn = scene.target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, flat_view(), placed); },
+            blue);
+        check_colour(drawn, 0.0F, 0.0F, {128, 64, 64});
+    }
+    // The same pane twice: each has its own triangles in the order of the pass.
+    const std::vector twice{far_green, ModelRenderer::Placed{1, glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 2.0F})}};
+    const auto drawn = scene.target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, flat_view(), twice); }, blue);
+    check_colour(drawn, 0.0F, 0.0F, {0, 191, 64});
+}
+
 TEST_CASE("a renderer refuses a model whose parts do not fit together and keeps the one it has") {
     const auto* graphics = device();
     if (graphics == nullptr) {

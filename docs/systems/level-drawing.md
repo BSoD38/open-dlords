@@ -210,13 +210,30 @@ At `odl::level::lightmap_correction`, a quarter of a sample, it puts the samples
 level compiler took them; the faces stay inside their own samples then too. At zero the
 light is where the game draws it.
 
+The props of a level are drawn after its walls by `odl::render::ModelRenderer`, which
+takes any number of models and a list of where each stands
+([model-drawing.md](model-drawing.md#where-a-prop-stands)). `odl::level::placed_props`
+makes that list from the level's object file ([level.md](../formats/level.md#props)). The
+blended groups of all props wait for one pass after everything else, as in the game. What
+is not the game's:
+
+- A prop takes none of the level's light. The game chooses up to three lights for each
+  object before it draws it (`0048d480`); here one light of the viewer's shines on them
+  all, so a prop in a dark room is brighter than the room.
+- Every prop holds the start of its model's own animation. Nothing moves, and a door or a
+  chest is not in the state the game starts it in.
+- No prop is set down on the ground. Most are stored where the game leaves them; 130 of
+  the Collector's Edition are stored higher.
+- The second model of a prop, the sprites of leaves and flames, and what is hidden by
+  walls: every prop of the level is drawn in every frame.
+
 It does not yet draw:
 
 - The moving lights, the lights of the `.lgt` and the fog.
 - The faces of water and lava.
 - Doors anywhere but closed.
 - Only what can be seen: every wall of the level is drawn in every frame.
-- The props, monsters and items placed in a level.
+- The monsters and items placed in a level.
 
 ## Open points
 
@@ -227,6 +244,11 @@ It does not yet draw:
 - The fog.
 - What the game draws of a level whose lightmap files are missing.
 - What gives a level its moving lights, and their exact rule of brightness.
+- The light on a prop: how the game ranks the lights near an object, and what the three
+  numbers the model table gives each model do to them.
+- How the game's moving code sets a prop down: what it does on a ledge or on another prop.
+- Which animation a prop is left in once the game has made it, for doors, chests and
+  switches.
 - The gamma of the display: the game gives the device a ramp made from its gamma setting
   (`00413190`). Until that is known, a level here may be darker or lighter than on the
   game's screen.

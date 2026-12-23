@@ -9,7 +9,7 @@ It plays a model's animation as Granny works it out, round and round, which is w
 game has a model do that it has just made. Other animations of the model can be played on
 it, once at a time if asked.
 
-With `--level` it shows the walls of a [level](#levels) instead, to fly through.
+With `--level` it shows a [level](#levels) instead, its walls and its props, to fly through.
 
 ## Building
 
@@ -137,8 +137,11 @@ dlview "/path/to/Dungeon Lords" --level Inn21
 `--level` names a level by its `.bsp` file in the install, with or without `.bsp` and in any
 case. The viewer shows the walls of the level with their textures and the light of the
 level's lightmaps, both laid as the game lays them
-([systems/level-drawing.md](systems/level-drawing.md)), and a camera that flies through
-them. It needs nothing of [the import](#the-import).
+([systems/level-drawing.md](systems/level-drawing.md)), the props that the level's object
+file places in it, each where the game stands it
+([systems/model-drawing.md](systems/model-drawing.md#where-a-prop-stands)), and a camera
+that flies through them. The props need [the import](#the-import); with `--no-props` the
+viewer needs nothing of it.
 
 | Option | Does |
 |---|---|
@@ -148,6 +151,7 @@ them. It needs nothing of [the import](#the-import).
 | `--unlit` | Shows the walls without their light |
 | `--light-alone` | Shows the light on white walls |
 | `--light-where-taken` | Moves the light a quarter of a sample, to where the level compiler worked it out ([systems/level-drawing.md](systems/level-drawing.md#coordinates)). The game draws it without that |
+| `--no-props` | Shows the walls alone, and imports nothing |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -163,10 +167,12 @@ them. It needs nothing of [the import](#the-import).
 | R | Back to where the level was entered |
 | L | The walls with their light, without it, the light alone |
 | M | Moves the light to where it was worked out, and back |
+| O | The props, shown and hidden |
 | Escape | Leaves |
 
 The window's title has the level's name, the number of faces drawn, what is shown of the
-light when that is not the game's, and where the camera is, which `--at` takes.
+light when that is not the game's, the number of props, and where the camera is, which
+`--at` takes.
 
 What is not there yet:
 
@@ -174,17 +180,25 @@ What is not there yet:
   the display. Levels are as dark as their lightmaps make them.
 - Water and lava, which the game draws apart from the walls.
 - Doors open or moving: they stand closed.
-- The props, monsters and items of the level, and the sky.
+- The level's light on its props. They are lit by a light of the viewer's own, the same
+  everywhere, so in a dark room they are brighter than the walls.
+- Props that move or change: each holds the start of its model's own animation, and
+  chests, switches and doors made of models are not in the state the game starts them in.
+- The sprites that go with a prop, such as a torch's flame and a tree's leaves.
+- The monsters and items of the level, and the sky.
 - The overworld.
 
-A level that is all props, such as `shadowrealmv0`, shows nothing.
+Props the game makes without drawing them are left out. A prop whose model the install has
+no file for is left out too, and the viewer says how many: the Steam release has such props
+in its level `BSP_BLANK`.
 
 ## The import
 
 The viewer needs the names that the executable lists for its textures
-([formats/texture-rules.md](formats/texture-rules.md#getting-the-rules)) and the table of
-bodies. Before it shows the first model, it has the importer write them, with the rest of
-what the importer takes out of the executable. Without `--import-dir` the imported files go
+([formats/texture-rules.md](formats/texture-rules.md#getting-the-rules)), the table of
+bodies, and for the props of a level the table of models. Before it shows the first model
+or level, it has the importer write them, with the rest of what the importer takes out of
+the executable. Without `--import-dir` the imported files go
 into a folder `imported` in the per-user data folder that SDL gives for `open-dlords`. They
 are written again only when the executable is another one or the formats have changed.
 
@@ -197,7 +211,9 @@ are written again only when the executable is another one or the formats have ch
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model` draw rules | The order of the blended pass and of a batch's triangles, and the scrolling |
 | `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window |
-| `odl::render::ModelRenderer` | Draws a `Drawable` with the game's passes and states |
+| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states |
+| `odl::model::placement` | Where the game stands an object of a model, from the object's position, angles and scale |
+| `odl::level::placed_props` | The props of a level's object file, each with its model and its placement |
 | `odl::level::LevelMesh` | The walls of a level as triangles with texture and lightmap coordinates, in batches by door and texture, and the level's lightmap as one picture |
 | `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures times its lightmap |
 | `tools/dlview` | The window, the camera and the command line |

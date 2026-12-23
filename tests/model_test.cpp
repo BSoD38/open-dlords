@@ -4,6 +4,7 @@
 #include "odl/model/animation.h"
 #include "odl/model/draw_rules.h"
 #include "odl/model/drawable.h"
+#include "odl/model/placement.h"
 
 #include <doctest/doctest.h>
 
@@ -945,6 +946,52 @@ TEST_CASE("ordered_by_depth puts the triangle with the nearest corner first") {
     }
     SUBCASE("nothing to order") {
         CHECK(model::ordered_by_depth({}, depths).empty());
+    }
+}
+
+TEST_CASE("placement stands a model where its object is, turned by the object's angles and at its scale") {
+    using model::moved;
+    using model::placement;
+    const Vec3 nowhere{0, 0, 0};
+    const Vec3 x{1, 0, 0};
+    const Vec3 y{0, 1, 0};
+    const Vec3 z{0, 0, 1};
+
+    SUBCASE("a place of the world is given in the axes of the file, whose Z is the world's upright") {
+        const auto placed = placement({10, 20, 30}, nowhere, 1.0F);
+        check_near(moved(placed, nowhere), {10, -30, 20});
+        check_near(moved(placed, {1, 2, 3}), {11, -28, 23});
+    }
+    SUBCASE("the scale sizes the model and not the place") {
+        check_near(moved(placement({10, 20, 30}, nowhere, 4.0F), {1, 2, 3}), {14, -22, 32});
+    }
+    SUBCASE("each angle is a turn about one axis of the file, 1024 to the turn") {
+        const auto about_x = placement(nowhere, {256, 0, 0}, 1.0F);
+        check_near(moved(about_x, x), x);
+        check_near(moved(about_x, y), z);
+        check_near(moved(about_x, z), {0, -1, 0});
+        const auto about_upright = placement(nowhere, {0, 256, 0}, 1.0F);
+        check_near(moved(about_upright, x), y);
+        check_near(moved(about_upright, y), {-1, 0, 0});
+        check_near(moved(about_upright, z), z);
+        const auto about_y = placement(nowhere, {0, 0, 256}, 1.0F);
+        check_near(moved(about_y, x), {0, 0, -1});
+        check_near(moved(about_y, y), y);
+        check_near(moved(about_y, z), x);
+        check_near(moved(placement(nowhere, {0, 128, 0}, 2.0F), x), {std::numbers::sqrt2_v<float>, std::numbers::sqrt2_v<float>, 0});
+    }
+    SUBCASE("the X angle turns first, then the Y angle, then the Z angle") {
+        check_near(moved(placement(nowhere, {256, 256, 0}, 1.0F), x), y);
+        check_near(moved(placement(nowhere, {256, 256, 0}, 1.0F), y), z);
+        check_near(moved(placement(nowhere, {0, 256, 256}, 1.0F), x), y);
+        check_near(moved(placement(nowhere, {0, 256, 256}, 1.0F), y), {0, 0, 1});
+        check_near(moved(placement(nowhere, {256, 0, 256}, 1.0F), y), x);
+    }
+    SUBCASE("an angle outside one turn counts as the angle it comes to") {
+        for (const float angle : {-768.0F, 1280.0F, -1792.0F}) {
+            CAPTURE(angle);
+            check_near(moved(placement(nowhere, {0, angle, 0}, 1.0F), x), y);
+        }
     }
 }
 

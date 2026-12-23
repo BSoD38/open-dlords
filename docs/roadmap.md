@@ -94,6 +94,9 @@
 - [x] Standalone viewer: the walls of a level with their textures
       ([viewer.md](viewer.md#levels))
 - [x] Standalone viewer: a level's light, from its lightmaps as the game maps them
+- [x] Standalone viewer: the props placed in a level, each where the game stands it
+- [ ] Standalone viewer: the level's light on its props, their animations and states, and
+      setting them down on the ground
 - [ ] Standalone viewer: a level's moving lights and its fog
 - [ ] Standalone viewer: the props placed in a level, its doors and its water
 - [ ] Standalone viewer: the overworld

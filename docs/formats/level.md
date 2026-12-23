@@ -349,7 +349,7 @@ included. The others each place one object:
 | 0 | char | Kind: `P` prop, `M` monster, `I` item |
 | 1 | char[3] | Number, three decimal digits: a `D6PROP.DAT` record, a `D6MONS.DAT` record, or an item |
 | 4 | 3 floats | Position, in world units from the level's origin |
-| 16 | 3 floats | Angles about X, Y and Z |
+| 16 | 3 floats | Angles about X, Y and Z, 1024 to the turn; whole numbers in every file. How they turn a prop is in [model-drawing.md](../systems/model-drawing.md#where-a-prop-stands) |
 | 28 | u32 | 0 |
 | 32 | 4 × u8 | Options, by kind, below |
 | 36 | 28 bytes | 0 |
@@ -363,16 +363,49 @@ Options:
 
 | Kind | Byte | Meaning |
 |---|---|---|
-| Prop | 0 | Non-zero on 64 props; effect not decoded |
+| Prop | 0 | Non-zero hides the prop: the game makes it and does not draw it. 64 props |
 | Prop | 1 | Non-zero sets object flag `0x20000` |
 | Prop | 2 | Non-zero sets object flag `0x40000` |
-| Prop | 3 | Bit `0x01` sets object flag `0x100000`. The value 2 also occurs |
+| Prop | 3 | Bit `0x01` sets object flag `0x100000`. Bit `0x02` keeps the prop from being set down on the ground, see below |
 | Monster | 0 | Spawn flags; bits `0x08`, `0x10`, `0x20`, `0x40` are tested |
 | Monster | 1 | A second spawn parameter: 0 to 5, 98 or 99 |
 | Item | 0 | Bits `0x01` and `0x02` are tested when the item is created; effect not decoded |
 
 The props, monsters and items of all levels: 3,200, 254 and 33 in the Collector's Edition;
-3,290, 256 and 40 in the Steam release, the difference being its two extra levels.
+3,290, 256 and 40 in the Steam release, the difference being its two extra levels. Counted
+over every `.bol` of an install, those without a `.bsp` of their name too, the props are
+3,650 and 3,740.
+
+### Props
+
+The loader (`005100c0`) adds the level's origin to a record's position and makes a prop of
+it (`0050e7e0`):
+
+- The number picks a record of [`D6PROP.DAT`](data-tables.md#d6propdat), and that record's
+  model number a model of the [model table](model-table.md). The prop gets an object of
+  that model at the model's scale. A record without a model number makes a prop with nothing
+  to draw; no placed prop is of such a record.
+- A prop whose record has flag `0x20` is **set down on the ground** when it stands in open
+  space, unless bit `0x02` of its option byte 3 is set. Open space is that of the level's
+  clip nodes, followed from node 0 (`004173f0`). Their floor lies 2 level units above the
+  floor that is drawn, under each of the 1,351 props it was measured for. The game then
+  sends the prop straight down with its code for moving things through a level
+  (`00445d80`, `00416170`), which was not read through.
+- A prop with option byte 0 set is made and never drawn.
+
+Most props are stored on that ground already. The rule covers 1,860 props in the levels of
+the Collector's Edition. 502 of them stand inside the clip nodes' solid and stay where they
+are. Of the other 1,358, 1,204 are within a sixteenth of a level unit of the clip nodes'
+floor, and 130 are more than one level unit above it, most of them crates and bushes. The
+models allow for the 2 level units: the lowest point of a chest, a table, a bed or a crate
+is 2.7 to 5.6 level units below its origin.
+
+Every placed prop of the Collector's Edition has a model whose file the install holds. The
+Steam release has a level `BSP_BLANK` with 11 props named `DLII MON TEST`, whose models it
+has no files for.
+
+`odl::level::placed_props` gives the props of an object file with their models and where
+they stand. It does not set any down on the ground.
 
 ## Files the game does not read
 

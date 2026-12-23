@@ -135,6 +135,28 @@ it.
 The last step takes Granny's Z-up files into the game's world, which is left-handed with Y
 up.
 
+### Where a prop stands
+
+An object of the world has a position and three angles, 1024 to the turn. The game gives
+the two to the model of a prop (`0052e880`, which calls `00470130`), and from them the model
+gets the axes and the position of step 1, in the axes of its file:
+
+1. The axes start as the file's own.
+2. They turn about the file's X by the object's X angle (`0048b0f0`), then about the
+   file's Z by its Y angle (`0048b1f0`), then about the file's Y by its Z angle
+   (`0048b170`). The file's Z is the world's upright, so the Y angle is the way the prop
+   faces. Each angle is brought into one turn first. A quarter turn about X takes Y to Z,
+   one about Z takes X to Y, and one about Y takes Z to X.
+3. Each axis is multiplied by the model's scale. The scale is the
+   [model table's](../formats/model-table.md#scale), kept with the model's file when it is
+   loaded (`0050e610`) and copied to every object made of it.
+4. The position (x, y, z) of the object becomes (x, −z, y), which the quarter turn of the
+   world matrix takes back to (x, y, z).
+
+A creature's model is placed by other code, which was not read.
+
+`odl::model::placement` makes the matrix of these steps.
+
 ## The first pass
 
 `00471930` sets the states for a model and `00471bd0` puts them back:
@@ -230,7 +252,9 @@ none with such a name.
 
 ## What the code here does not do
 
-- Lighting. The game's lights belong to its levels. The viewer has one light of its own.
+- Lighting. The game's lights belong to its levels: before it draws an object, the game
+  chooses up to three of the lights near it (`0048d480`, `00412500`). The viewer has one
+  light of its own.
 - More than one animation at a time: weights, easing in and out, and the speed the game
   gives an animation.
 - What moves an object along with its animation: `LoopTranslation` and the first bit of

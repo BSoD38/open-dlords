@@ -39,6 +39,8 @@ struct Blended {
     std::size_t batch = 0;
     // Of the model the mesh belongs to.
     float distance = 0;
+    // Which of the objects of a frame the mesh is drawn for.
+    std::size_t object = 0;
 };
 
 // The blended batches in the order of their pass: those of the farthest model first, and those of

@@ -2,16 +2,22 @@
 
 #include "fly.h"
 #include "level_library.h"
+#include "model_library.h"
 #include "window.h"
 
 #include "odl/formats/io.h"
 #include "odl/formats/picture.h"
 #include "odl/render/level_renderer.h"
+#include "odl/render/model_renderer.h"
 #include "odl/render/targets.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <unordered_map>
 
 using namespace odl;
 
@@ -27,10 +33,13 @@ float aspect(VkExtent2D size) {
 // The level on show and the camera in it.
 class Stage {
 public:
-    Stage(render::LevelRenderer& renderer, const LevelLibrary& library, const LevelOptions& options)
-        : renderer_(renderer), library_(library), options_(options) {}
+    // `models` is nothing when the props are not wanted.
+    Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, const LevelLibrary& library,
+          const ModelLibrary* models, const LevelOptions& options)
+        : renderer_(renderer), prop_renderer_(prop_renderer), library_(library), models_(models), options_(options) {}
 
     Fly camera;
+    bool props_shown = true;
 
     std::size_t index() const { return index_; }
 
@@ -39,6 +48,7 @@ public:
         renderer_.load(level_.mesh, level_.textures);
         index_ = index;
         level_.textures.clear();
+        load_props();
         if (where_the_options_say && options_.waypoint && *options_.waypoint >= level_.waypoints.size()) {
             throw std::runtime_error(level_.name + " has " + std::to_string(level_.waypoints.size()) + " waypoints");
         }
@@ -64,6 +74,22 @@ public:
             renderer_.textured = true;
         }
     }
+
+    void draw(VkCommandBuffer commands, VkExtent2D extent) {
+        const auto to_clip = camera.to_clip(aspect(extent));
+        renderer_.draw(commands, extent, to_clip);
+        if (props_shown && !props_.empty()) {
+            render::View view;
+            view.world = glm::scale(glm::mat4(1.0F), glm::vec3(1.0F / level::world_units_per_level_unit)) *
+                         render::ModelRenderer::upright();
+            view.projection = to_clip;
+            view.eye = camera.position;
+            view.light_direction = {0.4F, 1.0F, 0.3F};
+            prop_renderer_.draw(commands, extent, view, props_);
+        }
+    }
+
+    void advance(float seconds) { prop_renderer_.advance(seconds); }
 
     void move_lightmaps() {
         renderer_.lightmap_shift = renderer_.lightmap_shift == 0.0F ? level::lightmap_correction : 0.0F;
@@ -107,6 +133,9 @@ public:
         if (renderer_.lit && renderer_.lightmap_shift != 0.0F) {
             shown += ", light where its samples were taken";
         }
+        if (models_ != nullptr) {
+            shown += ", " + std::to_string(props_.size()) + (props_shown ? " props" : " props hidden");
+        }
         return level_.name + ", " + std::to_string(level_.mesh.drawn_faces) + " faces" + shown + ", at " +
                whole(camera.position.x) + "," + whole(camera.position.y) + "," + whole(camera.position.z) +
                " - dlview";
@@ -123,10 +152,50 @@ private:
         return 0;
     }
 
+    // The props the game draws, each with the model of its kind. A model loaded once serves
+    // every prop made of it.
+    void load_props() {
+        props_.clear();
+        prop_renderer_.clear();
+        if (models_ == nullptr) {
+            return;
+        }
+        std::unordered_map<std::size_t, std::optional<std::size_t>> loaded;
+        std::size_t left_out = 0;
+        for (const auto& prop : level_.props.props) {
+            if (prop.hidden) {
+                continue;
+            }
+            auto found = loaded.find(prop.model);
+            if (found == loaded.end()) {
+                std::optional<std::size_t> number;
+                try {
+                    if (const auto file = models_->file_of_model(prop.model)) {
+                        number = prop_renderer_.add(models_->load(models_->files()[*file]));
+                    }
+                } catch (const std::exception& error) {
+                    std::cerr << "dlview: model " << prop.model << ": " << error.what() << '\n';
+                }
+                found = loaded.emplace(prop.model, number).first;
+            }
+            if (found->second) {
+                props_.push_back({*found->second, glm::make_mat4(prop.placement.data())});
+            } else {
+                ++left_out;
+            }
+        }
+        if (left_out != 0) {
+            std::cerr << "dlview: " << level_.name << ": " << left_out << " props left out, their models cannot be shown\n";
+        }
+    }
+
     render::LevelRenderer& renderer_;
+    render::ModelRenderer& prop_renderer_;
     const LevelLibrary& library_;
+    const ModelLibrary* models_;
     const LevelOptions& options_;
     Level level_;
+    std::vector<render::ModelRenderer::Placed> props_;
     Fly start_;
     std::size_t index_ = 0;
     std::size_t waypoint_ = 0;
@@ -136,6 +205,10 @@ void apply(const LevelOptions& options, render::LevelRenderer& renderer) {
     renderer.textured = options.textured;
     renderer.lit = options.lit;
     renderer.lightmap_shift = options.lightmaps_where_taken ? level::lightmap_correction : 0.0F;
+}
+
+std::optional<ModelLibrary> models_for(const LevelOptions& options) {
+    return options.props ? std::optional<ModelLibrary>(std::in_place, options.game_dir, options.import_dir) : std::nullopt;
 }
 
 std::size_t first_level(const LevelLibrary& library, const LevelOptions& options) {
@@ -148,17 +221,18 @@ std::size_t first_level(const LevelLibrary& library, const LevelOptions& options
 } // namespace
 
 int shoot_level(const LevelOptions& options) {
-    const LevelLibrary library(options.game_dir);
+    const auto models = models_for(options);
+    const LevelLibrary library(options.game_dir, models ? &models->models() : nullptr);
     const auto index = first_level(library, options);
     const render::Device device(options.device);
     render::PictureTarget target(device, options.size);
     render::LevelRenderer renderer(device, target.render_pass());
+    render::ModelRenderer prop_renderer(device, target.render_pass());
     apply(options, renderer);
-    Stage stage(renderer, library, options);
+    Stage stage(renderer, prop_renderer, library, models ? &*models : nullptr, options);
     stage.show(index, true);
-    const auto to_clip = stage.camera.to_clip(aspect(options.size));
     const auto picture = target.render(
-        [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, to_clip); }, background);
+        [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, background);
     formats::write_file(*options.shot, formats::encode_png(picture));
     std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
     return finish(device);
@@ -170,15 +244,17 @@ int show_level(const LevelOptions& options) {
     constexpr float speed_per_notch = 1.25F;
     constexpr float hurry = 4.0F;
 
-    const LevelLibrary library(options.game_dir);
+    const auto models = models_for(options);
+    const LevelLibrary library(options.game_dir, models ? &models->models() : nullptr);
     const auto index = first_level(library, options);
     const Sdl sdl;
     const Window window(options.size);
     const render::Device device(for_window(options.device, window));
     render::WindowTarget target(device, window.pixels());
     render::LevelRenderer renderer(device, target.render_pass());
+    render::ModelRenderer prop_renderer(device, target.render_pass());
     apply(options, renderer);
-    Stage stage(renderer, library, options);
+    Stage stage(renderer, prop_renderer, library, models ? &*models : nullptr, options);
     stage.show(index, true);
 
     const std::size_t count = library.names().size();
@@ -231,6 +307,9 @@ int show_level(const LevelOptions& options) {
                 case SDLK_M:
                     stage.move_lightmaps();
                     break;
+                case SDLK_O:
+                    stage.props_shown = !stage.props_shown;
+                    break;
                 default:
                     break;
                 }
@@ -258,9 +337,9 @@ int show_level(const LevelOptions& options) {
             title = std::move(current);
             SDL_SetWindowTitle(window.handle, title.c_str());
         }
-        const auto to_clip = stage.camera.to_clip(aspect(target.extent()));
+        stage.advance(passed);
         const bool drawn = target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, to_clip); }, background);
+            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, background);
         if (!drawn) {
             SDL_Delay(20);
         }

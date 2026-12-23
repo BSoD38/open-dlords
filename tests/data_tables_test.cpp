@@ -39,6 +39,18 @@ TEST_CASE("NpcRecord") {
     CHECK_THROWS_AS(NpcRecord::parse(std::span(data).first(35)), FormatError);
 }
 
+TEST_CASE("PropRecord") {
+    const auto data =
+        ByteBuilder().fixed_text("Wardrobe", 22).i16(88).i16(-1).pad_to(0x20).u32(0x26).pad_to(64).bytes;
+    const auto prop = PropRecord::parse(data);
+    CHECK(prop.name == "Wardrobe");
+    CHECK(prop.model == 88);
+    CHECK(prop.second_model == -1);
+    CHECK(prop.flags == 0x26);
+    CHECK((prop.flags & PropRecord::Grounded) != 0);
+    CHECK_THROWS_AS(PropRecord::parse(std::span(data).first(63)), FormatError);
+}
+
 TEST_CASE("TreasureListRecord") {
     SUBCASE("stock stops at the first empty slot") {
         const auto data = ByteBuilder().fixed_text("Shop", 20).u16(145).u16(29).u16(138).u16(0).u16(63).pad_to(60).bytes;

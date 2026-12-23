@@ -44,6 +44,11 @@ public:
     // weapon over them. Those whose file the game does not have are left out.
     Animations animations_of_body(std::size_t body, std::optional<std::uint8_t> style) const;
 
+    const odl::data::ModelTable& models() const { return table_; }
+    // The place in `files` of the file the game opens for a model of its table. Nothing when the
+    // game has no such file.
+    std::optional<std::size_t> file_of_model(std::size_t number) const;
+
     const odl::data::BodyTable& bodies() const { return bodies_; }
     // The bodies of the game's table that are made of the model of `files()[index]`.
     std::vector<std::size_t> bodies_of(std::size_t index) const;
