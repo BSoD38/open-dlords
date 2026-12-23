@@ -16,8 +16,13 @@ release, whose executable builds the path as `Spoke%d/%s`. `TerrainFiles` finds 
 and reads single blocks from it.
 
 The game also reads `roadway/roadway.al8`, 14 frames of 256 × 256 pixels with the pieces of
-road, and `terrmap/RGBBUMPMAP.BMP`. The other files that look like terrain are
+road, and `terrmap/RGBBUMPMAP.BMP`, 64 × 64 pixels of 8 bits whose numbers give the ground
+[a grain of colour](../systems/terrain-drawing.md#the-colour-of-the-ground). Both lie in the
+game's folder in either release. The other files that look like terrain are
 [not read](#files-the-game-does-not-read).
+
+How the game draws all of it is in
+[terrain-drawing.md](../systems/terrain-drawing.md).
 
 Both releases have the same layouts and the same file sizes for `.GRD` and `.QAD`. Their
 contents differ: the heights differ throughout, by up to 25,755 units, and the Steam release
@@ -62,7 +67,7 @@ A block is 129 × 129 points of 10 bytes, in rows along X: point (x, z) is numbe
 | 0 | f32 | Height of the ground |
 | 4 | f32 | Height of the water's surface, see [water](#water) |
 | 8 | u8 | Shade of the ground, 65 to 224 |
-| 9 | u8 | 0. In memory the game adds the light of light sources here |
+| 9 | u8 | 0. In memory the game keeps the [light of light sources](../systems/terrain-drawing.md#lights) here |
 
 The file is 24 + 256 × 166,410 = 42,600,984 bytes.
 
@@ -125,7 +130,8 @@ whole or to go on to its four children. It draws the node whole when
 where `dx`, `dy`, `dz` lead from the camera to the node, `size` is the node's side and
 `factor` is a number the game holds in a variable. A rough node is thus kept fine from
 farther away. A tile is drawn as a fan of eight triangles around its centre point, with the
-nine points that also give its highest height.
+nine points that also give its highest height: see
+[terrain-drawing.md](../systems/terrain-drawing.md#a-tile).
 
 ### Ground numbers
 
@@ -163,7 +169,9 @@ mirrored:      picture[i] = tile[(i + turns + 2) mod 4]
 ```
 
 Unturned and unmirrored, the picture's left is the tile's lower X and its top the higher Z.
-`TerrainQuadtree::Tile::ground_of_texture` gives the right-hand side.
+`TerrainQuadtree::Tile::ground_of_texture` gives the right-hand side. The texture
+coordinates the game makes of the word are in
+[terrain-drawing.md](../systems/terrain-drawing.md#where-the-texture-lies).
 
 The rule holds for 1,048,001 of the 1,048,576 tiles of either release. The other 575 lie in
 one line along the edge of the region in the south-west corner (blocks 2, 18, 34, 50, 66 and
@@ -179,7 +187,8 @@ tile and below the water height there, taken between the four corners.
 The flag and the heights are separate data. In the Collector's Edition the water lies above
 the ground at a corner of 86,819 of the 97,423 marked tiles; on the others it lies below the
 ground, by a fraction of a unit to several thousand. 2,857 tiles without the flag have a
-water height above the ground at a corner; the game draws no water there.
+water height above the ground at a corner; the game draws no water there. How a sheet is
+drawn is in [terrain-drawing.md](../systems/terrain-drawing.md#water).
 
 ## Textures: `TERRDATA.TEX`
 
@@ -306,6 +315,9 @@ Neither executable contains the names of these files.
 | Loads `.LST` and makes a block's objects | `005306b0`, `00530c70` | `005635b0` |
 | Decides between a node and its children | `00534470` | |
 | Draws a tile | `00535300` | |
+| Makes a vertex of a grid point | `00536760` | `00566cb0` |
+| Gives a texture by its number | `0052efb0` | `00560d00` |
+| Loads `terrmap/RGBBUMPMAP.BMP` | `0052f0b0` | `00560ff0` |
 | Gives the water height at a place | `00533d50` | |
 | Makes a prop, a sprite, a monster | `005111f0`, `005114f0`, `00510720` | |
 
@@ -323,4 +335,3 @@ Neither executable contains the names of these files.
 - The flag `0x04` of scenery records.
 - Prop number 17 among the scenery, which the game treats apart from the others.
 - The numbers of the editor in `TERRDATA.TOB`, and `TERRGRID.RAW`.
-- `terrmap/RGBBUMPMAP.BMP`: read by the game, use not decoded.

@@ -27,6 +27,8 @@ public:
     VkRenderPass render_pass() const { return render_pass_; }
     VkExtent2D extent() const { return extent_; }
     formats::Picture render(const DrawFrame& draw, const Colour& background);
+    // Draws a frame and waits for it without reading the picture back, to time the drawing.
+    void draw(const DrawFrame& draw, const Colour& background);
 
 private:
     void destroy();
@@ -44,7 +46,9 @@ private:
 class WindowTarget {
 public:
     // `extent` is the window's size in pixels, used when the surface does not give its own.
-    WindowTarget(const Device& device, VkExtent2D extent);
+    // Without `wait_for_display` frames are shown as fast as they are drawn, where the window
+    // system allows it.
+    WindowTarget(const Device& device, VkExtent2D extent, bool wait_for_display = true);
     ~WindowTarget();
     WindowTarget(const WindowTarget&) = delete;
     WindowTarget& operator=(const WindowTarget&) = delete;
@@ -52,7 +56,7 @@ public:
     VkRenderPass render_pass() const { return render_pass_; }
     VkExtent2D extent() const { return extent_; }
     void resize(VkExtent2D extent);
-    // False when nothing was shown, as with a window that has no area. Waits for the display.
+    // False when nothing was shown, as with a window that has no area.
     bool render(const DrawFrame& draw, const Colour& background);
 
 private:
@@ -62,6 +66,7 @@ private:
 
     const Device& device_;
     VkExtent2D wanted_;
+    bool wait_for_display_;
     VkExtent2D extent_{};
     VkSurfaceFormatKHR format_{};
     VkRenderPass render_pass_ = VK_NULL_HANDLE;

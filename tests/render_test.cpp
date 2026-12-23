@@ -3,9 +3,14 @@
 #include "odl/level/moving_light.h"
 #include "odl/level/water.h"
 #include "odl/render/device.h"
+#include "odl/render/gpu_memory.h"
 #include "odl/render/level_renderer.h"
 #include "odl/render/model_renderer.h"
+#include "odl/render/sight.h"
 #include "odl/render/targets.h"
+#include "odl/render/terrain_renderer.h"
+#include "odl/terrain/day.h"
+#include "odl/terrain/ground.h"
 
 #include <doctest/doctest.h>
 
@@ -16,6 +21,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <initializer_list>
 #include <memory>
 #include <optional>
@@ -326,6 +332,85 @@ TEST_CASE("a frame without a model is the background") {
     check_colour(empty, 0.0F, 0.0F, background);
     CHECK(empty.rgba[3] == std::byte{255});
     check_colour(scene.draw(model::Drawable{}), -0.9F, 0.9F, background);
+}
+
+TEST_CASE("a frame drawn without reading it back is drawn once, at the picture's size") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    int drawn = 0;
+    scene.target.draw(
+        [&](VkCommandBuffer, VkExtent2D extent) {
+            ++drawn;
+            CHECK(extent.width == frame_size.width);
+            CHECK(extent.height == frame_size.height);
+        },
+        blue);
+    CHECK(drawn == 1);
+    check_colour(scene.draw(flat_view()), 0.0F, 0.0F, background);
+}
+
+TEST_CASE("a buffer on the device holds what it was given, and the program cannot reach it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    const std::array<std::uint32_t, 3> numbers{0x01234567, 0x89ABCDEF, 0x0F1E2D3C};
+    const auto kept = render::on_device(*graphics, std::as_bytes(std::span(numbers)),
+                                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    CHECK(kept.data() == nullptr);
+    REQUIRE(kept.size() == sizeof(numbers));
+
+    const render::Buffer read(*graphics, kept.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+    REQUIRE(read.data() != nullptr);
+    graphics->run([&](VkCommandBuffer commands) {
+        const VkBufferCopy all{0, 0, kept.size()};
+        vkCmdCopyBuffer(commands, kept.handle(), read.handle(), 1, &all);
+    });
+    CHECK(std::memcmp(read.data(), numbers.data(), sizeof(numbers)) == 0);
+
+    const auto empty = render::on_device(*graphics, {}, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    CHECK(empty.handle() != VK_NULL_HANDLE);
+    CHECK(graphics->complaints() == 0);
+}
+
+TEST_CASE("a box is out of sight when all of it lies beyond one edge of the view") {
+    const auto cube = [](glm::vec3 middle, float half) { return render::Box{middle - half, middle + half}; };
+
+    SUBCASE("with perspective") {
+        // From the origin along z, as wide and as high at a depth as twice the depth, from 10 to 1000 deep.
+        const auto to_clip = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 10.0F, 1000.0F) *
+                             glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, 1.0F, 0.0F));
+        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 100.0F}, 10.0F)));
+        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 100.0F}, 0.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({0.0F, 0.0F, -100.0F}, 10.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({-300.0F, 0.0F, 100.0F}, 10.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({300.0F, 0.0F, 100.0F}, 10.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({0.0F, -300.0F, 100.0F}, 10.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({0.0F, 300.0F, 100.0F}, 10.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 2000.0F}, 10.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 4.0F}, 2.0F)));
+
+        CHECK_FALSE(render::out_of_sight(to_clip, cube({-105.0F, 0.0F, 100.0F}, 10.0F)));
+        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 105.0F, 100.0F}, 10.0F)));
+        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 1000.0F}, 10.0F)));
+        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 10.0F}, 5.0F)));
+        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 0.0F}, 50.0F)));
+        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 0.0F}, 5000.0F)));
+        // Every corner is beyond an edge, though not all beyond the same one.
+        CHECK_FALSE(render::out_of_sight(to_clip, render::Box{{-5000.0F, -1.0F, 100.0F}, {5000.0F, 1.0F, 101.0F}}));
+    }
+    SUBCASE("without perspective") {
+        const auto to_clip = glm::orthoLH_ZO(-50.0F, 50.0F, -20.0F, 20.0F, 1.0F, 100.0F);
+        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 50.0F}, 5.0F)));
+        CHECK_FALSE(render::out_of_sight(to_clip, cube({52.0F, 0.0F, 50.0F}, 5.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({60.0F, 0.0F, 50.0F}, 5.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({0.0F, -30.0F, 50.0F}, 5.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 110.0F}, 5.0F)));
+        CHECK(render::out_of_sight(to_clip, cube({0.0F, 0.0F, -10.0F}, 5.0F)));
+    }
 }
 
 TEST_CASE("faces that turn clockwise on the screen are drawn, the others only when two-sided") {
@@ -1909,4 +1994,688 @@ TEST_CASE("fog hides a model by how far from the eye it is") {
     check_colour(scene.draw(view), 0.0F, 0.0F, {0, 128, 0});
     view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 5.5F, 9.0F};
     check_colour(scene.draw(view), 0.0F, 0.0F, white);
+}
+
+namespace {
+
+using formats::Terrain;
+using formats::TerrainGrid;
+using formats::TerrainQuadtree;
+
+constexpr std::size_t tiles_per_side = TerrainQuadtree::tiles_per_side;
+constexpr double tile_size = 2048.0;
+constexpr double cell_size = 1024.0;
+constexpr std::uint16_t red565 = 0xF800;
+constexpr std::uint16_t green565 = 0x07E0;
+constexpr std::uint16_t blue565 = 0x001F;
+constexpr std::uint16_t white565 = 0xFFFF;
+constexpr std::uint16_t black565 = 0;
+
+// Leaves every point of the ground its shade.
+const formats::IndexedPicture no_noise{1, 1, {128}};
+
+TerrainGrid level_ground(std::uint8_t shade = 255, float height = 0.0F, float water_height = 0.0F) {
+    TerrainGrid grid;
+    grid.points.assign(Terrain::points_per_side * Terrain::points_per_side, {height, water_height, shade});
+    return grid;
+}
+
+TerrainQuadtree tiles_of_one_texture() {
+    TerrainQuadtree tree;
+    tree.tiles.resize(tiles_per_side * tiles_per_side);
+    return tree;
+}
+
+TerrainQuadtree::Tile& tile_at(TerrainQuadtree& tree, std::size_t x, std::size_t z) {
+    return tree.tiles[z * tiles_per_side + x];
+}
+
+struct TerrainScene {
+    explicit TerrainScene(const render::Device& graphics)
+        : target(graphics, frame_size), renderer(graphics, target.render_pass()), device_(graphics) {
+        renderer.texture_inset = terrain::collectors_rules.texture_inset;
+    }
+    ~TerrainScene() { CHECK(device_.complaints() == 0); }
+
+    // Textures of four pixels, each of one colour.
+    void load(std::initializer_list<std::uint16_t> colours, std::span<const formats::Picture> roads = {},
+              const level::WaterPictures* water = nullptr) {
+        renderer.load({static_cast<std::uint32_t>(colours.size()), 2, roads, water});
+        std::uint32_t number = 0;
+        for (const auto colour : colours) {
+            renderer.set_texture(number++, std::vector<std::uint16_t>(4, colour));
+        }
+    }
+
+    void set_block(const TerrainGrid& grid, const TerrainQuadtree& tree, const glm::dvec3& origin = glm::dvec3(0.0),
+                   const formats::IndexedPicture& noise = no_noise) {
+        renderer.set_block(0, origin, terrain::build_ground(grid, tree, noise));
+    }
+
+    // Without perspective and from far away, x to the right and z up the picture, which shows
+    // `half` world units from its middle to each edge. From below, x is to the left.
+    void look_straight_at(double x, double z, float half, bool from_below = false) {
+        constexpr double away = 1.0e6;
+        eye = {x, from_below ? -away : away, z};
+        auto projection = glm::orthoLH_ZO(-half, half, -half, half, 1.0F, static_cast<float>(2.0 * away));
+        projection[1][1] = -projection[1][1];
+        eye_to_clip = projection * glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, from_below ? 1.0F : -1.0F, 0.0F),
+                                                 glm::vec3(0.0F, 0.0F, 1.0F));
+    }
+
+    // With a view as wide and as high as the eye is over what it looks down on.
+    void look_down_from(double x, double height, double z) {
+        eye = {x, height, z};
+        eye_to_clip = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
+                      glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, -1.0F, 0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
+    }
+
+    formats::Picture draw() {
+        return target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, eye_to_clip, eye); },
+            blue);
+    }
+
+    formats::Picture draw_with_water(const level::WaterMotion& motion = {}) {
+        return target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                renderer.draw(commands, extent, eye_to_clip, eye);
+                renderer.draw_water(commands, extent, eye_to_clip, eye, motion);
+            },
+            blue);
+    }
+
+    render::PictureTarget target;
+    render::TerrainRenderer renderer;
+    glm::mat4 eye_to_clip{1.0F};
+    glm::dvec3 eye{0.0};
+
+private:
+    const render::Device& device_;
+};
+
+// Four pixels a side, each quarter of one colour: `colours` are those of the upper left, the upper
+// right, the lower left and the lower right.
+template <typename Pixel>
+std::vector<Pixel> in_quarters(const std::array<Pixel, 4>& colours) {
+    std::vector<Pixel> pixels;
+    for (std::size_t row = 0; row < 4; ++row) {
+        for (std::size_t column = 0; column < 4; ++column) {
+            pixels.push_back(colours[row / 2 * 2 + column / 2]);
+        }
+    }
+    return pixels;
+}
+
+// Red and green over blue and white.
+const std::vector<std::uint16_t> four_colours565 = in_quarters<std::uint16_t>({red565, green565, blue565, white565});
+
+formats::Picture four_colours() {
+    formats::Picture made{4, 4, true, {}};
+    for (const auto pixel : in_quarters<std::uint32_t>({0xFF0000FF, 0x00FF00FF, 0x0000FFFF, 0xFFFFFFFF})) {
+        for (const int shift : {24, 16, 8, 0}) {
+            made.rgba.push_back(static_cast<std::byte>(pixel >> shift & 0xFF));
+        }
+    }
+    return made;
+}
+constexpr Rgb blue_of_picture{0, 0, 255};
+constexpr Rgb black{0, 0, 0};
+
+// The colours in the middles of the four quarters of the picture: upper left, upper right, lower
+// left, lower right.
+void check_quarters(const formats::Picture& drawn, const std::array<Rgb, 4>& expected) {
+    check_colour(drawn, -0.5F, 0.5F, expected[0]);
+    check_colour(drawn, 0.5F, 0.5F, expected[1]);
+    check_colour(drawn, -0.5F, -0.5F, expected[2]);
+    check_colour(drawn, 0.5F, -0.5F, expected[3]);
+}
+
+} // namespace
+
+TEST_CASE("each tile of the overworld's ground shows the texture of its number") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    TerrainScene scene(*graphics);
+    scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size));
+    CHECK(scene.draw() == scene.target.render([](VkCommandBuffer, VkExtent2D) {}, blue));
+
+    scene.renderer.load({3, 2, {}, nullptr});
+    CHECK_FALSE(scene.renderer.has_texture(0));
+    scene.renderer.set_texture(0, std::vector<std::uint16_t>(4, red565));
+    CHECK(scene.renderer.has_texture(0));
+    CHECK_FALSE(scene.renderer.has_texture(1));
+    CHECK_FALSE(scene.renderer.has_texture(3));
+    scene.renderer.set_texture(2, std::vector<std::uint16_t>(4, white565));
+    scene.renderer.set_texture(1, std::vector<std::uint16_t>(4, green565));
+
+    auto tree = tiles_of_one_texture();
+    tile_at(tree, 1, 0).texture = 1;
+    tile_at(tree, 0, 1).texture = 2;
+    scene.set_block(level_ground(), tree);
+    CHECK(scene.renderer.has_block(0));
+    CHECK(scene.renderer.block_count() == 1);
+    const std::array<Rgb, 4> by_tile{white, red, red, green};
+    check_quarters(scene.draw(), by_tile);
+
+    SUBCASE("a texture given again takes the place of the one before") {
+        scene.renderer.set_texture(0, std::vector<std::uint16_t>(4, black565));
+        check_quarters(scene.draw(), {white, black, black, green});
+    }
+    SUBCASE("a block that is dropped is no longer drawn") {
+        scene.renderer.drop_block(7);
+        check_quarters(scene.draw(), by_tile);
+        scene.renderer.drop_block(0);
+        CHECK_FALSE(scene.renderer.has_block(0));
+        check_quarters(scene.draw(), {background, background, background, background});
+    }
+    SUBCASE("loading again leaves neither the blocks nor the textures") {
+        scene.renderer.load({1, 2, {}, nullptr});
+        CHECK(scene.renderer.block_count() == 0);
+        CHECK_FALSE(scene.renderer.has_texture(0));
+        check_quarters(scene.draw(), {background, background, background, background});
+    }
+    SUBCASE("a block is drawn from where the eye is, however far from the world's origin both are") {
+        const glm::dvec3 far_off{3.0e9 + 100.0, 0.0, 5.0e9 + 100.0};
+        scene.set_block(level_ground(), tree, far_off);
+        // Two world units to a pixel, over the corner where the four tiles meet.
+        scene.look_straight_at(far_off.x + tile_size, far_off.z + tile_size, 64.0F);
+        check_quarters(scene.draw(), by_tile);
+        scene.set_block(level_ground(), tree);
+        scene.look_straight_at(tile_size, tile_size, 64.0F);
+        check_quarters(scene.draw(), by_tile);
+    }
+    SUBCASE("blocks are drawn each at its own place") {
+        auto other = tiles_of_one_texture();
+        for (auto& tile : other.tiles) {
+            tile.texture = 1;
+        }
+        scene.renderer.set_block(1, {Terrain::block_size, 0.0, 0.0},
+                                 terrain::build_ground(level_ground(), other, no_noise));
+        CHECK(scene.renderer.block_count() == 2);
+        scene.look_straight_at(Terrain::block_size, tile_size, static_cast<float>(tile_size));
+        check_quarters(scene.draw(), {red, green, red, green});
+    }
+}
+
+TEST_CASE("blocks of terrain that are out of sight are left out, by their heights too") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    TerrainScene scene(*graphics);
+    scene.load({red565, green565});
+    CHECK(scene.renderer.blocks_in_sight() == 0);
+    scene.set_block(level_ground(), tiles_of_one_texture());
+    auto green_tiles = tiles_of_one_texture();
+    for (auto& tile : green_tiles.tiles) {
+        tile.texture = 1;
+    }
+    const auto beside = [&](float height) {
+        scene.renderer.set_block(1, {Terrain::block_size, 0.0, 0.0},
+                                 terrain::build_ground(level_ground(255, height), green_tiles, no_noise));
+    };
+    beside(0.0F);
+
+    scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size));
+    check_quarters(scene.draw(), {red, red, red, red});
+    CHECK(scene.renderer.blocks_in_sight() == 1);
+
+    scene.look_straight_at(Terrain::block_size, tile_size, static_cast<float>(tile_size));
+    check_quarters(scene.draw(), {red, green, red, green});
+    CHECK(scene.renderer.blocks_in_sight() == 2);
+
+    scene.look_straight_at(-1.0e6, tile_size, static_cast<float>(tile_size));
+    check_quarters(scene.draw(), {background, background, background, background});
+    CHECK(scene.renderer.blocks_in_sight() == 0);
+
+    // Over the middle of the second block, which is all that the view has room for.
+    const double middle_x = Terrain::block_size * 1.5;
+    const double middle_z = Terrain::block_size * 0.5;
+    scene.look_down_from(middle_x, 1000.0, middle_z);
+    check_quarters(scene.draw(), {green, green, green, green});
+    CHECK(scene.renderer.blocks_in_sight() == 1);
+
+    SUBCASE("ground above the eye is behind it") {
+        beside(5000.0F);
+        scene.look_down_from(middle_x, 1000.0, middle_z);
+        check_quarters(scene.draw(), {background, background, background, background});
+        CHECK(scene.renderer.blocks_in_sight() == 0);
+        scene.look_down_from(middle_x, 6000.0, middle_z);
+        check_quarters(scene.draw(), {green, green, green, green});
+        CHECK(scene.renderer.blocks_in_sight() == 1);
+    }
+    SUBCASE("ground farther down than the view reaches") {
+        beside(-2.0e5F);
+        scene.look_down_from(middle_x, 1000.0, middle_z);
+        check_quarters(scene.draw(), {background, background, background, background});
+        CHECK(scene.renderer.blocks_in_sight() == 0);
+    }
+    SUBCASE("nothing is in sight once nothing is loaded") {
+        scene.renderer.load({1, 2, {}, nullptr});
+        scene.draw();
+        CHECK(scene.renderer.blocks_in_sight() == 0);
+    }
+}
+
+TEST_CASE("the ground is seen from above and not from below") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    TerrainScene scene(*graphics);
+    scene.load({red565});
+    scene.set_block(level_ground(), tiles_of_one_texture());
+    scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size));
+    check_quarters(scene.draw(), {red, red, red, red});
+    scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size), true);
+    check_quarters(scene.draw(), {background, background, background, background});
+}
+
+TEST_CASE("a tile's texture is laid on it by the tile's turns, mirrored or not") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    struct Laid {
+        std::uint8_t turns;
+        bool flipped;
+        std::array<Rgb, 4> quarters;
+    };
+    // Unturned, the picture's left is the tile's lower x and its top the higher z.
+    const std::array<Laid, 6> ways{{{0, false, {red, green, blue_of_picture, white}},
+                                    {1, false, {blue_of_picture, red, white, green}},
+                                    {2, false, {white, blue_of_picture, green, red}},
+                                    {3, false, {green, white, red, blue_of_picture}},
+                                    {0, true, {green, red, white, blue_of_picture}},
+                                    {1, true, {white, green, blue_of_picture, red}}}};
+    TerrainScene scene(*graphics);
+    scene.renderer.load({1, 4, {}, nullptr});
+    scene.renderer.set_texture(0, four_colours565);
+    // One tile fills the picture.
+    scene.look_straight_at(3.5 * tile_size, 6.5 * tile_size, static_cast<float>(cell_size));
+    for (const auto& way : ways) {
+        CAPTURE(way.turns);
+        CAPTURE(way.flipped);
+        auto tree = tiles_of_one_texture();
+        tile_at(tree, 3, 6).turns = way.turns;
+        tile_at(tree, 3, 6).flipped = way.flipped;
+        scene.set_block(level_ground(), tree);
+        check_quarters(scene.draw(), way.quarters);
+    }
+}
+
+TEST_CASE("the ground has its shade with the noise over it, in the light of the day") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    // Red and blue take the one number at even x and the other at odd x, green by z.
+    const formats::IndexedPicture noise{2, 1, {0, 255}};
+    TerrainScene scene(*graphics);
+    scene.load({white565});
+    scene.set_block(level_ground(100), tiles_of_one_texture(), glm::dvec3(0.0), noise);
+    // The tile at the block's corner: its middle point in the middle of the picture, its corner
+    // of lowest x and z at the lower left.
+    scene.look_straight_at(cell_size, cell_size, static_cast<float>(cell_size));
+    const float edge = 0.98F;
+
+    auto drawn = scene.draw();
+    check_colour(drawn, 0.0F, 0.0F, {117, 117, 117});
+    check_colour(drawn, 0.0F, -edge, {117, 82, 117});
+    check_colour(drawn, -edge, 0.0F, {82, 117, 82});
+    check_colour(drawn, -edge, -edge, {82, 82, 82});
+
+    scene.renderer.day.ground = {160.0F, 160.0F, 176.0F};
+    drawn = scene.draw();
+    check_colour(drawn, 0.0F, 0.0F, {73, 73, 81});
+    check_colour(drawn, 0.0F, -edge, {73, 51, 81});
+
+    SUBCASE("without its light the ground shows its texture alone, without its texture its light") {
+        scene.renderer.day = {};
+        scene.renderer.set_texture(0, std::vector<std::uint16_t>(4, red565));
+        check_colour(scene.draw(), 0.0F, 0.0F, {117, 0, 0});
+        scene.renderer.lit = false;
+        check_colour(scene.draw(), 0.0F, 0.0F, red);
+        scene.renderer.textured = false;
+        check_colour(scene.draw(), 0.0F, 0.0F, white);
+        scene.renderer.lit = true;
+        check_colour(scene.draw(), 0.0F, 0.0F, {117, 117, 117});
+    }
+    SUBCASE("the colour stays within a byte") {
+        scene.set_block(level_ground(250), tiles_of_one_texture(), glm::dvec3(0.0), noise);
+        scene.renderer.day = {};
+        check_colour(scene.draw(), 0.0F, 0.0F, white);
+        scene.set_block(level_ground(10), tiles_of_one_texture(), glm::dvec3(0.0), noise);
+        check_colour(scene.draw(), -edge, -edge, black);
+    }
+}
+
+TEST_CASE("a tile's piece of road is laid over its ground by the piece's own turns") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    formats::Picture half_blue{4, 4, true, {}};
+    formats::Picture nothing{4, 4, true, {}};
+    for (std::size_t pixel = 0; pixel < 16; ++pixel) {
+        half_blue.rgba.insert(half_blue.rgba.end(), {std::byte{0}, std::byte{0}, std::byte{255}, std::byte{128}});
+        nothing.rgba.insert(nothing.rgba.end(), {std::byte{255}, std::byte{0}, std::byte{0}, std::byte{0}});
+    }
+    const std::vector<formats::Picture> pieces{four_colours(), half_blue, nothing};
+    auto tree = tiles_of_one_texture();
+    tile_at(tree, 0, 0).road = TerrainQuadtree::Road{0, 2, false};
+    tile_at(tree, 0, 0).turns = 1;
+    tile_at(tree, 1, 0).road = TerrainQuadtree::Road{1, 0, false};
+    tile_at(tree, 0, 1).road = TerrainQuadtree::Road{2, 0, false};
+    TerrainScene scene(*graphics);
+    scene.load({white565}, pieces);
+    scene.set_block(level_ground(), tree);
+
+    constexpr Rgb through_half{127, 127, 255};
+    scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size));
+    auto drawn = scene.draw();
+    check_colour(drawn, 0.5F, -0.5F, through_half);
+    check_colour(drawn, -0.5F, 0.5F, white);
+    check_colour(drawn, 0.5F, 0.5F, white);
+
+    // The tile with the piece of four colours, which two turns stand on its head.
+    scene.look_straight_at(cell_size, cell_size, static_cast<float>(cell_size));
+    check_quarters(scene.draw(), {white, blue_of_picture, green, red});
+
+    SUBCASE("the road takes the light of the ground") {
+        scene.set_block(level_ground(128), tree);
+        check_quarters(scene.draw(), {Rgb{128, 128, 128}, Rgb{0, 0, 128}, Rgb{0, 128, 0}, Rgb{128, 0, 0}});
+    }
+    SUBCASE("the roads can be left out") {
+        scene.renderer.roads = false;
+        check_quarters(scene.draw(), {white, white, white, white});
+    }
+    SUBCASE("without pictures of its pieces no road is drawn") {
+        scene.load({white565});
+        scene.set_block(level_ground(), tree);
+        check_quarters(scene.draw(), {white, white, white, white});
+        scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size));
+        check_quarters(scene.draw(), {white, white, white, white});
+    }
+}
+
+TEST_CASE("ground far from the eye shows its texture blurred") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    // White in the middle, black all around: a quarter of it is white.
+    std::vector<std::uint16_t> framed(16, black565);
+    for (const std::size_t pixel : {5U, 6U, 9U, 10U}) {
+        framed[pixel] = white565;
+    }
+    TerrainScene scene(*graphics);
+    scene.renderer.load({1, 4, {}, nullptr});
+    scene.renderer.set_texture(0, framed);
+    scene.set_block(level_ground(), tiles_of_one_texture());
+
+    scene.look_straight_at(0.5 * tile_size, 0.5 * tile_size, static_cast<float>(cell_size));
+    check_colour(scene.draw(), 0.0F, 0.0F, white);
+    // A tile to a pixel, with the middle of the tile in the middle of the pixel.
+    scene.look_straight_at(Terrain::block_size / 2.0, Terrain::block_size / 2.0, Terrain::block_size / 2.0F);
+    const auto drawn = scene.draw();
+    for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{0.5F, -0.3F}, std::pair{-0.9F, 0.9F}}) {
+        const auto colour = colour_at(drawn, x, y);
+        CAPTURE(colour[0]);
+        CAPTURE(colour[1]);
+        CAPTURE(colour[2]);
+        for (const int part : colour) {
+            CHECK(std::abs(part - 65) <= 4);
+        }
+    }
+}
+
+TEST_CASE("fog hides the overworld's ground by how deep into the view it lies") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    const level::Colour haze{0.0F, 0.5F, 0.0F};
+    TerrainScene scene(*graphics);
+    scene.load({white565, red565});
+    scene.set_block(level_ground(), tiles_of_one_texture());
+    scene.look_down_from(2.0 * tile_size, 3000.0, 2.0 * tile_size);
+    check_colour(scene.draw(), 0.0F, 0.0F, white);
+
+    scene.renderer.fog = level::Fog{haze, 2000.0F, 4000.0F, 0.0F, 0.0F};
+    auto drawn = scene.draw();
+    check_colour(drawn, 0.0F, 0.0F, {128, 191, 128});
+    check_colour(drawn, 0.9F, -0.9F, {128, 191, 128});
+
+    scene.renderer.fog = level::Fog{haze, 3500.0F, 6000.0F, 0.0F, 0.0F};
+    check_colour(scene.draw(), 0.5F, 0.5F, white);
+    scene.renderer.fog = level::Fog{haze, 1000.0F, 2500.0F, 0.0F, 0.0F};
+    check_colour(scene.draw(), 0.5F, 0.5F, {0, 128, 0});
+    scene.renderer.fog = level::Fog{haze, 2000.0F, 1000.0F, 0.0F, 0.0F};
+    check_colour(scene.draw(), 0.5F, 0.5F, white);
+
+    SUBCASE("the fog goes over the texture and the light of the ground") {
+        auto tree = tiles_of_one_texture();
+        for (auto& tile : tree.tiles) {
+            tile.texture = 1;
+        }
+        scene.set_block(level_ground(128), tree);
+        scene.renderer.fog = level::Fog{haze, 2000.0F, 4000.0F, 0.0F, 0.0F};
+        check_colour(scene.draw(), 0.0F, 0.0F, {64, 64, 0});
+    }
+}
+
+TEST_CASE("a tile with water has a sheet of the game's water over it, in its own colour") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    auto tree = tiles_of_one_texture();
+    tile_at(tree, 0, 0).water = true;
+    level::WaterPictures water{picture(1, 1, {40, 80, 120, 255}), level_waves};
+    TerrainScene scene(*graphics);
+    scene.load({white565}, {}, &water);
+    scene.set_block(level_ground(255, 0.0F, 100.0F), tree);
+    scene.look_straight_at(cell_size, cell_size, static_cast<float>(cell_size));
+
+    check_colour(scene.draw(), 0.0F, 0.0F, white);
+    // Looked down on it glints by the alpha of what it mirrors and lets a quarter through.
+    constexpr Rgb glinting{104, 118, 99};
+    check_quarters(scene.draw_with_water(), {glinting, glinting, glinting, glinting});
+
+    SUBCASE("only the tiles with water have a sheet") {
+        scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size));
+        check_quarters(scene.draw_with_water(), {white, white, glinting, white});
+    }
+    SUBCASE("the water takes the light of the day that is the water's") {
+        scene.renderer.day.water = {128.0F, 255.0F, 255.0F};
+        check_colour(scene.draw_with_water(), 0.0F, 0.0F, {84, 118, 99});
+        scene.renderer.lit = false;
+        check_colour(scene.draw_with_water(), 0.0F, 0.0F, {159, 150, 131});
+    }
+    SUBCASE("it is darker where the ground under it has a darker shade") {
+        scene.set_block(level_ground(128, 0.0F, 100.0F), tree);
+        check_colour(scene.draw_with_water(), 0.0F, 0.0F, {52, 59, 50});
+    }
+    SUBCASE("it lies at the water's height, under ground that is higher") {
+        scene.set_block(level_ground(255, 200.0F, 100.0F), tree);
+        check_colour(scene.draw_with_water(), 0.0F, 0.0F, white);
+    }
+    SUBCASE("it is seen from below too, where the ground is not") {
+        water.mirrored = picture(1, 1, {40, 80, 120, 0});
+        scene.load({white565}, {}, &water);
+        scene.set_block(level_ground(255, 0.0F, 100.0F), tree);
+        scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size), true);
+        // From below, lower x is to the right.
+        check_quarters(scene.draw_with_water(), {background, background, background, Rgb{17, 51, 64}});
+    }
+    SUBCASE("without pictures for it no water is drawn") {
+        scene.load({white565});
+        scene.set_block(level_ground(255, 0.0F, 100.0F), tree);
+        check_colour(scene.draw_with_water(), 0.0F, 0.0F, white);
+    }
+}
+
+TEST_CASE("the overworld's waves lie 16384 world units to a picture, and slide with the water's motion") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    auto tree = tiles_of_one_texture();
+    for (auto& tile : tree.tiles) {
+        tile.water = true;
+    }
+    // Red on the left and green on the right, behind waves that lean one way in the left half of
+    // their picture and the other way in the right half.
+    const level::WaterPictures water{picture(2, 1, {255, 0, 0, 0, 0, 255, 0, 0}), {2, 1, {127, 0, -127, 0}}};
+    TerrainScene scene(*graphics);
+    scene.load({white565}, {}, &water);
+    scene.set_block(level_ground(255, 0.0F, 100.0F), tree);
+
+    constexpr Rgb bent_to_green{45, 94, 0};
+    constexpr Rgb bent_to_red{63, 68, 0};
+    scene.look_straight_at(4096.0, 1024.0, 64.0F, true);
+    check_colour(scene.draw_with_water(), 0.0F, 0.0F, bent_to_green);
+    check_colour(scene.draw_with_water({{0.5F, 0.0F}, {1.0F, 0.0F}}), 0.0F, 0.0F, bent_to_red);
+    scene.look_straight_at(12288.0, 1024.0, 64.0F, true);
+    check_colour(scene.draw_with_water(), 0.0F, 0.0F, bent_to_red);
+    scene.look_straight_at(4096.0 + 16384.0, 1024.0, 64.0F, true);
+    check_colour(scene.draw_with_water(), 0.0F, 0.0F, bent_to_green);
+}
+
+TEST_CASE("fog hides the overworld's water by how far from the eye it is") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    auto tree = tiles_of_one_texture();
+    tile_at(tree, 0, 0).water = true;
+    const level::WaterPictures water{picture(1, 1, {40, 80, 120, 255}), level_waves};
+    TerrainScene scene(*graphics);
+    scene.load({white565}, {}, &water);
+    scene.set_block(level_ground(255, 0.0F, 100.0F), tree);
+    scene.look_down_from(cell_size, 3000.0, cell_size);
+    check_colour(scene.draw_with_water(), 0.0F, 0.0F, {104, 118, 99});
+
+    // The ground's fog is the first pair of numbers, the water's the second.
+    const level::Colour haze{0.0F, 0.5F, 0.0F};
+    scene.renderer.fog = level::Fog{haze, 1.0e6F, 2.0e6F, 2000.0F, 3800.0F};
+    const auto drawn = scene.draw_with_water();
+    check_colour(drawn, 0.0F, 0.0F, {84, 139, 81});
+    check_colour(drawn, 0.9F, 0.9F, white);
+    scene.renderer.fog = level::Fog{haze, 1.0e6F, 2.0e6F, 3000.0F, 4000.0F};
+    check_colour(scene.draw_with_water(), 0.0F, 0.0F, {104, 118, 99});
+}
+
+TEST_CASE("a terrain renderer refuses what does not fit together and keeps what it has") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    TerrainScene scene(*graphics);
+    scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size));
+    CHECK_THROWS_AS(scene.renderer.load({0, 2, {}, nullptr}), render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.load({0xFFFFFFFFU, 2, {}, nullptr}), render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_texture(0, std::vector<std::uint16_t>(4, red565)), render::RenderError);
+
+    const std::vector<formats::Picture> uneven{plain(2, 255, 0, 0), plain(1, 255, 0, 0)};
+    CHECK_THROWS_AS(scene.renderer.load({1, 2, uneven, nullptr}), render::RenderError);
+    CHECK_FALSE(scene.renderer.has_texture(0));
+    CHECK_THROWS_AS(scene.renderer.set_texture(0, std::vector<std::uint16_t>(4, red565)), render::RenderError);
+
+    scene.load({red565, green565});
+    CHECK_THROWS_AS(scene.renderer.set_texture(2, std::vector<std::uint16_t>(4, red565)), render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_texture(1, std::vector<std::uint16_t>(3, red565)), render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_texture(1, std::vector<std::uint16_t>(16, red565)), render::RenderError);
+
+    const auto tree = tiles_of_one_texture();
+    scene.set_block(level_ground(), tree);
+    const std::array<Rgb, 4> as_set{red, red, red, red};
+    check_quarters(scene.draw(), as_set);
+
+    auto mesh = terrain::build_ground(level_ground(), tree, no_noise);
+    auto& middle_of_a_tile = mesh.points[terrain::GroundMesh::middle_of(4, 0)];
+    SUBCASE("a tile of a texture that was not given") {
+        middle_of_a_tile.texture = 2;
+        CHECK_THROWS_AS(scene.renderer.set_block(0, glm::dvec3(0.0), mesh), render::RenderError);
+        scene.renderer.load({2, 2, {}, nullptr});
+        scene.renderer.set_texture(1, std::vector<std::uint16_t>(4, green565));
+        middle_of_a_tile.texture = 0;
+        CHECK_THROWS_AS(scene.renderer.set_block(0, glm::dvec3(0.0), mesh), render::RenderError);
+        CHECK_FALSE(scene.renderer.has_block(0));
+        return;
+    }
+    SUBCASE("only the middle of a tile says what covers it") {
+        mesh.points[terrain::GroundMesh::middle_of(4, 0) - 1].texture = 2;
+        mesh.points.front().texture = 2;
+        CHECK_NOTHROW(scene.renderer.set_block(0, glm::dvec3(0.0), mesh));
+    }
+    SUBCASE("ground that is less than a block's grid") {
+        mesh.points.pop_back();
+        CHECK_THROWS_AS(scene.renderer.set_block(0, glm::dvec3(0.0), mesh), render::RenderError);
+    }
+    SUBCASE("ground that is more than a block's grid") {
+        mesh.points.push_back(mesh.points.front());
+        CHECK_THROWS_AS(scene.renderer.set_block(0, glm::dvec3(0.0), mesh), render::RenderError);
+    }
+    SUBCASE("water that is not whole sheets") {
+        mesh.water.resize(3);
+        CHECK_THROWS_AS(scene.renderer.set_block(0, glm::dvec3(0.0), mesh), render::RenderError);
+    }
+    CHECK(scene.renderer.block_count() == 1);
+    check_quarters(scene.draw(), as_set);
+}
+
+TEST_CASE("a block of terrain without ground draws none") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    TerrainScene scene(*graphics);
+    scene.load({red565});
+    scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size));
+    scene.set_block(level_ground(), tiles_of_one_texture());
+    check_quarters(scene.draw(), {red, red, red, red});
+
+    scene.renderer.set_block(0, glm::dvec3(0.0), terrain::GroundMesh{});
+    CHECK(scene.renderer.has_block(0));
+    check_quarters(scene.draw_with_water(), {background, background, background, background});
+    CHECK(scene.renderer.blocks_in_sight() == 0);
+}
+
+TEST_CASE("a tile's picture is cut short of its edges by the inset, the rest spread over the tile") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    TerrainScene scene(*graphics);
+    // Four pixels a side, the left half red and the right half green.
+    scene.renderer.load({1, 4, {}, nullptr});
+    scene.renderer.set_texture(0, in_quarters<std::uint16_t>({red565, green565, red565, green565}));
+    scene.set_block(level_ground(), tiles_of_one_texture());
+    // One tile fills the picture.
+    scene.look_straight_at(tile_size / 2.0, tile_size / 2.0, static_cast<float>(tile_size / 2.0));
+
+    // Between the middles of the picture's second and third pixels the red turns green.
+    const auto expected_at = [](float x, float inset) {
+        const auto width = static_cast<float>(frame_size.width);
+        const float across = (std::floor((x + 1.0F) / 2.0F * width) + 0.5F) / width;
+        const float in_picture = inset + across * (1.0F - 2.0F * inset);
+        const float green_share = std::clamp((in_picture - 0.375F) / 0.25F, 0.0F, 1.0F);
+        return as_drawn({1.0F - green_share, green_share, 0.0F});
+    };
+    for (const float inset : {0.0F, 1.0F / 32.0F, 0.25F, 0.375F}) {
+        CAPTURE(inset);
+        scene.renderer.texture_inset = inset;
+        const auto drawn = scene.draw();
+        for (const float x : {-0.9F, -0.5F, -0.2F, 0.0F, 0.3F, 0.6F, 0.95F}) {
+            check_colour(drawn, x, 0.5F, expected_at(x, inset));
+            check_colour(drawn, x, -0.5F, expected_at(x, inset));
+        }
+    }
+    CHECK(expected_at(-0.5F, 0.0F) == red);
+    CHECK(expected_at(-0.5F, 0.375F) != red);
 }

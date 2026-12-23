@@ -129,6 +129,23 @@ VkSurfaceFormatKHR choose_format(const Device& device) {
     return formats.front();
 }
 
+// A way of showing frames that does not hold them back for the display, if the window has one:
+// one that shows whole frames before one that tears.
+VkPresentModeKHR fastest_present_mode(const Device& device) {
+    std::uint32_t count = 0;
+    check(vkGetPhysicalDeviceSurfacePresentModesKHR(device.physical(), device.surface(), &count, nullptr),
+          "list the window's ways of showing");
+    std::vector<VkPresentModeKHR> modes(count);
+    check(vkGetPhysicalDeviceSurfacePresentModesKHR(device.physical(), device.surface(), &count, modes.data()),
+          "list the window's ways of showing");
+    for (const VkPresentModeKHR wanted : {VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR}) {
+        if (std::find(modes.begin(), modes.end(), wanted) != modes.end()) {
+            return wanted;
+        }
+    }
+    return VK_PRESENT_MODE_FIFO_KHR;
+}
+
 } // namespace
 
 PictureTarget::PictureTarget(const Device& device, VkExtent2D extent)
@@ -178,7 +195,14 @@ formats::Picture PictureTarget::render(const DrawFrame& draw, const Colour& back
     return picture;
 }
 
-WindowTarget::WindowTarget(const Device& device, VkExtent2D extent) : device_(device), wanted_(extent) {
+void PictureTarget::draw(const DrawFrame& draw, const Colour& background) {
+    device_.run([&](VkCommandBuffer commands) {
+        draw_in_pass(commands, render_pass_, framebuffer_, extent_, draw, background);
+    });
+}
+
+WindowTarget::WindowTarget(const Device& device, VkExtent2D extent, bool wait_for_display)
+    : device_(device), wanted_(extent), wait_for_display_(wait_for_display) {
     try {
         format_ = choose_format(device);
         render_pass_ = make_render_pass(device, format_.format, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, false);
@@ -285,7 +309,7 @@ void WindowTarget::make_swapchain() {
             break;
         }
     }
-    info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    info.presentMode = wait_for_display_ ? VK_PRESENT_MODE_FIFO_KHR : fastest_present_mode(device_);
     info.clipped = VK_TRUE;
     info.oldSwapchain = old;
     const VkResult made = vkCreateSwapchainKHR(device_.handle(), &info, nullptr, &swapchain_);

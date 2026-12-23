@@ -1,5 +1,7 @@
 // What a frame lays over a level's walls and water: docs/systems/level-drawing.md.
 
+#include "fog.glsl"
+
 struct MovingLight {
     vec4 place;  // xyz: where it is; w: its radius
     vec4 colour; // rgb; a: what a face away from it gets back of the reach
@@ -38,14 +40,6 @@ vec3 moving_light(vec3 point, vec3 normal, vec3 along_s, vec3 along_t) {
         }
     }
     return most;
-}
-
-// What a point keeps of its own colour in a fog that it is `along` into.
-float fog_left(float start, float end, float along) {
-    if (along <= start || end < start) {
-        return 1.0;
-    }
-    return end > start ? clamp(1.0 - (along - start) / (end - start), 0.0, 1.0) : 0.0;
 }
 
 vec3 in_fog(vec3 colour, float left) {

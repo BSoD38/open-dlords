@@ -23,4 +23,17 @@ Image upload_texture(const Device& device, std::span<const formats::Picture> lev
 // the parts are not those of a picture of that size.
 Image upload_signed_pairs(const Device& device, VkExtent2D extent, std::span<const std::int8_t> pairs);
 
+// A stack of `count` square pictures of `side` pixels a side in the game's 16-bit colours, each
+// with its levels of detail down to one pixel, and nothing in any of them yet.
+Image make_rgb565_stack(const Device& device, std::uint32_t side, std::uint32_t count);
+
+// Puts a picture into such a stack, and the smaller levels made of it. `pixels` are RGB565 by
+// rows from the top. Throws a RenderError for a picture that is not the stack's size or a number
+// the stack does not have.
+void fill_rgb565(const Device& device, const Image& stack, std::uint32_t number, std::span<const std::uint16_t> pixels);
+
+// A stack of pictures of one size, each with its levels of detail down to one pixel. Throws a
+// RenderError for none, or for pictures that differ in size.
+Image upload_stack(const Device& device, std::span<const formats::Picture> pictures);
+
 } // namespace odl::render

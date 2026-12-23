@@ -529,6 +529,7 @@ int show_level(const LevelOptions& options) {
     const Sdl sdl;
     const Window window(options.size);
     const render::Device device(for_window(options.device, window));
+    std::cout << "drawing with " << device.name() << std::endl;
     render::WindowTarget target(device, window.pixels());
     render::LevelRenderer renderer(device, target.render_pass());
     render::ModelRenderer prop_renderer(device, target.render_pass());

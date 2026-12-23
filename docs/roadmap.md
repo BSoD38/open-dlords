@@ -73,6 +73,11 @@
 - [x] Sprite kinds, imported from the table in the executables
       ([formats/sprite-kinds.md](formats/sprite-kinds.md))
 - [ ] Overworld terrain: the fields listed as open in that page
+- [x] How the game draws the overworld's ground, roads and water: a tile's triangles and
+      texture coordinates, the colour of a point, the light of the day and the fog
+      ([systems/terrain-drawing.md](systems/terrain-drawing.md))
+- [ ] How the game draws the overworld's sky and scenery, and the light of light sources
+      on its ground
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
 - [x] The light factors in that table, and from the code the kinds of prop that are lit by
@@ -120,7 +125,17 @@
 - [x] Standalone viewer: the light the party carries and a level's fog
 - [x] Standalone viewer: a level's doors, opening and shutting
 - [x] Standalone viewer: a level's water and lava
-- [ ] Standalone viewer: the overworld
+- [x] Standalone viewer: the overworld's ground, roads and water, in the light of the hour
+- [ ] Standalone viewer: the overworld's scenery, placed objects and sky
+- [ ] Renderer: meshes bent by their skeleton in the vertex shader, so that a model's
+      vertices never change and lie in the card's own memory, where those of the terrain
+      and of a level's walls are. They are bent in the program now and written again at
+      each pose
+- [ ] Renderer: memory handed out in parts of large blocks, where every buffer and
+      picture now has an allocation of its own; what is sent to the card gathered into
+      one go that the frame does not wait for; blocks of terrain read and built off the
+      frame's thread
+- [ ] Renderer: depth counted from far to near, which stays exact far away
 
 ## Phase 2: reverse-engineer the logic
 
@@ -152,6 +167,12 @@
 ## Phase 4: beyond parity
 
 - [ ] Per-feature switches between Collector's Edition and Steam rules, UI, levelling and content
+- [ ] A view of the overworld that reaches farther than the game's, off unless the player
+      asks for it: the viewer can already draw the ground and the water to any distance,
+      with the fog stretched as far
+      ([systems/terrain-drawing.md](systems/terrain-drawing.md#what-the-code-here-does)).
+      Still to do for it: far ground in fewer triangles for the cards that need it, and
+      scenery, objects and monsters for the ground the game would not have held
 - [ ] Settings that put right what the original draws wrongly, each off unless the player
       turns it on. The first: blended triangles drawn farthest first instead of nearest
       first ([systems/model-drawing.md](systems/model-drawing.md#the-second-pass)), which

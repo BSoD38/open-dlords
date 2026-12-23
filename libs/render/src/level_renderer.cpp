@@ -471,10 +471,8 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
             water_index_count_ = mesh.water_index_count;
         }
 
-        vertices_ = Buffer(device_, mesh.vertices.size() * sizeof(level::Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-        indices_ = Buffer(device_, mesh.indices.size() * sizeof(std::uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-        std::memcpy(vertices_.data(), mesh.vertices.data(), mesh.vertices.size() * sizeof(level::Vertex));
-        std::memcpy(indices_.data(), mesh.indices.data(), mesh.indices.size() * sizeof(std::uint32_t));
+        vertices_ = on_device(device_, std::as_bytes(std::span(mesh.vertices)), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        indices_ = on_device(device_, std::as_bytes(std::span(mesh.indices)), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
         batches_ = mesh.batches;
     } catch (...) {
         unload();

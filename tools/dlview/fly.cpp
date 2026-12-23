@@ -9,7 +9,6 @@
 
 namespace {
 
-constexpr float field_of_view = 1.0F;
 constexpr float nearest = 2.0F;
 constexpr float farthest = 60000.0F;
 constexpr float steepest = 1.5F;

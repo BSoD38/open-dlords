@@ -1,6 +1,7 @@
 #include "level_view.h"
 #include "model_library.h"
 #include "orbit.h"
+#include "terrain_view.h"
 #include "window.h"
 
 #include "odl/formats/io.h"
@@ -38,6 +39,11 @@ struct Options {
     std::optional<std::size_t> body;
     std::optional<std::uint8_t> style;
     std::optional<std::string> level;
+    bool overworld = false;
+    std::optional<std::uint8_t> arrival;
+    std::optional<float> reach;
+    bool no_roads = false;
+    bool no_vsync = false;
     std::optional<glm::vec3> place;
     std::optional<std::size_t> waypoint;
     std::optional<float> yaw;
@@ -66,28 +72,42 @@ struct Options {
 
 int usage() {
     std::cerr << "usage: dlview <game-dir> [model] [options]\n"
-                 "       dlview <game-dir> --level <name> [options]\n\n"
+                 "       dlview <game-dir> --level <name> [options]\n"
+                 "       dlview <game-dir> --overworld [options]\n\n"
                  "Shows a model of the game the way the game draws it. <model> is the name of a file\n"
                  "in the game's grn_model folder, with or without .gr2; without it the first is shown.\n"
-                 "With --level it shows a level instead, its walls and its props, to fly through.\n\n"
+                 "With --level it shows a level instead, its walls and its props, to fly through, and\n"
+                 "with --overworld the ground and the water of the land between the levels.\n\n"
                  "  --level <name>        Show the level of that name, as in Inn21.bsp, with or\n"
                  "                        without .bsp\n"
                  "  --waypoint <number>   Stand at that waypoint of the level; if not given, at the\n"
                  "                        first that leads to another\n"
-                 "  --at <x>,<y>,<z>      Stand at that place of the level, in the level's units\n"
-                 "  --unlit               Show a level's walls without their lightmaps\n"
-                 "  --light-alone         Show a level's lightmaps without the textures\n"
+                 "  --at <x>,<y>,<z>      Stand at that place of the level, in the level's units, or\n"
+                 "                        of the overworld, in world units\n"
+                 "  --unlit               Show a level's walls without their lightmaps, or the\n"
+                 "                        overworld without its shade and the light of the day\n"
+                 "  --light-alone         Show a level's lightmaps without the textures, or the\n"
+                 "                        overworld's shade and daylight without them\n"
                  "  --light-where-taken   Lay a level's lightmaps where their samples were taken,\n"
                  "                        a quarter of a sample from where the game lays them\n"
                  "  --no-props            Show a level without the props that stand in it, which\n"
                  "                        needs nothing imported from the game's executable\n"
                  "  --doors <0-1>         How far open a level's doors stand: 0 for shut, 1 for open\n"
-                 "  --no-water            Show a level without its water\n"
+                 "  --no-water            Show a level or the overworld without its water\n"
                  "  --no-party-light      Show a level without the light that a member of the\n"
                  "                        party carries, which the camera carries here\n"
-                 "  --no-fog              Show a level without its fog\n"
-                 "  --hour <0-24>         The hour that a level under the sky colours its fog by,\n"
-                 "                        12 if not given\n"
+                 "  --no-fog              Show a level or the overworld without its fog\n"
+                 "  --hour <0-24>         The hour that a level under the sky colours its fog by, and\n"
+                 "                        that lights the overworld, 12 if not given\n"
+                 "  --overworld           Show the overworld\n"
+                 "  --arrival <number>    Stand where the party arrives in the overworld by that\n"
+                 "                        entry; if not given, by the first\n"
+                 "  --reach <cells>       How far the overworld's ground is drawn, in its cells of\n"
+                 "                        1024 world units; if not given, as far as the game's view.\n"
+                 "                        The fog starts and ends as many times as far as the game's\n"
+                 "  --no-roads            Show the overworld without its roads\n"
+                 "  --no-vsync            Show the overworld's frames as fast as they are drawn, not at\n"
+                 "                        the display's rate, and say on leaving how many a second\n"
                  "  --body <number>       Show the model of a creature's body, by its number in the\n"
                  "                        game's table, with the animations the game plays on it\n"
                  "  --style <0-6>         Give a body the animations of a way of holding a weapon\n"
@@ -109,7 +129,8 @@ int usage() {
                  "  --device <name>       Part of the name of the graphics device to use\n"
                  "  --devices             List the graphics devices and leave\n"
                  "  --validate            Have Vulkan's validation layer check every call\n"
-                 "  --frames <n>          Leave after showing n frames\n\n"
+                 "  --frames <n>          Leave after showing n frames; with --shot of the overworld,\n"
+                 "                        draw the picture n more times and say how long one takes\n\n"
                  "In the window: drag to turn, wheel to zoom, Left and Right for the model before and\n"
                  "after, Page Up and Page Down to go by 25, Up and Down for the animations that go\n"
                  "with the model, O to play them once at a time, B for the next body made of the\n"
@@ -122,7 +143,12 @@ int usage() {
                  "Down for the level before and after, R to go back to the start, L for the walls lit,\n"
                  "unlit and as light alone, M to move the lightmaps where their samples were taken and\n"
                  "back, O for the props, F to open and to shut the doors, H to hide and to show the\n"
-                 "water, T for the party's light, G for the fog, Escape to leave.\n";
+                 "water, T for the party's light, G for the fog, Escape to leave.\n\n"
+                 "Over the overworld: the same keys to move and to look around, N and P for the next\n"
+                 "and the previous arrival, Page Up and Page Down for the hour before and after, R to\n"
+                 "go back to the start, L for the ground lit, unlit and as light alone, K for the\n"
+                 "roads, H for the water, G for the fog, V and C to draw the ground a quarter farther\n"
+                 "and as much less far, Escape to leave.\n";
     return 2;
 }
 
@@ -192,6 +218,16 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.pitch = options.orbit.pitch = radians(value());
         } else if (arg == "--level") {
             options.level = value();
+        } else if (arg == "--overworld") {
+            options.overworld = true;
+        } else if (arg == "--arrival") {
+            options.arrival = number<std::uint8_t>(value(), "an arrival's number");
+        } else if (arg == "--reach") {
+            options.reach = number<float>(value(), "a number of cells");
+        } else if (arg == "--no-vsync") {
+            options.no_vsync = true;
+        } else if (arg == "--no-roads") {
+            options.no_roads = true;
         } else if (arg == "--waypoint") {
             options.waypoint = number<std::size_t>(value(), "a waypoint's number");
         } else if (arg == "--at") {
@@ -251,15 +287,24 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     }
     const bool names_a_model_twice = names.size() == 2 && options.body;
     const bool names_a_model = names.size() == 2 || options.body;
-    const bool for_a_level_only = options.waypoint || options.place || options.unlit || options.light_alone ||
-                                  options.lightmaps_where_taken || options.no_props || options.doors ||
-                                  options.no_water || options.no_party_light || options.no_fog || options.hour;
+    const bool flying = options.level || options.overworld;
+    const bool for_a_level_only = options.waypoint || options.lightmaps_where_taken || options.no_props ||
+                                  options.doors || options.no_party_light;
+    const bool for_the_overworld_only = options.arrival || options.reach || options.no_roads || options.no_vsync;
+    const bool for_a_flight_only = options.place || options.unlit || options.light_alone || options.no_water ||
+                                   options.no_fog || options.hour;
+    const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
+                                       (!options.level && for_a_level_only) ||
+                                       (!options.overworld && for_the_overworld_only) ||
+                                       (!flying && for_a_flight_only) || (options.arrival && options.place) ||
+                                       (options.no_vsync && options.shot);
+    const bool no_such_reach = options.reach && !(*options.reach > 0.0F && *options.reach <= 4096.0F);
     const bool doors_too_far = options.doors && !(*options.doors >= 0.0F && *options.doors <= 1.0F);
     const bool no_such_hour = options.hour && !(*options.hour >= 0.0F && *options.hour <= 24.0F);
     if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
         options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count) ||
-        (options.level ? names_a_model : for_a_level_only) || (options.unlit && options.light_alone) ||
-        doors_too_far || no_such_hour) {
+        not_for_what_is_shown || (options.unlit && options.light_alone) || doors_too_far || no_such_hour ||
+        no_such_reach) {
         return std::nullopt;
     }
     options.game_dir = fs::path(names[0]);
@@ -501,6 +546,7 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
     const Sdl sdl;
     const Window window(options.size);
     const render::Device device(for_window(options.device, window));
+    std::cout << "drawing with " << device.name() << std::endl;
     render::WindowTarget target(device, window.pixels());
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
@@ -674,6 +720,31 @@ int main(int argc, char** argv) {
             level.frames = options->frames;
             level.device = options->device;
             return options->shot ? shoot_level(level) : show_level(level);
+        }
+        if (options->overworld) {
+            TerrainOptions terrain;
+            terrain.game_dir = options->game_dir;
+            terrain.shot = options->shot;
+            terrain.size = options->size;
+            if (options->place) {
+                terrain.position = glm::dvec3(*options->place);
+            }
+            terrain.arrival = options->arrival;
+            terrain.yaw = options->yaw;
+            terrain.pitch = options->pitch;
+            terrain.textured = !options->light_alone;
+            terrain.lit = !options->unlit;
+            terrain.roads = !options->no_roads;
+            terrain.water = !options->no_water;
+            terrain.fog = !options->no_fog;
+            terrain.hour = options->hour.value_or(terrain.hour);
+            terrain.seconds = options->seconds;
+            terrain.reach = options->reach;
+            terrain.import_dir = options->import_dir;
+            terrain.frames = options->frames;
+            terrain.wait_for_display = !options->no_vsync;
+            terrain.device = options->device;
+            return options->shot ? shoot_terrain(terrain) : show_terrain(terrain);
         }
         const ModelLibrary library(options->game_dir, options->import_dir);
         if (library.files().empty()) {

@@ -1,0 +1,556 @@
+#include "terrain_view.h"
+
+#include "fly.h"
+#include "window.h"
+
+#include "odl/data/segment_table.h"
+#include "odl/formats/al_texture.h"
+#include "odl/formats/io.h"
+#include "odl/formats/picture.h"
+#include "odl/formats/terrain_files.h"
+#include "odl/importer/import.h"
+#include "odl/level/water.h"
+#include "odl/render/model_renderer.h"
+#include "odl/render/targets.h"
+#include "odl/render/terrain_renderer.h"
+#include "odl/terrain/day.h"
+#include "odl/terrain/ground.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <numbers>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace odl;
+using formats::Terrain;
+
+namespace {
+
+constexpr std::string_view steam_executable = "DLSteamEdition.exe";
+constexpr std::string_view noise_folder = "terrmap";
+constexpr std::string_view noise_picture = "RGBBUMPMAP.BMP";
+constexpr std::string_view road_folder = "roadway";
+constexpr std::string_view road_pictures = "roadway.al8";
+constexpr std::string_view water_folder = "waterart";
+constexpr std::string_view wave_heights = "WaterbumpB01.bmp";
+constexpr std::string_view mirrored_at_the_start = "skywrapE.bmp";
+
+// The overworld is the game's segment 0.
+constexpr std::size_t overworld_segment = 0;
+// As far over the ground as the camera of a level stands over its floor at a waypoint.
+constexpr double eyes_over_ground = 144.0 * 16.0;
+constexpr float nearest = 32.0F;
+// A block is kept until it lies this much farther off than a block has to be to be loaded.
+constexpr double kept_past_reach = Terrain::block_size / 4.0;
+constexpr double shortest_reach = 8.0 * Terrain::cell_size;
+constexpr double longest_reach = 4096.0 * Terrain::cell_size;
+constexpr double block_size = Terrain::block_size;
+
+float aspect(VkExtent2D size) {
+    return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
+}
+
+std::vector<std::byte> file_in(const fs::path& game_dir, std::string_view folder, std::string_view name) {
+    const auto in_folder = formats::find_file_ignoring_case(game_dir, folder);
+    const auto path = in_folder ? formats::find_file_ignoring_case(*in_folder, name) : std::nullopt;
+    if (!path) {
+        throw std::runtime_error("no " + std::string(folder) + "/" + std::string(name) + " in " + game_dir.string());
+    }
+    return formats::read_file(*path);
+}
+
+std::vector<formats::Picture> road_pieces(const fs::path& game_dir) {
+    const auto frames = formats::AlTexture::parse(file_in(game_dir, road_folder, road_pictures));
+    std::vector<formats::Picture> pieces;
+    for (std::size_t frame = 0; frame < frames.frames.size(); ++frame) {
+        formats::Picture piece{frames.width, frames.height, true, frames.frame_as_bgra8888(frame)};
+        for (std::size_t pixel = 0; pixel + 3 < piece.rgba.size(); pixel += 4) {
+            std::swap(piece.rgba[pixel], piece.rgba[pixel + 2]);
+        }
+        pieces.push_back(std::move(piece));
+    }
+    return pieces;
+}
+
+data::SegmentTable segments_of(const TerrainOptions& options) {
+    if (importer::import_needed(options.game_dir, options.import_dir)) {
+        fs::create_directories(options.import_dir);
+        importer::import_game(options.game_dir, options.import_dir);
+    }
+    return data::SegmentTable::parse(formats::read_file(options.import_dir / data::SegmentTable::file_name));
+}
+
+fs::path terrain_folder(const fs::path& game_dir) {
+    const auto folder = formats::TerrainFiles::find(game_dir);
+    if (!folder) {
+        throw std::runtime_error("no overworld in " + game_dir.string());
+    }
+    return *folder;
+}
+
+// The overworld on show and the camera over it.
+class Stage {
+public:
+    Stage(render::TerrainRenderer& renderer, const TerrainOptions& options)
+        : water_shown(options.water), fog_shown(options.fog), hour(std::clamp(options.hour, 0.0F, 24.0F)),
+          renderer_(renderer), files_(terrain_folder(options.game_dir)),
+          noise_(formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_picture))),
+          segments_(segments_of(options)),
+          rules_(formats::find_file_ignoring_case(options.game_dir, steam_executable) ? terrain::steam_rules
+                                                                                      : terrain::collectors_rules) {
+        const auto& segment = segments_.segment(overworld_segment);
+        if (!segment.settings || !segment.settings->terrain) {
+            throw std::runtime_error("the imported segments have no overworld");
+        }
+        settings_ = *segment.settings;
+        reach_ = options.reach ? double{*options.reach} * Terrain::cell_size : game_reach();
+        for (const auto& entry : segment.entries) {
+            arrivals_.push_back(entry.arrival);
+        }
+        if (arrivals_.empty() && segment.arrival) {
+            arrivals_.push_back(*segment.arrival);
+        }
+
+        const auto roads = road_pieces(options.game_dir);
+        std::optional<level::WaterPictures> water;
+        try {
+            const auto mirrored =
+                settings_.water_texture.empty() ? std::string(mirrored_at_the_start) : settings_.water_texture;
+            water = level::WaterPictures{
+                formats::read_bmp_with_alpha(file_in(options.game_dir, water_folder, mirrored)),
+                level::WavePicture::from_heights(
+                    formats::read_indexed_bmp(file_in(options.game_dir, water_folder, wave_heights)))};
+        } catch (const std::exception& error) {
+            std::cerr << "dlview: no water, " << error.what() << '\n';
+        }
+        has_water_ = water.has_value();
+        renderer_.load({static_cast<std::uint32_t>(files_.textures().textures.size()),
+                        static_cast<std::uint32_t>(formats::TerrainTextureIndex::side), roads,
+                        water ? &*water : nullptr});
+        renderer_.textured = options.textured;
+        renderer_.lit = options.lit;
+        renderer_.roads = options.roads;
+        renderer_.texture_inset = rules_.texture_inset;
+
+        if (options.arrival) {
+            const auto found = std::find_if(segment.entries.begin(), segment.entries.end(),
+                                            [&](const data::SegmentEntry& entry) {
+                                                return entry.number == *options.arrival;
+                                            });
+            if (found == segment.entries.end()) {
+                throw std::runtime_error("the overworld has no arrival " + std::to_string(*options.arrival));
+            }
+            stand_at(static_cast<std::size_t>(found - segment.entries.begin()));
+        } else {
+            stand_at(0);
+        }
+        if (options.position) {
+            eye = *options.position;
+            look = {};
+        }
+        look.yaw = options.yaw.value_or(look.yaw);
+        look.pitch = options.pitch.value_or(look.pitch);
+        start_eye_ = eye;
+        start_look_ = look;
+    }
+
+    // Only where it looks is the camera's; where it stands is `eye`.
+    Fly look;
+    glm::dvec3 eye{0.0};
+    bool water_shown = true;
+    bool fog_shown = true;
+    float hour = 12.0F;
+    // For the title; 0 before any were counted.
+    long frames_a_second = 0;
+
+    void move(glm::vec3 along) {
+        look.position = glm::vec3(0.0F);
+        look.move(along);
+        eye += glm::dvec3(look.position);
+        look.position = glm::vec3(0.0F);
+    }
+
+    void back_to_start() {
+        eye = start_eye_;
+        look = start_look_;
+    }
+
+    // Stands where the party arrives by an entry, looking along the entry's heading; over the
+    // middle of the overworld when the game has no arrivals.
+    void stand_at(std::size_t arrival) {
+        look = {};
+        if (arrivals_.empty()) {
+            const double middle = block_size * Terrain::blocks_per_side / 2.0;
+            eye = {middle, ground_at(middle, middle) + eyes_over_ground, middle};
+            return;
+        }
+        arrival_ = arrival % arrivals_.size();
+        const auto& place = arrivals_[arrival_];
+        const double x = place.x;
+        const double z = place.z;
+        eye = {x, ground_at(x, z) + eyes_over_ground, z};
+        look.yaw = static_cast<float>(place.heading) * 2.0F * std::numbers::pi_v<float> /
+                   static_cast<float>(data::SegmentArrival::heading_units_per_turn);
+    }
+
+    void step_arrival(bool forwards) {
+        const auto count = arrivals_.size();
+        if (count != 0) {
+            stand_at((arrival_ + (forwards ? 1 : count - 1)) % count);
+        }
+    }
+
+    void step_hour(float hours) { hour = std::fmod(hour + hours + 24.0F, 24.0F); }
+
+    // Ground with its light, then its textures alone, then its light alone.
+    void show_next_part() {
+        if (renderer_.textured && renderer_.lit) {
+            renderer_.lit = false;
+        } else if (renderer_.textured) {
+            renderer_.textured = false;
+            renderer_.lit = true;
+        } else {
+            renderer_.textured = true;
+        }
+    }
+
+    void show_or_hide_roads() { renderer_.roads = !renderer_.roads; }
+
+    void stretch_reach(double times) { reach_ = std::clamp(reach_ * times, shortest_reach, longest_reach); }
+
+    // Loads the nearest blocks that the view reaches and does not have yet, at most `most` of
+    // them, and lets go of those it has left behind. True when none is left to load.
+    bool load_around(std::size_t most) {
+        const double far = reach();
+        std::vector<std::pair<double, std::uint32_t>> missing;
+        for (std::uint32_t block = 0; block < Terrain::block_count; ++block) {
+            const double away = distance_to(block);
+            if (renderer_.has_block(block)) {
+                if (away > far + kept_past_reach) {
+                    renderer_.drop_block(block);
+                }
+            } else if (away <= far) {
+                missing.emplace_back(away, block);
+            }
+        }
+        std::sort(missing.begin(), missing.end());
+        for (std::size_t i = 0; i < std::min(most, missing.size()); ++i) {
+            load(missing[i].second);
+        }
+        return missing.size() <= most;
+    }
+
+    // What the frame is cleared to: the game clears to the colour of the fog.
+    render::Colour backdrop() const {
+        if (!fog_shown) {
+            return background;
+        }
+        const auto fog = fog_now();
+        return {fog.colour[0], fog.colour[1], fog.colour[2], 1.0F};
+    }
+
+    void draw(VkCommandBuffer commands, VkExtent2D extent) {
+        const auto eye_to_clip =
+            render::ModelRenderer::perspective(Fly::field_of_view, aspect(extent), nearest,
+                                               static_cast<float>(reach())) *
+            glm::lookAtLH(glm::vec3(0.0F), look.ahead(), glm::vec3(0.0F, 1.0F, 0.0F));
+        renderer_.fog = fog_shown ? std::optional(fog_now()) : std::nullopt;
+        renderer_.day = terrain::day_colours(rules_, daylight(), under_red_sky());
+        renderer_.draw(commands, extent, eye_to_clip, eye);
+        if (water_shown) {
+            renderer_.draw_water(commands, extent, eye_to_clip, eye, level::WaterMotion::at(seconds_));
+        }
+    }
+
+    void advance(float seconds) { seconds_ += std::max(seconds, 0.0F); }
+
+    // After a frame was drawn: how many of the blocks held it showed.
+    std::string blocks_shown() const {
+        const auto held = renderer_.block_count();
+        return std::to_string(renderer_.blocks_in_sight()) + " of " + std::to_string(held) +
+               (held == 1 ? " block" : " blocks") + " in sight";
+    }
+
+    std::string title() const {
+        const auto whole = [](double number) { return std::to_string(std::llround(number)); };
+        const auto minutes = std::lround(hour * 60.0F) % (24 * 60);
+        std::string shown;
+        if (!renderer_.lit) {
+            shown += ", unlit";
+        } else if (!renderer_.textured) {
+            shown += ", light alone";
+        }
+        if (!renderer_.roads) {
+            shown += ", no roads";
+        }
+        if (has_water_ && !water_shown) {
+            shown += ", water hidden";
+        }
+        if (!fog_shown) {
+            shown += ", no fog";
+        }
+        if (under_red_sky()) {
+            shown += ", under the red sky";
+        }
+        const auto two_digits = [](long number) { return (number < 10 ? "0" : "") + std::to_string(number); };
+        const std::string rate =
+            frames_a_second == 0 ? "" : ", " + std::to_string(frames_a_second) + " frames a second";
+        return "overworld, " + blocks_shown() + ", reach " + whole(reach_ / Terrain::cell_size) + " cells, " +
+               two_digits(minutes / 60) + ":" + two_digits(minutes % 60) + shown + ", at " + whole(eye.x) + "," +
+               whole(eye.y) + "," + whole(eye.z) + rate + " - dlview";
+    }
+
+private:
+    static glm::dvec2 corner_of(std::uint32_t block) {
+        return {static_cast<double>(block % Terrain::blocks_per_side) * block_size,
+                static_cast<double>(block / Terrain::blocks_per_side) * block_size};
+    }
+
+    // From the eye to the nearest point of a block, over the ground.
+    double distance_to(std::uint32_t block) const {
+        const auto corner = corner_of(block);
+        const double x = std::clamp(eye.x, corner.x, corner.x + block_size);
+        const double z = std::clamp(eye.z, corner.y, corner.y + block_size);
+        return std::hypot(eye.x - x, eye.z - z);
+    }
+
+    void load(std::uint32_t block) {
+        const auto quadtree = files_.quadtree(block);
+        for (const auto& tile : quadtree.tiles) {
+            if (!renderer_.has_texture(tile.texture)) {
+                renderer_.set_texture(tile.texture, files_.texture(tile.texture).pixels);
+            }
+        }
+        const auto corner = corner_of(block);
+        renderer_.set_block(block, {corner.x, 0.0, corner.y},
+                            terrain::build_ground(files_.grid(block), quadtree, noise_));
+    }
+
+    // The height of the ground at a place, taken evenly between the grid's points round it.
+    double ground_at(double x, double z) const {
+        const double last = block_size * Terrain::blocks_per_side - 1.0;
+        const double within_x = std::clamp(x, 0.0, last);
+        const double within_z = std::clamp(z, 0.0, last);
+        const auto block_x = static_cast<std::size_t>(within_x / block_size);
+        const auto block_z = static_cast<std::size_t>(within_z / block_size);
+        const double cell_x = (within_x - static_cast<double>(block_x) * block_size) / Terrain::cell_size;
+        const double cell_z = (within_z - static_cast<double>(block_z) * block_size) / Terrain::cell_size;
+        const auto low_x = static_cast<std::size_t>(cell_x);
+        const auto low_z = static_cast<std::size_t>(cell_z);
+        const double part_x = cell_x - static_cast<double>(low_x);
+        const double part_z = cell_z - static_cast<double>(low_z);
+        const auto grid = files_.grid(block_z * Terrain::blocks_per_side + block_x);
+        const auto along_x = [&](std::size_t row) {
+            return std::lerp(double{grid.at(low_x, row).height}, double{grid.at(low_x + 1, row).height}, part_x);
+        };
+        return std::lerp(along_x(low_z), along_x(low_z + 1), part_z);
+    }
+
+    bool under_red_sky() const { return terrain::under_red_sky(eye.x, eye.z); }
+
+    float daylight() const {
+        const auto whole_hour = static_cast<std::size_t>(hour) % data::SegmentTable::hours_per_day;
+        return segments_.daylight_at(whole_hour, hour - std::floor(hour));
+    }
+
+    level::Fog fog_now() const {
+        const auto settings = under_red_sky() ? terrain::under_red_sky(settings_) : settings_;
+        // A number without a rule gives black.
+        level::Colour colour{};
+        if (settings.fog_colour < segments_.fog_colours.size()) {
+            const auto rgb = segments_.fog_colours[settings.fog_colour].at(daylight());
+            colour = {static_cast<float>(rgb[0]) / 255.0F, static_cast<float>(rgb[1]) / 255.0F,
+                      static_cast<float>(rgb[2]) / 255.0F};
+        }
+        return terrain::stretched(terrain::fog_of(settings, colour), static_cast<float>(reach_ / game_reach()));
+    }
+
+    // How far from the eye the ground is drawn, in world units.
+    double reach() const { return reach_; }
+
+    double game_reach() const {
+        return std::max(double{settings_.view_distance}, double{terrain::fog_of(settings_, {}).wall_end});
+    }
+
+    render::TerrainRenderer& renderer_;
+    formats::TerrainFiles files_;
+    formats::IndexedPicture noise_;
+    data::SegmentTable segments_;
+    terrain::Rules rules_;
+    data::SegmentSettings settings_;
+    double reach_ = 0.0;
+    std::vector<data::SegmentArrival> arrivals_;
+    std::size_t arrival_ = 0;
+    bool has_water_ = false;
+    double seconds_ = 0.0;
+    glm::dvec3 start_eye_{0.0};
+    Fly start_look_;
+};
+
+} // namespace
+
+int shoot_terrain(const TerrainOptions& options) {
+    const render::Device device(options.device);
+    render::PictureTarget target(device, options.size);
+    render::TerrainRenderer renderer(device, target.render_pass());
+    Stage stage(renderer, options);
+    stage.load_around(std::numeric_limits<std::size_t>::max());
+    stage.advance(options.seconds);
+    const auto picture = target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
+    formats::write_file(*options.shot, formats::encode_png(picture));
+    std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
+    if (options.frames && *options.frames != 0) {
+        const auto start = std::chrono::steady_clock::now();
+        for (std::uint64_t frame = 0; frame < *options.frames; ++frame) {
+            target.draw([&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); },
+                        stage.backdrop());
+        }
+        const std::chrono::duration<double, std::milli> taken = std::chrono::steady_clock::now() - start;
+        std::cout << "drew " << stage.blocks_shown() << ' ' << *options.frames << " times, "
+                  << taken.count() / static_cast<double>(*options.frames) << " ms a time\n";
+    }
+    return finish(device);
+}
+
+int show_terrain(const TerrainOptions& options) {
+    constexpr float turn_per_pixel = 0.004F;
+    constexpr float turn_per_second = 1.6F;
+    constexpr float speed_per_notch = 1.25F;
+    constexpr float hurry = 4.0F;
+    constexpr double reach_per_press = 1.25;
+    constexpr double seconds_per_count = 0.5;
+
+    const Sdl sdl;
+    const Window window(options.size);
+    const render::Device device(for_window(options.device, window));
+    std::cout << "drawing with " << device.name() << std::endl;
+    render::WindowTarget target(device, window.pixels(), options.wait_for_display);
+    render::TerrainRenderer renderer(device, target.render_pass());
+    Stage stage(renderer, options);
+    stage.load_around(std::numeric_limits<std::size_t>::max());
+
+    float speed = 6400.0F; // world units a second
+    std::string title;
+    std::uint64_t shown = 0;
+    std::uint64_t counted_from_frame = 0;
+    const Uint64 start = SDL_GetTicksNS();
+    Uint64 counted_from = start;
+    Uint64 last = start;
+    for (bool running = true; running;) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            switch (event.type) {
+            case SDL_EVENT_QUIT:
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                running = false;
+                break;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                target.resize(window.pixels());
+                break;
+            case SDL_EVENT_MOUSE_MOTION:
+                if ((event.motion.state & SDL_BUTTON_LMASK) != 0) {
+                    stage.look.turn(event.motion.xrel * turn_per_pixel, -event.motion.yrel * turn_per_pixel);
+                }
+                break;
+            case SDL_EVENT_MOUSE_WHEEL:
+                speed *= event.wheel.y > 0 ? speed_per_notch : 1.0F / speed_per_notch;
+                break;
+            case SDL_EVENT_KEY_DOWN:
+                switch (event.key.key) {
+                case SDLK_ESCAPE:
+                    running = false;
+                    break;
+                case SDLK_PAGEDOWN:
+                    stage.step_hour(1.0F);
+                    break;
+                case SDLK_PAGEUP:
+                    stage.step_hour(-1.0F);
+                    break;
+                case SDLK_N:
+                    stage.step_arrival(true);
+                    break;
+                case SDLK_P:
+                    stage.step_arrival(false);
+                    break;
+                case SDLK_R:
+                    stage.back_to_start();
+                    break;
+                case SDLK_L:
+                    stage.show_next_part();
+                    break;
+                case SDLK_K:
+                    stage.show_or_hide_roads();
+                    break;
+                case SDLK_H:
+                    stage.water_shown = !stage.water_shown;
+                    break;
+                case SDLK_G:
+                    stage.fog_shown = !stage.fog_shown;
+                    break;
+                case SDLK_V:
+                    stage.stretch_reach(reach_per_press);
+                    break;
+                case SDLK_C:
+                    stage.stretch_reach(1.0 / reach_per_press);
+                    break;
+                default:
+                    break;
+                }
+                break;
+            default:
+                break;
+            }
+        }
+
+        const Uint64 now = SDL_GetTicksNS();
+        const float passed = static_cast<float>(now - last) * 1e-9F;
+        last = now;
+        if (const double counting = static_cast<double>(now - counted_from) * 1e-9; counting >= seconds_per_count) {
+            stage.frames_a_second = std::lround(static_cast<double>(shown - counted_from_frame) / counting);
+            counted_from = now;
+            counted_from_frame = shown;
+        }
+        // By where the keys are, so that the four under the left hand move on any keyboard.
+        const bool* keys = SDL_GetKeyboardState(nullptr);
+        const auto held = [keys](SDL_Scancode forwards, SDL_Scancode backwards) {
+            return static_cast<float>(keys[forwards]) - static_cast<float>(keys[backwards]);
+        };
+        const float distance = speed * passed * (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT] ? hurry : 1.0F);
+        stage.move(glm::vec3(held(SDL_SCANCODE_D, SDL_SCANCODE_A), held(SDL_SCANCODE_E, SDL_SCANCODE_Q),
+                             held(SDL_SCANCODE_W, SDL_SCANCODE_S)) * distance);
+        stage.look.turn(held(SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT) * turn_per_second * passed,
+                        held(SDL_SCANCODE_UP, SDL_SCANCODE_DOWN) * turn_per_second * passed);
+
+        // One block a frame keeps the frames coming while the camera moves into new ground.
+        stage.load_around(1);
+        if (auto current = stage.title(); current != title) {
+            title = std::move(current);
+            SDL_SetWindowTitle(window.handle, title.c_str());
+        }
+        stage.advance(passed);
+        const bool drawn = target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
+        if (!drawn) {
+            SDL_Delay(20);
+        } else if (++shown; options.frames && shown >= *options.frames) {
+            running = false;
+        }
+    }
+    device.wait_idle();
+    if (!options.wait_for_display && shown != 0) {
+        const double seconds = static_cast<double>(SDL_GetTicksNS() - start) * 1e-9;
+        std::cout << "showed " << shown << " frames in " << seconds << " s with " << device.name() << ", "
+                  << static_cast<double>(shown) / seconds << " a second\n";
+    }
+    return finish(device);
+}

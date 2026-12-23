@@ -31,6 +31,7 @@ installs under test.
 | `TERRDATA.GRD`, `TERRDATA.QAD` | Overworld: heights, water, level of detail, and the texture and road of each tile | [terrain.md](terrain.md) | `TerrainGrid`, `TerrainQuadtree` |
 | `TERRDATA.TEX` | Overworld ground textures | [terrain.md](terrain.md#textures-terrdatatex) | `TerrainTextureIndex`, `TerrainTexture` |
 | `TERRDATA.OBJ`, `TERRDATA.LST` | Overworld scenery and placed props, items and monsters | [terrain.md](terrain.md#scenery-terrdataobj) | `TerrainObject`, `TerrainPlacement` |
+| `roadway/roadway.al8`, `terrmap/RGBBUMPMAP.BMP` | Overworld: the pieces of road, and the grain of colour on the ground | [terrain-drawing.md](../systems/terrain-drawing.md) | `AlTexture`, `read_indexed_bmp` |
 | `*.gr2` | Models and animations: meshes, skeletons, materials, curves and the textures packed inside | [gr2.md](gr2.md) | `Gr2File`, `Gr2Object`, `Gr2Scene` |
 | `CacheTex/*.bmp`, `CacheTex/*.tga` | The textures of models that do not carry their own: BMP of 24 bits, TGA of 32 bits with alpha, neither compressed | [model-drawing.md](../systems/model-drawing.md#the-texture-of-a-group) | `read_picture` |
 

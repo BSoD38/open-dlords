@@ -35,6 +35,7 @@
 #include "odl/level/props.h"
 #include "odl/level/water.h"
 #include "odl/model/drawable.h"
+#include "odl/terrain/ground.h"
 
 #include "temporary_directory.h"
 
@@ -1623,6 +1624,78 @@ TEST_CASE("game data: the terrain files parse and agree with each other") {
             }
         }
         CHECK(other_pixels == 0);
+    }
+}
+
+TEST_CASE("game data: every block of the overworld makes ground, with the game's roads, water and noise") {
+    using odl::terrain::GroundMesh;
+    using odl::terrain::GroundPoint;
+    const auto in_folder = [](const fs::path& root, std::string_view folder, std::string_view name) {
+        const auto found = find_file_ignoring_case(root, folder);
+        REQUIRE(found);
+        const auto file = find_file_ignoring_case(*found, name);
+        REQUIRE(file);
+        return read_file(*file);
+    };
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+
+        // Its sides divide a block's, so the noise of a point is the same counted from the
+        // block's corner as from the corner of the blocks the game holds.
+        const auto noise = read_indexed_bmp(in_folder(root, "terrmap", "RGBBUMPMAP.BMP"));
+        CHECK(noise.width == 64);
+        CHECK(noise.height == 64);
+        const auto roads = AlTexture::parse(in_folder(root, "roadway", "roadway.al8"));
+        CHECK(roads.frames.size() == TerrainQuadtree::road_pieces);
+        CHECK(roads.width == 256);
+        CHECK(roads.height == 256);
+
+        const auto directory = TerrainFiles::find(root);
+        REQUIRE(directory);
+        const TerrainFiles terrain(*directory);
+        const auto texture_count = terrain.textures().textures.size();
+        std::size_t road_tiles = 0;
+        std::size_t sheets = 0;
+        std::size_t level_sheets = 0;
+        std::size_t out_of_place = 0;
+        std::set<std::uint16_t> pieces;
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            const auto quadtree = terrain.quadtree(block);
+            const auto mesh = odl::terrain::build_ground(terrain.grid(block), quadtree, noise);
+            REQUIRE(mesh.points.size() == Terrain::points_per_side * Terrain::points_per_side);
+            REQUIRE(mesh.water.size() % GroundMesh::vertices_per_sheet == 0);
+            road_tiles += mesh.road_tiles;
+            sheets += mesh.water.size() / GroundMesh::vertices_per_sheet;
+            for (std::size_t z = 0; z < TerrainQuadtree::tiles_per_side; ++z) {
+                for (std::size_t x = 0; x < TerrainQuadtree::tiles_per_side; ++x) {
+                    const auto& covered = mesh.tile(x, z);
+                    const auto& tile = quadtree.tile(x, z);
+                    const bool as_the_file = covered.texture == tile.texture && covered.texture < texture_count &&
+                                             (covered.laying & 7) == GroundPoint::laying_of(tile.turns, tile.flipped);
+                    out_of_place += as_the_file ? 0 : 1;
+                    if (covered.road != GroundPoint::no_road) {
+                        pieces.insert(covered.road);
+                    }
+                }
+            }
+            for (std::size_t sheet = 0; sheet < mesh.water.size(); sheet += GroundMesh::vertices_per_sheet) {
+                const float height = mesh.water[sheet].position.y;
+                level_sheets += std::all_of(mesh.water.begin() + static_cast<std::ptrdiff_t>(sheet),
+                                            mesh.water.begin() + static_cast<std::ptrdiff_t>(sheet + 4),
+                                            [height](const auto& corner) { return corner.position.y == height; })
+                                    ? 1
+                                    : 0;
+            }
+        }
+        CHECK(road_tiles == 12688);
+        CHECK(sheets == 97423);
+        CHECK(out_of_place == 0);
+        CHECK(pieces.size() == TerrainQuadtree::road_pieces);
+        CHECK(*pieces.rbegin() == TerrainQuadtree::road_pieces - 1);
+        // The water of the overworld slopes with the ground: hardly a sheet has its corners at
+        // one height.
+        CHECK(level_sheets == (steam ? 615 : 0));
     }
 }
 

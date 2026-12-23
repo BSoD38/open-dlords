@@ -1,0 +1,45 @@
+#pragma once
+
+#include "odl/render/device.h"
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+
+struct TerrainOptions {
+    std::filesystem::path game_dir;
+    std::optional<std::filesystem::path> shot;
+    VkExtent2D size{1280, 720};
+    // In world units, looking along the world's z. Without it the camera stands where the party
+    // arrives, turned as the party is.
+    std::optional<glm::dvec3> position;
+    // One of the entries the game brings the party to the overworld by.
+    std::optional<std::uint8_t> arrival;
+    std::optional<float> yaw;
+    std::optional<float> pitch;
+    bool textured = true;
+    bool lit = true;
+    bool roads = true;
+    bool water = true;
+    bool fog = true;
+    // Of the day, from 0 to 24.
+    float hour = 12.0F;
+    // How long the overworld's clock has run when a shot is taken.
+    float seconds = 0.0F;
+    // How far the ground is drawn, in cells. Without it, as far as the game's view goes. The fog
+    // starts and ends as many times as far as the game's as the reach is of the game's.
+    std::optional<float> reach;
+    std::filesystem::path import_dir;
+    // In a window, how many frames to show before leaving; with a shot, how many times to draw
+    // the picture, to say how long a frame takes.
+    std::optional<std::uint64_t> frames;
+    // In a window: show frames at the display's rate, not as fast as they are drawn.
+    bool wait_for_display = true;
+    odl::render::DeviceOptions device;
+};
+
+// Both return the viewer's exit code. `shoot_terrain` writes `options.shot` without a window.
+int shoot_terrain(const TerrainOptions& options);
+int show_terrain(const TerrainOptions& options);

@@ -4,6 +4,9 @@
 
 // A camera that moves freely through a level, in the level's units.
 struct Fly {
+    // How much it sees from the bottom of the frame to the top, in radians.
+    static constexpr float field_of_view = 1.0F;
+
     glm::vec3 position{0.0F};
     float yaw = 0;   // radians about Y, from +Z towards +X
     float pitch = 0; // radians above the horizon

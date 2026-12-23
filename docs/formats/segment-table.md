@@ -243,9 +243,10 @@ the last hour running on into the first:
 | Collector's Edition | 0 | 0 | 0.25 | 0.5 | 0.75 | 1 | 0.75 | 0.5 | 0.25 | 0 | 0 |
 | Steam Edition | 0 | 0.25 | 0.5 | 0.7 | 0.9 | 1 | 0.9 | 0.7 | 0.5 | 0.25 | 0 |
 
-Two more routines of the Collector's Edition ask for the daylight: `0051ac40`, which lies
-among the routines of the sky, and the part of the fog routine that passes 0.8 less the
-daylight, and no less than 0, on to `0052cf60`. What either does with it has not been read.
+Two more routines of the Collector's Edition ask for the daylight: `0051ac40`, which makes
+[the light of the day on the terrain](../systems/terrain-drawing.md#the-light-of-the-day),
+and the part of the fog routine that passes 0.8 less the daylight, and no less than 0, on
+to `0052cf60`. What the second does with it has not been read.
 
 The colours are 16-bit numbers in the data of the executable, from `00604b64` in the
 Collector's Edition and `00754a9c` in the Steam release, and the rules are the cases of a

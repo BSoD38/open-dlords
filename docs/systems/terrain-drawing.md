@@ -1,0 +1,311 @@
+# How the game draws the overworld
+
+Read in the executable of the Collector's Edition (1.5C); addresses are its own. Of the
+Steam release the colour of the ground, the light of the day, the water and the fog were
+compared: [the differences](#the-two-releases) are a handful of numbers.
+
+What the terrain's files hold is in [terrain.md](../formats/terrain.md). `odl::terrain` and
+`odl::render::TerrainRenderer` follow this page as far as [they go](#what-the-code-here-does);
+[the viewer](../viewer.md#the-overworld) shows the result.
+
+World units are used throughout: a cell of the terrain's grid is 1,024 of them, a tile two
+cells, a block 128 cells.
+
+## The frame
+
+`00536c80` draws the terrain for a view:
+
+1. It keeps the four by four blocks around the eye in memory (`00532b00`).
+2. It walks the quadtree of each block and decides which nodes to draw whole and which to
+   draw as their children (`00534470`, by the rule in
+   [terrain.md](../formats/terrain.md#level-of-detail)). A second walk (`00534370`) goes to
+   the four sides of every node that is drawn whole (`005342f0`).
+3. It sets the fog (`0040e6a0`) and draws the sky (`0051b080`).
+4. It sets the device for the ground (`00410420`) and draws the chosen nodes (`00534af0`),
+   a tile with `00535300`.
+5. It draws the scenery (`00534820`, `00534910`).
+
+A tile with water does not draw its water there. It queues a sheet, and the game's frame
+routine (`00442b90`) draws the queued sheets later with `00537020`, see [water](#water).
+
+## A tile
+
+A tile is nine points of the grid: its corners, the middles of its sides and its middle.
+The game takes them in this order, in cells from the tile's corner of lowest x and z:
+
+```
+(0,0) (1,0) (2,0) (2,1) (2,2) (1,2) (0,2) (0,1) (1,1)
+```
+
+and draws a fan of eight triangles about the last. A bigger node is drawn the same way
+from nine of its own points.
+
+### Where the texture lies
+
+A point `dx` and `dz` cells from the tile's corner has, before the tile's turns
+(table at `0068275c`):
+
+```
+u = dx / 2        v = 1 − dz / 2
+```
+
+`v` is 0 at the picture's top, so an unturned picture has its left at the tile's lower x
+and its top at the higher z. `00410c20` then turns and mirrors the coordinates by the tile's
+[orientation word](../formats/terrain.md#orientation-of-a-tiles-texture):
+
+- not mirrored, for each quarter turn: `(u, v)` becomes `(v, 1 − u)`;
+- mirrored: `u` becomes `1 − u` first, and each quarter turn takes `(u, v)` to `(1 − v, u)`.
+
+This lays the picture so that each of its corners shows the ground number the tile has
+there, which is the rule of the format page read the other way.
+
+A coordinate is not left at the picture's edge. The Collector's Edition moves one that is
+exactly 0 or 1 in by 1/512 (`00600a20`), half a pixel of the small copy of a texture. The
+Steam release keeps every coordinate between 1/32 and 31/32 (`00752310`), which cuts eight
+pixels off each side of the picture.
+
+For a node bigger than a tile the coordinates are multiplied by the node's size in tiles
+(`00682758`).
+
+### The textures
+
+`0052efb0` gives the texture of a number. The game keeps 224 of them at a time, each with
+both of [its copies](../formats/terrain.md#textures-terrdatatex), and drops the one that
+was not asked for the longest. A node whose middle is more than 12,288 units from the eye
+is drawn with the copy of 128 pixels, a nearer one with the copy of 256 (`00535cb3`).
+
+### States
+
+`00410420` sets the device for the ground: no blending and no alpha test, the depth tested
+and written, triangles that turn counter-clockwise left out, linear filters, anisotropic
+where the card has them, and the levels of detail as a setting of the game says.
+
+## The colour of the ground
+
+`00536760` makes a vertex of each point (Steam `00566cb0`, with the same numbers). With `S`
+the point's shade, `x` and `z` its cells, and `P` the picture `terrmap/RGBBUMPMAP.BMP`,
+64 pixels a side and 8 bits a pixel, read as numbers without its palette, `W` wide and `H`
+high, in rows from the top:
+
+```
+red   = S + P[(z mod H) · W + x mod W] × 0.140625 − 18
+green = S + P[(x mod H) · W + z mod W] × 0.140625 − 18
+blue  = S + P[(H − z mod H + 1) · W − x mod W] × 0.140625 − 18
+```
+
+each kept between 0 and 255. The three colours so read the same picture three ways:
+as it is, with x and z changed over, and from the far corner backwards. A number of the
+picture adds between −18 and almost 18 to the shade, and the ground gets a faint grain of
+colour that comes round every 64 cells.
+
+The sum for blue reads one row past the picture's end where `z mod H` is 0, and one pixel
+past it where `z mod H` is 1 and `x mod W` is 0. Both releases do, and show there whatever
+lies in memory after the picture.
+
+The game counts the cells from the corner of the blocks it holds, which is a whole number
+of blocks from the terrain's corner: for a picture whose sides divide 128, the same as
+counting from a block's own corner.
+
+The colour is then multiplied by [the light of the day](#the-light-of-the-day), each part
+divided by 255 and cut to a whole number. The texture is multiplied by it.
+
+### Lights
+
+The second byte of a grid point, which the file leaves 0, is the light of light sources in
+memory. `0052f350` lays a light of a colour and a radius on the grid (the light the party
+carries comes through it, from `0043a030`), at most 16 of them in a frame. For every point
+within the radius, with `f` = 1 − distance / radius and `M` the largest part of the light's
+colour:
+
+```
+shade = the larger of the shade and M × f, at most 255
+light = the larger of the light and 255 × f
+```
+
+`0052f260` puts the shades back and clears the lights at the start of the next frame.
+
+Where the light byte `L` of a point is above 0, the Collector's Edition mixes the colour
+above with the colour before the light of the day: `(L × own + (255 − L) × in daylight) /
+255`. A lit place so shows its own colour at night. The Steam release mixes towards a fixed
+pale blue of (81, 91.8, 191.25) in place of the point's own colour.
+
+## The light of the day
+
+`0051ac40` makes the colour the ground is multiplied by (Steam `0053e960`). With `d` the
+[daylight](../formats/segment-table.md#the-colour-of-the-fog) from 0 to 1 and `n` = 1 − d:
+
+```
+light = 160 d + 96, between 32 and 255
+red = green = light − 32 n        blue = light
+```
+
+Noon is white and midnight (64, 64, 96): a quarter of noon's red and green, and more of its
+blue. The Steam release has `112 d + 144`, which makes its midnight (112, 112, 144).
+
+A second colour is lifted towards white, `C + 32 (1 − C / 255)` for each part, and lights
+[the water](#water).
+
+### The red sky
+
+While the game is in segment 0 and the place its frame routine goes by (`0311d360`) lies in
+the south-west of the terrain, at x below 393,216 and z below 786,432, three blocks by six,
+the game has another sky and lights the ground red: red is 96 and green and blue are
+`96 − 32 n`, whatever the hour. The Steam release has 128 for 96. The fog changes there
+too, see [fog](#fog).
+
+## Roads
+
+`00534ec0` draws a tile with a road a second time, over its ground: with frame `piece` of
+`roadway/roadway.al8`, laid by the road's own turns and mirroring as the texture is by the
+tile's, in the same colours, blended by the picture's alpha. A piece of 14 or more is not
+drawn; the file has 14 frames.
+
+## Water
+
+A tile with the water flag gets a sheet of two triangles over its four corners
+(`0051b6a0`), each at the water height of its grid point. The heights differ from corner
+to corner: the water lies on the ground's slopes rather than level. In the Collector's
+Edition no sheet of the 97,423 has four equal heights, and half of them span more than 200
+units.
+
+The corners are taken as (x, z + 2), (x + 2, z + 2), (x, z), (x + 2, z) and drawn as a
+strip (table at `00660ff0`), so the two triangles meet between the corner of lowest x and z
+and the one of highest.
+
+A corner's colour is `(108, 162, 135) × S / 255` in whole numbers, with `S` the shade of
+its grid point, times the lifted [light of the day](#the-light-of-the-day), divided by 255
+and cut. Its alpha is 255.
+
+`00537020` draws the sheets as [the water of a level](level-drawing.md#water) is drawn,
+with the same two textures, clock and states, and with these differences:
+
+- The shaders are `shaders\BumpWaveFQ.vso` and `shaders\BumpWavePQ.pso`. They do what the
+  level's pair does with the colour of the vertex in place of the lightmap, and nothing
+  above 1.
+- The wave coordinates are the world's x and z divided by 16,384, each counted from a
+  multiple of 16,384.
+- The picture to mirror is `skywrapE.bmp` in all four segments of the terrain.
+
+## Fog
+
+The terrain's segments have their own
+[ranges of fog](../formats/segment-table.md#the-settings-in-each-release), and the
+[two sums](level-drawing.md#fog) are those of a level. In world units:
+
+| | Ground, by depth into the view | Water and models, by distance | View distance |
+|---|---|---|---|
+| Collector's Edition | 25,600 to 65,400 | 25,600 to 65,400 | 71,680 |
+| Steam Edition | 30,720 to 104,000 | 30,720 to 106,496 | 106,496 |
+
+The ground clears 25 cells from the eye and is gone at 64, in the Steam release at 30 and
+at 102. The end of the first range is used as the segment gives it: on the terrain the
+Collector's Edition does not shorten it by the view distance.
+
+The colour follows [rule 0](../formats/segment-table.md#the-colour-of-the-fog) and the
+hour. On coming under [the red sky](#the-red-sky) the game's frame routine (`00442b90`)
+sets rule 5 and the ranges of the Collector's Edition, in both releases, and on leaving it
+the rule and the ranges of the segment again.
+
+## The two releases
+
+| | Collector's Edition | Steam Edition |
+|---|---|---|
+| A texture coordinate at the picture's edge | Moved in by 1/512 | Kept between 1/32 and 31/32 |
+| Light of the day | 160 d + 96 | 112 d + 144 |
+| Red under the red sky | 96 | 128 |
+| What a light source mixes into the ground | The point's own colour | A fixed pale blue |
+| Fog and view distance | See [fog](#fog) | Farther |
+| Sheets of water with four equal heights | None | 615 |
+
+The noise, the sums of the colours, the roads, the water's colour and the order of a
+tile's points are the same.
+
+## What the code here does
+
+The code keeps what the picture is made of and not how the game holds it: a block is its
+grid of points once, where the game makes nine points of its own for each tile as it draws
+it.
+
+`odl::terrain::build_ground` makes the `GroundMesh` of a block from its grid, its quadtree
+and the noise picture: the 129 by 129 points of the grid, each with its height, its shade
+and the three numbers of its noise, in 12 bytes. Where a point stands is in its number.
+The point in the middle of a tile also says what covers the tile: which texture, which
+piece of road and how each of the two lies. `odl::terrain::Rules` holds the numbers in
+which the releases differ. `noise_at`, `colour_of`, `water_colour`, `laid_on_tile`,
+`day_colours` and `in_daylight` are the sums above, one each.
+
+The triangles are the game's, a fan of eight about the middle of each tile, because the
+colours of the points spread over the ground by them. Every block has the same ones, and
+each names its tile's middle first: that is the point a triangle takes its tile's texture
+and road from. Where a pixel lies in the tile's picture is worked out for the pixel, from
+how far along the tile it is and how the picture lies, which comes to what the game's
+coordinates at the nine points come to.
+
+Every tile is built, at every distance. The game's choice between a node and its children
+saved triangles that a card of today draws without effort: a block is 32,768 of them. It
+also made the ground change shape as the eye came nearer. The quadtree's roughness and the
+fixed-detail flag are so not used here.
+
+`odl::render::TerrainRenderer` draws the blocks it is given:
+
+- The ground's textures are one stack of pictures in the 16 bits a pixel of the file,
+  filled a texture at a time as blocks come to need them. Each has levels of detail down to
+  a pixel, made here from the copy of 256: the far ground is blurred by them where the
+  game changes to its copy of 128. The stack has room for every texture of the file, some
+  118 MB of the card's memory, where the game keeps 224 textures at a time. Vulkan asks
+  every device for the 16-bit format; a device that lacks it all the same, as an older Mac
+  may through MoltenVK, has no other way here yet.
+- The colour of a point is worked out in the vertex shader from the shade and the noise,
+  with the game's numbers and the cut to a whole number, so the light of the day can change
+  without the blocks being built again.
+- A tile's piece of road is blended over its texture in the same pass. Both are multiplied
+  by the same colour, which comes to what the game's second pass leaves.
+- Textures do not repeat: the sampler holds the picture's edge.
+- A block is drawn from where the eye is, the difference worked out in double precision,
+  so the far corner of the terrain, two million units from its origin, is drawn as finely
+  as the near one.
+- A block's points are in the card's own memory, 200 kB of them, and 51 MB for the whole
+  land. In memory that the program can write, a card of its own reads them across the bus
+  in every frame, which can take longer than drawing them.
+- How far a tile's picture is cut short of its edges is the renderer's to be told, with
+  the light of the day and the fog: a block is built the same for both releases.
+- A block whose box, by its lowest and its highest ground, lies wholly beyond one edge of
+  the view is left out of the frame, and its water by the box of its sheets
+  (`odl::render::out_of_sight`).
+- The fog is worked out for each pixel: the ground by its depth into the view, the water by
+  its distance from the eye.
+- The water takes the surface of [a level's water](level-drawing.md#what-a-pixel-shows),
+  the colour of its corners in place of a lightmap, and waves by the world's x and z.
+
+Where the game reads the blue of the noise past the picture's end, the code reads on from
+the picture's start.
+
+`odl::terrain::under_red_sky` says where the red sky lies and what it makes of a segment's
+settings, and `fog_of` gives the fog of the terrain in world units. `stretched` gives the
+fog of a view that reaches farther than the game's: it starts and ends as many times as
+far, so that as much of the view is clear. Nothing in the files holds the view to the
+game's distance, which is of its fog, its far plane and the four by four blocks it keeps.
+
+It does not yet draw:
+
+- The sky.
+- The scenery of `TERRDATA.OBJ` and the objects of `TERRDATA.LST`.
+- The light of light sources on the ground, and so the light the party carries.
+- The Steam release's weather, which greys the fog.
+
+## Open points
+
+- What the second walk of the quadtree does at the sides of a node (`005342f0`): it is
+  where neighbours of different detail would be made to meet.
+- Which texture a node bigger than a tile is drawn with, and how the device is told to
+  repeat it.
+- How the texture and the vertex's colour are combined: `00410420` does not set it, and
+  the code here multiplies them.
+- How far the waves of the terrain's water slide. The vertex shader of the terrain slides
+  them by a constant that the routine for a model's shaders (`00482d40`) sets and that was
+  not read; the code here slides them as a level's.
+- How the four segments of the terrain share it out, and the flag the Steam release also
+  asks for before it shows the red sky (`007dab34`).
+- The routine of the Steam release that lays a light on the grid (`005612a0`), and why it
+  mixes towards a fixed colour.
+- What a device without shaders draws of the terrain's water.

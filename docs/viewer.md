@@ -9,7 +9,8 @@ It plays a model's animation as Granny works it out, round and round, which is w
 game has a model do that it has just made. Other animations of the model can be played on
 it, once at a time if asked.
 
-With `--level` it shows a [level](#levels) instead, its walls and its props, to fly through.
+With `--level` it shows a [level](#levels) instead, its walls and its props, to fly through,
+and with `--overworld` the ground and the water of [the overworld](#the-overworld).
 
 ## Building
 
@@ -45,7 +46,7 @@ names a model by a creature's body instead.
 | `--farthest-first` | Sorts blended triangles the way blending wants, not the way the game does |
 | `--clear-undefined` | Leaves out the textures whose alpha the game reads from memory nothing wrote |
 | `--import-dir <dir>` | Where the data imported from the game's executable is kept |
-| `--device <name>` | Part of the name of the graphics device to use |
+| `--device <name>` | Part of the name of the graphics device to use. Without it, of those that can show the window, a card of its own before graphics built into the processor. The viewer says which it draws with when the window opens |
 | `--devices` | Lists the graphics devices and leaves |
 | `--validate` | Has Vulkan's validation layer check every call; the viewer ends with status 3 if it finds fault |
 | `--frames <n>` | Leaves after showing n frames |
@@ -229,11 +230,93 @@ What is not there yet:
   the fire on the logs of a fireplace, which are dark here but for the glow of the light at
   their heart.
 - The monsters and items of the level, and the sky.
-- The overworld.
 
 Props the game makes without drawing them are left out. A prop whose model the install has
 no file for is left out too, and the viewer says how many: the Steam release has such props
 in its level `BSP_BLANK`.
+
+## The overworld
+
+```sh
+dlview "/path/to/Dungeon Lords" --overworld
+```
+
+`--overworld` shows the land between the levels: its ground with the textures, the shade
+and the roads of its tiles, in the light of the hour, and its water, both in the fog, as
+the game draws them ([systems/terrain-drawing.md](systems/terrain-drawing.md)). The camera
+flies over it. It starts where the party arrives by the first of the game's
+[entries to the overworld](formats/segment-table.md#where-the-party-arrives), a little
+above the ground, and looks along the entry's heading, the way a member of the party
+faces by its own in a level
+([systems/level-drawing.md](systems/level-drawing.md#the-light-the-party-carries)).
+
+The ground is drawn at its finest everywhere, as far as the game's view goes: the viewer
+does not change the shape of far ground as the game does. Blocks of terrain are read as the
+camera comes near them, one in a frame, and let go when it has left them behind; a block
+shows when it is read, so that flying fast the far ground can come in a moment late.
+
+The view can reach farther than the game's, which is the viewer's own and not the game's
+look: `--reach`, and V and C in the window, set how far the ground is drawn. The fog then
+starts and ends as many times as far as the game's as the reach is of the game's view, so
+that as much of what is seen is clear as in the game. No place of the land is more than
+2,897 cells from another. Of the blocks within the reach, those that are wholly out of
+sight are left out of a frame; the others are drawn at their finest however far they are.
+
+The light of the day, the reach of the fog and how near its edge a tile's picture is cut
+are those of the release shown, which the viewer tells by `DLSteamEdition.exe` as for a
+level. In the south-west of the land the ground is lit red and the fog is that of the
+game's red sky. The fog, the hours and the places of arrival come from
+[the import](#the-import).
+
+| Option | Does |
+|---|---|
+| `--arrival <number>` | Stands where the party arrives by that entry to the overworld. Without it, by the first |
+| `--at <x>,<y>,<z>` | Stands at that place, in world units: 1,024 to a cell of the terrain. The camera then looks along the world's Z, level, until `--yaw` and `--pitch` turn it |
+| `--yaw <degrees>`, `--pitch <degrees>` | Looks that way: from the world's Z towards its X, and above the horizon |
+| `--hour <0-24>` | The hour that lights the ground and colours the fog. Noon without it |
+| `--reach <cells>` | Draws the ground that far from the camera, in cells, at most 4,096, with the fog as many times as far. Without it, as far as the game's view: 70 cells in the Collector's Edition, 104 in the Steam release |
+| `--no-vsync` | In the window, shows frames as fast as they are drawn where the window system lets it, not at the display's rate, and says on leaving how many frames a second were shown |
+| `--unlit` | Shows the ground's textures without its shade and the light of the day |
+| `--light-alone` | Shows the shade and the light on white ground |
+| `--no-roads` | Leaves the roads out |
+| `--no-water` | Leaves the water out |
+| `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
+| `--seconds <s>` | With `--shot`: how long the water has run |
+
+`--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
+With `--shot`, `--frames <n>` also draws the picture n more times, without reading it back
+from the card, and says how long one took.
+
+| Input | Does |
+|---|---|
+| The keys where W, A, S and D are on a QWERTY keyboard | Forwards, left, backwards, right, whatever the keyboard's layout |
+| Those of Q and E | Down, up |
+| Shift | Four times as fast |
+| Wheel | Faster, slower |
+| Drag with the left button, the arrows | Looks around |
+| N, P | Stands at the next place of arrival, the one before |
+| Page Up, Page Down | An hour earlier, an hour later |
+| R | Back to the start |
+| L | The ground with its light, without it, the light alone |
+| K | The roads, hidden and shown |
+| H | The water, hidden and shown |
+| G | The fog, off and on |
+| V, C | The ground drawn a quarter farther, and as much less far, between 8 and 4,096 cells |
+| Escape | Leaves |
+
+The window's title has how many of the blocks held were in sight in the last frame, the
+reach in cells, the hour, what is left out, whether the camera is under the red sky, where
+the camera is, which `--at` takes, and how many frames a second were shown over the last
+half second.
+
+What is not there yet:
+
+- The sky: where no ground is drawn the window has the colour of the fog.
+- The trees, rocks and plants of the terrain, and the props, items and monsters placed
+  on it.
+- The light the party carries, and every other light on the ground.
+- The Steam release's weather.
+- The camera goes through the ground and under the water, which it sees from below.
 
 ## The import
 
@@ -242,7 +325,8 @@ The viewer needs the names that the executable lists for its textures
 bodies, and for the props of a level the table of models, the lights that props carry and
 paint, and how much a prop takes of the light on it
 ([formats/prop-lights.md](formats/prop-lights.md)). Before it shows the first model
-or level, it has the importer write them, with the rest of what the importer takes out of
+or level, or the overworld, which needs the segments' settings
+([formats/segment-table.md](formats/segment-table.md)), it has the importer write them, with the rest of what the importer takes out of
 the executable. Without `--import-dir` the imported files go
 into a folder `imported` in the per-user data folder that SDL gives for `open-dlords`. They
 are written again only when the executable is another one or the formats have changed.
@@ -268,6 +352,9 @@ are written again only when the executable is another one or the formats have ch
 | `odl::level::WavePicture`, `WaterMotion` | The slopes of the water's waves from a picture of heights, and how far the waves have slid and turned at a time |
 | `odl::level::doors_of`, `Door`, `placements` | The doors of a level, how far each opens and where its model stands at a place between shut and open |
 | `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures times its lightmap, each of the level's models where it is placed, and then its water with the game's arithmetic |
+| `odl::terrain::build_ground`, `GroundMesh` | A block of the overworld: the points of its grid with their height, shade and noise, what covers each tile on the point in its middle, and a sheet for each tile with water |
+| `odl::terrain::day_colours`, `under_red_sky`, `fog_of` | The light of the day on the overworld by the release's numbers, where the red sky lies, and the overworld's fog |
+| `odl::render::TerrainRenderer` | Draws blocks of the overworld from where the eye is: the ground with its textures from one stack, its roads and its colour, and the water. Leaves out the blocks that `out_of_sight` finds beyond an edge of the view |
 | `tools/dlview` | The window, the camera and the command line |
 
 `odl::model` and `odl::level` need no graphics device, and neither do their tests.
@@ -282,5 +369,6 @@ pixels; on a machine without a Vulkan device it checks nothing. `ODL_RENDER_TEST
 - A model shown by itself is lit by one far light of the viewer's own.
 - Each file is shown by itself: not in a level, no attachments, none of the pictures that
   take the place of a character's textures.
-- What a level is shown without is listed [above](#levels).
+- What a level is shown without is listed [above](#levels), and what the overworld is
+  shown without [there](#the-overworld).
 - The rest is listed in [systems/model-drawing.md](systems/model-drawing.md#what-the-code-here-does-not-do).

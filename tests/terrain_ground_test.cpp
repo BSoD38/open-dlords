@@ -1,0 +1,381 @@
+#include "odl/formats/byte_reader.h"
+#include "odl/terrain/day.h"
+#include "odl/terrain/ground.h"
+#include "odl/terrain/rules.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+using namespace odl;
+using formats::Terrain;
+using formats::TerrainGrid;
+using formats::TerrainQuadtree;
+using terrain::GroundMesh;
+using terrain::GroundPoint;
+
+namespace {
+
+constexpr std::size_t tiles = TerrainQuadtree::tiles_per_side;
+constexpr std::size_t points = Terrain::points_per_side;
+
+// Four across and two down, each pixel ten times its place in the picture.
+formats::IndexedPicture noise_of_eight() {
+    return {4, 2, {0, 10, 20, 30, 40, 50, 60, 70}};
+}
+
+float height_at(std::size_t x, std::size_t z) {
+    return static_cast<float>(x) * 3.0F - static_cast<float>(z) * 7.0F;
+}
+
+float water_at(std::size_t x, std::size_t z) {
+    return 500.0F + static_cast<float>(x) + static_cast<float>(z) * 2.0F;
+}
+
+std::uint8_t shade_at(std::size_t x, std::size_t z) {
+    return static_cast<std::uint8_t>((x * 5 + z * 11) % 256);
+}
+
+TerrainGrid sloping_grid() {
+    TerrainGrid grid;
+    for (std::size_t z = 0; z < points; ++z) {
+        for (std::size_t x = 0; x < points; ++x) {
+            grid.points.push_back({height_at(x, z), water_at(x, z), shade_at(x, z)});
+        }
+    }
+    return grid;
+}
+
+TerrainQuadtree bare_tiles() {
+    TerrainQuadtree tree;
+    tree.tiles.resize(tiles * tiles);
+    return tree;
+}
+
+} // namespace
+
+TEST_CASE("the terrain's noise picture gives a point three numbers, each read its own way") {
+    const auto noise = noise_of_eight();
+    CHECK(terrain::noise_at(noise, 2, 1) == std::array<std::uint8_t, 3>{60, 10, 60});
+    CHECK(terrain::noise_at(noise, 1, 1) == std::array<std::uint8_t, 3>{50, 50, 70});
+    // Green is read with x and z changed over, so the numbers come round after a length that
+    // both of the picture's sides divide.
+    CHECK(terrain::noise_at(noise, 5, 5) == terrain::noise_at(noise, 1, 1));
+    CHECK(terrain::noise_at(noise, 130, 129) == terrain::noise_at(noise, 2, 1));
+    CHECK(terrain::noise_at(noise, 5, 3) != terrain::noise_at(noise, 1, 1));
+
+    SUBCASE("the blue that the game reads from past the picture's end is read from its start") {
+        CHECK(terrain::noise_at(noise, 3, 0) == std::array<std::uint8_t, 3>{30, 40, 10});
+        CHECK(terrain::noise_at(noise, 0, 1) == std::array<std::uint8_t, 3>{40, 10, 0});
+    }
+    SUBCASE("a picture without its pixels is refused") {
+        CHECK_THROWS_AS(terrain::noise_at({}, 0, 0), formats::FormatError);
+        CHECK_THROWS_AS(terrain::noise_at({4, 2, {1, 2, 3}}, 0, 0), formats::FormatError);
+        CHECK_THROWS_AS(terrain::noise_at({0, 2, {}}, 0, 0), formats::FormatError);
+    }
+}
+
+TEST_CASE("a point of the terrain has its shade with the noise laid over it, kept within a byte") {
+    const auto colour = terrain::colour_of(100, {0, 128, 255});
+    CHECK(colour[0] == doctest::Approx(82.0F));
+    CHECK(colour[1] == doctest::Approx(100.0F));
+    CHECK(colour[2] == doctest::Approx(117.859375F));
+    CHECK(terrain::colour_of(10, {0, 0, 128}) == std::array<float, 3>{0.0F, 0.0F, 10.0F});
+    CHECK(terrain::colour_of(250, {255, 128, 255}) == std::array<float, 3>{255.0F, 250.0F, 255.0F});
+}
+
+TEST_CASE("the terrain's water is one colour, darker with the shade of the ground under it") {
+    CHECK(terrain::water_colour(255) == std::array<std::uint8_t, 3>{108, 162, 135});
+    CHECK(terrain::water_colour(128) == std::array<std::uint8_t, 3>{54, 81, 67});
+    CHECK(terrain::water_colour(0) == std::array<std::uint8_t, 3>{0, 0, 0});
+}
+
+TEST_CASE("a picture is laid on a tile so that its corners show the ground the tile has there") {
+    // The corners of a tile in the order a tile keeps its ground numbers, across and up the tile,
+    // and where a picture has the corners in the order the texture file keeps them.
+    constexpr std::array<std::array<float, 2>, 4> tile_corners{{{0, 1}, {1, 1}, {1, 0}, {0, 0}}};
+    constexpr std::array<std::array<float, 2>, 4> picture_corners{{{0, 1}, {1, 1}, {1, 0}, {0, 0}}};
+
+    for (const bool flipped : {false, true}) {
+        for (std::uint8_t turns = 0; turns < 4; ++turns) {
+            CAPTURE(flipped);
+            CAPTURE(turns);
+            TerrainQuadtree::Tile tile;
+            tile.ground = {10, 11, 12, 13};
+            tile.turns = turns;
+            tile.flipped = flipped;
+            const auto of_picture = tile.ground_of_texture();
+            for (std::size_t corner = 0; corner < tile_corners.size(); ++corner) {
+                const auto laid =
+                    terrain::laid_on_tile(tile_corners[corner][0], tile_corners[corner][1], turns, flipped, 0.0F);
+                std::size_t shown = 0;
+                while (picture_corners[shown] != laid) {
+                    REQUIRE(++shown < picture_corners.size());
+                }
+                CHECK(of_picture[shown] == tile.ground[corner]);
+            }
+            CHECK(terrain::laid_on_tile(0.5F, 0.5F, turns, flipped, 0.0F) == std::array<float, 2>{0.5F, 0.5F});
+        }
+    }
+    // Only two bits of the turns count.
+    CHECK(terrain::laid_on_tile(1.0F, 0.0F, 5, false, 0.0F) == terrain::laid_on_tile(1.0F, 0.0F, 1, false, 0.0F));
+    // Between the corners the picture lies evenly.
+    CHECK(terrain::laid_on_tile(0.25F, 0.125F, 0, false, 0.0F) == std::array<float, 2>{0.25F, 0.875F});
+    CHECK(terrain::laid_on_tile(0.25F, 0.125F, 0, true, 0.0F) == std::array<float, 2>{0.75F, 0.875F});
+    CHECK(terrain::laid_on_tile(0.25F, 0.125F, 1, false, 0.0F) == std::array<float, 2>{0.875F, 0.75F});
+    CHECK(terrain::laid_on_tile(0.25F, 0.125F, 1, true, 0.0F) == std::array<float, 2>{0.125F, 0.75F});
+}
+
+TEST_CASE("a tile's picture stops short of its own edge, by more in the Steam release") {
+    const auto within = [](const terrain::Rules& rules, float across, float up) {
+        return terrain::laid_on_tile(across, up, 0, false, rules.texture_inset);
+    };
+    CHECK(within(terrain::collectors_rules, 0.0F, 0.0F) == std::array<float, 2>{1.0F / 512.0F, 511.0F / 512.0F});
+    CHECK(within(terrain::collectors_rules, 1.0F, 1.0F) == std::array<float, 2>{511.0F / 512.0F, 1.0F / 512.0F});
+    CHECK(within(terrain::collectors_rules, 0.5F, 1.0F) == std::array<float, 2>{0.5F, 1.0F / 512.0F});
+    CHECK(within(terrain::steam_rules, 0.0F, 0.0F) == std::array<float, 2>{1.0F / 32.0F, 31.0F / 32.0F});
+    CHECK(within(terrain::steam_rules, 1.0F, 0.5F) == std::array<float, 2>{31.0F / 32.0F, 0.5F});
+    // What is left of the picture is spread evenly over the tile.
+    CHECK(within(terrain::steam_rules, 0.25F, 0.75F) == std::array<float, 2>{8.5F / 32.0F, 8.5F / 32.0F});
+    // A turned picture stops as short.
+    CHECK(terrain::laid_on_tile(0.0F, 0.0F, 1, false, 1.0F / 32.0F) ==
+          std::array<float, 2>{31.0F / 32.0F, 31.0F / 32.0F});
+}
+
+TEST_CASE("every block of terrain has the same triangles: each tile a fan of eight about its middle") {
+    const auto indices = GroundMesh::indices();
+    REQUIRE(indices.size() == tiles * tiles * GroundMesh::indices_per_tile);
+    CHECK(GroundMesh::middle_of(0, 0) == points + 1);
+    CHECK(GroundMesh::middle_of(63, 63) == points * points - points - 2);
+    // The first triangle: the first tile's middle, then the point beside its corner, then the corner.
+    CHECK(indices[0] == points + 1);
+    CHECK(indices[1] == 1);
+    CHECK(indices[2] == 0);
+
+    std::vector<bool> named(points * points, false);
+    for (std::size_t tile_z = 0; tile_z < tiles; ++tile_z) {
+        for (std::size_t tile_x = 0; tile_x < tiles; ++tile_x) {
+            CAPTURE(tile_x);
+            CAPTURE(tile_z);
+            const std::size_t first = (tile_z * tiles + tile_x) * GroundMesh::indices_per_tile;
+            // Twice the area of each triangle on the ground, below zero for one that turns
+            // clockwise with x to the right and z upwards.
+            float twice_the_area = 0.0F;
+            bool all_clockwise = true;
+            bool all_within = true;
+            for (std::size_t corner = first; corner < first + GroundMesh::indices_per_tile; corner += 3) {
+                const auto at = [&](std::size_t which) {
+                    const std::size_t point = indices[corner + which];
+                    named[point] = true;
+                    const std::size_t x = point % points;
+                    const std::size_t z = point / points;
+                    all_within = all_within && x >= tile_x * 2 && x <= tile_x * 2 + 2 && z >= tile_z * 2 &&
+                                 z <= tile_z * 2 + 2;
+                    return std::array<float, 2>{static_cast<float>(x), static_cast<float>(z)};
+                };
+                const auto a = at(0);
+                const auto b = at(1);
+                const auto c = at(2);
+                const float turning = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                all_clockwise = all_clockwise && turning < 0.0F;
+                twice_the_area -= turning;
+                all_within = all_within && indices[corner] == GroundMesh::middle_of(tile_x, tile_z);
+            }
+            CHECK(all_clockwise);
+            CHECK(all_within);
+            CHECK(twice_the_area == 8.0F);
+        }
+    }
+    CHECK(std::all_of(named.begin(), named.end(), [](bool point) { return point; }));
+
+    const auto water = GroundMesh::water_indices();
+    REQUIRE(water.size() == tiles * tiles * GroundMesh::indices_per_sheet);
+    CHECK(std::vector<std::uint16_t>(water.begin(), water.begin() + 12) ==
+          std::vector<std::uint16_t>{0, 1, 2, 1, 2, 3, 4, 5, 6, 5, 6, 7});
+}
+
+TEST_CASE("a block's ground is the points of its grid, and the middle of a tile says what covers it") {
+    const auto grid = sloping_grid();
+    const auto noise = noise_of_eight();
+    auto tree = bare_tiles();
+    auto& turned = tree.tiles[5 * tiles + 3];
+    turned.texture = 7;
+    turned.turns = 1;
+    turned.flipped = true;
+    turned.road = TerrainQuadtree::Road{2, 3, false};
+    auto& plain = tree.tiles[63 * tiles + 63];
+    plain.texture = 600;
+    plain.turns = 2;
+    // The game keeps no picture for such a piece, and draws no road.
+    tree.tiles[9].road = TerrainQuadtree::Road{TerrainQuadtree::road_pieces, 1, true};
+
+    const auto mesh = terrain::build_ground(grid, tree, noise);
+    REQUIRE(mesh.points.size() == points * points);
+    CHECK(mesh.road_tiles == 1);
+    CHECK(mesh.water.empty());
+
+    std::size_t of_no_tile = 0;
+    for (std::size_t z = 0; z < points; ++z) {
+        for (std::size_t x = 0; x < points; ++x) {
+            const auto& point = mesh.points[z * points + x];
+            const bool as_the_grid = point.height == height_at(x, z) && point.noise == terrain::noise_at(noise, x, z) &&
+                                     point.shade == shade_at(x, z);
+            if (!as_the_grid) {
+                CAPTURE(x);
+                CAPTURE(z);
+                FAIL_CHECK("a point that is not the grid's");
+            }
+            if (x % 2 == 0 || z % 2 == 0) {
+                of_no_tile += point.texture == 0 && point.road == GroundPoint::no_road && point.laying == 0 ? 1 : 0;
+            }
+        }
+    }
+    CHECK(of_no_tile == points * points - tiles * tiles);
+
+    const auto& with_road = mesh.tile(3, 5);
+    CHECK(&with_road == &mesh.points[11 * points + 7]);
+    CHECK(with_road.texture == 7);
+    CHECK(with_road.road == 2);
+    CHECK(with_road.laying == (1 | GroundPoint::mirrored | 3 << GroundPoint::road_shift));
+
+    const auto& last = mesh.tile(63, 63);
+    CHECK(&last == &mesh.points[127 * points + 127]);
+    CHECK(last.texture == 600);
+    CHECK(last.road == GroundPoint::no_road);
+    CHECK(last.laying == 2);
+
+    CHECK(mesh.tile(9, 0).road == GroundPoint::no_road);
+    CHECK(mesh.tile(9, 0).laying == 0);
+    CHECK(mesh.tile(0, 0) == GroundPoint{height_at(1, 1), terrain::noise_at(noise, 1, 1), shade_at(1, 1)});
+
+    CHECK(GroundPoint::laying_of(0, false) == 0);
+    CHECK(GroundPoint::laying_of(3, true) == 7);
+    CHECK(GroundPoint::laying_of(6, false) == 2);
+}
+
+TEST_CASE("a tile with water has a sheet whose corners stand at the water's heights there") {
+    const auto grid = sloping_grid();
+    auto tree = bare_tiles();
+    tree.tiles[2 * tiles + 1].water = true;
+    tree.tiles[40 * tiles + 20].water = true;
+
+    const auto mesh = terrain::build_ground(grid, tree, noise_of_eight());
+    REQUIRE(mesh.water.size() == 2 * GroundMesh::vertices_per_sheet);
+    const std::array<std::array<std::size_t, 2>, 4> corners{{{2, 6}, {4, 6}, {2, 4}, {4, 4}}};
+    for (std::size_t corner = 0; corner < corners.size(); ++corner) {
+        CAPTURE(corner);
+        const std::size_t x = corners[corner][0];
+        const std::size_t z = corners[corner][1];
+        CHECK(mesh.water[corner].position ==
+              formats::Vec3{static_cast<float>(x) * 1024.0F, water_at(x, z), static_cast<float>(z) * 1024.0F});
+        CHECK(mesh.water[corner].colour == terrain::water_colour(shade_at(x, z)));
+    }
+    CHECK(mesh.water[4].position == formats::Vec3{40.0F * 1024.0F, water_at(40, 82), 82.0F * 1024.0F});
+}
+
+TEST_CASE("what is not the grid and the tiles of a block makes no ground") {
+    const auto grid = sloping_grid();
+    const auto tree = bare_tiles();
+    const auto noise = noise_of_eight();
+    CHECK_NOTHROW(terrain::build_ground(grid, tree, noise));
+
+    auto short_grid = grid;
+    short_grid.points.pop_back();
+    CHECK_THROWS_AS(terrain::build_ground(short_grid, tree, noise), formats::FormatError);
+    auto short_tree = tree;
+    short_tree.tiles.pop_back();
+    CHECK_THROWS_AS(terrain::build_ground(grid, short_tree, noise), formats::FormatError);
+    CHECK_THROWS_AS(terrain::build_ground(grid, tree, {}), formats::FormatError);
+    CHECK_THROWS_AS(terrain::build_ground({}, {}, noise), formats::FormatError);
+}
+
+TEST_CASE("the day lights the overworld white at noon and blue at night, each release by its own numbers") {
+    const auto noon = terrain::day_colours(terrain::collectors_rules, 1.0F, false);
+    CHECK(noon == terrain::DayColours{});
+    CHECK(terrain::day_colours(terrain::steam_rules, 1.0F, false) == terrain::DayColours{});
+
+    const auto night = terrain::day_colours(terrain::collectors_rules, 0.0F, false);
+    CHECK(night.ground == std::array<float, 3>{64.0F, 64.0F, 96.0F});
+    CHECK(terrain::day_colours(terrain::steam_rules, 0.0F, false).ground ==
+          std::array<float, 3>{112.0F, 112.0F, 144.0F});
+    CHECK(terrain::day_colours(terrain::collectors_rules, 0.5F, false).ground ==
+          std::array<float, 3>{160.0F, 160.0F, 176.0F});
+    CHECK(terrain::day_colours(terrain::steam_rules, 0.5F, false).ground ==
+          std::array<float, 3>{184.0F, 184.0F, 200.0F});
+
+    SUBCASE("the water is lit a little more than the ground") {
+        CHECK(night.water[0] == doctest::Approx(64.0F + 32.0F * 191.0F / 255.0F));
+        CHECK(night.water[1] == night.water[0]);
+        CHECK(night.water[2] == doctest::Approx(96.0F + 32.0F * 159.0F / 255.0F));
+    }
+    SUBCASE("daylight is a part of the full day") {
+        CHECK(terrain::day_colours(terrain::collectors_rules, 3.0F, false) == noon);
+        CHECK(terrain::day_colours(terrain::collectors_rules, -1.0F, false) == night);
+    }
+    SUBCASE("under the red sky the ground stays red and dim all day") {
+        CHECK(terrain::day_colours(terrain::collectors_rules, 1.0F, true).ground ==
+              std::array<float, 3>{96.0F, 96.0F, 96.0F});
+        CHECK(terrain::day_colours(terrain::collectors_rules, 0.0F, true).ground ==
+              std::array<float, 3>{96.0F, 64.0F, 64.0F});
+        CHECK(terrain::day_colours(terrain::steam_rules, 0.0F, true).ground ==
+              std::array<float, 3>{128.0F, 96.0F, 96.0F});
+        CHECK(terrain::day_colours(terrain::steam_rules, 0.25F, true).ground ==
+              std::array<float, 3>{128.0F, 104.0F, 104.0F});
+    }
+}
+
+TEST_CASE("a colour in the light of the day is cut to a whole number") {
+    CHECK(terrain::in_daylight({117.859375F, 100.0F, 82.0F}, {160.0F, 160.0F, 176.0F}) ==
+          std::array<float, 3>{73.0F, 62.0F, 56.0F});
+    CHECK(terrain::in_daylight({200.0F, 0.0F, 255.0F}, {255.0F, 255.0F, 255.0F}) ==
+          std::array<float, 3>{200.0F, 0.0F, 255.0F});
+}
+
+TEST_CASE("the red sky lies over the south-west of the overworld and brings its own fog") {
+    CHECK(terrain::under_red_sky(0.0, 0.0));
+    CHECK(terrain::under_red_sky(393215.0, 786431.0));
+    CHECK_FALSE(terrain::under_red_sky(393216.0, 0.0));
+    CHECK_FALSE(terrain::under_red_sky(0.0, 786432.0));
+
+    data::SegmentSettings settings;
+    settings.terrain = true;
+    settings.water_texture = "sky.bmp";
+    settings.view_distance = 106496.0F;
+    settings.fog_colour = 7;
+    settings.fog_start = 3072.0F;
+    settings.fog_end = 10400.0F;
+    settings.device_fog_start = 30720.0F;
+    settings.device_fog_end = 106496.0F;
+
+    const auto red = terrain::under_red_sky(settings);
+    CHECK(red.fog_colour == 5);
+    CHECK(red.fog_start == 2560.0F);
+    CHECK(red.fog_end == 6540.0F);
+    CHECK(red.device_fog_start == 25600.0F);
+    CHECK(red.device_fog_end == 65400.0F);
+    CHECK(red.terrain);
+    CHECK(red.water_texture == "sky.bmp");
+    CHECK(red.view_distance == 106496.0F);
+}
+
+TEST_CASE("the overworld's fog counts ten world units to one of the settings' on the ground") {
+    data::SegmentSettings settings;
+    settings.fog_start = 3072.0F;
+    settings.fog_end = 10400.0F;
+    settings.device_fog_start = 30720.0F;
+    settings.device_fog_end = 106496.0F;
+    const level::Colour haze{0.25F, 0.5F, 0.75F};
+    CHECK(terrain::fog_of(settings, haze) == level::Fog{haze, 30720.0F, 104000.0F, 30720.0F, 106496.0F});
+}
+
+TEST_CASE("the fog of a longer view starts and ends as many times as far, in the same colour") {
+    const level::Fog fog{{0.25F, 0.5F, 0.75F}, 25600.0F, 65400.0F, 25600.0F, 65400.0F};
+    CHECK(terrain::stretched(fog, 4.0F) == level::Fog{fog.colour, 102400.0F, 261600.0F, 102400.0F, 261600.0F});
+    CHECK(terrain::stretched(fog, 0.5F) == level::Fog{fog.colour, 12800.0F, 32700.0F, 12800.0F, 32700.0F});
+    CHECK(terrain::stretched(fog, 1.0F) == fog);
+}
