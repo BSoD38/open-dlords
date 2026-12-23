@@ -105,6 +105,7 @@ TEST_CASE("a stretched level texture has texels as wide as its axes are long") {
 
 TEST_CASE("a level mesh has the walls of each model by texture, turned for the game's world") {
     LevelBsp bsp;
+    bsp.planes = {{{0, 0, 1}, 0, 2}};
     bsp.texture_infos = {
         texture_info(across, down, {0, 0, 0}, 1),
         texture_info(across, down, {0, 0, 0}, 0),
@@ -150,6 +151,7 @@ TEST_CASE("a level mesh has the walls of each model by texture, turned for the g
 
 TEST_CASE("a level mesh has the water of every model after the walls: faces with the flag that look as their planes") {
     LevelBsp bsp;
+    bsp.planes = {{{0, 1, 0}, 0, 1}};
     bsp.texture_infos = {
         texture_info(across, down, {0, 0, 0}, 0),
         // The texture a water face names is not drawn, and the level need not have it.
@@ -311,6 +313,16 @@ TEST_CASE("a level mesh lays the samples of each lit face in its lightmap, and t
     CHECK(wall.apart_from(white));
     CHECK(floor.apart_from(white));
 
+    // Every corner has the plane of its face and the axes of the face's lightmap, lit or not.
+    for (const std::size_t vertex : {0U, 3U, 7U, 9U}) {
+        CHECK(mesh.vertices[vertex].normal == Vec3{0, 0, 1});
+        CHECK(mesh.vertices[vertex].lightmap_axes == std::array<std::uint16_t, 2>{0, 1});
+    }
+    for (const std::size_t vertex : {4U, 6U}) {
+        CHECK(mesh.vertices[vertex].normal == Vec3{0, 1, 0});
+        CHECK(mesh.vertices[vertex].lightmap_axes == std::array<std::uint16_t, 2>{0, 2});
+    }
+
     // The mesh says where the samples of each lit face it draws are, and where they begin on the face.
     REQUIRE(mesh.patches.size() == 2);
     CHECK(mesh.patches[0] == level::LightmapPatch{0, wall.x, wall.y, 5, 4, 0, 0});
@@ -319,6 +331,7 @@ TEST_CASE("a level mesh lays the samples of each lit face in its lightmap, and t
 
 TEST_CASE("a level mesh without lightmaps has a white one, and every corner on it") {
     LevelBsp bsp;
+    bsp.planes = {{{0, 0, 1}, 0, 2}};
     bsp.texture_infos = {texture_info(across, down, {0, 0, 0}, 0)};
     add_face(bsp, {{0, 0, 0}, {32, 0, 0}, {0, 32, 0}}, 0);
     add_model(bsp, 0, 1);
@@ -377,6 +390,7 @@ TEST_CASE("a level mesh keeps many lightmaps apart, in a picture that grows to h
 TEST_CASE("a level mesh refuses faces that name what the level does not have") {
     LevelBsp sound;
     sound.texture_infos = {texture_info(across, down, {0, 0, 0}, 0)};
+    sound.planes = {{{0, 0, 1}, 0, 2}};
     add_face(sound, {{0, 0, 0}, {32, 0, 0}, {0, 32, 0}}, 0);
     add_model(sound, 0, 1);
     const std::vector<std::uint32_t> sizes{128};
@@ -398,6 +412,9 @@ TEST_CASE("a level mesh refuses faces that name what the level does not have") {
     refused(bad, sizes);
     bad = sound;
     bad.edges[2].vertices = {40, 41};
+    refused(bad, sizes);
+    bad = sound;
+    bad.faces[0].plane = 1;
     refused(bad, sizes);
 }
 

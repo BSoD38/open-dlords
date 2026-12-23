@@ -148,11 +148,11 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
         const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
 
         std::size_t rectangle = 0;
-        formats::LightmapAxes axes;
+        const auto& plane = bsp.planes.at(bsp.faces[face].plane);
+        const auto axes = formats::lightmap_axes(plane);
         const formats::LevelLightmaps::FaceLightmap* samples = nullptr;
         if (lightmaps != nullptr && lightmaps->faces[face].lit()) {
             samples = &lightmaps->faces[face];
-            axes = formats::lightmap_axes(bsp.planes.at(bsp.faces[face].plane));
             rectangle = rectangles.size();
             rectangles.push_back(
                 {0, 0, static_cast<std::uint32_t>(samples->width), static_cast<std::uint32_t>(samples->height)});
@@ -166,7 +166,11 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
             const auto on_lightmap = samples == nullptr ? middle_of_white_patch
                                                         : std::array{among_samples(axes.s, samples->s_min),
                                                                      among_samples(axes.t, samples->t_min)};
-            mesh.vertices.push_back({corner, texture_coordinates_of(corner), on_lightmap});
+            mesh.vertices.push_back({corner,
+                                     texture_coordinates_of(corner),
+                                     on_lightmap,
+                                     plane.normal,
+                                     {static_cast<std::uint16_t>(axes.s), static_cast<std::uint16_t>(axes.t)}});
             rectangle_of_vertex.push_back(rectangle);
         }
         for (std::uint32_t i = 1; i + 1 < corners.size(); ++i) {
@@ -232,7 +236,7 @@ LevelMesh LevelMesh::build(const LevelBsp& bsp, std::span<const std::uint32_t> t
         }
         mesh.water_index_count = static_cast<std::uint32_t>(mesh.indices.size()) - mesh.first_water_index;
     } catch (const std::out_of_range&) {
-        throw FormatError("level: a face, an edge or a corner the level does not have");
+        throw FormatError("level: a face, a plane, an edge or a corner the level does not have");
     }
 
     mesh.lightmap = lightmap_picture(rectangles, lit_faces, lightmaps);

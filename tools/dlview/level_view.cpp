@@ -9,7 +9,9 @@
 #include "odl/formats/data_tables.h"
 #include "odl/formats/io.h"
 #include "odl/formats/picture.h"
+#include "odl/level/fog.h"
 #include "odl/level/lighting.h"
+#include "odl/level/moving_light.h"
 #include "odl/level/props.h"
 #include "odl/level/water.h"
 #include "odl/model/drawable.h"
@@ -23,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_map>
@@ -35,6 +38,11 @@ namespace {
 constexpr float eyes_over_waypoint = 80.0F;
 // The speed that most of the game's triggers give a door.
 constexpr float door_speed = 4.0F;
+// The camera carries the light of a member of the party whose feet are this far under it, which
+// has the light at the height of a waypoint when the camera stands at one.
+constexpr float eyes_over_feet = 64.0F + eyes_over_waypoint;
+// The game takes a new strength for the party's light with every frame it draws.
+constexpr double flickers_per_second = 60.0;
 
 float aspect(VkExtent2D size) {
     return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
@@ -46,12 +54,15 @@ public:
     // `models` is nothing when the props are not wanted.
     Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, const LevelLibrary& library,
           const ModelLibrary* models, const LevelOptions& options)
-        : water_shown(options.water), renderer_(renderer), prop_renderer_(prop_renderer), library_(library),
-          models_(models), options_(options) {}
+        : water_shown(options.water), party_light_shown(options.party_light), fog_shown(options.fog),
+          renderer_(renderer), prop_renderer_(prop_renderer), library_(library), models_(models), options_(options),
+          party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light) {}
 
     Fly camera;
     bool props_shown = true;
     bool water_shown = true;
+    bool party_light_shown = true;
+    bool fog_shown = true;
 
     std::size_t index() const { return index_; }
 
@@ -70,6 +81,7 @@ public:
         level_.textures.clear();
         has_water_ = level_.water.has_value();
         level_.water.reset();
+        fog_ = fog_of_the_level();
         if (where_the_options_say && options_.waypoint && *options_.waypoint >= level_.waypoints.size()) {
             throw std::runtime_error(level_.name + " has " + std::to_string(level_.waypoints.size()) + " waypoints");
         }
@@ -96,8 +108,19 @@ public:
         }
     }
 
+    // What the frame is cleared to: the game clears to the colour of the fog.
+    render::Colour backdrop() const {
+        return fog_shown && fog_ ? render::Colour{fog_->colour[0], fog_->colour[1], fog_->colour[2], 1.0F} : background;
+    }
+
     void draw(VkCommandBuffer commands, VkExtent2D extent) {
         const auto to_clip = camera.to_clip(aspect(extent));
+        const formats::Vec3 feet{camera.position.x, camera.position.y - eyes_over_feet, camera.position.z};
+        renderer_.fog = fog_shown ? fog_ : std::nullopt;
+        renderer_.lights.clear();
+        if (party_light_shown) {
+            renderer_.lights.push_back(party_light_.on_walls(level_.solids, feet, camera.yaw, flicker_, placements_));
+        }
         renderer_.draw(commands, extent, to_clip, model_places_);
         if (props_shown && !props_.empty()) {
             render::View view;
@@ -106,6 +129,16 @@ public:
             view.projection = to_clip;
             view.eye = camera.position;
             view.light_direction = {0.4F, 1.0F, 0.3F};
+            if (renderer_.fog) {
+                view.fog = render::Fog{glm::make_vec3(fog_->colour.data()), fog_->start, fog_->end};
+            }
+            if (renderer_.lit) {
+                light_props(party_light_shown ? std::optional(party_light_.on_things(
+                                                    level_.solids, feet,
+                                                    {camera.position.x, camera.position.y, camera.position.z},
+                                                    placements_))
+                                              : std::nullopt);
+            }
             prop_renderer_.draw(commands, extent, view, renderer_.lit ? props_ : props_in_the_viewers_light_);
         }
         if (water_shown) {
@@ -114,7 +147,11 @@ public:
     }
 
     void advance(float seconds) {
+        const auto flickers_before = static_cast<std::uint64_t>(seconds_ * flickers_per_second);
         seconds_ += std::max(seconds, 0.0F);
+        if (static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before) {
+            flicker_ = static_cast<unsigned>(flickering_() % level::PartyLight::flickers);
+        }
         prop_renderer_.advance(seconds);
         const bool turning_on = doors_open_ && std::ranges::any_of(level_.doors, &level::Door::turns_without_end);
         if (seconds <= 0.0F || !(doors_moving_ || turning_on)) {
@@ -134,7 +171,7 @@ public:
             door_places_[i] = place;
         }
         place_models();
-        light_props();
+        choose_lights_of_props();
     }
 
     void open_or_shut_doors() {
@@ -193,6 +230,12 @@ public:
         }
         if (has_water_) {
             shown += water_shown ? ", water" : ", water hidden";
+        }
+        if (!party_light_shown) {
+            shown += ", no party light";
+        }
+        if (fog_ && !fog_shown) {
+            shown += ", no fog";
         }
         return level_.name + ", " + std::to_string(level_.mesh.drawn_faces) + " faces" + shown + ", at " +
                whole(camera.position.x) + "," + whole(camera.position.y) + "," + whole(camera.position.z) +
@@ -288,34 +331,86 @@ private:
                  models_->prop_lights().factors_of(prop.kind, models_->models().model(prop.model))});
         }
         props_ = props_in_the_viewers_light_;
-        light_props();
+        choose_lights_of_props();
         if (left_out != 0) {
             std::cerr << "dlview: " << level_.name << ": " << left_out
                       << " props left out, their models cannot be shown\n";
         }
     }
 
+    // By the hour and the release: the colour of a level under the sky follows the daylight.
+    std::optional<level::Fog> fog_of_the_level() const {
+        const auto* segments = library_.segments();
+        if (segments == nullptr || !level_.settings) {
+            return std::nullopt;
+        }
+        const auto hour = std::clamp(options_.hour, 0.0F, 24.0F);
+        const auto whole_hour = static_cast<std::size_t>(hour) % data::SegmentTable::hours_per_day;
+        const float daylight = segments->daylight_at(whole_hour, hour - std::floor(hour));
+        // A number without a rule gives black.
+        level::Colour colour{};
+        if (level_.settings->fog_colour < segments->fog_colours.size()) {
+            const auto rgb = segments->fog_colours[level_.settings->fog_colour].at(daylight);
+            colour = {static_cast<float>(rgb[0]) / 255.0F, static_cast<float>(rgb[1]) / 255.0F,
+                      static_cast<float>(rgb[2]) / 255.0F};
+        }
+        return level::fog_of(*level_.settings, colour,
+                             library_.steam_release() ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance);
+    }
+
     // The game chooses the lights of a thing anew whenever it draws the thing, so what a door
-    // hides changes as the door moves.
-    void light_props() {
-        prop_lights_.clear();
-        std::vector<level::ObjectLighting> lightings;
-        lightings.reserve(lit_props_.size());
+    // hides changes as the door moves. The lights of the level are chosen here, and the party's
+    // light, which the game keeps besides, joins them as the frame is drawn.
+    void choose_lights_of_props() {
+        lightings_.clear();
+        lightings_.reserve(lit_props_.size());
         for (const auto& prop : lit_props_) {
-            lightings.push_back(prop.ball ? level::lighting_of(lights_, level_.solids, prop.ball->centre,
-                                                               prop.ball->radius, prop.factors, placements_)
-                                          : level::ObjectLighting{});
-            for (const auto& light : lightings.back().lights) {
-                const auto& place = lights_[light.source].position;
-                prop_lights_.push_back({{place.x, place.y, place.z}, light.range, glm::make_vec3(light.colour.data())});
+            lightings_.push_back(prop.ball ? level::lighting_of(lights_, level_.solids, prop.ball->centre,
+                                                                prop.ball->radius, prop.factors, placements_)
+                                           : level::ObjectLighting{});
+        }
+    }
+
+    void light_props(const std::optional<level::PointLight>& carried) {
+        const auto as_drawn = [](const level::PointLight& light, const level::ObjectLighting::Light& chosen) {
+            return render::Light{{light.position.x, light.position.y, light.position.z}, chosen.range,
+                                 glm::make_vec3(chosen.colour.data())};
+        };
+        prop_lights_.clear();
+        struct Lit {
+            std::size_t light_count = 0;
+            level::Colour ambient{};
+            level::Colour highlight{};
+        };
+        std::vector<Lit> lit;
+        lit.reserve(lit_props_.size());
+        for (std::size_t i = 0; i < lit_props_.size(); ++i) {
+            const auto& prop = lit_props_[i];
+            const auto& chosen = lightings_[i];
+            Lit found{chosen.lights.size(), chosen.ambient, chosen.highlight};
+            if (carried && prop.ball) {
+                const auto under_it = level::lighting_of(std::span(&*carried, 1), level_.solids, prop.ball->centre,
+                                                         prop.ball->radius, prop.factors, placements_);
+                if (!under_it.lights.empty()) {
+                    prop_lights_.push_back(as_drawn(*carried, under_it.lights.front()));
+                    found.light_count += 1;
+                    for (std::size_t channel = 0; channel < 3; ++channel) {
+                        found.ambient[channel] += under_it.ambient[channel];
+                    }
+                    found.highlight = under_it.highlight;
+                }
             }
+            for (const auto& light : chosen.lights) {
+                prop_lights_.push_back(as_drawn(lights_[light.source], light));
+            }
+            lit.push_back(found);
         }
         std::size_t first_light = 0;
         for (std::size_t i = 0; i < props_.size(); ++i) {
-            const auto& lighting = lightings[i];
-            props_[i].lighting = render::Lighting{std::span(prop_lights_).subspan(first_light, lighting.lights.size()),
-                                                  glm::make_vec3(lighting.ambient.data()), glm::vec3(0.0F)};
-            first_light += lighting.lights.size();
+            props_[i].lighting = render::Lighting{std::span(prop_lights_).subspan(first_light, lit[i].light_count),
+                                                  glm::make_vec3(lit[i].ambient.data()),
+                                                  glm::make_vec3(lit[i].highlight.data())};
+            first_light += lit[i].light_count;
         }
     }
 
@@ -346,6 +441,8 @@ private:
     std::vector<render::Light> prop_lights_;
     // Every light of the level and of what its props carry.
     std::vector<level::PointLight> lights_;
+    // What each of `props_` has of those lights.
+    std::vector<level::ObjectLighting> lightings_;
     struct LitProp {
         std::optional<level::Ball> ball;
         data::LightFactors factors;
@@ -361,6 +458,10 @@ private:
     std::vector<glm::mat4> model_places_;
     bool has_water_ = false;
     double seconds_ = 0.0;
+    level::PartyLight party_light_;
+    std::minstd_rand flickering_;
+    unsigned flicker_ = 0;
+    std::optional<level::Fog> fog_;
     Fly start_;
     std::size_t index_ = 0;
     std::size_t waypoint_ = 0;
@@ -408,7 +509,7 @@ int shoot_level(const LevelOptions& options) {
     stage.show(index, true);
     stage.advance(options.seconds);
     const auto picture = target.render(
-        [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, background);
+        [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
     formats::write_file(*options.shot, formats::encode_png(picture));
     std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
     return finish(device);
@@ -494,6 +595,12 @@ int show_level(const LevelOptions& options) {
                 case SDLK_H:
                     stage.water_shown = !stage.water_shown;
                     break;
+                case SDLK_T:
+                    stage.party_light_shown = !stage.party_light_shown;
+                    break;
+                case SDLK_G:
+                    stage.fog_shown = !stage.fog_shown;
+                    break;
                 default:
                     break;
                 }
@@ -523,7 +630,7 @@ int show_level(const LevelOptions& options) {
         }
         stage.advance(passed);
         const bool drawn = target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, background);
+            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
         if (!drawn) {
             SDL_Delay(20);
         }

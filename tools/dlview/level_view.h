@@ -27,6 +27,11 @@ struct LevelOptions {
     // How far open the doors stand at first, from 0 for shut to 1 for open.
     float doors = 0.0F;
     bool water = true;
+    // The light that a member of the party would carry where the camera is.
+    bool party_light = true;
+    bool fog = true;
+    // Of the day, from 0 to 24: what a level under the sky colours its fog by.
+    float hour = 12.0F;
     // How long the level's clock has run when a shot is taken.
     float seconds = 0.0F;
     std::filesystem::path import_dir;

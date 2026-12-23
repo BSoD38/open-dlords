@@ -17,6 +17,14 @@
 
 namespace odl::render {
 
+// What a model keeps of its own colour falls evenly from all of it `start` from the eye to
+// nothing `end` from it, in the units of the view's world.
+struct Fog {
+    glm::vec3 colour{0.0F};
+    float start = 0;
+    float end = 0;
+};
+
 // The game's world: left-handed, Y up. Front faces are those that turn clockwise on the screen.
 struct View {
     // The game stands every model up with a quarter turn about X; see `ModelRenderer::upright`.
@@ -28,6 +36,7 @@ struct View {
     glm::vec3 light_direction{0.0F, 1.0F, 0.0F};
     glm::vec3 light_colour{0.6F};
     glm::vec3 ambient{0.5F};
+    std::optional<Fog> fog = std::nullopt;
 };
 
 // A light on a model, in the world as the eye of the view is.

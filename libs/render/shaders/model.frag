@@ -4,6 +4,8 @@ layout(set = 0, binding = 0) uniform Frame {
     mat4 to_clip;
     mat4 to_world;
     vec4 eye;
+    vec4 fog_colour; // a: 0 without fog
+    vec4 fog;        // where it starts and ends, from the eye
 } frame;
 
 layout(set = 0, binding = 1) uniform sampler2D picture;
@@ -81,6 +83,16 @@ vec3 lit(vec3 surface) {
     return min(from_main + min(from_the_rest, vec3(1.0)), vec3(1.0)) * surface + glint * lighting.highlight.rgb;
 }
 
+// What a point that far from the eye keeps of its own colour.
+float fog_left(float away) {
+    float start = frame.fog.x;
+    float end = frame.fog.y;
+    if (away <= start || end < start) {
+        return 1.0;
+    }
+    return end > start ? clamp(1.0 - (away - start) / (end - start), 0.0, 1.0) : 0.0;
+}
+
 void main() {
     vec4 texel = texture(picture, coordinates);
     float alpha = batch.keeps_alpha != 0.0 ? texel.a : 1.0;
@@ -89,4 +101,7 @@ void main() {
         discard;
     }
     colour = vec4(batch.lit != 0.0 ? lit(texel.rgb) : texel.rgb, alpha);
+    if (frame.fog_colour.a != 0.0) {
+        colour.rgb = mix(frame.fog_colour.rgb, colour.rgb, fog_left(distance(frame.eye.xyz, position)));
+    }
 }

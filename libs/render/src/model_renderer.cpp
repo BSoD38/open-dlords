@@ -33,6 +33,8 @@ struct FrameData {
     glm::mat4 to_clip;
     glm::mat4 to_world;
     glm::vec4 eye;
+    glm::vec4 fog_colour{0.0F};
+    glm::vec4 fog{0.0F};
 };
 
 struct LightingData {
@@ -621,7 +623,11 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         loaded->deformed_stale = false;
     }
     const glm::mat4 to_clip = view.projection * view.camera * view.world;
-    const FrameData frame{to_clip, view.world, glm::vec4(view.eye, 1.0F)};
+    FrameData frame{to_clip, view.world, glm::vec4(view.eye, 1.0F)};
+    if (view.fog) {
+        frame.fog_colour = glm::vec4(view.fog->colour, 1.0F);
+        frame.fog = {view.fog->start, view.fog->end, 0.0F, 0.0F};
+    }
     std::memcpy(frame_data_.data(), &frame, sizeof(frame));
     const auto lighting = write_lighting(view, placed);
 

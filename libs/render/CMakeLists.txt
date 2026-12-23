@@ -15,7 +15,7 @@ foreach(shader model.vert model.frag level.vert level.frag water.vert water.frag
     add_custom_command(
         OUTPUT ${shader_dir}/${shader}.inc
         COMMAND Vulkan::glslc -mfmt=num -o ${shader_dir}/${shader}.inc ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}
-        DEPENDS shaders/${shader}
+        DEPENDS shaders/${shader} shaders/level_frame.glsl
         VERBATIM
     )
     target_sources(odl_render PRIVATE ${shader_dir}/${shader}.inc)

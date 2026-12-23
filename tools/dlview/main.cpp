@@ -48,6 +48,9 @@ struct Options {
     bool no_props = false;
     std::optional<float> doors;
     bool no_water = false;
+    bool no_party_light = false;
+    bool no_fog = false;
+    std::optional<float> hour;
     fs::path import_dir;
     std::optional<fs::path> shot;
     VkExtent2D size{1280, 720};
@@ -80,6 +83,11 @@ int usage() {
                  "                        needs nothing imported from the game's executable\n"
                  "  --doors <0-1>         How far open a level's doors stand: 0 for shut, 1 for open\n"
                  "  --no-water            Show a level without its water\n"
+                 "  --no-party-light      Show a level without the light that a member of the\n"
+                 "                        party carries, which the camera carries here\n"
+                 "  --no-fog              Show a level without its fog\n"
+                 "  --hour <0-24>         The hour that a level under the sky colours its fog by,\n"
+                 "                        12 if not given\n"
                  "  --body <number>       Show the model of a creature's body, by its number in the\n"
                  "                        game's table, with the animations the game plays on it\n"
                  "  --style <0-6>         Give a body the animations of a way of holding a weapon\n"
@@ -114,7 +122,7 @@ int usage() {
                  "Down for the level before and after, R to go back to the start, L for the walls lit,\n"
                  "unlit and as light alone, M to move the lightmaps where their samples were taken and\n"
                  "back, O for the props, F to open and to shut the doors, H to hide and to show the\n"
-                 "water, Escape to leave.\n";
+                 "water, T for the party's light, G for the fog, Escape to leave.\n";
     return 2;
 }
 
@@ -200,6 +208,12 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.doors = number<float>(value(), "how far open the doors stand");
         } else if (arg == "--no-water") {
             options.no_water = true;
+        } else if (arg == "--no-party-light") {
+            options.no_party_light = true;
+        } else if (arg == "--no-fog") {
+            options.no_fog = true;
+        } else if (arg == "--hour") {
+            options.hour = number<float>(value(), "an hour");
         } else if (arg == "--zoom") {
             options.orbit.zoom = number<float>(value(), "a factor");
         } else if (arg == "--animation") {
@@ -239,12 +253,13 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool names_a_model = names.size() == 2 || options.body;
     const bool for_a_level_only = options.waypoint || options.place || options.unlit || options.light_alone ||
                                   options.lightmaps_where_taken || options.no_props || options.doors ||
-                                  options.no_water;
+                                  options.no_water || options.no_party_light || options.no_fog || options.hour;
     const bool doors_too_far = options.doors && !(*options.doors >= 0.0F && *options.doors <= 1.0F);
+    const bool no_such_hour = options.hour && !(*options.hour >= 0.0F && *options.hour <= 24.0F);
     if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
         options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count) ||
         (options.level ? names_a_model : for_a_level_only) || (options.unlit && options.light_alone) ||
-        doors_too_far) {
+        doors_too_far || no_such_hour) {
         return std::nullopt;
     }
     options.game_dir = fs::path(names[0]);
@@ -651,6 +666,9 @@ int main(int argc, char** argv) {
             level.props = !options->no_props;
             level.doors = options->doors.value_or(0.0F);
             level.water = !options->no_water;
+            level.party_light = !options->no_party_light;
+            level.fog = !options->no_fog;
+            level.hour = options->hour.value_or(level.hour);
             level.seconds = options->seconds;
             level.import_dir = options->import_dir;
             level.frames = options->frames;

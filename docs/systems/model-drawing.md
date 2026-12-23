@@ -208,8 +208,9 @@ The lights taken are ranked by what each has left at the centre: its colour time
 `(range - distance) / range`, nothing beyond the range, a range below one world unit
 counting as one (`00412500`). The two with the most left are kept, the stronger as the main
 light. A light can be registered as a special one; such a light is kept besides the two
-whatever it has left, and is then the main light. None of a level's files is special. That
-makes three lights at most.
+whatever it has left, and is then the main light. None of a level's files is special:
+[the light the party carries](level-drawing.md#the-light-the-party-carries) is. That makes
+three lights at most.
 
 Outdoors the game puts the sun before these, as one more light (`00412820`). That code was
 not read through.
@@ -249,16 +250,19 @@ the eye:
 ```
 main    = min(colour of the main light x a x f, 1) x max(N.L, 0)
 others  = sum over the other lights of colour x a x f x max(N.L, 0)
-ambient = 0.33 x c x what the main light has left at the object's centre
+ambient = 0.33 x c x what the strongest light has left at the object's centre
 lit     = min(main + min(others + ambient, 1), 1)
 pixel   = lit x texture + glint x highlight
 ```
 
 `a` and `c` are the first and third of the object's three light factors, and the second,
 `b`, is in the highlight: `b` times what the main light has left at the object's centre
-when the main light is a special one, nothing otherwise (`00482b50`, `00482cd0`). With a
-special main light the ambient part is also multiplied by 0.7; on the player's own
-character it is the light's colour that is multiplied by 0.7 instead.
+when the main light is a special one, nothing otherwise (`00482b50`, `00482cd0`).
+
+The strongest light is the main light unless that is a special one. A special main light
+leaves the ambient part to the stronger of the two others and adds 0.7 of what its own
+would be; on the player's own character it adds all of it, and it is the light's colour
+that is multiplied by 0.7 instead.
 
 The glint is `g = max(N.H, 0)` with `H = (L + V) / 2` for the main light, made sharper
 twice by `g = max(g x (2g - 1), 0)` and then squared.
@@ -277,7 +281,8 @@ lights and factors its object had (`00466ae0`, `00466600`).
 
 The game's shaders work out the main light for each pixel and the others for each vertex,
 and they carry `N`, `L` and `H` from the vertices to the pixels without making them unit
-length again. They also give each vertex its share of fog, by its distance from the eye.
+length again. They also give each vertex its share of
+[fog](level-drawing.md#fog), by its distance from the eye.
 
 ### What the code here does
 
@@ -290,7 +295,8 @@ the walls between, and `odl::level::point_lights` makes the lights of a level's 
 that table gives the factors of a prop, by its kind and its model, as the game has them
 where there is no terrain.
 `odl::render::ModelRenderer` takes a list of lights, an ambient colour and a highlight for
-each placed model and sums them as above.
+each placed model and sums them as above, the first light of the list being the main one,
+and puts a fog over them by their distance from the eye.
 
 - All of it is worked out for each pixel, with `N`, `L` and `V` made unit length there. A
   face of few triangles is lit more evenly than in the game.
@@ -305,6 +311,9 @@ each placed model and sums them as above.
   so is the bone that a light is at.
 - A light at a bone that the model does not have is left out. The game's files have no
   such prop.
+- `lighting_of` keeps one special light, the one with the most left, where it is given
+  several.
+- The fog is worked out for each pixel.
 
 ## The first pass
 
@@ -401,8 +410,7 @@ none with such a name.
 
 ## What the code here does not do
 
-- Special lights: no highlight is drawn in a level.
-- The sun outdoors, the light factors of a prop there, and the fog.
+- The sun outdoors and the light factors of a prop there.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).
   It was not read; it may be the object's shadow.
 - A model shown by itself is lit by one far light of the viewer's own.

@@ -45,6 +45,10 @@ struct Vertex {
     // In texels of the mesh's lightmap, as the game lays a face's samples on it: place k of the
     // face's grid on the edge between samples k - 1 and k.
     std::array<float, 2> lightmap_coordinates{};
+    // Of the face's plane, and the axes (0 = x, 1 = y, 2 = z) that the face's lightmap runs
+    // along: what a moving light on the face goes by.
+    formats::Vec3 normal{};
+    std::array<std::uint16_t, 2> lightmap_axes{};
 
     bool operator==(const Vertex&) const = default;
 };

@@ -162,6 +162,18 @@ is in comes from [the import](#the-import); with `--no-props`, which imports not
 water mirrors the sky picture the game starts with. If a picture cannot be read the viewer
 says so and shows the level without its water.
 
+The camera carries the light that a member of the party carries
+([systems/level-drawing.md](systems/level-drawing.md#the-light-the-party-carries)), as if
+it were the eyes of one who looks where the camera looks: a warm light on the walls and
+the water a little ahead, which a wall stops, and one over the head for the props. It
+flickers as the game's does, sixty times a second. The level lies in its fog
+([systems/level-drawing.md](systems/level-drawing.md#fog)), black in a closed level and
+the colour of the hour in one under the sky, and where nothing is drawn the window has the
+colour of the fog. The light's colour and the reach of the walls' fog are those of the
+release shown: the Steam release where the install has `DLSteamEdition.exe`, a file the
+viewer looks for and does not open. The fog comes from [the import](#the-import): with
+`--no-props` there is none.
+
 | Option | Does |
 |---|---|
 | `--waypoint <number>` | Stands at that waypoint of the level, eyes a little above it, looking the way of its first link. Without it the viewer takes the first waypoint that leads to another; some levels begin with waypoints outside their walls that lead nowhere |
@@ -173,6 +185,9 @@ says so and shows the level without its water.
 | `--no-props` | Shows the walls alone, and imports nothing |
 | `--doors <0-1>` | Shows every level with its doors that far open: 0 for shut, 1 for open |
 | `--no-water` | Shows every level without its water |
+| `--no-party-light` | Shows every level without the light the party carries |
+| `--no-fog` | Shows every level without its fog, on the viewer's own background |
+| `--hour <0-24>` | The hour that a level under the sky colours its fog by. Noon without it |
 | `--seconds <s>` | With `--shot`: how long the level has run, for its water, the scrolling textures of its props and, with `--doors`, a door that turns without end |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
@@ -192,19 +207,20 @@ says so and shows the level without its water.
 | O | The props, shown and hidden |
 | F | Opens the level's doors, or shuts them |
 | H | The water, hidden and shown |
+| T | The light the party carries, off and on |
+| G | The fog, off and on |
 | Escape | Leaves |
 
 The window's title has the level's name, the number of faces drawn, what is shown of the
 light when that is not the game's, the number of props, the number of doors and whether
-they are open, whether the level has water, and where the camera is, which `--at` takes.
+they are open, whether the level has water, whether the party's light or the fog is off,
+and where the camera is, which `--at` takes.
 
 What is not there yet:
 
-- The lights that are not in the lightmaps, the fog, and the gamma that the game sets on
-  the display. Levels are as dark as their lightmaps make them, and a prop is black where
-  neither a light of the level's files nor one that a prop carries reaches it.
-- What is under water is as clear as what is above it: the fog is not there yet, and the
-  game's colours for a camera under water are not either.
+- The lights of what flies, flares and moves, and the gamma that the game sets on the
+  display. Away from the party's light a level is as dark as its lightmaps make it.
+- The game's colours for a camera under water.
 - Doors moved by the game's events, one at a time, and what stands in a door's way: the
   viewer's doors go through anything.
 - Props that move or change: each holds the start of its model's own animation, and

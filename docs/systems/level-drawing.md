@@ -1,7 +1,8 @@
 # How the game draws a level
 
 Read in the executable of the Collector's Edition (1.5C); addresses are its own. Of the
-Steam release only [the water](#water) was compared.
+Steam release [the doors](#doors), [the water](#water), [the moving
+lights](#moving-lights) and [the fog](#fog) were compared.
 
 What a level's files hold is in [level.md](../formats/level.md). `odl::level` and
 `odl::render::LevelRenderer` follow this page as far as [they go](#what-the-code-here-does);
@@ -125,12 +126,76 @@ width − 2 only, never from the texels beyond the face's samples.
 
 ### Moving lights
 
-A level has up to 31 lights that are not in its lightmaps (`0044e500` adds one, `0044e580`
-removes them all). At the start of a frame the game goes down the level's tree for each of
-them and marks the faces of every node whose plane is within the light's reach (`0044e3e0`,
-`0044e440`). Before it draws a marked face it copies the face's samples (`0044eb00`), raises
-the copy towards each light's colour by the distance from the light (`0044e620`), and draws
-the face with the copy. Removing the lights gives every face its own samples back.
+A level has up to 31 lights that are not in its lightmaps. Each has a place, a radius, a
+number that widens its reach, and a colour. `0044e500` adds one. The frame routine removes
+them all (`0044e580`) and whatever wants a light adds it anew, so a light lasts one frame.
+
+At the start of a frame the game goes down the world's tree for each light and marks the
+faces of every node whose plane is within the light's radius and widening (`0044e3e0`,
+`0044e440`). The faces of a [door](#doors) do not hang from that tree: each is marked by
+its plane where the door stands (`0044ebb0`). Before it draws a marked face the game
+copies the face's samples (`0044eb00`), raises the copy by the lights, and draws the face
+with the copy. `0044e620` raises a wall, and [water](#water) as well; `0044ec50` raises a
+door's face, with the plane and the lightmap axes turned as the door is. Removing the
+lights gives every face its own samples back. Nothing more is raised once 1,024 faces have
+copies.
+
+With `N` and `p` the plane of a face, `L` the place of a light and `R` its radius, at
+least 1:
+
+```
+d     = N · L − p
+reach = min(R, R − |d| + widening)
+```
+
+A reach below 1 raises nothing. The light's foot on the plane is `L − d N`. For each
+sample of the face, with `a` and `b` how far the sample is from the foot along the face's
+two lightmap axes, in whole level units:
+
+```
+away  = max(a, b) + min(a, b) / 2        the half rounded down
+value = (reach − away) × colour / R      where away is below the reach
+```
+
+Each of the sample's red, green and blue becomes the value where the value is more, cut
+to the bits a sample has. A light is so at its brightest at its foot, `reach / R` of its
+colour, and gone on an octagon `reach` away from it. Nothing asks whether a wall stands
+between: a light shows on the far side of a thin wall, and on a face that looks away from
+it.
+
+The routine takes sample `k` to be at `s0 + 64 k`, which the game draws half a step
+further along both axes ([above](#coordinates)). A moving light so shows 32 units from
+where it was worked out.
+
+The routine means to try only the lights that marked the face. As it is written, the test
+passes every light on a face that has any mark, and every light but the first on a face
+that has none. Walls and doors are handed to it only when marked, water always.
+
+#### The light the party carries
+
+Every frame, for each member of the party, `0043a030` adds a moving light to the level and
+registers a [special light](model-drawing.md#the-lights-of-an-object) for the models.
+
+The light of the walls starts 64 level units over the member's feet and stands 80 units
+ahead of there, the way the member faces. The stretch between is followed through the
+level's solids (`004c4560`), every model where it stands, and a wall in the way stops the
+light where the stretch meets it. The radius is 384, and the widening a new number from 32
+to 39 in every frame, so the light flickers. The colour is 255, 224, 180.
+
+The light of the models starts 32 units over the feet and goes straight up to 110.375
+units over them, or to the ceiling. From there it goes 32 units level, 22.5 degrees
+clockwise, seen from above, of the way from there to the camera, or as far as a wall lets
+it. It has the same colour and a range of 384 level units. It is not asked whether it sees
+a model, as the lights of the level's files are.
+
+The Steam release has the same routine with the same numbers (`00446970`), but for the
+colour: 255, 224, 224. Where there is terrain both do otherwise, and differently from
+each other; that was left for the overworld.
+
+Three more routines add moving lights: one for what flies and flares (`0044f740`), one for
+things that move in segments 40 and 45 (`00453e30`), and one for listed objects that have
+a record which nothing in the Collector's Edition was found to make (`00404e50`). They
+were not read through.
 
 ### The light that props paint
 
@@ -386,6 +451,47 @@ The Steam release has the same pictures and the same shader files, byte for byte
 `WaterArt` and `Shaders`. Its routine that sets the device up for water (`00404c80` loads
 the textures) uses the same numbers.
 
+## Fog
+
+A segment gives its levels two ranges of fog and a rule for the fog's colour
+([segment-table.md](../formats/segment-table.md#settings-of-a-segment)). `left` below
+is how much of its own colour a point keeps; the rest is the colour of the fog.
+
+The first range is for what the game transforms itself: walls and doors. It goes by how
+deep into the view a point lies, measured along the way the eye looks, and one of its
+numbers is 10 world units, 0.625 level units. `0040d9a0` gives each vertex the reciprocal
+of a tenth of its depth, and `00551c30` makes the fog of the vertex from that and from the
+two numbers, each divided by 16:
+
+```
+left = 1 − (depth − 0.625 start) / (0.625 end − 0.625 start)        between 0 and 1
+```
+
+Direct3D spreads the fog of a face's corners over the face. The Collector's Edition
+shortens the end by the view distance before this
+([segment-table.md](../formats/segment-table.md#settings-of-a-segment)); the Steam
+release does not, and works out the same sum (`00585720`).
+
+The second range is for what Direct3D transforms, in world units. The vertex shaders of
+[models](model-drawing.md#the-sums) and of [water](#what-a-pixel-shows) make the fog of a
+vertex from it by the vertex's distance from the eye:
+
+```
+left = 1 − max(distance − start, 0) / (end − start)                 between 0 and 1
+```
+
+By either sum, a range that ends before it starts leaves everything clear.
+
+A closed level mostly has 4096 to 6552 and 40960 to 82178. Its walls fade from 2,560
+level units into the view to 3,744 in the Collector's Edition and to 4,095 in the Steam
+release; its props and its water fade from 2,560 units away to 5,136. Two halls have a
+near fog of their own, gone at some 2,000 units, and the levels under the sky begin to
+fade at 960.
+
+The colour comes from the rule and the time of day
+([segment-table.md](../formats/segment-table.md#the-colour-of-the-fog)): black in a
+closed level. The screen is cleared to it.
+
 ## What the code here does
 
 `odl::level::LevelMesh` holds the walls of a level: the faces chosen as above, each a fan
@@ -469,13 +575,36 @@ and the props. It differs from the game in this:
   vertices of its mesh and a little short between them.
 - A level stands at the world's origin here, and its waves are laid from there. In the game
   a level's place in the world moves the pattern.
-- The fog does not reach the water yet, as it does not reach the walls.
 - `odl::level::paint` paints a light on the samples of water as on those of a wall, since
   the game paints every face of a node alike.
 
+`odl::level::MovingLight::on` gives what a moving light gives a point of a face, and
+`odl::level::PartyLight` the two lights of a member of the party, with the colour of either
+release; `odl::level::reached` follows a stretch to the first solid thing in its way.
+`LevelRenderer::lights` takes the moving lights of a frame. The shaders of the walls and
+of the water work the rule out for each pixel and show, colour by colour, whichever is
+more: the lightmap or the lights. For that every corner of the mesh has the normal of its
+face's plane and the face's two lightmap axes, which the renderer turns with a door. It
+differs from the game in this:
+
+- The light is worked out at each pixel's own place, with distances that are not rounded
+  and colours that are not cut to a sample's bits. The game works it out at the samples,
+  64 units apart, shows it half a step off, and lets the filter fill in between; a small
+  light near a wall is a few blurred squares there and a round patch here.
+- Every light is tried on every face. Nothing is marked, and there is no limit of 1,024
+  faces.
+- A stretch stops exactly where it meets a wall.
+
+`odl::level::fog_of` makes the fog of a level from its segment's settings and a colour,
+with the end of the walls' range as either release has it, and `Fog::left` is the sum
+above. `LevelRenderer::fog` and the `fog` of a `ModelRenderer` view take it. All of it is
+worked out for each pixel: the walls by their depth into the view, the water and the
+models by their distance from the eye. A wall that crosses the start of the fog is clear
+up to there; the game's fades from its corners.
+
 It does not yet draw:
 
-- The moving lights, the lights of the `.lgt` and the fog.
+- The moving lights of what flies, flares and moves, and the lights of the `.lgt`.
 - Water as a device without shaders draws it.
 - Doors pushing what stands in their way, or stopping for it.
 - Only what can be seen: every wall of the level is drawn in every frame.
@@ -488,9 +617,17 @@ It does not yet draw:
 - A bit for each corner of a face, kept with the level, which the face routine copies to the
   corner before clipping.
 - What makes a level ask for the choice of a level of detail.
-- The fog.
 - What the game draws of a level whose lightmap files are missing.
-- What gives a level its moving lights, and their exact rule of brightness.
+- Whether a stretch that meets a wall ends on the wall or a little before it
+  (`004c47a0`), and so how near a wall the party's light can come.
+- The second number that the party's light for models is registered with, 16 times the
+  widening of the light for walls. What a special light does with it was not read.
+- What the game does with more than one special light on a model: each member of the
+  party registers one.
+- The moving lights that the party does not carry, and all of them where there is
+  terrain.
+- The fog while the game changes it step by step (`0049ca10`), and what a camera under
+  water sees.
 - The routine that paints a prop's light marks none of the faces it paints. How a face that
   already has its lightmap texture comes to show a light painted later, as the game's events
   can paint one (`004575d0`), was not read.
@@ -514,4 +651,4 @@ It does not yet draw:
 - What the frame draws after the water. Anything drawn later and standing under a surface
   is hidden by the depth the water wrote.
 - Which water the second pair of shader files (`BumpWaveQ`) draws.
-- The Steam release, but for the water.
+- The Steam release, but for the doors, the water, the moving lights and the fog.

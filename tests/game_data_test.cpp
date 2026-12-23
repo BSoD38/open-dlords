@@ -28,8 +28,10 @@
 #include "odl/formats/text_pak.h"
 #include "odl/importer/import.h"
 #include "odl/level/doors.h"
+#include "odl/level/fog.h"
 #include "odl/level/level_mesh.h"
 #include "odl/level/lighting.h"
+#include "odl/level/moving_light.h"
 #include "odl/level/props.h"
 #include "odl/level/water.h"
 #include "odl/model/drawable.h"
@@ -45,9 +47,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <map>
+#include <numbers>
 #include <optional>
 #include <regex>
-#include <map>
 #include <set>
 #include <span>
 #include <string>
@@ -925,6 +928,90 @@ TEST_CASE("game data: the walls of every level make a mesh, textured and lit as 
         CHECK(door_faces_fitted * 5 > door_faces * 4);
         CHECK(windows == 10);
         CHECK(windows_fitted == windows);
+    }
+}
+
+TEST_CASE("game data: every level lies in a fog that its segments set, and the party's light finds room in it") {
+    using odl::data::SegmentTable;
+    using odl::formats::Vec3;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto table = SegmentTable::parse(read_file(imported_from(root) / SegmentTable::file_name));
+        const auto wall_end = steam ? odl::level::WallFogEnd::AsSet : odl::level::WallFogEnd::ByViewDistance;
+        const auto& party = steam ? odl::level::steam_party_light : odl::level::collectors_party_light;
+
+        std::size_t levels_in_fog = 0;
+        using Ranges = std::array<long, 4>;
+        std::set<Ranges> fogs_of_closed_levels;
+        std::set<Ranges> fogs_under_the_sky;
+        std::size_t lights = 0;
+        std::size_t stopped_short = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto name = lower(path.stem().string());
+
+            bool in_fog = false;
+            for (const auto& segment : table.segments) {
+                for (std::size_t i = 0; i < segment.levels.size(); ++i) {
+                    if (lower(segment.levels[i].name) != name) {
+                        continue;
+                    }
+                    in_fog = true;
+                    const auto& settings = segment.settings_on(i + 1);
+                    const auto fog = odl::level::fog_of(settings, {}, wall_end);
+                    CHECK(fog.wall_end > fog.wall_start);
+                    CHECK(fog.end > fog.start);
+                    // Black for the closed levels; the others take the colour of the sky.
+                    REQUIRE(settings.fog_colour < table.fog_colours.size());
+                    const auto& colour = table.fog_colours[settings.fog_colour];
+                    const bool closed = settings.fog_colour == 2;
+                    CHECK((colour.at(1.0F) == odl::data::FogColour::Rgb{0, 0, 0}) == closed);
+                    (closed ? fogs_of_closed_levels : fogs_under_the_sky)
+                        .insert({std::lround(fog.wall_start), std::lround(fog.wall_end), std::lround(fog.start),
+                                 std::lround(fog.end)});
+                }
+            }
+            levels_in_fog += in_fog ? 1 : 0;
+
+            // A member of the party at each waypoint, which floats where the light starts from,
+            // looking each of four ways.
+            const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
+            for (const auto& node : navigation.nodes) {
+                const Vec3 feet{node.position.x, node.position.y - 64.0F, node.position.z};
+                for (int quarter = 0; quarter < 4; ++quarter) {
+                    const float heading = static_cast<float>(quarter) * std::numbers::pi_v<float> / 2.0F;
+                    const auto light = party.on_walls(bsp, feet, heading, 0);
+                    const float gone =
+                        std::hypot(light.position.x - node.position.x, light.position.z - node.position.z);
+                    CHECK(light.position.y == node.position.y);
+                    CHECK(gone <= 80.001F);
+                    ++lights;
+                    stopped_short += gone < 79.999F ? 1 : 0;
+                }
+                const auto over_the_head = party.on_things(bsp, feet, node.position);
+                CHECK(over_the_head.special);
+                CHECK(over_the_head.position.y <= feet.y + 1766.0F / 16.0F + 0.001F);
+                CHECK(over_the_head.position.y >= feet.y + 32.0F);
+            }
+        }
+        // Start and end in level units, of the walls and then of everything else. The Collector's
+        // Edition ends the walls' fog by the view distance, which is short in some segments.
+        if (steam) {
+            CHECK(fogs_of_closed_levels == std::set<Ranges>{{640, 2000, 640, 2048}, {2560, 4095, 2560, 5136}});
+            CHECK(fogs_under_the_sky == std::set<Ranges>{{960, 4000, 896, 4096}, {1920, 8000, 1920, 8192}});
+        } else {
+            CHECK(fogs_of_closed_levels == std::set<Ranges>{{640, 2106, 774, 2074},
+                                                            {2560, 2808, 2560, 5136},
+                                                            {2560, 3042, 2560, 5136},
+                                                            {2560, 3744, 2560, 5136}});
+            CHECK(fogs_under_the_sky ==
+                  std::set<Ranges>{{960, 3082, 896, 3142}, {960, 4110, 896, 3142}, {2560, 7488, 2560, 8298}});
+        }
+        CHECK(levels_in_fog == (steam ? 40 : 39));
+        CHECK(lights == (steam ? 31300 : 31172));
+        CHECK(stopped_short == 2302);
     }
 }
 

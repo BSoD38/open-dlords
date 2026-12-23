@@ -31,6 +31,9 @@ struct PointLight {
     // A light of the level's files lights only what it sees. One that a prop carries lights
     // through walls.
     bool hidden_by_walls = true;
+    // The game keeps a special light on a thing besides the others, as the main one, and has
+    // the thing mirror it. The party's light is one.
+    bool special = false;
 
     bool operator==(const PointLight&) const = default;
 };
@@ -55,6 +58,11 @@ std::vector<WallLight> wall_lights(const data::PropLightTable& table, const Plac
 bool sees(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
           std::span<const ModelPlacement> placements = {});
 
+// How far a straight way from one point to another gets before it meets something solid of the
+// level: `to` when nothing stands between.
+formats::Vec3 reached(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
+                      std::span<const ModelPlacement> placements = {});
+
 // The light on one thing in a level, to be summed as docs/systems/model-drawing.md has it.
 struct ObjectLighting {
     struct Light {
@@ -70,15 +78,20 @@ struct ObjectLighting {
     // The main light first.
     std::vector<Light> lights;
     Colour ambient{};
+    // What the thing adds where it mirrors the main light towards the eye: nothing unless that
+    // light is a special one.
+    Colour highlight{};
 
     bool operator==(const ObjectLighting&) const = default;
 };
 
-// The game lights a thing by the strongest lights that reach it and see its centre.
+// The game lights a thing by the strongest lights that reach it and see its centre, and by a
+// special light besides.
 inline constexpr std::size_t lights_on_a_thing = 2;
 
 // Chooses the lights of a thing the game takes for a ball, as the game does before it draws the
-// thing. Among lights of one strength the earlier of the level comes first.
+// thing. Among lights of one strength the earlier of the level comes first. Of the special
+// lights the strongest is kept as such.
 ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp,
                            const formats::Vec3& centre, float radius, const data::LightFactors& factors,
                            std::span<const ModelPlacement> placements = {});

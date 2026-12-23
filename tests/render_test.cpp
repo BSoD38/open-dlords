@@ -1,4 +1,6 @@
 #include "mip_levels.h"
+#include "odl/level/fog.h"
+#include "odl/level/moving_light.h"
 #include "odl/level/water.h"
 #include "odl/render/device.h"
 #include "odl/render/level_renderer.h"
@@ -7,15 +9,18 @@
 
 #include <doctest/doctest.h>
 
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <initializer_list>
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 using namespace odl;
@@ -243,8 +248,6 @@ struct LevelScene {
 
     // The walls, then the water as it is seen from `eye`.
     formats::Picture draw_with_water(const glm::vec3& eye, const level::WaterMotion& motion = {}) {
-        const auto view = flat_view();
-        const glm::mat4 to_clip = view.projection * view.camera;
         return target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
                 renderer.draw(commands, extent, to_clip, model_places);
@@ -254,8 +257,6 @@ struct LevelScene {
     }
 
     formats::Picture draw() {
-        const auto view = flat_view();
-        const glm::mat4 to_clip = view.projection * view.camera;
         return target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, to_clip, model_places); },
             blue);
@@ -268,6 +269,7 @@ struct LevelScene {
     render::PictureTarget target;
     render::LevelRenderer renderer;
     std::vector<glm::mat4> model_places;
+    glm::mat4 to_clip = flat_view().projection * flat_view().camera;
 
 private:
     const render::Device& device_;
@@ -1629,4 +1631,282 @@ TEST_CASE("a level renderer refuses water whose parts do not fit together and ke
     pictures = water;
     pictures.mirrored = {};
     refused(good, &pictures);
+}
+
+namespace {
+
+// Says that the four corners added last are of a face that looks along z, whose lightmap runs
+// along x and y.
+void face_along_z(level::LevelMesh& mesh) {
+    for (auto& corner : std::span(mesh.vertices).last(4)) {
+        corner.normal = {0, 0, -1};
+        corner.lightmap_axes = {0, 1};
+    }
+}
+
+Rgb as_drawn(const level::Colour& colour) {
+    const auto part = [](float share) { return static_cast<int>(std::lround(std::clamp(share, 0.0F, 1.0F) * 255.0F)); };
+    return {part(colour[0]), part(colour[1]), part(colour[2])};
+}
+
+level::Colour mixed(const level::Colour& fog, const level::Colour& own, float left) {
+    return {fog[0] + (own[0] - fog[0]) * left, fog[1] + (own[1] - fog[1]) * left, fog[2] + (own[2] - fog[2]) * left};
+}
+
+// Where the pixel that `check_colour` reads at x and y has its middle.
+glm::vec2 middle_of_pixel(float x, float y) {
+    return {x + to_pixel_middle, y - to_pixel_middle};
+}
+
+// From the origin along +z, as deep as wide and high: a face one unit deep fills the picture
+// from -1 to 1.
+glm::mat4 quarter_turn_wide() {
+    return ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 0.1F, 100.0F) *
+           glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, 1.0F, 0.0F));
+}
+
+constexpr level::Colour warm{1.0F, 0.5F, 0.25F};
+
+} // namespace
+
+TEST_CASE("a moving light is shown on a level's wall wherever it gives more than the wall's own light") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_wall(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    face_along_z(mesh);
+    mesh.lightmap = plain(2, 0, 0, 0);
+    const std::vector<LevelTexture> textures{{plain(1, 255, 255, 255)}};
+    LevelScene scene(*graphics);
+    scene.renderer.load(mesh, textures);
+    const auto over = middle_of_pixel(0.0F, 0.0F);
+
+    check_colour(scene.draw(), 0.0F, 0.0F, {0, 0, 0});
+
+    scene.renderer.lights = {{{over.x, over.y, 0.0F}, 2.0F, 0.0F, warm}};
+    auto drawn = scene.draw();
+    check_colour(drawn, 0.0F, 0.0F, {255, 128, 64});
+    check_colour(drawn, 0.75F, 0.0F, {159, 80, 40});
+    check_colour(drawn, 0.0F, -0.75F, {159, 80, 40});
+    // The longer step and half the shorter: 0.625 of 2.
+    check_colour(drawn, 0.5F, 0.25F, {175, 88, 44});
+    check_colour(drawn, -0.25F, 0.5F, {175, 88, 44});
+
+    SUBCASE("as the level library has it, everywhere") {
+        const level::MovingLight light{{0.3F, -0.2F, -0.4F}, 1.5F, 0.25F, warm};
+        scene.renderer.lights = {light};
+        drawn = scene.draw();
+        const formats::LevelBsp::Plane plane{{0, 0, -1}, 0.0F, 2};
+        for (const float x : {-0.875F, -0.5F, 0.0F, 0.25F, 0.5F, 0.875F}) {
+            for (const float y : {-0.875F, -0.25F, 0.0F, 0.5F, 0.875F}) {
+                const auto at = middle_of_pixel(x, y);
+                check_colour(drawn, x, y, as_drawn(light.on(plane, {0, 1}, {at.x, at.y, 0.0F})));
+            }
+        }
+    }
+    SUBCASE("a light away from the wall reaches less far, less what its extra gives back") {
+        scene.renderer.lights = {{{over.x, over.y, -1.0F}, 2.0F, 0.5F, warm}};
+        drawn = scene.draw();
+        check_colour(drawn, 0.0F, 0.0F, {191, 96, 48});
+        check_colour(drawn, 0.75F, 0.0F, {96, 48, 24});
+
+        scene.renderer.lights = {{{over.x, over.y, 1.0F}, 2.0F, 0.5F, warm}};
+        check_colour(scene.draw(), 0.0F, 0.0F, {191, 96, 48});
+    }
+    SUBCASE("each of red, green and blue is the more of the wall's light and the moving light's") {
+        mesh.lightmap = plain(2, 100, 100, 100);
+        scene.renderer.load(mesh, textures);
+        drawn = scene.draw();
+        check_colour(drawn, 0.0F, 0.0F, {255, 128, 100});
+        check_colour(drawn, 0.75F, 0.0F, {159, 100, 100});
+        check_colour(drawn, 0.9F, 0.9F, {100, 100, 100});
+    }
+    SUBCASE("of two lights the one that gives more") {
+        scene.renderer.lights.push_back({{over.x + 0.75F, over.y, 0.0F}, 1.0F, 0.0F, {0.0F, 1.0F, 0.0F}});
+        drawn = scene.draw();
+        check_colour(drawn, 0.75F, 0.0F, {159, 255, 40});
+        check_colour(drawn, 0.0F, 0.0F, {255, 128, 64});
+    }
+    SUBCASE("the wall's texture is drawn times it") {
+        scene.renderer.load(mesh, std::vector<LevelTexture>{{plain(1, 200, 100, 255)}});
+        check_colour(scene.draw(), 0.0F, 0.0F, {200, 50, 64});
+    }
+    SUBCASE("walls without their light take none of it") {
+        scene.renderer.lit = false;
+        check_colour(scene.draw(), 0.75F, 0.0F, white);
+    }
+    SUBCASE("no more lights than the game keeps are shown") {
+        const level::MovingLight dark{{0, 0, 5}, 1.0F, 0.0F, {}};
+        std::vector<level::MovingLight> lights(level::most_moving_lights, dark);
+        lights.push_back(scene.renderer.lights.front());
+        scene.renderer.lights = lights;
+        check_colour(scene.draw(), 0.0F, 0.0F, {0, 0, 0});
+
+        std::swap(scene.renderer.lights.front(), scene.renderer.lights.back());
+        check_colour(scene.draw(), 0.0F, 0.0F, {255, 128, 64});
+    }
+}
+
+TEST_CASE("a moving light falls on a model of a level where the model stands") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_wall(mesh, -1.0F, -1.0F, 0.0F, 0.0F, 0.0F, 0);
+    face_along_z(mesh);
+    mesh.batches.back().model = 1;
+    mesh.lightmap = plain(2, 0, 0, 0);
+    LevelScene scene(*graphics);
+    scene.renderer.load(mesh, std::vector<LevelTexture>{{plain(1, 255, 255, 255)}});
+    const auto over = middle_of_pixel(0.5F, 0.5F);
+    scene.renderer.lights = {{{over.x, over.y, 0.0F}, 1.0F, 0.0F, warm}};
+
+    check_colour(scene.draw(), -0.5F, -0.5F, {0, 0, 0});
+
+    scene.model_places = {glm::mat4(1.0F), glm::translate(glm::mat4(1.0F), {1.0F, 1.0F, 0.0F})};
+    auto drawn = scene.draw();
+    check_colour(drawn, 0.5F, 0.5F, {255, 128, 64});
+    check_colour(drawn, 0.75F, 0.5F, {191, 96, 48});
+
+    // A quarter turn about x lays the model flat, seen from above: x to the right and z up the
+    // picture. The light is a quarter of a unit over it.
+    const float height = 0.5F;
+    scene.model_places[1] = glm::translate(glm::mat4(1.0F), {1.0F, height, 0.5F}) *
+                            glm::rotate(glm::mat4(1.0F), glm::half_pi<float>(), {1.0F, 0.0F, 0.0F});
+    scene.to_clip = flat_view().projection *
+                    glm::lookAtLH(glm::vec3(0.0F, 5.0F, 0.0F), glm::vec3(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
+    const auto under = middle_of_pixel(0.5F, 0.0F);
+    scene.renderer.lights = {{{under.x, height + 0.25F, under.y}, 2.0F, 0.0F, warm}};
+    drawn = scene.draw();
+    check_colour(drawn, 0.5F, 0.0F, {223, 112, 56});
+    check_colour(drawn, 0.5F, 0.25F, {191, 96, 48});
+    check_colour(drawn, 0.25F, 0.0F, {191, 96, 48});
+    check_colour(drawn, 0.5F, 0.75F, background);
+}
+
+TEST_CASE("a level's water takes a moving light as its walls do") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_water(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F);
+    face_along_z(mesh);
+    mesh.lightmap = plain(2, 0, 0, 0);
+    const level::WaterPictures water{picture(1, 1, {200, 100, 50, 0}), level_waves};
+    const auto eye = far_towards({0.0F, 0.0F, -1.0F});
+    LevelScene scene(*graphics);
+    scene.renderer.load(mesh, {}, &water);
+    const auto over = middle_of_pixel(0.0F, 0.0F);
+
+    check_colour(scene.draw_with_water(eye), 0.0F, 0.0F, {0, 0, 0});
+
+    scene.renderer.lights = {{{over.x, over.y, 0.5F}, 2.0F, 0.0F, warm}};
+    auto drawn = scene.draw_with_water(eye);
+    check_colour(drawn, 0.0F, 0.0F, {200, 50, 13});
+    check_colour(drawn, 0.75F, 0.0F, {125, 31, 8});
+
+    scene.renderer.lit = false;
+    check_colour(scene.draw_with_water(eye), 0.75F, 0.0F, {200, 100, 50});
+}
+
+TEST_CASE("fog hides a level's walls by how deep into the view they lie, and its water by how far it is") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    const level::Colour haze{0.0F, 0.5F, 0.0F};
+    const std::vector<LevelTexture> textures{{plain(1, 255, 255, 255)}};
+    LevelScene scene(*graphics);
+    scene.to_clip = quarter_turn_wide();
+
+    SUBCASE("a wall across the view is as deep in the fog everywhere") {
+        level::LevelMesh mesh;
+        add_wall(mesh, -3.0F, -3.0F, 3.0F, 3.0F, 3.0F, 0);
+        scene.renderer.load(mesh, textures);
+        check_colour(scene.draw(), 0.0F, 0.0F, white);
+
+        scene.renderer.fog = level::Fog{haze, 2.0F, 4.0F, 0.0F, 0.0F};
+        auto drawn = scene.draw();
+        check_colour(drawn, 0.0F, 0.0F, {128, 191, 128});
+        check_colour(drawn, 0.9F, -0.9F, {128, 191, 128});
+
+        scene.renderer.fog = level::Fog{haze, 2.0F, 6.0F, 0.0F, 0.0F};
+        check_colour(scene.draw(), 0.5F, 0.5F, {191, 223, 191});
+        scene.renderer.fog = level::Fog{haze, 3.5F, 6.0F, 0.0F, 0.0F};
+        check_colour(scene.draw(), 0.5F, 0.5F, white);
+        scene.renderer.fog = level::Fog{haze, 1.0F, 2.5F, 0.0F, 0.0F};
+        check_colour(scene.draw(), 0.5F, 0.5F, {0, 128, 0});
+        // The game's sum leaves everything clear when the fog ends before it starts.
+        scene.renderer.fog = level::Fog{haze, 2.0F, 1.0F, 0.0F, 0.0F};
+        check_colour(scene.draw(), 0.5F, 0.5F, white);
+
+        scene.renderer.fog.reset();
+        check_colour(scene.draw(), 0.9F, -0.9F, white);
+    }
+    SUBCASE("the fog goes over the light and the texture of a wall") {
+        level::LevelMesh mesh;
+        add_wall(mesh, -3.0F, -3.0F, 3.0F, 3.0F, 3.0F, 0);
+        mesh.lightmap = plain(2, 128, 128, 128);
+        scene.renderer.load(mesh, std::vector<LevelTexture>{{plain(1, 255, 0, 0)}});
+        scene.renderer.fog = level::Fog{haze, 2.0F, 4.0F, 0.0F, 0.0F};
+        check_colour(scene.draw(), 0.0F, 0.0F, {64, 64, 0});
+    }
+    SUBCASE("water is deeper in the fog the farther from the eye it is") {
+        level::LevelMesh mesh;
+        add_water(mesh, -3.0F, -3.0F, 3.0F, 3.0F, 3.0F);
+        const level::WaterPictures water{picture(1, 1, {200, 100, 50, 0}), level_waves};
+        scene.renderer.load(mesh, {}, &water);
+        const glm::vec3 eye{0.0F};
+        const auto clear = scene.draw_with_water(eye);
+        const auto own = [&](float x, float y) {
+            const auto colour = colour_at(clear, x, y);
+            return level::Colour{static_cast<float>(colour[0]) / 255.0F, static_cast<float>(colour[1]) / 255.0F,
+                                 static_cast<float>(colour[2]) / 255.0F};
+        };
+
+        // Its fog goes by the second pair of numbers.
+        const level::Fog fog{haze, 0.0F, 0.1F, 3.0F, 4.5F};
+        scene.renderer.fog = fog;
+        const auto drawn = scene.draw_with_water(eye);
+        for (const float x : {0.0F, 0.5F, 0.75F, 0.875F}) {
+            const float y = 0.0F;
+            const auto at = middle_of_pixel(x, y) * 3.0F;
+            const float left = level::Fog::left(fog.start, fog.end, glm::length(glm::vec3(at, 3.0F)));
+            check_colour(drawn, x, y, as_drawn(mixed(haze, own(x, y), left)));
+        }
+        CHECK(colour_at(drawn, 0.875F, 0.0F) != colour_at(clear, 0.875F, 0.0F));
+    }
+}
+
+TEST_CASE("fog hides a model by how far from the eye it is") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    model::Mesh mesh;
+    add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    const auto drawable = one_mesh({texture("wall", 0, plain(1, 255, 255, 255))}, mesh);
+    auto view = flat_view();
+    check_colour(scene.draw(drawable, view), 0.0F, 0.0F, white);
+
+    // The eye is five units before the model.
+    const level::Colour haze{0.0F, 0.5F, 0.0F};
+    view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 4.0F, 6.0F};
+    auto drawn = scene.draw(view);
+    for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{0.875F, 0.0F}, std::pair{-0.875F, 0.875F}}) {
+        const auto at = middle_of_pixel(x, y);
+        const float left = level::Fog::left(4.0F, 6.0F, glm::length(glm::vec3(at, 5.0F)));
+        check_colour(drawn, x, y, as_drawn(mixed(haze, {1.0F, 1.0F, 1.0F}, left)));
+    }
+    check_colour(drawn, 0.0F, 0.0F, {128, 191, 128});
+
+    view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 1.0F, 4.5F};
+    check_colour(scene.draw(view), 0.0F, 0.0F, {0, 128, 0});
+    view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 5.5F, 9.0F};
+    check_colour(scene.draw(view), 0.0F, 0.0F, white);
 }

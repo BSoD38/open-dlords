@@ -40,6 +40,9 @@ struct Level {
     std::vector<odl::level::Door> doors;
     // Of a level with water, when the install has the pictures.
     std::optional<odl::level::WaterPictures> water;
+    // What the first segment with the level sets while the party is on it; none in a library
+    // made without the segments.
+    std::optional<odl::data::SegmentSettings> settings;
     glm::vec3 centre{0.0F};
 };
 
@@ -47,9 +50,9 @@ struct Level {
 class LevelLibrary {
 public:
     // `models` is the game's table of models, which the props of a level are made by. Without
-    // it the levels have no props. `segments` tells which picture the water of a level mirrors;
-    // without it, and on a level of no segment that names one, the water mirrors the picture
-    // the game starts with.
+    // it the levels have no props. `segments` tells which picture the water of a level mirrors
+    // and how its fog lies; without it, and on a level of no segment that names one, the water
+    // mirrors the picture the game starts with.
     explicit LevelLibrary(std::filesystem::path game_dir, const odl::data::ModelTable* models = nullptr,
                           const odl::data::SegmentTable* segments = nullptr);
 
@@ -59,6 +62,9 @@ public:
     Level load(std::size_t index) const;
     // The game's table of prop kinds, if the library was made with the game's models.
     const std::optional<odl::formats::RecordTable>& prop_kinds() const { return prop_kinds_; }
+    const odl::data::SegmentTable* segments() const { return segments_; }
+    // Which release the install is of, by the name of its executable.
+    bool steam_release() const { return steam_release_; }
 
 private:
     std::optional<odl::level::WaterPictures> water_of(const std::string& level) const;
@@ -68,4 +74,5 @@ private:
     const odl::data::SegmentTable* segments_ = nullptr;
     std::optional<odl::formats::RecordTable> prop_kinds_;
     std::vector<std::string> names_;
+    bool steam_release_ = false;
 };

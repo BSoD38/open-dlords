@@ -21,6 +21,7 @@ namespace {
 constexpr std::string_view water_folder = "waterart";
 constexpr std::string_view wave_heights = "WaterbumpB01.bmp";
 constexpr std::string_view mirrored_at_the_start = "skywrapE.bmp";
+constexpr std::string_view steam_executable = "DLSteamEdition.exe";
 
 std::string lower(std::string_view text) {
     std::string result(text);
@@ -44,11 +45,26 @@ std::string mirrored_on(const data::SegmentTable* segments, const std::string& l
     return std::string(mirrored_at_the_start);
 }
 
+std::optional<data::SegmentSettings> settings_on(const data::SegmentTable* segments, const std::string& level) {
+    if (segments != nullptr) {
+        const auto wanted = lower(level);
+        for (const auto& segment : segments->segments) {
+            for (std::size_t i = 0; i < segment.levels.size(); ++i) {
+                if (lower(segment.levels[i].name) == wanted && (segment.levels[i].settings || segment.settings)) {
+                    return segment.settings_on(i + 1);
+                }
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 LevelLibrary::LevelLibrary(fs::path game_dir, const data::ModelTable* models,
                            const data::SegmentTable* segments)
-    : game_dir_(std::move(game_dir)), models_(models), segments_(segments) {
+    : game_dir_(std::move(game_dir)), models_(models), segments_(segments),
+      steam_release_(formats::find_file_ignoring_case(game_dir_, steam_executable).has_value()) {
     if (const auto kinds = formats::find_file_ignoring_case(game_dir_, "D6PROP.DAT"); models_ != nullptr && kinds) {
         prop_kinds_ = formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size);
     }
@@ -158,6 +174,7 @@ Level LevelLibrary::load(std::size_t index) const {
     if (level.mesh.water_faces != 0) {
         level.water = water_of(name);
     }
+    level.settings = settings_on(segments_, name);
     level.solids = std::move(bsp);
     return level;
 }

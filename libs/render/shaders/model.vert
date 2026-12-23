@@ -4,6 +4,8 @@ layout(set = 0, binding = 0) uniform Frame {
     mat4 to_clip;
     mat4 to_world;
     vec4 eye;
+    vec4 fog_colour; // a: 0 without fog
+    vec4 fog;        // where it starts and ends, from the eye
 } frame;
 
 layout(push_constant) uniform Batch {

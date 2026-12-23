@@ -18,6 +18,7 @@ add_executable(odl_tests
     level_doors_test.cpp
     level_mesh_test.cpp
     level_lighting_test.cpp
+    level_moving_light_test.cpp
     level_wall_light_test.cpp
     level_water_test.cpp
     level_props_test.cpp

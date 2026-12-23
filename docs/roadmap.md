@@ -62,6 +62,10 @@
       [systems/level-drawing.md](systems/level-drawing.md#doors))
 - [x] Level files: the faces of water and lava, and how the game's shaders draw them
       ([systems/level-drawing.md](systems/level-drawing.md#water))
+- [x] The moving lights of a level, the light the party carries, and the fog
+      ([systems/level-drawing.md](systems/level-drawing.md#moving-lights),
+      [systems/level-drawing.md](systems/level-drawing.md#fog))
+- [ ] The moving lights that the party does not carry: what flies, flares and moves
 - [ ] Level files: what the game does with the liquid leaves and the waypoint fields listed
       as open in that page
 - [x] Overworld terrain: heights, water, quadtree, textures, scenery and placed objects
@@ -113,7 +117,7 @@
 - [x] Standalone viewer: the light factors that some kinds of props have for themselves
 - [ ] Standalone viewer: the animations and states of props, and setting them down on the
       ground
-- [ ] Standalone viewer: a level's moving lights and its fog
+- [x] Standalone viewer: the light the party carries and a level's fog
 - [x] Standalone viewer: a level's doors, opening and shutting
 - [x] Standalone viewer: a level's water and lava
 - [ ] Standalone viewer: the overworld

@@ -1,21 +1,25 @@
 #pragma once
 
 #include "odl/formats/picture.h"
+#include "odl/level/fog.h"
 #include "odl/level/level_mesh.h"
+#include "odl/level/moving_light.h"
 #include "odl/level/water.h"
 #include "odl/render/device.h"
 #include "odl/render/gpu_memory.h"
 
 #include <glm/glm.hpp>
 
+#include <optional>
 #include <span>
 #include <vector>
 
 namespace odl::render {
 
 // Draws the walls of a level, each batch with its texture times the level's lightmap, and its
-// water. The world is the game's: left-handed with Y up. Of the walls only the triangles that turn
-// clockwise on the screen are drawn.
+// water, in the light of what moves through the level and in its fog. The world is the game's:
+// left-handed with Y up. Of the walls only the triangles that turn clockwise on the screen are
+// drawn.
 class LevelRenderer {
 public:
     LevelRenderer(const Device& device, VkRenderPass render_pass);
@@ -31,8 +35,9 @@ public:
               const level::WaterPictures* water = nullptr);
 
     // To be called inside the render pass, once for a frame. `to_clip` takes a place in the
-    // level to Vulkan's screen. `model_places[i]` takes model i of the level from where the file
-    // has it to where it stands; a model without one stands as the file has it.
+    // level to Vulkan's screen, and leaves in w how deep into the view the place lies.
+    // `model_places[i]` takes model i of the level from where the file has it to where it
+    // stands; a model without one stands as the file has it.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip,
               std::span<const glm::mat4> model_places = {});
 
@@ -47,6 +52,10 @@ public:
     // How far the lightmap is moved from where the game lays it, in samples, along both of a
     // face's lightmap axes. `level::lightmap_correction` puts the samples where they were taken.
     float lightmap_shift = 0.0F;
+    // Each is shown wherever it gives more than the lightmap does. Those past
+    // `level::most_moving_lights` are left out.
+    std::vector<level::MovingLight> lights;
+    std::optional<level::Fog> fog;
 
 private:
     struct LoadedTexture {
@@ -57,12 +66,18 @@ private:
     void make_layouts();
     void make_pipelines(VkRenderPass render_pass);
     void make_samplers();
+    void make_frame_data();
+    void write_frame_data();
     VkDescriptorSet make_set(VkDescriptorSetLayout layout, std::span<const VkDescriptorImageInfo> pictures);
     void unload();
     void destroy();
 
     const Device& device_;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout frame_layout_ = VK_NULL_HANDLE;
+    VkDescriptorPool frame_pool_ = VK_NULL_HANDLE;
+    VkDescriptorSet frame_set_ = VK_NULL_HANDLE;
+    Buffer frame_data_;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout water_set_layout_ = VK_NULL_HANDLE;

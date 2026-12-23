@@ -161,8 +161,11 @@ opacity is 255 in every call.
   alpha of the vertex's specular colour, which Direct3D takes as the fog of the vertex. Two
   of the five are called by the routines that work with the size of a lightmap sample
   (`0040ab30`, `004054f0`), so the faces of the levels are among what they draw. The
-  routine works on both numbers divided by 16. In what unit the depth is has not been
-  checked.
+  routine works on both numbers divided by 16, and the depth it is given is a tenth of
+  the depth in level units (`0040d9a0`). One unit of the two numbers is so 0.625 level
+  units: 10 world units, ten of the units of numbers 3 and 4. The Steam release keeps the
+  depth otherwise and comes to the same (`00585720`). The sums are in
+  [level-drawing.md](../systems/level-drawing.md#fog).
 - The Collector's Edition does not use the end as given outside the terrain: `00439460`
   takes `end × view distance ÷ 71680`. The Steam release uses the end as given (`00445cc0`).
 - Numbers 3 and 4 become Direct3D's fog start and fog end (render states 36 and 37), for
@@ -578,9 +581,6 @@ original data: it belongs in the user's data folder and never in the repository.
 - The grey of the Steam release's fourth sky and the mist of its rules 7 and 8, above,
   which are not imported, and what tells rule 8 from rule 7.
 - What the number that the fog routine makes from the daylight does (1.5C `0052cf60`).
-- The unit of the depth that the fog of a vertex is taken from, and so how the fog's two
-  ranges compare. The Direct3D range is ten times the other on the terrain of the
-  Collector's Edition.
 - What the fifth number of the fog is for. Apart from the loader, only a routine that
   changes the five numbers step by step touches it (1.5C `0049ca10`).
 - How the overworld segments 0 to 3 are built, and the objects placed on the terrain.
