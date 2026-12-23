@@ -25,6 +25,7 @@
 #include "odl/formats/terrain_files.h"
 #include "odl/formats/text_pak.h"
 #include "odl/importer/import.h"
+#include "odl/level/level_mesh.h"
 #include "odl/model/drawable.h"
 
 #include "temporary_directory.h"
@@ -675,6 +676,97 @@ TEST_CASE("game data: the files of every level parse and agree with each other")
             CHECK(objects_fit);
         }
         CHECK(objects_placed > 3000);
+    }
+}
+
+TEST_CASE("game data: the walls of every level make a mesh, textured as the game textures them") {
+    constexpr float close = 0.02F;
+    const auto whole = [](float number) { return std::abs(number - std::round(number)) < close; };
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        std::size_t drawn = 0;
+        std::size_t liquid = 0;
+        std::size_t untextured = 0;
+        std::size_t door_faces = 0;
+        std::size_t door_faces_fitted = 0;
+        std::size_t windows = 0;
+        std::size_t windows_fitted = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto textures = LevelTextures::parse(read_companion(path, "twd")).textures;
+            std::vector<std::uint32_t> sizes;
+            for (const auto& texture : textures) {
+                sizes.push_back(texture.size);
+                const auto pictures = odl::level::pictures(texture);
+                CHECK(pictures.size() == 4);
+                CHECK(pictures.back().width == texture.size / 8);
+            }
+
+            const auto mesh = odl::level::LevelMesh::build(bsp, sizes);
+            REQUIRE(mesh.drawn_faces + mesh.liquid_faces + mesh.faces_without_texture == bsp.faces.size());
+            drawn += mesh.drawn_faces;
+            liquid += mesh.liquid_faces;
+            untextured += mesh.faces_without_texture;
+
+            std::size_t corners = 0;
+            std::size_t batched = 0;
+            for (const auto& batch : mesh.batches) {
+                CHECK(batch.first_index == batched);
+                CHECK(batch.index_count % 3 == 0);
+                CHECK(batch.model < bsp.models.size());
+                CHECK(batch.texture < textures.size());
+                batched += batch.index_count;
+            }
+            CHECK(batched == mesh.indices.size());
+            CHECK(mesh.indices.size() == 3 * (mesh.vertices.size() - 2 * mesh.drawn_faces));
+            CHECK(std::all_of(mesh.indices.begin(), mesh.indices.end(),
+                              [&](std::uint32_t index) { return index < mesh.vertices.size(); }));
+            CHECK(std::all_of(mesh.vertices.begin(), mesh.vertices.end(), [](const odl::level::Vertex& vertex) {
+                return std::isfinite(vertex.texture_coordinates[0]) && std::isfinite(vertex.texture_coordinates[1]);
+            }));
+
+            // A door leaf as high as its texture shows the texture from its top to its bottom,
+            // and a window with a stretched texture shows it once.
+            for (std::size_t number = 0; number < bsp.models.size(); ++number) {
+                const auto& model = bsp.models[number];
+                for (std::size_t i = 0; i < model.face_count; ++i) {
+                    const auto& face = bsp.faces[model.first_face + i];
+                    const auto& info = bsp.texture_infos[face.texture_info];
+                    if (!info.has_texture()) {
+                        continue;
+                    }
+                    std::array<float, 2> lowest{1e30F, 1e30F};
+                    std::array<float, 2> highest{-1e30F, -1e30F};
+                    for (const auto& corner : bsp.face_vertices(face)) {
+                        const auto at = odl::level::texture_coordinates(info, corner, sizes[info.texture_index()]);
+                        for (std::size_t axis = 0; axis < 2; ++axis) {
+                            lowest[axis] = std::min(lowest[axis], at[axis]);
+                            highest[axis] = std::max(highest[axis], at[axis]);
+                        }
+                    }
+                    const std::array<float, 2> extent{highest[0] - lowest[0], highest[1] - lowest[1]};
+                    corners += face.edge_count;
+                    if ((info.texture_flags() & odl::level::stretched_flag) != 0 && extent[0] > 0.5F && extent[1] > 0.5F) {
+                        ++windows;
+                        windows_fitted += std::abs(extent[0] - 1.0F) < close && std::abs(extent[1] - 1.0F) < close &&
+                                          whole(lowest[0]) && whole(lowest[1]);
+                    }
+                    if (number != 0 && std::abs(extent[1] - 1.0F) < close && extent[0] >= 0.2F) {
+                        ++door_faces;
+                        door_faces_fitted += whole(lowest[1]);
+                    }
+                }
+            }
+            CHECK(corners >= mesh.vertices.size());
+        }
+        CHECK(drawn > 490000);
+        CHECK(liquid == 7530);
+        CHECK(untextured > 3000);
+        CHECK(door_faces > 300);
+        CHECK(door_faces_fitted * 5 > door_faces * 4);
+        CHECK(windows == 10);
+        CHECK(windows_fitted == windows);
     }
 }
 

@@ -54,8 +54,11 @@
 - [ ] Configuration and key bindings
 - [x] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
       ([formats/level.md](formats/level.md))
-- [ ] Level files: what the renderer and the door, liquid and waypoint code do with the
-      fields listed as open in that page
+- [x] How the game draws the walls of a level: which faces, their texture and lightmap
+      coordinates, the levels of detail and the states
+      ([systems/level-drawing.md](systems/level-drawing.md))
+- [ ] Level files: what the door, liquid and waypoint code do with the fields listed as
+      open in that page
 - [x] Overworld terrain: heights, water, quadtree, textures, scenery and placed objects
       ([formats/terrain.md](formats/terrain.md))
 - [x] Sprite kinds, imported from the table in the executables
@@ -88,7 +91,11 @@
       and its easing; and the same read from the Steam release
 - [ ] Animations mixed as the game mixes them: one over another, eased in and out
 - [ ] A character with what it wears, each piece a model of its own on the body's bones
-- [ ] Standalone viewer: a level, a texture
+- [x] Standalone viewer: the walls of a level with their textures
+      ([viewer.md](viewer.md#levels))
+- [ ] Standalone viewer: a level's light, from its lightmaps as the game maps them
+- [ ] Standalone viewer: the props placed in a level, its doors and its water
+- [ ] Standalone viewer: the overworld
 
 ## Phase 2: reverse-engineer the logic
 
@@ -123,7 +130,10 @@
 - [ ] Settings that put right what the original draws wrongly, each off unless the player
       turns it on. The first: blended triangles drawn farthest first instead of nearest
       first ([systems/model-drawing.md](systems/model-drawing.md#the-second-pass)), which
-      the renderer and the viewer can already do
+      the renderer and the viewer can already do. To look into once lightmaps are drawn:
+      whether the half sample between a lightmap's places and the middles of its texels
+      ([systems/level-drawing.md](systems/level-drawing.md#lightmap-coordinates)) is such a
+      fault
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that

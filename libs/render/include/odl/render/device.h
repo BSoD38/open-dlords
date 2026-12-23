@@ -51,6 +51,8 @@ public:
 
     std::uint32_t memory_type(std::uint32_t allowed, VkMemoryPropertyFlags properties) const;
     VkFormat depth_format() const;
+    // The most a sampler may be told to filter along the slope of a face; 1 when it cannot.
+    float max_anisotropy() const { return max_anisotropy_; }
     // Runs commands at once and waits until they are done.
     void run(const std::function<void(VkCommandBuffer)>& commands) const;
     void wait_idle() const;
@@ -71,6 +73,7 @@ private:
     VkQueue queue_ = VK_NULL_HANDLE;
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     std::uint32_t queue_family_ = 0;
+    float max_anisotropy_ = 1.0F;
     std::string name_;
     std::atomic<std::uint32_t> complaints_{0};
 };

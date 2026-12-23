@@ -23,7 +23,8 @@ throws `FormatError` on a file that breaks them. The readers parse all 82 levels
 installs.
 
 The scene tables (`D6BOUNnn.DAT` and the like) belong to a segment, not to a level, see
-[scene-tables.md](scene-tables.md).
+[scene-tables.md](scene-tables.md). How the game draws what these files hold is in
+[level-drawing.md](../systems/level-drawing.md).
 
 Where a level stands in the world, and which `.bol` file it gets, depends on the segment
 that loads it: see [segment-table.md](segment-table.md).
@@ -91,23 +92,27 @@ level, `moors79`, has 32,899 and 63,924.
 
 | Offset | Type | Meaning |
 |---|---|---|
-| 0 | 4 floats | S axis: texture s = x·a + y·b + z·c + d, in texels |
-| 16 | 4 floats | T axis, likewise |
-| 32 | 3 floats | A point on the plane of the faces that use this record. No use of it by the game has been found; the `.lfs` lightmaps are measured from it, see [below](#files-the-game-does-not-read) |
+| 0 | 4 floats | S axis `a, b, c` and offset `d`: with `p` a place measured from the anchor, texture s = 4 · (p.x·a + p.y·b + p.z·c) + d, in texels |
+| 16 | 4 floats | T axis and offset, likewise |
+| 32 | 3 floats | Anchor: a point on the plane of the faces that use this record, which the texture is measured from. The `.lfs` lightmaps are measured from it too, see [below](#files-the-game-does-not-read) |
 | 44 | i32 | Texture, see below |
 | 48 | u32 | 0 in every level. The game uses it as a scratch mark while it binds textures |
 
-The texture field is −1 for a face without a texture (315 records). Otherwise its low 12 bits
-are the number of a texture in the level's `.twd`. Dividing s and t by the texture's size
-gives texture coordinates that tile seamlessly across neighbouring faces.
+The texture field is −1 for a face without a texture (315 records), which the game does not
+draw. Otherwise its low 12 bits are the number of a texture in the level's `.twd`. Dividing s
+and t by the texture's size gives texture coordinates, with t counted from the texture's top.
+The axes are 0.5 long as a rule, two texels to a level unit, and the offsets are whole
+numbers. [level-drawing.md](../systems/level-drawing.md#texture-coordinates) has the rule as
+the game computes it and how it was checked on the files; `odl::level::texture_coordinates`
+applies it.
 
 Higher bits of the texture field are flags:
 
 | Bit | Seen on | What the game does |
 |---|---|---|
 | `0x1000`, `0x4000`, `0x10000` | `0x1000` on 3 records | Cleared when the level is loaded |
-| `0x2000`, `0x8000` | `0x8000` on 58 records: water, lava, `grey` and a few others | The face is left out when textures are bound |
-| `0x20000` | 20 records: stained-glass windows and `bluishstonelght` | Not found yet |
+| `0x2000`, `0x8000` | `0x8000` on 58 records: water, lava, `grey` and a few others | The face is left out when textures are bound, and drawn by the water code instead of as a wall |
+| `0x20000` | 20 records: stained-glass windows and `bluishstonelght` | The texture is [stretched](../systems/level-drawing.md#stretched-textures): the longer its axes, the larger it is laid |
 
 ### Face
 
@@ -397,9 +402,10 @@ The Steam executable opens the same extensions.
 - `dltool levelents <file.bsp>` lists its entities, models, textures, lights, waypoints and
   objects.
 - `dltool levelobj <file.bsp> <out-dir>` writes the geometry as Wavefront OBJ with one
-  material per texture, and the textures as TGA. Coordinates are written as stored. A
-  top-down render of `Inn21` made from this export shows the rooms, the tables and floor
-  textures that continue unbroken from face to face.
+  material per texture, and the textures as TGA. Positions are written as stored, and
+  every face is written, those the game does not draw as walls too.
+- `dlview <game-dir> --level <name>` shows the walls of a level with their textures, to fly
+  through ([viewer.md](../viewer.md#levels)).
 
 ## Open points
 
@@ -407,7 +413,7 @@ The Steam executable opens the same extensions.
   The game keeps the lump in memory; nothing that reads it has been found.
 - The last four bytes of a leaf. The first is a small number that varies from leaf to leaf;
   the others are 255, or 0 in a few thousand leaves.
-- Texture flags `0x8000` and `0x20000`, and how the renderer treats such faces.
+- What the water code does with the faces of texture flag `0x8000`.
 - The third number of an `.int` record.
 - Waypoint flags, and what the game looks waypoints up by id for.
 - Door keys `d6axis` and `d6maxmove`, the `B` objects, and the option bytes of props and

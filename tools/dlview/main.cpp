@@ -1,5 +1,7 @@
+#include "level_view.h"
 #include "model_library.h"
 #include "orbit.h"
+#include "window.h"
 
 #include "odl/formats/io.h"
 #include "odl/formats/picture.h"
@@ -8,7 +10,6 @@
 #include "odl/render/targets.h"
 
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_vulkan.h>
 
 #include <algorithm>
 #include <charconv>
@@ -28,7 +29,6 @@ using namespace odl;
 
 namespace {
 
-constexpr render::Colour background{0.16F, 0.18F, 0.22F, 1.0F};
 constexpr float still_frame = 1.0F / 60.0F;
 
 struct Options {
@@ -37,6 +37,11 @@ struct Options {
     std::string animation;
     std::optional<std::size_t> body;
     std::optional<std::uint8_t> style;
+    std::optional<std::string> level;
+    std::optional<glm::vec3> place;
+    std::optional<std::size_t> waypoint;
+    std::optional<float> yaw;
+    std::optional<float> pitch;
     fs::path import_dir;
     std::optional<fs::path> shot;
     VkExtent2D size{1280, 720};
@@ -51,16 +56,25 @@ struct Options {
 };
 
 int usage() {
-    std::cerr << "usage: dlview <game-dir> [model] [options]\n\n"
+    std::cerr << "usage: dlview <game-dir> [model] [options]\n"
+                 "       dlview <game-dir> --level <name> [options]\n\n"
                  "Shows a model of the game the way the game draws it. <model> is the name of a file\n"
-                 "in the game's grn_model folder, with or without .gr2; without it the first is shown.\n\n"
+                 "in the game's grn_model folder, with or without .gr2; without it the first is shown.\n"
+                 "With --level it shows the walls of a level instead, to fly through.\n\n"
+                 "  --level <name>        Show the level of that name, as in Inn21.bsp, with or\n"
+                 "                        without .bsp\n"
+                 "  --waypoint <number>   Stand at that waypoint of the level; if not given, at the\n"
+                 "                        first that leads to another\n"
+                 "  --at <x>,<y>,<z>      Stand at that place of the level, in the level's units\n"
                  "  --body <number>       Show the model of a creature's body, by its number in the\n"
                  "                        game's table, with the animations the game plays on it\n"
                  "  --style <0-6>         Give a body the animations of a way of holding a weapon\n"
                  "  --shot <out.png>      Draw one picture, write it and leave, without a window\n"
                  "  --size <W>x<H>        Size of the window or the picture, 1280x720 if not given\n"
-                 "  --yaw <degrees>       Where the camera stands around the model\n"
-                 "  --pitch <degrees>     How far above the horizon it stands\n"
+                 "  --yaw <degrees>       Where the camera stands around the model; in a level, the\n"
+                 "                        way it looks, from the level's Z towards its X\n"
+                 "  --pitch <degrees>     How far above the horizon it stands; in a level, how far\n"
+                 "                        above the horizon it looks\n"
                  "  --zoom <factor>       Above 1 the camera is nearer\n"
                  "  --animation <file>    Play the animation of another file of grn_model on the model\n"
                  "  --once                Play the animation once and hold its end, not round and round\n"
@@ -79,7 +93,11 @@ int usage() {
                  "with the model, O to play them once at a time, B for the next body made of the\n"
                  "model, S for the next way of holding a weapon, Space to stop time, R to reset the\n"
                  "view, L for lighting, T for the order of blended triangles, U for textures of\n"
-                 "undefined alpha, Escape to leave.\n";
+                 "undefined alpha, Escape to leave.\n\n"
+                 "In a level: the four keys where W, A, S and D are on a QWERTY keyboard to move, those\n"
+                 "of Q and E to sink and rise, Shift to hurry, wheel for the speed, drag or the arrows\n"
+                 "to look around, N and P for the next and the previous waypoint, Page Up and Page\n"
+                 "Down for the level before and after, R to go back to the start, Escape to leave.\n";
     return 2;
 }
 
@@ -95,6 +113,17 @@ Number number(std::string_view text, const char* what) {
 
 float radians(std::string_view degrees) {
     return number<float>(degrees, "an angle") * std::numbers::pi_v<float> / 180.0F;
+}
+
+glm::vec3 place(std::string_view text) {
+    const auto first = text.find(',');
+    const auto second = first == std::string_view::npos ? first : text.find(',', first + 1);
+    if (second == std::string_view::npos) {
+        throw std::runtime_error("a place is written like 100,64,-250");
+    }
+    return {number<float>(text.substr(0, first), "a place"),
+            number<float>(text.substr(first + 1, second - first - 1), "a place"),
+            number<float>(text.substr(second + 1), "a place")};
 }
 
 fs::path default_import_dir() {
@@ -133,9 +162,15 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
                 throw std::runtime_error("a size the viewer cannot draw");
             }
         } else if (arg == "--yaw") {
-            options.orbit.yaw = radians(value());
+            options.yaw = options.orbit.yaw = radians(value());
         } else if (arg == "--pitch") {
-            options.orbit.pitch = radians(value());
+            options.pitch = options.orbit.pitch = radians(value());
+        } else if (arg == "--level") {
+            options.level = value();
+        } else if (arg == "--waypoint") {
+            options.waypoint = number<std::size_t>(value(), "a waypoint's number");
+        } else if (arg == "--at") {
+            options.place = place(value());
         } else if (arg == "--zoom") {
             options.orbit.zoom = number<float>(value(), "a factor");
         } else if (arg == "--animation") {
@@ -172,13 +207,15 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         return options;
     }
     const bool names_a_model_twice = names.size() == 2 && options.body;
+    const bool names_a_model = names.size() == 2 || options.body;
     if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
-        options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count)) {
+        options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count) ||
+        (options.level ? names_a_model : options.waypoint || options.place)) {
         return std::nullopt;
     }
     options.game_dir = fs::path(names[0]);
     options.model = names.size() == 2 ? std::string(names[1]) : std::string();
-    if (options.import_dir.empty()) {
+    if (options.import_dir.empty() && !options.level) {
         options.import_dir = default_import_dir();
     }
     return options;
@@ -383,14 +420,6 @@ void open(Stage& stage, const Options& options, const ModelLibrary& library, std
     }
 }
 
-int finish(const render::Device& device) {
-    if (device.complaints() != 0) {
-        std::cerr << "dlview: Vulkan's validation layer found fault " << device.complaints() << " times\n";
-        return 3;
-    }
-    return 0;
-}
-
 int shoot(const Options& options, const ModelLibrary& library, std::size_t index,
           std::optional<std::size_t> animation) {
     const render::Device device(options.device);
@@ -413,39 +442,6 @@ int shoot(const Options& options, const ModelLibrary& library, std::size_t index
     return finish(device);
 }
 
-struct Sdl {
-    Sdl() {
-        if (!SDL_Init(SDL_INIT_VIDEO)) {
-            throw std::runtime_error(std::string("SDL: ") + SDL_GetError());
-        }
-    }
-    ~Sdl() { SDL_Quit(); }
-    Sdl(const Sdl&) = delete;
-    Sdl& operator=(const Sdl&) = delete;
-};
-
-struct Window {
-    explicit Window(VkExtent2D size)
-        : handle(SDL_CreateWindow("dlview", static_cast<int>(size.width), static_cast<int>(size.height),
-                                  SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY)) {
-        if (handle == nullptr) {
-            throw std::runtime_error(std::string("SDL: ") + SDL_GetError());
-        }
-    }
-    ~Window() { SDL_DestroyWindow(handle); }
-    Window(const Window&) = delete;
-    Window& operator=(const Window&) = delete;
-
-    VkExtent2D pixels() const {
-        int width = 0;
-        int height = 0;
-        SDL_GetWindowSizeInPixels(handle, &width, &height);
-        return {static_cast<std::uint32_t>(std::max(width, 0)), static_cast<std::uint32_t>(std::max(height, 0))};
-    }
-
-    SDL_Window* handle;
-};
-
 int show(const Options& options, const ModelLibrary& library, std::size_t index,
          std::optional<std::size_t> animation) {
     constexpr float turn_per_pixel = 0.008F;
@@ -455,21 +451,7 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
 
     const Sdl sdl;
     const Window window(options.size);
-    auto device_options = options.device;
-    Uint32 extension_count = 0;
-    const char* const* extensions = SDL_Vulkan_GetInstanceExtensions(&extension_count);
-    if (extensions == nullptr) {
-        throw std::runtime_error(std::string("SDL: ") + SDL_GetError());
-    }
-    device_options.instance_extensions.assign(extensions, extensions + extension_count);
-    device_options.make_surface = [&window](VkInstance instance) {
-        VkSurfaceKHR surface = VK_NULL_HANDLE;
-        if (!SDL_Vulkan_CreateSurface(window.handle, instance, nullptr, &surface)) {
-            throw std::runtime_error(std::string("SDL: ") + SDL_GetError());
-        }
-        return surface;
-    };
-    const render::Device device(device_options);
+    const render::Device device(for_window(options.device, window));
     render::WindowTarget target(device, window.pixels());
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
@@ -618,6 +600,11 @@ int main(int argc, char** argv) {
                 std::cout << name << '\n';
             }
             return 0;
+        }
+        if (options->level) {
+            const LevelOptions level{options->game_dir, *options->level, options->shot, options->size, options->place,
+                                     options->waypoint, options->yaw, options->pitch, options->frames, options->device};
+            return options->shot ? shoot_level(level) : show_level(level);
         }
         const ModelLibrary library(options->game_dir, options->import_dir);
         if (library.files().empty()) {

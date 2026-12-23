@@ -45,9 +45,9 @@ struct LevelBsp {
     struct TextureInfo {
         static constexpr std::uint32_t index_mask = 0xFFF;
 
-        std::array<float, 4> s_axis{}; // texture s = dot(position, xyz) + w
+        std::array<float, 4> s_axis{}; // texture s, in texels = 4 * dot(position - anchor, xyz) + w
         std::array<float, 4> t_axis{};
-        Vec3 anchor; // a point on the face's plane
+        Vec3 anchor; // on the face's plane
         std::int32_t texture = -1;
         std::uint32_t flags = 0;
 

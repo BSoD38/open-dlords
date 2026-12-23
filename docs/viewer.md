@@ -1,4 +1,4 @@
-# The model viewer
+# The viewer
 
 `dlview` shows a model of the game the way the game draws it: the textures from the model's
 file or from the game's loose pictures, masked, blended, two-sided, unlit and scrolling as
@@ -8,6 +8,8 @@ their names ask. How the game does that is in
 It plays a model's animation as Granny works it out, round and round, which is what the
 game has a model do that it has just made. Other animations of the model can be played on
 it, once at a time if asked.
+
+With `--level` it shows the walls of a [level](#levels) instead, to fly through.
 
 ## Building
 
@@ -126,6 +128,50 @@ The viewer shows what the files hold, not what the game makes of them:
 - The model is not drawn at the body's scale: the camera frames every model the same.
 - The models of the party's bodies are shown without what a character wears.
 
+## Levels
+
+```sh
+dlview "/path/to/Dungeon Lords" --level Inn21
+```
+
+`--level` names a level by its `.bsp` file in the install, with or without `.bsp` and in any
+case. The viewer shows the walls of the level with their textures, laid as the game lays
+them ([systems/level-drawing.md](systems/level-drawing.md)), and a camera that flies
+through them. It needs nothing of [the import](#the-import).
+
+| Option | Does |
+|---|---|
+| `--waypoint <number>` | Stands at that waypoint of the level, eyes a little above it, looking the way of its first link. Without it the viewer takes the first waypoint that leads to another; some levels begin with waypoints outside their walls that lead nowhere |
+| `--at <x>,<y>,<z>` | Stands at that place, in the level's units |
+| `--yaw <degrees>`, `--pitch <degrees>` | Looks that way: from the level's Z towards its X, and above the horizon |
+
+`--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
+
+| Input | Does |
+|---|---|
+| The keys where W, A, S and D are on a QWERTY keyboard | Forwards, left, backwards, right, whatever the keyboard's layout |
+| Those of Q and E | Down, up |
+| Shift | Four times as fast |
+| Wheel | Faster, slower |
+| Drag with the left button, the arrows | Looks around |
+| N, P | Stands at the next waypoint, the one before |
+| Page Up, Page Down | The level before, the level after |
+| R | Back to where the level was entered |
+| Escape | Leaves |
+
+The window's title has the level's name, the number of faces drawn and where the camera is,
+which `--at` takes.
+
+What is not there yet:
+
+- Light. Walls show their textures at full brightness.
+- Water and lava, which the game draws apart from the walls.
+- Doors open or moving: they stand closed.
+- The props, monsters and items of the level, and the sky.
+- The overworld.
+
+A level that is all props, such as `shadowrealmv0`, shows nothing.
+
 ## The import
 
 The viewer needs the names that the executable lists for its textures
@@ -145,11 +191,13 @@ are written again only when the executable is another one or the formats have ch
 | `odl::model` draw rules | The order of the blended pass and of a batch's triangles, and the scrolling |
 | `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window |
 | `odl::render::ModelRenderer` | Draws a `Drawable` with the game's passes and states |
+| `odl::level::LevelMesh` | The walls of a level as triangles with texture coordinates, in batches by door and texture |
+| `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures |
 | `tools/dlview` | The window, the camera and the command line |
 
-`odl::model` needs no graphics device, and neither do its tests. `odl_render_tests` draws
-made-up models into memory and checks the colours of the pixels; on a machine without a
-Vulkan device it checks nothing. `ODL_RENDER_TEST_DEVICE` names the device it should use.
+`odl::model` and `odl::level` need no graphics device, and neither do their tests.
+`odl_render_tests` draws made-up models and walls into memory and checks the colours of the
+pixels; on a machine without a Vulkan device it checks nothing. `ODL_RENDER_TEST_DEVICE` names the device it should use.
 
 ## Limits
 
@@ -157,6 +205,7 @@ Vulkan device it checks nothing. `ODL_RENDER_TEST_DEVICE` names the device it sh
   a model along with its animation.
 - The viewer knows which animations a creature has, not when the game plays them.
 - The light is the viewer's own.
-- Each file is shown by itself: no level, no attachments, none of the pictures that take the
-  place of a character's textures.
+- Each file is shown by itself: not in a level, no attachments, none of the pictures that
+  take the place of a character's textures.
+- What a level is shown without is listed [above](#levels).
 - The rest is listed in [systems/model-drawing.md](systems/model-drawing.md#what-the-code-here-does-not-do).

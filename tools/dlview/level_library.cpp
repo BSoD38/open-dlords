@@ -1,0 +1,92 @@
+#include "level_library.h"
+
+#include "odl/formats/io.h"
+#include "odl/formats/level_bsp.h"
+#include "odl/formats/level_navigation.h"
+#include "odl/formats/level_textures.h"
+
+#include <algorithm>
+#include <cctype>
+#include <optional>
+#include <stdexcept>
+
+namespace fs = std::filesystem;
+using namespace odl;
+
+namespace {
+
+std::string lower(std::string_view text) {
+    std::string result(text);
+    std::transform(result.begin(), result.end(), result.begin(),
+                   [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+    return result;
+}
+
+} // namespace
+
+LevelLibrary::LevelLibrary(fs::path game_dir) : game_dir_(std::move(game_dir)) {
+    for (const auto& entry : fs::directory_iterator(game_dir_)) {
+        if (entry.is_regular_file() && lower(entry.path().extension().string()) == ".bsp") {
+            names_.push_back(entry.path().stem().string());
+        }
+    }
+    std::sort(names_.begin(), names_.end(),
+              [](const std::string& a, const std::string& b) { return lower(a) < lower(b); });
+}
+
+std::size_t LevelLibrary::find(std::string_view name) const {
+    auto wanted = lower(name);
+    if (wanted.ends_with(".bsp")) {
+        wanted.resize(wanted.size() - 4);
+    }
+    const auto found = std::find_if(names_.begin(), names_.end(),
+                                    [&wanted](const std::string& candidate) { return lower(candidate) == wanted; });
+    if (found == names_.end()) {
+        throw std::runtime_error("no level named " + std::string(name) + " in " + game_dir_.string());
+    }
+    return static_cast<std::size_t>(found - names_.begin());
+}
+
+Level LevelLibrary::load(std::size_t index) const {
+    const auto& name = names_.at(index);
+    const auto file = [&](const char* extension) { return formats::find_file_ignoring_case(game_dir_, name + extension); };
+    const auto needed = [&](const char* extension) {
+        const auto path = file(extension);
+        if (!path) {
+            throw std::runtime_error("no " + name + extension + " in " + game_dir_.string());
+        }
+        return formats::read_file(*path);
+    };
+
+    Level level;
+    level.name = name;
+    const auto bsp = formats::LevelBsp::parse(needed(".bsp"));
+    const auto textures = formats::LevelTextures::parse(needed(".twd")).textures;
+    std::vector<std::uint32_t> sizes;
+    for (const auto& texture : textures) {
+        sizes.push_back(texture.size);
+    }
+    level.mesh = level::LevelMesh::build(bsp, sizes);
+    for (const auto& texture : textures) {
+        level.textures.push_back(level::pictures(texture));
+    }
+
+    if (const auto nodes = file(".nvs"), leaves = file(".l2n"); nodes && leaves) {
+        const auto navigation = formats::LevelNavigation::parse(formats::read_file(*nodes), formats::read_file(*leaves));
+        for (const auto& node : navigation.nodes) {
+            Level::Waypoint waypoint{{node.position.x, node.position.y, node.position.z}, {}};
+            for (const auto link : node.links) {
+                if (link != formats::LevelNavigation::none) {
+                    waypoint.links.push_back(static_cast<std::size_t>(link));
+                }
+            }
+            level.waypoints.push_back(std::move(waypoint));
+        }
+    }
+    if (!bsp.models.empty()) {
+        const auto& world = bsp.models.front();
+        level.centre = (glm::vec3(world.mins.x, world.mins.y, world.mins.z) +
+                        glm::vec3(world.maxs.x, world.maxs.y, world.maxs.z)) * 0.5F;
+    }
+    return level;
+}

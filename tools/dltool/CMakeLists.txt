@@ -6,4 +6,4 @@ add_executable(dltool
     terrain_commands.cpp
     tga.cpp
 )
-target_link_libraries(dltool PRIVATE odl::importer odl::data odl::formats odl_warnings)
+target_link_libraries(dltool PRIVATE odl::importer odl::level odl::data odl::formats odl_warnings)

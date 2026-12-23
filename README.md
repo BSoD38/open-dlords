@@ -43,9 +43,10 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 | `libs/data` | The engine's own data files (`odl::data`) |
 | `libs/importer` | One-time import of the data that the original executables build in code (`odl::importer`) |
 | `libs/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
+| `libs/level` | What the game draws of a level's files (`odl::level`) |
 | `libs/render` | Drawing with Vulkan (`odl::render`) |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |
-| `tools/dlview` | Viewer that shows a model the way the game draws it and plays its animations, those of a creature's body included |
+| `tools/dlview` | Viewer that shows a model the way the game draws it and plays its animations, those of a creature's body included, or the walls of a level to fly through |
 | `tools/inventory.py` | Compares a Collector's Edition and a Steam install file by file |
 | `tools/ghidra` | Scripts for studying the original executables with Ghidra |
 | `tests` | Unit tests, plus checks against real game data when available |
@@ -56,8 +57,9 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 
 - [Roadmap](docs/roadmap.md)
 - [File formats](docs/formats/README.md)
-- [The model viewer](docs/viewer.md)
+- [The viewer](docs/viewer.md)
 - [How the game draws a model](docs/systems/model-drawing.md)
+- [How the game draws a level](docs/systems/level-drawing.md)
 - [How the game animates a creature](docs/systems/creature-animation.md)
 - [NPC script behaviour](docs/systems/npc-scripts.md)
 - [Treasure and shop stock](docs/systems/treasure.md)

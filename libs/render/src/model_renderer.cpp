@@ -1,6 +1,7 @@
 #include "odl/render/model_renderer.h"
 
 #include "mip_levels.h"
+#include "texture_upload.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -22,7 +23,6 @@ constexpr std::uint32_t fragment_code[] = {
 #include "model.frag.inc"
 };
 
-constexpr VkFormat texture_format = VK_FORMAT_R8G8B8A8_UNORM;
 // Of 255. Direct3D draws a pixel whose alpha is at least the reference.
 constexpr float masked_reference = 40.0F;
 constexpr float blended_reference = 1.0F;
@@ -45,33 +45,6 @@ struct BatchData {
 };
 
 static_assert(sizeof(model::Vertex) == 32);
-
-VkShaderModule make_shader(const Device& device, std::span<const std::uint32_t> code) {
-    VkShaderModuleCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    info.codeSize = code.size_bytes();
-    info.pCode = code.data();
-    VkShaderModule shader = VK_NULL_HANDLE;
-    check(vkCreateShaderModule(device.handle(), &info, nullptr, &shader), "load a shader");
-    return shader;
-}
-
-void change_layout(VkCommandBuffer commands, const Image& image, VkImageLayout from, VkImageLayout to) {
-    const bool filling = to == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    VkImageMemoryBarrier barrier{};
-    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier.srcAccessMask = filling ? 0 : VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.dstAccessMask = filling ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_READ_BIT;
-    barrier.oldLayout = from;
-    barrier.newLayout = to;
-    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.image = image.handle();
-    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, image.mip_levels(), 0, 1};
-    vkCmdPipelineBarrier(commands, filling ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         filling ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr,
-                         0, nullptr, 1, &barrier);
-}
 
 glm::vec3 to_glm(const formats::Vec3& v) {
     return {v.x, v.y, v.z};
@@ -308,34 +281,7 @@ void ModelRenderer::make_sampler() {
 }
 
 Image ModelRenderer::upload(const formats::Picture& picture, bool with_levels) {
-    const auto levels = with_levels ? mip_levels(picture) : std::vector<formats::Picture>{picture};
-    VkDeviceSize size = 0;
-    for (const auto& level : levels) {
-        size += level.rgba.size();
-    }
-    const Buffer staging(device_, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-    std::vector<VkBufferImageCopy> regions;
-    VkDeviceSize offset = 0;
-    for (std::uint32_t i = 0; i < levels.size(); ++i) {
-        std::memcpy(staging.data() + offset, levels[i].rgba.data(), levels[i].rgba.size());
-        VkBufferImageCopy region{};
-        region.bufferOffset = offset;
-        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
-        region.imageExtent = {levels[i].width, levels[i].height, 1};
-        regions.push_back(region);
-        offset += levels[i].rgba.size();
-    }
-
-    Image image(device_, {picture.width, picture.height}, texture_format,
-                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
-                static_cast<std::uint32_t>(levels.size()));
-    device_.run([&](VkCommandBuffer commands) {
-        change_layout(commands, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        vkCmdCopyBufferToImage(commands, staging.handle(), image.handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                               static_cast<std::uint32_t>(regions.size()), regions.data());
-        change_layout(commands, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    });
-    return image;
+    return upload_texture(device_, with_levels ? mip_levels(picture) : std::vector<formats::Picture>{picture});
 }
 
 VkDescriptorSet ModelRenderer::make_set(VkImageView view) {

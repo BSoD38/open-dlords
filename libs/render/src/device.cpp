@@ -223,12 +223,23 @@ void Device::make_device() {
     queue.queueCount = 1;
     queue.pQueuePriorities = &priority;
 
+    VkPhysicalDeviceFeatures offered{};
+    vkGetPhysicalDeviceFeatures(physical_, &offered);
+    VkPhysicalDeviceFeatures wanted{};
+    wanted.samplerAnisotropy = offered.samplerAnisotropy;
+    if (offered.samplerAnisotropy == VK_TRUE) {
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(physical_, &properties);
+        max_anisotropy_ = std::max(properties.limits.maxSamplerAnisotropy, 1.0F);
+    }
+
     VkDeviceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     info.queueCreateInfoCount = 1;
     info.pQueueCreateInfos = &queue;
     info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
     info.ppEnabledExtensionNames = extensions.data();
+    info.pEnabledFeatures = &wanted;
     check(vkCreateDevice(physical_, &info, nullptr, &device_), "open the graphics device");
     vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
 

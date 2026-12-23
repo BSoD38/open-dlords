@@ -1,0 +1,41 @@
+#pragma once
+
+#include "odl/formats/picture.h"
+#include "odl/level/level_mesh.h"
+
+#include <glm/glm.hpp>
+
+#include <cstddef>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// One level of an install, ready to draw.
+struct Level {
+    struct Waypoint {
+        glm::vec3 position;
+        std::vector<std::size_t> links;
+    };
+
+    std::string name;
+    odl::level::LevelMesh mesh;
+    std::vector<std::vector<odl::formats::Picture>> textures;
+    std::vector<Waypoint> waypoints;
+    glm::vec3 centre{0.0F};
+};
+
+// The levels of an install, by the names of its .bsp files.
+class LevelLibrary {
+public:
+    explicit LevelLibrary(std::filesystem::path game_dir);
+
+    const std::vector<std::string>& names() const { return names_; }
+    // The index of the level of that name, written with or without .bsp and in any case.
+    std::size_t find(std::string_view name) const;
+    Level load(std::size_t index) const;
+
+private:
+    std::filesystem::path game_dir_;
+    std::vector<std::string> names_;
+};

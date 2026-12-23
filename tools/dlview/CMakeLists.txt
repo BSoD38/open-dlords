@@ -1,6 +1,10 @@
 add_executable(dlview
     main.cpp
+    fly.cpp
+    level_library.cpp
+    level_view.cpp
     model_library.cpp
     orbit.cpp
+    window.cpp
 )
-target_link_libraries(dlview PRIVATE odl::render odl::model odl::importer odl::data odl::formats SDL3::SDL3 odl_warnings)
+target_link_libraries(dlview PRIVATE odl::render odl::model odl::level odl::importer odl::data odl::formats SDL3::SDL3 odl_warnings)

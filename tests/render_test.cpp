@@ -1,5 +1,6 @@
 #include "mip_levels.h"
 #include "odl/render/device.h"
+#include "odl/render/level_renderer.h"
 #include "odl/render/model_renderer.h"
 #include "odl/render/targets.h"
 
@@ -155,6 +156,56 @@ model::Drawable one_mesh(std::vector<model::Texture> textures, model::Mesh mesh)
     drawable.textures = std::move(textures);
     drawable.meshes.push_back(std::move(mesh));
     return drawable;
+}
+
+using LevelTexture = std::vector<formats::Picture>;
+
+// A wall facing the camera at depth z, as one batch, its triangles turning clockwise unless it
+// is turned away. Its texture coordinates run from 0 at the upper left to `repeats` at the lower
+// right.
+void add_wall(level::LevelMesh& mesh, float left, float bottom, float right, float top, float z, std::uint32_t texture,
+              float repeats = 1.0F, bool turned_away = false) {
+    const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
+    mesh.vertices.push_back({{left, bottom, z}, {0, repeats}});
+    mesh.vertices.push_back({{left, top, z}, {0, 0}});
+    mesh.vertices.push_back({{right, top, z}, {repeats, 0}});
+    mesh.vertices.push_back({{right, bottom, z}, {repeats, repeats}});
+    const auto first_index = static_cast<std::uint32_t>(mesh.indices.size());
+    for (const std::uint32_t corner : turned_away ? std::array{0U, 2U, 1U, 0U, 3U, 2U} : std::array{0U, 1U, 2U, 0U, 2U, 3U}) {
+        mesh.indices.push_back(first + corner);
+    }
+    mesh.batches.push_back({0, texture, first_index, 6});
+}
+
+struct LevelScene {
+    explicit LevelScene(const render::Device& graphics)
+        : target(graphics, frame_size), renderer(graphics, target.render_pass()), device_(graphics) {}
+    ~LevelScene() { CHECK(device_.complaints() == 0); }
+
+    formats::Picture draw() {
+        const auto view = flat_view();
+        const glm::mat4 to_clip = view.projection * view.camera;
+        return target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, to_clip); }, blue);
+    }
+    formats::Picture draw(const level::LevelMesh& mesh, const std::vector<LevelTexture>& textures) {
+        renderer.load(mesh, textures);
+        return draw();
+    }
+
+    render::PictureTarget target;
+    render::LevelRenderer renderer;
+
+private:
+    const render::Device& device_;
+};
+
+formats::Picture plain(std::uint32_t side, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+    formats::Picture made{side, side, false, {}};
+    for (std::uint32_t i = 0; i < side * side; ++i) {
+        made.rgba.insert(made.rgba.end(), {std::byte{r}, std::byte{g}, std::byte{b}, std::byte{255}});
+    }
+    return made;
 }
 
 // Two pixels of each, so that a point well inside a half has one colour whatever the filter.
@@ -686,4 +737,118 @@ TEST_CASE("a renderer refuses a model whose parts do not fit together and keeps 
     bad = good;
     bad.textures[0].picture = formats::Picture{0, 1, true, {std::byte{1}}};
     refused(bad);
+}
+
+TEST_CASE("a level's walls are drawn with their textures where their triangles turn clockwise") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh mesh;
+    add_wall(mesh, -1.0F, -1.0F, 0.0F, 0.0F, 0.0F, 2);
+    add_wall(mesh, 0.0F, -1.0F, 1.0F, 0.0F, 0.0F, 0);
+    add_wall(mesh, -1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0, 1.0F, true);
+    add_wall(mesh, 0.0F, 0.0F, 1.0F, 1.0F, 0.0F, 2, 1.0F, true);
+    add_wall(mesh, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F, 0);
+    LevelScene scene(*graphics);
+
+    // Texture 1 is drawn by no batch and needs no picture.
+    const auto drawn = scene.draw(mesh, {{plain(1, 255, 0, 0)}, {}, {red_and_green}});
+
+    check_colour(drawn, -0.75F, -0.5F, red);
+    check_colour(drawn, -0.25F, -0.5F, green);
+    check_colour(drawn, 0.5F, -0.5F, red);
+    check_colour(drawn, -0.5F, 0.5F, background);
+    // Behind the wall that is turned away, which hides nothing.
+    check_colour(drawn, 0.5F, 0.5F, red);
+}
+
+TEST_CASE("a level's texture repeats, and is drawn from the smaller levels it comes with when far") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    const LevelTexture texture{plain(4, 255, 0, 0), plain(2, 0, 255, 0), plain(1, 255, 255, 255)};
+    LevelScene scene(*graphics);
+    const std::array<float, 4> places{-0.9F, -0.3F, 0.3F, 0.9F};
+    const auto filled_with = [&](float repeats, const Rgb& expected) {
+        CAPTURE(repeats);
+        level::LevelMesh mesh;
+        add_wall(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0, repeats);
+        const auto drawn = scene.draw(mesh, {texture});
+        for (const float x : places) {
+            for (const float y : places) {
+                check_colour(drawn, x, y, expected);
+            }
+        }
+    };
+    // The frame is 64 pixels wide: a texel of the largest level on each, then two, then four.
+    filled_with(16.0F, red);
+    filled_with(32.0F, green);
+    filled_with(64.0F, white);
+}
+
+TEST_CASE("a level renderer takes one level after another, and none") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh first;
+    add_wall(first, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    level::LevelMesh second;
+    add_wall(second, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
+    LevelScene scene(*graphics);
+
+    check_colour(scene.draw(), 0.0F, 0.0F, background);
+    check_colour(scene.draw(first, {{plain(1, 255, 0, 0)}}), 0.5F, 0.0F, red);
+    const auto drawn = scene.draw(second, {{plain(2, 0, 255, 0), plain(1, 0, 255, 0)}});
+    check_colour(drawn, -0.5F, 0.0F, green);
+    check_colour(drawn, 0.5F, 0.0F, background);
+    check_colour(scene.draw(level::LevelMesh{}, {}), -0.5F, 0.0F, background);
+
+    level::LevelMesh hollow;
+    hollow.batches.push_back({0, 0, 0, 0});
+    check_colour(scene.draw(hollow, {{plain(1, 255, 0, 0)}}), -0.5F, 0.0F, background);
+    check_colour(scene.draw(first, {{plain(1, 255, 0, 0)}}), -0.5F, 0.0F, red);
+}
+
+TEST_CASE("a level renderer refuses a level whose parts do not fit together and keeps the one it has") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    level::LevelMesh good;
+    add_wall(good, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    const std::vector<LevelTexture> pictures{{plain(2, 255, 0, 0), plain(1, 255, 0, 0)}};
+    LevelScene scene(*graphics);
+    scene.renderer.load(good, pictures);
+
+    const auto refused = [&](const level::LevelMesh& mesh, const std::vector<LevelTexture>& textures) {
+        CHECK_THROWS_AS(scene.renderer.load(mesh, textures), render::RenderError);
+        check_colour(scene.draw(), 0.0F, 0.0F, red);
+    };
+    auto bad = good;
+    bad.indices[4] = 4;
+    refused(bad, pictures);
+    bad = good;
+    bad.batches[0].texture = 1;
+    refused(bad, pictures);
+    bad = good;
+    bad.batches[0].index_count = 9;
+    refused(bad, pictures);
+    bad = good;
+    bad.batches[0].first_index = 3;
+    refused(bad, pictures);
+    bad = good;
+    bad.batches[0].index_count = 4;
+    refused(bad, pictures);
+
+    refused(good, {});
+    refused(good, {{}});
+    refused(good, {{plain(2, 255, 0, 0), plain(2, 255, 0, 0)}});
+    refused(good, {{plain(1, 255, 0, 0), plain(1, 255, 0, 0)}});
+    auto short_of_pixels = pictures;
+    short_of_pixels[0][0].rgba.pop_back();
+    refused(good, short_of_pixels);
+    refused(good, {{formats::Picture{0, 0, false, {}}}});
 }

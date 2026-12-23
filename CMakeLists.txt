@@ -20,6 +20,7 @@ add_subdirectory(libs/formats)
 add_subdirectory(libs/data)
 add_subdirectory(libs/importer)
 add_subdirectory(libs/model)
+add_subdirectory(libs/level)
 add_subdirectory(tools/dltool)
 
 option(ODL_BUILD_VIEWER "Build the renderer and the viewer, which need Vulkan, glslc, SDL3 and GLM" ON)

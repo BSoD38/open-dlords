@@ -1,0 +1,230 @@
+#include "level_view.h"
+
+#include "fly.h"
+#include "level_library.h"
+#include "window.h"
+
+#include "odl/formats/io.h"
+#include "odl/formats/picture.h"
+#include "odl/render/level_renderer.h"
+#include "odl/render/targets.h"
+
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+
+using namespace odl;
+
+namespace {
+
+// Waypoints float 64 level units over the floor, about a third of a door's height.
+constexpr float eyes_over_waypoint = 80.0F;
+
+float aspect(VkExtent2D size) {
+    return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
+}
+
+// The level on show and the camera in it.
+class Stage {
+public:
+    Stage(render::LevelRenderer& renderer, const LevelLibrary& library, const LevelOptions& options)
+        : renderer_(renderer), library_(library), options_(options) {}
+
+    Fly camera;
+
+    std::size_t index() const { return index_; }
+
+    void show(std::size_t index, bool where_the_options_say) {
+        level_ = library_.load(index);
+        renderer_.load(level_.mesh, level_.textures);
+        index_ = index;
+        level_.textures.clear();
+        if (where_the_options_say && options_.waypoint && *options_.waypoint >= level_.waypoints.size()) {
+            throw std::runtime_error(level_.name + " has " + std::to_string(level_.waypoints.size()) + " waypoints");
+        }
+        stand_at(where_the_options_say && options_.waypoint ? *options_.waypoint : first_linked_waypoint());
+        if (where_the_options_say) {
+            camera.position = options_.position.value_or(camera.position);
+            camera.yaw = options_.yaw.value_or(camera.yaw);
+            camera.pitch = options_.pitch.value_or(camera.pitch);
+        }
+        start_ = camera;
+    }
+
+    void back_to_start() { camera = start_; }
+
+    // Stands at a waypoint, looking along its first link; in the middle of a level without any.
+    void stand_at(std::size_t waypoint) {
+        camera = {};
+        if (level_.waypoints.empty()) {
+            camera.position = level_.centre;
+            waypoint_ = 0;
+            return;
+        }
+        waypoint_ = waypoint % level_.waypoints.size();
+        const auto& here = level_.waypoints[waypoint_];
+        camera.position = here.position + glm::vec3(0.0F, eyes_over_waypoint, 0.0F);
+        if (!here.links.empty()) {
+            const auto next = level_.waypoints[here.links.front()].position;
+            camera.face({next.x, camera.position.y, next.z});
+        }
+    }
+
+    void step_waypoint(bool forwards) {
+        const auto count = level_.waypoints.size();
+        if (count != 0) {
+            stand_at((waypoint_ + (forwards ? 1 : count - 1)) % count);
+        }
+    }
+
+    std::string title() const {
+        const auto whole = [](float number) { return std::to_string(std::lround(number)); };
+        return level_.name + ", " + std::to_string(level_.mesh.drawn_faces) + " faces, at " + whole(camera.position.x) +
+               "," + whole(camera.position.y) + "," + whole(camera.position.z) + " - dlview";
+    }
+
+private:
+    // Some levels begin with waypoints that nothing leads to, outside their walls.
+    std::size_t first_linked_waypoint() const {
+        for (std::size_t i = 0; i < level_.waypoints.size(); ++i) {
+            if (!level_.waypoints[i].links.empty()) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    render::LevelRenderer& renderer_;
+    const LevelLibrary& library_;
+    const LevelOptions& options_;
+    Level level_;
+    Fly start_;
+    std::size_t index_ = 0;
+    std::size_t waypoint_ = 0;
+};
+
+std::size_t first_level(const LevelLibrary& library, const LevelOptions& options) {
+    if (library.names().empty()) {
+        throw std::runtime_error("no levels in " + options.game_dir.string());
+    }
+    return options.level.empty() ? 0 : library.find(options.level);
+}
+
+} // namespace
+
+int shoot_level(const LevelOptions& options) {
+    const LevelLibrary library(options.game_dir);
+    const auto index = first_level(library, options);
+    const render::Device device(options.device);
+    render::PictureTarget target(device, options.size);
+    render::LevelRenderer renderer(device, target.render_pass());
+    Stage stage(renderer, library, options);
+    stage.show(index, true);
+    const auto to_clip = stage.camera.to_clip(aspect(options.size));
+    const auto picture = target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, to_clip); }, background);
+    formats::write_file(*options.shot, formats::encode_png(picture));
+    std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
+    return finish(device);
+}
+
+int show_level(const LevelOptions& options) {
+    constexpr float turn_per_pixel = 0.004F;
+    constexpr float turn_per_second = 1.6F;
+    constexpr float speed_per_notch = 1.25F;
+    constexpr float hurry = 4.0F;
+
+    const LevelLibrary library(options.game_dir);
+    const auto index = first_level(library, options);
+    const Sdl sdl;
+    const Window window(options.size);
+    const render::Device device(for_window(options.device, window));
+    render::WindowTarget target(device, window.pixels());
+    render::LevelRenderer renderer(device, target.render_pass());
+    Stage stage(renderer, library, options);
+    stage.show(index, true);
+
+    const std::size_t count = library.names().size();
+    float speed = 400.0F; // level units a second
+    std::string title;
+    std::uint64_t shown = 0;
+    Uint64 last = SDL_GetTicksNS();
+    for (bool running = true; running;) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            switch (event.type) {
+            case SDL_EVENT_QUIT:
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                running = false;
+                break;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                target.resize(window.pixels());
+                break;
+            case SDL_EVENT_MOUSE_MOTION:
+                if ((event.motion.state & SDL_BUTTON_LMASK) != 0) {
+                    stage.camera.turn(event.motion.xrel * turn_per_pixel, -event.motion.yrel * turn_per_pixel);
+                }
+                break;
+            case SDL_EVENT_MOUSE_WHEEL:
+                speed *= event.wheel.y > 0 ? speed_per_notch : 1.0F / speed_per_notch;
+                break;
+            case SDL_EVENT_KEY_DOWN:
+                switch (event.key.key) {
+                case SDLK_ESCAPE:
+                    running = false;
+                    break;
+                case SDLK_PAGEDOWN:
+                    stage.show((stage.index() + 1) % count, false);
+                    break;
+                case SDLK_PAGEUP:
+                    stage.show((stage.index() + count - 1) % count, false);
+                    break;
+                case SDLK_N:
+                    stage.step_waypoint(true);
+                    break;
+                case SDLK_P:
+                    stage.step_waypoint(false);
+                    break;
+                case SDLK_R:
+                    stage.back_to_start();
+                    break;
+                default:
+                    break;
+                }
+                break;
+            default:
+                break;
+            }
+        }
+
+        const Uint64 now = SDL_GetTicksNS();
+        const float passed = static_cast<float>(now - last) * 1e-9F;
+        last = now;
+        // By where the keys are, so that the four under the left hand move on any keyboard.
+        const bool* keys = SDL_GetKeyboardState(nullptr);
+        const auto held = [keys](SDL_Scancode forwards, SDL_Scancode backwards) {
+            return static_cast<float>(keys[forwards]) - static_cast<float>(keys[backwards]);
+        };
+        const float distance = speed * passed * (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT] ? hurry : 1.0F);
+        stage.camera.move(glm::vec3(held(SDL_SCANCODE_D, SDL_SCANCODE_A), held(SDL_SCANCODE_E, SDL_SCANCODE_Q),
+                                    held(SDL_SCANCODE_W, SDL_SCANCODE_S)) * distance);
+        stage.camera.turn(held(SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT) * turn_per_second * passed,
+                          held(SDL_SCANCODE_UP, SDL_SCANCODE_DOWN) * turn_per_second * passed);
+
+        if (auto current = stage.title(); current != title) {
+            title = std::move(current);
+            SDL_SetWindowTitle(window.handle, title.c_str());
+        }
+        const auto to_clip = stage.camera.to_clip(aspect(target.extent()));
+        const bool drawn = target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, to_clip); }, background);
+        if (!drawn) {
+            SDL_Delay(20);
+        }
+        if (drawn && options.frames && ++shown >= *options.frames) {
+            running = false;
+        }
+    }
+    device.wait_idle();
+    return finish(device);
+}

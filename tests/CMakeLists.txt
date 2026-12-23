@@ -15,6 +15,7 @@ add_executable(odl_tests
     formats_test.cpp
     gr2_test.cpp
     gr2_texture_test.cpp
+    level_mesh_test.cpp
     level_test.cpp
     model_test.cpp
     npc_script_test.cpp
@@ -24,7 +25,7 @@ add_executable(odl_tests
     terrain_test.cpp
     game_data_test.cpp
 )
-target_link_libraries(odl_tests PRIVATE odl::model odl::importer odl::data odl::formats doctest::doctest odl_warnings)
+target_link_libraries(odl_tests PRIVATE odl::model odl::level odl::importer odl::data odl::formats doctest::doctest odl_warnings)
 
 # The test packers for Granny sections and textures share the reader's tables of weights.
 target_include_directories(odl_tests PRIVATE ${PROJECT_SOURCE_DIR}/libs/formats/src)

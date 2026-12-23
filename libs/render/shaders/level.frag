@@ -1,0 +1,11 @@
+#version 450
+
+layout(set = 0, binding = 0) uniform sampler2D picture;
+
+layout(location = 0) in vec2 coordinates;
+
+layout(location = 0) out vec4 colour;
+
+void main() {
+    colour = vec4(texture(picture, coordinates).rgb, 1.0);
+}

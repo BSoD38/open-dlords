@@ -9,6 +9,7 @@
 #include "odl/formats/level_objects.h"
 #include "odl/formats/level_textures.h"
 #include "odl/formats/rgb565.h"
+#include "odl/level/level_mesh.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -67,10 +68,6 @@ std::vector<std::byte> as_bgra8888(std::span<const std::uint16_t> pixels) {
         bgra.insert(bgra.end(), {std::byte{rgb[2]}, std::byte{rgb[1]}, std::byte{rgb[0]}, std::byte{255}});
     }
     return bgra;
-}
-
-float along(const std::array<float, 4>& axis, const Vec3& point) {
-    return point.x * axis[0] + point.y * axis[1] + point.z * axis[2] + axis[3];
 }
 
 } // namespace
@@ -189,14 +186,16 @@ int cmd_levelobj(std::span<const std::string> args) {
             const auto& face = bsp.faces[model.first_face + i];
             const auto& info = bsp.texture_infos[face.texture_info];
             const bool textured = info.has_texture() && info.texture_index() < textures.size();
-            const float size = textured ? static_cast<float>(textures[info.texture_index()].size) : 256.0F;
+            const std::uint32_t size = textured ? textures[info.texture_index()].size : 256;
             if (textured) {
                 obj << "usemtl texture_" << info.texture_index() << '\n';
             } else {
                 obj << "usemtl untextured\n";
             }
             for (const auto& corner : bsp.face_vertices(face)) {
-                obj << "vt " << along(info.s_axis, corner) / size << ' ' << -along(info.t_axis, corner) / size << '\n';
+                // The first row of a texture is its top; OBJ counts from the bottom.
+                const auto at = odl::level::texture_coordinates(info, corner, size);
+                obj << "vt " << at[0] << ' ' << -at[1] << '\n';
             }
             obj << 'f';
             for (std::size_t corner = 0; corner < face.edge_count; ++corner) {
