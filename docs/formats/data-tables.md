@@ -185,8 +185,8 @@ One record per kind of prop: doors, chests, levers, furniture.
 | 0x18 | i16 | A second model, loaded as well when above 0. Nine records of the Collector's Edition and seven of the Steam release have one |
 | 0x1A | i16 | 1 on three placed props, which makes their objects of another kind |
 | 0x20 | u32 | Flags. `0x20`: the prop is [set down on the ground](level.md#props) when it is placed in the open. `0x02`: the two values below are its radius and height, 512 each otherwise. The other bits are not decoded |
-| 0x24 | float | Radius. Mostly a power of two such as 512, 1024 or 8192 |
-| 0x28 | float | Height, the same kind of value |
+| 0x24 | float | Radius, in world units. Mostly a power of two such as 512, 1024 or 8192 |
+| 0x28 | float | Height, the same kind of value. From the two the game makes the ball an object has until its model is measured ([model-drawing.md](../systems/model-drawing.md#the-lights-of-an-object)) |
 | 0x2C | float | 0 in every record. Above 0 it would keep the prop from being set down on the ground |
 
 The rest is not decoded. The 11 records the Steam release adds are placeholders, named

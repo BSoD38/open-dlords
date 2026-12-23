@@ -5,9 +5,11 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 #include <utility>
+#include <vector>
 
 using namespace odl;
 using formats::LevelObjects;
@@ -56,6 +58,106 @@ TEST_CASE("placed_props gives each prop of an object file the model of its kind,
     CHECK(placed.props[0] == level::PlacedProp{1, 2, model::placement({160, 32, -48}, {0, 256, 0}, 5.0F), false});
     CHECK(placed.props[1] == level::PlacedProp{2, 1, model::placement({16, 0, 0}, {10, 20, 30}, 3.0F), false});
     CHECK(placed.props[2] == level::PlacedProp{2, 1, model::placement({0, 0, 0}, {}, 3.0F), true});
+}
+
+namespace {
+
+// A model of one mesh for each list of places, none of them following a bone.
+model::Drawable shape_of(std::initializer_list<std::vector<formats::Vec3>> meshes) {
+    model::Drawable drawable;
+    drawable.models.push_back({"table", {}});
+    for (const auto& places : meshes) {
+        model::Mesh mesh;
+        mesh.name = "top";
+        for (const auto& place : places) {
+            mesh.vertices.push_back({place, {}, {}});
+        }
+        drawable.meshes.push_back(std::move(mesh));
+    }
+    return drawable;
+}
+
+model::Posture at_rest(const model::Drawable& drawable) {
+    model::Posture posture;
+    posture.placements.assign(drawable.meshes.size(), model::identity);
+    posture.deformed.resize(drawable.meshes.size());
+    return posture;
+}
+
+} // namespace
+
+TEST_CASE("ball_of puts a ball around the box of a model's vertices where the model stands") {
+    // The file's Z is upright: 32 wide, 64 deep and 96 high, from the place the model stands at.
+    const auto drawable = shape_of({{{0, 0, 0}, {32, 0, 0}, {0, 64, 0}, {32, 64, 0}},
+                                    {{0, 0, 96}, {32, 0, 96}, {0, 64, 96}, {32, 64, 96}}});
+    const auto posture = at_rest(drawable);
+
+    // Twice the size at 160, 32, -48 of the world, whose Y is upright: the box goes from there
+    // 64 along X, 192 up and 128 back along Z. Level units are a sixteenth of the world's.
+    const auto ball = level::ball_of(drawable, posture, model::placement({160, 32, -48}, {}, 2.0F));
+    REQUIRE(ball);
+    CHECK(ball->centre.x == doctest::Approx(12.0F));
+    CHECK(ball->centre.y == doctest::Approx(8.0F));
+    CHECK(ball->centre.z == doctest::Approx(-7.0F));
+    CHECK(ball->radius == doctest::Approx(2.0F * std::sqrt(14.0F)));
+
+    SUBCASE("the box is taken along the axes of the world, not turned with the model") {
+        // An eighth of a turn about the upright: the box around it is 192 by 192 on the ground.
+        const auto placement = model::placement({0, 0, 0}, {0, 128, 0}, 2.0F);
+        const auto turned = level::ball_of(drawable, posture, placement);
+        REQUIRE(turned);
+        CHECK(turned->radius == doctest::Approx(6.0F * std::sqrt(2.0F)));
+        const auto middle = model::moved(placement, {16, 32, 48});
+        CHECK(turned->centre.x == doctest::Approx(middle.x / 16.0F));
+        CHECK(turned->centre.y == doctest::Approx(middle.z / 16.0F));
+        CHECK(turned->centre.z == doctest::Approx(-middle.y / 16.0F));
+    }
+    SUBCASE("a mesh is measured where the posture has it") {
+        auto moving = at_rest(drawable);
+        moving.placements[1] = model::placement({0, 0, 0}, {}, 3.0F);
+        const auto stretched = level::ball_of(drawable, moving, model::identity);
+        REQUIRE(stretched);
+        // The top is now 96 wide and 192 deep, 288 up.
+        CHECK(stretched->centre.x == doctest::Approx(3.0F));
+        CHECK(stretched->centre.y == doctest::Approx(9.0F));
+        CHECK(stretched->centre.z == doctest::Approx(-6.0F));
+
+        auto bent = shape_of({{{0, 0, 0}, {32, 0, 0}}});
+        bent.meshes[0].rigid = false;
+        auto bending = at_rest(bent);
+        bending.deformed[0] = {{{0, 0, 0}, {}, {}}, {{0, 0, 64}, {}, {}}};
+        const auto upright = level::ball_of(bent, bending, model::identity);
+        REQUIRE(upright);
+        CHECK(upright->centre == formats::Vec3{0.0F, 2.0F, -0.0F});
+        CHECK(upright->radius == doctest::Approx(2.0F));
+    }
+}
+
+TEST_CASE("ball_of leaves out what is named NOCOLL_, and a model with nothing else has no ball") {
+    auto drawable = shape_of({{{0, 0, 0}, {16, 16, 16}}, {{4096, 0, 0}}, {{0, 0, -4096}}});
+    drawable.meshes[1].name = "NOCOLL_glow";
+    drawable.models.push_back({"NOCOLL_far", {}});
+    drawable.meshes[2].model = 1;
+    const auto posture = at_rest(drawable);
+
+    const auto ball = level::ball_of(drawable, posture, model::identity);
+    REQUIRE(ball);
+    CHECK(ball->centre == formats::Vec3{0.5F, 0.5F, -0.5F});
+    CHECK(ball->radius == doctest::Approx(std::sqrt(3.0F) / 2.0F));
+
+    // Only the start of the name counts, in capitals.
+    drawable.meshes[1].name = "glow_NOCOLL_";
+    drawable.models[1].name = "nocoll_far";
+    const auto wide = level::ball_of(drawable, posture, model::identity);
+    REQUIRE(wide);
+    CHECK(wide->centre.x == doctest::Approx(128.0F));
+    CHECK(wide->centre.y == doctest::Approx(-127.5F));
+
+    drawable.meshes.erase(drawable.meshes.begin());
+    drawable.meshes[0].name = "NOCOLL_glow";
+    drawable.models[1].name = "NOCOLL_far";
+    CHECK_FALSE(level::ball_of(drawable, at_rest(drawable), model::identity));
+    CHECK_FALSE(level::ball_of(model::Drawable{}, model::Posture{}, model::identity));
 }
 
 TEST_CASE("placed_props leaves out the props the game cannot make or has nothing to draw for") {

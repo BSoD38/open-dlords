@@ -7,6 +7,9 @@
 
 #include "odl/formats/io.h"
 #include "odl/formats/picture.h"
+#include "odl/level/lighting.h"
+#include "odl/level/props.h"
+#include "odl/model/drawable.h"
 #include "odl/render/level_renderer.h"
 #include "odl/render/model_renderer.h"
 #include "odl/render/targets.h"
@@ -85,7 +88,7 @@ public:
             view.projection = to_clip;
             view.eye = camera.position;
             view.light_direction = {0.4F, 1.0F, 0.3F};
-            prop_renderer_.draw(commands, extent, view, props_);
+            prop_renderer_.draw(commands, extent, view, renderer_.lit ? props_ : props_in_the_viewers_light_);
         }
     }
 
@@ -152,15 +155,24 @@ private:
         return 0;
     }
 
-    // The props the game draws, each with the model of its kind. A model loaded once serves
-    // every prop made of it.
+    // The props the game draws, each with the model of its kind and in the level's light. A
+    // model loaded once serves every prop made of it.
     void load_props() {
         props_.clear();
+        props_in_the_viewers_light_.clear();
+        prop_lights_.clear();
         prop_renderer_.clear();
         if (models_ == nullptr) {
             return;
         }
-        std::unordered_map<std::size_t, std::optional<std::size_t>> loaded;
+        // The meshes of a model without its textures, as the model starts: what its ball is measured on.
+        struct Loaded {
+            std::size_t number = 0;
+            model::Drawable shape;
+            model::Posture posture;
+        };
+        std::unordered_map<std::size_t, std::optional<Loaded>> loaded;
+        std::vector<level::ObjectLighting> lightings;
         std::size_t left_out = 0;
         for (const auto& prop : level_.props.props) {
             if (prop.hidden) {
@@ -168,21 +180,42 @@ private:
             }
             auto found = loaded.find(prop.model);
             if (found == loaded.end()) {
-                std::optional<std::size_t> number;
+                std::optional<Loaded> model;
                 try {
                     if (const auto file = models_->file_of_model(prop.model)) {
-                        number = prop_renderer_.add(models_->load(models_->files()[*file]));
+                        auto drawable = models_->load(models_->files()[*file]);
+                        model::Drawable shape;
+                        shape.meshes = drawable.meshes;
+                        shape.models = drawable.models;
+                        shape.animation = drawable.animation;
+                        auto posture = shape.first_posture();
+                        model = Loaded{prop_renderer_.add(std::move(drawable)), std::move(shape), std::move(posture)};
                     }
                 } catch (const std::exception& error) {
                     std::cerr << "dlview: model " << prop.model << ": " << error.what() << '\n';
                 }
-                found = loaded.emplace(prop.model, number).first;
+                found = loaded.emplace(prop.model, std::move(model)).first;
             }
-            if (found->second) {
-                props_.push_back({*found->second, glm::make_mat4(prop.placement.data())});
-            } else {
+            if (!found->second) {
                 ++left_out;
+                continue;
             }
+            props_in_the_viewers_light_.push_back({found->second->number, glm::make_mat4(prop.placement.data())});
+            const auto ball = level::ball_of(found->second->shape, found->second->posture, prop.placement);
+            lightings.push_back(ball ? level::lighting_of(level_.lights, level_.solids, ball->centre, ball->radius)
+                                     : level::ObjectLighting{});
+            for (const auto& light : lightings.back().lights) {
+                const auto& place = level_.lights[light.source].position;
+                prop_lights_.push_back({{place.x, place.y, place.z}, light.range, glm::make_vec3(light.colour.data())});
+            }
+        }
+        props_ = props_in_the_viewers_light_;
+        std::size_t first_light = 0;
+        for (std::size_t i = 0; i < props_.size(); ++i) {
+            const auto& lighting = lightings[i];
+            props_[i].lighting = render::Lighting{std::span(prop_lights_).subspan(first_light, lighting.lights.size()),
+                                                  glm::make_vec3(lighting.ambient.data()), glm::vec3(0.0F)};
+            first_light += lighting.lights.size();
         }
         if (left_out != 0) {
             std::cerr << "dlview: " << level_.name << ": " << left_out << " props left out, their models cannot be shown\n";
@@ -196,6 +229,8 @@ private:
     const LevelOptions& options_;
     Level level_;
     std::vector<render::ModelRenderer::Placed> props_;
+    std::vector<render::ModelRenderer::Placed> props_in_the_viewers_light_;
+    std::vector<render::Light> prop_lights_;
     Fly start_;
     std::size_t index_ = 0;
     std::size_t waypoint_ = 0;

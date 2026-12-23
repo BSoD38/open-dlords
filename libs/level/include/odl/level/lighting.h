@@ -1,0 +1,65 @@
+#pragma once
+
+#include "odl/formats/level_bsp.h"
+#include "odl/formats/level_lighting.h"
+#include "odl/formats/vec3.h"
+
+#include <array>
+#include <cstddef>
+#include <span>
+#include <vector>
+
+namespace odl::level {
+
+// Red, green and blue, 1 being full.
+using Colour = std::array<float, 3>;
+
+// A light of a level as it lights what stands there, in level units.
+struct PointLight {
+    formats::Vec3 position;
+    // Its strength falls evenly from full at the light to nothing this far from it.
+    float range = 0;
+    Colour colour{1.0F, 1.0F, 1.0F};
+
+    bool operator==(const PointLight&) const = default;
+};
+
+std::vector<PointLight> point_lights(const formats::LevelLights& lights);
+
+// Whether nothing solid of the level stands between two points. Doors stand as the file has them.
+bool sees(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to);
+
+// How much a thing takes of the lights on it.
+struct LightFactors {
+    float lit = 1.33F;
+    float ambient = 0.5F;
+};
+
+// The light on one thing in a level, to be summed as docs/systems/model-drawing.md has it.
+struct ObjectLighting {
+    struct Light {
+        // Which of the level's lights.
+        std::size_t source = 0;
+        float range = 0;
+        // What the thing takes of the light where the light is at full strength.
+        Colour colour{};
+
+        bool operator==(const Light&) const = default;
+    };
+
+    // The main light first.
+    std::vector<Light> lights;
+    Colour ambient{};
+
+    bool operator==(const ObjectLighting&) const = default;
+};
+
+// The game lights a thing by the strongest lights that reach it and see its centre.
+inline constexpr std::size_t lights_on_a_thing = 2;
+
+// Chooses the lights of a thing the game takes for a ball, as the game does before it draws the
+// thing. Among lights of one strength the earlier of the level comes first.
+ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp,
+                           const formats::Vec3& centre, float radius, const LightFactors& factors = {});
+
+} // namespace odl::level

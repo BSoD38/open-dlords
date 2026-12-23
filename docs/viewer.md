@@ -139,8 +139,10 @@ case. The viewer shows the walls of the level with their textures and the light 
 level's lightmaps, both laid as the game lays them
 ([systems/level-drawing.md](systems/level-drawing.md)), the props that the level's object
 file places in it, each where the game stands it
-([systems/model-drawing.md](systems/model-drawing.md#where-a-prop-stands)), and a camera
-that flies through them. The props need [the import](#the-import); with `--no-props` the
+([systems/model-drawing.md](systems/model-drawing.md#where-a-prop-stands)) and lit by the
+level's lights as the game lights a model
+([systems/model-drawing.md](systems/model-drawing.md#the-light)), and a camera that flies
+through them. The props need [the import](#the-import); with `--no-props` the
 viewer needs nothing of it.
 
 | Option | Does |
@@ -148,7 +150,7 @@ viewer needs nothing of it.
 | `--waypoint <number>` | Stands at that waypoint of the level, eyes a little above it, looking the way of its first link. Without it the viewer takes the first waypoint that leads to another; some levels begin with waypoints outside their walls that lead nowhere |
 | `--at <x>,<y>,<z>` | Stands at that place, in the level's units |
 | `--yaw <degrees>`, `--pitch <degrees>` | Looks that way: from the level's Z towards its X, and above the horizon |
-| `--unlit` | Shows the walls without their light |
+| `--unlit` | Shows the walls without their light, and the props in one far light of the viewer's own |
 | `--light-alone` | Shows the light on white walls |
 | `--light-where-taken` | Moves the light a quarter of a sample, to where the level compiler worked it out ([systems/level-drawing.md](systems/level-drawing.md#coordinates)). The game draws it without that |
 | `--no-props` | Shows the walls alone, and imports nothing |
@@ -165,7 +167,7 @@ viewer needs nothing of it.
 | N, P | Stands at the next waypoint, the one before |
 | Page Up, Page Down | The level before, the level after |
 | R | Back to where the level was entered |
-| L | The walls with their light, without it, the light alone |
+| L | The walls with their light, without it, the light alone. Without it the props are lit by one far light of the viewer's own |
 | M | Moves the light to where it was worked out, and back |
 | O | The props, shown and hidden |
 | Escape | Leaves |
@@ -180,11 +182,17 @@ What is not there yet:
   the display. Levels are as dark as their lightmaps make them.
 - Water and lava, which the game draws apart from the walls.
 - Doors open or moving: they stand closed.
-- The level's light on its props. They are lit by a light of the viewer's own, the same
-  everywhere, so in a dark room they are brighter than the walls.
+- The lights that props carry, such as those of the fire stones in the rooms of `Inn21`, and
+  the light factors that some kinds of props have for themselves. Props are lit by the
+  lights of the level's files alone
+  ([systems/model-drawing.md](systems/model-drawing.md#the-light)), and one that none of
+  them reaches is black, as all the props of `shadowrealmv0` are. Bushes take more of the
+  light that falls on a face and less of the ambient light than in the game.
 - Props that move or change: each holds the start of its model's own animation, and
   chests, switches and doors made of models are not in the state the game starts them in.
-- The sprites that go with a prop, such as a torch's flame and a tree's leaves.
+- The sprites and flames that go with a prop, such as a torch's flame, a tree's leaves and
+  the fire on the logs of a fireplace, which are dark here but for the glow of the light at
+  their heart.
 - The monsters and items of the level, and the sky.
 - The overworld.
 
@@ -211,9 +219,11 @@ are written again only when the executable is another one or the formats have ch
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model` draw rules | The order of the blended pass and of a batch's triangles, and the scrolling |
 | `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window |
-| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states |
+| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights, summed as the game's shaders sum them |
 | `odl::model::placement` | Where the game stands an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props` | The props of a level's object file, each with its model and its placement |
+| `odl::level::ball_of` | The ball the game measures around a placed model, by which it chooses the model's lights |
+| `odl::level::point_lights`, `sees`, `lighting_of` | The lights of a level's files, whether a wall stands between two points, and the lights the game chooses for a thing in the level |
 | `odl::level::LevelMesh` | The walls of a level as triangles with texture and lightmap coordinates, in batches by door and texture, and the level's lightmap as one picture |
 | `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures times its lightmap |
 | `tools/dlview` | The window, the camera and the command line |
@@ -227,7 +237,7 @@ pixels; on a machine without a Vulkan device it checks nothing. `ODL_RENDER_TEST
 - One animation at a time, at full weight: nothing is blended or eased, and nothing moves
   a model along with its animation.
 - The viewer knows which animations a creature has, not when the game plays them.
-- The light is the viewer's own.
+- A model shown by itself is lit by one far light of the viewer's own.
 - Each file is shown by itself: not in a level, no attachments, none of the pictures that
   take the place of a character's textures.
 - What a level is shown without is listed [above](#levels).

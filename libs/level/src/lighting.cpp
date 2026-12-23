@@ -1,0 +1,156 @@
+#include "odl/level/lighting.h"
+
+#include "odl/level/props.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace odl::level {
+
+namespace {
+
+using formats::LevelBsp;
+using formats::Vec3;
+
+// A light's range is its radius in the file times this, in world units.
+constexpr float range_per_radius = 20.0F;
+// One world unit: a light that reaches less far is summed as if it reached this far.
+constexpr float least_range = 1.0F / world_units_per_level_unit;
+constexpr float main_light_in_ambient = 0.33F;
+
+// A model is tried when its box comes this near the box of the two points.
+constexpr float box_slack = 8.0F;
+// A point this near a plane is on neither side of it.
+constexpr float plane_slack = 0.001F;
+
+Vec3 operator-(const Vec3& a, const Vec3& b) {
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+Vec3 operator+(const Vec3& a, const Vec3& b) {
+    return {a.x + b.x, a.y + b.y, a.z + b.z};
+}
+
+Vec3 operator*(const Vec3& a, float scale) {
+    return {a.x * scale, a.y * scale, a.z * scale};
+}
+
+float dot(const Vec3& a, const Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+struct Stretch {
+    Vec3 from;
+    Vec3 to;
+};
+
+bool boxes_meet(const LevelBsp::Model& model, const Stretch& stretch) {
+    const auto apart = [](float a, float b, float lowest, float highest) {
+        return std::min(a, b) - box_slack > highest || std::max(a, b) + box_slack < lowest;
+    };
+    return !apart(stretch.from.x, stretch.to.x, model.mins.x + model.origin.x, model.maxs.x + model.origin.x) &&
+           !apart(stretch.from.y, stretch.to.y, model.mins.y + model.origin.y, model.maxs.y + model.origin.y) &&
+           !apart(stretch.from.z, stretch.to.z, model.mins.z + model.origin.z, model.maxs.z + model.origin.z);
+}
+
+// Follows the stretch down the tree, cut in two wherever it crosses a node's plane. A tree is
+// no deeper than it has nodes, which stops a file whose nodes lead back to themselves.
+bool meets_solid(const LevelBsp& bsp, std::int32_t node, const Stretch& stretch, std::size_t depth) {
+    if (node < 0) {
+        const auto leaf = static_cast<std::size_t>(-(static_cast<std::int64_t>(node) + 1));
+        return leaf < bsp.leaves.size() && bsp.leaves[leaf].contents == LevelBsp::ClipNode::solid;
+    }
+    const auto index = static_cast<std::size_t>(node);
+    if (index >= bsp.nodes.size() || depth > bsp.nodes.size()) {
+        return false;
+    }
+    const auto& split = bsp.nodes[index];
+    if (split.plane < 0 || static_cast<std::size_t>(split.plane) >= bsp.planes.size()) {
+        return false;
+    }
+    const auto& plane = bsp.planes[static_cast<std::size_t>(split.plane)];
+    const float from = dot(stretch.from, plane.normal) - plane.distance;
+    const float to = dot(stretch.to, plane.normal) - plane.distance;
+    const int in_front = (from > plane_slack ? 1 : 0) + (to > plane_slack ? 1 : 0);
+    const int behind = (from < -plane_slack ? 1 : 0) + (to < -plane_slack ? 1 : 0);
+    if (behind == 0) {
+        return meets_solid(bsp, split.children[0], stretch, depth + 1);
+    }
+    if (in_front == 0) {
+        return meets_solid(bsp, split.children[1], stretch, depth + 1);
+    }
+    const Vec3 crossing = stretch.from + (stretch.to - stretch.from) * (from / (from - to));
+    const bool starts_behind = from < -plane_slack;
+    const Stretch front = starts_behind ? Stretch{crossing, stretch.to} : Stretch{stretch.from, crossing};
+    const Stretch back = starts_behind ? Stretch{stretch.from, crossing} : Stretch{crossing, stretch.to};
+    return meets_solid(bsp, split.children[0], front, depth + 1) ||
+           meets_solid(bsp, split.children[1], back, depth + 1);
+}
+
+} // namespace
+
+std::vector<PointLight> point_lights(const formats::LevelLights& lights) {
+    std::vector<PointLight> made;
+    made.reserve(lights.lights.size());
+    for (const auto& light : lights.lights) {
+        made.push_back({light.position,
+                        light.radius * range_per_radius / world_units_per_level_unit,
+                        {static_cast<float>(light.colour[0]) / 255.0F, static_cast<float>(light.colour[1]) / 255.0F,
+                         static_cast<float>(light.colour[2]) / 255.0F}});
+    }
+    return made;
+}
+
+bool sees(const formats::LevelBsp& bsp, const Vec3& from, const Vec3& to) {
+    const Stretch stretch{from, to};
+    return std::none_of(bsp.models.begin(), bsp.models.end(), [&](const LevelBsp::Model& model) {
+        return boxes_meet(model, stretch) &&
+               meets_solid(bsp, model.head_nodes[0], {from - model.origin, to - model.origin}, 0);
+    });
+}
+
+ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp, const Vec3& centre,
+                           float radius, const LightFactors& factors) {
+    struct Reaching {
+        std::size_t source = 0;
+        float range = 0;
+        Colour at_centre{};
+        float strength = 0;
+    };
+    std::vector<Reaching> reaching;
+    for (std::size_t i = 0; i < lights.size(); ++i) {
+        const auto& light = lights[i];
+        const Vec3 away = light.position - centre;
+        const float distance = std::sqrt(dot(away, away));
+        if (!(distance - radius < light.range) || !sees(bsp, light.position, centre)) {
+            continue;
+        }
+        Reaching found{i, std::max(light.range, least_range), {}, 0};
+        const float left = std::max(found.range - distance, 0.0F);
+        for (std::size_t channel = 0; channel < 3; ++channel) {
+            found.at_centre[channel] = left * light.colour[channel] / found.range;
+        }
+        found.strength = std::sqrt(found.at_centre[0] * found.at_centre[0] + found.at_centre[1] * found.at_centre[1] +
+                                   found.at_centre[2] * found.at_centre[2]);
+        reaching.push_back(found);
+    }
+    std::stable_sort(reaching.begin(), reaching.end(),
+                     [](const Reaching& a, const Reaching& b) { return a.strength > b.strength; });
+    reaching.resize(std::min(reaching.size(), lights_on_a_thing));
+
+    ObjectLighting lighting;
+    for (const auto& found : reaching) {
+        const auto& colour = lights[found.source].colour;
+        lighting.lights.push_back(
+            {found.source, found.range, {colour[0] * factors.lit, colour[1] * factors.lit, colour[2] * factors.lit}});
+    }
+    if (!reaching.empty()) {
+        const float share = main_light_in_ambient * factors.ambient;
+        const auto& main = reaching.front().at_centre;
+        lighting.ambient = {main[0] * share, main[1] * share, main[2] * share};
+    }
+    return lighting;
+}
+
+} // namespace odl::level

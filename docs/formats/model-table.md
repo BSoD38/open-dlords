@@ -138,13 +138,18 @@ One creature has leaves as well. The routine that sets up the
 
 ### Light
 
-Each prop takes the three numbers at 0x54 from its model. When the game works out the light
-on a prop, it multiplies one colour of the light of the place by the first number and the
-other by the third. The second number is used with lights of one kind only. Which colour is
-which has not been worked out, and these numbers are not imported yet.
+Each prop takes the three numbers at 0x54 from its model. They are the factors of
+[the light on a model](../systems/model-drawing.md#the-sums): the first is for the light
+that falls on a face, the second for the highlight, the third for the ambient light. The
+game uses a model's numbers only for props of some forty kinds that its code lists
+(`0048d480`), and 1.33, 0.5 and 0.5 for every other object. These numbers are not imported
+yet.
 
-Most models have 0, 1 and 0.5. The trees have 0, 1 and 0.33, some forty doors and gates
-have 1.33, 0 and 0.5, and fifteen bushes and tufts of grass have 0.6, 0 and 1.9.
+Most models have 0, 1 and 0.5, which the game never uses: with them a model would take no
+light on its faces. The trees have 0, 1 and 0.33, some forty doors and gates have 1.33, 0
+and 0.5, and fifteen bushes and tufts of grass have 0.6, 0 and 1.9. The two islands of the
+shadow realm have 1, 0.5 and 1. Of the 3,650 props placed in the Collector's Edition, 665
+are of a listed kind, 429 of them bushes.
 
 ## Getting the table
 
@@ -217,7 +222,6 @@ Imported files are original data and stay out of the repository.
 
 ## Open points
 
-- What each of the three numbers at 0x54 does to the light on a prop.
 - Whether anything makes the props with snow-covered leaves of the Steam release, or the
   eleven models it has no files for.
 - The models of creatures, which a routine sets up in code, the leaves of one of them

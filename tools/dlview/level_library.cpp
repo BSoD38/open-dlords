@@ -66,7 +66,7 @@ Level LevelLibrary::load(std::size_t index) const {
 
     Level level;
     level.name = name;
-    const auto bsp = formats::LevelBsp::parse(needed(".bsp"));
+    auto bsp = formats::LevelBsp::parse(needed(".bsp"));
     const auto textures = formats::LevelTextures::parse(needed(".twd")).textures;
     std::vector<std::uint32_t> sizes;
     for (const auto& texture : textures) {
@@ -96,6 +96,14 @@ Level LevelLibrary::load(std::size_t index) const {
             level.waypoints.push_back(std::move(waypoint));
         }
     }
+    if (const auto lights = file(".lgt")) {
+        const auto optional = [&](const char* extension) {
+            const auto path = file(extension);
+            return path ? formats::read_file(*path) : std::vector<std::byte>{};
+        };
+        level.lights = level::point_lights(
+            formats::LevelLights::parse(formats::read_file(*lights), optional(".rgb"), optional(".int")));
+    }
     if (const auto objects = file(".bol"); objects && prop_kinds_) {
         level.props = level::placed_props(formats::LevelObjects::parse(formats::read_file(*objects)), *prop_kinds_,
                                           *models_);
@@ -105,5 +113,6 @@ Level LevelLibrary::load(std::size_t index) const {
         level.centre = (glm::vec3(world.mins.x, world.mins.y, world.mins.z) +
                         glm::vec3(world.maxs.x, world.maxs.y, world.maxs.z)) * 0.5F;
     }
+    level.solids = std::move(bsp);
     return level;
 }

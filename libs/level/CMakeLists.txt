@@ -1,5 +1,6 @@
 add_library(odl_level
     src/level_mesh.cpp
+    src/lighting.cpp
     src/props.cpp
 )
 add_library(odl::level ALIAS odl_level)

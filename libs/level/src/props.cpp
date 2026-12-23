@@ -2,7 +2,18 @@
 
 #include "odl/model/placement.h"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <string_view>
+
 namespace odl::level {
+
+namespace {
+
+constexpr std::string_view left_out_of_the_ball = "NOCOLL_";
+
+} // namespace
 
 PlacedProps placed_props(const formats::LevelObjects& objects, const formats::RecordTable& kinds,
                          const data::ModelTable& models) {
@@ -25,11 +36,41 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
             ++placed.refused;
             continue;
         }
-        placed.props.push_back({object.number, number,
-                                model::placement(object.position, object.angles, models.models[number].scale),
-                                object.options[0] != 0});
+        placed.props.push_back(
+            {object.number, number, model::placement(object.position, object.angles, models.models[number].scale),
+             object.options[0] != 0});
     }
     return placed;
+}
+
+std::optional<Ball> ball_of(const model::Drawable& drawable, const model::Posture& posture,
+                            const model::Matrix& placement) {
+    constexpr float most = std::numeric_limits<float>::max();
+    formats::Vec3 least{most, most, most};
+    formats::Vec3 greatest{-most, -most, -most};
+    for (std::size_t i = 0; i < drawable.meshes.size(); ++i) {
+        const auto& mesh = drawable.meshes[i];
+        const bool of_a_model_left_out = mesh.model < drawable.models.size() &&
+                                         drawable.models[mesh.model].name.starts_with(left_out_of_the_ball);
+        if (mesh.name.starts_with(left_out_of_the_ball) || of_a_model_left_out) {
+            continue;
+        }
+        for (const auto& vertex : drawable.posed(posture, i)) {
+            const auto at = model::moved(placement, vertex.position);
+            least = {std::min(least.x, at.x), std::min(least.y, at.y), std::min(least.z, at.z)};
+            greatest = {std::max(greatest.x, at.x), std::max(greatest.y, at.y), std::max(greatest.z, at.z)};
+        }
+    }
+    if (least.x > greatest.x) {
+        return std::nullopt;
+    }
+    const formats::Vec3 across{greatest.x - least.x, greatest.y - least.y, greatest.z - least.z};
+    // The file's Z is the world's upright and its Y the world's Z, backwards.
+    return Ball{{(least.x + greatest.x) / 2.0F / world_units_per_level_unit,
+                 (least.z + greatest.z) / 2.0F / world_units_per_level_unit,
+                 -(least.y + greatest.y) / 2.0F / world_units_per_level_unit},
+                std::sqrt(across.x * across.x + across.y * across.y + across.z * across.z) / 2.0F /
+                    world_units_per_level_unit};
 }
 
 } // namespace odl::level

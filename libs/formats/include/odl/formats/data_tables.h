@@ -142,6 +142,8 @@ struct PropRecord {
     static constexpr std::size_t size = 64;
 
     enum Flag : std::uint32_t {
+        // `radius` and `height` are the prop's; 512 each without it.
+        Sized = 0x02,
         // Set down on the ground when it is put in the open.
         Grounded = 0x20,
     };
@@ -151,6 +153,9 @@ struct PropRecord {
     std::int16_t model = 0;
     std::int16_t second_model = 0;
     std::uint32_t flags = 0;
+    // In world units.
+    float radius = 0;
+    float height = 0;
 
     static PropRecord parse(std::span<const std::byte> record);
 };

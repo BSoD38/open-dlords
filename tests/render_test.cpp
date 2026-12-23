@@ -13,6 +13,7 @@
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 using namespace odl;
@@ -803,6 +804,190 @@ TEST_CASE("the blended batches of the farther of two placed models go first, whi
     const auto drawn = scene.target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, flat_view(), twice); }, blue);
     check_colour(drawn, 0.0F, 0.0F, {0, 191, 64});
+}
+
+namespace {
+
+// One white wall across the whole picture, facing the camera, in the lighting given.
+formats::Picture draw_lit(Scene& scene, const render::Lighting& lighting,
+                          const glm::mat4& placement = glm::mat4(1.0F)) {
+    if (scene.renderer.count() == 0) {
+        model::Mesh mesh;
+        add_rectangle(mesh, -2.0F, -2.0F, 2.0F, 2.0F, 0.0F, 0);
+        scene.renderer.add(one_mesh({texture("chalk", 0, picture(1, 1, {255, 255, 255, 255}))}, mesh));
+    }
+    const ModelRenderer::Placed placed{0, placement, lighting};
+    return scene.target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) {
+            scene.renderer.draw(commands, extent, flat_view(), std::span(&placed, 1));
+        },
+        blue);
+}
+
+// `check_colour` reads the pixel whose middle is this far right of and below the place asked for.
+constexpr float to_pixel_middle = 1.0F / 64.0F;
+constexpr glm::vec3 straight_at_the_wall{0.0F, 0.0F, -1.0F};
+
+} // namespace
+
+TEST_CASE("a light on a model falls off evenly to nothing at its range, and lights a face by how it faces it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    // One unit in front of the wall, over the middle of the pixel that is read at the origin.
+    const glm::vec3 place{to_pixel_middle, -to_pixel_middle, -1.0F};
+
+    SUBCASE("half its strength is left halfway to its range") {
+        const std::vector<render::Light> lights{{place, 2.0F, {1.0F, 0.5F, 0.25F}}};
+        const auto drawn = draw_lit(scene, {lights, {}, {}});
+        check_colour(drawn, 0.0F, 0.0F, {128, 64, 32});
+        // 1.25 away, so three eighths are left, and seen at a slant of 0.8.
+        check_colour(drawn, 0.75F, 0.0F, {77, 38, 19});
+        check_colour(drawn, 0.0F, -0.75F, {77, 38, 19});
+        check_colour(drawn, -0.75F, 0.0F, {77, 38, 19});
+    }
+    SUBCASE("nothing is left beyond its range") {
+        const std::vector<render::Light> lights{{place, 1.2F, {1.0F, 1.0F, 1.0F}}};
+        const auto drawn = draw_lit(scene, {lights, {}, {}});
+        check_colour(drawn, 0.0F, 0.0F, {43, 43, 43});
+        check_colour(drawn, 0.75F, 0.0F, {0, 0, 0});
+    }
+    SUBCASE("a light stays where it is in the world when the model is placed elsewhere") {
+        const std::vector<render::Light> lights{{place, 2.0F, {1.0F, 0.5F, 0.25F}}};
+        const auto drawn = draw_lit(scene, {lights, {}, {}}, glm::translate(glm::mat4(1.0F), {0.5F, 0.25F, 0.0F}));
+        check_colour(drawn, 0.0F, 0.0F, {128, 64, 32});
+        check_colour(drawn, 0.75F, 0.0F, {77, 38, 19});
+    }
+    SUBCASE("a light behind a face does not light it") {
+        const std::vector<render::Light> lights{{{0.0F, 0.0F, 1.0F}, 4.0F, {1.0F, 1.0F, 1.0F}}};
+        check_colour(draw_lit(scene, {lights, {}, {}}), 0.0F, 0.0F, {0, 0, 0});
+    }
+    SUBCASE("a far light is as strong everywhere, from the way it is given") {
+        const std::vector<render::Light> lights{{{0.0F, 3.0F, -4.0F}, 0.0F, {1.0F, 0.5F, 0.25F}}};
+        const auto drawn = draw_lit(scene, {lights, {}, {}});
+        check_colour(drawn, 0.0F, 0.0F, {204, 102, 51});
+        check_colour(drawn, 0.9F, -0.9F, {204, 102, 51});
+    }
+}
+
+TEST_CASE("the lights on a model are summed as the game sums them") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    const auto far_light = [](float brightness, const glm::vec3& towards = straight_at_the_wall) {
+        return render::Light{towards, 0.0F, glm::vec3(brightness)};
+    };
+    const glm::vec3 slanted{0.0F, 0.6F, -0.8F};
+    const auto lit_by = [&](const std::vector<render::Light>& lights, const glm::vec3& ambient = glm::vec3(0.0F)) {
+        return colour_at(draw_lit(scene, {lights, ambient, {}}), 0.0F, 0.0F);
+    };
+    const auto check = [](const Rgb& drawn, const Rgb& expected) {
+        CAPTURE(drawn[0]);
+        CAPTURE(drawn[1]);
+        CAPTURE(drawn[2]);
+        for (std::size_t i = 0; i < 3; ++i) {
+            CHECK(std::abs(drawn[i] - expected[i]) <= slack);
+        }
+    };
+
+    SUBCASE("a model no light reaches is black") {
+        check(lit_by({}), {0, 0, 0});
+    }
+    SUBCASE("the ambient light is added whatever way a face looks") {
+        check(lit_by({}, {0.25F, 0.5F, 0.125F}), {64, 128, 32});
+        check(lit_by({far_light(0.5F)}, {0.25F, 0.5F, 0.125F}), {191, 255, 159});
+    }
+    SUBCASE("the main light is cut off at full strength before the slant of the face dims it") {
+        check(lit_by({far_light(3.0F, slanted)}), {204, 204, 204});
+    }
+    SUBCASE("the other lights are cut off only together with the ambient light") {
+        check(lit_by({far_light(0.0F), far_light(3.0F, slanted)}), {255, 255, 255});
+        check(lit_by({far_light(0.0F), far_light(0.5F, slanted), far_light(0.25F, slanted)}), {153, 153, 153});
+        // What the others give is cut off at full strength, and so is the whole.
+        check(lit_by({far_light(0.5F, slanted), far_light(3.0F), far_light(3.0F)}), {255, 255, 255});
+    }
+    SUBCASE("a model takes as many lights as it is given") {
+        const std::vector<render::Light> seven(7, far_light(0.125F));
+        check(lit_by(seven), {223, 223, 223});
+    }
+}
+
+TEST_CASE("the main light of a model adds a highlight where the face mirrors it towards the eye") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    const auto shine_of = [&](const glm::vec3& towards_main, const glm::vec3& towards_second = straight_at_the_wall) {
+        const std::vector<render::Light> lights{{towards_main, 0.0F, glm::vec3(0.0F)},
+                                                {towards_second, 0.0F, glm::vec3(0.0F)}};
+        return colour_at(draw_lit(scene, {lights, {}, {1.0F, 0.5F, 0.25F}}), 0.0F, 0.0F);
+    };
+    const auto check = [](const Rgb& drawn, const Rgb& expected) {
+        CAPTURE(drawn[0]);
+        for (std::size_t i = 0; i < 3; ++i) {
+            CHECK(std::abs(drawn[i] - expected[i]) <= slack);
+        }
+    };
+    // The eye looks straight at the wall, so a light straight in front is mirrored into it.
+    check(shine_of(straight_at_the_wall), {255, 128, 64});
+    // Halfway between this light and the eye the face is seen at 0.9; that is sharpened to
+    // 0.72, then to 0.3168, and squared.
+    check(shine_of({0.0F, 0.6F, -0.8F}), {26, 13, 6});
+    check(shine_of({0.0F, 0.8F, -0.6F}), {0, 0, 0});
+    // Only the main light has one.
+    check(shine_of({0.0F, 0.8F, -0.6F}, straight_at_the_wall), {0, 0, 0});
+    check(shine_of(straight_at_the_wall, {0.0F, 0.8F, -0.6F}), {255, 128, 64});
+}
+
+TEST_CASE("each placed model is drawn in its own lighting, and one without in the light of the view") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    model::Mesh mesh;
+    add_rectangle(mesh, -0.25F, -0.25F, 0.25F, 0.25F, 0.0F, 0);
+    Scene scene(*graphics);
+    scene.renderer.add(one_mesh({texture("paint", 0, picture(1, 1, {200, 100, 50, 255}))}, mesh));
+    const auto at = [](float x, float y, std::optional<render::Lighting> lighting) {
+        return ModelRenderer::Placed{0, glm::translate(glm::mat4(1.0F), {x, y, 0.0F}), lighting};
+    };
+    const std::vector<render::Light> dim{{straight_at_the_wall, 0.0F, glm::vec3(0.5F)}};
+    const std::vector<render::Light> red{{straight_at_the_wall, 0.0F, {1.0F, 0.0F, 0.0F}}};
+    auto view = flat_view();
+    view.ambient = glm::vec3(0.25F);
+    view.light_colour = glm::vec3(0.5F);
+    view.light_direction = straight_at_the_wall;
+    const auto draw = [&](const std::vector<ModelRenderer::Placed>& placed) {
+        return scene.target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, placed); }, blue);
+    };
+
+    const auto drawn = draw({at(-0.5F, 0.5F, render::Lighting{dim, {}, {}}), at(0.5F, 0.5F, std::nullopt),
+                             at(-0.5F, -0.5F, render::Lighting{red, {}, {}}), at(0.5F, -0.5F, render::Lighting{}),
+                             at(0.0F, 0.0F, std::nullopt)});
+    check_colour(drawn, -0.5F, 0.5F, {100, 50, 25});
+    check_colour(drawn, 0.5F, 0.5F, {150, 75, 38});
+    check_colour(drawn, -0.5F, -0.5F, {200, 0, 0});
+    check_colour(drawn, 0.5F, -0.5F, {0, 0, 0});
+    check_colour(drawn, 0.0F, 0.0F, {150, 75, 38});
+
+    SUBCASE("many more models and lights than before are taken in the next frame") {
+        std::vector<ModelRenderer::Placed> crowd;
+        const std::vector<render::Light> three(3, render::Light{straight_at_the_wall, 0.0F, glm::vec3(0.125F)});
+        for (int i = 0; i < 500; ++i) {
+            crowd.push_back(at(-0.5F, 0.5F, render::Lighting{three, {}, {}}));
+        }
+        crowd.push_back(at(0.5F, -0.5F, render::Lighting{red, {}, {}}));
+        const auto crowded = draw(crowd);
+        check_colour(crowded, -0.5F, 0.5F, {75, 38, 19});
+        check_colour(crowded, 0.5F, -0.5F, {200, 0, 0});
+        check_colour(draw({at(0.0F, 0.0F, render::Lighting{dim, {}, {}})}), 0.0F, 0.0F, {100, 50, 25});
+    }
 }
 
 TEST_CASE("a renderer refuses a model whose parts do not fit together and keeps the one it has") {

@@ -157,14 +157,129 @@ A creature's model is placed by other code, which was not read.
 
 `odl::model::placement` makes the matrix of these steps.
 
+## The light
+
+The game lights a model by the lights of the place it stands in, chosen anew for each
+object before it is drawn (`0048d480`). It draws models with vertex and pixel shaders of
+Direct3D 8 that it loads, compiled, from its `shaders` folder. The seven it uses for models
+are the same files in both releases. A card without such shaders gets Direct3D's own
+lighting (`004832a0`), which is not described here.
+
+### The lights of an object
+
+Every light is kept with its place, its range and its colour in a grid over the world: 256
+cells each way, 8,192 world units to the cell (`0048a930`). The lights of a level's files
+are put there when the level is loaded (`00412010`), with a range of 20 world units for
+each unit of radius in the file ([level.md](../formats/level.md#lights-lgt-rgb-int)). The
+routine that makes a prop gives props of some kinds a light of their own (`0048ab20`, from
+17 places in `0050e7e0`): a place by the prop, a colour, and a range that is 2,560 to
+32,768 world units where the code has it as a number. The fire stones in the rooms of an inn
+carry such a light, and so do the islands of the shadow realm.
+
+For an object the game looks through the cells around it, one cell each way and one more
+for every 8,192 units of the object's radius (`0048a9c0`). It takes a light when
+
+- the distance from the light to the object's centre, less the object's radius, is below
+  the light's range, and
+- nothing solid of the level stands between the light and that centre (`0044e3a0`). Only
+  the lights of a level's files are asked this, not the lights that props carry.
+
+Centre and radius are those of a ball the game keeps for every object, the one it also
+tests against the view (`0048d990`). The game measures the ball on the object's model each
+time it places the object (`0052e880`, `004691e0`): it works out where every vertex of the
+model is in the world, in the pose the model has at that moment, takes the box around them
+along the axes of the world, and makes the middle of the box the centre and half the box's
+diagonal the radius. A mesh whose name starts with `NOCOLL_`, or whose model's name does,
+is left out of the box; no prop that a level places has such a mesh.
+
+Until its model is measured, an object has a ball made from the radius and height of its
+kind (`00483350`; [data-tables.md](../formats/data-tables.md#d6propdat)), and an object
+without a model keeps that. One kind of prop, a large bush that no level places, has its
+radius set to twice the larger of the two afterwards (`0050e7e0`).
+
+Whether a light sees the centre is asked of every model of the level's `.bsp` whose box,
+widened by 8 level units, meets the box of the two points (`0044df10`). The stretch between
+the points is followed down the model's tree and cut in two at each plane it crosses; a
+point within 0.001 of a plane is on neither side, and a stretch with no point behind a plane
+goes to its front. The light is hidden when a piece ends in a solid leaf (`0044e0e0`,
+`0044e190`). A turning door is asked as it is turned at that moment (`0044df80`).
+
+The lights taken are ranked by what each has left at the centre: its colour times
+`(range - distance) / range`, nothing beyond the range, a range below one world unit
+counting as one (`00412500`). The two with the most left are kept, the stronger as the main
+light. A light can be registered as a special one; such a light is kept besides the two
+whatever it has left, and is then the main light. None of a level's files is special. That
+makes three lights at most.
+
+Outdoors the game puts the sun before these, as one more light (`00412820`). That code was
+not read through.
+
+### The sums
+
+There is a vertex shader for no light, one, two and three, and a pixel shader for no
+light, one, and more (`00482d40`). With `N` the way a face looks, `L` the way to a light,
+`f` what the light has left there, `max(range - distance, 0) / range`, and `V` the way to
+the eye:
+
+```
+main    = min(colour of the main light x a x f, 1) x max(N.L, 0)
+others  = sum over the other lights of colour x a x f x max(N.L, 0)
+ambient = 0.33 x c x what the main light has left at the object's centre
+lit     = min(main + min(others + ambient, 1), 1)
+pixel   = lit x texture + glint x highlight
+```
+
+`a` and `c` are the first and third of the object's three light factors, and the second,
+`b`, is in the highlight: `b` times what the main light has left at the object's centre
+when the main light is a special one, nothing otherwise (`00482b50`, `00482cd0`). With a
+special main light the ambient part is also multiplied by 0.7; on the player's own
+character it is the light's colour that is multiplied by 0.7 instead.
+
+The glint is `g = max(N.H, 0)` with `H = (L + V) / 2` for the main light, made sharper
+twice by `g = max(g x (2g - 1), 0)` and then squared.
+
+The factors are 1.33, 0.5 and 0.5. A prop of one of some forty kinds that the code lists
+(`0048d480`) takes the three numbers of its model instead
+([model-table.md](../formats/model-table.md#light)); two more groups of kinds have their
+`b` set to 0.
+
+A model that no light reaches is black, whatever its texture. A texture with the unlit
+trait is drawn without the shaders ([below](#the-first-pass)). The alpha of a pixel is the
+texture's times a number that was not followed. A blended group is drawn later with the
+lights and factors its object had (`00466ae0`, `00466600`).
+
+The game's shaders work out the main light for each pixel and the others for each vertex,
+and they carry `N`, `L` and `H` from the vertices to the pixels without making them unit
+length again. They also give each vertex its share of fog, by its distance from the eye.
+
+### What the code here does
+
+`odl::level::ball_of` measures the ball of a placed model, `odl::level::lighting_of`
+chooses the lights of a thing in a level by the rules above, with `odl::level::sees` for
+the walls between, and `odl::level::point_lights` makes the lights of a level's files.
+`odl::render::ModelRenderer` takes a list of lights, an ambient colour and a highlight for
+each placed model and sums them as above.
+
+- All of it is worked out for each pixel, with `N`, `L` and `V` made unit length there. A
+  face of few triangles is lit more evenly than in the game.
+- A model takes as many lights as it is given; the two that the game keeps are a rule of
+  `lighting_of`, not of the renderer.
+- The grid is not kept. A light whose range is wider than a cell reaches an object here
+  that the game's search around the object would miss: 897 of the 6,265 lights of the
+  Collector's Edition have such a range.
+- Lights of one strength are ranked in the order of the level's file; the game ranks them
+  in the order its grid gives them.
+- Doors are asked as the file has them, shut.
+- A prop's ball is measured once, on its model as the model's own animation starts.
+
 ## The first pass
 
 `00471930` sets the states for a model and `00471bd0` puts them back:
 
 - Faces that turn counter-clockwise on the screen are culled; for a mirrored object the
   clockwise ones.
-- The colour is the texture times the lit colour of the vertex. The material is white, with
-  a white highlight of power 2.5 (`00473540`).
+- The colour is the texture times the light, by [the shaders' sums](#the-sums). For a card
+  without shaders the material is white, with a white highlight of power 2.5 (`00473540`).
 - Depth is tested and written.
 
 A model is drawn one triangle group after the other (`00470ef0`), each by the traits of its
@@ -252,9 +367,14 @@ none with such a name.
 
 ## What the code here does not do
 
-- Lighting. The game's lights belong to its levels: before it draws an object, the game
-  chooses up to three of the lights near it (`0048d480`, `00412500`). The viewer has one
-  light of its own.
+- The lights that props carry, which the routine that makes a prop gives to some kinds
+  (`0048ab20`), and special lights: only the lights of a level's files light a prop here,
+  and no highlight is drawn in a level.
+- The light factors of a model: every prop is lit with 1.33 and 0.5.
+- The sun outdoors and the fog.
+- One more thing the game draws for each group of an object that has a light (`0046a490`).
+  It was not read; it may be the object's shadow.
+- A model shown by itself is lit by one far light of the viewer's own.
 - More than one animation at a time: weights, easing in and out, and the speed the game
   gives an animation.
 - What moves an object along with its animation: `LoopTranslation` and the first bit of

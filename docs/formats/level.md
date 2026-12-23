@@ -314,6 +314,12 @@ editor's count of entities. Then 12 bytes per light:
 Followed down the node tree, 6,109 of the 6,265 lights land in an open or liquid leaf whose
 box contains them. The other 156 sit inside solid geometry.
 
+Besides the lightmaps, which were made from them, these lights are what lights the props
+and creatures of the level. For that the game keeps position, radius and colour and does
+not use the intensity: [model-drawing.md](../systems/model-drawing.md#the-light). The
+radius times 20 is the light's range in world units, so times 1.25 in level units. The
+radii go from 0 to 12,000; half the lights have 250 or less.
+
 ## Waypoints: `.nvs` and `.l2n`
 
 `.nvs`:

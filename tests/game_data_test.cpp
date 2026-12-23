@@ -27,6 +27,7 @@
 #include "odl/formats/text_pak.h"
 #include "odl/importer/import.h"
 #include "odl/level/level_mesh.h"
+#include "odl/level/lighting.h"
 #include "odl/level/props.h"
 #include "odl/model/drawable.h"
 
@@ -1935,6 +1936,100 @@ TEST_CASE("game data: the props of every level are made of models the game has")
         CHECK(props == (steam ? 3740 : 3650));
         CHECK(hidden == 79);
         CHECK(tilted == 120);
+    }
+}
+
+TEST_CASE("game data: the lights of a level reach most of the props that stand in it") {
+    using odl::data::ModelTable;
+    using odl::model::Drawable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto table = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
+        const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+
+        // The meshes of each model as it starts, without its textures.
+        struct Shape {
+            Drawable drawable;
+            odl::model::Posture posture;
+        };
+        std::map<std::size_t, std::optional<Shape>> shapes;
+        const auto shape_of = [&](std::size_t model) -> const std::optional<Shape>& {
+            auto found = shapes.find(model);
+            if (found == shapes.end()) {
+                std::optional<Shape> shape;
+                const auto name = ModelTable::opened_file(table.models[model].file);
+                if (const auto file = find_file_ignoring_case(*folder, name)) {
+                    auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+                    auto posture = drawable.first_posture();
+                    shape = Shape{std::move(drawable), std::move(posture)};
+                }
+                found = shapes.emplace(model, std::move(shape)).first;
+            }
+            return found->second;
+        };
+
+        std::size_t levels = 0;
+        std::array<std::size_t, odl::level::lights_on_a_thing + 1> props_by_lights{};
+        std::size_t lit_at_their_edge_alone = 0;
+        std::size_t fire_logs_in_two_lights = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto objects = find_file_ignoring_case(root, path.stem().string() + ".bol");
+            if (!objects) {
+                continue;
+            }
+            ++levels;
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto companion = [&](const char* extension) {
+                const auto file = find_file_ignoring_case(root, path.stem().string() + extension);
+                return file ? read_file(*file) : std::vector<std::byte>{};
+            };
+            const auto lights =
+                odl::level::point_lights(LevelLights::parse(companion(".lgt"), companion(".rgb"), companion(".int")));
+            const auto placed = odl::level::placed_props(LevelObjects::parse(read_file(*objects)), kinds, table);
+            for (const auto& prop : placed.props) {
+                const auto& shape = shape_of(prop.model);
+                if (prop.hidden || !shape) {
+                    continue;
+                }
+                const auto ball = odl::level::ball_of(shape->drawable, shape->posture, prop.placement);
+                REQUIRE(ball);
+                const auto lighting = odl::level::lighting_of(lights, bsp, ball->centre, ball->radius);
+                REQUIRE(lighting.lights.size() <= odl::level::lights_on_a_thing);
+                ++props_by_lights[lighting.lights.size()];
+                for (const auto& light : lighting.lights) {
+                    REQUIRE(light.source < lights.size());
+                    CHECK(odl::level::sees(bsp, lights[light.source].position, ball->centre));
+                }
+                const bool has_ambient = lighting.ambient != odl::level::Colour{};
+                lit_at_their_edge_alone += !lighting.lights.empty() && !has_ambient;
+                CHECK((!has_ambient || !lighting.lights.empty()));
+                // The logs in the two fireplaces of the inn, in the light of their own fire.
+                if (path.stem() == "Inn21" && table.models[prop.model].file == "firelogsA.grn") {
+                    fire_logs_in_two_lights += lighting.lights.size() == 2 && has_ambient;
+                }
+            }
+        }
+        std::size_t models_measured_in_part = 0;
+        for (const auto& [number, shape] : shapes) {
+            if (!shape) {
+                continue;
+            }
+            const auto& drawable = shape->drawable;
+            models_measured_in_part += std::ranges::any_of(drawable.meshes, [&](const auto& mesh) {
+                return mesh.name.starts_with("NOCOLL_") || drawable.models.at(mesh.model).name.starts_with("NOCOLL_");
+            });
+        }
+        CHECK(models_measured_in_part == 0);
+        CHECK(levels == (steam ? 42 : 40));
+        CHECK(fire_logs_in_two_lights == 2);
+        CHECK(props_by_lights[0] == (steam ? 439 : 438));
+        CHECK(props_by_lights[1] == (steam ? 768 : 767));
+        CHECK(props_by_lights[2] == (steam ? 2008 : 1931));
+        CHECK(lit_at_their_edge_alone == 291);
     }
 }
 

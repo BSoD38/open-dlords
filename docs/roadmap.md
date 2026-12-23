@@ -95,8 +95,13 @@
       ([viewer.md](viewer.md#levels))
 - [x] Standalone viewer: a level's light, from its lightmaps as the game maps them
 - [x] Standalone viewer: the props placed in a level, each where the game stands it
-- [ ] Standalone viewer: the level's light on its props, their animations and states, and
-      setting them down on the ground
+- [x] How the game lights a model: the lights it chooses for an object and the sums of
+      its shaders ([systems/model-drawing.md](systems/model-drawing.md#the-light))
+- [x] Standalone viewer: the lights of a level's files on its props
+- [ ] Standalone viewer: the lights that props carry, and the light factors that some kinds
+      of props have for themselves
+- [ ] Standalone viewer: the animations and states of props, and setting them down on the
+      ground
 - [ ] Standalone viewer: a level's moving lights and its fog
 - [ ] Standalone viewer: the props placed in a level, its doors and its water
 - [ ] Standalone viewer: the overworld
@@ -137,7 +142,9 @@
       the renderer and the viewer can already do. The second: a level's light moved by
       the quarter of a sample between where the game draws it and where it was worked out
       ([systems/level-drawing.md](systems/level-drawing.md#coordinates)), which they can
-      do too
+      do too. A third to weigh: every light that reaches an object lighting it, where the
+      game keeps the two strongest
+      ([systems/model-drawing.md](systems/model-drawing.md#the-lights-of-an-object))
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that

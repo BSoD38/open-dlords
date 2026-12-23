@@ -3,10 +3,13 @@
 #include "odl/data/model_table.h"
 #include "odl/formats/data_tables.h"
 #include "odl/formats/level_objects.h"
+#include "odl/formats/vec3.h"
+#include "odl/model/drawable.h"
 #include "odl/model/pose.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace odl::level {
@@ -38,5 +41,20 @@ struct PlacedProps {
 
 PlacedProps placed_props(const formats::LevelObjects& objects, const formats::RecordTable& kinds,
                          const data::ModelTable& models);
+
+// The ball the game takes an object for when it asks what the object is near or whether it is in
+// view, in level units.
+struct Ball {
+    formats::Vec3 centre;
+    float radius = 0;
+
+    bool operator==(const Ball&) const = default;
+};
+
+// The ball of a model that stands at `placement` in `posture`, as the game measures it when it
+// places the object (`004691e0`): around the box of its vertices in the world. A mesh named
+// NOCOLL_, or of a model so named, is left out. A model with nothing to measure has no ball.
+std::optional<Ball> ball_of(const model::Drawable& drawable, const model::Posture& posture,
+                            const model::Matrix& placement);
 
 } // namespace odl::level

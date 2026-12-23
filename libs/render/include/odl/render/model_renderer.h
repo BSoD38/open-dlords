@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -23,10 +24,29 @@ struct View {
     glm::mat4 camera{1.0F};
     glm::mat4 projection{1.0F};
     glm::vec3 eye{0.0F};
-    // Towards the light. Lighting is the viewer's own; the game's lights belong to its levels.
+    // The light on a model that is placed without lighting of its own: a far one, from this way.
     glm::vec3 light_direction{0.0F, 1.0F, 0.0F};
     glm::vec3 light_colour{0.6F};
     glm::vec3 ambient{0.5F};
+};
+
+// A light on a model, in the world as the eye of the view is.
+struct Light {
+    glm::vec3 place{0.0F, 1.0F, 0.0F};
+    // Its strength falls evenly from full at the light to nothing this far from it. 0 makes a
+    // far light, as strong everywhere, whose `place` is the way towards it.
+    float range = 0;
+    glm::vec3 colour{1.0F};
+};
+
+// The light on one placed model, summed as the game's shaders sum it:
+// docs/systems/model-drawing.md.
+struct Lighting {
+    // The main light first, and as many as there are. They are read when the model is drawn.
+    std::span<const Light> lights;
+    glm::vec3 ambient{0.0F};
+    // What the main light adds where the surface mirrors it towards the eye.
+    glm::vec3 highlight{0.0F};
 };
 
 // Draws models the way the game does: what is not blended first, then the blended batches of
@@ -37,6 +57,8 @@ public:
     struct Placed {
         std::size_t model = 0;
         glm::mat4 placement{1.0F};
+        // Without it the model is in the light of the view.
+        std::optional<Lighting> lighting = std::nullopt;
     };
 
     ModelRenderer(const Device& device, VkRenderPass render_pass);
@@ -115,6 +137,9 @@ private:
     VkPipeline make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment, bool two_sided,
                              bool blended);
     void make_sampler();
+    void make_lighting_set();
+    // Hands the lighting of the placed models to the shaders and gives the number of each one's.
+    std::vector<std::uint32_t> write_lighting(const View& view, std::span<const Placed> placed);
     std::unique_ptr<Loaded> make(model::Drawable drawable);
     void release(Loaded& loaded);
     static void pose(Loaded& loaded, model::Posture posture);
@@ -124,12 +149,17 @@ private:
 
     const Device& device_;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout lighting_layout_ = VK_NULL_HANDLE;
+    VkDescriptorPool lighting_pool_ = VK_NULL_HANDLE;
+    VkDescriptorSet lighting_set_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline one_sided_ = VK_NULL_HANDLE;
     VkPipeline two_sided_ = VK_NULL_HANDLE;
     VkPipeline blended_ = VK_NULL_HANDLE;
     VkSampler sampler_ = VK_NULL_HANDLE;
     Buffer frame_data_;
+    Buffer lightings_;
+    Buffer lights_;
     Image white_;
 
     std::vector<std::unique_ptr<Loaded>> loaded_;

@@ -3,7 +3,9 @@
 #include "odl/formats/picture.h"
 #include "odl/data/model_table.h"
 #include "odl/formats/data_tables.h"
+#include "odl/formats/level_bsp.h"
 #include "odl/level/level_mesh.h"
+#include "odl/level/lighting.h"
 #include "odl/level/props.h"
 
 #include <glm/glm.hpp>
@@ -29,6 +31,9 @@ struct Level {
     std::vector<Waypoint> waypoints;
     // Those of the level's object file; none in a library made without the game's models.
     odl::level::PlacedProps props;
+    std::vector<odl::level::PointLight> lights;
+    // What hides a light from a prop.
+    odl::formats::LevelBsp solids;
     glm::vec3 centre{0.0F};
 };
 

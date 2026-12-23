@@ -217,9 +217,13 @@ makes that list from the level's object file ([level.md](../formats/level.md#pro
 blended groups of all props wait for one pass after everything else, as in the game. What
 is not the game's:
 
-- A prop takes none of the level's light. The game chooses up to three lights for each
-  object before it draws it (`0048d480`); here one light of the viewer's shines on them
-  all, so a prop in a dark room is brighter than the room.
+- A prop is lit by the lights of the level's files alone, chosen and summed as the game
+  does ([model-drawing.md](model-drawing.md#the-light)). The lights that some props carry
+  are missing, and a kind of prop that has light factors of its own is lit like any other.
+  Of the 3,136 props drawn in the 40 levels of the Collector's Edition, 1,931 have two such
+  lights, 767 one, and 438 none: those are black here, as the game draws a model that no
+  light reaches. 291 have lights that reach their ball and not its centre, so that only
+  the faces turned to those lights are lit.
 - Every prop holds the start of its model's own animation. Nothing moves, and a door or a
   chest is not in the state the game starts it in.
 - No prop is set down on the ground. Most are stored where the game leaves them; 130 of
@@ -244,8 +248,12 @@ It does not yet draw:
 - The fog.
 - What the game draws of a level whose lightmap files are missing.
 - What gives a level its moving lights, and their exact rule of brightness.
-- The light on a prop: how the game ranks the lights near an object, and what the three
-  numbers the model table gives each model do to them.
+- The lights that props carry: which kinds, where, of what colour and range, and which of
+  them are special. The routine that makes a prop has 17 such places.
+- What the game's grid of lights does to the look of a level: which props a wide light
+  misses.
+- Whether a turning door is asked at rest the way a level's other models are, when a light
+  looks for an object.
 - How the game's moving code sets a prop down: what it does on a ledge or on another prop.
 - Which animation a prop is left in once the game has made it, for doors, chests and
   switches.

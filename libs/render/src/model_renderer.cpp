@@ -32,10 +32,24 @@ constexpr float blended_reference = 1.0F;
 struct FrameData {
     glm::mat4 to_clip;
     glm::mat4 to_world;
-    glm::vec4 light_direction;
-    glm::vec4 light_colour;
-    glm::vec4 ambient;
+    glm::vec4 eye;
 };
+
+struct LightingData {
+    glm::vec4 ambient{0.0F};
+    glm::vec4 highlight{0.0F};
+    std::uint32_t first_light = 0;
+    std::uint32_t light_count = 0;
+    std::array<std::uint32_t, 2> unused{};
+};
+
+struct LightData {
+    glm::vec4 place{0.0F};
+    glm::vec4 colour{0.0F};
+};
+
+static_assert(sizeof(LightingData) == 48);
+static_assert(sizeof(LightData) == 32);
 
 struct BatchData {
     glm::mat4 placement{1.0F};
@@ -44,12 +58,28 @@ struct BatchData {
     float alpha_reference = 0;
     float lit = 1;
     float keeps_alpha = 0;
+    std::uint32_t lighting = 0;
 };
 
 static_assert(sizeof(model::Vertex) == 32);
 
 glm::vec3 to_glm(const formats::Vec3& v) {
     return {v.x, v.y, v.z};
+}
+
+glm::vec3 pointing(const glm::vec3& direction) {
+    const float size = glm::length(direction);
+    return size > 0.0F ? direction / size : glm::vec3(0.0F);
+}
+
+// Keeps what the buffer holds only when it is large enough already.
+bool make_room(const Device& device, Buffer& buffer, std::size_t bytes) {
+    if (buffer.size() >= bytes) {
+        return false;
+    }
+    device.wait_idle();
+    buffer = Buffer(device, std::max<VkDeviceSize>(bytes, buffer.size() * 2), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+    return true;
 }
 
 bool fits_together(const model::Drawable& drawable) {
@@ -98,6 +128,9 @@ ModelRenderer::ModelRenderer(const Device& device, VkRenderPass render_pass) : d
         make_pipelines(render_pass);
         make_sampler();
         frame_data_ = Buffer(device, sizeof(FrameData), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        lightings_ = Buffer(device, sizeof(LightingData), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        lights_ = Buffer(device, sizeof(LightData), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        make_lighting_set();
         formats::Picture white;
         white.width = 1;
         white.height = 1;
@@ -128,11 +161,16 @@ void ModelRenderer::destroy() {
             vkDestroyPipeline(device, pipeline, nullptr);
         }
     }
+    if (lighting_pool_ != VK_NULL_HANDLE) {
+        vkDestroyDescriptorPool(device, lighting_pool_, nullptr);
+    }
     if (layout_ != VK_NULL_HANDLE) {
         vkDestroyPipelineLayout(device, layout_, nullptr);
     }
-    if (set_layout_ != VK_NULL_HANDLE) {
-        vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
+    for (const auto layout : {set_layout_, lighting_layout_}) {
+        if (layout != VK_NULL_HANDLE) {
+            vkDestroyDescriptorSetLayout(device, layout, nullptr);
+        }
     }
 }
 
@@ -141,7 +179,7 @@ void ModelRenderer::make_layouts() {
     bindings[0].binding = 0;
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     bindings[0].descriptorCount = 1;
-    bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     bindings[1].binding = 1;
     bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     bindings[1].descriptorCount = 1;
@@ -152,13 +190,25 @@ void ModelRenderer::make_layouts() {
     sets.pBindings = bindings.data();
     check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout_), "lay out the shaders' data");
 
+    std::array<VkDescriptorSetLayoutBinding, 2> lighting{};
+    for (std::uint32_t i = 0; i < lighting.size(); ++i) {
+        lighting[i].binding = i;
+        lighting[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        lighting[i].descriptorCount = 1;
+        lighting[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
+    sets.bindingCount = static_cast<std::uint32_t>(lighting.size());
+    sets.pBindings = lighting.data();
+    check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &lighting_layout_), "lay out the lighting");
+
     VkPushConstantRange batch{};
     batch.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     batch.size = sizeof(BatchData);
+    const std::array<VkDescriptorSetLayout, 2> layouts{set_layout_, lighting_layout_};
     VkPipelineLayoutCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    info.setLayoutCount = 1;
-    info.pSetLayouts = &set_layout_;
+    info.setLayoutCount = static_cast<std::uint32_t>(layouts.size());
+    info.pSetLayouts = layouts.data();
     info.pushConstantRangeCount = 1;
     info.pPushConstantRanges = &batch;
     check(vkCreatePipelineLayout(device_.handle(), &info, nullptr, &layout_), "lay out the pipelines");
@@ -283,6 +333,78 @@ void ModelRenderer::make_sampler() {
     info.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     info.maxLod = VK_LOD_CLAMP_NONE;
     check(vkCreateSampler(device_.handle(), &info, nullptr, &sampler_), "make a sampler");
+}
+
+void ModelRenderer::make_lighting_set() {
+    if (lighting_pool_ == VK_NULL_HANDLE) {
+        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2};
+        VkDescriptorPoolCreateInfo pool{};
+        pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        pool.maxSets = 1;
+        pool.poolSizeCount = 1;
+        pool.pPoolSizes = &size;
+        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &lighting_pool_), "make room for the lighting");
+        VkDescriptorSetAllocateInfo allocate{};
+        allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        allocate.descriptorPool = lighting_pool_;
+        allocate.descriptorSetCount = 1;
+        allocate.pSetLayouts = &lighting_layout_;
+        check(vkAllocateDescriptorSets(device_.handle(), &allocate, &lighting_set_), "make a set for the lighting");
+    }
+    const std::array<VkDescriptorBufferInfo, 2> buffers{{
+        {lightings_.handle(), 0, VK_WHOLE_SIZE},
+        {lights_.handle(), 0, VK_WHOLE_SIZE},
+    }};
+    std::array<VkWriteDescriptorSet, 2> writes{};
+    for (std::uint32_t i = 0; i < writes.size(); ++i) {
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = lighting_set_;
+        writes[i].dstBinding = i;
+        writes[i].descriptorCount = 1;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[i].pBufferInfo = &buffers[i];
+    }
+    vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
+}
+
+std::vector<std::uint32_t> ModelRenderer::write_lighting(const View& view, std::span<const Placed> placed) {
+    std::vector<LightingData> lightings;
+    std::vector<LightData> lights;
+    std::vector<std::uint32_t> numbers(placed.size());
+    std::optional<std::uint32_t> of_the_view;
+    const auto begin = [&](const glm::vec3& ambient, const glm::vec3& highlight, std::size_t light_count) {
+        lightings.push_back({glm::vec4(ambient, 0.0F), glm::vec4(highlight, 0.0F),
+                             static_cast<std::uint32_t>(lights.size()), static_cast<std::uint32_t>(light_count), {}});
+        return static_cast<std::uint32_t>(lightings.size() - 1);
+    };
+    const auto add = [&](const Light& light) {
+        const bool far = !(light.range > 0.0F);
+        lights.push_back({glm::vec4(far ? pointing(light.place) : light.place, far ? 0.0F : light.range),
+                          glm::vec4(light.colour, 0.0F)});
+    };
+    for (std::size_t i = 0; i < placed.size(); ++i) {
+        if (const auto& lighting = placed[i].lighting) {
+            numbers[i] = begin(lighting->ambient, lighting->highlight, lighting->lights.size());
+            std::for_each(lighting->lights.begin(), lighting->lights.end(), add);
+        } else {
+            if (!of_the_view) {
+                of_the_view = begin(view.ambient, glm::vec3(0.0F), 1);
+                add({view.light_direction, 0.0F, view.light_colour});
+            }
+            numbers[i] = *of_the_view;
+        }
+    }
+    const bool moved = make_room(device_, lightings_, lightings.size() * sizeof(LightingData));
+    if (make_room(device_, lights_, lights.size() * sizeof(LightData)) || moved) {
+        make_lighting_set();
+    }
+    if (!lightings.empty()) {
+        std::memcpy(lightings_.data(), lightings.data(), lightings.size() * sizeof(LightingData));
+    }
+    if (!lights.empty()) {
+        std::memcpy(lights_.data(), lights.data(), lights.size() * sizeof(LightData));
+    }
+    return numbers;
 }
 
 Image ModelRenderer::upload(const formats::Picture& picture, bool with_levels) {
@@ -499,20 +621,22 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         loaded->deformed_stale = false;
     }
     const glm::mat4 to_clip = view.projection * view.camera * view.world;
-    const FrameData frame{to_clip, view.world, glm::vec4(glm::normalize(view.light_direction), 0.0F),
-                          glm::vec4(view.light_colour, 0.0F), glm::vec4(view.ambient, 0.0F)};
+    const FrameData frame{to_clip, view.world, glm::vec4(view.eye, 1.0F)};
     std::memcpy(frame_data_.data(), &frame, sizeof(frame));
+    const auto lighting = write_lighting(view, placed);
 
     const VkViewport viewport{0.0F, 0.0F, static_cast<float>(extent.width), static_cast<float>(extent.height), 0.0F, 1.0F};
     const VkRect2D scissor{{0, 0}, extent};
     vkCmdSetViewport(commands, 0, 1, &viewport);
     vkCmdSetScissor(commands, 0, 1, &scissor);
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &lighting_set_, 0, nullptr);
 
     using data::TextureTraits;
     VkPipeline bound = VK_NULL_HANDLE;
     const Loaded* bound_model = nullptr;
-    const auto draw_batch = [&](const Placed& object, std::size_t mesh, const model::Batch& batch, std::uint32_t first_index,
-                                bool in_blended_pass) {
+    const auto draw_batch = [&](std::size_t placed_number, std::size_t mesh, const model::Batch& batch,
+                                std::uint32_t first_index, bool in_blended_pass) {
+        const Placed& object = placed[placed_number];
         const Loaded& loaded = *loaded_[object.model];
         const auto& drawable = loaded.drawable;
         if (batch.texture && undefined_alpha == UndefinedAlpha::Clear && drawable.textures[*batch.texture].alpha_is_undefined()) {
@@ -543,6 +667,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             in_blended_pass ? blended_reference : traits.has(TextureTraits::Masked) ? masked_reference : 0.0F;
         constants.lit = traits.has(TextureTraits::Unlit) ? 0.0F : 1.0F;
         constants.keeps_alpha = traits.keeps_alpha() ? 1.0F : 0.0F;
+        constants.lighting = lighting[placed_number];
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(constants), &constants);
         const VkDescriptorSet set = batch.texture ? loaded.textures[*batch.texture].set : loaded.white_set;
@@ -567,7 +692,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
                     queue.push_back({i, b, std::max(glm::distance(centre, view.eye), sphere.radius * scale), object});
                     blended_indices += batch.index_count;
                 } else {
-                    draw_batch(placed[object], i, batch, loaded.meshes[i].first_index + batch.first_index, false);
+                    draw_batch(object, i, batch, loaded.meshes[i].first_index + batch.first_index, false);
                 }
             }
         }
@@ -605,7 +730,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             model::ordered_by_depth(std::span(mesh.indices).subspan(batch.first_index, batch.index_count), depth);
         std::memcpy(ordered_indices_.data() + written * sizeof(std::uint32_t), ordered.data(),
                     ordered.size() * sizeof(std::uint32_t));
-        draw_batch(object, queued.mesh, batch, written, true);
+        draw_batch(queued.object, queued.mesh, batch, written, true);
         written += batch.index_count;
     }
 }
