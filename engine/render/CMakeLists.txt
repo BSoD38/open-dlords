@@ -1,0 +1,32 @@
+odl_module(render
+    USES model level terrain formats
+    SOURCES
+        device.cpp
+        gpu_memory.cpp
+        level_renderer.cpp
+        mip_levels.cpp
+        model_renderer.cpp
+        sight.cpp
+        targets.cpp
+        terrain_renderer.cpp
+        texture_upload.cpp
+)
+
+set(shader_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+file(MAKE_DIRECTORY ${shader_dir})
+set(shader_parts shaders/fog.glsl shaders/level_frame.glsl shaders/terrain_frame.glsl shaders/water_surface.glsl)
+foreach(shader
+    model.vert model.frag level.vert level.frag water.vert water.frag
+    terrain.vert terrain.frag terrain_water.vert terrain_water.frag
+)
+    add_custom_command(
+        OUTPUT ${shader_dir}/${shader}.inc
+        COMMAND Vulkan::glslc -mfmt=num -o ${shader_dir}/${shader}.inc ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}
+        DEPENDS shaders/${shader} ${shader_parts}
+        VERBATIM
+    )
+    target_sources(odl_render PRIVATE ${shader_dir}/${shader}.inc)
+endforeach()
+
+target_include_directories(odl_render PRIVATE ${shader_dir})
+target_link_libraries(odl_render PUBLIC Vulkan::Vulkan glm::glm)

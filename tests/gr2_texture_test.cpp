@@ -1,7 +1,7 @@
 #include "gr2_bink_packer.h"
 
-#include "odl/formats/byte_reader.h"
-#include "odl/formats/gr2_scene.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/formats/gr2_scene.h"
 
 #include <doctest/doctest.h>
 

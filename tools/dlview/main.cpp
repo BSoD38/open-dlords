@@ -4,11 +4,11 @@
 #include "terrain_view.h"
 #include "window.h"
 
-#include "odl/formats/io.h"
-#include "odl/formats/picture.h"
-#include "odl/render/device.h"
-#include "odl/render/model_renderer.h"
-#include "odl/render/targets.h"
+#include "engine/formats/io.h"
+#include "engine/formats/picture.h"
+#include "engine/render/device.h"
+#include "engine/render/model_renderer.h"
+#include "engine/render/targets.h"
 
 #include <SDL3/SDL.h>
 

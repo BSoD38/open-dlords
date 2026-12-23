@@ -1,5 +1,5 @@
-#include "odl/formats/byte_reader.h"
-#include "odl/formats/npc_script.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/formats/npc_script.h"
 
 #include <doctest/doctest.h>
 

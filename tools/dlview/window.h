@@ -1,7 +1,7 @@
 #pragma once
 
-#include "odl/render/device.h"
-#include "odl/render/targets.h"
+#include "engine/render/device.h"
+#include "engine/render/targets.h"
 
 #include <SDL3/SDL.h>
 

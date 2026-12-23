@@ -1,8 +1,8 @@
 #include "terrain_commands.h"
 
-#include "odl/formats/byte_reader.h"
-#include "odl/formats/rgb565.h"
-#include "odl/formats/terrain_files.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/formats/rgb565.h"
+#include "engine/formats/terrain_files.h"
 #include "tga.h"
 
 #include <algorithm>

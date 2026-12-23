@@ -503,10 +503,10 @@ The importer refuses:
   that is not opaque or whose fifth number is not 1, colour rule 255 or numbers that a
   segment's settings could not have, or on which it does not come to the colour routine.
 
-| Library | Role |
+| Module | Role |
 |---|---|
-| `libs/importer` (`odl::importer`) | `extract_segment_table`, over `X86Machine` and `x86_read_routine` |
-| `libs/data` (`odl::data`) | Reads the imported file: `SegmentTable`, `Segment`, `SegmentSettings`, `SegmentLevel`, `SegmentArrival`, `SegmentEntry`, `FogColour` |
+| `engine/importer` (`odl::importer`) | `extract_segment_table`, over `X86Machine` and `x86_read_routine` |
+| `engine/data` (`odl::data`) | Reads the imported file: `SegmentTable`, `Segment`, `SegmentSettings`, `SegmentLevel`, `SegmentArrival`, `SegmentEntry`, `FogColour` |
 
 `Segment::settings_on` gives the settings for the level the party is on. `FogColour::at`
 gives the colour of a rule for a daylight, rounded to the nearest whole number as the Steam

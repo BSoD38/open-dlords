@@ -1,10 +1,10 @@
 #include "model_library.h"
 
-#include "odl/formats/byte_reader.h"
-#include "odl/formats/gr2_scene.h"
-#include "odl/formats/io.h"
-#include "odl/formats/picture.h"
-#include "odl/importer/import.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/formats/gr2_scene.h"
+#include "engine/formats/io.h"
+#include "engine/formats/picture.h"
+#include "engine/importer/import.h"
 
 #include <algorithm>
 #include <sstream>

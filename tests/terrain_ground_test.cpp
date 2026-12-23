@@ -1,7 +1,7 @@
-#include "odl/formats/byte_reader.h"
-#include "odl/terrain/day.h"
-#include "odl/terrain/ground.h"
-#include "odl/terrain/rules.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/terrain/day.h"
+#include "engine/terrain/ground.h"
+#include "engine/terrain/rules.h"
 
 #include <doctest/doctest.h>
 

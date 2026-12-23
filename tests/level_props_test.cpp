@@ -1,7 +1,7 @@
 #include "byte_builder.h"
 
-#include "odl/level/props.h"
-#include "odl/model/placement.h"
+#include "engine/level/props.h"
+#include "engine/model/placement.h"
 
 #include <doctest/doctest.h>
 

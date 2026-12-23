@@ -1,8 +1,8 @@
 #include "level_faces.h"
 
-#include "odl/formats/level_lighting.h"
-#include "odl/level/level_mesh.h"
-#include "odl/level/wall_light.h"
+#include "engine/formats/level_lighting.h"
+#include "engine/level/level_mesh.h"
+#include "engine/level/wall_light.h"
 
 #include <doctest/doctest.h>
 

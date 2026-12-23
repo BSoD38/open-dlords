@@ -6,7 +6,7 @@ language of the file; nothing is UTF-8.
 The engine is Heuristic Park's "Deep 6" engine (`D6` prefixes, `DEEP6 Config File` in the key
 binding files), first used for *Wizards & Warriors* (2000).
 
-"Verified" means a reader exists in `libs/formats` and parses every such file of both
+"Verified" means a reader exists in `engine/formats` and parses every such file of both
 installs under test.
 
 ## Decoded

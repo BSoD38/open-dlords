@@ -1,0 +1,12 @@
+odl_module(data
+    USES formats
+    SOURCES
+        body_table.cpp
+        item_table.cpp
+        model_table.cpp
+        prop_light_table.cpp
+        segment_table.cpp
+        source_id.cpp
+        sprite_kind_table.cpp
+        texture_rules.cpp
+)

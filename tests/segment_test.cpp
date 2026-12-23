@@ -1,10 +1,10 @@
 #include "pe_builder.h"
 #include "segment_loader_code.h"
 
-#include "odl/data/segment_table.h"
-#include "odl/formats/byte_reader.h"
-#include "odl/importer/pe_image.h"
-#include "odl/importer/segment_extraction.h"
+#include "engine/data/segment_table.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/importer/pe_image.h"
+#include "engine/importer/segment_extraction.h"
 
 #include <doctest/doctest.h>
 

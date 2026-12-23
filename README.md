@@ -39,20 +39,26 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 
 | Path | Contents |
 |---|---|
-| `libs/formats` | Readers for the game's file formats (`odl::formats`) |
-| `libs/data` | The engine's own data files (`odl::data`) |
-| `libs/importer` | One-time import of the data that the original executables build in code (`odl::importer`) |
-| `libs/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
-| `libs/level` | What the game draws of a level's files (`odl::level`) |
-| `libs/terrain` | What the game draws of the overworld's files (`odl::terrain`) |
-| `libs/render` | Drawing with Vulkan (`odl::render`) |
+| `engine/formats` | Readers for the game's file formats (`odl::formats`) |
+| `engine/data` | The engine's own data files (`odl::data`) |
+| `engine/importer` | One-time import of the data that the original executables build in code (`odl::importer`) |
+| `engine/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
+| `engine/level` | What the game draws of a level's files (`odl::level`) |
+| `engine/terrain` | What the game draws of the overworld's files (`odl::terrain`) |
+| `engine/render` | Drawing with Vulkan (`odl::render`) |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |
 | `tools/dlview` | Viewer that shows a model the way the game draws it and plays its animations, those of a creature's body included, or a level with its walls, their light, its props in the level's light and the light the props paint on the walls, to fly through, or the ground and the water of the overworld |
 | `tools/inventory.py` | Compares a Collector's Edition and a Steam install file by file |
 | `tools/ghidra` | Scripts for studying the original executables with Ghidra |
 | `tests` | Unit tests, plus checks against real game data when available |
+| `cmake` | Scripts of the build |
 | `docs/formats` | File format documentation |
 | `local/` | Git-ignored: your paths, Ghidra project, scratch output |
+
+A folder of `engine/` is a module: its headers lie beside its sources, and it is built as a
+library of its own that names the modules it uses. Code names an engine header by its path
+from the root, as in `#include "engine/render/device.h"`. The test `odl_layers` fails when a
+module includes a header of a module it does not use.
 
 ## Documentation
 

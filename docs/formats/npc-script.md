@@ -1,7 +1,7 @@
 # NPC script bytecode
 
 The bytecode slots of [`NPCDATA.PAK`](text-and-scripts.md#npc-pak). Reader:
-`disassemble_npc_script` in `libs/formats`; `dltool npcdis` prints a script next to its
+`disassemble_npc_script` in `engine/formats`; `dltool npcdis` prints a script next to its
 source listing.
 
 The encoding below decodes every script of all nine paks of both releases from the first

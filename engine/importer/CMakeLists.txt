@@ -1,0 +1,19 @@
+odl_module(importer
+    USES data formats
+    SOURCES
+        body_extraction.cpp
+        code_search.cpp
+        fog_colours.cpp
+        import.cpp
+        item_decoding.cpp
+        item_extraction.cpp
+        level_settings.cpp
+        model_extraction.cpp
+        pe_image.cpp
+        prop_light_extraction.cpp
+        segment_extraction.cpp
+        sprite_extraction.cpp
+        texture_extraction.cpp
+        x86_decode.cpp
+        x86_machine.cpp
+)

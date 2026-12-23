@@ -1,11 +1,11 @@
 #include "byte_builder.h"
 
-#include "odl/formats/al_texture.h"
-#include "odl/formats/byte_reader.h"
-#include "odl/formats/code_file.h"
-#include "odl/formats/npc_pak.h"
-#include "odl/formats/string_table.h"
-#include "odl/formats/text_pak.h"
+#include "engine/formats/al_texture.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/formats/code_file.h"
+#include "engine/formats/npc_pak.h"
+#include "engine/formats/string_table.h"
+#include "engine/formats/text_pak.h"
 
 #include <doctest/doctest.h>
 

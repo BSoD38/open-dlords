@@ -1,0 +1,28 @@
+odl_module(formats
+    SOURCES
+        al_texture.cpp
+        code_file.cpp
+        data_tables.cpp
+        event_scripts.cpp
+        gr2.cpp
+        gr2_bink.cpp
+        gr2_oodle0.cpp
+        gr2_oodle1.cpp
+        gr2_packing.cpp
+        gr2_scene.cpp
+        gr2_texture.cpp
+        io.cpp
+        level_bsp.cpp
+        level_lighting.cpp
+        level_navigation.cpp
+        level_objects.cpp
+        level_textures.cpp
+        npc_pak.cpp
+        npc_script.cpp
+        picture.cpp
+        scene_tables.cpp
+        string_table.cpp
+        terrain.cpp
+        terrain_files.cpp
+        text_pak.cpp
+)

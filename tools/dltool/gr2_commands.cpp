@@ -1,9 +1,9 @@
 #include "gr2_commands.h"
 
-#include "odl/formats/byte_reader.h"
-#include "odl/formats/gr2.h"
-#include "odl/formats/gr2_scene.h"
-#include "odl/formats/io.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/formats/gr2.h"
+#include "engine/formats/gr2_scene.h"
+#include "engine/formats/io.h"
 #include "tga.h"
 
 #include <algorithm>

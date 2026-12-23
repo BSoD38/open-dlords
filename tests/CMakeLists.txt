@@ -32,12 +32,24 @@ add_executable(odl_tests
     terrain_test.cpp
     game_data_test.cpp
 )
-target_link_libraries(odl_tests PRIVATE odl::model odl::level odl::terrain odl::importer odl::data odl::formats doctest::doctest odl_warnings)
-
-# The test packers for Granny sections and textures share the reader's tables of weights.
-target_include_directories(odl_tests PRIVATE ${PROJECT_SOURCE_DIR}/libs/formats/src)
+target_link_libraries(odl_tests
+    PRIVATE odl::model odl::level odl::terrain odl::importer odl::data odl::formats doctest::doctest odl_warnings
+)
 
 add_test(NAME odl_tests COMMAND odl_tests)
+
+get_property(modules GLOBAL PROPERTY ODL_MODULES)
+set(layers "")
+foreach(module IN LISTS modules)
+    get_property(within_reach GLOBAL PROPERTY ODL_REACH_OF_${module})
+    list(JOIN within_reach "," within_reach)
+    list(APPEND layers "${module}=${within_reach}")
+endforeach()
+list(JOIN layers " " layers)
+add_test(NAME odl_layers
+    COMMAND ${CMAKE_COMMAND} -DENGINE=${PROJECT_SOURCE_DIR}/engine -DLAYERS=${layers}
+            -P ${PROJECT_SOURCE_DIR}/cmake/check_layers.cmake
+)
 
 if(TARGET odl_render)
     # Draws made-up models with the graphics device of the machine and looks at the pixels.
@@ -46,6 +58,5 @@ if(TARGET odl_render)
         render_test.cpp
     )
     target_link_libraries(odl_render_tests PRIVATE odl::render doctest::doctest odl_warnings)
-    target_include_directories(odl_render_tests PRIVATE ${PROJECT_SOURCE_DIR}/libs/render/src)
     add_test(NAME odl_render_tests COMMAND odl_render_tests)
 endif()

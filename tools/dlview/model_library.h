@@ -1,10 +1,10 @@
 #pragma once
 
-#include "odl/data/body_table.h"
-#include "odl/data/model_table.h"
-#include "odl/data/prop_light_table.h"
-#include "odl/data/texture_rules.h"
-#include "odl/model/drawable.h"
+#include "engine/data/body_table.h"
+#include "engine/data/model_table.h"
+#include "engine/data/prop_light_table.h"
+#include "engine/data/texture_rules.h"
+#include "engine/model/drawable.h"
 
 #include <cstddef>
 #include <cstdint>

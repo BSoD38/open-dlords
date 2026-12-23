@@ -1,7 +1,7 @@
 # Third-party notices
 
 open-dlords contains no third-party code. The decoders for the two packings of Granny files,
-`libs/formats/src/gr2_oodle0.cpp` and `libs/formats/src/gr2_oodle1.cpp`, were written for
+`engine/formats/gr2_oodle0.cpp` and `engine/formats/gr2_oodle1.cpp`, were written for
 this project from a reading of the open implementations below, which worked the packings
 out. Their notices are kept here in thanks, and in case that reading makes the decoders a
 derivative work of them.

@@ -2,15 +2,15 @@
 
 #include "tga.h"
 
-#include "odl/formats/io.h"
-#include "odl/formats/level_bsp.h"
-#include "odl/formats/level_lighting.h"
-#include "odl/formats/level_navigation.h"
-#include "odl/formats/level_objects.h"
-#include "odl/formats/level_textures.h"
-#include "odl/formats/rgb565.h"
-#include "odl/level/doors.h"
-#include "odl/level/level_mesh.h"
+#include "engine/formats/io.h"
+#include "engine/formats/level_bsp.h"
+#include "engine/formats/level_lighting.h"
+#include "engine/formats/level_navigation.h"
+#include "engine/formats/level_objects.h"
+#include "engine/formats/level_textures.h"
+#include "engine/formats/rgb565.h"
+#include "engine/level/doors.h"
+#include "engine/level/level_mesh.h"
 
 #include <algorithm>
 #include <cstdio>

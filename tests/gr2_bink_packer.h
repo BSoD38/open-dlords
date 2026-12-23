@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gr2_bink.h"
+#include "engine/formats/gr2_bink.h"
 #include "gr2_packer.h"
 
 #include <algorithm>

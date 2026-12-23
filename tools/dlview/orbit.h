@@ -1,7 +1,7 @@
 #pragma once
 
-#include "odl/model/drawable.h"
-#include "odl/render/model_renderer.h"
+#include "engine/model/drawable.h"
+#include "engine/render/model_renderer.h"
 
 struct Orbit {
     float yaw = 0.5F;   // radians about the world's Y, from the side the models face

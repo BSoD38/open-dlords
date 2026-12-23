@@ -1,8 +1,8 @@
 #pragma once
 
-#include "gr2_oodle0.h"
-#include "gr2_oodle1.h"
-#include "gr2_packing.h"
+#include "engine/formats/gr2_oodle0.h"
+#include "engine/formats/gr2_oodle1.h"
+#include "engine/formats/gr2_packing.h"
 
 #include <algorithm>
 #include <array>

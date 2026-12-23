@@ -35,10 +35,10 @@ dltool item <out-dir>/items.odl <number>        # prints every field of one item
 dltool rawitems <game-dir> <out-file>           # the records as the executable lays them out
 ```
 
-| Library | Role |
+| Module | Role |
 |---|---|
-| `libs/importer` (`odl::importer`) | Reads the executable: `import_game`, `import_needed`, and under them `extract_item_table` and `decode_item_record` |
-| `libs/data` (`odl::data`) | Reads the imported file: `ItemTable`, `ItemRecord` |
+| `engine/importer` (`odl::importer`) | Reads the executable: `import_game`, `import_needed`, and under them `extract_item_table` and `decode_item_record` |
+| `engine/data` (`odl::data`) | Reads the imported file: `ItemTable`, `ItemRecord` |
 
 ### The imported file
 

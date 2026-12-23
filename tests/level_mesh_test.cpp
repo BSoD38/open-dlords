@@ -1,8 +1,8 @@
 #include "level_faces.h"
 
-#include "odl/formats/byte_reader.h"
-#include "odl/formats/rgb565.h"
-#include "odl/level/level_mesh.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/formats/rgb565.h"
+#include "engine/level/level_mesh.h"
 
 #include <doctest/doctest.h>
 

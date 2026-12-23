@@ -1,10 +1,10 @@
-#include "odl/data/texture_rules.h"
-#include "odl/formats/byte_reader.h"
-#include "odl/formats/gr2_scene.h"
-#include "odl/model/animation.h"
-#include "odl/model/draw_rules.h"
-#include "odl/model/drawable.h"
-#include "odl/model/placement.h"
+#include "engine/data/texture_rules.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/formats/gr2_scene.h"
+#include "engine/model/animation.h"
+#include "engine/model/draw_rules.h"
+#include "engine/model/drawable.h"
+#include "engine/model/placement.h"
 
 #include <doctest/doctest.h>
 

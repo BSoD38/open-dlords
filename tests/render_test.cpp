@@ -1,16 +1,16 @@
-#include "mip_levels.h"
-#include "odl/level/fog.h"
-#include "odl/level/moving_light.h"
-#include "odl/level/water.h"
-#include "odl/render/device.h"
-#include "odl/render/gpu_memory.h"
-#include "odl/render/level_renderer.h"
-#include "odl/render/model_renderer.h"
-#include "odl/render/sight.h"
-#include "odl/render/targets.h"
-#include "odl/render/terrain_renderer.h"
-#include "odl/terrain/day.h"
-#include "odl/terrain/ground.h"
+#include "engine/level/fog.h"
+#include "engine/level/moving_light.h"
+#include "engine/level/water.h"
+#include "engine/render/device.h"
+#include "engine/render/gpu_memory.h"
+#include "engine/render/level_renderer.h"
+#include "engine/render/mip_levels.h"
+#include "engine/render/model_renderer.h"
+#include "engine/render/sight.h"
+#include "engine/render/targets.h"
+#include "engine/render/terrain_renderer.h"
+#include "engine/terrain/day.h"
+#include "engine/terrain/ground.h"
 
 #include <doctest/doctest.h>
 
@@ -1779,7 +1779,7 @@ TEST_CASE("a moving light is shown on a level's wall wherever it gives more than
     check_colour(drawn, 0.5F, 0.25F, {175, 88, 44});
     check_colour(drawn, -0.25F, 0.5F, {175, 88, 44});
 
-    SUBCASE("as the level library has it, everywhere") {
+    SUBCASE("as the level module has it, everywhere") {
         const level::MovingLight light{{0.3F, -0.2F, -0.4F}, 1.5F, 0.25F, warm};
         scene.renderer.lights = {light};
         drawn = scene.draw();

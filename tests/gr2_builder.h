@@ -2,7 +2,7 @@
 
 #include "byte_builder.h"
 
-#include "odl/formats/gr2.h"
+#include "engine/formats/gr2.h"
 
 #include <cstddef>
 #include <cstdint>

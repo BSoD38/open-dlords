@@ -1,6 +1,6 @@
 #pragma once
 
-#include "odl/render/device.h"
+#include "engine/render/device.h"
 
 #include <glm/glm.hpp>
 

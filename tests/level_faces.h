@@ -1,7 +1,7 @@
 #pragma once
 
-#include "odl/formats/level_bsp.h"
-#include "odl/formats/vec3.h"
+#include "engine/formats/level_bsp.h"
+#include "engine/formats/vec3.h"
 
 #include <array>
 #include <cstdint>
