@@ -154,15 +154,18 @@ Drawable Drawable::build(const Gr2Scene& scene, const data::TextureRules& rules,
 
 Posture Drawable::posture(const Animation* playing, float seconds, std::uint32_t rounds) const {
     std::vector<std::vector<Matrix>> bones(models.size());
+    Posture posture;
     for (std::size_t i = 0; i < models.size(); ++i) {
         std::vector<formats::Gr2Transform> pose;
         if (i == 0 && playing != nullptr) {
             pose = playing->pose(models[i], seconds, rounds);
         }
         bones[i] = composites(models[i].bones, pose);
+        if (i == 0) {
+            posture.bones = world_pose(models[i].bones, pose);
+        }
     }
 
-    Posture posture;
     posture.placements.assign(meshes.size(), identity);
     posture.deformed.resize(meshes.size());
     for (std::size_t i = 0; i < meshes.size(); ++i) {
@@ -204,6 +207,20 @@ Posture Drawable::posture(const Animation* playing, float seconds, std::uint32_t
         }
     }
     return posture;
+}
+
+std::optional<formats::Vec3> Drawable::bone_place(const Posture& posture, std::string_view name) const {
+    if (models.empty()) {
+        return std::nullopt;
+    }
+    const auto& bones = models.front().bones;
+    for (std::size_t i = 0; i < bones.size() && i < posture.bones.size(); ++i) {
+        if (bones[i].name == name) {
+            const auto& matrix = posture.bones[i];
+            return formats::Vec3{matrix[12], matrix[13], matrix[14]};
+        }
+    }
+    return std::nullopt;
 }
 
 std::vector<Vertex> Drawable::posed(const Posture& posture, std::size_t mesh) const {

@@ -79,6 +79,8 @@ struct Posture {
     std::vector<Matrix> placements;
     // For each mesh that is not rigid, its vertices where its bones put them; none for the others.
     std::vector<std::vector<Vertex>> deformed;
+    // Where each bone of the first model is: Granny's world pose.
+    std::vector<Matrix> bones;
 };
 
 // What the game draws of a Granny file.
@@ -103,6 +105,10 @@ struct Drawable {
     Posture first_posture() const { return posture(animation ? &*animation : nullptr, 0.0F); }
 
     std::vector<Vertex> posed(const Posture& posture, std::size_t mesh) const;
+    // Where the first bone of that name of the first model is in `posture`, in the axes of the
+    // file. Nothing when the model has no such bone. The case of the letters counts, as it does to
+    // Granny's FindBoneByName.
+    std::optional<formats::Vec3> bone_place(const Posture& posture, std::string_view name) const;
 };
 
 } // namespace odl::model

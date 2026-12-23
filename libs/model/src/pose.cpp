@@ -46,17 +46,24 @@ formats::Vec3 moved(const Matrix& m, const formats::Vec3& point) {
     return {v.x + m[12], v.y + m[13], v.z + m[14]};
 }
 
-std::vector<Matrix> composites(std::span<const formats::Gr2Scene::Bone> bones,
+std::vector<Matrix> world_pose(std::span<const formats::Gr2Scene::Bone> bones,
                                std::span<const formats::Gr2Transform> pose) {
     std::vector<Matrix> world(bones.size());
-    std::vector<Matrix> result(bones.size());
     for (std::size_t i = 0; i < bones.size(); ++i) {
         const auto& bone = bones[i];
         world[i] = matrix_of(i < pose.size() ? pose[i] : bone.transform);
         if (bone.parent && *bone.parent < i) {
             world[i] = product(world[i], world[*bone.parent]);
         }
-        result[i] = product(bone.inverse_world, world[i]);
+    }
+    return world;
+}
+
+std::vector<Matrix> composites(std::span<const formats::Gr2Scene::Bone> bones,
+                               std::span<const formats::Gr2Transform> pose) {
+    auto result = world_pose(bones, pose);
+    for (std::size_t i = 0; i < bones.size(); ++i) {
+        result[i] = product(bones[i].inverse_world, result[i]);
     }
     return result;
 }

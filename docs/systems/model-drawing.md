@@ -171,10 +171,8 @@ Every light is kept with its place, its range and its colour in a grid over the 
 cells each way, 8,192 world units to the cell (`0048a930`). The lights of a level's files
 are put there when the level is loaded (`00412010`), with a range of 20 world units for
 each unit of radius in the file ([level.md](../formats/level.md#lights-lgt-rgb-int)). The
-routine that makes a prop gives props of some kinds a light of their own (`0048ab20`, from
-17 places in `0050e7e0`): a place by the prop, a colour, and a range that is 2,560 to
-32,768 world units where the code has it as a number. The fire stones in the rooms of an inn
-carry such a light, and so do the islands of the shadow realm.
+routine that makes a prop gives props of some kinds [a light of their
+own](#the-lights-that-props-carry).
 
 For an object the game looks through the cells around it, one cell each way and one more
 for every 8,192 units of the object's radius (`0048a9c0`). It takes a light when
@@ -213,6 +211,29 @@ makes three lights at most.
 
 Outdoors the game puts the sun before these, as one more light (`00412820`). That code was
 not read through.
+
+### The lights that props carry
+
+The routine that makes a prop has a case for each of 64 kinds in which it hands a light to
+the routine that keeps one (`0048ab20`, from 17 places in `0050e7e0`): a place, a colour and
+a range of 2,560 to 32,768 world units. [prop-lights.md](../formats/prop-lights.md) has what
+the cases do. The torches, braziers, lanterns, candles and fire stones carry such a light,
+and so do windows, tapestries, thrones and the islands of the shadow realm.
+
+- The place is where the prop stands or where a bone of its model is, moved by a fixed
+  step, by the height of the prop's kind, and ahead of the prop or to its side by the way
+  the prop is turned. The game takes the bone's place in the pose the model has as the prop
+  is made.
+- About half of the lights are made only for a kind whose record names an emitter, in the
+  case that also makes the flame.
+- A light of a level's file is put into the grid with the level it is in, and the game asks
+  that level whether the light sees an object. A prop's light is put there without a level
+  and is never asked: it lights through walls.
+- None is a special light, so none gives a highlight.
+
+The 56 object files of the Collector's Edition place 623 props that carry a light, 756
+lights in all. The 40 levels with walls have 567 of them beside the 6,265 lights of their
+own files.
 
 ### The sums
 
@@ -257,6 +278,9 @@ length again. They also give each vertex its share of fog, by its distance from 
 `odl::level::ball_of` measures the ball of a placed model, `odl::level::lighting_of`
 chooses the lights of a thing in a level by the rules above, with `odl::level::sees` for
 the walls between, and `odl::level::point_lights` makes the lights of a level's files.
+`odl::level::carried_lights` makes the lights of a placed prop from the imported table
+([prop-lights.md](../formats/prop-lights.md#getting-the-table)), with
+`odl::level::bone_in_the_world` for the place of a bone.
 `odl::render::ModelRenderer` takes a list of lights, an ambient colour and a highlight for
 each placed model and sums them as above.
 
@@ -270,7 +294,10 @@ each placed model and sums them as above.
 - Lights of one strength are ranked in the order of the level's file; the game ranks them
   in the order its grid gives them.
 - Doors are asked as the file has them, shut.
-- A prop's ball is measured once, on its model as the model's own animation starts.
+- A prop's ball is measured once, on its model as the model's own animation starts, and
+  so is the bone that a light is at.
+- A light at a bone that the model does not have is left out. The game's files have no
+  such prop.
 
 ## The first pass
 
@@ -367,9 +394,9 @@ none with such a name.
 
 ## What the code here does not do
 
-- The lights that props carry, which the routine that makes a prop gives to some kinds
-  (`0048ab20`), and special lights: only the lights of a level's files light a prop here,
-  and no highlight is drawn in a level.
+- Special lights: no highlight is drawn in a level.
+- The light that a prop paints on the walls around it
+  ([prop-lights.md](../formats/prop-lights.md#open-points)).
 - The light factors of a model: every prop is lit with 1.33 and 0.5.
 - The sun outdoors and the fog.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).

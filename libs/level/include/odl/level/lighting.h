@@ -1,12 +1,18 @@
 #pragma once
 
+#include "odl/data/prop_light_table.h"
+#include "odl/formats/data_tables.h"
 #include "odl/formats/level_bsp.h"
 #include "odl/formats/level_lighting.h"
 #include "odl/formats/vec3.h"
+#include "odl/level/props.h"
 
 #include <array>
 #include <cstddef>
+#include <functional>
+#include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace odl::level {
@@ -20,11 +26,22 @@ struct PointLight {
     // Its strength falls evenly from full at the light to nothing this far from it.
     float range = 0;
     Colour colour{1.0F, 1.0F, 1.0F};
+    // A light of the level's files lights only what it sees. One that a prop carries lights
+    // through walls.
+    bool hidden_by_walls = true;
 
     bool operator==(const PointLight&) const = default;
 };
 
 std::vector<PointLight> point_lights(const formats::LevelLights& lights);
+
+// Gives where a bone of a prop's model is in the world, in world units, if the model has it.
+using BonePlace = std::function<std::optional<formats::Vec3>(std::string_view bone)>;
+
+// The lights that the game gives a prop of `kind` when it makes the prop (`0050e7e0`), as `table`
+// has them. A light at a bone that the prop's model does not have is left out.
+std::vector<PointLight> carried_lights(const data::PropLightTable& table, const PlacedProp& prop,
+                                       const formats::PropRecord& kind, const BonePlace& bone_place);
 
 // Whether nothing solid of the level stands between two points. Doors stand as the file has them.
 bool sees(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to);

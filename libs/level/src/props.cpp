@@ -13,6 +13,11 @@ namespace {
 
 constexpr std::string_view left_out_of_the_ball = "NOCOLL_";
 
+// The file's Z is the world's upright and its Y the world's Z, backwards.
+formats::Vec3 in_the_world(const formats::Vec3& in_the_file) {
+    return {in_the_file.x, in_the_file.z, -in_the_file.y};
+}
+
 } // namespace
 
 PlacedProps placed_props(const formats::LevelObjects& objects, const formats::RecordTable& kinds,
@@ -36,9 +41,9 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
             ++placed.refused;
             continue;
         }
-        placed.props.push_back(
-            {object.number, number, model::placement(object.position, object.angles, models.models[number].scale),
-             object.options[0] != 0});
+        placed.props.push_back({object.number, number, object.position, object.angles,
+                                model::placement(object.position, object.angles, models.models[number].scale),
+                                object.options[0] != 0});
     }
     return placed;
 }
@@ -65,12 +70,18 @@ std::optional<Ball> ball_of(const model::Drawable& drawable, const model::Postur
         return std::nullopt;
     }
     const formats::Vec3 across{greatest.x - least.x, greatest.y - least.y, greatest.z - least.z};
-    // The file's Z is the world's upright and its Y the world's Z, backwards.
-    return Ball{{(least.x + greatest.x) / 2.0F / world_units_per_level_unit,
-                 (least.z + greatest.z) / 2.0F / world_units_per_level_unit,
-                 -(least.y + greatest.y) / 2.0F / world_units_per_level_unit},
+    const auto middle = in_the_world(
+        {(least.x + greatest.x) / 2.0F, (least.y + greatest.y) / 2.0F, (least.z + greatest.z) / 2.0F});
+    return Ball{{middle.x / world_units_per_level_unit, middle.y / world_units_per_level_unit,
+                 middle.z / world_units_per_level_unit},
                 std::sqrt(across.x * across.x + across.y * across.y + across.z * across.z) / 2.0F /
                     world_units_per_level_unit};
+}
+
+std::optional<formats::Vec3> bone_in_the_world(const model::Drawable& drawable, const model::Posture& posture,
+                                               const model::Matrix& placement, std::string_view bone) {
+    const auto in_the_file = drawable.bone_place(posture, bone);
+    return in_the_file ? std::optional(in_the_world(model::moved(placement, *in_the_file))) : std::nullopt;
 }
 
 } // namespace odl::level

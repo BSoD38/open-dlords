@@ -59,6 +59,7 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
     rules_ = data::TextureRules::parse(formats::read_file(import_dir / data::TextureRules::file_name));
     table_ = data::ModelTable::parse(formats::read_file(import_dir / data::ModelTable::file_name));
     bodies_ = data::BodyTable::parse(formats::read_file(import_dir / data::BodyTable::file_name));
+    prop_lights_ = data::PropLightTable::parse(formats::read_file(import_dir / data::PropLightTable::file_name));
 
     const auto models = formats::find_file_ignoring_case(game_dir, model_dir);
     if (!models) {

@@ -1,6 +1,7 @@
 #include "odl/data/body_table.h"
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
+#include "odl/data/prop_light_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
 #include "odl/data/texture_rules.h"
@@ -1939,13 +1940,15 @@ TEST_CASE("game data: the props of every level are made of models the game has")
     }
 }
 
-TEST_CASE("game data: the lights of a level reach most of the props that stand in it") {
+TEST_CASE("game data: the lights of a level and of its props reach most of the props that stand in it") {
     using odl::data::ModelTable;
+    using odl::data::PropLightTable;
     using odl::model::Drawable;
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto table = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
+        const auto prop_lights = PropLightTable::parse(read_file(imported_from(root) / PropLightTable::file_name));
         const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
         const auto folder = find_file_ignoring_case(root, "grn_model");
         REQUIRE(folder);
@@ -1975,6 +1978,11 @@ TEST_CASE("game data: the lights of a level reach most of the props that stand i
         std::array<std::size_t, odl::level::lights_on_a_thing + 1> props_by_lights{};
         std::size_t lit_at_their_edge_alone = 0;
         std::size_t fire_logs_in_two_lights = 0;
+        std::size_t carried = 0;
+        std::size_t left_out = 0;
+        std::size_t lights_at_a_bone = 0;
+        std::size_t bones_outside_their_prop = 0;
+        std::size_t lit_by_a_prop = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto objects = find_file_ignoring_case(root, path.stem().string() + ".bol");
@@ -1987,9 +1995,35 @@ TEST_CASE("game data: the lights of a level reach most of the props that stand i
                 const auto file = find_file_ignoring_case(root, path.stem().string() + extension);
                 return file ? read_file(*file) : std::vector<std::byte>{};
             };
-            const auto lights =
+            auto lights =
                 odl::level::point_lights(LevelLights::parse(companion(".lgt"), companion(".rgb"), companion(".int")));
+            const auto lights_of_the_level = lights.size();
             const auto placed = odl::level::placed_props(LevelObjects::parse(read_file(*objects)), kinds, table);
+            for (const auto& prop : placed.props) {
+                const auto& shape = shape_of(prop.model);
+                const auto kind = PropRecord::parse(kinds.record(prop.kind));
+                const auto its_lights = odl::level::carried_lights(prop_lights, prop, kind, [&](std::string_view bone) {
+                    return shape ? odl::level::bone_in_the_world(shape->drawable, shape->posture, prop.placement, bone)
+                                 : std::nullopt;
+                });
+                left_out += prop_lights.of(prop.kind, kind.emitter > 0).size() - its_lights.size();
+                lights.insert(lights.end(), its_lights.begin(), its_lights.end());
+                for (const auto& light : prop_lights.of(prop.kind, kind.emitter > 0)) {
+                    if (!shape || light.of_bone != 1.0F || light.offset != odl::formats::Vec3{}) {
+                        continue;
+                    }
+                    const auto bone =
+                        odl::level::bone_in_the_world(shape->drawable, shape->posture, prop.placement, light.bone);
+                    const auto ball = odl::level::ball_of(shape->drawable, shape->posture, prop.placement);
+                    REQUIRE(bone);
+                    REQUIRE(ball);
+                    ++lights_at_a_bone;
+                    const auto away = std::hypot(bone->x / 16.0F - ball->centre.x, bone->y / 16.0F - ball->centre.y,
+                                                 bone->z / 16.0F - ball->centre.z);
+                    bones_outside_their_prop += away > ball->radius;
+                }
+            }
+            carried += lights.size() - lights_of_the_level;
             for (const auto& prop : placed.props) {
                 const auto& shape = shape_of(prop.model);
                 if (prop.hidden || !shape) {
@@ -2000,10 +2034,16 @@ TEST_CASE("game data: the lights of a level reach most of the props that stand i
                 const auto lighting = odl::level::lighting_of(lights, bsp, ball->centre, ball->radius);
                 REQUIRE(lighting.lights.size() <= odl::level::lights_on_a_thing);
                 ++props_by_lights[lighting.lights.size()];
+                bool by_a_prop = false;
                 for (const auto& light : lighting.lights) {
                     REQUIRE(light.source < lights.size());
-                    CHECK(odl::level::sees(bsp, lights[light.source].position, ball->centre));
+                    if (light.source < lights_of_the_level) {
+                        CHECK(odl::level::sees(bsp, lights[light.source].position, ball->centre));
+                    } else {
+                        by_a_prop = true;
+                    }
                 }
+                lit_by_a_prop += by_a_prop;
                 const bool has_ambient = lighting.ambient != odl::level::Colour{};
                 lit_at_their_edge_alone += !lighting.lights.empty() && !has_ambient;
                 CHECK((!has_ambient || !lighting.lights.empty()));
@@ -2026,10 +2066,84 @@ TEST_CASE("game data: the lights of a level reach most of the props that stand i
         CHECK(models_measured_in_part == 0);
         CHECK(levels == (steam ? 42 : 40));
         CHECK(fire_logs_in_two_lights == 2);
-        CHECK(props_by_lights[0] == (steam ? 439 : 438));
-        CHECK(props_by_lights[1] == (steam ? 768 : 767));
-        CHECK(props_by_lights[2] == (steam ? 2008 : 1931));
-        CHECK(lit_at_their_edge_alone == 291);
+        CHECK(carried == (steam ? 581 : 567));
+        CHECK(left_out == 0);
+        CHECK(lights_at_a_bone == (steam ? 278 : 268));
+        CHECK(bones_outside_their_prop == 0);
+        CHECK(lit_by_a_prop == (steam ? 889 : 867));
+        CHECK(props_by_lights[0] == (steam ? 295 : 294));
+        CHECK(props_by_lights[1] == (steam ? 630 : 629));
+        CHECK(props_by_lights[2] == (steam ? 2290 : 2213));
+        CHECK(lit_at_their_edge_alone == 234);
+    }
+}
+
+TEST_CASE("game data: the imported prop lights are of kinds the game has, at bones their models have") {
+    using odl::data::ModelTable;
+    using odl::data::PropLightTable;
+    using odl::model::Drawable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto models = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
+        const auto table = PropLightTable::parse(read_file(imported_from(root) / PropLightTable::file_name));
+        const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+
+        CHECK(table.lights.size() == (steam ? 69 : 68));
+        std::set<std::uint16_t> kinds_with_lights;
+        std::set<std::string> bones;
+        std::size_t with_emitter = 0;
+        std::size_t at_a_bone = 0;
+        std::size_t without_their_bone = 0;
+        for (const auto& light : table.lights) {
+            CAPTURE(light.kind);
+            kinds_with_lights.insert(light.kind);
+            with_emitter += light.with_emitter;
+            REQUIRE(light.kind < kinds.count());
+            const auto kind = PropRecord::parse(kinds.record(light.kind));
+            REQUIRE(kind.model > 0);
+            REQUIRE(static_cast<std::size_t>(kind.model) < models.models.size());
+            CHECK((!light.with_emitter || kind.emitter > 0));
+            CHECK(light.range >= 512.0F);
+            CHECK(light.range <= 32768.0F);
+            if (light.bone.empty()) {
+                continue;
+            }
+            ++at_a_bone;
+            bones.insert(light.bone);
+            const auto name = ModelTable::opened_file(models.models[static_cast<std::size_t>(kind.model)].file);
+            const auto file = find_file_ignoring_case(*folder, name);
+            REQUIRE(file);
+            const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+            without_their_bone += !drawable.bone_place(drawable.first_posture(), light.bone);
+        }
+        CHECK(kinds_with_lights.size() == (steam ? 65 : 64));
+        CHECK(with_emitter == (steam ? 34 : 33));
+        CHECK(at_a_bone == (steam ? 32 : 31));
+        CHECK(without_their_bone == 0);
+        CHECK(bones == (steam ? std::set<std::string>{"EmitBase", "EmitBase00", "EmitBaseA"}
+                              : std::set<std::string>{"EmitBase", "EmitBaseA"}));
+        // A camp fire, which the Steam release alone makes with a light.
+        CHECK(table.of(0xFD, true).size() == (steam ? 1 : 0));
+
+        std::size_t props_with_lights = 0;
+        std::size_t lights = 0;
+        std::size_t hidden_with_lights = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bol)")) {
+            CAPTURE(path.string());
+            const auto placed = odl::level::placed_props(LevelObjects::parse(read_file(path)), kinds, models);
+            for (const auto& prop : placed.props) {
+                const auto its_lights = table.of(prop.kind, PropRecord::parse(kinds.record(prop.kind)).emitter > 0);
+                props_with_lights += !its_lights.empty();
+                hidden_with_lights += prop.hidden && !its_lights.empty();
+                lights += its_lights.size();
+            }
+        }
+        CHECK(props_with_lights == (steam ? 637 : 623));
+        CHECK(lights == (steam ? 770 : 756));
+        CHECK(hidden_with_lights == 0);
     }
 }
 

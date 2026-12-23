@@ -2,6 +2,7 @@
 
 #include "odl/data/body_table.h"
 #include "odl/data/model_table.h"
+#include "odl/data/prop_light_table.h"
 #include "odl/data/texture_rules.h"
 #include "odl/model/drawable.h"
 
@@ -49,6 +50,9 @@ public:
     // game has no such file.
     std::optional<std::size_t> file_of_model(std::size_t number) const;
 
+    // The lights the game gives props of some kinds.
+    const odl::data::PropLightTable& prop_lights() const { return prop_lights_; }
+
     const odl::data::BodyTable& bodies() const { return bodies_; }
     // The bodies of the game's table that are made of the model of `files()[index]`.
     std::vector<std::size_t> bodies_of(std::size_t index) const;
@@ -68,6 +72,7 @@ private:
     odl::data::TextureRules rules_;
     odl::data::ModelTable table_;
     odl::data::BodyTable bodies_;
+    odl::data::PropLightTable prop_lights_;
     std::vector<std::filesystem::path> files_;
     // By file name in lower case.
     std::unordered_map<std::string, std::size_t> places_;

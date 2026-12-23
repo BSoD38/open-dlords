@@ -67,6 +67,9 @@
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
 - [ ] The light factors in that table
+- [x] The lights that the executables give props in code, imported: the place, colour and
+      range of each ([formats/prop-lights.md](formats/prop-lights.md))
+- [ ] The lights that props paint on the walls of a level
 - [x] The bodies of creatures and characters, which the executables set up in code,
       imported: the model, scale and animations of each, and the animations of each way
       to hold a weapon ([formats/body-table.md](formats/body-table.md))
@@ -98,8 +101,8 @@
 - [x] How the game lights a model: the lights it chooses for an object and the sums of
       its shaders ([systems/model-drawing.md](systems/model-drawing.md#the-light))
 - [x] Standalone viewer: the lights of a level's files on its props
-- [ ] Standalone viewer: the lights that props carry, and the light factors that some kinds
-      of props have for themselves
+- [x] Standalone viewer: the lights that props carry
+- [ ] Standalone viewer: the light factors that some kinds of props have for themselves
 - [ ] Standalone viewer: the animations and states of props, and setting them down on the
       ground
 - [ ] Standalone viewer: a level's moving lights and its fog

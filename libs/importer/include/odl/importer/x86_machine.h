@@ -67,6 +67,7 @@ public:
     // The floating-point stack, on which a routine returns a number.
     void float_push(double value);
     double float_pop();
+    std::size_t float_depth() const { return float_stack_.size(); }
 
 private:
     struct Operand {
@@ -103,6 +104,7 @@ private:
     void step();
     void string_operation(std::uint8_t opcode, std::uint8_t repeat, int operand_bytes);
     void call_routine(std::uint32_t target);
+    void multiply(std::uint32_t factor, int bytes, bool is_signed);
     void divide(std::uint32_t divisor, int bytes, bool is_signed);
     void floating_point(std::uint8_t opcode);
     void float_registers(std::uint8_t opcode, std::uint8_t second);

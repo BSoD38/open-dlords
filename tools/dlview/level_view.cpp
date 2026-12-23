@@ -5,6 +5,7 @@
 #include "model_library.h"
 #include "window.h"
 
+#include "odl/formats/data_tables.h"
 #include "odl/formats/io.h"
 #include "odl/formats/picture.h"
 #include "odl/level/lighting.h"
@@ -20,6 +21,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_map>
 
 using namespace odl;
@@ -155,57 +157,80 @@ private:
         return 0;
     }
 
-    // The props the game draws, each with the model of its kind and in the level's light. A
-    // model loaded once serves every prop made of it.
+    // The props the game draws, each with the model of its kind, in the light of the level and
+    // of what the props carry. A model loaded once serves every prop made of it.
     void load_props() {
         props_.clear();
         props_in_the_viewers_light_.clear();
         prop_lights_.clear();
         prop_renderer_.clear();
-        if (models_ == nullptr) {
+        if (models_ == nullptr || !library_.prop_kinds()) {
             return;
         }
-        // The meshes of a model without its textures, as the model starts: what its ball is measured on.
         struct Loaded {
-            std::size_t number = 0;
+            // What the renderer takes, until it has it.
+            model::Drawable whole;
+            std::optional<std::size_t> number;
+            // The meshes without their textures, as the model starts: what is measured.
             model::Drawable shape;
             model::Posture posture;
         };
         std::unordered_map<std::size_t, std::optional<Loaded>> loaded;
+        const auto model_of = [&](const level::PlacedProp& prop) -> Loaded* {
+            auto found = loaded.find(prop.model);
+            if (found == loaded.end()) {
+                std::optional<Loaded> model;
+                try {
+                    if (const auto file = models_->file_of_model(prop.model)) {
+                        model.emplace();
+                        model->whole = models_->load(models_->files()[*file]);
+                        model->shape.meshes = model->whole.meshes;
+                        model->shape.models = model->whole.models;
+                        model->shape.animation = model->whole.animation;
+                        model->posture = model->shape.first_posture();
+                    }
+                } catch (const std::exception& error) {
+                    std::cerr << "dlview: model " << prop.model << ": " << error.what() << '\n';
+                    model.reset();
+                }
+                found = loaded.emplace(prop.model, std::move(model)).first;
+            }
+            return found->second ? &*found->second : nullptr;
+        };
+
+        auto lights = level_.lights;
+        for (const auto& prop : level_.props.props) {
+            const auto* model = model_of(prop);
+            const auto carried = level::carried_lights(
+                models_->prop_lights(), prop, formats::PropRecord::parse(library_.prop_kinds()->record(prop.kind)),
+                [&](std::string_view bone) {
+                    return model != nullptr
+                               ? level::bone_in_the_world(model->shape, model->posture, prop.placement, bone)
+                               : std::nullopt;
+                });
+            lights.insert(lights.end(), carried.begin(), carried.end());
+        }
+
         std::vector<level::ObjectLighting> lightings;
         std::size_t left_out = 0;
         for (const auto& prop : level_.props.props) {
             if (prop.hidden) {
                 continue;
             }
-            auto found = loaded.find(prop.model);
-            if (found == loaded.end()) {
-                std::optional<Loaded> model;
-                try {
-                    if (const auto file = models_->file_of_model(prop.model)) {
-                        auto drawable = models_->load(models_->files()[*file]);
-                        model::Drawable shape;
-                        shape.meshes = drawable.meshes;
-                        shape.models = drawable.models;
-                        shape.animation = drawable.animation;
-                        auto posture = shape.first_posture();
-                        model = Loaded{prop_renderer_.add(std::move(drawable)), std::move(shape), std::move(posture)};
-                    }
-                } catch (const std::exception& error) {
-                    std::cerr << "dlview: model " << prop.model << ": " << error.what() << '\n';
-                }
-                found = loaded.emplace(prop.model, std::move(model)).first;
-            }
-            if (!found->second) {
+            auto* model = model_of(prop);
+            if (model == nullptr) {
                 ++left_out;
                 continue;
             }
-            props_in_the_viewers_light_.push_back({found->second->number, glm::make_mat4(prop.placement.data())});
-            const auto ball = level::ball_of(found->second->shape, found->second->posture, prop.placement);
-            lightings.push_back(ball ? level::lighting_of(level_.lights, level_.solids, ball->centre, ball->radius)
+            if (!model->number) {
+                model->number = prop_renderer_.add(std::move(model->whole));
+            }
+            props_in_the_viewers_light_.push_back({*model->number, glm::make_mat4(prop.placement.data())});
+            const auto ball = level::ball_of(model->shape, model->posture, prop.placement);
+            lightings.push_back(ball ? level::lighting_of(lights, level_.solids, ball->centre, ball->radius)
                                      : level::ObjectLighting{});
             for (const auto& light : lightings.back().lights) {
-                const auto& place = level_.lights[light.source].position;
+                const auto& place = lights[light.source].position;
                 prop_lights_.push_back({{place.x, place.y, place.z}, light.range, glm::make_vec3(light.colour.data())});
             }
         }

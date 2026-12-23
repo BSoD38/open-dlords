@@ -8,6 +8,7 @@ add_library(odl_importer
     src/level_settings.cpp
     src/model_extraction.cpp
     src/pe_image.cpp
+    src/prop_light_extraction.cpp
     src/segment_extraction.cpp
     src/sprite_extraction.cpp
     src/texture_extraction.cpp

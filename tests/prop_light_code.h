@@ -1,0 +1,206 @@
+#pragma once
+
+#include "x86_assembly.h"
+
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <numbers>
+#include <string>
+#include <string_view>
+#include <vector>
+
+struct TestPropCode {
+    // The sine, the cosine and the square root come from routines shaped like a C library's
+    // rather than from the processor's own instructions.
+    bool library_functions = false;
+    // Kind 6's light is given the number that sets a light apart from the others.
+    bool special_light = false;
+    // The routine that is handed the lights stores nothing.
+    bool keeps_lights = true;
+    // The way to kind 5's light holds an instruction that the importer does not run.
+    bool unknown_instruction = false;
+    // Kind 6 gets one more light when a number is set that is 0 as the importer runs the code.
+    bool light_behind_a_setting = false;
+};
+
+// A routine shaped like the game's that makes a prop, with the routines it calls, its texts and
+// its numbers behind it. `data` is the address of 0x800 zeroed bytes that the code may write.
+//
+// Kind 3 gets a light 96 over where the prop stands, twice its height higher and 40 ahead of it,
+// and with an emitter one more 12 to its side. Kind 5 gets one 24 under the bone Wick, with an
+// emitter only. Kind 6 gets one half-way between the bone Wick02 and the prop, 10 along X.
+inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32_t data,
+                                              const TestPropCode& shape = {}) {
+    const std::uint32_t records = data;
+    const std::uint32_t light_count = data + 0x100;
+    const std::uint32_t lights = data + 0x110;
+    const std::uint32_t outside = data + 0x7F0;
+    Assembler code(address);
+    const auto number = [&code](float value) { code.u32(std::bit_cast<std::uint32_t>(value)); };
+    const auto function = [&](const std::string& library_routine, std::string_view instruction) {
+        if (shape.library_functions) {
+            code.call(library_routine);
+        } else {
+            code.hex(instruction);
+        }
+    };
+    // lea edx,[ebp-0x10]; lea ecx,[ebp-0x10]; call ahead
+    const auto move_ahead = [&] { code.hex("8D 55 F0  8D 4D F0").call("ahead"); };
+    // mov edx,colour; lea ecx,[ebp-0x10]; call light
+    const auto keep_light = [&](std::uint32_t colour) { code.hex("BA").u32(colour).hex("8D 4D F0").call("light"); };
+    // mov eax,[ebp+0xC]; mov eax,[eax+4]; push eax
+    const auto push_y_angle = [&] { code.hex("8B 45 0C  8B 40 04  50"); };
+    // lea eax,[ebp-0x20]; push eax; lea eax,[ebp-0x10]; push eax; xor ecx,ecx; mov edx,name; call find_bone
+    const auto find_bone = [&](const std::string& name) {
+        code.hex("8D 45 E0  50  8D 45 F0  50  33 C9  BA").absolute(name).call("find_bone");
+    };
+
+    code.call("make").hex("C3").hex("CC CC");
+
+    // push ebp; mov ebp,esp; sub esp,0x20; push esi; push edi; mov edi,edx
+    code.label("make").hex("55  8B EC  83 EC 20  56  57  8B FA");
+    // test eax,eax; jz over; push edi; push message; call complain; add esp,8; jmp done
+    code.call("load_record").hex("85 C0  74 13  57  68").absolute("message");
+    code.call("complain").hex("83 C4 08").jump("done");
+    // mov esi,[edi*4 + records]
+    code.hex("8B 34 BD").u32(records);
+
+    // cmp edi,3; jne kind5
+    code.hex("83 FF 03  0F 85").relative("kind5");
+    // mov eax,[ebp+8]; mov ecx,[eax]; mov [ebp-0x10],ecx; mov ecx,[eax+8]; mov [ebp-8],ecx
+    code.hex("8B 45 08  8B 08  89 4D F0  8B 48 08  89 4D F8");
+    // fld [eax+4]; fld [squared]; the square root; faddp
+    code.hex("D9 40 04  D9 05").absolute("squared");
+    function("library_root", "D9 FA");
+    code.hex("DE C1");
+    // fld [esi+0x28]; fadd st0,st0; faddp; fstp [ebp-0xC]
+    code.hex("D9 46 28  D8 C0  DE C1  D9 5D F4");
+    code.hex("6A 00  68");
+    number(40.0F);
+    push_y_angle();
+    move_ahead();
+    code.hex("6A 00  68");
+    number(32.0F);
+    code.hex("68");
+    number(1024.0F);
+    keep_light(0x306090);
+    // cmp word [esi+0x3C],0; jle done
+    code.hex("66 83 7E 3C 00  0F 8E").relative("done");
+    // mov eax,[ebp+8]; then x, y and z from there to [ebp-0x10]
+    code.hex("8B 45 08  8B 08  89 4D F0  8B 48 04  89 4D F4  8B 48 08  89 4D F8");
+    code.hex("68");
+    number(256.0F);
+    code.hex("68");
+    number(12.0F);
+    push_y_angle();
+    move_ahead();
+    code.hex("6A 00  6A 00  68");
+    number(320.0F);
+    keep_light(0x102030);
+    code.jump("done");
+
+    // cmp edi,5; jne kind6; cmp word [esi+0x3C],0; jle done
+    code.label("kind5").hex("83 FF 05  0F 85").relative("kind6");
+    code.hex("66 83 7E 3C 00  0F 8E").relative("done");
+    if (shape.unknown_instruction) {
+        code.hex("0F 0B");
+    }
+    find_bone("wick");
+    // fld [ebp-0xC]; fsub [drop]; fstp [ebp-0xC]
+    code.hex("D9 45 F4  D8 25").absolute("drop").hex("D9 5D F4");
+    code.hex("6A 00  6A 00  68");
+    number(640.0F);
+    keep_light(0xF0A020);
+    code.jump("done");
+
+    // cmp edi,6; jne done
+    code.label("kind6").hex("83 FF 06  0F 85").relative("done");
+    find_bone("wick02");
+    // mov eax,[ebp+8]
+    code.hex("8B 45 08");
+    for (std::uint8_t axis = 0; axis < 3; ++axis) {
+        const auto local = static_cast<std::uint8_t>(0xF0 + 4 * axis);
+        // fld [ebp-0x10+4*axis]; fadd [eax+4*axis]; fmul [half]; fstp [ebp-0x10+4*axis]
+        code.hex("D9 45").u8(local).hex("D8 40").u8(static_cast<std::uint8_t>(4 * axis));
+        code.hex("D8 0D").absolute("half").hex("D9 5D").u8(local);
+    }
+    // fld [ebp-0x10]; fadd [ten]; fstp [ebp-0x10]
+    code.hex("D9 45 F0  D8 05").absolute("ten").hex("D9 5D F0");
+    code.hex("6A").u8(shape.special_light ? 1 : 0).hex("6A 00  68");
+    number(2048.0F);
+    keep_light(0x0080FF);
+    if (shape.light_behind_a_setting) {
+        // cmp dword [outside+8],0; je done
+        code.hex("83 3D").u32(outside + 8).hex("00  0F 84").relative("done");
+        code.hex("6A 00  6A 00  68");
+        number(512.0F);
+        keep_light(0x404040);
+    }
+
+    // pop edi; pop esi; mov esp,ebp; pop ebp; ret 0xC
+    code.label("done").hex("5F  5E  8B E5  5D  C2 0C 00").hex("CC CC");
+
+    // Each calls through memory, which no reader of the code can follow.
+    code.label("load_record").hex("FF 15").u32(outside).hex("C3");
+    code.label("complain").hex("FF 15").u32(outside).hex("C3");
+    code.label("find_bone").hex("FF 15").u32(outside).hex("C2 08 00");
+
+    code.label("light");
+    if (shape.keeps_lights) {
+        // push ecx; push edx; mov eax,[light_count]; imul eax,eax,0x1C; add eax,lights
+        code.hex("51  52  A1").u32(light_count).hex("6B C0 1C  05").u32(lights);
+        // the place, then the range from [esp+0xC]
+        code.hex("8B 11  89 10  8B 51 04  89 50 04  8B 51 08  89 50 08  8B 54 24 0C  89 50 0C");
+        // each byte of the colour: movzx edx,byte [esp+n]; mov [esp+4],edx; fild [esp+4]; fstp [eax+m]
+        code.hex("0F B6 54 24 02  89 54 24 04  DB 44 24 04  D9 58 10");
+        code.hex("0F B6 54 24 01  89 54 24 04  DB 44 24 04  D9 58 14");
+        code.hex("0F B6 14 24  89 54 24 04  DB 44 24 04  D9 58 18");
+        // inc [light_count]; add esp,8
+        code.hex("FF 05").u32(light_count).hex("83 C4 08");
+    }
+    code.hex("C2 0C 00");
+
+    // fld [esp+4]; fadd [esp+0xC]; fmul [to_radians]; fld st0
+    code.label("ahead").hex("D9 44 24 04  D8 44 24 0C  D8 0D").absolute("to_radians").hex("D9 C0");
+    function("library_sine", "D9 FE");
+    // fmul [esp+8]; fadd [ecx]; fstp [edx]
+    code.hex("D8 4C 24 08  D8 01  D9 1A");
+    function("library_cosine", "D9 FF");
+    // fmul [esp+8]; fadd [ecx+8]; fstp [edx+8]; mov eax,[ecx+4]; mov [edx+4],eax; ret 0xC
+    code.hex("D8 4C 24 08  D8 41 08  D9 5A 08  8B 41 04  89 42 04  C2 0C 00");
+
+    if (shape.library_functions) {
+        const auto library = [&](const std::string& name, std::string_view instruction) {
+            // cmp dword [outside+4],0; jz plain; jmp eax; plain: call the instruction's routine; ret
+            code.label(name).hex("83 3D").u32(outside + 4).hex("00  74 02  FF E0");
+            code.call(name + " alone").hex("C3");
+            code.label(name + " alone").hex(instruction).hex("C3");
+        };
+        library("library_sine", "D9 FE");
+        library("library_cosine", "D9 FF");
+        library("library_root", "D9 FA");
+    }
+
+    const auto text = [&code](const std::string& name, std::string_view characters) {
+        code.u8(0).label(name);
+        for (const char c : characters) {
+            code.u8(static_cast<std::uint8_t>(c));
+        }
+        code.u8(0);
+    };
+    text("message", "DEEP6: Error Loading PROP RECNO# %d");
+    text("wick", "Wick");
+    text("wick02", "Wick02");
+    code.label("squared");
+    number(9216.0F);
+    code.label("drop");
+    number(24.0F);
+    code.label("half");
+    number(0.5F);
+    code.label("ten");
+    number(10.0F);
+    code.label("to_radians");
+    number(2.0F * std::numbers::pi_v<float> / 1024.0F);
+    return code.build();
+}

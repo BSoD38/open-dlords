@@ -48,6 +48,8 @@ public:
     // The index of the level of that name, written with or without .bsp and in any case.
     std::size_t find(std::string_view name) const;
     Level load(std::size_t index) const;
+    // The game's table of prop kinds, if the library was made with the game's models.
+    const std::optional<odl::formats::RecordTable>& prop_kinds() const { return prop_kinds_; }
 
 private:
     std::filesystem::path game_dir_;

@@ -174,6 +174,8 @@ PropRecord PropRecord::parse(std::span<const std::byte> record) {
     prop.flags = reader.read<std::uint32_t>();
     prop.radius = reader.read<float>();
     prop.height = reader.read<float>();
+    reader.seek(0x3C);
+    prop.emitter = reader.read<std::int16_t>();
     return prop;
 }
 

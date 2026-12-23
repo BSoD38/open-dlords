@@ -55,9 +55,11 @@ TEST_CASE("placed_props gives each prop of an object file the model of its kind,
     CHECK(placed.refused == 0);
     CHECK(placed.without_model == 0);
     REQUIRE(placed.props.size() == 3);
-    CHECK(placed.props[0] == level::PlacedProp{1, 2, model::placement({160, 32, -48}, {0, 256, 0}, 5.0F), false});
-    CHECK(placed.props[1] == level::PlacedProp{2, 1, model::placement({16, 0, 0}, {10, 20, 30}, 3.0F), false});
-    CHECK(placed.props[2] == level::PlacedProp{2, 1, model::placement({0, 0, 0}, {}, 3.0F), true});
+    CHECK(placed.props[0] == level::PlacedProp{1, 2, {160, 32, -48}, {0, 256, 0},
+                                               model::placement({160, 32, -48}, {0, 256, 0}, 5.0F), false});
+    CHECK(placed.props[1] == level::PlacedProp{2, 1, {16, 0, 0}, {10, 20, 30},
+                                               model::placement({16, 0, 0}, {10, 20, 30}, 3.0F), false});
+    CHECK(placed.props[2] == level::PlacedProp{2, 1, {}, {}, model::placement({0, 0, 0}, {}, 3.0F), true});
 }
 
 namespace {
@@ -131,6 +133,22 @@ TEST_CASE("ball_of puts a ball around the box of a model's vertices where the mo
         CHECK(upright->centre == formats::Vec3{0.0F, 2.0F, -0.0F});
         CHECK(upright->radius == doctest::Approx(2.0F));
     }
+}
+
+TEST_CASE("bone_in_the_world gives where a model's placement puts a bone, along the axes of the world") {
+    auto drawable = shape_of({{{0, 0, 0}}});
+    drawable.models.front().bones.push_back({"Flame", {}, {}, {}});
+    auto posture = at_rest(drawable);
+    posture.bones = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 8, 16, 24, 1}};
+
+    // Twice the size at 160, 32, -48 of the world: 16 along X, 48 up and 32 back along Z from there.
+    const auto placement = model::placement({160, 32, -48}, {}, 2.0F);
+    const auto place = level::bone_in_the_world(drawable, posture, placement, "Flame");
+    REQUIRE(place);
+    CHECK(place->x == doctest::Approx(176.0F));
+    CHECK(place->y == doctest::Approx(80.0F));
+    CHECK(place->z == doctest::Approx(-80.0F));
+    CHECK(!level::bone_in_the_world(drawable, posture, placement, "flame"));
 }
 
 TEST_CASE("ball_of leaves out what is named NOCOLL_, and a model with nothing else has no ball") {

@@ -432,6 +432,15 @@ void X86Machine::step() {
             const auto modrm = decode_modrm();
             const auto value = load(modrm.rm, source_bytes);
             set_reg(modrm.reg, second >= 0xBE ? sign_extend(value, source_bytes) : value, operand_bytes);
+        } else if (second == 0xAF) {
+            const auto modrm = decode_modrm();
+            const auto a = static_cast<std::int32_t>(sign_extend(get_reg(modrm.reg, operand_bytes), operand_bytes));
+            const auto b = static_cast<std::int32_t>(sign_extend(load(modrm.rm, operand_bytes), operand_bytes));
+            const std::int64_t product = std::int64_t{a} * b;
+            const auto result = static_cast<std::uint32_t>(product) & mask_of(operand_bytes);
+            carry_ = product != static_cast<std::int32_t>(sign_extend(result, operand_bytes));
+            overflow_ = carry_;
+            set_reg(modrm.reg, result, operand_bytes);
         } else {
             unsupported();
         }
@@ -595,6 +604,8 @@ void X86Machine::step() {
             store(modrm.rm, ~value, bytes);
         } else if (modrm.reg == 3) {
             store(modrm.rm, alu(Sub, 0, value, bytes), bytes);
+        } else if (modrm.reg == 4 || modrm.reg == 5) {
+            multiply(value, bytes, modrm.reg == 5);
         } else if (modrm.reg == 6 || modrm.reg == 7) {
             divide(value, bytes, modrm.reg == 7);
         } else {
@@ -605,6 +616,19 @@ void X86Machine::step() {
     default:
         unsupported();
     }
+}
+
+void X86Machine::multiply(std::uint32_t factor, int bytes, bool is_signed) {
+    if (bytes != 4) {
+        unsupported();
+    }
+    const auto product = is_signed ? static_cast<std::uint64_t>(std::int64_t{static_cast<std::int32_t>(regs_[EAX])} *
+                                                                std::int64_t{static_cast<std::int32_t>(factor)})
+                                   : std::uint64_t{regs_[EAX]} * std::uint64_t{factor};
+    regs_[EAX] = static_cast<std::uint32_t>(product);
+    regs_[EDX] = static_cast<std::uint32_t>(product >> 32);
+    const std::uint32_t nothing_above = is_signed && (regs_[EAX] & 0x80000000u) != 0 ? 0xFFFFFFFFu : 0;
+    carry_ = overflow_ = regs_[EDX] != nothing_above;
 }
 
 void X86Machine::call_routine(std::uint32_t target) {
@@ -723,16 +747,35 @@ void X86Machine::floating_point(std::uint8_t opcode) {
         }
         return;
     case 0xDB:
-        if (modrm.reg != 0) {
+        if (modrm.reg == 0) {
+            float_push(static_cast<std::int32_t>(low));
+        } else if (modrm.reg == 2 || modrm.reg == 3) {
+            const double whole = rounded(float_at(0), float_control_);
+            // NaN fails this comparison too.
+            if (!(std::abs(whole) < 0x1p31)) {
+                throw FormatError("x86: a number that is too large for an integer");
+            }
+            write_value(address, static_cast<std::uint32_t>(static_cast<std::int32_t>(whole)), 4);
+            if (modrm.reg == 3) {
+                float_pop();
+            }
+        } else {
             unsupported();
         }
-        float_push(static_cast<std::int32_t>(low));
         return;
     case 0xDD:
-        if (modrm.reg != 0) {
+        if (modrm.reg == 0) {
+            float_push(as_double());
+        } else if (modrm.reg == 2 || modrm.reg == 3) {
+            const auto bits = std::bit_cast<std::uint64_t>(float_at(0));
+            write_value(address, static_cast<std::uint32_t>(bits), 4);
+            write_value(address + 4, static_cast<std::uint32_t>(bits >> 32), 4);
+            if (modrm.reg == 3) {
+                float_pop();
+            }
+        } else {
             unsupported();
         }
-        float_push(as_double());
         return;
     case 0xD8:
         operand = std::bit_cast<float>(low);
@@ -765,6 +808,16 @@ void X86Machine::float_registers(std::uint8_t opcode, std::uint8_t second) {
         float_push(0.0);
     } else if (opcode == 0xD9 && second == 0xE8) {
         float_push(1.0);
+    } else if (opcode == 0xD9 && second == 0xE0) {
+        float_at(0) = -float_at(0);
+    } else if (opcode == 0xD9 && second == 0xE1) {
+        float_at(0) = std::abs(float_at(0));
+    } else if (opcode == 0xD9 && second == 0xFA) {
+        float_at(0) = std::sqrt(float_at(0));
+    } else if (opcode == 0xD9 && second == 0xFE) {
+        float_at(0) = std::sin(float_at(0));
+    } else if (opcode == 0xD9 && second == 0xFF) {
+        float_at(0) = std::cos(float_at(0));
     } else if (opcode == 0xD9 && operation == 0) {
         float_push(float_at(other));
     } else if (opcode == 0xD9 && operation == 1) {
@@ -772,6 +825,11 @@ void X86Machine::float_registers(std::uint8_t opcode, std::uint8_t second) {
     } else if (opcode == 0xDD && (operation == 2 || operation == 3)) {
         float_at(other) = float_at(0);
         if (operation == 3) {
+            float_pop();
+        }
+    } else if (opcode == 0xDD && (operation == 4 || operation == 5)) {
+        float_compare(float_at(0), float_at(other));
+        if (operation == 5) {
             float_pop();
         }
     } else if (opcode == 0xDF && second == 0xE0) {

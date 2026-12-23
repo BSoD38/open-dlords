@@ -2,6 +2,7 @@
 #include "byte_builder.h"
 #include "model_code.h"
 #include "pe_builder.h"
+#include "prop_light_code.h"
 #include "segment_loader_code.h"
 #include "sprite_kind_code.h"
 #include "temporary_directory.h"
@@ -10,6 +11,7 @@
 #include "odl/data/body_table.h"
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
+#include "odl/data/prop_light_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
 #include "odl/data/texture_rules.h"
@@ -21,6 +23,7 @@
 #include "odl/importer/item_extraction.h"
 #include "odl/importer/model_extraction.h"
 #include "odl/importer/pe_image.h"
+#include "odl/importer/prop_light_extraction.h"
 #include "odl/importer/sprite_extraction.h"
 #include "odl/importer/texture_extraction.h"
 #include "odl/importer/x86_decode.h"
@@ -42,6 +45,8 @@ using odl::data::BodyTable;
 using odl::data::ItemTable;
 using odl::data::Model;
 using odl::data::ModelTable;
+using odl::data::PropLight;
+using odl::data::PropLightTable;
 using odl::data::SegmentTable;
 using odl::data::SpriteKind;
 using odl::data::SpriteKindTable;
@@ -81,6 +86,11 @@ std::uint32_t u32_at(const X86Machine& machine, std::uint32_t address) {
 
 float float_at(const X86Machine& machine, std::uint32_t address) {
     return std::bit_cast<float>(u32_at(machine, address));
+}
+
+double double_at(const X86Machine& machine, std::uint32_t address) {
+    return std::bit_cast<double>(std::uint64_t{u32_at(machine, address)} |
+                                 std::uint64_t{u32_at(machine, address + 4)} << 32);
 }
 
 } // namespace
@@ -141,6 +151,39 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x40200C) == 2);
         CHECK(u32_at(machine, 0x402010) == 0xFFFFFFFF);
         CHECK(u32_at(machine, 0x402014) == 1);
+    }
+    SUBCASE("multiplies into two registers, and one register by what memory holds") {
+        // mov eax,0x10000; mov ecx,0x10000; mul ecx; mov [0x402000],eax; mov [0x402004],edx
+        // mov eax,-3; mov ecx,5; imul ecx; mov [0x402008],eax; mov [0x40200c],edx
+        // mov dword [0x402010],6; mov eax,7; imul eax,[0x402010]; mov [0x402014],eax; ret
+        const auto image = image_with("b8 00 00 01 00 b9 00 00 01 00 f7 e1 a3 00 20 40 00 89 15 04 20 40 00 "
+                                      "b8 fd ff ff ff b9 05 00 00 00 f7 e9 a3 08 20 40 00 89 15 0c 20 40 00 "
+                                      "c7 05 10 20 40 00 06 00 00 00 b8 07 00 00 00 0f af 05 10 20 40 00 "
+                                      "a3 14 20 40 00 c3");
+        X86Machine machine(image);
+        machine.call(code_address, step_limit);
+        CHECK(u32_at(machine, 0x402000) == 0);
+        CHECK(u32_at(machine, 0x402004) == 1);
+        CHECK(u32_at(machine, 0x402008) == 0xFFFFFFF1);
+        CHECK(u32_at(machine, 0x40200C) == 0xFFFFFFFF);
+        CHECK(u32_at(machine, 0x402014) == 42);
+    }
+    SUBCASE("takes roots, sines and cosines, and stores doubles and whole numbers") {
+        // fld dword [0x402100]; fsqrt; fst qword [0x402000]; fistp dword [0x402008]
+        // fldz; fcos; fchs; fabs; fstp qword [0x402010]; fldz; fsin; fstp dword [0x402018]
+        // fld1; fldz; fucom st1; fnstsw ax; mov [0x40201c],eax; fucomp st1; fstp st0; ret
+        const auto image = image_with("d9 05 00 21 40 00 d9 fa dd 15 00 20 40 00 db 1d 08 20 40 00 "
+                                      "d9 ee d9 ff d9 e0 d9 e1 dd 1d 10 20 40 00 d9 ee d9 fe d9 1d 18 20 40 00 "
+                                      "d9 e8 d9 ee dd e1 df e0 a3 1c 20 40 00 dd e9 dd d8 c3",
+                                      from_hex("00 00 10 41"));
+        X86Machine machine(image);
+        machine.call(code_address, step_limit);
+        CHECK(double_at(machine, 0x402000) == 3.0);
+        CHECK(u32_at(machine, 0x402008) == 3);
+        CHECK(double_at(machine, 0x402010) == 1.0);
+        CHECK(float_at(machine, 0x402018) == 0.0F);
+        CHECK((u32_at(machine, 0x40201C) & 0x4500) == 0x0100);
+        CHECK(machine.float_depth() == 0);
     }
     SUBCASE("calls with stack arguments") {
         // push 7; push 3; mov ecx,2; call f; ret
@@ -490,6 +533,39 @@ TEST_CASE("x86 decoding") {
         // Zeroes decode as instructions until the image ends without a return.
         CHECK_THROWS_AS(x86_read_routine(image, code_address + 28), FormatError);
     }
+    SUBCASE("follows every jump of a routine to its returns") {
+        // cmp ecx,5; je other; call alone; ret
+        // other: cmp eax,0x100; je far; mov eax,[ecx*4+0x402000]; fsqrt; ret 8
+        // far: call eax; fsin; ret 8
+        // alone: ret
+        const auto image = image_with("83 f9 05 74 06 e8 1f 00 00 00 c3 3d 00 01 00 00 0f 84 0c 00 00 00 "
+                                      "8b 04 8d 00 20 40 00 d9 fa c2 08 00 ff d0 d9 fe c2 08 00 c3");
+        const auto flow = x86_follow_routine(image, code_address);
+        CHECK(!flow.whole);
+        CHECK(flow.instructions == 12);
+        CHECK(flow.stack_release == 8);
+        CHECK(flow.call_targets == std::vector<std::uint32_t>{code_address + 0x29});
+        CHECK(flow.call_sites == std::vector<std::uint32_t>{code_address + 5});
+        CHECK(flow.indexed_tables == std::vector<std::uint32_t>{0x402000});
+        CHECK(flow.compared_numbers == std::vector<std::uint32_t>{5, 0x100});
+        CHECK(flow.sine);
+        CHECK(!flow.cosine);
+        CHECK(flow.square_root);
+
+        const auto alone = x86_follow_routine(image, code_address + 0x29);
+        CHECK(alone.whole);
+        CHECK(alone.instructions == 1);
+        CHECK(alone.stack_release == 0);
+        CHECK(alone.call_targets.empty());
+
+        // What cannot be decoded ends the way to it: here an address-size prefix after a jump, and
+        // a place past the last section.
+        const auto cut_short = x86_follow_routine(image_with("75 03 67 8b 07 d9 ff c3"), code_address);
+        CHECK(!cut_short.whole);
+        CHECK(cut_short.instructions == 3);
+        CHECK(cut_short.cosine);
+        CHECK(!x86_follow_routine(image, data_address + 0x1000).whole);
+    }
     SUBCASE("notes the routines called and the tables picked from") {
         // call +3; mov eax,[ecx*4+0x402100]; jmp [eax*4+0x402200]; mov eax,[ecx*8+0x402300];
         // mov eax,[ebx+ecx*4+0x10]; mov eax,[0x402400]; call -34; ret
@@ -559,6 +635,7 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
     const auto model_code = build_model_code(0x417000, model_memory_address, models, test_animations());
     const auto texture_code = build_texture_name_code(0x419000, test_texture_names());
     const auto body_code = build_body_code(0x41A000, 0x41C000, bodies, test_styles());
+    const auto prop_code = build_prop_code(0x421000, 0x422000);
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
@@ -568,7 +645,9 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".bss", 0x18000, 0x1000, {}, false},
                                  {".text5", 0x19000, 0x1000, texture_code, true},
                                  {".text6", 0x1A000, 0x2000, body_code, true},
-                                 {".bss2", 0x1C000, body_memory_size, {}, false}});
+                                 {".bss2", 0x1C000, body_memory_size, {}, false},
+                                 {".text7", 0x21000, 0x1000, prop_code, true},
+                                 {".bss3", 0x22000, 0x1000, {}, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -598,6 +677,12 @@ PeImage image_with_bodies(const std::vector<TestBody>& bodies, const TestStyles&
 
 PeImage image_with_code(const std::vector<std::byte>& code) {
     return PeImage::parse(executable_with_code(code));
+}
+
+PeImage image_with_props(const TestPropCode& shape = {}) {
+    const auto code = build_prop_code(code_address, data_address, shape);
+    return PeImage::parse(
+        build_pe(image_base, {{".text", 0x1000, 0x1000, code, true}, {".bss", 0x2000, 0x1000, {}, false}}));
 }
 
 
@@ -676,6 +761,52 @@ TEST_CASE("extract_sprite_kinds") {
         fails_with({"..\\REED.AL8", 900.0F, 0.5F});
         fails_with({"REED_B.AL8", 900.0F, 0.5F, "x"});
         CHECK_THROWS_WITH_AS(extract_sprite_kinds(image_with_sprites({})), "sprite kinds: the table is empty",
+                             FormatError);
+    }
+}
+
+TEST_CASE("extract_prop_lights") {
+    const auto check_the_lights = [](const PropLightTable& table) {
+        REQUIRE(table.lights.size() == 4);
+        CHECK(table.lights[0] == PropLight{3, false, "", 0, 1, {0, 96, 0}, 2, 40, 0, {0x30, 0x60, 0x90}, 1024});
+        CHECK(table.lights[1] == PropLight{3, true, "", 0, 1, {}, 0, 0, 12, {0x10, 0x20, 0x30}, 320});
+        CHECK(table.lights[2] == PropLight{5, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xF0, 0xA0, 0x20}, 640});
+        CHECK(table.lights[3] == PropLight{6, false, "Wick02", 0.5F, 0.5F, {10, 0, 0}, 0, 0, 0, {0x00, 0x80, 0xFF}, 2048});
+        CHECK(table.source == odl::data::SourceId{});
+    };
+
+    SUBCASE("runs the routine for every kind and notes how the place of each light is made") {
+        check_the_lights(extract_prop_lights(image_with_props()));
+    }
+    SUBCASE("stands in for a C library's sine, cosine and square root") {
+        TestPropCode with_a_library;
+        with_a_library.library_functions = true;
+        check_the_lights(extract_prop_lights(image_with_props(with_a_library)));
+    }
+    SUBCASE("fails when no routine makes a prop and hands a light to a routine that keeps it") {
+        const char* none = "prop lights: no routine in the executable makes a prop and gives it a light";
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_code(from_hex("C3"))), none, FormatError);
+        TestPropCode keeps_nothing;
+        keeps_nothing.keeps_lights = false;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(keeps_nothing)), none, FormatError);
+    }
+    SUBCASE("fails when the routine hands over a light in a case that no run comes to") {
+        TestPropCode behind_a_setting;
+        behind_a_setting.light_behind_a_setting = true;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(behind_a_setting)),
+                             "prop lights: the game makes a light in a case the importer does not reach", FormatError);
+    }
+    SUBCASE("fails on a light that is set apart from the others, and on code it cannot run") {
+        TestPropCode special;
+        special.special_light = true;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(special)),
+                             "prop lights: the game gives a prop of kind 6 a light in a way the importer does not know",
+                             FormatError);
+        TestPropCode unknown;
+        unknown.unknown_instruction = true;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(unknown)),
+                             doctest::Contains("prop lights: the game makes a prop of kind 5 in a way the importer "
+                                               "cannot follow (x86: unsupported instruction"),
                              FormatError);
     }
 }
@@ -926,6 +1057,12 @@ TEST_CASE("import") {
         REQUIRE(bodies.bodies.size() == 7);
         CHECK(bodies.body(4).model.leaves == 2);
         CHECK(bodies.style_sets.size() == 2);
+
+        const auto prop_lights =
+            PropLightTable::parse(odl::formats::read_file(imported.path / PropLightTable::file_name));
+        CHECK(prop_lights.source == odl::data::SourceId::of(executable));
+        REQUIRE(prop_lights.lights.size() == 4);
+        CHECK(prop_lights.lights[2].bone == "Wick");
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);
@@ -962,6 +1099,11 @@ TEST_CASE("import") {
         import_game(game.path, imported.path);
         CHECK(!import_needed(game.path, imported.path));
         std::filesystem::remove(imported.path / BodyTable::file_name);
+        CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        std::filesystem::remove(imported.path / PropLightTable::file_name);
         CHECK(import_needed(game.path, imported.path));
     }
     SUBCASE("fails when a model has leaves of a sprite kind that the table of kinds lacks") {

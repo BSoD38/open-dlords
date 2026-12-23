@@ -1,10 +1,12 @@
 #include "odl/level/lighting.h"
 
 #include "odl/level/props.h"
+#include "odl/model/placement.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 
 namespace odl::level {
 
@@ -18,6 +20,8 @@ constexpr float range_per_radius = 20.0F;
 // One world unit: a light that reaches less far is summed as if it reached this far.
 constexpr float least_range = 1.0F / world_units_per_level_unit;
 constexpr float main_light_in_ambient = 0.33F;
+// The height, in world units, of a prop whose kind has no size of its own.
+constexpr float height_without_a_size = 512.0F;
 
 // A model is tried when its box comes this near the box of the two points.
 constexpr float box_slack = 8.0F;
@@ -102,6 +106,33 @@ std::vector<PointLight> point_lights(const formats::LevelLights& lights) {
     return made;
 }
 
+std::vector<PointLight> carried_lights(const data::PropLightTable& table, const PlacedProp& prop,
+                                       const formats::PropRecord& kind, const BonePlace& bone_place) {
+    const float height = (kind.flags & formats::PropRecord::Sized) != 0 ? kind.height : height_without_a_size;
+    const float angle = prop.angles.y / model::angle_units_per_turn * 2.0F * std::numbers::pi_v<float>;
+    const Vec3 ahead{std::sin(angle), 0.0F, std::cos(angle)};
+    const Vec3 aside{std::cos(angle), 0.0F, -std::sin(angle)};
+    std::vector<PointLight> made;
+    for (const auto& light : table.of(prop.kind, kind.emitter > 0)) {
+        Vec3 bone;
+        if (!light.bone.empty()) {
+            const auto found = bone_place(light.bone);
+            if (!found) {
+                continue;
+            }
+            bone = *found;
+        }
+        const Vec3 place = bone * light.of_bone + prop.position * light.of_prop + light.offset +
+                           Vec3{0.0F, light.rise_by_height * height, 0.0F} + ahead * light.ahead + aside * light.aside;
+        made.push_back({place * (1.0F / world_units_per_level_unit),
+                        light.range / world_units_per_level_unit,
+                        {static_cast<float>(light.colour[0]) / 255.0F, static_cast<float>(light.colour[1]) / 255.0F,
+                         static_cast<float>(light.colour[2]) / 255.0F},
+                        false});
+    }
+    return made;
+}
+
 bool sees(const formats::LevelBsp& bsp, const Vec3& from, const Vec3& to) {
     const Stretch stretch{from, to};
     return std::none_of(bsp.models.begin(), bsp.models.end(), [&](const LevelBsp::Model& model) {
@@ -123,7 +154,8 @@ ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::Le
         const auto& light = lights[i];
         const Vec3 away = light.position - centre;
         const float distance = std::sqrt(dot(away, away));
-        if (!(distance - radius < light.range) || !sees(bsp, light.position, centre)) {
+        const bool reaches = distance - radius < light.range;
+        if (!reaches || (light.hidden_by_walls && !sees(bsp, light.position, centre))) {
             continue;
         }
         Reaching found{i, std::max(light.range, least_range), {}, 0};

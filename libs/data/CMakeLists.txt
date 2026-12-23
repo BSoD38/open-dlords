@@ -2,6 +2,7 @@ add_library(odl_data
     src/body_table.cpp
     src/item_table.cpp
     src/model_table.cpp
+    src/prop_light_table.cpp
     src/segment_table.cpp
     src/source_id.cpp
     src/sprite_kind_table.cpp

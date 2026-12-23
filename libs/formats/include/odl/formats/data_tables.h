@@ -156,6 +156,8 @@ struct PropRecord {
     // In world units.
     float radius = 0;
     float height = 0;
+    // Above 0, what streams from the prop: a number of the game's table of emitters.
+    std::int16_t emitter = 0;
 
     static PropRecord parse(std::span<const std::byte> record);
 };

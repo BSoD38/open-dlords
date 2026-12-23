@@ -42,7 +42,7 @@ TEST_CASE("NpcRecord") {
 TEST_CASE("PropRecord") {
     const auto data = ByteBuilder()
                           .fixed_text("Wardrobe", 22).i16(88).i16(-1).pad_to(0x20).u32(0x26).f32(768.0F).f32(1536.0F)
-                          .pad_to(64).bytes;
+                          .pad_to(0x3C).i16(17).pad_to(64).bytes;
     const auto prop = PropRecord::parse(data);
     CHECK(prop.name == "Wardrobe");
     CHECK(prop.model == 88);
@@ -52,6 +52,7 @@ TEST_CASE("PropRecord") {
     CHECK((prop.flags & PropRecord::Sized) != 0);
     CHECK(prop.radius == 768.0F);
     CHECK(prop.height == 1536.0F);
+    CHECK(prop.emitter == 17);
     CHECK_THROWS_AS(PropRecord::parse(std::span(data).first(63)), FormatError);
 }
 

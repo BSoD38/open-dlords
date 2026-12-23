@@ -26,4 +26,28 @@ struct X86Routine {
 
 X86Routine x86_read_routine(const PeImage& image, std::uint32_t entry);
 
+// What following every jump from a function's entry shows, as far as each RET.
+struct X86Flow {
+    // False when a way through the routine could not be followed to a RET: it leaves by a
+    // register or memory, calls through one, or holds what cannot be decoded.
+    bool whole = true;
+    std::size_t instructions = 0;
+    // Bytes of arguments that the RET met last takes off the stack.
+    std::uint32_t stack_release = 0;
+    std::vector<std::uint32_t> call_targets;
+    // Where the CALL to each of `call_targets` lies.
+    std::vector<std::uint32_t> call_sites;
+    // Tables of four-byte entries that an instruction picks from with a register, once for
+    // each instruction that does.
+    std::vector<std::uint32_t> indexed_tables;
+    // Numbers that a CMP holds something against.
+    std::vector<std::uint32_t> compared_numbers;
+    // Whether it holds the processor's own instruction for each.
+    bool sine = false;
+    bool cosine = false;
+    bool square_root = false;
+};
+
+X86Flow x86_follow_routine(const PeImage& image, std::uint32_t entry);
+
 } // namespace odl::importer

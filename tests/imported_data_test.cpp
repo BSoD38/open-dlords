@@ -3,6 +3,7 @@
 #include "odl/data/body_table.h"
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
+#include "odl/data/prop_light_table.h"
 #include "odl/data/source_id.h"
 #include "odl/data/sprite_kind_table.h"
 #include "odl/data/texture_rules.h"
@@ -204,6 +205,85 @@ TEST_CASE("SpriteKindTable file") {
     }
 }
 
+
+TEST_CASE("PropLightTable file") {
+    PropLightTable table;
+    table.source = {4321, 0x8877665544332211ULL};
+    table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 40, 0, {0x30, 0x60, 0x90}, 1024},
+                    {3, true, "", 0, 1, {}, 0, 0, 12, {0x10, 0x20, 0x30}, 320},
+                    {7, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xF0, 0xA0, 0x20}, 640}};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip") {
+        CHECK(file.size() == 24 + 4 + 43 + 43 + (43 + 4));
+        const auto loaded = PropLightTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.lights == table.lights);
+        CHECK(PropLightTable::parse(PropLightTable{}.serialize()).lights.empty());
+    }
+    SUBCASE("gives the lights of a kind, those of its emitter only to a prop that has one") {
+        CHECK(table.of(3, false) == std::vector<PropLight>{table.lights[0]});
+        CHECK(table.of(3, true) == std::vector<PropLight>{table.lights[0], table.lights[1]});
+        CHECK(table.of(7, false).empty());
+        CHECK(table.of(7, true) == std::vector<PropLight>{table.lights[2]});
+        CHECK(table.of(4, true).empty());
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(PropLightTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(PropLightTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(PropLightTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(longer), "prop lights: more data than the lights take", FormatError);
+        auto endless = file;
+        endless[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(endless), "prop lights: too many lights", FormatError);
+    }
+    SUBCASE("holds only lights that make sense") {
+        const char* senseless = "prop lights: a light that makes no sense";
+        const auto refused = [&](const PropLight& light) {
+            CHECK(!PropLightTable::valid_light(light));
+            table.lights.back() = light;
+            CHECK_THROWS_WITH_AS(table.serialize(), senseless, FormatError);
+        };
+        const PropLight sound = table.lights.back();
+        const auto with = [&sound](auto change) {
+            auto light = sound;
+            change(light);
+            return light;
+        };
+        refused(with([](PropLight& light) { light.bone = "Wi ck"; }));
+        refused(with([](PropLight& light) { light.bone = std::string(32, 'W'); }));
+        refused(with([](PropLight& light) { light.bone.clear(); }));
+        refused(with([](PropLight& light) { light.of_prop = std::numeric_limits<float>::quiet_NaN(); }));
+        refused(with([](PropLight& light) { light.offset.z = std::numeric_limits<float>::infinity(); }));
+        refused(with([](PropLight& light) { light.aside = -std::numeric_limits<float>::infinity(); }));
+        refused(with([](PropLight& light) { light.range = -1.0F; }));
+        CHECK(PropLightTable::valid_light(with([](PropLight& light) { light.bone = std::string(31, 'W'); })));
+        CHECK(PropLightTable::valid_light(with([](PropLight& light) { light.range = 0.0F; })));
+
+        auto neither_with_nor_without = file;
+        neither_with_nor_without[30] = std::byte{2};
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(neither_with_nor_without), senseless, FormatError);
+    }
+    SUBCASE("holds its lights in the order of their kinds, and no more than a file may hold") {
+        const char* out_of_order = "prop lights: the lights are not in the order of their kinds";
+        table.lights.front().kind = 8;
+        CHECK_THROWS_WITH_AS(table.serialize(), out_of_order, FormatError);
+        auto swapped = file;
+        swapped[28] = std::byte{9};
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(swapped), out_of_order, FormatError);
+
+        table.lights.assign(PropLightTable::max_lights + 1, PropLight{});
+        CHECK_THROWS_WITH_AS(table.serialize(), "prop lights: too many lights", FormatError);
+    }
+}
 
 TEST_CASE("ModelTable file") {
     ModelTable table;

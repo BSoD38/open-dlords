@@ -829,6 +829,40 @@ TEST_CASE("Drawable::posture plays an animation on the first model alone") {
     }
 }
 
+TEST_CASE("Drawable::bone_place gives where a bone of the first model is in a posture, by its exact name") {
+    formats::Gr2Transform turned = at(0, 5, 0);
+    turned.orientation = quarter_turn;
+    auto scene = boned({{"root", std::nullopt, turned, no_change}, {"Tip", 0, at(1, 0, 0), no_change}}, "Tip");
+    scene.skeletons.push_back({"other", {{"Far", std::nullopt, at(7, 7, 7), no_change}}});
+    scene.models.push_back(scene.models[0]);
+    scene.models[1].name = "second";
+    scene.models[1].skeleton = 1;
+    scene.meshes.push_back(scene.meshes[0]);
+    scene.meshes[1].bones[0].bone = "Far";
+    scene.models[1].meshes = {1};
+    animate(scene, "model", {{"Tip", Gr2Scene::Curve{1, {0.0F, 2.0F, 4.0F}, {2, 0, 0, 4, 0, 0, 2, 0, 0}}, {}, {}}});
+    const auto drawable = built(scene);
+    REQUIRE(drawable.animation);
+
+    SUBCASE("a bone is where its parents put it") {
+        const auto resting = drawable.posture(nullptr, 0.0F);
+        REQUIRE(resting.bones.size() == 2);
+        check_near(drawable.bone_place(resting, "root").value(), {0, 5, 0});
+        check_near(drawable.bone_place(resting, "Tip").value(), {0, 6, 0});
+    }
+    SUBCASE("an animation moves it") {
+        check_near(drawable.bone_place(drawable.first_posture(), "Tip").value(), {0, 7, 0});
+        check_near(drawable.bone_place(drawable.posture(&*drawable.animation, 1.0F), "Tip").value(), {0, 8, 0});
+    }
+    SUBCASE("a name in other letters, or of a bone of another model, finds nothing") {
+        const auto resting = drawable.posture(nullptr, 0.0F);
+        CHECK(!drawable.bone_place(resting, "tip"));
+        CHECK(!drawable.bone_place(resting, "Ti"));
+        CHECK(!drawable.bone_place(resting, "Far"));
+        CHECK(!drawable.bone_place(model::Posture{}, "Tip"));
+    }
+}
+
 TEST_CASE("Drawable moves each vertex of a skinned mesh by the weights of its bones") {
     auto mesh = strip({0, 0}, {});
     mesh.bones = {{"still", {}, {}}, {"raised", {}, {}}, {"missing", {}, {}}};

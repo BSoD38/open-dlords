@@ -3,6 +3,7 @@
 #include "odl/data/body_table.h"
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
+#include "odl/data/prop_light_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
 #include "odl/data/texture_rules.h"
@@ -13,6 +14,7 @@
 #include "odl/importer/item_extraction.h"
 #include "odl/importer/model_extraction.h"
 #include "odl/importer/pe_image.h"
+#include "odl/importer/prop_light_extraction.h"
 #include "odl/importer/segment_extraction.h"
 #include "odl/importer/sprite_extraction.h"
 #include "odl/importer/texture_extraction.h"
@@ -56,6 +58,8 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     textures.source = source;
     auto bodies = extract_bodies(image);
     bodies.source = source;
+    auto prop_lights = extract_prop_lights(image);
+    prop_lights.source = source;
     const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
     const auto has_known_leaves = [&](const data::Model& model) {
         return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
@@ -73,6 +77,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     formats::write_file(output_dir / data::ModelTable::file_name, models.serialize());
     formats::write_file(output_dir / data::TextureRules::file_name, textures.serialize());
     formats::write_file(output_dir / data::BodyTable::file_name, bodies.serialize());
+    formats::write_file(output_dir / data::PropLightTable::file_name, prop_lights.serialize());
 }
 
 bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
@@ -82,8 +87,10 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
     const auto models_path = output_dir / data::ModelTable::file_name;
     const auto textures_path = output_dir / data::TextureRules::file_name;
     const auto bodies_path = output_dir / data::BodyTable::file_name;
+    const auto prop_lights_path = output_dir / data::PropLightTable::file_name;
     if (!fs::exists(items_path) || !fs::exists(segments_path) || !fs::exists(sprites_path) ||
-        !fs::exists(models_path) || !fs::exists(textures_path) || !fs::exists(bodies_path)) {
+        !fs::exists(models_path) || !fs::exists(textures_path) || !fs::exists(bodies_path) ||
+        !fs::exists(prop_lights_path)) {
         return true;
     }
     const auto source = data::SourceId::of(formats::read_file(find_game_executable(game_dir)));
@@ -93,7 +100,8 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
                data::SpriteKindTable::parse(formats::read_file(sprites_path)).source != source ||
                data::ModelTable::parse(formats::read_file(models_path)).source != source ||
                data::TextureRules::parse(formats::read_file(textures_path)).source != source ||
-               data::BodyTable::parse(formats::read_file(bodies_path)).source != source;
+               data::BodyTable::parse(formats::read_file(bodies_path)).source != source ||
+               data::PropLightTable::parse(formats::read_file(prop_lights_path)).source != source;
     } catch (const FormatError&) {
         return true;
     }

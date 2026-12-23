@@ -1,6 +1,7 @@
 #include "odl/data/body_table.h"
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
+#include "odl/data/prop_light_table.h"
 #include "odl/data/segment_table.h"
 #include "odl/data/sprite_kind_table.h"
 #include "odl/data/texture_rules.h"
@@ -23,6 +24,7 @@
 #include "tga.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -474,6 +476,38 @@ int cmd_models(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_proplights(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <prop_lights.odl>");
+    }
+    const auto table = odl::data::PropLightTable::parse(read_file(args[0]));
+    const auto colour = [](const std::array<std::uint8_t, 3>& rgb) {
+        char text[8];
+        std::snprintf(text, sizeof text, "%02x%02x%02x", rgb[0], rgb[1], rgb[2]);
+        return std::string(text);
+    };
+    for (const auto& light : table.lights) {
+        std::cout << light.kind << '	' << (light.with_emitter ? "with an emitter" : "always") << "	colour "
+                  << colour(light.colour) << "	range " << light.range << "	at";
+        if (!light.bone.empty()) {
+            std::cout << ' ' << light.of_bone << " x bone " << light.bone << " +";
+        }
+        std::cout << ' ' << light.of_prop << " x prop + (" << light.offset.x << ", " << light.offset.y << ", "
+                  << light.offset.z << ")";
+        if (light.rise_by_height != 0.0F) {
+            std::cout << " + " << light.rise_by_height << " x height up";
+        }
+        if (light.ahead != 0.0F) {
+            std::cout << " + " << light.ahead << " ahead";
+        }
+        if (light.aside != 0.0F) {
+            std::cout << " + " << light.aside << " aside";
+        }
+        std::cout << '\n';
+    }
+    return 0;
+}
+
 std::string traits_text(const odl::data::TextureTraits& traits) {
     using odl::data::TextureTraits;
     constexpr std::pair<TextureTraits::Flag, std::string_view> words[] = {
@@ -546,6 +580,9 @@ constexpr Command commands[] = {
     {"bodies", "<bodies.odl>",
      "List the bodies of an imported body table with their animations, then the animations of each style", cmd_bodies},
     {"models", "<models.odl>", "List the models of an imported model table with their animations and leaves", cmd_models},
+    {"proplights", "<prop_lights.odl>",
+     "List the lights of an imported table of prop lights: the kind of prop, the colour, the range and the place",
+     cmd_proplights},
     {"textures", "<textures.odl> [file-name...]",
      "List the texture names an import holds with their traits, or say how the given texture files are drawn",
      cmd_textures},

@@ -4,6 +4,8 @@
 
 #include <cmath>
 #include <cstdint>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 using namespace odl;
@@ -220,4 +222,97 @@ TEST_CASE("lighting_of leaves out the lights that do not see the middle of a thi
 
     // A thing whose middle is in the rock has no light at all.
     CHECK(lighting_of(lights, bsp, {-5, 10, 0}, 30.0F).lights.empty());
+}
+
+TEST_CASE("lighting_of takes a light that a prop carries through a wall") {
+    const auto bsp = level_with_a_wall();
+    const std::vector<PointLight> lights{
+        {{-30, 0, 0}, 500.0F, grey(1.0F)},
+        {{-40, 0, 0}, 500.0F, grey(1.0F), false},
+        {{60, 0, 0}, 500.0F, grey(0.2F)},
+    };
+
+    const auto lighting = lighting_of(lights, bsp, {20, 0, 0}, 30.0F);
+    REQUIRE(lighting.lights.size() == 2);
+    CHECK(lighting.lights[0].source == 1);
+    CHECK(lighting.lights[1].source == 2);
+
+    CHECK(lighting_of(lights, bsp, {-5, 10, 0}, 30.0F).lights.size() == 1);
+}
+
+TEST_CASE("carried_lights makes the lights of a prop's kind where the game puts them") {
+    data::PropLightTable table;
+    table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 51, 0}, 1024},
+                    {3, true, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0, {0, 255, 102}, 640},
+                    {4, false, "", 0, 1, {}, 0, 160, 32, {255, 255, 255}, 320},
+                    {5, false, "Wick", 0.5F, 0.5F, {16, 0, 0}, 0, 0, 0, {255, 255, 255}, 800}};
+    level::PlacedProp prop;
+    prop.kind = 3;
+    prop.position = {1600, 320, -480};
+    formats::PropRecord kind;
+    kind.flags = formats::PropRecord::Sized;
+    kind.height = 64.0F;
+    const level::BonePlace no_bones = [](std::string_view) { return std::optional<formats::Vec3>(); };
+    const auto wick_at = [](const formats::Vec3& place) {
+        return level::BonePlace([place](std::string_view bone) {
+            return bone == "Wick" ? std::optional(place) : std::nullopt;
+        });
+    };
+    const auto check_place = [](const PointLight& light, const formats::Vec3& place) {
+        CHECK(light.position.x == doctest::Approx(place.x));
+        CHECK(light.position.y == doctest::Approx(place.y));
+        CHECK(light.position.z == doctest::Approx(place.z));
+    };
+
+    SUBCASE("over the prop by the height of its kind, in level units and colours from 0 to 1") {
+        const auto lights = level::carried_lights(table, prop, kind, no_bones);
+        REQUIRE(lights.size() == 1);
+        // 96 and twice 64 over 320, a sixteenth of it in level units.
+        CHECK(lights[0].position == formats::Vec3{100, 34, -30});
+        CHECK(lights[0].range == 64.0F);
+        CHECK(lights[0].colour == level::Colour{1.0F, 0.2F, 0.0F});
+        CHECK(!lights[0].hidden_by_walls);
+    }
+    SUBCASE("a kind without a size of its own counts as 512 high") {
+        kind.flags = 0;
+        const auto lights = level::carried_lights(table, prop, kind, no_bones);
+        REQUIRE(lights.size() == 1);
+        CHECK(lights[0].position == formats::Vec3{100, 90, -30});
+    }
+    SUBCASE("a kind with an emitter has the lights that come with one") {
+        kind.emitter = 2;
+        const auto lights = level::carried_lights(table, prop, kind, wick_at({1616, 400, -448}));
+        REQUIRE(lights.size() == 2);
+        CHECK(lights[1].position == formats::Vec3{101, 23, -28});
+        CHECK(lights[1].range == 40.0F);
+        CHECK(lights[1].colour == level::Colour{0.0F, 1.0F, 0.4F});
+
+        kind.emitter = -1;
+        CHECK(level::carried_lights(table, prop, kind, wick_at({1616, 400, -448})).size() == 1);
+    }
+    SUBCASE("a light at a bone that the model lacks is left out") {
+        kind.emitter = 2;
+        CHECK(level::carried_lights(table, prop, kind, no_bones).size() == 1);
+    }
+    SUBCASE("ahead and aside turn with the prop") {
+        prop.kind = 4;
+        auto lights = level::carried_lights(table, prop, kind, no_bones);
+        REQUIRE(lights.size() == 1);
+        check_place(lights[0], {102, 20, -20});
+
+        prop.angles = {100, 256, 300};
+        lights = level::carried_lights(table, prop, kind, no_bones);
+        REQUIRE(lights.size() == 1);
+        check_place(lights[0], {110, 20, -32});
+    }
+    SUBCASE("a light may stand between a bone and the prop") {
+        prop.kind = 5;
+        const auto lights = level::carried_lights(table, prop, kind, wick_at({1680, 480, -400}));
+        REQUIRE(lights.size() == 1);
+        CHECK(lights[0].position == formats::Vec3{103.5F, 25, -27.5F});
+    }
+    SUBCASE("a kind that the table does not have carries no light") {
+        prop.kind = 9;
+        CHECK(level::carried_lights(table, prop, kind, no_bones).empty());
+    }
 }
