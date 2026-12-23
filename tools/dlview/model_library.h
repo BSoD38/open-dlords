@@ -1,14 +1,17 @@
 #pragma once
 
+#include "odl/data/body_table.h"
 #include "odl/data/model_table.h"
 #include "odl/data/texture_rules.h"
 #include "odl/model/drawable.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 class ModelLibrary {
@@ -23,24 +26,46 @@ public:
     std::size_t find(std::string_view name) const;
     odl::model::Drawable load(const std::filesystem::path& file) const;
 
-    // The files whose animations may go with the model of `files()[index]`, besides its own.
+    // The files whose animations may go with a model, besides its own.
     struct Animations {
-        std::vector<std::filesystem::path> files;
+        struct Entry {
+            std::filesystem::path file;
+            // What the game plays it by on a creature's body.
+            std::optional<std::uint8_t> number;
+        };
+        std::vector<Entry> entries;
         // The game's table of models lists them, and a new object of the model plays the first.
         // Otherwise they are the viewer's guess: the files named like a `_basemodel` file.
         bool listed = false;
     };
+    // For a model that no body is made of.
     Animations animations_of(std::size_t index) const;
+    // A body's animations in the order of their numbers, with those of a way of holding a
+    // weapon over them. Those whose file the game does not have are left out.
+    Animations animations_of_body(std::size_t body, std::optional<std::uint8_t> style) const;
+
+    const odl::data::BodyTable& bodies() const { return bodies_; }
+    // The bodies of the game's table that are made of the model of `files()[index]`.
+    std::vector<std::size_t> bodies_of(std::size_t index) const;
+    // The place in `files` of a body's model. Throws when the game has no file for the body.
+    std::size_t file_of_body(std::size_t body) const;
+
     // The first animation of a file as it moves `model`. Nothing when the file has no animation,
     // or none that Granny plays on the model.
     std::optional<odl::model::Animation> animation(const std::filesystem::path& file,
                                                    const odl::model::Model& model) const;
 
 private:
+    // The place in `files_` of the file the game opens for a name of one of its tables.
+    std::optional<std::size_t> opened(std::string_view name) const;
+
     std::filesystem::path cache_dir_;
     odl::data::TextureRules rules_;
     odl::data::ModelTable table_;
+    odl::data::BodyTable bodies_;
     std::vector<std::filesystem::path> files_;
+    // By file name in lower case.
+    std::unordered_map<std::string, std::size_t> places_;
 };
 
 std::string describe(const odl::model::Drawable& drawable);

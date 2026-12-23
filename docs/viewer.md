@@ -27,13 +27,16 @@ dlview "/path/to/Dungeon Lords" chest
 ```
 
 The first argument is the folder of a game install. The second is the name of a file in its
-`grn_model` folder, with or without `.gr2`; without it the first model is shown.
+`grn_model` folder, with or without `.gr2`; without it the first model is shown. `--body`
+names a model by a creature's body instead.
 
 | Option | Does |
 |---|---|
 | `--shot <out.png>` | Draws one picture, writes it and leaves, without opening a window |
 | `--size <W>x<H>` | Size of the window or the picture; 1280x720 if not given |
 | `--yaw <degrees>`, `--pitch <degrees>`, `--zoom <factor>` | Where the camera starts |
+| `--body <number>` | Shows the model of a creature's [body](#bodies), with the animations the game gives it |
+| `--style <0-6>` | Gives the body the animations of a way to hold a weapon |
 | `--animation <file>` | Plays the animation of another file of `grn_model` on the model |
 | `--once` | Plays the animation once and holds its end, not round and round |
 | `--seconds <s>` | With `--shot`: how long the animation and the scrolling textures have run |
@@ -54,6 +57,8 @@ In the window:
 | Left, Right | The model before, the model after, past the files that hold nothing to draw |
 | Page Up, Page Down | 25 files back, 25 on |
 | Up, Down | The animation before, the animation after, of those that go with the model |
+| B | The next body that is made of the model |
+| S | The next way to hold a weapon: none, then each of the seven |
 | O | Plays the animation once at a time, or round and round |
 | R | Puts the camera back |
 | L | Lighting on and off |
@@ -76,9 +81,9 @@ The animations that go with a model, for Up and Down, are:
 - its own, which is the first;
 - for a model of the [model table](formats/model-table.md#animations), those of its chain.
   The viewer then starts with the first of the chain;
-- for a file with `_basemodel` in its name, as creatures and characters have, every other
-  file whose name starts the same up to there. That is the viewer's guess from the names,
-  not what the game does.
+- for the model of a [body](#bodies), those the game gives the body;
+- for any other file with `_basemodel` in its name, every other file whose name starts the
+  same up to there. That is the viewer's guess from the names, not what the game does.
 
 An animation of another file says nothing to a model unless it has a track group of the
 model's name; the viewer says so and the model stays as its bones have it.
@@ -88,14 +93,47 @@ starts it again a second after its end. The game can play an animation a number 
 and not without end; which ones it plays so was not read. One that leads from one state
 to another, as the opening of a chest does, only looks right played once.
 
+## Bodies
+
+A creature or a character is drawn as a body: a model with the animations the game keeps
+for it, each under a number ([formats/body-table.md](formats/body-table.md)).
+
+```sh
+dlview "/path/to/Dungeon Lords" --body 41
+dlview "/path/to/Dungeon Lords" --body 30 --style 2
+```
+
+- `--body` shows the model of a body. Going to a model with Left and Right shows it as a
+  body as well, when a body is made of it. The viewer prints the body's number and how many
+  animations it has, and starts the one with the number 0, in which the game has a new
+  creature stand.
+- Up and Down go through the body's animations in the order of their numbers. The title
+  and the output name the number with the file.
+- Three models are each made into several bodies, which differ in their scale or their
+  animations. B goes to the next body of the model.
+- A body starts in the style the game sets it up in, if any. `--style` and S give it
+  another: the style's animations take the place of those under the same numbers, and the
+  viewer starts the one with the number 9, the stance with the weapon in hand. The styles
+  are those of people. On an animal they are animations with nothing for its model.
+- Four numbers are no body, and three bodies name a model that the game has no file for.
+  For those `--body` ends with a message.
+
+The viewer shows what the files hold, not what the game makes of them:
+
+- An animation for the upper body alone, with `UTP` in its name, leaves the legs as the
+  skeleton has them. The game plays it over the animation the body is in
+  ([systems/creature-animation.md](systems/creature-animation.md#four-ways-to-play)).
+- The model is not drawn at the body's scale: the camera frames every model the same.
+- The models of the party's bodies are shown without what a character wears.
+
 ## The import
 
 The viewer needs the names that the executable lists for its textures
-([formats/texture-rules.md](formats/texture-rules.md#getting-the-rules)). Before it shows the
-first model, it has the importer write them, with the rest of what the importer takes out
-of the executable. Without `--import-dir` the imported files go into a folder `imported` in
-the per-user data folder that SDL gives for `open-dlords`. They are written again only when
-the executable is another one or the formats have changed.
+([formats/texture-rules.md](formats/texture-rules.md#getting-the-rules)) and the table of
+bodies. Before it shows the first model, it has the importer write them, with the rest of
+what the importer takes out of the executable. Without `--import-dir` the imported files go
+into a folder `imported` in the per-user data folder that SDL gives for `open-dlords`. They
+are written again only when the executable is another one or the formats have changed.
 
 ## Parts
 
@@ -117,7 +155,7 @@ Vulkan device it checks nothing. `ODL_RENDER_TEST_DEVICE` names the device it sh
 
 - One animation at a time, at full weight: nothing is blended or eased, and nothing moves
   a model along with its animation.
-- The viewer does not know which animations the game gives a creature or a character.
+- The viewer knows which animations a creature has, not when the game plays them.
 - The light is the viewer's own.
 - Each file is shown by itself: no level, no attachments, none of the pictures that take the
   place of a character's textures.

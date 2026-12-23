@@ -74,20 +74,6 @@ int scroll_at(std::string_view file, std::size_t sign) {
     return upper(at(file, sign)) == 'N' ? -amount : amount;
 }
 
-void append_text(std::vector<std::byte>& file, std::string_view text) {
-    append(file, text.size(), 1);
-    for (const char c : text) {
-        file.push_back(static_cast<std::byte>(c));
-    }
-}
-
-std::string read_text(ByteReader& reader) {
-    const auto bytes = reader.read_bytes(reader.read<std::uint8_t>());
-    std::string text(bytes.size(), '\0');
-    std::transform(bytes.begin(), bytes.end(), text.begin(), [](std::byte b) { return static_cast<char>(b); });
-    return text;
-}
-
 void require_whole(const TextureRules& rules) {
     if (rules.names.size() > TextureRules::max_names) {
         throw FormatError("texture rules: too many names");

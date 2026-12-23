@@ -74,6 +74,7 @@ names for records 385 and up; the lower records have only the name stored here.
 | 0x9C | u32 | Experience given when it dies | code |
 | 0xA2 | 2 × i16 | Treasure records in `D6TREAS.DAT`, 0 for none | code |
 | 0xA8 | 2 × u32 | 0 in the file; pointers to the loaded treasure records at run time | code |
+| 0xB0 | i16 | Body: what the creature is drawn as, a number of the [body table](body-table.md) | code |
 | 0xBC | 16 × 4 bytes | Gear: u8 placement, u8 chance in percent, u16 item number | values |
 | 0x128 | u32 | Scaled with the difficulty setting; up to 6000 | code |
 | 0x130 | u32 | Flags. `0x100000` exempts the creature from difficulty scaling | code |
@@ -89,6 +90,10 @@ headgear, 6 ranged weapon, 7 to 9 shoulder pieces, 11 body armour, 12 leg armour
 14 gloves, 15 boots. Placements 2, 3 and 10 hold a mix.
 
 The bytes not listed are not decoded, and most of them are in use.
+
+The records from 385 on are those of this game, and each has a body that the game has a
+model for. The records below 385 carry the names of other settings, and their body numbers
+do not fit the body table.
 
 ### Changes in the Steam release
 

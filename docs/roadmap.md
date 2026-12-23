@@ -63,8 +63,10 @@
 - [ ] Overworld terrain: the fields listed as open in that page
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
-- [ ] The light factors in that table, and the models of creatures, which are set up in
-      code
+- [ ] The light factors in that table
+- [x] The bodies of creatures and characters, which the executables set up in code,
+      imported: the model, scale and animations of each, and the animations of each way
+      to hold a weapon ([formats/body-table.md](formats/body-table.md))
 - [x] Granny GR2 models and animations: the container, both packings, meshes, skeletons,
       materials and animation curves ([formats/gr2.md](formats/gr2.md))
 - [x] Granny GR2: the textures packed inside the files
@@ -78,7 +80,14 @@
       of each group ([systems/model-drawing.md](systems/model-drawing.md))
 - [x] Standalone viewer: a model as its first animation starts ([viewer.md](viewer.md))
 - [x] Standalone viewer: a model playing its animations ([viewer.md](viewer.md#animations))
-- [ ] The animations of creatures and characters: which files, and when each is played
+- [x] Standalone viewer: a body with the animations the game gives it
+      ([viewer.md](viewer.md#bodies))
+- [x] When the game plays which animation of a creature, read from the Collector's Edition
+      ([systems/creature-animation.md](systems/creature-animation.md))
+- [ ] The table of actions imported: the animation of each action, the way it is played
+      and its easing; and the same read from the Steam release
+- [ ] Animations mixed as the game mixes them: one over another, eased in and out
+- [ ] A character with what it wears, each piece a model of its own on the body's bones
 - [ ] Standalone viewer: a level, a texture
 
 ## Phase 2: reverse-engineer the logic

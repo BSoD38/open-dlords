@@ -121,6 +121,9 @@ MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
         treasure = reader.read<std::int16_t>();
     }
 
+    reader.seek(0xB0);
+    monster.body = reader.read<std::int16_t>();
+
     reader.seek(0xBC);
     for (int i = 0; i < 16; ++i) {
         Gear gear;

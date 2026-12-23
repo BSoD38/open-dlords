@@ -26,20 +26,6 @@ enum SegmentFlag : std::uint8_t {
 constexpr std::size_t max_entries = 255;
 constexpr std::size_t max_fog_colours = 255;
 
-void append_text(std::vector<std::byte>& file, std::string_view text) {
-    append(file, text.size(), 1);
-    for (const char c : text) {
-        file.push_back(static_cast<std::byte>(c));
-    }
-}
-
-std::string read_text(ByteReader& reader) {
-    const auto bytes = reader.read_bytes(reader.read<std::uint8_t>());
-    std::string text(bytes.size(), '\0');
-    std::transform(bytes.begin(), bytes.end(), text.begin(), [](std::byte b) { return static_cast<char>(b); });
-    return text;
-}
-
 void append_name(std::vector<std::byte>& file, std::string_view name) {
     if (!SegmentTable::valid_name(name)) {
         throw FormatError("segment table: a level has no usable name");

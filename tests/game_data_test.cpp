@@ -1,3 +1,4 @@
+#include "odl/data/body_table.h"
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
@@ -61,6 +62,21 @@ std::vector<fs::path> install_dirs() {
         }
     }
     return dirs;
+}
+
+// Imports an install once for all the tests that read what the importer writes.
+const fs::path& imported_from(const fs::path& install) {
+    static std::map<fs::path, TemporaryDirectory> imports;
+    const auto [place, added] = imports.try_emplace(install);
+    if (added) {
+        try {
+            odl::importer::import_game(install, place->second.path);
+        } catch (...) {
+            imports.erase(place);
+            throw;
+        }
+    }
+    return place->second.path;
 }
 
 bool is_steam_edition(const fs::path& install) {
@@ -689,9 +705,8 @@ TEST_CASE("game data: the imported segment table gives the levels that the scene
     using odl::data::SegmentTable;
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
-        const TemporaryDirectory imported;
-        odl::importer::import_game(root, imported.path);
-        const auto table = SegmentTable::parse(read_file(imported.path / SegmentTable::file_name));
+        const auto& imported = imported_from(root);
+        const auto table = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
         const auto level_directory = game_file(root, R"(.*\.bsp)").parent_path();
         const auto scene_directory = game_file(root, R"(events\.dcl)").parent_path();
 
@@ -775,9 +790,8 @@ TEST_CASE("game data: the imported segment settings fit the segments and the fil
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
-        const TemporaryDirectory imported;
-        odl::importer::import_game(root, imported.path);
-        const auto table = SegmentTable::parse(read_file(imported.path / SegmentTable::file_name));
+        const auto& imported = imported_from(root);
+        const auto table = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
         const auto water_directory = find_file_ignoring_case(root, "waterart");
         REQUIRE(water_directory.has_value());
 
@@ -831,9 +845,8 @@ TEST_CASE("game data: the imported settings of single levels are those the frame
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
-        const TemporaryDirectory imported;
-        odl::importer::import_game(root, imported.path);
-        const auto table = SegmentTable::parse(read_file(imported.path / SegmentTable::file_name));
+        const auto& imported = imported_from(root);
+        const auto table = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
 
         std::map<std::size_t, std::size_t> levels_with_settings;
         for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
@@ -878,9 +891,8 @@ TEST_CASE("game data: the imported fog colours follow the daylight the way the g
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
-        const TemporaryDirectory imported;
-        odl::importer::import_game(root, imported.path);
-        const auto table = SegmentTable::parse(read_file(imported.path / SegmentTable::file_name));
+        const auto& imported = imported_from(root);
+        const auto table = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
 
         const auto& colours = table.fog_colours;
         REQUIRE(colours.size() == (steam ? 9 : 6));
@@ -929,9 +941,8 @@ TEST_CASE("game data: the imported arrivals lie in the terrain and inside the le
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
-        const TemporaryDirectory imported;
-        odl::importer::import_game(root, imported.path);
-        const auto table = SegmentTable::parse(read_file(imported.path / SegmentTable::file_name));
+        const auto& imported = imported_from(root);
+        const auto table = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
         const auto level_directory = game_file(root, R"(.*\.bsp)").parent_path();
 
         std::vector<std::size_t> outside_every_level;
@@ -1174,9 +1185,8 @@ TEST_CASE("game data: the imported sprite kinds name pictures of the game and co
     std::vector<SpriteKindTable> tables;
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
-        const TemporaryDirectory imported;
-        odl::importer::import_game(root, imported.path);
-        const auto table = SpriteKindTable::parse(read_file(imported.path / SpriteKindTable::file_name));
+        const auto& imported = imported_from(root);
+        const auto table = SpriteKindTable::parse(read_file(imported / SpriteKindTable::file_name));
         REQUIRE(table.kinds.size() == (is_steam_edition(root) ? 43 : 30));
         CHECK(table.kind(0) == SpriteKind{"FERNA_256.BMP", 5.0F, 1.0F});
         CHECK(table.kind(9) == SpriteKind{"FLOWERSA.AL8", 768.0F, 0.35F});
@@ -1231,10 +1241,9 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
-        const TemporaryDirectory imported;
-        odl::importer::import_game(root, imported.path);
-        const auto table = ModelTable::parse(read_file(imported.path / ModelTable::file_name));
-        const auto sprites = SpriteKindTable::parse(read_file(imported.path / SpriteKindTable::file_name));
+        const auto& imported = imported_from(root);
+        const auto table = ModelTable::parse(read_file(imported / ModelTable::file_name));
+        const auto sprites = SpriteKindTable::parse(read_file(imported / SpriteKindTable::file_name));
         REQUIRE(table.models.size() == (steam ? 575 : 564));
         CHECK(table.model(0) == Model{"", 8.0F, {}, {}, {}});
         CHECK(table.model(18) == Model{"treeT2PineA.grn", 12.34F, {}, 21, 22});
@@ -1328,6 +1337,132 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
         CHECK(placed == (steam ? 32040 : 37973));
         CHECK(placed_with_leaves == (steam ? 10681 : 15766));
         CHECK(placed_without_file == 0);
+    }
+}
+
+TEST_CASE("game data: the imported bodies name files of the game and cover the bodies of its monsters") {
+    using odl::data::Body;
+    using odl::data::BodyTable;
+    using odl::data::ModelTable;
+    // The records before it are not of this game, and their bodies are those of another table.
+    constexpr std::size_t first_monster_of_the_game = 385;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto table = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        REQUIRE(table.bodies.size() == 162);
+        REQUIRE(table.style_sets.size() == 7);
+        CHECK(table.body(2) == Body{});
+        CHECK(table.body(41).model.file == "WOLF_basemodel.grn");
+        CHECK(table.body(41).model.scale == 7.6F);
+        CHECK(table.body(79).model.leaves == 29);
+        CHECK(table.body(162) == table.body(0));
+
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        std::set<std::string> files;
+        for (const auto& entry : fs::directory_iterator(*folder)) {
+            auto name = entry.path().filename().string();
+            std::transform(name.begin(), name.end(), name.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            files.insert(name);
+        }
+        const auto shipped = [&files](std::string_view name) {
+            auto opened = ModelTable::opened_file(name);
+            std::transform(opened.begin(), opened.end(), opened.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return files.contains(opened);
+        };
+        std::vector<std::size_t> without_model;
+        std::vector<std::size_t> without_file;
+        std::vector<std::size_t> without_an_animation;
+        std::size_t set_up_in_a_style = 0;
+        for (std::size_t number = 0; number < table.bodies.size(); ++number) {
+            const auto& body = table.bodies[number];
+            CAPTURE(number);
+            if (body.model.file.empty()) {
+                without_model.push_back(number);
+                continue;
+            }
+            if (!shipped(body.model.file)) {
+                without_file.push_back(number);
+            }
+            const auto& animations = body.model.animations;
+            // A new creature stands in the animation with the number 0.
+            REQUIRE(!animations.empty());
+            CHECK(animations.front().number == 0);
+            if (!std::all_of(animations.begin(), animations.end(),
+                             [&](const auto& animation) { return shipped(animation.file); })) {
+                without_an_animation.push_back(number);
+            }
+            set_up_in_a_style += body.style.has_value();
+        }
+        // No monster of the game has one of these bodies.
+        CHECK(without_model == std::vector<std::size_t>{2, 12, 13, 127});
+        CHECK(without_file == std::vector<std::size_t>{3, 4, 5});
+        CHECK(without_an_animation == std::vector<std::size_t>{3, 4, 5, 6});
+        CHECK(set_up_in_a_style == 42);
+
+        for (const auto& set : table.style_sets) {
+            for (const auto& style : set) {
+                // Every style has its own stance with the weapon in hand.
+                REQUIRE(!style.empty());
+                CHECK(style.front().number == 9);
+                CHECK(std::all_of(style.begin(), style.end(), [&](const auto& animation) { return shipped(animation.file); }));
+            }
+        }
+
+        const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
+        std::set<std::int16_t> bodies_of_monsters;
+        for (std::size_t number = first_monster_of_the_game; number <= monsters.count(); ++number) {
+            CAPTURE(number);
+            const auto body = MonsterRecord::parse(monsters.record(number)).body;
+            REQUIRE(body > 0);
+            REQUIRE(static_cast<std::size_t>(body) < table.bodies.size());
+            CHECK(shipped(table.body(static_cast<std::size_t>(body)).model.file));
+            bodies_of_monsters.insert(body);
+        }
+        CHECK(bodies_of_monsters.size() == 139);
+    }
+}
+
+TEST_CASE("game data: the bodies' animations move the models they are played on") {
+    using odl::data::BodyTable;
+    using odl::data::ModelTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto table = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        std::size_t played = 0;
+        std::size_t without_tracks = 0;
+        // Every sixteenth body, with the animations of the style it is set up in.
+        for (std::size_t number = 9; number < table.bodies.size(); number += 16) {
+            const auto& body = table.bodies[number];
+            const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(body.model.file));
+            if (!file) {
+                continue;
+            }
+            CAPTURE(number);
+            const auto scene = Gr2Scene::parse(read_file(*file));
+            REQUIRE(!scene.models.empty());
+            const auto model = odl::model::Drawable::build(scene, {}, [](std::string_view) { return std::nullopt; }).models.at(0);
+            for (const auto& animation : table.animations(body, body.style)) {
+                const auto animation_file = find_file_ignoring_case(*folder, ModelTable::opened_file(animation.file));
+                REQUIRE(animation_file);
+                CAPTURE(animation.file);
+                const auto bound = odl::model::Animation::bind(Gr2Scene::parse(read_file(*animation_file)), 0, model);
+                ++played;
+                without_tracks += !bound.has_value();
+                if (bound) {
+                    CHECK(bound->duration > 0.0F);
+                    CHECK(bound->pose(model, bound->duration / 2).size() == model.bones.size());
+                }
+            }
+        }
+        CHECK(played == 264);
+        CHECK(without_tracks == 0);
     }
 }
 
@@ -1527,9 +1662,8 @@ TEST_CASE("game data: the imported texture rules read the names of the textures 
 
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
-        const TemporaryDirectory imported;
-        odl::importer::import_game(root, imported.path);
-        const auto rules = TextureRules::parse(read_file(imported.path / TextureRules::file_name));
+        const auto& imported = imported_from(root);
+        const auto rules = TextureRules::parse(read_file(imported / TextureRules::file_name));
         const auto listed_as = [&rules](std::uint8_t flags) {
             return std::count_if(rules.names.begin(), rules.names.end(),
                                  [flags](const TextureRules::Named& named) { return named.flags == flags; });
@@ -1575,9 +1709,8 @@ TEST_CASE("game data: the models that the table gives leaves have bones for them
     using odl::data::ModelTable;
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
-        const TemporaryDirectory imported;
-        odl::importer::import_game(root, imported.path);
-        const auto table = ModelTable::parse(read_file(imported.path / ModelTable::file_name));
+        const auto& imported = imported_from(root);
+        const auto table = ModelTable::parse(read_file(imported / ModelTable::file_name));
         const auto folder = find_file_ignoring_case(root, "grn_model");
         REQUIRE(folder);
 
@@ -1695,9 +1828,8 @@ TEST_CASE("game data: the models build into what the viewer draws") {
 
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
-        const TemporaryDirectory imported;
-        odl::importer::import_game(root, imported.path);
-        const auto rules = TextureRules::parse(read_file(imported.path / TextureRules::file_name));
+        const auto& imported = imported_from(root);
+        const auto rules = TextureRules::parse(read_file(imported / TextureRules::file_name));
         const auto cache_dir = find_file_ignoring_case(root, "CacheTex");
         REQUIRE(cache_dir);
         std::map<std::string, std::optional<Picture>, std::less<>> loose;

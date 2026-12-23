@@ -290,6 +290,14 @@ std::uint32_t X86Machine::alu(int operation, std::uint32_t a, std::uint32_t b, i
     return result;
 }
 
+// INC and DEC leave the carry flag as it is.
+std::uint32_t X86Machine::one_more_or_less(std::uint32_t value, bool less, int bytes) {
+    const bool carry = carry_;
+    const auto result = alu(less ? Sub : Add, value, 1, bytes);
+    carry_ = carry;
+    return result;
+}
+
 std::uint32_t X86Machine::shift(int operation, std::uint32_t value, std::uint32_t count, int bytes) {
     const auto bits = static_cast<std::uint32_t>(bytes * 8);
     const auto mask = mask_of(bytes);
@@ -376,6 +384,11 @@ void X86Machine::step() {
                 set_reg(EAX, result, bytes);
             }
         }
+        return;
+    }
+    if (opcode >= 0x40 && opcode <= 0x4F) {
+        const int index = opcode & 7;
+        set_reg(index, one_more_or_less(get_reg(index, operand_bytes), opcode >= 0x48, operand_bytes), operand_bytes);
         return;
     }
     if (opcode >= 0x50 && opcode <= 0x57) {
@@ -554,9 +567,14 @@ void X86Machine::step() {
         eip_ += offset;
         return;
     }
+    case 0xFE:
     case 0xFF: {
         const auto modrm = decode_modrm();
-        if (modrm.reg == 2) {
+        if (modrm.reg == 0 || modrm.reg == 1) {
+            store(modrm.rm, one_more_or_less(load(modrm.rm, bytes), modrm.reg == 1, bytes), bytes);
+        } else if (opcode == 0xFE) {
+            unsupported();
+        } else if (modrm.reg == 2) {
             call_routine(load(modrm.rm, 4));
         } else if (modrm.reg == 4) {
             eip_ = load(modrm.rm, 4);

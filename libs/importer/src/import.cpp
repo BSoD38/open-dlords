@@ -1,5 +1,6 @@
 #include "odl/importer/import.h"
 
+#include "odl/data/body_table.h"
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
@@ -7,6 +8,7 @@
 #include "odl/data/texture_rules.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/io.h"
+#include "odl/importer/body_extraction.h"
 #include "odl/importer/item_decoding.h"
 #include "odl/importer/item_extraction.h"
 #include "odl/importer/model_extraction.h"
@@ -52,10 +54,15 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     models.source = source;
     auto textures = extract_texture_rules(image);
     textures.source = source;
+    auto bodies = extract_bodies(image);
+    bodies.source = source;
     const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
-    if (!std::all_of(models.models.begin(), models.models.end(), [&](const data::Model& model) {
-            return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
-        })) {
+    const auto has_known_leaves = [&](const data::Model& model) {
+        return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
+    };
+    if (!std::all_of(models.models.begin(), models.models.end(), has_known_leaves) ||
+        !std::all_of(bodies.bodies.begin(), bodies.bodies.end(),
+                     [&](const data::Body& body) { return has_known_leaves(body.model); })) {
         throw FormatError("import: a model has leaves of a sprite kind that the game does not have");
     }
 
@@ -65,6 +72,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     formats::write_file(output_dir / data::SpriteKindTable::file_name, sprites.serialize());
     formats::write_file(output_dir / data::ModelTable::file_name, models.serialize());
     formats::write_file(output_dir / data::TextureRules::file_name, textures.serialize());
+    formats::write_file(output_dir / data::BodyTable::file_name, bodies.serialize());
 }
 
 bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
@@ -73,8 +81,9 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
     const auto sprites_path = output_dir / data::SpriteKindTable::file_name;
     const auto models_path = output_dir / data::ModelTable::file_name;
     const auto textures_path = output_dir / data::TextureRules::file_name;
+    const auto bodies_path = output_dir / data::BodyTable::file_name;
     if (!fs::exists(items_path) || !fs::exists(segments_path) || !fs::exists(sprites_path) ||
-        !fs::exists(models_path) || !fs::exists(textures_path)) {
+        !fs::exists(models_path) || !fs::exists(textures_path) || !fs::exists(bodies_path)) {
         return true;
     }
     const auto source = data::SourceId::of(formats::read_file(find_game_executable(game_dir)));
@@ -83,7 +92,8 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
                data::SegmentTable::parse(formats::read_file(segments_path)).source != source ||
                data::SpriteKindTable::parse(formats::read_file(sprites_path)).source != source ||
                data::ModelTable::parse(formats::read_file(models_path)).source != source ||
-               data::TextureRules::parse(formats::read_file(textures_path)).source != source;
+               data::TextureRules::parse(formats::read_file(textures_path)).source != source ||
+               data::BodyTable::parse(formats::read_file(bodies_path)).source != source;
     } catch (const FormatError&) {
         return true;
     }

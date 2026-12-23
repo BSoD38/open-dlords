@@ -1,4 +1,5 @@
 add_library(odl_data
+    src/body_table.cpp
     src/item_table.cpp
     src/model_table.cpp
     src/segment_table.cpp

@@ -111,6 +111,8 @@ struct MonsterRecord {
     std::uint32_t experience = 0;
     // D6TREAS.DAT records, 0 for none.
     std::array<std::int16_t, 2> treasures{};
+    // What it is drawn as: a number in the table of bodies that the game builds in code.
+    std::int16_t body = 0;
     std::vector<Gear> gear;
     std::uint32_t flags = 0;
     // D6MONSND.DAT record.

@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace odl::data {
@@ -18,6 +19,21 @@ inline void append(std::vector<std::byte>& bytes, std::uint64_t value, std::size
     for (std::size_t i = 0; i < width; ++i) {
         bytes.push_back(static_cast<std::byte>(value >> (8 * i)));
     }
+}
+
+// A text of up to 255 characters, behind its length.
+inline void append_text(std::vector<std::byte>& file, std::string_view text) {
+    append(file, text.size(), 1);
+    for (const char c : text) {
+        file.push_back(static_cast<std::byte>(c));
+    }
+}
+
+inline std::string read_text(formats::ByteReader& reader) {
+    const auto bytes = reader.read_bytes(reader.read<std::uint8_t>());
+    std::string text(bytes.size(), '\0');
+    std::transform(bytes.begin(), bytes.end(), text.begin(), [](std::byte b) { return static_cast<char>(b); });
+    return text;
 }
 
 // Every imported file starts with what it is, the version of its layout and the

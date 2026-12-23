@@ -1,6 +1,7 @@
 #include "odl/data/model_table.h"
 
 #include "imported_file.h"
+#include "model_file.h"
 
 #include <algorithm>
 #include <bit>
@@ -16,25 +17,6 @@ namespace {
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'M'}};
 // Raise whenever the layout or the meaning of a field changes.
 constexpr std::uint32_t format_version = 1;
-
-enum ModelFlag : std::uint8_t {
-    HasLeaves = 1,
-    HasSecondLeaves = 2,
-};
-
-void append_text(std::vector<std::byte>& file, std::string_view text) {
-    append(file, text.size(), 1);
-    for (const char c : text) {
-        file.push_back(static_cast<std::byte>(c));
-    }
-}
-
-std::string read_text(ByteReader& reader) {
-    const auto bytes = reader.read_bytes(reader.read<std::uint8_t>());
-    std::string text(bytes.size(), '\0');
-    std::transform(bytes.begin(), bytes.end(), text.begin(), [](std::byte b) { return static_cast<char>(b); });
-    return text;
-}
 
 void require_whole(const ModelTable& table) {
     if (table.models.size() > ModelTable::max_models) {
@@ -95,23 +77,7 @@ ModelTable ModelTable::parse(std::span<const std::byte> file) {
     }
     table.models.resize(count);
     for (auto& model : table.models) {
-        model.file = read_text(reader);
-        model.scale = reader.read<float>();
-        const auto flags = reader.read<std::uint8_t>();
-        if ((flags & ~(HasLeaves | HasSecondLeaves)) != 0) {
-            throw FormatError("model table: a model of a kind the reader does not know");
-        }
-        if ((flags & HasLeaves) != 0) {
-            model.leaves = reader.read<std::uint16_t>();
-        }
-        if ((flags & HasSecondLeaves) != 0) {
-            model.second_leaves = reader.read<std::uint16_t>();
-        }
-        model.animations.resize(reader.read<std::uint8_t>());
-        for (auto& animation : model.animations) {
-            animation.number = reader.read<std::uint8_t>();
-            animation.file = read_text(reader);
-        }
+        model = read_model(reader, "model table");
     }
     if (!reader.at_end()) {
         throw FormatError("model table: more data than the models take");
@@ -125,20 +91,7 @@ std::vector<std::byte> ModelTable::serialize() const {
     auto file = start_imported_file(magic, format_version, source);
     append(file, models.size(), 4);
     for (const auto& model : models) {
-        append_text(file, model.file);
-        append(file, std::bit_cast<std::uint32_t>(model.scale), 4);
-        append(file, (model.leaves ? HasLeaves : 0) | (model.second_leaves ? HasSecondLeaves : 0), 1);
-        if (model.leaves) {
-            append(file, *model.leaves, 2);
-        }
-        if (model.second_leaves) {
-            append(file, *model.second_leaves, 2);
-        }
-        append(file, model.animations.size(), 1);
-        for (const auto& animation : model.animations) {
-            append(file, animation.number, 1);
-            append_text(file, animation.file);
-        }
+        append_model(file, model);
     }
     return file;
 }

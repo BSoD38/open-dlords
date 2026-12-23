@@ -58,6 +58,7 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
     }
     rules_ = data::TextureRules::parse(formats::read_file(import_dir / data::TextureRules::file_name));
     table_ = data::ModelTable::parse(formats::read_file(import_dir / data::ModelTable::file_name));
+    bodies_ = data::BodyTable::parse(formats::read_file(import_dir / data::BodyTable::file_name));
 
     const auto models = formats::find_file_ignoring_case(game_dir, model_dir);
     if (!models) {
@@ -71,6 +72,9 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
     std::sort(files_.begin(), files_.end(), [](const fs::path& a, const fs::path& b) {
         return lower(a.filename().string()) < lower(b.filename().string());
     });
+    for (std::size_t index = 0; index < files_.size(); ++index) {
+        places_.emplace(lower(files_[index].filename().string()), index);
+    }
     cache_dir_ = formats::find_file_ignoring_case(game_dir, cache_dir).value_or(game_dir / cache_dir);
 }
 
@@ -100,22 +104,54 @@ model::Drawable ModelLibrary::load(const fs::path& file) const {
     });
 }
 
+std::optional<std::size_t> ModelLibrary::opened(std::string_view name) const {
+    const auto found = places_.find(lower(data::ModelTable::opened_file(name)));
+    return found == places_.end() ? std::nullopt : std::optional(found->second);
+}
+
+std::vector<std::size_t> ModelLibrary::bodies_of(std::size_t index) const {
+    std::vector<std::size_t> bodies;
+    for (std::size_t body = 0; body < bodies_.bodies.size(); ++body) {
+        const auto& file = bodies_.bodies[body].model.file;
+        if (!file.empty() && opened(file) == index) {
+            bodies.push_back(body);
+        }
+    }
+    return bodies;
+}
+
+std::size_t ModelLibrary::file_of_body(std::size_t body) const {
+    const auto& file = body < bodies_.bodies.size() ? bodies_.bodies[body].model.file : std::string();
+    const auto index = file.empty() ? std::nullopt : opened(file);
+    if (!index) {
+        throw std::runtime_error("the game has no model for body " + std::to_string(body));
+    }
+    return *index;
+}
+
+ModelLibrary::Animations ModelLibrary::animations_of_body(std::size_t body, std::optional<std::uint8_t> style) const {
+    Animations animations;
+    animations.listed = true;
+    for (const auto& animation : bodies_.animations(bodies_.body(body), style)) {
+        if (const auto index = opened(animation.file)) {
+            animations.entries.push_back({files_[*index], animation.number});
+        }
+    }
+    return animations;
+}
+
 ModelLibrary::Animations ModelLibrary::animations_of(std::size_t index) const {
     constexpr std::string_view base = "_basemodel";
     Animations animations;
     const auto name = lower(files_.at(index).filename().string());
-    const auto named = [&](std::string_view wanted) {
-        return std::find_if(files_.begin(), files_.end(),
-                            [&](const fs::path& file) { return lower(file.filename().string()) == wanted; });
-    };
     for (const auto& model : table_.models) {
         if (model.animations.empty() || lower(data::ModelTable::opened_file(model.file)) != name) {
             continue;
         }
         animations.listed = true;
         for (const auto& animation : model.animations) {
-            if (const auto file = named(lower(data::ModelTable::opened_file(animation.file))); file != files_.end()) {
-                animations.files.push_back(*file);
+            if (const auto file = opened(animation.file)) {
+                animations.entries.push_back({files_[*file], std::nullopt});
             }
         }
         return animations;
@@ -126,7 +162,7 @@ ModelLibrary::Animations ModelLibrary::animations_of(std::size_t index) const {
         for (const auto& file : files_) {
             const auto other = lower(file.stem().string());
             if (other.starts_with(start) && other.find(base) == std::string::npos) {
-                animations.files.push_back(file);
+                animations.entries.push_back({file, std::nullopt});
             }
         }
     }

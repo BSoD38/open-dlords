@@ -1,3 +1,4 @@
+#include "body_code.h"
 #include "byte_builder.h"
 #include "model_code.h"
 #include "pe_builder.h"
@@ -6,6 +7,7 @@
 #include "temporary_directory.h"
 #include "texture_name_code.h"
 
+#include "odl/data/body_table.h"
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
@@ -13,6 +15,7 @@
 #include "odl/data/texture_rules.h"
 #include "odl/formats/byte_reader.h"
 #include "odl/formats/io.h"
+#include "odl/importer/body_extraction.h"
 #include "odl/importer/import.h"
 #include "odl/importer/item_decoding.h"
 #include "odl/importer/item_extraction.h"
@@ -34,6 +37,8 @@
 #include <vector>
 
 using namespace odl::importer;
+using odl::data::Body;
+using odl::data::BodyTable;
 using odl::data::ItemTable;
 using odl::data::Model;
 using odl::data::ModelTable;
@@ -118,6 +123,24 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x402000) == 15);
         CHECK(u32_at(machine, 0x402004) == 0x1234);
         CHECK(u32_at(machine, 0x402008) == 0x8034);
+    }
+    SUBCASE("adding one and taking one away leave the carry as it was") {
+        // mov eax,0xffffffff; add eax,1; inc eax; adc eax,0; mov [0x402000],eax
+        // mov ecx,1; dec ecx; jnz not_zero; mov dword [0x402004],1
+        // not_zero: dec cx; mov [0x402008],ecx; inc byte [0x40200c]; inc byte [0x40200c]
+        // dec dword [0x402010]; inc dword [0x402014]; ret
+        const auto image = image_with("b8 ff ff ff ff 83 c0 01 40 83 d0 00 a3 00 20 40 00 "
+                                      "b9 01 00 00 00 49 75 0a c7 05 04 20 40 00 01 00 00 00 "
+                                      "66 49 89 0d 08 20 40 00 fe 05 0c 20 40 00 fe 05 0c 20 40 00 "
+                                      "ff 0d 10 20 40 00 ff 05 14 20 40 00 c3");
+        X86Machine machine(image);
+        machine.call(code_address, step_limit);
+        CHECK(u32_at(machine, 0x402000) == 2);
+        CHECK(u32_at(machine, 0x402004) == 1);
+        CHECK(u32_at(machine, 0x402008) == 0xFFFF);
+        CHECK(u32_at(machine, 0x40200C) == 2);
+        CHECK(u32_at(machine, 0x402010) == 0xFFFFFFFF);
+        CHECK(u32_at(machine, 0x402014) == 1);
     }
     SUBCASE("calls with stack arguments") {
         // push 7; push 3; mov ecx,2; call f; ret
@@ -527,11 +550,15 @@ std::vector<std::byte> executable_with_code(const std::vector<std::byte>& code) 
 }
 
 constexpr std::uint32_t model_memory_address = 0x418000;
+// A slot's record, to past the scale at its end.
+constexpr std::uint32_t body_memory_size = 0x5000;
 
-std::vector<std::byte> game_executable(const std::vector<TestModel>& models = test_models()) {
+std::vector<std::byte> game_executable(const std::vector<TestModel>& models = test_models(),
+                                       const std::vector<TestBody>& bodies = test_bodies()) {
     const auto loader = build_segment_loader(0x414000, 0x415000, test_segments());
     const auto model_code = build_model_code(0x417000, model_memory_address, models, test_animations());
     const auto texture_code = build_texture_name_code(0x419000, test_texture_names());
+    const auto body_code = build_body_code(0x41A000, 0x41C000, bodies, test_styles());
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
@@ -539,7 +566,9 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".text3", 0x16000, 0x1000, build_sprite_code(0x416000, test_sprite_kinds()), true},
                                  {".text4", 0x17000, 0x1000, model_code, true},
                                  {".bss", 0x18000, 0x1000, {}, false},
-                                 {".text5", 0x19000, 0x1000, texture_code, true}});
+                                 {".text5", 0x19000, 0x1000, texture_code, true},
+                                 {".text6", 0x1A000, 0x2000, body_code, true},
+                                 {".bss2", 0x1C000, body_memory_size, {}, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -558,6 +587,13 @@ PeImage image_with_models(const std::vector<TestModel>& models, const TestModelC
 PeImage image_with_textures(const std::vector<TestTextureName>& names, const TestTextureCode& shape = {}) {
     return PeImage::parse(
         build_pe(image_base, {{".text", 0x1000, 0x1000, build_texture_name_code(code_address, names, shape), true}}));
+}
+
+PeImage image_with_bodies(const std::vector<TestBody>& bodies, const TestStyles& styles = test_styles(),
+                          const TestBodyCode& shape = {}) {
+    const auto code = build_body_code(code_address, 0x403000, bodies, styles, shape);
+    return PeImage::parse(build_pe(image_base, {{".text", 0x1000, 0x2000, code, true},
+                                                {".bss", 0x3000, body_memory_size, {}, false}}));
 }
 
 PeImage image_with_code(const std::vector<std::byte>& code) {
@@ -700,6 +736,85 @@ TEST_CASE("extract_models") {
     }
 }
 
+TEST_CASE("extract_bodies") {
+    using Animations = std::vector<Model::Animation>;
+
+    SUBCASE("runs the set-up for each number up to the last that is not set up as body 0") {
+        const auto table = extract_bodies(image_with_bodies(test_bodies()));
+        REQUIRE(table.bodies.size() == 7);
+        const Animations guard{{0, "guard_idle.grn"}, {1, "guard_walk.grn"}, {40, "guard_hit.grn"}};
+        CHECK(table.bodies[0] == Body{{"guard_base.grn", 7.5F, guard, {}, {}}, {}, 0});
+        CHECK(table.bodies[2] == Body{});
+        CHECK(table.bodies[4].model == Model{"oak_walker.GR2", 10.0F, {{0, "oak_idle.grn"}, {131, "oak_wake.grn"}}, 2, {}});
+        CHECK(table.source == odl::data::SourceId{});
+    }
+    SUBCASE("takes a name as the routine hands it on, in the order of the numbers") {
+        const auto table = extract_bodies(image_with_bodies(test_bodies()));
+        const Animations man{{0, "MANA_idle.grn"}, {1, "MANA_walk.grn"}, {70, "MANA_look.grn"}};
+        CHECK(table.bodies[1].model == Model{"MANA_base.gr2", 7.2F, man, {}, {}});
+        CHECK(table.bodies[3].model == Model{"WOMA_base.gr2", 7.0F, {{0, "WOMA_idle.grn"}}, {}, {}});
+    }
+    SUBCASE("a body whose set-up names no model is no body, whatever animations it gets") {
+        CHECK(extract_bodies(image_with_bodies(test_bodies())).bodies[5] == Body{});
+    }
+    SUBCASE("keeps the style a body is set up in apart from its own animations") {
+        const auto table = extract_bodies(image_with_bodies(test_bodies()));
+        CHECK(table.bodies[3].style == 2);
+        CHECK(table.bodies[3].model.animations == Animations{{0, "WOMA_idle.grn"}});
+        CHECK(table.bodies[6].style == 5);
+        CHECK(table.bodies[6].model.animations == Animations{{0, "MANA_idle.grn"}, {9, "MANA_guard.grn"}});
+        CHECK(!table.bodies[1].style);
+    }
+    SUBCASE("reads each style's animations for every body and keeps each set once") {
+        const auto table = extract_bodies(image_with_bodies(test_bodies()));
+        REQUIRE(table.style_sets.size() == 2);
+        CHECK(table.style_sets[0][0] == Animations{{9, "MANA_fists.grn"}, {11, "MANA_punch.grn"}});
+        CHECK(table.style_sets[0][1].empty());
+        CHECK(table.style_sets[0][2] == Animations{{9, "MANA_long_stance.grn"}, {10, "MANA_long_swing.grn"}});
+        CHECK(table.style_sets[0][5] == Animations{{9, "MANA_staff_stance.grn"}});
+        CHECK(table.style_sets[1][0] == Animations{{9, "WOMA_fists.grn"}, {11, "WOMA_punch.grn"}});
+        CHECK(table.style_sets[1][5] == Animations{{9, "WOMA_staff_stance.grn"}});
+        for (std::size_t number = 0; number < table.bodies.size(); ++number) {
+            CHECK(table.bodies[number].style_set == (number == 3 ? 1 : 0));
+        }
+        CHECK(table.animations(table.bodies[6], table.bodies[6].style) ==
+              Animations{{0, "MANA_idle.grn"}, {9, "MANA_staff_stance.grn"}});
+    }
+    SUBCASE("fails when no routine sets up a body's model") {
+        const char* none = "bodies: no routine in the executable sets up a body's model";
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_code(from_hex("C3"))), none, FormatError);
+        TestBodyCode other_message;
+        other_message.message = "DAKGRANNY_MAX_MODELS EXCEEDED";
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_bodies(), test_styles(), other_message)), none,
+                             FormatError);
+        auto without_a_first = test_bodies();
+        without_a_first[0] = {};
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(without_a_first)), none, FormatError);
+    }
+    SUBCASE("fails when no routine gives and takes the animations of a style") {
+        const char* none = "bodies: no routine in the executable gives a body the animations of a style";
+        TestBodyCode silent;
+        silent.style_routine_complains = false;
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_bodies(), test_styles(), silent)), none, FormatError);
+        TestBodyCode keeping;
+        keeping.taking_away_hands_on_files = true;
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_bodies(), test_styles(), keeping)), none, FormatError);
+        CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(test_bodies(), {})), none, FormatError);
+    }
+    SUBCASE("fails on a body that is not one") {
+        const char* senseless = "bodies: a body the importer cannot make sense of";
+        const auto fails_with = [&](const TestBody& body) {
+            auto bodies = test_bodies();
+            bodies[4] = body;
+            CHECK_THROWS_WITH_AS(extract_bodies(image_with_bodies(bodies)), senseless, FormatError);
+        };
+        fails_with({"..\\oak.gr2", 10.0F, {{0, "oak_idle.grn"}}});
+        fails_with({"oak.gr2", 0.0F, {{0, "oak_idle.grn"}}});
+        fails_with({"oak.gr2", 10.0F, {{0, "oak_idle.grn"}, {1, "oak idle.grn"}}});
+        fails_with({"oak.gr2", 10.0F, {{0, "oak_idle.grn"}}, 7});
+    }
+}
+
 TEST_CASE("extract_texture_rules") {
     using Named = TextureRules::Named;
 
@@ -805,6 +920,12 @@ TEST_CASE("import") {
         CHECK(textures.source == odl::data::SourceId::of(executable));
         REQUIRE(textures.names.size() == 5);
         CHECK(textures.traits_of("oakleaves.tga").flags == TextureTraits::Masked);
+
+        const auto bodies = BodyTable::parse(odl::formats::read_file(imported.path / BodyTable::file_name));
+        CHECK(bodies.source == odl::data::SourceId::of(executable));
+        REQUIRE(bodies.bodies.size() == 7);
+        CHECK(bodies.body(4).model.leaves == 2);
+        CHECK(bodies.style_sets.size() == 2);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);
@@ -837,6 +958,11 @@ TEST_CASE("import") {
         CHECK(!import_needed(game.path, imported.path));
         std::filesystem::remove(imported.path / TextureRules::file_name);
         CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        std::filesystem::remove(imported.path / BodyTable::file_name);
+        CHECK(import_needed(game.path, imported.path));
     }
     SUBCASE("fails when a model has leaves of a sprite kind that the table of kinds lacks") {
         auto models = test_models();
@@ -845,6 +971,13 @@ TEST_CASE("import") {
         CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
                              "import: a model has leaves of a sprite kind that the game does not have", FormatError);
         CHECK(!std::filesystem::exists(imported.path / ModelTable::file_name));
+
+        auto bodies = test_bodies();
+        bodies[4].leaves = 3;
+        odl::formats::write_file(game.path / "DLords.EXE", game_executable(test_models(), bodies));
+        CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
+                             "import: a model has leaves of a sprite kind that the game does not have", FormatError);
+        CHECK(!std::filesystem::exists(imported.path / BodyTable::file_name));
     }
     SUBCASE("fails on an executable that lacks one of the tables") {
         odl::formats::write_file(game.path / "DLords.EXE", executable_with_code(builder_code()));

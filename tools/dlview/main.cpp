@@ -35,6 +35,8 @@ struct Options {
     fs::path game_dir;
     std::string model;
     std::string animation;
+    std::optional<std::size_t> body;
+    std::optional<std::uint8_t> style;
     fs::path import_dir;
     std::optional<fs::path> shot;
     VkExtent2D size{1280, 720};
@@ -52,6 +54,9 @@ int usage() {
     std::cerr << "usage: dlview <game-dir> [model] [options]\n\n"
                  "Shows a model of the game the way the game draws it. <model> is the name of a file\n"
                  "in the game's grn_model folder, with or without .gr2; without it the first is shown.\n\n"
+                 "  --body <number>       Show the model of a creature's body, by its number in the\n"
+                 "                        game's table, with the animations the game plays on it\n"
+                 "  --style <0-6>         Give a body the animations of a way of holding a weapon\n"
                  "  --shot <out.png>      Draw one picture, write it and leave, without a window\n"
                  "  --size <W>x<H>        Size of the window or the picture, 1280x720 if not given\n"
                  "  --yaw <degrees>       Where the camera stands around the model\n"
@@ -71,7 +76,8 @@ int usage() {
                  "  --frames <n>          Leave after showing n frames\n\n"
                  "In the window: drag to turn, wheel to zoom, Left and Right for the model before and\n"
                  "after, Page Up and Page Down to go by 25, Up and Down for the animations that go\n"
-                 "with the model, O to play them once at a time, Space to stop time, R to reset the\n"
+                 "with the model, O to play them once at a time, B for the next body made of the\n"
+                 "model, S for the next way of holding a weapon, Space to stop time, R to reset the\n"
                  "view, L for lighting, T for the order of blended triangles, U for textures of\n"
                  "undefined alpha, Escape to leave.\n";
     return 2;
@@ -134,6 +140,10 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.orbit.zoom = number<float>(value(), "a factor");
         } else if (arg == "--animation") {
             options.animation = value();
+        } else if (arg == "--body") {
+            options.body = number<std::size_t>(value(), "a body's number");
+        } else if (arg == "--style") {
+            options.style = number<std::uint8_t>(value(), "a style's number");
         } else if (arg == "--seconds") {
             options.seconds = number<float>(value(), "a time");
         } else if (arg == "--once") {
@@ -161,7 +171,9 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     if (options.list_devices) {
         return options;
     }
-    if (names.empty() || names.size() > 2 || options.orbit.zoom <= 0.0F || options.seconds < 0.0F) {
+    const bool names_a_model_twice = names.size() == 2 && options.body;
+    if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
+        options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count)) {
         return std::nullopt;
     }
     options.game_dir = fs::path(names[0]);
@@ -185,8 +197,9 @@ public:
     bool once = false;
 
     // Loads a model and says what it holds; a file that cannot be read shows nothing. With a
-    // direction, goes on that way past the files that hold nothing to draw.
-    void show(std::size_t wanted, int direction) {
+    // direction, goes on that way past the files that hold nothing to draw. A model that
+    // bodies are made of is shown as `body`, or as the first of them.
+    void show(std::size_t wanted, int direction, std::optional<std::size_t> body = {}) {
         const std::size_t count = library_.files().size();
         model::Drawable drawable;
         std::string report;
@@ -207,23 +220,43 @@ public:
         std::cout << library_.files()[index_].filename().string() << " (" << index_ + 1 << " of " << count
                   << "): " << report;
         renderer_.load(std::move(drawable));
-        others_ = library_.animations_of(index_);
-        seconds = 0;
-        // A new object of a model with animations in the game's table plays the first of them.
-        play(others_.listed && !others_.files.empty() ? 1 : 0);
+        bodies_ = library_.bodies_of(index_);
+        const auto place = body ? std::find(bodies_.begin(), bodies_.end(), *body) : bodies_.begin();
+        take_body(place == bodies_.end() ? 0 : static_cast<std::size_t>(place - bodies_.begin()));
         orbit_.frame(renderer_.drawable(), posture());
     }
 
-    void play_file(const fs::path& file) {
-        auto place = std::find(others_.files.begin(), others_.files.end(), file);
-        if (place == others_.files.end()) {
-            place = others_.files.insert(others_.files.begin(), file);
+    void next_body() {
+        if (bodies_.size() > 1) {
+            take_body((body_ + 1) % bodies_.size());
         }
-        play(static_cast<std::size_t>(place - others_.files.begin()) + 1);
+    }
+
+    void hold(std::optional<std::uint8_t> style) {
+        if (bodies_.empty()) {
+            return;
+        }
+        style_ = style;
+        list_animations(style ? armed_stance : 0);
+    }
+
+    // No style, then each of them.
+    void next_style() {
+        const std::size_t next = style_ ? *style_ + 1U : 0;
+        hold(next < data::BodyTable::style_count ? std::optional(static_cast<std::uint8_t>(next)) : std::nullopt);
+    }
+
+    void play_file(const fs::path& file) {
+        auto place = std::find_if(others_.entries.begin(), others_.entries.end(),
+                                  [&](const ModelLibrary::Animations::Entry& entry) { return entry.file == file; });
+        if (place == others_.entries.end()) {
+            place = others_.entries.insert(others_.entries.begin(), {file, std::nullopt});
+        }
+        play(static_cast<std::size_t>(place - others_.entries.begin()) + 1);
     }
 
     void play_next(bool forwards) {
-        const std::size_t choices = others_.files.size() + 1;
+        const std::size_t choices = others_.entries.size() + 1;
         play((playing_ + (forwards ? 1 : choices - 1)) % choices);
     }
 
@@ -241,8 +274,12 @@ public:
     std::string title() const {
         auto title = library_.files()[index_].filename().string() + " (" + std::to_string(index_ + 1) + " of " +
                      std::to_string(library_.files().size()) + ")";
+        if (!bodies_.empty()) {
+            title += ", body " + std::to_string(bodies_[body_]);
+            title += style_ ? " in style " + std::to_string(*style_) : "";
+        }
         if (playing_ != 0) {
-            title += " playing " + others_.files[playing_ - 1].filename().string();
+            title += " playing " + name(others_.entries[playing_ - 1]);
         }
         if (once) {
             title += ", once at a time";
@@ -253,6 +290,39 @@ public:
 private:
     // How long an animation played once stays at its end before the viewer starts it again.
     static constexpr float rest_at_end = 1.0F;
+    // The number of a body's stance with its weapon in hand, which every style has its own of.
+    static constexpr std::uint8_t armed_stance = 9;
+
+    static std::string name(const ModelLibrary::Animations::Entry& entry) {
+        return (entry.number ? std::to_string(*entry.number) + " " : "") + entry.file.filename().string();
+    }
+
+    void take_body(std::size_t place) {
+        body_ = place;
+        style_ = bodies_.empty() ? std::nullopt : library_.bodies().body(bodies_[place]).style;
+        list_animations(0);
+    }
+
+    // Lists the animations that go with the model and starts the one a new object is in: of a
+    // body the one with the number `first`, of another model with animations in the game's
+    // table the first of them.
+    void list_animations(std::uint8_t first) {
+        if (bodies_.empty()) {
+            others_ = library_.animations_of(index_);
+            play(others_.listed && !others_.entries.empty() ? 1 : 0);
+            return;
+        }
+        others_ = library_.animations_of_body(bodies_[body_], style_);
+        std::cout << "  body " << bodies_[body_] << " of " << library_.bodies().bodies.size();
+        if (bodies_.size() > 1) {
+            std::cout << ", one of " << bodies_.size() << " made of this model";
+        }
+        std::cout << (style_ ? ", in style " + std::to_string(*style_) : std::string()) << ": "
+                  << others_.entries.size() << " animations\n";
+        const auto start = std::find_if(others_.entries.begin(), others_.entries.end(),
+                                        [&](const ModelLibrary::Animations::Entry& entry) { return entry.number == first; });
+        play(start == others_.entries.end() ? 0 : static_cast<std::size_t>(start - others_.entries.begin()) + 1);
+    }
 
     model::Posture posture() const { return renderer_.drawable().posture(animation(), seconds, once ? 1 : 0); }
 
@@ -261,21 +331,21 @@ private:
         return playing ? &*playing : nullptr;
     }
 
-    // 0 for the model's own animation, else one more than a place in `others_.files`.
+    // 0 for the model's own animation, else one more than a place in `others_.entries`.
     void play(std::size_t choice) {
         playing_ = choice;
         other_.reset();
         seconds = 0;
         if (choice != 0 && !renderer_.drawable().models.empty()) {
-            const auto& file = others_.files[choice - 1];
-            std::cout << "  playing " << file.filename().string() << ": ";
+            const auto& entry = others_.entries[choice - 1];
+            std::cout << "  playing " << name(entry) << ": ";
             try {
-                other_ = library_.animation(file, renderer_.drawable().models.front());
+                other_ = library_.animation(entry.file, renderer_.drawable().models.front());
                 std::cout << (other_ ? std::to_string(other_->duration) + " s\n" : "it has nothing for this model\n");
             } catch (const std::exception& error) {
                 std::cout << "cannot be read: " << error.what() << '\n';
             }
-        } else if (!others_.files.empty()) {
+        } else if (!others_.entries.empty()) {
             std::cout << "  playing its own animation\n";
         }
         pose();
@@ -285,6 +355,10 @@ private:
     Orbit& orbit_;
     const ModelLibrary& library_;
     std::size_t index_ = 0;
+    // The bodies made of the model, and the place among them of the one on show.
+    std::vector<std::size_t> bodies_;
+    std::size_t body_ = 0;
+    std::optional<std::uint8_t> style_;
     ModelLibrary::Animations others_;
     std::size_t playing_ = 0;
     std::optional<model::Animation> other_;
@@ -295,6 +369,18 @@ void apply(const Options& options, render::ModelRenderer& renderer) {
     renderer.triangle_order = options.farthest_first ? Renderer::TriangleOrder::FarthestFirst : Renderer::TriangleOrder::Game;
     renderer.undefined_alpha =
         options.clear_undefined_alpha ? Renderer::UndefinedAlpha::Clear : Renderer::UndefinedAlpha::Opaque;
+}
+
+void open(Stage& stage, const Options& options, const ModelLibrary& library, std::size_t index,
+          std::optional<std::size_t> animation) {
+    stage.once = options.once;
+    stage.show(index, 0, options.body);
+    if (options.style) {
+        stage.hold(options.style);
+    }
+    if (animation) {
+        stage.play_file(library.files()[*animation]);
+    }
 }
 
 int finish(const render::Device& device) {
@@ -313,11 +399,7 @@ int shoot(const Options& options, const ModelLibrary& library, std::size_t index
     apply(options, renderer);
     Orbit orbit = options.orbit;
     Stage stage(renderer, orbit, library);
-    stage.once = options.once;
-    stage.show(index, 0);
-    if (animation) {
-        stage.play_file(library.files()[*animation]);
-    }
+    open(stage, options, library, index, animation);
     stage.seconds = options.seconds;
     stage.pose();
     for (float done = 0; done + still_frame <= options.seconds; done += still_frame) {
@@ -393,17 +475,13 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
     apply(options, renderer);
     Orbit orbit = options.orbit;
     Stage stage(renderer, orbit, library);
-    stage.once = options.once;
     const auto name_window = [&]() { SDL_SetWindowTitle(window.handle, stage.title().c_str()); };
     const std::size_t count = library.files().size();
     const auto show_model = [&](std::size_t steps, bool forwards) {
         stage.show((stage.index() + (forwards ? steps : count - steps % count)) % count, forwards ? 1 : -1);
         name_window();
     };
-    stage.show(index, 0);
-    if (animation) {
-        stage.play_file(library.files()[*animation]);
-    }
+    open(stage, options, library, index, animation);
     name_window();
 
     bool moving = true;
@@ -458,6 +536,14 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
                     stage.once = !stage.once;
                     stage.seconds = 0;
                     stage.pose();
+                    name_window();
+                    break;
+                case SDLK_B:
+                    stage.next_body();
+                    name_window();
+                    break;
+                case SDLK_S:
+                    stage.next_style();
                     name_window();
                     break;
                 case SDLK_R:
@@ -537,7 +623,9 @@ int main(int argc, char** argv) {
         if (library.files().empty()) {
             throw std::runtime_error("no models in " + options->game_dir.string());
         }
-        const auto index = options->model.empty() ? 0 : library.find(options->model);
+        const auto index = options->body            ? library.file_of_body(*options->body)
+                           : options->model.empty() ? 0
+                                                    : library.find(options->model);
         const auto animation = options->animation.empty() ? std::optional<std::size_t>()
                                                           : library.find(options->animation);
         return options->shot ? shoot(*options, library, index, animation)

@@ -28,7 +28,8 @@ building of several parts whose bones rest apart is whole once its animation hol
 
 All but three of the files with a model have an animation of their own, and a model can
 have more in other files. An object keeps them by number: the
-[model table](../formats/model-table.md#animations) lists those of a prop. Four routines
+[model table](../formats/model-table.md#animations) lists those of a prop, the
+[body table](../formats/body-table.md#the-numbers) those of a creature. Four routines
 start one (`0046f6a0`, `004701e0`, `004704e0`, `00470770`). Each takes the animation's
 number and how many times to play it, 0 for without end, and each plays it on the instance
 of the file's **first model**. The other models of a file get no animation and stay as
@@ -36,7 +37,8 @@ their bones' own transforms have them. 72 files hold several models; in 10 of th
 file's animation has curves that would move a later one.
 
 The routines differ in the weight they give the animation and in how they ease it in and
-out. The code here plays one animation at full weight and eases nothing.
+out, which [creature-animation.md](creature-animation.md#four-ways-to-play) has. The code
+here plays one animation at full weight and eases nothing.
 
 Granny ties the animation to the model by names (granny `50016330`):
 
@@ -233,8 +235,8 @@ none with such a name.
   gives an animation.
 - What moves an object along with its animation: `LoopTranslation` and the first bit of
   `AccumulationFlags`.
-- Which animations a creature or a character has. They are not in the model table, and
-  where the game keeps them was not read; the viewer goes by the names of the files.
+- Several animations at once. The game plays one over another on a creature and eases
+  them in and out ([creature-animation.md](creature-animation.md)).
 - Mirrored objects, fading, shadows, and the pictures of `grn_texture/` that take the place
   of a character's textures.
 

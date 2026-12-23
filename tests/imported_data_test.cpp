@@ -1,5 +1,6 @@
 #include "byte_builder.h"
 
+#include "odl/data/body_table.h"
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
 #include "odl/data/source_id.h"
@@ -283,6 +284,100 @@ TEST_CASE("ModelTable file") {
         CHECK(ModelTable::opened_file("keyhookA") == "keyhook2");
         CHECK(ModelTable::opened_file("gr2") == "gr2");
         CHECK(ModelTable::opened_file("").empty());
+    }
+}
+
+TEST_CASE("BodyTable file") {
+    using Animations = std::vector<Model::Animation>;
+    BodyTable table;
+    table.source = {4321, 0x8877665544332211ULL};
+    BodyTable::StyleSet men;
+    men[1] = {{9, "man_guard.grn"}, {10, "man_cut.grn"}};
+    men[6] = {{9, "man_fists.grn"}};
+    BodyTable::StyleSet women;
+    women[1] = {{9, "woman_guard.grn"}};
+    table.style_sets = {men, women};
+    const Body wolf{{"wolf_base.grn", 7.6F, {{0, "wolf_idle.grn"}, {15, "wolf_bite.grn"}}, {}, {}}, {}, 0};
+    const Body guard{{"guard.GR2", 7.2F, {{0, "man_idle.grn"}, {9, "man_wait.grn"}, {40, "man_hit.grn"}}, {}, {}}, 1, 0};
+    const Body witch{{"witch.GR2", 7.0F, {{0, "woman_idle.grn"}}, {}, {}}, {}, 1};
+    const Body walker{{"oak_walker.GR2", 10.0F, {}, 2, {}}, {}, 0};
+    table.bodies = {wolf, Body{}, guard, witch, walker};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip and numbers bodies from 0") {
+        CHECK(file.size() == 24 + 4 + 50 + 24 + 4 + 52 + 9 + 59 + 34 + 25);
+        const auto loaded = BodyTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.bodies == table.bodies);
+        CHECK(loaded.style_sets == table.style_sets);
+        CHECK(loaded.body(1) == Body{});
+        CHECK(loaded.body(4) == walker);
+    }
+    SUBCASE("a number past the end has body 0") {
+        CHECK(table.body(5) == wolf);
+        CHECK(table.body(4000) == wolf);
+        CHECK_THROWS_WITH_AS(BodyTable{}.body(0), "body table: no bodies", FormatError);
+    }
+    SUBCASE("puts the animations of a style over a body's own") {
+        CHECK(table.animations(guard, {}) == guard.model.animations);
+        CHECK(table.animations(guard, 1) ==
+              Animations{{0, "man_idle.grn"}, {9, "man_guard.grn"}, {10, "man_cut.grn"}, {40, "man_hit.grn"}});
+        CHECK(table.animations(guard, 0) == guard.model.animations);
+        CHECK(table.animations(witch, 1) == Animations{{0, "woman_idle.grn"}, {9, "woman_guard.grn"}});
+        CHECK(table.animations(walker, 6) == Animations{{9, "man_fists.grn"}});
+        CHECK_THROWS_WITH_AS(table.animations(guard, 7), "body table: no such style", FormatError);
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(BodyTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(BodyTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(BodyTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(BodyTable::parse(longer), "body table: more data than the bodies take", FormatError);
+        auto endless_sets = file;
+        endless_sets[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(BodyTable::parse(endless_sets), "body table: too many sets of styles", FormatError);
+        auto endless = file;
+        endless[24 + 4 + 50 + 24 + 2] = std::byte{1};
+        CHECK_THROWS_WITH_AS(BodyTable::parse(endless), "body table: too many bodies", FormatError);
+        auto other_style = file;
+        other_style[file.size() - 2] = std::byte{7};
+        CHECK_THROWS_WITH_AS(BodyTable::parse(other_style), "body table: a body or a style that makes no sense",
+                             FormatError);
+    }
+    SUBCASE("holds only bodies and styles whose parts fit together") {
+        const char* senseless = "body table: a body or a style that makes no sense";
+        const auto refused = [&](const Body& body) {
+            auto changed = table;
+            changed.bodies.back() = body;
+            CHECK_THROWS_WITH_AS(changed.serialize(), senseless, FormatError);
+        };
+        refused({{"../oak.gr2", 10.0F, {}, {}, {}}, {}, 0});
+        refused({{"oak.gr2", 10.0F, {{1, "walk.grn"}, {0, "idle.grn"}}, {}, {}}, {}, 0});
+        refused({{"oak.gr2", 10.0F, {{1, "walk.grn"}, {1, "idle.grn"}}, {}, {}}, {}, 0});
+        refused({{"oak.gr2", 10.0F, {}, {}, {}}, 7, 0});
+        refused({{"oak.gr2", 10.0F, {}, {}, {}}, {}, 2});
+        auto unordered = table;
+        unordered.style_sets[0][1] = {{10, "man_cut.grn"}, {9, "man_guard.grn"}};
+        CHECK_THROWS_WITH_AS(unordered.serialize(), senseless, FormatError);
+        auto elsewhere = table;
+        elsewhere.style_sets[1][3] = {{9, "women/guard.grn"}};
+        CHECK_THROWS_WITH_AS(elsewhere.serialize(), senseless, FormatError);
+    }
+    SUBCASE("refuses a table without bodies and more than a file may hold") {
+        CHECK_THROWS_WITH_AS(BodyTable{}.serialize(), "body table: no bodies", FormatError);
+        auto crowded = table;
+        crowded.bodies.assign(BodyTable::max_bodies + 1, wolf);
+        CHECK_THROWS_WITH_AS(crowded.serialize(), "body table: too many bodies", FormatError);
+        auto many_sets = table;
+        many_sets.style_sets.assign(BodyTable::max_style_sets + 1, men);
+        CHECK_THROWS_WITH_AS(many_sets.serialize(), "body table: too many sets of styles", FormatError);
     }
 }
 

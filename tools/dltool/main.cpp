@@ -1,3 +1,4 @@
+#include "odl/data/body_table.h"
 #include "odl/data/item_table.h"
 #include "odl/data/model_table.h"
 #include "odl/data/segment_table.h"
@@ -201,7 +202,8 @@ int cmd_table(std::span<const std::string> args) {
     } else if (kind == "monsters") {
         each(MonsterRecord::size, [](auto record) {
             const auto monster = MonsterRecord::parse(record);
-            std::cout << monster.name << "\ttype " << monster.type << "\tnpc " << monster.npc << "\thp "
+            std::cout << monster.name << "\ttype " << monster.type << "\tnpc " << monster.npc << "\tbody "
+                      << monster.body << "\thp "
                       << monster.hit_points.count << 'd' << monster.hit_points.sides << '+' << monster.hit_points.base
                       << "\texp " << monster.experience << "\tattributes";
             for (const auto attribute : monster.attributes) {
@@ -245,7 +247,7 @@ int cmd_import(std::span<const std::string> args) {
     odl::importer::import_game(args[0], args[1]);
     for (const auto name : {odl::data::ItemTable::file_name, odl::data::SegmentTable::file_name,
                             odl::data::SpriteKindTable::file_name, odl::data::ModelTable::file_name,
-                            odl::data::TextureRules::file_name}) {
+                            odl::data::TextureRules::file_name, odl::data::BodyTable::file_name}) {
         std::cout << "wrote " << (fs::path(args[1]) / name).string() << '\n';
     }
     return 0;
@@ -417,6 +419,41 @@ int cmd_sprites(std::span<const std::string> args) {
     return 0;
 }
 
+void print_animations(const std::vector<odl::data::Model::Animation>& animations) {
+    for (const auto& animation : animations) {
+        std::cout << '\t' << int{animation.number} << ' ' << animation.file;
+    }
+}
+
+int cmd_bodies(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <bodies.odl>");
+    }
+    const auto table = odl::data::BodyTable::parse(read_file(args[0]));
+    for (std::size_t number = 0; number < table.bodies.size(); ++number) {
+        const auto& body = table.bodies[number];
+        const auto& model = body.model;
+        std::cout << number << '\t' << (model.file.empty() ? "-" : model.file) << "\tscale " << model.scale
+                  << "\tstyles " << int{body.style_set};
+        if (body.style) {
+            std::cout << "\tstyle " << int{*body.style};
+        }
+        if (model.leaves) {
+            std::cout << "\tleaves " << *model.leaves;
+        }
+        print_animations(model.animations);
+        std::cout << '\n';
+    }
+    for (std::size_t set = 0; set < table.style_sets.size(); ++set) {
+        for (std::size_t style = 0; style < table.style_sets[set].size(); ++style) {
+            std::cout << "styles " << set << "\tstyle " << style;
+            print_animations(table.style_sets[set][style]);
+            std::cout << '\n';
+        }
+    }
+    return 0;
+}
+
 int cmd_models(std::span<const std::string> args) {
     if (args.size() != 1) {
         throw std::runtime_error("expected <models.odl>");
@@ -431,9 +468,7 @@ int cmd_models(std::span<const std::string> args) {
         if (model.second_leaves) {
             std::cout << " and " << *model.second_leaves;
         }
-        for (const auto& animation : model.animations) {
-            std::cout << '\t' << int{animation.number} << ' ' << animation.file;
-        }
+        print_animations(model.animations);
         std::cout << '\n';
     }
     return 0;
@@ -508,6 +543,8 @@ constexpr Command commands[] = {
     {"item", "<items.odl> <number>", "Print every field of one item", cmd_item},
     {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table", cmd_segments},
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
+    {"bodies", "<bodies.odl>",
+     "List the bodies of an imported body table with their animations, then the animations of each style", cmd_bodies},
     {"models", "<models.odl>", "List the models of an imported model table with their animations and leaves", cmd_models},
     {"textures", "<textures.odl> [file-name...]",
      "List the texture names an import holds with their traits, or say how the given texture files are drawn",

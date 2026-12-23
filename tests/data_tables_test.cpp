@@ -80,7 +80,7 @@ TEST_CASE("TreasureRecord") {
 TEST_CASE("MonsterRecord") {
     auto builder = ByteBuilder().fixed_text("Troll", 22).u16(1).u16(23).u16(1).u16(3).pad_to(0x2C);
     builder.u16(48).u16(10).u16(20).u16(24).u16(74).u16(5).pad_to(0x6C).u32(24).u32(8).u32(640);
-    builder.pad_to(0x9C).u32(47008).pad_to(0xA2).u16(74).u16(0).pad_to(0xBC);
+    builder.pad_to(0x9C).u32(47008).pad_to(0xA2).u16(74).u16(0).pad_to(0xB0).u16(25).pad_to(0xBC);
     builder.u8(1).u8(100).u16(111).u8(0).u8(0).u16(0).u8(4).u8(15).u16(64);
     const auto data = builder.pad_to(0x130).u32(0x400000).pad_to(0x14E).u16(28).pad_to(340).bytes;
     const auto monster = MonsterRecord::parse(data);
@@ -95,6 +95,7 @@ TEST_CASE("MonsterRecord") {
     CHECK(monster.hit_points.base == 640);
     CHECK(monster.experience == 47008);
     CHECK(monster.treasures == std::array<std::int16_t, 2>{74, 0});
+    CHECK(monster.body == 25);
     CHECK(monster.flags == 0x400000);
     CHECK(monster.sound_set == 28);
     REQUIRE(monster.gear.size() == 2);
