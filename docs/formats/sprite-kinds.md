@@ -12,6 +12,7 @@ a data file: each executable holds it as initialised data.
 | Builds the path of a kind's picture and loads it | `0050e4f0` | `00531d80` |
 | Makes a sprite | `005112f0` | `00532f80` |
 | Draws the sprites of a group | `0052ac20` | `0054f8e0` |
+| Sprites a group holds | 49 | 100 |
 
 The Steam table is the Collector's Edition one with 13 kinds added: snow-covered variants
 of the ground cover (30 to 35) and of the trees (36 to 42).
@@ -42,14 +43,24 @@ make and draw these sprites, and only the loader of the scenery has them made.
 
 - **Size.** A sprite is `size × scale` world units wide, the scale being that of the single
   sprite's record. Its height is the width times the picture's height over its width. The
-  game divides the two as whole numbers, so a picture that is wider than tall would give a
-  height of 0; none is.
-- **Standing on the ground.** A sprite placed at height 0 is put at the height of the
-  ground and raised by half its own height. It stays upright.
-- **Sway.** While it draws, the game moves the top edge of each sprite: along X by
-  `24 × sway × sin(a)` world units and along Z by `36 × sway × sin(a + 270°)`. The angle
-  `a` follows the sprite's Z and a clock. Flowers sway least, grass less than scrub.
-- Every second sprite of a group is drawn mirrored.
+  game divides the two as whole numbers. A picture that is wider than tall would give a
+  height of 0, and none is. The pictures of the kinds 9 and 10 are twice as high as wide,
+  and that of kind 26, a flower of the swamp, is 128 by 251 pixels: five rows short of
+  twice, so the game makes it as high as it is wide and its picture is squeezed.
+- **Standing on the ground.** A sprite placed at height 0, or anywhere inside a level, is
+  put at the height of the ground and raised by half its own height. It stays upright.
+- **Groups.** The game keeps the sprites by squares of 4,096 units, in the order of the
+  file. A group holds 49 sprites, 100 in the Steam release, and the game refuses one more
+  with an error. No square of the overworld has as many: 43 at the most, and 65 in the
+  Steam release. Every second sprite of a group is drawn with its picture the other way
+  round.
+- **Sway.** While it draws, the game moves the top edge of each sprite to and fro in a
+  wind, to the camera's side and half as far again into its view, by the kind's sway times
+  the wind's reach: 256 units in the Collector's Edition and 128 in the Steam release, an
+  eighth more or less with the gust. Flowers sway least, grass less than scrub.
+
+How the game draws them is in
+[the ground cover](../systems/terrain-drawing.md#the-ground-cover).
 
 ### Leaves
 

@@ -2,6 +2,7 @@ odl_module(terrain
     USES level data formats
     SOURCES
         block_loader.cpp
+        cover.cpp
         day.cpp
         ground.cpp
         scenery.cpp

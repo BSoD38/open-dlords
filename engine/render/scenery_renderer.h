@@ -2,9 +2,12 @@
 
 #include "engine/data/model_table.h"
 #include "engine/level/fog.h"
+#include "engine/formats/picture.h"
 #include "engine/model/drawable.h"
+#include "engine/render/cover_renderer.h"
 #include "engine/render/device.h"
 #include "engine/render/model_renderer.h"
+#include "engine/terrain/cover.h"
 #include "engine/terrain/day.h"
 #include "engine/terrain/rules.h"
 #include "engine/terrain/scenery.h"
@@ -15,15 +18,17 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
 namespace odl::render {
 
-// Draws the props of the overworld's scenery, block by block, in the light of the day as the
-// game lights a thing outdoors: one sun for them all, of which each prop has its share by its
-// ball and its shade. They are drawn from where the eye is, as the ground is. A prop is left
-// out from where the game has let it fade to nothing; the fading itself is not drawn.
+// Draws the overworld's scenery, block by block: its props in the light of the day as the game
+// lights a thing outdoors, one sun for them all, of which each prop has its share by its ball
+// and its shade; and its ground cover. They are drawn from where the eye is, as the ground is.
+// A prop is left out from where the game has let it fade to nothing; the fading itself is not
+// drawn.
 class SceneryRenderer {
 public:
     SceneryRenderer(const Device& device, VkRenderPass render_pass);
@@ -35,10 +40,16 @@ public:
     // Takes the place of the props of a block of the same number. Throws a RenderError, and
     // keeps what the block has, for a prop of a model not given.
     void set_block(std::uint32_t number, const std::vector<terrain::SceneryProp>& props);
+    // The ground cover of a block, by the kinds of sprite it is of: see `CoverRenderer`.
+    void set_sprite_kind(std::size_t number, const formats::Picture& picture, float sway);
+    bool has_sprite_kind(std::size_t number) const { return cover_.has_kind(number); }
+    void set_cover(std::uint32_t number, std::span<const terrain::CoverSprite> sprites);
+    // Its props and its ground cover.
     void drop_block(std::uint32_t number);
     bool has_block(std::uint32_t number) const { return blocks_.contains(number); }
     // Of the blocks held.
     std::size_t prop_count() const;
+    std::size_t sprite_count() const { return cover_.sprite_count(); }
 
     // Moves the scrolling textures and the wind in the leaves on by one frame.
     void advance(float seconds);
@@ -46,20 +57,26 @@ public:
     // To be called inside the render pass, once for a frame, with what `TerrainRenderer::draw`
     // takes.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& eye_to_clip, const glm::dvec3& eye);
-    // How many props the last `draw` did not leave out.
+    // How many props the last `draw` did not leave out, and how many sprites of the ground
+    // cover the blocks hold that it did not.
     std::size_t props_in_sight() const { return models_.drawn(); }
+    std::size_t sprites_in_sight() const { return cover_.sprites_in_sight(); }
 
-    // Without it the props stand in a light of the renderer's own.
+    // Without it the props stand in a light of the renderer's own, and the ground cover shows
+    // its pictures as they are.
     bool lit = true;
+    bool props_shown = true;
+    bool cover_shown = true;
     terrain::Rules rules = terrain::collectors_rules;
     terrain::DayColours day;
     // Of the day, from 0 to 24.
     float hour = 12.0F;
     // What the game sums the light on a thing with when the thing's kind has none of its own.
     data::LightFactors factors;
-    // How far the view reaches, in world units: see `terrain::prop_reach`.
+    // How far the view reaches, in world units: see `terrain::prop_reach` and
+    // `terrain::cover_reach`.
     float view_distance = 0.0F;
-    // In world units.
+    // In world units: on the ground cover as on the ground, on the props as on a thing.
     std::optional<level::Fog> fog;
 
 private:
@@ -82,6 +99,7 @@ private:
     };
 
     ModelRenderer models_;
+    CoverRenderer cover_;
     // By a model's number in the game's table, its number in `models_`.
     std::unordered_map<std::size_t, std::size_t> models_by_number_;
     std::map<std::uint32_t, Block> blocks_;

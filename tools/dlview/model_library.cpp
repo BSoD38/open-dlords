@@ -120,15 +120,19 @@ std::optional<model::Drawable> ModelLibrary::load_model(std::size_t number) cons
     return drawable;
 }
 
+formats::Picture ModelLibrary::sprite(std::string_view name) const {
+    const auto file =
+        fs::is_directory(sprite_dir_) ? formats::find_file_ignoring_case(sprite_dir_, name) : std::nullopt;
+    if (!file) {
+        throw std::runtime_error("the game has no such file");
+    }
+    return formats::AlTexture::parse(formats::read_file(*file)).frame_as_picture(0);
+}
+
 void ModelLibrary::add_leaves(model::Drawable& drawable, const data::Model& entry) const {
     drawable.add_leaves_of(entry, sprites_, [this](std::string_view name) -> std::optional<formats::Picture> {
         try {
-            const auto file = fs::is_directory(sprite_dir_) ? formats::find_file_ignoring_case(sprite_dir_, name)
-                                                            : std::nullopt;
-            if (!file) {
-                throw std::runtime_error("the game has no such file");
-            }
-            return formats::AlTexture::parse(formats::read_file(*file)).frame_as_picture(0);
+            return sprite(name);
         } catch (const std::exception& error) {
             std::cerr << "dlview: the sprite " << name << " of a model's leaves: " << error.what() << '\n';
             return std::nullopt;

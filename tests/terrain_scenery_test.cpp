@@ -1,11 +1,13 @@
 #include "byte_builder.h"
 
 #include "engine/model/placement.h"
+#include "engine/terrain/cover.h"
 #include "engine/terrain/scenery.h"
 
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <map>
@@ -253,4 +255,206 @@ TEST_CASE("a prop fades over the 6144 world units before it is gone, 2048 short 
     CHECK(reach.fades_from == 63488.0F);
     CHECK(reach.gone_at == 69632.0F);
     CHECK(terrain::prop_reach(106496.0F).gone_at == 104448.0F);
+}
+
+namespace {
+
+TerrainObject sprite(std::int16_t kind, formats::Vec3 from_the_corner, float scale = 1.0F) {
+    return {TerrainObject::Kind::Sprite, kind,
+            {corner + from_the_corner.x, from_the_corner.y, corner + from_the_corner.z}, {}, scale, false};
+}
+
+// Kind 1 is 100 wide with a picture twice as high as wide, kind 2 is 40 wide with a square
+// picture, and the picture of kind 3 cannot be had.
+const std::vector<data::SpriteKind> sprite_kinds{
+    {"", 0.0F, 0.0F}, {"grass.al8", 100.0F, 0.5F}, {"flower.al8", 40.0F, 1.0F}, {"gone.al8", 10.0F, 0.0F}};
+
+terrain::CoverTables cover_tables() {
+    return {sprite_kinds, [](std::size_t kind) -> std::optional<std::uint32_t> {
+                if (kind == 1) {
+                    return 2;
+                }
+                return kind == 2 ? std::optional<std::uint32_t>(1) : std::nullopt;
+            }};
+}
+
+} // namespace
+
+TEST_CASE("the ground cover of a block is its sprites, as wide as their kind at their scale and as high as their "
+          "picture makes them") {
+    const auto grid = sloping_ground();
+    const auto everywhere_40 = shades({}, 40);
+    const std::vector<TerrainObject> objects{
+        sprite(1, {1536, 0, 2560}, 1.5F),
+        prop(1, {100, 0, 100}),
+        sprite(2, {5000, 700, 6000}),
+        sprite(2, {5000, 0, 6000}, 0.5F),
+    };
+    const auto cover =
+        terrain::cover_of(objects, block, grid, cover_tables(), everywhere_40, terrain::collectors_rules);
+    CHECK(cover.refused == 0);
+    CHECK(cover.without_picture == 0);
+    REQUIRE(cover.sprites.size() == 3);
+
+    const auto& grass = cover.sprites[0];
+    CHECK(grass.kind == 1);
+    CHECK(grass.width == 150.0F);
+    CHECK(grass.height == 300.0F);
+    // The ground is 15 + 250 high there, and the sprite's middle is half its height above it.
+    CHECK(grass.position.x == corner + 1536.0F);
+    CHECK(grass.position.z == corner + 2560.0F);
+    CHECK(grass.position.y == doctest::Approx(265.0 + 150.0).epsilon(1e-5));
+    CHECK(grass.shade == 40);
+    CHECK(!grass.mirrored);
+
+    SUBCASE("a sprite with a height of its own keeps it") {
+        const auto& raised = cover.sprites[1];
+        CHECK(raised.kind == 2);
+        CHECK(raised.width == 40.0F);
+        CHECK(raised.height == 40.0F);
+        CHECK(raised.position == formats::Vec3{corner + 5000.0F, 700.0F, corner + 6000.0F});
+    }
+    SUBCASE("and one without stands on the ground, however small") {
+        const auto& small = cover.sprites[2];
+        CHECK(small.width == 20.0F);
+        CHECK(small.height == 20.0F);
+        const double ground = 5000.0 / 1024.0 * 10.0 + 6000.0 / 1024.0 * 100.0;
+        CHECK(small.position.y == doctest::Approx(ground + 10.0).epsilon(1e-5));
+    }
+    SUBCASE("it is in the shade of the ground under it") {
+        // The first sprite stands between these four points, 128 cells from the overworld's corner.
+        const auto shaded = shades({{{129, 130}, 200}, {{130, 130}, 200}, {{129, 131}, 200}, {{130, 131}, 200}}, 40);
+        const auto in_shade =
+            terrain::cover_of(objects, block, grid, cover_tables(), shaded, terrain::collectors_rules);
+        REQUIRE(in_shade.sprites.size() == 3);
+        CHECK(in_shade.sprites[0].shade == terrain::shade_under(shaded, corner + 1536.0F, corner + 2560.0F));
+        CHECK(in_shade.sprites[0].shade > 40);
+        CHECK(in_shade.sprites[1].shade == 40);
+    }
+}
+
+TEST_CASE("a sprite of a kind the game does not have is refused, and one whose picture cannot be had is left out") {
+    const auto grid = sloping_ground();
+    const std::vector<TerrainObject> objects{
+        sprite(-1, {100, 0, 100}),
+        sprite(4, {200, 0, 200}),
+        sprite(3, {300, 0, 300}),
+        sprite(3, {400, 0, 400}),
+        sprite(2, {500, 0, 500}),
+    };
+    const auto cover =
+        terrain::cover_of(objects, block, grid, cover_tables(), shades({}, 255), terrain::collectors_rules);
+    CHECK(cover.refused == 2);
+    CHECK(cover.without_picture == 2);
+    REQUIRE(cover.sprites.size() == 1);
+    CHECK(cover.sprites[0].kind == 2);
+    // None of the others took a place in its square before it.
+    CHECK(!cover.sprites[0].mirrored);
+}
+
+TEST_CASE("every second sprite of a square of the game's is mirrored, in the order of the file") {
+    const auto grid = sloping_ground();
+    const float square = terrain::Cover::square;
+    const std::vector<TerrainObject> objects{
+        sprite(1, {10, 0, 10}),
+        sprite(2, {square - 1, 0, square - 1}),
+        sprite(1, {square, 0, 10}),
+        sprite(1, {20, 0, 20}),
+        sprite(1, {10, 0, square}),
+        sprite(1, {square + 10, 0, 20}),
+        sprite(1, {30, 0, 30}),
+        sprite(1, {40, 0, square + 40}),
+    };
+    const auto cover =
+        terrain::cover_of(objects, block, grid, cover_tables(), shades({}, 255), terrain::collectors_rules);
+    REQUIRE(cover.sprites.size() == objects.size());
+    const std::vector<bool> expected{false, true, false, false, false, true, true, true};
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        CAPTURE(i);
+        CHECK(cover.sprites[i].mirrored == expected[i]);
+    }
+}
+
+TEST_CASE("a square holds as many sprites as the release lets it, and the game refuses the rest") {
+    const auto grid = sloping_ground();
+    std::vector<TerrainObject> objects;
+    for (int i = 0; i < 120; ++i) {
+        objects.push_back(sprite(1, {static_cast<float>(i * 30), 0, 50}));
+    }
+    // One in the square beside it, which is not full.
+    objects.push_back(sprite(2, {terrain::Cover::square + 50, 0, 50}));
+
+    const auto in_the_edition =
+        terrain::cover_of(objects, block, grid, cover_tables(), shades({}, 255), terrain::collectors_rules);
+    CHECK(terrain::collectors_rules.cover_in_a_square == 49);
+    CHECK(in_the_edition.sprites.size() == 50);
+    CHECK(in_the_edition.refused == 71);
+    CHECK(in_the_edition.sprites[48].position.x == corner + 48.0F * 30.0F);
+    CHECK(in_the_edition.sprites[49].kind == 2);
+
+    const auto on_steam =
+        terrain::cover_of(objects, block, grid, cover_tables(), shades({}, 255), terrain::steam_rules);
+    CHECK(terrain::steam_rules.cover_in_a_square == 100);
+    CHECK(on_steam.sprites.size() == 101);
+    CHECK(on_steam.refused == 20);
+}
+
+TEST_CASE("cover_lead goes on by one for every 12 world units along x and z together, round a turn of 1024") {
+    using terrain::cover_lead;
+    CHECK(cover_lead({0, 0, 0}) == 0.0F);
+    CHECK(cover_lead({11.9F, 500, 0}) == 0.0F);
+    CHECK(cover_lead({12, 0, 0}) == 1.0F);
+    CHECK(cover_lead({6, 0, 6}) == 1.0F);
+    CHECK(cover_lead({100, 0, 140}) == 20.0F);
+    CHECK(cover_lead({12.0F * 1023.0F, 0, 0}) == 1023.0F);
+    CHECK(cover_lead({12.0F * 1024.0F, 0, 0}) == 0.0F);
+    CHECK(cover_lead({12.0F * 1024.0F, 0, 12.0F * 1030.0F}) == 6.0F);
+    // The middle of the overworld: 174,762 steps.
+    CHECK(cover_lead({1048576.0F, 0, 1048576.0F}) == 682.0F);
+}
+
+TEST_CASE("the ground cover fades from 0.66 of the view's distance and is gone at 0.85 of it") {
+    const auto reach = terrain::cover_reach(1000.0F);
+    CHECK(reach.fades_from == doctest::Approx(660.0));
+    CHECK(reach.gone_at == doctest::Approx(850.0));
+
+    using terrain::cover_opacity;
+    const terrain::CoverReach even{1000.0F, 1510.0F};
+    CHECK(cover_opacity(even, 0.0F) == 255);
+    CHECK(cover_opacity(even, 1000.0F) == 255);
+    // Each two units take 1 of 255, and what is less than a whole step is not taken.
+    CHECK(cover_opacity(even, 1001.9F) == 255);
+    CHECK(cover_opacity(even, 1002.1F) == 254);
+    CHECK(cover_opacity(even, 1255.0F) == 128);
+    CHECK(cover_opacity(even, 1507.9F) == 2);
+    CHECK(cover_opacity(even, 1509.9F) == 1);
+    CHECK(cover_opacity(even, 1510.0F) == 0);
+    CHECK(cover_opacity(even, 1512.0F) == 0);
+    CHECK(cover_opacity(even, 1.0e9F) == 0);
+    // A view without a distance has its sprites gone wherever they are.
+    CHECK(cover_opacity(terrain::cover_reach(0.0F), 5.0F) == 0);
+}
+
+TEST_CASE("the wind in the ground cover sways it by the release's reach, an eighth more or less with the gust") {
+    using terrain::cover_sway_at;
+    CHECK(terrain::cover_wind.gust == 95.75);
+    CHECK(terrain::cover_wind.calm == 1.25);
+    CHECK(terrain::cover_wind.quickening == 0.35);
+    CHECK(terrain::collectors_rules.cover_sway == 256.0F);
+    CHECK(terrain::steam_rules.cover_sway == 128.0F);
+
+    CHECK(cover_sway_at(terrain::collectors_rules, 0.0) == terrain::CoverSway{256.0F, 0.0F});
+    CHECK(cover_sway_at(terrain::steam_rules, 0.0) == terrain::CoverSway{128.0F, 0.0F});
+    // A quarter of the gust's turn, and three.
+    const double quarter = 256.0 / terrain::cover_wind.gust;
+    CHECK(cover_sway_at(terrain::collectors_rules, quarter).reach == doctest::Approx(288.0));
+    CHECK(cover_sway_at(terrain::collectors_rules, 3.0 * quarter).reach == doctest::Approx(224.0));
+    CHECK(cover_sway_at(terrain::steam_rules, quarter).reach == doctest::Approx(144.0));
+    for (const double seconds : {0.4, 3.0, 17.5}) {
+        CAPTURE(seconds);
+        const auto wind = model::wind_at(terrain::cover_wind, seconds);
+        const auto sway = cover_sway_at(terrain::steam_rules, seconds);
+        CHECK(sway.phase == wind.phase);
+        CHECK(sway.reach == doctest::Approx(128.0 * (1.0 + 0.125 * double{wind.gust})));
+    }
 }

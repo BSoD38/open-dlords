@@ -25,6 +25,8 @@ struct TerrainOptions {
     bool water = true;
     // The props of the scenery, which need the game's models.
     bool props = true;
+    // The sprites of the scenery. There are none without the props.
+    bool cover = true;
     bool fog = true;
     // Of the day, from 0 to 24.
     float hour = 12.0F;

@@ -10,7 +10,7 @@ game has a model do that it has just made. Other animations of the model can be 
 it, once at a time if asked.
 
 With `--level` it shows a [level](#levels) instead, its walls and its props, to fly through,
-and with `--overworld` the ground, the water and the props of
+and with `--overworld` the ground, the water, the ground cover and the props of
 [the overworld](#the-overworld).
 
 ## Building
@@ -268,6 +268,13 @@ dimmed by the shade of the ground it stands on
 view's end, and whole up to there. The props need the models and the light factors of
 [the import](#the-import).
 
+Between them grow the grass, the scrub and the flowers
+([systems/terrain-drawing.md](systems/terrain-drawing.md#the-ground-cover)): pictures that
+stand upright across the way the camera looks, in the light of the day on the ground and
+its shade, swaying in a wind of their own and fading out from two thirds of the view's
+distance. The viewer reads their kinds with the models, so `--no-props` leaves them out as
+well.
+
 The ground is drawn at its finest everywhere, as far as the game's view goes: the viewer
 does not change the shape of far ground as the game does. Blocks of terrain are read and
 built as the camera comes near them, on a thread of their own, so that no frame waits for
@@ -282,7 +289,8 @@ starts and ends as many times as far as the game's as the reach is of the game's
 that as much of what is seen is clear as in the game. No place of the land is more than
 2,897 cells from another. Of the blocks within the reach, those that are wholly out of
 sight are left out of a frame; the others are drawn at their finest however far they are.
-The props are drawn as far as the ground, those of a model together.
+The props are drawn as far as the ground, those of a model together, and the ground cover
+to 0.85 of the reach.
 
 The light of the day, the reach of the fog and how near its edge a tile's picture is cut
 are those of the release shown, which the viewer tells by `DLSteamEdition.exe` as for a
@@ -302,9 +310,10 @@ game's red sky. The fog, the hours and the places of arrival come from
 | `--light-alone` | Shows the shade and the light on white ground |
 | `--no-roads` | Leaves the roads out |
 | `--no-water` | Leaves the water out |
-| `--no-props` | Leaves the props of the scenery out |
+| `--no-props` | Leaves the scenery out: its props and the ground cover |
+| `--no-cover` | Leaves the ground cover out |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
-| `--seconds <s>` | With `--shot`: how long the water has run |
+| `--seconds <s>` | With `--shot`: how long the water has run and the wind has blown |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -322,20 +331,21 @@ game's red sky. The fog, the hours and the places of arrival come from
 | K | The roads, hidden and shown |
 | H | The water, hidden and shown |
 | O | The props, hidden and shown |
+| U | The ground cover, hidden and shown |
 | G | The fog, off and on |
 | V, C | The ground drawn a quarter farther, and as much less far, between 8 and 4,096 cells |
 | Escape | Leaves |
 
-The window's title has how many of the blocks held were in sight in the last frame and how
-many of their props, the reach in cells, the hour, what is left out, whether the camera is
+The window's title has how many of the blocks held were in sight in the last frame, how
+many of their props and how many sprites of ground cover the blocks in sight hold, the
+reach in cells, the hour, what is left out, whether the camera is
 under the red sky, where the camera is, which `--at` takes, and how many frames a second
 were shown over the last half second.
 
 What is not there yet:
 
 - The sky: where no ground is drawn the window has the colour of the fog.
-- What grows on the ground, which is sprites, and the props, items and monsters placed
-  on the terrain.
+- The props, items and monsters placed on the terrain.
 - The fading of a prop near the view's end: it is there or not.
 - The light the party carries, and every other light on the ground and on the props.
 - The Steam release's weather.
@@ -382,7 +392,9 @@ are written again only when the executable is another one or the formats have ch
 | `odl::terrain::day_colours`, `under_red_sky`, `fog_of` | The light of the day on the overworld by the release's numbers, where the red sky lies, and the overworld's fog |
 | `odl::terrain::scenery_of`, `height_at`, `shade_under` | The props of a block's scenery: where each stands, on the ground or sunk into it, its ball and the shade under it |
 | `odl::terrain::sun_of`, `sunlight` | The light of the day outdoors: what of it is the same for every thing, and the light one thing has of it by its ball and its shade |
-| `odl::render::SceneryRenderer` | Draws the props of the blocks it is given from where the eye is, in the sun of the day, through `ModelRenderer` |
+| `odl::terrain::cover_of`, `cover_reach`, `cover_sway_at` | The ground cover of a block: its sprites as the game makes them, how far they are drawn, and the wind in them at a time |
+| `odl::render::SceneryRenderer` | Draws the props of the blocks it is given from where the eye is, in the sun of the day, through `ModelRenderer`, and their ground cover through `CoverRenderer` |
+| `odl::render::CoverRenderer` | Draws the ground cover of the blocks it is given: each sprite stood up, swayed, lit, fogged and faded by the card |
 | `odl::render::TerrainRenderer` | Draws blocks of the overworld from where the eye is: the ground with its textures from one stack, its roads and its colour, and the water. Leaves out the blocks that `out_of_sight` finds beyond an edge of the view |
 | `tools/dlview` | The window, the camera and the command line |
 

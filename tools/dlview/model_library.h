@@ -34,6 +34,9 @@ public:
     // The leaves that the table gives a model of `entry`. A picture that cannot be read is said
     // on the error stream.
     void add_leaves(odl::model::Drawable& drawable, const odl::data::Model& entry) const;
+    const odl::data::SpriteKindTable& sprite_kinds() const { return sprites_; }
+    // The picture of a file of the game's sprites. Throws when it cannot be read.
+    odl::formats::Picture sprite(std::string_view file) const;
     // The first model of the table with leaves that is made of `files()[index]`.
     const odl::data::Model* leafy_model_of(std::size_t index) const;
 

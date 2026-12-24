@@ -192,8 +192,8 @@ with the same two textures, clock and states, and with these differences:
 The game makes a block's [scenery](../formats/terrain.md#scenery-terrdataobj) as it reads
 the block (`00531aa0`): an object with a model for each prop, and the sprites in groups, a
 group to each square of 4,096 units. This is about the props. The leaves of a tree are
-part of its model and are drawn [with it](model-drawing.md#leaves). The sprites, which are
-what grows on the ground, are not described here yet.
+part of its model and are drawn [with it](model-drawing.md#leaves). The sprites are
+[the ground cover](#the-ground-cover).
 
 ### A prop
 
@@ -252,6 +252,90 @@ points around it (`00532dd0`): the point's own shade eight times, each of the ot
 and a sixteenth of the sum. A point outside the blocks the game holds counts as the one in
 the middle.
 
+## The ground cover
+
+The sprites of the scenery are the grass, the scrub and the flowers: 1,010,990 of them in
+the overworld of the Collector's Edition and 1,147,148 in that of the Steam release, of
+thirteen [kinds](../formats/sprite-kinds.md#ground-cover). A sprite is a picture that
+stands upright where it was put.
+
+| | Collector's Edition | Steam Edition |
+|---|---|---|
+| Makes a sprite | `005112f0` | `00532f80` |
+| Draws the sprites of a group | `0052ac20` | `0054f8e0` |
+| Makes the rectangle of a sprite | `0052a9a0` | |
+| Says how much of a sprite is left | `0052a900` | `0054f5e0` |
+| Moves the wind on | `0052afa0` | `0054fcd0` |
+
+### A sprite
+
+The game draws the groups of the squares it has [marked](#which-props-a-frame-draws) for
+the frame. A group whose ball, round the middle of its square, lies outside a side of the
+view is left out, and so is a sprite by a ball of its own (`0052b1d0`).
+
+A sprite is a rectangle with its middle where the sprite stands, as wide and as high as
+[its kind and its record](../formats/sprite-kinds.md#ground-cover) make it. It stands
+upright and is turned about the vertical to lie across the way the camera looks: with `d`
+the camera's direction laid flat and made one unit long, the width runs along
+`(−d.z, 0, d.x)`, which is to the left of the picture. A camera that looks up or down does
+not lean it.
+
+The corners take the first and the last pixel of the picture, not its edges: 0 and
+`(w − 1) / w` of the way across a picture `w` pixels wide, and the same down it
+(`0048cfc0`). The left side has 0, and on every second sprite of its group the right side
+has it. The picture is filtered and goes round at its edges: no routine of the Collector's
+Edition sets another address mode than the device's own. So the first half pixel of a
+sprite's top row is mixed with the picture's bottom row, and of its left column with the
+right one.
+
+The whole sprite has one colour, which its picture is multiplied by: the
+[light of the day](#the-light-of-the-day) on the ground, times the shade of the ground
+under it, taken as [for a prop](#the-light-on-a-prop) (`00532dd0`), over 255, each part
+made whole. Where that routine also finds the light of a light source, the colour is mixed
+with the shade alone, a grey, by the strength of the light. Each corner has the ground's
+[fog](#fog), by its depth into the view.
+
+A pixel of a sprite is drawn where the alpha of its picture is 40 of 255 or more
+(`00410e20`). It is not blended, both sides of the rectangle show, and it writes its depth.
+
+### The wind
+
+After the corners are turned into the view, the two at the top are moved: by `Sx` to the
+camera's right and by `Sz` into the view. The sway is the camera's and not the world's.
+
+```
+a  = (z + x) / 12, made whole, of where the sprite stands
+Sx =       sway × A × sin(a + p)
+Sz = 1.5 × sway × A × sin(a + p + 768)
+```
+
+Angles are in 1/1,024 of a turn, `sway` is the kind's, and `A` and `p` are the wind's. The
+game moves the wind on once a frame by the seconds `t` the frame took:
+
+```
+gust += (r + 128) × t / 2          r: any whole number from 0 to 127
+s     = sin(gust)
+A     = reach × (1 + s / 8)        reach: 256, in the Steam release 128
+p    += 256 × t / (1.25 − 0.35 s)
+```
+
+A top goes to and fro once in 3.6 to 6.4 seconds, quicker while the gust is up, and a gust
+swells and dies away in some eleven seconds. A sprite that sways fully goes 288 units to
+either side at the most, 144 in the Steam release, and half as far again in depth.
+
+### Fading
+
+A sprite fades out before the view ends (`0052a900`), by the distance from the eye to its
+middle. Up to 0.66 of the [view distance](#fog) it is whole. From there what is gone of it
+rises evenly, in steps of 1/255, and at 0.85 of the view distance the game stops drawing
+it: from 47,309 to 60,928 units in the Collector's Edition and from 70,287 to 90,522 in
+the Steam release.
+
+Only a sprite that fades is blended over what is behind it, by the alpha of its picture
+times what is left of it, and it is that product which has to be 40 of 255 or more: a
+sprite with less than 40/255 left has no pixel drawn. Fading sprites are blended in the
+order of their groups, not by their depth, and write their depth as the others do.
+
 ## Fog
 
 The terrain's segments have their own
@@ -283,6 +367,8 @@ the rule and the ranges of the segment again.
 | Fog and view distance | See [fog](#fog) | Farther |
 | Sheets of water with four equal heights | None | 615 |
 | The light on a prop | The colour of the day | Mixed with a blue of the sky by the hour, see [the sun](model-drawing.md#the-sun) |
+| Sprites a square of the ground cover holds | 49 | 100 |
+| Reach of the wind in the ground cover | 256 | 128 |
 
 The noise, the sums of the colours, the roads, the water's colour and the order of a
 tile's points are the same.
@@ -396,6 +482,35 @@ through the renderer of models:
 - The lights of light sources do not reach a prop yet, which the game adds to the sun. A
   prop near one would take a lighting of its own, with the sun first.
 
+`odl::terrain::cover_of` makes the sprites of a block as [above](#the-ground-cover): the
+size of each, where its middle is, the shade under it and which way round its picture is,
+by the squares and the limit of the release. The block loader makes them with the props,
+and the picture of a kind comes with the first block that has a sprite of it.
+`cover_reach` and `cover_opacity` are the fading, and `cover_sway_at` the wind at a time.
+
+`odl::render::CoverRenderer`, which the scenery renderer has, draws them after the props:
+
+- A block's sprites are in the card's memory once, 32 bytes each: where it stands, how far
+  ahead of the wind, half its sizes, its shade and which way round. The card stands each
+  up: the vertex shader makes the four corners across the camera's level direction, moves
+  the top two by the frame's wind, and takes the light, the fog and what is left of the
+  sprite as the game does. The sprites of a kind in a block are one call.
+- A sprite is drawn from where the eye is, as the ground is.
+- The wind goes by the clock, as [the leaves'](model-drawing.md#leaves) does: the gust
+  takes the mean of its steps, 95.75 of a turn's 1,024 a second, in place of a random one,
+  so that a moment has one picture.
+- A sprite that is whole and one that fades are drawn alike: the first gives an alpha of
+  1, which leaves nothing of what is behind it.
+- A block is left out of a frame when its box, widened by how far the wind may take a top,
+  is out of sight, or all of it is farther than where a sprite is gone. The squares and
+  their balls are not kept: the card clips a sprite that is out of the picture, and one
+  that is gone is given no size.
+- A picture has levels of detail, each made to cover as much as the picture does
+  (`formats::cutout_levels`), where the game has one level, which glitters far away.
+- A picture is kept at its size. The game makes a texture whose sides are the powers of
+  two at or below the picture's (`00414750`), which halves the rows of kind 26's picture.
+- A sprite is not mixed with the light of a light source, as nothing on the ground is yet.
+
 `odl::terrain::under_red_sky` says where the red sky lies and what it makes of a segment's
 settings, and `fog_of` gives the fog of the terrain in world units. `stretched` gives the
 fog of a view that reaches farther than the game's: it starts and ends as many times as
@@ -405,8 +520,7 @@ game's distance, which is of its fog, its far plane and the four by four blocks 
 It does not yet draw:
 
 - The sky.
-- The sprites of `TERRDATA.OBJ`, which are what grows on the ground, and the objects of
-  `TERRDATA.LST`.
+- The objects of `TERRDATA.LST`.
 - The light of light sources on the ground and on the scenery, and so the light the party
   carries.
 - The Steam release's weather, which greys the fog.
@@ -432,3 +546,7 @@ It does not yet draw:
 - Whether the day's colour that lights a prop in the Steam release is the one that lights
   its ground. The sums of [the sun](model-drawing.md#the-sun) were read there, and the
   colour they start from was taken to be it.
+- Whether the Steam release has the pictures of the ground cover go round at their edges
+  as the Collector's Edition does: its sampler states are set through one routine, whose
+  callers were not followed.
+- The ground cover was read from the code and has not been held against the running game.

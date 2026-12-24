@@ -173,9 +173,31 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         return points->at(static_cast<std::size_t>(x % cells), static_cast<std::size_t>(z % cells)).shade;
     };
 
-    block.scenery = scenery_of(source_.objects(block.number), block.number, grid,
-                               {scenery_->kinds, scenery_->models, measured}, shade_at);
+    decltype(tall_) seen;
+    const auto tall = [&](std::size_t kind) {
+        auto known = tall_.find(kind);
+        if (known == tall_.end()) {
+            known = seen.find(kind);
+            if (known == seen.end()) {
+                auto picture = scenery_->sprite(kind);
+                known = seen.emplace(kind, std::nullopt).first;
+                if (picture && picture->width != 0) {
+                    known->second = picture->height / picture->width;
+                    block.pictures.push_back({kind, std::move(*picture)});
+                }
+            }
+        }
+        return known->second;
+    };
+
+    const auto objects = source_.objects(block.number);
+    block.scenery =
+        scenery_of(objects, block.number, grid, {scenery_->kinds, scenery_->models, measured}, shade_at);
+    if (scenery_->sprite) {
+        block.cover = cover_of(objects, block.number, grid, {scenery_->sprites, tall}, shade_at, scenery_->rules);
+    }
     measured_.merge(met);
+    tall_.merge(seen);
 }
 
 } // namespace odl::terrain

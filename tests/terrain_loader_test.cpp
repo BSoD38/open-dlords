@@ -303,7 +303,9 @@ struct Models {
                     mesh.vertices = {{{0, 0, 0}, {}, {}}, {{2, 0, 0}, {}, {}}};
                     stick.meshes.push_back(std::move(mesh));
                     return stick;
-                }};
+                },
+                {},
+                {}};
     }
 
     std::vector<std::size_t> models_asked() {
@@ -353,6 +355,107 @@ TEST_CASE("a loader with a source of scenery gives each block its props, and a m
     CHECK(blocks[0].models[0].drawable.meshes.size() == 1);
     CHECK(blocks[1].models.empty());
     CHECK(models.models_asked() == std::vector<std::size_t>{1, 2});
+}
+
+namespace {
+
+// Kind 1 is 100 wide and has a picture three times as high as wide; the picture of kind 2
+// cannot be had, and that of kind 3 is empty.
+struct Sprites {
+    std::mutex mutex;
+    std::vector<std::size_t> asked;
+
+    void give_to(terrain::ScenerySource& source) {
+        source.sprites = {
+            {"", 0.0F, 0.0F}, {"grass.al8", 100.0F, 0.5F}, {"gone.al8", 50.0F, 0.0F}, {"empty.al8", 50.0F, 0.0F}};
+        source.sprite = [this](std::size_t kind) -> std::optional<formats::Picture> {
+            {
+                const std::lock_guard lock(mutex);
+                asked.push_back(kind);
+            }
+            if (kind == 3) {
+                return formats::Picture{};
+            }
+            if (kind != 1) {
+                return std::nullopt;
+            }
+            return formats::Picture{2, 6, true, std::vector<std::byte>(2 * 6 * 4)};
+        };
+    }
+
+    std::vector<std::size_t> kinds_asked() {
+        const std::lock_guard lock(mutex);
+        return asked;
+    }
+};
+
+formats::TerrainObject sprite_in(std::size_t block, std::int16_t kind, float x, float z) {
+    auto sprite = prop_in(block, kind, x, z);
+    sprite.kind = formats::TerrainObject::Kind::Sprite;
+    return sprite;
+}
+
+} // namespace
+
+TEST_CASE("a loader gives each block its ground cover, and the picture of a kind with the first that has it") {
+    Reads reads;
+    reads.objects = [](std::size_t block) {
+        return std::vector{sprite_in(block, 1, 5000.0F, 6000.0F), prop_in(block, 1, 5000.0F, 6000.0F),
+                           sprite_in(block, 2, 7000.0F, 8000.0F), sprite_in(block, 1, 5100.0F, 6100.0F),
+                           sprite_in(block, 3, 5150.0F, 6150.0F), sprite_in(block, 1, 5200.0F, 6200.0F)};
+    };
+    Models models;
+    Sprites sprites;
+    auto source = models.source();
+    sprites.give_to(source);
+    SUBCASE("by the rules of the release it is given") {
+        source.rules.cover_in_a_square = 2;
+    }
+    const std::size_t held = source.rules.cover_in_a_square == 2 ? 2 : 3;
+    terrain::BlockLoader loader(reads.source(), noise(), std::move(source));
+    const std::vector<std::uint32_t> wanted{3, 4};
+    loader.request(wanted);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+
+    for (const auto& block : blocks) {
+        CAPTURE(block.number);
+        CHECK(block.scenery.props.size() == 1);
+        CHECK(block.cover.refused == 3 - held);
+        CHECK(block.cover.without_picture == 2);
+        REQUIRE(block.cover.sprites.size() == held);
+        const auto& grass = block.cover.sprites[0];
+        CHECK(grass.kind == 1);
+        CHECK(grass.width == 100.0F);
+        CHECK(grass.height == 300.0F);
+        // Half its height above the ground of its block, in the block's shade.
+        CHECK(grass.position == formats::Vec3{static_cast<float>(block.number) * Terrain::block_size + 5000.0F,
+                                              static_cast<float>(block.number) * 100.0F + 150.0F, 6000.0F});
+        CHECK(grass.shade == block.number * 10);
+        CHECK(!grass.mirrored);
+        CHECK(block.cover.sprites[1].mirrored);
+    }
+    REQUIRE(blocks[0].pictures.size() == 1);
+    CHECK(blocks[0].pictures[0].kind == 1);
+    CHECK(blocks[0].pictures[0].picture.width == 2);
+    CHECK(blocks[0].pictures[0].picture.height == 6);
+    CHECK(blocks[1].pictures.empty());
+    CHECK(sprites.kinds_asked() == std::vector<std::size_t>{1, 2, 3});
+}
+
+TEST_CASE("a loader whose source has no pictures of sprites gives no ground cover") {
+    Reads reads;
+    reads.objects = [](std::size_t block) { return std::vector{sprite_in(block, 1, 5000.0F, 6000.0F)}; };
+    Models models;
+    terrain::BlockLoader loader(reads.source(), noise(), models.source());
+    const std::vector<std::uint32_t> wanted{3};
+    loader.request(wanted);
+    const auto blocks = all_of(loader);
+    REQUIRE(blocks.size() == 1);
+    CHECK(blocks[0].cover.sprites.empty());
+    CHECK(blocks[0].cover.refused == 0);
+    CHECK(blocks[0].cover.without_picture == 0);
+    CHECK(blocks[0].pictures.empty());
 }
 
 TEST_CASE("a prop at a block's edge is lit by the shade of the block beside it too") {
@@ -425,4 +528,36 @@ TEST_CASE("a model that a failed block read comes with the next block that has i
     CHECK(blocks[0].models[0].number == 1);
     CHECK(blocks[0].scenery.props.size() == 1);
     CHECK(models.models_asked() == std::vector<std::size_t>{1, 1});
+}
+
+TEST_CASE("the picture of a sprite that a failed block read comes with the next block that has it") {
+    Reads reads;
+    // Block 17's sprite stands at its edge, where its shade takes block 16's grid, which cannot be read.
+    reads.unreadable = 16;
+    reads.objects = [](std::size_t block) { return std::vector{sprite_in(block, 1, 500.0F, 6000.0F)}; };
+    Models models;
+    Sprites sprites;
+    auto source = models.source();
+    sprites.give_to(source);
+    terrain::BlockLoader loader(reads.source(), noise(), std::move(source));
+    const std::vector<std::uint32_t> wanted{17, 20};
+    loader.request(wanted);
+
+    std::vector<terrain::LoadedBlock> blocks;
+    std::size_t failures = 0;
+    while (loader.wait()) {
+        try {
+            for (auto& block : loader.take(8)) {
+                blocks.push_back(std::move(block));
+            }
+        } catch (const formats::FormatError&) {
+            ++failures;
+        }
+    }
+    CHECK(failures == 1);
+    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
+    REQUIRE(blocks[0].pictures.size() == 1);
+    CHECK(blocks[0].pictures[0].kind == 1);
+    CHECK(blocks[0].cover.sprites.size() == 1);
+    CHECK(sprites.kinds_asked() == std::vector<std::size_t>{1, 1});
 }

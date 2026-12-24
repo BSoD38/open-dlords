@@ -26,7 +26,8 @@ Sun as_the_renderer_takes(const terrain::Sun& sun) {
 
 } // namespace
 
-SceneryRenderer::SceneryRenderer(const Device& device, VkRenderPass render_pass) : models_(device, render_pass) {}
+SceneryRenderer::SceneryRenderer(const Device& device, VkRenderPass render_pass)
+    : models_(device, render_pass), cover_(device, render_pass) {}
 
 void SceneryRenderer::set_model(std::size_t number, model::Drawable drawable) {
     if (has_model(number)) {
@@ -66,8 +67,17 @@ void SceneryRenderer::set_block(std::uint32_t number, const std::vector<terrain:
     blocks_.insert_or_assign(number, std::move(block));
 }
 
+void SceneryRenderer::set_sprite_kind(std::size_t number, const formats::Picture& picture, float sway) {
+    cover_.set_kind(number, picture, sway);
+}
+
+void SceneryRenderer::set_cover(std::uint32_t number, std::span<const terrain::CoverSprite> sprites) {
+    cover_.set_block(number, sprites);
+}
+
 void SceneryRenderer::drop_block(std::uint32_t number) {
     blocks_.erase(number);
+    cover_.drop_block(number);
 }
 
 std::size_t SceneryRenderer::prop_count() const {
@@ -89,7 +99,7 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
     const double gone_at = terrain::prop_reach(view_distance).gone_at;
     for (const auto& held : blocks_) {
         const auto& block = held.second;
-        if (block.props.empty() || gone_at < 0.0 ||
+        if (!props_shown || block.props.empty() || gone_at < 0.0 ||
             out_of_sight(eye_to_clip, {glm::vec3(block.low - eye), glm::vec3(block.high - eye)})) {
             continue;
         }
@@ -121,6 +131,21 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
         view.fog = Fog{glm::make_vec3(fog->colour.data()), fog->start, fog->end};
     }
     models_.draw(commands, extent, view, placed_);
+
+    if (cover_shown) {
+        CoverRenderer::View over_the_ground;
+        over_the_ground.eye_to_clip = eye_to_clip;
+        over_the_ground.eye = eye;
+        if (lit) {
+            over_the_ground.day = day.ground;
+        }
+        if (fog) {
+            over_the_ground.fog = Fog{glm::make_vec3(fog->colour.data()), fog->wall_start, fog->wall_end};
+        }
+        over_the_ground.reach = terrain::cover_reach(view_distance);
+        over_the_ground.sway = terrain::cover_sway_at(rules, seconds_);
+        cover_.draw(commands, extent, over_the_ground);
+    }
 }
 
 } // namespace odl::render

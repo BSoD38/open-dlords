@@ -3858,6 +3858,15 @@ struct SceneryScene {
                       glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, -1.0F, 0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
     }
 
+    // A quarter of a turn wide and high: what is `deep` ahead of the eye shows `deep` to each side
+    // of the middle. Turned from the world's +z towards its +x, and up from the level.
+    void look_from(const glm::dvec3& from, float turned = 0.0F, float up = 0.0F) {
+        eye = from;
+        const glm::vec3 ahead{std::sin(turned) * std::cos(up), std::sin(up), std::cos(turned) * std::cos(up)};
+        eye_to_clip = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
+                      glm::lookAtLH(glm::vec3(0.0F), ahead, glm::vec3(0.0F, 1.0F, 0.0F));
+    }
+
     formats::Picture draw() {
         return target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, eye_to_clip, eye); },
@@ -4185,4 +4194,561 @@ TEST_CASE("a scenery renderer refuses a prop of a model it was not given, and a 
     check_colour(drawn, 0.0F, 0.0F, paint);
     check_colour(drawn, 0.5F, 0.5F, background);
     check_colour(drawn, 0.3F, 0.0F, background);
+}
+
+namespace {
+
+// The block that `far_east`, `far_north` lies in.
+constexpr std::uint32_t far_block = 12 * 16 + 14;
+constexpr float eye_height = 5000.0F;
+
+// Red and green above white and black, each `side / 2` pixels wide and high and of that alpha.
+formats::Picture quarters_of(std::uint32_t side, std::uint8_t alpha = 255) {
+    formats::Picture quarters{side, side, true, {}};
+    for (std::uint32_t y = 0; y < side; ++y) {
+        for (std::uint32_t x = 0; x < side; ++x) {
+            const Rgb colour = upright_quarters[y / (side / 2) * 2 + x / (side / 2)];
+            for (const int part : {colour[0], colour[1], colour[2], int{alpha}}) {
+                quarters.rgba.push_back(static_cast<std::byte>(part));
+            }
+        }
+    }
+    return quarters;
+}
+
+terrain::CoverSprite sprite_at(const formats::Vec3& position, float width, float height, std::uint16_t kind = 1) {
+    terrain::CoverSprite sprite;
+    sprite.kind = kind;
+    sprite.position = position;
+    sprite.width = width;
+    sprite.height = height;
+    sprite.shade = 255;
+    return sprite;
+}
+
+// A scene with one sprite 1000 wide and high, and the eye 1000 from its middle wherever it
+// looks at it from: the sprite reaches halfway to each edge of the picture.
+struct CoverScene : SceneryScene {
+    explicit CoverScene(const render::Device& graphics) : SceneryScene(graphics) {}
+
+    void stand(const formats::Picture& picture, float sway = 0.0F, bool mirrored = false) {
+        renderer.set_sprite_kind(1, picture, sway);
+        auto sprite = sprite_at(middle, 1000.0F, 1000.0F);
+        sprite.mirrored = mirrored;
+        renderer.set_cover(far_block, std::vector{sprite});
+    }
+
+    void look_at_it(float turned = 0.0F, float up = 0.0F, double from = 1000.0) {
+        const glm::dvec3 ahead{std::sin(turned) * std::cos(up), std::sin(up), std::cos(turned) * std::cos(up)};
+        look_from(glm::dvec3{middle.x, middle.y, middle.z} - from * ahead, turned, up);
+    }
+
+    formats::Vec3 middle = from_far(0.0F, eye_height, 0.0F);
+};
+
+// The four corners of a shape that bulges nowhere, as they show: the paint is just inside each
+// and the background just outside it.
+void check_corners(const formats::Picture& drawn, const std::array<glm::vec2, 4>& corners, const Rgb& colour) {
+    const glm::vec2 middle = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.0F;
+    for (const auto& corner : corners) {
+        const glm::vec2 inwards = glm::sign(middle - corner) * 0.05F;
+        check_colour(drawn, corner.x + inwards.x, corner.y + inwards.y, colour);
+        check_colour(drawn, corner.x - inwards.x, corner.y + inwards.y, background);
+        check_colour(drawn, corner.x + inwards.x, corner.y - inwards.y, background);
+    }
+}
+
+// Upper left, upper right, lower left and lower right of a sprite 1000 wide and high that is
+// 1000 ahead, with its top that far to the right and that much deeper into the view.
+std::array<glm::vec2, 4> swayed_corners(float aside, float deeper) {
+    const float top = 1000.0F + deeper;
+    return {{{(-500.0F + aside) / top, 500.0F / top},
+             {(500.0F + aside) / top, 500.0F / top},
+             {-0.5F, -0.5F},
+             {0.5F, -0.5F}}};
+}
+
+} // namespace
+
+TEST_CASE("a sprite of the ground cover stands upright, across where the camera looks on the level") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    CoverScene scene(*graphics);
+    scene.stand(quarters_of(8));
+    CHECK(scene.renderer.sprite_count() == 1);
+
+    for (const float turned : {0.0F, 0.7F, glm::half_pi<float>(), 2.5F, -2.0F}) {
+        CAPTURE(turned);
+        scene.look_at_it(turned);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, upright_quarters);
+        CHECK(scene.renderer.sprites_in_sight() == 1);
+    }
+
+    SUBCASE("it does not lean back for a camera that looks down on it") {
+        const float down = glm::radians(30.0F);
+        scene.look_at_it(0.4F, -down);
+        const auto drawn = scene.draw();
+        // Its top is nearer than its middle and its foot farther.
+        const float top = 500.0F * std::cos(down) / (1000.0F - 500.0F * std::sin(down));
+        const float foot = -500.0F * std::cos(down) / (1000.0F + 500.0F * std::sin(down));
+        check_colour(drawn, 0.2F, top - 0.12F, green);
+        check_colour(drawn, 0.2F, top + 0.06F, background);
+        check_colour(drawn, 0.2F, foot + 0.06F, black);
+        check_colour(drawn, 0.2F, foot - 0.06F, background);
+        check_colour(drawn, -0.2F, 0.2F, red);
+    }
+    SUBCASE("its picture goes round at its edges, where the top row is mixed with the bottom one") {
+        scene.look_at_it();
+        const auto drawn = scene.draw();
+        // A pixel of the frame is 7/32 of one of the picture's: the first is the half of it past
+        // the edge.
+        const float into_the_first = 0.5F * 7.0F / 32.0F;
+        const auto at_the_top = [&](const Rgb& top, const Rgb& bottom) {
+            level::Colour colour{};
+            for (std::size_t part = 0; part < 3; ++part) {
+                const float share = 0.5F + into_the_first;
+                colour[part] = (static_cast<float>(top[part]) * share +
+                                static_cast<float>(bottom[part]) * (1.0F - share)) / 255.0F;
+            }
+            return as_drawn(colour);
+        };
+        check_colour(drawn, -0.25F, 0.49F, at_the_top(red, white));
+        check_colour(drawn, 0.25F, 0.49F, at_the_top(green, black));
+    }
+    SUBCASE("nor does it roll with a camera that does: it is wide along the level") {
+        const float rolled = glm::radians(30.0F);
+        scene.eye = glm::dvec3{scene.middle.x, scene.middle.y, scene.middle.z} - glm::dvec3{0.0, 0.0, 1000.0};
+        scene.eye_to_clip = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
+                            glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, 0.0F, 1.0F),
+                                          glm::vec3(std::sin(rolled), std::cos(rolled), 0.0F));
+        const auto drawn = scene.draw();
+        // Where the camera shows a place that many units east of the sprite's middle and above it.
+        const auto shown_at = [&](glm::vec2 place) {
+            return glm::vec2{place.x * std::cos(rolled) - place.y * std::sin(rolled),
+                             place.x * std::sin(rolled) + place.y * std::cos(rolled)} /
+                   1000.0F;
+        };
+        const std::array<std::pair<glm::vec2, Rgb>, 4> corners{
+            {{{-1.0F, 1.0F}, red}, {{1.0F, 1.0F}, green}, {{-1.0F, -1.0F}, white}, {{1.0F, -1.0F}, black}}};
+        for (const auto& [corner, colour] : corners) {
+            const auto inside = shown_at(corner * 400.0F);
+            const auto outside = shown_at(corner * 575.0F);
+            check_colour(drawn, inside.x, inside.y, colour);
+            check_colour(drawn, outside.x, outside.y, background);
+        }
+        for (const glm::vec2 side : {glm::vec2{0.0F, 1.0F}, {1.0F, 0.0F}, {0.0F, -1.0F}, {-1.0F, 0.0F}}) {
+            const auto outside = shown_at(side * 560.0F);
+            check_colour(drawn, outside.x, outside.y, background);
+        }
+    }
+    SUBCASE("seen from straight above it is a line, which covers nothing") {
+        scene.look_down_from(far_east, double{eye_height} + 1000.0, far_north);
+        const auto drawn = scene.draw();
+        for (const float at : {-0.4F, 0.0F, 0.4F}) {
+            check_colour(drawn, at, 0.0F, background);
+            check_colour(drawn, 0.0F, at, background);
+        }
+    }
+    SUBCASE("the scenery can be drawn without it") {
+        scene.look_at_it();
+        scene.renderer.cover_shown = false;
+        check_colour(scene.draw(), -0.25F, 0.25F, background);
+        scene.renderer.cover_shown = true;
+        check_colour(scene.draw(), -0.25F, 0.25F, red);
+    }
+    SUBCASE("it goes with its block") {
+        scene.look_at_it();
+        scene.renderer.drop_block(far_block);
+        CHECK(scene.renderer.sprite_count() == 0);
+        check_colour(scene.draw(), -0.25F, 0.25F, background);
+        CHECK(scene.renderer.sprites_in_sight() == 0);
+    }
+}
+
+TEST_CASE("a sprite of the ground cover shows its picture from the first pixel to the last, not past it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    CoverScene scene(*graphics);
+    // One pixel of each colour: the sprite's middle is the middle of the first, and its far
+    // corner is where the four meet.
+    scene.stand(quarters_of(2));
+    scene.look_at_it();
+    const auto drawn = scene.draw();
+    const auto expected = [](glm::vec2 at) {
+        // How far from the middle of the first pixel, in pixels of the picture.
+        const float across = std::abs(at.x);
+        const float down = std::abs(at.y);
+        level::Colour colour{};
+        for (std::size_t part = 0; part < 3; ++part) {
+            const auto of = [&](std::size_t quarter) { return static_cast<float>(upright_quarters[quarter][part]); };
+            const float above = of(0) + (of(1) - of(0)) * across;
+            const float below = of(2) + (of(3) - of(2)) * across;
+            colour[part] = (above + (below - above) * down) / 255.0F;
+        }
+        return as_drawn(colour);
+    };
+    const float pixel = 1.0F / 32.0F;
+    for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{8.0F, 0.0F}, std::pair{0.0F, -8.0F},
+                               std::pair{13.0F, -13.0F}, std::pair{-10.0F, 10.0F}, std::pair{14.0F, 6.0F}}) {
+        check_colour(drawn, x * pixel, y * pixel, expected(middle_of_pixel(x * pixel, y * pixel)));
+    }
+    // Red but for the half of a pixel of the frame.
+    check_colour(drawn, 0.0F, 0.0F, {251, 8, 4});
+}
+
+TEST_CASE("every second sprite of a square shows its picture the other way round") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    CoverScene scene(*graphics);
+    scene.stand(quarters_of(8), 0.0F, true);
+    for (const float turned : {0.0F, 2.0F}) {
+        CAPTURE(turned);
+        scene.look_at_it(turned);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, {green, red, black, white});
+    }
+}
+
+TEST_CASE("a block's ground cover is drawn kind by kind, each sprite of its own size where it stands") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_sprite_kind(1, plain(4, 200, 100, 50), 0.0F);
+    scene.renderer.set_sprite_kind(2, plain(4, 0, 255, 0), 0.0F);
+    CHECK(scene.renderer.has_sprite_kind(2));
+    CHECK(!scene.renderer.has_sprite_kind(3));
+    // 1000 ahead of an eye that looks north: one to the left, two to the right, one above the other.
+    scene.renderer.set_cover(far_block,
+                             std::vector{
+                                 sprite_at(from_far(400.0F, eye_height + 300.0F, 1000.0F), 400.0F, 200.0F, 2),
+                                 sprite_at(from_far(-500.0F, eye_height, 1000.0F), 200.0F, 800.0F, 1),
+                                 sprite_at(from_far(400.0F, eye_height - 300.0F, 1000.0F), 200.0F, 400.0F, 2),
+                             });
+    CHECK(scene.renderer.sprite_count() == 3);
+    scene.look_from({far_east, double{eye_height}, far_north});
+    const auto drawn = scene.draw();
+    CHECK(scene.renderer.sprites_in_sight() == 3);
+    check_corners(drawn, {{{-0.6F, 0.4F}, {-0.4F, 0.4F}, {-0.6F, -0.4F}, {-0.4F, -0.4F}}}, paint);
+    check_corners(drawn, {{{0.2F, 0.4F}, {0.6F, 0.4F}, {0.2F, 0.2F}, {0.6F, 0.2F}}}, green);
+    check_corners(drawn, {{{0.3F, -0.1F}, {0.5F, -0.1F}, {0.3F, -0.5F}, {0.5F, -0.5F}}}, green);
+
+    SUBCASE("a block that is given again has what it is given") {
+        scene.renderer.set_cover(far_block,
+                                 std::vector{sprite_at(from_far(0.0F, eye_height, 1000.0F), 400.0F, 400.0F, 1)});
+        CHECK(scene.renderer.sprite_count() == 1);
+        const auto again = scene.draw();
+        check_corners(again, {{{-0.2F, 0.2F}, {0.2F, 0.2F}, {-0.2F, -0.2F}, {0.2F, -0.2F}}}, paint);
+        check_colour(again, -0.5F, 0.0F, background);
+        check_colour(again, 0.4F, 0.3F, background);
+    }
+    SUBCASE("a block without sprites has none") {
+        scene.renderer.set_cover(far_block, {});
+        CHECK(scene.renderer.sprite_count() == 0);
+        check_colour(scene.draw(), -0.5F, 0.0F, background);
+    }
+    SUBCASE("a kind is given once, with a picture that is not empty, before the sprites that are of it") {
+        CHECK_THROWS_AS(scene.renderer.set_sprite_kind(1, plain(4, 1, 2, 3), 0.0F), render::RenderError);
+        CHECK_THROWS_AS(scene.renderer.set_sprite_kind(5, formats::Picture{}, 0.0F), render::RenderError);
+        CHECK(!scene.renderer.has_sprite_kind(5));
+        CHECK_THROWS_AS(
+            scene.renderer.set_cover(3, std::vector{sprite_at(from_far(0.0F, 0.0F, 0.0F), 1.0F, 1.0F, 7)}),
+            render::RenderError);
+        CHECK(scene.renderer.sprite_count() == 3);
+        check_colour(scene.draw(), -0.5F, 0.0F, paint);
+    }
+}
+
+TEST_CASE("a sprite of the ground cover is drawn where the alpha of its picture is 40 of 255 or more, and whole") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    CoverScene scene(*graphics);
+    // The left half just under what is drawn, the right half just at it.
+    formats::Picture picture{8, 8, true, {}};
+    for (std::uint32_t at = 0; at < 64; ++at) {
+        for (const int part : {200, 100, 50, at % 8 < 4 ? 39 : 40}) {
+            picture.rgba.push_back(static_cast<std::byte>(part));
+        }
+    }
+    scene.stand(picture);
+    scene.look_at_it();
+    const auto drawn = scene.draw();
+    for (const float y : {-0.4F, 0.0F, 0.4F}) {
+        check_colour(drawn, -0.25F, y, background);
+        check_colour(drawn, 0.3F, y, paint);
+        check_colour(drawn, 0.45F, y, paint);
+    }
+}
+
+TEST_CASE("the ground cover has the light of the day on the ground, by the shade of each sprite") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_sprite_kind(1, plain(4, 255, 255, 255), 0.0F);
+    scene.renderer.set_sprite_kind(2, plain(4, 200, 100, 50), 0.0F);
+    auto in_the_sun = sprite_at(from_far(-500.0F, eye_height, 1000.0F), 400.0F, 400.0F, 1);
+    auto in_the_shade = sprite_at(from_far(0.0F, eye_height, 1000.0F), 400.0F, 400.0F, 1);
+    in_the_shade.shade = 128;
+    auto painted = sprite_at(from_far(500.0F, eye_height, 1000.0F), 400.0F, 400.0F, 2);
+    painted.shade = 128;
+    scene.renderer.set_cover(far_block, std::vector{in_the_sun, in_the_shade, painted});
+    scene.look_from({far_east, double{eye_height}, far_north});
+    scene.renderer.lit = true;
+    scene.renderer.day.ground = {200.0F, 100.0F, 51.0F};
+    scene.renderer.day.water = {7.0F, 7.0F, 7.0F};
+
+    const auto drawn = scene.draw();
+    check_colour(drawn, -0.5F, 0.0F, {200, 100, 51});
+    // Each part is what is whole of the day's by 128 of 255.
+    check_colour(drawn, 0.0F, 0.0F, {100, 50, 25});
+    check_colour(drawn, 0.5F, 0.0F, {78, 20, 5});
+
+    SUBCASE("and none when the scenery is unlit") {
+        scene.renderer.lit = false;
+        const auto unlit = scene.draw();
+        check_colour(unlit, -0.5F, 0.0F, white);
+        check_colour(unlit, 0.0F, 0.0F, white);
+        check_colour(unlit, 0.5F, 0.0F, paint);
+    }
+}
+
+TEST_CASE("fog hides the ground cover as it hides the ground, by how deep in the view a sprite is") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    CoverScene scene(*graphics);
+    scene.stand(plain(4, 200, 100, 50));
+    const level::Colour haze{0.0F, 0.5F, 0.0F};
+    const level::Colour own{200.0F / 255.0F, 100.0F / 255.0F, 50.0F / 255.0F};
+    // The ranges for things are not the ground's.
+    scene.renderer.fog = level::Fog{haze, 500.0F, 1500.0F, 0.0F, 1.0F};
+
+    for (const float turned : {0.0F, 1.1F}) {
+        CAPTURE(turned);
+        scene.look_at_it(turned);
+        const auto drawn = scene.draw();
+        // As deep at its sides as in its middle, though farther from the eye there.
+        for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{0.45F, 0.45F}, std::pair{-0.45F, -0.3F}}) {
+            check_colour(drawn, x, y, as_drawn(mixed(haze, own, 0.5F)));
+        }
+        check_colour(drawn, 0.0F, 0.0F, {100, 114, 25});
+    }
+
+    SUBCASE("and by how deep each of its corners is, when they are not as deep") {
+        // From above, the top of the sprite is 250 nearer than its middle and its foot 250 farther.
+        const float down = glm::radians(30.0F);
+        scene.look_at_it(0.0F, -down);
+        const auto drawn = scene.draw();
+        const auto left_at = [&](float y) {
+            const float above_the_middle = 1000.0F * y / (std::cos(down) + y * std::sin(down));
+            return level::Fog::left(500.0F, 1500.0F, 1000.0F - above_the_middle * std::sin(down));
+        };
+        CHECK(left_at(500.0F * std::cos(down) / 750.0F) == doctest::Approx(0.75));
+        CHECK(left_at(-500.0F * std::cos(down) / 1250.0F) == doctest::Approx(0.25));
+        for (const float y : {0.5F, 0.3125F, 0.0F, -0.3125F}) {
+            check_colour(drawn, 0.0F, y, as_drawn(mixed(haze, own, left_at(middle_of_pixel(0.0F, y).y))));
+        }
+    }
+    SUBCASE("from where it ends, the fog is all there is to see of a sprite") {
+        scene.renderer.fog = level::Fog{haze, 500.0F, 900.0F, 0.0F, 1.0F};
+        scene.look_at_it();
+        check_colour(scene.draw(), 0.0F, 0.0F, as_drawn(haze));
+    }
+}
+
+TEST_CASE("a sprite of the ground cover fades with its distance from the eye, and is gone before the view ends") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    CoverScene scene(*graphics);
+    const level::Colour own{200.0F / 255.0F, 100.0F / 255.0F, 50.0F / 255.0F};
+    const level::Colour behind{0.0F, 0.0F, 1.0F};
+    const auto faded = [&](float view_distance, float distance, float alpha = 1.0F) {
+        const float kept = static_cast<float>(terrain::cover_opacity(terrain::cover_reach(view_distance), distance));
+        return as_drawn(mixed(behind, own, alpha * kept / 255.0F));
+    };
+
+    SUBCASE("from 0.66 of the view's distance to 0.85 of it") {
+        scene.stand(plain(4, 200, 100, 50));
+        scene.look_at_it();
+        for (const float view_distance : {1600.0F, 1500.0F, 1400.0F, 1300.0F, 1250.0F}) {
+            CAPTURE(view_distance);
+            scene.renderer.view_distance = view_distance;
+            const auto drawn = scene.draw();
+            check_colour(drawn, 0.0F, 0.0F, faded(view_distance, 1000.0F));
+            // The whole sprite fades by how far its middle is.
+            check_colour(drawn, 0.45F, 0.45F, faded(view_distance, 1000.0F));
+            CHECK(scene.renderer.sprites_in_sight() == 1);
+        }
+        scene.renderer.view_distance = 1600.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, paint);
+        scene.renderer.view_distance = 1400.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, {144, 72, 108});
+
+        // It is as far whichever way the camera looks at it from: from above, its middle is 1000 away.
+        scene.look_at_it(0.9F, -1.0F);
+        check_colour(scene.draw(), 0.0F, 0.0F, faded(1400.0F, 1000.0F));
+        // And off to the side of the view, where it is as far and not as deep.
+        const glm::dvec3 middle{scene.middle.x, scene.middle.y, scene.middle.z};
+        scene.look_from(middle - glm::dvec3{0.0, 0.0, 1000.0}, 0.5F);
+        check_colour(scene.draw(), -0.5F, 0.0F, faded(1400.0F, 1000.0F));
+
+        // What is left of it is a whole number of 255: with 40 it is drawn, where 39.3 would not be.
+        scene.look_at_it();
+        scene.renderer.view_distance = 1218.4F;
+        REQUIRE(terrain::cover_opacity(terrain::cover_reach(1218.4F), 1000.0F) == 40);
+        check_colour(scene.draw(), 0.0F, 0.0F, faded(1218.4F, 1000.0F));
+        check_colour(scene.draw(), 0.0F, 0.0F, {31, 16, 223});
+
+        // With less than 40 of 255 left of its alpha, nothing of it is drawn.
+        scene.renderer.view_distance = 1210.0F;
+        REQUIRE(terrain::cover_opacity(terrain::cover_reach(1210.0F), 1000.0F) < 40);
+        check_colour(scene.draw(), 0.0F, 0.0F, background);
+        scene.renderer.view_distance = 1170.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, background);
+    }
+    SUBCASE("only then is it mixed with what is behind it, by the alpha of its picture") {
+        scene.stand(quarters_of(8, 128));
+        scene.look_at_it();
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, upright_quarters);
+        scene.renderer.view_distance = 1450.0F;
+        const float kept = static_cast<float>(terrain::cover_opacity(terrain::cover_reach(1450.0F), 1000.0F));
+        REQUIRE(kept < 255.0F);
+        REQUIRE(kept * 128.0F / 255.0F > 60.0F);
+        const float left = kept / 255.0F * 128.0F / 255.0F;
+        const auto drawn = scene.draw();
+        check_colour(drawn, -0.25F, 0.25F, as_drawn(mixed(behind, {1.0F, 0.0F, 0.0F}, left)));
+        check_colour(drawn, -0.25F, -0.25F, as_drawn(mixed(behind, {1.0F, 1.0F, 1.0F}, left)));
+    }
+    SUBCASE("a view that ends where the fading would begin has no ground cover") {
+        scene.stand(plain(4, 200, 100, 50));
+        scene.look_at_it();
+        scene.renderer.view_distance = 0.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, background);
+        CHECK(scene.renderer.sprites_in_sight() == 0);
+    }
+}
+
+TEST_CASE("the wind takes the top of a sprite of the ground cover aside and into the view, its foot stays") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    CoverScene scene(*graphics);
+    const float turn = 2.0F * std::numbers::pi_v<float> / 1024.0F;
+    // Where the sway has gone 32 of a turn's 1024 further.
+    scene.middle = from_far(390.0F, eye_height, 0.0F);
+    REQUIRE(terrain::cover_lead(scene.middle) == 0.0F);
+    // Of a kind that takes half of the wind's sway: how far aside and how much deeper.
+    const auto half = [&](float seconds) {
+        const auto sway = terrain::cover_sway_at(scene.renderer.rules, double{seconds});
+        return std::pair{0.5F * sway.reach * std::sin(sway.phase * turn),
+                         0.5F * sway.reach * 1.5F * std::sin((sway.phase + 768.0F) * turn)};
+    };
+
+    SUBCASE("a kind that does not sway stands still") {
+        scene.stand(plain(4, 200, 100, 50), 0.0F);
+        scene.look_at_it();
+        scene.renderer.advance(3.3F);
+        check_corners(scene.draw(), swayed_corners(0.0F, 0.0F), paint);
+    }
+    SUBCASE("a kind sways by its share of the wind's reach, which is the release's") {
+        scene.stand(plain(4, 200, 100, 50), 0.5F);
+        scene.look_at_it();
+        // As the wind begins the top is as near as it comes: by half of one and a half times 256.
+        CHECK(half(0.0F).first == 0.0F);
+        CHECK(half(0.0F).second == doctest::Approx(-192.0));
+        check_corners(scene.draw(), swayed_corners(0.0F, -192.0F), paint);
+
+        scene.renderer.rules = terrain::steam_rules;
+        check_corners(scene.draw(), swayed_corners(0.0F, -96.0F), paint);
+    }
+    SUBCASE("a sprite is ahead of the wind by where it stands") {
+        // A quarter of a turn further on: 256 steps of 12 units.
+        scene.middle = from_far(390.0F + 3072.0F, eye_height, 0.0F);
+        REQUIRE(terrain::cover_lead(scene.middle) == 256.0F);
+        scene.stand(plain(4, 200, 100, 50), 0.5F);
+        scene.look_at_it();
+        check_corners(scene.draw(), swayed_corners(128.0F, 0.0F), paint);
+    }
+    SUBCASE("aside is to the camera's right, and deeper is the way it looks, wherever that is") {
+        scene.middle = from_far(390.0F + 3072.0F, eye_height, 0.0F);
+        scene.stand(plain(4, 200, 100, 50), 0.5F);
+        for (const float turned : {1.3F, -2.6F}) {
+            CAPTURE(turned);
+            scene.look_at_it(turned);
+            check_corners(scene.draw(), swayed_corners(128.0F, 0.0F), paint);
+        }
+        scene.middle = from_far(390.0F, eye_height, 0.0F);
+        scene.renderer.set_cover(far_block, std::vector{sprite_at(scene.middle, 1000.0F, 1000.0F)});
+        scene.look_at_it(2.2F);
+        check_corners(scene.draw(), swayed_corners(0.0F, -192.0F), paint);
+    }
+    SUBCASE("the time that goes by is the wind's") {
+        scene.stand(plain(4, 200, 100, 50), 0.5F);
+        scene.look_at_it();
+        // A moment at which the wind has the top well to one side.
+        float seconds = 0.5F;
+        while (std::abs(half(seconds).first) < 100.0F && seconds < 60.0F) {
+            seconds += 0.0625F;
+        }
+        REQUIRE(std::abs(half(seconds).first) >= 100.0F);
+        scene.renderer.advance(seconds);
+        check_corners(scene.draw(), swayed_corners(half(seconds).first, half(seconds).second), paint);
+    }
+}
+
+TEST_CASE("the ground cover of a block out of sight, or all too far to be seen, is not drawn") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_sprite_kind(1, plain(4, 200, 100, 50), 0.0F);
+    scene.renderer.set_sprite_kind(2, plain(4, 200, 100, 50), 1.0F);
+    const auto two_of = [](std::uint16_t kind) {
+        return std::vector{sprite_at(from_far(0.0F, eye_height, 1000.0F), 400.0F, 400.0F, kind),
+                           sprite_at(from_far(300.0F, eye_height, 1300.0F), 400.0F, 400.0F, kind)};
+    };
+    scene.renderer.set_cover(far_block, two_of(1));
+    const glm::dvec3 eye{far_east, double{eye_height}, far_north};
+    scene.look_from(eye);
+    scene.draw();
+    CHECK(scene.renderer.sprites_in_sight() == 2);
+    // Behind the eye.
+    scene.look_from(eye, std::numbers::pi_v<float>);
+    scene.draw();
+    CHECK(scene.renderer.sprites_in_sight() == 0);
+
+    // The nearest of the block is 800 from the eye, and a sprite is gone at 0.85 of the view's distance.
+    scene.look_from(eye);
+    scene.renderer.view_distance = 1000.0F;
+    scene.draw();
+    CHECK(scene.renderer.sprites_in_sight() == 2);
+    scene.renderer.view_distance = 900.0F;
+    scene.draw();
+    CHECK(scene.renderer.sprites_in_sight() == 0);
+
+    SUBCASE("it is drawn while the wind may bring the top of one of its sprites near enough") {
+        // By one and a half times 256 for a kind that sways fully.
+        scene.renderer.set_cover(far_block, two_of(2));
+        scene.renderer.view_distance = 500.0F;
+        scene.draw();
+        CHECK(scene.renderer.sprites_in_sight() == 2);
+        scene.renderer.view_distance = 480.0F;
+        scene.draw();
+        CHECK(scene.renderer.sprites_in_sight() == 0);
+    }
 }

@@ -95,9 +95,9 @@ data::SegmentTable segments_of(const TerrainOptions& options) {
     return data::SegmentTable::parse(formats::read_file(options.import_dir / data::SegmentTable::file_name));
 }
 
-// What the props of the scenery are made by. Nothing, with a word on why, for a game whose
-// models cannot be had.
-std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& options,
+// What the scenery is made by. Nothing, with a word on why, for a game whose models cannot be
+// had.
+std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& options, const terrain::Rules& rules,
                                                      std::shared_ptr<const ModelLibrary>& models) {
     if (!options.props) {
         return std::nullopt;
@@ -108,6 +108,18 @@ std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& optio
             throw std::runtime_error("no " + std::string(prop_kinds) + " in " + options.game_dir.string());
         }
         models = std::make_shared<const ModelLibrary>(options.game_dir, options.import_dir);
+        std::function<std::optional<formats::Picture>(std::size_t)> sprite;
+        if (options.cover) {
+            sprite = [models](std::size_t kind) -> std::optional<formats::Picture> {
+                const auto& file = models->sprite_kinds().kind(kind).file;
+                try {
+                    return models->sprite(file);
+                } catch (const std::exception& error) {
+                    std::cerr << "dlview: the sprite " << file << " of the ground cover: " << error.what() << '\n';
+                    return std::nullopt;
+                }
+            };
+        }
         return terrain::ScenerySource{
             formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size), models->models(),
             [models](std::size_t model) -> std::optional<model::Drawable> {
@@ -120,7 +132,8 @@ std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& optio
                     std::cerr << "dlview: model " << model << ": " << error.what() << '\n';
                 }
                 return std::nullopt;
-            }};
+            },
+            models->sprite_kinds().kinds, std::move(sprite), rules};
     } catch (const std::exception& error) {
         std::cerr << "dlview: no scenery, " << error.what() << '\n';
         return std::nullopt;
@@ -139,14 +152,15 @@ fs::path terrain_folder(const fs::path& game_dir) {
 class Stage {
 public:
     Stage(render::TerrainRenderer& renderer, render::SceneryRenderer& scenery, const TerrainOptions& options)
-        : water_shown(options.water), fog_shown(options.fog), hour(std::clamp(options.hour, 0.0F, 24.0F)),
+        : water_shown(options.water), cover_shown(options.cover), fog_shown(options.fog),
+          hour(std::clamp(options.hour, 0.0F, 24.0F)),
           renderer_(renderer), scenery_(scenery), files_(terrain_folder(options.game_dir)),
           segments_(segments_of(options)),
           rules_(formats::find_file_ignoring_case(options.game_dir, steam_executable) ? terrain::steam_rules
                                                                                       : terrain::collectors_rules),
           loader_(terrain::BlockSource::reading(files_),
                   formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_picture)),
-                  scenery_source(options, models_)) {
+                  scenery_source(options, rules_, models_)) {
         has_props_ = models_ != nullptr;
         if (models_) {
             scenery_.rules = rules_;
@@ -213,6 +227,7 @@ public:
     glm::dvec3 eye{0.0};
     bool water_shown = true;
     bool props_shown = true;
+    bool cover_shown = true;
     bool fog_shown = true;
     float hour = 12.0F;
     // For the title; 0 before any were counted.
@@ -303,12 +318,18 @@ public:
             for (auto& model : block.models) {
                 scenery_.set_model(model.number, std::move(model.drawable));
             }
+            for (const auto& picture : block.pictures) {
+                const float sway = models_->sprite_kinds().kind(picture.kind).sway;
+                scenery_.set_sprite_kind(picture.kind, picture.picture, sway);
+            }
             if (distance_to(block.number) <= far + kept_past_reach) {
                 const auto corner = corner_of(block.number);
                 renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
                 scenery_.set_block(block.number, block.scenery.props);
+                scenery_.set_cover(block.number, block.cover.sprites);
             }
             props_left_out_ += block.scenery.refused + block.scenery.without_model;
+            sprites_left_out_ += block.cover.refused + block.cover.without_picture;
         }
         return std::all_of(wanted.begin(), wanted.end(),
                            [this](std::uint32_t block) { return renderer_.has_block(block); });
@@ -337,7 +358,9 @@ public:
         renderer_.fog = fog_shown ? std::optional(fog_now()) : std::nullopt;
         renderer_.day = terrain::day_colours(rules_, daylight(), under_red_sky());
         renderer_.draw(commands, extent, eye_to_clip, eye);
-        if (has_props_ && props_shown) {
+        if (has_props_ && (props_shown || cover_shown)) {
+            scenery_.props_shown = props_shown;
+            scenery_.cover_shown = cover_shown;
             scenery_.lit = renderer_.lit;
             scenery_.day = renderer_.day;
             scenery_.hour = hour;
@@ -364,11 +387,16 @@ public:
             shown += ", " + std::to_string(scenery_.props_in_sight()) + " of " +
                      std::to_string(scenery_.prop_count()) + " props";
         }
+        if (has_props_ && cover_shown && scenery_.sprite_count() != 0) {
+            shown += ", " + std::to_string(scenery_.sprites_in_sight()) + " of " +
+                     std::to_string(scenery_.sprite_count()) + " sprites";
+        }
         return shown;
     }
 
-    // Props that the blocks taken so far could not make.
+    // Props and sprites of the ground cover that the blocks taken so far could not make.
     std::size_t props_left_out() const { return props_left_out_; }
+    std::size_t sprites_left_out() const { return sprites_left_out_; }
 
     std::string title() const {
         const auto whole = [](double number) { return std::to_string(std::llround(number)); };
@@ -387,6 +415,9 @@ public:
         }
         if (has_props_ && !props_shown) {
             shown += ", props hidden";
+        }
+        if (has_props_ && !cover_shown) {
+            shown += ", ground cover hidden";
         }
         if (!fog_shown) {
             shown += ", no fog";
@@ -468,6 +499,7 @@ private:
     std::shared_ptr<const ModelLibrary> models_;
     bool has_props_ = false;
     std::size_t props_left_out_ = 0;
+    std::size_t sprites_left_out_ = 0;
     formats::TerrainFiles files_;
     data::SegmentTable segments_;
     terrain::Rules rules_;
@@ -493,6 +525,9 @@ int shoot_terrain(const TerrainOptions& options) {
     stage.load_whole_view();
     if (stage.props_left_out() != 0) {
         std::cerr << "dlview: " << stage.props_left_out() << " props left out, they cannot be made\n";
+    }
+    if (stage.sprites_left_out() != 0) {
+        std::cerr << "dlview: " << stage.sprites_left_out() << " sprites of the ground cover left out\n";
     }
     stage.advance(options.seconds);
     const auto picture = target.render(
@@ -583,6 +618,9 @@ int show_terrain(const TerrainOptions& options) {
                     break;
                 case SDLK_O:
                     stage.props_shown = !stage.props_shown;
+                    break;
+                case SDLK_U:
+                    stage.cover_shown = !stage.cover_shown;
                     break;
                 case SDLK_G:
                     stage.fog_shown = !stage.fog_shown;

@@ -36,6 +36,7 @@
 #include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/model/drawable.h"
+#include "engine/terrain/cover.h"
 #include "engine/terrain/day.h"
 #include "engine/terrain/ground.h"
 #include "engine/terrain/scenery.h"
@@ -1866,6 +1867,106 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
         CHECK(placed == (steam ? 32040 : 37973));
         CHECK(placed_with_leaves == (steam ? 10681 : 15766));
         CHECK(placed_without_file == 0);
+    }
+}
+
+TEST_CASE("game data: the overworld's ground cover is made of every sprite of its blocks, standing on the ground") {
+    using odl::data::SpriteKindTable;
+    using odl::terrain::Cover;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto& rules = steam ? odl::terrain::steam_rules : odl::terrain::collectors_rules;
+        const auto table = SpriteKindTable::parse(read_file(imported_from(root) / SpriteKindTable::file_name));
+        const auto folder = find_file_ignoring_case(root, "sprites");
+        REQUIRE(folder);
+        const auto directory = TerrainFiles::find(root);
+        REQUIRE(directory);
+        const TerrainFiles terrain(*directory);
+
+        std::map<std::size_t, std::pair<std::uint32_t, std::uint32_t>> sizes;
+        const auto tall = [&](std::size_t kind) -> std::optional<std::uint32_t> {
+            auto found = sizes.find(kind);
+            if (found == sizes.end()) {
+                const auto file = find_file_ignoring_case(*folder, table.kind(kind).file);
+                REQUIRE(file);
+                const auto picture = AlTexture::parse(read_file(*file)).frame_as_picture(0);
+                found = sizes.emplace(kind, std::pair{picture.width, picture.height}).first;
+            }
+            return found->second.second / found->second.first;
+        };
+        const odl::terrain::ShadeAt everywhere = [](std::int32_t, std::int32_t) {
+            return std::optional<std::uint8_t>(255);
+        };
+
+        std::size_t sprites = 0;
+        std::size_t mirrored = 0;
+        std::size_t most_in_a_square = 0;
+        std::size_t blocks_with_cover = 0;
+        float widest = 0.0F;
+        float highest = 0.0F;
+        std::set<std::uint16_t> kinds;
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            CAPTURE(block);
+            const auto grid = terrain.grid(block);
+            const auto objects = terrain.objects(block);
+            const auto cover = odl::terrain::cover_of(objects, block, grid, {table.kinds, tall}, everywhere, rules);
+            CHECK(cover.refused == 0);
+            CHECK(cover.without_picture == 0);
+            sprites += cover.sprites.size();
+            blocks_with_cover += cover.sprites.empty() ? 0 : 1;
+            const float corner_x = static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size;
+            const float corner_z = static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size;
+            std::map<std::pair<int, int>, std::size_t> by_square;
+            auto made = cover.sprites.begin();
+            for (const auto& object : objects) {
+                if (object.kind != TerrainObject::Kind::Sprite) {
+                    continue;
+                }
+                REQUIRE(made != cover.sprites.end());
+                const auto& sprite = *made++;
+                kinds.insert(sprite.kind);
+                mirrored += sprite.mirrored ? 1 : 0;
+                widest = std::max(widest, sprite.width);
+                highest = std::max(highest, sprite.height);
+                // The file leaves the height of every sprite to the game.
+                CHECK(object.position.y == 0.0F);
+                CHECK(sprite.width > 0.0F);
+                CHECK(sprite.height >= sprite.width);
+                const float ground =
+                    odl::terrain::height_at(grid, sprite.position.x - corner_x, sprite.position.z - corner_z);
+                CHECK(sprite.position.y == ground + sprite.height * 0.5F);
+                const auto square = std::pair{static_cast<int>(sprite.position.x / Cover::square),
+                                              static_cast<int>(sprite.position.z / Cover::square)};
+                most_in_a_square = std::max(most_in_a_square, ++by_square[square]);
+            }
+            CHECK(made == cover.sprites.end());
+        }
+        CHECK(sprites == (steam ? 1147148 : 1010990));
+        CHECK(blocks_with_cover == (steam ? 235 : 236));
+        // Fewer than the release lets a square hold, and on Steam more than the other release would.
+        CHECK(most_in_a_square == (steam ? 65 : 43));
+        CHECK(most_in_a_square <= rules.cover_in_a_square);
+        CHECK(mirrored * 2 > sprites * 9 / 10);
+        CHECK(mirrored * 2 < sprites);
+        CHECK(widest <= 2048.0F);
+        CHECK(highest <= 2048.0F);
+        CHECK(kinds == std::set<std::uint16_t>{6, 8, 9, 10, 11, 12, 13, 14, 24, 25, 26, 27, 28});
+        for (const auto kind : kinds) {
+            CAPTURE(kind);
+            const auto& [width, height] = sizes.at(kind);
+            if (kind == 9 || kind == 10) {
+                CHECK(height == 2 * width);
+            } else if (kind == 26) {
+                // Not twice as high as wide by five rows, so the game makes its sprites as high as wide.
+                CHECK(width == 128);
+                CHECK(height == 251);
+            } else {
+                CHECK(height == width);
+            }
+            CHECK(table.kind(kind).sway > 0.0F);
+            CHECK(table.kind(kind).sway <= 1.0F);
+        }
     }
 }
 

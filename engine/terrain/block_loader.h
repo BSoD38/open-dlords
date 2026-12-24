@@ -4,7 +4,9 @@
 #include "engine/formats/terrain.h"
 #include "engine/formats/terrain_files.h"
 #include "engine/model/drawable.h"
+#include "engine/terrain/cover.h"
 #include "engine/terrain/ground.h"
+#include "engine/terrain/rules.h"
 #include "engine/terrain/scenery.h"
 
 #include <condition_variable>
@@ -35,13 +37,18 @@ struct BlockSource {
     static BlockSource reading(formats::TerrainFiles files);
 };
 
-// What the props of the scenery are made by. A loader calls `model` from its own thread, once
-// for a model.
+// What the scenery is made by. A loader calls `model` and `sprite` from its own thread, once for
+// a model and once for a kind of sprite.
 struct ScenerySource {
     formats::RecordTable kinds;
     data::ModelTable models;
     // Reads a model of the table. Nothing when it cannot be had.
     std::function<std::optional<model::Drawable>(std::size_t model)> model;
+    // The kinds of sprite of the ground cover, and a reader of the picture of one. Without a
+    // reader the blocks have no ground cover.
+    std::vector<data::SpriteKind> sprites;
+    std::function<std::optional<formats::Picture>(std::size_t kind)> sprite;
+    Rules rules = collectors_rules;
 };
 
 struct GroundTexture {
@@ -56,6 +63,12 @@ struct SceneryModel {
     model::Drawable drawable;
 };
 
+struct CoverPicture {
+    // Among the game's kinds of sprite.
+    std::size_t kind = 0;
+    formats::Picture picture;
+};
+
 struct LoadedBlock {
     std::uint32_t number = 0;
     GroundMesh mesh;
@@ -66,6 +79,9 @@ struct LoadedBlock {
     Scenery scenery;
     // The models of its props, which come once as the textures do.
     std::vector<SceneryModel> models;
+    Cover cover;
+    // The pictures of its ground cover, which come once as well.
+    std::vector<CoverPicture> pictures;
 };
 
 // Reads and builds blocks of the overworld on a thread of its own, so that no frame waits for
@@ -106,6 +122,9 @@ private:
     std::vector<bool> textures_given_;
     // The vertices each model met so far is measured by; none for a model that cannot be had.
     std::unordered_map<std::size_t, std::optional<std::vector<formats::Vec3>>> measured_;
+    // How many times as high as wide the picture of each kind of sprite met so far is; none for
+    // a kind whose picture cannot be had.
+    std::unordered_map<std::size_t, std::optional<std::uint32_t>> tall_;
 
     std::mutex mutex_;
     std::condition_variable changed_;
