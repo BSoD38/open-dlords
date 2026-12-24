@@ -35,20 +35,10 @@ None of it is drawn while the camera is taken to be under water (`006b01e4`).
 
 ### The game's perspective
 
-The stars are projected by the game's own arithmetic (`0040cb70`), which gives its
-perspective in full. A point that is `x` to the right of the camera, `y` over it and `z`
-ahead of it lies on the screen at
-
-```
-centre x + x / z × s        centre y − y / z × s        s = max(width, height) / zoom
-```
-
-(`00460ab0` sets `s`). The zoom is 1.6 in the Collector's Edition and 1.3 in the Steam
-release, the same in every segment
-([segment-table.md](../formats/segment-table.md#settings-that-are-not-imported)). On a
-screen that is wider than high the view is therefore `2 × atan(zoom / 2)` wide: 77.3° in
-the Collector's Edition and 66.0° in the Steam release, whatever the shape of the screen.
-Its height follows from the shape: 61.9° and 52.0° at four to three.
+The stars are projected by the game's own arithmetic (`0040cb70`), which gives
+[its perspective](camera.md#the-perspective) in full: the larger side of the screen,
+divided by a zoom of 1.6 in the Collector's Edition and 1.3 in the Steam release, is how
+far the screen lies from the eye in pixels.
 
 ## The stars
 
@@ -282,9 +272,8 @@ It is as the game draws it but for these:
   game counts, however long the time that is given.
 
 The viewer scatters the stars and the clouds by numbers of its own choosing, the same in
-every run. Its camera has a field of view of its own, not
-[the game's](#the-games-perspective), so the moon and the clouds are not quite the size in
-its pictures that they have on the game's screen.
+every run. Its camera has [the game's perspective](camera.md), so the moon and the clouds
+are as large in its pictures as on the game's screen.
 
 Not built:
 

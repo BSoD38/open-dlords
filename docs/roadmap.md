@@ -89,6 +89,9 @@
       and over the levels that have one ([systems/sky-drawing.md](systems/sky-drawing.md))
 - [ ] How the Steam release draws its models of the sky, and its weather
       ([systems/sky-drawing.md](systems/sky-drawing.md#the-steam-releases-sky-of-models))
+- [x] How the game's camera sees: its perspective and the zoom of each release
+      ([systems/camera.md](systems/camera.md))
+- [ ] Where the game's camera stands and how it follows the party
 - [ ] How the game draws the light of light sources on the overworld's ground
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
@@ -146,6 +149,8 @@
 - [x] Standalone viewer: the sky over the overworld and over the levels under it: stars,
       moon and clouds by the hour ([viewer.md](viewer.md#the-sky))
 - [ ] Standalone viewer: the Steam release's models of the sky
+- [x] Standalone viewer: the game's field of view in a level and over the overworld
+      ([viewer.md](viewer.md#the-camera))
 - [ ] Standalone viewer: the items and monsters placed on the overworld
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in the card's own memory, where those of the terrain and of a level's walls are,
@@ -209,8 +214,16 @@
       fifth: the moon and the stars over the levels under the sky, and their clouds in the
       light of the day, which the Collector's Edition takes away by a rule meant for the
       overworld ([systems/sky-drawing.md](systems/sky-drawing.md#where-there-is-a-sky))
-- [ ] The look of the towns' levels by day, which is odd in the original game as well: find
-      what makes it so, then improve it
+- [ ] The towns' levels by day in the Collector's Edition, which look as they do at night,
+      in the original game as well: the lamps burn, the windows are lit and the streets are
+      dark. A level's light is worked out once, and only the colour of the fog and the sky
+      go by the hour ([formats/segment-table.md](formats/segment-table.md#the-colour-of-the-fog)).
+      To weigh: daylight on what lies under the sky, and lamps and windows that go out by
+      day. Whether the Steam release does better is still to be looked at
+- [ ] A wider view on a wide screen, off unless the player turns it on: the game's view is
+      as wide in degrees on every screen and so less high on a wide one
+      ([systems/camera.md](systems/camera.md)); the setting keeps the height of a screen of
+      4 to 3 and shows more at the sides
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that

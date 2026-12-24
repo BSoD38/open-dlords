@@ -193,6 +193,7 @@ Which levels those are comes from the import too.
 | `--waypoint <number>` | Stands at that waypoint of the level, eyes a little above it, looking the way of its first link. Without it the viewer takes the first waypoint that leads to another; some levels begin with waypoints outside their walls that lead nowhere |
 | `--at <x>,<y>,<z>` | Stands at that place, in the level's units |
 | `--yaw <degrees>`, `--pitch <degrees>` | Looks that way: from the level's Z towards its X, and above the horizon |
+| `--fov <degrees>` | How much [the camera](#the-camera) sees from the bottom of the picture to its top, from 1 to 179. Without it, what the game shows |
 | `--unlit` | Shows the walls without their light, and the props in one far light of the viewer's own |
 | `--light-alone` | Shows the light on white walls |
 | `--light-where-taken` | Moves the light a quarter of a sample, to where the level compiler worked it out ([systems/level-drawing.md](systems/level-drawing.md#coordinates)). The game draws it without that |
@@ -315,6 +316,7 @@ game's red sky. The fog, the hours and the places of arrival come from
 | `--arrival <number>` | Stands where the party arrives by that entry to the overworld. Without it, by the first |
 | `--at <x>,<y>,<z>` | Stands at that place, in world units: 1,024 to a cell of the terrain. The camera then looks along the world's Z, level, until `--yaw` and `--pitch` turn it |
 | `--yaw <degrees>`, `--pitch <degrees>` | Looks that way: from the world's Z towards its X, and above the horizon |
+| `--fov <degrees>` | How much [the camera](#the-camera) sees from the bottom of the picture to its top, from 1 to 179. Without it, what the game shows |
 | `--hour <0-24>` | The hour that lights the ground and colours the fog. Noon without it |
 | `--reach <cells>` | Draws the ground that far from the camera, in cells, at most 4,096, with the fog as many times as far. Without it, as far as the game's view: 70 cells in the Collector's Edition, 104 in the Steam release |
 | `--no-vsync` | In the window, shows frames as fast as they are drawn where the window system lets it, not at the display's rate, and says on leaving how many frames a second were shown |
@@ -398,9 +400,25 @@ What is not there yet:
 
 - The models of the sky that the Steam release draws behind its stars: its sky is the
   colour of the fog here, as the Collector's Edition's is in the game.
-- The game's field of view, which is known now
-  ([systems/sky-drawing.md](systems/sky-drawing.md#the-games-perspective)) and is not the
-  viewer's: the moon and the clouds are not quite the size they have on the game's screen.
+
+## The camera
+
+In a level and over the overworld the camera sees as much of the world as the game's does
+([systems/camera.md](systems/camera.md)). The game counts the larger side of its screen,
+divided by a zoom, as how far the screen lies from the eye: with the Collector's Edition's
+zoom of 1.6 the view is 77.3° wide, with the Steam release's 1.3 it is 66.0° wide, and its
+height follows from the shape of the picture. The viewer takes the zoom of the release it
+shows.
+
+A picture of 4 to 3 so shows what the game showed on the screens of its time. A wider one
+is no wider in degrees, and shows less from top to bottom: 48.5° at 16 to 9 with the
+Collector's Edition's zoom where 4 to 3 has 61.9°, and 40.2° with the Steam release's
+where 4 to 3 has 52.0°. That is the game's own rule, and what the Steam release does on a
+wide desktop. `--fov` sets the height of the view in degrees instead, whatever the shape:
+`--fov 62` on a wide picture shows the height of the Collector's Edition at 4 to 3, and
+more at the sides.
+
+The camera of [a model](#running) is the viewer's own.
 
 ## The import
 
@@ -450,6 +468,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::sky::stars`, `star_colour`, `moon_direction`, `Clouds` | The sky as the game makes it: where its stars are and what colour each has, where the moon stands at an hour, and its clouds as they drift and fade |
 | `odl::sky::under_red_sky`, `over_level` | Where each release leaves out the moon and the stars, and which levels have a sky |
 | `odl::render::SkyRenderer` | Draws the stars as pixels, then the moon and the clouds, around the eye and without depth, before the rest of a frame |
+| `odl::camera::vertical_field_of_view` | How much the game's camera sees from the bottom of a picture to its top, by the zoom of a release and the picture's shape |
 | `tools/dlview` | The window, the camera and the command line |
 
 `odl::model` and `odl::level` need no graphics device, and neither do their tests.

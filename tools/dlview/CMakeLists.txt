@@ -11,6 +11,6 @@ add_executable(dlview
     window.cpp
 )
 target_link_libraries(dlview
-    PRIVATE odl::render odl::model odl::level odl::terrain odl::sky odl::importer odl::data odl::formats SDL3::SDL3
-            odl_warnings
+    PRIVATE odl::render odl::model odl::level odl::terrain odl::sky odl::camera odl::importer odl::data odl::formats
+            SDL3::SDL3 odl_warnings
 )

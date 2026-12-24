@@ -19,6 +19,8 @@ struct TerrainOptions {
     std::optional<std::uint8_t> arrival;
     std::optional<float> yaw;
     std::optional<float> pitch;
+    // In radians, from the bottom of the frame to its top. Without it, what the game shows.
+    std::optional<float> field_of_view;
     bool textured = true;
     bool lit = true;
     bool roads = true;

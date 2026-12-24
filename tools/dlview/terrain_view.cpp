@@ -173,6 +173,7 @@ public:
           renderer_(renderer), scenery_(scenery), sky_(sky), files_(terrain_folder(options.game_dir)),
           segments_(segments_of(options)),
           rules_(steam_release(options.game_dir) ? terrain::steam_rules : terrain::collectors_rules),
+          lens_(steam_release(options.game_dir), options.field_of_view),
           loader_(block_source(files_, options),
                   formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_picture)),
                   scenery_source(options, rules_, models_)) {
@@ -371,7 +372,7 @@ public:
 
     void draw(VkCommandBuffer commands, VkExtent2D extent) {
         const auto eye_to_clip =
-            render::ModelRenderer::perspective(Fly::field_of_view, aspect(extent), nearest,
+            render::ModelRenderer::perspective(lens_.vertical_field_of_view(aspect(extent)), aspect(extent), nearest,
                                                static_cast<float>(reach())) *
             glm::lookAtLH(glm::vec3(0.0F), look.ahead(), glm::vec3(0.0F, 1.0F, 0.0F));
         if (sky_shown) {
@@ -542,6 +543,7 @@ private:
     formats::TerrainFiles files_;
     data::SegmentTable segments_;
     terrain::Rules rules_;
+    Lens lens_;
     data::SegmentSettings settings_;
     double reach_ = 0.0;
     std::vector<data::SegmentArrival> arrivals_;

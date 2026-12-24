@@ -53,6 +53,7 @@ struct Options {
     std::optional<std::size_t> waypoint;
     std::optional<float> yaw;
     std::optional<float> pitch;
+    std::optional<double> field_of_view_degrees;
     bool unlit = false;
     bool light_alone = false;
     bool lightmaps_where_taken = false;
@@ -115,6 +116,8 @@ int usage() {
                  "                        stars, the moon and the clouds\n"
                  "  --hour <0-24>         The hour that a level under the sky colours its fog by, and\n"
                  "                        that lights the overworld, 12 if not given\n"
+                 "  --fov <degrees>       How much a level or the overworld shows from the bottom of\n"
+                 "                        the picture to its top; if not given, what the game shows\n"
                  "  --overworld           Show the overworld\n"
                  "  --arrival <number>    Stand where the party arrives in the overworld by that\n"
                  "                        entry; if not given, by the first\n"
@@ -182,6 +185,13 @@ Number number(std::string_view text, const char* what) {
 
 float radians(std::string_view degrees) {
     return number<float>(degrees, "an angle") * std::numbers::pi_v<float> / 180.0F;
+}
+
+std::optional<float> field_of_view(const Options& options) {
+    if (!options.field_of_view_degrees) {
+        return std::nullopt;
+    }
+    return static_cast<float>(*options.field_of_view_degrees * std::numbers::pi / 180.0);
 }
 
 glm::vec3 place(std::string_view text) {
@@ -274,6 +284,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.no_sky = true;
         } else if (arg == "--hour") {
             options.hour = number<float>(value(), "an hour");
+        } else if (arg == "--fov") {
+            options.field_of_view_degrees = number<double>(value(), "a field of view");
         } else if (arg == "--zoom") {
             options.orbit.zoom = number<float>(value(), "a factor");
         } else if (arg == "--animation") {
@@ -320,7 +332,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         options.arrival || options.reach || options.no_roads || options.no_vsync || options.no_cover ||
         options.no_placed;
     const bool for_a_flight_only = options.place || options.unlit || options.light_alone || options.no_water ||
-                                   options.no_fog || options.no_sky || options.hour || options.no_props;
+                                   options.no_fog || options.no_sky || options.hour || options.no_props ||
+                                   options.field_of_view_degrees;
     const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
                                        (!options.level && for_a_level_only) ||
                                        (!options.overworld && for_the_overworld_only) ||
@@ -329,9 +342,13 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool no_such_reach = options.reach && !(*options.reach > 0.0F && *options.reach <= 4096.0F);
     const bool doors_too_far = options.doors && !(*options.doors >= 0.0F && *options.doors <= 1.0F);
     const bool no_such_hour = options.hour && !(*options.hour >= 0.0F && *options.hour <= 24.0F);
+    const bool no_such_field_of_view =
+        options.field_of_view_degrees &&
+        !(*options.field_of_view_degrees >= 1.0 && *options.field_of_view_degrees <= 179.0);
     if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
         options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count) ||
         not_for_what_is_shown || (options.unlit && options.light_alone) || doors_too_far || no_such_hour ||
+        no_such_field_of_view ||
         no_such_reach || (options.crowd && (*options.crowd == 0 || *options.crowd > largest_crowd))) {
         return std::nullopt;
     }
@@ -785,6 +802,7 @@ int main(int argc, char** argv) {
             level.waypoint = options->waypoint;
             level.yaw = options->yaw;
             level.pitch = options->pitch;
+            level.field_of_view = field_of_view(*options);
             level.textured = !options->light_alone;
             level.lit = !options->unlit;
             level.lightmaps_where_taken = options->lightmaps_where_taken;
@@ -812,6 +830,7 @@ int main(int argc, char** argv) {
             terrain.arrival = options->arrival;
             terrain.yaw = options->yaw;
             terrain.pitch = options->pitch;
+            terrain.field_of_view = field_of_view(*options);
             terrain.textured = !options->light_alone;
             terrain.lit = !options->unlit;
             terrain.roads = !options->no_roads;

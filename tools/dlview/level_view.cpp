@@ -59,7 +59,7 @@ public:
           const LevelLibrary& library, const ModelLibrary* models, const LevelOptions& options)
         : water_shown(options.water), party_light_shown(options.party_light), fog_shown(options.fog),
           sky_shown(options.sky), renderer_(renderer), prop_renderer_(prop_renderer), sky_(sky), library_(library),
-          models_(models), options_(options),
+          models_(models), options_(options), lens_(library.steam_release(), options.field_of_view),
           party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light) {}
 
     Fly camera;
@@ -121,11 +121,11 @@ public:
     }
 
     void draw(VkCommandBuffer commands, VkExtent2D extent) {
-        const auto to_clip = camera.to_clip(aspect(extent));
+        const auto to_clip = camera.to_clip(lens_, aspect(extent));
         const formats::Vec3 feet{camera.position.x, camera.position.y - eyes_over_feet, camera.position.z};
         if (sky_shown && under_the_sky_) {
             const auto& home = *level_.home;
-            sky_.draw(commands, extent, camera.eye_to_clip(aspect(extent)),
+            sky_.draw(commands, extent, camera.eye_to_clip(lens_, aspect(extent)),
                       {home.segment, home.x + double{camera.position.x} * level::world_units_per_level_unit,
                        home.z + double{camera.position.z} * level::world_units_per_level_unit, hour(), daylight(),
                        fog_colour()});
@@ -470,6 +470,7 @@ private:
     const LevelLibrary& library_;
     const ModelLibrary* models_;
     const LevelOptions& options_;
+    Lens lens_;
     Level level_;
     std::vector<render::ModelRenderer::Placed> props_;
     std::vector<render::ModelRenderer::Placed> props_in_the_viewers_light_;

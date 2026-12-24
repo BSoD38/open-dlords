@@ -314,7 +314,7 @@ this out: level 1 has the segment's settings.
 
 The zoom is the same for every segment: 1.6 in the Collector's Edition (`0040cbf0`) and
 1.3 in the Steam release (`0040f8b0`). The size of the screen is divided by it in
-[the game's perspective](../systems/sky-drawing.md#the-games-perspective).
+[the game's perspective](../systems/camera.md#the-perspective).
 
 The rest the loader stores straight into globals, with no routine or text to find them by
 in another build of the game:

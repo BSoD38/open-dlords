@@ -19,6 +19,8 @@ struct LevelOptions {
     std::optional<std::size_t> waypoint;
     std::optional<float> yaw;
     std::optional<float> pitch;
+    // In radians, from the bottom of the frame to its top. Without it, what the game shows.
+    std::optional<float> field_of_view;
     bool textured = true;
     bool lit = true;
     bool lightmaps_where_taken = false;
