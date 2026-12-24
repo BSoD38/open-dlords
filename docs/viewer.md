@@ -216,9 +216,9 @@ viewer looks for and does not open. The fog comes from [the import](#the-import)
 | Escape | Leaves |
 
 The window's title has the level's name, the number of faces drawn, what is shown of the
-light when that is not the game's, the number of props, the number of doors and whether
-they are open, whether the level has water, whether the party's light or the fog is off,
-and where the camera is, which `--at` takes.
+light when that is not the game's, how many of the props were in sight in the last frame,
+the number of doors and whether they are open, whether the level has water, whether the
+party's light or the fog is off, and where the camera is, which `--at` takes.
 
 What is not there yet:
 
@@ -343,7 +343,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model` draw rules | The order of the blended pass and of a batch's triangles, and the scrolling |
 | `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window. The device's memory is handed out in parts of large blocks, by the Vulkan Memory Allocator. What is given to the card is recorded and goes to it with the next frame, without a wait, and a buffer or a picture that is let go lives until the card has done with it |
-| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights, summed as the game's shaders sum them. Skins on the graphics card, each copy in a posture of its own |
+| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights, summed as the game's shaders sum them. Skins on the graphics card, each copy in a posture of its own. Leaves out the copies that a `Frustum` excludes, draws the others from near to far by their `DepthSlices`, and the rigid meshes of a model's copies by instancing |
 | `odl::model::placement` | Where the game stands an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props` | The props of a level's object file, each with its model and its placement |
 | `odl::level::ball_of` | The ball the game measures around a placed model, by which it chooses the model's lights |
@@ -388,6 +388,7 @@ on the card, and a posture for each of them.
   a model along with its animation.
 - The viewer knows which animations a creature has, not when the game plays them.
 - A model shown by itself is lit by one far light of the viewer's own.
+- A copy of a model in a posture of its own is drawn even when it is out of sight.
 - Each file is shown by itself: not in a level, no attachments, none of the pictures that
   take the place of a character's textures.
 - What a level is shown without is listed [above](#levels), and what the overworld is

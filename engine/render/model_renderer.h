@@ -4,6 +4,7 @@
 #include "engine/model/drawable.h"
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
+#include "engine/render/sight.h"
 
 #include <glm/glm.hpp>
 
@@ -59,7 +60,10 @@ struct Lighting {
 };
 
 // Draws models the way the game does: what is not blended first, then the blended batches of
-// them all without writing depth, and each texture by its traits.
+// them all without writing depth, and each texture by its traits. A copy that stands as its
+// model was posed is left out when the sphere measured around the model is out of sight. What
+// is not blended is drawn from near to far, and the rigid meshes of it by instancing where
+// copies of a model in the light of the view are about as far.
 class ModelRenderer {
 public:
     // One of the models loaded, standing somewhere: `placement` goes before the world of the view.
@@ -69,7 +73,7 @@ public:
         // Without it the model is in the light of the view.
         std::optional<Lighting> lighting = std::nullopt;
         // Where its bones are, read when the model is drawn. Without it the model stands as
-        // `pose` left it.
+        // `pose` left it. A copy with a posture of its own is drawn wherever it is.
         const model::Posture* posture = nullptr;
     };
 
@@ -100,6 +104,10 @@ public:
     // when one of them is not loaded or has the posture of another model.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const View& view);
     void draw(VkCommandBuffer commands, VkExtent2D extent, const View& view, std::span<const Placed> placed);
+    // Which of `placed` a draw with that view would not leave out. Throws as `draw` does.
+    std::vector<bool> in_sight(const View& view, std::span<const Placed> placed) const;
+    // How many copies the last draw did not leave out.
+    std::size_t drawn() const { return drawn_; }
 
     // Turns the axes of a Granny file into the world's, as the game does.
     static glm::mat4 upright();
@@ -145,13 +153,17 @@ private:
         std::vector<LoadedTexture> textures;
         std::vector<LoadedMesh> meshes;
         std::vector<Sphere> models;
+        // Around every vertex in `posture`.
+        Sphere bound;
         // The rigid vertices, then from `first_skinned_byte` the skinned ones.
         Buffer vertices;
         VkDeviceSize first_skinned_byte = 0;
         Buffer indices;
         VkDescriptorPool pool = VK_NULL_HANDLE;
         VkDescriptorSet white_set = VK_NULL_HANDLE;
-        // Has a skinned mesh with vertices.
+        // Has a batch for the blended pass.
+        bool blended = false;
+        // Has a skinned mesh.
         bool skinned = false;
     };
 
@@ -161,11 +173,16 @@ private:
                              bool two_sided, bool blended);
     void make_sampler();
     void make_lighting_set();
-    // Hands the lighting of the placed models to the shaders and gives the number of each one's.
-    std::vector<std::uint32_t> write_lighting(const View& view, std::span<const Placed> placed);
-    // Hands the postures of the placed models with skinned meshes to the shaders and gives, for
-    // each model, where its posture's skin matrices start.
-    std::vector<std::uint32_t> write_skin_matrices(std::span<const Placed> placed);
+    void check_placed(std::span<const Placed> placed) const;
+    bool culled(const Frustum& frustum, const Placed& copy) const;
+    // What follows is for the copies of `placed` that are drawn, by their numbers in it.
+
+    // Hands their lighting to the shaders and gives the number of each one's.
+    std::vector<std::uint32_t> write_lighting(const View& view, std::span<const Placed> placed,
+                                              std::span<const std::uint32_t> drawn);
+    // Hands their postures to the shaders and gives where the skin matrices of each one's start.
+    std::vector<std::uint32_t> write_skin_matrices(std::span<const Placed> placed,
+                                                   std::span<const std::uint32_t> drawn);
     std::unique_ptr<Loaded> make(model::Drawable drawable);
     void release(Loaded& loaded);
     static void pose(Loaded& loaded, model::Posture posture);
@@ -191,11 +208,13 @@ private:
     Buffer lightings_;
     Buffer lights_;
     Buffer skin_matrices_;
+    Buffer instances_;
     Image white_;
 
     std::vector<std::unique_ptr<Loaded>> loaded_;
     Buffer ordered_indices_;
     std::size_t ordered_capacity_ = 0;
+    std::size_t drawn_ = 0;
 };
 
 } // namespace odl::render

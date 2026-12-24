@@ -138,7 +138,8 @@ public:
                                                     level_.solids, feet,
                                                     {camera.position.x, camera.position.y, camera.position.z},
                                                     placements_))
-                                              : std::nullopt);
+                                              : std::nullopt,
+                            prop_renderer_.in_sight(view, props_));
             }
             prop_renderer_.draw(commands, extent, view, renderer_.lit ? props_ : props_in_the_viewers_light_);
         }
@@ -223,7 +224,9 @@ public:
             shown += ", light where its samples were taken";
         }
         if (models_ != nullptr) {
-            shown += ", " + std::to_string(props_.size()) + (props_shown ? " props" : " props hidden");
+            const auto count = std::to_string(props_.size());
+            shown += ", " + (props_shown ? std::to_string(prop_renderer_.drawn()) + " of " + count + " props in sight"
+                                         : count + " props hidden");
         }
         if (!level_.doors.empty()) {
             shown += ", " + std::to_string(level_.doors.size()) + (level_.doors.size() == 1 ? " door" : " doors") +
@@ -372,7 +375,8 @@ private:
         }
     }
 
-    void light_props(const std::optional<level::PointLight>& carried) {
+    // Those out of sight are not drawn, and are left without light.
+    void light_props(const std::optional<level::PointLight>& carried, const std::vector<bool>& in_sight) {
         const auto as_drawn = [](const level::PointLight& light, const level::ObjectLighting::Light& chosen) {
             return render::Light{{light.position.x, light.position.y, light.position.z}, chosen.range,
                                  glm::make_vec3(chosen.colour.data())};
@@ -386,6 +390,10 @@ private:
         std::vector<Lit> lit;
         lit.reserve(lit_props_.size());
         for (std::size_t i = 0; i < lit_props_.size(); ++i) {
+            if (!in_sight[i]) {
+                lit.push_back({});
+                continue;
+            }
             const auto& prop = lit_props_[i];
             const auto& chosen = lightings_[i];
             Lit found{chosen.lights.size(), chosen.ambient, chosen.highlight};

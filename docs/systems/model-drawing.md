@@ -359,6 +359,34 @@ A group can name a material that its mesh does not have: 1,437 meshes have no ma
 all. The game then sets no texture, and the group is drawn with whatever the group before
 it left. The code here draws such a group without a texture.
 
+### What the code here does
+
+`odl::render::ModelRenderer` draws the same groups with the same states, but not object by
+object as they come:
+
+- A copy that stands as its model was posed is left out when the sphere around all the
+  model's vertices lies beyond one side of the frustum (`odl::render::Frustum`). A copy in
+  a posture of its own is always drawn: where its vertices are is not measured.
+- The copies left are sorted into 32 slices of the view's depth, each as many times as
+  deep as the one before it (`odl::render::DepthSlices`), and drawn from the nearest slice
+  to the farthest, so that the depth test spares the card most of what is hidden.
+- Within a slice, the rigid meshes of a model are drawn by instancing. One draw makes every
+  copy that is in the light of the view, each from a record with its placement and the
+  place of its posture's skin matrices. Copies in postures of their own are made eight to
+  a draw, so that the skin matrices a draw reads lie close together.
+- A copy in a lighting of its own, as each prop of a lit level is, has draws of its own:
+  the number of the lighting is the same for all that a draw makes. A number that changed
+  from copy to copy made an integrated AMD card read the lighting from memory for every
+  pixel, and 10,000 barrels took it 2.5 ms where they now take 1.5 ms.
+- A skinned mesh is drawn copy by copy, with its placement and the place of its skin
+  matrices in the constants of the draw. Read for each instance instead, they cost that
+  card a fifth more time for a crowd, and a draw that made many copies read skin matrices
+  from all over the frame's postures, which doubled the time of an RTX 4090.
+
+The vertex shader of a rigid mesh applies the bone's matrix and then the placement, where
+the game applies their product. Only the rounding differs: in pictures of all 82 levels,
+123 pixels of 18.9 million have another shade, 93 of them by one step of 255.
+
 ## The second pass
 
 Blended groups wait in 128 lists by the distance of their model (`00466ae0`, `00466540`).
@@ -440,6 +468,8 @@ none with such a name.
   them in and out ([creature-animation.md](creature-animation.md)).
 - Mirrored objects, fading, shadows, and the pictures of `grn_texture/` that take the place
   of a character's textures.
+- Leaving out a copy in a posture of its own that is out of sight: an animation has no
+  bounds yet.
 
 ## Open points
 

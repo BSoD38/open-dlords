@@ -136,6 +136,8 @@
       by the Vulkan Memory Allocator
 - [x] Renderer: what is sent to the card recorded and sent with the next frame, which
       does not wait for it; blocks of terrain read and built on a thread of their own
+- [x] Renderer: models out of sight left out, the others drawn from near to far, and the
+      rigid meshes of a model's copies by instancing
 - [ ] Renderer: depth counted from far to near, which stays exact far away
 
 ## Phase 2: reverse-engineer the logic

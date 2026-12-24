@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -81,6 +82,103 @@ formats::Picture picture(std::uint32_t width, std::uint32_t height, std::initial
 
 model::Texture texture(std::string name, std::uint8_t flags, formats::Picture pixels, Source source = Source::File) {
     return {std::move(name), source, TextureTraits{flags, 0, 0}, std::move(pixels)};
+}
+
+TEST_CASE("a sphere is out of sight when all of it lies beyond one side of the view") {
+    SUBCASE("with perspective") {
+        // From the origin along z, as wide and as high at a depth as twice the depth, from 10 to 1000 deep.
+        const render::Frustum frustum(
+            ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 10.0F, 1000.0F) *
+            glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, 1.0F, 0.0F)));
+        CHECK_FALSE(frustum.excludes({0.0F, 0.0F, 100.0F}, 10.0F));
+        CHECK_FALSE(frustum.excludes({0.0F, 0.0F, 100.0F}, 0.0F));
+        CHECK(frustum.excludes({0.0F, 0.0F, -100.0F}, 10.0F));
+        CHECK(frustum.excludes({-300.0F, 0.0F, 100.0F}, 10.0F));
+        CHECK(frustum.excludes({300.0F, 0.0F, 100.0F}, 10.0F));
+        CHECK(frustum.excludes({0.0F, -300.0F, 100.0F}, 10.0F));
+        CHECK(frustum.excludes({0.0F, 300.0F, 100.0F}, 10.0F));
+        CHECK(frustum.excludes({0.0F, 0.0F, 2000.0F}, 10.0F));
+        CHECK(frustum.excludes({0.0F, 0.0F, 4.0F}, 2.0F));
+
+        // The side of the view leans by half a right angle: a sphere touches it from 14.1 away.
+        CHECK_FALSE(frustum.excludes({-113.0F, 0.0F, 100.0F}, 10.0F));
+        CHECK(frustum.excludes({-115.0F, 0.0F, 100.0F}, 10.0F));
+        CHECK_FALSE(frustum.excludes({0.0F, 113.0F, 100.0F}, 10.0F));
+        CHECK(frustum.excludes({0.0F, 115.0F, 100.0F}, 10.0F));
+        CHECK_FALSE(frustum.excludes({0.0F, 0.0F, 1009.0F}, 10.0F));
+        CHECK(frustum.excludes({0.0F, 0.0F, 1011.0F}, 10.0F));
+        CHECK_FALSE(frustum.excludes({0.0F, 0.0F, 6.0F}, 5.0F));
+        CHECK_FALSE(frustum.excludes({0.0F, 0.0F, 0.0F}, 50.0F));
+        CHECK_FALSE(frustum.excludes({0.0F, 0.0F, -4000.0F}, 5000.0F));
+    }
+    SUBCASE("without perspective") {
+        const render::Frustum frustum(glm::orthoLH_ZO(-50.0F, 50.0F, -20.0F, 20.0F, 1.0F, 100.0F));
+        CHECK_FALSE(frustum.excludes({0.0F, 0.0F, 50.0F}, 5.0F));
+        CHECK_FALSE(frustum.excludes({54.0F, 0.0F, 50.0F}, 5.0F));
+        CHECK(frustum.excludes({56.0F, 0.0F, 50.0F}, 5.0F));
+        CHECK(frustum.excludes({0.0F, -26.0F, 50.0F}, 5.0F));
+        CHECK_FALSE(frustum.excludes({0.0F, -24.0F, 50.0F}, 5.0F));
+        CHECK(frustum.excludes({0.0F, 0.0F, 106.0F}, 5.0F));
+        CHECK(frustum.excludes({0.0F, 0.0F, -5.0F}, 5.0F));
+        CHECK_FALSE(frustum.excludes({0.0F, 0.0F, -3.0F}, 5.0F));
+    }
+    SUBCASE("a matrix that shows nothing has no sides to lie beyond") {
+        CHECK_FALSE(render::Frustum(glm::mat4(0.0F)).excludes({1000.0F, 0.0F, 0.0F}, 1.0F));
+    }
+}
+
+TEST_CASE("depths are sorted into slices from near to far, thinner the nearer") {
+    using render::DepthSlices;
+    SUBCASE("each slice is as many times as deep as the one before it") {
+        // Eight doublings from the nearest to the farthest: four slices to a doubling.
+        const std::vector<float> depths{2560.0F, 10.0F, 40.0F};
+        const DepthSlices slices(depths);
+        CHECK(slices.of(10.0F) == 0);
+        CHECK(slices.of(11.8F) == 0);
+        CHECK(slices.of(12.0F) == 1);
+        CHECK(slices.of(20.0F) == 4);
+        CHECK(slices.of(40.0F) == 8);
+        CHECK(slices.of(1280.0F) == 28);
+        CHECK(slices.of(2500.0F) == 31);
+        CHECK(slices.of(2560.0F) == 31);
+        std::uint32_t before = 0;
+        for (float depth = 5.0F; depth < 3000.0F; depth *= 1.01F) {
+            const auto slice = slices.of(depth);
+            CHECK(slice >= before);
+            CHECK(slice < DepthSlices::count);
+            before = slice;
+        }
+    }
+    SUBCASE("what lies outside the depths it was made from goes to the first or the last") {
+        const std::vector<float> depths{10.0F, 2560.0F};
+        const DepthSlices slices(depths);
+        CHECK(slices.of(1.0F) == 0);
+        CHECK(slices.of(0.0F) == 0);
+        CHECK(slices.of(-50.0F) == 0);
+        CHECK(slices.of(1.0e30F) == 31);
+        CHECK(slices.of(std::numeric_limits<float>::infinity()) == 31);
+        CHECK(slices.of(std::numeric_limits<float>::quiet_NaN()) == 0);
+    }
+    SUBCASE("what is behind the eye or very near shares the first slice") {
+        const std::vector<float> depths{-300.0F, 0.0F, 0.5F, 4096.0F};
+        const DepthSlices slices(depths);
+        CHECK(slices.of(-300.0F) == 0);
+        CHECK(slices.of(0.5F) == 0);
+        CHECK(slices.of(1.0F) == 0);
+        // Twelve doublings from a 4096th of the farthest.
+        CHECK(slices.of(3.0F) == 4);
+        CHECK(slices.of(2048.0F) == 29);
+        CHECK(slices.of(4096.0F) == 31);
+    }
+    SUBCASE("depths that are all alike, all behind the eye or none at all are one slice") {
+        const std::vector<float> alike{7.0F, 7.0F, 7.0F};
+        const std::vector<float> behind{-7.0F, -1.0F, 0.0F};
+        for (const DepthSlices& slices : {DepthSlices(alike), DepthSlices(behind), DepthSlices({})}) {
+            for (const float depth : {-10.0F, 0.0F, 1.0F, 7.0F, 100.0F}) {
+                CHECK(slices.of(depth) == 0);
+            }
+        }
+    }
 }
 
 // A rectangle facing the camera at depth z, as one batch. Its texture coordinates run from
@@ -1060,9 +1158,9 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
     if (graphics == nullptr) {
         return;
     }
-    const auto square = [](std::uint8_t r, std::uint8_t g, bool skinned = false) {
+    const auto square = [](std::uint8_t r, std::uint8_t g, bool skinned = false, float half = 0.25F) {
         model::Mesh mesh;
-        add_rectangle(mesh, -0.25F, -0.25F, 0.25F, 0.25F, 0.0F, 0);
+        add_rectangle(mesh, -half, -half, half, half, 0.0F, 0);
         auto drawable = one_mesh({texture("paint", 0, picture(1, 1, {r, g, 0, 255}))}, mesh);
         with_bones(drawable, 1, skinned);
         return drawable;
@@ -1076,8 +1174,9 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
             [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, flat_view(), placed); },
             blue);
     };
+    // A rigid one and a skinned one.
     CHECK(scene.renderer.add(square(255, 0)) == 0);
-    CHECK(scene.renderer.add(square(0, 255)) == 1);
+    CHECK(scene.renderer.add(square(0, 255, true)) == 1);
     CHECK(scene.renderer.count() == 2);
 
     const auto drawn = draw({at(0, -0.5F, 0.5F), at(1, 0.5F, 0.5F), at(0, 0.5F, -0.5F), at(1, -0.5F, -0.5F, 2.0F)});
@@ -1128,6 +1227,174 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
             check_colour(drawn_so, 0.5F, 0.0F, background);
             check_colour(drawn_so, -0.5F, -0.5F, yellow);
             check_colour(drawn_so, 0.0F, -0.5F, background);
+        }
+    }
+    SUBCASE("a copy is left out when the sphere around its model is out of sight") {
+        // The sphere around a square of half a unit reaches 0.354 from its middle.
+        const std::vector<ModelRenderer::Placed> placed{at(0, -0.5F, 0.5F),  at(1, 3.0F, 0.0F),
+                                                        at(0, 1.2F, 0.8F),   at(1, 0.0F, -1.4F),
+                                                        at(1, 1.9F, -0.6F, 4.0F)};
+        const std::vector<bool> expected{true, false, true, false, true};
+        CHECK(scene.renderer.in_sight(flat_view(), placed) == expected);
+        const auto edge = draw(placed);
+        CHECK(scene.renderer.drawn() == 3);
+        check_colour(edge, -0.5F, 0.5F, red);
+        // What reaches over the edge of the picture is drawn up to it.
+        check_colour(edge, 0.97F, 0.8F, red);
+        check_colour(edge, 0.9F, 0.8F, background);
+        // The one four times its size, whose middle is far outside.
+        check_colour(edge, 0.95F, -0.5F, green);
+        check_colour(edge, 0.8F, -0.5F, background);
+
+        draw({});
+        CHECK(scene.renderer.drawn() == 0);
+
+        SUBCASE("too near or too far as well") {
+            auto near = at(0, 0.0F, 0.0F);
+            near.placement = glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, -5.5F});
+            auto far = at(0, 0.0F, 0.0F);
+            far.placement = glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 16.0F});
+            const std::vector<ModelRenderer::Placed> deep{near, at(1, 0.0F, 0.0F), far};
+            CHECK(scene.renderer.in_sight(flat_view(), deep) == std::vector<bool>{false, true, false});
+            check_colour(draw(deep), 0.0F, 0.0F, green);
+            CHECK(scene.renderer.drawn() == 1);
+        }
+        SUBCASE("by where the model was posed") {
+            auto posture = scene.renderer.drawable(1).first_posture();
+            posture.skin_matrices.at(1) = shifted(0.5F);
+            scene.renderer.pose(std::move(posture), 1);
+            const std::vector<ModelRenderer::Placed> posed{at(1, 0.9F, 0.5F), at(1, -1.7F, -0.5F)};
+            CHECK(scene.renderer.in_sight(flat_view(), posed) == std::vector<bool>{false, true});
+            const auto moved = draw(posed);
+            CHECK(scene.renderer.drawn() == 1);
+            check_colour(moved, 0.9F, 0.5F, background);
+            check_colour(moved, -0.97F, -0.5F, green);
+        }
+        SUBCASE("but not a copy in a posture of its own, which is drawn wherever it is") {
+            auto to_the_left = scene.renderer.drawable(1).first_posture();
+            to_the_left.skin_matrices.at(1) = shifted(-2.0F);
+            auto own = at(1, 2.5F, 0.0F);
+            own.posture = &to_the_left;
+            const std::vector<ModelRenderer::Placed> with_its_own{own, at(1, 2.5F, 0.5F)};
+            CHECK(scene.renderer.in_sight(flat_view(), with_its_own) == std::vector<bool>{true, false});
+            const auto shown = draw(with_its_own);
+            CHECK(scene.renderer.drawn() == 1);
+            check_colour(shown, 0.5F, 0.0F, green);
+            check_colour(shown, 0.5F, 0.5F, background);
+        }
+    }
+    SUBCASE("many copies of two models, each at its own place") {
+        constexpr int side = 8;
+        const auto middle_of = [](int cell) { return (static_cast<float>(cell) + 0.5F) / side * 2.0F - 1.0F; };
+        const auto is_red = [](int row, int column) { return (row + column) % 2 == 0; };
+        const auto check_grid = [&](const formats::Picture& grid, const auto& colour_of) {
+            for (int row = 0; row < side; ++row) {
+                for (int column = 0; column < side; ++column) {
+                    check_colour(grid, middle_of(column), middle_of(row), colour_of(row, column));
+                }
+            }
+        };
+        std::vector<ModelRenderer::Placed> grid;
+        for (int row = 0; row < side; ++row) {
+            for (int column = 0; column < side; ++column) {
+                grid.push_back(at(is_red(row, column) ? 0 : 1, middle_of(column), middle_of(row), 0.4F));
+                // As deep as it is far to the right, so that the copies of a model are not all about as far.
+                grid.back().placement[3][2] = static_cast<float>(column);
+            }
+        }
+
+        SUBCASE("in the light of the view") {
+            check_grid(draw(grid), [&](int row, int column) { return is_red(row, column) ? red : green; });
+            CHECK(scene.renderer.drawn() == grid.size());
+        }
+        SUBCASE("each in a lighting of its own") {
+            const auto shade = [](int row, int column) { return static_cast<float>(row * side + column + 1) / 64.0F; };
+            for (int row = 0; row < side; ++row) {
+                for (int column = 0; column < side; ++column) {
+                    // Every third one stays in the light of the view.
+                    if ((row * side + column) % 3 != 0) {
+                        grid[static_cast<std::size_t>(row * side + column)].lighting =
+                            render::Lighting{{}, glm::vec3(shade(row, column)), {}};
+                    }
+                }
+            }
+            check_grid(draw(grid), [&](int row, int column) {
+                const bool in_its_own = (row * side + column) % 3 != 0;
+                const int lit = in_its_own ? static_cast<int>(std::lround(255.0F * shade(row, column))) : 255;
+                return is_red(row, column) ? Rgb{lit, 0, 0} : Rgb{0, lit, 0};
+            });
+        }
+        SUBCASE("each in a posture of its own") {
+            // Every fifth one stays. Of the others, those in even columns stand a row higher than
+            // they are placed and those in odd columns two rows, and nearer than those that stay.
+            const auto rows_up = [](int row, int column) {
+                return (row * side + column) % 5 == 0 ? 0 : 1 + column % 2;
+            };
+            std::vector<model::Posture> postures(grid.size());
+            for (int row = 0; row < side; ++row) {
+                for (int column = 0; column < side; ++column) {
+                    const auto i = static_cast<std::size_t>(row * side + column);
+                    postures[i] = scene.renderer.drawable(grid[i].model).first_posture();
+                    if (const int up = rows_up(row, column); up != 0) {
+                        const float in_the_model = static_cast<float>(up) * 2.0F / side / 0.4F;
+                        postures[i].skin_matrices.at(1) =
+                            model::Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, in_the_model, -0.25F, 1};
+                        grid[i].posture = &postures[i];
+                    }
+                }
+            }
+            check_grid(draw(grid), [&](int row, int column) {
+                const int from = row - 1 - column % 2;
+                if (from >= 0 && rows_up(from, column) != 0) {
+                    return is_red(from, column) ? red : green;
+                }
+                return rows_up(row, column) == 0 ? (is_red(row, column) ? red : green) : background;
+            });
+        }
+    }
+    SUBCASE("copies in postures of their own, more than one draw makes, before copies of a smaller model") {
+        const auto small = scene.renderer.add(square(255, 255, false, 0.1F));
+        const Rgb yellow{255, 255, 0};
+        constexpr int in_a_row = 6;
+        const auto x_of = [](int column) { return (static_cast<float>(column) + 0.5F) / in_a_row * 2.0F - 1.0F; };
+        std::vector<ModelRenderer::Placed> placed;
+        std::vector<model::Posture> postures(11, scene.renderer.drawable(0).first_posture());
+        for (int i = 0; i < 11; ++i) {
+            placed.push_back(at(0, x_of(i % in_a_row), i < in_a_row ? 0.75F : 0.25F, 0.4F));
+            placed.back().posture = &postures[static_cast<std::size_t>(i)];
+        }
+        for (int i = 0; i < 2 * in_a_row; ++i) {
+            placed.push_back(at(small, x_of(i % in_a_row), i < in_a_row ? -0.25F : -0.75F));
+        }
+        const auto seen = draw(placed);
+        for (int i = 0; i < 2 * in_a_row; ++i) {
+            CAPTURE(i);
+            check_colour(seen, x_of(i % in_a_row), i < in_a_row ? 0.75F : 0.25F, i < 11 ? red : background);
+            check_colour(seen, x_of(i % in_a_row), i < in_a_row ? -0.25F : -0.75F, yellow);
+            // Beside a small one, where the larger model would reach.
+            check_colour(seen, x_of(i % in_a_row) + 0.13F, i < in_a_row ? -0.25F : -0.75F, background);
+        }
+    }
+    SUBCASE("what is nearer covers what is farther, in whichever order they are placed") {
+        const auto deep = [&](std::size_t model, float x, float depth) {
+            auto copy = at(model, x, 0.0F);
+            copy.placement[3][2] = depth;
+            return copy;
+        };
+        // Three that overlap, a red one before a green one before a red one, and beside them the same from behind.
+        std::vector<ModelRenderer::Placed> stacked{deep(0, -0.6F, 6.0F), deep(1, -0.5F, 1.0F), deep(0, -0.4F, 0.2F),
+                                                   deep(1, 0.4F, 6.0F),  deep(0, 0.5F, 1.0F),  deep(1, 0.6F, 0.2F)};
+        for (int turn = 0; turn < 2; ++turn) {
+            const auto seen = draw(stacked);
+            check_colour(seen, -0.8F, 0.0F, red);
+            check_colour(seen, -0.7F, 0.0F, green);
+            check_colour(seen, -0.5F, 0.0F, red);
+            check_colour(seen, -0.2F, 0.0F, red);
+            check_colour(seen, 0.2F, 0.0F, green);
+            check_colour(seen, 0.3F, 0.0F, red);
+            check_colour(seen, 0.5F, 0.0F, green);
+            check_colour(seen, 0.8F, 0.0F, green);
+            std::reverse(stacked.begin(), stacked.end());
         }
     }
     SUBCASE("a posture of another model is refused before anything is drawn") {

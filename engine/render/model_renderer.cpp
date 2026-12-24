@@ -7,6 +7,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -58,17 +59,27 @@ static_assert(sizeof(LightingData) == 48);
 static_assert(sizeof(LightData) == 32);
 
 struct BatchData {
-    glm::mat4 placement{1.0F};
     float scroll_u = 0;
     float scroll_v = 0;
     float alpha_reference = 0;
     float lit = 1;
     float keeps_alpha = 0;
+    std::uint32_t skin_matrix = 0;
     std::uint32_t lighting = 0;
+    // What follows is for a skinned mesh alone, of which a draw makes one copy.
+    std::uint32_t first_skin_matrix = 0;
+    glm::mat4 placement{1.0F};
+};
+
+// What a draw of a rigid mesh reads once for each copy of the model.
+struct InstanceData {
+    glm::mat4 placement{1.0F};
     std::uint32_t first_skin_matrix = 0;
 };
 
-static_assert(sizeof(BatchData) == 92);
+static_assert(sizeof(BatchData) == 96);
+static_assert(offsetof(BatchData, placement) == 32);
+static_assert(sizeof(InstanceData) == 68);
 static_assert(sizeof(model::Vertex) == 32);
 static_assert(sizeof(model::Matrix) == sizeof(glm::mat4));
 
@@ -93,13 +104,45 @@ glm::vec3 pointing(const glm::vec3& direction) {
     return size > 0.0F ? direction / size : glm::vec3(0.0F);
 }
 
+// A sphere is taken for this much larger than it was measured, against the rounding of its test.
+constexpr float sight_slack = 1.001F;
+
+// No less than the most that the matrix lengthens a vector.
+float largest_stretch(const glm::mat3& matrix) {
+    const glm::mat3 squared = glm::transpose(matrix) * matrix;
+    float most = 0;
+    for (glm::length_t row = 0; row < 3; ++row) {
+        most = std::max(most, std::abs(squared[0][row]) + std::abs(squared[1][row]) + std::abs(squared[2][row]));
+    }
+    return std::sqrt(most);
+}
+
+// Which copies of a model a draw of a rigid mesh may make together.
+enum class Together : std::uint32_t {
+    // Those in the model's posture and the light of the view: all of them.
+    All,
+    // Those in postures of their own: a few, so that the skin matrices a draw reads lie close together.
+    InOwnPostures,
+    // One in a lighting of its own: none other. A number of the lighting that changed from copy
+    // to copy would have the card read the lighting anew for every pixel.
+    None,
+    kinds,
+};
+
+constexpr std::uint32_t most_in_own_postures = 8;
+
+Together drawn_together(const ModelRenderer::Placed& copy) {
+    return copy.lighting ? Together::None : copy.posture != nullptr ? Together::InOwnPostures : Together::All;
+}
+
 // Keeps what the buffer holds only when it is large enough already.
-bool make_room(const Device& device, Buffer& buffer, std::size_t bytes) {
+bool make_room(const Device& device, Buffer& buffer, std::size_t bytes,
+               VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) {
     if (buffer.size() >= bytes) {
         return false;
     }
     device.wait_idle();
-    buffer = Buffer(device, std::max<VkDeviceSize>(bytes, buffer.size() * 2), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+    buffer = Buffer(device, std::max<VkDeviceSize>(bytes, buffer.size() * 2), usage);
     return true;
 }
 
@@ -205,6 +248,7 @@ ModelRenderer::ModelRenderer(const Device& device, VkRenderPass render_pass) : d
         lightings_ = Buffer(device, sizeof(LightingData), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         lights_ = Buffer(device, sizeof(LightData), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         skin_matrices_ = Buffer(device, sizeof(model::Matrix), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        instances_ = Buffer(device, sizeof(InstanceData), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         make_lighting_set();
         formats::Picture white;
         white.width = 1;
@@ -329,25 +373,45 @@ VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule
     stages[1].module = fragment;
     stages[1].pName = "main";
 
-    // A skinned vertex starts with the vertex as it is stored.
+    // A skinned vertex starts with the vertex as it is stored. A rigid mesh reads the copy it
+    // makes from a binding of its own, a skinned one from the constants of its draw.
     const std::uint32_t stride = skinned ? sizeof(SkinnedVertex) : sizeof(model::Vertex);
-    const VkVertexInputBindingDescription binding{0, stride, VK_VERTEX_INPUT_RATE_VERTEX};
+    const std::array<VkVertexInputBindingDescription, 2> bindings{{
+        {0, stride, VK_VERTEX_INPUT_RATE_VERTEX},
+        {1, sizeof(InstanceData), VK_VERTEX_INPUT_RATE_INSTANCE},
+    }};
     const std::uint32_t matrices = offsetof(SkinnedVertex, skin_matrices);
     const std::uint32_t weights = offsetof(SkinnedVertex, weights);
-    const std::array<VkVertexInputAttributeDescription, 7> attributes{{
+    const std::uint32_t column = sizeof(glm::vec4);
+    std::vector<VkVertexInputAttributeDescription> attributes{
         {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(model::Vertex, position)},
         {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(model::Vertex, normal)},
         {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(model::Vertex, texture_coordinates)},
-        {3, 0, VK_FORMAT_R16G16B16A16_UINT, matrices},
-        {4, 0, VK_FORMAT_R16G16B16A16_UINT, matrices + 4 * sizeof(std::uint16_t)},
-        {5, 0, VK_FORMAT_R8G8B8A8_UNORM, weights},
-        {6, 0, VK_FORMAT_R8G8B8A8_UNORM, weights + 4},
-    }};
+    };
+    if (skinned) {
+        attributes.insert(attributes.end(),
+                          {
+                              {3, 0, VK_FORMAT_R16G16B16A16_UINT, matrices},
+                              {4, 0, VK_FORMAT_R16G16B16A16_UINT, matrices + 4 * sizeof(std::uint16_t)},
+                              {5, 0, VK_FORMAT_R8G8B8A8_UNORM, weights},
+                              {6, 0, VK_FORMAT_R8G8B8A8_UNORM, weights + 4},
+                          });
+    } else {
+        // A matrix takes a location for each of its columns.
+        attributes.insert(attributes.end(),
+                          {
+                              {3, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, placement)},
+                              {4, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, placement) + column},
+                              {5, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, placement) + 2 * column},
+                              {6, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, placement) + 3 * column},
+                              {7, 1, VK_FORMAT_R32_UINT, offsetof(InstanceData, first_skin_matrix)},
+                          });
+    }
     VkPipelineVertexInputStateCreateInfo input{};
     input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    input.vertexBindingDescriptionCount = 1;
-    input.pVertexBindingDescriptions = &binding;
-    input.vertexAttributeDescriptionCount = skinned ? 7 : 3;
+    input.vertexBindingDescriptionCount = skinned ? 1 : 2;
+    input.pVertexBindingDescriptions = bindings.data();
+    input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size());
     input.pVertexAttributeDescriptions = attributes.data();
 
     VkPipelineInputAssemblyStateCreateInfo assembly{};
@@ -462,10 +526,11 @@ void ModelRenderer::make_lighting_set() {
     vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
 }
 
-std::vector<std::uint32_t> ModelRenderer::write_lighting(const View& view, std::span<const Placed> placed) {
+std::vector<std::uint32_t> ModelRenderer::write_lighting(const View& view, std::span<const Placed> placed,
+                                                         std::span<const std::uint32_t> drawn) {
     std::vector<LightingData> lightings;
     std::vector<LightData> lights;
-    std::vector<std::uint32_t> numbers(placed.size());
+    std::vector<std::uint32_t> numbers(drawn.size());
     std::optional<std::uint32_t> of_the_view;
     const auto begin = [&](const glm::vec3& ambient, const glm::vec3& highlight, std::size_t light_count) {
         lightings.push_back({glm::vec4(ambient, 0.0F), glm::vec4(highlight, 0.0F),
@@ -477,8 +542,8 @@ std::vector<std::uint32_t> ModelRenderer::write_lighting(const View& view, std::
         lights.push_back({glm::vec4(far ? pointing(light.place) : light.place, far ? 0.0F : light.range),
                           glm::vec4(light.colour, 0.0F)});
     };
-    for (std::size_t i = 0; i < placed.size(); ++i) {
-        if (const auto& lighting = placed[i].lighting) {
+    for (std::size_t i = 0; i < drawn.size(); ++i) {
+        if (const auto& lighting = placed[drawn[i]].lighting) {
             numbers[i] = begin(lighting->ambient, lighting->highlight, lighting->lights.size());
             std::for_each(lighting->lights.begin(), lighting->lights.end(), add);
         } else {
@@ -502,28 +567,49 @@ std::vector<std::uint32_t> ModelRenderer::write_lighting(const View& view, std::
     return numbers;
 }
 
-std::vector<std::uint32_t> ModelRenderer::write_skin_matrices(std::span<const Placed> placed) {
-    std::vector<std::uint32_t> first(placed.size(), 0);
-    std::unordered_map<const model::Posture*, std::uint32_t> written;
+std::vector<std::uint32_t> ModelRenderer::write_skin_matrices(std::span<const Placed> placed,
+                                                              std::span<const std::uint32_t> drawn) {
+    constexpr auto not_written = std::numeric_limits<std::uint32_t>::max();
+    std::vector<std::uint32_t> first(drawn.size(), 0);
+    // Of the copies that stand as their model was posed, by the model.
+    std::vector<std::uint32_t> of_the_model(loaded_.size(), not_written);
+    std::unordered_map<const model::Posture*, std::uint32_t> of_its_own;
     std::size_t count = 0;
-    for (std::size_t i = 0; i < placed.size(); ++i) {
-        const Loaded& loaded = *loaded_[placed[i].model];
-        if (!loaded.skinned) {
-            continue;
+    const auto place = [&count](const model::Posture& posture) {
+        const auto at = static_cast<std::uint32_t>(count);
+        count += posture.skin_matrices.size();
+        return at;
+    };
+    for (std::size_t i = 0; i < drawn.size(); ++i) {
+        const Placed& copy = placed[drawn[i]];
+        if (copy.posture == nullptr) {
+            auto& at = of_the_model[copy.model];
+            if (at == not_written) {
+                at = place(loaded_[copy.model]->posture);
+            }
+            first[i] = at;
+        } else {
+            const auto [found, is_new] = of_its_own.try_emplace(copy.posture, 0);
+            if (is_new) {
+                found->second = place(*copy.posture);
+            }
+            first[i] = found->second;
         }
-        const auto* posture = placed[i].posture != nullptr ? placed[i].posture : &loaded.posture;
-        const auto [place, is_new] = written.try_emplace(posture, static_cast<std::uint32_t>(count));
-        if (is_new) {
-            count += posture->skin_matrices.size();
-        }
-        first[i] = place->second;
     }
     if (make_room(device_, skin_matrices_, count * sizeof(model::Matrix))) {
         make_lighting_set();
     }
-    for (const auto& [posture, at] : written) {
-        std::memcpy(skin_matrices_.data() + at * sizeof(model::Matrix), posture->skin_matrices.data(),
-                    posture->skin_matrices.size() * sizeof(model::Matrix));
+    const auto write = [this](const model::Posture& posture, std::uint32_t at) {
+        std::memcpy(skin_matrices_.data() + at * sizeof(model::Matrix), posture.skin_matrices.data(),
+                    posture.skin_matrices.size() * sizeof(model::Matrix));
+    };
+    for (std::size_t model = 0; model < of_the_model.size(); ++model) {
+        if (of_the_model[model] != not_written) {
+            write(loaded_[model]->posture, of_the_model[model]);
+        }
+    }
+    for (const auto& [posture, at] : of_its_own) {
+        write(*posture, at);
     }
     return first;
 }
@@ -644,7 +730,11 @@ std::unique_ptr<ModelRenderer::Loaded> ModelRenderer::make(model::Drawable drawa
             loaded->meshes.push_back(std::move(made));
             model_count = std::max(model_count, mesh.model + 1);
         }
-        loaded->skinned = !skinned.empty();
+        loaded->blended = std::any_of(loaded->meshes.begin(), loaded->meshes.end(), [](const LoadedMesh& mesh) {
+            return !mesh.blended_vertices.empty();
+        });
+        loaded->skinned = std::any_of(drawable.meshes.begin(), drawable.meshes.end(),
+                                      [](const model::Mesh& mesh) { return !mesh.rigid; });
         loaded->first_skinned_byte = rigid.size() * sizeof(model::Vertex);
         std::vector<std::byte> vertices(loaded->first_skinned_byte + skinned.size() * sizeof(SkinnedVertex));
         std::ranges::copy(std::as_bytes(std::span(rigid)), vertices.begin());
@@ -683,6 +773,9 @@ void ModelRenderer::pose(Loaded& loaded, model::Posture posture) {
         lowest[mesh.model] = glm::min(lowest[mesh.model], position);
         highest[mesh.model] = glm::max(highest[mesh.model], position);
     };
+    const auto sphere_round = [](const glm::vec3& low, const glm::vec3& high) {
+        return low.x > high.x ? Sphere{} : Sphere{(low + high) * 0.5F, glm::length(high - low) * 0.5F};
+    };
     for (std::size_t i = 0; i < drawable.meshes.size(); ++i) {
         const auto& mesh = drawable.meshes[i];
         if (mesh.rigid) {
@@ -700,11 +793,14 @@ void ModelRenderer::pose(Loaded& loaded, model::Posture posture) {
             loaded.skinned_places[i] = std::move(places);
         }
     }
+    glm::vec3 lowest_of_all(std::numeric_limits<float>::max());
+    glm::vec3 highest_of_all(std::numeric_limits<float>::lowest());
     for (std::size_t i = 0; i < loaded.models.size(); ++i) {
-        const bool empty = lowest[i].x > highest[i].x;
-        loaded.models[i] =
-            empty ? Sphere{} : Sphere{(lowest[i] + highest[i]) * 0.5F, glm::length(highest[i] - lowest[i]) * 0.5F};
+        loaded.models[i] = sphere_round(lowest[i], highest[i]);
+        lowest_of_all = glm::min(lowest_of_all, lowest[i]);
+        highest_of_all = glm::max(highest_of_all, highest[i]);
     }
+    loaded.bound = sphere_round(lowest_of_all, highest_of_all);
 }
 
 void ModelRenderer::advance(float seconds) {
@@ -728,7 +824,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     }
 }
 
-void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& view, std::span<const Placed> placed) {
+void ModelRenderer::check_placed(std::span<const Placed> placed) const {
     if (std::any_of(placed.begin(), placed.end(), [this](const Placed& p) { return p.model >= loaded_.size(); })) {
         throw RenderError("a model that is not loaded");
     }
@@ -739,18 +835,109 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     if (std::any_of(placed.begin(), placed.end(), in_another_posture)) {
         throw RenderError("a posture of another model than the one placed");
     }
-    if (placed.empty()) {
+}
+
+bool ModelRenderer::culled(const Frustum& frustum, const Placed& copy) const {
+    if (copy.posture != nullptr) {
+        return false;
+    }
+    const Sphere& bound = loaded_[copy.model]->bound;
+    return frustum.excludes(glm::vec3(copy.placement * glm::vec4(bound.centre, 1.0F)),
+                            bound.radius * largest_stretch(glm::mat3(copy.placement)) * sight_slack);
+}
+
+std::vector<bool> ModelRenderer::in_sight(const View& view, std::span<const Placed> placed) const {
+    check_placed(placed);
+    const Frustum frustum(view.projection * view.camera * view.world);
+    std::vector<bool> seen(placed.size());
+    for (std::size_t i = 0; i < placed.size(); ++i) {
+        seen[i] = !culled(frustum, placed[i]);
+    }
+    return seen;
+}
+
+void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& view,
+                         std::span<const Placed> placed) {
+    check_placed(placed);
+    drawn_ = 0;
+    const glm::mat4 to_clip = view.projection * view.camera * view.world;
+
+    // The copies that are drawn are sorted into slices of the view's depth, the nearest first, so
+    // that what is in front is drawn before what it hides. Within a slice, those of a model
+    // that may be drawn together follow one another.
+    struct Group {
+        std::size_t model = 0;
+        Together together = Together::All;
+        std::uint32_t first = 0;
+        std::uint32_t count = 0;
+    };
+    constexpr auto none = std::numeric_limits<std::uint32_t>::max();
+    std::vector<std::uint32_t> in_placed_order;
+    std::vector<float> view_depths;
+    const Frustum frustum(to_clip);
+    const glm::vec4 depth_of(to_clip[0][3], to_clip[1][3], to_clip[2][3], to_clip[3][3]);
+    for (std::uint32_t i = 0; i < placed.size(); ++i) {
+        if (culled(frustum, placed[i])) {
+            continue;
+        }
+        in_placed_order.push_back(i);
+        view_depths.push_back(
+            glm::dot(depth_of, placed[i].placement * glm::vec4(loaded_[placed[i].model]->bound.centre, 1.0F)));
+    }
+    if (in_placed_order.empty()) {
         return;
     }
-    const glm::mat4 to_clip = view.projection * view.camera * view.world;
+    drawn_ = in_placed_order.size();
+    const DepthSlices slices(view_depths);
+    constexpr auto kinds = static_cast<std::size_t>(Together::kinds);
+    const std::size_t cells_in_a_slice = loaded_.size() * kinds;
+    std::vector<std::uint32_t> cell_of(in_placed_order.size());
+    std::vector<std::uint32_t> group_of(DepthSlices::count * cells_in_a_slice, none);
+    std::vector<Group> groups;
+    for (std::size_t i = 0; i < in_placed_order.size(); ++i) {
+        const Placed& copy = placed[in_placed_order[i]];
+        const Together together = drawn_together(copy);
+        cell_of[i] = static_cast<std::uint32_t>(slices.of(view_depths[i]) * cells_in_a_slice + copy.model * kinds +
+                                                static_cast<std::size_t>(together));
+        if (group_of[cell_of[i]] == none) {
+            group_of[cell_of[i]] = 0;
+            groups.push_back({copy.model, together, cell_of[i], 0});
+        }
+    }
+    std::sort(groups.begin(), groups.end(), [](const Group& a, const Group& b) { return a.first < b.first; });
+    for (std::uint32_t group = 0; group < groups.size(); ++group) {
+        group_of[groups[group].first] = group;
+    }
+    for (const auto cell : cell_of) {
+        ++groups[group_of[cell]].count;
+    }
+    std::uint32_t grouped = 0;
+    for (auto& group : groups) {
+        group.first = grouped;
+        grouped += std::exchange(group.count, 0);
+    }
+    // A copy's instance is that of its number here.
+    std::vector<std::uint32_t> drawn(in_placed_order.size());
+    std::vector<std::uint32_t> instance_of(placed.size(), none);
+    for (std::size_t i = 0; i < in_placed_order.size(); ++i) {
+        auto& group = groups[group_of[cell_of[i]]];
+        instance_of[in_placed_order[i]] = group.first + group.count++;
+        drawn[instance_of[in_placed_order[i]]] = in_placed_order[i];
+    }
+
     FrameData frame{to_clip, view.world, glm::vec4(view.eye, 1.0F)};
     if (view.fog) {
         frame.fog_colour = glm::vec4(view.fog->colour, 1.0F);
         frame.fog = {view.fog->start, view.fog->end, 0.0F, 0.0F};
     }
     std::memcpy(frame_data_.data(), &frame, sizeof(frame));
-    const auto lighting = write_lighting(view, placed);
-    const auto first_skin_matrix = write_skin_matrices(placed);
+    const auto lighting = write_lighting(view, placed, drawn);
+    const auto first_skin_matrix = write_skin_matrices(placed, drawn);
+    make_room(device_, instances_, drawn.size() * sizeof(InstanceData), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    for (std::size_t i = 0; i < drawn.size(); ++i) {
+        const InstanceData instance{placed[drawn[i]].placement, first_skin_matrix[i]};
+        std::memcpy(instances_.data() + i * sizeof(instance), &instance, sizeof(instance));
+    }
     const auto posture_of = [this](const Placed& object) -> const model::Posture& {
         return object.posture != nullptr ? *object.posture : loaded_[object.model]->posture;
     };
@@ -764,16 +951,20 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     vkCmdSetViewport(commands, 0, 1, &viewport);
     vkCmdSetScissor(commands, 0, 1, &scissor);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &lighting_set_, 0, nullptr);
+    const VkBuffer instance_buffer = instances_.handle();
+    const VkDeviceSize from_the_start = 0;
+    vkCmdBindVertexBuffers(commands, 1, 1, &instance_buffer, &from_the_start);
 
     using data::TextureTraits;
     VkPipeline bound = VK_NULL_HANDLE;
     // Of which model, and whether its skinned ones.
     std::pair<const Loaded*, bool> bound_vertices{nullptr, false};
     const Loaded* bound_model = nullptr;
-    const auto draw_batch = [&](std::size_t placed_number, std::size_t mesh, const model::Batch& batch,
-                                std::uint32_t first_index, bool in_blended_pass) {
-        const Placed& object = placed[placed_number];
-        const Loaded& loaded = *loaded_[object.model];
+    // For the copies whose instances follow one another from `first_instance`, all in one
+    // lighting: of a skinned mesh, one copy.
+    const auto draw_batch = [&](const Loaded& loaded, std::size_t mesh, const model::Batch& batch,
+                                std::uint32_t first_index, bool in_blended_pass, std::uint32_t first_instance,
+                                std::uint32_t instance_count) {
         const auto& drawable = loaded.drawable;
         if (batch.texture && undefined_alpha == UndefinedAlpha::Clear && drawable.textures[*batch.texture].alpha_is_undefined()) {
             return;
@@ -800,40 +991,76 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             bound_model = &loaded;
         }
         BatchData constants;
-        constants.placement = skinned ? object.placement : object.placement * placement_of(object, mesh);
         constants.scroll_u = loaded.meshes[mesh].scroll.u;
         constants.scroll_v = loaded.meshes[mesh].scroll.v;
         constants.alpha_reference =
             in_blended_pass ? blended_reference : traits.has(TextureTraits::Masked) ? masked_reference : 0.0F;
         constants.lit = traits.has(TextureTraits::Unlit) ? 0.0F : 1.0F;
         constants.keeps_alpha = traits.keeps_alpha() ? 1.0F : 0.0F;
-        constants.lighting = lighting[placed_number];
-        constants.first_skin_matrix = first_skin_matrix[placed_number];
+        constants.skin_matrix = static_cast<std::uint32_t>(loaded.meshes[mesh].skin_matrix);
+        constants.lighting = lighting[first_instance];
+        if (skinned) {
+            constants.first_skin_matrix = first_skin_matrix[first_instance];
+            constants.placement = placed[drawn[first_instance]].placement;
+        }
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                           sizeof(constants), &constants);
+                           skinned ? sizeof(constants) : offsetof(BatchData, first_skin_matrix), &constants);
         const VkDescriptorSet set = batch.texture ? loaded.textures[*batch.texture].set : loaded.white_set;
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0, nullptr);
-        vkCmdDrawIndexed(commands, batch.index_count, 1, first_index,
-                         static_cast<std::int32_t>(loaded.meshes[mesh].first_vertex), 0);
+        vkCmdDrawIndexed(commands, batch.index_count, instance_count, first_index,
+                         static_cast<std::int32_t>(loaded.meshes[mesh].first_vertex), first_instance);
     };
+    const auto is_blended = [](const Loaded& loaded, const model::Batch& batch) {
+        return batch.texture && loaded.drawable.textures[*batch.texture].traits.has(TextureTraits::Blended);
+    };
+
+    const auto draw_meshes = [&](const Loaded& loaded, bool rigid, std::uint32_t first_instance, std::uint32_t count) {
+        for (std::size_t i = 0; i < loaded.meshes.size(); ++i) {
+            const auto& mesh = loaded.drawable.meshes[i];
+            if (mesh.rigid != rigid) {
+                continue;
+            }
+            for (const auto& batch : mesh.batches) {
+                if (!is_blended(loaded, batch)) {
+                    draw_batch(loaded, i, batch, loaded.meshes[i].first_index + batch.first_index, false,
+                               first_instance, count);
+                }
+            }
+        }
+    };
+    for (const auto& group : groups) {
+        const Loaded& loaded = *loaded_[group.model];
+        const std::uint32_t most = group.together == Together::All             ? group.count
+                                   : group.together == Together::InOwnPostures ? most_in_own_postures
+                                                                               : 1;
+        for (std::uint32_t done = 0; done < group.count; done += most) {
+            draw_meshes(loaded, true, group.first + done, std::min(most, group.count - done));
+        }
+        // Copy by copy, so that the skin matrices a copy's vertices read stay close at hand, and
+        // without instancing, which costs the card more for these than it saves in draws.
+        for (std::uint32_t done = 0; loaded.skinned && done < group.count; ++done) {
+            draw_meshes(loaded, false, group.first + done, 1);
+        }
+    }
 
     std::vector<model::Blended> queue;
     std::size_t blended_indices = 0;
-    for (std::size_t object = 0; object < placed.size(); ++object) {
+    for (const std::size_t object : in_placed_order) {
         const Loaded& loaded = *loaded_[placed[object].model];
+        if (!loaded.blended) {
+            continue;
+        }
         const glm::mat4 to_world = view.world * placed[object].placement;
         const float scale = glm::length(glm::vec3(to_world[0]));
         for (std::size_t i = 0; i < loaded.meshes.size(); ++i) {
             const auto& mesh = loaded.drawable.meshes[i];
             for (std::size_t b = 0; b < mesh.batches.size(); ++b) {
                 const auto& batch = mesh.batches[b];
-                if (batch.texture && loaded.drawable.textures[*batch.texture].traits.has(TextureTraits::Blended)) {
+                if (is_blended(loaded, batch)) {
                     const auto& sphere = loaded.models[mesh.model];
                     const auto centre = glm::vec3(to_world * glm::vec4(sphere.centre, 1.0F));
                     queue.push_back({i, b, std::max(glm::distance(centre, view.eye), sphere.radius * scale), object});
                     blended_indices += batch.index_count;
-                } else {
-                    draw_batch(object, i, batch, loaded.meshes[i].first_index + batch.first_index, false);
                 }
             }
         }
@@ -886,7 +1113,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             model::ordered_by_depth(std::span(mesh.indices).subspan(batch.first_index, batch.index_count), depth);
         std::memcpy(ordered_indices_.data() + written * sizeof(std::uint32_t), ordered.data(),
                     ordered.size() * sizeof(std::uint32_t));
-        draw_batch(queued.object, queued.mesh, batch, written, true);
+        draw_batch(loaded, queued.mesh, batch, written, true, instance_of[queued.object], 1);
         written += batch.index_count;
     }
 }

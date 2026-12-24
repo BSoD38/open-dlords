@@ -1,27 +1,8 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 
-layout(set = 0, binding = 0) uniform Frame {
-    mat4 to_clip;
-    mat4 to_world;
-    vec4 eye;
-    vec4 fog_colour; // a: 0 without fog
-    vec4 fog;        // where it starts and ends, from the eye
-} frame;
-
-// Of every posture of the frame.
-layout(std430, set = 1, binding = 2) readonly buffer SkinMatrices {
-    mat4 skin_matrices[];
-};
-
-layout(push_constant) uniform Batch {
-    mat4 placement;
-    vec2 scroll;
-    float alpha_reference;
-    float lit;
-    float keeps_alpha;
-    uint lighting;
-    uint first_skin_matrix;
-} batch;
+#include "model_frame.glsl"
+#include "model_skin_matrices.glsl"
 
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
