@@ -1,5 +1,7 @@
 #include "engine/terrain/block_loader.h"
 
+#include "engine/level/props.h"
+
 #include <algorithm>
 #include <memory>
 #include <utility>
@@ -17,12 +19,13 @@ BlockSource BlockSource::reading(formats::TerrainFiles files) {
     const auto shared = std::make_shared<const formats::TerrainFiles>(std::move(files));
     return {shared->textures().textures.size(), [shared](std::size_t block) { return shared->grid(block); },
             [shared](std::size_t block) { return shared->quadtree(block); },
-            [shared](std::size_t number) { return shared->texture(number).pixels; }};
+            [shared](std::size_t number) { return shared->texture(number).pixels; },
+            [shared](std::size_t block) { return shared->objects(block); }};
 }
 
-BlockLoader::BlockLoader(BlockSource source, formats::IndexedPicture noise)
-    : source_(std::move(source)), noise_(std::move(noise)), textures_given_(source_.texture_count, false),
-      worker_([this] { work(); }) {}
+BlockLoader::BlockLoader(BlockSource source, formats::IndexedPicture noise, std::optional<ScenerySource> scenery)
+    : source_(std::move(source)), noise_(std::move(noise)), scenery_(std::move(scenery)),
+      textures_given_(source_.texture_count, false), worker_([this] { work(); }) {}
 
 BlockLoader::~BlockLoader() {
     {
@@ -119,11 +122,60 @@ LoadedBlock BlockLoader::load(std::uint32_t number) {
             block.textures.push_back({tile.texture, texture_levels(source_.texture(tile.texture))});
         }
     }
-    block.mesh = build_ground(source_.grid(number), quadtree, noise_);
+    const auto grid = source_.grid(number);
+    block.mesh = build_ground(grid, quadtree, noise_);
+    if (scenery_ && source_.objects) {
+        load_scenery(block, grid);
+    }
     for (const auto& texture : block.textures) {
         textures_given_[texture.number] = true;
     }
     return block;
+}
+
+void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& grid) {
+    using formats::Terrain;
+    constexpr auto cells = static_cast<std::int32_t>(Terrain::cells_per_block);
+    constexpr auto side = static_cast<std::int32_t>(Terrain::blocks_per_side);
+
+    // The models that the block brings are kept apart until the block is whole.
+    decltype(measured_) met;
+    const auto measured = [&](std::size_t model) -> const std::vector<formats::Vec3>* {
+        auto known = measured_.find(model);
+        if (known == measured_.end()) {
+            known = met.find(model);
+            if (known == met.end()) {
+                auto drawable = scenery_->model(model);
+                known = met.emplace(model, std::nullopt).first;
+                if (drawable) {
+                    known->second = level::measured_vertices(*drawable, drawable->first_posture());
+                    block.models.push_back({model, std::move(*drawable)});
+                }
+            }
+        }
+        return known->second ? &*known->second : nullptr;
+    };
+
+    std::unordered_map<std::size_t, formats::TerrainGrid> neighbours;
+    const auto shade_at = [&](std::int32_t x, std::int32_t z) -> std::optional<std::uint8_t> {
+        if (x < 0 || z < 0 || x >= cells * side || z >= cells * side) {
+            return std::nullopt;
+        }
+        const auto of_block = static_cast<std::size_t>((z / cells) * side + x / cells);
+        const auto* points = &grid;
+        if (of_block != block.number) {
+            auto found = neighbours.find(of_block);
+            if (found == neighbours.end()) {
+                found = neighbours.emplace(of_block, source_.grid(of_block)).first;
+            }
+            points = &found->second;
+        }
+        return points->at(static_cast<std::size_t>(x % cells), static_cast<std::size_t>(z % cells)).shade;
+    };
+
+    block.scenery = scenery_of(source_.objects(block.number), block.number, grid,
+                               {scenery_->kinds, scenery_->models, measured}, shade_at);
+    measured_.merge(met);
 }
 
 } // namespace odl::terrain

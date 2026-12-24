@@ -150,7 +150,7 @@ The Collector's Edition places 665 props of the 46 kinds in its object files, 42
 bushes.
 
 In a segment with terrain the routine goes another way, which was read and is not imported.
-It works out the light of the sun for the thing. Only the pieces of Fargrove's wall and
+It works out [the light of the sun](../systems/model-drawing.md#the-sun) for the thing. Only the pieces of Fargrove's wall and
 gates then get the factors of their models, and the trees and some landmarks lose the
 highlight, in the Steam release the trees with snow as well. The lists of the two ways
 differ, and the doors and bushes are not on the outdoor one.

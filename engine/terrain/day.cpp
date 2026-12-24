@@ -59,6 +59,54 @@ level::Fog fog_of(const data::SegmentSettings& settings, const level::Colour& co
             settings.fog_end * world_units_per_ground_fog_unit, settings.device_fog_start, settings.device_fog_end};
 }
 
+Sun sun_of(const Rules& rules, const std::array<float, 3>& day, float hour, const data::LightFactors& factors) {
+    constexpr float ambient_share = 0.33F;
+    constexpr std::array<float, 3> sky{81.0F, 91.8F, 255.75F};
+    constexpr float hours_a_day = 24.0F;
+
+    // Half at noon, nothing at midnight.
+    const float clock = std::clamp(hour, 0.0F, hours_a_day);
+    const float of_the_day = std::min(clock, hours_a_day - clock) / hours_a_day;
+    const float of_the_sky = 1.0F - of_the_day;
+
+    Sun sun;
+    sun.aside_by_radius = {-4.0F, 0.0F, -4.0F};
+    sun.raised = {0.0F, 4096.0F, 0.0F};
+    sun.reach_by_radius = 32.0F;
+    for (std::size_t part = 0; part < 3; ++part) {
+        const float reaching = rules.sky_lights_things
+                                   ? of_the_day * day[part] + of_the_sky * 0.5F * (day[part] + sky[part])
+                                   : day[part];
+        sun.colour[part] = factors.lit * reaching / full;
+        sun.ambient[part] = ambient_share * factors.ambient * reaching / full;
+    }
+    const float blue = day[2] / full;
+    const float lift = rules.sky_lights_things ? blue * (0.8F + 0.2F * of_the_sky) : 0.5F * blue * blue;
+    sun.lift_in_shade = lift * 32.0F / full;
+    sun.lift_by_light = lift * 0.25F;
+    return sun;
+}
+
+Sunlight sunlight(const Sun& sun, const formats::Vec3& centre, float radius, std::uint8_t shade) {
+    const float lit = static_cast<float>(shade) / full;
+    Sunlight light;
+    light.place = {centre.x + sun.aside_by_radius.x * radius + sun.raised.x,
+                   centre.y + sun.aside_by_radius.y * radius + sun.raised.y,
+                   centre.z + sun.aside_by_radius.z * radius + sun.raised.z};
+    light.range = std::max(sun.reach_by_radius * radius, 1.0F);
+    const float lift = std::clamp(sun.lift_in_shade + sun.lift_by_light * lit, 0.0F, 1.0F);
+    for (std::size_t part = 0; part < 3; ++part) {
+        light.colour[part] = sun.colour[part] * lit;
+        light.ambient[part] = sun.ambient[part] * lit + lift;
+    }
+    return light;
+}
+
+Sunlight sunlight(const Rules& rules, const std::array<float, 3>& day, float hour, const formats::Vec3& centre,
+                  float radius, std::uint8_t shade, const data::LightFactors& factors) {
+    return sunlight(sun_of(rules, day, hour, factors), centre, radius, shade);
+}
+
 level::Fog stretched(level::Fog fog, float times) {
     fog.wall_start *= times;
     fog.wall_end *= times;

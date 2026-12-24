@@ -10,7 +10,8 @@ game has a model do that it has just made. Other animations of the model can be 
 it, once at a time if asked.
 
 With `--level` it shows a [level](#levels) instead, its walls and its props, to fly through,
-and with `--overworld` the ground and the water of [the overworld](#the-overworld).
+and with `--overworld` the ground, the water and the props of
+[the overworld](#the-overworld).
 
 ## Building
 
@@ -253,12 +254,21 @@ above the ground, and looks along the entry's heading, the way a member of the p
 faces by its own in a level
 ([systems/level-drawing.md](systems/level-drawing.md#the-light-the-party-carries)).
 
+On the ground stand the props of its scenery: the trees, which are bare while their
+leaves are not drawn, the bushes, the boulders and the rocks. Each is lit by the day as
+the game lights a thing outdoors: from one side, lower the larger the thing is, and
+dimmed by the shade of the ground it stands on
+([systems/model-drawing.md](systems/model-drawing.md#the-sun)). Each is in the fog. A prop is drawn up to where the game has let it fade away, a little short of the
+view's end, and whole up to there. The props need the models and the light factors of
+[the import](#the-import).
+
 The ground is drawn at its finest everywhere, as far as the game's view goes: the viewer
 does not change the shape of far ground as the game does. Blocks of terrain are read and
 built as the camera comes near them, on a thread of their own, so that no frame waits for
 the disk. A frame takes those that are ready, four at most, and lets go of those the camera
 has left behind. A block shows when it is ready, so that flying fast the far ground can
-come in a moment late. A picture of the overworld waits for every block of its view.
+come in a moment late, and its props with it. A picture of the overworld waits for every
+block of its view.
 
 The view can reach farther than the game's, which is the viewer's own and not the game's
 look: `--reach`, and V and C in the window, set how far the ground is drawn. The fog then
@@ -266,6 +276,7 @@ starts and ends as many times as far as the game's as the reach is of the game's
 that as much of what is seen is clear as in the game. No place of the land is more than
 2,897 cells from another. Of the blocks within the reach, those that are wholly out of
 sight are left out of a frame; the others are drawn at their finest however far they are.
+The props are drawn as far as the ground, those of a model together.
 
 The light of the day, the reach of the fog and how near its edge a tile's picture is cut
 are those of the release shown, which the viewer tells by `DLSteamEdition.exe` as for a
@@ -285,6 +296,7 @@ game's red sky. The fog, the hours and the places of arrival come from
 | `--light-alone` | Shows the shade and the light on white ground |
 | `--no-roads` | Leaves the roads out |
 | `--no-water` | Leaves the water out |
+| `--no-props` | Leaves the props of the scenery out |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
 | `--seconds <s>` | With `--shot`: how long the water has run |
 
@@ -303,21 +315,23 @@ game's red sky. The fog, the hours and the places of arrival come from
 | L | The ground with its light, without it, the light alone |
 | K | The roads, hidden and shown |
 | H | The water, hidden and shown |
+| O | The props, hidden and shown |
 | G | The fog, off and on |
 | V, C | The ground drawn a quarter farther, and as much less far, between 8 and 4,096 cells |
 | Escape | Leaves |
 
-The window's title has how many of the blocks held were in sight in the last frame, the
-reach in cells, the hour, what is left out, whether the camera is under the red sky, where
-the camera is, which `--at` takes, and how many frames a second were shown over the last
-half second.
+The window's title has how many of the blocks held were in sight in the last frame and how
+many of their props, the reach in cells, the hour, what is left out, whether the camera is
+under the red sky, where the camera is, which `--at` takes, and how many frames a second
+were shown over the last half second.
 
 What is not there yet:
 
 - The sky: where no ground is drawn the window has the colour of the fog.
-- The trees, rocks and plants of the terrain, and the props, items and monsters placed
-  on it.
-- The light the party carries, and every other light on the ground.
+- The leaves of the trees and what grows on the ground, which are sprites, and the props,
+  items and monsters placed on the terrain.
+- The fading of a prop near the view's end: it is there or not.
+- The light the party carries, and every other light on the ground and on the props.
 - The Steam release's weather.
 - The camera goes through the ground and under the water, which it sees from below.
 
@@ -325,8 +339,8 @@ What is not there yet:
 
 The viewer needs the names that the executable lists for its textures
 ([formats/texture-rules.md](formats/texture-rules.md#getting-the-rules)), the table of
-bodies, and for the props of a level the table of models, the lights that props carry and
-paint, and how much a prop takes of the light on it
+bodies, and for the props of a level or of the overworld the table of models, the lights
+that props carry and paint, and how much a prop takes of the light on it
 ([formats/prop-lights.md](formats/prop-lights.md)). Before it shows the first model
 or level, or the overworld, which needs the segments' settings
 ([formats/segment-table.md](formats/segment-table.md)), it has the importer write them, with the rest of what the importer takes out of
@@ -343,7 +357,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model` draw rules | The order of the blended pass and of a batch's triangles, and the scrolling |
 | `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window. The device's memory is handed out in parts of large blocks, by the Vulkan Memory Allocator. What is given to the card is recorded and goes to it with the next frame, without a wait, and a buffer or a picture that is let go lives until the card has done with it |
-| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights, summed as the game's shaders sum them. Skins on the graphics card, each copy in a posture of its own. Leaves out the copies that a `Frustum` excludes, draws the others from near to far by their `DepthSlices`, and the rigid meshes of a model's copies by instancing |
+| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights or in the view's sun, summed as the game's shaders sum them. Skins on the graphics card, each copy in a posture of its own. Leaves out the copies that a `Frustum` excludes, draws the others from near to far by their `DepthSlices`, and the rigid meshes of a model's copies by instancing |
 | `odl::model::placement` | Where the game stands an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props` | The props of a level's object file, each with its model and its placement |
 | `odl::level::ball_of` | The ball the game measures around a placed model, by which it chooses the model's lights |
@@ -358,6 +372,9 @@ are written again only when the executable is another one or the formats have ch
 | `odl::terrain::build_ground`, `GroundMesh` | A block of the overworld: the points of its grid with their height, shade and noise, what covers each tile on the point in its middle, and a sheet for each tile with water |
 | `odl::terrain::BlockLoader`, `texture_levels` | Reads and builds the blocks wanted on a thread of its own, with the levels of detail of the textures they bring, and hands them over when they are ready |
 | `odl::terrain::day_colours`, `under_red_sky`, `fog_of` | The light of the day on the overworld by the release's numbers, where the red sky lies, and the overworld's fog |
+| `odl::terrain::scenery_of`, `height_at`, `shade_under` | The props of a block's scenery: where each stands, on the ground or sunk into it, its ball and the shade under it |
+| `odl::terrain::sun_of`, `sunlight` | The light of the day outdoors: what of it is the same for every thing, and the light one thing has of it by its ball and its shade |
+| `odl::render::SceneryRenderer` | Draws the props of the blocks it is given from where the eye is, in the sun of the day, through `ModelRenderer` |
 | `odl::render::TerrainRenderer` | Draws blocks of the overworld from where the eye is: the ground with its textures from one stack, its roads and its colour, and the water. Leaves out the blocks that `out_of_sight` finds beyond an edge of the view |
 | `tools/dlview` | The window, the camera and the command line |
 

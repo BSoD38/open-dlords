@@ -188,6 +188,27 @@ TEST_CASE("ball_of leaves out what is named NOCOLL_, and a model with nothing el
     CHECK_FALSE(level::ball_of(model::Drawable{}, model::Posture{}, model::identity));
 }
 
+TEST_CASE("the vertices a model is measured by are those of its meshes where the posture has them") {
+    auto drawable = shape_of({{{0, 0, 0}, {16, 16, 16}}, {{4096, 0, 0}}, {{1, 2, 3}}});
+    drawable.meshes[1].name = "NOCOLL_glow";
+    follow_a_bone(drawable, 2);
+    auto posture = at_rest(drawable);
+    posture.skin_matrices.at(1) = model::placement({0, 0, 0}, {}, 3.0F);
+
+    const auto measured = level::measured_vertices(drawable, posture);
+    CHECK(measured == std::vector<formats::Vec3>{{0, 0, 0}, {16, 16, 16}, {3, 6, 9}});
+
+    // The ball of the model is the ball of these.
+    const auto placement = model::placement({160, 32, -48}, {0, 100, 0}, 2.0F);
+    CHECK(level::ball_of(measured, placement) == level::ball_of(drawable, posture, placement));
+    const std::vector<formats::Vec3> two{{0, 0, 0}, {32, 0, 0}};
+    const auto ball = level::ball_of(two, model::identity);
+    REQUIRE(ball);
+    CHECK(ball->centre == formats::Vec3{1.0F, 0.0F, -0.0F});
+    CHECK(ball->radius == 1.0F);
+    CHECK_FALSE(level::ball_of(std::vector<formats::Vec3>{}, placement));
+}
+
 TEST_CASE("placed_props leaves out the props the game cannot make or has nothing to draw for") {
     const auto kinds = kinds_with_models({1, 0, -1, 2, 3});
     const auto models = models_with_scales({{"", 8.0F}, {"chair.grn", 3.0F}, {"", 4.0F}});

@@ -230,8 +230,7 @@ whatever it has left, and is then the main light. None of a level's files is spe
 [the light the party carries](level-drawing.md#the-light-the-party-carries) is. That makes
 three lights at most.
 
-Outdoors the game puts the sun before these, as one more light (`00412820`). That code was
-not read through.
+Outdoors the game puts [the sun](#the-sun) before these, as one more light.
 
 ### The lights that props carry
 
@@ -302,8 +301,46 @@ and they carry `N`, `L` and `H` from the vertices to the pixels without making t
 length again. They also give each vertex its share of
 [fog](level-drawing.md#fog), by its distance from the eye.
 
+### The sun
+
+In a segment with terrain the routine that chooses an object's lights (`0048d480`, Steam
+`004a4800`) makes one more light for the object alone and puts it before the others
+(`00412820`), of which two at most stay. It is the main light. With `c` and `r` the centre
+and the radius of the object's ball, in world units:
+
+- The light stands at `(c.x − 4r, c.y + 4,096, c.z − 4r)` and reaches `32r`, one unit at
+  the least. It is so lower the larger the thing: on a tree of the overworld it falls
+  almost level, on a mushroom from above, and always from the same side.
+- Its colour is the [colour of the day](terrain-drawing.md#the-light-of-the-day) times
+  `s / 255`, with `s` the [shade of the ground](terrain-drawing.md#the-light-on-a-prop)
+  under the centre.
+- It is not a special light, so it gives no highlight.
+- The ambient part of [the sums](#the-sums) takes the light's colour as what the light has
+  left at the centre, and a lift is added to each of its three parts. With `B` the blue of
+  the day's colour, between 0 and 1:
+
+```
+ambient = 0.33 x c x colour + lift
+lift    = 0.5 x B x B x (0.25 s + 32) / 255, between 0 and 1
+```
+
+The Steam release mixes a blue of the sky, (81, 91.8, 255.75), into the colour by the
+hour. With `w` going evenly from 0 at midnight to 0.5 at noon and back:
+
+```
+colour = (w x day + (1 − w) x 0.5 x (day + sky)) x s / 255
+lift   = B x (0.8 + 0.2 x (1 − w)) x (0.25 s + 32) / 255, between 0 and 1
+```
+
+Outdoors the object's three factors are the usual ones whatever its model, but for nine
+kinds of prop, pieces of Fargrove's wall and its gates, which take those of their models.
+A list of kinds, the trees among them, has `b` set to 0, which changes nothing under a sun
+that gives no highlight.
+
 ### What the code here does
 
+`odl::terrain::sun_of` works out what of the sun is the same for every thing, for either
+release, and `odl::terrain::sunlight` the light that one thing has of it.
 `odl::level::ball_of` measures the ball of a placed model, `odl::level::lighting_of`
 chooses the lights of a thing in a level by the rules above, with `odl::level::sees` for
 the walls between, and `odl::level::point_lights` makes the lights of a level's files.
@@ -314,7 +351,10 @@ that table gives the factors of a prop, by its kind and its model, as the game h
 where there is no terrain.
 `odl::render::ModelRenderer` takes a list of lights, an ambient colour and a highlight for
 each placed model and sums them as above, the first light of the list being the main one,
-and puts a fog over them by their distance from the eye.
+and puts a fog over them by their distance from the eye. A view can have a sun, and a
+model that is placed in it brings only its ball and its shade: the vertex shader makes
+the model's light from the two, and the pixel shader sums it as a main light without a
+highlight.
 
 - All of it is worked out for each pixel, with `N`, `L` and `V` made unit length there. A
   face of few triangles is lit more evenly than in the game.
@@ -378,6 +418,12 @@ object as they come:
   the number of the lighting is the same for all that a draw makes. A number that changed
   from copy to copy made an integrated AMD card read the lighting from memory for every
   pixel, and 10,000 barrels took it 2.5 ms where they now take 1.5 ms.
+- Copies in the sun are drawn together all the same, as their light is not read from
+  memory: a copy's ball and shade are in its instance, and its light comes to the pixels
+  from the vertex shader, the same for a whole copy. These draws have pipelines of their
+  own, made from the same shaders with a constant set, so that a draw without a sun does
+  none of that work. The whole overworld, 36,760 props in sight, takes an RTX 4090 2.6 ms
+  that way, and 9.7 ms with a lighting and draws for each prop.
 - A skinned mesh is drawn copy by copy, with its placement and the place of its skin
   matrices in the constants of the draw. Read for each instance instead, they cost that
   card a fifth more time for a crowd, and a draw that made many copies read skin matrices
@@ -456,7 +502,8 @@ none with such a name.
 
 ## What the code here does not do
 
-- The sun outdoors and the light factors of a prop there.
+- Outdoors: the lights that follow the sun, and the kinds of prop that take the light
+  factors of their models there.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).
   It was not read; it may be the object's shadow.
 - A model shown by itself is lit by one far light of the viewer's own.

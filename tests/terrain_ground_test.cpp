@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -199,6 +200,67 @@ TEST_CASE("every block of terrain has the same triangles: each tile a fan of eig
           std::vector<std::uint16_t>{0, 1, 2, 1, 2, 3, 4, 5, 6, 5, 6, 7});
 }
 
+TEST_CASE("the height of the ground at a place is that of the triangle of its tile's fan under the place") {
+    // Heights that no plane goes through, so that a cell cut the other way would give others.
+    TerrainGrid grid;
+    for (std::size_t z = 0; z < points; ++z) {
+        for (std::size_t x = 0; x < points; ++x) {
+            grid.points.push_back({static_cast<float>((x * 37 + z * 91 + x * z * 13) % 53) * 10.0F, 0.0F, 0});
+        }
+    }
+    const auto indices = GroundMesh::indices();
+    const auto on_the_mesh = [&](float x, float z) -> std::optional<float> {
+        const auto tile = static_cast<std::size_t>(z / 2048.0F) * tiles + static_cast<std::size_t>(x / 2048.0F);
+        const std::size_t first = tile * GroundMesh::indices_per_tile;
+        for (std::size_t corner = first; corner < first + GroundMesh::indices_per_tile; corner += 3) {
+            const auto at = [&](std::size_t which) {
+                const std::size_t point = indices[corner + which];
+                return std::array<float, 3>{static_cast<float>(point % points) * 1024.0F,
+                                            static_cast<float>(point / points) * 1024.0F, grid.points[point].height};
+            };
+            const auto a = at(0);
+            const auto b = at(1);
+            const auto c = at(2);
+            const float whole = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            const float of_b = ((x - a[0]) * (c[1] - a[1]) - (z - a[1]) * (c[0] - a[0])) / whole;
+            const float of_c = ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) / whole;
+            if (of_b >= 0.0F && of_c >= 0.0F && of_b + of_c <= 1.0F) {
+                return a[2] + (b[2] - a[2]) * of_b + (c[2] - a[2]) * of_c;
+            }
+        }
+        return std::nullopt;
+    };
+
+    const std::array<std::array<std::size_t, 2>, 4> some_tiles{{{0, 0}, {5, 9}, {40, 3}, {63, 63}}};
+    const std::array<std::array<float, 2>, 6> some_places{
+        {{0.25F, 0.6F}, {0.7F, 0.2F}, {0.9F, 0.95F}, {0.05F, 0.1F}, {0.3F, 0.9F}, {0.8F, 0.4F}}};
+    for (const auto& tile : some_tiles) {
+        for (std::size_t cell = 0; cell < 4; ++cell) {
+            for (const auto& place : some_places) {
+                const float x = (static_cast<float>(tile[0] * 2 + cell % 2) + place[0]) * 1024.0F;
+                const float z = (static_cast<float>(tile[1] * 2 + cell / 2) + place[1]) * 1024.0F;
+                CAPTURE(x);
+                CAPTURE(z);
+                const auto expected = on_the_mesh(x, z);
+                REQUIRE(expected.has_value());
+                CHECK(terrain::height_at(grid, x, z) == doctest::Approx(*expected).epsilon(0.0001));
+            }
+        }
+    }
+
+    SUBCASE("at a point of the grid it is the point's") {
+        CHECK(terrain::height_at(grid, 0.0F, 0.0F) == grid.at(0, 0).height);
+        CHECK(terrain::height_at(grid, 7.0F * 1024.0F, 12.0F * 1024.0F) == grid.at(7, 12).height);
+        CHECK(terrain::height_at(grid, 128.0F * 1024.0F, 128.0F * 1024.0F) == grid.at(128, 128).height);
+        CHECK(terrain::height_at(grid, 128.0F * 1024.0F, 3.0F * 1024.0F) == grid.at(128, 3).height);
+    }
+    SUBCASE("a place outside the block is taken to the block's nearest edge") {
+        CHECK(terrain::height_at(grid, -500.0F, 2560.0F) == terrain::height_at(grid, 0.0F, 2560.0F));
+        CHECK(terrain::height_at(grid, 3000.0F, -1.0F) == terrain::height_at(grid, 3000.0F, 0.0F));
+        CHECK(terrain::height_at(grid, 200000.0F, 300000.0F) == grid.at(128, 128).height);
+    }
+}
+
 TEST_CASE("a block's ground is the points of its grid, and the middle of a tile says what covers it") {
     const auto grid = sloping_grid();
     const auto noise = noise_of_eight();
@@ -347,6 +409,107 @@ TEST_CASE("the day lights the overworld white at noon and blue at night, each re
               std::array<float, 3>{128.0F, 96.0F, 96.0F});
         CHECK(terrain::day_colours(terrain::steam_rules, 0.25F, true).ground ==
               std::array<float, 3>{128.0F, 104.0F, 104.0F});
+    }
+}
+
+TEST_CASE("the day lights a thing by a light of the thing's own, placed and coloured by its ball and its shade") {
+    const data::LightFactors factors{1.33F, 0.5F, 0.5F};
+    const auto& collectors = terrain::collectors_rules;
+    const auto& steam = terrain::steam_rules;
+    const std::array<float, 3> day{200.0F, 150.0F, 255.0F};
+    const formats::Vec3 centre{1000, 50, 2000};
+    const auto same = [](const level::Colour& colour, float red, float green, float blue) {
+        CHECK(colour[0] == doctest::Approx(red).epsilon(0.0001));
+        CHECK(colour[1] == doctest::Approx(green).epsilon(0.0001));
+        CHECK(colour[2] == doctest::Approx(blue).epsilon(0.0001));
+    };
+    // A shade of 102 is four tenths of the full one.
+    const auto light = terrain::sunlight(collectors, day, 9.0F, centre, 100.0F, 102, factors);
+    CHECK(light.place == formats::Vec3{600, 4146, 1600});
+    CHECK(light.range == 3200.0F);
+    same(light.colour, 1.33F * 200.0F * 0.4F / 255.0F, 1.33F * 150.0F * 0.4F / 255.0F, 1.33F * 0.4F);
+    const float lifted = 0.5F * 57.5F / 255.0F;
+    same(light.ambient, 0.165F * 200.0F * 0.4F / 255.0F + lifted, 0.165F * 150.0F * 0.4F / 255.0F + lifted,
+         0.165F * 0.4F + lifted);
+
+    SUBCASE("the hour changes nothing in the Collector's Edition") {
+        CHECK(terrain::sunlight(collectors, day, 0.0F, centre, 100.0F, 102, factors) == light);
+    }
+    SUBCASE("the ambient light is lifted by the square of the day's blue") {
+        const auto dusk = terrain::sunlight(collectors, {0.0F, 0.0F, 128.0F}, 9.0F, {}, 100.0F, 102, factors);
+        const float less = 0.5F * 57.5F / 255.0F * (128.0F / 255.0F) * (128.0F / 255.0F);
+        same(dusk.ambient, less, less, 0.165F * 128.0F * 0.4F / 255.0F + less);
+        const auto unshaded = terrain::sunlight(collectors, {0.0F, 0.0F, 255.0F}, 9.0F, {}, 100.0F, 0, factors);
+        same(unshaded.ambient, 16.0F / 255.0F, 16.0F / 255.0F, 16.0F / 255.0F);
+        same(unshaded.colour, 0.0F, 0.0F, 0.0F);
+    }
+    SUBCASE("the factors of the thing weigh the light on its faces and the ambient light") {
+        const auto other = terrain::sunlight(collectors, day, 9.0F, centre, 100.0F, 102, {0.5F, 9.0F, 2.0F});
+        same(other.colour, 0.5F * 200.0F * 0.4F / 255.0F, 0.5F * 150.0F * 0.4F / 255.0F, 0.5F * 0.4F);
+        same(other.ambient, 0.66F * 200.0F * 0.4F / 255.0F + lifted, 0.66F * 150.0F * 0.4F / 255.0F + lifted,
+             0.66F * 0.4F + lifted);
+    }
+    SUBCASE("the light of a small thing still reaches one world unit") {
+        CHECK(terrain::sunlight(collectors, {}, 9.0F, {}, 0.01F, 0, factors).range == 1.0F);
+        CHECK(terrain::sunlight(collectors, {}, 9.0F, {}, 0.5F, 0, factors).range == 16.0F);
+    }
+    SUBCASE("the Steam release mixes in a blue of the sky, half of it at noon and all of it at midnight") {
+        const auto noon = terrain::sunlight(steam, day, 12.0F, centre, 100.0F, 102, factors);
+        CHECK(noon.place == light.place);
+        CHECK(noon.range == light.range);
+        same(noon.colour, 1.33F * 170.25F * 0.4F / 255.0F, 1.33F * 135.45F * 0.4F / 255.0F,
+             1.33F * 255.1875F * 0.4F / 255.0F);
+        const float lifted_at_noon = 0.9F * 57.5F / 255.0F;
+        same(noon.ambient, 0.165F * 170.25F * 0.4F / 255.0F + lifted_at_noon,
+             0.165F * 135.45F * 0.4F / 255.0F + lifted_at_noon, 0.165F * 255.1875F * 0.4F / 255.0F + lifted_at_noon);
+
+        const auto midnight = terrain::sunlight(steam, day, 0.0F, centre, 100.0F, 102, factors);
+        same(midnight.colour, 1.33F * 140.5F * 0.4F / 255.0F, 1.33F * 120.9F * 0.4F / 255.0F,
+             1.33F * 255.375F * 0.4F / 255.0F);
+        const float lifted_at_midnight = 57.5F / 255.0F;
+        same(midnight.ambient, 0.165F * 140.5F * 0.4F / 255.0F + lifted_at_midnight,
+             0.165F * 120.9F * 0.4F / 255.0F + lifted_at_midnight,
+             0.165F * 255.375F * 0.4F / 255.0F + lifted_at_midnight);
+        CHECK(terrain::sunlight(steam, day, 24.0F, centre, 100.0F, 102, factors) == midnight);
+
+        // Six hours either side of noon the day has a quarter and the sky three quarters.
+        const auto evening = terrain::sunlight(steam, day, 18.0F, centre, 100.0F, 102, factors);
+        same(evening.colour, 1.33F * (50.0F + 0.375F * 281.0F) * 0.4F / 255.0F,
+             1.33F * (37.5F + 0.375F * 241.8F) * 0.4F / 255.0F, 1.33F * (63.75F + 0.375F * 510.75F) * 0.4F / 255.0F);
+        CHECK(terrain::sunlight(steam, day, 6.0F, centre, 100.0F, 102, factors) == evening);
+        const float less = 0.95F * 57.5F / 255.0F * 128.0F / 255.0F;
+        const auto dusk = terrain::sunlight(steam, {0.0F, 0.0F, 128.0F}, 18.0F, {}, 100.0F, 102, {0.0F, 0.0F, 0.0F});
+        same(dusk.ambient, less, less, less);
+    }
+    SUBCASE("what is the same for every thing is worked out once, and a thing has its share of it") {
+        const auto sun = terrain::sun_of(collectors, day, 9.0F, factors);
+        CHECK(sun.aside_by_radius == formats::Vec3{-4, 0, -4});
+        CHECK(sun.raised == formats::Vec3{0, 4096, 0});
+        CHECK(sun.reach_by_radius == 32.0F);
+        same(sun.colour, 1.33F * 200.0F / 255.0F, 1.33F * 150.0F / 255.0F, 1.33F);
+        same(sun.ambient, 0.165F * 200.0F / 255.0F, 0.165F * 150.0F / 255.0F, 0.165F);
+        CHECK(sun.lift_in_shade == doctest::Approx(0.5F * 32.0F / 255.0F));
+        CHECK(sun.lift_by_light == doctest::Approx(0.125F));
+        CHECK(terrain::sunlight(sun, centre, 100.0F, 102) == light);
+        CHECK(terrain::sun_of(collectors, day, 0.0F, factors) == sun);
+
+        const auto at_midnight = terrain::sun_of(steam, day, 0.0F, factors);
+        CHECK(at_midnight.aside_by_radius == sun.aside_by_radius);
+        same(at_midnight.colour, 1.33F * 140.5F / 255.0F, 1.33F * 120.9F / 255.0F, 1.33F * 255.375F / 255.0F);
+        CHECK(at_midnight.lift_in_shade == doctest::Approx(32.0F / 255.0F));
+        CHECK(at_midnight.lift_by_light == doctest::Approx(0.25F));
+        CHECK(terrain::sun_of(steam, day, 12.0F, factors).lift_by_light == doctest::Approx(0.225F));
+
+        // A thing of no size in no shade, a thousand units up.
+        const auto bare = terrain::sunlight(sun, {0, 1000, 0}, 0.0F, 255);
+        CHECK(bare.place == formats::Vec3{0, 5096, 0});
+        CHECK(bare.range == 1.0F);
+        CHECK(bare.colour == sun.colour);
+    }
+    SUBCASE("what lifts the ambient light never gives more than the full light") {
+        const auto glare =
+            terrain::sunlight(collectors, {0.0F, 0.0F, 2000.0F}, 9.0F, {}, 100.0F, 255, {0.0F, 0.0F, 0.0F});
+        same(glare.ambient, 1.0F, 1.0F, 1.0F);
     }
 }
 

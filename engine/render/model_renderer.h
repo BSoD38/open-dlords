@@ -26,6 +26,26 @@ struct Fog {
     float end = 0;
 };
 
+// The light of the day outdoors, as far as it is the same for every model. A copy that is
+// placed in the sun has a light of its own from it, by the ball the copy is taken for and the
+// shade it stands in: docs/systems/model-drawing.md#the-sun.
+struct Sun {
+    // Where a copy's light stands from the middle of its ball, in the units of the view's world:
+    // `aside_by_radius` for each unit of the ball's radius, and `raised`.
+    glm::vec3 aside_by_radius{0.0F};
+    glm::vec3 raised{0.0F};
+    // How far the light reaches for each unit of the ball's radius: one unit at the least.
+    float reach_by_radius = 0;
+    // What a copy in no shade takes of the light where it is at full strength, and the ambient
+    // light that comes with it. A copy in shade takes as much less of both.
+    glm::vec3 colour{0.0F};
+    glm::vec3 ambient{0.0F};
+    // Added to each part of the ambient light, 1 at the most: `lift_in_shade` in full shade, and
+    // `lift_by_light` more in none.
+    float lift_in_shade = 0;
+    float lift_by_light = 0;
+};
+
 // The game's world: left-handed, Y up. Front faces are those that turn clockwise on the screen.
 struct View {
     // The game stands every model up with a quarter turn about X; see `ModelRenderer::upright`.
@@ -38,6 +58,8 @@ struct View {
     glm::vec3 light_colour{0.6F};
     glm::vec3 ambient{0.5F};
     std::optional<Fog> fog = std::nullopt;
+    // The light on a model that is placed in the sun.
+    std::optional<Sun> sun = std::nullopt;
 };
 
 // A light on a model, in the world as the eye of the view is.
@@ -63,18 +85,28 @@ struct Lighting {
 // them all without writing depth, and each texture by its traits. A copy that stands as its
 // model was posed is left out when the sphere measured around the model is out of sight. What
 // is not blended is drawn from near to far, and the rigid meshes of it by instancing where
-// copies of a model in the light of the view are about as far.
+// copies of a model in the light of the view, or in the sun, are about as far.
 class ModelRenderer {
 public:
+    // What a copy in the sun stands in: the ball it is taken for, in the world as the eye of the
+    // view is, and what it has of the day's light there, from 0 to 1.
+    struct InTheSun {
+        glm::vec3 centre{0.0F};
+        float radius = 0;
+        float shade = 1;
+    };
+
     // One of the models loaded, standing somewhere: `placement` goes before the world of the view.
     struct Placed {
         std::size_t model = 0;
         glm::mat4 placement{1.0F};
-        // Without it the model is in the light of the view.
+        // Without it the model is in the sun, or in the light of the view.
         std::optional<Lighting> lighting = std::nullopt;
         // Where its bones are, read when the model is drawn. Without it the model stands as
         // `pose` left it. A copy with a posture of its own is drawn wherever it is.
         const model::Posture* posture = nullptr;
+        // Counts in a view that has a sun, for a copy without lighting of its own.
+        std::optional<InTheSun> in_the_sun = std::nullopt;
     };
 
     ModelRenderer(const Device& device, VkRenderPass render_pass);
@@ -170,7 +202,7 @@ private:
     void make_layouts();
     void make_pipelines(VkRenderPass render_pass);
     VkPipeline make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment, bool skinned,
-                             bool two_sided, bool blended);
+                             bool in_the_sun, bool two_sided, bool blended);
     void make_sampler();
     void make_lighting_set();
     void check_placed(std::span<const Placed> placed) const;
@@ -201,8 +233,8 @@ private:
         VkPipeline two_sided = VK_NULL_HANDLE;
         VkPipeline blended = VK_NULL_HANDLE;
     };
-    // For rigid meshes, then for skinned ones.
-    std::array<Pipelines, 2> pipelines_;
+    // For rigid meshes, then for skinned ones: of copies in a lighting, then of copies in the sun.
+    std::array<std::array<Pipelines, 2>, 2> pipelines_;
     VkSampler sampler_ = VK_NULL_HANDLE;
     Buffer frame_data_;
     Buffer lightings_;

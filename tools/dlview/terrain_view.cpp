@@ -1,6 +1,7 @@
 #include "terrain_view.h"
 
 #include "fly.h"
+#include "model_library.h"
 #include "timing.h"
 #include "window.h"
 
@@ -12,6 +13,7 @@
 #include "engine/importer/import.h"
 #include "engine/level/water.h"
 #include "engine/render/model_renderer.h"
+#include "engine/render/scenery_renderer.h"
 #include "engine/render/targets.h"
 #include "engine/render/terrain_renderer.h"
 #include "engine/terrain/block_loader.h"
@@ -24,6 +26,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <stdexcept>
 #include <string>
@@ -44,6 +47,7 @@ constexpr std::string_view road_pictures = "roadway.al8";
 constexpr std::string_view water_folder = "waterart";
 constexpr std::string_view wave_heights = "WaterbumpB01.bmp";
 constexpr std::string_view mirrored_at_the_start = "skywrapE.bmp";
+constexpr std::string_view prop_kinds = "D6PROP.DAT";
 
 // The overworld is the game's segment 0.
 constexpr std::size_t overworld_segment = 0;
@@ -91,6 +95,38 @@ data::SegmentTable segments_of(const TerrainOptions& options) {
     return data::SegmentTable::parse(formats::read_file(options.import_dir / data::SegmentTable::file_name));
 }
 
+// What the props of the scenery are made by. Nothing, with a word on why, for a game whose
+// models cannot be had.
+std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& options,
+                                                     std::shared_ptr<const ModelLibrary>& models) {
+    if (!options.props) {
+        return std::nullopt;
+    }
+    try {
+        const auto kinds = formats::find_file_ignoring_case(options.game_dir, prop_kinds);
+        if (!kinds) {
+            throw std::runtime_error("no " + std::string(prop_kinds) + " in " + options.game_dir.string());
+        }
+        models = std::make_shared<const ModelLibrary>(options.game_dir, options.import_dir);
+        return terrain::ScenerySource{
+            formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size), models->models(),
+            [models](std::size_t model) -> std::optional<model::Drawable> {
+                try {
+                    if (const auto file = models->file_of_model(model)) {
+                        return models->load(models->files()[*file]);
+                    }
+                    std::cerr << "dlview: model " << model << ": the game has no file for it\n";
+                } catch (const std::exception& error) {
+                    std::cerr << "dlview: model " << model << ": " << error.what() << '\n';
+                }
+                return std::nullopt;
+            }};
+    } catch (const std::exception& error) {
+        std::cerr << "dlview: no scenery, " << error.what() << '\n';
+        return std::nullopt;
+    }
+}
+
 fs::path terrain_folder(const fs::path& game_dir) {
     const auto folder = formats::TerrainFiles::find(game_dir);
     if (!folder) {
@@ -102,13 +138,20 @@ fs::path terrain_folder(const fs::path& game_dir) {
 // The overworld on show and the camera over it.
 class Stage {
 public:
-    Stage(render::TerrainRenderer& renderer, const TerrainOptions& options)
+    Stage(render::TerrainRenderer& renderer, render::SceneryRenderer& scenery, const TerrainOptions& options)
         : water_shown(options.water), fog_shown(options.fog), hour(std::clamp(options.hour, 0.0F, 24.0F)),
-          renderer_(renderer), files_(terrain_folder(options.game_dir)), segments_(segments_of(options)),
+          renderer_(renderer), scenery_(scenery), files_(terrain_folder(options.game_dir)),
+          segments_(segments_of(options)),
           rules_(formats::find_file_ignoring_case(options.game_dir, steam_executable) ? terrain::steam_rules
                                                                                       : terrain::collectors_rules),
           loader_(terrain::BlockSource::reading(files_),
-                  formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_picture))) {
+                  formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_picture)),
+                  scenery_source(options, models_)) {
+        has_props_ = models_ != nullptr;
+        if (models_) {
+            scenery_.rules = rules_;
+            scenery_.factors = models_->prop_lights().usual;
+        }
         const auto& segment = segments_.segment(overworld_segment);
         if (!segment.settings || !segment.settings->terrain) {
             throw std::runtime_error("the imported segments have no overworld");
@@ -169,6 +212,7 @@ public:
     Fly look;
     glm::dvec3 eye{0.0};
     bool water_shown = true;
+    bool props_shown = true;
     bool fog_shown = true;
     float hour = 12.0F;
     // For the title; 0 before any were counted.
@@ -240,6 +284,7 @@ public:
             if (renderer_.has_block(block)) {
                 if (away > far + kept_past_reach) {
                     renderer_.drop_block(block);
+                    scenery_.drop_block(block);
                 }
             } else if (away <= far) {
                 missing.emplace_back(away, block);
@@ -251,14 +296,19 @@ public:
             wanted.push_back(nearest_first.second);
         }
         loader_.request(wanted);
-        for (const auto& block : loader_.take(most)) {
+        for (auto& block : loader_.take(most)) {
             for (const auto& texture : block.textures) {
                 renderer_.set_texture(texture.number, texture.levels);
+            }
+            for (auto& model : block.models) {
+                scenery_.set_model(model.number, std::move(model.drawable));
             }
             if (distance_to(block.number) <= far + kept_past_reach) {
                 const auto corner = corner_of(block.number);
                 renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
+                scenery_.set_block(block.number, block.scenery.props);
             }
+            props_left_out_ += block.scenery.refused + block.scenery.without_model;
         }
         return std::all_of(wanted.begin(), wanted.end(),
                            [this](std::uint32_t block) { return renderer_.has_block(block); });
@@ -287,19 +337,38 @@ public:
         renderer_.fog = fog_shown ? std::optional(fog_now()) : std::nullopt;
         renderer_.day = terrain::day_colours(rules_, daylight(), under_red_sky());
         renderer_.draw(commands, extent, eye_to_clip, eye);
+        if (has_props_ && props_shown) {
+            scenery_.lit = renderer_.lit;
+            scenery_.day = renderer_.day;
+            scenery_.hour = hour;
+            scenery_.fog = renderer_.fog;
+            scenery_.view_distance = static_cast<float>(double{settings_.view_distance} * reach_ / game_reach());
+            scenery_.draw(commands, extent, eye_to_clip, eye);
+        }
         if (water_shown) {
             renderer_.draw_water(commands, extent, eye_to_clip, eye, level::WaterMotion::at(seconds_));
         }
     }
 
-    void advance(float seconds) { seconds_ += std::max(seconds, 0.0F); }
+    void advance(float seconds) {
+        seconds_ += std::max(seconds, 0.0F);
+        scenery_.advance(seconds);
+    }
 
-    // After a frame was drawn: how many of the blocks held it showed.
+    // After a frame was drawn: how many of the blocks held it showed, and of their props.
     std::string blocks_shown() const {
         const auto held = renderer_.block_count();
-        return std::to_string(renderer_.blocks_in_sight()) + " of " + std::to_string(held) +
-               (held == 1 ? " block" : " blocks") + " in sight";
+        std::string shown = std::to_string(renderer_.blocks_in_sight()) + " of " + std::to_string(held) +
+                            (held == 1 ? " block" : " blocks") + " in sight";
+        if (has_props_ && props_shown) {
+            shown += ", " + std::to_string(scenery_.props_in_sight()) + " of " +
+                     std::to_string(scenery_.prop_count()) + " props";
+        }
+        return shown;
     }
+
+    // Props that the blocks taken so far could not make.
+    std::size_t props_left_out() const { return props_left_out_; }
 
     std::string title() const {
         const auto whole = [](double number) { return std::to_string(std::llround(number)); };
@@ -315,6 +384,9 @@ public:
         }
         if (has_water_ && !water_shown) {
             shown += ", water hidden";
+        }
+        if (has_props_ && !props_shown) {
+            shown += ", props hidden";
         }
         if (!fog_shown) {
             shown += ", no fog";
@@ -391,6 +463,11 @@ private:
     }
 
     render::TerrainRenderer& renderer_;
+    render::SceneryRenderer& scenery_;
+    // What the loader reads the models of the scenery by; none without scenery.
+    std::shared_ptr<const ModelLibrary> models_;
+    bool has_props_ = false;
+    std::size_t props_left_out_ = 0;
     formats::TerrainFiles files_;
     data::SegmentTable segments_;
     terrain::Rules rules_;
@@ -411,8 +488,12 @@ int shoot_terrain(const TerrainOptions& options) {
     const render::Device device(options.device);
     render::PictureTarget target(device, options.size);
     render::TerrainRenderer renderer(device, target.render_pass());
-    Stage stage(renderer, options);
+    render::SceneryRenderer scenery(device, target.render_pass());
+    Stage stage(renderer, scenery, options);
     stage.load_whole_view();
+    if (stage.props_left_out() != 0) {
+        std::cerr << "dlview: " << stage.props_left_out() << " props left out, they cannot be made\n";
+    }
     stage.advance(options.seconds);
     const auto picture = target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
@@ -441,7 +522,8 @@ int show_terrain(const TerrainOptions& options) {
     std::cout << "drawing with " << device.name() << std::endl;
     render::WindowTarget target(device, window.pixels(), options.wait_for_display);
     render::TerrainRenderer renderer(device, target.render_pass());
-    Stage stage(renderer, options);
+    render::SceneryRenderer scenery(device, target.render_pass());
+    Stage stage(renderer, scenery, options);
     stage.load_whole_view();
 
     float speed = 6400.0F; // world units a second
@@ -498,6 +580,9 @@ int show_terrain(const TerrainOptions& options) {
                     break;
                 case SDLK_H:
                     stage.water_shown = !stage.water_shown;
+                    break;
+                case SDLK_O:
+                    stage.props_shown = !stage.props_shown;
                     break;
                 case SDLK_G:
                     stage.fog_shown = !stage.fog_shown;

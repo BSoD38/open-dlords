@@ -97,7 +97,8 @@ int usage() {
                  "  --light-where-taken   Lay a level's lightmaps where their samples were taken,\n"
                  "                        a quarter of a sample from where the game lays them\n"
                  "  --no-props            Show a level without the props that stand in it, which\n"
-                 "                        needs nothing imported from the game's executable\n"
+                 "                        needs nothing imported from the game's executable, or\n"
+                 "                        the overworld without the props of its scenery\n"
                  "  --doors <0-1>         How far open a level's doors stand: 0 for shut, 1 for open\n"
                  "  --no-water            Show a level or the overworld without its water\n"
                  "  --no-party-light      Show a level without the light that a member of the\n"
@@ -298,11 +299,11 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool names_a_model_twice = names.size() == 2 && options.body;
     const bool names_a_model = names.size() == 2 || options.body;
     const bool flying = options.level || options.overworld;
-    const bool for_a_level_only = options.waypoint || options.lightmaps_where_taken || options.no_props ||
-                                  options.doors || options.no_party_light;
+    const bool for_a_level_only =
+        options.waypoint || options.lightmaps_where_taken || options.doors || options.no_party_light;
     const bool for_the_overworld_only = options.arrival || options.reach || options.no_roads || options.no_vsync;
     const bool for_a_flight_only = options.place || options.unlit || options.light_alone || options.no_water ||
-                                   options.no_fog || options.hour;
+                                   options.no_fog || options.hour || options.no_props;
     const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
                                        (!options.level && for_a_level_only) ||
                                        (!options.overworld && for_the_overworld_only) ||
@@ -788,6 +789,7 @@ int main(int argc, char** argv) {
             terrain.lit = !options->unlit;
             terrain.roads = !options->no_roads;
             terrain.water = !options->no_water;
+            terrain.props = !options->no_props;
             terrain.fog = !options->no_fog;
             terrain.hour = options->hour.value_or(terrain.hour);
             terrain.seconds = options->seconds;

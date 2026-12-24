@@ -1,10 +1,12 @@
 #include "engine/level/fog.h"
 #include "engine/level/moving_light.h"
 #include "engine/level/water.h"
+#include "engine/model/placement.h"
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
 #include "engine/render/level_renderer.h"
 #include "engine/render/model_renderer.h"
+#include "engine/render/scenery_renderer.h"
 #include "engine/render/sight.h"
 #include "engine/render/targets.h"
 #include "engine/render/terrain_renderer.h"
@@ -1630,6 +1632,168 @@ TEST_CASE("each placed model is drawn in its own lighting, and one without in th
     }
 }
 
+TEST_CASE("copies in the sun each have a light of their own from it, by their ball and their shade") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    model::Mesh mesh;
+    add_rectangle(mesh, -0.25F, -0.25F, 0.25F, 0.25F, 0.0F, 0);
+    const auto paint = texture("paint", 0, picture(1, 1, {200, 100, 50, 255}));
+    Scene scene(*graphics);
+    scene.renderer.add(one_mesh({paint}, mesh));
+    auto view = flat_view();
+    view.ambient = glm::vec3(0.25F);
+    view.light_colour = glm::vec3(0.5F);
+    view.light_direction = straight_at_the_wall;
+    // A copy's light stands before the middle of its ball, a unit and the ball's radius from it,
+    // and reaches four radii.
+    const glm::vec3 toward_the_eye{0.0F, 0.0F, -1.0F};
+    view.sun = render::Sun{toward_the_eye, toward_the_eye, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
+    const auto draw = [&](const std::vector<ModelRenderer::Placed>& placed) {
+        return scene.target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                scene.renderer.draw(commands, extent, view, placed);
+            },
+            blue);
+    };
+    // Over the middle of the pixel that is read at the copy's place.
+    const auto at = [](float x, float y, float radius, float shade) {
+        ModelRenderer::Placed copy{0, glm::translate(glm::mat4(1.0F), {x, y, 0.0F})};
+        copy.in_the_sun = {{x + to_pixel_middle, y - to_pixel_middle, 0.0F}, radius, shade};
+        return copy;
+    };
+
+    // Two of four units are left of the first's light, three of eight of the second's, and the
+    // third stands in half the light of the first.
+    const std::vector<ModelRenderer::Placed> copies{at(-0.5F, 0.5F, 1.0F, 1.0F), at(0.5F, 0.5F, 2.0F, 1.0F),
+                                                    at(-0.5F, -0.5F, 1.0F, 0.5F), at(0.5F, -0.5F, 1.0F, 0.0F)};
+    auto drawn = draw(copies);
+    CHECK(scene.renderer.drawn() == 4);
+    check_colour(drawn, -0.5F, 0.5F, {100, 50, 25});
+    check_colour(drawn, 0.5F, 0.5F, {125, 63, 31});
+    check_colour(drawn, -0.5F, -0.5F, {50, 25, 13});
+    check_colour(drawn, 0.5F, -0.5F, {0, 0, 0});
+
+    SUBCASE("the light falls off from where it stands, and lights a face by how it faces it") {
+        // Half a unit to the side of the ball's middle.
+        auto aside = at(0.0F, 0.0F, 1.0F, 1.0F);
+        aside.in_the_sun->centre.x += 0.5F;
+        // 2.0616 units from the light, which leaves 0.4846 of it, at a slant of 0.9701.
+        check_colour(draw({aside}), 0.0F, 0.0F, {94, 47, 24});
+    }
+    SUBCASE("the ambient light of the sun dims with the shade, and what lifts it grows with the light") {
+        view.sun->colour = glm::vec3(0.0F);
+        view.sun->ambient = {0.5F, 0.25F, 0.0F};
+        drawn = draw(copies);
+        check_colour(drawn, -0.5F, 0.5F, {100, 25, 0});
+        check_colour(drawn, -0.5F, -0.5F, {50, 13, 0});
+        view.sun->lift_in_shade = 0.125F;
+        view.sun->lift_by_light = 0.25F;
+        drawn = draw(copies);
+        check_colour(drawn, -0.5F, 0.5F, {175, 63, 19});
+        check_colour(drawn, -0.5F, -0.5F, {100, 38, 13});
+        check_colour(drawn, 0.5F, -0.5F, {25, 13, 6});
+        // No more than all of it is added, and no more than the full light comes of it.
+        view.sun->lift_in_shade = 3.0F;
+        check_colour(draw(copies), 0.5F, -0.5F, {200, 100, 50});
+    }
+    SUBCASE("the light of a small ball still reaches one unit") {
+        view.sun->raised = glm::vec3(0.0F);
+        check_colour(draw({at(0.0F, 0.0F, 0.125F, 1.0F)}), 0.0F, 0.0F, {175, 88, 44});
+    }
+    SUBCASE("a copy in the sun looks as one whose lighting is the light the sun makes for it") {
+        view.sun->colour = {1.0F, 0.75F, 0.5F};
+        view.sun->ambient = {0.25F, 0.125F, 0.0F};
+        view.sun->lift_in_shade = 0.0625F;
+        auto in_the_sun = at(-0.5F, 0.0F, 1.5F, 0.75F);
+        in_the_sun.in_the_sun->centre += glm::vec3(0.25F, -0.125F, 0.0F);
+        // A unit to the right, and its light as much.
+        const std::vector<render::Light> made{
+            {in_the_sun.in_the_sun->centre + glm::vec3(1.0F, 0.0F, -2.5F), 6.0F, {0.75F, 0.5625F, 0.375F}}};
+        ModelRenderer::Placed lit{0, glm::translate(glm::mat4(1.0F), {0.5F, 0.0F, 0.0F})};
+        lit.lighting = render::Lighting{made, {0.25F, 0.15625F, 0.0625F}, {}};
+        drawn = draw({in_the_sun, lit});
+        for (const auto& [x, y] : {std::pair{-0.5F, 0.0F}, std::pair{-0.7F, 0.2F}, std::pair{-0.3F, -0.2F}}) {
+            const auto own = colour_at(drawn, x, y);
+            CHECK(own != background);
+            check_colour(drawn, x + 1.0F, y, own);
+        }
+    }
+    SUBCASE("a copy with lighting of its own keeps it, and one that is not in the sun has the light of the view") {
+        const std::vector<render::Light> red_light{{straight_at_the_wall, 0.0F, {1.0F, 0.0F, 0.0F}}};
+        auto with_its_own = at(0.5F, 0.5F, 1.0F, 1.0F);
+        with_its_own.lighting = render::Lighting{red_light, {}, {}};
+        const ModelRenderer::Placed in_the_view{0, glm::translate(glm::mat4(1.0F), {0.5F, -0.5F, 0.0F})};
+        drawn = draw({at(-0.5F, 0.5F, 1.0F, 1.0F), with_its_own, in_the_view, at(-0.5F, -0.5F, 1.0F, 0.5F)});
+        check_colour(drawn, -0.5F, 0.5F, {100, 50, 25});
+        check_colour(drawn, 0.5F, 0.5F, {200, 0, 0});
+        check_colour(drawn, 0.5F, -0.5F, {150, 75, 38});
+        check_colour(drawn, -0.5F, -0.5F, {50, 25, 13});
+    }
+    SUBCASE("in a view without a sun every copy has the light of the view") {
+        view.sun.reset();
+        drawn = draw(copies);
+        for (const auto& [x, y] : {std::pair{-0.5F, 0.5F}, std::pair{0.5F, 0.5F}, std::pair{0.5F, -0.5F}}) {
+            check_colour(drawn, x, y, {150, 75, 38});
+        }
+    }
+    SUBCASE("many copies in the sun are each drawn in their own") {
+        std::vector<ModelRenderer::Placed> crowd;
+        for (int i = 0; i < 2000; ++i) {
+            crowd.push_back(at(-0.5F, 0.5F, 1.0F, 0.25F));
+        }
+        crowd.push_back(at(0.5F, 0.5F, 2.0F, 1.0F));
+        crowd.push_back(at(0.5F, -0.5F, 1.0F, 1.0F));
+        drawn = draw(crowd);
+        CHECK(scene.renderer.drawn() == 2002);
+        check_colour(drawn, -0.5F, 0.5F, {25, 13, 6});
+        check_colour(drawn, 0.5F, 0.5F, {125, 63, 31});
+        check_colour(drawn, 0.5F, -0.5F, {100, 50, 25});
+    }
+    SUBCASE("a skinned mesh, a mesh in a posture of its own and a blended one are lit by it as well") {
+        auto skinned = one_mesh({paint}, mesh);
+        with_bones(skinned, 2, true);
+        auto rigid = one_mesh({paint}, mesh);
+        with_bones(rigid, 2, false);
+        const auto moved_right = [&](const model::Drawable& drawable) {
+            auto posture = drawable.first_posture();
+            for (auto& matrix : posture.skin_matrices) {
+                matrix = shifted(1.0F);
+            }
+            return posture;
+        };
+        const auto rigid_posture = moved_right(rigid);
+        const auto pane = texture("glass", TextureTraits::Blended, picture(1, 1, {200, 100, 50, 255}));
+        const auto glass = one_mesh({pane}, mesh);
+        const auto of = [&](std::size_t model, float x, float y, float radius, float shade) {
+            auto copy = at(x, y, radius, shade);
+            copy.model = model;
+            return copy;
+        };
+        const auto skinned_model = scene.renderer.add(skinned);
+        const auto rigid_model = scene.renderer.add(rigid);
+        const auto glass_model = scene.renderer.add(glass);
+
+        // The one in a posture of its own stands a unit to the left of where the posture shows it.
+        auto in_a_posture = of(rigid_model, -0.5F, -0.5F, 1.0F, 0.5F);
+        in_a_posture.placement = glm::translate(glm::mat4(1.0F), {-1.5F, -0.5F, 0.0F});
+        in_a_posture.posture = &rigid_posture;
+        // One more in that posture, which is not in the sun.
+        ModelRenderer::Placed out_of_the_sun{rigid_model, glm::translate(glm::mat4(1.0F), {-1.0F, 0.75F, 0.0F})};
+        out_of_the_sun.posture = &rigid_posture;
+        drawn = draw({of(skinned_model, -0.5F, 0.5F, 1.0F, 1.0F), of(skinned_model, 0.5F, 0.5F, 2.0F, 0.5F),
+                      in_a_posture, of(glass_model, 0.5F, -0.5F, 2.0F, 0.5F), of(glass_model, 0.0F, 0.0F, 1.0F, 1.0F),
+                      out_of_the_sun});
+        check_colour(drawn, 0.0F, 0.75F, {150, 75, 38});
+        check_colour(drawn, -0.5F, 0.5F, {100, 50, 25});
+        check_colour(drawn, 0.5F, 0.5F, {63, 31, 16});
+        check_colour(drawn, -0.5F, -0.5F, {50, 25, 13});
+        check_colour(drawn, 0.5F, -0.5F, {63, 31, 16});
+        check_colour(drawn, 0.0F, 0.0F, {100, 50, 25});
+    }
+}
+
 TEST_CASE("a renderer refuses a model whose parts do not fit together and keeps the one it has") {
     const auto* graphics = device();
     if (graphics == nullptr) {
@@ -3188,4 +3352,321 @@ TEST_CASE("a tile's picture is cut short of its edges by the inset, the rest spr
     }
     CHECK(expected_at(-0.5F, 0.0F) == red);
     CHECK(expected_at(-0.5F, 0.375F) != red);
+}
+
+namespace {
+
+constexpr Rgb paint{200, 100, 50};
+// Far enough from the world's corner for a float to count eighths of a world unit there.
+constexpr double far_east = 1.9e6;
+constexpr double far_north = 1.7e6;
+
+struct SceneryScene {
+    explicit SceneryScene(const render::Device& graphics)
+        : target(graphics, frame_size), renderer(graphics, target.render_pass()), device_(graphics) {
+        renderer.lit = false;
+        renderer.view_distance = 1.0e7F;
+    }
+    ~SceneryScene() { CHECK(device_.complaints() == 0); }
+
+    // As the terrain's scene looks: x to the right and z up the picture.
+    void look_straight_at(double x, double z, float half) {
+        constexpr double away = 1.0e6;
+        eye = {x, away, z};
+        auto projection = glm::orthoLH_ZO(-half, half, -half, half, 1.0F, static_cast<float>(2.0 * away));
+        projection[1][1] = -projection[1][1];
+        eye_to_clip =
+            projection * glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, -1.0F, 0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
+    }
+
+    void look_down_from(double x, double height, double z) {
+        eye = {x, height, z};
+        eye_to_clip = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
+                      glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, -1.0F, 0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
+    }
+
+    formats::Picture draw() {
+        return target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, eye_to_clip, eye); },
+            blue);
+    }
+
+    render::PictureTarget target;
+    render::SceneryRenderer renderer;
+    glm::mat4 eye_to_clip{1.0F};
+    glm::dvec3 eye{0.0};
+
+private:
+    const render::Device& device_;
+};
+
+// A sheet that lies flat on the ground and faces up, `along_x` by `along_z` world units at a
+// scale of 1, its middle where a prop of it stands.
+model::Drawable sheet(float along_x, float along_z) {
+    model::Mesh mesh;
+    const formats::Vec3 upwards{0, 0, 1};
+    const float x = along_x / 2.0F;
+    const float z = along_z / 2.0F;
+    // The file's y is the world's z turned back.
+    mesh.vertices = {{{-x, z, 0}, upwards, {0, 1}}, {{-x, -z, 0}, upwards, {0, 0}}, {{x, -z, 0}, upwards, {1, 0}},
+                     {{x, z, 0}, upwards, {1, 1}}};
+    mesh.indices = {0, 1, 2, 0, 2, 3};
+    mesh.batches.push_back({0, 6, 0});
+    return one_mesh({texture("paint", 0, picture(1, 1, {200, 100, 50, 255}))}, mesh);
+}
+
+terrain::SceneryProp prop_at(std::size_t model, const formats::Vec3& position, float scale = 1.0F,
+                             const formats::Vec3& angles = {}) {
+    terrain::SceneryProp prop;
+    prop.model = model;
+    prop.position = position;
+    prop.placement = model::placement(position, angles, scale);
+    prop.centre = position;
+    prop.radius = scale;
+    prop.shade = 255;
+    return prop;
+}
+
+formats::Vec3 from_far(float x, float y, float z) {
+    return {static_cast<float>(far_east) + x, y, static_cast<float>(far_north) + z};
+}
+
+} // namespace
+
+TEST_CASE("a prop of the scenery is drawn where it stands, as finely far from the world's corner as near it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(7, sheet(1.0F, 1.0F));
+    scene.renderer.set_model(3, sheet(2.0F, 1.0F));
+    CHECK(scene.renderer.has_model(7));
+    CHECK_FALSE(scene.renderer.has_model(0));
+    scene.renderer.set_block(40, {prop_at(7, from_far(300.0F, 50.0F, -200.0F), 400.0F)});
+    CHECK(scene.renderer.has_block(40));
+    CHECK(scene.renderer.prop_count() == 1);
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+
+    auto drawn = scene.draw();
+    CHECK(scene.renderer.props_in_sight() == 1);
+    for (const auto& [x, y] : {std::pair{0.3F, -0.2F}, std::pair{0.15F, -0.05F}, std::pair{0.45F, -0.35F}}) {
+        check_colour(drawn, x, y, paint);
+    }
+    for (const auto& [x, y] :
+         {std::pair{0.05F, -0.2F}, std::pair{0.55F, -0.2F}, std::pair{0.3F, 0.05F}, std::pair{0.3F, -0.45F}}) {
+        check_colour(drawn, x, y, background);
+    }
+
+    SUBCASE("a prop is turned and scaled about the place it stands at") {
+        // Twice as long as wide; a quarter turn about the upright lays its length along z.
+        scene.renderer.set_block(40, {prop_at(3, from_far(-500.0F, 0.0F, 400.0F), 200.0F),
+                                      prop_at(3, from_far(500.0F, 0.0F, 400.0F), 200.0F, {0, 256, 0})});
+        drawn = scene.draw();
+        CHECK(scene.renderer.props_in_sight() == 2);
+        check_colour(drawn, -0.65F, 0.4F, paint);
+        check_colour(drawn, -0.35F, 0.4F, paint);
+        check_colour(drawn, -0.5F, 0.55F, background);
+        check_colour(drawn, 0.5F, 0.55F, paint);
+        check_colour(drawn, 0.5F, 0.25F, paint);
+        check_colour(drawn, 0.65F, 0.4F, background);
+    }
+    SUBCASE("the eye's place is not rounded to what a float holds so far out") {
+        scene.renderer.set_block(40, {prop_at(7, from_far(1.5F, 0.0F, 0.0F))});
+        // A pixel is a sixteenth of a world unit, and the sheet starts 0.7 units right of the eye.
+        scene.look_straight_at(far_east + 0.3, far_north, 2.0F);
+        drawn = scene.draw();
+        check_colour(drawn, 0.33F, 0.0F, background);
+        check_colour(drawn, 0.36F, 0.0F, paint);
+        check_colour(drawn, 0.83F, 0.0F, paint);
+        check_colour(drawn, 0.86F, 0.0F, background);
+    }
+    SUBCASE("a block's props go with the block") {
+        scene.renderer.set_block(41, {prop_at(7, from_far(-600.0F, 0.0F, 600.0F), 200.0F)});
+        CHECK(scene.renderer.prop_count() == 2);
+        drawn = scene.draw();
+        check_colour(drawn, 0.3F, -0.2F, paint);
+        check_colour(drawn, -0.6F, 0.6F, paint);
+
+        scene.renderer.drop_block(40);
+        CHECK_FALSE(scene.renderer.has_block(40));
+        CHECK(scene.renderer.prop_count() == 1);
+        drawn = scene.draw();
+        CHECK(scene.renderer.props_in_sight() == 1);
+        check_colour(drawn, 0.3F, -0.2F, background);
+        check_colour(drawn, -0.6F, 0.6F, paint);
+
+        scene.renderer.set_block(41, {});
+        CHECK(scene.renderer.has_block(41));
+        check_colour(scene.draw(), -0.6F, 0.6F, background);
+        CHECK(scene.renderer.props_in_sight() == 0);
+    }
+}
+
+TEST_CASE("a prop of the scenery is shown by its ball, wherever in it the prop stands") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(1, sheet(1.0F, 1.0F));
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+
+    // Stands outside the picture and reaches into it.
+    auto reaching_in = prop_at(1, from_far(1400.0F, 0.0F, 0.0F), 1000.0F);
+    reaching_in.radius = 750.0F;
+    scene.renderer.set_block(0, {reaching_in});
+    check_colour(scene.draw(), 0.95F, 0.0F, paint);
+    CHECK(scene.renderer.props_in_sight() == 1);
+
+    // A block's props are found in sight one by one.
+    scene.renderer.set_block(0, {prop_at(1, from_far(5000.0F, 0.0F, 0.0F), 500.0F),
+                                 prop_at(1, from_far(-400.0F, 0.0F, 300.0F), 500.0F)});
+    scene.renderer.set_block(1, {prop_at(1, from_far(0.0F, 0.0F, 9000.0F), 500.0F)});
+    const auto drawn = scene.draw();
+    CHECK(scene.renderer.prop_count() == 3);
+    CHECK(scene.renderer.props_in_sight() == 1);
+    check_colour(drawn, -0.4F, 0.3F, paint);
+}
+
+TEST_CASE("a prop of the scenery is lit by the day, with a light placed by its ball and dimmed by its shade") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(1, sheet(1.0F, 1.0F));
+    scene.look_straight_at(far_east, far_north, 100.0F);
+    scene.renderer.lit = true;
+    scene.renderer.day.ground = {255.0F, 255.0F, 255.0F};
+    scene.renderer.factors = {1.0F, 0.0F, 0.0F};
+    // With a ball of 1024 units the light stands 4096 units off along each axis: 0.57735 of it
+    // falls on a face that looks up, from 7094.5 units away of the 32768 it reaches.
+    const auto with_shade = [](std::uint8_t shade) {
+        auto prop = prop_at(1, from_far(0.0F, 30.0F, 0.0F), 64.0F);
+        prop.radius = 1024.0F;
+        prop.shade = shade;
+        return std::vector{prop};
+    };
+    scene.renderer.set_block(0, with_shade(255));
+
+    // 0.78349 x 0.57735 from the light, and 0.18775 around.
+    check_colour(scene.draw(), 0.0F, 0.0F, {128, 64, 32});
+
+    SUBCASE("the factors weigh the light on a face, which is never more than full, and the ambient light") {
+        scene.renderer.factors = {1.33F, 0.5F, 0.5F};
+        // 0.57735 and 0.165 + 0.18775.
+        check_colour(scene.draw(), 0.0F, 0.0F, {186, 93, 47});
+    }
+    SUBCASE("the shade of the ground dims it") {
+        scene.renderer.set_block(0, with_shade(128));
+        // 0.50196 x 0.45235, and 0.12549 around.
+        check_colour(scene.draw(), 0.0F, 0.0F, {70, 35, 18});
+    }
+    SUBCASE("the colour of the day colours it") {
+        scene.renderer.day.ground = {128.0F, 255.0F, 255.0F};
+        check_colour(scene.draw(), 0.0F, 0.0F, {83, 64, 32});
+    }
+    SUBCASE("the light stands by the middle of the ball, not where the prop stands") {
+        auto prop = with_shade(255);
+        // The light is then straight above the sheet, 4096 units away.
+        prop[0].centre = {prop[0].position.x + 4096.0F, prop[0].position.y, prop[0].position.z + 4096.0F};
+        scene.renderer.set_block(0, prop);
+        // 0.875 of it, and 0.18775 around.
+        check_colour(scene.draw(), 0.0F, 0.0F, {200, 100, 50});
+        scene.renderer.factors = {0.5F, 0.0F, 0.0F};
+        check_colour(scene.draw(), 0.0F, 0.0F, {125, 63, 31});
+    }
+    SUBCASE("in the Steam release the hour mixes in the blue of the sky") {
+        scene.renderer.rules = terrain::steam_rules;
+        scene.renderer.hour = 0.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, {135, 68, 41});
+        scene.renderer.hour = 12.0F;
+        // Half the day's white and half of the mean of white and the sky's blue.
+        check_colour(scene.draw(), 0.0F, 0.0F, {143, 72, 39});
+    }
+    SUBCASE("without the light of the day a prop stands in the renderer's own") {
+        scene.renderer.lit = false;
+        check_colour(scene.draw(), 0.0F, 0.0F, paint);
+    }
+}
+
+TEST_CASE("a prop of the scenery is left out from where the game has let it fade to nothing") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(1, sheet(1.0F, 1.0F));
+    // Gone 2048 units short of the view's end.
+    scene.renderer.view_distance = 10000.0F;
+    auto prop = prop_at(1, from_far(0.0F, 100.0F, 0.0F), 4000.0F);
+    // How far the prop is counts, not how far the middle of its ball.
+    prop.centre = from_far(0.0F, 100.0F, 3000.0F);
+    prop.radius = 6000.0F;
+    scene.renderer.set_block(0, {prop});
+
+    scene.look_down_from(far_east, 100.0 + 7900.0, far_north);
+    check_colour(scene.draw(), 0.0F, 0.0F, paint);
+    CHECK(scene.renderer.props_in_sight() == 1);
+
+    scene.look_down_from(far_east, 100.0 + 8000.0, far_north);
+    check_colour(scene.draw(), 0.0F, 0.0F, background);
+    CHECK(scene.renderer.props_in_sight() == 0);
+
+    scene.renderer.view_distance = 10100.0F;
+    check_colour(scene.draw(), 0.0F, 0.0F, paint);
+
+    // A view that ends before the fading does has no props.
+    scene.look_down_from(far_east, 100.0 + 500.0, far_north);
+    scene.renderer.view_distance = 2600.0F;
+    check_colour(scene.draw(), 0.0F, 0.0F, paint);
+    scene.renderer.view_distance = 1000.0F;
+    check_colour(scene.draw(), 0.0F, 0.0F, background);
+    CHECK(scene.renderer.props_in_sight() == 0);
+}
+
+TEST_CASE("fog hides a prop of the scenery by how far from the eye it is") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(1, sheet(1.0F, 1.0F));
+    scene.renderer.set_block(0, {prop_at(1, from_far(0.0F, 0.0F, 0.0F), 4000.0F)});
+    scene.look_down_from(far_east, 1000.0, far_north);
+    const level::Colour haze{0.0F, 0.5F, 0.0F};
+    // The ranges for the ground are not a prop's.
+    scene.renderer.fog = level::Fog{haze, 0.0F, 1.0F, 500.0F, 1500.0F};
+    const auto drawn = scene.draw();
+    for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{0.5F, -0.75F}}) {
+        const auto at = middle_of_pixel(x, y);
+        const float left = level::Fog::left(500.0F, 1500.0F, 1000.0F * glm::length(glm::vec3(at, 1.0F)));
+        check_colour(drawn, x, y, as_drawn(mixed(haze, {200.0F / 255.0F, 100.0F / 255.0F, 50.0F / 255.0F}, left)));
+    }
+    check_colour(drawn, 0.0F, 0.0F, {100, 114, 25});
+}
+
+TEST_CASE("a scenery renderer refuses a prop of a model it was not given, and a model it has") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(1, sheet(1.0F, 1.0F));
+    scene.renderer.set_block(0, {prop_at(1, from_far(0.0F, 0.0F, 0.0F), 400.0F)});
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+
+    CHECK_THROWS_AS(scene.renderer.set_model(1, sheet(2.0F, 2.0F)), render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_block(0, {prop_at(1, from_far(500.0F, 0.0F, 500.0F), 400.0F),
+                                                 prop_at(2, from_far(0.0F, 0.0F, 0.0F), 400.0F)}),
+                    render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_block(5, {prop_at(9, from_far(0.0F, 0.0F, 0.0F))}), render::RenderError);
+    CHECK_FALSE(scene.renderer.has_block(5));
+    CHECK(scene.renderer.prop_count() == 1);
+
+    const auto drawn = scene.draw();
+    check_colour(drawn, 0.0F, 0.0F, paint);
+    check_colour(drawn, 0.5F, 0.5F, background);
+    check_colour(drawn, 0.3F, 0.0F, background);
 }

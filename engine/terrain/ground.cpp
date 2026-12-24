@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 
 namespace odl::terrain {
@@ -88,6 +89,28 @@ std::vector<std::uint16_t> GroundMesh::indices() {
         }
     }
     return indices;
+}
+
+float height_at(const formats::TerrainGrid& grid, float x, float z) {
+    const auto cell_of = [](float along) {
+        constexpr float last_cell = static_cast<float>(formats::Terrain::cells_per_block - 1);
+        return static_cast<std::size_t>(std::clamp(std::floor(along / formats::Terrain::cell_size), 0.0F, last_cell));
+    };
+    const std::size_t cell_x = cell_of(x);
+    const std::size_t cell_z = cell_of(z);
+    const float across = std::clamp(x / formats::Terrain::cell_size - static_cast<float>(cell_x), 0.0F, 1.0F);
+    const float up = std::clamp(z / formats::Terrain::cell_size - static_cast<float>(cell_z), 0.0F, 1.0F);
+    const float low = grid.at(cell_x, cell_z).height;
+    const float along_x = grid.at(cell_x + 1, cell_z).height;
+    const float along_z = grid.at(cell_x, cell_z + 1).height;
+    const float high = grid.at(cell_x + 1, cell_z + 1).height;
+    // The middle of a tile has odd numbers, and each cell is cut in two towards it.
+    if (cell_x % 2 == cell_z % 2) {
+        return across > up ? low + (along_x - low) * across + (high - along_x) * up
+                           : low + (high - along_z) * across + (along_z - low) * up;
+    }
+    return across + up <= 1.0F ? low + (along_x - low) * across + (along_z - low) * up
+                               : high + (along_z - high) * (1.0F - across) + (along_x - high) * (1.0F - up);
 }
 
 std::vector<std::uint16_t> GroundMesh::water_indices() {

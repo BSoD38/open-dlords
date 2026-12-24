@@ -30,6 +30,7 @@ add_executable(odl_tests
     segment_test.cpp
     terrain_ground_test.cpp
     terrain_loader_test.cpp
+    terrain_scenery_test.cpp
     terrain_test.cpp
     game_data_test.cpp
 )

@@ -12,9 +12,12 @@ struct Rules {
     float night_light;
     float daylight_gain;
     float red_sky_light;
+    // Whether the light of the day on a thing is mixed with a blue of the sky, the more the
+    // nearer the hour is to midnight (Steam `004a4800`).
+    bool sky_lights_things;
 };
 
-inline constexpr Rules collectors_rules{1.0F / 512.0F, 96.0F, 160.0F, 96.0F};
-inline constexpr Rules steam_rules{1.0F / 32.0F, 144.0F, 112.0F, 128.0F};
+inline constexpr Rules collectors_rules{1.0F / 512.0F, 96.0F, 160.0F, 96.0F, false};
+inline constexpr Rules steam_rules{1.0F / 32.0F, 144.0F, 112.0F, 128.0F, true};
 
 } // namespace odl::terrain

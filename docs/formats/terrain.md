@@ -236,7 +236,10 @@ release.
 Every record lies inside its block. A height of 0 stands for the ground at that place: the
 game puts the object on the terrain. All sprites and half of the props have it. The other
 props have a height below the ground at their place: by 128 units at least, about a
-thousand as a rule, and tens of thousands for some of the numbers 508 to 511.
+thousand as a rule, and tens of thousands for some of the numbers 508 to 511. A kind of
+prop is of one sort or the other throughout; see
+[terrain-drawing.md](../systems/terrain-drawing.md#a-prop) for what the game makes of a
+prop.
 
 Sprites are the ground cover: grass, scrub and flowers. Their kinds are a table inside the
 executable that gives the picture and the size of each; see

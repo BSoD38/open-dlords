@@ -1,3 +1,5 @@
+#include "byte_builder.h"
+
 #include "engine/formats/byte_reader.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/ground.h"
@@ -9,6 +11,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -26,12 +29,13 @@ formats::IndexedPicture noise() {
     return {2, 2, {0, 10, 20, 30}};
 }
 
-// Each block at a height of its own.
+// Each block at a height and in a shade of its own.
 TerrainGrid grid_of(std::size_t block) {
     TerrainGrid grid;
     grid.points.resize(Terrain::points_per_side * Terrain::points_per_side);
     for (auto& point : grid.points) {
         point.height = static_cast<float>(block) * 100.0F;
+        point.shade = static_cast<std::uint8_t>(block * 10);
     }
     return grid;
 }
@@ -61,6 +65,7 @@ struct Reads {
     bool inside = false;
     bool open = false;
     std::optional<std::size_t> unreadable;
+    std::function<std::vector<formats::TerrainObject>(std::size_t)> objects;
 
     terrain::BlockSource source() {
         return {texture_count,
@@ -88,7 +93,8 @@ struct Reads {
                     const std::lock_guard lock(mutex);
                     textures.push_back(texture);
                     return pixels_of(texture);
-                }};
+                },
+                objects};
     }
 
     void wait_until_inside() {
@@ -261,4 +267,162 @@ TEST_CASE("a loader that is let go with blocks left to load stops after the one 
         reads.let_out();
     }
     CHECK(reads.grids_read().size() <= 2);
+}
+
+namespace {
+
+// Kind 1 is of model 1, a stick two units long along the file's x, and kind 2 of model 2, which
+// cannot be had.
+struct Models {
+    std::mutex mutex;
+    std::vector<std::size_t> asked;
+
+    terrain::ScenerySource source() {
+        ByteBuilder table;
+        table.u32(2).pad_to(formats::PropRecord::size);
+        for (const std::int16_t model : std::initializer_list<std::int16_t>{1, 2}) {
+            ByteBuilder record;
+            record.fixed_text("prop", 22).i16(model);
+            table.append(record.pad_to(formats::PropRecord::size));
+        }
+        data::ModelTable models;
+        models.models = {{"", 1.0F, {}, {}, {}, {}}, {"stick.grn", 1.0F, {}, {}, {}, {}},
+                         {"gone.grn", 1.0F, {}, {}, {}, {}}};
+        return {formats::RecordTable::parse(table.bytes, formats::PropRecord::size), std::move(models),
+                [this](std::size_t model) -> std::optional<model::Drawable> {
+                    {
+                        const std::lock_guard lock(mutex);
+                        asked.push_back(model);
+                    }
+                    if (model != 1) {
+                        return std::nullopt;
+                    }
+                    model::Drawable stick;
+                    stick.models.push_back({"stick", {}});
+                    model::Mesh mesh;
+                    mesh.vertices = {{{0, 0, 0}, {}, {}}, {{2, 0, 0}, {}, {}}};
+                    stick.meshes.push_back(std::move(mesh));
+                    return stick;
+                }};
+    }
+
+    std::vector<std::size_t> models_asked() {
+        const std::lock_guard lock(mutex);
+        return asked;
+    }
+};
+
+formats::TerrainObject prop_in(std::size_t block, std::int16_t kind, float x, float z) {
+    return {formats::TerrainObject::Kind::Prop, kind,
+            {static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size + x, 0.0F,
+             static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size + z},
+            {}, 1.0F, false};
+}
+
+} // namespace
+
+TEST_CASE("a loader with a source of scenery gives each block its props, and a model with the first that has it") {
+    Reads reads;
+    reads.objects = [](std::size_t block) {
+        return std::vector{prop_in(block, 1, 5000.0F, 6000.0F), prop_in(block, 2, 7000.0F, 8000.0F)};
+    };
+    Models models;
+    terrain::BlockLoader loader(reads.source(), noise(), models.source());
+    const std::vector<std::uint32_t> wanted{3, 4};
+    loader.request(wanted);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+
+    for (const auto& block : blocks) {
+        CAPTURE(block.number);
+        CHECK(block.scenery.refused == 0);
+        CHECK(block.scenery.without_model == 1);
+        REQUIRE(block.scenery.props.size() == 1);
+        const auto& prop = block.scenery.props[0];
+        CHECK(prop.kind == 1);
+        CHECK(prop.model == 1);
+        // On the ground of its block, in the block's shade, with the ball of the stick.
+        CHECK(prop.position == formats::Vec3{static_cast<float>(block.number) * Terrain::block_size + 5000.0F,
+                                             static_cast<float>(block.number) * 100.0F, 6000.0F});
+        CHECK(prop.shade == block.number * 10);
+        CHECK(prop.centre.x - prop.position.x == doctest::Approx(1.0).epsilon(0.02));
+        CHECK(prop.radius == doctest::Approx(1.0).epsilon(0.02));
+    }
+    REQUIRE(blocks[0].models.size() == 1);
+    CHECK(blocks[0].models[0].number == 1);
+    CHECK(blocks[0].models[0].drawable.meshes.size() == 1);
+    CHECK(blocks[1].models.empty());
+    CHECK(models.models_asked() == std::vector<std::size_t>{1, 2});
+}
+
+TEST_CASE("a prop at a block's edge is lit by the shade of the block beside it too") {
+    Reads reads;
+    reads.objects = [](std::size_t block) { return std::vector{prop_in(block, 1, 500.0F, 5.0F * 1024.0F + 100.0F)}; };
+    Models models;
+    terrain::BlockLoader loader(reads.source(), noise(), models.source());
+    const std::vector<std::uint32_t> wanted{17};
+    loader.request(wanted);
+    const auto blocks = all_of(loader);
+    REQUIRE(blocks.size() == 1);
+    REQUIRE(blocks[0].scenery.props.size() == 1);
+    // Its own point and five round it have block 17's 170, three have block 16's 160.
+    CHECK(blocks[0].scenery.props[0].shade == 168);
+    CHECK(reads.grids_read() == std::vector<std::size_t>{17, 16});
+}
+
+TEST_CASE("a loader without a source of scenery reads no objects and gives no props") {
+    Reads reads;
+    std::atomic<int> read{0};
+    reads.objects = [&](std::size_t block) {
+        ++read;
+        return std::vector{prop_in(block, 1, 5000.0F, 6000.0F)};
+    };
+    terrain::BlockLoader loader(reads.source(), noise());
+    const std::vector<std::uint32_t> wanted{3};
+    loader.request(wanted);
+    const auto blocks = all_of(loader);
+    REQUIRE(blocks.size() == 1);
+    CHECK(blocks[0].scenery.props.empty());
+    CHECK(blocks[0].models.empty());
+    CHECK(read == 0);
+
+    SUBCASE("nor does one whose blocks have no objects to read") {
+        Reads without_objects;
+        Models models;
+        terrain::BlockLoader bare(without_objects.source(), noise(), models.source());
+        bare.request(wanted);
+        const auto bare_blocks = all_of(bare);
+        REQUIRE(bare_blocks.size() == 1);
+        CHECK(bare_blocks[0].scenery.props.empty());
+        CHECK(models.models_asked().empty());
+    }
+}
+
+TEST_CASE("a model that a failed block read comes with the next block that has it") {
+    Reads reads;
+    // Block 17's prop stands at its edge, where its shade takes block 16's grid, which cannot be read.
+    reads.unreadable = 16;
+    reads.objects = [](std::size_t block) { return std::vector{prop_in(block, 1, 500.0F, 6000.0F)}; };
+    Models models;
+    terrain::BlockLoader loader(reads.source(), noise(), models.source());
+    const std::vector<std::uint32_t> wanted{17, 20};
+    loader.request(wanted);
+
+    std::vector<terrain::LoadedBlock> blocks;
+    std::size_t failures = 0;
+    while (loader.wait()) {
+        try {
+            for (auto& block : loader.take(8)) {
+                blocks.push_back(std::move(block));
+            }
+        } catch (const formats::FormatError&) {
+            ++failures;
+        }
+    }
+    CHECK(failures == 1);
+    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
+    REQUIRE(blocks[0].models.size() == 1);
+    CHECK(blocks[0].models[0].number == 1);
+    CHECK(blocks[0].scenery.props.size() == 1);
+    CHECK(models.models_asked() == std::vector<std::size_t>{1, 1});
 }

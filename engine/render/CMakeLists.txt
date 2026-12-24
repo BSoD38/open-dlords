@@ -5,6 +5,7 @@ odl_module(render
         gpu_memory.cpp
         level_renderer.cpp
         model_renderer.cpp
+        scenery_renderer.cpp
         sight.cpp
         targets.cpp
         terrain_renderer.cpp
@@ -20,7 +21,7 @@ set(shader_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${shader_dir})
 set(shader_parts
     shaders/fog.glsl shaders/level_frame.glsl shaders/model_frame.glsl shaders/model_skin_matrices.glsl
-    shaders/terrain_frame.glsl shaders/water_surface.glsl
+    shaders/model_sun.glsl shaders/terrain_frame.glsl shaders/water_surface.glsl
 )
 foreach(shader
     model.vert model_skinned.vert model.frag level.vert level.frag water.vert water.frag

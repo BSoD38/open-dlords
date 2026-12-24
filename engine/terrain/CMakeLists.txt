@@ -4,6 +4,7 @@ odl_module(terrain
         block_loader.cpp
         day.cpp
         ground.cpp
+        scenery.cpp
 )
 
 find_package(Threads REQUIRED)

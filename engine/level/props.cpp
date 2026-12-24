@@ -48,11 +48,8 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
     return placed;
 }
 
-std::optional<Ball> ball_of(const model::Drawable& drawable, const model::Posture& posture,
-                            const model::Matrix& placement) {
-    constexpr float most = std::numeric_limits<float>::max();
-    formats::Vec3 least{most, most, most};
-    formats::Vec3 greatest{-most, -most, -most};
+std::vector<formats::Vec3> measured_vertices(const model::Drawable& drawable, const model::Posture& posture) {
+    std::vector<formats::Vec3> measured;
     for (std::size_t i = 0; i < drawable.meshes.size(); ++i) {
         const auto& mesh = drawable.meshes[i];
         const bool of_a_model_left_out = mesh.model < drawable.models.size() &&
@@ -61,13 +58,28 @@ std::optional<Ball> ball_of(const model::Drawable& drawable, const model::Postur
             continue;
         }
         for (const auto& vertex : drawable.posed(posture, i)) {
-            const auto at = model::moved(placement, vertex.position);
-            least = {std::min(least.x, at.x), std::min(least.y, at.y), std::min(least.z, at.z)};
-            greatest = {std::max(greatest.x, at.x), std::max(greatest.y, at.y), std::max(greatest.z, at.z)};
+            measured.push_back(vertex.position);
         }
     }
-    if (least.x > greatest.x) {
+    return measured;
+}
+
+std::optional<Ball> ball_of(const model::Drawable& drawable, const model::Posture& posture,
+                            const model::Matrix& placement) {
+    return ball_of(measured_vertices(drawable, posture), placement);
+}
+
+std::optional<Ball> ball_of(std::span<const formats::Vec3> measured, const model::Matrix& placement) {
+    if (measured.empty()) {
         return std::nullopt;
+    }
+    constexpr float most = std::numeric_limits<float>::max();
+    formats::Vec3 least{most, most, most};
+    formats::Vec3 greatest{-most, -most, -most};
+    for (const auto& vertex : measured) {
+        const auto at = model::moved(placement, vertex);
+        least = {std::min(least.x, at.x), std::min(least.y, at.y), std::min(least.z, at.z)};
+        greatest = {std::max(greatest.x, at.x), std::max(greatest.y, at.y), std::max(greatest.z, at.z)};
     }
     const formats::Vec3 across{greatest.x - least.x, greatest.y - least.y, greatest.z - least.z};
     const auto middle = in_the_world(

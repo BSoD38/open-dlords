@@ -29,6 +29,10 @@ layout(std430, set = 1, binding = 1) readonly buffer Lights {
 layout(location = 0) in vec2 coordinates;
 layout(location = 1) in vec3 position;
 layout(location = 2) in vec3 outward;
+// Of a copy in the sun: its light, the one of model_sun.glsl.
+layout(location = 3) flat in vec4 sun_place;
+layout(location = 4) flat in vec3 sun_colour;
+layout(location = 5) flat in vec3 sun_ambient;
 
 layout(location = 0) out vec4 colour;
 
@@ -39,8 +43,15 @@ vec3 pointing(vec3 direction) {
 
 // The sums of the game's shaders for a model: docs/systems/model-drawing.md.
 vec3 lit(vec3 surface) {
-    Lighting lighting = lightings[batch.lighting];
     vec3 facing_out = pointing(outward);
+    if (in_the_sun) {
+        // The main light alone, which mirrors nothing.
+        vec3 away = sun_place.xyz - position;
+        vec3 reaching = sun_colour * (max(sun_place.w - length(away), 0.0) / sun_place.w);
+        float facing = max(dot(facing_out, pointing(away)), 0.0);
+        return min(min(reaching, vec3(1.0)) * min(facing, 1.0) + min(sun_ambient, vec3(1.0)), vec3(1.0)) * surface;
+    }
+    Lighting lighting = lightings[batch.lighting];
     vec3 from_main = vec3(0.0);
     vec3 from_the_rest = lighting.ambient.rgb;
     float glint = 0.0;

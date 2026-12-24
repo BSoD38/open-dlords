@@ -1,8 +1,9 @@
 # How the game draws the overworld
 
 Read in the executable of the Collector's Edition (1.5C); addresses are its own. Of the
-Steam release the colour of the ground, the light of the day, the water and the fog were
-compared: [the differences](#the-two-releases) are a handful of numbers.
+Steam release the colour of the ground, the light of the day, the water, the fog and the
+light on a prop were compared: [the differences](#the-two-releases) are a handful of
+numbers.
 
 What the terrain's files hold is in [terrain.md](../formats/terrain.md). `odl::terrain` and
 `odl::render::TerrainRenderer` follow this page as far as [they go](#what-the-code-here-does);
@@ -186,6 +187,69 @@ with the same two textures, clock and states, and with these differences:
   multiple of 16,384.
 - The picture to mirror is `skywrapE.bmp` in all four segments of the terrain.
 
+## The scenery
+
+The game makes a block's [scenery](../formats/terrain.md#scenery-terrdataobj) as it reads
+the block (`00531aa0`): an object with a model for each prop, and the sprites in groups, a
+group to each square of 4,096 units. This is about the props. The sprites, which are what
+grows on the ground and the leaves of the trees, are not described here yet.
+
+### A prop
+
+The number in the file is a record of `D6PROP.DAT`, which names the model. Both releases
+place the same 36 kinds: trees, bushes, ferns, mushrooms, boulders, rocks and spires of
+rock. None of their models has an animation, so a prop of the scenery stands still. What
+moves of a tree is its leaves.
+
+- **Size.** The scale of [the model](../formats/model-table.md) times the scale in the
+  file.
+- **Turn.** About the upright alone, as for
+  [a level's prop](model-drawing.md#where-a-prop-stands).
+- **Height.** A height of exactly 0 stands for the ground's: the routine that makes an
+  object puts it on the ground under it (`0050e7e0`). Any other height is kept. A kind is
+  of one sort or the other throughout. Bushes, ferns, mushrooms and one conifer are left
+  to the ground. Trees, boulders and rocks have a height of their own, which lies under
+  the ground at their place: by 128 units at the least, about 1,000 as a rule and tens of
+  thousands for the spires. Such a model is sunk into the ground, so that its foot is not
+  seen above a slope.
+- **Ball.** The ball of the model [where it stands](model-drawing.md#the-lights-of-an-object),
+  measured once. The large bush has its radius set to twice the larger of its kind's
+  radius and height afterwards, 8,192 units, and keeps the measured centre.
+
+The height of the ground at a place (`00533c80`) is that of the triangle under it. A cell
+of the grid is cut in two by the diagonal that goes to the middle point of its tile, which
+gives the eight triangles a tile is [drawn with](#a-tile).
+
+### Which props a frame draws
+
+The game keeps the objects of the terrain by squares of 4,096 units. For a frame it marks
+the squares under the ground it draws and two squares around them (`005346b0`), and those
+within 16,384 units of the eye (`00534820`), and takes the props of the marked squares
+that lie within the view distance, 4,096 objects at most (`00534910`). Some hundreds are
+in a view.
+
+A prop whose ball lies outside one of the six sides of the view is not drawn (`0048d990`).
+The far side is at the [view distance](#fog) `V`.
+
+A prop fades out before the view ends (`0048df40`, Steam `004a5080`). Up to `V − 8,192`
+units from the eye, measured to where the prop stands, it is drawn whole. From there its
+opacity falls evenly, to nothing at `V − 2,048`, where the game stops drawing it. A fading
+prop is blended over what is behind it by that opacity (`00471930`). The [fog](#fog) has
+left a twentieth of a prop where the fading starts in the Collector's Edition, and hides
+it before the fading ends; in the Steam release it has left a tenth at the start and a
+fortieth at the end.
+
+### The light on a prop
+
+A prop is lit as [any object](model-drawing.md#the-sun) outdoors: by a light the game
+makes for it alone, from the colour of [the day](#the-light-of-the-day), the size of its
+ball and the shade of the ground under the ball's centre.
+
+The shade is taken from the grid's point at the corner of the centre's cell and the eight
+points around it (`00532dd0`): the point's own shade eight times, each of the others once,
+and a sixteenth of the sum. A point outside the blocks the game holds counts as the one in
+the middle.
+
 ## Fog
 
 The terrain's segments have their own
@@ -216,6 +280,7 @@ the rule and the ranges of the segment again.
 | What a light source mixes into the ground | The point's own colour | A fixed pale blue |
 | Fog and view distance | See [fog](#fog) | Farther |
 | Sheets of water with four equal heights | None | 615 |
+| The light on a prop | The colour of the day | Mixed with a blue of the sky by the hour, see [the sun](model-drawing.md#the-sun) |
 
 The noise, the sums of the colours, the roads, the water's colour and the order of a
 tile's points are the same.
@@ -293,6 +358,42 @@ wait to be taken.
 Where the game reads the blue of the noise past the picture's end, the code reads on from
 the picture's start.
 
+`odl::terrain::scenery_of` makes the props of a block as [above](#a-prop): where each
+stands, with `height_at` for the ground under it, its ball, and the shade under the ball,
+by `shade_under`. The block loader makes them on its thread, with the ground. A model of
+the scenery comes with the first block that has a prop of it, as a texture does, and the
+shade at a block's edge is read from the grid of the block beside it, so a prop is the
+same whichever blocks are held.
+
+The light of the day is one sun for the whole overworld, not a light kept for each prop.
+`odl::terrain::sun_of` works out what is the same for every thing: the colour of the day
+with the hour and the release's numbers in it, and how the light stands by a ball. A prop
+adds the two things that are its own, its ball and its shade, and the shader makes the
+game's light for it from them. `odl::terrain::sunlight` is the same sum for one thing,
+for whatever is not drawn that way.
+
+`odl::render::SceneryRenderer` draws the props of the blocks it is given in that sun,
+through the renderer of models:
+
+- A prop is drawn from where the eye is, as the ground is.
+- A block's props are left out of a frame together when the box around their balls is out
+  of sight, and a prop by its ball as a level's prop is.
+- All props within the reach of the view are drawn: the squares and the limit of 4,096
+  objects are not kept.
+- A prop is left out from `V − 2,048` units, where the game has let it fade to nothing
+  (`odl::terrain::prop_reach`). The fading before that is not drawn: the prop is whole up
+  to there. In the game's fog that is off by less than a hundredth of the prop's colour in
+  the Collector's Edition and a twenty-fifth in the Steam release; with the fog off a prop
+  is seen to come and go at once.
+- The props of a model are drawn together, [by instancing](model-drawing.md#the-first-pass),
+  each with its ball and its shade in its instance: a part of a model is one draw for all
+  its copies in a slice of the view's depth, however many they are. A new hour changes one
+  record for them all.
+- Where two props far beyond the game's view lie at one depth of a pixel, the one drawn
+  later shows. Which that is follows the order of the draws and not the game's.
+- The lights of light sources do not reach a prop yet, which the game adds to the sun. A
+  prop near one would take a lighting of its own, with the sun first.
+
 `odl::terrain::under_red_sky` says where the red sky lies and what it makes of a segment's
 settings, and `fog_of` gives the fog of the terrain in world units. `stretched` gives the
 fog of a view that reaches farther than the game's: it starts and ends as many times as
@@ -302,8 +403,10 @@ game's distance, which is of its fog, its far plane and the four by four blocks 
 It does not yet draw:
 
 - The sky.
-- The scenery of `TERRDATA.OBJ` and the objects of `TERRDATA.LST`.
-- The light of light sources on the ground, and so the light the party carries.
+- The sprites of `TERRDATA.OBJ`, among them the leaves of the trees, and the objects of
+  `TERRDATA.LST`.
+- The light of light sources on the ground and on the scenery, and so the light the party
+  carries.
 - The Steam release's weather, which greys the fog.
 
 ## Open points
@@ -322,3 +425,7 @@ It does not yet draw:
 - The routine of the Steam release that lays a light on the grid (`005612a0`), and why it
   mixes towards a fixed colour.
 - What a device without shaders draws of the terrain's water.
+- The routines that draw the sprites of the scenery (`0052ac20`) and the leaves of a tree.
+- Whether the day's colour that lights a prop in the Steam release is the one that lights
+  its ground. The sums of [the sun](model-drawing.md#the-sun) were read there, and the
+  colour they start from was taken to be it.

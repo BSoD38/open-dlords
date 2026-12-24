@@ -78,8 +78,11 @@
 - [x] How the game draws the overworld's ground, roads and water: a tile's triangles and
       texture coordinates, the colour of a point, the light of the day and the fog
       ([systems/terrain-drawing.md](systems/terrain-drawing.md))
-- [ ] How the game draws the overworld's sky and scenery, and the light of light sources
-      on its ground
+- [x] How the game makes and lights the props of the overworld's scenery, and when it
+      draws them ([systems/terrain-drawing.md](systems/terrain-drawing.md#the-scenery),
+      [systems/model-drawing.md](systems/model-drawing.md#the-sun))
+- [ ] How the game draws the overworld's sky and the sprites of its scenery, and the light
+      of light sources on its ground
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
 - [x] The light factors in that table, and from the code the kinds of prop that are lit by
@@ -128,7 +131,10 @@
 - [x] Standalone viewer: a level's doors, opening and shutting
 - [x] Standalone viewer: a level's water and lava
 - [x] Standalone viewer: the overworld's ground, roads and water, in the light of the hour
-- [ ] Standalone viewer: the overworld's scenery, placed objects and sky
+- [x] Standalone viewer: the props of the overworld's scenery, lit by the day
+- [ ] Standalone viewer: the sprites of the overworld's scenery, which are the leaves of
+      its trees and what grows on its ground
+- [ ] Standalone viewer: the overworld's placed objects and sky
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in the card's own memory, where those of the terrain and of a level's walls are,
       and each placed copy of a model stands in a posture of its own

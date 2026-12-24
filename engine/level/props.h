@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -56,9 +57,14 @@ struct Ball {
     bool operator==(const Ball&) const = default;
 };
 
-// The ball of a model that stands at `placement` in `posture`, as the game measures it when it
-// places the object (`004691e0`): around the box of its vertices in the world. A mesh named
-// NOCOLL_, or of a model so named, is left out. A model with nothing to measure has no ball.
+// Where the vertices that the game measures a model by are in `posture`, in the axes of the
+// model's file. A mesh named NOCOLL_, or of a model so named, is left out.
+std::vector<formats::Vec3> measured_vertices(const model::Drawable& drawable, const model::Posture& posture);
+
+// The ball of a model that stands at `placement`, as the game measures it when it places the
+// object (`004691e0`): around the box of its measured vertices in the world. A model with
+// nothing to measure has no ball.
+std::optional<Ball> ball_of(std::span<const formats::Vec3> measured, const model::Matrix& placement);
 std::optional<Ball> ball_of(const model::Drawable& drawable, const model::Posture& posture,
                             const model::Matrix& placement);
 

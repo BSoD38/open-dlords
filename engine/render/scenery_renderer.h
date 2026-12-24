@@ -1,0 +1,92 @@
+#pragma once
+
+#include "engine/data/model_table.h"
+#include "engine/level/fog.h"
+#include "engine/model/drawable.h"
+#include "engine/render/device.h"
+#include "engine/render/model_renderer.h"
+#include "engine/terrain/day.h"
+#include "engine/terrain/rules.h"
+#include "engine/terrain/scenery.h"
+
+#include <glm/glm.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <unordered_map>
+#include <vector>
+
+namespace odl::render {
+
+// Draws the props of the overworld's scenery, block by block, in the light of the day as the
+// game lights a thing outdoors: one sun for them all, of which each prop has its share by its
+// ball and its shade. They are drawn from where the eye is, as the ground is. A prop is left
+// out from where the game has let it fade to nothing; the fading itself is not drawn.
+class SceneryRenderer {
+public:
+    SceneryRenderer(const Device& device, VkRenderPass render_pass);
+
+    // Giving a model or a block and dropping a block wait for nothing.
+    // `number` is the model's in the game's table. Takes no model twice.
+    void set_model(std::size_t number, model::Drawable drawable);
+    bool has_model(std::size_t number) const { return models_by_number_.contains(number); }
+    // Takes the place of the props of a block of the same number. Throws a RenderError, and
+    // keeps what the block has, for a prop of a model not given.
+    void set_block(std::uint32_t number, const std::vector<terrain::SceneryProp>& props);
+    void drop_block(std::uint32_t number);
+    bool has_block(std::uint32_t number) const { return blocks_.contains(number); }
+    // Of the blocks held.
+    std::size_t prop_count() const;
+
+    // Moves the scrolling textures on by one frame.
+    void advance(float seconds);
+
+    // To be called inside the render pass, once for a frame, with what `TerrainRenderer::draw`
+    // takes.
+    void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& eye_to_clip, const glm::dvec3& eye);
+    // How many props the last `draw` did not leave out.
+    std::size_t props_in_sight() const { return models_.drawn(); }
+
+    // Without it the props stand in a light of the renderer's own.
+    bool lit = true;
+    terrain::Rules rules = terrain::collectors_rules;
+    terrain::DayColours day;
+    // Of the day, from 0 to 24.
+    float hour = 12.0F;
+    // What the game sums the light on a thing with when the thing's kind has none of its own.
+    data::LightFactors factors;
+    // How far the view reaches, in world units: see `terrain::prop_reach`.
+    float view_distance = 0.0F;
+    // In world units.
+    std::optional<level::Fog> fog;
+
+private:
+    struct Prop {
+        // Its number in `models_`.
+        std::size_t model = 0;
+        // As `model::placement` gives it, without where the prop stands.
+        glm::mat4 turned{1.0F};
+        glm::dvec3 position{0.0};
+        glm::dvec3 centre{0.0};
+        float radius = 0;
+        // From 0 to 1.
+        float shade = 0;
+    };
+    struct Block {
+        std::vector<Prop> props;
+        // Around the balls of its props.
+        glm::dvec3 low{0.0};
+        glm::dvec3 high{0.0};
+    };
+
+    ModelRenderer models_;
+    // By a model's number in the game's table, its number in `models_`.
+    std::unordered_map<std::size_t, std::size_t> models_by_number_;
+    std::map<std::uint32_t, Block> blocks_;
+    // Of the frame that is being drawn.
+    std::vector<ModelRenderer::Placed> placed_;
+};
+
+} // namespace odl::render

@@ -40,6 +40,11 @@ struct FrameData {
     glm::vec4 eye;
     glm::vec4 fog_colour{0.0F};
     glm::vec4 fog{0.0F};
+    glm::vec4 sun_aside{0.0F};
+    glm::vec4 sun_raised{0.0F};
+    glm::vec4 sun_colour{0.0F};
+    glm::vec4 sun_ambient{0.0F};
+    glm::vec4 sun_lift{0.0F};
 };
 
 struct LightingData {
@@ -69,17 +74,26 @@ struct BatchData {
     // What follows is for a skinned mesh alone, of which a draw makes one copy.
     std::uint32_t first_skin_matrix = 0;
     glm::mat4 placement{1.0F};
+    glm::vec4 ball{0.0F};
+    float shade = 0;
 };
+
+// In place of the number of a lighting, for a copy that is lit by the sun.
+constexpr std::uint32_t in_the_sun = 0xFFFFFFFF;
 
 // What a draw of a rigid mesh reads once for each copy of the model.
 struct InstanceData {
     glm::mat4 placement{1.0F};
     std::uint32_t first_skin_matrix = 0;
+    // Of a copy in the sun.
+    glm::vec4 ball{0.0F};
+    float shade = 0;
 };
 
-static_assert(sizeof(BatchData) == 96);
+static_assert(sizeof(BatchData) == 116);
 static_assert(offsetof(BatchData, placement) == 32);
-static_assert(sizeof(InstanceData) == 68);
+static_assert(offsetof(BatchData, ball) == 96);
+static_assert(sizeof(InstanceData) == 88);
 static_assert(sizeof(model::Vertex) == 32);
 static_assert(sizeof(model::Matrix) == sizeof(glm::mat4));
 
@@ -121,8 +135,12 @@ float largest_stretch(const glm::mat3& matrix) {
 enum class Together : std::uint32_t {
     // Those in the model's posture and the light of the view: all of them.
     All,
+    // Those in the model's posture and the sun: all of them, as a copy's light from the sun
+    // comes with its instance.
+    AllInTheSun,
     // Those in postures of their own: a few, so that the skin matrices a draw reads lie close together.
     InOwnPostures,
+    InOwnPosturesInTheSun,
     // One in a lighting of its own: none other. A number of the lighting that changed from copy
     // to copy would have the card read the lighting anew for every pixel.
     None,
@@ -131,8 +149,19 @@ enum class Together : std::uint32_t {
 
 constexpr std::uint32_t most_in_own_postures = 8;
 
-Together drawn_together(const ModelRenderer::Placed& copy) {
-    return copy.lighting ? Together::None : copy.posture != nullptr ? Together::InOwnPostures : Together::All;
+bool lit_by_the_sun(const View& view, const ModelRenderer::Placed& copy) {
+    return view.sun && copy.in_the_sun && !copy.lighting;
+}
+
+Together drawn_together(const View& view, const ModelRenderer::Placed& copy) {
+    if (copy.lighting) {
+        return Together::None;
+    }
+    const bool sunlit = lit_by_the_sun(view, copy);
+    if (copy.posture != nullptr) {
+        return sunlit ? Together::InOwnPosturesInTheSun : Together::InOwnPostures;
+    }
+    return sunlit ? Together::AllInTheSun : Together::All;
 }
 
 // Keeps what the buffer holds only when it is large enough already.
@@ -276,9 +305,11 @@ void ModelRenderer::destroy() {
         vkDestroySampler(device, sampler_, nullptr);
     }
     for (const auto& kind : pipelines_) {
-        for (const auto pipeline : {kind.one_sided, kind.two_sided, kind.blended}) {
-            if (pipeline != VK_NULL_HANDLE) {
-                vkDestroyPipeline(device, pipeline, nullptr);
+        for (const auto& lit : kind) {
+            for (const auto pipeline : {lit.one_sided, lit.two_sided, lit.blended}) {
+                if (pipeline != VK_NULL_HANDLE) {
+                    vkDestroyPipeline(device, pipeline, nullptr);
+                }
             }
         }
     }
@@ -350,9 +381,15 @@ void ModelRenderer::make_pipelines(VkRenderPass render_pass) {
         fragment = make_shader(device_, fragment_code);
         for (std::size_t kind = 0; kind < pipelines_.size(); ++kind) {
             const bool skinned = kind != 0;
-            pipelines_[kind].one_sided = make_pipeline(render_pass, vertex[kind], fragment, skinned, false, false);
-            pipelines_[kind].two_sided = make_pipeline(render_pass, vertex[kind], fragment, skinned, true, false);
-            pipelines_[kind].blended = make_pipeline(render_pass, vertex[kind], fragment, skinned, false, true);
+            for (const bool sunlit : {false, true}) {
+                const auto make = [&](bool two_sided, bool blended) {
+                    return make_pipeline(render_pass, vertex[kind], fragment, skinned, sunlit, two_sided, blended);
+                };
+                Pipelines& made = pipelines_[kind][sunlit ? 1 : 0];
+                made.one_sided = make(false, false);
+                made.two_sided = make(true, false);
+                made.blended = make(false, true);
+            }
         }
     } catch (...) {
         let_go();
@@ -362,16 +399,22 @@ void ModelRenderer::make_pipelines(VkRenderPass render_pass) {
 }
 
 VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment,
-                                        bool skinned, bool two_sided, bool blended) {
+                                        bool skinned, bool in_the_sun, bool two_sided, bool blended) {
+    // The shaders' constant of that name.
+    const VkBool32 sunlit = in_the_sun ? VK_TRUE : VK_FALSE;
+    const VkSpecializationMapEntry entry{0, 0, sizeof(sunlit)};
+    const VkSpecializationInfo constants{1, &entry, sizeof(sunlit), &sunlit};
     std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
     stages[0].module = vertex;
     stages[0].pName = "main";
+    stages[0].pSpecializationInfo = &constants;
     stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[1].module = fragment;
     stages[1].pName = "main";
+    stages[1].pSpecializationInfo = &constants;
 
     // A skinned vertex starts with the vertex as it is stored. A rigid mesh reads the copy it
     // makes from a binding of its own, a skinned one from the constants of its draw.
@@ -405,6 +448,8 @@ VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule
                               {5, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, placement) + 2 * column},
                               {6, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, placement) + 3 * column},
                               {7, 1, VK_FORMAT_R32_UINT, offsetof(InstanceData, first_skin_matrix)},
+                              {8, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, ball)},
+                              {9, 1, VK_FORMAT_R32_SFLOAT, offsetof(InstanceData, shade)},
                           });
     }
     VkPipelineVertexInputStateCreateInfo input{};
@@ -546,6 +591,8 @@ std::vector<std::uint32_t> ModelRenderer::write_lighting(const View& view, std::
         if (const auto& lighting = placed[drawn[i]].lighting) {
             numbers[i] = begin(lighting->ambient, lighting->highlight, lighting->lights.size());
             std::for_each(lighting->lights.begin(), lighting->lights.end(), add);
+        } else if (lit_by_the_sun(view, placed[drawn[i]])) {
+            numbers[i] = in_the_sun;
         } else {
             if (!of_the_view) {
                 of_the_view = begin(view.ambient, glm::vec3(0.0F), 1);
@@ -896,7 +943,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     std::vector<Group> groups;
     for (std::size_t i = 0; i < in_placed_order.size(); ++i) {
         const Placed& copy = placed[in_placed_order[i]];
-        const Together together = drawn_together(copy);
+        const Together together = drawn_together(view, copy);
         cell_of[i] = static_cast<std::uint32_t>(slices.of(view_depths[i]) * cells_in_a_slice + copy.model * kinds +
                                                 static_cast<std::size_t>(together));
         if (group_of[cell_of[i]] == none) {
@@ -930,12 +977,24 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         frame.fog_colour = glm::vec4(view.fog->colour, 1.0F);
         frame.fog = {view.fog->start, view.fog->end, 0.0F, 0.0F};
     }
+    if (view.sun) {
+        frame.sun_aside = glm::vec4(view.sun->aside_by_radius, view.sun->reach_by_radius);
+        frame.sun_raised = glm::vec4(view.sun->raised, 0.0F);
+        frame.sun_colour = glm::vec4(view.sun->colour, 0.0F);
+        frame.sun_ambient = glm::vec4(view.sun->ambient, 0.0F);
+        frame.sun_lift = {view.sun->lift_in_shade, view.sun->lift_by_light, 0.0F, 0.0F};
+    }
     std::memcpy(frame_data_.data(), &frame, sizeof(frame));
     const auto lighting = write_lighting(view, placed, drawn);
     const auto first_skin_matrix = write_skin_matrices(placed, drawn);
     make_room(device_, instances_, drawn.size() * sizeof(InstanceData), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     for (std::size_t i = 0; i < drawn.size(); ++i) {
-        const InstanceData instance{placed[drawn[i]].placement, first_skin_matrix[i]};
+        const Placed& copy = placed[drawn[i]];
+        InstanceData instance{copy.placement, first_skin_matrix[i]};
+        if (lighting[i] == in_the_sun) {
+            instance.ball = glm::vec4(copy.in_the_sun->centre, copy.in_the_sun->radius);
+            instance.shade = copy.in_the_sun->shade;
+        }
         std::memcpy(instances_.data() + i * sizeof(instance), &instance, sizeof(instance));
     }
     const auto posture_of = [this](const Placed& object) -> const model::Posture& {
@@ -971,7 +1030,8 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         }
         const TextureTraits traits = batch.texture ? drawable.textures[*batch.texture].traits : TextureTraits{};
         const bool skinned = !drawable.meshes[mesh].rigid;
-        const Pipelines& kind = pipelines_[skinned ? 1 : 0];
+        const bool sunlit = lighting[first_instance] == in_the_sun;
+        const Pipelines& kind = pipelines_[skinned ? 1 : 0][sunlit ? 1 : 0];
         // The pass of the blended batches culls by the model alone.
         const VkPipeline pipeline = in_blended_pass                        ? kind.blended
                                     : traits.has(TextureTraits::TwoSided) ? kind.two_sided
@@ -998,10 +1058,15 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         constants.lit = traits.has(TextureTraits::Unlit) ? 0.0F : 1.0F;
         constants.keeps_alpha = traits.keeps_alpha() ? 1.0F : 0.0F;
         constants.skin_matrix = static_cast<std::uint32_t>(loaded.meshes[mesh].skin_matrix);
-        constants.lighting = lighting[first_instance];
+        constants.lighting = sunlit ? 0 : lighting[first_instance];
         if (skinned) {
+            const Placed& copy = placed[drawn[first_instance]];
             constants.first_skin_matrix = first_skin_matrix[first_instance];
-            constants.placement = placed[drawn[first_instance]].placement;
+            constants.placement = copy.placement;
+            if (sunlit) {
+                constants.ball = glm::vec4(copy.in_the_sun->centre, copy.in_the_sun->radius);
+                constants.shade = copy.in_the_sun->shade;
+            }
         }
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            skinned ? sizeof(constants) : offsetof(BatchData, first_skin_matrix), &constants);
@@ -1030,9 +1095,11 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     };
     for (const auto& group : groups) {
         const Loaded& loaded = *loaded_[group.model];
-        const std::uint32_t most = group.together == Together::All             ? group.count
-                                   : group.together == Together::InOwnPostures ? most_in_own_postures
-                                                                               : 1;
+        const bool in_own_postures =
+            group.together == Together::InOwnPostures || group.together == Together::InOwnPosturesInTheSun;
+        const std::uint32_t most = group.together == Together::None ? 1
+                                   : in_own_postures                ? most_in_own_postures
+                                                                    : group.count;
         for (std::uint32_t done = 0; done < group.count; done += most) {
             draw_meshes(loaded, true, group.first + done, std::min(most, group.count - done));
         }

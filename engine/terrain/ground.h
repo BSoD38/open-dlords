@@ -63,6 +63,11 @@ struct WaterVertex {
     bool operator==(const WaterVertex&) const = default;
 };
 
+// The height of the ground at a place of a block, `x` and `z` world units from the block's corner
+// of lowest x and z: on the triangle of a tile's fan that lies under the place (1.5C `00533c80`).
+// A place outside the block is taken to its nearest edge.
+float height_at(const formats::TerrainGrid& grid, float x, float z);
+
 // A ground texture at each level of detail: the file's own, then each half as wide as the one
 // before it and a mean of it, down to one pixel. All are RGB565 by rows from the top. Throws a
 // FormatError for pixels that are not those of a square.

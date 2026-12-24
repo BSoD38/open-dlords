@@ -35,7 +35,9 @@
 #include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/model/drawable.h"
+#include "engine/terrain/day.h"
 #include "engine/terrain/ground.h"
+#include "engine/terrain/scenery.h"
 
 #include "temporary_directory.h"
 
@@ -48,6 +50,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -1862,6 +1865,112 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
         CHECK(placed == (steam ? 32040 : 37973));
         CHECK(placed_with_leaves == (steam ? 10681 : 15766));
         CHECK(placed_without_file == 0);
+    }
+}
+
+TEST_CASE("game data: every prop of the overworld's scenery is made, standing on the ground or sunk into it") {
+    using odl::data::ModelTable;
+    using odl::model::Drawable;
+    using odl::terrain::ShadeAt;
+    constexpr std::size_t large_bush = 17;
+    constexpr std::size_t cells = Terrain::blocks_per_side * Terrain::cells_per_block;
+    constexpr std::array<float, 3> white{255.0F, 255.0F, 255.0F};
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto models = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
+        const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        const auto directory = TerrainFiles::find(root);
+        REQUIRE(directory);
+        const TerrainFiles terrain(*directory);
+
+        std::vector<TerrainGrid> grids;
+        std::vector<std::uint8_t> shades(cells * cells);
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            grids.push_back(terrain.grid(block));
+            const auto first_x = block % Terrain::blocks_per_side * Terrain::cells_per_block;
+            const auto first_z = block / Terrain::blocks_per_side * Terrain::cells_per_block;
+            for (std::size_t z = 0; z < Terrain::cells_per_block; ++z) {
+                for (std::size_t x = 0; x < Terrain::cells_per_block; ++x) {
+                    shades[(first_z + z) * cells + first_x + x] = grids.back().at(x, z).shade;
+                }
+            }
+        }
+        const ShadeAt shade_at = [&](std::int32_t x, std::int32_t z) -> std::optional<std::uint8_t> {
+            const auto last = static_cast<std::int32_t>(cells) - 1;
+            if (x < 0 || z < 0 || x > last || z > last) {
+                return std::nullopt;
+            }
+            return shades[static_cast<std::size_t>(z) * cells + static_cast<std::size_t>(x)];
+        };
+        std::map<std::size_t, std::vector<Vec3>> measured;
+        const auto measure = [&](std::size_t model) -> const std::vector<Vec3>* {
+            auto found = measured.find(model);
+            if (found == measured.end()) {
+                const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(models.models[model].file));
+                REQUIRE(file);
+                const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+                auto vertices = odl::level::measured_vertices(drawable, drawable.first_posture());
+                found = measured.emplace(model, std::move(vertices)).first;
+            }
+            return &found->second;
+        };
+
+        std::size_t props = 0;
+        std::size_t set_on_the_ground = 0;
+        float least_sunk = std::numeric_limits<float>::max();
+        float least_light = 1.0F;
+        std::set<std::size_t> kinds_placed;
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            CAPTURE(block);
+            const auto objects = terrain.objects(block);
+            const auto scenery =
+                odl::terrain::scenery_of(objects, block, grids[block], {kinds, models, measure}, shade_at);
+            CHECK(scenery.refused == 0);
+            CHECK(scenery.without_model == 0);
+            props += scenery.props.size();
+            const Vec3 corner{static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size, 0.0F,
+                              static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size};
+            auto made = scenery.props.begin();
+            for (const auto& object : objects) {
+                if (object.kind != TerrainObject::Kind::Prop) {
+                    continue;
+                }
+                const auto& prop = *made++;
+                kinds_placed.insert(prop.kind);
+                const float ground = odl::terrain::height_at(grids[block], object.position.x - corner.x,
+                                                             object.position.z - corner.z);
+                if (object.position.y == 0.0F) {
+                    ++set_on_the_ground;
+                    CHECK(prop.position.y == ground);
+                } else {
+                    CHECK(prop.position.y == object.position.y);
+                    least_sunk = std::min(least_sunk, ground - object.position.y);
+                }
+                CHECK(prop.radius > 0.0F);
+                if (prop.kind == large_bush) {
+                    CHECK(prop.radius == 8192.0F);
+                }
+                const auto sun = odl::terrain::sunlight(odl::terrain::collectors_rules, white, 12.0F, prop.centre,
+                                                        prop.radius, prop.shade, {1.0F, 0.0F, 0.0F});
+                const float away = std::hypot(sun.place.x - prop.centre.x, sun.place.y - prop.centre.y,
+                                              sun.place.z - prop.centre.z);
+                least_light = std::min(least_light, 1.0F - away / sun.range);
+            }
+        }
+        CHECK(props == (steam ? 32040 : 37973));
+        CHECK(set_on_the_ground == (steam ? 17652 : 19222));
+        CHECK(least_sunk == doctest::Approx(128.0F).epsilon(0.001));
+        CHECK(kinds_placed.size() == 36);
+        CHECK(measured.size() == 36);
+        // Nothing of the scenery plays an animation.
+        CHECK(std::ranges::all_of(measured, [&](const auto& model) {
+            return models.models[model.first].animations.empty();
+        }));
+        // The day's light reaches the middle of every prop, the small ones least.
+        CHECK(least_light == doctest::Approx(0.46).epsilon(0.03));
     }
 }
 

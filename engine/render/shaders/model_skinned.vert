@@ -3,6 +3,7 @@
 
 #include "model_frame.glsl"
 #include "model_skin_matrices.glsl"
+#include "model_sun.glsl"
 
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
@@ -35,4 +36,7 @@ void main() {
     out_coordinates = texture_coordinates + batch.scroll;
     out_position = (frame.to_world * placed).xyz;
     out_outward = mat3(frame.to_world) * (mat3(batch.placement) * facing);
+    if (in_the_sun) {
+        light_by_the_sun(batch.ball, batch.shade);
+    }
 }

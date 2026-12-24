@@ -3,7 +3,9 @@
 #include "engine/formats/picture.h"
 #include "engine/formats/terrain.h"
 #include "engine/formats/terrain_files.h"
+#include "engine/model/drawable.h"
 #include "engine/terrain/ground.h"
+#include "engine/terrain/scenery.h"
 
 #include <condition_variable>
 #include <cstddef>
@@ -15,6 +17,7 @@
 #include <optional>
 #include <span>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace odl::terrain {
@@ -27,8 +30,18 @@ struct BlockSource {
     std::function<formats::TerrainQuadtree(std::size_t block)> quadtree;
     // A square, RGB565 by rows from the top.
     std::function<std::vector<std::uint16_t>(std::size_t number)> texture;
+    std::function<std::vector<formats::TerrainObject>(std::size_t block)> objects;
 
     static BlockSource reading(formats::TerrainFiles files);
+};
+
+// What the props of the scenery are made by. A loader calls `model` from its own thread, once
+// for a model.
+struct ScenerySource {
+    formats::RecordTable kinds;
+    data::ModelTable models;
+    // Reads a model of the table. Nothing when it cannot be had.
+    std::function<std::optional<model::Drawable>(std::size_t model)> model;
 };
 
 struct GroundTexture {
@@ -37,12 +50,22 @@ struct GroundTexture {
     std::vector<std::vector<std::uint16_t>> levels;
 };
 
+struct SceneryModel {
+    // In the game's table of models.
+    std::size_t number = 0;
+    model::Drawable drawable;
+};
+
 struct LoadedBlock {
     std::uint32_t number = 0;
     GroundMesh mesh;
     // Those of its tiles that no block loaded before it has brought. A texture comes once, so
     // it is to be kept even when its block no longer is.
     std::vector<GroundTexture> textures;
+    // None from a loader without a source of scenery.
+    Scenery scenery;
+    // The models of its props, which come once as the textures do.
+    std::vector<SceneryModel> models;
 };
 
 // Reads and builds blocks of the overworld on a thread of its own, so that no frame waits for
@@ -50,7 +73,8 @@ struct LoadedBlock {
 // ready.
 class BlockLoader {
 public:
-    BlockLoader(BlockSource source, formats::IndexedPicture noise);
+    BlockLoader(BlockSource source, formats::IndexedPicture noise,
+                std::optional<ScenerySource> scenery = std::nullopt);
     ~BlockLoader();
     BlockLoader(const BlockLoader&) = delete;
     BlockLoader& operator=(const BlockLoader&) = delete;
@@ -73,11 +97,15 @@ private:
 
     void work();
     LoadedBlock load(std::uint32_t number);
+    void load_scenery(LoadedBlock& block, const formats::TerrainGrid& grid);
 
     const BlockSource source_;
     const formats::IndexedPicture noise_;
+    const std::optional<ScenerySource> scenery_;
     // The worker's own.
     std::vector<bool> textures_given_;
+    // The vertices each model met so far is measured by; none for a model that cannot be had.
+    std::unordered_map<std::size_t, std::optional<std::vector<formats::Vec3>>> measured_;
 
     std::mutex mutex_;
     std::condition_variable changed_;
