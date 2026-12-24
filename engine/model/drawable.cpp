@@ -3,6 +3,7 @@
 #include "engine/formats/byte_reader.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace odl::model {
@@ -126,6 +127,93 @@ Mesh build_mesh(const Gr2Scene::Mesh& source, std::size_t model, const Model& bo
     return mesh;
 }
 
+// The place in a posture's skin matrices of that of the first bone of a model.
+std::size_t first_skin_matrix_of(const Drawable& drawable, std::size_t model) {
+    std::size_t first = 1;
+    for (std::size_t i = 0; i < model && i < drawable.models.size(); ++i) {
+        first += drawable.models[i].bones.size();
+    }
+    return first;
+}
+
+// For each number a vertex can name a bone of its mesh by, that bone's skin matrix in a posture.
+std::array<const Matrix*, 256> skin_matrices_of(const Drawable& drawable, const Posture& posture, const Mesh& mesh) {
+    std::array<const Matrix*, 256> matrices;
+    matrices.fill(&identity);
+    if (mesh.model >= drawable.models.size()) {
+        return matrices;
+    }
+    const std::size_t first = first_skin_matrix_of(drawable, mesh.model);
+    const std::size_t bone_count = drawable.models[mesh.model].bones.size();
+    for (std::size_t place = 0; place < matrices.size() && place < mesh.bones.size(); ++place) {
+        const auto& bone = mesh.bones[place];
+        if (bone && *bone < bone_count && first + *bone < posture.skin_matrices.size()) {
+            matrices[place] = &posture.skin_matrices[first + *bone];
+        }
+    }
+    return matrices;
+}
+
+formats::Vec3 with_weighted(const formats::Vec3& sum, const formats::Vec3& part, float weight) {
+    return {sum.x + part.x * weight, sum.y + part.y * weight, sum.z + part.z * weight};
+}
+
+// Where a posture has the vertices of a mesh.
+class Skin {
+public:
+    Skin(const Drawable& drawable, const Posture& posture, const Mesh& mesh)
+        : mesh_(mesh), matrices_(skin_matrices_of(drawable, posture, mesh)),
+          stored_(mesh.rigid ? *matrices_.front() == identity : !mesh.has_weights()) {}
+
+    formats::Vec3 position(std::size_t number) const {
+        const auto& stored = mesh_.vertices.at(number).position;
+        if (stored_) {
+            return stored;
+        }
+        if (mesh_.rigid) {
+            return moved(*matrices_.front(), stored);
+        }
+        formats::Vec3 position;
+        for_each_weight(number, [&](const Matrix& matrix, float weight) {
+            position = with_weighted(position, moved(matrix, stored), weight);
+        });
+        return position;
+    }
+
+    Vertex vertex(std::size_t number) const {
+        const Vertex& stored = mesh_.vertices.at(number);
+        if (stored_) {
+            return stored;
+        }
+        if (mesh_.rigid) {
+            const Matrix& matrix = *matrices_.front();
+            return {moved(matrix, stored.position), turned(matrix, stored.normal), stored.texture_coordinates};
+        }
+        Vertex vertex{{}, {}, stored.texture_coordinates};
+        for_each_weight(number, [&](const Matrix& matrix, float weight) {
+            vertex.position = with_weighted(vertex.position, moved(matrix, stored.position), weight);
+            vertex.normal = with_weighted(vertex.normal, turned(matrix, stored.normal), weight);
+        });
+        return vertex;
+    }
+
+private:
+    template <typename Add>
+    void for_each_weight(std::size_t number, Add add) const {
+        const std::size_t first = number * mesh_.weights_per_vertex;
+        for (std::size_t k = first; k < first + mesh_.weights_per_vertex; ++k) {
+            if (const auto weight = mesh_.bone_weights[k]; weight != 0) {
+                add(*matrices_[mesh_.bone_indices[k]], static_cast<float>(weight) / 255.0F);
+            }
+        }
+    }
+
+    const Mesh& mesh_;
+    std::array<const Matrix*, 256> matrices_;
+    // The posture leaves the vertices where the file stores them.
+    bool stored_;
+};
+
 } // namespace
 
 Drawable Drawable::build(const Gr2Scene& scene, const data::TextureRules& rules, const PictureSource& cache) {
@@ -152,58 +240,43 @@ Drawable Drawable::build(const Gr2Scene& scene, const data::TextureRules& rules,
     return drawable;
 }
 
+bool Mesh::has_weights() const {
+    const std::size_t numbers = vertices.size() * weights_per_vertex;
+    return weights_per_vertex != 0 && bone_weights.size() >= numbers && bone_indices.size() >= numbers;
+}
+
+std::size_t Drawable::skin_matrix_count() const {
+    std::size_t count = 1;
+    for (const auto& model : models) {
+        count += model.bones.size();
+    }
+    return count;
+}
+
+std::size_t Drawable::skin_matrix_of(const Mesh& mesh, std::size_t place) const {
+    if (place >= mesh.bones.size() || !mesh.bones[place] || mesh.model >= models.size() ||
+        *mesh.bones[place] >= models[mesh.model].bones.size()) {
+        return 0;
+    }
+    return first_skin_matrix_of(*this, mesh.model) + *mesh.bones[place];
+}
+
 Posture Drawable::posture(const Animation* playing, float seconds, std::uint32_t rounds) const {
-    std::vector<std::vector<Matrix>> bones(models.size());
     Posture posture;
+    posture.skin_matrices.reserve(skin_matrix_count());
+    posture.skin_matrices.push_back(identity);
     for (std::size_t i = 0; i < models.size(); ++i) {
+        const auto& bones = models[i].bones;
         std::vector<formats::Gr2Transform> pose;
         if (i == 0 && playing != nullptr) {
             pose = playing->pose(models[i], seconds, rounds);
         }
-        bones[i] = composites(models[i].bones, pose);
+        auto world = world_pose(bones, pose);
+        for (std::size_t bone = 0; bone < bones.size(); ++bone) {
+            posture.skin_matrices.push_back(product(bones[bone].inverse_world, world[bone]));
+        }
         if (i == 0) {
-            posture.bones = world_pose(models[i].bones, pose);
-        }
-    }
-
-    posture.placements.assign(meshes.size(), identity);
-    posture.deformed.resize(meshes.size());
-    for (std::size_t i = 0; i < meshes.size(); ++i) {
-        const auto& mesh = meshes[i];
-        const auto of = [&](std::size_t place) -> const Matrix& {
-            if (place < mesh.bones.size() && mesh.bones[place] && mesh.model < bones.size() &&
-                *mesh.bones[place] < bones[mesh.model].size()) {
-                return bones[mesh.model][*mesh.bones[place]];
-            }
-            return identity;
-        };
-        if (mesh.rigid) {
-            posture.placements[i] = of(0);
-            continue;
-        }
-        auto& deformed = posture.deformed[i];
-        deformed = mesh.vertices;
-        const std::size_t per_vertex = mesh.weights_per_vertex;
-        if (per_vertex == 0 || mesh.bone_weights.size() < deformed.size() * per_vertex ||
-            mesh.bone_indices.size() < deformed.size() * per_vertex) {
-            continue;
-        }
-        for (std::size_t v = 0; v < deformed.size(); ++v) {
-            formats::Vec3 position;
-            formats::Vec3 normal;
-            for (std::size_t k = 0; k < per_vertex; ++k) {
-                const float weight = static_cast<float>(mesh.bone_weights[v * per_vertex + k]) / 255.0F;
-                if (weight == 0.0F) {
-                    continue;
-                }
-                const Matrix& matrix = of(mesh.bone_indices[v * per_vertex + k]);
-                const auto there = moved(matrix, mesh.vertices[v].position);
-                const auto facing = turned(matrix, mesh.vertices[v].normal);
-                position = {position.x + there.x * weight, position.y + there.y * weight, position.z + there.z * weight};
-                normal = {normal.x + facing.x * weight, normal.y + facing.y * weight, normal.z + facing.z * weight};
-            }
-            deformed[v].position = position;
-            deformed[v].normal = normal;
+            posture.bones = std::move(world);
         }
     }
     return posture;
@@ -227,17 +300,34 @@ std::vector<Vertex> Drawable::posed(const Posture& posture, std::size_t mesh) co
     if (mesh >= meshes.size()) {
         return {};
     }
-    if (!meshes[mesh].rigid) {
-        return mesh < posture.deformed.size() ? posture.deformed[mesh] : meshes[mesh].vertices;
-    }
-    auto vertices = meshes[mesh].vertices;
-    if (mesh < posture.placements.size() && posture.placements[mesh] != identity) {
-        for (auto& vertex : vertices) {
-            vertex.position = moved(posture.placements[mesh], vertex.position);
-            vertex.normal = turned(posture.placements[mesh], vertex.normal);
-        }
+    const Skin skin(*this, posture, meshes[mesh]);
+    std::vector<Vertex> vertices(meshes[mesh].vertices.size());
+    for (std::size_t i = 0; i < vertices.size(); ++i) {
+        vertices[i] = skin.vertex(i);
     }
     return vertices;
+}
+
+std::vector<formats::Vec3> Drawable::posed_positions(const Posture& posture, std::size_t mesh) const {
+    if (mesh >= meshes.size()) {
+        return {};
+    }
+    const Skin skin(*this, posture, meshes[mesh]);
+    std::vector<formats::Vec3> positions(meshes[mesh].vertices.size());
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        positions[i] = skin.position(i);
+    }
+    return positions;
+}
+
+std::vector<formats::Vec3> Drawable::posed_positions(const Posture& posture, std::size_t mesh,
+                                                     std::span<const std::uint32_t> vertices) const {
+    const Skin skin(*this, posture, meshes.at(mesh));
+    std::vector<formats::Vec3> positions(vertices.size());
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        positions[i] = skin.position(vertices[i]);
+    }
+    return positions;
 }
 
 } // namespace odl::model

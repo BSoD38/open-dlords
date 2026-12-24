@@ -335,11 +335,11 @@ are written again only when the executable is another one or the formats have ch
 | Part | Does |
 |---|---|
 | `odl::formats::Picture`, `read_picture`, `encode_png` | Reads the loose BMP and TGA pictures, writes a PNG |
-| `odl::model::Drawable` | What the game draws of a Granny file: meshes, the bones they follow, batches of triangles, and each texture with its picture and traits. Gives the posture of the meshes at a time of an animation |
+| `odl::model::Drawable` | What the game draws of a Granny file: meshes, the bones they follow, batches of triangles, and each texture with its picture and traits. Gives the posture at a time of an animation, the skin matrices of its bones, and where a posture has a mesh's vertices |
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model` draw rules | The order of the blended pass and of a batch's triangles, and the scrolling |
 | `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window |
-| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights, summed as the game's shaders sum them |
+| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights, summed as the game's shaders sum them. Skins on the graphics card, each copy in a posture of its own |
 | `odl::model::placement` | Where the game stands an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props` | The props of a level's object file, each with its model and its placement |
 | `odl::level::ball_of` | The ball the game measures around a placed model, by which it chooses the model's lights |
@@ -366,14 +366,16 @@ pixels; on a machine without a Vulkan device it checks nothing. `ODL_RENDER_TEST
 sixtieth of a second apart, and says how long the middle one took and how long a frame in
 twenty goes over:
 
-- moving things: animations, the vertices that bones move, doors
-- recording: choosing what to draw, the lights of a level's props, and the commands
+- moving things: animations with the skin matrices of their bones, doors
+- recording: choosing what to draw, the lights of a level's props, the order of blended
+  triangles, and the commands
 - the card's work, by its own time stamps
 - all of it, one after the other, which a game that lets the card work on one frame while
   it prepares the next does not wait for
 
 Half a second of frames goes before, so that a card at rest raises its clocks. A picture is
-not read back, and nothing is shown. `--crowd` makes a scene of many creatures.
+not read back, and nothing is shown. `--crowd` makes a scene of many creatures: one model
+on the card, and a posture for each of them.
 
 ## Limits
 

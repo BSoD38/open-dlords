@@ -123,6 +123,24 @@ it.
 - Every other mesh is deformed on the processor with `GrannyDeformVertices`: each vertex is
   moved by the composite matrices of its bones, weighted by its weights.
 
+### What the code here does
+
+`odl::model::Drawable::posture` gives the composite matrices of a moment, the skin matrices
+of the posture, and nothing of the vertices. `odl::render::ModelRenderer` draws a rigid
+mesh as the game does and skins every other mesh on the graphics card:
+
+- The card has each vertex once, as the file stores it, with the bones it follows and
+  their weights. It never changes.
+- Each frame the card is given the skin matrices of every posture in sight, and the vertex
+  shader makes the sum that `GrannyDeformVertices` makes, in the same order.
+- Each placed copy of a model can stand in a posture of its own.
+- A vertex follows eight bones at most. No vertex of the game's files has more than six
+  weights that are not zero, and all but 35 have four at most.
+- The processor still works out where vertices are for two things. The ball of a model is
+  measured in the posture the model is stood in as a whole, not in that of each copy. And
+  the triangles of a [blended batch](#the-second-pass) are ordered by depth, for which the
+  vertices of such batches are skinned for each copy.
+
 ## The placement
 
 `004735d0` builds the world matrix of an object:

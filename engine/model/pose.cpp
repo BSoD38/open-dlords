@@ -59,13 +59,4 @@ std::vector<Matrix> world_pose(std::span<const formats::Gr2Scene::Bone> bones,
     return world;
 }
 
-std::vector<Matrix> composites(std::span<const formats::Gr2Scene::Bone> bones,
-                               std::span<const formats::Gr2Transform> pose) {
-    auto result = world_pose(bones, pose);
-    for (std::size_t i = 0; i < bones.size(); ++i) {
-        result[i] = product(bones[i].inverse_world, result[i]);
-    }
-    return result;
-}
-
 } // namespace odl::model

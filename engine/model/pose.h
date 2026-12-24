@@ -24,10 +24,4 @@ formats::Vec3 turned(const Matrix& matrix, const formats::Vec3& direction);
 std::vector<Matrix> world_pose(std::span<const formats::Gr2Scene::Bone> bones,
                                std::span<const formats::Gr2Transform> pose);
 
-// For each bone, what takes a vertex from where its file stores it to where the pose puts it:
-// Granny's composite matrices. `pose` says where each bone is in its parent, and a bone it leaves
-// out is where its own transform has it.
-std::vector<Matrix> composites(std::span<const formats::Gr2Scene::Bone> bones,
-                               std::span<const formats::Gr2Transform> pose);
-
 } // namespace odl::model

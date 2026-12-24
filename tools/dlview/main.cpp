@@ -306,8 +306,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
                                        (!options.level && for_a_level_only) ||
                                        (!options.overworld && for_the_overworld_only) ||
-                                       (!flying && for_a_flight_only) || (flying && options.crowd) || (options.arrival && options.place) ||
-                                       (options.no_vsync && options.shot);
+                                       (!flying && for_a_flight_only) || (flying && options.crowd) ||
+                                       (options.arrival && options.place) || (options.no_vsync && options.shot);
     const bool no_such_reach = options.reach && !(*options.reach > 0.0F && *options.reach <= 4096.0F);
     const bool doors_too_far = options.doors && !(*options.doors >= 0.0F && *options.doors <= 1.0F);
     const bool no_such_hour = options.hour && !(*options.hour >= 0.0F && *options.hour <= 24.0F);
@@ -330,7 +330,7 @@ class Stage {
 public:
     // Shows every model `crowd` times.
     Stage(render::ModelRenderer& renderer, Orbit& orbit, const ModelLibrary& library, std::size_t crowd)
-        : renderer_(renderer), orbit_(orbit), library_(library), crowd_(crowd) {}
+        : renderer_(renderer), orbit_(orbit), library_(library), crowd_(crowd), postures_(crowd > 1 ? crowd : 0) {}
 
     std::size_t index() const { return index_; }
     float seconds = 0;
@@ -361,12 +361,7 @@ public:
         index_ = wanted;
         std::cout << library_.files()[index_].filename().string() << " (" << index_ + 1 << " of " << count
                   << "): " << report;
-        // The renderer lets go of a texture's picture once the card has it.
-        const model::Drawable whole = crowd_ > 1 ? drawable : model::Drawable();
         renderer_.load(std::move(drawable));
-        while (renderer_.count() < crowd_) {
-            renderer_.add(whole);
-        }
         bodies_ = library_.bodies_of(index_);
         const auto place = body ? std::find(bodies_.begin(), bodies_.end(), *body) : bodies_.begin();
         take_body(place == bodies_.end() ? 0 : static_cast<std::size_t>(place - bodies_.begin()));
@@ -409,8 +404,11 @@ public:
     }
 
     void pose() {
-        for (std::size_t i = 0; i < renderer_.count(); ++i) {
-            renderer_.pose(posture(i), i);
+        if (postures_.empty()) {
+            renderer_.pose(posture(0));
+        }
+        for (std::size_t i = 0; i < postures_.size(); ++i) {
+            postures_[i] = posture(i);
         }
     }
 
@@ -491,7 +489,8 @@ private:
         for (std::size_t i = 0; i < crowd_; ++i) {
             const float across = static_cast<float>(i % side) - middle;
             const float back = static_cast<float>(i / side) - middle;
-            places_.push_back({i, glm::translate(glm::mat4(1.0F), glm::vec3(across, back, 0.0F) * apart)});
+            const auto place = glm::translate(glm::mat4(1.0F), glm::vec3(across, back, 0.0F) * apart);
+            places_.push_back({0, place, std::nullopt, postures_.empty() ? nullptr : &postures_[i]});
         }
         orbit_.widen(1.0F + 1.2F * std::numbers::sqrt2_v<float> * middle);
     }
@@ -531,6 +530,8 @@ private:
     Orbit& orbit_;
     const ModelLibrary& library_;
     std::size_t crowd_;
+    // Of each one of a crowd; one model alone stands in the renderer's.
+    std::vector<model::Posture> postures_;
     std::vector<render::ModelRenderer::Placed> places_;
     std::size_t index_ = 0;
     // The bodies made of the model, and the place among them of the one on show.

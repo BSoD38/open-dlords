@@ -16,7 +16,7 @@ set(shader_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${shader_dir})
 set(shader_parts shaders/fog.glsl shaders/level_frame.glsl shaders/terrain_frame.glsl shaders/water_surface.glsl)
 foreach(shader
-    model.vert model.frag level.vert level.frag water.vert water.frag
+    model.vert model_skinned.vert model.frag level.vert level.frag water.vert water.frag
     terrain.vert terrain.frag terrain_water.vert terrain_water.frag
 )
     add_custom_command(

@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -71,14 +72,19 @@ struct Mesh {
     std::size_t weights_per_vertex = 0;
     std::vector<std::uint8_t> bone_weights;
     std::vector<std::uint8_t> bone_indices;
+
+    // Whether every vertex has its weights. A mesh that is not rigid and lacks them stays where
+    // it is stored.
+    bool has_weights() const;
 };
 
-// Where the meshes of a drawable are at one moment.
+// Where the bones of a drawable are at one moment.
 struct Posture {
-    // For each mesh, what moves a rigid one as a whole; the identity for the others.
-    std::vector<Matrix> placements;
-    // For each mesh that is not rigid, its vertices where its bones put them; none for the others.
-    std::vector<std::vector<Vertex>> deformed;
+    // What takes a vertex from where its file stores it to where a bone has it: Granny's composite
+    // matrices. The first leaves a vertex where it is stored; after it come those of the bones of
+    // each model in turn. `Drawable::skin_matrix_of` gives the place of a mesh's. A posture without them
+    // leaves every vertex where it is stored.
+    std::vector<Matrix> skin_matrices;
     // Where each bone of the first model is: Granny's world pose.
     std::vector<Matrix> bones;
 };
@@ -104,7 +110,21 @@ struct Drawable {
     // As the file's own animation starts, which is how the game shows a model it has just made.
     Posture first_posture() const { return posture(animation ? &*animation : nullptr, 0.0F); }
 
+    // How many skin matrices a posture of this drawable has.
+    std::size_t skin_matrix_count() const;
+    // The place in `Posture::skin_matrices` of the matrix for the vertices of `mesh` that follow
+    // the bone at `place` of its `bones`: a rigid mesh as a whole follows that of place 0. It is
+    // 0, the matrix that moves nothing, for a bone that the mesh or its model does not have.
+    std::size_t skin_matrix_of(const Mesh& mesh, std::size_t place) const;
+
+    // The vertices of a mesh where the posture has them, each skinned by the weights of its bones.
     std::vector<Vertex> posed(const Posture& posture, std::size_t mesh) const;
+    // Their positions alone.
+    std::vector<formats::Vec3> posed_positions(const Posture& posture, std::size_t mesh) const;
+    // The positions of the vertices of those numbers, in the order given. Throws std::out_of_range
+    // for a mesh or a vertex that is not there.
+    std::vector<formats::Vec3> posed_positions(const Posture& posture, std::size_t mesh,
+                                               std::span<const std::uint32_t> vertices) const;
     // Where the first bone of that name of the first model is in `posture`, in the axes of the
     // file. Nothing when the model has no such bone. The case of the letters counts, as it does to
     // Granny's FindBoneByName.

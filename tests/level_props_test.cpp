@@ -80,10 +80,13 @@ model::Drawable shape_of(std::initializer_list<std::vector<formats::Vec3>> meshe
 }
 
 model::Posture at_rest(const model::Drawable& drawable) {
-    model::Posture posture;
-    posture.placements.assign(drawable.meshes.size(), model::identity);
-    posture.deformed.resize(drawable.meshes.size());
-    return posture;
+    return drawable.first_posture();
+}
+
+// Gives the model one bone, which the mesh follows.
+void follow_a_bone(model::Drawable& drawable, std::size_t mesh) {
+    drawable.models[0].bones = {{"bone", std::nullopt, {}, model::identity}};
+    drawable.meshes[mesh].bones = {0};
 }
 
 } // namespace
@@ -115,20 +118,27 @@ TEST_CASE("ball_of puts a ball around the box of a model's vertices where the mo
         CHECK(turned->centre.z == doctest::Approx(-middle.y / 16.0F));
     }
     SUBCASE("a mesh is measured where the posture has it") {
-        auto moving = at_rest(drawable);
-        moving.placements[1] = model::placement({0, 0, 0}, {}, 3.0F);
-        const auto stretched = level::ball_of(drawable, moving, model::identity);
+        auto standing = drawable;
+        follow_a_bone(standing, 1);
+        auto moving = at_rest(standing);
+        moving.skin_matrices.at(1) = model::placement({0, 0, 0}, {}, 3.0F);
+        const auto stretched = level::ball_of(standing, moving, model::identity);
         REQUIRE(stretched);
         // The top is now 96 wide and 192 deep, 288 up.
         CHECK(stretched->centre.x == doctest::Approx(3.0F));
         CHECK(stretched->centre.y == doctest::Approx(9.0F));
         CHECK(stretched->centre.z == doctest::Approx(-6.0F));
 
-        auto bent = shape_of({{{0, 0, 0}, {32, 0, 0}}});
-        bent.meshes[0].rigid = false;
-        auto bending = at_rest(bent);
-        bending.deformed[0] = {{{0, 0, 0}, {}, {}}, {{0, 0, 64}, {}, {}}};
-        const auto upright = level::ball_of(bent, bending, model::identity);
+        auto skinned = shape_of({{{0, 0, 0}, {32, 0, 0}}});
+        follow_a_bone(skinned, 0);
+        skinned.meshes[0].rigid = false;
+        skinned.meshes[0].weights_per_vertex = 1;
+        skinned.meshes[0].bone_weights = {255, 255};
+        skinned.meshes[0].bone_indices = {0, 0};
+        auto raised = at_rest(skinned);
+        // Stands what lies along X upright, twice as long.
+        raised.skin_matrices.at(1) = {0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        const auto upright = level::ball_of(skinned, raised, model::identity);
         REQUIRE(upright);
         CHECK(upright->centre == formats::Vec3{0.0F, 2.0F, -0.0F});
         CHECK(upright->radius == doctest::Approx(2.0F));

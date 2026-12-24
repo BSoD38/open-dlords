@@ -172,6 +172,31 @@ model::Drawable one_mesh(std::vector<model::Texture> textures, model::Mesh mesh)
     return drawable;
 }
 
+// Gives the drawable a model of that many bones, each holding what follows it where it is
+// stored, and has its mesh follow them: as a whole the first, or with every vertex on the first.
+void with_bones(model::Drawable& drawable, std::size_t bone_count, bool skinned) {
+    drawable.models = {{"model", {}}};
+    auto& mesh = drawable.meshes.at(0);
+    mesh.bones.clear();
+    for (std::size_t bone = 0; bone < bone_count; ++bone) {
+        drawable.models[0].bones.push_back({"bone", std::nullopt, {}, model::identity});
+        mesh.bones.push_back(bone);
+    }
+    mesh.rigid = !skinned;
+    if (skinned) {
+        mesh.weights_per_vertex = 1;
+        mesh.bone_weights.assign(mesh.vertices.size(), 255);
+        mesh.bone_indices.assign(mesh.vertices.size(), 0);
+    }
+}
+
+constexpr model::Matrix shifted(float x) {
+    return {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1};
+}
+
+// About y.
+constexpr model::Matrix half_turn{-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1};
+
 using LevelTexture = std::vector<formats::Picture>;
 
 formats::Picture plain(std::uint32_t side, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
@@ -750,17 +775,17 @@ TEST_CASE("a posture puts each mesh where its bones have it") {
         check_colour(drawn, 0.0F, 0.0F, red);
         check_colour(drawn, 0.75F, 0.0F, background);
     }
-    SUBCASE("the vertices that bones move are drawn where the posture has them") {
+    SUBCASE("the vertices of a skinned mesh are drawn where their bones have them") {
         model::Mesh mesh;
         add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
-        mesh.rigid = false;
-        const auto drawable = one_mesh({red_texture}, mesh);
+        auto drawable = one_mesh({red_texture}, mesh);
+        with_bones(drawable, 2, true);
+        // The right edge follows the second bone.
+        drawable.meshes[0].bone_indices = {0, 0, 1, 1};
         check_colour(scene.draw(drawable), 0.5F, 0.0F, background);
 
         auto posture = drawable.first_posture();
-        REQUIRE(posture.deformed.at(0).size() == 4);
-        posture.deformed[0][2].position.x = 1.0F;
-        posture.deformed[0][3].position.x = 1.0F;
+        posture.skin_matrices.at(2) = shifted(1.0F);
         scene.renderer.pose(posture);
         auto drawn = scene.draw(flat_view());
         check_colour(drawn, -0.5F, 0.0F, red);
@@ -769,62 +794,114 @@ TEST_CASE("a posture puts each mesh where its bones have it") {
         scene.renderer.pose(drawable.first_posture());
         check_colour(scene.draw(flat_view()), 0.5F, 0.0F, background);
     }
-    SUBCASE("the light falls on a face as its bone has turned it") {
+    SUBCASE("a vertex goes with each of its bones by the bone's weight, with as many as eight of them") {
         model::Mesh mesh;
-        add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
-        const auto drawable = one_mesh({texture("grey", TextureTraits::TwoSided, picture(1, 1, {200, 200, 200, 255}))}, mesh);
-        scene.renderer.load(drawable);
-        auto view = flat_view();
-        view.ambient = glm::vec3(0.5F);
-        view.light_colour = glm::vec3(0.5F);
-        view.light_direction = {0.0F, 0.0F, -1.0F};
-        check_colour(scene.draw(view), 0.0F, 0.0F, {200, 200, 200});
+        add_rectangle(mesh, -1.0F, -1.0F, -0.5F, 1.0F, 0.0F, 0);
+        auto drawable = one_mesh({red_texture}, mesh);
+        with_bones(drawable, 10, true);
+        auto& skinned = drawable.meshes[0];
+        skinned.weights_per_vertex = 9;
+        skinned.bone_weights.clear();
+        skinned.bone_indices.clear();
+        for (std::size_t vertex = 0; vertex < skinned.vertices.size(); ++vertex) {
+            // The second bone has no weight and does not count as one of the eight.
+            skinned.bone_weights.insert(skinned.bone_weights.end(), {32, 0, 32, 32, 32, 32, 32, 32, 31});
+            skinned.bone_indices.insert(skinned.bone_indices.end(), {0, 1, 2, 3, 4, 5, 6, 7, 8});
+        }
+        check_colour(scene.draw(drawable), -0.75F, 0.0F, red);
 
         auto posture = drawable.first_posture();
-        // Half a turn about y: the face shows its back to the light.
-        posture.placements.at(0) = {-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1};
+        posture.skin_matrices.at(1 + 1) = shifted(50.0F);
+        // The last four weights are 127 of 255 together, which takes the strip all but one unit.
+        for (const std::size_t bone : {5U, 6U, 7U, 8U}) {
+            posture.skin_matrices.at(1 + bone) = shifted(2.0F);
+        }
         scene.renderer.pose(posture);
-        check_colour(scene.draw(view), 0.0F, 0.0F, {100, 100, 100});
+        const auto drawn = scene.draw(flat_view());
+        check_colour(drawn, -0.75F, 0.0F, background);
+        check_colour(drawn, -0.1F, 0.0F, background);
+        check_colour(drawn, 0.1F, 0.0F, red);
+        check_colour(drawn, 0.4F, 0.0F, red);
+        check_colour(drawn, 0.6F, 0.0F, background);
+
+        SUBCASE("a vertex that more than eight bones move is refused, and the model before stays") {
+            for (std::size_t vertex = 0; vertex < skinned.vertices.size(); ++vertex) {
+                skinned.bone_weights[vertex * 9 + 1] = 1;
+            }
+            CHECK_THROWS_AS(scene.renderer.load(drawable), render::RenderError);
+            check_colour(scene.draw(flat_view()), 0.1F, 0.0F, red);
+        }
+    }
+    SUBCASE("the light falls on a face as its bone has turned it") {
+        for (const bool skinned : {false, true}) {
+            CAPTURE(skinned);
+            model::Mesh mesh;
+            add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+            auto drawable =
+                one_mesh({texture("grey", TextureTraits::TwoSided, picture(1, 1, {200, 200, 200, 255}))}, mesh);
+            with_bones(drawable, 1, skinned);
+            scene.renderer.load(drawable);
+            auto view = flat_view();
+            view.ambient = glm::vec3(0.5F);
+            view.light_colour = glm::vec3(0.5F);
+            view.light_direction = {0.0F, 0.0F, -1.0F};
+            check_colour(scene.draw(view), 0.0F, 0.0F, {200, 200, 200});
+
+            auto posture = drawable.first_posture();
+            // The face shows its back to the light.
+            posture.skin_matrices.at(1) = half_turn;
+            scene.renderer.pose(posture);
+            check_colour(scene.draw(view), 0.0F, 0.0F, {100, 100, 100});
+        }
     }
     SUBCASE("blended triangles are ordered by where the posture has them") {
         const auto halves = picture(2, 1, {255, 0, 0, 128, 0, 255, 0, 128});
         const std::array<float, 2> in_red{0.25F, 0.5F};
         const std::array<float, 2> in_green{0.75F, 0.5F};
         model::Mesh mesh;
-        // Stored with their backs to the camera, the red one nearer.
-        mesh.vertices = {{{-1, -1, 1}, {0, 0, 1}, in_red},   {{1, 1, 1}, {0, 0, 1}, in_red},
-                         {{-1, 1, 1}, {0, 0, 1}, in_red},    {{-1, -1, 3}, {0, 0, 1}, in_green},
-                         {{1, 1, 3}, {0, 0, 1}, in_green},   {{-1, 1, 3}, {0, 0, 1}, in_green}};
-        mesh.indices = {0, 1, 2, 3, 4, 5};
-        mesh.batches = {{0, 6, 0}};
-        const auto drawable = one_mesh({texture("glass", TextureTraits::Blended, halves)}, mesh);
+        // A plain corner first, so that the blended batch does not start at the first vertex. Then
+        // two triangles stored with their backs to the camera, the red one nearer.
+        mesh.vertices = {{{0.8F, -1, 2}, {0, 0, 1}, in_red}, {{1, -0.8F, 2}, {0, 0, 1}, in_red},
+                         {{1, -1, 2}, {0, 0, 1}, in_red},    {{-1, -1, 1}, {0, 0, 1}, in_red},
+                         {{1, 1, 1}, {0, 0, 1}, in_red},     {{-1, 1, 1}, {0, 0, 1}, in_red},
+                         {{-1, -1, 3}, {0, 0, 1}, in_green}, {{1, 1, 3}, {0, 0, 1}, in_green},
+                         {{-1, 1, 3}, {0, 0, 1}, in_green}};
+        mesh.indices = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+        mesh.batches = {{0, 3, 1}, {3, 6, 0}};
+        auto drawable = one_mesh({texture("glass", TextureTraits::Blended, halves), red_texture}, mesh);
+        with_bones(drawable, 1, false);
         check_colour(scene.draw(drawable), -0.5F, 0.5F, background);
+        // Half a turn brings the green one nearer, so that the red goes over it.
+        auto turned = drawable.first_posture();
+        turned.skin_matrices.at(1) = half_turn;
+        const auto draw_placed_turned = [&]() {
+            const ModelRenderer::Placed placed{0, glm::mat4(1.0F), std::nullopt, &turned};
+            return scene.target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) {
+                    scene.renderer.draw(commands, extent, flat_view(), std::span(&placed, 1));
+                },
+                blue);
+        };
 
         SUBCASE("a rigid mesh by its placement") {
-            auto posture = drawable.first_posture();
-            // Half a turn about y brings the green one nearer, so that the red goes over it.
-            posture.placements.at(0) = {-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1};
-            scene.renderer.pose(posture);
+            check_colour(draw_placed_turned(), 0.5F, 0.5F, {128, 64, 64});
+            scene.renderer.pose(turned);
             check_colour(scene.draw(flat_view()), 0.5F, 0.5F, {128, 64, 64});
         }
-        SUBCASE("a mesh that bones move by its moved vertices") {
-            auto skinned = drawable;
-            skinned.meshes[0].rigid = false;
-            scene.renderer.load(skinned);
-            auto posture = skinned.first_posture();
-            for (auto& vertex : posture.deformed.at(0)) {
-                vertex.position.x = -vertex.position.x;
-                vertex.position.z = -vertex.position.z;
-            }
-            scene.renderer.pose(posture);
+        SUBCASE("a skinned mesh by its skinned vertices") {
+            with_bones(drawable, 1, true);
+            scene.renderer.load(drawable);
+            check_colour(draw_placed_turned(), 0.5F, 0.5F, {128, 64, 64});
+            check_colour(scene.draw(flat_view()), -0.5F, 0.5F, background);
+            scene.renderer.pose(turned);
             check_colour(scene.draw(flat_view()), 0.5F, 0.5F, {128, 64, 64});
         }
     }
     SUBCASE("a posture of another model is refused, and the model stays as it was") {
         model::Mesh mesh;
         add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
-        mesh.rigid = false;
-        const auto drawable = one_mesh({red_texture}, mesh);
+        auto drawable = one_mesh({red_texture}, mesh);
+        with_bones(drawable, 1, true);
         scene.renderer.load(drawable);
         const auto refused = [&](const model::Posture& posture) {
             CHECK_THROWS_AS(scene.renderer.pose(posture), render::RenderError);
@@ -832,10 +909,10 @@ TEST_CASE("a posture puts each mesh where its bones have it") {
         };
         refused({});
         auto posture = drawable.first_posture();
-        posture.deformed[0].pop_back();
+        posture.skin_matrices.pop_back();
         refused(posture);
         posture = drawable.first_posture();
-        posture.placements.push_back(model::identity);
+        posture.skin_matrices.push_back(model::identity);
         refused(posture);
     }
 }
@@ -862,10 +939,12 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
     if (graphics == nullptr) {
         return;
     }
-    const auto square = [](std::uint8_t r, std::uint8_t g) {
+    const auto square = [](std::uint8_t r, std::uint8_t g, bool skinned = false) {
         model::Mesh mesh;
         add_rectangle(mesh, -0.25F, -0.25F, 0.25F, 0.25F, 0.0F, 0);
-        return one_mesh({texture("paint", 0, picture(1, 1, {r, g, 0, 255}))}, mesh);
+        auto drawable = one_mesh({texture("paint", 0, picture(1, 1, {r, g, 0, 255}))}, mesh);
+        with_bones(drawable, 1, skinned);
+        return drawable;
     };
     const auto at = [](std::size_t model, float x, float y, float size = 1.0F) {
         return ModelRenderer::Placed{model, glm::scale(glm::translate(glm::mat4(1.0F), {x, y, 0.0F}), glm::vec3(size))};
@@ -899,12 +978,44 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
     }
     SUBCASE("a posture goes to the model it is given for") {
         auto posture = scene.renderer.drawable(1).first_posture();
-        posture.placements.at(0) = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.5F, 0, 0, 1};
+        posture.skin_matrices.at(1) = shifted(0.5F);
         scene.renderer.pose(std::move(posture), 1);
         const auto moved = draw({at(0, 0.0F, 0.0F), at(1, 0.0F, 0.0F)});
         check_colour(moved, -0.15F, 0.0F, red);
         check_colour(moved, 0.6F, 0.0F, green);
         CHECK_THROWS_AS(scene.renderer.pose(scene.renderer.drawable(1).first_posture(), 2), render::RenderError);
+    }
+    SUBCASE("a model placed with a posture stands in it, and its other copies as they stood") {
+        for (const bool skinned : {false, true}) {
+            CAPTURE(skinned);
+            const auto model = scene.renderer.add(square(255, 255, skinned));
+            const Rgb yellow{255, 255, 0};
+            auto to_the_right = scene.renderer.drawable(model).first_posture();
+            to_the_right.skin_matrices.at(1) = shifted(0.5F);
+            auto to_the_left = to_the_right;
+            to_the_left.skin_matrices.at(1) = shifted(-0.5F);
+            auto first = at(model, 0.0F, 0.5F);
+            first.posture = &to_the_right;
+            auto second = at(model, 0.0F, 0.0F);
+            auto third = at(model, 0.0F, -0.5F);
+            third.posture = &to_the_left;
+            const auto drawn_so = draw({at(0, -0.6F, 0.5F), first, second, third});
+            check_colour(drawn_so, -0.6F, 0.5F, red);
+            check_colour(drawn_so, 0.5F, 0.5F, yellow);
+            check_colour(drawn_so, 0.0F, 0.5F, background);
+            check_colour(drawn_so, 0.0F, 0.0F, yellow);
+            check_colour(drawn_so, 0.5F, 0.0F, background);
+            check_colour(drawn_so, -0.5F, -0.5F, yellow);
+            check_colour(drawn_so, 0.0F, -0.5F, background);
+        }
+    }
+    SUBCASE("a posture of another model is refused before anything is drawn") {
+        model::Posture of_another = scene.renderer.drawable(0).first_posture();
+        of_another.skin_matrices.push_back(model::identity);
+        auto wrong = at(0, 0.0F, 0.0F);
+        wrong.posture = &of_another;
+        const std::vector<ModelRenderer::Placed> placed{at(1, 0.0F, 0.0F), wrong};
+        CHECK_THROWS_AS(scene.renderer.draw(VK_NULL_HANDLE, frame_size, flat_view(), placed), render::RenderError);
     }
     SUBCASE("a model that is not loaded is refused before anything is drawn") {
         const std::vector<ModelRenderer::Placed> placed{at(0, 0.0F, 0.0F), at(2, 0.0F, 0.0F)};

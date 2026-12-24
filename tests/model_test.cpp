@@ -8,10 +8,12 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -801,12 +803,19 @@ TEST_CASE("Drawable::posture plays an animation on the first model alone") {
         check_near(origin(posture, 0), {10, 0, 0});
         check_near(origin(posture, 1), {10, 0, 0});
     }
-    SUBCASE("a rigid mesh is moved as a whole, by a matrix") {
+    SUBCASE("a posture has a skin matrix for each bone of each model, after one that moves nothing") {
         const auto posture = drawable.posture(&*drawable.animation, 1.0F);
-        REQUIRE(posture.placements.size() == 2);
-        CHECK(posture.placements[0] == matrix_to(0, 0, 4));
-        CHECK(posture.placements[1] == matrix_to(10, 0, 0));
-        CHECK(posture.deformed[0].empty());
+        REQUIRE(drawable.skin_matrix_count() == 3);
+        REQUIRE(posture.skin_matrices.size() == 3);
+        CHECK(posture.skin_matrices[0] == model::identity);
+        CHECK(drawable.skin_matrix_of(drawable.meshes[0], 0) == 1);
+        CHECK(drawable.skin_matrix_of(drawable.meshes[1], 0) == 2);
+        CHECK(posture.skin_matrices[1] == matrix_to(0, 0, 4));
+        CHECK(posture.skin_matrices[2] == matrix_to(10, 0, 0));
+    }
+    SUBCASE("a posture without matrices leaves every vertex where it is stored") {
+        check_near(origin(model::Posture{}, 0), {0, 0, 0});
+        check_near(origin(model::Posture{}, 1), {0, 0, 0});
     }
     SUBCASE("the first posture is that of the file's own animation as it starts") {
         const auto posture = drawable.first_posture();
@@ -877,17 +886,38 @@ TEST_CASE("Drawable moves each vertex of a skinned mesh by the weights of its bo
     const auto drawable = built(scene);
     REQUIRE(!drawable.meshes.at(0).rigid);
     const auto posture = drawable.first_posture();
-    CHECK(posture.placements.at(0) == no_change);
-    REQUIRE(posture.deformed.at(0).size() == drawable.meshes[0].vertices.size());
+    const auto& skinned = drawable.meshes[0];
+    REQUIRE(skinned.has_weights());
+    REQUIRE(posture.skin_matrices.size() == 3);
+    CHECK(drawable.skin_matrix_of(skinned, 0) == 1);
+    CHECK(drawable.skin_matrix_of(skinned, 1) == 2);
+    // A bone the skeleton lacks, and one the mesh does not have.
+    CHECK(drawable.skin_matrix_of(skinned, 2) == 0);
+    CHECK(drawable.skin_matrix_of(skinned, 9) == 0);
+    const auto posed = drawable.posed(posture, 0);
+    REQUIRE(posed.size() == skinned.vertices.size());
     const auto positions = positions_of(drawable);
     check_near(positions[0], {0, 0, 0});
     check_near(positions[1], {1, 0, 10});
     check_near(positions[2], {0, 1, 8});
     check_near(positions[3], {1, 0, 10});
-    // A bone the skeleton lacks, and one the mesh does not have, hold a vertex where it is stored.
+    // Those two bones hold a vertex where it is stored.
     check_near(positions[4], {2, 0, 10.0F * 127 / 255});
     check_near(positions[5], {1, 1, 0});
-    check_near(posture.deformed[0][2].normal, {0, 0, 1});
+    check_near(posed[2].normal, {0, 0, 1});
+    const auto alone = drawable.posed_positions(posture, 0);
+    REQUIRE(alone.size() == posed.size());
+    for (std::size_t i = 0; i < posed.size(); ++i) {
+        CHECK(alone[i] == posed[i].position);
+    }
+    const std::array<std::uint32_t, 2> two{4, 1};
+    const auto of_two = drawable.posed_positions(posture, 0, two);
+    REQUIRE(of_two.size() == 2);
+    CHECK(of_two[0] == posed[4].position);
+    CHECK(of_two[1] == posed[1].position);
+    const std::array<std::uint32_t, 1> not_there{99};
+    CHECK_THROWS_AS(drawable.posed_positions(posture, 0, not_there), std::out_of_range);
+    CHECK_THROWS_AS(drawable.posed_positions(posture, 7, two), std::out_of_range);
     CHECK(drawable.meshes[0].vertices[1].position == Vec3{1, 0, 0});
 
     SUBCASE("the bones move it again at each moment of an animation") {
@@ -897,9 +927,9 @@ TEST_CASE("Drawable moves each vertex of a skinned mesh by the weights of its bo
         const auto animated = built(scene);
         REQUIRE(animated.animation);
         const auto half_way = animated.posture(&*animated.animation, 0.5F);
-        check_near(half_way.deformed.at(0).at(1).position, {1, 0, 10});
-        check_near(half_way.deformed[0][2].position, {0, 1, 8});
-        check_near(animated.first_posture().deformed.at(0).at(1).position, {1, 0, 0});
+        check_near(animated.posed(half_way, 0).at(1).position, {1, 0, 10});
+        check_near(animated.posed_positions(half_way, 0).at(2), {0, 1, 8});
+        check_near(animated.posed(animated.first_posture(), 0).at(1).position, {1, 0, 0});
     }
 }
 

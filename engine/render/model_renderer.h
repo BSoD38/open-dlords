@@ -68,6 +68,9 @@ public:
         glm::mat4 placement{1.0F};
         // Without it the model is in the light of the view.
         std::optional<Lighting> lighting = std::nullopt;
+        // Where its bones are, read when the model is drawn. Without it the model stands as
+        // `pose` left it.
+        const model::Posture* posture = nullptr;
     };
 
     ModelRenderer(const Device& device, VkRenderPass render_pass);
@@ -85,13 +88,16 @@ public:
     std::size_t count() const { return loaded_.size(); }
     // An empty one when there is no model of that number.
     const model::Drawable& drawable(std::size_t model = 0) const;
-    // Puts the meshes where a posture of a loaded model has them. Throws a RenderError when the
-    // posture is that of another model.
+    // Stands a loaded model in a posture, for every copy of it that is placed without one of its
+    // own, and measures it there as the game measures an object it places: the ball by which the
+    // blended pass orders the model is the one around its vertices in this posture. Throws a
+    // RenderError when the posture is that of another model.
     void pose(model::Posture posture, std::size_t model = 0);
     // Moves the scrolling textures on by one frame.
     void advance(float seconds);
     // To be called inside the render pass, once for a frame: either the first model where the
-    // view has the world, or the models of `placed`.
+    // view has the world, or the models of `placed`. Throws a RenderError before anything is drawn
+    // when one of them is not loaded or has the posture of another model.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const View& view);
     void draw(VkCommandBuffer commands, VkExtent2D extent, const View& view, std::span<const Placed> placed);
 
@@ -118,10 +124,14 @@ private:
         VkDescriptorSet set = VK_NULL_HANDLE;
     };
     struct LoadedMesh {
+        // Among the vertices of its kind, rigid or skinned.
         std::uint32_t first_vertex = 0;
         std::uint32_t first_index = 0;
         model::Scroll scroll;
-        glm::mat4 placement{1.0F};
+        // The place in a posture's skin matrices of the one that moves a rigid mesh.
+        std::size_t skin_matrix = 0;
+        // The vertices of its blended batches, whose triangles are ordered by their depth.
+        std::vector<std::uint32_t> blended_vertices;
     };
     struct Sphere {
         glm::vec3 centre{0.0F};
@@ -130,25 +140,32 @@ private:
     struct Loaded {
         model::Drawable drawable;
         model::Posture posture;
-        // The vertices that bones move are not yet in `vertices` as the posture has them.
-        bool deformed_stale = false;
+        // In `posture`: for each skinned mesh that has blended batches, where its vertices are.
+        std::vector<std::vector<formats::Vec3>> skinned_places;
         std::vector<LoadedTexture> textures;
         std::vector<LoadedMesh> meshes;
         std::vector<Sphere> models;
+        // The rigid vertices, then from `first_skinned_byte` the skinned ones.
         Buffer vertices;
+        VkDeviceSize first_skinned_byte = 0;
         Buffer indices;
         VkDescriptorPool pool = VK_NULL_HANDLE;
         VkDescriptorSet white_set = VK_NULL_HANDLE;
+        // Has a skinned mesh with vertices.
+        bool skinned = false;
     };
 
     void make_layouts();
     void make_pipelines(VkRenderPass render_pass);
-    VkPipeline make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment, bool two_sided,
-                             bool blended);
+    VkPipeline make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment, bool skinned,
+                             bool two_sided, bool blended);
     void make_sampler();
     void make_lighting_set();
     // Hands the lighting of the placed models to the shaders and gives the number of each one's.
     std::vector<std::uint32_t> write_lighting(const View& view, std::span<const Placed> placed);
+    // Hands the postures of the placed models with skinned meshes to the shaders and gives, for
+    // each model, where its posture's skin matrices start.
+    std::vector<std::uint32_t> write_skin_matrices(std::span<const Placed> placed);
     std::unique_ptr<Loaded> make(model::Drawable drawable);
     void release(Loaded& loaded);
     static void pose(Loaded& loaded, model::Posture posture);
@@ -162,13 +179,18 @@ private:
     VkDescriptorPool lighting_pool_ = VK_NULL_HANDLE;
     VkDescriptorSet lighting_set_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
-    VkPipeline one_sided_ = VK_NULL_HANDLE;
-    VkPipeline two_sided_ = VK_NULL_HANDLE;
-    VkPipeline blended_ = VK_NULL_HANDLE;
+    struct Pipelines {
+        VkPipeline one_sided = VK_NULL_HANDLE;
+        VkPipeline two_sided = VK_NULL_HANDLE;
+        VkPipeline blended = VK_NULL_HANDLE;
+    };
+    // For rigid meshes, then for skinned ones.
+    std::array<Pipelines, 2> pipelines_;
     VkSampler sampler_ = VK_NULL_HANDLE;
     Buffer frame_data_;
     Buffer lightings_;
     Buffer lights_;
+    Buffer skin_matrices_;
     Image white_;
 
     std::vector<std::unique_ptr<Loaded>> loaded_;

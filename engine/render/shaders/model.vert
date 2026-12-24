@@ -15,6 +15,7 @@ layout(push_constant) uniform Batch {
     float lit;
     float keeps_alpha;
     uint lighting;
+    uint first_skin_matrix;
 } batch;
 
 layout(location = 0) in vec3 position;

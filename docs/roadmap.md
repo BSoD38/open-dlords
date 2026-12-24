@@ -127,10 +127,9 @@
 - [x] Standalone viewer: a level's water and lava
 - [x] Standalone viewer: the overworld's ground, roads and water, in the light of the hour
 - [ ] Standalone viewer: the overworld's scenery, placed objects and sky
-- [ ] Renderer: meshes bent by their skeleton in the vertex shader, so that a model's
-      vertices never change and lie in the card's own memory, where those of the terrain
-      and of a level's walls are. They are bent in the program now and written again at
-      each pose
+- [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
+      lie in the card's own memory, where those of the terrain and of a level's walls are,
+      and each placed copy of a model stands in a posture of its own
 - [ ] Renderer: memory handed out in parts of large blocks, where every buffer and
       picture now has an allocation of its own; what is sent to the card gathered into
       one go that the frame does not wait for; blocks of terrain read and built off the
