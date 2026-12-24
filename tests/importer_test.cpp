@@ -1,5 +1,6 @@
 #include "body_code.h"
 #include "byte_builder.h"
+#include "item_model_code.h"
 #include "model_code.h"
 #include "pe_builder.h"
 #include "prop_light_code.h"
@@ -9,6 +10,7 @@
 #include "texture_name_code.h"
 
 #include "engine/data/body_table.h"
+#include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
@@ -42,6 +44,8 @@
 using namespace odl::importer;
 using odl::data::Body;
 using odl::data::BodyTable;
+using odl::data::ItemModel;
+using odl::data::ItemModelTable;
 using odl::data::ItemTable;
 using odl::data::LightFactors;
 using odl::data::Model;
@@ -608,9 +612,12 @@ std::uint32_t test_value(std::uint32_t item) {
     return item * 1000 + 7;
 }
 
+// What the third item lies in the world as; every other one that exists as model 1.
+constexpr std::uint32_t model_of_the_third_item = 3;
+
 // A caller followed by a routine shaped like the game's: per item, clear the record and
 // store constants into it; return the last item number.
-std::vector<std::byte> builder_code() {
+std::vector<std::byte> builder_code(std::uint32_t third_items_model = model_of_the_third_item) {
     ByteBuilder code;
     code.u8(0xE8).u32(0x0B).u8(0xC3).fill(10, 0xCC);
     for (std::uint32_t item = 1; item <= item_count; ++item) {
@@ -625,7 +632,7 @@ std::vector<std::byte> builder_code() {
         };
         store_word(0x20, item % 5);
         store_word(0x22, item % 3);
-        store_word(0x2C, item != 9);
+        store_word(0x2C, item == 9 ? 0 : item == 3 ? third_items_model : 1);
         for (std::uint32_t offset = 0x60; offset < 0x6A; offset += 2) {
             store_word(offset, item);
         }
@@ -645,13 +652,15 @@ constexpr std::uint32_t model_memory_address = 0x418000;
 constexpr std::uint32_t body_memory_size = 0x5000;
 
 std::vector<std::byte> game_executable(const std::vector<TestModel>& models = test_models(),
-                                       const std::vector<TestBody>& bodies = test_bodies()) {
+                                       const std::vector<TestBody>& bodies = test_bodies(),
+                                       std::uint32_t third_items_model = model_of_the_third_item) {
     const auto loader = build_segment_loader(0x414000, 0x415000, test_segments());
     const auto model_code = build_model_code(0x417000, model_memory_address, models, test_animations());
     const auto texture_code = build_texture_name_code(0x419000, test_texture_names());
     const auto body_code = build_body_code(0x41A000, 0x41C000, bodies, test_styles());
     const auto prop_code = build_prop_code(0x421000, 0x422000);
-    return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(), true},
+    const auto item_model_code = build_item_model_code(0x423000, 0x424000, test_item_models());
+    return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(third_items_model), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
                                  {".rdata", 0x15000, 0x1000, loader.data, false},
@@ -662,7 +671,9 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".text6", 0x1A000, 0x2000, body_code, true},
                                  {".bss2", 0x1C000, body_memory_size, {}, false},
                                  {".text7", 0x21000, 0x1000, prop_code, true},
-                                 {".bss3", 0x22000, 0x1000, {}, false}});
+                                 {".bss3", 0x22000, 0x1000, {}, false},
+                                 {".text8", 0x23000, 0x1000, item_model_code, true},
+                                 {".bss4", 0x24000, 0x1000, {}, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -674,6 +685,12 @@ PeImage image_with_sprites(const std::vector<TestSpriteKind>& kinds, const TestS
 
 PeImage image_with_models(const std::vector<TestModel>& models, const TestModelCode& shape = {}) {
     const auto code = build_model_code(code_address, data_address, models, test_animations(), shape);
+    return PeImage::parse(
+        build_pe(image_base, {{".text", 0x1000, 0x1000, code, true}, {".bss", 0x2000, 0x1000, {}, false}}));
+}
+
+PeImage image_with_item_models(const std::vector<TestItemModel>& models, const TestItemModelCode& shape = {}) {
+    const auto code = build_item_model_code(code_address, data_address, models, shape);
     return PeImage::parse(
         build_pe(image_base, {{".text", 0x1000, 0x1000, code, true}, {".bss", 0x2000, 0x1000, {}, false}}));
 }
@@ -974,6 +991,70 @@ TEST_CASE("extract_models") {
     }
 }
 
+TEST_CASE("extract_item_models") {
+    SUBCASE("runs the loader for each number and takes the scales from the table") {
+        const auto table = extract_item_models(image_with_item_models(test_item_models()));
+        REQUIRE(table.models.size() == 4);
+        CHECK(table.models[0] == ItemModel{"", 0.0F});
+        CHECK(table.models[1] == ItemModel{"tin_cup.grn", 5.5F});
+        CHECK(table.models[2] == ItemModel{"RustyKey.GR2", 6.0F});
+        CHECK(table.models[3] == ItemModel{"lantern_small", 7.25F});
+        CHECK(table.source == odl::data::SourceId{});
+    }
+    SUBCASE("ends where the loader is out of room when the table fills it") {
+        TestItemModelCode full;
+        full.room = 4;
+        CHECK(extract_item_models(image_with_item_models(test_item_models(), full)).models.size() == 4);
+    }
+    SUBCASE("fails when no routine loads the model of an item by its number") {
+        const char* none = "item models: no routine in the executable loads the model of an item by its number";
+        CHECK_THROWS_WITH_AS(extract_item_models(image_with_code(from_hex("C3"))), none, FormatError);
+        CHECK_THROWS_WITH_AS(extract_item_models(image_with_item_models({{"", 0.0F}})), none, FormatError);
+        CHECK_THROWS_WITH_AS(extract_item_models(image_with_models(test_models())), none, FormatError);
+        TestItemModelCode of_props;
+        of_props.message = "DAKGRANNY_MAX_PROPMODELS EXCEEDED";
+        CHECK_THROWS_WITH_AS(extract_item_models(image_with_item_models(test_item_models(), of_props)), none,
+                             FormatError);
+    }
+    SUBCASE("fails when the game takes numbers up to somewhere else than the table's end") {
+        const char* other_end = "item models: the table ends where the game does not stop taking model numbers";
+        TestItemModelCode longer;
+        longer.refused_from = 5;
+        CHECK_THROWS_WITH_AS(extract_item_models(image_with_item_models(test_item_models(), longer)), other_end,
+                             FormatError);
+        TestItemModelCode shorter;
+        shorter.refused_from = 3;
+        CHECK_THROWS_WITH_AS(extract_item_models(image_with_item_models(test_item_models(), shorter)), other_end,
+                             FormatError);
+    }
+    SUBCASE("fails on records it does not know the layout of") {
+        TestItemModelCode larger_records;
+        larger_records.record_size = 88;
+        CHECK_THROWS_WITH_AS(extract_item_models(image_with_item_models(test_item_models(), larger_records)),
+                             "item models: the names do not lie in a table the importer knows", FormatError);
+        TestItemModelCode scale_elsewhere;
+        scale_elsewhere.reads_scale = false;
+        CHECK_THROWS_WITH_AS(extract_item_models(image_with_item_models(test_item_models(), scale_elsewhere)),
+                             "item models: the game reads a model's scale in a way the importer does not know",
+                             FormatError);
+    }
+    SUBCASE("fails on a record that is not a model") {
+        const char* senseless = "item models: a model the importer cannot make sense of";
+        const auto fails_with = [&](const TestItemModel& model, std::size_t number = 2) {
+            auto models = test_item_models();
+            models[number] = model;
+            CHECK_THROWS_WITH_AS(extract_item_models(image_with_item_models(models)), senseless, FormatError);
+        };
+        fails_with({"..\\key.gr2", 6.0F});
+        fails_with({"rusty key.gr2", 6.0F});
+        fails_with({"key.gr2", 0.0F});
+        fails_with({"key.gr2", -6.0F});
+        fails_with({"key.gr2", std::numeric_limits<float>::infinity()});
+        fails_with({"", -1.0F}, 0);
+        fails_with({"", std::numeric_limits<float>::quiet_NaN()}, 0);
+    }
+}
+
 TEST_CASE("extract_bodies") {
     using Animations = std::vector<Model::Animation>;
 
@@ -1128,7 +1209,14 @@ TEST_CASE("import") {
         CHECK(table.source == odl::data::SourceId::of(executable));
         REQUIRE(table.count() == item_count);
         CHECK(table.item(2).value == test_value(2));
+        CHECK(table.item(3).world_model == 3);
         CHECK(!table.item(9).exists());
+
+        const auto item_models =
+            ItemModelTable::parse(odl::formats::read_file(imported.path / ItemModelTable::file_name));
+        CHECK(item_models.source == odl::data::SourceId::of(executable));
+        REQUIRE(item_models.models.size() == 4);
+        CHECK(*item_models.find(3) == ItemModel{"lantern_small", 7.25F});
 
         const auto segments = SegmentTable::parse(odl::formats::read_file(imported.path / SegmentTable::file_name));
         CHECK(segments.source == odl::data::SourceId::of(executable));
@@ -1213,6 +1301,23 @@ TEST_CASE("import") {
         CHECK(!import_needed(game.path, imported.path));
         std::filesystem::remove(imported.path / PropLightTable::file_name);
         CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        std::filesystem::remove(imported.path / ItemModelTable::file_name);
+        CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        odl::formats::write_file(imported.path / ItemModelTable::file_name, from_hex("00 01 02"));
+        CHECK(import_needed(game.path, imported.path));
+    }
+    SUBCASE("fails when an item lies in the world as a model that the table of item models lacks") {
+        odl::formats::write_file(game.path / "DLords.EXE", game_executable(test_models(), test_bodies(), 4));
+        CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
+                             "import: an item is drawn as a model that the game does not have", FormatError);
+        CHECK(!std::filesystem::exists(imported.path / ItemTable::file_name));
+        CHECK(!std::filesystem::exists(imported.path / ItemModelTable::file_name));
     }
     SUBCASE("fails when a model has leaves of a sprite kind that the table of kinds lacks") {
         auto models = test_models();

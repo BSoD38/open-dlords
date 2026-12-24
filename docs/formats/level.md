@@ -402,9 +402,9 @@ Options:
 | Prop | 1 | Non-zero sets object flag `0x20000` |
 | Prop | 2 | Non-zero sets object flag `0x40000` |
 | Prop | 3 | Bit `0x01` sets object flag `0x100000`. Bit `0x02` keeps the prop from being set down on the ground, see below |
-| Monster | 0 | Spawn flags; bits `0x08`, `0x10`, `0x20`, `0x40` are tested |
-| Monster | 1 | A second spawn parameter: 0 to 5, 98 or 99 |
-| Item | 0 | Bits `0x01` and `0x02` are tested when the item is created; effect not decoded |
+| Monster | 0 | [Spawn flags](../systems/monsters-and-items.md#a-monster): `0x08` keeps the monster where it is stored, `0x10` has it hide |
+| Monster | 1 | A second spawn parameter: 0 to 5, 98 or 99. Not decoded |
+| Item | 0 | [Flags](../systems/monsters-and-items.md#an-item): `0x01` sets the item down, `0x02` lets it end higher than it is stored. One item of each release has 2, the others 0 |
 
 The props, monsters and items of all levels: 3,200, 254 and 33 in the Collector's Edition;
 3,290, 256 and 40 in the Steam release, the difference being its two extra levels. Counted
@@ -424,8 +424,9 @@ it (`0050e7e0`):
   space, unless bit `0x02` of its option byte 3 is set. Open space is that of the level's
   clip nodes, followed from node 0 (`004173f0`). Their floor lies 2 level units above the
   floor that is drawn, under each of the 1,351 props it was measured for. The game then
-  sends the prop straight down with its code for moving things through a level
-  (`00445d80`, `00416170`), which was not read through.
+  sets the prop down with its code for moving things through a level (`00445d80`,
+  `00416170`): see
+  [monsters-and-items.md](../systems/monsters-and-items.md#setting-a-thing-down).
 - A prop with option byte 0 set is made and never drawn.
 - A prop whose record has flag `0x40000` **starts switched off**. The game clears the byte
   of the prop that says it is shown or, where the record names an emitter, stops the
@@ -449,6 +450,20 @@ has no files for.
 
 `odl::level::placed_props` gives the props of an object file with their models and where
 they stand. It does not set any down on the ground.
+
+### Monsters and items
+
+What the game makes of an `M` and of an `I` record, and where it puts it, is in
+[monsters-and-items.md](../systems/monsters-and-items.md). A monster is drawn as the body
+of its `D6MONS.DAT` record, an item as the model that its record of the
+[item table](item-table.md) names in the [item-model table](item-model-table.md).
+
+The levels' monsters are of 74 bodies. 138 of the Collector's Edition's 254 are turned from
+the heading 0, and 8 are made unseen. Its 33 items lie as 23 models; the 40 of the Steam
+release as 30.
+
+`odl::level::placed_creatures` and `placed_items` give the monsters and the items of an
+object file, each with what it is drawn as and where.
 
 ## Files the game does not read
 
@@ -512,4 +527,5 @@ The Steam executable opens the same extensions.
 - The third number of an `.int` record.
 - Waypoint flags other than `0x01`, and what the game's path finding does with that one.
 - What the game does with a door's `d6flags` and `d6string`.
-- The `B` objects, and the option bytes of props and monsters beyond the bits listed.
+- The `B` objects, the option bytes of props beyond the bits listed, and the second option
+  of a monster.

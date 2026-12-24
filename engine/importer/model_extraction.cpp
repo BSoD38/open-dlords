@@ -20,8 +20,9 @@ using formats::FormatError;
 
 namespace {
 
-// What the loader says when a number is past the room the game has for models.
+// What a loader says when a number is past the room the game has for models.
 constexpr std::string_view out_of_room_message = "DAKGRANNY_MAX_PROPMODELS EXCEEDED";
+constexpr std::string_view item_out_of_room_message = "DAKGRANNY_MAX_ITEMMODELS EXCEEDED";
 constexpr std::uint32_t farthest_message_from_entry = 0x40;
 constexpr std::uint32_t farthest_bound_from_call = 0x200;
 constexpr std::uint64_t step_limit = 10'000;
@@ -29,8 +30,10 @@ constexpr std::uint32_t animation_numbers = 0x100;
 // The loader takes a scale and two settings on the stack.
 constexpr std::uint32_t loader_stack_bytes = 12;
 
-// The one layout of a record that the importer knows, the same in both releases.
+// The one layout of a record that the importer knows, the same in both releases. A model of
+// an item has a name and a scale and nothing after them.
 constexpr std::uint32_t record_size = 100;
+constexpr std::uint32_t item_record_size = 84;
 constexpr std::size_t name_size = 0x50;
 constexpr std::size_t scale_offset = 0x50;
 constexpr std::uint32_t light_offset = 0x54;
@@ -147,7 +150,8 @@ private:
     std::unordered_map<std::uint32_t, std::uint32_t> stack_releases_;
 };
 
-std::vector<Model> models_loaded_by(Loader& loader) {
+// `what` starts what a failure says.
+std::vector<Model> models_loaded_by(Loader& loader, const std::string& what) {
     std::vector<Model> models;
     for (std::uint32_t number = 0;; ++number) {
         const auto load = loader.load(number);
@@ -155,7 +159,7 @@ std::vector<Model> models_loaded_by(Loader& loader) {
             return models;
         }
         if (!load.happened || !ModelTable::valid_model(load.model) || models.size() == ModelTable::max_models) {
-            throw FormatError("models: a model the importer cannot make sense of");
+            throw FormatError(what + ": a model the importer cannot make sense of");
         }
         models.push_back(load.model);
     }
@@ -179,10 +183,11 @@ bool callers_stop_at(const PeImage& image, std::uint32_t loader, std::size_t cou
     return false;
 }
 
-bool names_lie_at(const X86Machine& memory, std::uint32_t table, const std::vector<Model>& models) {
+bool names_lie_at(const X86Machine& memory, std::uint32_t table, std::uint32_t size_of_record,
+                  const std::vector<Model>& models) {
     try {
         for (std::size_t number = 0; number < models.size(); ++number) {
-            const auto name = memory.read(table + static_cast<std::uint32_t>(number) * record_size, name_size);
+            const auto name = memory.read(table + static_cast<std::uint32_t>(number) * size_of_record, name_size);
             const auto& file = models[number].file;
             const bool same = std::equal(file.begin(), file.end(), name.begin(),
                                          [](char c, std::byte b) { return static_cast<std::byte>(c) == b; }) &&
@@ -200,18 +205,19 @@ bool names_lie_at(const X86Machine& memory, std::uint32_t table, const std::vect
 
 // The loader copies a name before it hands it on, so the names it hands on do not say
 // where the table lies.
-std::uint32_t table_holding(const PeImage& image, const std::vector<Model>& models) {
+std::uint32_t table_holding(const PeImage& image, std::uint32_t size_of_record, const std::vector<Model>& models,
+                            const std::string& what) {
     const X86Machine memory(image);
     for (const auto first_name : find_text(image, models[1].file)) {
-        if (names_lie_at(memory, first_name - record_size, models)) {
-            return first_name - record_size;
+        if (names_lie_at(memory, first_name - size_of_record, size_of_record, models)) {
+            return first_name - size_of_record;
         }
     }
-    throw FormatError("models: the names do not lie in a table the importer knows");
+    throw FormatError(what + ": the names do not lie in a table the importer knows");
 }
 
 void read_numbers(const PeImage& image, std::vector<Model>& models) {
-    const auto table = table_holding(image, models);
+    const auto table = table_holding(image, record_size, models, "models");
     // The game reads a model's scale and its three light factors straight from the table, each by
     // the field's address in record 0 and the model's offset.
     if (!code_mentions(image, table + scale_offset)) {
@@ -239,7 +245,7 @@ void read_numbers(const PeImage& image, std::vector<Model>& models) {
 
 ModelTable table_loaded_by(const PeImage& image, Loader& loader) {
     ModelTable table;
-    table.models = models_loaded_by(loader);
+    table.models = models_loaded_by(loader, "models");
     if (!callers_stop_at(image, loader.entry(), table.models.size())) {
         throw FormatError("models: the table ends where the game does not stop taking model numbers");
     }
@@ -247,10 +253,9 @@ ModelTable table_loaded_by(const PeImage& image, Loader& loader) {
     return table;
 }
 
-} // namespace
-
-ModelTable extract_models(const PeImage& image) {
-    for (const auto message : find_text(image, out_of_room_message)) {
+// The routine that says `said` close to where it starts and hands on a file for number 1.
+std::optional<Loader> loader_saying(const PeImage& image, std::string_view said) {
+    for (const auto message : find_text(image, said)) {
         for (const auto& section : image.sections()) {
             if (!section.executable) {
                 continue;
@@ -262,13 +267,52 @@ ModelTable extract_models(const PeImage& image) {
                     }
                     Loader loader(image, entry, message);
                     if (const auto first = loader.load(1); first.happened && !first.model.file.empty()) {
-                        return table_loaded_by(image, loader);
+                        return loader;
                     }
                 }
             }
         }
     }
+    return std::nullopt;
+}
+
+} // namespace
+
+ModelTable extract_models(const PeImage& image) {
+    if (auto loader = loader_saying(image, out_of_room_message)) {
+        return table_loaded_by(image, *loader);
+    }
     throw FormatError("models: no routine in the executable loads a model by its number");
+}
+
+data::ItemModelTable extract_item_models(const PeImage& image) {
+    auto loader = loader_saying(image, item_out_of_room_message);
+    if (!loader) {
+        throw FormatError("item models: no routine in the executable loads the model of an item by its number");
+    }
+    const auto loaded = models_loaded_by(*loader, "item models");
+    if (!callers_stop_at(image, loader->entry(), loaded.size())) {
+        throw FormatError("item models: the table ends where the game does not stop taking model numbers");
+    }
+    // The loader is handed a model's scale, which its callers read from the table by the field's
+    // address in record 0 and the model's offset.
+    const auto table = table_holding(image, item_record_size, loaded, "item models");
+    if (!code_mentions(image, table + scale_offset)) {
+        throw FormatError("item models: the game reads a model's scale in a way the importer does not know");
+    }
+    const X86Machine memory(image);
+    data::ItemModelTable models;
+    for (std::size_t number = 0; number < loaded.size(); ++number) {
+        const auto record =
+            memory.read(table + static_cast<std::uint32_t>(number) * item_record_size, item_record_size);
+        ByteReader reader(record);
+        reader.seek(scale_offset);
+        models.models.push_back({loaded[number].file, reader.read<float>()});
+        if (!data::ItemModelTable::valid_model(models.models.back())) {
+            throw FormatError("item models: a model the importer cannot make sense of");
+        }
+    }
+    return models;
 }
 
 } // namespace odl::importer

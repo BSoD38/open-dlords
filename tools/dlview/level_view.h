@@ -24,8 +24,11 @@ struct LevelOptions {
     bool textured = true;
     bool lit = true;
     bool lightmaps_where_taken = false;
-    // Without them nothing is imported from the game's executable, and `import_dir` is not used.
+    // Without them the level has nothing standing in it, nothing is imported from the game's
+    // executable, and `import_dir` is not used.
     bool props = true;
+    bool monsters = true;
+    bool items = true;
     // How far open the doors stand at first, from 0 for shut to 1 for open.
     float doors = 0.0F;
     bool water = true;

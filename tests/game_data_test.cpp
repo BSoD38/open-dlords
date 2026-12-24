@@ -1,4 +1,5 @@
 #include "engine/data/body_table.h"
+#include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
@@ -28,8 +29,11 @@
 #include "engine/formats/terrain_files.h"
 #include "engine/formats/text_pak.h"
 #include "engine/importer/import.h"
+#include "engine/level/creatures.h"
 #include "engine/level/doors.h"
+#include "engine/level/floor.h"
 #include "engine/level/fog.h"
+#include "engine/level/items.h"
 #include "engine/level/level_mesh.h"
 #include "engine/level/lighting.h"
 #include "engine/level/moving_light.h"
@@ -2667,6 +2671,308 @@ TEST_CASE("game data: the props of every level are made of models the game has")
         CHECK(hidden == 362);
         CHECK(switched_off == 283);
         CHECK(tilted == 120);
+    }
+}
+
+TEST_CASE("game data: the imported item models name files of the game and cover the models of its items") {
+    using odl::data::ItemModelTable;
+    using odl::data::ItemTable;
+    using odl::data::ModelTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto table = ItemModelTable::parse(read_file(imported / ItemModelTable::file_name));
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        REQUIRE(table.models.size() == 1216);
+        CHECK(table.find(0) == nullptr);
+        CHECK(table.models[0].file.empty());
+        CHECK(table.find(1216) == nullptr);
+
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        std::size_t without_a_model = 0;
+        std::size_t without_a_file = 0;
+        float smallest = std::numeric_limits<float>::max();
+        float largest = 0.0F;
+        for (std::size_t number = 1; number < table.models.size(); ++number) {
+            const auto* model = table.find(number);
+            if (model == nullptr) {
+                ++without_a_model;
+                continue;
+            }
+            without_a_file += !find_file_ignoring_case(*folder, ModelTable::opened_file(model->file));
+            smallest = std::min(smallest, model->scale);
+            largest = std::max(largest, model->scale);
+        }
+        CHECK(without_a_model == 0);
+        CHECK(without_a_file == 0);
+        CHECK(smallest == 2.0F);
+        CHECK(largest == 65.5F);
+
+        std::set<std::size_t> lain_as;
+        std::size_t undefined = 0;
+        for (const auto& item : items.items) {
+            if (item.exists()) {
+                CHECK(table.find(item.world_model) != nullptr);
+                lain_as.insert(item.world_model);
+            } else {
+                ++undefined;
+            }
+        }
+        const bool steam = is_steam_edition(root);
+        CHECK(lain_as.size() == (steam ? 619 : 618));
+        CHECK(undefined == (steam ? 90 : 103));
+    }
+}
+
+TEST_CASE("game data: the monsters of every level stand where the game sets them down, and its items lie as stored") {
+    using odl::data::BodyTable;
+    using odl::data::ItemModelTable;
+    using odl::data::ItemTable;
+    using odl::data::ModelTable;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto& imported = imported_from(root);
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        const auto item_models = ItemModelTable::parse(read_file(imported / ItemModelTable::file_name));
+        const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+
+        std::size_t made = 0;
+        std::size_t unseen = 0;
+        std::size_t keep_their_place = 0;
+        std::size_t moved_aside = 0;
+        std::size_t raised = 0;
+        std::size_t lowered = 0;
+        std::size_t turned = 0;
+        float farthest_aside = 0.0F;
+        float farthest_rise = 0.0F;
+        float farthest_fall = 0.0F;
+        std::set<std::size_t> bodies_made;
+        std::size_t lying = 0;
+        std::set<std::size_t> models_lain_as;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto objects_path = find_file_ignoring_case(path.parent_path(), path.stem().string() + ".bol");
+            if (!objects_path) {
+                continue;
+            }
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto objects = LevelObjects::parse(read_file(*objects_path));
+            const auto placed = odl::level::placed_creatures(objects, monsters, bodies, bsp, false);
+            CHECK(placed.refused == 0);
+            const auto resting = odl::level::resting_place_in(bsp);
+            auto creature = placed.creatures.begin();
+            for (const auto& object : objects.objects) {
+                if (object.kind != LevelObjects::Kind::Monster) {
+                    continue;
+                }
+                REQUIRE(creature != placed.creatures.end());
+                ++made;
+                unseen += creature->unseen;
+                CHECK(!creature->dead);
+                bodies_made.insert(creature->body);
+                turned += creature->heading != 0.0F;
+                if ((object.options[0] & odl::level::KeepsItsPlace) != 0) {
+                    ++keep_their_place;
+                    CHECK(creature->position == object.position);
+                } else {
+                    // Every other one has a place to rest, and once there it stays there.
+                    const auto rest = resting(object.position);
+                    REQUIRE(rest);
+                    CHECK(creature->position == *rest);
+                    const float aside = std::max(std::abs(rest->x - object.position.x),
+                                                 std::abs(rest->z - object.position.z));
+                    moved_aside += aside != 0.0F;
+                    farthest_aside = std::max(farthest_aside, aside);
+                    raised += rest->y > object.position.y;
+                    lowered += rest->y < object.position.y;
+                    farthest_rise = std::max(farthest_rise, rest->y - object.position.y);
+                    farthest_fall = std::max(farthest_fall, object.position.y - rest->y);
+                    const auto again = resting(*rest);
+                    REQUIRE(again);
+                    CHECK(again->x == rest->x);
+                    CHECK(again->z == rest->z);
+                    CHECK(again->y == doctest::Approx(rest->y).epsilon(0.0001));
+                }
+                ++creature;
+            }
+            CHECK(creature == placed.creatures.end());
+
+            const auto its_items = odl::level::placed_items(objects, items, item_models, bsp);
+            CHECK(its_items.refused == 0);
+            CHECK(its_items.without_model == 0);
+            auto item = its_items.items.begin();
+            for (const auto& object : objects.objects) {
+                if (object.kind != LevelObjects::Kind::Item) {
+                    continue;
+                }
+                REQUIRE(item != its_items.items.end());
+                ++lying;
+                models_lain_as.insert(item->model);
+                // None is set down.
+                CHECK((object.options[0] & odl::level::SetDown) == 0);
+                CHECK(item->position == object.position);
+                CHECK(item->angles == object.angles);
+                ++item;
+            }
+        }
+        CHECK(made == (steam ? 256 : 254));
+        CHECK(unseen == 8);
+        CHECK(keep_their_place == 14);
+        // Most are stored a little over the floor. Those stored in the solid come out of it: a few
+        // by the side of a wall, the others upwards, six of them from deep under a church's floor.
+        CHECK(moved_aside == 3);
+        CHECK(raised == 21);
+        CHECK(lowered == 207);
+        CHECK(turned == (steam ? 139 : 138));
+        CHECK(farthest_aside == doctest::Approx(204.8F));
+        CHECK(farthest_rise == doctest::Approx(1585.0F).epsilon(0.001));
+        CHECK(farthest_fall == doctest::Approx(7358.76F).epsilon(0.001));
+        CHECK(bodies_made.size() == 74);
+        CHECK(lying == (steam ? 40 : 33));
+        CHECK(models_lain_as.size() == (steam ? 30 : 23));
+        const auto body_has_a_file = [&](std::size_t body) {
+            const auto& file = bodies.body(body).model.file;
+            return !file.empty() && find_file_ignoring_case(*folder, ModelTable::opened_file(file)).has_value();
+        };
+        CHECK(std::all_of(bodies_made.begin(), bodies_made.end(), body_has_a_file));
+        const auto item_model_has_a_file = [&](std::size_t model) {
+            return find_file_ignoring_case(*folder, ModelTable::opened_file(item_models.find(model)->file))
+                .has_value();
+        };
+        CHECK(std::all_of(models_lain_as.begin(), models_lain_as.end(), item_model_has_a_file));
+    }
+}
+
+TEST_CASE("game data: the monsters placed on the overworld stand on its ground, the items at a height of their own") {
+    using odl::data::BodyTable;
+    using odl::data::ItemModelTable;
+    using odl::data::ItemTable;
+    using odl::data::ModelTable;
+    using odl::formats::TerrainPlacement;
+    using odl::model::Drawable;
+    using odl::terrain::ShadeAt;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto& imported = imported_from(root);
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        const auto item_models = ItemModelTable::parse(read_file(imported / ItemModelTable::file_name));
+        const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        const auto directory = TerrainFiles::find(root);
+        REQUIRE(directory);
+        const TerrainFiles terrain(*directory);
+
+        std::vector<TerrainGrid> grids;
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            grids.push_back(terrain.grid(block));
+        }
+        const ShadeAt shade_at = [&](std::int32_t x, std::int32_t z) -> std::optional<std::uint8_t> {
+            constexpr auto cells = static_cast<std::int32_t>(Terrain::cells_per_block);
+            constexpr auto side = static_cast<std::int32_t>(Terrain::blocks_per_side);
+            if (x < 0 || z < 0 || x >= cells * side || z >= cells * side) {
+                return std::nullopt;
+            }
+            return grids[static_cast<std::size_t>(z / cells * side + x / cells)]
+                .at(static_cast<std::size_t>(x % cells), static_cast<std::size_t>(z % cells))
+                .shade;
+        };
+        using Measured = std::map<std::size_t, std::vector<Vec3>>;
+        const auto measuring = [&](Measured& measured, auto file_of) {
+            return [&measured, &folder, file_of](std::size_t number) -> const std::vector<Vec3>* {
+                auto found = measured.find(number);
+                if (found == measured.end()) {
+                    const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(file_of(number)));
+                    REQUIRE(file);
+                    const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+                    auto vertices = odl::level::measured_vertices(drawable, drawable.first_posture());
+                    found = measured.emplace(number, std::move(vertices)).first;
+                }
+                return &found->second;
+            };
+        };
+        Measured bodies_measured;
+        Measured item_models_measured;
+        const odl::terrain::MonsterTables monster_tables{
+            monsters, bodies,
+            measuring(bodies_measured, [&](std::size_t body) { return bodies.body(body).model.file; })};
+        const odl::terrain::ItemTables item_tables{
+            items, item_models,
+            measuring(item_models_measured, [&](std::size_t model) { return item_models.find(model)->file; })};
+
+        const auto placements = terrain.placements();
+        std::size_t monsters_to_make = 0;
+        std::size_t items_to_make = 0;
+        for (const auto& placement : placements) {
+            const bool made = (placement.flags & TerrainPlacement::Present) != 0 &&
+                              (placement.flags & TerrainPlacement::Gone) == 0;
+            monsters_to_make += made && placement.kind == TerrainPlacement::Kind::Monster;
+            items_to_make += made && placement.kind == TerrainPlacement::Kind::Item;
+        }
+        CHECK(monsters_to_make == 95);
+        CHECK(items_to_make == 6);
+
+        std::size_t made = 0;
+        std::size_t unseen = 0;
+        std::size_t on_the_ground = 0;
+        std::size_t under_the_ground = 0;
+        std::size_t blocks_with_monsters = 0;
+        std::size_t lying = 0;
+        float lowest_item = std::numeric_limits<float>::max();
+        float highest_item = std::numeric_limits<float>::lowest();
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            CAPTURE(block);
+            const float corner_x = static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size;
+            const float corner_z = static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size;
+            const auto over_the_ground = [&](const Vec3& position) {
+                return position.y -
+                       odl::terrain::height_at(grids[block], position.x - corner_x, position.z - corner_z);
+            };
+            const auto there = odl::terrain::placed_monsters_of(placements, block, grids[block], monster_tables,
+                                                                shade_at);
+            CHECK(there.refused == 0);
+            CHECK(there.without_model == 0);
+            unseen += there.unseen;
+            blocks_with_monsters += !there.monsters.empty();
+            for (const auto& monster : there.monsters) {
+                ++made;
+                CHECK(monster.radius > 0.0F);
+                const float over = over_the_ground(monster.position);
+                on_the_ground += over == 0.0F;
+                under_the_ground += over < 0.0F;
+            }
+            const auto its_items = odl::terrain::placed_items_of(placements, block, grids[block], item_tables,
+                                                                 shade_at);
+            CHECK(its_items.refused == 0);
+            CHECK(its_items.without_model == 0);
+            for (const auto& item : its_items.items) {
+                ++lying;
+                CHECK(item.radius > 0.0F);
+                const float over = over_the_ground(item.position);
+                lowest_item = std::min(lowest_item, over);
+                highest_item = std::max(highest_item, over);
+            }
+        }
+        CHECK(made + unseen == monsters_to_make);
+        // Three wait unseen in the ground. Of the others, those that keep their height stand on
+        // what is built there, two of them under the ground.
+        CHECK(unseen == 3);
+        CHECK(on_the_ground == 56);
+        CHECK(under_the_ground == 2);
+        CHECK(blocks_with_monsters == 38);
+        CHECK(bodies_measured.size() == 37);
+        CHECK(lying == items_to_make);
+        CHECK(item_models_measured.size() == 4);
+        // On what is built there, whose ground is not the same in the two releases.
+        CHECK(lowest_item == doctest::Approx(steam ? 297.104F : 266.85F).epsilon(0.001));
+        CHECK(highest_item == doctest::Approx(steam ? 2157.02F : 2191.39F).epsilon(0.001));
     }
 }
 

@@ -65,12 +65,16 @@ std::optional<Level::Home> home_of(const data::SegmentTable* segments, const std
 
 } // namespace
 
-LevelLibrary::LevelLibrary(fs::path game_dir, const data::ModelTable* models,
-                           const data::SegmentTable* segments)
-    : game_dir_(std::move(game_dir)), models_(models), segments_(segments),
+LevelLibrary::LevelLibrary(fs::path game_dir, LevelTables tables, const data::SegmentTable* segments)
+    : game_dir_(std::move(game_dir)), tables_(tables), segments_(segments),
       steam_release_(formats::find_file_ignoring_case(game_dir_, steam_executable).has_value()) {
-    if (const auto kinds = formats::find_file_ignoring_case(game_dir_, "D6PROP.DAT"); models_ != nullptr && kinds) {
+    if (const auto kinds = formats::find_file_ignoring_case(game_dir_, "D6PROP.DAT");
+        tables_.models != nullptr && kinds) {
         prop_kinds_ = formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size);
+    }
+    if (const auto monsters = formats::find_file_ignoring_case(game_dir_, "D6MONS.DAT");
+        tables_.bodies != nullptr && monsters) {
+        monsters_ = formats::RecordTable::parse(formats::read_file(*monsters), formats::MonsterRecord::size);
     }
     for (const auto& entry : fs::directory_iterator(game_dir_)) {
         if (entry.is_regular_file() && lower(entry.path().extension().string()) == ".bsp") {
@@ -165,9 +169,21 @@ Level LevelLibrary::load(std::size_t index) const {
         level.lights = level::point_lights(
             formats::LevelLights::parse(formats::read_file(*lights), optional(".rgb"), optional(".int")));
     }
-    if (const auto objects = file(".bol"); objects && prop_kinds_) {
-        level.props = level::placed_props(formats::LevelObjects::parse(formats::read_file(*objects)), *prop_kinds_,
-                                          *models_);
+    level.home = home_of(segments_, name);
+    if (const auto file_of_objects = file(".bol")) {
+        const auto objects = formats::LevelObjects::parse(formats::read_file(*file_of_objects));
+        if (prop_kinds_) {
+            level.props = level::placed_props(objects, *prop_kinds_, *tables_.models);
+        }
+        if (monsters_) {
+            const auto* settings =
+                level.home ? &segments_->segments[level.home->segment].settings : nullptr;
+            const bool with_terrain = settings != nullptr && *settings && (*settings)->terrain;
+            level.creatures = level::placed_creatures(objects, *monsters_, *tables_.bodies, bsp, with_terrain);
+        }
+        if (tables_.items != nullptr && tables_.item_models != nullptr) {
+            level.items = level::placed_items(objects, *tables_.items, *tables_.item_models, bsp);
+        }
     }
     if (!bsp.models.empty()) {
         const auto& world = bsp.models.front();
@@ -178,7 +194,6 @@ Level LevelLibrary::load(std::size_t index) const {
     if (level.mesh.water_faces != 0) {
         level.water = water_of(name);
     }
-    level.home = home_of(segments_, name);
     if (level.home) {
         level.settings = segments_->segments[level.home->segment].settings_on(level.home->number);
     }

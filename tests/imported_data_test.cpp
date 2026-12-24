@@ -1,6 +1,7 @@
 #include "byte_builder.h"
 
 #include "engine/data/body_table.h"
+#include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
@@ -474,6 +475,78 @@ TEST_CASE("ModelTable file") {
         CHECK(ModelTable::opened_file("keyhookA") == "keyhook2");
         CHECK(ModelTable::opened_file("gr2") == "gr2");
         CHECK(ModelTable::opened_file("").empty());
+    }
+}
+
+TEST_CASE("ItemModelTable file") {
+    ItemModelTable table;
+    table.source = {4321, 0x8877665544332211ULL};
+    table.models = {{"", 0.0F}, {"tin_cup.grn", 5.5F}, {"", 0.0F}, {"RustyKey.GR2", 6.0F}};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip and numbers models from 0") {
+        CHECK(file.size() == 24 + 4 + (1 + 4) + (1 + 11 + 4) + (1 + 4) + (1 + 12 + 4));
+        const auto loaded = ItemModelTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.models == table.models);
+        CHECK(ItemModelTable::parse(ItemModelTable{}.serialize()).models.empty());
+    }
+    SUBCASE("finds a model by the number an item names, and none for 0 or a number without one") {
+        REQUIRE(table.find(1) != nullptr);
+        CHECK(*table.find(1) == ItemModel{"tin_cup.grn", 5.5F});
+        CHECK(table.find(3)->scale == 6.0F);
+        CHECK(table.find(0) == nullptr);
+        CHECK(table.find(2) == nullptr);
+        CHECK(table.find(4) == nullptr);
+        CHECK(ItemModelTable{}.find(0) == nullptr);
+
+        table.models[0] = {"nothing.gr2", 1.0F};
+        CHECK(table.find(0) == nullptr);
+        CHECK(table.find(1) != nullptr);
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(ItemModelTable::parse(wrong_magic), FormatError);
+        CHECK_THROWS_AS(ItemModelTable::parse(ModelTable{}.serialize()), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(ItemModelTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(ItemModelTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(ItemModelTable::parse(longer), "item model table: more data than the models take",
+                             FormatError);
+        auto endless = file;
+        endless[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(ItemModelTable::parse(endless), "item model table: too many models", FormatError);
+    }
+    SUBCASE("holds only models whose files stay in their folder and that have a size") {
+        const auto refused = [&table](const ItemModel& model) {
+            CAPTURE(model.file);
+            CHECK(!ItemModelTable::valid_model(model));
+            table.models.back() = model;
+            CHECK_THROWS_WITH_AS(table.serialize(), "item model table: a model that makes no sense", FormatError);
+        };
+        refused({"../key.gr2", 6.0F});
+        refused({"rusty key.gr2", 6.0F});
+        refused({"key.gr2", 0.0F});
+        refused({"key.gr2", -6.0F});
+        refused({"key.gr2", std::numeric_limits<float>::infinity()});
+        refused({"key.gr2", std::numeric_limits<float>::quiet_NaN()});
+        refused({"", -1.0F});
+        refused({"", std::numeric_limits<float>::quiet_NaN()});
+        CHECK(ItemModelTable::valid_model({"", 0.0F}));
+        CHECK(ItemModelTable::valid_model({"", 3.0F}));
+        CHECK(ItemModelTable::valid_model({"key", 0.25F}));
+    }
+    SUBCASE("refuses more models than a file may hold") {
+        table.models.assign(ItemModelTable::max_models + 1, {"key.gr2", 6.0F});
+        CHECK_THROWS_WITH_AS(table.serialize(), "item model table: too many models", FormatError);
+        table.models.pop_back();
+        CHECK(ItemModelTable::parse(table.serialize()).models.size() == ItemModelTable::max_models);
     }
 }
 

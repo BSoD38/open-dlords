@@ -1,4 +1,5 @@
 #include "engine/data/body_table.h"
+#include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
@@ -249,7 +250,8 @@ int cmd_import(std::span<const std::string> args) {
     odl::importer::import_game(args[0], args[1]);
     for (const auto name : {odl::data::ItemTable::file_name, odl::data::SegmentTable::file_name,
                             odl::data::SpriteKindTable::file_name, odl::data::ModelTable::file_name,
-                            odl::data::TextureRules::file_name, odl::data::BodyTable::file_name}) {
+                            odl::data::ItemModelTable::file_name, odl::data::TextureRules::file_name,
+                            odl::data::BodyTable::file_name, odl::data::PropLightTable::file_name}) {
         std::cout << "wrote " << (fs::path(args[1]) / name).string() << '\n';
     }
     return 0;
@@ -477,6 +479,18 @@ int cmd_models(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_itemmodels(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <item_models.odl>");
+    }
+    const auto table = odl::data::ItemModelTable::parse(read_file(args[0]));
+    for (std::size_t number = 0; number < table.models.size(); ++number) {
+        const auto& model = table.models[number];
+        std::cout << number << '\t' << (model.file.empty() ? "-" : model.file) << "\tscale " << model.scale << '\n';
+    }
+    return 0;
+}
+
 int cmd_proplights(std::span<const std::string> args) {
     if (args.size() != 1) {
         throw std::runtime_error("expected <prop_lights.odl>");
@@ -596,6 +610,8 @@ constexpr Command commands[] = {
      "List the bodies of an imported body table with their animations, then the animations of each style", cmd_bodies},
     {"models", "<models.odl>",
      "List the models of an imported model table with their light factors, animations and leaves", cmd_models},
+    {"itemmodels", "<item_models.odl>",
+     "List the models of items of an imported table, with the scale each is drawn at", cmd_itemmodels},
     {"proplights", "<prop_lights.odl>",
      "List the lights of an imported table of prop lights: the kind of prop, what a light falls on, its colour, "
      "range and place; then the usual light factors and the kinds of prop that are lit another way",

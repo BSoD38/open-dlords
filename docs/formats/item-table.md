@@ -185,7 +185,7 @@ best witness, because it prints most fields next to a label.
 | 0x26 | u16 | Small icon, used in the quick slots. 0 to 153 | code |
 | 0x28 | u16 | Inventory icon. 0 to 670 | code |
 | 0x2A | u16 | Icon shown instead while the item is worn, when not 0 | code |
-| 0x2C | u16 | Model of the item as an object in the world. An item with 0 cannot be dropped, and shops skip it. Not 0 for every item that exists | code |
+| 0x2C | u16 | Model of the item as an object in the world, a number of the [item-model table](item-model-table.md). An item with 0 cannot be dropped, and shops skip it. Not 0 for every item that exists | code |
 | 0x2E | u16 | Which variant of the body part the character shows while wearing this armour or belt | code |
 | 0x30 | float | Weight of one unit. The game adds these up, but every item of both releases has 0 | code |
 | 0x34 | u32 | [Use effect](#use-effects): what using the item does | code |

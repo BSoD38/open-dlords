@@ -3886,7 +3886,7 @@ private:
 
 // A sheet that lies flat on the ground and faces up, `along_x` by `along_z` world units at a
 // scale of 1, its middle where a prop of it stands.
-model::Drawable sheet(float along_x, float along_z) {
+model::Drawable sheet(float along_x, float along_z, const Rgb& colour = paint) {
     model::Mesh mesh;
     const formats::Vec3 upwards{0, 0, 1};
     const float x = along_x / 2.0F;
@@ -3896,7 +3896,23 @@ model::Drawable sheet(float along_x, float along_z) {
                      {{x, z, 0}, upwards, {1, 1}}};
     mesh.indices = {0, 1, 2, 0, 2, 3};
     mesh.batches.push_back({0, 6, 0});
-    return one_mesh({texture("paint", 0, picture(1, 1, {200, 100, 50, 255}))}, mesh);
+    const auto of_255 = [](int part) { return static_cast<std::uint8_t>(part); };
+    return one_mesh(
+        {texture("paint", 0, picture(1, 1, {of_255(colour[0]), of_255(colour[1]), of_255(colour[2]), 255}))}, mesh);
+}
+
+// A square sheet whose animation slides it along the world's x: by its own width in the first
+// second, and back in the next.
+model::Drawable sliding_sheet(const Rgb& colour) {
+    auto drawable = sheet(1.0F, 1.0F, colour);
+    drawable.meshes[0].bones = {0};
+    drawable.models.push_back({"model", {{"bone", std::nullopt, {}, model::identity}}});
+    model::Animation slide;
+    slide.duration = 2.0F;
+    slide.tracks = {formats::Gr2Scene::TransformTrack{
+        "bone", formats::Gr2Scene::Curve{1, {0.0F, 1.0F, 2.0F}, {0, 0, 0, 1, 0, 0, 0, 0, 0}}, {}, {}}};
+    drawable.animation = slide;
+    return drawable;
 }
 
 terrain::SceneryProp prop_at(std::size_t model, const formats::Vec3& position, float scale = 1.0F,
@@ -4283,6 +4299,256 @@ TEST_CASE("the props placed on a block are drawn with its scenery, and each of t
         check_colour(scene.draw(), 0.0F, 0.0F, paint);
         CHECK(scene.renderer.props_in_sight() == 1);
     }
+}
+
+TEST_CASE("the monsters and the items placed on a block are drawn with it, and each of the two can be hidden") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    // One number, in three of the game's tables.
+    scene.renderer.set_model(7, sheet(1.0F, 1.0F));
+    scene.renderer.set_body(7, sheet(1.0F, 1.0F, red));
+    scene.renderer.set_item_model(7, sheet(1.0F, 1.0F, green));
+    scene.renderer.set_block(40, {prop_at(7, from_far(300.0F, 50.0F, -200.0F), 400.0F)});
+    scene.renderer.set_monsters(40, {prop_at(7, from_far(-500.0F, 0.0F, 400.0F), 200.0F)});
+    scene.renderer.set_items(40, {prop_at(7, from_far(-500.0F, 20.0F, -600.0F), 200.0F),
+                                  prop_at(7, from_far(700.0F, 20.0F, 700.0F), 200.0F)});
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+    CHECK(scene.renderer.prop_count() == 1);
+    CHECK(scene.renderer.monster_count() == 1);
+    CHECK(scene.renderer.item_count() == 2);
+
+    const auto check = [&](const Rgb& prop, const Rgb& monster, const Rgb& item) {
+        const auto drawn = scene.draw();
+        check_colour(drawn, 0.3F, -0.2F, prop);
+        check_colour(drawn, -0.5F, 0.4F, monster);
+        check_colour(drawn, -0.5F, -0.6F, item);
+        check_colour(drawn, 0.7F, 0.7F, item);
+    };
+    check(paint, red, green);
+    CHECK(scene.renderer.props_in_sight() == 1);
+    CHECK(scene.renderer.monsters_in_sight() == 1);
+    CHECK(scene.renderer.items_in_sight() == 2);
+
+    SUBCASE("the monsters") {
+        scene.renderer.monsters_shown = false;
+        CHECK(scene.renderer.monster_count() == 0);
+        CHECK(scene.renderer.item_count() == 2);
+        check(paint, background, green);
+        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.monsters_in_sight() == 0);
+        CHECK(scene.renderer.items_in_sight() == 2);
+    }
+    SUBCASE("the items") {
+        scene.renderer.items_shown = false;
+        CHECK(scene.renderer.monster_count() == 1);
+        CHECK(scene.renderer.item_count() == 0);
+        check(paint, red, background);
+        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.monsters_in_sight() == 1);
+        CHECK(scene.renderer.items_in_sight() == 0);
+    }
+    SUBCASE("and they stay when the props are hidden") {
+        scene.renderer.props_shown = false;
+        scene.renderer.placed_shown = false;
+        check(background, red, green);
+        CHECK(scene.renderer.props_in_sight() == 0);
+        CHECK(scene.renderer.monsters_in_sight() == 1);
+        CHECK(scene.renderer.items_in_sight() == 2);
+    }
+    SUBCASE("those out of sight are not counted among those in sight") {
+        scene.look_straight_at(far_east - 500.0, far_north - 600.0, 150.0F);
+        check_colour(scene.draw(), 0.0F, 0.0F, green);
+        CHECK(scene.renderer.props_in_sight() == 0);
+        CHECK(scene.renderer.monsters_in_sight() == 0);
+        CHECK(scene.renderer.items_in_sight() == 1);
+        scene.look_straight_at(far_east - 500.0, far_north + 400.0, 150.0F);
+        check_colour(scene.draw(), 0.0F, 0.0F, red);
+        CHECK(scene.renderer.props_in_sight() == 0);
+        CHECK(scene.renderer.monsters_in_sight() == 1);
+        CHECK(scene.renderer.items_in_sight() == 0);
+
+        scene.renderer.set_monsters(40, {prop_at(7, from_far(-500.0F, 0.0F, 400.0F), 200.0F),
+                                         prop_at(7, from_far(700.0F, 0.0F, -700.0F), 200.0F)});
+        scene.draw();
+        CHECK(scene.renderer.monsters_in_sight() == 1);
+    }
+    SUBCASE("given again, they take the place of those the block had") {
+        scene.renderer.set_monsters(40, {});
+        scene.renderer.set_items(40, {prop_at(7, from_far(0.0F, 0.0F, 0.0F), 200.0F)});
+        CHECK(scene.renderer.monster_count() == 0);
+        CHECK(scene.renderer.item_count() == 1);
+        CHECK(scene.renderer.prop_count() == 1);
+        check(paint, background, background);
+        check_colour(scene.draw(), 0.0F, 0.0F, green);
+    }
+    SUBCASE("they go with the block, and a block may have them alone") {
+        scene.renderer.set_monsters(41, {prop_at(7, from_far(0.0F, 0.0F, 0.0F), 200.0F)});
+        CHECK(scene.renderer.has_block(41));
+        scene.renderer.set_items(42, {prop_at(7, from_far(0.0F, 0.0F, -300.0F), 200.0F)});
+        CHECK(scene.renderer.has_block(42));
+        CHECK(scene.renderer.monster_count() == 2);
+        CHECK(scene.renderer.item_count() == 3);
+
+        scene.renderer.drop_block(40);
+        CHECK(scene.renderer.prop_count() == 0);
+        CHECK(scene.renderer.monster_count() == 1);
+        CHECK(scene.renderer.item_count() == 1);
+        check(background, background, background);
+        const auto drawn = scene.draw();
+        check_colour(drawn, 0.0F, 0.0F, red);
+        check_colour(drawn, 0.0F, -0.3F, green);
+        CHECK(scene.renderer.monsters_in_sight() == 1);
+        CHECK(scene.renderer.items_in_sight() == 1);
+    }
+}
+
+TEST_CASE("a monster of the scenery moves as its body's animation has it, and all of one body alike") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_body(3, sliding_sheet(red));
+    scene.renderer.set_body(4, sheet(1.0F, 1.0F, green));
+    scene.renderer.set_monsters(40, {prop_at(3, from_far(-600.0F, 0.0F, 500.0F), 300.0F),
+                                     prop_at(3, from_far(-600.0F, 0.0F, -500.0F), 300.0F),
+                                     prop_at(4, from_far(-600.0F, 0.0F, 0.0F), 300.0F)});
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+
+    // Where the sliding ones are, as far to the right of where they stand.
+    const auto check_slid_by = [&](float slid) {
+        CAPTURE(slid);
+        const auto drawn = scene.draw();
+        for (const float y : {0.5F, -0.5F}) {
+            check_colour(drawn, -0.6F + slid, y, red);
+            check_colour(drawn, -0.6F + slid - 0.3F, y, background);
+            check_colour(drawn, -0.6F + slid + 0.3F, y, background);
+        }
+        check_colour(drawn, -0.6F, 0.0F, green);
+        check_colour(drawn, -0.3F, 0.0F, background);
+    };
+    check_slid_by(0.0F);
+    scene.renderer.advance(1.0F);
+    check_slid_by(0.3F);
+    scene.renderer.advance(0.5F);
+    check_slid_by(0.15F);
+    scene.renderer.advance(0.5F);
+    check_slid_by(0.0F);
+
+    SUBCASE("by the time that has passed, whether it was in sight or not") {
+        scene.look_straight_at(far_east + 50000.0, far_north, 1000.0F);
+        scene.renderer.advance(1.0F);
+        scene.draw();
+        CHECK(scene.renderer.monsters_in_sight() == 0);
+        scene.look_straight_at(far_east, far_north, 1000.0F);
+        check_slid_by(0.3F);
+        CHECK(scene.renderer.monsters_in_sight() == 3);
+    }
+    SUBCASE("and time does not go back") {
+        scene.renderer.advance(1.0F);
+        scene.renderer.advance(-0.5F);
+        check_slid_by(0.3F);
+    }
+}
+
+TEST_CASE("a monster and an item of the scenery are left out from where a prop is") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_body(1, sheet(1.0F, 1.0F, red));
+    scene.renderer.set_item_model(1, sheet(1.0F, 1.0F, green));
+    // Gone 2048 units short of the view's end.
+    scene.renderer.view_distance = 10000.0F;
+    scene.renderer.set_monsters(0, {prop_at(1, from_far(-3000.0F, 100.0F, 0.0F), 2000.0F)});
+    scene.renderer.set_items(0, {prop_at(1, from_far(3000.0F, 100.0F, 0.0F), 2000.0F)});
+
+    // 7616 units from each.
+    scene.look_down_from(far_east, 100.0 + 7000.0, far_north);
+    auto drawn = scene.draw();
+    check_colour(drawn, -3.0F / 7.0F, 0.0F, red);
+    check_colour(drawn, 3.0F / 7.0F, 0.0F, green);
+    CHECK(scene.renderer.monsters_in_sight() == 1);
+    CHECK(scene.renderer.items_in_sight() == 1);
+
+    // 8078 units.
+    scene.look_down_from(far_east, 100.0 + 7500.0, far_north);
+    drawn = scene.draw();
+    check_colour(drawn, -0.4F, 0.0F, background);
+    check_colour(drawn, 0.4F, 0.0F, background);
+    CHECK(scene.renderer.monsters_in_sight() == 0);
+    CHECK(scene.renderer.items_in_sight() == 0);
+
+    scene.renderer.view_distance = 10200.0F;
+    drawn = scene.draw();
+    check_colour(drawn, -0.4F, 0.0F, red);
+    check_colour(drawn, 0.4F, 0.0F, green);
+
+    // A view that ends before the fading does has neither.
+    for (const auto& [east, colour] : {std::pair{-3000.0, red}, std::pair{3000.0, green}}) {
+        scene.look_down_from(far_east + east, 100.0 + 500.0, far_north);
+        scene.renderer.view_distance = 2600.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, colour);
+        scene.renderer.view_distance = 1000.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, background);
+        CHECK(scene.renderer.monsters_in_sight() == 0);
+        CHECK(scene.renderer.items_in_sight() == 0);
+    }
+}
+
+TEST_CASE("a scenery renderer refuses a monster of a body and an item of a model it was not given") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(5, sheet(1.0F, 1.0F));
+    scene.renderer.set_body(1, sheet(1.0F, 1.0F, red));
+    scene.renderer.set_item_model(2, sheet(1.0F, 1.0F, green));
+    CHECK(scene.renderer.has_body(1));
+    CHECK(scene.renderer.has_item_model(2));
+    for (const std::size_t other : {2U, 5U}) {
+        CHECK_FALSE(scene.renderer.has_body(other));
+    }
+    for (const std::size_t other : {1U, 5U}) {
+        CHECK_FALSE(scene.renderer.has_item_model(other));
+    }
+    CHECK_FALSE(scene.renderer.has_model(1));
+    CHECK_FALSE(scene.renderer.has_model(2));
+
+    CHECK_THROWS_WITH_AS(scene.renderer.set_body(1, sheet(2.0F, 2.0F)), "the scenery has body 1 already",
+                         render::RenderError);
+    CHECK_THROWS_WITH_AS(scene.renderer.set_item_model(2, sheet(2.0F, 2.0F)), "the scenery has item model 2 already",
+                         render::RenderError);
+
+    scene.renderer.set_monsters(0, {prop_at(1, from_far(0.0F, 0.0F, 0.0F), 400.0F)});
+    scene.renderer.set_items(0, {prop_at(2, from_far(500.0F, 0.0F, 500.0F), 400.0F)});
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+
+    // A number that is a model's, or the model of an item's, is not a body's for that.
+    CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(0, {prop_at(1, from_far(-500.0F, 0.0F, -500.0F), 400.0F),
+                                                         prop_at(5, from_far(0.0F, 0.0F, 0.0F), 400.0F)}),
+                         "block 0 has something of body 5, which the scenery was not given", render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_monsters(0, {prop_at(2, from_far(0.0F, 0.0F, 0.0F))}), render::RenderError);
+    CHECK_THROWS_WITH_AS(scene.renderer.set_items(0, {prop_at(2, from_far(-500.0F, 0.0F, -500.0F), 400.0F),
+                                                      prop_at(1, from_far(0.0F, 0.0F, 0.0F), 400.0F)}),
+                         "block 0 has something of item model 1, which the scenery was not given", render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_items(0, {prop_at(5, from_far(0.0F, 0.0F, 0.0F))}), render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_monsters(6, {prop_at(9, from_far(0.0F, 0.0F, 0.0F))}), render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_items(7, {prop_at(9, from_far(0.0F, 0.0F, 0.0F))}), render::RenderError);
+    CHECK_FALSE(scene.renderer.has_block(6));
+    CHECK_FALSE(scene.renderer.has_block(7));
+    CHECK(scene.renderer.monster_count() == 1);
+    CHECK(scene.renderer.item_count() == 1);
+
+    const auto drawn = scene.draw();
+    check_colour(drawn, 0.0F, 0.0F, red);
+    check_colour(drawn, 0.5F, 0.5F, green);
+    check_colour(drawn, -0.5F, -0.5F, background);
 }
 
 TEST_CASE("a prop of the scenery is left out from where the game has let it fade to nothing") {

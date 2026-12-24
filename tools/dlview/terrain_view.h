@@ -32,6 +32,9 @@ struct TerrainOptions {
     // The props among what is placed on the overworld by hand. There are none without the props
     // either.
     bool placed = true;
+    // The monsters and the items among what is placed on it by hand. None without the props.
+    bool monsters = true;
+    bool items = true;
     bool fog = true;
     // The stars, the moon and the clouds.
     bool sky = true;

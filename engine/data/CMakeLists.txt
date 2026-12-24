@@ -2,6 +2,7 @@ odl_module(data
     USES formats
     SOURCES
         body_table.cpp
+        item_model_table.cpp
         item_table.cpp
         model_table.cpp
         prop_light_table.cpp

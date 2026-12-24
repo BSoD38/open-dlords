@@ -1,5 +1,8 @@
 #include "byte_builder.h"
+#include "inhabitants.h"
 
+#include "engine/level/creatures.h"
+#include "engine/level/items.h"
 #include "engine/model/placement.h"
 #include "engine/terrain/cover.h"
 #include "engine/terrain/scenery.h"
@@ -368,6 +371,249 @@ TEST_CASE("the placed props of a block are those of the overworld's list that st
                                        shades({{{128 + 3, 128 + 8}, 40}, {{128 + 4, 128 + 8}, 200}}, 40));
         REQUIRE(under_the_ball.props.size() == 1);
         CHECK(under_the_ball.props[0].shade == 120);
+    }
+}
+
+namespace {
+
+formats::TerrainPlacement placed_monster(std::int32_t kind, formats::Vec3 from_the_corner, formats::Vec3 angles = {},
+                                         std::int32_t spawn_flags = 0,
+                                         std::uint16_t flags = formats::TerrainPlacement::Present) {
+    auto placement = placed(kind, from_the_corner, angles, flags);
+    placement.kind = formats::TerrainPlacement::Kind::Monster;
+    placement.spawn_flags = spawn_flags;
+    return placement;
+}
+
+formats::TerrainPlacement placed_item(std::int32_t number, formats::Vec3 from_the_corner, formats::Vec3 angles = {},
+                                      std::int32_t id = 1,
+                                      std::uint16_t flags = formats::TerrainPlacement::Present) {
+    auto placement = placed(number, from_the_corner, angles, flags);
+    placement.kind = formats::TerrainPlacement::Kind::Item;
+    placement.id = id;
+    return placement;
+}
+
+} // namespace
+
+TEST_CASE("the monsters placed on a block stand on its ground, each as its kind's body and facing as it is placed") {
+    using formats::MonsterRecord;
+    using formats::TerrainPlacement;
+    const auto monsters = monsters_of({{1}, {2, MonsterRecord::Unseen}, {2, MonsterRecord::HidesInTheGround},
+                                       {2, 0, 300}, {2, 0, -300}});
+    const auto bodies = bodies_of({1.0F, 2.0F, 3.0F});
+    const std::vector<formats::Vec3> stick{{0, 0, 0}, {2, 0, 0}};
+    const std::vector<formats::Vec3> cube{{-1, -1, -1}, {1, 1, 1}};
+    std::vector<std::size_t> asked;
+    const terrain::MonsterTables tables{monsters, bodies, [&](std::size_t body) {
+                                            asked.push_back(body);
+                                            return body == 1 ? &stick : &cube;
+                                        }};
+    const auto grid = sloping_ground();
+    const auto everywhere_40 = shades({}, 40);
+    constexpr float side = Terrain::block_size;
+
+    auto an_item = placed(1, {600, 700, 600});
+    an_item.kind = TerrainPlacement::Kind::Item;
+    const std::vector<TerrainPlacement> placements{
+        placed_monster(1, {1536, 700, 2560}, {32, 200, -16}),
+        an_item,
+        placed(1, {700, 700, 700}),
+        placed_monster(4, {1536, 700, 2560}, {}, level::KeepsItsPlace),
+        placed_monster(1, {side, 700, 1024}),
+        placed_monster(1, {100, 700, -1}),
+        placed_monster(1, {200, 700, 200}, {}, 0, 0),
+        placed_monster(1, {300, 700, 300}, {}, 0, TerrainPlacement::Present | TerrainPlacement::Gone),
+        placed_monster(1, {512, -9000, 512}, {}, 0x01 | 0x04, TerrainPlacement::Present | 0x2E),
+    };
+    const auto made = terrain::placed_monsters_of(placements, block, grid, tables, everywhere_40);
+    CHECK(made.refused == 0);
+    CHECK(made.without_model == 0);
+    CHECK(made.unseen == 0);
+    REQUIRE(made.monsters.size() == 3);
+
+    // The ground under it is 1.5 cells along x and 2.5 along z; only the way it faces turns it.
+    const auto& first = made.monsters[0];
+    CHECK(first.kind == 1);
+    CHECK(first.model == 1);
+    CHECK(first.position == formats::Vec3{corner + 1536, 265, corner + 2560});
+    CHECK(first.placement == model::placement(first.position, {0, 200, 0}, 2.0F));
+    CHECK(first.radius == doctest::Approx(2.0).epsilon(fine));
+    CHECK(first.shade == 40);
+    CHECK_FALSE(first.factors.has_value());
+
+    const auto& kept = made.monsters[1];
+    CHECK(kept.kind == 4);
+    CHECK(kept.model == 2);
+    CHECK(kept.position == formats::Vec3{corner + 1536, 700, corner + 2560});
+    CHECK(kept.radius == doctest::Approx(3.0 * std::sqrt(3.0)).epsilon(fine));
+    CHECK(made.monsters[2].position == formats::Vec3{corner + 512, 55, corner + 512});
+    CHECK(asked == std::vector<std::size_t>{1, 2, 1});
+
+    SUBCASE("a block has what stands from its corner on, up to the next block's") {
+        const auto there = terrain::placed_monsters_of(placements, block + 1, grid, tables, everywhere_40);
+        REQUIRE(there.monsters.size() == 1);
+        CHECK(there.monsters[0].position.x == corner + side);
+        // On the ground of the block that is asked for, by where it stands from that block's corner.
+        CHECK(there.monsters[0].position.y == 100.0F);
+        const auto before = terrain::placed_monsters_of(placements, block - Terrain::blocks_per_side, grid, tables,
+                                                        everywhere_40);
+        REQUIRE(before.monsters.size() == 1);
+        CHECK(before.monsters[0].position.z == corner - 1);
+        CHECK(terrain::placed_monsters_of(placements, 0, grid, tables, everywhere_40).monsters.empty());
+    }
+    SUBCASE("one of a kind that is not seen, or that hides in the ground, is made and not drawn") {
+        asked.clear();
+        const auto hidden = terrain::placed_monsters_of(
+            std::vector{placed_monster(2, {100, 0, 100}), placed_monster(3, {100, 0, 100}, {}, level::Hides),
+                        placed_monster(3, {100, 0, 100}), placed_monster(1, {100, 0, 100}, {}, level::Hides)},
+            block, grid, tables, everywhere_40);
+        CHECK(hidden.unseen == 2);
+        REQUIRE(hidden.monsters.size() == 2);
+        CHECK(hidden.monsters[0].kind == 3);
+        CHECK(hidden.monsters[1].kind == 1);
+        CHECK(asked == std::vector<std::size_t>{2, 1});
+    }
+    SUBCASE("those the game's table lacks are refused, and those whose bodies cannot be had left out") {
+        const terrain::MonsterTables missing{monsters, bodies,
+                                             [&](std::size_t body) { return body == 2 ? &cube : nullptr; }};
+        const auto counted = terrain::placed_monsters_of(
+            std::vector{placed_monster(0, {}), placed_monster(-3, {}), placed_monster(6, {}),
+                        placed_monster(70000, {}), placed_monster(65537, {}), placed_monster(1, {}),
+                        placed_monster(4, {})},
+            block, grid, missing, everywhere_40);
+        CHECK(counted.refused == 5);
+        CHECK(counted.without_model == 1);
+        CHECK(counted.unseen == 0);
+        REQUIRE(counted.monsters.size() == 1);
+        CHECK(counted.monsters[0].kind == 4);
+    }
+    SUBCASE("a body with nothing to measure has the ball of its kind's radius where it stands, or none") {
+        const std::vector<formats::Vec3> nothing;
+        const terrain::MonsterTables unmeasured{monsters, bodies, [&](std::size_t) { return &nothing; }};
+        const auto balls = terrain::placed_monsters_of(
+            std::vector{placed_monster(4, {100, 0, 100}), placed_monster(1, {100, 0, 100}),
+                        placed_monster(5, {100, 0, 100})},
+            block, grid, unmeasured, everywhere_40);
+        REQUIRE(balls.monsters.size() == 3);
+        CHECK(balls.monsters[0].centre == balls.monsters[0].position);
+        CHECK(balls.monsters[0].radius == 300.0F);
+        CHECK(balls.monsters[1].radius == 0.0F);
+        CHECK(balls.monsters[2].radius == 0.0F);
+    }
+    SUBCASE("the shade is the one under the middle of the monster's ball") {
+        const auto under_the_ball =
+            terrain::placed_monsters_of(std::vector{placed_monster(1, {4095, 700, 8192})}, block, grid, tables,
+                                        shades({{{128 + 3, 128 + 8}, 40}, {{128 + 4, 128 + 8}, 200}}, 40));
+        REQUIRE(under_the_ball.monsters.size() == 1);
+        CHECK(under_the_ball.monsters[0].shade == 120);
+    }
+}
+
+TEST_CASE("the items placed on a block lie where the overworld's list has them, each as the model of its item") {
+    using formats::TerrainPlacement;
+    const auto items = items_of({1, 0, 9, 2, 3});
+    const auto models = item_models_of({{"", 0.0F}, {"cup.gr2", 5.0F}, {"key.gr2", 2.0F}, {"", 0.0F}});
+    const std::vector<formats::Vec3> stick{{0, 0, 0}, {2, 0, 0}};
+    const std::vector<formats::Vec3> cube{{-1, -1, -1}, {1, 1, 1}};
+    const terrain::ItemTables tables{items, models, [&](std::size_t model) { return model == 1 ? &stick : &cube; }};
+    const auto grid = sloping_ground();
+    const auto everywhere_40 = shades({}, 40);
+    constexpr float side = Terrain::block_size;
+
+    const std::vector<TerrainPlacement> placements{
+        placed_item(1, {1536, -50, 2560}, {32, 200, -16}),
+        placed(1, {600, 700, 600}),
+        placed_monster(1, {700, 700, 700}),
+        placed_item(4, {100, 700, 100}),
+        placed_item(1, {side, 700, 100}),
+        placed_item(1, {-1, 700, 100}),
+        placed_item(1, {200, 700, 200}, {}, 1, 0),
+        placed_item(1, {300, 700, 300}, {}, 1, TerrainPlacement::Present | TerrainPlacement::Gone),
+    };
+    const auto made = terrain::placed_items_of(placements, block, grid, tables, everywhere_40);
+    CHECK(made.refused == 0);
+    CHECK(made.without_model == 0);
+    REQUIRE(made.items.size() == 2);
+
+    // At its own height, turned by all three of its angles, at the scale of its model.
+    const auto& cup = made.items[0];
+    CHECK(cup.kind == 1);
+    CHECK(cup.model == 1);
+    CHECK(cup.position == formats::Vec3{corner + 1536, -50, corner + 2560});
+    CHECK(cup.placement == model::placement(cup.position, {32, 200, -16}, 5.0F));
+    CHECK(cup.radius == doctest::Approx(5.0).epsilon(fine));
+    CHECK(cup.shade == 40);
+    CHECK_FALSE(cup.factors.has_value());
+    CHECK(made.items[1].kind == 4);
+    CHECK(made.items[1].model == 2);
+    CHECK(made.items[1].radius == doctest::Approx(2.0 * std::sqrt(3.0)).epsilon(fine));
+
+    SUBCASE("a block has what lies from its corner on, up to the next block's") {
+        const auto there = terrain::placed_items_of(placements, block + 1, grid, tables, everywhere_40);
+        REQUIRE(there.items.size() == 1);
+        CHECK(there.items[0].position == formats::Vec3{corner + side, 700, corner + 100});
+        const auto before = terrain::placed_items_of(placements, block - 1, grid, tables, everywhere_40);
+        REQUIRE(before.items.size() == 1);
+        CHECK(before.items[0].position.x == corner - 1);
+    }
+    SUBCASE("one stored at the height 0 lies 128 world units over the ground of its block") {
+        const auto over_the_ground = terrain::placed_items_of(
+            std::vector{placed_item(1, {1536, 0, 2560}, {0, 256, 0})}, block, grid, tables, everywhere_40);
+        REQUIRE(over_the_ground.items.size() == 1);
+        CHECK(over_the_ground.items[0].position == formats::Vec3{corner + 1536, 393, corner + 2560});
+        CHECK(over_the_ground.items[0].placement ==
+              model::placement({corner + 1536, 393, corner + 2560}, {0, 256, 0}, 5.0F));
+    }
+    SUBCASE("but for the two of the list that the game makes with no flags") {
+        data::ItemTable many;
+        many.items.assign(0x395, items.item(1));
+        const terrain::ItemTables of_many{many, models, [&](std::size_t) { return &stick; }};
+        const auto heights = [&](std::int32_t number, std::int32_t id) {
+            const auto lying = terrain::placed_items_of(std::vector{placed_item(number, {1536, 0, 2560}, {}, id)},
+                                                        block, grid, of_many, everywhere_40);
+            REQUIRE(lying.items.size() == 1);
+            return lying.items[0].position.y;
+        };
+        CHECK(heights(0xD4, 0x158) == 0.0F);
+        CHECK(heights(0x395, 700) == 0.0F);
+        CHECK(heights(0xD4, 700) == 393.0F);
+        CHECK(heights(0x395, 0x158) == 393.0F);
+        CHECK(heights(0xD5, 0x158) == 393.0F);
+        CHECK(heights(0x395, 701) == 393.0F);
+    }
+    SUBCASE("those the game's tables lack are refused, and those with nothing to draw left out") {
+        std::vector<std::size_t> asked;
+        const terrain::ItemTables missing{items, models, [&](std::size_t model) -> const std::vector<formats::Vec3>* {
+                                              asked.push_back(model);
+                                              return model == 2 ? &cube : nullptr;
+                                          }};
+        const auto counted = terrain::placed_items_of(
+            std::vector{placed_item(0, {}), placed_item(-3, {}), placed_item(6, {}), placed_item(70000, {}),
+                        placed_item(3, {}), placed_item(2, {}), placed_item(5, {}), placed_item(1, {}),
+                        placed_item(4, {})},
+            block, grid, missing, everywhere_40);
+        CHECK(counted.refused == 5);
+        CHECK(counted.without_model == 3);
+        REQUIRE(counted.items.size() == 1);
+        CHECK(counted.items[0].kind == 4);
+        CHECK(asked == std::vector<std::size_t>{1, 2});
+    }
+    SUBCASE("a model with nothing to measure has a ball of 128 world units where the item lies") {
+        const std::vector<formats::Vec3> nothing;
+        const terrain::ItemTables unmeasured{items, models, [&](std::size_t) { return &nothing; }};
+        const auto ball = terrain::placed_items_of(std::vector{placed_item(1, {100, 700, 100})}, block, grid,
+                                                   unmeasured, everywhere_40);
+        REQUIRE(ball.items.size() == 1);
+        CHECK(ball.items[0].centre == ball.items[0].position);
+        CHECK(ball.items[0].radius == 128.0F);
+    }
+    SUBCASE("the shade is the one under the middle of the item's ball") {
+        const auto under_the_ball =
+            terrain::placed_items_of(std::vector{placed_item(1, {4095, 700, 8192})}, block, grid, tables,
+                                     shades({{{128 + 3, 128 + 8}, 40}, {{128 + 4, 128 + 8}, 200}}, 40));
+        REQUIRE(under_the_ball.items.size() == 1);
+        CHECK(under_the_ball.items[0].shade == 120);
     }
 }
 

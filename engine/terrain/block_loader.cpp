@@ -140,22 +140,30 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
     constexpr auto side = static_cast<std::int32_t>(Terrain::blocks_per_side);
 
     // The models that the block brings are kept apart until the block is whole.
-    decltype(measured_) met;
-    const auto measured = [&](std::size_t model) -> const std::vector<formats::Vec3>* {
-        auto known = measured_.find(model);
-        if (known == measured_.end()) {
-            known = met.find(model);
-            if (known == met.end()) {
-                auto drawable = scenery_->model(model);
-                known = met.emplace(model, std::nullopt).first;
-                if (drawable) {
-                    known->second = level::measured_vertices(*drawable, drawable->first_posture());
-                    block.models.push_back({model, std::move(*drawable)});
+    struct Meeting {
+        Measured& known;
+        const std::function<std::optional<model::Drawable>(std::size_t)>& read;
+        std::vector<SceneryModel>& brought;
+        Measured met{};
+
+        const std::vector<formats::Vec3>* measured(std::size_t model) {
+            auto found = known.find(model);
+            if (found == known.end()) {
+                found = met.find(model);
+                if (found == met.end()) {
+                    auto drawable = read(model);
+                    found = met.emplace(model, std::nullopt).first;
+                    if (drawable) {
+                        found->second = level::measured_vertices(*drawable, drawable->first_posture());
+                        brought.push_back({model, std::move(*drawable)});
+                    }
                 }
             }
+            return found->second ? &*found->second : nullptr;
         }
-        return known->second ? &*known->second : nullptr;
     };
+    Meeting models{measured_, scenery_->model, block.models};
+    const auto measured = [&](std::size_t model) { return models.measured(model); };
 
     std::unordered_map<std::size_t, formats::TerrainGrid> neighbours;
     const auto shade_at = [&](std::int32_t x, std::int32_t z) -> std::optional<std::uint8_t> {
@@ -198,7 +206,21 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
     if (scenery_->sprite) {
         block.cover = cover_of(objects, block.number, grid, {scenery_->sprites, tall}, shade_at, scenery_->rules);
     }
-    measured_.merge(met);
+    if (const auto& inhabitants = scenery_->inhabitants) {
+        Meeting bodies{measured_bodies_, inhabitants->body, block.bodies};
+        Meeting item_models{measured_item_models_, inhabitants->item_model, block.item_models};
+        block.monsters = placed_monsters_of(
+            source_.placements, block.number, grid,
+            {inhabitants->monsters, inhabitants->bodies, [&](std::size_t body) { return bodies.measured(body); }},
+            shade_at);
+        block.items = placed_items_of(source_.placements, block.number, grid,
+                                      {inhabitants->items, inhabitants->item_models,
+                                       [&](std::size_t model) { return item_models.measured(model); }},
+                                      shade_at);
+        measured_bodies_.merge(bodies.met);
+        measured_item_models_.merge(item_models.met);
+    }
+    measured_.merge(models.met);
     tall_.merge(seen);
 }
 

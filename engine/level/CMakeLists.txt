@@ -1,8 +1,11 @@
 odl_module(level
     USES data formats model
     SOURCES
+        creatures.cpp
         doors.cpp
+        floor.cpp
         fog.cpp
+        items.cpp
         level_mesh.cpp
         lighting.cpp
         moving_light.cpp

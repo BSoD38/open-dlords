@@ -100,6 +100,13 @@ struct MonsterRecord {
         std::uint16_t item = 0;
     };
 
+    enum Flag : std::uint32_t {
+        // Made unseen: the game does not draw it until something shows it.
+        Unseen = 0x40,
+        // Can wait under the ground where a record that places it asks for that.
+        HidesInTheGround = 0x80000,
+    };
+
     std::string name;
     std::uint16_t type = 0;
     // Record in D6NPC.DAT and script number, 0 for none.
@@ -111,6 +118,11 @@ struct MonsterRecord {
     std::uint32_t experience = 0;
     // D6TREAS.DAT records, 0 for none.
     std::array<std::int16_t, 2> treasures{};
+    // The ball the game takes it for until its body is measured, in world units: its radius where
+    // that is not 0, with twice the half of `height` as its height where that is above 0. A
+    // radius below 0 stands for none.
+    std::int16_t height = 0;
+    std::int32_t radius = 0;
     // What it is drawn as: a number in the table of bodies that the game builds in code.
     std::int16_t body = 0;
     std::vector<Gear> gear;

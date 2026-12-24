@@ -66,18 +66,20 @@ names for records 385 and up; the lower records have only the name stored here.
 | 0x1A | u16 | Gender, as scripts read it | code |
 | 0x1C | u16 | Race, as scripts read it | code |
 | 0x20 | u16 | Returned by script function 5; 0, 50 or 100 | code |
+| 0x26 | i16 | Height of the creature, in world units, for the ball it has until its model is measured | code |
 | 0x28 | u32 | Becomes a float of the creature; up to 240 | code |
 | 0x2C | 6 × u16 | Attributes | code |
 | 0x4C | 6 × u16 | Percentages stored next to the attributes, probably resistances | code, values |
 | 0x6C | 3 × u32 | Hit points as a roll: count, sides, base | code |
 | 0x7A | 3 × i16 | Three combat values, scaled with the difficulty setting | code |
+| 0x98 | i32 | Radius of the creature, in world units, as the height above | code |
 | 0x9C | u32 | Experience given when it dies | code |
 | 0xA2 | 2 × i16 | Treasure records in `D6TREAS.DAT`, 0 for none | code |
 | 0xA8 | 2 × u32 | 0 in the file; pointers to the loaded treasure records at run time | code |
 | 0xB0 | i16 | Body: what the creature is drawn as, a number of the [body table](body-table.md) | code |
 | 0xBC | 16 × 4 bytes | Gear: u8 placement, u8 chance in percent, u16 item number | values |
 | 0x128 | u32 | Scaled with the difficulty setting; up to 6000 | code |
-| 0x130 | u32 | Flags. `0x100000` exempts the creature from difficulty scaling | code |
+| 0x130 | u32 | Flags. `0x40`: the creature is made and not shown. `0x80000`: it can [hide in the ground](../systems/monsters-and-items.md#a-monster). `0x100000` exempts the creature from difficulty scaling | code |
 | 0x14E | i16 | Sound set: a `D6MONSND.DAT` record | code |
 | 0x150 | u32 | 0 in the file; pointer to the loaded sound set at run time | code |
 

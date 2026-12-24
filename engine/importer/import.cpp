@@ -1,6 +1,7 @@
 #include "engine/importer/import.h"
 
 #include "engine/data/body_table.h"
+#include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
@@ -54,6 +55,13 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     sprites.source = source;
     auto models = extract_models(image);
     models.source = source;
+    auto item_models = extract_item_models(image);
+    item_models.source = source;
+    if (std::any_of(items.items.begin(), items.items.end(), [&](const data::ItemRecord& item) {
+            return item.world_model != 0 && item_models.find(item.world_model) == nullptr;
+        })) {
+        throw FormatError("import: an item is drawn as a model that the game does not have");
+    }
     auto textures = extract_texture_rules(image);
     textures.source = source;
     auto bodies = extract_bodies(image);
@@ -75,6 +83,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     formats::write_file(output_dir / data::SegmentTable::file_name, segments.serialize());
     formats::write_file(output_dir / data::SpriteKindTable::file_name, sprites.serialize());
     formats::write_file(output_dir / data::ModelTable::file_name, models.serialize());
+    formats::write_file(output_dir / data::ItemModelTable::file_name, item_models.serialize());
     formats::write_file(output_dir / data::TextureRules::file_name, textures.serialize());
     formats::write_file(output_dir / data::BodyTable::file_name, bodies.serialize());
     formats::write_file(output_dir / data::PropLightTable::file_name, prop_lights.serialize());
@@ -85,12 +94,13 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
     const auto segments_path = output_dir / data::SegmentTable::file_name;
     const auto sprites_path = output_dir / data::SpriteKindTable::file_name;
     const auto models_path = output_dir / data::ModelTable::file_name;
+    const auto item_models_path = output_dir / data::ItemModelTable::file_name;
     const auto textures_path = output_dir / data::TextureRules::file_name;
     const auto bodies_path = output_dir / data::BodyTable::file_name;
     const auto prop_lights_path = output_dir / data::PropLightTable::file_name;
     if (!fs::exists(items_path) || !fs::exists(segments_path) || !fs::exists(sprites_path) ||
-        !fs::exists(models_path) || !fs::exists(textures_path) || !fs::exists(bodies_path) ||
-        !fs::exists(prop_lights_path)) {
+        !fs::exists(models_path) || !fs::exists(item_models_path) || !fs::exists(textures_path) ||
+        !fs::exists(bodies_path) || !fs::exists(prop_lights_path)) {
         return true;
     }
     const auto source = data::SourceId::of(formats::read_file(find_game_executable(game_dir)));
@@ -99,6 +109,7 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
                data::SegmentTable::parse(formats::read_file(segments_path)).source != source ||
                data::SpriteKindTable::parse(formats::read_file(sprites_path)).source != source ||
                data::ModelTable::parse(formats::read_file(models_path)).source != source ||
+               data::ItemModelTable::parse(formats::read_file(item_models_path)).source != source ||
                data::TextureRules::parse(formats::read_file(textures_path)).source != source ||
                data::BodyTable::parse(formats::read_file(bodies_path)).source != source ||
                data::PropLightTable::parse(formats::read_file(prop_lights_path)).source != source;

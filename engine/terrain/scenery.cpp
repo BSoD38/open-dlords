@@ -1,5 +1,7 @@
 #include "engine/terrain/scenery.h"
 
+#include "engine/level/creatures.h"
+#include "engine/level/items.h"
 #include "engine/level/props.h"
 #include "engine/model/placement.h"
 #include "engine/terrain/ground.h"
@@ -32,6 +34,32 @@ struct Corner {
 Corner corner_of(std::size_t block) {
     return {static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size,
             static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size};
+}
+
+bool inside(const formats::Vec3& position, const Corner& corner) {
+    const auto along = [](float place, float from) { return place >= from && place < from + Terrain::block_size; };
+    return along(position.x, corner.x) && along(position.z, corner.z);
+}
+
+bool made(const formats::TerrainPlacement& placement) {
+    using formats::TerrainPlacement;
+    return (placement.flags & TerrainPlacement::Present) != 0 && (placement.flags & TerrainPlacement::Gone) == 0;
+}
+
+// The ball the game takes a thing for and its share of the day's light. `unmeasured` is the
+// radius of a thing with nothing to measure.
+void measure(SceneryProp& thing, const std::vector<formats::Vec3>& measured, float unmeasured,
+             const ShadeAt& shade_at) {
+    if (const auto ball = level::ball_of(measured, thing.placement)) {
+        thing.centre = {ball->centre.x * level::world_units_per_level_unit,
+                        ball->centre.y * level::world_units_per_level_unit,
+                        ball->centre.z * level::world_units_per_level_unit};
+        thing.radius = ball->radius * level::world_units_per_level_unit;
+    } else {
+        thing.centre = thing.position;
+        thing.radius = unmeasured;
+    }
+    thing.shade = shade_under(shade_at, thing.centre.x, thing.centre.z);
 }
 
 struct Asked {
@@ -78,19 +106,10 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
     }
     prop.placement = model::placement(prop.position, asked.angles, tables.models.models[model].scale * asked.scale);
     const bool sized = (kind.flags & formats::PropRecord::Sized) != 0;
-    if (const auto ball = level::ball_of(*measured, prop.placement)) {
-        prop.centre = {ball->centre.x * level::world_units_per_level_unit,
-                       ball->centre.y * level::world_units_per_level_unit,
-                       ball->centre.z * level::world_units_per_level_unit};
-        prop.radius = ball->radius * level::world_units_per_level_unit;
-    } else {
-        prop.centre = prop.position;
-        prop.radius = sized ? kind.radius : unsized;
-    }
+    measure(prop, *measured, sized ? kind.radius : unsized, shade_at);
     if (number == wide_bush) {
         prop.radius = 2.0F * (sized ? std::max(kind.radius, kind.height) : unsized);
     }
-    prop.shade = shade_under(shade_at, prop.centre.x, prop.centre.z);
     if (std::binary_search(tables.lit_by_their_models.begin(), tables.lit_by_their_models.end(), number)) {
         prop.factors = tables.models.models[model].light;
     }
@@ -131,20 +150,101 @@ Scenery scenery_of(std::span<const formats::TerrainObject> objects, std::size_t 
 
 Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                           const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at) {
-    using formats::TerrainPlacement;
     const auto corner = corner_of(block);
-    const auto inside = [](float along, float from) { return along >= from && along < from + Terrain::block_size; };
     Scenery scenery;
     for (const auto& placement : placements) {
-        const bool made = (placement.flags & TerrainPlacement::Present) != 0 &&
-                          (placement.flags & TerrainPlacement::Gone) == 0;
-        if (placement.kind == TerrainPlacement::Kind::Prop && made && inside(placement.position.x, corner.x) &&
-            inside(placement.position.z, corner.z)) {
+        if (placement.kind == formats::TerrainPlacement::Kind::Prop && made(placement) &&
+            inside(placement.position, corner)) {
             make(scenery, {placement.number, placement.position, placement.angles, 1.0F}, corner, grid, tables,
                  shade_at);
         }
     }
     return scenery;
+}
+
+Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
+                            const formats::TerrainGrid& grid, const MonsterTables& tables, const ShadeAt& shade_at) {
+    const auto corner = corner_of(block);
+    const level::RestingPlace on_the_ground = [&](const formats::Vec3& place) {
+        return std::optional(
+            formats::Vec3{place.x, height_at(grid, place.x - corner.x, place.z - corner.z), place.z});
+    };
+    Monsters monsters;
+    for (const auto& placement : placements) {
+        if (placement.kind != formats::TerrainPlacement::Kind::Monster || !made(placement) ||
+            !inside(placement.position, corner)) {
+            continue;
+        }
+        const auto creature =
+            placement.number <= 0 || placement.number > 0xFFFF
+                ? std::nullopt
+                : level::spawned({static_cast<std::uint16_t>(placement.number), placement.position, placement.angles,
+                                  static_cast<std::uint32_t>(placement.spawn_flags)},
+                                 tables.monsters, tables.bodies, true, on_the_ground);
+        if (!creature) {
+            ++monsters.refused;
+            continue;
+        }
+        if (creature->unseen) {
+            ++monsters.unseen;
+            continue;
+        }
+        const auto* measured = tables.measured(creature->body);
+        if (measured == nullptr) {
+            ++monsters.without_model;
+            continue;
+        }
+        SceneryProp monster;
+        monster.kind = creature->kind;
+        monster.model = creature->body;
+        monster.position = creature->position;
+        monster.placement = creature->placement;
+        const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature->kind));
+        measure(monster, *measured, static_cast<float>(std::max(kind.radius, 0)), shade_at);
+        monsters.monsters.push_back(monster);
+    }
+    return monsters;
+}
+
+namespace {
+
+// Two placements that the game's code names, which it makes with no flags.
+bool made_without_flags(const formats::TerrainPlacement& placement) {
+    return (placement.id == 0x158 && placement.number == 0xD4) || (placement.id == 700 && placement.number == 0x395);
+}
+
+} // namespace
+
+Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
+                      const formats::TerrainGrid& grid, const ItemTables& tables, const ShadeAt& shade_at) {
+    constexpr float unmeasured = 128.0F;
+    const auto corner = corner_of(block);
+    Items items;
+    for (const auto& placement : placements) {
+        if (placement.kind != formats::TerrainPlacement::Kind::Item || !made(placement) ||
+            !inside(placement.position, corner)) {
+            continue;
+        }
+        auto position = placement.position;
+        if (position.y == 0.0F && !made_without_flags(placement)) {
+            position.y = height_at(grid, position.x - corner.x, position.z - corner.z) + level::item_over_the_ground;
+        }
+        const auto made_item = level::lying(placement.number, position, placement.angles, tables.items, tables.models);
+        const auto* measured = made_item.item ? tables.measured(made_item.item->model) : nullptr;
+        if (measured == nullptr) {
+            ++(made_item.item || made_item.refused == level::Lying::Refused::NothingToDraw ? items.without_model
+                                                                                           : items.refused);
+            continue;
+        }
+        SceneryProp item;
+        item.kind = made_item.item->item;
+        item.model = made_item.item->model;
+        item.position = position;
+        item.placement = made_item.item->placement;
+        measure(item, *measured, unmeasured, shade_at);
+        items.items.push_back(item);
+    }
+    return items;
 }
 
 PropReach prop_reach(float view_distance) {

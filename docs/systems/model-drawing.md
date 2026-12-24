@@ -171,7 +171,9 @@ gets the axes and the position of step 1, in the axes of its file:
 4. The position (x, y, z) of the object becomes (x, −z, y), which the quarter turn of the
    world matrix takes back to (x, y, z).
 
-A creature's model is placed by other code, which was not read.
+A creature's model is placed by the same routine: at the creature's position, by its
+angles, of which a placed monster has only its heading, and at the scale of its body
+([monsters-and-items.md](monsters-and-items.md#a-monster)).
 
 `odl::model::placement` makes the matrix of these steps.
 

@@ -151,7 +151,10 @@
 - [ ] Standalone viewer: the Steam release's models of the sky
 - [x] Standalone viewer: the game's field of view in a level and over the overworld
       ([viewer.md](viewer.md#the-camera))
-- [ ] Standalone viewer: the items and monsters placed on the overworld
+- [x] Standalone viewer: the monsters and the items placed in the levels and on the
+      overworld, each where the game puts it
+      ([systems/monsters-and-items.md](systems/monsters-and-items.md))
+- [ ] Standalone viewer: what a monster wears and holds, and mirrored creatures
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in the card's own memory, where those of the terrain and of a level's walls are,
       and each placed copy of a model stands in a posture of its own

@@ -62,6 +62,8 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
     rules_ = data::TextureRules::parse(formats::read_file(import_dir / data::TextureRules::file_name));
     table_ = data::ModelTable::parse(formats::read_file(import_dir / data::ModelTable::file_name));
     bodies_ = data::BodyTable::parse(formats::read_file(import_dir / data::BodyTable::file_name));
+    items_ = data::ItemTable::parse(formats::read_file(import_dir / data::ItemTable::file_name));
+    item_models_ = data::ItemModelTable::parse(formats::read_file(import_dir / data::ItemModelTable::file_name));
     prop_lights_ = data::PropLightTable::parse(formats::read_file(import_dir / data::PropLightTable::file_name));
     sprites_ = data::SpriteKindTable::parse(formats::read_file(import_dir / data::SpriteKindTable::file_name));
 
@@ -117,6 +119,36 @@ std::optional<model::Drawable> ModelLibrary::load_model(std::size_t number) cons
     }
     auto drawable = load(files_[*file]);
     add_leaves(drawable, table_.models[number]);
+    return drawable;
+}
+
+std::optional<model::Drawable> ModelLibrary::load_item_model(std::size_t number) const {
+    const auto* entry = item_models_.find(number);
+    const auto file = entry != nullptr ? opened(entry->file) : std::nullopt;
+    return file ? std::optional(load(files_[*file])) : std::nullopt;
+}
+
+std::optional<model::Drawable> ModelLibrary::load_body(std::size_t body) const {
+    const auto& entry = bodies_.body(body);
+    const auto file = entry.model.file.empty() ? std::nullopt : opened(entry.model.file);
+    if (!file) {
+        return std::nullopt;
+    }
+    auto drawable = load(files_[*file]);
+    add_leaves(drawable, entry.model);
+    if (drawable.models.empty()) {
+        return drawable;
+    }
+    for (const auto& animation : bodies_.animations(entry, entry.style)) {
+        const auto standing = animation.number == 0 ? opened(animation.file) : std::nullopt;
+        if (!standing) {
+            continue;
+        }
+        if (auto played = this->animation(files_[*standing], drawable.models.front())) {
+            drawable.animation = std::move(played);
+        }
+        break;
+    }
     return drawable;
 }
 

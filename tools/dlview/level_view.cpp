@@ -57,13 +57,16 @@ public:
     // `models` is nothing when the props are not wanted.
     Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, SkyView& sky,
           const LevelLibrary& library, const ModelLibrary* models, const LevelOptions& options)
-        : water_shown(options.water), party_light_shown(options.party_light), fog_shown(options.fog),
-          sky_shown(options.sky), renderer_(renderer), prop_renderer_(prop_renderer), sky_(sky), library_(library),
-          models_(models), options_(options), lens_(library.steam_release(), options.field_of_view),
+        : monsters_shown(options.monsters), items_shown(options.items), water_shown(options.water),
+          party_light_shown(options.party_light), fog_shown(options.fog), sky_shown(options.sky),
+          renderer_(renderer), prop_renderer_(prop_renderer), sky_(sky), library_(library), models_(models),
+          options_(options), lens_(library.steam_release(), options.field_of_view),
           party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light) {}
 
     Fly camera;
     bool props_shown = true;
+    bool monsters_shown = true;
+    bool items_shown = true;
     bool water_shown = true;
     bool party_light_shown = true;
     bool fog_shown = true;
@@ -136,7 +139,8 @@ public:
             renderer_.lights.push_back(party_light_.on_walls(level_.solids, feet, camera.yaw, flicker_, placements_));
         }
         renderer_.draw(commands, extent, to_clip, model_places_);
-        if (props_shown && !props_.empty()) {
+        if ((props_shown && first_monster_ != 0) || (monsters_shown && first_item_ != first_monster_) ||
+            (items_shown && props_.size() != first_item_)) {
             render::View view;
             view.world = glm::scale(glm::mat4(1.0F), glm::vec3(1.0F / level::world_units_per_level_unit)) *
                          render::ModelRenderer::upright();
@@ -147,15 +151,30 @@ public:
             if (renderer_.fog) {
                 view.fog = render::Fog{glm::make_vec3(fog_->colour.data()), fog_->start, fog_->end};
             }
+            const auto in_sight = prop_renderer_.in_sight(view, props_);
             if (renderer_.lit) {
                 light_props(party_light_shown ? std::optional(party_light_.on_things(
                                                     level_.solids, feet,
                                                     {camera.position.x, camera.position.y, camera.position.z},
                                                     placements_))
                                               : std::nullopt,
-                            prop_renderer_.in_sight(view, props_));
+                            in_sight);
             }
-            prop_renderer_.draw(commands, extent, view, renderer_.lit ? props_ : props_in_the_viewers_light_);
+            const auto& all = renderer_.lit ? props_ : props_in_the_viewers_light_;
+            shown_.clear();
+            props_in_sight_ = 0;
+            const auto take = [&](std::size_t from, std::size_t to, bool wanted) {
+                if (wanted) {
+                    shown_.insert(shown_.end(), all.begin() + static_cast<std::ptrdiff_t>(from),
+                                  all.begin() + static_cast<std::ptrdiff_t>(to));
+                }
+            };
+            take(0, first_monster_, props_shown);
+            take(first_monster_, first_item_, monsters_shown);
+            take(first_item_, all.size(), items_shown);
+            props_in_sight_ = static_cast<std::size_t>(
+                std::count(in_sight.begin(), in_sight.begin() + static_cast<std::ptrdiff_t>(first_monster_), true));
+            prop_renderer_.draw(commands, extent, view, shown_);
         }
         if (water_shown) {
             renderer_.draw_water(commands, extent, to_clip, camera.position, level::WaterMotion::at(seconds_));
@@ -169,6 +188,12 @@ public:
             flicker_ = static_cast<unsigned>(flickering_() % level::PartyLight::flickers);
         }
         prop_renderer_.advance(seconds);
+        if (monsters_shown) {
+            for (const auto body : moving_) {
+                const auto& drawable = prop_renderer_.drawable(body);
+                prop_renderer_.pose(drawable.posture(&*drawable.animation, static_cast<float>(seconds_)), body);
+            }
+        }
         sky_.advance(seconds);
         const bool turning_on = doors_open_ && std::ranges::any_of(level_.doors, &level::Door::turns_without_end);
         if (seconds <= 0.0F || !(doors_moving_ || turning_on)) {
@@ -239,9 +264,17 @@ public:
             shown += ", light where its samples were taken";
         }
         if (models_ != nullptr) {
-            const auto count = std::to_string(props_.size());
-            shown += ", " + (props_shown ? std::to_string(prop_renderer_.drawn()) + " of " + count + " props in sight"
+            const auto count = std::to_string(first_monster_);
+            shown += ", " + (props_shown ? std::to_string(props_in_sight_) + " of " + count + " props in sight"
                                          : count + " props hidden");
+            const auto said = [&](std::size_t number, const char* one, const char* many, bool is_shown) {
+                if (number != 0) {
+                    shown += ", " + std::to_string(number) + " " + (number == 1 ? one : many) +
+                             (is_shown ? "" : " hidden");
+                }
+            };
+            said(first_item_ - first_monster_, "monster", "monsters", monsters_shown);
+            said(props_.size() - first_item_, "item", "items", items_shown);
         }
         if (!level_.doors.empty()) {
             shown += ", " + std::to_string(level_.doors.size()) + (level_.doors.size() == 1 ? " door" : " doors") +
@@ -275,48 +308,74 @@ private:
         return 0;
     }
 
+    struct Loaded {
+        // What the renderer takes, until it has it.
+        model::Drawable whole;
+        std::optional<std::size_t> number;
+        // The meshes without their textures, as the model starts: what is measured.
+        model::Drawable shape;
+        model::Posture posture;
+    };
+    using LoadedModels = std::unordered_map<std::size_t, std::optional<Loaded>>;
+
+    // `load` reads the model of a number, or gives nothing where the game has no file for it. A
+    // model loaded once serves everything made of it.
+    template <typename Load>
+    static Loaded* loaded(LoadedModels& models, std::size_t number, const char* what, Load&& load) {
+        auto found = models.find(number);
+        if (found == models.end()) {
+            std::optional<Loaded> model;
+            try {
+                if (auto drawable = load(number)) {
+                    model.emplace();
+                    model->whole = std::move(*drawable);
+                    model->shape.meshes = model->whole.meshes;
+                    model->shape.models = model->whole.models;
+                    model->shape.animation = model->whole.animation;
+                    model->posture = model->shape.first_posture();
+                }
+            } catch (const std::exception& error) {
+                std::cerr << "dlview: " << what << ' ' << number << ": " << error.what() << '\n';
+                model.reset();
+            }
+            found = models.emplace(number, std::move(model)).first;
+        }
+        return found->second ? &*found->second : nullptr;
+    }
+
+    // Stands one more thing in the level. `moves` is for one whose animation the game plays on:
+    // a monster's.
+    void stand(Loaded& model, const model::Matrix& placement, const data::LightFactors& factors, bool moves) {
+        if (!model.number) {
+            model.number = prop_renderer_.add(std::move(model.whole));
+            if (moves && model.shape.animation) {
+                moving_.push_back(*model.number);
+            }
+        }
+        props_in_the_viewers_light_.push_back({*model.number, glm::make_mat4(placement.data())});
+        lit_props_.push_back({level::ball_of(model.shape, model.posture, placement), factors});
+    }
+
     // The props the game draws, each with the model of its kind, in the light of the level and
-    // of what the props carry, and on the level's walls the light that props paint there. A model
-    // loaded once serves every prop made of it.
+    // of what the props carry, and on the level's walls the light that props paint there; then
+    // the monsters the game draws, each as its body stands, and the items.
     void load_props() {
         props_.clear();
         props_in_the_viewers_light_.clear();
         lit_props_.clear();
         lights_.clear();
         prop_lights_.clear();
+        moving_.clear();
         prop_renderer_.clear();
+        first_monster_ = 0;
+        first_item_ = 0;
         if (models_ == nullptr || !library_.prop_kinds()) {
             return;
         }
-        struct Loaded {
-            // What the renderer takes, until it has it.
-            model::Drawable whole;
-            std::optional<std::size_t> number;
-            // The meshes without their textures, as the model starts: what is measured.
-            model::Drawable shape;
-            model::Posture posture;
-        };
-        std::unordered_map<std::size_t, std::optional<Loaded>> loaded;
-        const auto model_of = [&](const level::PlacedProp& prop) -> Loaded* {
-            auto found = loaded.find(prop.model);
-            if (found == loaded.end()) {
-                std::optional<Loaded> model;
-                try {
-                    if (auto drawable = models_->load_model(prop.model)) {
-                        model.emplace();
-                        model->whole = std::move(*drawable);
-                        model->shape.meshes = model->whole.meshes;
-                        model->shape.models = model->whole.models;
-                        model->shape.animation = model->whole.animation;
-                        model->posture = model->shape.first_posture();
-                    }
-                } catch (const std::exception& error) {
-                    std::cerr << "dlview: model " << prop.model << ": " << error.what() << '\n';
-                    model.reset();
-                }
-                found = loaded.emplace(prop.model, std::move(model)).first;
-            }
-            return found->second ? &*found->second : nullptr;
+        LoadedModels models;
+        const auto model_of = [&](const level::PlacedProp& prop) {
+            return loaded(models, prop.model, "model",
+                          [&](std::size_t number) { return models_->load_model(number); });
         };
 
         lights_ = level_.lights;
@@ -344,20 +403,53 @@ private:
                 ++left_out;
                 continue;
             }
-            if (!model->number) {
-                model->number = prop_renderer_.add(std::move(model->whole));
-            }
-            props_in_the_viewers_light_.push_back({*model->number, glm::make_mat4(prop.placement.data())});
-            lit_props_.push_back(
-                {level::ball_of(model->shape, model->posture, prop.placement),
-                 models_->prop_lights().factors_of(prop.kind, models_->models().model(prop.model))});
+            stand(*model, prop.placement,
+                  models_->prop_lights().factors_of(prop.kind, models_->models().model(prop.model)), false);
         }
-        props_ = props_in_the_viewers_light_;
-        choose_lights_of_props();
+        first_monster_ = props_in_the_viewers_light_.size();
         if (left_out != 0) {
             std::cerr << "dlview: " << level_.name << ": " << left_out
                       << " props left out, their models cannot be shown\n";
         }
+
+        const auto& usual = models_->prop_lights().usual;
+        LoadedModels bodies;
+        left_out = 0;
+        for (const auto& creature : level_.creatures.creatures) {
+            if (creature.unseen) {
+                continue;
+            }
+            auto* body = loaded(bodies, creature.body, "body",
+                                [&](std::size_t number) { return models_->load_body(number); });
+            if (body == nullptr) {
+                ++left_out;
+                continue;
+            }
+            stand(*body, creature.placement, usual, true);
+        }
+        first_item_ = props_in_the_viewers_light_.size();
+        if (left_out != 0) {
+            std::cerr << "dlview: " << level_.name << ": " << left_out
+                      << " monsters left out, their bodies cannot be shown\n";
+        }
+
+        LoadedModels item_models;
+        left_out = 0;
+        for (const auto& item : level_.items.items) {
+            auto* model = loaded(item_models, item.model, "item model",
+                                 [&](std::size_t number) { return models_->load_item_model(number); });
+            if (model == nullptr) {
+                ++left_out;
+                continue;
+            }
+            stand(*model, item.placement, usual, false);
+        }
+        if (left_out != 0) {
+            std::cerr << "dlview: " << level_.name << ": " << left_out
+                      << " items left out, their models cannot be shown\n";
+        }
+        props_ = props_in_the_viewers_light_;
+        choose_lights_of_props();
     }
 
     float hour() const { return std::clamp(options_.hour, 0.0F, 24.0F); }
@@ -472,8 +564,16 @@ private:
     const LevelOptions& options_;
     Lens lens_;
     Level level_;
+    // The props, from `first_monster_` on the monsters, and from `first_item_` on the items.
     std::vector<render::ModelRenderer::Placed> props_;
     std::vector<render::ModelRenderer::Placed> props_in_the_viewers_light_;
+    std::size_t first_monster_ = 0;
+    std::size_t first_item_ = 0;
+    // Those of them that the frame shows.
+    std::vector<render::ModelRenderer::Placed> shown_;
+    std::size_t props_in_sight_ = 0;
+    // The renderer's numbers of the bodies that move as they stand.
+    std::vector<std::size_t> moving_;
     std::vector<render::Light> prop_lights_;
     // Every light of the level and of what its props carry.
     std::vector<level::PointLight> lights_;
@@ -522,6 +622,11 @@ std::optional<data::SegmentTable> segments_for(const LevelOptions& options) {
     return data::SegmentTable::parse(formats::read_file(options.import_dir / data::SegmentTable::file_name));
 }
 
+LevelTables tables_of(const std::optional<ModelLibrary>& models) {
+    return models ? LevelTables{&models->models(), &models->bodies(), &models->items(), &models->item_models()}
+                  : LevelTables{};
+}
+
 std::size_t first_level(const LevelLibrary& library, const LevelOptions& options) {
     if (library.names().empty()) {
         throw std::runtime_error("no levels in " + options.game_dir.string());
@@ -534,8 +639,7 @@ std::size_t first_level(const LevelLibrary& library, const LevelOptions& options
 int shoot_level(const LevelOptions& options) {
     const auto models = models_for(options);
     const auto segments = segments_for(options);
-    const LevelLibrary library(options.game_dir, models ? &models->models() : nullptr,
-                               segments ? &*segments : nullptr);
+    const LevelLibrary library(options.game_dir, tables_of(models), segments ? &*segments : nullptr);
     const auto index = first_level(library, options);
     const render::Device device(options.device);
     render::PictureTarget target(device, options.size);
@@ -567,8 +671,7 @@ int show_level(const LevelOptions& options) {
 
     const auto models = models_for(options);
     const auto segments = segments_for(options);
-    const LevelLibrary library(options.game_dir, models ? &models->models() : nullptr,
-                               segments ? &*segments : nullptr);
+    const LevelLibrary library(options.game_dir, tables_of(models), segments ? &*segments : nullptr);
     const auto index = first_level(library, options);
     const Sdl sdl;
     const Window window(options.size);
@@ -634,6 +737,12 @@ int show_level(const LevelOptions& options) {
                     break;
                 case SDLK_O:
                     stage.props_shown = !stage.props_shown;
+                    break;
+                case SDLK_X:
+                    stage.monsters_shown = !stage.monsters_shown;
+                    break;
+                case SDLK_I:
+                    stage.items_shown = !stage.items_shown;
                     break;
                 case SDLK_F:
                     stage.open_or_shut_doors();

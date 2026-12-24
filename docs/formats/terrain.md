@@ -267,9 +267,9 @@ A u32 count, 910 in both releases, then that many records of 52 bytes:
 | 4 | i32 | −1. In memory, the handle of the object while it exists |
 | 8 | i32 | Id, counted from 1. The game keeps the object's handle in a table under it |
 | 12 | i32 | Number: a `D6PROP.DAT` record, an item, or a `D6MONS.DAT` record |
-| 16 | u16 | Monsters: an option handed to the routine that makes the monster. 0 to 6 |
+| 16 | u16 | Monsters: the second option of a level's monster record. 0 to 6 |
 | 18 | u16 | Flags, below |
-| 20 | i32 | Monsters: spawn flags handed to the same routine. 0, 1, 4, 5, 8, 9 or 12 |
+| 20 | i32 | Monsters: [spawn flags](../systems/monsters-and-items.md#a-monster). 0, 1, 4, 5, 8, 9 or 12 |
 | 24 | 3 × f32 | Position in world units. A height of 0 stands for the ground's, as in `TERRDATA.OBJ`: 48 monsters have it, and no prop or item |
 | 36 | 3 × f32 | Angles about X, Y and Z |
 | 48 | i32 | −1. In a saved game, where the state of the object is kept |
@@ -293,8 +293,16 @@ all three of its angles and at the scale of its model: see
 [terrain-drawing.md](../systems/terrain-drawing.md#what-is-placed-by-hand). Five props are
 tilted.
 
-The two options of a monster have the values of a level's
-[monster options](level.md#objects-bol); that they mean the same has not been checked.
+A monster is made by the routine that makes a level's (`00510720` calls `0049c220`), which
+takes the two options as it takes a level's
+[monster options](level.md#objects-bol). 56 of the 95 are set down on the ground, 36 stay at
+the height they are stored at, on what is built there or in it, two of them under the
+ground, and 3 are made unseen. They are of 37 bodies and stand on 38 blocks.
+
+An item is made by the routine that makes a level's too (`00510660` calls `0050e1b0`), with
+flags that the code gives it and not the file: see
+[monsters-and-items.md](../systems/monsters-and-items.md#an-item). The six items lie as
+four models.
 
 ## Files the game does not read
 

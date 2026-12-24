@@ -1,6 +1,8 @@
 #pragma once
 
 #include "engine/data/body_table.h"
+#include "engine/data/item_model_table.h"
+#include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/sprite_kind_table.h"
@@ -66,7 +68,18 @@ public:
     // The lights the game gives props of some kinds.
     const odl::data::PropLightTable& prop_lights() const { return prop_lights_; }
 
+    const odl::data::ItemTable& items() const { return items_; }
+    const odl::data::ItemModelTable& item_models() const { return item_models_; }
+    // The model of the table of item models that an item lies in the world as. Nothing when the
+    // table has none of that number, or the game no file for it.
+    std::optional<odl::model::Drawable> load_item_model(std::size_t number) const;
+
     const odl::data::BodyTable& bodies() const { return bodies_; }
+    // A body as the game makes a monster of it: its model, whose animation is the one the game
+    // plays by the number 0 on a body in the style it is set up in, which a monster stands in.
+    // The model keeps its file's own where the body has no such animation that Granny plays on
+    // it. Nothing when the game has no file for the body.
+    std::optional<odl::model::Drawable> load_body(std::size_t body) const;
     // The bodies of the game's table that are made of the model of `files()[index]`.
     std::vector<std::size_t> bodies_of(std::size_t index) const;
     // The place in `files` of a body's model. Throws when the game has no file for the body.
@@ -87,6 +100,8 @@ private:
     odl::data::TextureRules rules_;
     odl::data::ModelTable table_;
     odl::data::BodyTable bodies_;
+    odl::data::ItemTable items_;
+    odl::data::ItemModelTable item_models_;
     odl::data::PropLightTable prop_lights_;
     std::vector<std::filesystem::path> files_;
     // By file name in lower case.

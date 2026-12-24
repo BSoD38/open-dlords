@@ -29,24 +29,36 @@ Sun as_the_renderer_takes(const terrain::Sun& sun) {
 SceneryRenderer::SceneryRenderer(const Device& device, VkRenderPass render_pass)
     : models_(device, render_pass), cover_(device, render_pass) {}
 
-void SceneryRenderer::set_model(std::size_t number, model::Drawable drawable) {
-    if (has_model(number)) {
-        throw RenderError("the scenery has model " + std::to_string(number) + " already");
+void SceneryRenderer::add(ModelNumbers& numbers, std::size_t number, model::Drawable drawable, const char* what) {
+    if (numbers.contains(number)) {
+        throw RenderError("the scenery has " + std::string(what) + " " + std::to_string(number) + " already");
     }
-    models_by_number_.emplace(number, models_.add(std::move(drawable)));
+    numbers.emplace(number, models_.add(std::move(drawable)));
 }
 
-SceneryRenderer::Props SceneryRenderer::made_of(std::uint32_t block,
-                                                const std::vector<terrain::SceneryProp>& props) const {
+void SceneryRenderer::set_model(std::size_t number, model::Drawable drawable) {
+    add(models_by_number_, number, std::move(drawable), "model");
+}
+
+void SceneryRenderer::set_body(std::size_t number, model::Drawable drawable) {
+    add(bodies_by_number_, number, std::move(drawable), "body");
+}
+
+void SceneryRenderer::set_item_model(std::size_t number, model::Drawable drawable) {
+    add(item_models_by_number_, number, std::move(drawable), "item model");
+}
+
+SceneryRenderer::Props SceneryRenderer::made_of(std::uint32_t block, const std::vector<terrain::SceneryProp>& props,
+                                                const ModelNumbers& numbers, const char* what) const {
     constexpr float full_light = 255.0F;
     Props made;
     made.low = glm::dvec3(std::numeric_limits<double>::max());
     made.high = glm::dvec3(std::numeric_limits<double>::lowest());
     made.props.reserve(props.size());
     for (const auto& prop : props) {
-        const auto model = models_by_number_.find(prop.model);
-        if (model == models_by_number_.end()) {
-            throw RenderError("a prop of block " + std::to_string(block) + " is of model " +
+        const auto model = numbers.find(prop.model);
+        if (model == numbers.end()) {
+            throw RenderError("block " + std::to_string(block) + " has something of " + what + " " +
                               std::to_string(prop.model) + ", which the scenery was not given");
         }
         auto turned = glm::make_mat4(prop.placement.data());
@@ -74,13 +86,23 @@ SceneryRenderer::Props SceneryRenderer::made_of(std::uint32_t block,
 }
 
 void SceneryRenderer::set_block(std::uint32_t number, const std::vector<terrain::SceneryProp>& props) {
-    auto made = made_of(number, props);
+    auto made = made_of(number, props, models_by_number_, "model");
     blocks_[number].scenery = std::move(made);
 }
 
 void SceneryRenderer::set_placed(std::uint32_t number, const std::vector<terrain::SceneryProp>& props) {
-    auto made = made_of(number, props);
+    auto made = made_of(number, props, models_by_number_, "model");
     blocks_[number].placed = std::move(made);
+}
+
+void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters) {
+    auto made = made_of(number, monsters, bodies_by_number_, "body");
+    blocks_[number].monsters = std::move(made);
+}
+
+void SceneryRenderer::set_items(std::uint32_t number, const std::vector<terrain::SceneryProp>& items) {
+    auto made = made_of(number, items, item_models_by_number_, "item model");
+    blocks_[number].items = std::move(made);
 }
 
 void SceneryRenderer::set_sprite_kind(std::size_t number, const formats::Picture& picture, float sway) {
@@ -103,6 +125,43 @@ std::size_t SceneryRenderer::prop_count() const {
         count += placed_shown ? block.second.placed.props.size() : 0;
     }
     return count;
+}
+
+std::size_t SceneryRenderer::monster_count() const {
+    std::size_t count = 0;
+    for (const auto& block : blocks_) {
+        count += monsters_shown ? block.second.monsters.props.size() : 0;
+    }
+    return count;
+}
+
+std::size_t SceneryRenderer::item_count() const {
+    std::size_t count = 0;
+    for (const auto& block : blocks_) {
+        count += items_shown ? block.second.items.props.size() : 0;
+    }
+    return count;
+}
+
+std::size_t SceneryRenderer::pose_in_sight(const View& view, std::size_t first, std::size_t last) {
+    const auto monsters = std::span<const ModelRenderer::Placed>(placed_).subspan(first, last - first);
+    const auto seen = models_.in_sight(view, monsters);
+    bodies_in_sight_.clear();
+    for (std::size_t monster = 0; monster < monsters.size(); ++monster) {
+        if (seen[monster]) {
+            bodies_in_sight_.push_back(monsters[monster].model);
+        }
+    }
+    const auto in_sight = bodies_in_sight_.size();
+    std::sort(bodies_in_sight_.begin(), bodies_in_sight_.end());
+    bodies_in_sight_.erase(std::unique(bodies_in_sight_.begin(), bodies_in_sight_.end()), bodies_in_sight_.end());
+    for (const auto body : bodies_in_sight_) {
+        const auto& drawable = models_.drawable(body);
+        if (drawable.animation) {
+            models_.pose(drawable.posture(&*drawable.animation, static_cast<float>(seconds_)), body);
+        }
+    }
+    return in_sight;
 }
 
 void SceneryRenderer::advance(float seconds) {
@@ -149,6 +208,18 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
             }
         }
     }
+    const auto first_monster = placed_.size();
+    if (gone_at >= 0.0 && monsters_shown) {
+        for (const auto& held : blocks_) {
+            place(held.second.monsters, eye_to_clip, eye, gone_at);
+        }
+    }
+    const auto first_item = placed_.size();
+    if (gone_at >= 0.0 && items_shown) {
+        for (const auto& held : blocks_) {
+            place(held.second.items, eye_to_clip, eye, gone_at);
+        }
+    }
     own_suns_.clear();
     own_suns_.reserve(lit_on_their_own_.size());
     for (const auto& own : lit_on_their_own_) {
@@ -170,6 +241,9 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
     if (fog) {
         view.fog = Fog{glm::make_vec3(fog->colour.data()), fog->start, fog->end};
     }
+    monsters_in_sight_ = pose_in_sight(view, first_monster, first_item);
+    const auto items_seen = models_.in_sight(view, std::span<const ModelRenderer::Placed>(placed_).subspan(first_item));
+    items_in_sight_ = static_cast<std::size_t>(std::count(items_seen.begin(), items_seen.end(), true));
     models_.draw(commands, extent, view, placed_);
 
     if (cover_shown) {

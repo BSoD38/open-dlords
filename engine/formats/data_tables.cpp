@@ -103,6 +103,9 @@ MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
     monster.gender = reader.read<std::uint16_t>();
     monster.race = reader.read<std::uint16_t>();
 
+    reader.seek(0x26);
+    monster.height = reader.read<std::int16_t>();
+
     reader.seek(0x2C);
     for (auto& attribute : monster.attributes) {
         attribute = reader.read<std::uint16_t>();
@@ -113,7 +116,8 @@ MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
     monster.hit_points.sides = reader.read<std::uint32_t>();
     monster.hit_points.base = reader.read<std::uint32_t>();
 
-    reader.seek(0x9C);
+    reader.seek(0x98);
+    monster.radius = reader.read<std::int32_t>();
     monster.experience = reader.read<std::uint32_t>();
 
     reader.seek(0xA2);

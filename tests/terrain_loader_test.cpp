@@ -1,6 +1,8 @@
 #include "byte_builder.h"
+#include "inhabitants.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/level/items.h"
 #include "engine/model/placement.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/ground.h"
@@ -273,8 +275,18 @@ TEST_CASE("a loader that is let go with blocks left to load stops after the one 
 
 namespace {
 
-// Kind 1 is of model 1, a stick two units long along the file's x, kind 2 of model 2, which
-// cannot be had, and kind 3 of model 3, a stick as well.
+// Two units long along the file's x.
+model::Drawable a_stick() {
+    model::Drawable stick;
+    stick.models.push_back({"stick", {}});
+    model::Mesh mesh;
+    mesh.vertices = {{{0, 0, 0}, {}, {}}, {{2, 0, 0}, {}, {}}};
+    stick.meshes.push_back(std::move(mesh));
+    return stick;
+}
+
+// Kind 1 is of model 1, a stick, kind 2 of model 2, which cannot be had, and kind 3 of model 3, a
+// stick as well.
 struct Models {
     std::mutex mutex;
     std::vector<std::size_t> asked;
@@ -297,15 +309,7 @@ struct Models {
                         const std::lock_guard lock(mutex);
                         asked.push_back(model);
                     }
-                    if (model == 2) {
-                        return std::nullopt;
-                    }
-                    model::Drawable stick;
-                    stick.models.push_back({"stick", {}});
-                    model::Mesh mesh;
-                    mesh.vertices = {{{0, 0, 0}, {}, {}}, {{2, 0, 0}, {}, {}}};
-                    stick.meshes.push_back(std::move(mesh));
-                    return stick;
+                    return model == 2 ? std::nullopt : std::optional(a_stick());
                 },
                 {},
                 {},
@@ -582,6 +586,180 @@ TEST_CASE("a loader without a source of scenery reads no objects and gives no pr
         CHECK(bare_blocks[0].scenery.props.empty());
         CHECK(models.models_asked().empty());
     }
+}
+
+namespace {
+
+// Monster 1 is of body 1 and item 1 lies as the item model 1, both sticks; monster 2 is of body 2
+// and item 2 lies as the item model 2, neither of which can be had.
+struct Inhabitants {
+    std::mutex mutex;
+    std::vector<std::size_t> bodies;
+    std::vector<std::size_t> item_models;
+
+    terrain::ScenerySource::Inhabitants source() {
+        const auto reading = [this](std::vector<std::size_t>& asked) {
+            return [this, &asked](std::size_t number) {
+                const std::lock_guard lock(mutex);
+                asked.push_back(number);
+                return number == 2 ? std::nullopt : std::optional(a_stick());
+            };
+        };
+        return {monsters_of({{1}, {2}}),
+                bodies_of({1.0F, 2.0F, 3.0F}),
+                items_of({1, 2}),
+                item_models_of({{"", 0.0F}, {"cup.gr2", 4.0F}, {"gone.gr2", 1.0F}}),
+                reading(bodies),
+                reading(item_models)};
+    }
+
+    std::vector<std::size_t> bodies_asked() {
+        const std::lock_guard lock(mutex);
+        return bodies;
+    }
+
+    std::vector<std::size_t> item_models_asked() {
+        const std::lock_guard lock(mutex);
+        return item_models;
+    }
+};
+
+formats::TerrainPlacement placed_in(formats::TerrainPlacement::Kind what, std::size_t block, std::int32_t number,
+                                    float x, float y, float z) {
+    auto placement = placed_in(block, number, x, y, z);
+    placement.kind = what;
+    return placement;
+}
+
+} // namespace
+
+TEST_CASE("a loader gives each block the monsters and the items placed on it, and a body or a model of an item "
+          "with the first that has it") {
+    using Kind = formats::TerrainPlacement::Kind;
+    Reads reads;
+    reads.placements = {placed_in(Kind::Monster, 3, 1, 3000.0F, 950.0F, 2000.0F),
+                        placed_in(Kind::Item, 3, 1, 3000.0F, 250.0F, 4000.0F),
+                        placed_in(3, 1, 500.0F, 0.0F, 500.0F),
+                        placed_in(Kind::Monster, 4, 1, 100.0F, 0.0F, 200.0F),
+                        placed_in(Kind::Monster, 4, 2, 300.0F, 0.0F, 400.0F),
+                        placed_in(Kind::Item, 4, 2, 500.0F, 0.0F, 600.0F),
+                        placed_in(Kind::Item, 4, 1, 700.0F, 0.0F, 800.0F),
+                        placed_in(Kind::Monster, 9, 1, 100.0F, 0.0F, 100.0F)};
+    Models models;
+    Inhabitants inhabitants;
+    auto scenery = models.source();
+    scenery.inhabitants = inhabitants.source();
+    terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
+    const std::vector<std::uint32_t> wanted{3, 4};
+    loader.request(wanted);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+
+    const auto& third = blocks[0];
+    CHECK(third.monsters.refused + third.monsters.without_model + third.monsters.unseen == 0);
+    REQUIRE(third.monsters.monsters.size() == 1);
+    const auto& monster = third.monsters.monsters[0];
+    CHECK(monster.kind == 1);
+    CHECK(monster.model == 1);
+    // On the ground of its block, facing as it is placed, at the scale of its body, in the block's shade.
+    const formats::Vec3 stands{3.0F * Terrain::block_size + 3000.0F, 300.0F, 2000.0F};
+    CHECK(monster.position == stands);
+    CHECK(monster.placement == model::placement(stands, {0, 256, 0}, 2.0F));
+    CHECK(monster.shade == 30);
+    CHECK(monster.radius == doctest::Approx(2.0).epsilon(0.02));
+    CHECK_FALSE(monster.factors.has_value());
+
+    CHECK(third.items.refused + third.items.without_model == 0);
+    REQUIRE(third.items.items.size() == 1);
+    const auto& item = third.items.items[0];
+    CHECK(item.kind == 1);
+    CHECK(item.model == 1);
+    // At its own height, at the scale of its model.
+    const formats::Vec3 lies{3.0F * Terrain::block_size + 3000.0F, 250.0F, 4000.0F};
+    CHECK(item.position == lies);
+    CHECK(item.placement == model::placement(lies, {0, 256, 0}, 4.0F));
+    CHECK(item.shade == 30);
+    CHECK(item.radius == doctest::Approx(4.0).epsilon(0.02));
+
+    REQUIRE(third.bodies.size() == 1);
+    CHECK(third.bodies[0].number == 1);
+    CHECK(third.bodies[0].drawable.meshes.size() == 1);
+    REQUIRE(third.item_models.size() == 1);
+    CHECK(third.item_models[0].number == 1);
+    // The prop of the same number has the model of that number, which is another.
+    CHECK(third.placed.props.size() == 1);
+    REQUIRE(third.models.size() == 1);
+    CHECK(third.models[0].number == 1);
+
+    const auto& fourth = blocks[1];
+    CHECK(fourth.monsters.without_model == 1);
+    REQUIRE(fourth.monsters.monsters.size() == 1);
+    CHECK(fourth.monsters.monsters[0].position.y == 400.0F);
+    CHECK(fourth.items.without_model == 1);
+    REQUIRE(fourth.items.items.size() == 1);
+    CHECK(fourth.items.items[0].position.y == 400.0F + level::item_over_the_ground);
+    CHECK(fourth.bodies.empty());
+    CHECK(fourth.item_models.empty());
+    CHECK(fourth.models.empty());
+
+    CHECK(inhabitants.bodies_asked() == std::vector<std::size_t>{1, 2});
+    CHECK(inhabitants.item_models_asked() == std::vector<std::size_t>{1, 2});
+    CHECK(models.models_asked() == std::vector<std::size_t>{1});
+
+    SUBCASE("and one whose source has no inhabitants gives neither") {
+        Reads again;
+        again.placements = reads.placements;
+        Models alone;
+        terrain::BlockLoader bare(again.source(), noise(), alone.source());
+        bare.request(wanted);
+        const auto bare_blocks = all_of(bare);
+        REQUIRE(bare_blocks.size() == 2);
+        for (const auto& block : bare_blocks) {
+            CHECK(block.monsters.monsters.empty());
+            CHECK(block.items.items.empty());
+            CHECK(block.bodies.empty());
+            CHECK(block.item_models.empty());
+        }
+        CHECK(bare_blocks[0].placed.props.size() == 1);
+    }
+}
+
+TEST_CASE("a body and a model of an item that a failed block read come with the next block that has them") {
+    using Kind = formats::TerrainPlacement::Kind;
+    Reads reads;
+    // What is placed at block 17's edge takes its shade from block 16's grid, which cannot be read.
+    reads.unreadable = 16;
+    reads.placements = {placed_in(Kind::Item, 17, 1, 600.0F, 0.0F, 6000.0F),
+                        placed_in(Kind::Monster, 17, 1, 500.0F, 0.0F, 6000.0F),
+                        placed_in(Kind::Monster, 20, 1, 5000.0F, 0.0F, 6000.0F),
+                        placed_in(Kind::Item, 20, 1, 5000.0F, 0.0F, 7000.0F)};
+    Models models;
+    Inhabitants inhabitants;
+    auto scenery = models.source();
+    scenery.inhabitants = inhabitants.source();
+    terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
+    const std::vector<std::uint32_t> wanted{17, 20};
+    loader.request(wanted);
+
+    std::vector<terrain::LoadedBlock> blocks;
+    std::size_t failures = 0;
+    while (loader.wait()) {
+        try {
+            for (auto& block : loader.take(8)) {
+                blocks.push_back(std::move(block));
+            }
+        } catch (const formats::FormatError&) {
+            ++failures;
+        }
+    }
+    CHECK(failures == 1);
+    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
+    REQUIRE(blocks[0].bodies.size() == 1);
+    CHECK(blocks[0].bodies[0].number == 1);
+    CHECK(blocks[0].monsters.monsters.size() == 1);
+    CHECK(inhabitants.bodies_asked() == std::vector<std::size_t>{1, 1});
+    REQUIRE(blocks[0].item_models.size() == 1);
+    CHECK(blocks[0].items.items.size() == 1);
 }
 
 TEST_CASE("a model that a failed block read comes with the next block that has it") {

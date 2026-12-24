@@ -1,0 +1,60 @@
+#include "engine/level/creatures.h"
+
+#include "engine/level/floor.h"
+#include "engine/level/props.h"
+#include "engine/model/placement.h"
+
+namespace odl::level {
+
+using formats::MonsterRecord;
+
+std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& monsters,
+                                const data::BodyTable& bodies, bool with_terrain, const RestingPlace& resting_place) {
+    if (spawn.monster == 0 || spawn.monster > monsters.count()) {
+        return std::nullopt;
+    }
+    const auto kind = MonsterRecord::parse(monsters.record(spawn.monster));
+    Creature creature;
+    creature.kind = spawn.monster;
+    creature.body = kind.body < 0 ? 0 : static_cast<std::size_t>(kind.body);
+    creature.position = spawn.position;
+    creature.heading = spawn.angles.y;
+    if ((spawn.flags & KeepsItsPlace) == 0) {
+        creature.position = resting_place(creature.position).value_or(creature.position);
+    }
+    creature.placement = model::placement(creature.position, {0.0F, creature.heading, 0.0F},
+                                          bodies.body(creature.body).model.scale);
+    const bool hides = (spawn.flags & Hides) != 0 && ((spawn.flags & HidesIndoors) != 0 || with_terrain) &&
+                       (kind.flags & MonsterRecord::HidesInTheGround) != 0;
+    creature.unseen = hides || (kind.flags & MonsterRecord::Unseen) != 0;
+    creature.dead = (spawn.flags & Dead) != 0;
+    return creature;
+}
+
+RestingPlace resting_place_in(const formats::LevelBsp& bsp) {
+    return [&bsp](const formats::Vec3& place) -> std::optional<formats::Vec3> {
+        constexpr float units = world_units_per_level_unit;
+        const auto rest = resting_place(bsp, {place.x / units, place.y / units, place.z / units});
+        return rest ? std::optional(formats::Vec3{rest->x * units, rest->y * units, rest->z * units}) : std::nullopt;
+    };
+}
+
+PlacedCreatures placed_creatures(const formats::LevelObjects& objects, const formats::RecordTable& monsters,
+                                 const data::BodyTable& bodies, const formats::LevelBsp& bsp, bool with_terrain) {
+    const auto resting_place = resting_place_in(bsp);
+    PlacedCreatures placed;
+    for (const auto& object : objects.objects) {
+        if (object.kind != formats::LevelObjects::Kind::Monster) {
+            continue;
+        }
+        if (const auto creature = spawned({object.number, object.position, object.angles, object.options[0]},
+                                          monsters, bodies, with_terrain, resting_place)) {
+            placed.creatures.push_back(*creature);
+        } else {
+            ++placed.refused;
+        }
+    }
+    return placed;
+}
+
+} // namespace odl::level

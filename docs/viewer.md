@@ -152,8 +152,9 @@ level's lightmaps, both laid as the game lays them
 file places in it, each where the game stands it
 ([systems/model-drawing.md](systems/model-drawing.md#where-a-prop-stands)) and lit by the
 level's lights as the game lights a model of its kind in the release that is shown
-([systems/model-drawing.md](systems/model-drawing.md#the-light)), and a camera that flies
-through them. The walls have the light that props such as torches paint on them
+([systems/model-drawing.md](systems/model-drawing.md#the-light)), the level's monsters and
+items, and a camera that flies through them. The walls have the light that props such as
+torches paint on them
 ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint)). The
 props need [the import](#the-import); with `--no-props` the viewer needs nothing of it,
 and shows the walls as the level's files light them.
@@ -188,6 +189,14 @@ viewer looks for and does not open. The fog comes from [the import](#the-import)
 A level under the sky has [the sky](#the-sky) over it, where its walls leave the view open.
 Which levels those are comes from the import too.
 
+The monsters that the level's object file places stand where the game puts them
+([systems/monsters-and-items.md](systems/monsters-and-items.md)): each as the body of its
+kind, facing the way it is placed, and set down on the floor under it unless its record
+keeps it where it is. A monster stands in the animation that the game starts a creature in
+and moves as that has it, all those of one body alike. The items lie where the file has
+them, each as the model of its item. Both are lit by the level's lights as a prop without
+light factors of its own is. A monster that the game makes unseen is left out.
+
 | Option | Does |
 |---|---|
 | `--waypoint <number>` | Stands at that waypoint of the level, eyes a little above it, looking the way of its first link. Without it the viewer takes the first waypoint that leads to another; some levels begin with waypoints outside their walls that lead nowhere |
@@ -198,6 +207,7 @@ Which levels those are comes from the import too.
 | `--light-alone` | Shows the light on white walls |
 | `--light-where-taken` | Moves the light a quarter of a sample, to where the level compiler worked it out ([systems/level-drawing.md](systems/level-drawing.md#coordinates)). The game draws it without that |
 | `--no-props` | Shows the walls alone, and imports nothing |
+| `--no-monsters`, `--no-items` | Shows every level without its monsters, without its items |
 | `--doors <0-1>` | Shows every level with its doors that far open: 0 for shut, 1 for open |
 | `--no-water` | Shows every level without its water |
 | `--no-party-light` | Shows every level without the light the party carries |
@@ -221,6 +231,8 @@ Which levels those are comes from the import too.
 | L | The walls with their light, without it, the light alone. Without it the props are lit by one far light of the viewer's own |
 | M | Moves the light to where it was worked out, and back |
 | O | The props, shown and hidden |
+| X | The monsters, shown and hidden |
+| I | The items, shown and hidden |
 | F | Opens the level's doors, or shuts them |
 | H | The water, hidden and shown |
 | T | The light the party carries, off and on |
@@ -230,7 +242,8 @@ Which levels those are comes from the import too.
 
 The window's title has the level's name, the number of faces drawn, what is shown of the
 light when that is not the game's, how many of the props were in sight in the last frame,
-the number of doors and whether they are open, whether the level has water, whether the
+the number of monsters and of items and whether they are hidden, the number of doors and
+whether they are open, whether the level has water, whether the
 party's light or the fog is off, whether the level is under the sky, and where the camera
 is, which `--at` takes.
 
@@ -246,7 +259,9 @@ What is not there yet:
 - The sprites and flames that go with a prop, such as a torch's flame and the fire on the
   logs of a fireplace, which are dark here but for the glow of the light at their heart.
   The leaves of a tree in a pot are drawn.
-- The monsters and items of the level.
+- What a monster wears and holds, and the mirroring of every second one: each is the bare
+  body of its kind. Monsters that hide, and what the game has a monster do.
+- Props set down on the ground as the monsters are.
 
 Props the game makes without drawing them, or switched off, are left out. A prop whose
 model the install has no file for is left out too, and the viewer says how many: the Steam
@@ -280,6 +295,11 @@ With them stand the props that are placed by hand
 walls, gates and houses of the towns, bridges, palisades and tents, and the chests,
 tables, signs and lanterns in and around them, lit and left out with distance as the
 scenery is. One that moves holds the start of its model's own animation, as in a level.
+
+The monsters and the items that the same list places are there as well
+([systems/monsters-and-items.md](systems/monsters-and-items.md)): a monster on the ground
+or at the height its record keeps it at, an item where it is stored. They are lit, fogged
+and left out with distance as the props are, and a monster moves as in a level.
 
 Between them grow the grass, the scrub and the flowers
 ([systems/terrain-drawing.md](systems/terrain-drawing.md#the-ground-cover)): pictures that
@@ -324,9 +344,10 @@ game's red sky. The fog, the hours and the places of arrival come from
 | `--light-alone` | Shows the shade and the light on white ground |
 | `--no-roads` | Leaves the roads out |
 | `--no-water` | Leaves the water out |
-| `--no-props` | Leaves out all that stands on the ground: the scenery's props, the placed props and the ground cover |
+| `--no-props` | Leaves out all that stands on the ground: the scenery's props, the placed props, the monsters, the items and the ground cover |
 | `--no-cover` | Leaves the ground cover out |
 | `--no-placed` | Leaves out the props that are placed by hand |
+| `--no-monsters`, `--no-items` | Leaves out the monsters, the items |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
 | `--no-sky` | Leaves out the stars, the moon and the clouds |
 | `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown and the clouds have drifted |
@@ -349,21 +370,24 @@ game's red sky. The fog, the hours and the places of arrival come from
 | O | The scenery's props, hidden and shown |
 | U | The ground cover, hidden and shown |
 | B | The placed props, hidden and shown |
+| X | The monsters, hidden and shown |
+| I | The items, hidden and shown |
 | G | The fog, off and on |
 | Y | The sky, hidden and shown |
 | V, C | The ground drawn a quarter farther, and as much less far, between 8 and 4,096 cells |
 | Escape | Leaves |
 
 The window's title has how many of the blocks held were in sight in the last frame, how
-many of their props and how many sprites of ground cover the blocks in sight hold, the
-reach in cells, the hour, what is left out, whether the camera is
-under the red sky, where the camera is, which `--at` takes, and how many frames a second
+many of their props, of their monsters and of their items, how many sprites of ground
+cover the blocks in sight hold, the reach in cells, the hour, what is left out, whether the
+camera is under the red sky, where the camera is, which `--at` takes, and how many frames a second
 were shown over the last half second.
 
 What is not there yet:
 
-- The items and monsters placed on the terrain, and the fire and the flames of its props.
-- The fading of a prop near the view's end: it is there or not.
+- What a monster wears and holds, mirrored monsters and those that hide, as in a level.
+- The fire and the flames of the props.
+- The fading of a prop, a monster or an item near the view's end: it is there or not.
 - The light the party carries, and every other light on the ground and on the props.
 - The Steam release's weather.
 - The camera goes through the ground and under the water, which it sees from below.
@@ -426,7 +450,8 @@ The viewer needs the names that the executable lists for its textures
 ([formats/texture-rules.md](formats/texture-rules.md#getting-the-rules)), the table of
 bodies, and for the props of a level or of the overworld the table of models, the lights
 that props carry and paint, and how much a prop takes of the light on it
-([formats/prop-lights.md](formats/prop-lights.md)). Before it shows the first model
+([formats/prop-lights.md](formats/prop-lights.md)), and for the items the table of items
+and that of their models ([formats/item-model-table.md](formats/item-model-table.md)). Before it shows the first model
 or level, or the overworld, which needs the segments' settings
 ([formats/segment-table.md](formats/segment-table.md)), it has the importer write them, with the rest of what the importer takes out of
 the executable. Without `--import-dir` the imported files go
@@ -447,6 +472,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights or in the view's sun, summed as the game's shaders sum them. Skins on the graphics card, each copy in a posture of its own. Leaves out the copies that a `Frustum` excludes, draws the others from near to far by their `DepthSlices`, and the rigid meshes and the leaves of a model's copies by instancing |
 | `odl::model::placement` | Where the game stands an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props` | The props of a level's object file, each with its model and its placement |
+| `odl::level::placed_creatures`, `placed_items`, `resting_place` | The monsters and the items of a level's object file, each with what it is drawn as and where the game puts it, and where a thing that the game sets down comes to rest |
 | `odl::level::ball_of` | The ball the game measures around a placed model, by which it chooses the model's lights |
 | `odl::level::point_lights`, `sees`, `lighting_of` | The lights of a level's files, whether a wall stands between two points, and the lights the game chooses for a thing in the level |
 | `odl::level::carried_lights`, `bone_in_the_world` | The lights that the game gives a placed prop, and where a bone of its model is |
@@ -460,9 +486,10 @@ are written again only when the executable is another one or the formats have ch
 | `odl::terrain::BlockLoader`, `texture_levels` | Reads and builds the blocks wanted on a thread of its own, with the levels of detail of the textures they bring, and hands them over when they are ready |
 | `odl::terrain::day_colours`, `under_red_sky`, `fog_of` | The light of the day on the overworld by the release's numbers, where the red sky lies, and the overworld's fog |
 | `odl::terrain::scenery_of`, `placed_scenery_of`, `height_at`, `shade_under` | The props of a block's scenery and those placed on it by hand: where each stands, on the ground or at a height of its own, its ball and the shade under it |
+| `odl::terrain::placed_monsters_of`, `placed_items_of` | The monsters and the items placed on a block, likewise |
 | `odl::terrain::sun_of`, `sunlight` | The light of the day outdoors: what of it is the same for every thing, and the light one thing has of it by its ball and its shade |
 | `odl::terrain::cover_of`, `cover_reach`, `cover_sway_at` | The ground cover of a block: its sprites as the game makes them, how far they are drawn, and the wind in them at a time |
-| `odl::render::SceneryRenderer` | Draws the props of the blocks it is given, the scenery's and the placed ones, from where the eye is, in the sun of the day, through `ModelRenderer`, and their ground cover through `CoverRenderer` |
+| `odl::render::SceneryRenderer` | Draws the props of the blocks it is given, the scenery's and the placed ones, their monsters and their items, from where the eye is, in the sun of the day, through `ModelRenderer`, and their ground cover through `CoverRenderer` |
 | `odl::render::CoverRenderer` | Draws the ground cover of the blocks it is given: each sprite stood up, swayed, lit, fogged and faded by the card |
 | `odl::render::TerrainRenderer` | Draws blocks of the overworld from where the eye is: the ground with its textures from one stack, its roads and its colour, and the water. Leaves out the blocks that `out_of_sight` finds beyond an edge of the view |
 | `odl::sky::stars`, `star_colour`, `moon_direction`, `Clouds` | The sky as the game makes it: where its stars are and what colour each has, where the moon stands at an hour, and its clouds as they drift and fade |

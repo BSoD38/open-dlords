@@ -49,6 +49,7 @@ constexpr std::string_view water_folder = "waterart";
 constexpr std::string_view wave_heights = "WaterbumpB01.bmp";
 constexpr std::string_view mirrored_at_the_start = "skywrapE.bmp";
 constexpr std::string_view prop_kinds = "D6PROP.DAT";
+constexpr std::string_view monster_kinds = "D6MONS.DAT";
 
 // The overworld is the game's segment 0.
 constexpr std::size_t overworld_segment = 0;
@@ -125,21 +126,38 @@ std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& optio
                 }
             };
         }
-        return terrain::ScenerySource{
-            formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size), models->models(),
-            [models](std::size_t model) -> std::optional<model::Drawable> {
+        using Read = std::optional<model::Drawable> (ModelLibrary::*)(std::size_t) const;
+        const auto reading = [models](Read read, const char* what) {
+            return [models, read, what](std::size_t number) -> std::optional<model::Drawable> {
                 try {
-                    if (auto drawable = models->load_model(model)) {
+                    if (auto drawable = ((*models).*read)(number)) {
                         return drawable;
                     }
-                    std::cerr << "dlview: model " << model << ": the game has no file for it\n";
+                    std::cerr << "dlview: " << what << ' ' << number << ": the game has no file for it\n";
                 } catch (const std::exception& error) {
-                    std::cerr << "dlview: model " << model << ": " << error.what() << '\n';
+                    std::cerr << "dlview: " << what << ' ' << number << ": " << error.what() << '\n';
                 }
                 return std::nullopt;
-            },
-            models->sprite_kinds().kinds, std::move(sprite), rules,
-            models->prop_lights().outdoors_lit_by_their_models};
+            };
+        };
+        std::optional<terrain::ScenerySource::Inhabitants> inhabitants;
+        if (options.monsters || options.items) {
+            const auto monsters = formats::find_file_ignoring_case(options.game_dir, monster_kinds);
+            if (!monsters) {
+                throw std::runtime_error("no " + std::string(monster_kinds) + " in " + options.game_dir.string());
+            }
+            inhabitants = terrain::ScenerySource::Inhabitants{
+                formats::RecordTable::parse(formats::read_file(*monsters), formats::MonsterRecord::size),
+                models->bodies(),
+                models->items(),
+                models->item_models(),
+                reading(&ModelLibrary::load_body, "body"),
+                reading(&ModelLibrary::load_item_model, "item model")};
+        }
+        return terrain::ScenerySource{
+            formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size), models->models(),
+            reading(&ModelLibrary::load_model, "model"), models->sprite_kinds().kinds, std::move(sprite), rules,
+            models->prop_lights().outdoors_lit_by_their_models, std::move(inhabitants)};
     } catch (const std::exception& error) {
         std::cerr << "dlview: no scenery, " << error.what() << '\n';
         return std::nullopt;
@@ -156,7 +174,7 @@ fs::path terrain_folder(const fs::path& game_dir) {
 
 terrain::BlockSource block_source(const formats::TerrainFiles& files, const TerrainOptions& options) {
     auto source = terrain::BlockSource::reading(files);
-    if (!options.placed) {
+    if (!options.placed && !options.monsters && !options.items) {
         source.placements.clear();
     }
     return source;
@@ -168,7 +186,8 @@ public:
     Stage(render::TerrainRenderer& renderer, render::SceneryRenderer& scenery, SkyView& sky,
           const TerrainOptions& options)
         : water_shown(options.water), cover_shown(options.cover), placed_shown(options.placed),
-          fog_shown(options.fog), sky_shown(options.sky),
+          monsters_shown(options.monsters), items_shown(options.items), fog_shown(options.fog),
+          sky_shown(options.sky),
           hour(std::clamp(options.hour, 0.0F, 24.0F)),
           renderer_(renderer), scenery_(scenery), sky_(sky), files_(terrain_folder(options.game_dir)),
           segments_(segments_of(options)),
@@ -245,6 +264,8 @@ public:
     bool props_shown = true;
     bool cover_shown = true;
     bool placed_shown = true;
+    bool monsters_shown = true;
+    bool items_shown = true;
     bool fog_shown = true;
     bool sky_shown = true;
     float hour = 12.0F;
@@ -336,6 +357,12 @@ public:
             for (auto& model : block.models) {
                 scenery_.set_model(model.number, std::move(model.drawable));
             }
+            for (auto& body : block.bodies) {
+                scenery_.set_body(body.number, std::move(body.drawable));
+            }
+            for (auto& model : block.item_models) {
+                scenery_.set_item_model(model.number, std::move(model.drawable));
+            }
             for (const auto& picture : block.pictures) {
                 const float sway = models_->sprite_kinds().kind(picture.kind).sway;
                 scenery_.set_sprite_kind(picture.kind, picture.picture, sway);
@@ -345,10 +372,14 @@ public:
                 renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
                 scenery_.set_block(block.number, block.scenery.props);
                 scenery_.set_placed(block.number, block.placed.props);
+                scenery_.set_monsters(block.number, block.monsters.monsters);
+                scenery_.set_items(block.number, block.items.items);
                 scenery_.set_cover(block.number, block.cover.sprites);
             }
             props_left_out_ += block.scenery.refused + block.scenery.without_model;
             props_left_out_ += block.placed.refused + block.placed.without_model;
+            monsters_left_out_ += block.monsters.refused + block.monsters.without_model;
+            items_left_out_ += block.items.refused + block.items.without_model;
             sprites_left_out_ += block.cover.refused + block.cover.without_picture;
         }
         return std::all_of(wanted.begin(), wanted.end(),
@@ -382,9 +413,11 @@ public:
         renderer_.fog = fog_shown ? std::optional(fog_now()) : std::nullopt;
         renderer_.day = terrain::day_colours(rules_, daylight(), under_red_sky());
         renderer_.draw(commands, extent, eye_to_clip, eye);
-        if (has_props_ && (props_shown || placed_shown || cover_shown)) {
+        if (has_props_ && (props_shown || placed_shown || cover_shown || monsters_shown || items_shown)) {
             scenery_.props_shown = props_shown;
             scenery_.placed_shown = placed_shown;
+            scenery_.monsters_shown = monsters_shown;
+            scenery_.items_shown = items_shown;
             scenery_.cover_shown = cover_shown;
             scenery_.lit = renderer_.lit;
             scenery_.day = renderer_.day;
@@ -413,6 +446,13 @@ public:
             shown += ", " + std::to_string(scenery_.props_in_sight()) + " of " +
                      std::to_string(scenery_.prop_count()) + " props";
         }
+        const auto among = [&](std::size_t in_sight, std::size_t held_now, const char* what) {
+            if (has_props_ && held_now != 0) {
+                shown += ", " + std::to_string(in_sight) + " of " + std::to_string(held_now) + " " + what;
+            }
+        };
+        among(scenery_.monsters_in_sight(), scenery_.monster_count(), "monsters");
+        among(scenery_.items_in_sight(), scenery_.item_count(), "items");
         if (has_props_ && cover_shown && scenery_.sprite_count() != 0) {
             shown += ", " + std::to_string(scenery_.sprites_in_sight()) + " of " +
                      std::to_string(scenery_.sprite_count()) + " sprites";
@@ -422,6 +462,8 @@ public:
 
     // Props and sprites of the ground cover that the blocks taken so far could not make.
     std::size_t props_left_out() const { return props_left_out_; }
+    std::size_t monsters_left_out() const { return monsters_left_out_; }
+    std::size_t items_left_out() const { return items_left_out_; }
     std::size_t sprites_left_out() const { return sprites_left_out_; }
 
     std::string title() const {
@@ -447,6 +489,12 @@ public:
         }
         if (has_props_ && !placed_shown) {
             shown += ", placed props hidden";
+        }
+        if (has_props_ && !monsters_shown) {
+            shown += ", monsters hidden";
+        }
+        if (has_props_ && !items_shown) {
+            shown += ", items hidden";
         }
         if (!fog_shown) {
             shown += ", no fog";
@@ -539,6 +587,8 @@ private:
     std::shared_ptr<const ModelLibrary> models_;
     bool has_props_ = false;
     std::size_t props_left_out_ = 0;
+    std::size_t monsters_left_out_ = 0;
+    std::size_t items_left_out_ = 0;
     std::size_t sprites_left_out_ = 0;
     formats::TerrainFiles files_;
     data::SegmentTable segments_;
@@ -567,6 +617,12 @@ int shoot_terrain(const TerrainOptions& options) {
     stage.load_whole_view();
     if (stage.props_left_out() != 0) {
         std::cerr << "dlview: " << stage.props_left_out() << " props left out, they cannot be made\n";
+    }
+    if (stage.monsters_left_out() != 0) {
+        std::cerr << "dlview: " << stage.monsters_left_out() << " monsters left out, they cannot be made\n";
+    }
+    if (stage.items_left_out() != 0) {
+        std::cerr << "dlview: " << stage.items_left_out() << " items left out, they cannot be made\n";
     }
     if (stage.sprites_left_out() != 0) {
         std::cerr << "dlview: " << stage.sprites_left_out() << " sprites of the ground cover left out\n";
@@ -667,6 +723,12 @@ int show_terrain(const TerrainOptions& options) {
                     break;
                 case SDLK_B:
                     stage.placed_shown = !stage.placed_shown;
+                    break;
+                case SDLK_X:
+                    stage.monsters_shown = !stage.monsters_shown;
+                    break;
+                case SDLK_I:
+                    stage.items_shown = !stage.items_shown;
                     break;
                 case SDLK_G:
                     stage.fog_shown = !stage.fog_shown;

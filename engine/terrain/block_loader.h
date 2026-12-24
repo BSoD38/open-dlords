@@ -54,6 +54,18 @@ struct ScenerySource {
     // The kinds of prop that the game lights by the numbers of their models where there is
     // terrain, in rising order.
     std::vector<std::uint16_t> lit_by_their_models{};
+    // What the monsters and the items among what is placed by hand are made by. Without it the
+    // blocks have neither. A loader calls `body` and `item_model` as it calls `model`.
+    struct Inhabitants {
+        formats::RecordTable monsters;
+        data::BodyTable bodies;
+        data::ItemTable items;
+        data::ItemModelTable item_models;
+        // Reads the model of a body with the animation a monster of it stands in as its own.
+        std::function<std::optional<model::Drawable>(std::size_t body)> body;
+        std::function<std::optional<model::Drawable>(std::size_t model)> item_model;
+    };
+    std::optional<Inhabitants> inhabitants{};
 };
 
 struct GroundTexture {
@@ -63,7 +75,7 @@ struct GroundTexture {
 };
 
 struct SceneryModel {
-    // In the game's table of models.
+    // In the game's table of models, of bodies or of item models.
     std::size_t number = 0;
     model::Drawable drawable;
 };
@@ -86,6 +98,12 @@ struct LoadedBlock {
     Scenery placed;
     // The models of the props of both, which come once as the textures do.
     std::vector<SceneryModel> models;
+    // The monsters and the items among what is placed on it by hand, with the bodies and the
+    // models they bring. None from a loader whose source has no inhabitants.
+    Monsters monsters;
+    Items items;
+    std::vector<SceneryModel> bodies;
+    std::vector<SceneryModel> item_models;
     Cover cover;
     // The pictures of its ground cover, which come once as well.
     std::vector<CoverPicture> pictures;
@@ -128,7 +146,10 @@ private:
     // The worker's own.
     std::vector<bool> textures_given_;
     // The vertices each model met so far is measured by; none for a model that cannot be had.
-    std::unordered_map<std::size_t, std::optional<std::vector<formats::Vec3>>> measured_;
+    using Measured = std::unordered_map<std::size_t, std::optional<std::vector<formats::Vec3>>>;
+    Measured measured_;
+    Measured measured_bodies_;
+    Measured measured_item_models_;
     // How many times as high as wide the picture of each kind of sprite met so far is; none for
     // a kind whose picture cannot be had.
     std::unordered_map<std::size_t, std::optional<std::uint32_t>> tall_;

@@ -58,6 +58,8 @@ struct Options {
     bool light_alone = false;
     bool lightmaps_where_taken = false;
     bool no_props = false;
+    bool no_monsters = false;
+    bool no_items = false;
     bool no_cover = false;
     bool no_placed = false;
     std::optional<float> doors;
@@ -103,6 +105,10 @@ int usage() {
                  "  --no-props            Show a level without the props that stand in it, which\n"
                  "                        needs nothing imported from the game's executable, or\n"
                  "                        the overworld with nothing standing on its ground\n"
+                 "  --no-monsters         Show a level or the overworld without the monsters and\n"
+                 "                        people that are placed there\n"
+                 "  --no-items            Show a level or the overworld without the items that lie\n"
+                 "                        there\n"
                  "  --no-cover            Show the overworld without the grass, scrub and flowers\n"
                  "                        on its ground\n"
                  "  --no-placed           Show the overworld without what is placed on it by hand:\n"
@@ -268,6 +274,10 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.lightmaps_where_taken = true;
         } else if (arg == "--no-props") {
             options.no_props = true;
+        } else if (arg == "--no-monsters") {
+            options.no_monsters = true;
+        } else if (arg == "--no-items") {
+            options.no_items = true;
         } else if (arg == "--no-cover") {
             options.no_cover = true;
         } else if (arg == "--no-placed") {
@@ -333,7 +343,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         options.no_placed;
     const bool for_a_flight_only = options.place || options.unlit || options.light_alone || options.no_water ||
                                    options.no_fog || options.no_sky || options.hour || options.no_props ||
-                                   options.field_of_view_degrees;
+                                   options.no_monsters || options.no_items || options.field_of_view_degrees;
     const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
                                        (!options.level && for_a_level_only) ||
                                        (!options.overworld && for_the_overworld_only) ||
@@ -807,6 +817,8 @@ int main(int argc, char** argv) {
             level.lit = !options->unlit;
             level.lightmaps_where_taken = options->lightmaps_where_taken;
             level.props = !options->no_props;
+            level.monsters = !options->no_monsters;
+            level.items = !options->no_items;
             level.doors = options->doors.value_or(0.0F);
             level.water = !options->no_water;
             level.party_light = !options->no_party_light;
@@ -838,6 +850,8 @@ int main(int argc, char** argv) {
             terrain.props = !options->no_props;
             terrain.cover = !options->no_cover;
             terrain.placed = !options->no_placed;
+            terrain.monsters = !options->no_monsters;
+            terrain.items = !options->no_items;
             terrain.fog = !options->no_fog;
             terrain.sky = !options->no_sky;
             terrain.hour = options->hour.value_or(terrain.hour);

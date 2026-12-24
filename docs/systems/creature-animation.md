@@ -90,7 +90,8 @@ One kind of creature has two more, by what the single creature is.
 ### Left and right
 
 An object can be mirrored. The states that have a left and a right then swap their two
-animations: the sidesteps, the dodges and the rolls to the side.
+animations: the sidesteps, the dodges and the rolls to the side. A creature whose number is
+odd is drawn mirrored, unless its body is one of a list that the code holds (`00471930`).
 
 ### What a creature wears
 
