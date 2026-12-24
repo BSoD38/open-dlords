@@ -46,8 +46,13 @@ public:
     // can stack.
     void load(const Pictures& pictures);
 
+    // Giving a texture or a block and dropping a block wait for nothing: the device has what
+    // it was given from the next frame on.
+
     bool has_texture(std::uint32_t number) const;
-    // `pixels` are RGB565 by rows from the top.
+    // By its levels of detail, as `terrain::texture_levels` gives them, or by its pixels alone,
+    // RGB565 by rows from the top, whose levels are then made here.
+    void set_texture(std::uint32_t number, std::span<const std::vector<std::uint16_t>> levels);
     void set_texture(std::uint32_t number, std::span<const std::uint16_t> pixels);
 
     // `origin` is the block's corner of lowest x and z. Takes the place of a block of the same

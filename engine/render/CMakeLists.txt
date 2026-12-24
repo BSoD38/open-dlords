@@ -4,7 +4,6 @@ odl_module(render
         device.cpp
         gpu_memory.cpp
         level_renderer.cpp
-        mip_levels.cpp
         model_renderer.cpp
         sight.cpp
         targets.cpp

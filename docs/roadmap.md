@@ -134,8 +134,8 @@
       and each placed copy of a model stands in a posture of its own
 - [x] Renderer: the memory of buffers and pictures handed out in parts of large blocks,
       by the Vulkan Memory Allocator
-- [ ] Renderer: what is sent to the card gathered into one go that the frame does not
-      wait for; blocks of terrain read and built off the frame's thread
+- [x] Renderer: what is sent to the card recorded and sent with the next frame, which
+      does not wait for it; blocks of terrain read and built on a thread of their own
 - [ ] Renderer: depth counted from far to near, which stays exact far away
 
 ## Phase 2: reverse-engineer the logic

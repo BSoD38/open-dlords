@@ -1,6 +1,10 @@
 odl_module(terrain
     USES level data formats
     SOURCES
+        block_loader.cpp
         day.cpp
         ground.cpp
 )
+
+find_package(Threads REQUIRED)
+target_link_libraries(odl_terrain PUBLIC Threads::Threads)

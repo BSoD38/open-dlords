@@ -1,6 +1,6 @@
 #include "engine/render/terrain_renderer.h"
 
-#include "engine/render/mip_levels.h"
+#include "engine/formats/mip_levels.h"
 #include "engine/render/texture_upload.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -437,7 +437,7 @@ void TerrainRenderer::load(const Pictures& pictures) {
         if (pictures.water != nullptr) {
             const auto& waves = pictures.water->waves;
             waves_ = upload_signed_pairs(device_, {waves.width, waves.height}, waves.slopes);
-            mirrored_ = upload_texture(device_, mip_levels(pictures.water->mirrored));
+            mirrored_ = upload_texture(device_, formats::mip_levels(pictures.water->mirrored));
             water_set_ =
                 make_set(set_layout_, std::array{shown(water_sampler_, waves_), shown(water_sampler_, mirrored_)});
         }
@@ -452,12 +452,20 @@ bool TerrainRenderer::has_texture(std::uint32_t number) const {
     return number < textures_given_.size() && textures_given_[number];
 }
 
-void TerrainRenderer::set_texture(std::uint32_t number, std::span<const std::uint16_t> pixels) {
+void TerrainRenderer::set_texture(std::uint32_t number, std::span<const std::vector<std::uint16_t>> levels) {
     if (number >= textures_given_.size()) {
         throw RenderError("a texture that the terrain was not loaded with");
     }
-    fill_rgb565(device_, ground_, number, pixels);
+    fill_rgb565(device_, ground_, number, levels);
     textures_given_[number] = true;
+}
+
+void TerrainRenderer::set_texture(std::uint32_t number, std::span<const std::uint16_t> pixels) {
+    const auto side = ground_.extent().width;
+    if (number >= textures_given_.size() || pixels.size() != std::size_t{side} * side) {
+        throw RenderError("a texture that does not fit the terrain it was loaded with");
+    }
+    set_texture(number, terrain::texture_levels(pixels));
 }
 
 void TerrainRenderer::set_block(std::uint32_t number, const glm::dvec3& origin, const GroundMesh& mesh) {
@@ -482,15 +490,11 @@ void TerrainRenderer::set_block(std::uint32_t number, const glm::dvec3& origin, 
         block.water_index_count = static_cast<std::uint32_t>(sheets * GroundMesh::indices_per_sheet);
         block.water_box = box_round(mesh.water);
     }
-    device_.wait_idle();
     blocks_.insert_or_assign(number, std::move(block));
 }
 
 void TerrainRenderer::drop_block(std::uint32_t number) {
-    if (blocks_.contains(number)) {
-        device_.wait_idle();
-        blocks_.erase(number);
-    }
+    blocks_.erase(number);
 }
 
 void TerrainRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& eye_to_clip,

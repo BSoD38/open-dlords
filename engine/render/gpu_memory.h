@@ -6,12 +6,10 @@
 #include <cstdint>
 #include <span>
 
-VK_DEFINE_HANDLE(VmaAllocation)
-
 namespace odl::render {
 
 // Memory that the graphics device reads. It is a part of a block that the device's allocator
-// shares among many buffers.
+// shares among many buffers. A buffer that is let go lives until the device has done with it.
 class Buffer {
 public:
     // `mapped` memory is the program's to write for as long as the buffer lives, and slow to
@@ -41,7 +39,8 @@ private:
     VkDeviceSize size_ = 0;
 };
 
-// A buffer on the device that holds `bytes`. Waits for the device to have them.
+// A buffer on the device that holds `bytes` from the next frame on. Nothing waits for the
+// device to have them: they go to it with what it is sent next.
 Buffer on_device(const Device& device, std::span<const std::byte> bytes, VkBufferUsageFlags usage);
 
 class Image {

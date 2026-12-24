@@ -87,7 +87,6 @@ private:
     std::vector<VkSemaphore> drawn_;
     Image depth_;
     VkSemaphore acquired_ = VK_NULL_HANDLE;
-    VkFence done_ = VK_NULL_HANDLE;
     VkCommandBuffer commands_ = VK_NULL_HANDLE;
     bool stale_ = false;
 };

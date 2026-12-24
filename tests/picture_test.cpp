@@ -1,6 +1,8 @@
 #include "byte_builder.h"
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/mip_levels.h"
 #include "engine/formats/picture.h"
+#include "engine/formats/rgb565.h"
 
 #include <doctest/doctest.h>
 
@@ -307,5 +309,37 @@ TEST_CASE("encode_png writes a picture that any reader takes") {
         CHECK_THROWS_WITH_AS(encode_png(Picture{2, 2, true, pixels({1, 2, 3, 4})}),
                              "png: a picture whose size and pixels do not fit", FormatError);
         CHECK_THROWS_AS(encode_png(Picture{}), FormatError);
+    }
+}
+
+TEST_CASE("mip_levels halves a picture down to one pixel") {
+    const auto picture = [](std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
+        return Picture{width, height, true, pixels(rgba)};
+    };
+    const auto levels = mip_levels(picture(4, 2, {0,   0,  0, 255, 100, 10, 0, 255, 40, 0, 0, 0,   40, 0, 0, 0,
+                                                  200, 20, 1, 255, 100, 10, 2, 255, 40, 0, 0, 255, 41, 0, 0, 255}));
+    REQUIRE(levels.size() == 3);
+    CHECK(levels[0].width == 4);
+    CHECK(levels[1] == picture(2, 1, {100, 10, 1, 255, 40, 0, 0, 128}));
+    CHECK(levels[2] == picture(1, 1, {70, 5, 1, 192}));
+
+    const auto uneven = mip_levels(picture(1, 3, {10, 0, 0, 255, 20, 0, 0, 255, 90, 0, 0, 255}));
+    REQUIRE(uneven.size() == 2);
+    CHECK(uneven[1].width == 1);
+    CHECK(uneven[1].height == 1);
+    CHECK(mip_levels(picture(1, 1, {1, 2, 3, 4})).size() == 1);
+}
+
+TEST_CASE("rgb888_to_rgb565 is the nearest 16-bit colour, and gives back what was spread out") {
+    CHECK(rgb888_to_rgb565(255, 255, 255) == 0xFFFF);
+    CHECK(rgb888_to_rgb565(0, 0, 0) == 0x0000);
+    CHECK(rgb888_to_rgb565(255, 0, 0) == 0xF800);
+    CHECK(rgb888_to_rgb565(0, 255, 0) == 0x07E0);
+    CHECK(rgb888_to_rgb565(0, 0, 255) == 0x001F);
+    CHECK(rgb888_to_rgb565(4, 2, 4) == 0x0000);
+    CHECK(rgb888_to_rgb565(5, 3, 5) == 0x0821);
+    for (std::uint32_t pixel = 0; pixel <= 0xFFFF; ++pixel) {
+        const auto rgb = rgb565_to_rgb888(static_cast<std::uint16_t>(pixel));
+        REQUIRE(rgb888_to_rgb565(rgb[0], rgb[1], rgb[2]) == pixel);
     }
 }

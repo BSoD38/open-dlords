@@ -244,10 +244,6 @@ WindowTarget::WindowTarget(const Device& device, VkExtent2D extent, bool wait_fo
         VkSemaphoreCreateInfo semaphore{};
         semaphore.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
         check(vkCreateSemaphore(device.handle(), &semaphore, nullptr, &acquired_), "make a semaphore");
-        VkFenceCreateInfo fence{};
-        fence.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-        fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-        check(vkCreateFence(device.handle(), &fence, nullptr, &done_), "make a fence");
         VkCommandBufferAllocateInfo allocate{};
         allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
         allocate.commandPool = device.command_pool();
@@ -273,9 +269,6 @@ void WindowTarget::destroy() {
     }
     if (commands_ != VK_NULL_HANDLE) {
         vkFreeCommandBuffers(device_.handle(), device_.command_pool(), 1, &commands_);
-    }
-    if (done_ != VK_NULL_HANDLE) {
-        vkDestroyFence(device_.handle(), done_, nullptr);
     }
     if (acquired_ != VK_NULL_HANDLE) {
         vkDestroySemaphore(device_.handle(), acquired_, nullptr);
@@ -389,8 +382,7 @@ bool WindowTarget::render(const DrawFrame& draw, const Colour& background) {
     if (swapchain_ == VK_NULL_HANDLE) {
         return false;
     }
-    check(vkWaitForFences(device_.handle(), 1, &done_, VK_TRUE, std::numeric_limits<std::uint64_t>::max()),
-          "wait for the last frame");
+    device_.await_frame();
 
     std::uint32_t image = 0;
     const VkResult acquired = vkAcquireNextImageKHR(device_.handle(), swapchain_, std::numeric_limits<std::uint64_t>::max(),
@@ -402,7 +394,6 @@ bool WindowTarget::render(const DrawFrame& draw, const Colour& background) {
     if (acquired != VK_SUBOPTIMAL_KHR) {
         check(acquired, "get an image of the window");
     }
-    check(vkResetFences(device_.handle(), 1, &done_), "reset a fence");
 
     check(vkResetCommandBuffer(commands_, 0), "reset the frame's commands");
     VkCommandBufferBeginInfo begin{};
@@ -422,7 +413,7 @@ bool WindowTarget::render(const DrawFrame& draw, const Colour& background) {
     submit.pCommandBuffers = &commands_;
     submit.signalSemaphoreCount = 1;
     submit.pSignalSemaphores = &drawn_[image];
-    check(vkQueueSubmit(device_.queue(), 1, &submit, done_), "send the frame");
+    device_.submit_frame(submit);
 
     VkPresentInfoKHR present{};
     present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;

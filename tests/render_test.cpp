@@ -4,7 +4,6 @@
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
 #include "engine/render/level_renderer.h"
-#include "engine/render/mip_levels.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/sight.h"
 #include "engine/render/targets.h"
@@ -312,21 +311,6 @@ const formats::Picture red_and_green =
 
 } // namespace
 
-TEST_CASE("mip_levels halves a picture down to one pixel") {
-    const auto levels = render::mip_levels(picture(4, 2, {0,   0,  0, 255, 100, 10, 0, 255, 40, 0, 0, 0,   40, 0, 0, 0,
-                                                          200, 20, 1, 255, 100, 10, 2, 255, 40, 0, 0, 255, 41, 0, 0, 255}));
-    REQUIRE(levels.size() == 3);
-    CHECK(levels[0].width == 4);
-    CHECK(levels[1] == picture(2, 1, {100, 10, 1, 255, 40, 0, 0, 128}));
-    CHECK(levels[2] == picture(1, 1, {70, 5, 1, 192}));
-
-    const auto uneven = render::mip_levels(picture(1, 3, {10, 0, 0, 255, 20, 0, 0, 255, 90, 0, 0, 255}));
-    REQUIRE(uneven.size() == 2);
-    CHECK(uneven[1].width == 1);
-    CHECK(uneven[1].height == 1);
-    CHECK(render::mip_levels(picture(1, 1, {1, 2, 3, 4})).size() == 1);
-}
-
 TEST_CASE("the game's axes: models stand up, and what is higher is drawn higher") {
     const auto upright = ModelRenderer::upright();
     const auto turned = upright * glm::vec4(1.0F, 2.0F, 3.0F, 1.0F);
@@ -406,11 +390,116 @@ TEST_CASE("a buffer on the device holds what it was given, and the program canno
     CHECK(graphics->complaints() == 0);
 }
 
+TEST_CASE("what is recorded reaches the device ahead of what is run next, with the buffers it reads") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    graphics->wait_idle();
+    const auto before = graphics->memory_use();
+    const std::array<std::uint32_t, 3> numbers{0x01234567, 0x89ABCDEF, 0x0F1E2D3C};
+    const VkBufferCopy all{0, 0, sizeof(numbers)};
+    {
+        const render::Buffer kept(*graphics, sizeof(numbers),
+                                  VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                  render::Buffer::Memory::on_the_device);
+        {
+            const render::Buffer staged(*graphics, sizeof(numbers), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            std::memcpy(staged.data(), numbers.data(), sizeof(numbers));
+            graphics->record([&](VkCommandBuffer commands) {
+                vkCmdCopyBuffer(commands, staged.handle(), kept.handle(), 1, &all);
+            });
+        }
+        CHECK(graphics->memory_use().parts == before.parts + 2);
+
+        CHECK_THROWS_AS(graphics->record([](VkCommandBuffer) { throw std::runtime_error("nothing to record"); }),
+                        std::runtime_error);
+
+        const render::Buffer read(*graphics, sizeof(numbers), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                  render::Buffer::Memory::mapped_to_read);
+        graphics->run(
+            [&](VkCommandBuffer commands) { vkCmdCopyBuffer(commands, kept.handle(), read.handle(), 1, &all); });
+        CHECK(std::memcmp(read.data(), numbers.data(), sizeof(numbers)) == 0);
+        CHECK(graphics->memory_use().parts == before.parts + 2);
+
+        SUBCASE("what the commands that are run record on their way goes ahead of them too") {
+            const std::array<std::uint32_t, 3> others{0x11111111, 0x22222222, 0x33333333};
+            std::optional<render::Buffer> late;
+            graphics->run([&](VkCommandBuffer commands) {
+                late = render::on_device(*graphics, std::as_bytes(std::span(others)), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+                vkCmdCopyBuffer(commands, late->handle(), read.handle(), 1, &all);
+            });
+            CHECK(std::memcmp(read.data(), others.data(), sizeof(others)) == 0);
+        }
+    }
+    CHECK(graphics->memory_use().parts == before.parts);
+    CHECK(graphics->complaints() == 0);
+}
+
+TEST_CASE("a frame goes behind what was recorded, and what it reads lives until it is done") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    graphics->wait_idle();
+    const auto before = graphics->memory_use();
+    const std::array<std::uint32_t, 3> numbers{0x01234567, 0x89ABCDEF, 0x0F1E2D3C};
+    const VkBufferCopy all{0, 0, sizeof(numbers)};
+    const render::Buffer read(*graphics, sizeof(numbers), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                              render::Buffer::Memory::mapped_to_read);
+
+    VkCommandBufferAllocateInfo allocate{};
+    allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    allocate.commandPool = graphics->command_pool();
+    allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    allocate.commandBufferCount = 1;
+    VkCommandBuffer frame = VK_NULL_HANDLE;
+    REQUIRE(vkAllocateCommandBuffers(graphics->handle(), &allocate, &frame) == VK_SUCCESS);
+    VkSubmitInfo submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &frame;
+    {
+        // Given to the device by what is recorded, read by the frame, and let go before either is done.
+        const auto kept = render::on_device(*graphics, std::as_bytes(std::span(numbers)),
+                                            VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        VkCommandBufferBeginInfo begin{};
+        begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        REQUIRE(vkBeginCommandBuffer(frame, &begin) == VK_SUCCESS);
+        vkCmdCopyBuffer(frame, kept.handle(), read.handle(), 1, &all);
+        REQUIRE(vkEndCommandBuffer(frame) == VK_SUCCESS);
+        graphics->submit_frame(submit);
+    }
+    // The buffer, what it was filled from, and the one read into.
+    CHECK(graphics->memory_use().parts == before.parts + 3);
+    graphics->await_frame();
+    CHECK(graphics->memory_use().parts == before.parts + 1);
+    CHECK(std::memcmp(read.data(), numbers.data(), sizeof(numbers)) == 0);
+
+    SUBCASE("and so does what is let go while the frame after it is on its way") {
+        VkCommandBufferBeginInfo begin{};
+        begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        REQUIRE(vkBeginCommandBuffer(frame, &begin) == VK_SUCCESS);
+        REQUIRE(vkEndCommandBuffer(frame) == VK_SUCCESS);
+        {
+            const render::Buffer unused(*graphics, 64, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            graphics->submit_frame(submit);
+        }
+        CHECK(graphics->memory_use().parts == before.parts + 2);
+        graphics->await_frame();
+        CHECK(graphics->memory_use().parts == before.parts + 1);
+    }
+    graphics->wait_idle();
+    vkFreeCommandBuffers(graphics->handle(), graphics->command_pool(), 1, &frame);
+    CHECK(graphics->complaints() == 0);
+}
+
 TEST_CASE("buffers and images are parts of a few blocks of the device's memory, and give them back") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
+    graphics->wait_idle();
     const auto before = graphics->memory_use();
     {
         constexpr std::uint32_t of_each = 100;
@@ -2727,6 +2816,7 @@ TEST_CASE("a terrain renderer refuses what does not fit together and keeps what 
     CHECK_THROWS_AS(scene.renderer.load({0, 2, {}, nullptr}), render::RenderError);
     CHECK_THROWS_AS(scene.renderer.load({0xFFFFFFFFU, 2, {}, nullptr}), render::RenderError);
     CHECK_THROWS_AS(scene.renderer.set_texture(0, std::vector<std::uint16_t>(4, red565)), render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_texture(0, std::vector<std::uint16_t>{}), render::RenderError);
 
     const std::vector<formats::Picture> uneven{plain(2, 255, 0, 0), plain(1, 255, 0, 0)};
     CHECK_THROWS_AS(scene.renderer.load({1, 2, uneven, nullptr}), render::RenderError);
@@ -2737,6 +2827,12 @@ TEST_CASE("a terrain renderer refuses what does not fit together and keeps what 
     CHECK_THROWS_AS(scene.renderer.set_texture(2, std::vector<std::uint16_t>(4, red565)), render::RenderError);
     CHECK_THROWS_AS(scene.renderer.set_texture(1, std::vector<std::uint16_t>(3, red565)), render::RenderError);
     CHECK_THROWS_AS(scene.renderer.set_texture(1, std::vector<std::uint16_t>(16, red565)), render::RenderError);
+    using Levels = std::vector<std::vector<std::uint16_t>>;
+    CHECK_THROWS_AS(scene.renderer.set_texture(1, Levels{std::vector<std::uint16_t>(4, red565)}), render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_texture(1, Levels{std::vector<std::uint16_t>(4, red565), {red565, red565}}),
+                    render::RenderError);
+    CHECK_THROWS_AS(scene.renderer.set_texture(2, Levels{std::vector<std::uint16_t>(4, red565), {red565}}),
+                    render::RenderError);
 
     const auto tree = tiles_of_one_texture();
     scene.set_block(level_ground(), tree);

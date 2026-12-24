@@ -254,9 +254,11 @@ faces by its own in a level
 ([systems/level-drawing.md](systems/level-drawing.md#the-light-the-party-carries)).
 
 The ground is drawn at its finest everywhere, as far as the game's view goes: the viewer
-does not change the shape of far ground as the game does. Blocks of terrain are read as the
-camera comes near them, one in a frame, and let go when it has left them behind; a block
-shows when it is read, so that flying fast the far ground can come in a moment late.
+does not change the shape of far ground as the game does. Blocks of terrain are read and
+built as the camera comes near them, on a thread of their own, so that no frame waits for
+the disk. A frame takes those that are ready, four at most, and lets go of those the camera
+has left behind. A block shows when it is ready, so that flying fast the far ground can
+come in a moment late. A picture of the overworld waits for every block of its view.
 
 The view can reach farther than the game's, which is the viewer's own and not the game's
 look: `--reach`, and V and C in the window, set how far the ground is drawn. The fog then
@@ -340,7 +342,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::model::Drawable` | What the game draws of a Granny file: meshes, the bones they follow, batches of triangles, and each texture with its picture and traits. Gives the posture at a time of an animation, the skin matrices of its bones, and where a posture has a mesh's vertices |
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model` draw rules | The order of the blended pass and of a batch's triangles, and the scrolling |
-| `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window. The device's memory is handed out in parts of large blocks, by the Vulkan Memory Allocator |
+| `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window. The device's memory is handed out in parts of large blocks, by the Vulkan Memory Allocator. What is given to the card is recorded and goes to it with the next frame, without a wait, and a buffer or a picture that is let go lives until the card has done with it |
 | `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights, summed as the game's shaders sum them. Skins on the graphics card, each copy in a posture of its own |
 | `odl::model::placement` | Where the game stands an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props` | The props of a level's object file, each with its model and its placement |
@@ -354,6 +356,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::level::doors_of`, `Door`, `placements` | The doors of a level, how far each opens and where its model stands at a place between shut and open |
 | `odl::render::LevelRenderer` | Draws a `LevelMesh` with its textures times its lightmap, each of the level's models where it is placed, and then its water with the game's arithmetic |
 | `odl::terrain::build_ground`, `GroundMesh` | A block of the overworld: the points of its grid with their height, shade and noise, what covers each tile on the point in its middle, and a sheet for each tile with water |
+| `odl::terrain::BlockLoader`, `texture_levels` | Reads and builds the blocks wanted on a thread of its own, with the levels of detail of the textures they bring, and hands them over when they are ready |
 | `odl::terrain::day_colours`, `under_red_sky`, `fog_of` | The light of the day on the overworld by the release's numbers, where the red sky lies, and the overworld's fog |
 | `odl::render::TerrainRenderer` | Draws blocks of the overworld from where the eye is: the ground with its textures from one stack, its roads and its colour, and the water. Leaves out the blocks that `out_of_sight` finds beyond an edge of the view |
 | `tools/dlview` | The window, the camera and the command line |

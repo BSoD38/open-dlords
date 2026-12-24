@@ -4,9 +4,9 @@
 
 #include <vector>
 
-namespace odl::render {
+namespace odl::formats {
 
 // The picture and each smaller level below it, down to one pixel, each a mean of the level above.
-std::vector<formats::Picture> mip_levels(const formats::Picture& picture);
+std::vector<Picture> mip_levels(const Picture& picture);
 
-} // namespace odl::render
+} // namespace odl::formats

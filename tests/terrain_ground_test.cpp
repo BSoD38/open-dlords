@@ -294,6 +294,27 @@ TEST_CASE("what is not the grid and the tiles of a block makes no ground") {
     CHECK_THROWS_AS(terrain::build_ground({}, {}, noise), formats::FormatError);
 }
 
+TEST_CASE("a ground texture's smaller levels are each a mean of the one above, to the nearest 16-bit colour") {
+    constexpr std::uint16_t red = 0xF800;
+    constexpr std::uint16_t green = 0x07E0;
+    constexpr std::uint16_t blue = 0x001F;
+    constexpr std::uint16_t white = 0xFFFF;
+    const std::vector<std::uint16_t> pixels{red,   0,     white, white, 0,    red,  white, white,
+                                            green, green, blue,  blue,  green, green, blue,  blue};
+    const auto levels = terrain::texture_levels(pixels);
+    REQUIRE(levels.size() == 3);
+    CHECK(levels[0] == pixels);
+    // Half red is 128 of 255, which is nearest to 16 of 31.
+    CHECK(levels[1] == std::vector<std::uint16_t>{0x8000, white, green, blue});
+    // Of the level above as it was before it was made 16-bit: 96, 128 and 128 of 255.
+    CHECK(levels[2] == std::vector<std::uint16_t>{0x6410});
+
+    CHECK(terrain::texture_levels(std::vector<std::uint16_t>{blue}) ==
+          std::vector<std::vector<std::uint16_t>>{{blue}});
+    CHECK_THROWS_AS(terrain::texture_levels(std::vector<std::uint16_t>(8, red)), formats::FormatError);
+    CHECK_THROWS_AS(terrain::texture_levels({}), formats::FormatError);
+}
+
 TEST_CASE("the day lights the overworld white at noon and blue at night, each release by its own numbers") {
     const auto noon = terrain::day_colours(terrain::collectors_rules, 1.0F, false);
     CHECK(noon == terrain::DayColours{});

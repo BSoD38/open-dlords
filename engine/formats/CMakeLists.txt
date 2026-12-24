@@ -19,6 +19,7 @@ odl_module(formats
         level_textures.cpp
         npc_pak.cpp
         npc_script.cpp
+        mip_levels.cpp
         picture.cpp
         scene_tables.cpp
         string_table.cpp

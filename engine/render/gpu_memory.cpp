@@ -60,7 +60,7 @@ Buffer& Buffer::operator=(Buffer&& other) noexcept {
 
 void Buffer::destroy() {
     if (buffer_ != VK_NULL_HANDLE) {
-        vmaDestroyBuffer(device_->allocator(), buffer_, allocation_);
+        device_->defer_destroy(buffer_, allocation_, size_);
     }
     buffer_ = VK_NULL_HANDLE;
     allocation_ = VK_NULL_HANDLE;
@@ -73,7 +73,7 @@ Buffer on_device(const Device& device, std::span<const std::byte> bytes, VkBuffe
     if (!bytes.empty()) {
         const Buffer written(device, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         std::memcpy(written.data(), bytes.data(), bytes.size());
-        device.run([&](VkCommandBuffer commands) {
+        device.record([&](VkCommandBuffer commands) {
             const VkBufferCopy all{0, 0, bytes.size()};
             vkCmdCopyBuffer(commands, written.handle(), kept.handle(), 1, &all);
         });
@@ -144,11 +144,8 @@ Image& Image::operator=(Image&& other) noexcept {
 }
 
 void Image::destroy() {
-    if (view_ != VK_NULL_HANDLE) {
-        vkDestroyImageView(device_->handle(), view_, nullptr);
-    }
     if (image_ != VK_NULL_HANDLE) {
-        vmaDestroyImage(device_->allocator(), image_, allocation_);
+        device_->defer_destroy(image_, view_, allocation_);
     }
     view_ = VK_NULL_HANDLE;
     image_ = VK_NULL_HANDLE;

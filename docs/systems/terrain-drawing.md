@@ -246,6 +246,15 @@ saved triangles that a card of today draws without effort: a block is 32,768 of 
 also made the ground change shape as the eye came nearer. The quadtree's roughness and the
 fixed-detail flag are so not used here.
 
+`odl::terrain::BlockLoader` reads and builds blocks on a thread of its own, so that the
+thread that draws the frames never waits for the disk. It is told which blocks are wanted,
+the most wanted first, and each new list takes the place of the one before, so that a block
+the eye has turned from is not read for nothing. With a block comes each texture of its
+tiles that no block before it has brought, with its levels of detail
+(`odl::terrain::texture_levels`). Whoever draws takes the blocks that are ready, as many in
+a frame as it chooses, and gives them to the renderer. The loader rests while eight blocks
+wait to be taken.
+
 `odl::render::TerrainRenderer` draws the blocks it is given:
 
 - The ground's textures are one stack of pictures in the 16 bits a pixel of the file,
@@ -267,6 +276,10 @@ fixed-detail flag are so not used here.
 - A block's points are in the card's own memory, 200 kB of them, and 51 MB for the whole
   land. In memory that the program can write, a card of its own reads them across the bus
   in every frame, which can take longer than drawing them.
+- Giving a texture or a block copies it to memory the card reads and records the commands
+  that take it from there. They go to the card with the next frame, ahead of it, and
+  nothing waits for them. A block that is dropped or replaced is let go when the card has
+  done the frames that drew it.
 - How far a tile's picture is cut short of its edges is the renderer's to be told, with
   the light of the day and the fog: a block is built the same for both releases.
 - A block whose box, by its lowest and its highest ground, lies wholly beyond one edge of

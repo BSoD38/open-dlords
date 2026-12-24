@@ -1,6 +1,6 @@
 #include "engine/render/model_renderer.h"
 
-#include "engine/render/mip_levels.h"
+#include "engine/formats/mip_levels.h"
 #include "engine/render/texture_upload.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -529,7 +529,7 @@ std::vector<std::uint32_t> ModelRenderer::write_skin_matrices(std::span<const Pl
 }
 
 Image ModelRenderer::upload(const formats::Picture& picture, bool with_levels) {
-    return upload_texture(device_, with_levels ? mip_levels(picture) : std::vector<formats::Picture>{picture});
+    return upload_texture(device_, with_levels ? formats::mip_levels(picture) : std::vector<formats::Picture>{picture});
 }
 
 VkDescriptorSet ModelRenderer::make_set(VkDescriptorPool pool, VkImageView view) {

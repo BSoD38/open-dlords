@@ -1,13 +1,13 @@
-#include "engine/render/mip_levels.h"
+#include "engine/formats/mip_levels.h"
 
 #include <algorithm>
 
-namespace odl::render {
+namespace odl::formats {
 
 namespace {
 
-formats::Picture halved(const formats::Picture& above) {
-    formats::Picture level;
+Picture halved(const Picture& above) {
+    Picture level;
     level.width = std::max(above.width / 2, 1U);
     level.height = std::max(above.height / 2, 1U);
     level.has_alpha = above.has_alpha;
@@ -32,12 +32,12 @@ formats::Picture halved(const formats::Picture& above) {
 
 } // namespace
 
-std::vector<formats::Picture> mip_levels(const formats::Picture& picture) {
-    std::vector<formats::Picture> levels{picture};
+std::vector<Picture> mip_levels(const Picture& picture) {
+    std::vector<Picture> levels{picture};
     while (levels.back().width > 1 || levels.back().height > 1) {
         levels.push_back(halved(levels.back()));
     }
     return levels;
 }
 
-} // namespace odl::render
+} // namespace odl::formats

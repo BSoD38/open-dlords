@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace odl::terrain {
@@ -61,6 +62,11 @@ struct WaterVertex {
 
     bool operator==(const WaterVertex&) const = default;
 };
+
+// A ground texture at each level of detail: the file's own, then each half as wide as the one
+// before it and a mean of it, down to one pixel. All are RGB565 by rows from the top. Throws a
+// FormatError for pixels that are not those of a square.
+std::vector<std::vector<std::uint16_t>> texture_levels(std::span<const std::uint16_t> pixels);
 
 // One block of the overworld at its finest: the points of its grid, which its tiles share.
 struct GroundMesh {

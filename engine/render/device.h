@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <stdexcept>
@@ -12,6 +13,7 @@
 
 // The Vulkan Memory Allocator's, whose header is kept out of this one.
 VK_DEFINE_HANDLE(VmaAllocator)
+VK_DEFINE_HANDLE(VmaAllocation)
 
 namespace odl::render {
 
@@ -72,17 +74,56 @@ public:
     // The nanoseconds from one of the queue's time stamps to a later one. Nothing when the queue
     // has no time stamps.
     std::optional<double> nanoseconds_between(std::uint64_t earlier, std::uint64_t later) const;
-    // Runs commands at once and waits until they are done.
+    // What follows is for the thread that draws the frames.
+
+    // Records commands that go to the device ahead of the next frame, in the order they were
+    // recorded. Nothing waits for them. Commands that throw are left out.
+    void record(const std::function<void(VkCommandBuffer)>& commands) const;
+    // Submits a frame's commands behind what was recorded. One frame is in flight at a time.
+    void submit_frame(const VkSubmitInfo& frame) const;
+    void await_frame() const;
+    // Runs commands at once, behind what was recorded, and waits until the device is idle.
     void run(const std::function<void(VkCommandBuffer)>& commands) const;
     void wait_idle() const;
+
+    // Destroys a buffer or an image when the device has completed all that may use it: what
+    // was recorded or submitted before, and the frame in flight. At once when there is none
+    // of that. `Buffer` and `Image` do this for what they hold.
+    void defer_destroy(VkBuffer buffer, VmaAllocation allocation, VkDeviceSize bytes) const;
+    void defer_destroy(VkImage image, VkImageView view, VmaAllocation allocation) const;
 
     static std::vector<std::string> device_names();
 
 private:
+    struct Deferred {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VkImage image = VK_NULL_HANDLE;
+        VkImageView view = VK_NULL_HANDLE;
+        VmaAllocation allocation = VK_NULL_HANDLE;
+    };
+    // Commands submitted together, and what was to be destroyed while they were recorded.
+    struct Batch {
+        std::vector<VkCommandBuffer> commands;
+        std::vector<Deferred> deferred;
+        VkDeviceSize deferred_bytes = 0;
+        // The batch is completed when its fence, if it has one, is signaled and that many
+        // frames are completed.
+        VkFence fence = VK_NULL_HANDLE;
+        std::uint64_t frames_required = 0;
+
+        bool empty() const { return commands.empty() && deferred.empty(); }
+    };
+
     void make_instance(const DeviceOptions& options);
     void choose_physical(const DeviceOptions& options);
     void make_device();
     void destroy();
+    VkCommandBuffer begin_commands() const;
+    void flush() const;
+    bool idle() const;
+    void release(Batch& batch) const;
+    void release_completed() const;
+    void release_all() const;
 
     VkInstance instance_ = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT messenger_ = VK_NULL_HANDLE;
@@ -98,6 +139,14 @@ private:
     std::uint32_t timestamp_bits_ = 0;
     std::string name_;
     std::atomic<std::uint32_t> complaints_{0};
+
+    mutable Batch pending_;
+    // In the order they were submitted; one is released only after those before it.
+    mutable std::deque<Batch> submitted_;
+    mutable std::vector<VkFence> spare_fences_;
+    VkFence frame_done_ = VK_NULL_HANDLE;
+    mutable std::uint64_t frames_submitted_ = 0;
+    mutable std::uint64_t frames_completed_ = 0;
 };
 
 } // namespace odl::render

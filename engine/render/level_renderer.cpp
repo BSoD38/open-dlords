@@ -1,6 +1,6 @@
 #include "engine/render/level_renderer.h"
 
-#include "engine/render/mip_levels.h"
+#include "engine/formats/mip_levels.h"
 #include "engine/render/texture_upload.h"
 
 #include <algorithm>
@@ -463,7 +463,7 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
         }
         if (with_water) {
             waves_ = upload_signed_pairs(device_, {water->waves.width, water->waves.height}, water->waves.slopes);
-            mirrored_ = upload_texture(device_, mip_levels(water->mirrored));
+            mirrored_ = upload_texture(device_, formats::mip_levels(water->mirrored));
             const VkDescriptorImageInfo waves{sampler_, waves_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             const VkDescriptorImageInfo mirrored{sampler_, mirrored_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             water_set_ = make_set(water_set_layout_, std::array{waves, mirrored, light});

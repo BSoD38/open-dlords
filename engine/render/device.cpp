@@ -12,6 +12,9 @@ namespace odl::render {
 
 namespace {
 
+// What was recorded is submitted without a frame once it holds more than this back.
+constexpr VkDeviceSize flush_after_bytes = VkDeviceSize{32} << 20;
+
 constexpr const char* validation_layer = "VK_LAYER_KHRONOS_validation";
 // MoltenVK is only listed, and only works, with these two.
 constexpr const char* portability_enumeration = "VK_KHR_portability_enumeration";
@@ -265,11 +268,21 @@ void Device::make_device() {
     allocator.device = device_;
     allocator.vulkanApiVersion = properties.apiVersion >= VK_API_VERSION_1_1 ? VK_API_VERSION_1_1 : VK_API_VERSION_1_0;
     check(vmaCreateAllocator(&allocator, &allocator_), "make the allocator of the device's memory");
+
+    VkFenceCreateInfo fence{};
+    fence.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    check(vkCreateFence(device_, &fence, nullptr, &frame_done_), "make a fence");
 }
 
 void Device::destroy() {
     if (device_ != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_);
+        release_all();
+        release(pending_);
+        for (const auto fence : spare_fences_) {
+            vkDestroyFence(device_, fence, nullptr);
+        }
+        vkDestroyFence(device_, frame_done_, nullptr);
         vmaDestroyAllocator(allocator_);
         vkDestroyCommandPool(device_, command_pool_, nullptr);
         vkDestroyDevice(device_, nullptr);
@@ -316,7 +329,7 @@ std::optional<double> Device::nanoseconds_between(std::uint64_t earlier, std::ui
     return static_cast<double>((later - earlier) & mask) * static_cast<double>(nanoseconds_per_tick_);
 }
 
-void Device::run(const std::function<void(VkCommandBuffer)>& commands) const {
+VkCommandBuffer Device::begin_commands() const {
     VkCommandBufferAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     allocate.commandPool = command_pool_;
@@ -328,27 +341,180 @@ void Device::run(const std::function<void(VkCommandBuffer)>& commands) const {
     VkCommandBufferBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    VkSubmitInfo submit{};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &buffer;
-    VkResult result = vkBeginCommandBuffer(buffer, &begin);
-    if (result == VK_SUCCESS) {
+    if (const VkResult result = vkBeginCommandBuffer(buffer, &begin); result != VK_SUCCESS) {
+        vkFreeCommandBuffers(device_, command_pool_, 1, &buffer);
+        check(result, "begin commands");
+    }
+    return buffer;
+}
+
+void Device::record(const std::function<void(VkCommandBuffer)>& commands) const {
+    if (pending_.deferred_bytes > flush_after_bytes) {
+        flush();
+    }
+    const VkCommandBuffer buffer = begin_commands();
+    try {
         commands(buffer);
-        result = vkEndCommandBuffer(buffer);
+        check(vkEndCommandBuffer(buffer), "end commands");
+    } catch (...) {
+        vkFreeCommandBuffers(device_, command_pool_, 1, &buffer);
+        throw;
     }
-    if (result == VK_SUCCESS) {
-        result = vkQueueSubmit(queue_, 1, &submit, VK_NULL_HANDLE);
+    pending_.commands.push_back(buffer);
+}
+
+void Device::flush() const {
+    if (!pending_.empty()) {
+        if (!pending_.commands.empty()) {
+            if (spare_fences_.empty()) {
+                VkFenceCreateInfo fence{};
+                fence.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+                check(vkCreateFence(device_, &fence, nullptr, &spare_fences_.emplace_back()), "make a fence");
+            }
+            VkSubmitInfo submit{};
+            submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+            submit.commandBufferCount = static_cast<std::uint32_t>(pending_.commands.size());
+            submit.pCommandBuffers = pending_.commands.data();
+            check(vkQueueSubmit(queue_, 1, &submit, spare_fences_.back()), "send commands");
+            pending_.fence = spare_fences_.back();
+            spare_fences_.pop_back();
+        }
+        pending_.frames_required = frames_submitted_;
+        submitted_.push_back(std::move(pending_));
+        pending_ = {};
     }
-    if (result == VK_SUCCESS) {
-        result = vkQueueWaitIdle(queue_);
+    release_completed();
+}
+
+void Device::submit_frame(const VkSubmitInfo& frame) const {
+    await_frame();
+    std::array<VkSubmitInfo, 2> submits{};
+    std::uint32_t count = 0;
+    if (!pending_.commands.empty()) {
+        submits[count].sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submits[count].commandBufferCount = static_cast<std::uint32_t>(pending_.commands.size());
+        submits[count].pCommandBuffers = pending_.commands.data();
+        ++count;
+    }
+    submits[count++] = frame;
+    check(vkResetFences(device_, 1, &frame_done_), "reset a fence");
+    check(vkQueueSubmit(queue_, count, submits.data(), frame_done_), "send the frame");
+    ++frames_submitted_;
+    if (!pending_.empty()) {
+        pending_.frames_required = frames_submitted_;
+        submitted_.push_back(std::move(pending_));
+        pending_ = {};
+    }
+}
+
+void Device::await_frame() const {
+    if (frames_completed_ != frames_submitted_) {
+        check(vkWaitForFences(device_, 1, &frame_done_, VK_TRUE, std::numeric_limits<std::uint64_t>::max()),
+              "wait for the last frame");
+        frames_completed_ = frames_submitted_;
+    }
+    release_completed();
+}
+
+void Device::run(const std::function<void(VkCommandBuffer)>& commands) const {
+    const VkCommandBuffer buffer = begin_commands();
+    try {
+        commands(buffer);
+        check(vkEndCommandBuffer(buffer), "end commands");
+        // Only now, so that what the commands recorded on their way goes ahead of them too.
+        flush();
+        VkSubmitInfo submit{};
+        submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        submit.commandBufferCount = 1;
+        submit.pCommandBuffers = &buffer;
+        check(vkQueueSubmit(queue_, 1, &submit, VK_NULL_HANDLE), "run commands");
+        check(vkQueueWaitIdle(queue_), "run commands");
+    } catch (...) {
+        vkFreeCommandBuffers(device_, command_pool_, 1, &buffer);
+        throw;
     }
     vkFreeCommandBuffers(device_, command_pool_, 1, &buffer);
-    check(result, "run commands");
+    release_all();
 }
 
 void Device::wait_idle() const {
+    flush();
     check(vkDeviceWaitIdle(device_), "wait for the graphics device");
+    release_all();
+}
+
+bool Device::idle() const {
+    return pending_.commands.empty() && submitted_.empty() && frames_completed_ == frames_submitted_;
+}
+
+void Device::defer_destroy(VkBuffer buffer, VmaAllocation allocation, VkDeviceSize bytes) const {
+    if (idle()) {
+        vmaDestroyBuffer(allocator_, buffer, allocation);
+        return;
+    }
+    pending_.deferred.push_back({buffer, VK_NULL_HANDLE, VK_NULL_HANDLE, allocation});
+    pending_.deferred_bytes += bytes;
+}
+
+void Device::defer_destroy(VkImage image, VkImageView view, VmaAllocation allocation) const {
+    if (idle()) {
+        vkDestroyImageView(device_, view, nullptr);
+        vmaDestroyImage(allocator_, image, allocation);
+        return;
+    }
+    pending_.deferred.push_back({VK_NULL_HANDLE, image, view, allocation});
+}
+
+void Device::release(Batch& batch) const {
+    for (const auto& deferred : batch.deferred) {
+        if (deferred.view != VK_NULL_HANDLE) {
+            vkDestroyImageView(device_, deferred.view, nullptr);
+        }
+        if (deferred.image != VK_NULL_HANDLE) {
+            vmaDestroyImage(allocator_, deferred.image, deferred.allocation);
+        }
+        if (deferred.buffer != VK_NULL_HANDLE) {
+            vmaDestroyBuffer(allocator_, deferred.buffer, deferred.allocation);
+        }
+    }
+    if (!batch.commands.empty()) {
+        vkFreeCommandBuffers(device_, command_pool_, static_cast<std::uint32_t>(batch.commands.size()),
+                             batch.commands.data());
+    }
+    if (batch.fence != VK_NULL_HANDLE) {
+        vkResetFences(device_, 1, &batch.fence);
+        spare_fences_.push_back(batch.fence);
+    }
+    batch = {};
+}
+
+void Device::release_completed() const {
+    while (!submitted_.empty()) {
+        Batch& first = submitted_.front();
+        const bool completed =
+            first.frames_required <= frames_completed_ &&
+            (first.fence == VK_NULL_HANDLE || vkGetFenceStatus(device_, first.fence) == VK_SUCCESS);
+        if (!completed) {
+            return;
+        }
+        release(first);
+        submitted_.pop_front();
+    }
+    if (pending_.commands.empty() && frames_completed_ == frames_submitted_) {
+        release(pending_);
+    }
+}
+
+// Only when the device is idle.
+void Device::release_all() const {
+    frames_completed_ = frames_submitted_;
+    for (auto& batch : submitted_) {
+        release(batch);
+    }
+    submitted_.clear();
+    if (pending_.commands.empty()) {
+        release(pending_);
+    }
 }
 
 std::vector<std::string> Device::device_names() {

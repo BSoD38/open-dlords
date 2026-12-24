@@ -1,6 +1,8 @@
 #include "engine/terrain/ground.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/mip_levels.h"
+#include "engine/formats/rgb565.h"
 
 #include <algorithm>
 #include <array>
@@ -98,6 +100,35 @@ std::vector<std::uint16_t> GroundMesh::water_indices() {
         }
     }
     return indices;
+}
+
+std::vector<std::vector<std::uint16_t>> texture_levels(std::span<const std::uint16_t> pixels) {
+    std::uint32_t side = 0;
+    while (std::size_t{side} * side < pixels.size()) {
+        ++side;
+    }
+    if (side == 0 || std::size_t{side} * side != pixels.size()) {
+        throw formats::FormatError("a ground texture that is not a square");
+    }
+    formats::Picture whole{side, side, false, {}};
+    whole.rgba.reserve(pixels.size() * 4);
+    for (const auto pixel : pixels) {
+        const auto rgb = formats::rgb565_to_rgb888(pixel);
+        whole.rgba.insert(whole.rgba.end(), {std::byte{rgb[0]}, std::byte{rgb[1]}, std::byte{rgb[2]}, std::byte{255}});
+    }
+    const auto pictures = formats::mip_levels(whole);
+    std::vector<std::vector<std::uint16_t>> levels{{pixels.begin(), pixels.end()}};
+    for (std::size_t level = 1; level < pictures.size(); ++level) {
+        const auto& rgba = pictures[level].rgba;
+        auto& smaller = levels.emplace_back();
+        smaller.reserve(rgba.size() / 4);
+        for (std::size_t at = 0; at + 3 < rgba.size(); at += 4) {
+            smaller.push_back(formats::rgb888_to_rgb565(std::to_integer<std::uint8_t>(rgba[at]),
+                                                        std::to_integer<std::uint8_t>(rgba[at + 1]),
+                                                        std::to_integer<std::uint8_t>(rgba[at + 2])));
+        }
+    }
+    return levels;
 }
 
 GroundMesh build_ground(const formats::TerrainGrid& grid, const formats::TerrainQuadtree& quadtree,

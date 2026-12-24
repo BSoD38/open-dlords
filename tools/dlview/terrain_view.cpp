@@ -14,6 +14,7 @@
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
 #include "engine/render/terrain_renderer.h"
+#include "engine/terrain/block_loader.h"
 #include "engine/terrain/day.h"
 #include "engine/terrain/ground.h"
 
@@ -51,6 +52,7 @@ constexpr double eyes_over_ground = 144.0 * 16.0;
 constexpr float nearest = 32.0F;
 // A block is kept until it lies this much farther off than a block has to be to be loaded.
 constexpr double kept_past_reach = Terrain::block_size / 4.0;
+constexpr std::size_t blocks_taken_a_frame = 4;
 constexpr double shortest_reach = 8.0 * Terrain::cell_size;
 constexpr double longest_reach = 4096.0 * Terrain::cell_size;
 constexpr double block_size = Terrain::block_size;
@@ -102,11 +104,11 @@ class Stage {
 public:
     Stage(render::TerrainRenderer& renderer, const TerrainOptions& options)
         : water_shown(options.water), fog_shown(options.fog), hour(std::clamp(options.hour, 0.0F, 24.0F)),
-          renderer_(renderer), files_(terrain_folder(options.game_dir)),
-          noise_(formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_picture))),
-          segments_(segments_of(options)),
+          renderer_(renderer), files_(terrain_folder(options.game_dir)), segments_(segments_of(options)),
           rules_(formats::find_file_ignoring_case(options.game_dir, steam_executable) ? terrain::steam_rules
-                                                                                      : terrain::collectors_rules) {
+                                                                                      : terrain::collectors_rules),
+          loader_(terrain::BlockSource::reading(files_),
+                  formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_picture))) {
         const auto& segment = segments_.segment(overworld_segment);
         if (!segment.settings || !segment.settings->terrain) {
             throw std::runtime_error("the imported segments have no overworld");
@@ -227,9 +229,10 @@ public:
 
     void stretch_reach(double times) { reach_ = std::clamp(reach_ * times, shortest_reach, longest_reach); }
 
-    // Loads the nearest blocks that the view reaches and does not have yet, at most `most` of
-    // them, and lets go of those it has left behind. True when none is left to load.
-    bool load_around(std::size_t most) {
+    // Asks for the blocks that the view reaches and does not have, the nearest first, lets go
+    // of those it has left behind, and takes at most `most` of those that are ready. True when
+    // none is left to come.
+    bool stream(std::size_t most) {
         const double far = reach();
         std::vector<std::pair<double, std::uint32_t>> missing;
         for (std::uint32_t block = 0; block < Terrain::block_count; ++block) {
@@ -243,10 +246,28 @@ public:
             }
         }
         std::sort(missing.begin(), missing.end());
-        for (std::size_t i = 0; i < std::min(most, missing.size()); ++i) {
-            load(missing[i].second);
+        std::vector<std::uint32_t> wanted;
+        for (const auto& nearest_first : missing) {
+            wanted.push_back(nearest_first.second);
         }
-        return missing.size() <= most;
+        loader_.request(wanted);
+        for (const auto& block : loader_.take(most)) {
+            for (const auto& texture : block.textures) {
+                renderer_.set_texture(texture.number, texture.levels);
+            }
+            if (distance_to(block.number) <= far + kept_past_reach) {
+                const auto corner = corner_of(block.number);
+                renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
+            }
+        }
+        return std::all_of(wanted.begin(), wanted.end(),
+                           [this](std::uint32_t block) { return renderer_.has_block(block); });
+    }
+
+    void load_whole_view() {
+        while (!stream(std::numeric_limits<std::size_t>::max())) {
+            loader_.wait();
+        }
     }
 
     // What the frame is cleared to: the game clears to the colour of the fog.
@@ -323,18 +344,6 @@ private:
         return std::hypot(eye.x - x, eye.z - z);
     }
 
-    void load(std::uint32_t block) {
-        const auto quadtree = files_.quadtree(block);
-        for (const auto& tile : quadtree.tiles) {
-            if (!renderer_.has_texture(tile.texture)) {
-                renderer_.set_texture(tile.texture, files_.texture(tile.texture).pixels);
-            }
-        }
-        const auto corner = corner_of(block);
-        renderer_.set_block(block, {corner.x, 0.0, corner.y},
-                            terrain::build_ground(files_.grid(block), quadtree, noise_));
-    }
-
     // The height of the ground at a place, taken evenly between the grid's points round it.
     double ground_at(double x, double z) const {
         const double last = block_size * Terrain::blocks_per_side - 1.0;
@@ -383,7 +392,6 @@ private:
 
     render::TerrainRenderer& renderer_;
     formats::TerrainFiles files_;
-    formats::IndexedPicture noise_;
     data::SegmentTable segments_;
     terrain::Rules rules_;
     data::SegmentSettings settings_;
@@ -394,6 +402,7 @@ private:
     double seconds_ = 0.0;
     glm::dvec3 start_eye_{0.0};
     Fly start_look_;
+    terrain::BlockLoader loader_;
 };
 
 } // namespace
@@ -403,7 +412,7 @@ int shoot_terrain(const TerrainOptions& options) {
     render::PictureTarget target(device, options.size);
     render::TerrainRenderer renderer(device, target.render_pass());
     Stage stage(renderer, options);
-    stage.load_around(std::numeric_limits<std::size_t>::max());
+    stage.load_whole_view();
     stage.advance(options.seconds);
     const auto picture = target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
@@ -433,7 +442,7 @@ int show_terrain(const TerrainOptions& options) {
     render::WindowTarget target(device, window.pixels(), options.wait_for_display);
     render::TerrainRenderer renderer(device, target.render_pass());
     Stage stage(renderer, options);
-    stage.load_around(std::numeric_limits<std::size_t>::max());
+    stage.load_whole_view();
 
     float speed = 6400.0F; // world units a second
     std::string title;
@@ -527,8 +536,7 @@ int show_terrain(const TerrainOptions& options) {
         stage.look.turn(held(SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT) * turn_per_second * passed,
                         held(SDL_SCANCODE_UP, SDL_SCANCODE_DOWN) * turn_per_second * passed);
 
-        // One block a frame keeps the frames coming while the camera moves into new ground.
-        stage.load_around(1);
+        stage.stream(blocks_taken_a_frame);
         if (auto current = stage.title(); current != title) {
             title = std::move(current);
             SDL_SetWindowTitle(window.handle, title.c_str());
