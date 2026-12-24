@@ -548,9 +548,9 @@ is not the game's:
 
 - A prop is lit by the lights of the level's files and by the lights that props carry,
   chosen and summed as the game does ([model-drawing.md](model-drawing.md#the-light)). A
-  kind of prop that has light factors of its own is lit like any other. Of the 3,136 props
-  drawn in the 40 levels of the Collector's Edition, 2,213 have two lights, 629 one, and
-  294 none: those are black here, as the game draws a model that no light reaches. 867
+  kind of prop that has light factors of its own is lit like any other. Of the 2,995 props
+  drawn in the 40 levels of the Collector's Edition, 2,118 have two lights, 586 one, and
+  291 none: those are black here, as the game draws a model that no light reaches. 858
   take the light of a prop. 234 have lights that reach their ball and not its centre, so
   that only the faces turned to those lights are lit.
 - The walls take the light that props paint on them

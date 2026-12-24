@@ -4116,6 +4116,173 @@ TEST_CASE("a prop of the scenery is lit by the day, with a light placed by its b
     }
 }
 
+TEST_CASE("a prop with light factors of its own is lit by them, and the others by the renderer's") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(1, sheet(1.0F, 1.0F));
+    scene.look_straight_at(far_east, far_north, 400.0F);
+    scene.renderer.lit = true;
+    scene.renderer.day.ground = {255.0F, 255.0F, 255.0F};
+    scene.renderer.factors = {1.0F, 0.0F, 0.0F};
+    const auto standing_at = [](float x, float z, std::optional<data::LightFactors> factors) {
+        auto prop = prop_at(1, from_far(x, 30.0F, z), 128.0F);
+        prop.radius = 1024.0F;
+        prop.factors = factors;
+        return prop;
+    };
+    const data::LightFactors bright{1.33F, 0.5F, 0.5F};
+    const data::LightFactors dim{0.5F, 0.0F, 0.0F};
+    scene.renderer.set_block(0, {standing_at(-200.0F, 200.0F, dim), standing_at(0.0F, 200.0F, std::nullopt)});
+    scene.renderer.set_placed(0, {standing_at(-200.0F, -200.0F, bright), standing_at(0.0F, -200.0F, std::nullopt),
+                                  standing_at(200.0F, -200.0F, dim)});
+    scene.renderer.set_placed(1, {standing_at(200.0F, 200.0F, bright)});
+
+    // The light falls on each as on the scenery's: 0.78349 x 0.57735 of it at full strength, and
+    // 0.18775 around.
+    const Rgb usual{128, 64, 32};
+    const Rgb brightly{186, 93, 47};
+    // Half of 0.45235, and 0.18775 around.
+    const Rgb dimly{83, 41, 21};
+    auto drawn = scene.draw();
+    CHECK(scene.renderer.props_in_sight() == 6);
+    check_colour(drawn, -0.5F, 0.5F, dimly);
+    check_colour(drawn, 0.0F, 0.5F, usual);
+    check_colour(drawn, 0.5F, 0.5F, brightly);
+    check_colour(drawn, -0.5F, -0.5F, brightly);
+    check_colour(drawn, 0.0F, -0.5F, usual);
+    check_colour(drawn, 0.5F, -0.5F, dimly);
+
+    SUBCASE("whichever of the others are drawn with it") {
+        scene.renderer.props_shown = false;
+        drawn = scene.draw();
+        check_colour(drawn, -0.5F, 0.5F, background);
+        check_colour(drawn, 0.5F, 0.5F, brightly);
+        check_colour(drawn, -0.5F, -0.5F, brightly);
+        check_colour(drawn, 0.0F, -0.5F, usual);
+        check_colour(drawn, 0.5F, -0.5F, dimly);
+    }
+    SUBCASE("the renderer's factors do not weigh its light") {
+        scene.renderer.factors = bright;
+        drawn = scene.draw();
+        check_colour(drawn, -0.5F, 0.5F, dimly);
+        check_colour(drawn, 0.0F, 0.5F, brightly);
+        check_colour(drawn, 0.5F, -0.5F, dimly);
+    }
+    SUBCASE("its shade dims it, and the colour of the day colours it") {
+        auto shaded = standing_at(-200.0F, -200.0F, data::LightFactors{1.0F, 0.0F, 0.0F});
+        shaded.shade = 128;
+        scene.renderer.set_placed(0, {shaded});
+        check_colour(scene.draw(), -0.5F, -0.5F, {70, 35, 18});
+        scene.renderer.set_placed(0, {standing_at(-200.0F, -200.0F, data::LightFactors{1.0F, 0.0F, 0.0F})});
+        scene.renderer.day.ground = {128.0F, 255.0F, 255.0F};
+        check_colour(scene.draw(), -0.5F, -0.5F, {83, 64, 32});
+    }
+    SUBCASE("its light stands by the middle of its ball, not where it stands") {
+        auto aside = standing_at(-200.0F, -200.0F, dim);
+        // The light is then straight above the sheet, 4096 units away: 0.875 of half of it, and
+        // 0.18775 around.
+        aside.centre = {aside.position.x + 4096.0F, aside.position.y, aside.position.z + 4096.0F};
+        scene.renderer.set_placed(0, {aside});
+        check_colour(scene.draw(), -0.5F, -0.5F, {125, 63, 31});
+    }
+    SUBCASE("without the light of the day it stands in the renderer's own") {
+        scene.renderer.lit = false;
+        drawn = scene.draw();
+        check_colour(drawn, -0.5F, -0.5F, paint);
+        check_colour(drawn, 0.5F, 0.5F, paint);
+    }
+}
+
+TEST_CASE("the props placed on a block are drawn with its scenery, and each of the two can be hidden") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(7, sheet(1.0F, 1.0F));
+    scene.renderer.set_block(40, {prop_at(7, from_far(300.0F, 50.0F, -200.0F), 400.0F)});
+    scene.renderer.set_placed(40, {prop_at(7, from_far(-500.0F, 0.0F, 400.0F), 200.0F)});
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+    CHECK(scene.renderer.prop_count() == 2);
+
+    auto drawn = scene.draw();
+    CHECK(scene.renderer.props_in_sight() == 2);
+    check_colour(drawn, 0.3F, -0.2F, paint);
+    check_colour(drawn, -0.5F, 0.4F, paint);
+
+    SUBCASE("the placed ones") {
+        scene.renderer.placed_shown = false;
+        CHECK(scene.renderer.prop_count() == 1);
+        drawn = scene.draw();
+        CHECK(scene.renderer.props_in_sight() == 1);
+        check_colour(drawn, 0.3F, -0.2F, paint);
+        check_colour(drawn, -0.5F, 0.4F, background);
+    }
+    SUBCASE("the scenery's") {
+        scene.renderer.props_shown = false;
+        CHECK(scene.renderer.prop_count() == 1);
+        drawn = scene.draw();
+        CHECK(scene.renderer.props_in_sight() == 1);
+        check_colour(drawn, 0.3F, -0.2F, background);
+        check_colour(drawn, -0.5F, 0.4F, paint);
+        scene.renderer.placed_shown = false;
+        CHECK(scene.renderer.prop_count() == 0);
+        check_colour(scene.draw(), -0.5F, 0.4F, background);
+        CHECK(scene.renderer.props_in_sight() == 0);
+    }
+    SUBCASE("each of the two is set without the other") {
+        scene.renderer.set_placed(40, {prop_at(7, from_far(-500.0F, 0.0F, -600.0F), 200.0F),
+                                       prop_at(7, from_far(700.0F, 0.0F, 700.0F), 200.0F)});
+        CHECK(scene.renderer.prop_count() == 3);
+        drawn = scene.draw();
+        check_colour(drawn, 0.3F, -0.2F, paint);
+        check_colour(drawn, -0.5F, 0.4F, background);
+        check_colour(drawn, -0.5F, -0.6F, paint);
+        check_colour(drawn, 0.7F, 0.7F, paint);
+
+        scene.renderer.set_block(40, {});
+        CHECK(scene.renderer.prop_count() == 2);
+        drawn = scene.draw();
+        check_colour(drawn, 0.3F, -0.2F, background);
+        check_colour(drawn, -0.5F, -0.6F, paint);
+    }
+    SUBCASE("they go with the block, and a block may have them alone") {
+        scene.renderer.set_placed(41, {prop_at(7, from_far(700.0F, 0.0F, 700.0F), 200.0F)});
+        CHECK(scene.renderer.has_block(41));
+        CHECK(scene.renderer.prop_count() == 3);
+        scene.renderer.drop_block(40);
+        CHECK(scene.renderer.prop_count() == 1);
+        drawn = scene.draw();
+        CHECK(scene.renderer.props_in_sight() == 1);
+        check_colour(drawn, 0.3F, -0.2F, background);
+        check_colour(drawn, -0.5F, 0.4F, background);
+        check_colour(drawn, 0.7F, 0.7F, paint);
+    }
+    SUBCASE("one of a model the renderer was not given is refused, and the block stays as it was") {
+        CHECK_THROWS_AS(scene.renderer.set_placed(40, {prop_at(7, from_far(700.0F, 0.0F, 700.0F), 200.0F),
+                                                       prop_at(2, from_far(0.0F, 0.0F, 0.0F), 400.0F)}),
+                        render::RenderError);
+        CHECK_THROWS_AS(scene.renderer.set_placed(5, {prop_at(9, from_far(0.0F, 0.0F, 0.0F))}), render::RenderError);
+        CHECK_FALSE(scene.renderer.has_block(5));
+        CHECK(scene.renderer.prop_count() == 2);
+        drawn = scene.draw();
+        check_colour(drawn, -0.5F, 0.4F, paint);
+        check_colour(drawn, 0.7F, 0.7F, background);
+    }
+    SUBCASE("placed props far from the scenery's are left out on their own when out of sight") {
+        scene.renderer.set_placed(40, {prop_at(7, from_far(50000.0F, 0.0F, 0.0F), 200.0F)});
+        drawn = scene.draw();
+        CHECK(scene.renderer.props_in_sight() == 1);
+        check_colour(drawn, 0.3F, -0.2F, paint);
+        scene.look_straight_at(far_east + 50000.0, far_north, 1000.0F);
+        check_colour(scene.draw(), 0.0F, 0.0F, paint);
+        CHECK(scene.renderer.props_in_sight() == 1);
+    }
+}
+
 TEST_CASE("a prop of the scenery is left out from where the game has let it fade to nothing") {
     const auto* graphics = device();
     if (graphics == nullptr) {

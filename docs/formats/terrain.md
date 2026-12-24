@@ -270,7 +270,7 @@ A u32 count, 910 in both releases, then that many records of 52 bytes:
 | 16 | u16 | Monsters: an option handed to the routine that makes the monster. 0 to 6 |
 | 18 | u16 | Flags, below |
 | 20 | i32 | Monsters: spawn flags handed to the same routine. 0, 1, 4, 5, 8, 9 or 12 |
-| 24 | 3 × f32 | Position in world units. A height of 0 occurs, as in `TERRDATA.OBJ` |
+| 24 | 3 × f32 | Position in world units. A height of 0 stands for the ground's, as in `TERRDATA.OBJ`: 48 monsters have it, and no prop or item |
 | 36 | 3 × f32 | Angles about X, Y and Z |
 | 48 | i32 | −1. In a saved game, where the state of the object is kept |
 
@@ -281,8 +281,17 @@ A u32 count, 910 in both releases, then that many records of 52 bytes:
 | `0x02`, `0x04`, `0x08`, `0x20` | On a monster, set the monster's flags `0x4000000`, `0x8000000`, `0x10000000` and `0x10000`. The file has `0x20` on all 95 monsters and `0x02` on four of them |
 
 There are 809 props, 6 items and 95 monsters. The game makes the objects of a block when it
-loads the block. A saved game keeps its own copy of the list for each segment as
-`D6SEGnn.LST`, with a `D6SEGnn.NFO` beside it; without one the game reads `TERRDATA.LST`.
+has loaded the block (`00530c70`): those of the list whose x and z lie from the block's
+corner up to the next block's, 131,072 units on. A saved game keeps its own copy of the
+list for each segment as `D6SEGnn.LST`, with a `D6SEGnn.NFO` beside it; without one the
+game reads `TERRDATA.LST`.
+
+The props are the towns and what stands in them: walls, gates, houses, bridges and tents,
+and the chests, tables, signs and lanterns in and around them, 209 kinds in 124 of the 256
+blocks. A prop is made by the routine that makes a prop of the scenery and of a level, by
+all three of its angles and at the scale of its model: see
+[terrain-drawing.md](../systems/terrain-drawing.md#what-is-placed-by-hand). Five props are
+tilted.
 
 The two options of a monster have the values of a level's
 [monster options](level.md#objects-bol); that they mean the same has not been checked.
@@ -322,7 +331,9 @@ Neither executable contains the names of these files.
 | Gives a texture by its number | `0052efb0` | `00560d00` |
 | Loads `terrmap/RGBBUMPMAP.BMP` | `0052f0b0` | `00560ff0` |
 | Gives the water height at a place | `00533d50` | |
-| Makes a prop, a sprite, a monster | `005111f0`, `005114f0`, `00510720` | |
+| Makes a prop of the scenery, a sprite | `005111f0`, `005114f0` | |
+| Makes a placed prop, item, monster | `005110f0`, `00510660`, `00510720` | |
+| Keeps a placed prop with a large ball | `00530290` | |
 
 ## Tools
 

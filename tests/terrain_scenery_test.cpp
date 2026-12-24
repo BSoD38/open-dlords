@@ -80,6 +80,16 @@ TerrainObject prop(std::int16_t kind, formats::Vec3 from_the_corner, formats::Ve
             {corner + from_the_corner.x, from_the_corner.y, corner + from_the_corner.z}, angles, scale, false};
 }
 
+formats::TerrainPlacement placed(std::int32_t kind, formats::Vec3 from_the_corner, formats::Vec3 angles = {},
+                                 std::uint16_t flags = formats::TerrainPlacement::Present) {
+    formats::TerrainPlacement placement;
+    placement.number = kind;
+    placement.flags = flags;
+    placement.position = {corner + from_the_corner.x, from_the_corner.y, corner + from_the_corner.z};
+    placement.angles = angles;
+    return placement;
+}
+
 } // namespace
 
 TEST_CASE("a thing is lit by the shade of the grid's point under it, weighed with the eight points round it") {
@@ -218,6 +228,147 @@ TEST_CASE("the scenery of a block is its props, each of its kind's model at the 
         CHECK(unmeasured.props[0].radius == 300.0F);
         CHECK(unmeasured.props[1].radius == 512.0F);
     }
+    SUBCASE("a prop of a kind that starts switched off is not made, and its model not asked for") {
+        const auto some = kinds_of({{1, formats::PropRecord::StartsOff}, {2}, {7, formats::PropRecord::StartsOff},
+                                    {0, formats::PropRecord::StartsOff}});
+        std::vector<std::size_t> asked;
+        const terrain::SceneryTables noting{some, models, [&](std::size_t model) {
+                                                asked.push_back(model);
+                                                return &cube;
+                                            }};
+        const auto made = terrain::scenery_of(
+            std::vector{prop(1, {}), prop(2, {}), prop(1, {100, 0, 100}), prop(3, {}), prop(4, {})}, block, grid,
+            noting, everywhere_40);
+        CHECK(made.switched_off == 2);
+        CHECK(made.refused == 1);
+        CHECK(made.without_model == 1);
+        REQUIRE(made.props.size() == 1);
+        CHECK(made.props[0].kind == 2);
+        CHECK(asked == std::vector<std::size_t>{2});
+        CHECK(scenery.switched_off == 0);
+    }
+    SUBCASE("a prop of a kind that is lit by its model has the model's light factors, and no other has any") {
+        auto lit = models;
+        lit.models[1].light = {1.5F, 0.0F, 0.25F};
+        lit.models[2].light = {0.75F, 0.5F, 1.0F};
+        const std::vector<std::uint16_t> by_their_models{2};
+        const auto made = terrain::scenery_of(std::vector{prop(1, {}), prop(2, {})}, block, grid,
+                                              {kinds, lit, tables.measured, by_their_models}, everywhere_40);
+        REQUIRE(made.props.size() == 2);
+        CHECK_FALSE(made.props[0].factors.has_value());
+        CHECK(made.props[1].factors == data::LightFactors{0.75F, 0.5F, 1.0F});
+        CHECK_FALSE(tree.factors.has_value());
+
+        const std::vector<std::uint16_t> both{1, 2};
+        const auto all = terrain::scenery_of(std::vector{prop(1, {}), prop(2, {})}, block, grid,
+                                             {kinds, lit, tables.measured, both}, everywhere_40);
+        REQUIRE(all.props.size() == 2);
+        CHECK(all.props[0].factors == data::LightFactors{1.5F, 0.0F, 0.25F});
+        CHECK(all.props[1].factors == data::LightFactors{0.75F, 0.5F, 1.0F});
+    }
+}
+
+TEST_CASE("the placed props of a block are those of the overworld's list that stand in it, made as its scenery is") {
+    using formats::TerrainPlacement;
+    const auto kinds = kinds_of({{1}, {2}, {2, formats::PropRecord::StartsOff}});
+    auto models = models_of({{"", 8.0F}, {"gate.grn", 2.0F}, {"house.grn", 3.0F}});
+    models.models[2].light = {1.5F, 0.0F, 0.25F};
+    const std::vector<formats::Vec3> stick{{0, 0, 0}, {2, 0, 0}};
+    const std::vector<formats::Vec3> cube{{-1, -1, -1}, {1, 1, 1}};
+    const std::vector<std::uint16_t> by_their_models{2};
+    const terrain::SceneryTables tables{kinds, models, [&](std::size_t model) { return model == 1 ? &stick : &cube; },
+                                        by_their_models};
+    const auto grid = sloping_ground();
+    const auto everywhere_40 = shades({}, 40);
+    constexpr float side = Terrain::block_size;
+
+    auto an_item = placed(1, {600, 700, 600});
+    an_item.kind = TerrainPlacement::Kind::Item;
+    auto a_monster = placed(1, {700, 700, 700});
+    a_monster.kind = TerrainPlacement::Kind::Monster;
+    const std::vector<TerrainPlacement> placements{
+        placed(2, {1536, -50, 2560}, {32, 200, -16}),
+        an_item,
+        a_monster,
+        placed(1, {0, 700, 0}),
+        placed(1, {side, 700, 100}),
+        placed(1, {100, 700, side}),
+        placed(1, {-1, 700, 100}),
+        placed(1, {100, 700, -1}),
+        placed(1, {200, 700, 200}, {}, 0),
+        placed(1, {300, 700, 300}, {}, TerrainPlacement::Present | TerrainPlacement::Gone),
+        placed(1, {400, 700, 400}, {}, TerrainPlacement::Gone),
+        placed(1, {500, 700, 500}, {}, TerrainPlacement::Present | 0x2E),
+    };
+    const auto made = terrain::placed_scenery_of(placements, block, grid, tables, everywhere_40);
+    CHECK(made.refused == 0);
+    CHECK(made.without_model == 0);
+    CHECK(made.switched_off == 0);
+    REQUIRE(made.props.size() == 3);
+
+    // All three of its angles turn it, and nothing but its model scales it.
+    const auto& house = made.props[0];
+    CHECK(house.kind == 2);
+    CHECK(house.model == 2);
+    CHECK(house.position == formats::Vec3{corner + 1536, -50, corner + 2560});
+    CHECK(house.placement == model::placement(house.position, {32, 200, -16}, 3.0F));
+    CHECK(house.placement != model::placement(house.position, {0, 200, 0}, 3.0F));
+    CHECK(house.radius == doctest::Approx(3.0 * std::sqrt(3.0)).epsilon(fine));
+    CHECK(house.shade == 40);
+    CHECK(house.factors == data::LightFactors{1.5F, 0.0F, 0.25F});
+
+    const auto& at_the_corner = made.props[1];
+    CHECK(at_the_corner.position == formats::Vec3{corner, 700, corner});
+    CHECK(at_the_corner.radius == doctest::Approx(2.0).epsilon(fine));
+    CHECK_FALSE(at_the_corner.factors.has_value());
+    CHECK(made.props[2].position == formats::Vec3{corner + 500, 700, corner + 500});
+
+    SUBCASE("a block has what stands from its corner on, up to the next block's") {
+        const auto only = [&](std::size_t of_block) {
+            const auto there = terrain::placed_scenery_of(placements, of_block, grid, tables, everywhere_40);
+            REQUIRE(there.props.size() == 1);
+            return there.props[0].position;
+        };
+        CHECK(only(block + 1) == formats::Vec3{corner + side, 700, corner + 100});
+        CHECK(only(block + Terrain::blocks_per_side) == formats::Vec3{corner + 100, 700, corner + side});
+        CHECK(only(block - 1) == formats::Vec3{corner - 1, 700, corner + 100});
+        CHECK(only(block - Terrain::blocks_per_side) == formats::Vec3{corner + 100, 700, corner - 1});
+        CHECK(terrain::placed_scenery_of(placements, 0, grid, tables, everywhere_40).props.empty());
+    }
+    SUBCASE("one at height 0 is set on the ground of its block") {
+        const auto on_the_ground = terrain::placed_scenery_of(
+            std::vector{placed(1, {1536, 0, 2560}, {0, 256, 0})}, block, grid, tables, everywhere_40);
+        REQUIRE(on_the_ground.props.size() == 1);
+        CHECK(on_the_ground.props[0].position == formats::Vec3{corner + 1536, 265, corner + 2560});
+        CHECK(on_the_ground.props[0].placement ==
+              model::placement({corner + 1536, 265, corner + 2560}, {0, 256, 0}, 2.0F));
+    }
+    SUBCASE("those the game refuses, leaves without a model or makes switched off are counted") {
+        std::vector<std::size_t> asked;
+        const terrain::SceneryTables missing{kinds, models,
+                                             [&](std::size_t model) -> const std::vector<formats::Vec3>* {
+                                                 asked.push_back(model);
+                                                 return model == 2 ? &cube : nullptr;
+                                             }};
+        const auto counted = terrain::placed_scenery_of(
+            std::vector{placed(0, {}), placed(-3, {}), placed(4, {}), placed(70000, {}), placed(3, {}), placed(1, {}),
+                        placed(2, {})},
+            block, grid, missing, everywhere_40);
+        CHECK(counted.refused == 4);
+        CHECK(counted.switched_off == 1);
+        CHECK(counted.without_model == 1);
+        REQUIRE(counted.props.size() == 1);
+        CHECK(counted.props[0].kind == 2);
+        CHECK_FALSE(counted.props[0].factors.has_value());
+        CHECK(asked == std::vector<std::size_t>{1, 2});
+    }
+    SUBCASE("the shade is the one under the middle of the prop's ball") {
+        const auto under_the_ball =
+            terrain::placed_scenery_of(std::vector{placed(1, {4095, 700, 8192})}, block, grid, tables,
+                                       shades({{{128 + 3, 128 + 8}, 40}, {{128 + 4, 128 + 8}, 200}}, 40));
+        REQUIRE(under_the_ball.props.size() == 1);
+        CHECK(under_the_ball.props[0].shade == 120);
+    }
 }
 
 TEST_CASE("the large bush of kind 17 has a ball twice as wide as the larger of its kind's radius and height") {
@@ -248,6 +399,14 @@ TEST_CASE("the large bush of kind 17 has a ball twice as wide as the larger of i
                               {kinds_of(seventeen), models, measured}, no_shade)
               .props.at(0)
               .radius == 1024.0F);
+
+    seventeen[16] = {1, formats::PropRecord::Sized, 100.0F, 300.0F};
+    const auto placed_bushes =
+        terrain::placed_scenery_of(std::vector{placed(17, {100, 50, 100}), placed(16, {100, 50, 100})}, block, grid,
+                                   {kinds_of(seventeen), models, measured}, no_shade);
+    REQUIRE(placed_bushes.props.size() == 2);
+    CHECK(placed_bushes.props[0].radius == 600.0F);
+    CHECK(placed_bushes.props[1].radius == doctest::Approx(2.0).epsilon(fine));
 }
 
 TEST_CASE("a prop fades over the 6144 world units before it is gone, 2048 short of the view's end") {

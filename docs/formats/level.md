@@ -427,6 +427,14 @@ it (`0050e7e0`):
   sends the prop straight down with its code for moving things through a level
   (`00445d80`, `00416170`), which was not read through.
 - A prop with option byte 0 set is made and never drawn.
+- A prop whose record has flag `0x40000` **starts switched off**. The game clears the byte
+  of the prop that says it is shown or, where the record names an emitter, stops the
+  emitter, and the routine that draws a prop (`0048e030`) leaves out one whose emitter is
+  stopped. Something has to switch such a prop on, and a saved game keeps for each prop
+  whether it is shown (`00512f80`). 283 of the 3,650 props of the Collector's Edition are
+  of nine such kinds: 213 gates of shadow, and fires and vapours that come on later. None
+  of them has option byte 0 set. Most of these records name the model of a padlock, which
+  so is not seen where they stand.
 
 Most props are stored on that ground already. The rule covers 1,860 props in the levels of
 the Collector's Edition. 502 of them stand inside the clip nodes' solid and stay where they

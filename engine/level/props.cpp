@@ -43,7 +43,7 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
         }
         placed.props.push_back({object.number, number, object.position, object.angles,
                                 model::placement(object.position, object.angles, models.models[number].scale),
-                                object.options[0] != 0});
+                                object.options[0] != 0 || (kind.flags & formats::PropRecord::StartsOff) != 0});
     }
     return placed;
 }

@@ -58,6 +58,7 @@ struct Options {
     bool lightmaps_where_taken = false;
     bool no_props = false;
     bool no_cover = false;
+    bool no_placed = false;
     std::optional<float> doors;
     bool no_water = false;
     bool no_party_light = false;
@@ -99,9 +100,11 @@ int usage() {
                  "                        a quarter of a sample from where the game lays them\n"
                  "  --no-props            Show a level without the props that stand in it, which\n"
                  "                        needs nothing imported from the game's executable, or\n"
-                 "                        the overworld without its scenery\n"
+                 "                        the overworld with nothing standing on its ground\n"
                  "  --no-cover            Show the overworld without the grass, scrub and flowers\n"
                  "                        on its ground\n"
+                 "  --no-placed           Show the overworld without what is placed on it by hand:\n"
+                 "                        buildings, walls, bridges, signs and furniture\n"
                  "  --doors <0-1>         How far open a level's doors stand: 0 for shut, 1 for open\n"
                  "  --no-water            Show a level or the overworld without its water\n"
                  "  --no-party-light      Show a level without the light that a member of the\n"
@@ -254,6 +257,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.no_props = true;
         } else if (arg == "--no-cover") {
             options.no_cover = true;
+        } else if (arg == "--no-placed") {
+            options.no_placed = true;
         } else if (arg == "--doors") {
             options.doors = number<float>(value(), "how far open the doors stand");
         } else if (arg == "--no-water") {
@@ -307,7 +312,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool for_a_level_only =
         options.waypoint || options.lightmaps_where_taken || options.doors || options.no_party_light;
     const bool for_the_overworld_only =
-        options.arrival || options.reach || options.no_roads || options.no_vsync || options.no_cover;
+        options.arrival || options.reach || options.no_roads || options.no_vsync || options.no_cover ||
+        options.no_placed;
     const bool for_a_flight_only = options.place || options.unlit || options.light_alone || options.no_water ||
                                    options.no_fog || options.hour || options.no_props;
     const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
@@ -806,6 +812,7 @@ int main(int argc, char** argv) {
             terrain.water = !options->no_water;
             terrain.props = !options->no_props;
             terrain.cover = !options->no_cover;
+            terrain.placed = !options->no_placed;
             terrain.fog = !options->no_fog;
             terrain.hour = options->hour.value_or(terrain.hour);
             terrain.seconds = options->seconds;

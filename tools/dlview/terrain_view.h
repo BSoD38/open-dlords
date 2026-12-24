@@ -27,6 +27,9 @@ struct TerrainOptions {
     bool props = true;
     // The sprites of the scenery. There are none without the props.
     bool cover = true;
+    // The props among what is placed on the overworld by hand. There are none without the props
+    // either.
+    bool placed = true;
     bool fog = true;
     // Of the day, from 0 to 24.
     float hour = 12.0F;

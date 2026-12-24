@@ -31,7 +31,8 @@ struct PlacedProp {
     // From the axes of the model's file to where the prop stands, in the world's units from the
     // level's origin: see `model::placement`.
     model::Matrix placement = model::identity;
-    // The game makes such a prop and does not draw it.
+    // The game makes such a prop and does not draw it: one that its record hides, or of a kind
+    // that starts switched off.
     bool hidden = false;
 
     bool operator==(const PlacedProp&) const = default;

@@ -518,6 +518,8 @@ int cmd_proplights(std::span<const std::string> args) {
     };
     list("lit by their models\t", table.lit_by_their_models);
     list("without highlight\t", table.without_highlight);
+    list("outdoors, lit by their models\t", table.outdoors_lit_by_their_models);
+    list("outdoors, without highlight\t", table.outdoors_without_highlight);
     return 0;
 }
 

@@ -33,6 +33,8 @@ struct BlockSource {
     // A square, RGB565 by rows from the top.
     std::function<std::vector<std::uint16_t>(std::size_t number)> texture;
     std::function<std::vector<formats::TerrainObject>(std::size_t block)> objects;
+    // What is placed on the overworld by hand, all of it.
+    std::vector<formats::TerrainPlacement> placements{};
 
     static BlockSource reading(formats::TerrainFiles files);
 };
@@ -49,6 +51,9 @@ struct ScenerySource {
     std::vector<data::SpriteKind> sprites;
     std::function<std::optional<formats::Picture>(std::size_t kind)> sprite;
     Rules rules = collectors_rules;
+    // The kinds of prop that the game lights by the numbers of their models where there is
+    // terrain, in rising order.
+    std::vector<std::uint16_t> lit_by_their_models{};
 };
 
 struct GroundTexture {
@@ -77,7 +82,9 @@ struct LoadedBlock {
     std::vector<GroundTexture> textures;
     // None from a loader without a source of scenery.
     Scenery scenery;
-    // The models of its props, which come once as the textures do.
+    // The props among what is placed on it by hand. None from such a loader either.
+    Scenery placed;
+    // The models of the props of both, which come once as the textures do.
     std::vector<SceneryModel> models;
     Cover cover;
     // The pictures of its ground cover, which come once as well.

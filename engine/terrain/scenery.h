@@ -15,7 +15,8 @@
 
 namespace odl::terrain {
 
-// A prop of the overworld's scenery as the game makes it (1.5C `00531aa0`).
+// A prop of the overworld as the game makes it: one of its scenery (1.5C `00531aa0`) or one
+// placed by hand (`00530c70`).
 struct SceneryProp {
     // Its record of D6PROP.DAT and the number of its model in the model table.
     std::uint16_t kind = 0;
@@ -30,6 +31,8 @@ struct SceneryProp {
     formats::Vec3 centre;
     float radius = 0;
     std::uint8_t shade = 0;
+    // What it takes of the light on it, where its kind does not take what a thing usually does.
+    std::optional<data::LightFactors> factors;
 
     bool operator==(const SceneryProp&) const = default;
 };
@@ -40,6 +43,8 @@ struct Scenery {
     std::size_t refused = 0;
     // Props with nothing to draw: of a kind without a model, or of a model that cannot be had.
     std::size_t without_model = 0;
+    // Props the game makes and does not draw: of a kind that starts switched off.
+    std::size_t switched_off = 0;
 };
 
 // The shade of a point of the overworld's grid, counted in cells from the overworld's corner.
@@ -59,11 +64,19 @@ struct SceneryTables {
     const formats::RecordTable& kinds;
     const data::ModelTable& models;
     std::function<const std::vector<formats::Vec3>*(std::size_t model)> measured;
+    // The kinds of prop that the game lights by the numbers of their models where there is
+    // terrain, in rising order.
+    std::span<const std::uint16_t> lit_by_their_models{};
 };
 
 // The props among the objects of block `block`, whose grid is `grid`.
 Scenery scenery_of(std::span<const formats::TerrainObject> objects, std::size_t block,
                    const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at);
+
+// The props among what is placed on the overworld by hand that stand in block `block`: the game
+// makes those of a block when it loads the block, at the scale of their models alone.
+Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
+                          const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at);
 
 // How far from the eye the game still draws a prop in a view that reaches `view_distance`: it
 // lets the prop fade over the stretch before that (1.5C `0048df40`).

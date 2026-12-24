@@ -252,6 +252,54 @@ points around it (`00532dd0`): the point's own shade eight times, each of the ot
 and a sixteenth of the sum. A point outside the blocks the game holds counts as the one in
 the middle.
 
+## What is placed by hand
+
+The towns, the bridges and the camps are not scenery. Their props are on
+[a list for the whole overworld](../formats/terrain.md#placed-objects-terrdatalst), with
+the items and the monsters that are placed by hand. When the game has loaded a block it
+goes through the list and makes what stands in the block (`00530c70`).
+
+### A placed prop
+
+A placed prop is made by the routine that makes a prop of the scenery (`0050e7e0`), and
+what is said of [such a prop](#a-prop) holds for it but for this:
+
+- **Size.** The scale of the model alone: the list has no scale.
+- **Turn.** By all three of its angles, as for
+  [a level's prop](model-drawing.md#where-a-prop-stands). Five of the 809 are tilted.
+- **Height.** None is left to the ground: each has a height of its own. Houses, walls and
+  towers stand with their feet in the ground, by some hundreds of units as a rule. What
+  is in and on them, such as chests, tables, levers, signs and lanterns, stands on their
+  floors, up to 19,000 units above the ground under it.
+- **Switched off.** Five are of kinds that [start switched off](../formats/level.md#props)
+  and are not drawn.
+
+209 kinds are placed. Eight are trees and bushes with [leaves](model-drawing.md#leaves).
+The models of 15 have animations, a chest's lid and a flag's cloth among them, and such a
+prop starts at the start of its first one. Sixteen kinds have an emitter, for the fire of
+a camp or the flame of a torch, a lantern or a fire pot, and most of those carry a
+[light](../formats/prop-lights.md).
+
+A prop whose ball has a radius of 4,096 units or more is also put on a list of 256 at the
+most (`00530290`). [A frame](#which-props-a-frame-draws) takes from it the props whose
+ball reaches a marked square (`0052e2c0`), so that a tower is drawn though the square it
+stands in is not marked. 378 of the placed props are that large. Otherwise a placed prop
+is drawn and fades as one of the scenery.
+
+### The light on a placed prop
+
+[The sun](model-drawing.md#the-sun) lights a placed prop as it lights the scenery. What
+the prop takes of it is by the
+[light factors](../formats/prop-lights.md#the-light-factors-of-a-kind) that the game sets
+where there is terrain: the usual ones, but for nine kinds, the pieces of Fargrove's wall
+and its gates, which take those of their models, 1.33, 0 and 0.5. 38 placed props are of
+the nine. In the Collector's Edition those are what every prop has under a sun, which
+gives no highlight. In the Steam release the usual third factor is 0.65, so Fargrove's
+wall takes less of the ambient light than what stands beside it.
+
+For one of the nine, a gate, the game dims the sun further by how far the player is from
+the gate, while the player stands at a lower z than it (`0048d480`).
+
 ## The ground cover
 
 The sprites of the scenery are the grass, the scrub and the flowers: 1,010,990 of them in
@@ -453,6 +501,14 @@ the scenery comes with the first block that has a prop of it, as a texture does,
 shade at a block's edge is read from the grid of the block beside it, so a prop is the
 same whichever blocks are held.
 
+`odl::terrain::placed_scenery_of` makes the [placed props](#a-placed-prop) of a block by
+the same steps: those of the list that stand in the block, by their three angles and at
+the scale of their models. A prop of a kind that starts switched off is counted and not
+made. A prop of a kind that the game lights by its model where there is terrain has the
+model's light factors with it; the kinds come from
+[the import](../formats/prop-lights.md#getting-the-table). The block loader makes the
+placed props with the scenery, and a model comes once for both.
+
 The light of the day is one sun for the whole overworld, not a light kept for each prop.
 `odl::terrain::sun_of` works out what is the same for every thing: the colour of the day
 with the hour and the release's numbers in it, and how the light stands by a ball. A prop
@@ -466,8 +522,10 @@ through the renderer of models:
 - A prop is drawn from where the eye is, as the ground is.
 - A block's props are left out of a frame together when the box around their balls is out
   of sight, and a prop by its ball as a level's prop is.
-- All props within the reach of the view are drawn: the squares and the limit of 4,096
-  objects are not kept.
+- The placed props of a block are a list beside its scenery's, drawn the same way and
+  shown or hidden on their own.
+- All props within the reach of the view are drawn: the squares, the limit of 4,096
+  objects and the list of large props are not kept.
 - A prop is left out from `V − 2,048` units, where the game has let it fade to nothing
   (`odl::terrain::prop_reach`). The fading before that is not drawn: the prop is whole up
   to there. In the game's fog that is off by less than a hundredth of the prop's colour in
@@ -477,6 +535,9 @@ through the renderer of models:
   each with its ball and its shade in its instance: a part of a model is one draw for all
   its copies in a slice of the view's depth, however many they are. A new hour changes one
   record for them all.
+- A prop with light factors of its own is not in that sun, whose factors are the usual
+  ones. Its light is worked out for it alone, by `odl::terrain::sunlight`, and it is drawn
+  with a lighting of its own. 38 props of the overworld are.
 - Where two props far beyond the game's view lie at one depth of a pixel, the one drawn
   later shows. Which that is follows the order of the draws and not the game's.
 - The lights of light sources do not reach a prop yet, which the game adds to the sun. A
@@ -520,7 +581,11 @@ game's distance, which is of its fog, its far plane and the four by four blocks 
 It does not yet draw:
 
 - The sky.
-- The objects of `TERRDATA.LST`.
+- The items and the monsters of `TERRDATA.LST`.
+- What streams from a placed prop, such as the fire of a camp, and the second model of a
+  kind that has one. A placed prop that moves holds the start of its model's own
+  animation, as [in a level](level-drawing.md#what-the-code-here-does).
+- The dimming of one gate's sun by where the player stands.
 - The light of light sources on the ground and on the scenery, and so the light the party
   carries.
 - The Steam release's weather, which greys the fog.

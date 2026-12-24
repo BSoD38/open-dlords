@@ -183,8 +183,8 @@ One record per kind of prop: doors, chests, levers, furniture.
 | 0x00 | char[22] | Name. Replaced at load by the first 21 characters of the `pname.dat` entry with the same number |
 | 0x16 | i16 | Model, a number of the [model table](model-table.md). The game refuses a prop whose number is not below the number of models |
 | 0x18 | i16 | A second model, loaded as well when above 0. Nine records of the Collector's Edition and seven of the Steam release have one |
-| 0x1A | i16 | 1 on three placed props, which makes their objects of another kind |
-| 0x20 | u32 | Flags. `0x20`: the prop is [set down on the ground](level.md#props) when it is placed in the open. `0x02`: the two values below are its radius and height, 512 each otherwise. The other bits are not decoded |
+| 0x1A | i16 | 1 on 26 records of the Collector's Edition and 33 of the Steam release, trees, spires of rock and a rope bridge among them: the game makes their objects of type `0x12`, not 2. Nothing that draws a prop was found to read the type |
+| 0x20 | u32 | Flags. `0x20`: the prop is [set down on the ground](level.md#props) when it is placed in the open. `0x02`: the two values below are its radius and height, 512 each otherwise. `0x40000`: the prop [starts switched off](level.md#props) and is not drawn until something switches it on; 13 records. `0x2000000`, on one of those 13: the prop is set on the ground and raised to a height the game works out (`0048f760`) where that is higher. The other bits are not decoded |
 | 0x24 | float | Radius, in world units. Mostly a power of two such as 512, 1024 or 8192 |
 | 0x28 | float | Height, the same kind of value. From the two the game makes the ball an object has until its model is measured ([model-drawing.md](../systems/model-drawing.md#the-lights-of-an-object)) |
 | 0x2C | float | 0 in every record. Above 0 it would keep the prop from being set down on the ground |

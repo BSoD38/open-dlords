@@ -146,6 +146,9 @@ struct PropRecord {
         Sized = 0x02,
         // Set down on the ground when it is put in the open.
         Grounded = 0x20,
+        // Made switched off: the game does not draw the prop, nor run what streams from it,
+        // until something switches it on.
+        StartsOff = 0x40000,
     };
 
     std::string name;

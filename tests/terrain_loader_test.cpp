@@ -1,6 +1,7 @@
 #include "byte_builder.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/model/placement.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/ground.h"
 
@@ -66,6 +67,7 @@ struct Reads {
     bool open = false;
     std::optional<std::size_t> unreadable;
     std::function<std::vector<formats::TerrainObject>(std::size_t)> objects;
+    std::vector<formats::TerrainPlacement> placements;
 
     terrain::BlockSource source() {
         return {texture_count,
@@ -94,7 +96,7 @@ struct Reads {
                     textures.push_back(texture);
                     return pixels_of(texture);
                 },
-                objects};
+                objects, placements};
     }
 
     void wait_until_inside() {
@@ -271,30 +273,31 @@ TEST_CASE("a loader that is let go with blocks left to load stops after the one 
 
 namespace {
 
-// Kind 1 is of model 1, a stick two units long along the file's x, and kind 2 of model 2, which
-// cannot be had.
+// Kind 1 is of model 1, a stick two units long along the file's x, kind 2 of model 2, which
+// cannot be had, and kind 3 of model 3, a stick as well.
 struct Models {
     std::mutex mutex;
     std::vector<std::size_t> asked;
+    std::vector<std::uint16_t> lit_by_their_models;
 
     terrain::ScenerySource source() {
         ByteBuilder table;
-        table.u32(2).pad_to(formats::PropRecord::size);
-        for (const std::int16_t model : std::initializer_list<std::int16_t>{1, 2}) {
+        table.u32(3).pad_to(formats::PropRecord::size);
+        for (const std::int16_t model : std::initializer_list<std::int16_t>{1, 2, 3}) {
             ByteBuilder record;
             record.fixed_text("prop", 22).i16(model);
             table.append(record.pad_to(formats::PropRecord::size));
         }
         data::ModelTable models;
         models.models = {{"", 1.0F, {}, {}, {}, {}}, {"stick.grn", 1.0F, {}, {}, {}, {}},
-                         {"gone.grn", 1.0F, {}, {}, {}, {}}};
+                         {"gone.grn", 1.0F, {}, {}, {}, {}}, {"wall.grn", 2.0F, {}, {}, {}, {1.5F, 0.0F, 0.25F}}};
         return {formats::RecordTable::parse(table.bytes, formats::PropRecord::size), std::move(models),
                 [this](std::size_t model) -> std::optional<model::Drawable> {
                     {
                         const std::lock_guard lock(mutex);
                         asked.push_back(model);
                     }
-                    if (model != 1) {
+                    if (model == 2) {
                         return std::nullopt;
                     }
                     model::Drawable stick;
@@ -305,7 +308,9 @@ struct Models {
                     return stick;
                 },
                 {},
-                {}};
+                {},
+                terrain::collectors_rules,
+                lit_by_their_models};
     }
 
     std::vector<std::size_t> models_asked() {
@@ -319,6 +324,16 @@ formats::TerrainObject prop_in(std::size_t block, std::int16_t kind, float x, fl
             {static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size + x, 0.0F,
              static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size + z},
             {}, 1.0F, false};
+}
+
+formats::TerrainPlacement placed_in(std::size_t block, std::int32_t kind, float x, float y, float z) {
+    formats::TerrainPlacement placement;
+    placement.number = kind;
+    placement.flags = formats::TerrainPlacement::Present;
+    placement.position = {static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size + x, y,
+                          static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size + z};
+    placement.angles = {0, 256, 0};
+    return placement;
 }
 
 } // namespace
@@ -355,6 +370,72 @@ TEST_CASE("a loader with a source of scenery gives each block its props, and a m
     CHECK(blocks[0].models[0].drawable.meshes.size() == 1);
     CHECK(blocks[1].models.empty());
     CHECK(models.models_asked() == std::vector<std::size_t>{1, 2});
+}
+
+TEST_CASE("a loader gives each block the props placed on it, and a model once for them and the scenery") {
+    Reads reads;
+    reads.objects = [](std::size_t block) {
+        return block == 4 ? std::vector{prop_in(block, 3, 5000.0F, 6000.0F)} : std::vector<formats::TerrainObject>{};
+    };
+    auto an_item = placed_in(3, 1, 100.0F, 0.0F, 100.0F);
+    an_item.kind = formats::TerrainPlacement::Kind::Item;
+    reads.placements = {placed_in(4, 1, 1000.0F, 950.0F, 2000.0F), placed_in(3, 3, 3000.0F, 250.0F, 4000.0F),
+                        placed_in(3, 2, 100.0F, 0.0F, 100.0F),      an_item,
+                        placed_in(4, 3, 100.0F, 0.0F, 200.0F),      placed_in(9, 1, 100.0F, 0.0F, 100.0F)};
+    Models models;
+    models.lit_by_their_models = {3};
+    terrain::BlockLoader loader(reads.source(), noise(), models.source());
+    const std::vector<std::uint32_t> wanted{3, 4};
+    loader.request(wanted);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+
+    const auto& third = blocks[0];
+    CHECK(third.scenery.props.empty());
+    CHECK(third.placed.refused == 0);
+    CHECK(third.placed.without_model == 1);
+    REQUIRE(third.placed.props.size() == 1);
+    const auto& wall = third.placed.props[0];
+    CHECK(wall.kind == 3);
+    CHECK(wall.model == 3);
+    // At its own height and its own angles, at the scale of its model, in the block's shade.
+    const formats::Vec3 stands{3.0F * Terrain::block_size + 3000.0F, 250.0F, 4000.0F};
+    CHECK(wall.position == stands);
+    CHECK(wall.placement == model::placement(stands, {0, 256, 0}, 2.0F));
+    CHECK(wall.shade == 30);
+    CHECK(wall.radius == doctest::Approx(2.0).epsilon(0.02));
+    CHECK(wall.factors == data::LightFactors{1.5F, 0.0F, 0.25F});
+    REQUIRE(third.models.size() == 1);
+    CHECK(third.models[0].number == 3);
+
+    const auto& fourth = blocks[1];
+    REQUIRE(fourth.scenery.props.size() == 1);
+    CHECK(fourth.scenery.props[0].model == 3);
+    CHECK(fourth.scenery.props[0].factors == data::LightFactors{1.5F, 0.0F, 0.25F});
+    REQUIRE(fourth.placed.props.size() == 2);
+    CHECK(fourth.placed.props[0].model == 1);
+    CHECK(fourth.placed.props[0].position.y == 950.0F);
+    CHECK_FALSE(fourth.placed.props[0].factors.has_value());
+    // One at height 0 is set on the block's ground.
+    CHECK(fourth.placed.props[1].position.y == 400.0F);
+    REQUIRE(fourth.models.size() == 1);
+    CHECK(fourth.models[0].number == 1);
+    CHECK(models.models_asked() == std::vector<std::size_t>{3, 2, 1});
+
+    SUBCASE("and one whose blocks have no objects to read gives them still") {
+        Reads without_objects;
+        without_objects.placements = reads.placements;
+        Models again;
+        terrain::BlockLoader bare(without_objects.source(), noise(), again.source());
+        bare.request(wanted);
+        const auto bare_blocks = all_of(bare);
+        REQUIRE(bare_blocks.size() == 2);
+        CHECK(bare_blocks[0].scenery.props.empty());
+        CHECK(bare_blocks[0].placed.props.size() == 1);
+        CHECK(bare_blocks[1].scenery.props.empty());
+        CHECK(bare_blocks[1].placed.props.size() == 2);
+        CHECK(bare_blocks[1].cover.sprites.empty());
+    }
 }
 
 namespace {
@@ -480,12 +561,14 @@ TEST_CASE("a loader without a source of scenery reads no objects and gives no pr
         ++read;
         return std::vector{prop_in(block, 1, 5000.0F, 6000.0F)};
     };
+    reads.placements = {placed_in(3, 1, 1000.0F, 950.0F, 2000.0F)};
     terrain::BlockLoader loader(reads.source(), noise());
     const std::vector<std::uint32_t> wanted{3};
     loader.request(wanted);
     const auto blocks = all_of(loader);
     REQUIRE(blocks.size() == 1);
     CHECK(blocks[0].scenery.props.empty());
+    CHECK(blocks[0].placed.props.empty());
     CHECK(blocks[0].models.empty());
     CHECK(read == 0);
 

@@ -582,6 +582,20 @@ TEST_CASE("x86 decoding") {
         CHECK(loads.loaded_globals == std::vector<std::uint32_t>{0x402500});
         CHECK(loads.jump_tables.empty());
     }
+    SUBCASE("notes the addresses whose content a routine loads whole or holds against a number") {
+        // mov eax,[0x402400]; cmp dword [0x402500],0; jne there; cmp byte [0x402600],3; ret
+        // there: mov ecx,[0x402700]; and dword [0x402800],1; mov [0x402900],eax; mov ax,[0x402a00];
+        // cmp dword [0x402b00],0x100; cmp eax,[0x402c00]; ret
+        const auto flow = x86_follow_routine(
+            image_with("a1 00 24 40 00 83 3d 00 25 40 00 00 75 08 80 3d 00 26 40 00 03 c3 "
+                       "8b 0d 00 27 40 00 83 25 00 28 40 00 01 a3 00 29 40 00 66 a1 00 2a 40 00 "
+                       "81 3d 00 2b 40 00 00 01 00 00 3b 05 00 2c 40 00 c3"),
+            code_address);
+        CHECK(flow.whole);
+        auto consulted = flow.consulted_globals;
+        std::ranges::sort(consulted);
+        CHECK(consulted == std::vector<std::uint32_t>{0x402400, 0x402500, 0x402600, 0x402700, 0x402b00});
+    }
 }
 
 namespace {
@@ -779,6 +793,8 @@ TEST_CASE("extract_prop_lights") {
         CHECK(table.usual == LightFactors{1.25F, 0.5F, 0.75F});
         CHECK(table.lit_by_their_models == std::vector<std::uint16_t>{4, 6});
         CHECK(table.without_highlight == std::vector<std::uint16_t>{2});
+        CHECK(table.outdoors_lit_by_their_models == std::vector<std::uint16_t>{5, 6});
+        CHECK(table.outdoors_without_highlight == std::vector<std::uint16_t>{3});
         CHECK(table.source == odl::data::SourceId{});
     };
 
@@ -825,6 +841,22 @@ TEST_CASE("extract_prop_lights") {
         TestPropCode with_a_library;
         with_a_library.library_functions = true;
         check_the_lights(extract_prop_lights(image_with_props(with_a_library)));
+    }
+    SUBCASE("finds the way the routine goes where there is terrain by whichever number it asks") {
+        TestPropCode compared;
+        compared.compares_for_terrain = true;
+        check_the_lights(extract_prop_lights(image_with_props(compared)));
+    }
+    SUBCASE("fails when the routine goes no other way, or more than one") {
+        TestPropCode indoors_alone;
+        indoors_alone.lights_outdoors = false;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(indoors_alone)),
+                             "prop lights: no way found by which the game lights a prop where there is terrain",
+                             FormatError);
+        TestPropCode three_ways;
+        three_ways.lights_a_third_way = true;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(three_ways)),
+                             "prop lights: the game lights a prop in more ways than the importer knows", FormatError);
     }
     SUBCASE("fails when no routine makes a prop and hands a light to a routine that keeps it") {
         const char* none = "prop lights: no routine in the executable makes a prop and gives it a light";

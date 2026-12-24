@@ -241,9 +241,9 @@ What is not there yet:
   The leaves of a tree in a pot are drawn.
 - The monsters and items of the level, and the sky.
 
-Props the game makes without drawing them are left out. A prop whose model the install has
-no file for is left out too, and the viewer says how many: the Steam release has such props
-in its level `BSP_BLANK`.
+Props the game makes without drawing them, or switched off, are left out. A prop whose
+model the install has no file for is left out too, and the viewer says how many: the Steam
+release has such props in its level `BSP_BLANK`.
 
 ## The overworld
 
@@ -267,6 +267,12 @@ dimmed by the shade of the ground it stands on
 ([systems/model-drawing.md](systems/model-drawing.md#the-sun)). Each is in the fog. A prop is drawn up to where the game has let it fade away, a little short of the
 view's end, and whole up to there. The props need the models and the light factors of
 [the import](#the-import).
+
+With them stand the props that are placed by hand
+([systems/terrain-drawing.md](systems/terrain-drawing.md#what-is-placed-by-hand)): the
+walls, gates and houses of the towns, bridges, palisades and tents, and the chests,
+tables, signs and lanterns in and around them, lit and left out with distance as the
+scenery is. One that moves holds the start of its model's own animation, as in a level.
 
 Between them grow the grass, the scrub and the flowers
 ([systems/terrain-drawing.md](systems/terrain-drawing.md#the-ground-cover)): pictures that
@@ -310,8 +316,9 @@ game's red sky. The fog, the hours and the places of arrival come from
 | `--light-alone` | Shows the shade and the light on white ground |
 | `--no-roads` | Leaves the roads out |
 | `--no-water` | Leaves the water out |
-| `--no-props` | Leaves the scenery out: its props and the ground cover |
+| `--no-props` | Leaves out all that stands on the ground: the scenery's props, the placed props and the ground cover |
 | `--no-cover` | Leaves the ground cover out |
+| `--no-placed` | Leaves out the props that are placed by hand |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
 | `--seconds <s>` | With `--shot`: how long the water has run and the wind has blown |
 
@@ -330,8 +337,9 @@ game's red sky. The fog, the hours and the places of arrival come from
 | L | The ground with its light, without it, the light alone |
 | K | The roads, hidden and shown |
 | H | The water, hidden and shown |
-| O | The props, hidden and shown |
+| O | The scenery's props, hidden and shown |
 | U | The ground cover, hidden and shown |
+| B | The placed props, hidden and shown |
 | G | The fog, off and on |
 | V, C | The ground drawn a quarter farther, and as much less far, between 8 and 4,096 cells |
 | Escape | Leaves |
@@ -345,7 +353,7 @@ were shown over the last half second.
 What is not there yet:
 
 - The sky: where no ground is drawn the window has the colour of the fog.
-- The props, items and monsters placed on the terrain.
+- The items and monsters placed on the terrain, and the fire and the flames of its props.
 - The fading of a prop near the view's end: it is there or not.
 - The light the party carries, and every other light on the ground and on the props.
 - The Steam release's weather.
@@ -390,10 +398,10 @@ are written again only when the executable is another one or the formats have ch
 | `odl::terrain::build_ground`, `GroundMesh` | A block of the overworld: the points of its grid with their height, shade and noise, what covers each tile on the point in its middle, and a sheet for each tile with water |
 | `odl::terrain::BlockLoader`, `texture_levels` | Reads and builds the blocks wanted on a thread of its own, with the levels of detail of the textures they bring, and hands them over when they are ready |
 | `odl::terrain::day_colours`, `under_red_sky`, `fog_of` | The light of the day on the overworld by the release's numbers, where the red sky lies, and the overworld's fog |
-| `odl::terrain::scenery_of`, `height_at`, `shade_under` | The props of a block's scenery: where each stands, on the ground or sunk into it, its ball and the shade under it |
+| `odl::terrain::scenery_of`, `placed_scenery_of`, `height_at`, `shade_under` | The props of a block's scenery and those placed on it by hand: where each stands, on the ground or at a height of its own, its ball and the shade under it |
 | `odl::terrain::sun_of`, `sunlight` | The light of the day outdoors: what of it is the same for every thing, and the light one thing has of it by its ball and its shade |
 | `odl::terrain::cover_of`, `cover_reach`, `cover_sway_at` | The ground cover of a block: its sprites as the game makes them, how far they are drawn, and the wind in them at a time |
-| `odl::render::SceneryRenderer` | Draws the props of the blocks it is given from where the eye is, in the sun of the day, through `ModelRenderer`, and their ground cover through `CoverRenderer` |
+| `odl::render::SceneryRenderer` | Draws the props of the blocks it is given, the scenery's and the placed ones, from where the eye is, in the sun of the day, through `ModelRenderer`, and their ground cover through `CoverRenderer` |
 | `odl::render::CoverRenderer` | Draws the ground cover of the blocks it is given: each sprite stood up, swayed, lit, fogged and faded by the card |
 | `odl::render::TerrainRenderer` | Draws blocks of the overworld from where the eye is: the ground with its textures from one stack, its roads and its colour, and the water. Leaves out the blocks that `out_of_sight` finds beyond an edge of the view |
 | `tools/dlview` | The window, the camera and the command line |

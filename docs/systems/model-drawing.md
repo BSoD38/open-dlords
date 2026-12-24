@@ -335,7 +335,8 @@ lift   = B x (0.8 + 0.2 x (1 − w)) x (0.25 s + 32) / 255, between 0 and 1
 Outdoors the object's three factors are the usual ones whatever its model, but for nine
 kinds of prop, pieces of Fargrove's wall and its gates, which take those of their models.
 A list of kinds, the trees among them, has `b` set to 0, which changes nothing under a sun
-that gives no highlight.
+that gives no highlight. For one of the nine, a gate, the light is then dimmed by how far
+the player is from the gate, while the player stands at a lower z than it.
 
 ### What the code here does
 
@@ -348,13 +349,15 @@ the walls between, and `odl::level::point_lights` makes the lights of a level's 
 ([prop-lights.md](../formats/prop-lights.md#getting-the-table)), with
 `odl::level::bone_in_the_world` for the place of a bone. `PropLightTable::factors_of` of
 that table gives the factors of a prop, by its kind and its model, as the game has them
-where there is no terrain.
+where there is no terrain, and `outdoor_factors_of` as it has them where there is.
 `odl::render::ModelRenderer` takes a list of lights, an ambient colour and a highlight for
 each placed model and sums them as above, the first light of the list being the main one,
 and puts a fog over them by their distance from the eye. A view can have a sun, and a
 model that is placed in it brings only its ball and its shade: the vertex shader makes
 the model's light from the two, and the pixel shader sums it as a main light without a
-highlight.
+highlight. The factors of that sun are the usual ones. A prop of the overworld whose kind
+takes the factors of its model is given a lighting of its own instead, with its sun as
+the one light ([terrain-drawing.md](terrain-drawing.md#what-the-code-here-does)).
 
 - All of it is worked out for each pixel, with `N`, `L` and `V` made unit length there. A
   face of few triangles is lit more evenly than in the game. [Leaves](#leaves) are lit at
@@ -572,8 +575,8 @@ none with such a name.
 
 ## What the code here does not do
 
-- Outdoors: the lights that follow the sun, and the kinds of prop that take the light
-  factors of their models there.
+- Outdoors: the lights that follow the sun, and the dimming of one gate's light by where
+  the player stands.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).
   It was not read; it may be the object's shadow.
 - A model shown by itself is lit by one far light of the viewer's own.

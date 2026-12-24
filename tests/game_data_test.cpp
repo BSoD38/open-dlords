@@ -36,6 +36,7 @@
 #include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/model/drawable.h"
+#include "engine/terrain/block_loader.h"
 #include "engine/terrain/cover.h"
 #include "engine/terrain/day.h"
 #include "engine/terrain/ground.h"
@@ -2076,6 +2077,119 @@ TEST_CASE("game data: every prop of the overworld's scenery is made, standing on
     }
 }
 
+TEST_CASE("game data: the props placed on the overworld are made in the blocks they stand in, at their own height") {
+    using odl::data::ModelTable;
+    using odl::data::PropLightTable;
+    using odl::formats::TerrainPlacement;
+    using odl::model::Drawable;
+    using odl::terrain::ShadeAt;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto models = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
+        const auto lights = PropLightTable::parse(read_file(imported_from(root) / PropLightTable::file_name));
+        const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        const auto directory = TerrainFiles::find(root);
+        REQUIRE(directory);
+        const TerrainFiles terrain(*directory);
+
+        std::vector<TerrainGrid> grids;
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            grids.push_back(terrain.grid(block));
+        }
+        const ShadeAt shade_at = [&](std::int32_t x, std::int32_t z) -> std::optional<std::uint8_t> {
+            constexpr auto cells = static_cast<std::int32_t>(Terrain::cells_per_block);
+            constexpr auto side = static_cast<std::int32_t>(Terrain::blocks_per_side);
+            if (x < 0 || z < 0 || x >= cells * side || z >= cells * side) {
+                return std::nullopt;
+            }
+            return grids[static_cast<std::size_t>(z / cells * side + x / cells)]
+                .at(static_cast<std::size_t>(x % cells), static_cast<std::size_t>(z % cells))
+                .shade;
+        };
+        std::map<std::size_t, std::vector<Vec3>> measured;
+        std::size_t models_that_move = 0;
+        const auto measure = [&](std::size_t model) -> const std::vector<Vec3>* {
+            auto found = measured.find(model);
+            if (found == measured.end()) {
+                const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(models.models[model].file));
+                REQUIRE(file);
+                const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+                models_that_move += !models.models[model].animations.empty();
+                auto vertices = odl::level::measured_vertices(drawable, drawable.first_posture());
+                found = measured.emplace(model, std::move(vertices)).first;
+            }
+            return &found->second;
+        };
+
+        const auto placements = terrain.placements();
+        CHECK(odl::terrain::BlockSource::reading(terrain).placements == placements);
+        std::multiset<std::array<float, 3>> to_make;
+        for (const auto& placement : placements) {
+            if (placement.kind == TerrainPlacement::Kind::Prop && (placement.flags & TerrainPlacement::Present) != 0 &&
+                (placement.flags & TerrainPlacement::Gone) == 0) {
+                to_make.insert({placement.position.x, placement.position.y, placement.position.z});
+            }
+        }
+        CHECK(to_make.size() == 809);
+
+        const odl::terrain::SceneryTables tables{kinds, models, measure, lights.outdoors_lit_by_their_models};
+        std::multiset<std::array<float, 3>> made;
+        std::size_t switched_off = 0;
+        std::size_t blocks_with_some = 0;
+        std::size_t lit_by_their_models = 0;
+        std::size_t under_the_ground = 0;
+        std::size_t large = 0;
+        float highest = 0.0F;
+        float deepest = 0.0F;
+        std::set<std::uint16_t> kinds_made;
+        for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+            CAPTURE(block);
+            const auto placed = odl::terrain::placed_scenery_of(placements, block, grids[block], tables, shade_at);
+            CHECK(placed.refused == 0);
+            CHECK(placed.without_model == 0);
+            switched_off += placed.switched_off;
+            blocks_with_some += !placed.props.empty();
+            const float corner_x = static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size;
+            const float corner_z = static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size;
+            for (const auto& prop : placed.props) {
+                made.insert({prop.position.x, prop.position.y, prop.position.z});
+                kinds_made.insert(prop.kind);
+                CHECK(prop.radius > 0.0F);
+                large += prop.radius >= 4096.0F;
+                const float over = prop.position.y - odl::terrain::height_at(grids[block], prop.position.x - corner_x,
+                                                                             prop.position.z - corner_z);
+                under_the_ground += over < 0.0F;
+                highest = std::max(highest, over);
+                deepest = std::min(deepest, over);
+                if (prop.factors) {
+                    ++lit_by_their_models;
+                    // The pieces of one town's wall and gates, which have no highlight.
+                    CHECK(*prop.factors == odl::data::LightFactors{1.33F, 0.0F, 0.5F});
+                }
+            }
+        }
+        CHECK(switched_off == 5);
+        CHECK(made.size() == 804);
+        // Each is made once, where the file has it: none is left to the game to set on the ground.
+        CHECK(std::ranges::includes(to_make, made));
+        CHECK(blocks_with_some == 124);
+        CHECK(kinds_made.size() == 206);
+        CHECK(measured.size() == 205);
+        CHECK(models_that_move == 15);
+        CHECK(lit_by_their_models == 38);
+        // Buildings stand with their feet in the ground, which is not the same in the two releases,
+        // and what is in them stands on their floors.
+        CHECK(under_the_ground == (steam ? 521 : 512));
+        CHECK(highest == doctest::Approx(steam ? 19372.0F : 19167.5F).epsilon(0.001));
+        CHECK(deepest == doctest::Approx(steam ? -8409.3F : -7990.1F).epsilon(0.001));
+        // Those with a ball of 4096 world units or more, which the game shows from farther off.
+        CHECK(large == 378);
+    }
+}
+
 TEST_CASE("game data: the imported bodies name files of the game and cover the bodies of its monsters") {
     using odl::data::Body;
     using odl::data::BodyTable;
@@ -2453,6 +2567,7 @@ TEST_CASE("game data: the props of every level are made of models the game has")
 
         std::size_t props = 0;
         std::size_t hidden = 0;
+        std::size_t switched_off = 0;
         std::size_t tilted = 0;
         std::set<std::size_t> models;
         std::set<std::size_t> models_of_the_blank_level;
@@ -2467,6 +2582,7 @@ TEST_CASE("game data: the props of every level are made of models the game has")
             for (const auto& prop : placed.props) {
                 its_models.insert(prop.model);
                 hidden += prop.hidden;
+                switched_off += (PropRecord::parse(kinds.record(prop.kind)).flags & PropRecord::StartsOff) != 0;
             }
             for (const auto& object : objects.objects) {
                 if (object.kind == LevelObjects::Kind::Prop) {
@@ -2485,7 +2601,9 @@ TEST_CASE("game data: the props of every level are made of models the game has")
               (steam ? 1 : 0));
         CHECK(models_of_the_blank_level.size() == (steam ? 12 : 0));
         CHECK(props == (steam ? 3740 : 3650));
-        CHECK(hidden == 79);
+        // 79 by their records, and the others of kinds that start switched off.
+        CHECK(hidden == 362);
+        CHECK(switched_off == 283);
         CHECK(tilted == 120);
     }
 }
@@ -2674,10 +2792,10 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
         CHECK(left_out == 0);
         CHECK(lights_at_a_bone == (steam ? 278 : 268));
         CHECK(bones_outside_their_prop == 0);
-        CHECK(lit_by_a_prop == (steam ? 889 : 867));
-        CHECK(props_by_lights[0] == (steam ? 295 : 294));
-        CHECK(props_by_lights[1] == (steam ? 630 : 629));
-        CHECK(props_by_lights[2] == (steam ? 2290 : 2213));
+        CHECK(lit_by_a_prop == (steam ? 880 : 858));
+        CHECK(props_by_lights[0] == (steam ? 292 : 291));
+        CHECK(props_by_lights[1] == (steam ? 587 : 586));
+        CHECK(props_by_lights[2] == (steam ? 2195 : 2118));
         CHECK(lit_at_their_edge_alone == 234);
         CHECK(painted == (steam ? 325 : 314));
         CHECK(painted_to_no_effect == (steam ? 21 : 16));
@@ -2779,6 +2897,19 @@ TEST_CASE("game data: the imported prop lights are of kinds the game has, at bon
             kinds_of_bush += light == odl::data::LightFactors{0.6F, 0.0F, 1.9F};
         }
         CHECK(kinds_of_bush == 15);
+
+        // Where there is terrain, the pieces of one town's wall and gates are lit by their models.
+        CHECK(table.outdoors_lit_by_their_models.size() == 9);
+        for (const auto listed : table.outdoors_lit_by_their_models) {
+            CAPTURE(listed);
+            REQUIRE(listed <= kinds.count());
+            const auto kind = PropRecord::parse(kinds.record(listed));
+            REQUIRE(kind.model > 0);
+            CHECK(models.model(static_cast<std::size_t>(kind.model)).light ==
+                  odl::data::LightFactors{1.33F, 0.0F, 0.5F});
+        }
+        // The Steam release adds the fifteen kinds before those of the Collector's Edition.
+        CHECK(table.outdoors_without_highlight.size() == (steam ? 36 : 21));
 
         std::size_t props_with_lights = 0;
         std::size_t lights = 0;

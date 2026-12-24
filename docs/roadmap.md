@@ -83,6 +83,8 @@
       [systems/model-drawing.md](systems/model-drawing.md#the-sun))
 - [x] How the game draws the sprites of the overworld's scenery, its ground cover
       ([systems/terrain-drawing.md](systems/terrain-drawing.md#the-ground-cover))
+- [x] How the game makes and lights the props placed on the overworld by hand
+      ([systems/terrain-drawing.md](systems/terrain-drawing.md#what-is-placed-by-hand))
 - [ ] How the game draws the overworld's sky, and the light of light sources on its ground
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
@@ -135,7 +137,9 @@
 - [x] Standalone viewer: the props of the overworld's scenery, lit by the day
 - [x] Standalone viewer: the leaves of trees and bushes, in the wind
 - [x] Standalone viewer: the overworld's ground cover, swaying in the wind
-- [ ] Standalone viewer: the overworld's placed objects and sky
+- [x] Standalone viewer: the props placed on the overworld by hand: its towns, bridges and
+      camps
+- [ ] Standalone viewer: the overworld's sky, and the items and monsters placed on it
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in the card's own memory, where those of the terrain and of a level's walls are,
       and each placed copy of a model stands in a posture of its own

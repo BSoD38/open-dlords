@@ -216,21 +216,29 @@ TEST_CASE("PropLightTable file") {
     table.usual = {1.25F, 0.5F, 0.75F};
     table.lit_by_their_models = {4, 6, 300};
     table.without_highlight = {2, 7};
+    table.outdoors_lit_by_their_models = {5, 6};
+    table.outdoors_without_highlight = {3, 4, 9, 300};
     const auto file = table.serialize();
     const std::size_t lights_end = 24 + 4 + 44 + 44 + (44 + 4);
 
     SUBCASE("survives a round trip") {
-        CHECK(file.size() == lights_end + 12 + (4 + 3 * 2) + (4 + 2 * 2));
+        CHECK(file.size() == lights_end + 12 + (4 + 3 * 2) + (4 + 2 * 2) + (4 + 2 * 2) + (4 + 4 * 2));
+        // The version that has the lists for where there is terrain.
+        CHECK(file[4] == std::byte{4});
         const auto loaded = PropLightTable::parse(file);
         CHECK(loaded.source == table.source);
         CHECK(loaded.lights == table.lights);
         CHECK(loaded.usual == table.usual);
         CHECK(loaded.lit_by_their_models == table.lit_by_their_models);
         CHECK(loaded.without_highlight == table.without_highlight);
+        CHECK(loaded.outdoors_lit_by_their_models == table.outdoors_lit_by_their_models);
+        CHECK(loaded.outdoors_without_highlight == table.outdoors_without_highlight);
         const auto empty = PropLightTable::parse(PropLightTable{}.serialize());
         CHECK(empty.lights.empty());
         CHECK(empty.lit_by_their_models.empty());
         CHECK(empty.without_highlight.empty());
+        CHECK(empty.outdoors_lit_by_their_models.empty());
+        CHECK(empty.outdoors_without_highlight.empty());
     }
     SUBCASE("gives a prop the usual light factors, those of its model, or the usual ones without the highlight") {
         Model bush;
@@ -241,6 +249,16 @@ TEST_CASE("PropLightTable file") {
         CHECK(table.factors_of(2, bush) == LightFactors{1.25F, 0.0F, 0.75F});
         CHECK(table.factors_of(7, bush) == LightFactors{1.25F, 0.0F, 0.75F});
         CHECK(table.factors_of(301, bush) == table.usual);
+    }
+    SUBCASE("and where there is terrain by the lists for there") {
+        Model wall;
+        wall.light = {1.33F, 0.0F, 0.5F};
+        CHECK(table.outdoor_factors_of(5, wall) == wall.light);
+        CHECK(table.outdoor_factors_of(6, wall) == wall.light);
+        CHECK(table.outdoor_factors_of(4, wall) == LightFactors{1.25F, 0.0F, 0.75F});
+        CHECK(table.outdoor_factors_of(300, wall) == LightFactors{1.25F, 0.0F, 0.75F});
+        CHECK(table.outdoor_factors_of(2, wall) == table.usual);
+        CHECK(table.outdoor_factors_of(7, wall) == table.usual);
     }
     SUBCASE("gives the lights of a kind, those of its emitter only to a prop that has one") {
         CHECK(table.of(3, false) == std::vector<PropLight>{table.lights[0]});
@@ -331,6 +349,12 @@ TEST_CASE("PropLightTable file") {
         auto twice = table;
         twice.without_highlight = {2, 2};
         CHECK_THROWS_WITH_AS(twice.serialize(), out_of_order, FormatError);
+        auto falling_outdoors = table;
+        falling_outdoors.outdoors_lit_by_their_models = {6, 5};
+        CHECK_THROWS_WITH_AS(falling_outdoors.serialize(), out_of_order, FormatError);
+        auto twice_outdoors = table;
+        twice_outdoors.outdoors_without_highlight = {3, 3};
+        CHECK_THROWS_WITH_AS(twice_outdoors.serialize(), out_of_order, FormatError);
         auto swapped = file;
         swapped[lights_end + 12 + 4] = std::byte{9};
         CHECK_THROWS_WITH_AS(PropLightTable::parse(swapped), out_of_order, FormatError);
@@ -339,6 +363,16 @@ TEST_CASE("PropLightTable file") {
         auto in_both = table;
         in_both.without_highlight = {2, 6};
         CHECK_THROWS_WITH_AS(in_both.serialize(), two_ways, FormatError);
+        auto in_both_outdoors = table;
+        in_both_outdoors.outdoors_without_highlight = {3, 5};
+        CHECK_THROWS_WITH_AS(in_both_outdoors.serialize(), two_ways, FormatError);
+        // A kind may be lit one way where there is no terrain and another where there is.
+        auto one_way_each = table;
+        one_way_each.outdoors_without_highlight = {4, 6};
+        one_way_each.outdoors_lit_by_their_models = {2, 7};
+        const auto kept = PropLightTable::parse(one_way_each.serialize());
+        CHECK(kept.outdoors_lit_by_their_models == std::vector<std::uint16_t>{2, 7});
+        CHECK(kept.outdoors_without_highlight == std::vector<std::uint16_t>{4, 6});
         auto also_listed = file;
         also_listed[lights_end + 12 + 10 + 4] = std::byte{4};
         CHECK_THROWS_WITH_AS(PropLightTable::parse(also_listed), two_ways, FormatError);

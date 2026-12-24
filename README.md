@@ -49,7 +49,7 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 | `engine/terrain` | What the game draws of the overworld's files (`odl::terrain`) |
 | `engine/render` | Drawing with Vulkan (`odl::render`) |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |
-| `tools/dlview` | Viewer that shows a model the way the game draws it and plays its animations, those of a creature's body included, or a level with its walls, their light, its props in the level's light and the light the props paint on the walls, to fly through, or the ground, the water and the props of the overworld |
+| `tools/dlview` | Viewer that shows a model the way the game draws it and plays its animations, those of a creature's body included, or a level with its walls, their light, its props in the level's light and the light the props paint on the walls, to fly through, or the ground, the water, the scenery and the towns of the overworld |
 | `tools/inventory.py` | Compares a Collector's Edition and a Steam install file by file |
 | `tools/ghidra` | Scripts for studying the original executables with Ghidra |
 | `tests` | Unit tests, plus checks against real game data when available |

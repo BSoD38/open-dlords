@@ -120,6 +120,7 @@ struct Decoded {
     std::optional<std::uint32_t> indexed_table;
     bool jumps_through_table = false;
     std::optional<std::uint32_t> loaded_global;
+    std::optional<std::uint32_t> compared_global;
     std::optional<std::uint8_t> modrm;
 };
 
@@ -181,6 +182,10 @@ Decoded decode(const PeImage& image, std::uint32_t address) {
         } else if (mode == 0 && rm == 5) {
             if (opcode == 0x8B && !decoded.two_byte_opcode && operand_bytes == 4) {
                 decoded.loaded_global = little_endian(image, at, 4);
+            }
+            const bool with_a_number = opcode == 0x80 || opcode == 0x81 || opcode == 0x83;
+            if (with_a_number && !decoded.two_byte_opcode && ((modrm >> 3) & 7) == 7) {
+                decoded.compared_global = little_endian(image, at, 4);
             }
             at += 4;
         }
@@ -275,6 +280,11 @@ X86Flow x86_follow_routine(const PeImage& image, std::uint32_t entry) {
             const int operation = instruction.modrm ? (*instruction.modrm >> 3) & 7 : 0;
             if (instruction.indexed_table) {
                 flow.indexed_tables.push_back(*instruction.indexed_table);
+            }
+            for (const auto& consulted : {instruction.loaded_global, instruction.compared_global}) {
+                if (consulted) {
+                    flow.consulted_globals.push_back(*consulted);
+                }
             }
             if (instruction.two_byte_opcode) {
                 if (opcode >= 0x80 && opcode <= 0x8F) {

@@ -153,6 +153,100 @@ std::optional<std::string> bone_name_at(const X86Machine& machine, std::uint32_t
     return name.empty() ? std::nullopt : std::optional(name);
 }
 
+// The routines that a run of the game's code comes to, told apart by what is to be done with a
+// CALL of each.
+class Callees {
+public:
+    explicit Callees(const PeImage& image) : image_(image) {}
+
+    enum class Part { Skipped, Run, Sine, Cosine, SquareRoot };
+
+    const X86Flow& flow_of(std::uint32_t target) {
+        auto found = flows_.find(target);
+        if (found == flows_.end()) {
+            found = flows_.emplace(target, x86_follow_routine(image_, target)).first;
+        }
+        return found->second;
+    }
+
+    // Whether the routine, or one it calls, has the processor take a square root.
+    bool takes_a_root(std::uint32_t target, int depth = deepest_run_calls) {
+        const auto& flow = flow_of(target);
+        if (flow.square_root || depth == 0) {
+            return flow.square_root;
+        }
+        const auto targets = flow.call_targets;
+        return std::any_of(targets.begin(), targets.end(),
+                           [&](std::uint32_t callee) { return takes_a_root(callee, depth - 1); });
+    }
+
+    Part part_of(std::uint32_t target) {
+        auto found = parts_.find(target);
+        if (found == parts_.end()) {
+            const auto part = works_something_out(target, deepest_run_calls) ? Part::Run : function_of(target);
+            found = parts_.emplace(target, part).first;
+        }
+        return found->second;
+    }
+
+    // Runs what works something out, stands in for the C library, and skips the rest.
+    bool on_plain_call(X86Machine& machine, std::uint32_t target) {
+        const auto part = part_of(target);
+        if (part == Part::Run) {
+            return false;
+        }
+        if (part == Part::Skipped || machine.float_depth() == 0) {
+            return skip(machine, flow_of(target).stack_release);
+        }
+        const double number = machine.float_pop();
+        machine.float_push(part == Part::Sine     ? std::sin(number)
+                           : part == Part::Cosine ? std::cos(number)
+                                                  : std::sqrt(number));
+        return true;
+    }
+
+private:
+    // The C library's routine for a function of the number on top of the floating-point stack,
+    // told by the processor's instruction for it, which the routine or one it calls holds.
+    Part function_of(std::uint32_t target) {
+        const auto& flow = flow_of(target);
+        if (flow.stack_release != 0 || flow.instructions > longest_library_routine) {
+            return Part::Skipped;
+        }
+        bool sine = flow.sine;
+        bool cosine = flow.cosine;
+        bool square_root = flow.square_root;
+        for (const auto callee : flow.call_targets) {
+            const auto& inner = flow_of(callee);
+            sine = sine || inner.sine;
+            cosine = cosine || inner.cosine;
+            square_root = square_root || inner.square_root;
+        }
+        if (sine && !cosine && !square_root) {
+            return Part::Sine;
+        }
+        if (cosine && !sine && !square_root) {
+            return Part::Cosine;
+        }
+        return square_root && !sine && !cosine ? Part::SquareRoot : Part::Skipped;
+    }
+
+    bool works_something_out(std::uint32_t target, int depth) {
+        const auto& flow = flow_of(target);
+        if (!flow.whole || flow.instructions > longest_run_routine) {
+            return false;
+        }
+        const auto targets = flow.call_targets;
+        return std::all_of(targets.begin(), targets.end(), [&](std::uint32_t callee) {
+            return (depth > 0 && works_something_out(callee, depth - 1)) || function_of(callee) != Part::Skipped;
+        });
+    }
+
+    const PeImage& image_;
+    std::unordered_map<std::uint32_t, X86Flow> flows_;
+    std::unordered_map<std::uint32_t, Part> parts_;
+};
+
 class PropMaker {
 public:
     explicit PropMaker(const PeImage& image) : image_(image) {}
@@ -276,76 +370,11 @@ public:
     }
 
 private:
-    enum class Part { Skipped, Run, Sine, Cosine, SquareRoot };
+    using Part = Callees::Part;
 
-    const X86Flow& flow_of(std::uint32_t target) {
-        auto found = flows_.find(target);
-        if (found == flows_.end()) {
-            found = flows_.emplace(target, x86_follow_routine(image_, target)).first;
-        }
-        return found->second;
-    }
-
-    // The C library's routine for a function of the number on top of the floating-point stack,
-    // told by the processor's instruction for it, which the routine or one it calls holds.
-    Part function_of(std::uint32_t target) {
-        const auto& flow = flow_of(target);
-        if (flow.stack_release != 0 || flow.instructions > longest_library_routine) {
-            return Part::Skipped;
-        }
-        bool sine = flow.sine;
-        bool cosine = flow.cosine;
-        bool square_root = flow.square_root;
-        for (const auto callee : flow.call_targets) {
-            const auto& inner = flow_of(callee);
-            sine = sine || inner.sine;
-            cosine = cosine || inner.cosine;
-            square_root = square_root || inner.square_root;
-        }
-        if (sine && !cosine && !square_root) {
-            return Part::Sine;
-        }
-        if (cosine && !sine && !square_root) {
-            return Part::Cosine;
-        }
-        return square_root && !sine && !cosine ? Part::SquareRoot : Part::Skipped;
-    }
-
-    bool works_something_out(std::uint32_t target, int depth) {
-        const auto& flow = flow_of(target);
-        if (!flow.whole || flow.instructions > longest_run_routine) {
-            return false;
-        }
-        const auto targets = flow.call_targets;
-        return std::all_of(targets.begin(), targets.end(), [&](std::uint32_t callee) {
-            return (depth > 0 && works_something_out(callee, depth - 1)) || function_of(callee) != Part::Skipped;
-        });
-    }
-
-    Part part_of(std::uint32_t target) {
-        auto found = parts_.find(target);
-        if (found == parts_.end()) {
-            const auto part = works_something_out(target, deepest_run_calls) ? Part::Run : function_of(target);
-            found = parts_.emplace(target, part).first;
-        }
-        return found->second;
-    }
-
-    // Runs what works something out, stands in for the C library, and skips the rest.
-    bool on_plain_call(X86Machine& machine, std::uint32_t target) {
-        const auto part = part_of(target);
-        if (part == Part::Run) {
-            return false;
-        }
-        if (part == Part::Skipped || machine.float_depth() == 0) {
-            return skip(machine, flow_of(target).stack_release);
-        }
-        const double number = machine.float_pop();
-        machine.float_push(part == Part::Sine     ? std::sin(number)
-                           : part == Part::Cosine ? std::cos(number)
-                                                  : std::sqrt(number));
-        return true;
-    }
+    const X86Flow& flow_of(std::uint32_t target) { return callees_.flow_of(target); }
+    Part part_of(std::uint32_t target) { return callees_.part_of(target); }
+    bool on_plain_call(X86Machine& machine, std::uint32_t target) { return callees_.on_plain_call(machine, target); }
 
     // Whether the routine at `target` turns the three bytes of a colour into numbers and stores
     // them with the place and the range it is given.
@@ -619,8 +648,7 @@ private:
     // The CALLs of the routine that hand over a light, and those of them that a run came to.
     std::set<std::uint32_t> light_sites_;
     std::set<std::uint32_t> sites_reached_;
-    std::unordered_map<std::uint32_t, X86Flow> flows_;
-    std::unordered_map<std::uint32_t, Part> parts_;
+    Callees callees_{image_};
 };
 
 // The routine that says, before the game draws a prop, how much the prop takes of the light on it.
@@ -641,7 +669,7 @@ public:
             entry_ = entry;
             kinds_by_slot_ = kinds_by_slot;
             for (std::uint32_t kind = 0; kind < kinds_; ++kind) {
-                if (const auto copied = own_numbers(run(kind))) {
+                if (const auto copied = own_numbers(run(kind, std::nullopt))) {
                     factors_ = copied->to;
                     first_field_ = copied->field;
                     return true;
@@ -664,40 +692,38 @@ public:
         if (!PropLightTable::valid_factors(table.usual)) {
             throw FormatError("prop lights: light factors the importer cannot make sense of");
         }
-        std::optional<std::vector<Store>> elsewhere;
-        for (std::uint32_t kind = 0; kind < kinds_; ++kind) {
-            try {
-                const auto stores = run(kind);
-                std::vector<Store> on_the_factors;
-                std::vector<Store> others;
-                for (const auto& store : stores) {
-                    const bool factor = store.address >= factors_ && store.address < factors_ + 12;
-                    (factor ? on_the_factors : others).push_back(store);
-                }
-                if (!elsewhere) {
-                    elsewhere = others;
-                }
-                if (others != *elsewhere) {
-                    throw NotAsExpected{};
-                }
-                if (const auto copied = own_numbers(stores)) {
-                    if (copied->to != factors_ || copied->field != first_field_ || on_the_factors.size() != 3) {
-                        throw NotAsExpected{};
-                    }
-                    table.lit_by_their_models.push_back(static_cast<std::uint16_t>(kind));
-                } else if (on_the_factors == std::vector{Store{factors_ + 4, 0}}) {
-                    table.without_highlight.push_back(static_cast<std::uint16_t>(kind));
-                } else if (!on_the_factors.empty()) {
-                    throw NotAsExpected{};
-                }
-            } catch (const FormatError& error) {
-                throw FormatError("prop lights: the game lights a prop of kind " + std::to_string(kind) +
-                                  " in a way the importer cannot follow (" + error.what() + ")");
-            } catch (const NotAsExpected&) {
-                throw FormatError("prop lights: the game lights a prop of kind " + std::to_string(kind) +
-                                  " in a way the importer does not know");
+        const auto indoors = kinds_lit(std::nullopt);
+        table.lit_by_their_models = indoors.by_their_models;
+        table.without_highlight = indoors.without_highlight;
+
+        // Where there is terrain the routine goes another way, by a number of the game's that is
+        // nothing from the start on.
+        std::optional<KindsLit> outdoors;
+        std::set<std::uint32_t> tried;
+        for (const auto global : flow_of(entry_).consulted_globals) {
+            if (!tried.insert(global).second) {
+                continue;
             }
+            std::optional<KindsLit> other;
+            try {
+                if (untouched.read_u32(global) == 0) {
+                    other = kinds_lit(global);
+                }
+            } catch (const FormatError&) {
+            }
+            if (!other || other->by_their_models.empty() || *other == indoors) {
+                continue;
+            }
+            if (outdoors && *outdoors != *other) {
+                throw FormatError("prop lights: the game lights a prop in more ways than the importer knows");
+            }
+            outdoors = std::move(other);
         }
+        if (!outdoors) {
+            throw FormatError("prop lights: no way found by which the game lights a prop where there is terrain");
+        }
+        table.outdoors_lit_by_their_models = outdoors->by_their_models;
+        table.outdoors_without_highlight = outdoors->without_highlight;
     }
 
 private:
@@ -711,6 +737,13 @@ private:
     struct Copied {
         std::uint32_t to = 0;
         std::uint32_t field = 0;
+    };
+
+    struct KindsLit {
+        std::vector<std::uint16_t> by_their_models;
+        std::vector<std::uint16_t> without_highlight;
+
+        bool operator==(const KindsLit&) const = default;
     };
 
     // Every number of the thing passes for the one that says it is a prop in the slot, and says
@@ -738,16 +771,60 @@ private:
         return copies.front();
     }
 
-    const X86Flow& flow_of(std::uint32_t target) {
-        auto found = flows_.find(target);
-        if (found == flows_.end()) {
-            found = flows_.emplace(target, x86_follow_routine(image_, target)).first;
+    const X86Flow& flow_of(std::uint32_t target) { return callees_.flow_of(target); }
+
+    // Which kinds take the light on them in a way of their own, with one number of the game's
+    // raised or with none.
+    KindsLit kinds_lit(std::optional<std::uint32_t> raised) {
+        KindsLit lit;
+        std::optional<std::vector<Store>> elsewhere;
+        for (std::uint32_t kind = 0; kind < kinds_; ++kind) {
+            try {
+                const auto stores = run(kind, raised);
+                std::vector<Store> on_the_factors;
+                std::vector<Store> others;
+                for (const auto& store : stores) {
+                    const bool factor = store.address >= factors_ && store.address < factors_ + 12;
+                    (factor ? on_the_factors : others).push_back(store);
+                }
+                if (!elsewhere) {
+                    elsewhere = others;
+                }
+                if (others != *elsewhere) {
+                    throw NotAsExpected{};
+                }
+                if (const auto copied = own_numbers(stores)) {
+                    if (copied->to != factors_ || copied->field != first_field_ || on_the_factors.size() != 3) {
+                        throw NotAsExpected{};
+                    }
+                    lit.by_their_models.push_back(static_cast<std::uint16_t>(kind));
+                } else if (on_the_factors == std::vector{Store{factors_ + 4, 0}}) {
+                    lit.without_highlight.push_back(static_cast<std::uint16_t>(kind));
+                } else if (!on_the_factors.empty()) {
+                    throw NotAsExpected{};
+                }
+            } catch (const FormatError& error) {
+                throw FormatError("prop lights: the game lights a prop of kind " + std::to_string(kind) +
+                                  " in a way the importer cannot follow (" + error.what() + ")");
+            } catch (const NotAsExpected&) {
+                throw FormatError("prop lights: the game lights a prop of kind " + std::to_string(kind) +
+                                  " in a way the importer does not know");
+            }
         }
-        return found->second;
+        return lit;
     }
 
-    // What the routine stores for a prop of a kind, with every routine it calls left out.
-    std::vector<Store> run(std::uint32_t kind) {
+    // A routine that works a length out is run, as what follows goes by its answer; any other
+    // that could be run is left out with the rest.
+    bool on_call(X86Machine& machine, std::uint32_t target) {
+        if (callees_.part_of(target) == Callees::Part::Run && !callees_.takes_a_root(target)) {
+            return skip(machine, flow_of(target).stack_release);
+        }
+        return callees_.on_plain_call(machine, target);
+    }
+
+    // What the routine stores for a prop of a kind.
+    std::vector<Store> run(std::uint32_t kind, std::optional<std::uint32_t> raised) {
         X86Machine machine(image_);
         machine.map(0, nothing_size);
         machine.map(thing, scratch_size);
@@ -755,14 +832,16 @@ private:
             machine.write_u32(thing + field * 4, field_mark(field));
         }
         machine.write_u32(kinds_by_slot_ + slot * 4, kind);
+        if (raised) {
+            machine.write_u32(*raised, 1);
+        }
         std::vector<Store> stores;
         machine.watch_stores([&](std::uint32_t address, std::uint32_t value) {
             if (in_the_image(address)) {
                 stores.push_back({address, value});
             }
         });
-        machine.replace_calls(
-            [&](X86Machine& m, std::uint32_t target) { return skip(m, flow_of(target).stack_release); });
+        machine.replace_calls([&](X86Machine& m, std::uint32_t target) { return on_call(m, target); });
         machine.set_reg(X86Machine::ECX, thing);
         machine.call(entry_, step_limit);
         return stores;
@@ -776,7 +855,7 @@ private:
     // from for a prop that is lit by its model.
     std::uint32_t factors_ = 0;
     std::uint32_t first_field_ = 0;
-    std::unordered_map<std::uint32_t, X86Flow> flows_;
+    Callees callees_{image_};
 };
 
 void add_factors(const PeImage& image, PropMaker& maker, PropLightTable& table) {

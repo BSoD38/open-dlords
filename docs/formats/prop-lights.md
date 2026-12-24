@@ -149,11 +149,20 @@ every segment that has a level with walls:
 The Collector's Edition places 665 props of the 46 kinds in its object files, 429 of them
 bushes.
 
-In a segment with terrain the routine goes another way, which was read and is not imported.
-It works out [the light of the sun](../systems/model-drawing.md#the-sun) for the thing. Only the pieces of Fargrove's wall and
-gates then get the factors of their models, and the trees and some landmarks lose the
-highlight, in the Steam release the trees with snow as well. The lists of the two ways
-differ, and the doors and bushes are not on the outdoor one.
+In a segment with terrain, which a number in the executable's memory says (`006a3508`,
+Steam `007dac80`), the routine goes another way. It works out
+[the light of the sun](../systems/model-drawing.md#the-sun) for the thing and holds the
+kind of a prop against other numbers:
+
+- A prop of one of nine kinds, the pieces of Fargrove's wall and its gates, gets the
+  factors of its model, 1.33, 0 and 0.5. All nine are among the 46.
+- A prop of one of 21 kinds, the trees and some landmarks, has the highlight set to 0. The
+  Steam release has 15 more, its trees with snow.
+- For one of the nine, a gate, it then dims the sun's light by how far the player is from
+  the prop, while the player stands at a lower z than it.
+
+The doors and the bushes keep the usual factors there. The overworld has 38 props of the
+nine kinds [placed on it](../systems/terrain-drawing.md#the-light-on-a-placed-prop).
 
 ## Getting the table
 
@@ -221,14 +230,23 @@ The light factors come from another routine, which the importer finds through th
    file are the usual factors.
 5. A kind for which the three are copied is lit by its model. A kind for which the routine
    stores 0 to the second and nothing else has no highlight.
+6. The routine goes one way or another by numbers in the executable's memory. The importer
+   notes every address whose content the routine loads whole or holds against a number,
+   and for each that is 0 in the executable's file it runs the routine for every kind once
+   more, with 1 there. The one address for which other kinds come out lit by their models
+   is the one that says there is terrain, and what comes out are the two lists for a
+   segment with terrain. On that way the routine measures a length: a routine it calls
+   that takes a square root is run, and every other call is left out as before.
 
 The import fails, naming the kind, when the routine stores anything else to the three
 numbers for a kind, copies from other numbers of the thing or in another order, or stores
 elsewhere what it does not store for every kind. It also fails when no routine does what
-the second step asks for.
+the second step asks for, when no address of the sixth step changes the kinds, and when
+two change them differently.
 
-`odl::data::PropLightTable` reads the imported file, and `PropLightTable::factors_of` gives
-the factors of a prop of a kind and a model.
+`odl::data::PropLightTable` reads the imported file. `PropLightTable::factors_of` gives the
+factors of a prop of a kind and a model where there is no terrain, and `outdoor_factors_of`
+where there is.
 
 ### The imported file
 
@@ -238,7 +256,7 @@ kind, those of one kind in the order the game makes them, then the light factors
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLP` |
-| 0x04 | u32 | Format version, 3. A file of another version is imported again |
+| 0x04 | u32 | Format version, 4. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Number of lights |
@@ -273,8 +291,12 @@ After the lights:
 | u16 each | Those kinds, in rising order |
 | u32 | Number of kinds without a highlight |
 | u16 each | Those kinds, in rising order. None is in the list before |
+| u32 | Number of kinds that are lit by the factors of their models where there is terrain |
+| u16 each | Those kinds, in rising order |
+| u32 | Number of kinds without a highlight where there is terrain |
+| u16 each | Those kinds, in rising order. None is in the list before |
 
-Both lists are those of a segment without terrain.
+The first two lists are those of a segment without terrain.
 
 Imported files are original data and stay out of the repository.
 
@@ -285,7 +307,7 @@ Imported files are original data and stay out of the repository.
   it works out. It was not read.
 - The bone's place is taken once, as the prop is made. Whether the game moves the light of
   a prop that moves afterwards was not read.
-- The light factors of a prop in a segment with terrain, where the routine has other lists
-  and the sun. They are not imported.
+- How the game dims the sun of one gate by the player's place, in a segment with terrain.
+  It is not imported.
 - The routines that draw a thing (`0048dad0`, `0048e030`) set the highlight factor to 0, 0.1
   or 0.2 for some things that are not props. That was not followed.

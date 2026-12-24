@@ -17,7 +17,18 @@ using Kind = formats::LevelObjects::Kind;
 
 namespace {
 
-// A table of prop kinds numbered from 1, each with the model given for it.
+// A table of prop kinds numbered from 1, each with the model given for it, and with flags.
+formats::RecordTable kinds_with_flags(std::initializer_list<std::pair<std::int16_t, std::uint32_t>> kinds) {
+    ByteBuilder table;
+    table.u32(static_cast<std::uint32_t>(kinds.size())).pad_to(formats::PropRecord::size);
+    for (const auto& [model, flags] : kinds) {
+        ByteBuilder record;
+        record.fixed_text("prop", 22).i16(model).pad_to(0x20).u32(flags).pad_to(formats::PropRecord::size);
+        table.append(record);
+    }
+    return formats::RecordTable::parse(table.bytes, formats::PropRecord::size);
+}
+
 formats::RecordTable kinds_with_models(std::initializer_list<std::int16_t> models) {
     ByteBuilder table;
     table.u32(static_cast<std::uint32_t>(models.size())).pad_to(formats::PropRecord::size);
@@ -60,6 +71,28 @@ TEST_CASE("placed_props gives each prop of an object file the model of its kind,
     CHECK(placed.props[1] == level::PlacedProp{2, 1, {16, 0, 0}, {10, 20, 30},
                                                model::placement({16, 0, 0}, {10, 20, 30}, 3.0F), false});
     CHECK(placed.props[2] == level::PlacedProp{2, 1, {}, {}, model::placement({0, 0, 0}, {}, 3.0F), true});
+}
+
+TEST_CASE("placed_props hides a prop of a kind that starts switched off, whatever its record says") {
+    using formats::PropRecord;
+    const auto kinds =
+        kinds_with_flags({{1, PropRecord::StartsOff}, {1, 0}, {1, PropRecord::StartsOff | PropRecord::Sized},
+                          {1, PropRecord::StartsOff << 1 | PropRecord::StartsOff >> 1}});
+    const auto models = models_with_scales({{"", 1.0F}, {"gate.grn", 1.0F}});
+    LevelObjects objects;
+    objects.objects = {
+        {Kind::Prop, 1, {}, {}, {}}, {Kind::Prop, 2, {}, {}, {}},           {Kind::Prop, 3, {}, {}, {}},
+        {Kind::Prop, 4, {}, {}, {}}, {Kind::Prop, 1, {}, {}, {1, 0, 0, 0}}, {Kind::Prop, 2, {}, {}, {1, 0, 0, 0}},
+    };
+    const auto placed = level::placed_props(objects, kinds, models);
+    REQUIRE(placed.props.size() == 6);
+    const auto hidden = [&](std::size_t prop) { return placed.props[prop].hidden; };
+    CHECK(hidden(0));
+    CHECK_FALSE(hidden(1));
+    CHECK(hidden(2));
+    CHECK_FALSE(hidden(3));
+    CHECK(hidden(4));
+    CHECK(hidden(5));
 }
 
 namespace {

@@ -61,10 +61,15 @@ struct PropLightTable {
     std::vector<std::uint16_t> lit_by_their_models;
     // The kinds on which it shows no highlight there, in rising order. None is in both lists.
     std::vector<std::uint16_t> without_highlight;
+    // The same two lists for where there is terrain, where the game goes by other kinds.
+    std::vector<std::uint16_t> outdoors_lit_by_their_models;
+    std::vector<std::uint16_t> outdoors_without_highlight;
 
     // The lights of a kind, those it has only with an emitter among them when `has_emitter`.
     std::vector<PropLight> of(std::uint16_t kind, bool has_emitter) const;
+    // What a prop takes of the light on it where there is no terrain, and where there is.
     LightFactors factors_of(std::uint16_t kind, const Model& model) const;
+    LightFactors outdoor_factors_of(std::uint16_t kind, const Model& model) const;
 
     static bool valid_light(const PropLight& light);
     static bool valid_factors(const LightFactors& factors);

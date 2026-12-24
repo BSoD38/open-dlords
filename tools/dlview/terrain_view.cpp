@@ -133,7 +133,8 @@ std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& optio
                 }
                 return std::nullopt;
             },
-            models->sprite_kinds().kinds, std::move(sprite), rules};
+            models->sprite_kinds().kinds, std::move(sprite), rules,
+            models->prop_lights().outdoors_lit_by_their_models};
     } catch (const std::exception& error) {
         std::cerr << "dlview: no scenery, " << error.what() << '\n';
         return std::nullopt;
@@ -148,17 +149,26 @@ fs::path terrain_folder(const fs::path& game_dir) {
     return *folder;
 }
 
+terrain::BlockSource block_source(const formats::TerrainFiles& files, const TerrainOptions& options) {
+    auto source = terrain::BlockSource::reading(files);
+    if (!options.placed) {
+        source.placements.clear();
+    }
+    return source;
+}
+
 // The overworld on show and the camera over it.
 class Stage {
 public:
     Stage(render::TerrainRenderer& renderer, render::SceneryRenderer& scenery, const TerrainOptions& options)
-        : water_shown(options.water), cover_shown(options.cover), fog_shown(options.fog),
+        : water_shown(options.water), cover_shown(options.cover), placed_shown(options.placed),
+          fog_shown(options.fog),
           hour(std::clamp(options.hour, 0.0F, 24.0F)),
           renderer_(renderer), scenery_(scenery), files_(terrain_folder(options.game_dir)),
           segments_(segments_of(options)),
           rules_(formats::find_file_ignoring_case(options.game_dir, steam_executable) ? terrain::steam_rules
                                                                                       : terrain::collectors_rules),
-          loader_(terrain::BlockSource::reading(files_),
+          loader_(block_source(files_, options),
                   formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_picture)),
                   scenery_source(options, rules_, models_)) {
         has_props_ = models_ != nullptr;
@@ -228,6 +238,7 @@ public:
     bool water_shown = true;
     bool props_shown = true;
     bool cover_shown = true;
+    bool placed_shown = true;
     bool fog_shown = true;
     float hour = 12.0F;
     // For the title; 0 before any were counted.
@@ -326,9 +337,11 @@ public:
                 const auto corner = corner_of(block.number);
                 renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
                 scenery_.set_block(block.number, block.scenery.props);
+                scenery_.set_placed(block.number, block.placed.props);
                 scenery_.set_cover(block.number, block.cover.sprites);
             }
             props_left_out_ += block.scenery.refused + block.scenery.without_model;
+            props_left_out_ += block.placed.refused + block.placed.without_model;
             sprites_left_out_ += block.cover.refused + block.cover.without_picture;
         }
         return std::all_of(wanted.begin(), wanted.end(),
@@ -358,8 +371,9 @@ public:
         renderer_.fog = fog_shown ? std::optional(fog_now()) : std::nullopt;
         renderer_.day = terrain::day_colours(rules_, daylight(), under_red_sky());
         renderer_.draw(commands, extent, eye_to_clip, eye);
-        if (has_props_ && (props_shown || cover_shown)) {
+        if (has_props_ && (props_shown || placed_shown || cover_shown)) {
             scenery_.props_shown = props_shown;
+            scenery_.placed_shown = placed_shown;
             scenery_.cover_shown = cover_shown;
             scenery_.lit = renderer_.lit;
             scenery_.day = renderer_.day;
@@ -383,7 +397,7 @@ public:
         const auto held = renderer_.block_count();
         std::string shown = std::to_string(renderer_.blocks_in_sight()) + " of " + std::to_string(held) +
                             (held == 1 ? " block" : " blocks") + " in sight";
-        if (has_props_ && props_shown) {
+        if (has_props_ && (props_shown || placed_shown)) {
             shown += ", " + std::to_string(scenery_.props_in_sight()) + " of " +
                      std::to_string(scenery_.prop_count()) + " props";
         }
@@ -414,10 +428,13 @@ public:
             shown += ", water hidden";
         }
         if (has_props_ && !props_shown) {
-            shown += ", props hidden";
+            shown += ", scenery's props hidden";
         }
         if (has_props_ && !cover_shown) {
             shown += ", ground cover hidden";
+        }
+        if (has_props_ && !placed_shown) {
+            shown += ", placed props hidden";
         }
         if (!fog_shown) {
             shown += ", no fog";
@@ -621,6 +638,9 @@ int show_terrain(const TerrainOptions& options) {
                     break;
                 case SDLK_U:
                     stage.cover_shown = !stage.cover_shown;
+                    break;
+                case SDLK_B:
+                    stage.placed_shown = !stage.placed_shown;
                     break;
                 case SDLK_G:
                     stage.fog_shown = !stage.fog_shown;

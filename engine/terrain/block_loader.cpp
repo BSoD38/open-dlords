@@ -20,7 +20,8 @@ BlockSource BlockSource::reading(formats::TerrainFiles files) {
     return {shared->textures().textures.size(), [shared](std::size_t block) { return shared->grid(block); },
             [shared](std::size_t block) { return shared->quadtree(block); },
             [shared](std::size_t number) { return shared->texture(number).pixels; },
-            [shared](std::size_t block) { return shared->objects(block); }};
+            [shared](std::size_t block) { return shared->objects(block); },
+            shared->placements()};
 }
 
 BlockLoader::BlockLoader(BlockSource source, formats::IndexedPicture noise, std::optional<ScenerySource> scenery)
@@ -124,7 +125,7 @@ LoadedBlock BlockLoader::load(std::uint32_t number) {
     }
     const auto grid = source_.grid(number);
     block.mesh = build_ground(grid, quadtree, noise_);
-    if (scenery_ && source_.objects) {
+    if (scenery_) {
         load_scenery(block, grid);
     }
     for (const auto& texture : block.textures) {
@@ -190,9 +191,10 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         return known->second;
     };
 
-    const auto objects = source_.objects(block.number);
-    block.scenery =
-        scenery_of(objects, block.number, grid, {scenery_->kinds, scenery_->models, measured}, shade_at);
+    const auto objects = source_.objects ? source_.objects(block.number) : std::vector<formats::TerrainObject>{};
+    const SceneryTables tables{scenery_->kinds, scenery_->models, measured, scenery_->lit_by_their_models};
+    block.scenery = scenery_of(objects, block.number, grid, tables, shade_at);
+    block.placed = placed_scenery_of(source_.placements, block.number, grid, tables, shade_at);
     if (scenery_->sprite) {
         block.cover = cover_of(objects, block.number, grid, {scenery_->sprites, tall}, shade_at, scenery_->rules);
     }

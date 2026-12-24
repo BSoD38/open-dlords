@@ -16,7 +16,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'P'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 3;
+constexpr std::uint32_t format_version = 4;
 
 bool holds(const std::vector<std::uint16_t>& rising, std::uint16_t kind) {
     return std::binary_search(rising.begin(), rising.end(), kind);
@@ -41,7 +41,8 @@ void require_whole(const PropLightTable& table) {
     if (!PropLightTable::valid_factors(table.usual)) {
         throw FormatError("prop lights: light factors that make no sense");
     }
-    for (const auto* kinds : {&table.lit_by_their_models, &table.without_highlight}) {
+    for (const auto* kinds : {&table.lit_by_their_models, &table.without_highlight,
+                              &table.outdoors_lit_by_their_models, &table.outdoors_without_highlight}) {
         if (kinds->size() > PropLightTable::max_kinds) {
             throw FormatError("prop lights: too many kinds");
         }
@@ -49,10 +50,25 @@ void require_whole(const PropLightTable& table) {
             throw FormatError("prop lights: the kinds are not in rising order");
         }
     }
-    if (std::any_of(table.without_highlight.begin(), table.without_highlight.end(),
-                    [&](std::uint16_t kind) { return holds(table.lit_by_their_models, kind); })) {
+    const auto in_both = [](const std::vector<std::uint16_t>& some, const std::vector<std::uint16_t>& others) {
+        return std::any_of(some.begin(), some.end(), [&](std::uint16_t kind) { return holds(others, kind); });
+    };
+    if (in_both(table.without_highlight, table.lit_by_their_models) ||
+        in_both(table.outdoors_without_highlight, table.outdoors_lit_by_their_models)) {
         throw FormatError("prop lights: a kind that is lit in two ways");
     }
+}
+
+LightFactors factors_by(const PropLightTable& table, const std::vector<std::uint16_t>& by_their_models,
+                        const std::vector<std::uint16_t>& unlit_highlight, std::uint16_t kind, const Model& model) {
+    if (holds(by_their_models, kind)) {
+        return model.light;
+    }
+    LightFactors factors = table.usual;
+    if (holds(unlit_highlight, kind)) {
+        factors.highlight = 0.0F;
+    }
+    return factors;
 }
 
 std::vector<std::uint16_t> read_kinds(ByteReader& reader) {
@@ -99,14 +115,11 @@ std::vector<PropLight> PropLightTable::of(std::uint16_t kind, bool has_emitter) 
 }
 
 LightFactors PropLightTable::factors_of(std::uint16_t kind, const Model& model) const {
-    if (holds(lit_by_their_models, kind)) {
-        return model.light;
-    }
-    LightFactors factors = usual;
-    if (holds(without_highlight, kind)) {
-        factors.highlight = 0.0F;
-    }
-    return factors;
+    return factors_by(*this, lit_by_their_models, without_highlight, kind, model);
+}
+
+LightFactors PropLightTable::outdoor_factors_of(std::uint16_t kind, const Model& model) const {
+    return factors_by(*this, outdoors_lit_by_their_models, outdoors_without_highlight, kind, model);
 }
 
 bool PropLightTable::valid_light(const PropLight& light) {
@@ -155,6 +168,8 @@ PropLightTable PropLightTable::parse(std::span<const std::byte> file) {
     table.usual.ambient = reader.read<float>();
     table.lit_by_their_models = read_kinds(reader);
     table.without_highlight = read_kinds(reader);
+    table.outdoors_lit_by_their_models = read_kinds(reader);
+    table.outdoors_without_highlight = read_kinds(reader);
     if (!reader.at_end()) {
         throw FormatError("prop lights: more data than the lights and the kinds take");
     }
@@ -189,6 +204,8 @@ std::vector<std::byte> PropLightTable::serialize() const {
     append_number(file, usual.ambient);
     append_kinds(file, lit_by_their_models);
     append_kinds(file, without_highlight);
+    append_kinds(file, outdoors_lit_by_their_models);
+    append_kinds(file, outdoors_without_highlight);
     return file;
 }
 

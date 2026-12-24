@@ -42,6 +42,9 @@ struct X86Flow {
     std::vector<std::uint32_t> indexed_tables;
     // Numbers that a CMP holds something against.
     std::vector<std::uint32_t> compared_numbers;
+    // Addresses whose content a MOV loads into a 32-bit register or a CMP holds against a
+    // number: what the routine may go one way or another by.
+    std::vector<std::uint32_t> consulted_globals;
     // Whether it holds the processor's own instruction for each.
     bool sine = false;
     bool cosine = false;
