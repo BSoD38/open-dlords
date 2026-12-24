@@ -3,6 +3,7 @@
 #include "fly.h"
 #include "level_library.h"
 #include "model_library.h"
+#include "timing.h"
 #include "window.h"
 
 #include "engine/data/segment_table.h"
@@ -512,6 +513,12 @@ int shoot_level(const LevelOptions& options) {
         [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
     formats::write_file(*options.shot, formats::encode_png(picture));
     std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
+    if (options.frames) {
+        std::cout << "drawing " << stage.title() << '\n';
+        time_frames(
+            target, *options.frames, [&](float seconds) { stage.advance(seconds); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
+    }
     return finish(device);
 }
 

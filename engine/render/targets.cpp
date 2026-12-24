@@ -1,6 +1,9 @@
 #include "engine/render/targets.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
 #include <cstring>
 #include <limits>
 
@@ -157,6 +160,13 @@ PictureTarget::PictureTarget(const Device& device, VkExtent2D extent)
     try {
         render_pass_ = make_render_pass(device, picture_format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, true);
         framebuffer_ = make_framebuffer(device, render_pass_, colour_.view(), depth_.view(), extent);
+        if (device.nanoseconds_between(0, 0)) {
+            VkQueryPoolCreateInfo stamps{};
+            stamps.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+            stamps.queryType = VK_QUERY_TYPE_TIMESTAMP;
+            stamps.queryCount = 2;
+            check(vkCreateQueryPool(device.handle(), &stamps, nullptr, &stamps_), "make room for time stamps");
+        }
     } catch (...) {
         destroy();
         throw;
@@ -168,6 +178,9 @@ PictureTarget::~PictureTarget() {
 }
 
 void PictureTarget::destroy() {
+    if (stamps_ != VK_NULL_HANDLE) {
+        vkDestroyQueryPool(device_.handle(), stamps_, nullptr);
+    }
     if (framebuffer_ != VK_NULL_HANDLE) {
         vkDestroyFramebuffer(device_.handle(), framebuffer_, nullptr);
     }
@@ -195,10 +208,30 @@ formats::Picture PictureTarget::render(const DrawFrame& draw, const Colour& back
     return picture;
 }
 
-void PictureTarget::draw(const DrawFrame& draw, const Colour& background) {
+DrawTimes PictureTarget::draw(const DrawFrame& draw, const Colour& background) {
+    DrawTimes times;
     device_.run([&](VkCommandBuffer commands) {
+        const auto start = std::chrono::steady_clock::now();
+        if (stamps_ != VK_NULL_HANDLE) {
+            vkCmdResetQueryPool(commands, stamps_, 0, 2);
+            vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, stamps_, 0);
+        }
         draw_in_pass(commands, render_pass_, framebuffer_, extent_, draw, background);
+        if (stamps_ != VK_NULL_HANDLE) {
+            vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stamps_, 1);
+        }
+        times.recording = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     });
+    if (stamps_ != VK_NULL_HANDLE) {
+        std::array<std::uint64_t, 2> stamps{};
+        check(vkGetQueryPoolResults(device_.handle(), stamps_, 0, 2, sizeof(stamps), stamps.data(), sizeof(stamps[0]),
+                                    VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT),
+              "read the time stamps");
+        if (const auto taken = device_.nanoseconds_between(stamps[0], stamps[1])) {
+            times.on_the_device = *taken * 1e-6;
+        }
+    }
+    return times;
 }
 
 WindowTarget::WindowTarget(const Device& device, VkExtent2D extent, bool wait_for_display)

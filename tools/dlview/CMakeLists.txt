@@ -6,6 +6,7 @@ add_executable(dlview
     model_library.cpp
     orbit.cpp
     terrain_view.cpp
+    timing.cpp
     window.cpp
 )
 target_link_libraries(dlview

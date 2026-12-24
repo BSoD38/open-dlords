@@ -1,6 +1,7 @@
 #include "terrain_view.h"
 
 #include "fly.h"
+#include "timing.h"
 #include "window.h"
 
 #include "engine/data/segment_table.h"
@@ -19,7 +20,6 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -409,15 +409,11 @@ int shoot_terrain(const TerrainOptions& options) {
         [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
     formats::write_file(*options.shot, formats::encode_png(picture));
     std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
-    if (options.frames && *options.frames != 0) {
-        const auto start = std::chrono::steady_clock::now();
-        for (std::uint64_t frame = 0; frame < *options.frames; ++frame) {
-            target.draw([&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); },
-                        stage.backdrop());
-        }
-        const std::chrono::duration<double, std::milli> taken = std::chrono::steady_clock::now() - start;
-        std::cout << "drew " << stage.blocks_shown() << ' ' << *options.frames << " times, "
-                  << taken.count() / static_cast<double>(*options.frames) << " ms a time\n";
+    if (options.frames) {
+        std::cout << "drawing " << stage.blocks_shown() << '\n';
+        time_frames(
+            target, *options.frames, [&](float seconds) { stage.advance(seconds); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
     }
     return finish(device);
 }

@@ -74,12 +74,17 @@ VkDebugUtilsMessengerCreateInfoEXT messenger_info(std::atomic<std::uint32_t>& co
     return info;
 }
 
-std::optional<std::uint32_t> drawing_queue_family(VkPhysicalDevice device, VkSurfaceKHR surface) {
+std::vector<VkQueueFamilyProperties> queue_families(VkPhysicalDevice device) {
     std::uint32_t count = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
     std::vector<VkQueueFamilyProperties> families(count);
     vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
-    for (std::uint32_t family = 0; family < count; ++family) {
+    return families;
+}
+
+std::optional<std::uint32_t> drawing_queue_family(VkPhysicalDevice device, VkSurfaceKHR surface) {
+    const auto families = queue_families(device);
+    for (std::uint32_t family = 0; family < families.size(); ++family) {
         if ((families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0) {
             continue;
         }
@@ -223,13 +228,16 @@ void Device::make_device() {
     queue.queueCount = 1;
     queue.pQueuePriorities = &priority;
 
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical_, &properties);
+    nanoseconds_per_tick_ = properties.limits.timestampPeriod;
+    timestamp_bits_ = queue_families(physical_)[queue_family_].timestampValidBits;
+
     VkPhysicalDeviceFeatures offered{};
     vkGetPhysicalDeviceFeatures(physical_, &offered);
     VkPhysicalDeviceFeatures wanted{};
     wanted.samplerAnisotropy = offered.samplerAnisotropy;
     if (offered.samplerAnisotropy == VK_TRUE) {
-        VkPhysicalDeviceProperties properties{};
-        vkGetPhysicalDeviceProperties(physical_, &properties);
         max_anisotropy_ = std::max(properties.limits.maxSamplerAnisotropy, 1.0F);
     }
 
@@ -291,6 +299,15 @@ VkFormat Device::depth_format() const {
         }
     }
     throw RenderError("vulkan: no format for a depth buffer");
+}
+
+std::optional<double> Device::nanoseconds_between(std::uint64_t earlier, std::uint64_t later) const {
+    if (timestamp_bits_ == 0) {
+        return std::nullopt;
+    }
+    // The count starts again from 0 past its highest bit.
+    const std::uint64_t mask = timestamp_bits_ >= 64 ? ~std::uint64_t{0} : (std::uint64_t{1} << timestamp_bits_) - 1;
+    return static_cast<double>((later - earlier) & mask) * static_cast<double>(nanoseconds_per_tick_);
 }
 
 void Device::run(const std::function<void(VkCommandBuffer)>& commands) const {

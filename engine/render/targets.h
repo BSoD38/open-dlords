@@ -6,6 +6,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace odl::render {
@@ -16,6 +17,15 @@ using DrawFrame = std::function<void(VkCommandBuffer commands, VkExtent2D extent
 
 // Colours are kept as the game keeps them: the numbers of the textures go to the screen as
 // they are, and blending works on those numbers.
+
+// In milliseconds.
+struct DrawTimes {
+    // What the program spends on the frame's commands.
+    double recording = 0;
+    // From the first of the frame's work on the graphics device to the last. Nothing when the
+    // device cannot say.
+    std::optional<double> on_the_device;
+};
 
 class PictureTarget {
 public:
@@ -28,7 +38,7 @@ public:
     VkExtent2D extent() const { return extent_; }
     formats::Picture render(const DrawFrame& draw, const Colour& background);
     // Draws a frame and waits for it without reading the picture back, to time the drawing.
-    void draw(const DrawFrame& draw, const Colour& background);
+    DrawTimes draw(const DrawFrame& draw, const Colour& background);
 
 private:
     void destroy();
@@ -40,6 +50,7 @@ private:
     Buffer pixels_;
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
     VkFramebuffer framebuffer_ = VK_NULL_HANDLE;
+    VkQueryPool stamps_ = VK_NULL_HANDLE;
 };
 
 // Draws frames to the window whose surface the device was made with.

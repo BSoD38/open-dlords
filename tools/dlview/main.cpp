@@ -2,6 +2,7 @@
 #include "model_library.h"
 #include "orbit.h"
 #include "terrain_view.h"
+#include "timing.h"
 #include "window.h"
 
 #include "engine/formats/io.h"
@@ -12,8 +13,11 @@
 
 #include <SDL3/SDL.h>
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -31,6 +35,7 @@ using namespace odl;
 namespace {
 
 constexpr float still_frame = 1.0F / 60.0F;
+constexpr std::size_t largest_crowd = 10000;
 
 struct Options {
     fs::path game_dir;
@@ -63,6 +68,7 @@ struct Options {
     Orbit orbit;
     float seconds = 0;
     std::optional<std::uint64_t> frames;
+    std::optional<std::size_t> crowd;
     render::DeviceOptions device;
     bool once = false;
     bool farthest_first = false;
@@ -129,8 +135,10 @@ int usage() {
                  "  --device <name>       Part of the name of the graphics device to use\n"
                  "  --devices             List the graphics devices and leave\n"
                  "  --validate            Have Vulkan's validation layer check every call\n"
-                 "  --frames <n>          Leave after showing n frames; with --shot of the overworld,\n"
-                 "                        draw the picture n more times and say how long one takes\n\n"
+                 "  --frames <n>          Leave after showing n frames; with --shot, go on to draw n\n"
+                 "                        frames and say how long one takes\n"
+                 "  --crowd <n>           Show the model n times, each at a moment of the animation of\n"
+                 "                        its own, to see how drawing many creatures performs\n\n"
                  "In the window: drag to turn, wheel to zoom, Left and Right for the model before and\n"
                  "after, Page Up and Page Down to go by 25, Up and Down for the animations that go\n"
                  "with the model, O to play them once at a time, B for the next body made of the\n"
@@ -276,6 +284,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.device.validate = true;
         } else if (arg == "--frames") {
             options.frames = number<std::uint64_t>(value(), "a number of frames");
+        } else if (arg == "--crowd") {
+            options.crowd = number<std::size_t>(value(), "a number of models");
         } else if (arg.starts_with("--")) {
             return std::nullopt;
         } else {
@@ -296,7 +306,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
                                        (!options.level && for_a_level_only) ||
                                        (!options.overworld && for_the_overworld_only) ||
-                                       (!flying && for_a_flight_only) || (options.arrival && options.place) ||
+                                       (!flying && for_a_flight_only) || (flying && options.crowd) || (options.arrival && options.place) ||
                                        (options.no_vsync && options.shot);
     const bool no_such_reach = options.reach && !(*options.reach > 0.0F && *options.reach <= 4096.0F);
     const bool doors_too_far = options.doors && !(*options.doors >= 0.0F && *options.doors <= 1.0F);
@@ -304,7 +314,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
         options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count) ||
         not_for_what_is_shown || (options.unlit && options.light_alone) || doors_too_far || no_such_hour ||
-        no_such_reach) {
+        no_such_reach || (options.crowd && (*options.crowd == 0 || *options.crowd > largest_crowd))) {
         return std::nullopt;
     }
     options.game_dir = fs::path(names[0]);
@@ -318,8 +328,9 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
 // The model on show and the animation that plays on it.
 class Stage {
 public:
-    Stage(render::ModelRenderer& renderer, Orbit& orbit, const ModelLibrary& library)
-        : renderer_(renderer), orbit_(orbit), library_(library) {}
+    // Shows every model `crowd` times.
+    Stage(render::ModelRenderer& renderer, Orbit& orbit, const ModelLibrary& library, std::size_t crowd)
+        : renderer_(renderer), orbit_(orbit), library_(library), crowd_(crowd) {}
 
     std::size_t index() const { return index_; }
     float seconds = 0;
@@ -350,11 +361,17 @@ public:
         index_ = wanted;
         std::cout << library_.files()[index_].filename().string() << " (" << index_ + 1 << " of " << count
                   << "): " << report;
+        // The renderer lets go of a texture's picture once the card has it.
+        const model::Drawable whole = crowd_ > 1 ? drawable : model::Drawable();
         renderer_.load(std::move(drawable));
+        while (renderer_.count() < crowd_) {
+            renderer_.add(whole);
+        }
         bodies_ = library_.bodies_of(index_);
         const auto place = body ? std::find(bodies_.begin(), bodies_.end(), *body) : bodies_.begin();
         take_body(place == bodies_.end() ? 0 : static_cast<std::size_t>(place - bodies_.begin()));
-        orbit_.frame(renderer_.drawable(), posture());
+        orbit_.frame(renderer_.drawable(), posture(0));
+        stand_in_rows();
     }
 
     void next_body() {
@@ -391,7 +408,17 @@ public:
         play((playing_ + (forwards ? 1 : choices - 1)) % choices);
     }
 
-    void pose() { renderer_.pose(posture()); }
+    void pose() {
+        for (std::size_t i = 0; i < renderer_.count(); ++i) {
+            renderer_.pose(posture(i), i);
+        }
+    }
+
+    void draw(VkCommandBuffer commands, VkExtent2D extent) const {
+        const float aspect =
+            extent.height == 0 ? 1.0F : static_cast<float>(extent.width) / static_cast<float>(extent.height);
+        renderer_.draw(commands, extent, orbit_.view(aspect), places_);
+    }
 
     void advance(float passed) {
         seconds += passed;
@@ -455,7 +482,25 @@ private:
         play(start == others_.entries.end() ? 0 : static_cast<std::size_t>(start - others_.entries.begin()) + 1);
     }
 
-    model::Posture posture() const { return renderer_.drawable().posture(animation(), seconds, once ? 1 : 0); }
+    // A square about the middle, in the axes of the file, whose Z is up.
+    void stand_in_rows() {
+        const auto side = static_cast<std::size_t>(std::ceil(std::sqrt(static_cast<double>(crowd_))));
+        const float apart = orbit_.radius() * 1.2F;
+        const float middle = static_cast<float>(side - 1) / 2.0F;
+        places_.clear();
+        for (std::size_t i = 0; i < crowd_; ++i) {
+            const float across = static_cast<float>(i % side) - middle;
+            const float back = static_cast<float>(i / side) - middle;
+            places_.push_back({i, glm::translate(glm::mat4(1.0F), glm::vec3(across, back, 0.0F) * apart)});
+        }
+        orbit_.widen(1.0F + 1.2F * std::numbers::sqrt2_v<float> * middle);
+    }
+
+    model::Posture posture(std::size_t one_of_the_crowd) const {
+        constexpr float seconds_apart = 0.137F;
+        const float moment = seconds + static_cast<float>(one_of_the_crowd) * seconds_apart;
+        return renderer_.drawable().posture(animation(), moment, once ? 1 : 0);
+    }
 
     const model::Animation* animation() const {
         const auto& playing = playing_ != 0 ? other_ : renderer_.drawable().animation;
@@ -485,6 +530,8 @@ private:
     render::ModelRenderer& renderer_;
     Orbit& orbit_;
     const ModelLibrary& library_;
+    std::size_t crowd_;
+    std::vector<render::ModelRenderer::Placed> places_;
     std::size_t index_ = 0;
     // The bodies made of the model, and the place among them of the one on show.
     std::vector<std::size_t> bodies_;
@@ -521,18 +568,24 @@ int shoot(const Options& options, const ModelLibrary& library, std::size_t index
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
     Orbit orbit = options.orbit;
-    Stage stage(renderer, orbit, library);
+    Stage stage(renderer, orbit, library, options.crowd.value_or(1));
     open(stage, options, library, index, animation);
     stage.seconds = options.seconds;
     stage.pose();
     for (float done = 0; done + still_frame <= options.seconds; done += still_frame) {
         renderer.advance(still_frame);
     }
-    const auto view = orbit.view(static_cast<float>(options.size.width) / static_cast<float>(options.size.height));
-    const auto picture = target.render(
-        [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, view); }, background);
+    const auto draw = [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); };
+    const auto picture = target.render(draw, background);
     formats::write_file(*options.shot, formats::encode_png(picture));
     std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
+    if (options.frames) {
+        const auto advance = [&](float seconds) {
+            renderer.advance(seconds);
+            stage.advance(seconds);
+        };
+        time_frames(target, *options.frames, advance, draw, background);
+    }
     return finish(device);
 }
 
@@ -551,7 +604,7 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
     Orbit orbit = options.orbit;
-    Stage stage(renderer, orbit, library);
+    Stage stage(renderer, orbit, library, options.crowd.value_or(1));
     const auto name_window = [&]() { SDL_SetWindowTitle(window.handle, stage.title().c_str()); };
     const std::size_t count = library.files().size();
     const auto show_model = [&](std::size_t steps, bool forwards) {
@@ -660,10 +713,8 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
             stage.advance(passed);
         }
         last = now;
-        const auto size = target.extent();
-        const auto view = orbit.view(size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height));
         const bool drawn = target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, view); }, background);
+            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, background);
         if (!drawn) {
             SDL_Delay(20);
         }

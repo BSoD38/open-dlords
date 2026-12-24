@@ -334,14 +334,14 @@ TEST_CASE("a frame without a model is the background") {
     check_colour(scene.draw(model::Drawable{}), -0.9F, 0.9F, background);
 }
 
-TEST_CASE("a frame drawn without reading it back is drawn once, at the picture's size") {
+TEST_CASE("a frame drawn without reading it back is drawn once, at the picture's size, and timed") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     Scene scene(*graphics);
     int drawn = 0;
-    scene.target.draw(
+    const auto times = scene.target.draw(
         [&](VkCommandBuffer, VkExtent2D extent) {
             ++drawn;
             CHECK(extent.width == frame_size.width);
@@ -349,6 +349,10 @@ TEST_CASE("a frame drawn without reading it back is drawn once, at the picture's
         },
         blue);
     CHECK(drawn == 1);
+    CHECK(times.recording > 0.0);
+    CHECK(times.on_the_device.has_value() == graphics->nanoseconds_between(0, 0).has_value());
+    CHECK(times.on_the_device.value_or(0.0) >= 0.0);
+    CHECK(times.on_the_device.value_or(0.0) < 10'000.0);
     check_colour(scene.draw(flat_view()), 0.0F, 0.0F, background);
 }
 

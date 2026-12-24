@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -53,6 +54,9 @@ public:
     VkFormat depth_format() const;
     // The most a sampler may be told to filter along the slope of a face; 1 when it cannot.
     float max_anisotropy() const { return max_anisotropy_; }
+    // The nanoseconds from one of the queue's time stamps to a later one. Nothing when the queue
+    // has no time stamps.
+    std::optional<double> nanoseconds_between(std::uint64_t earlier, std::uint64_t later) const;
     // Runs commands at once and waits until they are done.
     void run(const std::function<void(VkCommandBuffer)>& commands) const;
     void wait_idle() const;
@@ -74,6 +78,8 @@ private:
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     std::uint32_t queue_family_ = 0;
     float max_anisotropy_ = 1.0F;
+    float nanoseconds_per_tick_ = 0.0F;
+    std::uint32_t timestamp_bits_ = 0;
     std::string name_;
     std::atomic<std::uint32_t> complaints_{0};
 };

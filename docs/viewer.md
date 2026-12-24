@@ -49,7 +49,8 @@ names a model by a creature's body instead.
 | `--device <name>` | Part of the name of the graphics device to use. Without it, of those that can show the window, a card of its own before graphics built into the processor. The viewer says which it draws with when the window opens |
 | `--devices` | Lists the graphics devices and leaves |
 | `--validate` | Has Vulkan's validation layer check every call; the viewer ends with status 3 if it finds fault |
-| `--frames <n>` | Leaves after showing n frames |
+| `--frames <n>` | Leaves after showing n frames. With `--shot`, [times](#timing) n frames once the picture is written |
+| `--crowd <n>` | Shows the model n times, in rows, each at a moment of the animation of its own |
 
 In the window:
 
@@ -284,8 +285,6 @@ game's red sky. The fog, the hours and the places of arrival come from
 | `--seconds <s>` | With `--shot`: how long the water has run |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
-With `--shot`, `--frames <n>` also draws the picture n more times, without reading it back
-from the card, and says how long one took.
 
 | Input | Does |
 |---|---|
@@ -360,6 +359,21 @@ are written again only when the executable is another one or the formats have ch
 `odl::model` and `odl::level` need no graphics device, and neither do their tests.
 `odl_render_tests` draws made-up models and walls into memory and checks the colours of the
 pixels; on a machine without a Vulkan device it checks nothing. `ODL_RENDER_TEST_DEVICE` names the device it should use.
+
+## Timing
+
+`--shot` with `--frames <n>` draws n frames more, of a model, a level or the overworld, a
+sixtieth of a second apart, and says how long the middle one took and how long a frame in
+twenty goes over:
+
+- moving things: animations, the vertices that bones move, doors
+- recording: choosing what to draw, the lights of a level's props, and the commands
+- the card's work, by its own time stamps
+- all of it, one after the other, which a game that lets the card work on one frame while
+  it prepares the next does not wait for
+
+Half a second of frames goes before, so that a card at rest raises its clocks. A picture is
+not read back, and nothing is shown. `--crowd` makes a scene of many creatures.
 
 ## Limits
 
