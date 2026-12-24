@@ -24,6 +24,14 @@ void Orbit::frame(const odl::model::Drawable& drawable, const odl::model::Postur
             highest = glm::max(highest, point);
         }
     }
+    const auto leaf_places = drawable.leaf_places(posture);
+    for (std::size_t leaf = 0; leaf < leaf_places.size(); ++leaf) {
+        const auto& place = leaf_places[leaf];
+        const auto middle = glm::vec3(world * glm::vec4(place.x, place.y, place.z, 1.0F));
+        const glm::vec3 reach(drawable.leaves[leaf].side * odl::model::Leaf::reach);
+        lowest = glm::min(lowest, middle - reach);
+        highest = glm::max(highest, middle + reach);
+    }
     const bool empty = lowest.x > highest.x;
     centre_ = empty ? glm::vec3(0.0F) : (lowest + highest) * 0.5F;
     radius_ = empty ? 1.0F : std::max(glm::length(highest - lowest) * 0.5F, 1e-3F);

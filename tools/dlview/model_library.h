@@ -3,6 +3,7 @@
 #include "engine/data/body_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
+#include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/model/drawable.h"
 
@@ -25,7 +26,16 @@ public:
     const std::vector<std::filesystem::path>& files() const { return files_; }
     // The place in `files` of a file given by its name, with or without `.gr2`. Throws when there is none.
     std::size_t find(std::string_view name) const;
+    // What the file holds, without the leaves that the game's tables give some models.
     odl::model::Drawable load(const std::filesystem::path& file) const;
+    // A model of the game's table as a prop of it is drawn, a tree with its leaves. Nothing when
+    // the game has no file for the model.
+    std::optional<odl::model::Drawable> load_model(std::size_t number) const;
+    // The leaves that the table gives a model of `entry`. A picture that cannot be read is said
+    // on the error stream.
+    void add_leaves(odl::model::Drawable& drawable, const odl::data::Model& entry) const;
+    // The first model of the table with leaves that is made of `files()[index]`.
+    const odl::data::Model* leafy_model_of(std::size_t index) const;
 
     // The files whose animations may go with a model, besides its own.
     struct Animations {
@@ -69,6 +79,8 @@ private:
     std::optional<std::size_t> opened(std::string_view name) const;
 
     std::filesystem::path cache_dir_;
+    std::filesystem::path sprite_dir_;
+    odl::data::SpriteKindTable sprites_;
     odl::data::TextureRules rules_;
     odl::data::ModelTable table_;
     odl::data::BodyTable bodies_;

@@ -357,7 +357,8 @@ the model's light from the two, and the pixel shader sums it as a main light wit
 highlight.
 
 - All of it is worked out for each pixel, with `N`, `L` and `V` made unit length there. A
-  face of few triangles is lit more evenly than in the game.
+  face of few triangles is lit more evenly than in the game. [Leaves](#leaves) are lit at
+  their corners.
 - A model takes as many lights as it is given; the two that the game keeps are a rule of
   `lighting_of`, not of the renderer.
 - The grid is not kept. A light whose range is wider than a cell reaches an object here
@@ -371,7 +372,7 @@ highlight.
   such prop.
 - `lighting_of` keeps one special light, the one with the most left, where it is given
   several.
-- The fog is worked out for each pixel.
+- The fog is worked out for each pixel, and for a leaf at its corners.
 
 ## The first pass
 
@@ -450,6 +451,75 @@ After everything else, `00466a60` draws them:
 Nearest first is the reverse of what mixing by alpha asks for: a far triangle drawn late
 goes over a near one, since the near one wrote no depth. That is what the comparison in the
 code does. `ModelRenderer` follows it and can sort the other way for comparison.
+
+## Leaves
+
+A model that the [model table](../formats/model-table.md#leaves) gives leaves has a square
+with the picture of a [sprite kind](../formats/sprite-kinds.md) at each of its leaf bones.
+The game draws them after the meshes of the object (`0052b670`, Steam `005504b0`), each
+square by itself (`0052b280`, Steam `005500e0`):
+
+- Its middle is where the bone is in the object's pose. It is left out when a ball of half
+  its side about that is out of sight.
+- It faces the eye. With `d` the way from the eye to its middle, its right is `up × d` and
+  its top `d × right`, `up` being the world's. Seen from nearly above or below, where the
+  square of the level part of `d` is under 0.1, which is within 18.4° of the upright, its
+  top is `d × x` instead, `x` being the world's first axis, and its right `top × d`. The
+  picture turns round on itself where the one rule takes over from the other.
+- The wind rolls it about `d` and slides it along its own sides, by the two numbers of
+  [the wind](../formats/model-table.md#leaves).
+- The first row of its picture is at its top.
+- It is drawn with the shaders and the lights of its object, as a face whose normal points
+  from its middle at the eye. So all of a leaf takes the object's main light by how the way
+  to the eye faces that light, and a tree seen against its light is dark.
+- Only the pixels whose alpha is 40 of 255 or more are drawn, they write their depth, and
+  both sides of the square show. While its object fades, the leaf is mixed by the alpha as
+  well.
+- Its picture has one level: the loader of the sprites fills the first level of a texture
+  and no other (`0050e4f0`, `00414630`).
+
+### What the code here does
+
+`Drawable::add_leaves_of` gives a drawable the leaves of its table entry: for each, its
+model and bone, its picture, its side at the size of the file, and how far it is ahead of
+the wind. `ModelRenderer` draws them as part of the model. A leaf is four corners in a
+buffer of their own, each with the place its bone is stored at, the side, and the number
+of the bone's skin matrix; a vertex shader (`model_leaf.vert`) stands the square up
+towards the eye, rolls and slides it, and works out the light and the fog at the corner
+with [the sums](#the-sums) of the meshes, for a face that looks at the eye. A pixel is the
+picture times what the corners have of the light between them, plus their highlight, in
+their fog (`model_leaf.frag`). The leaves of all the copies of a model that are drawn
+together are then one call for each picture, in the lighting of the copy or in
+[the sun](#the-sun), and they follow a posture as the meshes do. A copy is left out by a
+ball around its meshes and its leaves, not each leaf by its own.
+
+The light of a mesh is worked out for each pixel and that of a leaf at its corners, which
+is what the game's shaders do for the fog and for all but the main light of anything, and
+on a flat square as small as a leaf comes to all but the same for the main light too. It
+is also what leaves need: they lie many deep over one another, so a pixel of a tree is
+worked out many times over. A potted tree that fills a quarter of a picture of 1920 by
+1080 takes the integrated AMD card 0.5 ms a frame so, and took it 2.3 ms with the light
+worked out for each pixel. The leaves of the whole overworld, 36,780 props in sight, add
+0.3 ms to the 2.6 ms of an RTX 4090 and 4 ms to the 17 ms of the integrated card.
+
+Two things are not the game's way:
+
+- **The wind is a function of the time** (`model::wind_at`), where the game sums it frame
+  by frame with a random step. The gust goes on by the mean of the game's steps, 26.6 units
+  a second, and the phase is the exact sum of its pace up to the moment. A moment then has
+  one picture whatever the frames before it, and the leaves sway as fast and as far as the
+  game's on average. They do not gust at random.
+- **The picture has smaller levels** (`formats::cutout_levels`). With the game's one level,
+  a far leaf is drawn from single pixels of a picture 256 wide and glitters as the eye
+  moves. The plain means that other textures have as levels would not do: a pixel is drawn
+  from a low alpha up, so a mean draws more of the leaf the smaller the level, and a far
+  tree would be fuller than a near one. So the alpha of each level is scaled until as large
+  a share of the level is drawn as of the picture itself, and its colour is the mean of
+  what shows alone. Of the 16 pictures of leaves, every level down to 16 pixels wide is
+  drawn within a hundredth of the picture's share. A far tree is then as full as the game
+  has it on average, without the glitter.
+
+The fading of an object is not drawn, so neither is that of its leaves.
 
 ## Scrolling
 

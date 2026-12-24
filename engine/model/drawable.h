@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/data/model_table.h"
+#include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/formats/gr2_scene.h"
 #include "engine/formats/picture.h"
@@ -32,6 +34,7 @@ struct Texture {
         File,    // the model's own file holds the pixels
         Cache,   // a loose picture of that name
         Missing, // neither: the game draws without a texture
+        Sprite,  // one of the game's sprites, for leaves
     };
 
     std::string name;
@@ -78,6 +81,31 @@ struct Mesh {
     bool has_weights() const;
 };
 
+// The picture a model has as its leaves: one of the game's sprites.
+struct Foliage {
+    std::string name;
+    formats::Picture picture;
+    // The side of a leaf's square, in the units of the model's file.
+    float side = 0;
+};
+
+// A square with a picture on it that faces the eye where a bone is: a leaf of a tree.
+struct Leaf {
+    // A leaf rolls about its middle and slides a little along its sides, so it stays within this
+    // many of its sides from where its bone is.
+    static constexpr float reach = 0.77F;
+
+    std::size_t model = 0;
+    // Of that model.
+    std::size_t bone = 0;
+    std::size_t texture = 0;
+    float side = 0;
+    // How far through the wind's sway it is ahead of the wind, in 1/1024 of a turn.
+    float lead = 0;
+
+    bool operator==(const Leaf&) const = default;
+};
+
 // Where the bones of a drawable are at one moment.
 struct Posture {
     // What takes a vertex from where its file stores it to where a bone has it: Granny's composite
@@ -97,11 +125,30 @@ struct Drawable {
     std::vector<Texture> textures;
     std::vector<Mesh> meshes;
     std::vector<Model> models;
+    // In the order of their models and of the bones in them.
+    std::vector<Leaf> leaves;
     // The file's first animation, which the game starts on a model it has just made. Nothing when
     // the file has none, or none that Granny plays on the first model.
     std::optional<Animation> animation;
 
     static Drawable build(const formats::Gr2Scene& scene, const data::TextureRules& rules, const PictureSource& cache);
+
+    // Gives every model its leaves as the game draws them: one of `first` at each bone whose name
+    // starts with LeafBase and, where there is a `second`, one of it at each whose name starts with
+    // BLeafBase. The case of the letters counts.
+    void add_leaves(Foliage first, std::optional<Foliage> second = std::nullopt);
+    // The leaves that the game's table gives a model of `entry`: of its sprite kinds, each as
+    // large as the kind is for a model of the table's size. `sprites` gives the picture of a file
+    // of the game's sprites. A second kind without a picture is left out, and without the first
+    // there are no leaves.
+    void add_leaves_of(const data::Model& entry, const data::SpriteKindTable& kinds, const PictureSource& sprites);
+    // Where the middle of each leaf is in `posture`, in the axes of the file.
+    std::vector<formats::Vec3> leaf_places(const Posture& posture) const;
+    // Where the bone of a leaf is as the file stores the model: what a posture's skin matrix of
+    // the bone moves to where the bone is.
+    formats::Vec3 rest_place(const Leaf& leaf) const;
+    // The place in `Posture::skin_matrices` of the matrix of a leaf's bone.
+    std::size_t skin_matrix_of(const Leaf& leaf) const;
 
     // Where the meshes are `seconds` into `playing`, played `rounds` times as `Animation::pose`
     // counts them. The game plays an animation on the first model alone: the bones of the others

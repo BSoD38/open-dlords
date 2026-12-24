@@ -112,8 +112,8 @@ std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& optio
             formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size), models->models(),
             [models](std::size_t model) -> std::optional<model::Drawable> {
                 try {
-                    if (const auto file = models->file_of_model(model)) {
-                        return models->load(models->files()[*file]);
+                    if (auto drawable = models->load_model(model)) {
+                        return drawable;
                     }
                     std::cerr << "dlview: model " << model << ": the game has no file for it\n";
                 } catch (const std::exception& error) {

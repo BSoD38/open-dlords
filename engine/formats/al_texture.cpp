@@ -63,4 +63,12 @@ std::vector<std::byte> AlTexture::frame_as_bgra8888(std::size_t index) const {
     return bgra;
 }
 
+Picture AlTexture::frame_as_picture(std::size_t index) const {
+    Picture picture{width, height, true, frame_as_bgra8888(index)};
+    for (std::size_t pixel = 0; pixel + 3 < picture.rgba.size(); pixel += 4) {
+        std::swap(picture.rgba[pixel], picture.rgba[pixel + 2]);
+    }
+    return picture;
+}
+
 } // namespace odl::formats

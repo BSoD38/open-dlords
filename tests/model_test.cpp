@@ -5,6 +5,8 @@
 #include "engine/model/draw_rules.h"
 #include "engine/model/drawable.h"
 #include "engine/model/placement.h"
+#include "engine/model/pose.h"
+#include "engine/model/wind.h"
 
 #include <doctest/doctest.h>
 
@@ -869,6 +871,257 @@ TEST_CASE("Drawable::bone_place gives where a bone of the first model is in a po
         CHECK(!drawable.bone_place(resting, "Ti"));
         CHECK(!drawable.bone_place(resting, "Far"));
         CHECK(!drawable.bone_place(model::Posture{}, "Tip"));
+    }
+}
+
+TEST_CASE("moved_to_origin is the point that a matrix moves to the origin") {
+    // Twice the size, then a quarter turn that takes x to y, then moved.
+    formats::Gr2Transform transform = at(3, -4, 5);
+    transform.orientation = quarter_turn;
+    transform.scale_shear = {2, 0, 0, 0, 2, 0, 0, 0, 2};
+    const auto matrix = model::matrix_of(transform);
+    check_near(model::moved_to_origin(matrix), {2, 1.5F, -2.5F});
+    check_near(model::moved(matrix, model::moved_to_origin(matrix)), {0, 0, 0});
+    check_near(model::moved_to_origin(matrix_to(1, 2, 3)), {-1, -2, -3});
+    check_near(model::moved_to_origin(no_change), {0, 0, 0});
+
+    auto flat = matrix_to(1, 2, 3);
+    flat[10] = 0;
+    check_near(model::moved_to_origin(flat), {0, 0, 0});
+}
+
+TEST_CASE("Drawable::add_leaves puts a leaf at each bone that is named for one") {
+    auto scene = boned({{"root", std::nullopt, at(0, 5, 0), matrix_to(0, -5, 0)},
+                        {"LeafBase01", 0, at(1, 0, 0), matrix_to(-1, -5, 0)},
+                        {"BLeafBase02", 0, at(0, 2, 0), matrix_to(0, -7, 0)},
+                        {"leafbase03", 0, at(0, 0, 0), matrix_to(0, -5, 0)},
+                        {"LeafBase", 1, at(0, 0, 3), matrix_to(-1, -5, -3)}},
+                       "root");
+    scene.skeletons.push_back({"other",
+                               {{"Trunk", std::nullopt, at(7, 7, 7), matrix_to(-7, -7, -7)},
+                                {"BLeafBaseX", 0, at(0, 1, 0), matrix_to(-7, -8, -7)},
+                                {"BLeaf", 0, at(0, 2, 0), matrix_to(-7, -9, -7)},
+                                {"Leaf", 0, at(0, 3, 0), matrix_to(-7, -10, -7)}}});
+    scene.models.push_back(scene.models[0]);
+    scene.models[1].name = "second";
+    scene.models[1].skeleton = 1;
+    scene.models[1].meshes = {};
+    animate(scene, "model", {{"LeafBase01", constant({2, 0, 0}), {}, {}}});
+    const formats::Picture oak{1, 1, true, {std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4}}};
+    const formats::Picture pine{1, 1, true, {std::byte{5}, std::byte{6}, std::byte{7}, std::byte{8}}};
+    const auto bare = built(scene);
+    REQUIRE(bare.leaves.empty());
+    const std::size_t own_textures = bare.textures.size();
+
+    SUBCASE("of the first kind where the name starts with LeafBase, of the second where with BLeafBase") {
+        auto drawable = bare;
+        drawable.add_leaves({"OAK.AL8", oak, 3.0F}, model::Foliage{"PINE.AL8", pine, 1.5F});
+        REQUIRE(drawable.textures.size() == own_textures + 2);
+        const auto& first = drawable.textures[own_textures];
+        CHECK(first.name == "OAK.AL8");
+        CHECK(first.source == Source::Sprite);
+        CHECK(first.traits.flags == TextureTraits::Masked);
+        CHECK(first.picture == oak);
+        CHECK(drawable.textures[own_textures + 1].name == "PINE.AL8");
+        CHECK(drawable.textures[own_textures + 1].picture == pine);
+
+        // Ahead of the wind by 96 a bone, and by 512 over the bones of its model.
+        const std::vector<model::Leaf> expected{{0, 1, own_textures, 3.0F, 96.0F + 102.4F},
+                                                {0, 2, own_textures + 1, 1.5F, 192.0F + 204.8F},
+                                                {0, 4, own_textures, 3.0F, 384.0F + 409.6F},
+                                                {1, 1, own_textures + 1, 1.5F, 96.0F + 128.0F}};
+        REQUIRE(drawable.leaves.size() == expected.size());
+        for (std::size_t i = 0; i < expected.size(); ++i) {
+            CAPTURE(i);
+            CHECK(drawable.leaves[i].model == expected[i].model);
+            CHECK(drawable.leaves[i].bone == expected[i].bone);
+            CHECK(drawable.leaves[i].texture == expected[i].texture);
+            CHECK(drawable.leaves[i].side == expected[i].side);
+            CHECK(drawable.leaves[i].lead == doctest::Approx(expected[i].lead));
+        }
+    }
+    SUBCASE("without a second kind the bones named for it have no leaf") {
+        auto drawable = bare;
+        drawable.add_leaves({"OAK.AL8", oak, 3.0F});
+        CHECK(drawable.textures.size() == own_textures + 1);
+        REQUIRE(drawable.leaves.size() == 2);
+        CHECK(drawable.leaves[0].bone == 1);
+        CHECK(drawable.leaves[1].bone == 4);
+        CHECK(drawable.leaves[1].model == 0);
+    }
+    SUBCASE("a leaf is where its bone is, in each model and through an animation of the first") {
+        auto drawable = bare;
+        drawable.add_leaves({"OAK.AL8", oak, 3.0F}, model::Foliage{"PINE.AL8", pine, 1.5F});
+        check_near(drawable.rest_place(drawable.leaves[0]), {1, 5, 0});
+        check_near(drawable.rest_place(drawable.leaves[2]), {1, 5, 3});
+        check_near(drawable.rest_place(drawable.leaves[3]), {7, 8, 7});
+        CHECK(drawable.skin_matrix_of(drawable.leaves[0]) == 2);
+        CHECK(drawable.skin_matrix_of(drawable.leaves[2]) == 5);
+        CHECK(drawable.skin_matrix_of(drawable.leaves[3]) == 7);
+        CHECK(drawable.skin_matrix_count() == 10);
+
+        const auto resting = drawable.leaf_places(drawable.posture(nullptr, 0.0F));
+        REQUIRE(resting.size() == 4);
+        check_near(resting[0], {1, 5, 0});
+        check_near(resting[1], {0, 7, 0});
+        check_near(resting[2], {1, 5, 3});
+        check_near(resting[3], {7, 8, 7});
+
+        const auto moved = drawable.leaf_places(drawable.first_posture());
+        check_near(moved[0], {2, 5, 0});
+        check_near(moved[1], {0, 7, 0});
+        check_near(moved[2], {2, 5, 3});
+        check_near(moved[3], {7, 8, 7});
+    }
+    SUBCASE("a leaf of a bone that the drawable does not have is at the origin, and moves with nothing") {
+        auto drawable = bare;
+        const model::Leaf astray{0, 9, 0, 1.0F, 0.0F};
+        const model::Leaf of_no_model{5, 0, 0, 1.0F, 0.0F};
+        check_near(drawable.rest_place(astray), {0, 0, 0});
+        CHECK(drawable.skin_matrix_of(astray) == 0);
+        CHECK(drawable.skin_matrix_of(of_no_model) == 0);
+        drawable.leaves = {astray};
+        check_near(drawable.leaf_places(model::Posture{}).at(0), {0, 0, 0});
+    }
+}
+
+TEST_CASE("Drawable::add_leaves_of gives a model the leaves of its table entry, at the table's size") {
+    const auto scene = boned({{"LeafBase", std::nullopt, at(0, 5, 0), matrix_to(0, -5, 0)},
+                              {"BLeafBase", 0, at(1, 0, 0), matrix_to(-1, -5, 0)}},
+                             "LeafBase");
+    const auto bare = built(scene);
+    data::SpriteKindTable kinds;
+    kinds.kinds = {{"GRASS.BMP", 100.0F, 1.0F}, {"OAK.AL8", 768.0F, 0.5F}, {"PINE.AL8", 1024.0F, 0.5F}};
+    const formats::Picture oak{1, 1, true, {std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4}}};
+    const formats::Picture pine{1, 1, true, {std::byte{5}, std::byte{6}, std::byte{7}, std::byte{8}}};
+    std::vector<std::string> asked;
+    const Drawable::PictureSource sprites = [&](std::string_view name) -> std::optional<formats::Picture> {
+        asked.emplace_back(name);
+        return name == "OAK.AL8" ? std::optional(oak) : name == "PINE.AL8" ? std::optional(pine) : std::nullopt;
+    };
+    data::Model entry;
+    entry.scale = 2.0F;
+    const auto leaves_of = [&](const data::Model& model, const Drawable::PictureSource& source) {
+        auto drawable = bare;
+        drawable.add_leaves_of(model, kinds, source);
+        return drawable;
+    };
+
+    SUBCASE("a model without leaves in the table has none, and no picture is asked for") {
+        CHECK(leaves_of(entry, sprites).leaves.empty());
+        CHECK(asked.empty());
+    }
+    SUBCASE("a kind of leaves is as large as its sprite is in the world, at the size of the table's model") {
+        entry.leaves = 1;
+        const auto one = leaves_of(entry, sprites);
+        REQUIRE(one.leaves.size() == 1);
+        CHECK(one.leaves[0].bone == 0);
+        CHECK(one.leaves[0].side == 384.0F);
+        CHECK(one.textures.back().name == "OAK.AL8");
+        CHECK(one.textures.back().picture == oak);
+        CHECK(asked == std::vector<std::string>{"OAK.AL8"});
+
+        entry.second_leaves = 2;
+        const auto two = leaves_of(entry, sprites);
+        REQUIRE(two.leaves.size() == 2);
+        CHECK(two.leaves[1].bone == 1);
+        CHECK(two.leaves[1].side == 512.0F);
+        CHECK(two.textures.back().picture == pine);
+    }
+    SUBCASE("a kind that has no picture, or that the table does not have, gives no leaves") {
+        entry.leaves = 1;
+        entry.second_leaves = 0;
+        CHECK(leaves_of(entry, sprites).leaves.size() == 1);
+        entry.second_leaves = 3;
+        CHECK(leaves_of(entry, sprites).leaves.size() == 1);
+        entry.leaves = 0;
+        entry.second_leaves = 2;
+        CHECK(leaves_of(entry, sprites).leaves.empty());
+        entry.leaves = 3;
+        CHECK(leaves_of(entry, sprites).leaves.empty());
+        entry.leaves = 1;
+        CHECK(leaves_of(entry, nullptr).leaves.empty());
+    }
+    SUBCASE("a model of no size has none") {
+        entry.leaves = 1;
+        for (const float scale : {0.0F, -1.0F, std::numeric_limits<float>::infinity()}) {
+            entry.scale = scale;
+            CHECK(leaves_of(entry, sprites).leaves.empty());
+        }
+    }
+}
+
+TEST_CASE("wind_at gives the gust and how far the sway has gone on, quicker while the gust is up") {
+    using model::wind_at;
+    const double turn = 1024.0;
+
+    SUBCASE("a wind without gusts sways evenly") {
+        const model::WindPace even{0.0, 2.0, 0.5};
+        CHECK(wind_at(even, 0.0) == model::Wind{0.0F, 0.0F});
+        CHECK(wind_at(even, 3.0).gust == 0.0F);
+        CHECK(wind_at(even, 3.0).phase == doctest::Approx(384.0));
+        CHECK(wind_at(even, 10.0).phase == doctest::Approx(256.0));
+    }
+    SUBCASE("a gust swells and dies away, and a whole one takes the sway as far each time") {
+        // A quarter of the gust's turn in 4 seconds.
+        const model::WindPace pace{64.0, 2.0, 1.0};
+        CHECK(wind_at(pace, 0.0) == model::Wind{0.0F, 0.0F});
+        CHECK(wind_at(pace, 4.0).gust == doctest::Approx(1.0));
+        CHECK(wind_at(pace, 8.0).gust == doctest::Approx(0.0).scale(1.0));
+        CHECK(wind_at(pace, 12.0).gust == doctest::Approx(-1.0));
+        // 256 a second over 2 - sin, summed over 16 seconds: 256 x 16 / sqrt(2 x 2 - 1 x 1).
+        const double a_gust = 256.0 * 16.0 / std::sqrt(3.0);
+        CHECK(wind_at(pace, 16.0).phase == doctest::Approx(std::fmod(a_gust, turn)).epsilon(1e-4));
+        CHECK(wind_at(pace, 160.0).phase == doctest::Approx(std::fmod(10.0 * a_gust, turn)).epsilon(1e-4));
+    }
+    SUBCASE("the sway is the sum of its pace, step by step") {
+        for (const auto& pace : {model::leaf_wind, model::WindPace{95.75, 1.25, 0.35}}) {
+            double gust = 0.0;
+            double phase = 0.0;
+            double seconds = 0.0;
+            const double step = 0.0005;
+            for (const double until : {0.5, 3.0, 10.7, 19.25, 38.6, 77.0}) {
+                CAPTURE(until);
+                while (seconds + step / 2.0 < until) {
+                    const double middle = std::sin((gust + pace.gust * step / 2.0) * 2.0 * std::numbers::pi / turn);
+                    phase += 256.0 * step / (pace.calm - pace.quickening * middle);
+                    gust += pace.gust * step;
+                    seconds += step;
+                }
+                const auto wind = wind_at(pace, until);
+                CHECK(wind.gust == doctest::Approx(std::sin(gust * 2.0 * std::numbers::pi / turn)).epsilon(1e-4));
+                // Compared round the turn, where 1023.9 is next to 0.1.
+                const double apart = std::remainder(double{wind.phase} - phase, turn);
+                CHECK(std::abs(apart) < 0.01);
+            }
+        }
+    }
+    SUBCASE("it goes on without a jump, never slower than in a calm and never quicker than in the gust") {
+        const auto pace = model::leaf_wind;
+        const double step = 0.01;
+        double before = wind_at(pace, 3590.0).phase;
+        for (int i = 1; i <= 12000; ++i) {
+            CAPTURE(i);
+            const double now = wind_at(pace, 3590.0 + i * step).phase;
+            const double gone = std::remainder(now - before, turn);
+            CHECK(gone > 256.0 * step / (pace.calm + pace.quickening) - 0.002);
+            CHECK(gone < 256.0 * step / (pace.calm - pace.quickening) + 0.002);
+            before = now;
+        }
+    }
+    SUBCASE("the wind in the leaves has the pace of the game's, whose gust takes a random step") {
+        // (r + 64) / 6 a second, r being any whole number from 0 to 191.
+        CHECK(model::leaf_wind.gust == doctest::Approx((95.5 + 64.0) / 6.0));
+        CHECK(model::leaf_wind.calm == 1.8);
+        CHECK(model::leaf_wind.quickening == 1.0);
+    }
+    SUBCASE("leaves roll by 32 of a turn's 1024 when the gust is at its height") {
+        CHECK(model::leaf_sway_at(0.0) == model::LeafSway{0.0F, 0.0F});
+        const double quarter = 256.0 / model::leaf_wind.gust;
+        CHECK(model::leaf_sway_at(quarter).roll == doctest::Approx(32.0));
+        CHECK(model::leaf_sway_at(3.0 * quarter).roll == doctest::Approx(-32.0));
+        CHECK(model::leaf_sway_at(7.3).roll == doctest::Approx(32.0F * wind_at(model::leaf_wind, 7.3).gust));
+        CHECK(model::leaf_sway_at(7.3).phase == wind_at(model::leaf_wind, 7.3).phase);
     }
 }
 

@@ -330,6 +330,66 @@ TEST_CASE("mip_levels halves a picture down to one pixel") {
     CHECK(mip_levels(picture(1, 1, {1, 2, 3, 4})).size() == 1);
 }
 
+TEST_CASE("cutout_levels keeps as much of a picture drawn in its smaller levels") {
+    const auto picture = [](std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
+        return Picture{width, height, true, pixels(rgba)};
+    };
+    // One colour, with these alphas in a row.
+    const auto row = [](std::initializer_list<std::uint8_t> alphas) {
+        Picture made{static_cast<std::uint32_t>(alphas.size()), 1, true, {}};
+        for (const auto alpha : alphas) {
+            for (const std::uint8_t part : {std::uint8_t{10}, std::uint8_t{20}, std::uint8_t{30}, alpha}) {
+                made.rgba.push_back(std::byte{part});
+            }
+        }
+        return made;
+    };
+    const auto alphas_of = [](const Picture& level) {
+        std::vector<int> alphas;
+        for (std::size_t pixel = 0; pixel < level.rgba.size() / 4; ++pixel) {
+            alphas.push_back(std::to_integer<int>(level.rgba[pixel * 4 + 3]));
+        }
+        return alphas;
+    };
+
+    SUBCASE("a level has the colour of what shows, and is clear once less than half a pixel would be drawn") {
+        const auto levels = cutout_levels(picture(4, 2, {255, 0, 0, 255, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0,
+                                                         255, 0, 0, 255, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0}),
+                                          40);
+        REQUIRE(levels.size() == 3);
+        CHECK(levels[0].width == 4);
+        CHECK(levels[1] == picture(2, 1, {255, 0, 0, 128, 0, 255, 0, 0}));
+        CHECK(levels[2] == picture(1, 1, {255, 0, 0, 0}));
+    }
+    SUBCASE("a level that would be drawn too much has less alpha, half way to drawing too little") {
+        // Of the 4 pixels below, 128 and 45 would both be drawn, and a quarter of the picture is.
+        const auto levels = cutout_levels(row({255, 0, 90, 0, 0, 0, 0, 0}), 40);
+        REQUIRE(levels.size() == 4);
+        CHECK(alphas_of(levels[1]) == std::vector<int>{76, 27, 0, 0});
+        CHECK(alphas_of(levels[2]) == std::vector<int>{87, 0});
+        CHECK(alphas_of(levels[3]) == std::vector<int>{0});
+        CHECK(levels[1].rgba[0] == std::byte{10});
+        CHECK(levels[1].rgba[13] == std::byte{20});
+    }
+    SUBCASE("a level that would not be drawn enough has more, twice what draws it when nothing else can be") {
+        const auto levels = cutout_levels(row({60, 0, 0, 0}), 40);
+        REQUIRE(levels.size() == 3);
+        CHECK(alphas_of(levels[1]) == std::vector<int>{79, 0});
+        CHECK(alphas_of(levels[2]) == std::vector<int>{0});
+    }
+    SUBCASE("a pixel is drawn from the reference up") {
+        CHECK(alphas_of(cutout_levels(row({40, 39}), 40).at(1)) == std::vector<int>{40});
+        CHECK(alphas_of(cutout_levels(row({40, 39}), 41).at(1)) == std::vector<int>{0});
+    }
+    SUBCASE("a picture that is drawn everywhere has the plain levels, and one drawn nowhere clear ones") {
+        const auto whole = picture(2, 2, {10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255, 41, 0, 0, 255});
+        CHECK(cutout_levels(whole, 40) == mip_levels(whole));
+        CHECK(alphas_of(cutout_levels(row({39, 39, 39, 39}), 40).at(1)) == std::vector<int>{0, 0});
+        CHECK(cutout_levels(picture(1, 1, {1, 2, 3, 4}), 40).size() == 1);
+        CHECK(cutout_levels(Picture{}, 40) == std::vector<Picture>{Picture{}});
+    }
+}
+
 TEST_CASE("rgb888_to_rgb565 is the nearest 16-bit colour, and gives back what was spread out") {
     CHECK(rgb888_to_rgb565(255, 255, 255) == 0xFFFF);
     CHECK(rgb888_to_rgb565(0, 0, 0) == 0x0000);

@@ -55,6 +55,13 @@ void SceneryRenderer::set_block(std::uint32_t number, const std::vector<terrain:
             {model->second, turned, place, centre, prop.radius, static_cast<float>(prop.shade) / full_light});
         block.low = glm::min(block.low, glm::min(centre - double{prop.radius}, place));
         block.high = glm::max(block.high, glm::max(centre + double{prop.radius}, place));
+        // The leaves of a tree reach out of the ball the game takes it for.
+        const auto drawn = models_.bound(model->second);
+        const auto from_its_place = ModelRenderer::upright() * turned * glm::vec4(drawn.centre, 1.0F);
+        const auto middle = place + glm::dvec3(glm::vec3(from_its_place));
+        const double reach = double{drawn.radius} * glm::length(glm::vec3(turned[0]));
+        block.low = glm::min(block.low, middle - reach);
+        block.high = glm::max(block.high, middle + reach);
     }
     blocks_.insert_or_assign(number, std::move(block));
 }
@@ -73,6 +80,7 @@ std::size_t SceneryRenderer::prop_count() const {
 
 void SceneryRenderer::advance(float seconds) {
     models_.advance(seconds);
+    seconds_ += std::max(seconds, 0.0F);
 }
 
 void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& eye_to_clip,
@@ -105,6 +113,7 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
     View view;
     view.world = ModelRenderer::upright();
     view.projection = eye_to_clip;
+    view.leaves = model::leaf_sway_at(seconds_);
     if (lit) {
         view.sun = as_the_renderer_takes(terrain::sun_of(rules, day.ground, hour, factors));
     }

@@ -18,6 +18,7 @@
 #include "engine/formats/level_navigation.h"
 #include "engine/formats/level_objects.h"
 #include "engine/formats/level_textures.h"
+#include "engine/formats/mip_levels.h"
 #include "engine/formats/npc_pak.h"
 #include "engine/formats/npc_script.h"
 #include "engine/formats/picture.h"
@@ -2751,6 +2752,111 @@ TEST_CASE("game data: the models that the table gives leaves have bones for them
         const bool steam = is_steam_edition(root);
         CHECK(checked == (steam ? 27 : 15));
         CHECK(with_second_leaf_bones == (steam ? 2 : 1));
+    }
+}
+
+TEST_CASE("game data: the leaves of the table's models are where their bones are, with pictures of the sprites") {
+    using odl::data::ModelTable;
+    using odl::data::SpriteKindTable;
+    using odl::data::TextureRules;
+    using odl::model::Drawable;
+    constexpr std::uint8_t drawn_from = 40;
+    const auto cover_of = [](const Picture& picture) {
+        std::size_t drawn = 0;
+        for (std::size_t i = 3; i < picture.rgba.size(); i += 4) {
+            drawn += std::to_integer<unsigned>(picture.rgba[i]) >= drawn_from;
+        }
+        return static_cast<double>(drawn) / static_cast<double>(picture.rgba.size() / 4);
+    };
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto table = ModelTable::parse(read_file(imported / ModelTable::file_name));
+        const auto kinds = SpriteKindTable::parse(read_file(imported / SpriteKindTable::file_name));
+        const auto rules = TextureRules::parse(read_file(imported / TextureRules::file_name));
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        const auto sprite_folder = find_file_ignoring_case(root, "sprites");
+        REQUIRE(folder);
+        REQUIRE(sprite_folder);
+        std::map<std::string, Picture, std::less<>> pictures;
+        const Drawable::PictureSource sprites = [&](std::string_view name) -> std::optional<Picture> {
+            const auto path = find_file_ignoring_case(*sprite_folder, name);
+            if (!path) {
+                return std::nullopt;
+            }
+            auto picture = AlTexture::parse(read_file(*path)).frame_as_picture(0);
+            pictures.insert_or_assign(std::string(name), picture);
+            return picture;
+        };
+
+        std::size_t models = 0;
+        std::size_t leaves = 0;
+        for (std::size_t number = 1; number < table.models.size(); ++number) {
+            const auto& model = table.models[number];
+            const auto file = model.leaves ? find_file_ignoring_case(*folder, ModelTable::opened_file(model.file))
+                                           : std::nullopt;
+            if (!file) {
+                continue;
+            }
+            CAPTURE(number);
+            auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), rules, nullptr);
+            const std::size_t own_textures = drawable.textures.size();
+            drawable.add_leaves_of(model, kinds, sprites);
+
+            std::size_t leaf_bones = 0;
+            for (const auto& part : drawable.models) {
+                for (const auto& bone : part.bones) {
+                    leaf_bones += bone.name.starts_with("LeafBase") ||
+                                  (model.second_leaves && bone.name.starts_with("BLeafBase"));
+                }
+            }
+            CHECK(drawable.leaves.size() == leaf_bones);
+            REQUIRE(drawable.textures.size() == own_textures + (model.second_leaves ? 2 : 1));
+            CHECK(drawable.textures[own_textures].name == kinds.kind(*model.leaves).file);
+
+            // The game puts a leaf where its bone is in the pose; a posture's skin matrix takes
+            // the place the bone is stored at there.
+            const auto posture = drawable.first_posture();
+            const auto places = drawable.leaf_places(posture);
+            REQUIRE(places.size() == drawable.leaves.size());
+            float farthest = 0.0F;
+            for (std::size_t i = 0; i < places.size(); ++i) {
+                const auto& leaf = drawable.leaves[i];
+                CHECK(leaf.side == doctest::Approx(kinds.kind(leaf.texture == own_textures ? *model.leaves
+                                                                                           : *model.second_leaves)
+                                                       .size /
+                                                   model.scale));
+                if (leaf.model != 0) {
+                    continue;
+                }
+                const auto& bone = posture.bones.at(leaf.bone);
+                const float size = 1.0F + std::abs(bone[12]) + std::abs(bone[13]) + std::abs(bone[14]);
+                farthest = std::max({farthest, std::abs(places[i].x - bone[12]) / size,
+                                     std::abs(places[i].y - bone[13]) / size, std::abs(places[i].z - bone[14]) / size});
+            }
+            CHECK(farthest < 1e-4F);
+            ++models;
+            leaves += drawable.leaves.size();
+        }
+        const bool steam = is_steam_edition(root);
+        CHECK(models == (steam ? 27 : 15));
+        CHECK(leaves == (steam ? 1605 : 914));
+
+        // A picture of leaves is square, and its smaller levels are drawn as much as it is.
+        CHECK(pictures.size() == (steam ? 16 : 9));
+        for (const auto& [name, picture] : pictures) {
+            CAPTURE(name);
+            CHECK(picture.width == picture.height);
+            const double cover = cover_of(picture);
+            CHECK(cover > 0.2);
+            CHECK(cover < 0.9);
+            for (const auto& level : cutout_levels(picture, drawn_from)) {
+                if (level.width >= 16) {
+                    CAPTURE(level.width);
+                    CHECK(std::abs(cover_of(level) - cover) < 0.01);
+                }
+            }
+        }
     }
 }
 

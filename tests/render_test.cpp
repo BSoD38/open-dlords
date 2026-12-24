@@ -26,8 +26,10 @@
 #include <initializer_list>
 #include <limits>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -242,6 +244,7 @@ constexpr Rgb background{0, 0, 255};
 constexpr Rgb white{255, 255, 255};
 constexpr Rgb red{255, 0, 0};
 constexpr Rgb green{0, 255, 0};
+constexpr Rgb black{0, 0, 0};
 
 struct Scene {
     explicit Scene(const render::Device& graphics)
@@ -1794,6 +1797,464 @@ TEST_CASE("copies in the sun each have a light of their own from it, by their ba
     }
 }
 
+// What is seen at the upper left of a square, at its upper right, its lower left and its lower right.
+using Quarters = std::array<Rgb, 4>;
+constexpr Quarters upright_quarters{red, green, white, black};
+constexpr Quarters rolled_to_the_left{green, black, red, white};
+constexpr Quarters rolled_to_the_right{white, red, black, green};
+
+// Red and green above white and black, each two pixels wide and high.
+formats::Picture four_quarters() {
+    formats::Picture quarters{4, 4, true, {}};
+    for (std::size_t y = 0; y < 4; ++y) {
+        for (std::size_t x = 0; x < 4; ++x) {
+            const Rgb colour = upright_quarters[y / 2 * 2 + x / 2];
+            for (const int part : {colour[0], colour[1], colour[2], 255}) {
+                quarters.rgba.push_back(static_cast<std::byte>(part));
+            }
+        }
+    }
+    return quarters;
+}
+
+// A square of that side about `middle` shows the colours in the middles of its quarters, and
+// nothing past its sides.
+void check_quarters(const formats::Picture& drawn, glm::vec2 middle, float side, const Quarters& colours) {
+    const float quarter = side / 4.0F;
+    check_colour(drawn, middle.x - quarter, middle.y + quarter, colours[0]);
+    check_colour(drawn, middle.x + quarter, middle.y + quarter, colours[1]);
+    check_colour(drawn, middle.x - quarter, middle.y - quarter, colours[2]);
+    check_colour(drawn, middle.x + quarter, middle.y - quarter, colours[3]);
+    const float past = side / 2.0F + 0.05F;
+    check_colour(drawn, middle.x - past, middle.y, background);
+    check_colour(drawn, middle.x + past, middle.y, background);
+    check_colour(drawn, middle.x, middle.y + past, background);
+    check_colour(drawn, middle.x, middle.y - past, background);
+}
+
+constexpr model::Matrix moved_to(float x, float y, float z) {
+    return {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1};
+}
+
+// A model of bones that are stored at `places`, with a leaf of that side and picture at each,
+// none of them ahead of the wind.
+model::Drawable leafy(std::initializer_list<glm::vec3> places, float side, formats::Picture leaf) {
+    model::Drawable drawable;
+    drawable.models = {{"tree", {}}};
+    for (const auto& place : places) {
+        formats::Gr2Transform there;
+        there.position = {place.x, place.y, place.z};
+        drawable.models[0].bones.push_back({"LeafBase" + std::to_string(drawable.models[0].bones.size()), std::nullopt,
+                                            there, moved_to(-place.x, -place.y, -place.z)});
+    }
+    drawable.add_leaves({"leaf", std::move(leaf), side});
+    for (auto& made : drawable.leaves) {
+        made.lead = 0.0F;
+    }
+    return drawable;
+}
+
+// As `flat_view`, from `eye` towards the origin, with `up` towards the top of the picture.
+render::View flat_view_from(glm::vec3 eye, glm::vec3 up = {0.0F, 1.0F, 0.0F}) {
+    auto view = flat_view();
+    view.eye = eye;
+    view.camera = glm::lookAtLH(eye, glm::vec3(0.0F), up);
+    return view;
+}
+
+TEST_CASE("a leaf is a square that shows its picture upright to the eye, where its bone is") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    const auto draw = [&](const std::vector<ModelRenderer::Placed>& placed, const render::View& view = flat_view()) {
+        return scene.target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, placed); },
+            blue);
+    };
+
+    SUBCASE("of the side it is given, with the first row of its picture at the top") {
+        const auto drawn = scene.draw(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
+        check_quarters(drawn, {0.0F, 0.0F}, 1.0F, upright_quarters);
+        check_colour(drawn, -0.36F, 0.36F, red);
+        check_colour(drawn, 0.36F, -0.36F, black);
+    }
+    SUBCASE("where its bone is stored, and where a posture has the bone") {
+        auto drawable = leafy({{-0.5F, 0.5F, 0.0F}, {0.5F, -0.5F, 1.0F}}, 0.5F, four_quarters());
+        model::Animation rise;
+        rise.duration = 2.0F;
+        const formats::Gr2Scene::Curve up_and_down{
+            1, {0.0F, 1.0F, 2.0F}, {0.5F, -0.5F, 1, 0.5F, 0.5F, 1, 0.5F, -0.5F, 1}};
+        rise.tracks = {{}, formats::Gr2Scene::TransformTrack{"LeafBase1", up_and_down, {}, {}}};
+        drawable.animation = rise;
+        auto drawn = scene.draw(drawable);
+        check_quarters(drawn, {-0.5F, 0.5F}, 0.5F, upright_quarters);
+        check_quarters(drawn, {0.5F, -0.5F}, 0.5F, upright_quarters);
+
+        scene.renderer.pose(drawable.posture(&rise, 1.0F));
+        drawn = scene.draw(flat_view());
+        check_quarters(drawn, {-0.5F, 0.5F}, 0.5F, upright_quarters);
+        check_quarters(drawn, {0.5F, 0.5F}, 0.5F, upright_quarters);
+        check_colour(drawn, 0.5F, -0.5F, background);
+    }
+    SUBCASE("however its model is turned, and as large as its model is placed") {
+        scene.renderer.load(leafy({{-1.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
+        const auto half_as_large = glm::scale(glm::mat4(1.0F), glm::vec3(0.5F));
+        check_quarters(draw({{0, half_as_large}}), {-0.5F, 0.0F}, 0.5F, upright_quarters);
+        const auto turned_round = glm::rotate(glm::mat4(1.0F), std::numbers::pi_v<float>, glm::vec3(0.0F, 1.0F, 0.0F));
+        check_quarters(draw({{0, turned_round * half_as_large}}), {0.5F, 0.0F}, 0.5F, upright_quarters);
+        const auto moved = glm::translate(glm::mat4(1.0F), {1.0F, 0.5F, 0.0F});
+        check_quarters(draw({{0, moved * half_as_large}}), {0.5F, 0.5F}, 0.5F, upright_quarters);
+    }
+    SUBCASE("in the game's axes, where what a file has along z is up") {
+        auto view = flat_view();
+        view.world = ModelRenderer::upright();
+        const auto drawn = scene.draw(leafy({{0.0F, 0.0F, 0.5F}}, 0.5F, four_quarters()), view);
+        check_quarters(drawn, {0.0F, 0.5F}, 0.5F, upright_quarters);
+    }
+    SUBCASE("from wherever it is seen that is not nearly above or below it") {
+        scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
+        const glm::vec3 from_the_right{5.0F, 0.0F, 0.0F};
+        const glm::vec3 from_behind{0.0F, 0.0F, 5.0F};
+        const glm::vec3 from_above_to_the_left{-3.0F, 3.0F, 3.0F};
+        for (const glm::vec3 eye : {from_the_right, from_behind, from_above_to_the_left}) {
+            CAPTURE(eye.x);
+            CAPTURE(eye.z);
+            const auto drawn = scene.draw(flat_view_from(eye));
+            check_quarters(drawn, {0.0F, 0.0F}, 1.0F, upright_quarters);
+            // As wide and as high as from the front: it is turned to the eye, not only about the upright.
+            check_colour(drawn, -0.36F, 0.36F, red);
+            check_colour(drawn, 0.36F, -0.36F, black);
+        }
+    }
+    SUBCASE("from nearly above or below, its top is to the north, and its right is to the right of that") {
+        scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
+        const glm::vec3 north{0.0F, 0.0F, 1.0F};
+        // Seen with the north at the top of the picture, from this far east of the way straight
+        // down, as a part of the way to the leaf.
+        const auto from_above = [&](float east) {
+            return flat_view_from(5.0F * glm::vec3(-east, std::sqrt(1.0F - east * east), 0.0F), north);
+        };
+        check_quarters(scene.draw(from_above(0.0F)), {0.0F, 0.0F}, 1.0F, upright_quarters);
+        // The game takes the other way of standing it up once the square of that part is 0.1.
+        check_quarters(scene.draw(from_above(0.3F)), {0.0F, 0.0F}, 1.0F, upright_quarters);
+        check_quarters(scene.draw(from_above(0.33F)), {0.0F, 0.0F}, 1.0F, rolled_to_the_right);
+        // From below, the right of the picture is to the left.
+        const Quarters upside_down{black, white, green, red};
+        check_quarters(scene.draw(flat_view_from({0.0F, -5.0F, 0.0F}, north)), {0.0F, 0.0F}, 1.0F, upside_down);
+    }
+}
+
+TEST_CASE("the wind rolls a leaf about its middle and slides it along its sides") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    auto view = flat_view();
+
+    SUBCASE("to the left and up and to the right while the sway is one way, and back while it is the other") {
+        scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
+        // A quarter of the way through the sway, where it is at its height: a slide of 0.05 of
+        // the side to the right and of 0.033 up.
+        view.leaves = {0.0F, 256.0F};
+        check_quarters(scene.draw(view), {0.05F, 0.033F}, 1.0F, upright_quarters);
+        // With a roll of a quarter turn.
+        view.leaves = {256.0F, 256.0F};
+        check_quarters(scene.draw(view), {0.05F, 0.033F}, 1.0F, rolled_to_the_left);
+        view.leaves = {256.0F, 768.0F};
+        check_quarters(scene.draw(view), {-0.05F, -0.033F}, 1.0F, rolled_to_the_right);
+        // Where the sway turns round, the leaf is as it is in no wind.
+        view.leaves = {256.0F, 512.0F};
+        check_quarters(scene.draw(view), {0.0F, 0.0F}, 1.0F, upright_quarters);
+        view.leaves = {256.0F, 1024.0F};
+        check_quarters(scene.draw(view), {0.0F, 0.0F}, 1.0F, upright_quarters);
+    }
+    SUBCASE("by 0.05 of its side along its width and 0.033 along its height") {
+        // 1.6 wide and high, so that it slides by 2.6 pixels and by 1.7.
+        scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 1.6F, four_quarters()));
+        const auto shows = [](const formats::Picture& drawn, float x, float y) {
+            return colour_at(drawn, x, y) != background;
+        };
+        view.leaves = {0.0F, 256.0F};
+        auto drawn = scene.draw(view);
+        CHECK(!shows(drawn, -0.75F, 0.0F));
+        CHECK(shows(drawn, 0.86F, 0.0F));
+        CHECK(shows(drawn, 0.0F, 0.83F));
+        CHECK(!shows(drawn, 0.0F, -0.77F));
+        view.leaves = {0.0F, 768.0F};
+        drawn = scene.draw(view);
+        CHECK(shows(drawn, -0.86F, 0.0F));
+        CHECK(!shows(drawn, 0.75F, 0.0F));
+        CHECK(!shows(drawn, 0.0F, 0.77F));
+        CHECK(shows(drawn, 0.0F, -0.83F));
+        view.leaves = {0.0F, 0.0F};
+        drawn = scene.draw(view);
+        for (const float side : {-1.0F, 1.0F}) {
+            CHECK(shows(drawn, 0.75F * side, 0.0F));
+            CHECK(!shows(drawn, 0.86F * side, 0.0F));
+            CHECK(shows(drawn, 0.0F, 0.77F * side));
+            CHECK(!shows(drawn, 0.0F, 0.83F * side));
+        }
+    }
+    SUBCASE("a leaf is as far through the sway as the wind is and as it is ahead of the wind") {
+        auto drawable = leafy({{-0.5F, 0.0F, 0.0F}, {0.5F, 0.0F, 0.0F}}, 0.5F, four_quarters());
+        drawable.leaves[1].lead = 256.0F;
+        scene.renderer.load(drawable);
+        view.leaves = {256.0F, 0.0F};
+        auto drawn = scene.draw(view);
+        check_quarters(drawn, {-0.5F, 0.0F}, 0.5F, upright_quarters);
+        check_quarters(drawn, {0.525F, 0.0165F}, 0.5F, rolled_to_the_left);
+        view.leaves = {256.0F, 512.0F};
+        drawn = scene.draw(view);
+        check_quarters(drawn, {-0.5F, 0.0F}, 0.5F, upright_quarters);
+        check_quarters(drawn, {0.475F, -0.0165F}, 0.5F, rolled_to_the_right);
+    }
+}
+
+TEST_CASE("a leaf is drawn where the alpha of its picture is 40 of 255 or more, and whole there") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    // Four stripes side by side, each two pixels wide: red of alpha 0, 39, 40 and 128.
+    const auto stripes = picture(8, 1, {255, 0, 0, 0,  255, 0, 0, 0,  255, 0, 0, 39,  255, 0, 0, 39,
+                                        255, 0, 0, 40, 255, 0, 0, 40, 255, 0, 0, 128, 255, 0, 0, 128});
+    Scene scene(*graphics);
+    const auto drawn = scene.draw(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, stripes));
+    check_colour(drawn, -0.375F, 0.0F, background);
+    check_colour(drawn, -0.125F, 0.0F, background);
+    check_colour(drawn, 0.125F, 0.0F, red);
+    check_colour(drawn, 0.375F, 0.0F, red);
+}
+
+TEST_CASE("a small leaf is drawn from levels of its picture that keep how much of it is drawn") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    // Of every four squares of two pixels by two, three are red and one is green and clear.
+    formats::Picture dotted{8, 8, true, {}};
+    for (std::size_t y = 0; y < 8; ++y) {
+        for (std::size_t x = 0; x < 8; ++x) {
+            const bool clear = x / 2 % 2 == 1 && y / 2 % 2 == 1;
+            for (const int part : clear ? std::array{0, 255, 0, 0} : std::array{255, 0, 0, 255}) {
+                dotted.rgba.push_back(static_cast<std::byte>(part));
+            }
+        }
+    }
+    Scene scene(*graphics);
+    // Two pixels wide and high: a level of two pixels by two, which is red all over, and not
+    // the mean of red and green that the picture comes to there.
+    const float two_pixels = 4.0F / static_cast<float>(frame_size.width);
+    const auto drawn = scene.draw(leafy({{0.0F, 0.0F, 0.0F}}, two_pixels, dotted));
+    for (const float x : {-0.015F, 0.015F}) {
+        for (const float y : {-0.015F, 0.015F}) {
+            check_colour(drawn, x, y, red);
+        }
+    }
+    check_colour(drawn, -0.05F, 0.0F, background);
+    check_colour(drawn, 0.05F, 0.0F, background);
+    check_colour(drawn, 0.0F, 0.05F, background);
+}
+
+TEST_CASE("a leaf takes the light as a face that is turned to the eye") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 0.5F, picture(1, 1, {200, 100, 50, 255})));
+    auto view = flat_view();
+    view.ambient = glm::vec3(0.25F);
+    view.light_colour = glm::vec3(0.5F);
+    const auto draw = [&](const std::vector<ModelRenderer::Placed>& placed) {
+        return scene.target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, placed); },
+            blue);
+    };
+    const glm::vec3 from_the_right{1.0F, 0.0F, 0.0F};
+
+    SUBCASE("the light of the view, whichever side the leaf is seen from") {
+        view.light_direction = straight_at_the_wall;
+        check_colour(scene.draw(view), 0.0F, 0.0F, {150, 75, 38});
+        view.light_direction = from_the_right;
+        check_colour(scene.draw(view), 0.0F, 0.0F, {50, 25, 13});
+        view.eye = {5.0F, 0.0F, 0.0F};
+        view.camera = glm::lookAtLH(view.eye, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
+        check_colour(scene.draw(view), 0.0F, 0.0F, {150, 75, 38});
+    }
+    SUBCASE("a lighting of its copy's own") {
+        // A far light, towards which the leaf is turned by four parts of five.
+        const std::array<render::Light, 1> lights{render::Light{{0.6F, 0.0F, -0.8F}, 0.0F, glm::vec3(1.0F)}};
+        ModelRenderer::Placed copy{0, glm::mat4(1.0F)};
+        copy.lighting = render::Lighting{lights, glm::vec3(0.0F), glm::vec3(0.0F)};
+        check_colour(draw({copy}), 0.0F, 0.0F, {160, 80, 40});
+        copy.lighting = render::Lighting{{}, glm::vec3(0.5F), glm::vec3(0.0F)};
+        check_colour(draw({copy}), 0.0F, 0.0F, {100, 50, 25});
+    }
+    SUBCASE("the sun, by the ball and the shade of its copy") {
+        // The light of a ball of one is 2 in front of the leaf's middle and reaches 4. The leaf is
+        // lit at its corners, 2.031 from the light and turned from it by as much: 0.4847 of it.
+        const glm::vec3 toward_the_eye{0.0F, 0.0F, -1.0F};
+        view.sun = render::Sun{toward_the_eye, toward_the_eye, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
+        ModelRenderer::Placed copy{0, glm::mat4(1.0F)};
+        copy.in_the_sun = {{0.0F, 0.0F, 0.0F}, 1.0F, 1.0F};
+        check_colour(draw({copy}), 0.0F, 0.0F, {97, 48, 24});
+        copy.in_the_sun->shade = 0.5F;
+        check_colour(draw({copy}), 0.0F, 0.0F, {48, 24, 12});
+        // Of a ball of two, 3 in front and reaching 8: 0.6181 at the corners.
+        copy.in_the_sun = {{0.0F, 0.0F, 0.0F}, 2.0F, 1.0F};
+        check_colour(draw({copy}), 0.0F, 0.0F, {124, 62, 31});
+    }
+    SUBCASE("with the highlight of its main light") {
+        // A far light behind the eye, which the leaf mirrors back at it: 0.978 of the highlight at
+        // the corners, which are a little aside of the eye's line.
+        const std::array<render::Light, 1> lights{render::Light{{0.0F, 0.0F, -1.0F}, 0.0F, glm::vec3(0.5F)}};
+        ModelRenderer::Placed copy{0, glm::mat4(1.0F)};
+        copy.lighting = render::Lighting{lights, glm::vec3(0.0F), glm::vec3(0.25F)};
+        check_colour(draw({copy}), 0.0F, 0.0F, {162, 112, 87});
+    }
+    SUBCASE("and is in the fog as far as its corners are") {
+        ModelRenderer::Placed copy{0, glm::mat4(1.0F)};
+        copy.lighting = render::Lighting{{}, glm::vec3(1.0F), glm::vec3(0.0F)};
+        // The corners are 5.0125 from the eye.
+        view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 4.0F, 6.0F};
+        check_colour(draw({copy}), 0.0F, 0.0F, {99, 114, 25});
+        view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 1.0F, 4.5F};
+        check_colour(draw({copy}), 0.0F, 0.0F, {0, 128, 0});
+        view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 5.5F, 9.0F};
+        check_colour(draw({copy}), 0.0F, 0.0F, {200, 100, 50});
+    }
+    SUBCASE("at its corners, with the mean of theirs between them") {
+        // A light close before the middle of the leaf, which does not reach its corners.
+        const std::array<render::Light, 1> lights{render::Light{{0.0F, 0.0F, -0.1F}, 0.3F, glm::vec3(1.0F)}};
+        ModelRenderer::Placed copy{0, glm::mat4(1.0F)};
+        copy.lighting = render::Lighting{lights, glm::vec3(0.5F), glm::vec3(0.0F)};
+        const auto drawn = draw({copy});
+        check_colour(drawn, 0.0F, 0.0F, {100, 50, 25});
+        check_colour(drawn, 0.2F, -0.2F, {100, 50, 25});
+    }
+}
+
+TEST_CASE("the leaves of every copy of a model are drawn, each copy's in its light and its posture") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    // A trunk in the middle of the model, and a leaf above it.
+    model::Mesh trunk;
+    add_rectangle(trunk, -0.0625F, -0.25F, 0.0625F, 0.0F, 0.0F, 0);
+    auto tree = leafy({{0.0F, 0.125F, 0.0F}}, 0.25F, picture(1, 1, {200, 100, 50, 255}));
+    tree.textures.insert(tree.textures.begin(), texture("bark", 0, picture(1, 1, {100, 200, 100, 255})));
+    tree.leaves[0].texture = 1;
+    tree.meshes.push_back(trunk);
+    const std::size_t tree_model = scene.renderer.add(tree);
+    const auto bush = leafy({{0.0F, 0.0F, 0.0F}}, 0.25F, picture(1, 1, {0, 100, 200, 255}));
+    const std::size_t bush_model = scene.renderer.add(bush);
+
+    auto view = flat_view();
+    view.ambient = glm::vec3(0.25F);
+    view.light_colour = glm::vec3(0.5F);
+    view.light_direction = straight_at_the_wall;
+    const glm::vec3 toward_the_eye{0.0F, 0.0F, -1.0F};
+    view.sun = render::Sun{toward_the_eye, toward_the_eye, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
+    const auto at = [&](std::size_t model, float x, float y) {
+        return ModelRenderer::Placed{model, glm::translate(glm::mat4(1.0F), {x, y, 0.0F})};
+    };
+    const auto in_the_sun = [&](std::size_t model, float x, float y, float leaf_height, float shade) {
+        auto copy = at(model, x, y);
+        copy.in_the_sun = {{x + to_pixel_middle, y + leaf_height - to_pixel_middle, 0.0F}, 1.0F, shade};
+        return copy;
+    };
+    auto dim = at(tree_model, 0.0F, 0.5F);
+    dim.lighting = render::Lighting{{}, glm::vec3(0.5F), glm::vec3(0.0F)};
+    auto raised = scene.renderer.drawable(tree_model).first_posture();
+    raised.skin_matrices.at(1) = moved_to(0.0F, 0.25F, 0.0F);
+    auto in_a_posture = at(tree_model, 0.0F, -0.5F);
+    in_a_posture.posture = &raised;
+    auto in_the_sun_in_a_posture = in_the_sun(tree_model, 0.8125F, 0.0F, 0.375F, 1.0F);
+    in_the_sun_in_a_posture.posture = &raised;
+
+    const std::vector<ModelRenderer::Placed> copies{
+        at(tree_model, -0.5F, 0.5F),
+        at(tree_model, 0.5F, 0.5F),
+        at(bush_model, -0.75F, 0.0F),
+        dim,
+        in_the_sun(tree_model, -0.5F, -0.5F, 0.125F, 1.0F),
+        in_the_sun(tree_model, 0.5F, -0.5F, 0.125F, 0.5F),
+        in_the_sun(bush_model, -0.75F, -0.75F, 0.0F, 1.0F),
+        in_a_posture,
+        in_the_sun_in_a_posture,
+    };
+    const auto drawn = scene.target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, copies); },
+        blue);
+    CHECK(scene.renderer.drawn() == copies.size());
+    const Rgb leaf_in_the_light{150, 75, 38};
+    const Rgb bark_in_the_light{75, 150, 75};
+    // Two in the light of the view, which are drawn together.
+    check_colour(drawn, -0.5F, 0.625F, leaf_in_the_light);
+    check_colour(drawn, -0.5F, 0.375F, bark_in_the_light);
+    check_colour(drawn, 0.5F, 0.625F, leaf_in_the_light);
+    check_colour(drawn, 0.5F, 0.375F, bark_in_the_light);
+    check_colour(drawn, -0.75F, 0.0F, {0, 75, 150});
+    // One in a lighting of its own.
+    check_colour(drawn, 0.0F, 0.625F, {100, 50, 25});
+    check_colour(drawn, 0.0F, 0.375F, {50, 100, 50});
+    // Three in the sun, one of them in half its light. Half the light of the sun reaches a leaf,
+    // which faces the eye and so is turned a little from the light before it.
+    check_colour(drawn, -0.5F, -0.375F, {99, 50, 25});
+    check_colour(drawn, -0.5F, -0.625F, {50, 100, 50});
+    check_colour(drawn, 0.5F, -0.375F, {50, 25, 12});
+    check_colour(drawn, -0.75F, -0.75F, {0, 49, 98});
+    // Two in a posture that has the leaf a quarter higher, where the trunk does not follow.
+    check_colour(drawn, 0.0F, -0.125F, leaf_in_the_light);
+    check_colour(drawn, 0.0F, -0.375F, background);
+    check_colour(drawn, 0.0F, -0.625F, bark_in_the_light);
+    check_colour(drawn, 0.8125F, 0.375F, {98, 49, 25});
+    check_colour(drawn, 0.8125F, 0.125F, background);
+}
+
+TEST_CASE("a model is in sight while its leaves are, and is measured with them") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    Scene scene(*graphics);
+    model::Mesh trunk;
+    add_rectangle(trunk, -0.05F, -0.05F, 0.05F, 0.05F, 0.0F, std::nullopt);
+    auto tree = leafy({{0.8F, 0.0F, 0.0F}}, 0.25F, picture(1, 1, {255, 0, 0, 255}));
+    tree.meshes.push_back(trunk);
+    scene.renderer.load(tree);
+
+    // A leaf stays within 0.77 of its side from its bone, whatever the wind.
+    const auto bound = scene.renderer.bound();
+    CHECK(bound.centre.x == doctest::Approx(0.47125));
+    CHECK(bound.centre.y == doctest::Approx(0.0).scale(1.0));
+    CHECK(bound.radius == doctest::Approx(0.58806).epsilon(1e-4));
+    CHECK(scene.renderer.bound(7).radius == 0.0F);
+
+    const auto at = [](float x) { return ModelRenderer::Placed{0, glm::translate(glm::mat4(1.0F), {x, 0.0F, 0.0F})}; };
+    const std::vector<ModelRenderer::Placed> copies{at(-1.4F), at(-3.0F), at(0.9F), at(1.7F)};
+    CHECK(scene.renderer.in_sight(flat_view(), copies) == std::vector<bool>{true, false, true, false});
+    const auto view = flat_view();
+    const auto drawn = scene.target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, copies); },
+        blue);
+    CHECK(scene.renderer.drawn() == 2);
+    // The leaf of the first, whose trunk is out of the picture, and the trunk of the third.
+    check_colour(drawn, -0.6F, 0.0F, red);
+    check_colour(drawn, 0.9F, 0.0F, white);
+
+    model::Drawable bare;
+    bare.meshes.push_back(trunk);
+    scene.renderer.load(bare);
+    CHECK(scene.renderer.bound().radius == doctest::Approx(0.070711).epsilon(1e-4));
+}
+
 TEST_CASE("a renderer refuses a model whose parts do not fit together and keeps the one it has") {
     const auto* graphics = device();
     if (graphics == nullptr) {
@@ -1830,6 +2291,19 @@ TEST_CASE("a renderer refuses a model whose parts do not fit together and keeps 
     bad = good;
     bad.textures[0].picture = formats::Picture{0, 1, true, {std::byte{1}}};
     refused(bad);
+    // A leaf of a model, of a bone or with a picture that it does not have.
+    bad = good;
+    bad.leaves = {{0, 0, 0, 1.0F, 0.0F}};
+    refused(bad);
+    bad.models = {{"model", {{"bone", std::nullopt, {}, model::identity}}}};
+    bad.leaves = {{0, 1, 0, 1.0F, 0.0F}};
+    refused(bad);
+    bad.leaves = {{1, 0, 0, 1.0F, 0.0F}};
+    refused(bad);
+    bad.leaves = {{0, 0, 1, 1.0F, 0.0F}};
+    refused(bad);
+    bad.leaves = {{0, 0, 0, 1.0F, 0.0F}};
+    scene.renderer.load(bad);
 }
 
 TEST_CASE("a level's walls are drawn with their textures where their triangles turn clockwise") {
@@ -2787,7 +3261,6 @@ formats::Picture four_colours() {
     return made;
 }
 constexpr Rgb blue_of_picture{0, 0, 255};
-constexpr Rgb black{0, 0, 0};
 
 // The colours in the middles of the four quarters of the picture: upper left, upper right, lower
 // left, lower right.
@@ -3527,6 +4000,49 @@ TEST_CASE("a prop of the scenery is shown by its ball, wherever in it the prop s
     CHECK(scene.renderer.prop_count() == 3);
     CHECK(scene.renderer.props_in_sight() == 1);
     check_colour(drawn, -0.4F, 0.3F, paint);
+}
+
+TEST_CASE("a tree of the scenery has its leaves, which reach out of its ball and sway in the wind") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+
+    SUBCASE("a leaf is in the picture while the tree and its ball are out of it") {
+        // A leaf half as wide as the tree is large, three times its size to the west of it.
+        scene.renderer.set_model(1, leafy({{-3.0F, 0.0F, 0.0F}}, 0.5F, four_quarters()));
+        scene.renderer.set_block(0, {prop_at(1, from_far(2500.0F, 0.0F, 0.0F), 800.0F)});
+        // Seen from straight above, its top is to the north.
+        check_quarters(scene.draw(), {0.1F, 0.0F}, 0.4F, upright_quarters);
+        CHECK(scene.renderer.props_in_sight() == 1);
+    }
+    SUBCASE("the time that goes by is the wind's") {
+        scene.renderer.set_model(1, leafy({{0.0F, 0.0F, 0.0F}}, 1.5F, four_quarters()));
+        scene.renderer.set_block(0, {prop_at(1, from_far(0.0F, 0.0F, 0.0F), 800.0F)});
+        // Just inside two opposite corners of the leaf while it is still. Rolled by 5 degrees or
+        // more, it has left the one that its slide takes it away from.
+        const auto in_both_corners = [&]() {
+            const auto drawn = scene.draw();
+            return colour_at(drawn, 0.56F, 0.56F) != background && colour_at(drawn, -0.56F, -0.56F) != background;
+        };
+        CHECK(in_both_corners());
+        scene.renderer.advance(0.0F);
+        CHECK(in_both_corners());
+        // A moment at which the wind has the leaf rolled by 20 of a turn's 1024 at the least.
+        float seconds = 5.0F;
+        const auto rolled_by = [](float at) {
+            const auto sway = model::leaf_sway_at(at);
+            return std::abs(sway.roll * std::sin(sway.phase * 2.0F * std::numbers::pi_v<float> / 1024.0F));
+        };
+        while (rolled_by(seconds) < 20.0F && seconds < 60.0F) {
+            seconds += 0.125F;
+        }
+        REQUIRE(rolled_by(seconds) >= 20.0F);
+        scene.renderer.advance(seconds);
+        CHECK(!in_both_corners());
+    }
 }
 
 TEST_CASE("a prop of the scenery is lit by the day, with a light placed by its ball and dimmed by its shade") {

@@ -40,7 +40,7 @@ public:
     // Of the blocks held.
     std::size_t prop_count() const;
 
-    // Moves the scrolling textures on by one frame.
+    // Moves the scrolling textures and the wind in the leaves on by one frame.
     void advance(float seconds);
 
     // To be called inside the render pass, once for a frame, with what `TerrainRenderer::draw`
@@ -76,7 +76,7 @@ private:
     };
     struct Block {
         std::vector<Prop> props;
-        // Around the balls of its props.
+        // Around the balls of its props and what is drawn of them.
         glm::dvec3 low{0.0};
         glm::dvec3 high{0.0};
     };
@@ -87,6 +87,7 @@ private:
     std::map<std::uint32_t, Block> blocks_;
     // Of the frame that is being drawn.
     std::vector<ModelRenderer::Placed> placed_;
+    double seconds_ = 0.0;
 };
 
 } // namespace odl::render

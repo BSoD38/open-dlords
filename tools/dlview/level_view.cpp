@@ -129,6 +129,7 @@ public:
                          render::ModelRenderer::upright();
             view.projection = to_clip;
             view.eye = camera.position;
+            view.leaves = model::leaf_sway_at(seconds_);
             view.light_direction = {0.4F, 1.0F, 0.3F};
             if (renderer_.fog) {
                 view.fog = render::Fog{glm::make_vec3(fog_->colour.data()), fog_->start, fog_->end};
@@ -284,9 +285,9 @@ private:
             if (found == loaded.end()) {
                 std::optional<Loaded> model;
                 try {
-                    if (const auto file = models_->file_of_model(prop.model)) {
+                    if (auto drawable = models_->load_model(prop.model)) {
                         model.emplace();
-                        model->whole = models_->load(models_->files()[*file]);
+                        model->whole = std::move(*drawable);
                         model->shape.meshes = model->whole.meshes;
                         model->shape.models = model->whole.models;
                         model->shape.animation = model->whole.animation;

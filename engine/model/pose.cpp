@@ -46,6 +46,23 @@ formats::Vec3 moved(const Matrix& m, const formats::Vec3& point) {
     return {v.x + m[12], v.y + m[13], v.z + m[14]};
 }
 
+formats::Vec3 moved_to_origin(const Matrix& m) {
+    // The rows of the inverse of its turn and scale, each times the determinant.
+    const std::array<float, 9> cofactors{
+        m[5] * m[10] - m[6] * m[9], m[2] * m[9] - m[1] * m[10], m[1] * m[6] - m[2] * m[5],
+        m[6] * m[8] - m[4] * m[10], m[0] * m[10] - m[2] * m[8], m[2] * m[4] - m[0] * m[6],
+        m[4] * m[9] - m[5] * m[8],  m[1] * m[8] - m[0] * m[9],  m[0] * m[5] - m[1] * m[4]};
+    const float determinant = m[0] * cofactors[0] + m[1] * cofactors[3] + m[2] * cofactors[6];
+    if (determinant == 0.0F) {
+        return {};
+    }
+    const auto part = [&](std::size_t column) {
+        return -(m[12] * cofactors[column] + m[13] * cofactors[3 + column] + m[14] * cofactors[6 + column]) /
+               determinant;
+    };
+    return {part(0), part(1), part(2)};
+}
+
 std::vector<Matrix> world_pose(std::span<const formats::Gr2Scene::Bone> bones,
                                std::span<const formats::Gr2Transform> pose) {
     std::vector<Matrix> world(bones.size());

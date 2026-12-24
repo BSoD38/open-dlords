@@ -561,8 +561,8 @@ is not the game's:
   chest is not in the state the game starts it in.
 - No prop is set down on the ground. Most are stored where the game leaves them; 130 of
   the Collector's Edition are stored higher.
-- The second model of a prop, the sprites of leaves and flames, and what is hidden by
-  walls: every prop of the level is drawn in every frame.
+- The second model of a prop, the sprites of flames, and what is hidden by walls: every
+  prop of the level is drawn in every frame.
 
 `LevelMesh` also holds the water: the faces that make surfaces in the game, after the
 walls, with the wave coordinates above in place of a wall's texture coordinates and with

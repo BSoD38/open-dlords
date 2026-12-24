@@ -78,6 +78,12 @@ The viewer prints what each model holds: its meshes, whether it has an animation
 own, and for every texture its size, where its picture comes from and how its name has it
 drawn. It also prints each animation as it starts.
 
+A tree or a bush is shown with its leaves when the [model table](formats/model-table.md#leaves)
+or a [body](#bodies) gives its file some. They are squares with a picture of the game's
+`sprites` folder that face the camera, and they sway in the wind
+([systems/model-drawing.md](systems/model-drawing.md#leaves)). The wind starts with the
+viewer, so a picture taken with `--shot` has it still unless `--seconds` moves it on.
+
 ## Animations
 
 Nearly half the files of `grn_model` hold an animation and no model. They are for a model
@@ -230,9 +236,9 @@ What is not there yet:
   viewer's doors go through anything.
 - Props that move or change: each holds the start of its model's own animation, and
   chests, switches and doors made of models are not in the state the game starts them in.
-- The sprites and flames that go with a prop, such as a torch's flame, a tree's leaves and
-  the fire on the logs of a fireplace, which are dark here but for the glow of the light at
-  their heart.
+- The sprites and flames that go with a prop, such as a torch's flame and the fire on the
+  logs of a fireplace, which are dark here but for the glow of the light at their heart.
+  The leaves of a tree in a pot are drawn.
 - The monsters and items of the level, and the sky.
 
 Props the game makes without drawing them are left out. A prop whose model the install has
@@ -254,8 +260,8 @@ above the ground, and looks along the entry's heading, the way a member of the p
 faces by its own in a level
 ([systems/level-drawing.md](systems/level-drawing.md#the-light-the-party-carries)).
 
-On the ground stand the props of its scenery: the trees, which are bare while their
-leaves are not drawn, the bushes, the boulders and the rocks. Each is lit by the day as
+On the ground stand the props of its scenery: the trees and the bushes with their leaves,
+which sway in the wind, the boulders and the rocks. Each is lit by the day as
 the game lights a thing outdoors: from one side, lower the larger the thing is, and
 dimmed by the shade of the ground it stands on
 ([systems/model-drawing.md](systems/model-drawing.md#the-sun)). Each is in the fog. A prop is drawn up to where the game has let it fade away, a little short of the
@@ -328,8 +334,8 @@ were shown over the last half second.
 What is not there yet:
 
 - The sky: where no ground is drawn the window has the colour of the fog.
-- The leaves of the trees and what grows on the ground, which are sprites, and the props,
-  items and monsters placed on the terrain.
+- What grows on the ground, which is sprites, and the props, items and monsters placed
+  on the terrain.
 - The fading of a prop near the view's end: it is there or not.
 - The light the party carries, and every other light on the ground and on the props.
 - The Steam release's weather.
@@ -353,11 +359,13 @@ are written again only when the executable is another one or the formats have ch
 | Part | Does |
 |---|---|
 | `odl::formats::Picture`, `read_picture`, `encode_png` | Reads the loose BMP and TGA pictures, writes a PNG |
-| `odl::model::Drawable` | What the game draws of a Granny file: meshes, the bones they follow, batches of triangles, and each texture with its picture and traits. Gives the posture at a time of an animation, the skin matrices of its bones, and where a posture has a mesh's vertices |
+| `odl::model::Drawable` | What the game draws of a Granny file: meshes, the bones they follow, batches of triangles, and each texture with its picture and traits, and the leaves that the model table gives it. Gives the posture at a time of an animation, the skin matrices of its bones, and where a posture has a mesh's vertices and its leaves |
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model` draw rules | The order of the blended pass and of a batch's triangles, and the scrolling |
+| `odl::model::wind_at`, `leaf_sway_at` | The wind in the leaves at a moment: how far they roll and how far through their sway they are |
+| `odl::formats::cutout_levels` | The smaller levels of a picture that is drawn only where its alpha is high enough, each drawn as much as the picture |
 | `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window. The device's memory is handed out in parts of large blocks, by the Vulkan Memory Allocator. What is given to the card is recorded and goes to it with the next frame, without a wait, and a buffer or a picture that is let go lives until the card has done with it |
-| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights or in the view's sun, summed as the game's shaders sum them. Skins on the graphics card, each copy in a posture of its own. Leaves out the copies that a `Frustum` excludes, draws the others from near to far by their `DepthSlices`, and the rigid meshes of a model's copies by instancing |
+| `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights or in the view's sun, summed as the game's shaders sum them. Skins on the graphics card, each copy in a posture of its own. Leaves out the copies that a `Frustum` excludes, draws the others from near to far by their `DepthSlices`, and the rigid meshes and the leaves of a model's copies by instancing |
 | `odl::model::placement` | Where the game stands an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props` | The props of a level's object file, each with its model and its placement |
 | `odl::level::ball_of` | The ball the game measures around a placed model, by which it chooses the model's lights |

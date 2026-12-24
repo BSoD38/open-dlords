@@ -1,5 +1,6 @@
 #include "model_library.h"
 
+#include "engine/formats/al_texture.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/gr2_scene.h"
 #include "engine/formats/io.h"
@@ -7,6 +8,7 @@
 #include "engine/importer/import.h"
 
 #include <algorithm>
+#include <iostream>
 #include <sstream>
 #include <stdexcept>
 
@@ -17,6 +19,7 @@ namespace {
 
 constexpr std::string_view model_dir = "grn_model";
 constexpr std::string_view cache_dir = "CacheTex";
+constexpr std::string_view sprite_dir = "sprites";
 
 std::string lower(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(),
@@ -60,6 +63,7 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
     table_ = data::ModelTable::parse(formats::read_file(import_dir / data::ModelTable::file_name));
     bodies_ = data::BodyTable::parse(formats::read_file(import_dir / data::BodyTable::file_name));
     prop_lights_ = data::PropLightTable::parse(formats::read_file(import_dir / data::PropLightTable::file_name));
+    sprites_ = data::SpriteKindTable::parse(formats::read_file(import_dir / data::SpriteKindTable::file_name));
 
     const auto models = formats::find_file_ignoring_case(game_dir, model_dir);
     if (!models) {
@@ -77,6 +81,7 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
         places_.emplace(lower(files_[index].filename().string()), index);
     }
     cache_dir_ = formats::find_file_ignoring_case(game_dir, cache_dir).value_or(game_dir / cache_dir);
+    sprite_dir_ = formats::find_file_ignoring_case(game_dir, sprite_dir).value_or(game_dir / sprite_dir);
 }
 
 std::size_t ModelLibrary::find(std::string_view name) const {
@@ -103,6 +108,48 @@ model::Drawable ModelLibrary::load(const fs::path& file) const {
             return std::nullopt;
         }
     });
+}
+
+std::optional<model::Drawable> ModelLibrary::load_model(std::size_t number) const {
+    const auto file = file_of_model(number);
+    if (!file) {
+        return std::nullopt;
+    }
+    auto drawable = load(files_[*file]);
+    add_leaves(drawable, table_.models[number]);
+    return drawable;
+}
+
+void ModelLibrary::add_leaves(model::Drawable& drawable, const data::Model& entry) const {
+    drawable.add_leaves_of(entry, sprites_, [this](std::string_view name) -> std::optional<formats::Picture> {
+        try {
+            const auto file = fs::is_directory(sprite_dir_) ? formats::find_file_ignoring_case(sprite_dir_, name)
+                                                            : std::nullopt;
+            if (!file) {
+                throw std::runtime_error("the game has no such file");
+            }
+            return formats::AlTexture::parse(formats::read_file(*file)).frame_as_picture(0);
+        } catch (const std::exception& error) {
+            std::cerr << "dlview: the sprite " << name << " of a model's leaves: " << error.what() << '\n';
+            return std::nullopt;
+        }
+    });
+}
+
+const data::Model* ModelLibrary::leafy_model_of(std::size_t index) const {
+    const auto leafy = [&](const data::Model& entry) {
+        return entry.leaves && !entry.file.empty() && opened(entry.file) == index;
+    };
+    const auto found = std::find_if(table_.models.begin(), table_.models.end(), leafy);
+    if (found != table_.models.end()) {
+        return &*found;
+    }
+    for (const auto& body : bodies_.bodies) {
+        if (leafy(body.model)) {
+            return &body.model;
+        }
+    }
+    return nullptr;
 }
 
 std::optional<std::size_t> ModelLibrary::opened(std::string_view name) const {
@@ -191,6 +238,9 @@ std::string describe(const model::Drawable& drawable) {
     std::ostringstream out;
     out << drawable.meshes.size() << " meshes, " << vertices << " vertices, " << triangles << " triangles, "
         << drawable.textures.size() << " textures\n";
+    if (!drawable.leaves.empty()) {
+        out << "  " << drawable.leaves.size() << " leaves, each a picture that faces the eye\n";
+    }
     if (drawable.meshes.empty()) {
         out << "  nothing to draw: a file of this kind holds an animation for another file's model\n";
     } else if (drawable.animation) {
@@ -206,7 +256,9 @@ std::string describe(const model::Drawable& drawable) {
             continue;
         }
         out << texture.picture.width << " x " << texture.picture.height
-            << (texture.source == Source::File ? ", from the model's file, " : ", from the texture cache, ")
+            << (texture.source == Source::File     ? ", from the model's file, "
+                : texture.source == Source::Sprite ? ", from the sprites, "
+                                                   : ", from the texture cache, ")
             << traits_text(texture.traits);
         if (texture.alpha_is_undefined()) {
             out << " (no alpha in the picture: what the game shows is not defined)";

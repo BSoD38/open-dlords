@@ -6,4 +6,5 @@ odl_module(model
         draw_rules.cpp
         placement.cpp
         pose.cpp
+        wind.cpp
 )

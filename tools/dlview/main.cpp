@@ -335,6 +335,8 @@ public:
 
     std::size_t index() const { return index_; }
     float seconds = 0;
+    // The wind in the leaves goes on while an animation starts anew.
+    double wind_seconds = 0;
     // Played once at a time, an animation holds its ends; otherwise it goes round without end,
     // as the game has the animation of a model it has just made do.
     bool once = false;
@@ -350,6 +352,9 @@ public:
             drawable = {};
             try {
                 drawable = library_.load(library_.files()[wanted]);
+                if (const auto* leafy = library_.leafy_model_of(wanted)) {
+                    library_.add_leaves(drawable, *leafy);
+                }
                 report = describe(drawable);
             } catch (const std::exception& error) {
                 report = std::string("cannot be shown: ") + error.what() + '\n';
@@ -416,10 +421,13 @@ public:
     void draw(VkCommandBuffer commands, VkExtent2D extent) const {
         const float aspect =
             extent.height == 0 ? 1.0F : static_cast<float>(extent.width) / static_cast<float>(extent.height);
-        renderer_.draw(commands, extent, orbit_.view(aspect), places_);
+        auto view = orbit_.view(aspect);
+        view.leaves = model::leaf_sway_at(wind_seconds);
+        renderer_.draw(commands, extent, view, places_);
     }
 
     void advance(float passed) {
+        wind_seconds += passed;
         seconds += passed;
         const auto* playing = animation();
         if (once && playing != nullptr && seconds > playing->duration + rest_at_end) {
@@ -573,6 +581,7 @@ int shoot(const Options& options, const ModelLibrary& library, std::size_t index
     Stage stage(renderer, orbit, library, options.crowd.value_or(1));
     open(stage, options, library, index, animation);
     stage.seconds = options.seconds;
+    stage.wind_seconds = options.seconds;
     stage.pose();
     for (float done = 0; done + still_frame <= options.seconds; done += still_frame) {
         renderer.advance(still_frame);

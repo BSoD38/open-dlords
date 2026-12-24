@@ -18,6 +18,7 @@ layout(location = 9) in float shade;
 layout(location = 0) out vec2 out_coordinates;
 layout(location = 1) out vec3 out_position;
 layout(location = 2) out vec3 out_outward;
+layout(location = 3) flat out Sun out_sun;
 
 void main() {
     mat4 of_the_mesh = skin_matrices[first_skin_matrix + batch.skin_matrix];
@@ -27,6 +28,6 @@ void main() {
     out_position = (frame.to_world * placed).xyz;
     out_outward = mat3(frame.to_world) * (mat3(placement) * (mat3(of_the_mesh) * normal));
     if (in_the_sun) {
-        light_by_the_sun(ball, shade);
+        out_sun = sun_of(ball, shade);
     }
 }

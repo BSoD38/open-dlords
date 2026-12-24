@@ -10,6 +10,8 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 sun_colour;
     vec4 sun_ambient;
     vec4 sun_lift;    // x: in full shade; y: more in none
+    mat4 world_to_clip;
+    vec4 leaf_wind;   // x: how far a leaf rolls; y: how far through its sway the wind is; in 1/1024 of a turn
 } frame;
 
 // Of a pipeline: whether the copies it draws are each lit by the sun, and not by a lighting.

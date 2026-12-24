@@ -18,6 +18,8 @@ Matrix matrix_of(const formats::Gr2Transform& transform);
 Matrix product(const Matrix& first, const Matrix& second);
 formats::Vec3 moved(const Matrix& matrix, const formats::Vec3& point);
 formats::Vec3 turned(const Matrix& matrix, const formats::Vec3& direction);
+// The point that the matrix moves to the origin: the origin itself for a matrix that flattens space.
+formats::Vec3 moved_to_origin(const Matrix& matrix);
 
 // For each bone, where the pose puts it in its model: Granny's world pose. `pose` says where each
 // bone is in its parent, and a bone it leaves out is where its own transform has it.

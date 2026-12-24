@@ -132,8 +132,9 @@
 - [x] Standalone viewer: a level's water and lava
 - [x] Standalone viewer: the overworld's ground, roads and water, in the light of the hour
 - [x] Standalone viewer: the props of the overworld's scenery, lit by the day
-- [ ] Standalone viewer: the sprites of the overworld's scenery, which are the leaves of
-      its trees and what grows on its ground
+- [x] Standalone viewer: the leaves of trees and bushes, in the wind
+- [ ] Standalone viewer: the sprites of the overworld's scenery, which are what grows on
+      its ground
 - [ ] Standalone viewer: the overworld's placed objects and sky
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in the card's own memory, where those of the terrain and of a level's walls are,

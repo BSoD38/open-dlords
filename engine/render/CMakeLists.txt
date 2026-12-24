@@ -20,12 +20,12 @@ target_include_directories(odl_render SYSTEM PRIVATE ${vma_include_dirs})
 set(shader_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${shader_dir})
 set(shader_parts
-    shaders/fog.glsl shaders/level_frame.glsl shaders/model_frame.glsl shaders/model_skin_matrices.glsl
-    shaders/model_sun.glsl shaders/terrain_frame.glsl shaders/water_surface.glsl
+    shaders/fog.glsl shaders/level_frame.glsl shaders/model_frame.glsl shaders/model_lighting.glsl
+    shaders/model_skin_matrices.glsl shaders/model_sun.glsl shaders/terrain_frame.glsl shaders/water_surface.glsl
 )
 foreach(shader
-    model.vert model_skinned.vert model.frag level.vert level.frag water.vert water.frag
-    terrain.vert terrain.frag terrain_water.vert terrain_water.frag
+    model.vert model_skinned.vert model_leaf.vert model.frag model_leaf.frag level.vert level.frag water.vert
+    water.frag terrain.vert terrain.frag terrain_water.vert terrain_water.frag
 )
     add_custom_command(
         OUTPUT ${shader_dir}/${shader}.inc

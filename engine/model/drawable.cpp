@@ -240,6 +240,83 @@ Drawable Drawable::build(const Gr2Scene& scene, const data::TextureRules& rules,
     return drawable;
 }
 
+void Drawable::add_leaves(Foliage first, std::optional<Foliage> second) {
+    // The wind reaches the bones of a model one after another, and all of them in half a turn more.
+    constexpr float lead_of_a_bone = 96.0F;
+    constexpr float lead_over_a_model = 512.0F;
+    constexpr std::string_view of_the_first = "LeafBase";
+    constexpr std::string_view of_the_second = "BLeafBase";
+    const auto texture_of = [this](Foliage& foliage) {
+        Texture texture;
+        texture.name = std::move(foliage.name);
+        texture.source = Texture::Source::Sprite;
+        texture.traits.flags = data::TextureTraits::Masked;
+        texture.picture = std::move(foliage.picture);
+        textures.push_back(std::move(texture));
+        return textures.size() - 1;
+    };
+    const float first_side = first.side;
+    const std::size_t first_texture = texture_of(first);
+    const float second_side = second ? second->side : 0.0F;
+    const std::optional<std::size_t> second_texture = second ? std::optional(texture_of(*second)) : std::nullopt;
+    for (std::size_t model = 0; model < models.size(); ++model) {
+        const auto& bones = models[model].bones;
+        for (std::size_t bone = 0; bone < bones.size(); ++bone) {
+            const auto number = static_cast<float>(bone);
+            const float lead = lead_of_a_bone * number + lead_over_a_model * number / static_cast<float>(bones.size());
+            if (bones[bone].name.starts_with(of_the_first)) {
+                leaves.push_back({model, bone, first_texture, first_side, lead});
+            } else if (second_texture && bones[bone].name.starts_with(of_the_second)) {
+                leaves.push_back({model, bone, *second_texture, second_side, lead});
+            }
+        }
+    }
+}
+
+void Drawable::add_leaves_of(const data::Model& entry, const data::SpriteKindTable& kinds,
+                             const PictureSource& sprites) {
+    const auto foliage = [&](std::optional<std::uint16_t> kind) -> std::optional<Foliage> {
+        if (!kind || *kind >= kinds.kinds.size() || !sprites) {
+            return std::nullopt;
+        }
+        const auto& sprite = kinds.kinds[*kind];
+        auto picture = sprites(sprite.file);
+        return picture ? std::optional(Foliage{sprite.file, std::move(*picture), sprite.size / entry.scale})
+                       : std::nullopt;
+    };
+    if (!std::isfinite(entry.scale) || entry.scale <= 0.0F) {
+        return;
+    }
+    if (auto first = foliage(entry.leaves)) {
+        add_leaves(std::move(*first), foliage(entry.second_leaves));
+    }
+}
+
+formats::Vec3 Drawable::rest_place(const Leaf& leaf) const {
+    if (leaf.model >= models.size() || leaf.bone >= models[leaf.model].bones.size()) {
+        return {};
+    }
+    return moved_to_origin(models[leaf.model].bones[leaf.bone].inverse_world);
+}
+
+std::size_t Drawable::skin_matrix_of(const Leaf& leaf) const {
+    if (leaf.model >= models.size() || leaf.bone >= models[leaf.model].bones.size()) {
+        return 0;
+    }
+    return first_skin_matrix_of(*this, leaf.model) + leaf.bone;
+}
+
+std::vector<formats::Vec3> Drawable::leaf_places(const Posture& posture) const {
+    std::vector<formats::Vec3> places;
+    places.reserve(leaves.size());
+    for (const auto& leaf : leaves) {
+        const std::size_t matrix = skin_matrix_of(leaf);
+        const auto rest = rest_place(leaf);
+        places.push_back(matrix < posture.skin_matrices.size() ? moved(posture.skin_matrices[matrix], rest) : rest);
+    }
+    return places;
+}
+
 bool Mesh::has_weights() const {
     const std::size_t numbers = vertices.size() * weights_per_vertex;
     return weights_per_vertex != 0 && bone_weights.size() >= numbers && bone_indices.size() >= numbers;

@@ -26,8 +26,14 @@ constexpr std::uint32_t vertex_code[] = {
 constexpr std::uint32_t skinned_vertex_code[] = {
 #include "model_skinned.vert.inc"
 };
+constexpr std::uint32_t leaf_vertex_code[] = {
+#include "model_leaf.vert.inc"
+};
 constexpr std::uint32_t fragment_code[] = {
 #include "model.frag.inc"
+};
+constexpr std::uint32_t leaf_fragment_code[] = {
+#include "model_leaf.frag.inc"
 };
 
 // Of 255. Direct3D draws a pixel whose alpha is at least the reference.
@@ -45,6 +51,8 @@ struct FrameData {
     glm::vec4 sun_colour{0.0F};
     glm::vec4 sun_ambient{0.0F};
     glm::vec4 sun_lift{0.0F};
+    glm::mat4 world_to_clip{1.0F};
+    glm::vec4 leaf_wind{0.0F};
 };
 
 struct LightingData {
@@ -108,6 +116,17 @@ struct SkinnedVertex {
 };
 
 static_assert(sizeof(SkinnedVertex) == 56);
+
+// A corner of a leaf: see model_leaf.vert.
+struct LeafCorner {
+    glm::vec3 rest{0.0F};
+    float side = 0;
+    glm::vec2 corner{0.0F};
+    float lead = 0;
+    std::uint32_t skin_matrix = 0;
+};
+
+static_assert(sizeof(LeafCorner) == 32);
 
 glm::vec3 to_glm(const formats::Vec3& v) {
     return {v.x, v.y, v.z};
@@ -252,7 +271,10 @@ bool fits_together(const model::Drawable& drawable) {
             }
         }
     }
-    return true;
+    return std::all_of(drawable.leaves.begin(), drawable.leaves.end(), [&](const model::Leaf& leaf) {
+        return leaf.model < drawable.models.size() && leaf.bone < drawable.models[leaf.model].bones.size() &&
+               leaf.texture < drawable.textures.size();
+    });
 }
 
 } // namespace
@@ -283,7 +305,7 @@ ModelRenderer::ModelRenderer(const Device& device, VkRenderPass render_pass) : d
         white.width = 1;
         white.height = 1;
         white.rgba.assign(4, std::byte{0xFF});
-        white_ = upload(white, false);
+        white_ = upload_texture(device_, std::span(&white, 1));
     } catch (...) {
         destroy();
         throw;
@@ -304,13 +326,15 @@ void ModelRenderer::destroy() {
     if (sampler_ != VK_NULL_HANDLE) {
         vkDestroySampler(device, sampler_, nullptr);
     }
+    std::vector<VkPipeline> pipelines(leaf_pipelines_.begin(), leaf_pipelines_.end());
     for (const auto& kind : pipelines_) {
         for (const auto& lit : kind) {
-            for (const auto pipeline : {lit.one_sided, lit.two_sided, lit.blended}) {
-                if (pipeline != VK_NULL_HANDLE) {
-                    vkDestroyPipeline(device, pipeline, nullptr);
-                }
-            }
+            pipelines.insert(pipelines.end(), {lit.one_sided, lit.two_sided, lit.blended});
+        }
+    }
+    for (const auto pipeline : pipelines) {
+        if (pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(device, pipeline, nullptr);
         }
     }
     if (lighting_pool_ != VK_NULL_HANDLE) {
@@ -348,7 +372,7 @@ void ModelRenderer::make_layouts() {
         lighting[i].binding = i;
         lighting[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         lighting[i].descriptorCount = 1;
-        lighting[i].stageFlags = i == 2 ? VK_SHADER_STAGE_VERTEX_BIT : VK_SHADER_STAGE_FRAGMENT_BIT;
+        lighting[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | (i == 2 ? 0 : VK_SHADER_STAGE_FRAGMENT_BIT);
     }
     sets.bindingCount = static_cast<std::uint32_t>(lighting.size());
     sets.pBindings = lighting.data();
@@ -368,28 +392,35 @@ void ModelRenderer::make_layouts() {
 }
 
 void ModelRenderer::make_pipelines(VkRenderPass render_pass) {
-    std::array<VkShaderModule, 2> vertex{};
+    std::array<VkShaderModule, 3> vertex{};
     VkShaderModule fragment = VK_NULL_HANDLE;
+    VkShaderModule leaf_fragment = VK_NULL_HANDLE;
     const auto let_go = [&]() {
-        for (const auto shader : {vertex[0], vertex[1], fragment}) {
+        for (const auto shader : {vertex[0], vertex[1], vertex[2], fragment, leaf_fragment}) {
             vkDestroyShaderModule(device_.handle(), shader, nullptr);
         }
     };
     try {
         vertex[0] = make_shader(device_, vertex_code);
         vertex[1] = make_shader(device_, skinned_vertex_code);
+        vertex[2] = make_shader(device_, leaf_vertex_code);
         fragment = make_shader(device_, fragment_code);
+        leaf_fragment = make_shader(device_, leaf_fragment_code);
         for (std::size_t kind = 0; kind < pipelines_.size(); ++kind) {
-            const bool skinned = kind != 0;
+            const Shape shape = kind != 0 ? Shape::Skinned : Shape::Rigid;
             for (const bool sunlit : {false, true}) {
                 const auto make = [&](bool two_sided, bool blended) {
-                    return make_pipeline(render_pass, vertex[kind], fragment, skinned, sunlit, two_sided, blended);
+                    return make_pipeline(render_pass, vertex[kind], fragment, shape, sunlit, two_sided, blended);
                 };
                 Pipelines& made = pipelines_[kind][sunlit ? 1 : 0];
                 made.one_sided = make(false, false);
                 made.two_sided = make(true, false);
                 made.blended = make(false, true);
             }
+        }
+        for (const bool sunlit : {false, true}) {
+            leaf_pipelines_[sunlit ? 1 : 0] =
+                make_pipeline(render_pass, vertex[2], leaf_fragment, Shape::Leaves, sunlit, true, false);
         }
     } catch (...) {
         let_go();
@@ -399,7 +430,8 @@ void ModelRenderer::make_pipelines(VkRenderPass render_pass) {
 }
 
 VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment,
-                                        bool skinned, bool in_the_sun, bool two_sided, bool blended) {
+                                        Shape shape, bool in_the_sun, bool two_sided, bool blended) {
+    const bool skinned = shape == Shape::Skinned;
     // The shaders' constant of that name.
     const VkBool32 sunlit = in_the_sun ? VK_TRUE : VK_FALSE;
     const VkSpecializationMapEntry entry{0, 0, sizeof(sunlit)};
@@ -418,7 +450,9 @@ VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule
 
     // A skinned vertex starts with the vertex as it is stored. A rigid mesh reads the copy it
     // makes from a binding of its own, a skinned one from the constants of its draw.
-    const std::uint32_t stride = skinned ? sizeof(SkinnedVertex) : sizeof(model::Vertex);
+    const std::uint32_t stride = skinned                   ? sizeof(SkinnedVertex)
+                                 : shape == Shape::Leaves ? sizeof(LeafCorner)
+                                                          : sizeof(model::Vertex);
     const std::array<VkVertexInputBindingDescription, 2> bindings{{
         {0, stride, VK_VERTEX_INPUT_RATE_VERTEX},
         {1, sizeof(InstanceData), VK_VERTEX_INPUT_RATE_INSTANCE},
@@ -431,6 +465,13 @@ VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule
         {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(model::Vertex, normal)},
         {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(model::Vertex, texture_coordinates)},
     };
+    if (shape == Shape::Leaves) {
+        attributes = {
+            {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(LeafCorner, rest)},
+            {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LeafCorner, corner)},
+            {2, 0, VK_FORMAT_R32_UINT, offsetof(LeafCorner, skin_matrix)},
+        };
+    }
     if (skinned) {
         attributes.insert(attributes.end(),
                           {
@@ -661,8 +702,19 @@ std::vector<std::uint32_t> ModelRenderer::write_skin_matrices(std::span<const Pl
     return first;
 }
 
-Image ModelRenderer::upload(const formats::Picture& picture, bool with_levels) {
-    return upload_texture(device_, with_levels ? formats::mip_levels(picture) : std::vector<formats::Picture>{picture});
+Image ModelRenderer::upload(const model::Texture& texture) {
+    using Source = model::Texture::Source;
+    // The game makes one level for a picture from a model's file and all levels for a loose one.
+    // It makes one for a leaf's picture as well, which then glitters far away: levels that keep
+    // as much of the picture drawn show what that comes to.
+    if (texture.source == Source::Sprite) {
+        const auto drawn_from = static_cast<std::uint8_t>(masked_reference);
+        return upload_texture(device_, formats::cutout_levels(texture.picture, drawn_from));
+    }
+    if (texture.source == Source::Cache) {
+        return upload_texture(device_, formats::mip_levels(texture.picture));
+    }
+    return upload_texture(device_, std::span(&texture.picture, 1));
 }
 
 VkDescriptorSet ModelRenderer::make_set(VkDescriptorPool pool, VkImageView view) {
@@ -713,6 +765,10 @@ const model::Drawable& ModelRenderer::drawable(std::size_t model) const {
     return model < loaded_.size() ? loaded_[model]->drawable : none;
 }
 
+ModelRenderer::Sphere ModelRenderer::bound(std::size_t model) const {
+    return model < loaded_.size() ? loaded_[model]->bound : Sphere{};
+}
+
 void ModelRenderer::load(model::Drawable drawable) {
     auto made = make(std::move(drawable));
     clear();
@@ -747,8 +803,7 @@ std::unique_ptr<ModelRenderer::Loaded> ModelRenderer::make(model::Drawable drawa
             LoadedTexture made;
             made.set = loaded->white_set;
             if (!texture.picture.rgba.empty()) {
-                // The game makes one level for a picture from a model's file and all levels for a loose one.
-                made.image = upload(texture.picture, texture.source == model::Texture::Source::Cache);
+                made.image = upload(texture);
                 made.set = make_set(loaded->pool, made.image.view());
                 texture.picture.rgba = {};
             }
@@ -776,6 +831,33 @@ std::unique_ptr<ModelRenderer::Loaded> ModelRenderer::make(model::Drawable drawa
             indices.insert(indices.end(), mesh.indices.begin(), mesh.indices.end());
             loaded->meshes.push_back(std::move(made));
             model_count = std::max(model_count, mesh.model + 1);
+        }
+        // A leaf is two triangles between four corners, which turn clockwise from the top left.
+        std::vector<LeafCorner> corners;
+        std::vector<const model::Leaf*> by_texture;
+        for (const auto& leaf : drawable.leaves) {
+            by_texture.push_back(&leaf);
+            model_count = std::max(model_count, leaf.model + 1);
+        }
+        std::stable_sort(by_texture.begin(), by_texture.end(),
+                         [](const model::Leaf* a, const model::Leaf* b) { return a->texture < b->texture; });
+        for (const auto* leaf : by_texture) {
+            if (loaded->leaf_batches.empty() || loaded->leaf_batches.back().texture != leaf->texture) {
+                loaded->leaf_batches.push_back({static_cast<std::uint32_t>(indices.size()), 0, leaf->texture});
+            }
+            const auto first = static_cast<std::uint32_t>(corners.size());
+            const auto rest = to_glm(drawable.rest_place(*leaf));
+            const auto skin_matrix = static_cast<std::uint32_t>(drawable.skin_matrix_of(*leaf));
+            for (const glm::vec2 corner : {glm::vec2(-0.5F, 0.5F), glm::vec2(0.5F, 0.5F), glm::vec2(0.5F, -0.5F),
+                                           glm::vec2(-0.5F, -0.5F)}) {
+                corners.push_back({rest, leaf->side, corner, leaf->lead, skin_matrix});
+            }
+            indices.insert(indices.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+            loaded->leaf_batches.back().index_count += 6;
+        }
+        if (!corners.empty()) {
+            loaded->leaf_corners =
+                on_device(device_, std::as_bytes(std::span(corners)), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         }
         loaded->blended = std::any_of(loaded->meshes.begin(), loaded->meshes.end(), [](const LoadedMesh& mesh) {
             return !mesh.blended_vertices.empty();
@@ -846,6 +928,13 @@ void ModelRenderer::pose(Loaded& loaded, model::Posture posture) {
         loaded.models[i] = sphere_round(lowest[i], highest[i]);
         lowest_of_all = glm::min(lowest_of_all, lowest[i]);
         highest_of_all = glm::max(highest_of_all, highest[i]);
+    }
+    // The game measures a model without its leaves, which are not to be left out of sight for it.
+    const auto leaf_places = drawable.leaf_places(loaded.posture);
+    for (std::size_t i = 0; i < drawable.leaves.size(); ++i) {
+        const glm::vec3 reach(drawable.leaves[i].side * model::Leaf::reach);
+        lowest_of_all = glm::min(lowest_of_all, to_glm(leaf_places[i]) - reach);
+        highest_of_all = glm::max(highest_of_all, to_glm(leaf_places[i]) + reach);
     }
     loaded.bound = sphere_round(lowest_of_all, highest_of_all);
 }
@@ -984,6 +1073,8 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         frame.sun_ambient = glm::vec4(view.sun->ambient, 0.0F);
         frame.sun_lift = {view.sun->lift_in_shade, view.sun->lift_by_light, 0.0F, 0.0F};
     }
+    frame.world_to_clip = view.projection * view.camera;
+    frame.leaf_wind = {view.leaves.roll, view.leaves.phase, 0.0F, 0.0F};
     std::memcpy(frame_data_.data(), &frame, sizeof(frame));
     const auto lighting = write_lighting(view, placed, drawn);
     const auto first_skin_matrix = write_skin_matrices(placed, drawn);
@@ -1093,6 +1184,34 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             }
         }
     };
+    // The leaves of the copies whose instances follow one another, all in one lighting.
+    const auto draw_leaves = [&](const Loaded& loaded, std::uint32_t first_instance, std::uint32_t instance_count) {
+        if (loaded.leaf_batches.empty()) {
+            return;
+        }
+        const bool sunlit = lighting[first_instance] == in_the_sun;
+        if (const VkPipeline pipeline = leaf_pipelines_[sunlit ? 1 : 0]; pipeline != bound) {
+            vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            bound = pipeline;
+        }
+        const VkBuffer buffer = loaded.leaf_corners.handle();
+        vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &from_the_start);
+        bound_vertices = {nullptr, false};
+        if (&loaded != bound_model) {
+            vkCmdBindIndexBuffer(commands, loaded.indices.handle(), 0, VK_INDEX_TYPE_UINT32);
+            bound_model = &loaded;
+        }
+        BatchData constants;
+        constants.alpha_reference = masked_reference;
+        constants.lighting = sunlit ? 0 : lighting[first_instance];
+        vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                           offsetof(BatchData, first_skin_matrix), &constants);
+        for (const auto& batch : loaded.leaf_batches) {
+            vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1,
+                                    &loaded.textures[*batch.texture].set, 0, nullptr);
+            vkCmdDrawIndexed(commands, batch.index_count, instance_count, batch.first_index, 0, first_instance);
+        }
+    };
     for (const auto& group : groups) {
         const Loaded& loaded = *loaded_[group.model];
         const bool in_own_postures =
@@ -1102,6 +1221,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
                                                                     : group.count;
         for (std::uint32_t done = 0; done < group.count; done += most) {
             draw_meshes(loaded, true, group.first + done, std::min(most, group.count - done));
+            draw_leaves(loaded, group.first + done, std::min(most, group.count - done));
         }
         // Copy by copy, so that the skin matrices a copy's vertices read stay close at hand, and
         // without instancing, which costs the card more for these than it saves in draws.

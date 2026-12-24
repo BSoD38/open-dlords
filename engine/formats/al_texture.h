@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/formats/picture.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -23,6 +25,7 @@ struct AlTexture {
 
     std::size_t bytes_per_pixel() const { return format == PixelFormat::Bgra8888 ? 4 : 2; }
     std::vector<std::byte> frame_as_bgra8888(std::size_t index) const;
+    Picture frame_as_picture(std::size_t index) const;
 };
 
 } // namespace odl::formats

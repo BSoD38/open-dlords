@@ -99,29 +99,37 @@ The [Granny files](gr2.md) of all models with leaves have such bones: from 22 to
 second model of that file, model 14, with one kind of leaves only, so the `BLeafBase…`
 bones of that one carry none.
 
-A leaf is a square that faces the camera, with the bone at its centre. Its side is
+A leaf is a square that faces the eye, with the bone at its centre. Its side is
 
 ```
 scale of the object / scale of the model × size of the sprite kind
 ```
 
 which for a prop of the overworld's scenery is the scale in the prop's record times the
-size of the kind. The sway of the kind plays no part. Leaves move with a wind that is the
-same for all of them. It is two numbers, a strength and a phase, both in units of 1/1024 of
-a turn. Once a frame the game
+size of the kind. The sway of the kind plays no part. How the square is stood up, lit and
+drawn is in [model-drawing.md](../systems/model-drawing.md#leaves).
 
-1. advances a gust angle by `(r + 64) × t / 6`, `r` being a random number from 0 to 191 and
-   `t` the time of the frame, and takes its sine `s`,
+Leaves move with a wind that is the same for all of them. It is two numbers, a strength
+and a phase, both in units of 1/1024 of a turn. Once a frame (`0052b9b0`, Steam
+`005508a0`) the game
+
+1. advances a gust angle by `(r + 64) × t / 6`, `r` being a random whole number from 0 to
+   191 and `t` the time of the frame in seconds, and takes its sine `s`,
 2. sets the strength to `32 × s`,
-3. advances the phase by `256 × t / (1.8 − s)`.
+3. advances the phase by `256 × t / (1.8 − s)`, so the leaves sway quicker while the gust
+   is up.
 
-Leaf `i` of a skeleton of `n` bones is rolled about the line of sight by
+`t` is the mean of the last seven frames, each counted for a tenth of a second at most.
+
+Leaf `i` of a skeleton of `n` bones, `i` being the number of its bone, is
 
 ```
-strength × sin(96 × i + 512 × i / n + phase)
+w = sin(96 × i + 512 × i / n + phase)
 ```
 
-so that the leaves of a tree do not move in step.
+through its sway. It is rolled about the line of sight by `strength × w`, to the left for
+a positive angle, and slid by `0.05 × w` of its side to its right and by `0.033 × w` of it
+to its top. So the leaves of a tree do not move in step.
 
 The tree and bush models have leaves: twelve models that the overworld's scenery uses,
 two tree fortresses, and the potted tree of the interiors. In the Collector's Edition

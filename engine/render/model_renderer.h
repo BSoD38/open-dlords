@@ -2,6 +2,7 @@
 
 #include "engine/model/draw_rules.h"
 #include "engine/model/drawable.h"
+#include "engine/model/wind.h"
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
 #include "engine/render/sight.h"
@@ -60,6 +61,7 @@ struct View {
     std::optional<Fog> fog = std::nullopt;
     // The light on a model that is placed in the sun.
     std::optional<Sun> sun = std::nullopt;
+    model::LeafSway leaves;
 };
 
 // A light on a model, in the world as the eye of the view is.
@@ -85,9 +87,15 @@ struct Lighting {
 // them all without writing depth, and each texture by its traits. A copy that stands as its
 // model was posed is left out when the sphere measured around the model is out of sight. What
 // is not blended is drawn from near to far, and the rigid meshes of it by instancing where
-// copies of a model in the light of the view, or in the sun, are about as far.
+// copies of a model in the light of the view, or in the sun, are about as far. The leaves of a
+// model are squares that face the eye, drawn with what is not blended: model_leaf.vert.
 class ModelRenderer {
 public:
+    struct Sphere {
+        glm::vec3 centre{0.0F};
+        float radius = 0;
+    };
+
     // What a copy in the sun stands in: the ball it is taken for, in the world as the eye of the
     // view is, and what it has of the day's light there, from 0 to 1.
     struct InTheSun {
@@ -124,6 +132,8 @@ public:
     std::size_t count() const { return loaded_.size(); }
     // An empty one when there is no model of that number.
     const model::Drawable& drawable(std::size_t model = 0) const;
+    // Around a loaded model as `pose` left it, with its leaves, in the axes of its file.
+    Sphere bound(std::size_t model = 0) const;
     // Stands a loaded model in a posture, for every copy of it that is placed without one of its
     // own, and measures it there as the game measures an object it places: the ball by which the
     // blended pass orders the model is the one around its vertices in this posture. Throws a
@@ -173,10 +183,6 @@ private:
         // The vertices of its blended batches, whose triangles are ordered by their depth.
         std::vector<std::uint32_t> blended_vertices;
     };
-    struct Sphere {
-        glm::vec3 centre{0.0F};
-        float radius = 0;
-    };
     struct Loaded {
         model::Drawable drawable;
         model::Posture posture;
@@ -185,12 +191,15 @@ private:
         std::vector<LoadedTexture> textures;
         std::vector<LoadedMesh> meshes;
         std::vector<Sphere> models;
-        // Around every vertex in `posture`.
+        // Around every vertex and leaf in `posture`.
         Sphere bound;
         // The rigid vertices, then from `first_skinned_byte` the skinned ones.
         Buffer vertices;
         VkDeviceSize first_skinned_byte = 0;
         Buffer indices;
+        // Four corners a leaf, and the leaves of each texture one after another.
+        Buffer leaf_corners;
+        std::vector<model::Batch> leaf_batches;
         VkDescriptorPool pool = VK_NULL_HANDLE;
         VkDescriptorSet white_set = VK_NULL_HANDLE;
         // Has a batch for the blended pass.
@@ -201,7 +210,8 @@ private:
 
     void make_layouts();
     void make_pipelines(VkRenderPass render_pass);
-    VkPipeline make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment, bool skinned,
+    enum class Shape { Rigid, Skinned, Leaves };
+    VkPipeline make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment, Shape shape,
                              bool in_the_sun, bool two_sided, bool blended);
     void make_sampler();
     void make_lighting_set();
@@ -219,7 +229,7 @@ private:
     void release(Loaded& loaded);
     static void pose(Loaded& loaded, model::Posture posture);
     VkDescriptorSet make_set(VkDescriptorPool pool, VkImageView view);
-    Image upload(const formats::Picture& picture, bool with_levels);
+    Image upload(const model::Texture& texture);
     void destroy();
 
     const Device& device_;
@@ -235,6 +245,8 @@ private:
     };
     // For rigid meshes, then for skinned ones: of copies in a lighting, then of copies in the sun.
     std::array<std::array<Pipelines, 2>, 2> pipelines_;
+    // For leaves, of copies in a lighting and of copies in the sun.
+    std::array<VkPipeline, 2> leaf_pipelines_{};
     VkSampler sampler_ = VK_NULL_HANDLE;
     Buffer frame_data_;
     Buffer lightings_;

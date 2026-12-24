@@ -18,6 +18,7 @@ layout(location = 6) in vec4 more_weights;
 layout(location = 0) out vec2 out_coordinates;
 layout(location = 1) out vec3 out_position;
 layout(location = 2) out vec3 out_outward;
+layout(location = 3) flat out Sun out_sun;
 
 void main() {
     vec3 skinned = vec3(0.0);
@@ -37,6 +38,6 @@ void main() {
     out_position = (frame.to_world * placed).xyz;
     out_outward = mat3(frame.to_world) * (mat3(batch.placement) * facing);
     if (in_the_sun) {
-        light_by_the_sun(batch.ball, batch.shade);
+        out_sun = sun_of(batch.ball, batch.shade);
     }
 }

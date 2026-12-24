@@ -191,15 +191,17 @@ with the same two textures, clock and states, and with these differences:
 
 The game makes a block's [scenery](../formats/terrain.md#scenery-terrdataobj) as it reads
 the block (`00531aa0`): an object with a model for each prop, and the sprites in groups, a
-group to each square of 4,096 units. This is about the props. The sprites, which are what
-grows on the ground and the leaves of the trees, are not described here yet.
+group to each square of 4,096 units. This is about the props. The leaves of a tree are
+part of its model and are drawn [with it](model-drawing.md#leaves). The sprites, which are
+what grows on the ground, are not described here yet.
 
 ### A prop
 
 The number in the file is a record of `D6PROP.DAT`, which names the model. Both releases
 place the same 36 kinds: trees, bushes, ferns, mushrooms, boulders, rocks and spires of
-rock. None of their models has an animation, so a prop of the scenery stands still. What
-moves of a tree is its leaves.
+rock. The model table gives none of their models an animation, and the animation in the
+file of a tree or a bush holds it still, so a prop of the scenery stands still. What moves
+of a tree is its leaves.
 
 - **Size.** The scale of [the model](../formats/model-table.md) times the scale in the
   file.
@@ -403,7 +405,7 @@ game's distance, which is of its fog, its far plane and the four by four blocks 
 It does not yet draw:
 
 - The sky.
-- The sprites of `TERRDATA.OBJ`, among them the leaves of the trees, and the objects of
+- The sprites of `TERRDATA.OBJ`, which are what grows on the ground, and the objects of
   `TERRDATA.LST`.
 - The light of light sources on the ground and on the scenery, and so the light the party
   carries.
@@ -425,7 +427,8 @@ It does not yet draw:
 - The routine of the Steam release that lays a light on the grid (`005612a0`), and why it
   mixes towards a fixed colour.
 - What a device without shaders draws of the terrain's water.
-- The routines that draw the sprites of the scenery (`0052ac20`) and the leaves of a tree.
+- Whether the place a leaf is turned to (`0311d360`) is the eye's in every view. The code
+  here takes it to be.
 - Whether the day's colour that lights a prop in the Steam release is the one that lights
   its ground. The sums of [the sun](model-drawing.md#the-sun) were read there, and the
   colour they start from was taken to be it.
