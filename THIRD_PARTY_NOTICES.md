@@ -1,6 +1,9 @@
 # Third-party notices
 
-open-dlords contains no third-party code. The decoders for the two packings of Granny files,
+open-dlords contains no third-party code. A renderer built from it does: the
+[Vulkan Memory Allocator](#vulkan-memory-allocator), which CMake brings in.
+
+The decoders for the two packings of Granny files,
 `engine/formats/gr2_oodle0.cpp` and `engine/formats/gr2_oodle1.cpp`, were written for
 this project from a reading of the open implementations below, which worked the packings
 out. Their notices are kept here in thanks, and in case that reading makes the decoders a
@@ -69,4 +72,33 @@ SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
 FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+## Vulkan Memory Allocator
+
+<https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator>
+
+It hands out the memory of the graphics device. It is not in this repository: CMake takes an
+installed one or fetches version 3.5.0, and compiles it into the renderer.
+
+```
+Copyright (c) 2017-2026 Advanced Micro Devices, Inc. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```

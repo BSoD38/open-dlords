@@ -392,7 +392,8 @@ TEST_CASE("a buffer on the device holds what it was given, and the program canno
     CHECK(kept.data() == nullptr);
     REQUIRE(kept.size() == sizeof(numbers));
 
-    const render::Buffer read(*graphics, kept.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+    const render::Buffer read(*graphics, kept.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                              render::Buffer::Memory::mapped_to_read);
     REQUIRE(read.data() != nullptr);
     graphics->run([&](VkCommandBuffer commands) {
         const VkBufferCopy all{0, 0, kept.size()};
@@ -402,6 +403,37 @@ TEST_CASE("a buffer on the device holds what it was given, and the program canno
 
     const auto empty = render::on_device(*graphics, {}, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     CHECK(empty.handle() != VK_NULL_HANDLE);
+    CHECK(graphics->complaints() == 0);
+}
+
+TEST_CASE("buffers and images are parts of a few blocks of the device's memory, and give them back") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    const auto before = graphics->memory_use();
+    {
+        constexpr std::uint32_t of_each = 100;
+        constexpr VkDeviceSize bytes = 4096;
+        std::vector<render::Buffer> buffers;
+        std::vector<render::Image> images;
+        for (std::uint32_t i = 0; i < of_each; ++i) {
+            buffers.emplace_back(*graphics, bytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            buffers.emplace_back(*graphics, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                                 render::Buffer::Memory::on_the_device);
+            images.emplace_back(*graphics, VkExtent2D{16, 16}, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT,
+                                VK_IMAGE_ASPECT_COLOR_BIT);
+        }
+        const auto held = graphics->memory_use();
+        CHECK(held.parts == before.parts + 3 * of_each);
+        // One more at most for each of the three kinds of memory asked for.
+        CHECK(held.blocks <= before.blocks + 3);
+        CHECK(held.used >= before.used + 2 * of_each * bytes);
+        CHECK(held.taken >= held.used);
+    }
+    const auto after = graphics->memory_use();
+    CHECK(after.parts == before.parts);
+    CHECK(after.used == before.used);
     CHECK(graphics->complaints() == 0);
 }
 

@@ -1,5 +1,7 @@
 #include "engine/render/gpu_memory.h"
 
+#include "engine/render/vma.h"
+
 #include <algorithm>
 #include <cstring>
 #include <utility>
@@ -14,22 +16,21 @@ Buffer::Buffer(const Device& device, VkDeviceSize size, VkBufferUsageFlags usage
         info.size = size;
         info.usage = usage;
         info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        check(vkCreateBuffer(device.handle(), &info, nullptr, &buffer_), "make a buffer");
 
-        VkMemoryRequirements needs{};
-        vkGetBufferMemoryRequirements(device.handle(), buffer_, &needs);
-        VkMemoryAllocateInfo allocate{};
-        allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        allocate.allocationSize = needs.size;
-        const VkMemoryPropertyFlags kind =
-            memory == Memory::mapped ? VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-                                     : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-        allocate.memoryTypeIndex = device.memory_type(needs.memoryTypeBits, kind);
-        check(vkAllocateMemory(device.handle(), &allocate, nullptr, &memory_), "get memory for a buffer");
-        check(vkBindBufferMemory(device.handle(), buffer_, memory_, 0), "give a buffer its memory");
-        if (memory == Memory::mapped) {
-            check(vkMapMemory(device.handle(), memory_, 0, VK_WHOLE_SIZE, 0, &mapped_), "reach a buffer's memory");
+        VmaAllocationCreateInfo how{};
+        how.usage = VMA_MEMORY_USAGE_AUTO;
+        if (memory == Memory::on_the_device) {
+            how.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        } else {
+            how.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT |
+                        (memory == Memory::mapped ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT
+                                                  : VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT);
+            // What is written is the device's to read without more being done.
+            how.requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
         }
+        VmaAllocationInfo made{};
+        check(vmaCreateBuffer(device.allocator(), &info, &how, &buffer_, &allocation_, &made), "make a buffer");
+        mapped_ = made.pMappedData;
     } catch (...) {
         destroy();
         throw;
@@ -42,7 +43,7 @@ Buffer::~Buffer() {
 
 Buffer::Buffer(Buffer&& other) noexcept
     : device_(other.device_), buffer_(std::exchange(other.buffer_, VK_NULL_HANDLE)),
-      memory_(std::exchange(other.memory_, VK_NULL_HANDLE)), mapped_(std::exchange(other.mapped_, nullptr)),
+      allocation_(std::exchange(other.allocation_, VK_NULL_HANDLE)), mapped_(std::exchange(other.mapped_, nullptr)),
       size_(std::exchange(other.size_, 0)) {}
 
 Buffer& Buffer::operator=(Buffer&& other) noexcept {
@@ -50,7 +51,7 @@ Buffer& Buffer::operator=(Buffer&& other) noexcept {
         destroy();
         device_ = other.device_;
         buffer_ = std::exchange(other.buffer_, VK_NULL_HANDLE);
-        memory_ = std::exchange(other.memory_, VK_NULL_HANDLE);
+        allocation_ = std::exchange(other.allocation_, VK_NULL_HANDLE);
         mapped_ = std::exchange(other.mapped_, nullptr);
         size_ = std::exchange(other.size_, 0);
     }
@@ -59,13 +60,10 @@ Buffer& Buffer::operator=(Buffer&& other) noexcept {
 
 void Buffer::destroy() {
     if (buffer_ != VK_NULL_HANDLE) {
-        vkDestroyBuffer(device_->handle(), buffer_, nullptr);
-    }
-    if (memory_ != VK_NULL_HANDLE) {
-        vkFreeMemory(device_->handle(), memory_, nullptr);
+        vmaDestroyBuffer(device_->allocator(), buffer_, allocation_);
     }
     buffer_ = VK_NULL_HANDLE;
-    memory_ = VK_NULL_HANDLE;
+    allocation_ = VK_NULL_HANDLE;
     mapped_ = nullptr;
 }
 
@@ -99,16 +97,15 @@ Image::Image(const Device& device, VkExtent2D extent, VkFormat format, VkImageUs
         info.usage = usage;
         info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
         info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        check(vkCreateImage(device.handle(), &info, nullptr, &image_), "make an image");
 
-        VkMemoryRequirements needs{};
-        vkGetImageMemoryRequirements(device.handle(), image_, &needs);
-        VkMemoryAllocateInfo allocate{};
-        allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        allocate.allocationSize = needs.size;
-        allocate.memoryTypeIndex = device.memory_type(needs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        check(vkAllocateMemory(device.handle(), &allocate, nullptr, &memory_), "get memory for an image");
-        check(vkBindImageMemory(device.handle(), image_, memory_, 0), "give an image its memory");
+        VmaAllocationCreateInfo how{};
+        how.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        // What is drawn to is large and made again with every size of the picture, which would
+        // leave holes in a block shared with others.
+        if ((usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) != 0) {
+            how.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+        }
+        check(vmaCreateImage(device.allocator(), &info, &how, &image_, &allocation_, nullptr), "make an image");
 
         VkImageViewCreateInfo view{};
         view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -129,7 +126,7 @@ Image::~Image() {
 
 Image::Image(Image&& other) noexcept
     : device_(other.device_), image_(std::exchange(other.image_, VK_NULL_HANDLE)),
-      memory_(std::exchange(other.memory_, VK_NULL_HANDLE)), view_(std::exchange(other.view_, VK_NULL_HANDLE)),
+      allocation_(std::exchange(other.allocation_, VK_NULL_HANDLE)), view_(std::exchange(other.view_, VK_NULL_HANDLE)),
       extent_(other.extent_), mip_levels_(other.mip_levels_), layers_(other.layers_) {}
 
 Image& Image::operator=(Image&& other) noexcept {
@@ -137,7 +134,7 @@ Image& Image::operator=(Image&& other) noexcept {
         destroy();
         device_ = other.device_;
         image_ = std::exchange(other.image_, VK_NULL_HANDLE);
-        memory_ = std::exchange(other.memory_, VK_NULL_HANDLE);
+        allocation_ = std::exchange(other.allocation_, VK_NULL_HANDLE);
         view_ = std::exchange(other.view_, VK_NULL_HANDLE);
         extent_ = other.extent_;
         mip_levels_ = other.mip_levels_;
@@ -151,14 +148,11 @@ void Image::destroy() {
         vkDestroyImageView(device_->handle(), view_, nullptr);
     }
     if (image_ != VK_NULL_HANDLE) {
-        vkDestroyImage(device_->handle(), image_, nullptr);
-    }
-    if (memory_ != VK_NULL_HANDLE) {
-        vkFreeMemory(device_->handle(), memory_, nullptr);
+        vmaDestroyImage(device_->allocator(), image_, allocation_);
     }
     view_ = VK_NULL_HANDLE;
     image_ = VK_NULL_HANDLE;
-    memory_ = VK_NULL_HANDLE;
+    allocation_ = VK_NULL_HANDLE;
 }
 
 } // namespace odl::render

@@ -10,7 +10,12 @@ odl_module(render
         targets.cpp
         terrain_renderer.cpp
         texture_upload.cpp
+        vma.cpp
 )
+
+# As a system header, so that the allocator's code is not held to this project's warnings.
+get_target_property(vma_include_dirs GPUOpen::VulkanMemoryAllocator INTERFACE_INCLUDE_DIRECTORIES)
+target_include_directories(odl_render SYSTEM PRIVATE ${vma_include_dirs})
 
 set(shader_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${shader_dir})

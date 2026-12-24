@@ -6,6 +6,8 @@
   proprietary DLLs or decompiled original code enter the repository.
 - **C++20**, CMake, SDL3 for windowing and input, Vulkan for rendering (MoltenVK on macOS),
   OpenAL Soft or miniaudio for sound.
+- **Established libraries** for low-level work, such as the Vulkan Memory Allocator for the
+  memory of the graphics device, in place of code of our own.
 - **Platforms.** Windows, macOS and Linux are first-class. Console homebrew and other
   unofficial ports are bonuses once everything else is complete.
 - **Layering.** Data, rules and rendering stay separate, so a ruleset (Collector's Edition or Steam) can be
@@ -130,10 +132,10 @@
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in the card's own memory, where those of the terrain and of a level's walls are,
       and each placed copy of a model stands in a posture of its own
-- [ ] Renderer: memory handed out in parts of large blocks, where every buffer and
-      picture now has an allocation of its own; what is sent to the card gathered into
-      one go that the frame does not wait for; blocks of terrain read and built off the
-      frame's thread
+- [x] Renderer: the memory of buffers and pictures handed out in parts of large blocks,
+      by the Vulkan Memory Allocator
+- [ ] Renderer: what is sent to the card gathered into one go that the frame does not
+      wait for; blocks of terrain read and built off the frame's thread
 - [ ] Renderer: depth counted from far to near, which stays exact far away
 
 ## Phase 2: reverse-engineer the logic

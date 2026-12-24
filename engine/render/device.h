@@ -10,6 +10,9 @@
 #include <string>
 #include <vector>
 
+// The Vulkan Memory Allocator's, whose header is kept out of this one.
+VK_DEFINE_HANDLE(VmaAllocator)
+
 namespace odl::render {
 
 class RenderError : public std::runtime_error {
@@ -30,6 +33,16 @@ struct DeviceOptions {
     std::string device_name;
 };
 
+// How the memory of the device is handed out: in parts of large blocks.
+struct MemoryUse {
+    // The blocks taken from the device, and their bytes.
+    std::uint32_t blocks = 0;
+    VkDeviceSize taken = 0;
+    // The buffers and images that have a part of a block, and their bytes.
+    std::uint32_t parts = 0;
+    VkDeviceSize used = 0;
+};
+
 class Device {
 public:
     explicit Device(const DeviceOptions& options);
@@ -44,13 +57,15 @@ public:
     VkQueue queue() const { return queue_; }
     std::uint32_t queue_family() const { return queue_family_; }
     VkCommandPool command_pool() const { return command_pool_; }
+    // Hands out the memory of buffers and images. Any thread may ask it.
+    VmaAllocator allocator() const { return allocator_; }
+    MemoryUse memory_use() const;
     const std::string& name() const { return name_; }
 
     bool validating() const { return messenger_ != VK_NULL_HANDLE; }
     // How often the validation layer has found fault.
     std::uint32_t complaints() const { return complaints_; }
 
-    std::uint32_t memory_type(std::uint32_t allowed, VkMemoryPropertyFlags properties) const;
     VkFormat depth_format() const;
     // The most a sampler may be told to filter along the slope of a face; 1 when it cannot.
     float max_anisotropy() const { return max_anisotropy_; }
@@ -76,6 +91,7 @@ private:
     VkDevice device_ = VK_NULL_HANDLE;
     VkQueue queue_ = VK_NULL_HANDLE;
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
+    VmaAllocator allocator_ = VK_NULL_HANDLE;
     std::uint32_t queue_family_ = 0;
     float max_anisotropy_ = 1.0F;
     float nanoseconds_per_tick_ = 0.0F;

@@ -20,6 +20,8 @@ The viewer is built with the rest when CMake finds what it needs:
 - SDL 3
 - GLM
 
+CMake fetches the Vulkan Memory Allocator itself, unless one is installed.
+
 Without them CMake says that the viewer is left out and builds everything else. Pass
 `-DODL_BUILD_VIEWER=OFF` to leave it out on purpose. On macOS, Vulkan is MoltenVK.
 
@@ -338,7 +340,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::model::Drawable` | What the game draws of a Granny file: meshes, the bones they follow, batches of triangles, and each texture with its picture and traits. Gives the posture at a time of an animation, the skin matrices of its bones, and where a posture has a mesh's vertices |
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model` draw rules | The order of the blended pass and of a batch's triangles, and the scrolling |
-| `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window |
+| `odl::render::Device`, `PictureTarget`, `WindowTarget` | Vulkan: a device, drawing into memory, drawing to a window. The device's memory is handed out in parts of large blocks, by the Vulkan Memory Allocator |
 | `odl::render::ModelRenderer` | Draws one `Drawable` or many, each wherever it is placed and as often, with the game's passes and states, and each in its own lights, summed as the game's shaders sum them. Skins on the graphics card, each copy in a posture of its own |
 | `odl::model::placement` | Where the game stands an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props` | The props of a level's object file, each with its model and its placement |

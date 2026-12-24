@@ -1,5 +1,7 @@
 #include "engine/render/device.h"
 
+#include "engine/render/vma.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -256,11 +258,19 @@ void Device::make_device() {
     pool.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     pool.queueFamilyIndex = queue_family_;
     check(vkCreateCommandPool(device_, &pool, nullptr, &command_pool_), "make a command pool");
+
+    VmaAllocatorCreateInfo allocator{};
+    allocator.instance = instance_;
+    allocator.physicalDevice = physical_;
+    allocator.device = device_;
+    allocator.vulkanApiVersion = properties.apiVersion >= VK_API_VERSION_1_1 ? VK_API_VERSION_1_1 : VK_API_VERSION_1_0;
+    check(vmaCreateAllocator(&allocator, &allocator_), "make the allocator of the device's memory");
 }
 
 void Device::destroy() {
     if (device_ != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_);
+        vmaDestroyAllocator(allocator_);
         vkDestroyCommandPool(device_, command_pool_, nullptr);
         vkDestroyDevice(device_, nullptr);
     }
@@ -279,15 +289,11 @@ void Device::destroy() {
     }
 }
 
-std::uint32_t Device::memory_type(std::uint32_t allowed, VkMemoryPropertyFlags properties) const {
-    VkPhysicalDeviceMemoryProperties memory{};
-    vkGetPhysicalDeviceMemoryProperties(physical_, &memory);
-    for (std::uint32_t type = 0; type < memory.memoryTypeCount; ++type) {
-        if ((allowed & (1U << type)) != 0 && (memory.memoryTypes[type].propertyFlags & properties) == properties) {
-            return type;
-        }
-    }
-    throw RenderError("vulkan: no memory of the kind that is needed");
+MemoryUse Device::memory_use() const {
+    VmaTotalStatistics all{};
+    vmaCalculateStatistics(allocator_, &all);
+    const VmaStatistics& total = all.total.statistics;
+    return {total.blockCount, total.blockBytes, total.allocationCount, total.allocationBytes};
 }
 
 VkFormat Device::depth_format() const {

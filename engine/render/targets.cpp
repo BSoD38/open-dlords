@@ -156,7 +156,8 @@ PictureTarget::PictureTarget(const Device& device, VkExtent2D extent)
       colour_(device, extent, picture_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
               VK_IMAGE_ASPECT_COLOR_BIT),
       depth_(depth_buffer(device, extent)),
-      pixels_(device, VkDeviceSize{extent.width} * extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT) {
+      pixels_(device, VkDeviceSize{extent.width} * extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+              Buffer::Memory::mapped_to_read) {
     try {
         render_pass_ = make_render_pass(device, picture_format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, true);
         framebuffer_ = make_framebuffer(device, render_pass_, colour_.view(), depth_.view(), extent);

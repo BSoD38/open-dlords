@@ -19,6 +19,8 @@ executables. Every tool here reads the files of a game install you own.
 
 Requirements: a C++20 compiler, CMake 3.24 or newer, and Ninja. The viewer also needs the
 Vulkan headers and loader, `glslc`, SDL 3 and GLM; without them everything else is built.
+CMake fetches the Vulkan Memory Allocator for the viewer and doctest for the tests, unless
+they are installed.
 
 ```sh
 cmake --preset dev

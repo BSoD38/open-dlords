@@ -6,15 +6,19 @@
 #include <cstdint>
 #include <span>
 
+VK_DEFINE_HANDLE(VmaAllocation)
+
 namespace odl::render {
 
-// Memory that the graphics device reads.
+// Memory that the graphics device reads. It is a part of a block that the device's allocator
+// shares among many buffers.
 class Buffer {
 public:
-    // `mapped` memory is the program's to write for as long as the buffer lives. A card of its
-    // own reads it across the bus each time it draws from it, so what is written once and
-    // drawn from in every frame goes `on_the_device`, by `on_device`.
-    enum class Memory { mapped, on_the_device };
+    // `mapped` memory is the program's to write for as long as the buffer lives, and slow to
+    // read: what the device writes for the program goes `mapped_to_read`. A card of its own
+    // reads mapped memory across the bus each time it draws from it, so what is written once
+    // and drawn from in every frame goes `on_the_device`, by `on_device`.
+    enum class Memory { mapped, mapped_to_read, on_the_device };
 
     Buffer() = default;
     Buffer(const Device& device, VkDeviceSize size, VkBufferUsageFlags usage, Memory memory = Memory::mapped);
@@ -32,7 +36,7 @@ private:
 
     const Device* device_ = nullptr;
     VkBuffer buffer_ = VK_NULL_HANDLE;
-    VkDeviceMemory memory_ = VK_NULL_HANDLE;
+    VmaAllocation allocation_ = VK_NULL_HANDLE;
     void* mapped_ = nullptr;
     VkDeviceSize size_ = 0;
 };
@@ -62,7 +66,7 @@ private:
 
     const Device* device_ = nullptr;
     VkImage image_ = VK_NULL_HANDLE;
-    VkDeviceMemory memory_ = VK_NULL_HANDLE;
+    VmaAllocation allocation_ = VK_NULL_HANDLE;
     VkImageView view_ = VK_NULL_HANDLE;
     VkExtent2D extent_{};
     std::uint32_t mip_levels_ = 0;

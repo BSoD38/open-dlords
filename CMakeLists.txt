@@ -26,6 +26,17 @@ if(ODL_BUILD_VIEWER)
         set(ODL_BUILD_VIEWER OFF)
     endif()
 endif()
+if(ODL_BUILD_VIEWER)
+    # An installed one is taken before this one is fetched.
+    include(FetchContent)
+    FetchContent_Declare(VulkanMemoryAllocator
+        GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
+        GIT_TAG v3.5.0
+        GIT_SHALLOW TRUE
+        FIND_PACKAGE_ARGS 3.1 CONFIG
+    )
+    FetchContent_MakeAvailable(VulkanMemoryAllocator)
+endif()
 
 add_subdirectory(engine)
 add_subdirectory(tools/dltool)
