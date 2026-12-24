@@ -85,7 +85,11 @@
       ([systems/terrain-drawing.md](systems/terrain-drawing.md#the-ground-cover))
 - [x] How the game makes and lights the props placed on the overworld by hand
       ([systems/terrain-drawing.md](systems/terrain-drawing.md#what-is-placed-by-hand))
-- [ ] How the game draws the overworld's sky, and the light of light sources on its ground
+- [x] How the game draws the sky: its stars, its moon and its clouds, over the overworld
+      and over the levels that have one ([systems/sky-drawing.md](systems/sky-drawing.md))
+- [ ] How the Steam release draws its models of the sky, and its weather
+      ([systems/sky-drawing.md](systems/sky-drawing.md#the-steam-releases-sky-of-models))
+- [ ] How the game draws the light of light sources on the overworld's ground
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
 - [x] The light factors in that table, and from the code the kinds of prop that are lit by
@@ -139,7 +143,10 @@
 - [x] Standalone viewer: the overworld's ground cover, swaying in the wind
 - [x] Standalone viewer: the props placed on the overworld by hand: its towns, bridges and
       camps
-- [ ] Standalone viewer: the overworld's sky, and the items and monsters placed on it
+- [x] Standalone viewer: the sky over the overworld and over the levels under it: stars,
+      moon and clouds by the hour ([viewer.md](viewer.md#the-sky))
+- [ ] Standalone viewer: the Steam release's models of the sky
+- [ ] Standalone viewer: the items and monsters placed on the overworld
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in the card's own memory, where those of the terrain and of a level's walls are,
       and each placed copy of a model stands in a posture of its own
@@ -198,7 +205,12 @@
       ([systems/model-drawing.md](systems/model-drawing.md#the-lights-of-an-object)). A
       fourth: the light a prop paints on walls kept from the far side of a wall, and painted
       where the samples are drawn, not half a step from there
-      ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint))
+      ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint)). A
+      fifth: the moon and the stars over the levels under the sky, and their clouds in the
+      light of the day, which the Collector's Edition takes away by a rule meant for the
+      overworld ([systems/sky-drawing.md](systems/sky-drawing.md#where-there-is-a-sky))
+- [ ] The look of the towns' levels by day, which is odd in the original game as well: find
+      what makes it so, then improve it
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that

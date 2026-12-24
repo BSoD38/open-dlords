@@ -1,0 +1,214 @@
+#include "engine/sky/sky.h"
+
+#include "engine/terrain/day.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <numeric>
+
+namespace odl::sky {
+
+namespace {
+
+constexpr double angle_units_a_turn = 1024.0;
+constexpr double radians_an_angle_unit = 2.0 * std::numbers::pi / angle_units_a_turn;
+
+// The fog's colour rule of the segments that the loader sets the sky up for.
+constexpr std::uint8_t fog_by_the_day = 1;
+constexpr std::size_t segment_with_sky_on_its_first_level = 46;
+
+constexpr float daylight_without_stars = 0.8F;
+
+constexpr double minutes_a_day = 1440.0;
+// In angle units a minute.
+constexpr double moon_turns_by = 160.0 / 240.0;
+constexpr double moon_at_midnight = 256.0;
+
+constexpr std::uint32_t cloud_field_steps = 0x1800;
+constexpr std::uint32_t cloud_height_steps = 0x400;
+constexpr float lowest_cloud = 1024.0F;
+constexpr double cloud_units_a_pixel = 2048.0 / 256.0;
+// How far a cloud's far edge hangs down for each pixel of its picture's height, at the field's end.
+constexpr double cloud_sag_a_pixel = 128.0 / 256.0;
+constexpr double cloud_fades_from = 1536.0;
+
+formats::Vec3 by_angles(double first, double second) {
+    const double level = std::cos(first * radians_an_angle_unit);
+    return {static_cast<float>(level * std::cos(second * radians_an_angle_unit)),
+            static_cast<float>(level * std::sin(second * radians_an_angle_unit)),
+            static_cast<float>(std::sin(first * radians_an_angle_unit))};
+}
+
+} // namespace
+
+bool under_red_sky(const Rules& rules, std::size_t segment, double x, double z) {
+    return terrain::under_red_sky(x, z) && (rules.red_sky_in_every_segment || segment == red_sky_segment);
+}
+
+bool clouds_of_the_red_sky(std::size_t segment, double x, double z) {
+    return segment == red_sky_segment && terrain::under_red_sky(x, z);
+}
+
+bool over_level(const data::SegmentTable& segments, std::size_t segment, std::size_t level) {
+    if (segment >= segments.segments.size()) {
+        return false;
+    }
+    const auto& settings = segments.segments[segment].settings;
+    if (!settings || settings->terrain || settings->fog_colour != fog_by_the_day) {
+        return false;
+    }
+    return segment != segment_with_sky_on_its_first_level || level < 2;
+}
+
+std::vector<Star> stars(Random& random) {
+    std::vector<Star> made(star_count);
+    for (auto& star : made) {
+        const double first = random.below(static_cast<std::uint32_t>(angle_units_a_turn));
+        const double second = random.below(static_cast<std::uint32_t>(angle_units_a_turn));
+        star.direction = by_angles(first, second);
+        star.brightness = static_cast<std::uint8_t>(random.below(256));
+    }
+    return made;
+}
+
+float star_strength(float daylight) {
+    return std::max(daylight_without_stars - daylight, 0.0F);
+}
+
+int star_twinkle(std::uint32_t chance) {
+    return static_cast<int>(chance) * 6 - 16;
+}
+
+std::array<std::uint8_t, 3> star_colour(std::uint8_t brightness, int twinkle, const std::array<std::uint8_t, 3>& fog,
+                                        float strength) {
+    const auto grey = static_cast<float>(std::clamp(int{brightness} + twinkle, 0, 255));
+    std::array<std::uint8_t, 3> colour{};
+    for (std::size_t part = 0; part < colour.size(); ++part) {
+        const auto of_fog = static_cast<float>(fog[part]);
+        colour[part] = static_cast<std::uint8_t>((grey - of_fog) * strength + of_fog);
+    }
+    return colour;
+}
+
+std::uint32_t scrambled(std::uint32_t value) {
+    value ^= value >> 16;
+    value *= 0x7FEB352DU;
+    value ^= value >> 15;
+    value *= 0x846CA68BU;
+    value ^= value >> 16;
+    return value;
+}
+
+std::uint32_t star_chance(std::uint32_t star, std::uint32_t clock) {
+    const std::uint32_t own = scrambled(star);
+    const std::uint32_t twinkle = (clock + (own & 255U)) >> 8;
+    return scrambled(own + twinkle) >> 29;
+}
+
+formats::Vec3 moon_direction(float hour) {
+    double minutes = double{hour} * 60.0;
+    if (minutes < minutes_a_day / 2.0) {
+        minutes += minutes_a_day;
+    }
+    return by_angles(0.0, (minutes - minutes_a_day) * moon_turns_by + moon_at_midnight);
+}
+
+std::array<formats::Vec3, 4> moon_corners(const formats::Vec3& direction, const formats::Vec3& right,
+                                          const formats::Vec3& up, std::uint32_t picture_width,
+                                          std::uint32_t picture_height) {
+    const float aside = static_cast<float>(picture_width) * moon_units_a_pixel * 0.5F;
+    const float above = static_cast<float>(picture_height) * moon_units_a_pixel * 0.5F;
+    const auto corner = [&](float along_right, float along_up) {
+        return formats::Vec3{direction.x * moon_distance + right.x * along_right + up.x * along_up,
+                             direction.y * moon_distance + right.y * along_right + up.y * along_up,
+                             direction.z * moon_distance + right.z * along_right + up.z * along_up};
+    };
+    return {corner(-aside, above), corner(aside, above), corner(aside, -above), corner(-aside, -above)};
+}
+
+Clouds::Clouds(Random random, const std::array<CloudPicture, 2>& pictures)
+    : random_(random), pictures_(pictures), clouds_(count), order_(count) {
+    for (auto& cloud : clouds_) {
+        cloud.x = static_cast<float>(random_.below(cloud_field_steps)) - field;
+        cloud.z = static_cast<float>(random_.below(cloud_field_steps)) - field;
+        cloud.y = static_cast<float>(random_.below(cloud_height_steps)) + lowest_cloud;
+        cloud.picture = random_.below(2);
+        size(cloud);
+    }
+    sort();
+}
+
+void Clouds::size(Cloud& cloud) const {
+    const auto& picture = pictures_[cloud.picture];
+    cloud.width = static_cast<float>(std::trunc(picture.width * cloud_units_a_pixel));
+    cloud.depth = static_cast<float>(std::trunc(picture.height * cloud_units_a_pixel));
+}
+
+void Clouds::place_anew(Cloud& cloud) {
+    cloud.x = static_cast<float>(random_.below(cloud_field_steps)) - field;
+    cloud.y = static_cast<float>(random_.below(cloud_height_steps)) + lowest_cloud;
+    cloud.picture = random_.below(2);
+    size(cloud);
+    cloud.z = -field - cloud.depth;
+}
+
+void Clouds::sort() {
+    // As the game sorts, from the clouds' numbers each time: clouds of one height keep its order.
+    std::iota(order_.begin(), order_.end(), std::size_t{0});
+    for (std::size_t i = 0; i < order_.size(); ++i) {
+        for (std::size_t j = i + 1; j < order_.size(); ++j) {
+            if (clouds_[order_[i]].y < clouds_[order_[j]].y) {
+                std::swap(order_[i], order_[j]);
+            }
+        }
+    }
+}
+
+void Clouds::advance(float seconds) {
+    for (float left = seconds; left > 0.0F; left -= longest_step) {
+        step(std::min(left, longest_step));
+    }
+}
+
+void Clouds::step(float seconds) {
+    for (const auto number : order_) {
+        clouds_[number].z += seconds * drift;
+    }
+    for (const auto number : order_) {
+        if (clouds_[number].z >= field) {
+            place_anew(clouds_[number]);
+        }
+    }
+    sort();
+}
+
+std::vector<CloudQuad> Clouds::quads() const {
+    std::vector<CloudQuad> quads;
+    quads.reserve(count);
+    for (const auto number : order_) {
+        const Cloud& cloud = clouds_[number];
+        const double beyond = std::abs(double{cloud.z}) - cloud_fades_from;
+        const int opacity =
+            beyond > 0.0 ? static_cast<int>(full_opacity - beyond * full_opacity / cloud_fades_from) : full_opacity;
+        if (opacity <= 0) {
+            continue;
+        }
+        const double sag =
+            std::abs(double{cloud.z}) / field * (pictures_[cloud.picture].height * cloud_sag_a_pixel);
+        const auto hanging = static_cast<float>(double{cloud.y} - sag);
+        const float south = cloud.z < 0.0F ? hanging : cloud.y;
+        const float north = cloud.z > 0.0F ? hanging : cloud.y;
+        const float east = cloud.x + cloud.width;
+        const float far_north = cloud.z + cloud.depth;
+        quads.push_back({{{{cloud.x, south, cloud.z},
+                           {east, south, cloud.z},
+                           {east, north, far_north},
+                           {cloud.x, north, far_north}}},
+                         cloud.picture,
+                         static_cast<std::uint8_t>(opacity)});
+    }
+    return quads;
+}
+
+} // namespace odl::sky

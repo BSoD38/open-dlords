@@ -47,6 +47,7 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 | `engine/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
 | `engine/level` | What the game draws of a level's files (`odl::level`) |
 | `engine/terrain` | What the game draws of the overworld's files (`odl::terrain`) |
+| `engine/sky` | The stars, the moon and the clouds as the game makes them (`odl::sky`) |
 | `engine/render` | Drawing with Vulkan (`odl::render`) |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |
 | `tools/dlview` | Viewer that shows a model the way the game draws it and plays its animations, those of a creature's body included, or a level with its walls, their light, its props in the level's light and the light the props paint on the walls, to fly through, or the ground, the water, the scenery and the towns of the overworld |
@@ -70,6 +71,7 @@ module includes a header of a module it does not use.
 - [How the game draws a model](docs/systems/model-drawing.md)
 - [How the game draws a level](docs/systems/level-drawing.md)
 - [How the game draws the overworld](docs/systems/terrain-drawing.md)
+- [How the game draws the sky](docs/systems/sky-drawing.md)
 - [How the game animates a creature](docs/systems/creature-animation.md)
 - [NPC script behaviour](docs/systems/npc-scripts.md)
 - [Treasure and shop stock](docs/systems/treasure.md)

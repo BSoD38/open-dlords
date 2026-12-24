@@ -490,7 +490,8 @@ fade at 960.
 
 The colour comes from the rule and the time of day
 ([segment-table.md](../formats/segment-table.md#the-colour-of-the-fog)): black in a
-closed level. The screen is cleared to it.
+closed level. The screen is cleared to it, and over a level under the sky the game then
+draws [the sky](sky-drawing.md#where-there-is-a-sky) before the level.
 
 ## What the code here does
 

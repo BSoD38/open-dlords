@@ -31,6 +31,8 @@ struct TerrainOptions {
     // either.
     bool placed = true;
     bool fog = true;
+    // The stars, the moon and the clouds.
+    bool sky = true;
     // Of the day, from 0 to 24.
     float hour = 12.0F;
     // How long the overworld's clock has run when a shot is taken.

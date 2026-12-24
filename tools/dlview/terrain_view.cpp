@@ -2,6 +2,7 @@
 
 #include "fly.h"
 #include "model_library.h"
+#include "sky_view.h"
 #include "timing.h"
 #include "window.h"
 
@@ -63,6 +64,10 @@ constexpr double block_size = Terrain::block_size;
 
 float aspect(VkExtent2D size) {
     return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
+}
+
+bool steam_release(const fs::path& game_dir) {
+    return formats::find_file_ignoring_case(game_dir, steam_executable).has_value();
 }
 
 std::vector<std::byte> file_in(const fs::path& game_dir, std::string_view folder, std::string_view name) {
@@ -160,14 +165,14 @@ terrain::BlockSource block_source(const formats::TerrainFiles& files, const Terr
 // The overworld on show and the camera over it.
 class Stage {
 public:
-    Stage(render::TerrainRenderer& renderer, render::SceneryRenderer& scenery, const TerrainOptions& options)
+    Stage(render::TerrainRenderer& renderer, render::SceneryRenderer& scenery, SkyView& sky,
+          const TerrainOptions& options)
         : water_shown(options.water), cover_shown(options.cover), placed_shown(options.placed),
-          fog_shown(options.fog),
+          fog_shown(options.fog), sky_shown(options.sky),
           hour(std::clamp(options.hour, 0.0F, 24.0F)),
-          renderer_(renderer), scenery_(scenery), files_(terrain_folder(options.game_dir)),
+          renderer_(renderer), scenery_(scenery), sky_(sky), files_(terrain_folder(options.game_dir)),
           segments_(segments_of(options)),
-          rules_(formats::find_file_ignoring_case(options.game_dir, steam_executable) ? terrain::steam_rules
-                                                                                      : terrain::collectors_rules),
+          rules_(steam_release(options.game_dir) ? terrain::steam_rules : terrain::collectors_rules),
           loader_(block_source(files_, options),
                   formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_picture)),
                   scenery_source(options, rules_, models_)) {
@@ -240,6 +245,7 @@ public:
     bool cover_shown = true;
     bool placed_shown = true;
     bool fog_shown = true;
+    bool sky_shown = true;
     float hour = 12.0F;
     // For the title; 0 before any were counted.
     long frames_a_second = 0;
@@ -368,6 +374,10 @@ public:
             render::ModelRenderer::perspective(Fly::field_of_view, aspect(extent), nearest,
                                                static_cast<float>(reach())) *
             glm::lookAtLH(glm::vec3(0.0F), look.ahead(), glm::vec3(0.0F, 1.0F, 0.0F));
+        if (sky_shown) {
+            sky_.draw(commands, extent, eye_to_clip,
+                      {overworld_segment, eye.x, eye.z, hour, daylight(), fog_colour_now()});
+        }
         renderer_.fog = fog_shown ? std::optional(fog_now()) : std::nullopt;
         renderer_.day = terrain::day_colours(rules_, daylight(), under_red_sky());
         renderer_.draw(commands, extent, eye_to_clip, eye);
@@ -390,6 +400,7 @@ public:
     void advance(float seconds) {
         seconds_ += std::max(seconds, 0.0F);
         scenery_.advance(seconds);
+        sky_.advance(seconds);
     }
 
     // After a frame was drawn: how many of the blocks held it showed, and of their props.
@@ -438,6 +449,9 @@ public:
         }
         if (!fog_shown) {
             shown += ", no fog";
+        }
+        if (!sky_shown) {
+            shown += ", sky hidden";
         }
         if (under_red_sky()) {
             shown += ", under the red sky";
@@ -491,16 +505,23 @@ private:
         return segments_.daylight_at(whole_hour, hour - std::floor(hour));
     }
 
+    data::SegmentSettings settings_now() const {
+        return under_red_sky() ? terrain::under_red_sky(settings_) : settings_;
+    }
+
+    // A number without a rule gives black.
+    data::FogColour::Rgb fog_colour_now() const {
+        const auto rule = settings_now().fog_colour;
+        return rule < segments_.fog_colours.size() ? segments_.fog_colours[rule].at(daylight())
+                                                   : data::FogColour::Rgb{};
+    }
+
     level::Fog fog_now() const {
-        const auto settings = under_red_sky() ? terrain::under_red_sky(settings_) : settings_;
-        // A number without a rule gives black.
-        level::Colour colour{};
-        if (settings.fog_colour < segments_.fog_colours.size()) {
-            const auto rgb = segments_.fog_colours[settings.fog_colour].at(daylight());
-            colour = {static_cast<float>(rgb[0]) / 255.0F, static_cast<float>(rgb[1]) / 255.0F,
-                      static_cast<float>(rgb[2]) / 255.0F};
-        }
-        return terrain::stretched(terrain::fog_of(settings, colour), static_cast<float>(reach_ / game_reach()));
+        const auto rgb = fog_colour_now();
+        const level::Colour colour{static_cast<float>(rgb[0]) / 255.0F, static_cast<float>(rgb[1]) / 255.0F,
+                                   static_cast<float>(rgb[2]) / 255.0F};
+        return terrain::stretched(terrain::fog_of(settings_now(), colour),
+                                  static_cast<float>(reach_ / game_reach()));
     }
 
     // How far from the eye the ground is drawn, in world units.
@@ -512,6 +533,7 @@ private:
 
     render::TerrainRenderer& renderer_;
     render::SceneryRenderer& scenery_;
+    SkyView& sky_;
     // What the loader reads the models of the scenery by; none without scenery.
     std::shared_ptr<const ModelLibrary> models_;
     bool has_props_ = false;
@@ -538,7 +560,8 @@ int shoot_terrain(const TerrainOptions& options) {
     render::PictureTarget target(device, options.size);
     render::TerrainRenderer renderer(device, target.render_pass());
     render::SceneryRenderer scenery(device, target.render_pass());
-    Stage stage(renderer, scenery, options);
+    SkyView sky(device, target.render_pass(), options.game_dir, steam_release(options.game_dir));
+    Stage stage(renderer, scenery, sky, options);
     stage.load_whole_view();
     if (stage.props_left_out() != 0) {
         std::cerr << "dlview: " << stage.props_left_out() << " props left out, they cannot be made\n";
@@ -575,7 +598,8 @@ int show_terrain(const TerrainOptions& options) {
     render::WindowTarget target(device, window.pixels(), options.wait_for_display);
     render::TerrainRenderer renderer(device, target.render_pass());
     render::SceneryRenderer scenery(device, target.render_pass());
-    Stage stage(renderer, scenery, options);
+    SkyView sky(device, target.render_pass(), options.game_dir, steam_release(options.game_dir));
+    Stage stage(renderer, scenery, sky, options);
     stage.load_whole_view();
 
     float speed = 6400.0F; // world units a second
@@ -644,6 +668,9 @@ int show_terrain(const TerrainOptions& options) {
                     break;
                 case SDLK_G:
                     stage.fog_shown = !stage.fog_shown;
+                    break;
+                case SDLK_Y:
+                    stage.sky_shown = !stage.sky_shown;
                     break;
                 case SDLK_V:
                     stage.stretch_reach(reach_per_press);

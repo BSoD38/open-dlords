@@ -36,6 +36,7 @@
 #include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/model/drawable.h"
+#include "engine/sky/sky.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/cover.h"
 #include "engine/terrain/day.h"
@@ -1437,6 +1438,67 @@ TEST_CASE("game data: the imported arrivals lie in the terrain and inside the le
         }
         // The Collector's Edition does not ship the test level of segment 34.
         CHECK(outside_every_level == (steam ? std::vector<std::size_t>{} : std::vector<std::size_t>{34}));
+    }
+}
+
+TEST_CASE("game data: the sky has its pictures, and the levels of eight segments lie under it") {
+    using odl::data::SegmentLevel;
+    using odl::data::SegmentTable;
+    namespace sky = odl::sky;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto pictures = [&](const std::string& name) {
+            return AlTexture::parse(read_file(game_file(root, name)));
+        };
+        const auto moon = pictures("moon\\.al4");
+        CHECK(moon.frames.size() > sky::moon_phase);
+        CHECK(moon.width == 128);
+        CHECK(moon.height == 128);
+        CHECK(moon.frame_as_picture(sky::moon_phase).has_alpha);
+        // The red sky's clouds are as large as the others, so a cloud keeps its size under both.
+        for (const std::string kind : {"cloud", "firecloud"}) {
+            CAPTURE(kind);
+            const auto large = pictures(kind + "-lg\\.al8");
+            const auto small = pictures(kind + "-sm\\.al8");
+            CHECK(large.frames.size() == 1);
+            CHECK(small.frames.size() == 1);
+            CHECK(large.width == 512);
+            CHECK(large.height == 512);
+            CHECK(small.width == 256);
+            CHECK(small.height == 256);
+            CHECK(large.frame_as_picture(0).has_alpha);
+            CHECK(small.frame_as_picture(0).has_alpha);
+        }
+
+        const auto table = SegmentTable::parse(read_file(imported_from(root) / SegmentTable::file_name));
+        std::vector<std::size_t> under_the_sky;
+        for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
+            CAPTURE(number);
+            const auto& segment = table.segment(number);
+            const bool first_is = sky::over_level(table, number, 1);
+            if (first_is) {
+                under_the_sky.push_back(number);
+            }
+            for (std::size_t level = 1; level <= segment.levels.size(); ++level) {
+                CAPTURE(level);
+                const bool is = sky::over_level(table, number, level);
+                CHECK(is == (first_is && (number != 46 || level == 1)));
+                if (!is) {
+                    continue;
+                }
+                const auto& placed = segment.levels[level - 1];
+                CHECK_FALSE(placed.settings);
+                // The whole of the level lies where the Collector's Edition takes the sky for
+                // the red one: it shows neither moon nor stars over any of them.
+                const double east = double{SegmentLevel::cell_size} * (placed.x + placed.min_x + placed.width);
+                const double north = double{SegmentLevel::cell_size} * (placed.z + placed.min_z + placed.depth);
+                CHECK(sky::under_red_sky(sky::collectors_rules, number, east, north));
+                CHECK_FALSE(sky::under_red_sky(sky::steam_rules, number, east, north));
+                CHECK_FALSE(sky::clouds_of_the_red_sky(number, east, north));
+            }
+        }
+        CHECK(under_the_sky == std::vector<std::size_t>{15, 36, 37, 39, 40, 41, 43, 46});
+        CHECK_FALSE(sky::over_level(table, 0, 1));
     }
 }
 

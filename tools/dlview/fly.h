@@ -14,6 +14,8 @@ struct Fly {
     glm::vec3 ahead() const;
     // Takes a place in the level to Vulkan's screen, for a frame `aspect` times as wide as it is high.
     glm::mat4 to_clip(float aspect) const;
+    // The same for a place counted from where the camera is.
+    glm::mat4 eye_to_clip(float aspect) const;
     // `along` holds how far to go to the right, up and ahead.
     void move(glm::vec3 along);
     void turn(float right, float up);

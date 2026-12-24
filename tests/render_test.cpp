@@ -8,8 +8,10 @@
 #include "engine/render/model_renderer.h"
 #include "engine/render/scenery_renderer.h"
 #include "engine/render/sight.h"
+#include "engine/render/sky_renderer.h"
 #include "engine/render/targets.h"
 #include "engine/render/terrain_renderer.h"
+#include "engine/sky/sky.h"
 #include "engine/terrain/day.h"
 #include "engine/terrain/ground.h"
 
@@ -4917,5 +4919,560 @@ TEST_CASE("the ground cover of a block out of sight, or all too far to be seen, 
         scene.renderer.view_distance = 480.0F;
         scene.draw();
         CHECK(scene.renderer.sprites_in_sight() == 0);
+    }
+}
+
+namespace {
+
+using render::SkyRenderer;
+
+// The sky as a frame draws it, in a view a quarter of a turn high.
+struct SkyScene {
+    explicit SkyScene(const render::Device& graphics, VkExtent2D size = frame_size)
+        : target(graphics, size), renderer(graphics, target.render_pass()), device_(graphics) {
+        look({0.0F, 0.0F, 1.0F});
+    }
+    ~SkyScene() { CHECK(device_.complaints() == 0); }
+
+    void look(const glm::vec3& ahead, const glm::vec3& up = {0.0F, 1.0F, 0.0F}, float reach = 1.0e5F) {
+        const auto size = target.extent();
+        const float aspect = static_cast<float>(size.width) / static_cast<float>(size.height);
+        view.eye_to_clip = ModelRenderer::perspective(glm::half_pi<float>(), aspect, 1.0F, reach) *
+                           glm::lookAtLH(glm::vec3(0.0F), ahead, up);
+    }
+    // Straight up, with the north at the top of the picture: the east is on its left.
+    void look_up() { look({0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 1.0F}); }
+
+    formats::Picture draw() {
+        return target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, view); }, blue);
+    }
+
+    render::PictureTarget target;
+    SkyRenderer renderer;
+    SkyRenderer::View view;
+
+private:
+    const render::Device& device_;
+};
+
+// Where a point of the picture, in pixels from its upper left, is seen by a scene that looks north.
+formats::Vec3 towards(float column, float row, VkExtent2D size = frame_size) {
+    const auto width = static_cast<float>(size.width);
+    const auto height = static_cast<float>(size.height);
+    const auto way =
+        glm::normalize(glm::vec3{(column / width * 2.0F - 1.0F) * width / height, 1.0F - row / height * 2.0F, 1.0F});
+    return {way.x, way.y, way.z};
+}
+
+using Pixel = std::array<std::uint32_t, 2>;
+
+Rgb pixel_at(const formats::Picture& drawn, const Pixel& pixel) {
+    const std::size_t at = (std::size_t{pixel[1]} * drawn.width + pixel[0]) * 4;
+    return {std::to_integer<int>(drawn.rgba[at]), std::to_integer<int>(drawn.rgba[at + 1]),
+            std::to_integer<int>(drawn.rgba[at + 2])};
+}
+
+// The pixels that are not the background's, row by row, each as its column and its row.
+std::vector<Pixel> painted(const formats::Picture& drawn) {
+    std::vector<Pixel> pixels;
+    for (std::uint32_t row = 0; row < drawn.height; ++row) {
+        for (std::uint32_t column = 0; column < drawn.width; ++column) {
+            if (pixel_at(drawn, {column, row}) != background) {
+                pixels.push_back({column, row});
+            }
+        }
+    }
+    return pixels;
+}
+
+constexpr std::array<std::uint8_t, 3> night_fog{11, 15, 24};
+
+SkyRenderer::Stars stars_at(double seconds, float strength = 0.8F) {
+    return {strength, night_fog, seconds};
+}
+
+Rgb star_colour(std::uint8_t brightness, std::uint32_t star, std::uint32_t clock, float strength = 0.8F,
+                const std::array<std::uint8_t, 3>& fog = night_fog) {
+    const auto colour = sky::star_colour(brightness, sky::star_twinkle(sky::star_chance(star, clock)), fog, strength);
+    return {colour[0], colour[1], colour[2]};
+}
+
+formats::Picture square_of(std::uint32_t side, const Rgb& colour, std::uint8_t alpha = 255) {
+    formats::Picture made{side, side, true, {}};
+    made.rgba.reserve(std::size_t{side} * side * 4);
+    for (std::uint32_t i = 0; i < side * side; ++i) {
+        for (const int part : {colour[0], colour[1], colour[2], int{alpha}}) {
+            made.rgba.push_back(static_cast<std::byte>(part));
+        }
+    }
+    return made;
+}
+
+// At 12 units to a pixel and 16,384 units away, a moon of this many pixels reaches three eighths
+// of the way from the middle of the picture to its edges when it is looked at.
+constexpr std::uint32_t moon_side = 1024;
+constexpr float moon_reach = 0.375F;
+// Its picture is seen the other way round from left to right.
+constexpr Quarters moon_quarters{green, red, black, white};
+
+// A cloud that lies level, `side` wide and deep, with its middle that high over the eye.
+sky::CloudQuad cloud_over(float side, float height, std::size_t picture = 0, std::uint8_t opacity = 255) {
+    const float half = side / 2.0F;
+    return {{{{-half, height, -half}, {half, height, -half}, {half, height, half}, {-half, height, half}}},
+            picture,
+            opacity};
+}
+
+// A cloud's picture from below, the north at the top: its first row is in the south, and its
+// first column in the east, which is on the left.
+constexpr Quarters cloud_quarters{white, black, red, green};
+
+Rgb mixed(const Rgb& over, float share, const Rgb& under = background) {
+    Rgb colour{};
+    for (std::size_t part = 0; part < 3; ++part) {
+        colour[part] = static_cast<int>(
+            std::lround(static_cast<float>(over[part]) * share + static_cast<float>(under[part]) * (1.0F - share)));
+    }
+    return colour;
+}
+
+} // namespace
+
+TEST_CASE("a star is one pixel of the picture, in the colour its brightness and the fog give it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    scene.renderer.set_stars(std::vector<sky::Star>{{towards(40.5F, 20.5F), 200}});
+    scene.view.stars = stars_at(0.0);
+
+    const auto drawn = scene.draw();
+    REQUIRE(painted(drawn) == std::vector<Pixel>{{40, 20}});
+    CHECK(pixel_at(drawn, {40, 20}) == star_colour(200, 0, 0));
+
+    SUBCASE("by how strongly the stars show, and against the fog of the frame") {
+        scene.view.stars = SkyRenderer::Stars{0.5F, {48, 108, 120}, 0.0};
+        CHECK(pixel_at(scene.draw(), {40, 20}) == star_colour(200, 0, 0, 0.5F, {48, 108, 120}));
+        CHECK(star_colour(200, 0, 0, 0.5F, {48, 108, 120}) != star_colour(200, 0, 0));
+    }
+    SUBCASE("not when the stars do not show at all, nor when the frame has none") {
+        scene.view.stars = stars_at(0.0, 0.0F);
+        CHECK(painted(scene.draw()).empty());
+        scene.view.stars.reset();
+        CHECK(painted(scene.draw()).empty());
+    }
+    SUBCASE("the stars it is given take the place of those it had") {
+        scene.renderer.set_stars(std::vector<sky::Star>{{towards(10.5F, 50.5F), 90}});
+        CHECK(painted(scene.draw()) == std::vector<Pixel>{{10, 50}});
+        scene.renderer.set_stars({});
+        CHECK(painted(scene.draw()).empty());
+    }
+    SUBCASE("wherever the camera looks, a star stays where it is in the sky") {
+        const formats::Vec3 east{1.0F, 0.0F, 0.0F};
+        scene.renderer.set_stars(std::vector<sky::Star>{{east, 200}});
+        CHECK(painted(scene.draw()).empty());
+        // A little to the left of the star and under it, so that it is right of the middle and over it.
+        scene.look({1.0F, -0.1F, 0.1F});
+        const auto pixels = painted(scene.draw());
+        REQUIRE(pixels.size() == 1);
+        CHECK(pixels[0][0] > 32);
+        CHECK(pixels[0][0] < 40);
+        CHECK(pixels[0][1] < 32);
+        CHECK(pixels[0][1] > 24);
+    }
+}
+
+TEST_CASE("the stars behind the eye and those past the picture's edges are not drawn") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    const auto behind = [](const formats::Vec3& way) { return formats::Vec3{-way.x, -way.y, -way.z}; };
+    scene.renderer.set_stars(std::vector<sky::Star>{
+        {towards(3.5F, 60.5F), 255},
+        {behind(towards(12.5F, 12.5F)), 255},
+        {towards(70.5F, 30.5F), 255},
+        {towards(30.5F, -5.5F), 255},
+        {{1.0F, 0.0F, 0.0F}, 255},
+        {towards(63.5F, 0.5F), 255},
+    });
+    scene.view.stars = stars_at(0.0);
+    CHECK(painted(scene.draw()) == std::vector<Pixel>{{63, 0}, {3, 60}});
+}
+
+TEST_CASE("a star twinkles with the clock, each one at moments of its own") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    std::vector<sky::Star> stars;
+    for (std::uint32_t star = 0; star < 8; ++star) {
+        stars.push_back({towards(8.0F * static_cast<float>(star) + 2.5F, 30.5F), 120});
+    }
+    scene.renderer.set_stars(stars);
+
+    // 20 twinkles a second, and 256 parts of the clock to each.
+    const auto check_at = [&](double seconds, std::uint32_t clock) {
+        CAPTURE(seconds);
+        scene.view.stars = stars_at(seconds);
+        const auto drawn = scene.draw();
+        REQUIRE(painted(drawn).size() == stars.size());
+        for (std::uint32_t star = 0; star < stars.size(); ++star) {
+            CAPTURE(star);
+            CHECK(pixel_at(drawn, {8 * star + 2, 30}) == star_colour(120, star, clock));
+        }
+    };
+    check_at(0.0, 0);
+    check_at(0.03, 153);
+    check_at(0.11, 563);
+    check_at(7.3, 37376);
+    check_at(100000.25, 512001280);
+    // Stars of one brightness are not of one colour, and a star is not of one colour for long.
+    CHECK(star_colour(120, 4, 0) != star_colour(120, 5, 0));
+    CHECK(star_colour(120, 5, 0) != star_colour(120, 5, 563));
+
+    SUBCASE("for as long as the clock goes, which starts anew after its last part") {
+        // 2 to the power of 32 parts are 838,860.8 seconds.
+        check_at(838860.8 + 0.11, 563);
+    }
+    SUBCASE("and never to more than all of the brightness or to less than none") {
+        const std::vector<sky::Star> ends{{towards(2.5F, 30.5F), 250}, {towards(10.5F, 30.5F), 3}};
+        scene.renderer.set_stars(ends);
+        // A quarter of a second, 1,280 parts, at which the first would go past and the second below.
+        std::uint32_t quarter = 0;
+        const auto twinkle_of = [&](std::uint32_t star) {
+            return sky::star_twinkle(sky::star_chance(star, quarter * 1280));
+        };
+        while (twinkle_of(0) < 8 || twinkle_of(1) > -10) {
+            ++quarter;
+        }
+        scene.view.stars = stars_at(quarter * 0.25, 0.5F);
+        const auto drawn = scene.draw();
+        CHECK(pixel_at(drawn, {2, 30}) == star_colour(250, 0, quarter * 1280, 0.5F));
+        CHECK(pixel_at(drawn, {10, 30}) == star_colour(3, 1, quarter * 1280, 0.5F));
+    }
+}
+
+TEST_CASE("a star is a pixel in a picture of the heights the game was played at, and more in a higher one") {
+    CHECK(SkyRenderer::star_size(0) == 1);
+    CHECK(SkyRenderer::star_size(600) == 1);
+    CHECK(SkyRenderer::star_size(1080) == 1);
+    CHECK(SkyRenderer::star_size(1200) == 1);
+    CHECK(SkyRenderer::star_size(1439) == 1);
+    CHECK(SkyRenderer::star_size(1440) == 2);
+    CHECK(SkyRenderer::star_size(2160) == 3);
+    CHECK(SkyRenderer::star_size(4320) == 6);
+
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SUBCASE("two pixels wide and high from 1,440 lines, about where it stands") {
+        const VkExtent2D tall{64, 1440};
+        SkyScene scene(*graphics, tall);
+        scene.renderer.set_stars(std::vector<sky::Star>{{towards(40.7F, 700.7F, tall), 200}});
+        scene.view.stars = stars_at(0.0);
+        const auto drawn = scene.draw();
+        CHECK(painted(drawn) == std::vector<Pixel>{{40, 700}, {41, 700}, {40, 701}, {41, 701}});
+        CHECK(pixel_at(drawn, {41, 701}) == star_colour(200, 0, 0));
+    }
+    SUBCASE("three from 2,160 lines, with the pixel it stands in at the middle") {
+        const VkExtent2D taller{64, 2160};
+        SkyScene scene(*graphics, taller);
+        scene.renderer.set_stars(std::vector<sky::Star>{{towards(40.7F, 700.7F, taller), 200}});
+        scene.view.stars = stars_at(0.0);
+        const auto pixels = painted(scene.draw());
+        REQUIRE(pixels.size() == 9);
+        CHECK(pixels.front() == Pixel{39, 699});
+        CHECK(pixels.back() == Pixel{41, 701});
+    }
+}
+
+TEST_CASE("the moon is its picture on the camera's plane, the other way round from left to right") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    SkyRenderer::Pictures pictures;
+    pictures.moon = quarters_of(moon_side);
+    scene.renderer.set_pictures(pictures);
+    scene.view.moon = glm::vec3{0.0F, 0.0F, 1.0F};
+    check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_reach, moon_quarters);
+
+    SUBCASE("with the red sky's clouds as with the usual ones") {
+        scene.view.red_sky_clouds = true;
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_reach, moon_quarters);
+    }
+    SUBCASE("upright for the camera wherever in the sky it stands") {
+        const glm::vec3 rising = glm::normalize(glm::vec3{1.0F, 0.6F, 0.0F});
+        scene.view.moon = rising;
+        scene.look(rising);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_reach, moon_quarters);
+        scene.view.moon = glm::vec3{0.0F, 1.0F, 0.0F};
+        scene.look_up();
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_reach, moon_quarters);
+    }
+    SUBCASE("away from the middle it is not turned to the eye: it is as wide and as high on the plane") {
+        // Half as far to the right as ahead.
+        const glm::vec3 aside = glm::normalize(glm::vec3{0.5F, 0.0F, 1.0F});
+        scene.view.moon = aside;
+        const auto drawn = scene.draw();
+        const float ahead = sky::moon_distance * aside.z;
+        const float half = static_cast<float>(moon_side) * sky::moon_units_a_pixel / 2.0F / ahead;
+        check_colour(drawn, 0.5F + half - 0.04F, 0.1F, red);
+        check_colour(drawn, 0.5F + half + 0.04F, 0.1F, background);
+        check_colour(drawn, 0.5F - half + 0.04F, 0.1F, green);
+        check_colour(drawn, 0.5F - half - 0.04F, 0.1F, background);
+        check_colour(drawn, 0.6F, half - 0.04F, red);
+        check_colour(drawn, 0.6F, half + 0.04F, background);
+        check_colour(drawn, 0.6F, -half + 0.04F, white);
+        check_colour(drawn, 0.6F, -half - 0.04F, background);
+    }
+    SUBCASE("as large as its picture is, at twelve units to a pixel") {
+        pictures.moon = quarters_of(moon_side / 2);
+        scene.renderer.set_pictures(pictures);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, moon_reach, moon_quarters);
+    }
+    SUBCASE("mixed with the sky behind it by the alpha of its picture") {
+        pictures.moon = quarters_of(moon_side, 128);
+        scene.renderer.set_pictures(pictures);
+        const auto drawn = scene.draw();
+        const float share = 128.0F / 255.0F;
+        check_colour(drawn, -0.2F, 0.2F, mixed(green, share));
+        check_colour(drawn, 0.2F, 0.2F, mixed(red, share));
+        check_colour(drawn, 0.2F, -0.2F, mixed(white, share));
+        pictures.moon = quarters_of(moon_side, 0);
+        scene.renderer.set_pictures(pictures);
+        CHECK(painted(scene.draw()).empty());
+    }
+    SUBCASE("it is never too far to be drawn") {
+        scene.look({0.0F, 0.0F, 1.0F}, {0.0F, 1.0F, 0.0F}, 100.0F);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_reach, moon_quarters);
+    }
+    SUBCASE("not when the frame has none, nor without a picture of it") {
+        scene.view.moon.reset();
+        CHECK(painted(scene.draw()).empty());
+        scene.view.moon = glm::vec3{0.0F, 0.0F, 1.0F};
+        scene.renderer.set_pictures({});
+        CHECK(painted(scene.draw()).empty());
+    }
+}
+
+TEST_CASE("a cloud is its picture laid on its four corners, seen from below") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    SkyRenderer::Pictures pictures;
+    pictures.clouds = {quarters_of(4), square_of(1, {200, 100, 50})};
+    pictures.red_sky_clouds = {square_of(1, {90, 20, 10}), quarters_of(4)};
+    scene.renderer.set_pictures(pictures);
+    scene.look_up();
+    // 1,000 wide and 1,000 over the eye: it reaches halfway to each edge of the picture.
+    std::vector<sky::CloudQuad> clouds{cloud_over(1000.0F, 1000.0F)};
+    scene.view.clouds = clouds;
+    check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, cloud_quarters);
+
+    SUBCASE("each corner where it is: an edge that is twice as high shows half as far from the middle") {
+        clouds[0].corners[2].y = 2000.0F;
+        clouds[0].corners[3].y = 2000.0F;
+        const auto drawn = scene.draw();
+        // The middles of the picture's quarters are 1,750 and 1,250 over the eye.
+        check_colour(drawn, 250.0F / 1750.0F, 250.0F / 1750.0F, black);
+        check_colour(drawn, -250.0F / 1750.0F, 250.0F / 1750.0F, white);
+        check_colour(drawn, 0.2F, -0.2F, green);
+        check_colour(drawn, -0.2F, -0.2F, red);
+        // Where the cloud is 1,800 over the eye, its side is 500 of 1,800 from the middle.
+        check_colour(drawn, 300.0F / 1800.0F, 300.0F / 1800.0F, black);
+        check_colour(drawn, 0.3F, 300.0F / 1800.0F, background);
+        check_colour(drawn, 0.0F, 0.3F, background);
+        check_colour(drawn, 350.0F / 1150.0F, -350.0F / 1150.0F, green);
+        check_colour(drawn, 0.4F, 0.1F, background);
+    }
+    SUBCASE("in the small picture when it is of the small kind") {
+        clouds[0].picture = 1;
+        const auto drawn = scene.draw();
+        check_colour(drawn, 0.25F, 0.25F, {200, 100, 50});
+        check_colour(drawn, -0.25F, -0.25F, {200, 100, 50});
+        check_colour(drawn, 0.6F, 0.0F, background);
+    }
+    SUBCASE("in the red sky's pictures under the red sky") {
+        scene.view.red_sky_clouds = true;
+        check_colour(scene.draw(), 0.25F, 0.25F, {90, 20, 10});
+        clouds[0].picture = 1;
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, cloud_quarters);
+    }
+    SUBCASE("its picture goes round at its edges, where the last row is mixed with the first") {
+        // A pixel of the frame is an eighth of one of the picture's: the first is the half of it
+        // past the edge.
+        const float of_the_edge = 0.5F + 0.5F / 8.0F;
+        const auto drawn = scene.draw();
+        check_colour(drawn, -0.25F, 0.49F, mixed(white, of_the_edge, red));
+        check_colour(drawn, 0.25F, 0.49F, mixed(black, of_the_edge, green));
+    }
+    SUBCASE("never too far, nor too near, to be drawn") {
+        scene.look({0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 1.0F}, 100.0F);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, cloud_quarters);
+        clouds[0] = cloud_over(0.5F, 0.5F);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, cloud_quarters);
+    }
+    SUBCASE("the pictures it is given take the place of those it had") {
+        pictures.clouds[0] = square_of(2, {10, 200, 30});
+        scene.renderer.set_pictures(pictures);
+        check_colour(scene.draw(), 0.25F, 0.25F, {10, 200, 30});
+        scene.renderer.set_pictures({});
+        CHECK(painted(scene.draw()).empty());
+    }
+}
+
+TEST_CASE("a cloud is drawn in the light of the day, as faintly as its opacity says") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    SkyRenderer::Pictures pictures;
+    pictures.clouds = {square_of(1, white), square_of(1, {255, 128, 0}, 128)};
+    scene.renderer.set_pictures(pictures);
+    scene.look_up();
+    std::vector<sky::CloudQuad> clouds{cloud_over(1000.0F, 1000.0F)};
+    scene.view.clouds = clouds;
+
+    SUBCASE("its picture times the light, which is cut to whole numbers of 255") {
+        scene.view.cloud_light = {200.9F, 100.2F, 50.7F};
+        check_colour(scene.draw(), 0.0F, 0.0F, {200, 100, 50});
+        CHECK(pixel_at(scene.draw(), {32, 32}) == Rgb{200, 100, 50});
+    }
+    SUBCASE("mixed with the sky behind it by its opacity of 255") {
+        scene.view.cloud_light = {200.0F, 100.0F, 50.0F};
+        clouds[0].opacity = sky::Clouds::full_opacity;
+        check_colour(scene.draw(), 0.0F, 0.0F, mixed({200, 100, 50}, 48.0F / 255.0F));
+        clouds[0].opacity = 7;
+        check_colour(scene.draw(), 0.0F, 0.0F, mixed({200, 100, 50}, 7.0F / 255.0F));
+    }
+    SUBCASE("and by the alpha of its picture with it") {
+        clouds[0].picture = 1;
+        clouds[0].opacity = 128;
+        const float share = 128.0F / 255.0F * 128.0F / 255.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, mixed({255, 128, 0}, share));
+    }
+    SUBCASE("the moon is not in that light") {
+        pictures.moon = square_of(moon_side, {250, 240, 230});
+        scene.renderer.set_pictures(pictures);
+        scene.view.cloud_light = {10.0F, 10.0F, 10.0F};
+        scene.view.clouds = {};
+        scene.view.moon = glm::vec3{0.0F, 1.0F, 0.0F};
+        check_colour(scene.draw(), 0.0F, 0.0F, {250, 240, 230});
+    }
+}
+
+TEST_CASE("the sky is drawn in its order: the stars, the moon over them, and the clouds as they are given") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    SkyRenderer::Pictures pictures;
+    pictures.moon = square_of(moon_side, {250, 240, 230});
+    pictures.clouds = {square_of(1, red), square_of(1, green)};
+    scene.renderer.set_pictures(pictures);
+
+    SUBCASE("a star behind the moon is hidden by it") {
+        scene.renderer.set_stars(std::vector<sky::Star>{{towards(30.5F, 30.5F), 255}, {towards(4.5F, 4.5F), 255}});
+        scene.view.stars = stars_at(0.0);
+        scene.view.moon = glm::vec3{0.0F, 0.0F, 1.0F};
+        const auto drawn = scene.draw();
+        CHECK(pixel_at(drawn, {30, 30}) == Rgb{250, 240, 230});
+        CHECK(pixel_at(drawn, {4, 4}) == star_colour(255, 1, 0));
+    }
+    SUBCASE("a cloud is over the moon") {
+        scene.look_up();
+        scene.view.moon = glm::vec3{0.0F, 1.0F, 0.0F};
+        const std::vector<sky::CloudQuad> clouds{cloud_over(400.0F, 1000.0F)};
+        scene.view.clouds = clouds;
+        const auto drawn = scene.draw();
+        check_colour(drawn, 0.0F, 0.0F, red);
+        check_colour(drawn, 0.3F, 0.0F, {250, 240, 230});
+    }
+    SUBCASE("a later cloud is over an earlier one, whichever is the higher") {
+        scene.look_up();
+        std::vector<sky::CloudQuad> clouds{cloud_over(1000.0F, 1000.0F, 0), cloud_over(1000.0F, 2000.0F, 1)};
+        scene.view.clouds = clouds;
+        check_colour(scene.draw(), 0.0F, 0.0F, green);
+        check_colour(scene.draw(), 0.4F, 0.4F, red);
+        std::swap(clouds[0], clouds[1]);
+        check_colour(scene.draw(), 0.0F, 0.0F, red);
+    }
+    SUBCASE("as many clouds as a frame has") {
+        scene.look_up();
+        std::vector<sky::CloudQuad> clouds;
+        for (int i = 0; i < 100; ++i) {
+            clouds.push_back(cloud_over(100.0F, 1000.0F, i == 99 ? 1 : 0));
+        }
+        scene.view.clouds = clouds;
+        check_colour(scene.draw(), 0.0F, 0.0F, green);
+    }
+}
+
+TEST_CASE("the sky has no depth: what is drawn after it is in front of it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    CoverScene scene(*graphics);
+    scene.stand(quarters_of(8));
+    scene.look_at_it();
+    SkyRenderer sky_renderer(*graphics, scene.target.render_pass());
+    SkyRenderer::Pictures pictures;
+    pictures.moon = square_of(moon_side, {250, 240, 230});
+    pictures.clouds = {square_of(1, {90, 90, 90}), square_of(1, {90, 90, 90})};
+    sky_renderer.set_pictures(pictures);
+
+    SkyRenderer::View view;
+    view.eye_to_clip = scene.eye_to_clip;
+    view.moon = glm::vec3{0.0F, 0.0F, 1.0F};
+    // A cloud that stands across the view, nearer than the sprite.
+    const std::vector<sky::CloudQuad> clouds{
+        {{{{-300.0F, 300.0F, 500.0F}, {300.0F, 300.0F, 500.0F}, {300.0F, -300.0F, 500.0F}, {-300.0F, -300.0F, 500.0F}}},
+         0,
+         255}};
+    view.clouds = clouds;
+
+    const auto drawn = scene.target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) {
+            sky_renderer.draw(commands, extent, view);
+            scene.renderer.draw(commands, extent, scene.eye_to_clip, scene.eye);
+        },
+        blue);
+    check_colour(drawn, -0.25F, 0.25F, red);
+    check_colour(drawn, 0.25F, 0.25F, green);
+    check_colour(drawn, -0.25F, -0.25F, white);
+    check_colour(drawn, 0.25F, -0.25F, black);
+    check_colour(drawn, 0.55F, 0.55F, {90, 90, 90});
+    check_colour(drawn, 0.7F, 0.0F, background);
+
+    SUBCASE("nor does it ask for any: drawn last, it is over what stands right before the eye") {
+        scene.look_at_it(0.0F, 0.0F, 1.5);
+        view.eye_to_clip = scene.eye_to_clip;
+        const auto alone = scene.draw();
+        const auto over = scene.target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                scene.renderer.draw(commands, extent, scene.eye_to_clip, scene.eye);
+                sky_renderer.draw(commands, extent, view);
+            },
+            blue);
+        // The sprite fills the view, and the cloud lies over the middle of it.
+        for (const float side : {-0.8F, 0.8F}) {
+            CHECK(colour_at(alone, side, side) != background);
+            CHECK(colour_at(over, side, side) == colour_at(alone, side, side));
+        }
+        check_colour(over, 0.25F, 0.25F, {90, 90, 90});
+        check_colour(over, -0.25F, -0.25F, {90, 90, 90});
     }
 }

@@ -63,6 +63,7 @@ struct Options {
     bool no_water = false;
     bool no_party_light = false;
     bool no_fog = false;
+    bool no_sky = false;
     std::optional<float> hour;
     fs::path import_dir;
     std::optional<fs::path> shot;
@@ -110,6 +111,8 @@ int usage() {
                  "  --no-party-light      Show a level without the light that a member of the\n"
                  "                        party carries, which the camera carries here\n"
                  "  --no-fog              Show a level or the overworld without its fog\n"
+                 "  --no-sky              Show the overworld or a level under the sky without the\n"
+                 "                        stars, the moon and the clouds\n"
                  "  --hour <0-24>         The hour that a level under the sky colours its fog by, and\n"
                  "                        that lights the overworld, 12 if not given\n"
                  "  --overworld           Show the overworld\n"
@@ -158,12 +161,12 @@ int usage() {
                  "Down for the level before and after, R to go back to the start, L for the walls lit,\n"
                  "unlit and as light alone, M to move the lightmaps where their samples were taken and\n"
                  "back, O for the props, F to open and to shut the doors, H to hide and to show the\n"
-                 "water, T for the party's light, G for the fog, Escape to leave.\n\n"
+                 "water, T for the party's light, G for the fog, Y for the sky, Escape to leave.\n\n"
                  "Over the overworld: the same keys to move and to look around, N and P for the next\n"
                  "and the previous arrival, Page Up and Page Down for the hour before and after, R to\n"
                  "go back to the start, L for the ground lit, unlit and as light alone, K for the\n"
-                 "roads, H for the water, G for the fog, V and C to draw the ground a quarter farther\n"
-                 "and as much less far, Escape to leave.\n";
+                 "roads, H for the water, G for the fog, Y for the sky, V and C to draw the ground a\n"
+                 "quarter farther and as much less far, Escape to leave.\n";
     return 2;
 }
 
@@ -267,6 +270,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.no_party_light = true;
         } else if (arg == "--no-fog") {
             options.no_fog = true;
+        } else if (arg == "--no-sky") {
+            options.no_sky = true;
         } else if (arg == "--hour") {
             options.hour = number<float>(value(), "an hour");
         } else if (arg == "--zoom") {
@@ -315,7 +320,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         options.arrival || options.reach || options.no_roads || options.no_vsync || options.no_cover ||
         options.no_placed;
     const bool for_a_flight_only = options.place || options.unlit || options.light_alone || options.no_water ||
-                                   options.no_fog || options.hour || options.no_props;
+                                   options.no_fog || options.no_sky || options.hour || options.no_props;
     const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
                                        (!options.level && for_a_level_only) ||
                                        (!options.overworld && for_the_overworld_only) ||
@@ -788,6 +793,7 @@ int main(int argc, char** argv) {
             level.water = !options->no_water;
             level.party_light = !options->no_party_light;
             level.fog = !options->no_fog;
+            level.sky = !options->no_sky;
             level.hour = options->hour.value_or(level.hour);
             level.seconds = options->seconds;
             level.import_dir = options->import_dir;
@@ -814,6 +820,7 @@ int main(int argc, char** argv) {
             terrain.cover = !options->no_cover;
             terrain.placed = !options->no_placed;
             terrain.fog = !options->no_fog;
+            terrain.sky = !options->no_sky;
             terrain.hour = options->hour.value_or(terrain.hour);
             terrain.seconds = options->seconds;
             terrain.reach = options->reach;

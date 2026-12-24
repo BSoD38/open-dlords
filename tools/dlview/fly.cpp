@@ -25,6 +25,11 @@ glm::mat4 Fly::to_clip(float aspect) const {
            glm::lookAtLH(position, position + ahead(), up);
 }
 
+glm::mat4 Fly::eye_to_clip(float aspect) const {
+    return odl::render::ModelRenderer::perspective(field_of_view, aspect, nearest, farthest) *
+           glm::lookAtLH(glm::vec3(0.0F), ahead(), up);
+}
+
 void Fly::move(glm::vec3 along) {
     const glm::vec3 right{std::cos(yaw), 0.0F, -std::sin(yaw)};
     position += right * along.x + up * along.y + ahead() * along.z;

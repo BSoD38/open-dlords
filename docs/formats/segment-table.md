@@ -246,7 +246,7 @@ the last hour running on into the first:
 Two more routines of the Collector's Edition ask for the daylight: `0051ac40`, which makes
 [the light of the day on the terrain](../systems/terrain-drawing.md#the-light-of-the-day),
 and the part of the fog routine that passes 0.8 less the daylight, and no less than 0, on
-to `0052cf60`. What the second does with it has not been read.
+to `0052cf60`: it is how strongly [the stars](../systems/sky-drawing.md#the-stars) show.
 
 The colours are 16-bit numbers in the data of the executable, from `00604b64` in the
 Collector's Edition and `00754a9c` in the Steam release, and the rules are the cases of a
@@ -271,7 +271,8 @@ The Steam release adds two things to the routine, neither of which is imported:
 
 The loader sets up the sky (1.5C `0051b650`, Steam `0053f120`) for exactly the segments it
 gives rule 1, in both releases: 15, 36, 37, 39, 40, 41, 43 and 46. The terrain sets up its
-own. The colour routine treats rules 0 and 1 alike.
+own. The colour routine treats rules 0 and 1 alike. What the sky is made of is in
+[sky-drawing.md](../systems/sky-drawing.md).
 
 ### Changes while a segment runs
 
@@ -312,7 +313,8 @@ this out: level 1 has the segment's settings.
 ### Settings that are not imported
 
 The zoom is the same for every segment: 1.6 in the Collector's Edition (`0040cbf0`) and
-1.3 in the Steam release (`0040f8b0`). Its part in the projection has not been decoded.
+1.3 in the Steam release (`0040f8b0`). The size of the screen is divided by it in
+[the game's perspective](../systems/sky-drawing.md#the-games-perspective).
 
 The rest the loader stores straight into globals, with no routine or text to find them by
 in another build of the game:
@@ -324,8 +326,8 @@ in another build of the game:
 - The size of a lightmap sample at `0060070c`: 64 for every segment with levels, which is
   the constant of [level.md](level.md#lightmaps-lf-and-ls), and 128 for the terrain.
 - `006a3510`, set with the sky and for the terrain, without which `00401590` draws
-  nothing; what it draws, when it is dark, has not been read. `006a3514`, which has the
-  screen cleared to black under the sky.
+  nothing: it draws [the stars](../systems/sky-drawing.md#the-stars). `006a3514`, which
+  has the screen cleared to black under the sky.
 
 ## Where the party arrives
 
@@ -581,7 +583,6 @@ original data: it belongs in the user's data folder and never in the repository.
   wherever the imported settings come from.
 - The grey of the Steam release's fourth sky and the mist of its rules 7 and 8, above,
   which are not imported, and what tells rule 8 from rule 7.
-- What the number that the fog routine makes from the daylight does (1.5C `0052cf60`).
 - What the fifth number of the fog is for. Apart from the loader, only a routine that
   changes the five numbers step by step touches it (1.5C `0049ca10`).
 - How the overworld segments 0 to 3 are built, and the objects placed on the terrain.

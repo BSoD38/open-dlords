@@ -3,6 +3,7 @@
 #include "fly.h"
 #include "level_library.h"
 #include "model_library.h"
+#include "sky_view.h"
 #include "timing.h"
 #include "window.h"
 
@@ -19,6 +20,7 @@
 #include "engine/render/level_renderer.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
+#include "engine/sky/sky.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -53,10 +55,11 @@ float aspect(VkExtent2D size) {
 class Stage {
 public:
     // `models` is nothing when the props are not wanted.
-    Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, const LevelLibrary& library,
-          const ModelLibrary* models, const LevelOptions& options)
+    Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, SkyView& sky,
+          const LevelLibrary& library, const ModelLibrary* models, const LevelOptions& options)
         : water_shown(options.water), party_light_shown(options.party_light), fog_shown(options.fog),
-          renderer_(renderer), prop_renderer_(prop_renderer), library_(library), models_(models), options_(options),
+          sky_shown(options.sky), renderer_(renderer), prop_renderer_(prop_renderer), sky_(sky), library_(library),
+          models_(models), options_(options),
           party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light) {}
 
     Fly camera;
@@ -64,6 +67,7 @@ public:
     bool water_shown = true;
     bool party_light_shown = true;
     bool fog_shown = true;
+    bool sky_shown = true;
 
     std::size_t index() const { return index_; }
 
@@ -83,6 +87,8 @@ public:
         has_water_ = level_.water.has_value();
         level_.water.reset();
         fog_ = fog_of_the_level();
+        under_the_sky_ = library_.segments() != nullptr && level_.home &&
+                         sky::over_level(*library_.segments(), level_.home->segment, level_.home->number);
         if (where_the_options_say && options_.waypoint && *options_.waypoint >= level_.waypoints.size()) {
             throw std::runtime_error(level_.name + " has " + std::to_string(level_.waypoints.size()) + " waypoints");
         }
@@ -117,6 +123,13 @@ public:
     void draw(VkCommandBuffer commands, VkExtent2D extent) {
         const auto to_clip = camera.to_clip(aspect(extent));
         const formats::Vec3 feet{camera.position.x, camera.position.y - eyes_over_feet, camera.position.z};
+        if (sky_shown && under_the_sky_) {
+            const auto& home = *level_.home;
+            sky_.draw(commands, extent, camera.eye_to_clip(aspect(extent)),
+                      {home.segment, home.x + double{camera.position.x} * level::world_units_per_level_unit,
+                       home.z + double{camera.position.z} * level::world_units_per_level_unit, hour(), daylight(),
+                       fog_colour()});
+        }
         renderer_.fog = fog_shown ? fog_ : std::nullopt;
         renderer_.lights.clear();
         if (party_light_shown) {
@@ -156,6 +169,7 @@ public:
             flicker_ = static_cast<unsigned>(flickering_() % level::PartyLight::flickers);
         }
         prop_renderer_.advance(seconds);
+        sky_.advance(seconds);
         const bool turning_on = doors_open_ && std::ranges::any_of(level_.doors, &level::Door::turns_without_end);
         if (seconds <= 0.0F || !(doors_moving_ || turning_on)) {
             return;
@@ -241,6 +255,9 @@ public:
         }
         if (fog_ && !fog_shown) {
             shown += ", no fog";
+        }
+        if (under_the_sky_) {
+            shown += sky_shown ? ", under the sky" : ", sky hidden";
         }
         return level_.name + ", " + std::to_string(level_.mesh.drawn_faces) + " faces" + shown + ", at " +
                whole(camera.position.x) + "," + whole(camera.position.y) + "," + whole(camera.position.z) +
@@ -343,22 +360,29 @@ private:
         }
     }
 
+    float hour() const { return std::clamp(options_.hour, 0.0F, 24.0F); }
+
+    // The three that follow are for a level of a segment.
+    float daylight() const {
+        const auto whole_hour = static_cast<std::size_t>(hour()) % data::SegmentTable::hours_per_day;
+        return library_.segments()->daylight_at(whole_hour, hour() - std::floor(hour()));
+    }
+
+    // A number without a rule gives black.
+    data::FogColour::Rgb fog_colour() const {
+        const auto& colours = library_.segments()->fog_colours;
+        return level_.settings->fog_colour < colours.size() ? colours[level_.settings->fog_colour].at(daylight())
+                                                            : data::FogColour::Rgb{};
+    }
+
     // By the hour and the release: the colour of a level under the sky follows the daylight.
     std::optional<level::Fog> fog_of_the_level() const {
-        const auto* segments = library_.segments();
-        if (segments == nullptr || !level_.settings) {
+        if (library_.segments() == nullptr || !level_.settings) {
             return std::nullopt;
         }
-        const auto hour = std::clamp(options_.hour, 0.0F, 24.0F);
-        const auto whole_hour = static_cast<std::size_t>(hour) % data::SegmentTable::hours_per_day;
-        const float daylight = segments->daylight_at(whole_hour, hour - std::floor(hour));
-        // A number without a rule gives black.
-        level::Colour colour{};
-        if (level_.settings->fog_colour < segments->fog_colours.size()) {
-            const auto rgb = segments->fog_colours[level_.settings->fog_colour].at(daylight);
-            colour = {static_cast<float>(rgb[0]) / 255.0F, static_cast<float>(rgb[1]) / 255.0F,
-                      static_cast<float>(rgb[2]) / 255.0F};
-        }
+        const auto rgb = fog_colour();
+        const level::Colour colour{static_cast<float>(rgb[0]) / 255.0F, static_cast<float>(rgb[1]) / 255.0F,
+                                   static_cast<float>(rgb[2]) / 255.0F};
         return level::fog_of(*level_.settings, colour,
                              library_.steam_release() ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance);
     }
@@ -442,6 +466,7 @@ private:
 
     render::LevelRenderer& renderer_;
     render::ModelRenderer& prop_renderer_;
+    SkyView& sky_;
     const LevelLibrary& library_;
     const ModelLibrary* models_;
     const LevelOptions& options_;
@@ -472,6 +497,7 @@ private:
     std::minstd_rand flickering_;
     unsigned flicker_ = 0;
     std::optional<level::Fog> fog_;
+    bool under_the_sky_ = false;
     Fly start_;
     std::size_t index_ = 0;
     std::size_t waypoint_ = 0;
@@ -515,7 +541,8 @@ int shoot_level(const LevelOptions& options) {
     render::LevelRenderer renderer(device, target.render_pass());
     render::ModelRenderer prop_renderer(device, target.render_pass());
     apply(options, renderer);
-    Stage stage(renderer, prop_renderer, library, models ? &*models : nullptr, options);
+    SkyView sky(device, target.render_pass(), options.game_dir, library.steam_release());
+    Stage stage(renderer, prop_renderer, sky, library, models ? &*models : nullptr, options);
     stage.show(index, true);
     stage.advance(options.seconds);
     const auto picture = target.render(
@@ -550,7 +577,8 @@ int show_level(const LevelOptions& options) {
     render::LevelRenderer renderer(device, target.render_pass());
     render::ModelRenderer prop_renderer(device, target.render_pass());
     apply(options, renderer);
-    Stage stage(renderer, prop_renderer, library, models ? &*models : nullptr, options);
+    SkyView sky(device, target.render_pass(), options.game_dir, library.steam_release());
+    Stage stage(renderer, prop_renderer, sky, library, models ? &*models : nullptr, options);
     stage.show(index, true);
 
     const std::size_t count = library.names().size();
@@ -617,6 +645,9 @@ int show_level(const LevelOptions& options) {
                     break;
                 case SDLK_G:
                     stage.fog_shown = !stage.fog_shown;
+                    break;
+                case SDLK_Y:
+                    stage.sky_shown = !stage.sky_shown;
                     break;
                 default:
                     break;

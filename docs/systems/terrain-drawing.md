@@ -21,7 +21,7 @@ cells, a block 128 cells.
    draw as their children (`00534470`, by the rule in
    [terrain.md](../formats/terrain.md#level-of-detail)). A second walk (`00534370`) goes to
    the four sides of every node that is drawn whole (`005342f0`).
-3. It sets the fog (`0040e6a0`) and draws the sky (`0051b080`).
+3. It sets the fog (`0040e6a0`) and draws [the sky](sky-drawing.md) (`0051b080`).
 4. It sets the device for the ground (`00410420`) and draws the chosen nodes (`00534af0`),
    a tile with `00535300`.
 5. It draws the scenery (`00534820`, `00534910`).
@@ -580,7 +580,6 @@ game's distance, which is of its fog, its far plane and the four by four blocks 
 
 It does not yet draw:
 
-- The sky.
 - The items and the monsters of `TERRDATA.LST`.
 - What streams from a placed prop, such as the fire of a camp, and the second model of a
   kind that has one. A placed prop that moves holds the start of its model's own
@@ -588,7 +587,8 @@ It does not yet draw:
 - The dimming of one gate's sun by where the player stands.
 - The light of light sources on the ground and on the scenery, and so the light the party
   carries.
-- The Steam release's weather, which greys the fog.
+- The Steam release's weather, which greys the fog, and its
+  [sky of models](sky-drawing.md#the-steam-releases-sky-of-models).
 
 ## Open points
 

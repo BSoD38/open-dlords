@@ -30,6 +30,8 @@ struct LevelOptions {
     // The light that a member of the party would carry where the camera is.
     bool party_light = true;
     bool fog = true;
+    // The stars, the moon and the clouds over a level under the sky.
+    bool sky = true;
     // Of the day, from 0 to 24: what a level under the sky colours its fog by.
     float hour = 12.0F;
     // How long the level's clock has run when a shot is taken.

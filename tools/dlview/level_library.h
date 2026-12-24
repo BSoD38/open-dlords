@@ -40,8 +40,18 @@ struct Level {
     std::vector<odl::level::Door> doors;
     // Of a level with water, when the install has the pictures.
     std::optional<odl::level::WaterPictures> water;
-    // What the first segment with the level sets while the party is on it; none in a library
-    // made without the segments.
+    // Where the first segment with the level has it.
+    struct Home {
+        std::size_t segment = 0;
+        // Among the segment's levels, counted from 1.
+        std::size_t number = 0;
+        // Where the level's origin stands in the world, in world units.
+        double x = 0;
+        double z = 0;
+    };
+    // None in a library made without the segments.
+    std::optional<Home> home;
+    // What that segment sets while the party is on the level.
     std::optional<odl::data::SegmentSettings> settings;
     glm::vec3 centre{0.0F};
 };

@@ -45,13 +45,17 @@ std::string mirrored_on(const data::SegmentTable* segments, const std::string& l
     return std::string(mirrored_at_the_start);
 }
 
-std::optional<data::SegmentSettings> settings_on(const data::SegmentTable* segments, const std::string& level) {
+// The first segment with the level that sets something while the party is on it.
+std::optional<Level::Home> home_of(const data::SegmentTable* segments, const std::string& level) {
     if (segments != nullptr) {
         const auto wanted = lower(level);
-        for (const auto& segment : segments->segments) {
+        for (std::size_t number = 0; number < segments->segments.size(); ++number) {
+            const auto& segment = segments->segments[number];
             for (std::size_t i = 0; i < segment.levels.size(); ++i) {
-                if (lower(segment.levels[i].name) == wanted && (segment.levels[i].settings || segment.settings)) {
-                    return segment.settings_on(i + 1);
+                const auto& candidate = segment.levels[i];
+                if (lower(candidate.name) == wanted && (candidate.settings || segment.settings)) {
+                    return Level::Home{number, i + 1, double{data::SegmentLevel::cell_size} * candidate.x,
+                                       double{data::SegmentLevel::cell_size} * candidate.z};
                 }
             }
         }
@@ -174,7 +178,10 @@ Level LevelLibrary::load(std::size_t index) const {
     if (level.mesh.water_faces != 0) {
         level.water = water_of(name);
     }
-    level.settings = settings_on(segments_, name);
+    level.home = home_of(segments_, name);
+    if (level.home) {
+        level.settings = segments_->segments[level.home->segment].settings_on(level.home->number);
+    }
     level.solids = std::move(bsp);
     return level;
 }

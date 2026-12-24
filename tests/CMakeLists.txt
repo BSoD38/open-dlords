@@ -28,6 +28,7 @@ add_executable(odl_tests
     picture_test.cpp
     scene_test.cpp
     segment_test.cpp
+    sky_test.cpp
     terrain_ground_test.cpp
     terrain_loader_test.cpp
     terrain_scenery_test.cpp
@@ -35,7 +36,8 @@ add_executable(odl_tests
     game_data_test.cpp
 )
 target_link_libraries(odl_tests
-    PRIVATE odl::model odl::level odl::terrain odl::importer odl::data odl::formats doctest::doctest odl_warnings
+    PRIVATE odl::model odl::level odl::terrain odl::sky odl::importer odl::data odl::formats doctest::doctest
+            odl_warnings
 )
 
 add_test(NAME odl_tests COMMAND odl_tests)

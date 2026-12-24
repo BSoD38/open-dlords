@@ -185,6 +185,9 @@ release shown: the Steam release where the install has `DLSteamEdition.exe`, a f
 viewer looks for and does not open. The fog comes from [the import](#the-import): with
 `--no-props` there is none.
 
+A level under the sky has [the sky](#the-sky) over it, where its walls leave the view open.
+Which levels those are comes from the import too.
+
 | Option | Does |
 |---|---|
 | `--waypoint <number>` | Stands at that waypoint of the level, eyes a little above it, looking the way of its first link. Without it the viewer takes the first waypoint that leads to another; some levels begin with waypoints outside their walls that lead nowhere |
@@ -198,8 +201,9 @@ viewer looks for and does not open. The fog comes from [the import](#the-import)
 | `--no-water` | Shows every level without its water |
 | `--no-party-light` | Shows every level without the light the party carries |
 | `--no-fog` | Shows every level without its fog, on the viewer's own background |
-| `--hour <0-24>` | The hour that a level under the sky colours its fog by. Noon without it |
-| `--seconds <s>` | With `--shot`: how long the level has run, for its water, the scrolling textures of its props and, with `--doors`, a door that turns without end |
+| `--no-sky` | Shows a level under the sky without its stars, moon and clouds |
+| `--hour <0-24>` | The hour that a level under the sky colours its fog by, and that its sky goes by. Noon without it |
+| `--seconds <s>` | With `--shot`: how long the level has run, for its water, the scrolling textures of its props, the clouds over it and, with `--doors`, a door that turns without end |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -220,12 +224,14 @@ viewer looks for and does not open. The fog comes from [the import](#the-import)
 | H | The water, hidden and shown |
 | T | The light the party carries, off and on |
 | G | The fog, off and on |
+| Y | The sky of a level under it, hidden and shown |
 | Escape | Leaves |
 
 The window's title has the level's name, the number of faces drawn, what is shown of the
 light when that is not the game's, how many of the props were in sight in the last frame,
 the number of doors and whether they are open, whether the level has water, whether the
-party's light or the fog is off, and where the camera is, which `--at` takes.
+party's light or the fog is off, whether the level is under the sky, and where the camera
+is, which `--at` takes.
 
 What is not there yet:
 
@@ -239,7 +245,7 @@ What is not there yet:
 - The sprites and flames that go with a prop, such as a torch's flame and the fire on the
   logs of a fireplace, which are dark here but for the glow of the light at their heart.
   The leaves of a tree in a pot are drawn.
-- The monsters and items of the level, and the sky.
+- The monsters and items of the level.
 
 Props the game makes without drawing them, or switched off, are left out. A prop whose
 model the install has no file for is left out too, and the viewer says how many: the Steam
@@ -302,7 +308,7 @@ The light of the day, the reach of the fog and how near its edge a tile's pictur
 are those of the release shown, which the viewer tells by `DLSteamEdition.exe` as for a
 level. In the south-west of the land the ground is lit red and the fog is that of the
 game's red sky. The fog, the hours and the places of arrival come from
-[the import](#the-import).
+[the import](#the-import). Over the land is [the sky](#the-sky).
 
 | Option | Does |
 |---|---|
@@ -320,7 +326,8 @@ game's red sky. The fog, the hours and the places of arrival come from
 | `--no-cover` | Leaves the ground cover out |
 | `--no-placed` | Leaves out the props that are placed by hand |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
-| `--seconds <s>` | With `--shot`: how long the water has run and the wind has blown |
+| `--no-sky` | Leaves out the stars, the moon and the clouds |
+| `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown and the clouds have drifted |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -341,6 +348,7 @@ game's red sky. The fog, the hours and the places of arrival come from
 | U | The ground cover, hidden and shown |
 | B | The placed props, hidden and shown |
 | G | The fog, off and on |
+| Y | The sky, hidden and shown |
 | V, C | The ground drawn a quarter farther, and as much less far, between 8 and 4,096 cells |
 | Escape | Leaves |
 
@@ -352,12 +360,47 @@ were shown over the last half second.
 
 What is not there yet:
 
-- The sky: where no ground is drawn the window has the colour of the fog.
 - The items and monsters placed on the terrain, and the fire and the flames of its props.
 - The fading of a prop near the view's end: it is there or not.
 - The light the party carries, and every other light on the ground and on the props.
 - The Steam release's weather.
 - The camera goes through the ground and under the water, which it sees from below.
+
+## The sky
+
+Over the overworld, and over a level of one of the eight segments the game gives a sky,
+the viewer draws the sky as the game does
+([systems/sky-drawing.md](systems/sky-drawing.md)), before everything else of a frame and
+behind it:
+
+- The stars, from when the daylight falls under four fifths: 1,024 points that twinkle,
+  each a grey mixed with the colour of the fog.
+- The moon, which rises in the east after half past five in the evening, is overhead at
+  midnight and sets before half past six.
+- 24 clouds that drift north, in the light of the day: bright at noon, dark at night.
+
+`--hour` sets the hour for all three, and over the overworld Page Up and Page Down change
+it. Under the overworld's red sky there are neither moon nor stars, and the clouds are that
+sky's own.
+
+The two releases differ over a level. The Steam release shows its levels the moon and the
+stars. The Collector's Edition shows them neither, and lights their clouds red at every
+hour: it takes each of these levels to lie under the red sky
+([systems/sky-drawing.md](systems/sky-drawing.md#where-there-is-a-sky)). The viewer does
+as the release shown does.
+
+The pictures are those of the install's `sky` folder. One that cannot be read is told of
+and left out. Where the game scatters its stars and its clouds by chance, the viewer
+scatters them the same way in every run. In a picture of 1,440 lines or more a star is
+more than one pixel, so that the stars show as well as on a screen of the game's time.
+
+What is not there yet:
+
+- The models of the sky that the Steam release draws behind its stars: its sky is the
+  colour of the fog here, as the Collector's Edition's is in the game.
+- The game's field of view, which is known now
+  ([systems/sky-drawing.md](systems/sky-drawing.md#the-games-perspective)) and is not the
+  viewer's: the moon and the clouds are not quite the size they have on the game's screen.
 
 ## The import
 
@@ -404,6 +447,9 @@ are written again only when the executable is another one or the formats have ch
 | `odl::render::SceneryRenderer` | Draws the props of the blocks it is given, the scenery's and the placed ones, from where the eye is, in the sun of the day, through `ModelRenderer`, and their ground cover through `CoverRenderer` |
 | `odl::render::CoverRenderer` | Draws the ground cover of the blocks it is given: each sprite stood up, swayed, lit, fogged and faded by the card |
 | `odl::render::TerrainRenderer` | Draws blocks of the overworld from where the eye is: the ground with its textures from one stack, its roads and its colour, and the water. Leaves out the blocks that `out_of_sight` finds beyond an edge of the view |
+| `odl::sky::stars`, `star_colour`, `moon_direction`, `Clouds` | The sky as the game makes it: where its stars are and what colour each has, where the moon stands at an hour, and its clouds as they drift and fade |
+| `odl::sky::under_red_sky`, `over_level` | Where each release leaves out the moon and the stars, and which levels have a sky |
+| `odl::render::SkyRenderer` | Draws the stars as pixels, then the moon and the clouds, around the eye and without depth, before the rest of a frame |
 | `tools/dlview` | The window, the camera and the command line |
 
 `odl::model` and `odl::level` need no graphics device, and neither do their tests.
