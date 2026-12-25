@@ -1,5 +1,6 @@
 odl_module(sky
-    USES terrain data formats
+    USES model terrain data formats
     SOURCES
         sky.cpp
+        sky_models.cpp
 )

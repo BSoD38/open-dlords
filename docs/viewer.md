@@ -225,8 +225,9 @@ another of the items its record allows than it does in a given game.
 | `--no-water` | Shows every level without its water |
 | `--no-party-light` | Shows every level without the light the party carries |
 | `--no-fog` | Shows every level without its fog, on the viewer's own background |
-| `--no-sky` | Shows a level under the sky without its stars, moon and clouds |
+| `--no-sky` | Shows a level under the sky without its sky |
 | `--hour <0-24>` | The hour that a level under the sky colours its fog by, and that its sky goes by. Noon without it |
+| `--weather <0-3>` | The weather of the Steam release's [sky](#the-sky), from fair to overcast. Fair without it |
 | `--seconds <s>` | With `--shot`: how long the level has run, for its water, the scrolling textures of its props, the clouds over it and, with `--doors`, a door that rotates without end |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
@@ -252,14 +253,15 @@ another of the items its record allows than it does in a given game.
 | T | The light the party carries, off and on |
 | G | The fog, off and on |
 | Y | The sky of a level under it, hidden and shown |
+| Home, End | The weather before, the weather after, of the Steam release |
 | Escape | Leaves |
 
 The window's title has the level's name, the number of faces drawn, what is shown of the
 light when that is not the game's, how many of the props were visible in the last frame, the
 number of monsters and of items and whether they are hidden, whether the monsters are without
 their gear, the number of doors and whether they are open, whether the level has water,
-whether the party's light or the fog is off, whether the level is under the sky, and the
-camera position, which `--at` takes.
+whether the party's light or the fog is off, whether the level is under the sky and, with the
+Steam release, in which weather, and the camera position, which `--at` takes.
 
 What is not there yet:
 
@@ -352,6 +354,7 @@ the fog is that of the game's red sky. The fog, the hours and the arrival points
 | `--yaw <degrees>`, `--pitch <degrees>` | Looks that way: from the world's Z towards its X, and above the horizon |
 | `--fov <degrees>` | The vertical field of view of [the camera](#the-camera), from 1 to 179. Without it, the game's |
 | `--hour <0-24>` | The hour that lights the ground and colours the fog. Noon without it |
+| `--weather <0-3>` | The weather of the Steam release's [sky](#the-sky), from fair to overcast. Fair without it |
 | `--view-distance <cells>` | Draws the ground that far from the camera, in cells, at most 4,096, with the fog scaled by the same factor. Without it, the game's view distance: 70 cells in the Collector's Edition, 104 in the Steam release |
 | `--no-vsync` | In the window, presents frames as fast as they are drawn where the window system lets it, not at the display's refresh rate, and prints the frame rate on exit |
 | `--unlit` | Shows the ground's textures without its shade and the light of the day |
@@ -364,7 +367,7 @@ the fog is that of the game's red sky. The fog, the hours and the arrival points
 | `--no-monsters`, `--no-items` | Leaves out the monsters, the items |
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
-| `--no-sky` | Leaves out the stars, the moon and the clouds |
+| `--no-sky` | Leaves out the sky |
 | `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown and the clouds have drifted |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
@@ -390,14 +393,15 @@ the fog is that of the game's red sky. The fog, the hours and the arrival points
 | I | The items, hidden and shown |
 | G | The fog, off and on |
 | Y | The sky, hidden and shown |
+| Home, End | The weather before, the weather after, of the Steam release |
 | V, C | The view distance a quarter longer, and as much shorter, between 8 and 4,096 cells |
 | Escape | Leaves |
 
 The window's title has how many of the blocks held were visible in the last frame, how many
 of their props, of their monsters and of their items, how many sprites of ground cover the
-visible blocks hold, the view distance in cells, the hour, what is hidden, whether the camera
-is under the red sky, the camera position, which `--at` takes, and the frame rate over the
-last half second.
+visible blocks hold, the view distance in cells, the hour, what is hidden, the weather with
+the Steam release, whether the camera is under the red sky, the camera position, which `--at`
+takes, and the frame rate over the last half second.
 
 What is not there yet:
 
@@ -405,7 +409,7 @@ What is not there yet:
 - The fire and the flames of the props.
 - The fading of a prop, a monster or an item near the view distance: it is drawn or not.
 - The light the party carries, and every other light on the ground and on the props.
-- The Steam release's weather.
+- The Steam release's weather beyond [its sky and the colour of its fog](#the-sky).
 - The camera goes through the ground and under the water, which it sees from below.
 
 ## The sky
@@ -415,15 +419,26 @@ the viewer draws the sky as the game does
 ([systems/sky-drawing.md](systems/sky-drawing.md)), before everything else of a frame and
 behind it:
 
+- With the Steam release, a model of the sky: a dome around the camera, textured with the sky
+  of the day, of the dusk, of the night or of the red sky in one of four kinds of weather.
 - The stars, from when the daylight falls under four fifths: 1,024 points that twinkle, each
   a grey blended with the colour of the fog.
 - The moon, which rises in the east after half past five in the evening, is overhead at
   midnight and sets before half past six.
 - 24 clouds that drift north, in the light of the day: bright at noon, dark at night.
 
-`--hour` sets the hour for all three, and over the overworld Page Up and Page Down change
+`--hour` sets the hour for all of them, and over the overworld Page Up and Page Down change
 it. Under the overworld's red sky there are neither moon nor stars, and the clouds are that
 sky's own.
+
+`--weather` sets the weather of the Steam release, and Home and End change it. When the
+hour or the weather asks for another model of the sky, it fades in over the one in place
+within five seconds, as in the game. Under an overcast sky, weather 3, the dome is lit grey
+and the fog of the day is a grey of its own. The game draws the weather anew one hour in
+twelve; here it stays as it was set. A view opens under the sky of its hour and weather,
+where the game starts every segment under the fair sky of the day and fades from it. The
+Collector's Edition has neither models of the sky nor weather, and the option and the keys
+do nothing with it.
 
 The two releases differ over a level. The Steam release shows its levels the moon and the
 stars. The Collector's Edition shows them neither, and lights their clouds red at every
@@ -436,10 +451,10 @@ skipped. Where the game scatters its stars and its clouds at random, the viewer 
 the same way in every run. In a frame of 1,440 lines or more a star is more than one pixel,
 so that the stars show as well as on a screen of the game's time.
 
-What is not there yet:
-
-- The models of the sky that the Steam release draws behind its stars: its sky is the
-  colour of the fog here, as the Collector's Edition's is in the game.
+The models are those the imported [table](formats/sky-model-table.md) names, read from the
+install's `grn_model` folder. One that the install lacks or that cannot be read is reported
+and skipped, and the sky behind the stars is then the colour of the fog, as the Collector's
+Edition's is.
 
 ## The camera
 
@@ -470,7 +485,9 @@ that props carry and paint, and how much a prop takes of the light on it
 and that of their models ([formats/item-model-table.md](formats/item-model-table.md)), and
 for what the monsters wear the bones and the rules of
 [formats/attachment-table.md](formats/attachment-table.md) and the texture swaps of
-[formats/body-texture-table.md](formats/body-texture-table.md). Before it shows the first model
+[formats/body-texture-table.md](formats/body-texture-table.md), and for the Steam release's
+sky the names of its models ([formats/sky-model-table.md](formats/sky-model-table.md)).
+Before it shows the first model
 or level, or the overworld, which needs the segments' settings
 ([formats/segment-table.md](formats/segment-table.md)), it has the importer write them, with the rest of what the importer takes out of
 the executable. Without `--import-dir` the imported files go

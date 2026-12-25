@@ -6,6 +6,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/formats/al_texture.h"
@@ -254,7 +255,8 @@ int cmd_import(std::span<const std::string> args) {
                             odl::data::SpriteKindTable::file_name, odl::data::ModelTable::file_name,
                             odl::data::ItemModelTable::file_name, odl::data::TextureRules::file_name,
                             odl::data::BodyTable::file_name, odl::data::PropLightTable::file_name,
-                            odl::data::AttachmentTable::file_name, odl::data::BodyTextureTable::file_name}) {
+                            odl::data::AttachmentTable::file_name, odl::data::BodyTextureTable::file_name,
+                            odl::data::SkyModelTable::file_name}) {
         std::cout << "wrote " << (fs::path(args[1]) / name).string() << '\n';
     }
     return 0;
@@ -422,6 +424,21 @@ int cmd_sprites(std::span<const std::string> args) {
     for (std::size_t number = 0; number < table.kinds.size(); ++number) {
         const auto& kind = table.kinds[number];
         std::cout << number << '\t' << kind.file << "\tsize " << kind.size << "\tsway " << kind.sway << '\n';
+    }
+    return 0;
+}
+
+int cmd_skymodels(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <sky_models.odl>");
+    }
+    const auto table = odl::data::SkyModelTable::parse(read_file(args[0]));
+    for (std::size_t sky = 0; sky < table.skies(); ++sky) {
+        std::cout << sky;
+        for (std::size_t weather = 0; weather < table.weathers; ++weather) {
+            std::cout << '\t' << table.file(sky, weather);
+        }
+        std::cout << '\n';
     }
     return 0;
 }
@@ -679,6 +696,8 @@ constexpr Command commands[] = {
     {"item", "<items.odl> <number>", "Print every field of one item", cmd_item},
     {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table", cmd_segments},
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
+    {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",
+     cmd_skymodels},
     {"bodies", "<bodies.odl>",
      "List the bodies of an imported body table with their animations, then the animations of each style", cmd_bodies},
     {"models", "<models.odl>",

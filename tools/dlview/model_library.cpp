@@ -69,6 +69,7 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
     game_dir_ = game_dir;
     prop_lights_ = data::PropLightTable::parse(formats::read_file(import_dir / data::PropLightTable::file_name));
     sprites_ = data::SpriteKindTable::parse(formats::read_file(import_dir / data::SpriteKindTable::file_name));
+    sky_models_ = data::SkyModelTable::parse(formats::read_file(import_dir / data::SkyModelTable::file_name));
 
     const auto models = formats::find_file_ignoring_case(game_dir, model_dir);
     if (!models) {
@@ -236,6 +237,11 @@ const data::Model* ModelLibrary::leafy_model_of(std::size_t index) const {
 std::optional<std::size_t> ModelLibrary::opened(std::string_view name) const {
     const auto found = places_.find(lower(data::ModelTable::opened_file(name)));
     return found == places_.end() ? std::nullopt : std::optional(found->second);
+}
+
+std::optional<model::Drawable> ModelLibrary::load_sky_model(std::string_view file) const {
+    const auto index = opened(file);
+    return index ? std::optional(load(files_[*index])) : std::nullopt;
 }
 
 std::optional<std::size_t> ModelLibrary::file_of_model(std::size_t number) const {

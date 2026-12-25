@@ -6,6 +6,7 @@
 #include "pe_builder.h"
 #include "prop_light_code.h"
 #include "segment_loader_code.h"
+#include "sky_model_code.h"
 #include "sprite_kind_code.h"
 #include "temporary_directory.h"
 #include "texture_name_code.h"
@@ -18,6 +19,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/formats/byte_reader.h"
@@ -31,6 +33,7 @@
 #include "engine/importer/model_extraction.h"
 #include "engine/importer/pe_image.h"
 #include "engine/importer/prop_light_extraction.h"
+#include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/sprite_extraction.h"
 #include "engine/importer/texture_extraction.h"
 #include "engine/importer/x86_decode.h"
@@ -61,6 +64,7 @@ using odl::data::ModelTable;
 using odl::data::PropLight;
 using odl::data::PropLightTable;
 using odl::data::SegmentTable;
+using odl::data::SkyModelTable;
 using odl::data::SpriteKind;
 using odl::data::SpriteKindTable;
 using odl::data::TextureRules;
@@ -697,7 +701,8 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".bss4", 0x24000, 0x1000, {}, false},
                                  {".text9", 0x25000, 0x1000, attachment_code, true},
                                  {".rdata2", 0x26000, 0x1000, build_attachment_data(0x426000, attachments), false},
-                                 {".bss5", 0x27000, 0x1000, {}, false}});
+                                 {".bss5", 0x27000, 0x1000, {}, false},
+                                 {".text10", 0x28000, 0x1000, build_sky_code(0x428000, test_sky_models()), true}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -917,6 +922,47 @@ TEST_CASE("extract_sprite_kinds") {
         fails_with({"REED_B.AL8", 900.0F, 0.5F, "x"});
         CHECK_THROWS_WITH_AS(extract_sprite_kinds(image_with_sprites({})), "sprite kinds: the table is empty",
                              FormatError);
+    }
+}
+
+PeImage image_with_sky(const std::vector<std::string_view>& files, const TestSkyCode& shape = {}) {
+    return PeImage::parse(
+        build_pe(image_base, {{".text", 0x1000, 0x1000, build_sky_code(code_address, files, shape), true}}));
+}
+
+TEST_CASE("extract_sky_models") {
+    SUBCASE("finds the table through the routine that takes the sky from the clock and reads it to its end") {
+        const auto table = extract_sky_models(image_with_sky(test_sky_models()));
+        REQUIRE(table.skies() == 2);
+        CHECK(table.file(0, 0) == "DOME_FAIR.GR2");
+        CHECK(table.file(0, 3) == "DOME_GREY.GR2");
+        CHECK(table.file(1, 1) == "DOME_EMBER.GR2");
+        CHECK(table.file(1, 2) == "DOME_ROSE.GR2");
+        CHECK(table.source == odl::data::SourceId{});
+    }
+    SUBCASE("ends the table at the first entry that names no file") {
+        TestSkyCode ended_by_nothing;
+        ended_by_nothing.after_table = 0;
+        CHECK(extract_sky_models(image_with_sky(test_sky_models(), ended_by_nothing)).skies() == 2);
+        auto files = test_sky_models();
+        files.insert(files.end(), {"DOME_PITCH.GR2", "DOME_PITCH.GR2", "..\\DOME.GR2", "DOME_GREY.GR2"});
+        CHECK_THROWS_WITH_AS(extract_sky_models(image_with_sky(files)),
+                             "sky models: a table that does not hold a model for each weather", FormatError);
+        files[10] = "DOME_PITCH.GR2";
+        CHECK(extract_sky_models(image_with_sky(files)).skies() == 3);
+    }
+    SUBCASE("gives an empty table for a game whose code takes no sky from the clock") {
+        CHECK(extract_sky_models(image_with_code(from_hex("C3"))).files.empty());
+        TestSkyCode other_times;
+        other_times.start_of_dusk = 1700;
+        CHECK(extract_sky_models(image_with_sky(test_sky_models(), other_times)).files.empty());
+        other_times = {};
+        other_times.start_of_day = 500;
+        CHECK(extract_sky_models(image_with_sky(test_sky_models(), other_times)).files.empty());
+        other_times = {};
+        other_times.start_of_night = 2100;
+        CHECK(extract_sky_models(image_with_sky(test_sky_models(), other_times)).files.empty());
+        CHECK(extract_sky_models(image_with_sky({})).files.empty());
     }
 }
 
@@ -1622,6 +1668,11 @@ TEST_CASE("import") {
         REQUIRE(body_textures.armour_set_of.size() == 7);
         CHECK(body_textures.armour(5, 2, BodyTextureTable::Legs)->substitute == "wK02Legs");
         CHECK(body_textures.variants.size() == 2);
+
+        const auto sky_models = SkyModelTable::parse(odl::formats::read_file(imported.path / SkyModelTable::file_name));
+        CHECK(sky_models.source == odl::data::SourceId::of(executable));
+        REQUIRE(sky_models.skies() == 2);
+        CHECK(sky_models.file(1, 2) == "DOME_ROSE.GR2");
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);
@@ -1688,6 +1739,11 @@ TEST_CASE("import") {
         import_game(game.path, imported.path);
         CHECK(!import_needed(game.path, imported.path));
         odl::formats::write_file(imported.path / BodyTextureTable::file_name, from_hex("00 01 02"));
+        CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        std::filesystem::remove(imported.path / SkyModelTable::file_name);
         CHECK(import_needed(game.path, imported.path));
     }
     SUBCASE("fails when a body has hair that is no item of the table") {

@@ -7,6 +7,7 @@
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
+#include "engine/data/sky_model_table.h"
 #include "engine/data/source_id.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
@@ -143,6 +144,63 @@ TEST_CASE("ItemTable file") {
         truncated.pop_back();
         CHECK_THROWS_AS(ItemTable::parse(truncated), FormatError);
         CHECK_THROWS_AS(ItemTable::parse(std::span(file).first(10)), FormatError);
+    }
+}
+
+TEST_CASE("SkyModelTable file") {
+    SkyModelTable table;
+    table.source = {4321, 0x8877665544332211ULL};
+    table.files = {"DOME_FAIR.GR2", "DOME_WISPS.GR2", "DOME_HEAPS.GR2", "DOME_GREY.GR2",
+                   "dome_ember.gr2", "dome_ember.gr2", "dome_rose.gr2", "DOME_GREY.GR2"};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip and gives a model for each weather under each sky") {
+        CHECK(file.size() == 24 + 4 + 8 + 13 + 14 + 14 + 13 + 14 + 14 + 13 + 13);
+        const auto loaded = SkyModelTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.files == table.files);
+        CHECK(loaded.skies() == 2);
+        CHECK(loaded.file(0, 1) == "DOME_WISPS.GR2");
+        CHECK(loaded.file(1, 2) == "dome_rose.gr2");
+        CHECK_THROWS_WITH_AS(loaded.file(2, 0), "sky models: no such sky or weather", FormatError);
+        CHECK_THROWS_WITH_AS(loaded.file(1, 4), "sky models: no such sky or weather", FormatError);
+    }
+    SUBCASE("can be empty, as that of a game without a sky of models") {
+        const auto loaded = SkyModelTable::parse(SkyModelTable{}.serialize());
+        CHECK(loaded.files.empty());
+        CHECK(loaded.skies() == 0);
+        CHECK_THROWS_AS(loaded.file(0, 0), FormatError);
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(SkyModelTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(SkyModelTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(SkyModelTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(SkyModelTable::parse(longer), "sky models: more data than the names take", FormatError);
+        auto endless = file;
+        endless[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(SkyModelTable::parse(endless), "sky models: too many skies", FormatError);
+    }
+    SUBCASE("holds a file's name for each weather of every sky") {
+        table.files.pop_back();
+        CHECK_THROWS_WITH_AS(table.serialize(), "sky models: not a model for each weather under a number of skies",
+                             FormatError);
+        table.files.push_back("DOME_GREY.GR2");
+        for (const char* name : {"", "../DOME.GR2", "DOME FAIR.GR2", ".GR2"}) {
+            CAPTURE(name);
+            table.files[5] = name;
+            CHECK_THROWS_WITH_AS(table.serialize(), "sky models: a file name that makes no sense", FormatError);
+        }
+        table.files.assign((SkyModelTable::max_skies + 1) * SkyModelTable::weathers, "DOME_GREY.GR2");
+        CHECK_THROWS_WITH_AS(table.serialize(), "sky models: not a model for each weather under a number of skies",
+                             FormatError);
     }
 }
 

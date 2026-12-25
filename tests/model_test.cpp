@@ -638,6 +638,16 @@ TEST_CASE("sample evaluates a curve the way Granny does") {
         CHECK(value_of(curve, 2.0F, false) == doctest::Approx(9.0F));
         CHECK(std::isfinite(value_of(curve, 1.0F, true)));
     }
+    SUBCASE("two equal knots have nothing of the curve between them, and the time at them gives a value") {
+        const Gr2Scene::Curve still{2, {0.0F, 0.0F, 4.0F}, {5, 5, 5}};
+        for (const bool goes_round : {false, true}) {
+            CHECK(value_of(still, 0.0F, goes_round) == doctest::Approx(5.0F));
+            CHECK(value_of(still, 2.0F, goes_round) == doctest::Approx(5.0F));
+        }
+        const Gr2Scene::Curve step{1, {0.0F, 0.0F, 2.0F}, {3, 7, 11}};
+        CHECK(value_of(step, 0.0F, false) == doctest::Approx(3.0F));
+        CHECK(value_of(step, 1.0F, false) == doctest::Approx(9.0F));
+    }
     SUBCASE("a degree Granny does not support gives the first control") {
         CHECK(value_of({4, {0.0F, 1.0F}, {3, 5}}, 1.0F, false) == 3.0F);
         CHECK(value_of({-1, {0.0F, 1.0F}, {3, 5}}, 1.0F, false) == 3.0F);
@@ -681,7 +691,7 @@ TEST_CASE("Animation binds tracks to a model's bones the way Granny does") {
     const auto marks = [&](const model::Animation& animation) {
         std::vector<float> found;
         for (const auto& track : animation.tracks) {
-            found.push_back(track ? track->position->control_points[0] : 0.0F);
+            found.push_back(track ? track->position.control_points[0] : 0.0F);
         }
         return found;
     };
@@ -744,7 +754,7 @@ TEST_CASE("Animation::local_pose loops with the time") {
     }
     SUBCASE("played a finite number of loops, it clamps its ends and stays at the last") {
         // Clamped, the curve ends at its last control and not at its first again.
-        animation.tracks[0]->position->control_points = {0, 0, 0, 10, 0, 0, 4, 0, 0};
+        animation.tracks[0]->position.control_points = {0, 0, 0, 10, 0, 0, 4, 0, 0};
         const auto once = [&](float seconds) { return animation.local_pose(model, seconds, 1).at(0).position[0]; };
         CHECK(once(0.0F) == doctest::Approx(0.0F));
         CHECK(once(1.5F) == doctest::Approx(7.0F));
@@ -829,13 +839,6 @@ TEST_CASE("Drawable poses a mesh by its bone at the start of the first animation
         SUBCASE("a curve without knots leaves its part of the transform at identity") {
             animate(scene, "model", {{"bone", Gr2Scene::Curve{}, Gr2Scene::Curve{}, Gr2Scene::Curve{}}});
             moved_by(scene, {0, 0, 0});
-        }
-        SUBCASE("a curve the reader omitted keeps the bone's own") {
-            animate(scene, "model", {{"bone", std::nullopt, constant({0, 0, 0, 1}), std::nullopt}});
-            const auto positions = positions_of(built(scene));
-            check_near(positions[0], {10, 0, 0});
-            check_near(positions[1], {12, 0, 0});
-            check_near(positions[2], {10, 2, 0});
         }
         SUBCASE("an orientation is normalised") {
             animate(scene, "model", {{"bone", constant({0, 0, 0}), constant({0, 0, 3, 3}),

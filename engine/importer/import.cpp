@@ -6,6 +6,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/formats/byte_reader.h"
@@ -19,6 +20,7 @@
 #include "engine/importer/pe_image.h"
 #include "engine/importer/prop_light_extraction.h"
 #include "engine/importer/segment_extraction.h"
+#include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/sprite_extraction.h"
 #include "engine/importer/texture_extraction.h"
 
@@ -82,6 +84,8 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     }
     auto body_textures = extract_body_textures(image, bodies.bodies.size());
     body_textures.source = source;
+    auto sky_models = extract_sky_models(image);
+    sky_models.source = source;
     const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
     const auto has_known_leaves = [&](const data::Model& model) {
         return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
@@ -103,6 +107,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     formats::write_file(output_dir / data::PropLightTable::file_name, prop_lights.serialize());
     formats::write_file(output_dir / data::AttachmentTable::file_name, attachments.serialize());
     formats::write_file(output_dir / data::BodyTextureTable::file_name, body_textures.serialize());
+    formats::write_file(output_dir / data::SkyModelTable::file_name, sky_models.serialize());
 }
 
 bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
@@ -116,10 +121,11 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
     const auto prop_lights_path = output_dir / data::PropLightTable::file_name;
     const auto attachments_path = output_dir / data::AttachmentTable::file_name;
     const auto body_textures_path = output_dir / data::BodyTextureTable::file_name;
+    const auto sky_models_path = output_dir / data::SkyModelTable::file_name;
     if (!fs::exists(items_path) || !fs::exists(segments_path) || !fs::exists(sprites_path) ||
         !fs::exists(models_path) || !fs::exists(item_models_path) || !fs::exists(textures_path) ||
         !fs::exists(bodies_path) || !fs::exists(prop_lights_path) || !fs::exists(attachments_path) ||
-        !fs::exists(body_textures_path)) {
+        !fs::exists(body_textures_path) || !fs::exists(sky_models_path)) {
         return true;
     }
     const auto source = data::SourceId::of(formats::read_file(find_game_executable(game_dir)));
@@ -133,7 +139,8 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
                data::BodyTable::parse(formats::read_file(bodies_path)).source != source ||
                data::PropLightTable::parse(formats::read_file(prop_lights_path)).source != source ||
                data::AttachmentTable::parse(formats::read_file(attachments_path)).source != source ||
-               data::BodyTextureTable::parse(formats::read_file(body_textures_path)).source != source;
+               data::BodyTextureTable::parse(formats::read_file(body_textures_path)).source != source ||
+               data::SkyModelTable::parse(formats::read_file(sky_models_path)).source != source;
     } catch (const FormatError&) {
         return true;
     }

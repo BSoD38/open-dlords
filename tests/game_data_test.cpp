@@ -5,6 +5,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/formats/al_texture.h"
@@ -45,6 +46,7 @@
 #include "engine/model/drawable.h"
 #include "engine/model/world_transform.h"
 #include "engine/sky/sky.h"
+#include "engine/sky/sky_models.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/cover.h"
 #include "engine/terrain/day.h"
@@ -2448,15 +2450,12 @@ RELEASE_TEST_CASE("game data: the Granny files decompress to meshes, skeletons a
             numbers_are_finite &= std::isfinite(value);
             return std::abs(value);
         };
-        const auto check_curve = [&](const std::optional<Gr2Scene::Curve>& curve, std::size_t dimensions) {
-            if (!curve) {
-                return;
-            }
+        const auto check_curve = [&](const Gr2Scene::Curve& curve, std::size_t dimensions) {
             ++curves;
-            curves_fit_their_knots &= curve->control_points.size() == curve->knots.size() * dimensions &&
-                                      std::is_sorted(curve->knots.begin(), curve->knots.end()) &&
-                                      curve->degree >= 0 && curve->degree <= 3;
-            for (const float number : curve->control_points) {
+            curves_fit_their_knots &= curve.control_points.size() == curve.knots.size() * dimensions &&
+                                      std::is_sorted(curve.knots.begin(), curve.knots.end()) &&
+                                      curve.degree >= 0 && curve.degree <= 3;
+            for (const float number : curve.control_points) {
                 measure(number);
             }
         };
@@ -4113,6 +4112,132 @@ RELEASE_TEST_CASE("game data: the models build into drawables") {
             CHECK(in_place * 10 > built * 8);
             CHECK(animated > 100);
             CHECK(moving > 10);
+        }
+    }
+}
+
+RELEASE_TEST_CASE("game data: the Steam release's models of the sky are domes that face the viewer inside them, and "
+                  "the Collector's Edition has none") {
+    using odl::data::ModelTable;
+    using odl::data::SkyModelTable;
+    using odl::model::Drawable;
+    using odl::sky::Dome;
+
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto table = SkyModelTable::parse(read_file(imported_from(root) / SkyModelTable::file_name));
+        if (!is_steam_edition(root)) {
+            CHECK(table.files.empty());
+            continue;
+        }
+        REQUIRE(table.skies() == 5);
+        // The sky after the dusk's, which the game's clock never reaches, is the dusk's again.
+        for (std::size_t weather = 0; weather < SkyModelTable::weathers; ++weather) {
+            CHECK(table.file(3, weather) == table.file(odl::sky::dusk_sky, weather));
+        }
+        std::set<std::string> files;
+        for (const auto& file : table.files) {
+            files.insert(lower(file));
+        }
+        CHECK(files.size() == 8);
+
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        for (const auto& name : files) {
+            CAPTURE(name);
+            const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(name));
+            REQUIRE(file);
+            const auto scene = Gr2Scene::parse(read_file(*file));
+
+            // The curves of the later revisions: a turn that stays at the identity, and no others.
+            REQUIRE(scene.track_groups.size() == 1);
+            REQUIRE(scene.track_groups[0].transform_tracks.size() == 1);
+            const auto& track = scene.track_groups[0].transform_tracks[0];
+            CHECK(track.position.knots.empty());
+            CHECK(track.scale_shear.knots.empty());
+            CHECK(track.orientation.degree == 2);
+            REQUIRE(track.orientation.knots.size() == 3);
+            REQUIRE(track.orientation.control_points.size() == 12);
+            for (std::size_t knot = 0; knot < 3; ++knot) {
+                const auto turn = std::span(track.orientation.control_points).subspan(knot * 4, 4);
+                CHECK(std::abs(turn[0]) + std::abs(turn[1]) + std::abs(turn[2]) < 1e-6F);
+                CHECK(turn[3] == doctest::Approx(1.0F));
+            }
+
+            const auto drawable =
+                Drawable::build(scene, {}, [](std::string_view) -> std::optional<Image> { return std::nullopt; });
+            REQUIRE(drawable.meshes.size() == 1);
+            CHECK(drawable.meshes[0].rigid);
+            REQUIRE(drawable.textures.size() == 1);
+            CHECK(drawable.textures[0].image.width == 256);
+            CHECK(drawable.textures[0].image.height == 256);
+            // Its animation leaves it as it is without one.
+            REQUIRE(drawable.animation);
+            const auto resting = drawable.skinned_positions(drawable.pose(nullptr, 0.0F), 0);
+            for (const float seconds : {0.0F, 1.0F, 3.3F}) {
+                const auto posed = drawable.skinned_positions(drawable.pose(&*drawable.animation, seconds), 0);
+                bool at_rest = posed.size() == resting.size();
+                for (std::size_t i = 0; at_rest && i < posed.size(); ++i) {
+                    at_rest = std::abs(posed[i].x - resting[i].x) + std::abs(posed[i].y - resting[i].y) +
+                                  std::abs(posed[i].z - resting[i].z) < 1e-4F;
+                }
+                CHECK(at_rest);
+            }
+
+            const auto dome = odl::sky::dome_of(drawable);
+            CHECK(dome.vertices.size() == 257);
+            CHECK(dome.indices.size() == 480 * 3);
+            REQUIRE(dome.parts.size() == 1);
+            CHECK(dome.parts[0] == Dome::Part{0, 480 * 3, 0});
+            CHECK(dome.radius > 68000.0F);
+            CHECK(dome.radius < 69200.0F);
+
+            const auto dot = [](const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+            float lowest = std::numeric_limits<float>::max();
+            float highest = std::numeric_limits<float>::lowest();
+            float nearest_the_centre = std::numeric_limits<float>::max();
+            float farthest_from_the_centre = 0;
+            float farthest_from_the_viewer = 0;
+            float least_lit = 1;
+            float most_lit = 0;
+            for (const auto& vertex : dome.vertices) {
+                const auto& at = vertex.position;
+                lowest = std::min(lowest, at.y);
+                highest = std::max(highest, at.y);
+                const Vec3 from_centre{at.x, at.y + Dome::depth, at.z};
+                const float from_the_centre = std::sqrt(dot(from_centre, from_centre));
+                nearest_the_centre = std::min(nearest_the_centre, from_the_centre);
+                farthest_from_the_centre = std::max(farthest_from_the_centre, from_the_centre);
+                const float from_the_viewer = std::sqrt(dot(at, at));
+                farthest_from_the_viewer = std::max(farthest_from_the_viewer, from_the_viewer);
+                // The cosine of the angle between the normal and the way to the viewer, where the light is.
+                const float lit = -dot(vertex.normal, at) / from_the_viewer;
+                least_lit = std::min(least_lit, lit);
+                most_lit = std::max(most_lit, lit);
+            }
+            // A hemisphere whose rim is as far below the viewer as its centre.
+            CHECK(lowest == doctest::Approx(-Dome::depth).epsilon(0.001));
+            CHECK(highest > 12500.0F);
+            CHECK(highest < 13500.0F);
+            CHECK(nearest_the_centre > 45000.0F);
+            CHECK(farthest_from_the_centre < 46500.0F);
+            // The light's range is 32 times the radius: the whole dome takes nearly all of it.
+            CHECK(farthest_from_the_viewer < dome.radius);
+            CHECK(least_lit > 0.65F);
+            CHECK(most_lit > 0.999F);
+
+            // Every triangle is wound clockwise for the viewer.
+            std::size_t facing_away = 0;
+            for (std::size_t corner = 0; corner + 2 < dome.indices.size(); corner += 3) {
+                const auto& a = dome.vertices[dome.indices[corner]].position;
+                const auto& b = dome.vertices[dome.indices[corner + 1]].position;
+                const auto& c = dome.vertices[dome.indices[corner + 2]].position;
+                const Vec3 ab{b.x - a.x, b.y - a.y, b.z - a.z};
+                const Vec3 ac{c.x - a.x, c.y - a.y, c.z - a.z};
+                const Vec3 across{ab.y * ac.z - ab.z * ac.y, ab.z * ac.x - ab.x * ac.z, ab.x * ac.y - ab.y * ac.x};
+                facing_away += dot(across, a) >= 0.0F ? 1 : 0;
+            }
+            CHECK(facing_away == 0);
         }
     }
 }

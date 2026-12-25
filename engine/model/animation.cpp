@@ -57,26 +57,32 @@ Window window(std::span<const float> knots, std::size_t degree, std::size_t span
 }
 
 // The weight of each control of a curve at a time: the B-spline's basis functions.
+// How far `t` is along the way between two knots. Two equal knots have nothing of the curve
+// between them, and count for nothing.
+float along(float from, float to, float t) {
+    return to != from ? (t - from) / (to - from) : 0.0F;
+}
+
 std::array<float, highest_degree + 1> weights(std::size_t degree, const std::array<float, 2 * highest_degree>& k, float t) {
     switch (degree) {
     case 1: {
-        const float a = (t - k[0]) / (k[1] - k[0]);
+        const float a = along(k[0], k[1], t);
         return {1 - a, a};
     }
     case 2: {
-        const float a = (t - k[1]) / (k[2] - k[1]);
-        const float b = (t - k[0]) / (k[2] - k[0]);
-        const float c = (t - k[1]) / (k[3] - k[1]);
+        const float a = along(k[1], k[2], t);
+        const float b = along(k[0], k[2], t);
+        const float c = along(k[1], k[3], t);
         const float both = a + b - a * b;
         return {1 - both, both - c * a, c * a};
     }
     case 3: {
-        const float a = (t - k[2]) / (k[3] - k[2]);
-        const float b = (t - k[1]) / (k[3] - k[1]);
-        const float c = (t - k[2]) / (k[4] - k[2]);
-        const float d = (t - k[0]) / (k[3] - k[0]);
-        const float e = (t - k[1]) / (k[4] - k[1]);
-        const float f = (t - k[2]) / (k[5] - k[2]);
+        const float a = along(k[2], k[3], t);
+        const float b = along(k[1], k[3], t);
+        const float c = along(k[2], k[4], t);
+        const float d = along(k[0], k[3], t);
+        const float e = along(k[1], k[4], t);
+        const float f = along(k[2], k[5], t);
         const float outer = (1 - b) * (1 - a);
         const float inner = c * a;
         const float centre = (1 - c) * a + (1 - a) * b;
@@ -84,15 +90,6 @@ std::array<float, highest_degree + 1> weights(std::size_t degree, const std::arr
     }
     default:
         return {1};
-    }
-}
-
-template <std::size_t N>
-void sample_into(std::array<float, N>& value, const std::optional<Gr2Scene::Curve>& curve,
-                 const std::array<float, N>& without_knots, float seconds, Wrap wrap) {
-    if (curve) {
-        value = without_knots;
-        sample(*curve, seconds, wrap, value);
     }
 }
 
@@ -253,15 +250,15 @@ std::vector<formats::Gr2Transform> Animation::local_pose(const Model& model, flo
     const Wrap wrap = loops == 0 ? Wrap{true, true} : Wrap{loop > 0.0F, loop < last_loop};
     std::vector<formats::Gr2Transform> local_pose(model.bones.size());
     for (std::size_t i = 0; i < model.bones.size(); ++i) {
-        local_pose[i] = model.bones[i].transform;
         if (i >= tracks.size() || !tracks[i]) {
+            local_pose[i] = model.bones[i].transform;
             continue;
         }
-        // A curve without knots leaves its part of the transform at identity; one in a format the
-        // reader does not decode keeps the bone's own.
-        sample_into(local_pose[i].position, tracks[i]->position, {0, 0, 0}, clock, wrap);
-        sample_into(local_pose[i].orientation, tracks[i]->orientation, {0, 0, 0, 1}, clock, wrap);
-        sample_into(local_pose[i].scale_shear, tracks[i]->scale_shear, {1, 0, 0, 0, 1, 0, 0, 0, 1}, clock, wrap);
+        // A curve without knots leaves its part of the transform at identity.
+        local_pose[i].flags = model.bones[i].transform.flags;
+        sample(tracks[i]->position, clock, wrap, local_pose[i].position);
+        sample(tracks[i]->orientation, clock, wrap, local_pose[i].orientation);
+        sample(tracks[i]->scale_shear, clock, wrap, local_pose[i].scale_shear);
         normalise(local_pose[i].orientation);
     }
     return local_pose;

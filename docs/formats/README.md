@@ -49,6 +49,7 @@ Decoded in part:
 | Prop lights, held as code inside the executables: the position, colour and range of the light that a prop of some kinds carries, and of the one it paints on the walls; how much a prop takes of the light on it | [prop-lights.md](prop-lights.md); imported with `odl::importer::import_game`, read with `odl::data::PropLightTable` |
 | Attachment table, held as code and small tables inside the executables: the bones that items are attached to on a body, the bones of each body's shield and shoulders, the hair of a body, the bodies that are never mirrored, and the models a body shows in place of an item's | [attachment-table.md](attachment-table.md); imported with `odl::importer::import_game`, read with `odl::data::AttachmentTable` |
 | Body-texture table, held as code and tables of names inside the executables: the textures that replace a body's own by the armour and the hair a creature wears | [body-texture-table.md](body-texture-table.md); imported with `odl::importer::import_game`, read with `odl::data::BodyTextureTable` |
+| Sky-model table, a table of names inside the Steam release's executable: the model of the sky for each weather by day, at dusk, at night and under the red sky | [sky-model-table.md](sky-model-table.md); imported with `odl::importer::import_game`, read with `odl::data::SkyModelTable` |
 | `grn_texture/*/*.bmp` | The substitute textures of a body, 24-bit BMP: [body-texture-table.md](body-texture-table.md#a-swap); read with `read_bmp` |
 | `D6PROP.DAT`, `MONSOUND.DAT` | [data-tables.md](data-tables.md) |
 

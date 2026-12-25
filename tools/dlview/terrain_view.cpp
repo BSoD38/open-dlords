@@ -17,6 +17,7 @@
 #include "engine/render/scenery_renderer.h"
 #include "engine/render/targets.h"
 #include "engine/render/terrain_renderer.h"
+#include "engine/sky/sky_models.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/day.h"
 #include "engine/terrain/ground.h"
@@ -210,10 +211,12 @@ public:
           fog_shown(options.fog),
           sky_shown(options.sky),
           hour(std::clamp(options.hour, 0.0F, 24.0F)),
+          steam_release_(steam_release(options.game_dir)),
+          weather(steam_release_ ? std::min(options.weather, sky::weather_count - 1) : sky::fair_weather),
           renderer_(renderer), scenery_(scenery), sky_(sky), files_(terrain_folder(options.game_dir)),
           segments_(segments_of(options)),
-          rules_(steam_release(options.game_dir) ? terrain::steam_rules : terrain::collectors_rules),
-          lens_(steam_release(options.game_dir), options.field_of_view),
+          rules_(steam_release_ ? terrain::steam_rules : terrain::collectors_rules),
+          lens_(steam_release_, options.field_of_view),
           loader_(block_source(files_, options),
                   formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_file)),
                   scenery_source(options, rules_, models_)) {
@@ -221,6 +224,15 @@ public:
         if (models_) {
             scenery_.rules = rules_;
             scenery_.factors = models_->prop_lights().usual;
+        }
+        try {
+            if (models_) {
+                sky_.load_models(*models_);
+            } else {
+                sky_.load_models(ModelLibrary(options.game_dir, options.import_dir));
+            }
+        } catch (const std::exception& error) {
+            std::cerr << "dlview: no models in the sky, " << error.what() << '\n';
         }
         const auto& segment = segments_.segment(overworld_segment);
         if (!segment.settings || !segment.settings->terrain) {
@@ -292,6 +304,12 @@ public:
     bool fog_shown = true;
     bool sky_shown = true;
     float hour = 12.0F;
+
+private:
+    bool steam_release_ = false;
+
+public:
+    std::size_t weather = sky::fair_weather;
     // For the title; 0 before any were counted.
     long frames_a_second = 0;
 
@@ -347,6 +365,12 @@ public:
     }
 
     void show_or_hide_roads() { renderer_.roads = !renderer_.roads; }
+
+    void step_weather(bool forwards) {
+        if (steam_release_) {
+            weather = (weather + (forwards ? 1 : sky::weather_count - 1)) % sky::weather_count;
+        }
+    }
 
     void scale_view_distance(double times) {
         view_distance_ = std::clamp(view_distance_ * times, min_view_distance, max_view_distance);
@@ -441,7 +465,8 @@ public:
             glm::lookAtLH(glm::vec3(0.0F), look.ahead(), glm::vec3(0.0F, 1.0F, 0.0F));
         if (sky_shown) {
             sky_.draw(commands, extent, view_projection,
-                      {overworld_segment, camera_position.x, camera_position.z, hour, daylight(), fog_colour_now()});
+                      {overworld_segment, camera_position.x, camera_position.z, hour, daylight(), weather,
+                       fog_colour_now()});
         }
         renderer_.fog = fog_shown ? std::optional(fog_now()) : std::nullopt;
         renderer_.day = terrain::day_colours(rules_, daylight(), under_red_sky());
@@ -540,6 +565,9 @@ public:
         if (!sky_shown) {
             shown += ", sky hidden";
         }
+        if (steam_release_) {
+            shown += ", weather " + std::to_string(weather);
+        }
         if (under_red_sky()) {
             shown += ", under the red sky";
         }
@@ -597,11 +625,8 @@ private:
         return under_red_sky() ? terrain::under_red_sky(settings_) : settings_;
     }
 
-    // A number without a rule gives black.
     data::FogColour::Rgb fog_colour_now() const {
-        const auto rule = settings_now().fog_colour;
-        return rule < segments_.fog_colours.size() ? segments_.fog_colours[rule].at(daylight())
-                                                   : data::FogColour::Rgb{};
+        return sky::fog_colour(segments_.fog_colours, settings_now().fog_colour, daylight(), weather);
     }
 
     level::Fog fog_now() const {
@@ -783,6 +808,12 @@ int show_terrain(const TerrainOptions& options) {
                     break;
                 case SDLK_Y:
                     stage.sky_shown = !stage.sky_shown;
+                    break;
+                case SDLK_HOME:
+                    stage.step_weather(false);
+                    break;
+                case SDLK_END:
+                    stage.step_weather(true);
                     break;
                 case SDLK_V:
                     stage.scale_view_distance(view_distance_step);

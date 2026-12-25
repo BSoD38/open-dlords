@@ -1,8 +1,11 @@
 #pragma once
 
+#include "engine/data/model_table.h"
+#include "engine/data/sky_model_table.h"
 #include "engine/render/device.h"
 #include "engine/render/sky_renderer.h"
 #include "engine/sky/sky.h"
+#include "engine/sky/sky_models.h"
 #include "engine/terrain/rules.h"
 
 #include <glm/glm.hpp>
@@ -11,13 +14,22 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
+#include <vector>
 
-// The stars, the moon and the clouds over a view of an install.
+class ModelLibrary;
+
+// The sky over a view of an install: the Steam release's models of it, the stars, the moon and
+// the clouds.
 class SkyView {
 public:
     // A sky texture that the install lacks is reported and skipped.
     SkyView(const odl::render::Device& device, VkRenderPass render_pass, const std::filesystem::path& game_dir,
             bool steam_release);
+
+    // The models that the Steam release draws as the sky; the sky has none before. One that the
+    // install lacks or that cannot be read is reported and skipped.
+    void load_models(const ModelLibrary& library);
 
     void advance(float seconds);
 
@@ -31,6 +43,8 @@ public:
         float hour = 12.0F;
         // As the segment table has it for the hour.
         float daylight = 1.0F;
+        // Of the Steam release, from 0 to 3.
+        std::size_t weather = odl::sky::fair_weather;
         // Out of 255.
         std::array<std::uint8_t, 3> fog{};
     };
@@ -47,4 +61,13 @@ private:
     odl::terrain::Rules day_rules_;
     odl::sky::Clouds clouds_;
     double seconds_ = 0.0;
+
+    odl::data::SkyModelTable sky_models_;
+    std::vector<odl::sky::Dome> domes_;
+    // For each file of the table, the index of its dome. Nothing for one that could not be read.
+    std::vector<std::optional<std::size_t>> dome_of_file_;
+    odl::data::LightFactors light_factors_;
+    // Nothing before the first frame.
+    std::optional<odl::sky::SkyModels> models_in_the_sky_;
+    float seconds_since_drawn_ = 0.0F;
 };

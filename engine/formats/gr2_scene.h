@@ -121,12 +121,11 @@ struct Gr2Scene {
         bool operator==(const Curve&) const = default;
     };
 
-    // A curve the file holds in a format the reader does not decode is left out.
     struct TransformTrack {
         std::string name;
-        std::optional<Curve> position;    // 3 dimensions
-        std::optional<Curve> orientation; // 4: a quaternion, x y z w
-        std::optional<Curve> scale_shear; // 9
+        Curve position;    // 3 dimensions
+        Curve orientation; // 4: a quaternion, x y z w
+        Curve scale_shear; // 9
     };
 
     struct TrackGroup {

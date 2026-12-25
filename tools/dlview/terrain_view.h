@@ -42,6 +42,8 @@ struct TerrainOptions {
     bool sky = true;
     // Of the day, from 0 to 24.
     float hour = 12.0F;
+    // Of the Steam release, from 0 to 3.
+    std::size_t weather = 0;
     // How long the overworld's clock has run when a screenshot is taken.
     float seconds = 0.0F;
     // The view distance of the ground, in cells. Without it, the game's. The fog's start and end

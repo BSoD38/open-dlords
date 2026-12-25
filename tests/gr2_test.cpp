@@ -100,6 +100,8 @@ struct SceneFlaws {
     bool weight_on_unnamed_bone = false;
     bool short_positions = false;
     bool curves_of_a_later_kind = false;
+    bool curve_of_an_unknown_form = false;
+    bool curve_without_data = false;
 };
 
 // A tree: a trunk rigidly bound to one bone and a vine skinned to two.
@@ -161,11 +163,19 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
                                    {Kind::Reference, "Skeleton", skeleton},
                                    {Kind::Transform, "InitialPlacement"},
                                    {Kind::ReferenceToArray, "MeshBindings", mesh_binding}});
-    const Location curve = flaws.curves_of_a_later_kind
-                            ? b.type({{Kind::VariantReference, "CurveData"}})
-                            : b.type({{Kind::Int32, "Degree"},
-                                      {Kind::ReferenceToArray, "Knots", reals},
-                                      {Kind::ReferenceToArray, "Controls", reals}});
+    const bool later_curves = flaws.curves_of_a_later_kind || flaws.curve_of_an_unknown_form || flaws.curve_without_data;
+    const Location curve = later_curves ? b.type({{Kind::VariantReference, "CurveData"}})
+                                        : b.type({{Kind::Int32, "Degree"},
+                                                  {Kind::ReferenceToArray, "Knots", reals},
+                                                  {Kind::ReferenceToArray, "Controls", reals}});
+    const Location curve_header = b.type({{Kind::UInt8, "Format"}, {Kind::UInt8, "Degree"}});
+    const Location identity_curve =
+        b.type({{Kind::Inline, "CurveDataHeader_DaIdentity", curve_header}, {Kind::Int16, "Dimension"}});
+    const Location quaternion_curve = b.type({{Kind::Inline, "CurveDataHeader_D4nK8uC7u", curve_header},
+                                              {Kind::UInt16, "ScaleOffsetTableEntries"},
+                                              {Kind::Real32, "OneOverKnotScale"},
+                                              {Kind::ReferenceToArray, "KnotsControls", bytes}});
+    const Location unknown_curve = b.type({{Kind::Inline, "CurveDataHeader_Unknown", curve_header}});
     const Location track = b.type({{Kind::String, "Name"},
                                    {Kind::Inline, "PositionCurve", curve},
                                    {Kind::Inline, "OrientationCurve", curve},
@@ -304,9 +314,32 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
     objects().floats({0});
     const Location upright = objects().here();
     objects().floats({0, 0, 0, 1});
+    const Location no_translation = objects().here();
+    objects().u8(2).u8(0).i16(3);
+    const Location no_scale = objects().here();
+    objects().u8(2).u8(0).i16(9);
+    const Location knots_and_quaternions = objects().here();
+    for (const int byte : {0, 2, 4, 6, 8, 60, 70, 64, 148, 100, 192, 90, 192, 50, 192, 255, 128, 0, 127, 0}) {
+        objects().u8(static_cast<std::uint8_t>(byte));
+    }
+    const Location turning = objects().here();
+    objects().u8(9).u8(2).u16(0x8421).f32(4).array(20, knots_and_quaternions);
+    const Location unknown = objects().here();
+    objects().u8(200).u8(1).u16(0);
     const Location tracks = objects().here();
-    if (flaws.curves_of_a_later_kind) {
-        objects().text("trunk").variant({}, {}).variant({}, {}).variant({}, {});
+    if (later_curves) {
+        objects().text("trunk");
+        if (flaws.curve_of_an_unknown_form) {
+            objects().variant(unknown_curve, unknown);
+        } else {
+            objects().variant(identity_curve, no_translation);
+        }
+        if (flaws.curve_without_data) {
+            objects().variant(quaternion_curve, {});
+        } else {
+            objects().variant(quaternion_curve, turning);
+        }
+        objects().variant(identity_curve, no_scale);
     } else {
         objects().text("trunk").i32(1).array(2, knots).array(6, positions);
         objects().i32(0).array(1, one_knot).array(4, upright).i32(0).array(0, {}).array(0, {});
@@ -982,15 +1015,37 @@ TEST_CASE("Gr2Scene") {
         CHECK(scene.animations[0].track_groups == std::vector<std::size_t>{0});
     }
 
-    SUBCASE("skips curves stored in a later format") {
+    SUBCASE("reads the curves that later revisions keep as structures of a form") {
         const auto scene = Gr2Scene::parse(scene_file({.curves_of_a_later_kind = true}));
         REQUIRE(scene.track_groups.size() == 1);
         REQUIRE(scene.track_groups[0].transform_tracks.size() == 1);
         const auto& track = scene.track_groups[0].transform_tracks[0];
         CHECK(track.name == "trunk");
-        CHECK(!track.position);
-        CHECK(!track.orientation);
-        CHECK(!track.scale_shear);
+        CHECK(track.position == Gr2Scene::Curve{0, {}, {}});
+        CHECK(track.scale_shear == Gr2Scene::Curve{0, {}, {}});
+
+        CHECK(track.orientation.degree == 2);
+        CHECK(track.orientation.knots == std::vector<float>{0, 0.5F, 1, 1.5F, 2});
+        // Each of the four components left out in turn, then three that are longer than a unit by themselves.
+        const std::vector<float> quaternions = {
+            0.854319F, -0.363297F, 0.371649F, -0.005568F,
+            0.002784F, -0.883605F, 0.232454F, -0.406447F,
+            0.002784F, -0.391136F, 0.871737F, -0.295092F,
+            0.002784F, -0.176777F, 0.176777F, -0.968242F,
+            0.0F,      -0.530330F, 0.530330F, 0.707107F,
+        };
+        REQUIRE(track.orientation.control_points.size() == quaternions.size());
+        for (std::size_t i = 0; i < quaternions.size(); ++i) {
+            CAPTURE(i);
+            CHECK(track.orientation.control_points[i] == doctest::Approx(quaternions[i]).epsilon(0.0001));
+        }
+    }
+
+    SUBCASE("refuses a curve it cannot decode") {
+        CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.curve_of_an_unknown_form = true})),
+                             "gr2: a curve of a form the reader does not decode: CurveDataHeader_Unknown", FormatError);
+        CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.curve_without_data = true})),
+                             "gr2: CurveData in a layout the reader does not know", FormatError);
     }
 
     SUBCASE("refuses meshes and skeletons that make no sense") {

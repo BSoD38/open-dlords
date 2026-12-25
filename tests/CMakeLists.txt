@@ -37,6 +37,7 @@ add_executable(odl_tests
     image_test.cpp
     scene_test.cpp
     segment_test.cpp
+    sky_models_test.cpp
     sky_test.cpp
     terrain_ground_test.cpp
     terrain_loader_test.cpp

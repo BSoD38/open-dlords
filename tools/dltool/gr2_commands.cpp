@@ -253,14 +253,11 @@ std::string numbered(std::size_t count, std::string_view one, std::string_view m
     return std::to_string(count) + ' ' + std::string(count == 1 ? one : many);
 }
 
-std::string curve_summary(const std::optional<Gr2Scene::Curve>& curve) {
-    if (!curve) {
-        return "not read";
-    }
-    if (curve->knots.empty()) {
+std::string curve_summary(const Gr2Scene::Curve& curve) {
+    if (curve.knots.empty()) {
         return "none";
     }
-    return numbered(curve->knots.size(), "knot", "knots") + " of degree " + std::to_string(curve->degree);
+    return numbered(curve.knots.size(), "knot", "knots") + " of degree " + std::to_string(curve.degree);
 }
 
 } // namespace
@@ -403,7 +400,6 @@ int cmd_gr2check(std::span<const std::string> args) {
     std::size_t triangles = 0;
     std::size_t bones = 0;
     std::size_t tracks = 0;
-    std::size_t unread_curves = 0;
     std::size_t textures = 0;
     std::size_t texture_pixels = 0;
     std::map<std::uint32_t, std::size_t> tags;
@@ -429,9 +425,6 @@ int cmd_gr2check(std::span<const std::string> args) {
             }
             for (const auto& group : scene.track_groups) {
                 tracks += group.transform_tracks.size();
-                for (const auto& track : group.transform_tracks) {
-                    unread_curves += !track.position + !track.orientation + !track.scale_shear;
-                }
             }
             for (const auto& texture : scene.textures) {
                 if (texture.has_pixels()) {
@@ -453,7 +446,7 @@ int cmd_gr2check(std::span<const std::string> args) {
               << " with a wrong checksum\n"
               << objects << " structures in " << decompressed << " bytes of data, read in " << taken.count() << " s\n"
               << meshes << " meshes with " << vertices << " vertices and " << triangles << " triangles, " << bones
-              << " bones, " << tracks << " animation tracks, " << unread_curves << " curves not read\n"
+              << " bones, " << tracks << " animation tracks\n"
               << textures << " textures decompressed to " << texture_pixels << " pixels\n";
     for (const auto& [tag, count] : tags) {
         std::printf("tag %08X: %zu files\n", tag, count);

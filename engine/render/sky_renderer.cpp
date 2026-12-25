@@ -26,6 +26,12 @@ constexpr std::uint32_t quad_vertex_code[] = {
 constexpr std::uint32_t quad_fragment_code[] = {
 #include "sky_quad.frag.inc"
 };
+constexpr std::uint32_t dome_vertex_code[] = {
+#include "sky_dome.vert.inc"
+};
+constexpr std::uint32_t dome_fragment_code[] = {
+#include "sky_dome.frag.inc"
+};
 
 constexpr std::uint32_t lines_to_a_star_pixel = 720;
 constexpr double clock_parts_a_twinkle = 256.0;
@@ -47,6 +53,16 @@ struct StarData {
     glm::vec3 direction;
     float brightness;
 };
+
+// sky_dome.vert
+struct DomeFrame {
+    glm::mat4 view_projection;
+    glm::vec4 viewer;
+    glm::vec4 light;
+    glm::vec4 colour;
+};
+
+static_assert(sizeof(model::Vertex) == 8 * sizeof(float));
 
 // sky_quad.vert
 struct Corner {
@@ -126,24 +142,28 @@ SkyRenderer::~SkyRenderer() {
 void SkyRenderer::destroy() {
     vkDeviceWaitIdle(device_.handle());
     const auto device = device_.handle();
-    if (pool_ != VK_NULL_HANDLE) {
-        vkDestroyDescriptorPool(device, pool_, nullptr);
+    for (const auto pool : {pool_, dome_pool_}) {
+        if (pool != VK_NULL_HANDLE) {
+            vkDestroyDescriptorPool(device, pool, nullptr);
+        }
     }
     if (sampler_ != VK_NULL_HANDLE) {
         vkDestroySampler(device, sampler_, nullptr);
     }
-    for (const auto pipeline : {star_pipeline_, quad_pipeline_}) {
+    for (const auto pipeline : {star_pipeline_, quad_pipeline_, dome_pipeline_}) {
         if (pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, pipeline, nullptr);
         }
     }
-    for (const auto layout : {star_layout_, quad_layout_}) {
+    for (const auto layout : {star_layout_, quad_layout_, dome_layout_}) {
         if (layout != VK_NULL_HANDLE) {
             vkDestroyPipelineLayout(device, layout, nullptr);
         }
     }
-    if (set_layout_ != VK_NULL_HANDLE) {
-        vkDestroyDescriptorSetLayout(device, set_layout_, nullptr);
+    for (const auto layout : {set_layout_, dome_set_layout_}) {
+        if (layout != VK_NULL_HANDLE) {
+            vkDestroyDescriptorSetLayout(device, layout, nullptr);
+        }
     }
 }
 
@@ -175,10 +195,18 @@ void SkyRenderer::make_layouts() {
     layout.setLayoutCount = 1;
     layout.pSetLayouts = &set_layout_;
     check(vkCreatePipelineLayout(device_.handle(), &layout, nullptr, &quad_layout_), "create the pipeline layout");
+
+    sets.bindingCount = 1;
+    check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &dome_set_layout_),
+          "create the descriptor set layout");
+    frame.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    frame.size = sizeof(DomeFrame);
+    layout.pSetLayouts = &dome_set_layout_;
+    check(vkCreatePipelineLayout(device_.handle(), &layout, nullptr, &dome_layout_), "create the pipeline layout");
 }
 
 void SkyRenderer::make_pipelines(VkRenderPass render_pass) {
-    std::array<VkShaderModule, 4> shaders{};
+    std::array<VkShaderModule, 6> shaders{};
     const auto let_go = [&]() {
         for (const auto shader : shaders) {
             vkDestroyShaderModule(device_.handle(), shader, nullptr);
@@ -186,7 +214,8 @@ void SkyRenderer::make_pipelines(VkRenderPass render_pass) {
     };
     try {
         shaders = {make_shader(device_, star_vertex_code), make_shader(device_, star_fragment_code),
-                   make_shader(device_, quad_vertex_code), make_shader(device_, quad_fragment_code)};
+                   make_shader(device_, quad_vertex_code), make_shader(device_, quad_fragment_code),
+                   make_shader(device_, dome_vertex_code), make_shader(device_, dome_fragment_code)};
 
         VkPipelineInputAssemblyStateCreateInfo assembly{};
         assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -278,6 +307,24 @@ void SkyRenderer::make_pipelines(VkRenderPass render_pass) {
         info.layout = quad_layout_;
         check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &info, nullptr, &quad_pipeline_),
               "make a pipeline");
+
+        const std::array<VkPipelineShaderStageCreateInfo, 2> dome_stages{
+            stage_of(VK_SHADER_STAGE_VERTEX_BIT, shaders[4]), stage_of(VK_SHADER_STAGE_FRAGMENT_BIT, shaders[5])};
+        const VkVertexInputBindingDescription dome_binding{0, sizeof(model::Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
+        const std::array<VkVertexInputAttributeDescription, 3> dome_attributes{{
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(model::Vertex, position)},
+            {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(model::Vertex, normal)},
+            {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(model::Vertex, texture_coordinates)},
+        }};
+        input.pVertexBindingDescriptions = &dome_binding;
+        input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(dome_attributes.size());
+        input.pVertexAttributeDescriptions = dome_attributes.data();
+        // As the game culls every model that is not mirrored: a model of the sky is seen from inside.
+        raster.cullMode = VK_CULL_MODE_BACK_BIT;
+        info.pStages = dome_stages.data();
+        info.layout = dome_layout_;
+        check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &info, nullptr, &dome_pipeline_),
+              "make a pipeline");
     } catch (...) {
         let_go();
         throw;
@@ -345,6 +392,96 @@ void SkyRenderer::set_textures(const Textures& images) {
     red_sky_set_ = make_set({red_sky_clouds_[0].view(), red_sky_clouds_[1].view(), moon_.view()});
 }
 
+void SkyRenderer::set_domes(std::span<const DomeModel> models) {
+    const formats::Image white{1, 1, false, std::vector<std::byte>(4, std::byte{0xFF})};
+    std::vector<DomeBuffers> domes;
+    std::uint32_t part_count = 0;
+    for (const auto& model : models) {
+        auto& buffers = domes.emplace_back();
+        const auto& dome = *model.dome;
+        if (dome.indices.empty()) {
+            continue;
+        }
+        buffers.vertices = device_local_buffer(device_, std::as_bytes(std::span(dome.vertices)),
+                                               VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        buffers.indices = device_local_buffer(device_, std::as_bytes(std::span(dome.indices)),
+                                              VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        for (const auto& part : dome.parts) {
+            const bool has_pixels = part.texture && *part.texture < model.textures.size() &&
+                                    !model.textures[*part.texture].image.rgba.empty();
+            const auto& image = has_pixels ? model.textures[*part.texture].image : white;
+            buffers.textures.push_back(upload_texture(device_, std::span(&image, 1)));
+            buffers.parts.push_back({part.first_index, part.index_count, VK_NULL_HANDLE});
+        }
+        part_count += static_cast<std::uint32_t>(buffers.parts.size());
+    }
+
+    vkDeviceWaitIdle(device_.handle());
+    if (dome_pool_ != VK_NULL_HANDLE) {
+        vkDestroyDescriptorPool(device_.handle(), dome_pool_, nullptr);
+        dome_pool_ = VK_NULL_HANDLE;
+    }
+    domes_.clear();
+    if (part_count == 0) {
+        return;
+    }
+    const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, part_count};
+    VkDescriptorPoolCreateInfo pool{};
+    pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    pool.maxSets = part_count;
+    pool.poolSizeCount = 1;
+    pool.pPoolSizes = &size;
+    check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &dome_pool_), "create the descriptor pool");
+    for (auto& buffers : domes) {
+        for (std::size_t i = 0; i < buffers.parts.size(); ++i) {
+            VkDescriptorSetAllocateInfo allocate{};
+            allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+            allocate.descriptorPool = dome_pool_;
+            allocate.descriptorSetCount = 1;
+            allocate.pSetLayouts = &dome_set_layout_;
+            check(vkAllocateDescriptorSets(device_.handle(), &allocate, &buffers.parts[i].set),
+                  "allocate a descriptor set");
+            const VkDescriptorImageInfo image{sampler_, buffers.textures[i].view(),
+                                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            VkWriteDescriptorSet write{};
+            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            write.dstSet = buffers.parts[i].set;
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            write.pImageInfo = &image;
+            vkUpdateDescriptorSets(device_.handle(), 1, &write, 0, nullptr);
+        }
+    }
+    domes_ = std::move(domes);
+}
+
+void SkyRenderer::draw_domes(VkCommandBuffer commands, const View& view) {
+    DomeFrame frame{};
+    frame.view_projection = view.view_projection;
+    frame.viewer = glm::vec4(view.viewer, 0.0F);
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, dome_pipeline_);
+    for (const auto& shown : view.domes) {
+        if (shown.model >= domes_.size() || domes_[shown.model].parts.empty() || !(shown.opacity > 0.0F)) {
+            continue;
+        }
+        const auto& dome = domes_[shown.model];
+        const auto& light = shown.light;
+        frame.light = {light.position.x, light.position.y, light.position.z, std::max(light.range, 1.0F)};
+        frame.colour = {light.colour[0], light.colour[1], light.colour[2], std::min(shown.opacity, 1.0F)};
+        vkCmdPushConstants(commands, dome_layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                           sizeof(frame), &frame);
+        const VkBuffer vertices = dome.vertices.handle();
+        const VkDeviceSize from_the_start = 0;
+        vkCmdBindVertexBuffers(commands, 0, 1, &vertices, &from_the_start);
+        vkCmdBindIndexBuffer(commands, dome.indices.handle(), 0, VK_INDEX_TYPE_UINT32);
+        for (const auto& part : dome.parts) {
+            vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, dome_layout_, 0, 1, &part.set, 0,
+                                    nullptr);
+            vkCmdDrawIndexed(commands, part.index_count, 1, part.first_index, 0, 0);
+        }
+    }
+}
+
 void SkyRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& view) {
     const bool stars_show = view.stars && view.stars->intensity > 0.0F && star_count_ != 0;
     const auto& to_clip = view.view_projection;
@@ -365,7 +502,8 @@ void SkyRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& 
         add_quad(corners, cloud.corners, static_cast<float>(cloud.texture),
                  glm::vec4(cloud_light, static_cast<float>(cloud.opacity) / whole));
     }
-    if (!stars_show && corners.empty()) {
+    const bool domes_show = !view.domes.empty() && !domes_.empty();
+    if (!domes_show && !stars_show && corners.empty()) {
         return;
     }
 
@@ -375,6 +513,10 @@ void SkyRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& 
     vkCmdSetViewport(commands, 0, 1, &viewport);
     vkCmdSetScissor(commands, 0, 1, &scissor);
     const VkDeviceSize from_the_start = 0;
+
+    if (domes_show) {
+        draw_domes(commands, view);
+    }
 
     if (stars_show) {
         const auto& stars = *view.stars;

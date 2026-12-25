@@ -87,8 +87,10 @@
       ([systems/terrain-drawing.md](systems/terrain-drawing.md#what-is-placed-by-hand))
 - [x] How the game draws the sky: its stars, its moon and its clouds, over the overworld
       and over the levels that have one ([systems/sky-drawing.md](systems/sky-drawing.md))
-- [ ] How the Steam release draws its models of the sky, and its weather
-      ([systems/sky-drawing.md](systems/sky-drawing.md#the-steam-releases-sky-of-models))
+- [x] How the Steam release draws its models of the sky, with the table of their names
+      imported ([systems/sky-drawing.md](systems/sky-drawing.md#the-steam-releases-sky-of-models),
+      [formats/sky-model-table.md](formats/sky-model-table.md))
+- [ ] The weather of the Steam release beyond the model of its sky and the colour of its fog
 - [x] The game's camera: its perspective projection and the zoom of each release
       ([systems/camera.md](systems/camera.md))
 - [ ] Where the game's camera is placed and how it follows the party
@@ -113,7 +115,8 @@
       executables list imported ([formats/texture-rules.md](formats/texture-rules.md))
 - [x] Granny GR2: evaluating a curve at a given time, as Granny does
       ([systems/model-drawing.md](systems/model-drawing.md#playing-an-animation))
-- [ ] Granny GR2: the curves of the Steam release's sky domes
+- [x] Granny GR2: the curves of the Steam release's sky domes
+      ([formats/gr2.md](formats/gr2.md#the-curves-of-the-newest-tag))
 - [x] How the game draws a model: the pose, the world transform, the two passes and the
       texture of each group ([systems/model-drawing.md](systems/model-drawing.md))
 - [x] Standalone viewer: a model as its first animation starts ([viewer.md](viewer.md))
@@ -149,7 +152,8 @@
       camps
 - [x] Standalone viewer: the sky over the overworld and over the levels under it: stars,
       moon and clouds by the hour ([viewer.md](viewer.md#the-sky))
-- [ ] Standalone viewer: the Steam release's models of the sky
+- [x] Standalone viewer: the Steam release's models of the sky, by the hour and a weather
+      to choose, each fading in over the one before ([viewer.md](viewer.md#the-sky))
 - [x] Standalone viewer: the game's field of view in a level and over the overworld
       ([viewer.md](viewer.md#the-camera))
 - [x] Standalone viewer: the monsters and the items placed in the levels and on the
@@ -227,6 +231,12 @@
       fifth: the moon and the stars over the levels under the sky, and their clouds in the
       light of the day, which the Collector's Edition takes away by a rule meant for the
       overworld ([systems/sky-drawing.md](systems/sky-drawing.md#where-there-is-a-sky))
+- [ ] A sun in the sky by day, off unless the player turns it on. Neither release draws
+      one, though both come with the textures of one that their code never names
+      ([systems/sky-drawing.md](systems/sky-drawing.md#no-sun)). To weigh: where it goes,
+      the moon's circle half a day apart being the plain choice, and whether the light of
+      the day should then come from it, where the game's comes from the same side at every
+      hour ([systems/model-drawing.md](systems/model-drawing.md#the-sun))
 - [ ] The towns' levels by day in the Collector's Edition, which look as they do at night,
       in the original game as well: the lamps burn, the windows are lit and the streets are
       dark. A level's lighting is computed once, and only the colour of the fog and the sky

@@ -10,6 +10,7 @@
 #include "engine/render/device.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
+#include "engine/sky/sky_models.h"
 
 #include <SDL3/SDL.h>
 
@@ -69,6 +70,7 @@ struct Options {
     bool no_fog = false;
     bool no_sky = false;
     std::optional<float> hour;
+    std::optional<std::size_t> weather;
     fs::path import_dir;
     std::optional<fs::path> shot;
     VkExtent2D size{1280, 720};
@@ -121,10 +123,12 @@ int usage() {
                  "  --no-party-light      Show a level without the light that a member of the\n"
                  "                        party carries, which the camera carries here\n"
                  "  --no-fog              Show a level or the overworld without its fog\n"
-                 "  --no-sky              Show the overworld or a level under the sky without the\n"
-                 "                        stars, the moon and the clouds\n"
+                 "  --no-sky              Show the overworld or a level under the sky without its\n"
+                 "                        sky\n"
                  "  --hour <0-24>         The hour that a level under the sky colours its fog by, and\n"
                  "                        that lights the overworld, 12 if not given\n"
+                 "  --weather <0-3>       The weather of the Steam release's sky, from fair to\n"
+                 "                        overcast; fair if not given\n"
                  "  --fov <degrees>       The vertical field of view of a level or the overworld; if\n"
                  "                        not given, the game's\n"
                  "  --overworld           Show the overworld\n"
@@ -174,12 +178,14 @@ int usage() {
                  "Down for the level before and after, R to go back to the start, L for the walls lit,\n"
                  "unlit and as light alone, M to move the lightmaps where their samples were taken and\n"
                  "back, O for the props, F to open and to shut the doors, H to hide and to show the\n"
-                 "water, T for the party's light, G for the fog, Y for the sky, Escape to leave.\n\n"
+                 "water, T for the party's light, G for the fog, Y for the sky, Home and End for the\n"
+                 "weather before and after, Escape to leave.\n\n"
                  "Over the overworld: the same keys to move and to look around, N and P for the next\n"
                  "and the previous arrival, Page Up and Page Down for the hour before and after, R to\n"
                  "go back to the start, L for the ground lit, unlit and as light alone, K for the\n"
-                 "roads, H for the water, G for the fog, Y for the sky, V and C to raise and to lower the\n"
-                 "view distance by a quarter, Escape to leave.\n";
+                 "roads, H for the water, G for the fog, Y for the sky, Home and End for the weather\n"
+                 "before and after, V and C to raise and to lower the view distance by a quarter,\n"
+                 "Escape to leave.\n";
     return 2;
 }
 
@@ -301,6 +307,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.no_sky = true;
         } else if (arg == "--hour") {
             options.hour = number<float>(value(), "an hour");
+        } else if (arg == "--weather") {
+            options.weather = number<std::size_t>(value(), "a weather");
         } else if (arg == "--fov") {
             options.field_of_view_degrees = number<double>(value(), "a field of view");
         } else if (arg == "--zoom") {
@@ -349,7 +357,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         options.arrival || options.view_distance || options.no_roads || options.no_vsync || options.no_cover ||
         options.no_placed;
     const bool for_a_flight_only = options.position || options.unlit || options.light_alone || options.no_water ||
-                                   options.no_fog || options.no_sky || options.hour || options.no_props ||
+                                   options.no_fog || options.no_sky || options.hour || options.weather ||
+                                   options.no_props ||
                                    options.no_monsters || options.no_gear || options.no_items ||
                                    options.field_of_view_degrees;
     const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
@@ -360,7 +369,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool bad_view_distance = options.view_distance &&
         !(*options.view_distance > 0.0F && *options.view_distance <= 4096.0F);
     const bool doors_too_far = options.doors && !(*options.doors >= 0.0F && *options.doors <= 1.0F);
-    const bool no_such_hour = options.hour && !(*options.hour >= 0.0F && *options.hour <= 24.0F);
+    const bool no_such_hour = (options.hour && !(*options.hour >= 0.0F && *options.hour <= 24.0F)) ||
+                              (options.weather && *options.weather >= sky::weather_count);
     const bool no_such_field_of_view =
         options.field_of_view_degrees &&
         !(*options.field_of_view_degrees >= 1.0 && *options.field_of_view_degrees <= 179.0);
@@ -836,6 +846,7 @@ int main(int argc, char** argv) {
             level.fog = !options->no_fog;
             level.sky = !options->no_sky;
             level.hour = options->hour.value_or(level.hour);
+            level.weather = options->weather.value_or(level.weather);
             level.seconds = options->seconds;
             level.import_dir = options->import_dir;
             level.frames = options->frames;
@@ -867,6 +878,7 @@ int main(int argc, char** argv) {
             terrain.fog = !options->no_fog;
             terrain.sky = !options->no_sky;
             terrain.hour = options->hour.value_or(terrain.hour);
+            terrain.weather = options->weather.value_or(terrain.weather);
             terrain.seconds = options->seconds;
             terrain.view_distance = options->view_distance;
             terrain.import_dir = options->import_dir;

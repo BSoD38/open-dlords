@@ -53,7 +53,7 @@ import when they are done.
 | `engine/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
 | `engine/level` | What the game draws of a level's files (`odl::level`) |
 | `engine/terrain` | What the game draws of the overworld's files (`odl::terrain`) |
-| `engine/sky` | The stars, the moon and the clouds as the game makes them (`odl::sky`) |
+| `engine/sky` | The stars, the moon and the clouds as the game makes them, and the rules of the Steam release's sky of models (`odl::sky`) |
 | `engine/camera` | The field of view of the game's camera (`odl::camera`) |
 | `engine/render` | Drawing with Vulkan (`odl::render`) |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |

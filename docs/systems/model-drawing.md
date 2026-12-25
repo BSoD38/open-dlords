@@ -1,7 +1,8 @@
 # How the game draws a model
 
 Read in the executable of the Collector's Edition (1.5C) and in its `granny2.dll`. Addresses
-are those of 1.5C unless they say `granny`. The Steam release was not read.
+are those of 1.5C unless they say `granny`. The Steam release was not read, but for the
+light on [its models of the sky](sky-drawing.md#the-steam-releases-sky-of-models).
 
 What a texture's name changes is in [texture-rules.md](../formats/texture-rules.md), and what
 a model's file holds in [gr2.md](../formats/gr2.md). `odl::model` and `odl::render` follow
@@ -96,7 +97,12 @@ hemisphere of the one before. Granny brings the sum near unit length, by the fac
 length²) / 2, and normalises it when the pose is done (granny `50025050`).
 
 In the game's files the knots of a curve increase, the last is the duration of its
-animation, and a curve of several knots has more of them than its degree. 2,205 files
+animation, and a curve of several knots has more of them than its degree. The Steam
+release's nine [sky domes](../formats/gr2.md#the-curves-of-the-newest-tag) are the exception:
+the first two knots of their one curve are equal. A B-spline has nothing between two equal
+knots, and the arithmetic above divides by the time between them; `odl::model::sample`
+counts such a span for nothing, so that the time at those knots gives the control before
+them. 2,205 files
 have meshes and an animation for their first model. In every one a loop ends where it
 began, to within a thousandth of the mesh's size, and in 474 the animation moves a mesh
 by more than a hundredth.

@@ -22,11 +22,13 @@ arguments, environment variables and identifiers, it is `collectors`.
 
 Both keep many log and error strings, which make good anchors for finding code.
 
-One library that comes with the game was studied too, under the same rules:
+One library that comes with the game was studied too, under the same rules, in the build
+of each release:
 
 | Name | File | Notes |
 |---|---|---|
-| `granny` | `granny2.dll` of the Collector's Edition, version 2.4.0.11 | For the textures compressed in the [Granny files](formats/gr2.md#compressed-textures). Loads at `50000000` |
+| `granny` | `granny2.dll` of the Collector's Edition, version 2.4.0.11 | For the textures compressed in the [Granny files](formats/gr2.md#compressed-textures) and for [how a curve is evaluated](systems/model-drawing.md#a-track-at-a-time). Loads at `50000000` |
+| `granny-steam` | `granny2.dll` of the Steam release, 494,592 bytes | For [the curves of the newest tag](formats/gr2.md#the-curves-of-the-newest-tag), which the older build does not read. Loads at `50000000` too |
 
 ## Setup
 
@@ -40,18 +42,22 @@ One library that comes with the game was studied too, under the same rules:
    ```
 
    This takes a few minutes. The project can also be opened in the Ghidra GUI.
-3. Only for work on the compressed textures, import the Granny library the same way:
+3. Only for work on the Granny files, import the Granny library the same way. The two
+   builds have the same file name, so the Steam release's goes in a folder of its own:
 
    ```sh
    "$GHIDRA_HOME/support/analyzeHeadless" local/ghidra dlords \
        -import "$DLORDS_COLLECTORS_DIR/granny2.dll"
+   "$GHIDRA_HOME/support/analyzeHeadless" local/ghidra dlords/steam \
+       -import "$DLORDS_STEAM_DIR/granny2.dll"
    ```
 
 ## Querying from the command line
 
-`tools/ghidra/ghidra.sh <collectors|steam|granny> <Script> [args...]` runs a script read-only
-against the analysed program and prints only the script's output. Each call takes a few
-seconds. Only one call can use the project at a time: a second one prints nothing.
+`tools/ghidra/ghidra.sh <collectors|steam|granny|granny-steam> <Script> [args...]` runs a
+script read-only against the analysed program and prints only the script's output. Each call
+takes a few seconds. Only one call can use the project at a time: a second one prints
+nothing.
 
 | Script | Arguments | Output |
 |---|---|---|

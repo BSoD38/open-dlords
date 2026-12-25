@@ -1,7 +1,7 @@
 # How the game draws the sky
 
-Read in the executable of the Collector's Edition (1.5C); addresses are its own. The Steam
-release has the same stars, moon and clouds by the same numbers, and
+Read in the executable of the Collector's Edition (1.5C); addresses are its own unless they
+say Steam. The Steam release has the same stars, moon and clouds by the same numbers, and
 [a sky of models](#the-steam-releases-sky-of-models) behind them that the Collector's
 Edition lacks: [the two releases](#the-two-releases).
 
@@ -168,6 +168,22 @@ first segment, the two images are `sky/firecloud-lg.al8` and `sky/firecloud-sm.a
 (`0051a880`, which the frame routine calls when the party crosses the border). They are as
 large as the usual ones.
 
+## No sun
+
+Neither release draws a sun. By day [the moon](#the-moon) is under the horizon, and what
+shows is the colour of the fog and the clouds, with the Steam release's
+[model of the sky](#the-steam-releases-sky-of-models) behind them, whose textures of the day
+have no sun either.
+
+Both releases come with the two textures of one in `sky/`, `sunmap.bmp` and `sunalpha.bmp`:
+a sun's disc with its glow, 60 pixels square, and its alpha. The files are the same in both,
+and neither executable holds either name.
+
+[The light of the day](model-drawing.md#the-sun) does not come from a place in the sky
+either: the game makes it for each object, on the same side of it at every hour, and only its
+colour goes by the clock. A sun is [an addition for later](../roadmap.md#phase-4-beyond-parity),
+off unless the player asks for it.
+
 ## Where there is a sky
 
 The terrain's four segments have a sky, and so have the eight segments of levels that
@@ -211,22 +227,88 @@ What differs:
 | Clouds | `0051ae00`, `0051b080`, `0051af60`, `0051ad70` | `0053ec30`, `0053f5e0`, `0053ed90`, `0053ea90` |
 | No moon, no stars, red light on the clouds | In the red sky's rectangle, whatever the segment | There, in the first segment alone |
 | Zoom | 1.6 | 1.3 |
-| Behind them | The colour of the fog | Models of the sky, see below |
+| Behind them | The colour of the fog | Models of the sky, see below (`00533680`) |
 
 The light of the day that the clouds take [differs](terrain-drawing.md#the-two-releases)
 as it does for the ground.
 
 ### The Steam release's sky of models
 
-The Steam release draws a model of the sky first, before the stars. It has a table of twenty
-names of models (`0078b080`): one for each of four kinds of weather by day, at dusk and at
-night, a fourth row that the routine does not reach, and one model for the red sky.
-`00533680` chooses by the clock and the weather, which it picks anew one hour in twelve, and
-fades from one model to the next within five seconds. The model is placed at the party's
-position and is drawn without writing depth.
+The Steam release draws a model of the sky first, before the stars (Steam `00533680`, which
+the frame routine calls wherever [there is a sky](#where-there-is-a-sky)). The model is a
+dome: half a sphere of 480 triangles with one texture of 256 by 256 texels, seen from
+inside. Its file is one of [a table of names](../formats/sky-model-table.md) in the
+executable, by the sky and the weather.
 
-None of this is built here. The files of these models use a form of curve that the reader
-of [Granny files](../formats/gr2.md) does not read yet.
+**The sky** goes by the clock, and by the place:
+
+| Sky | When |
+|---|---|
+| Of the day | From 6:00 |
+| Of the dusk | From 18:00 |
+| Of the night | From 20:00 until 6:00 |
+| The red sky | At every hour in the first segment where x is below 393,216 and z below 786,432 |
+
+**The weather** is a number from 0 to 3, fair when a segment is loaded. Whenever the hour
+of the clock changes, the game takes [a random number](#random-numbers) below 12, and at 0
+it takes a new weather below 4. Weather 3 is overcast: it also changes the light on the
+dome and the colour of the fog, below. Nothing else was found to go by the weather.
+
+**The fade.** The routine holds two models, the one in place and one coming in. When the sky
+or the weather asks for another model than the one it is heading for, the new one starts
+coming in with an opacity of 0, which rises to 1 in five seconds; then it is the one in
+place. A model that was still coming in is dropped, unless it was past half of its fade
+and the weather is unchanged: then it takes the place at once and the new one fades in over
+it. A segment is loaded with the fair sky of the day in place whatever the hour, so the
+right sky fades in over the first five seconds.
+
+**The placement.** The dome is drawn through [the routines that draw any
+model](model-drawing.md), 1,024 times as large as its file has it and without rotation, at
+the party's position less 32,768 units of height. Its radius is then about 45,800 units: the
+zenith is some 13,000 units above the party, and the rim, as far below the party as the
+centre, is where the ground's fog has long hidden everything. It moves with the party, so
+nothing of it ever comes nearer. Its file has an animation of three and a third seconds
+that leaves it still: the one curve of it [holds no
+rotation](../formats/gr2.md#the-curves-of-the-newest-tag).
+
+**The states.** It writes no depth, is not in the fog, and is culled like any model that is
+not mirrored, which leaves the inside of the dome. The model in place is opaque; the one
+coming in is alpha-blended over it by its opacity.
+
+**The light.** A model of the sky is lit like a prop, but by one light of its own in place
+of those around it (Steam `004a4800`). The light is at the party's position. Its range is 32
+times the radius of the sphere around the dome's bounding box, some 2,200,000 units, so its
+[falloff](model-drawing.md#the-sums) takes off less than 3 hundredths anywhere on the dome.
+Each channel of its colour is the square of [the light of the
+day](terrain-drawing.md#the-light-of-the-day) on the ground, out of 255, divided by 256:
+white at noon, and 81 of 255 at night. Under an overcast sky all three channels are that of
+the blue, times 102 / 255. Being the only light, it stands where the main light of [the
+sums](model-drawing.md#the-sums) stands, but the routine marks it as a plain one, and a
+plain light brings neither ambient light nor a highlight (Steam `0049a130`, `0049a2a0`).
+With the diffuse factor of 1.33 that every model without factors of its own has, a pixel of
+the dome is
+
+```
+texture × min(colour × 1.33 × falloff, 1) × max(N · L, 0)
+```
+
+where N is the normal, which points into the dome, and L the direction to the party. The
+party is nearer the zenith than the centre of the sphere is, so N · L is 1 overhead and 0.7
+at eye level: the sky is the brighter the higher one looks, and never brighter than its
+texture.
+
+The Steam release's routines that hand a light to the shaders match those of the
+Collector's Edition, and the sums are taken to be the same. The shaders themselves were
+not read in the Steam release.
+
+**The fog under an overcast sky.** While the weather is 3, the two [colour rules of the
+fog](../formats/segment-table.md#the-colour-of-the-fog) that go by the day, 0 and 1, give
+another colour (Steam `004455c0`): the rule's blue at that daylight times 0.384, 0.504 and
+0.552 for red, green and blue, a grey with a little blue in it. The other rules keep their
+colour.
+
+The Steam release has a second way to light models, with the fixed-function lights of
+Direct3D, for a graphics card without the shaders it otherwise uses. It was not followed.
 
 ## What the code here does
 
@@ -241,10 +323,19 @@ of [Granny files](../formats/gr2.md) does not read yet.
   show, with their corners and their opacity, in the order they are drawn.
 - `under_red_sky`, `clouds_of_the_red_sky` and `over_level` are the rules of
   [where there is a sky](#where-there-is-a-sky), by `Rules` for the two releases.
+- For [the Steam release's sky of models](#the-steam-releases-sky-of-models): `sky_at` gives
+  the sky of an hour and `weather_after_an_hour` the weather as the game draws it;
+  `SkyModels` holds the model in place and the one coming in, and fades as the game does;
+  `dome_of` places a model's vertices around the viewer, `dome_light` gives its light, and
+  `fog_colour` the colour of the fog in a weather.
 
-`odl::render::SkyRenderer` draws a frame's sky in two draw calls that neither test depth nor
-write it, so it has to be drawn first:
+`odl::render::SkyRenderer` draws a frame's sky in a few draw calls that neither test depth
+nor write it, so it has to be drawn first:
 
+- A model of the sky is one draw call for each of its textures, from vertices that are
+  placed once, relative to the viewer, and stay in GPU memory. The pixel shader works out
+  the one light. The model coming in is drawn the same way over the one in place, blended
+  by its opacity. Their depth is set like that of the moon and the clouds, below.
 - The stars are one instanced draw call, an instance to a star. The vertex shader projects a
   star, finds the pixel it falls in and makes the four corners of that pixel; a star behind
   the camera gets no pixels. It also computes the star's colour, so that nothing of a star is
@@ -271,19 +362,30 @@ It is as the game draws it but for these:
   channel, so there is nothing to test.
 - **The clouds move in steps of a tenth of a second at the most**, the longest frame the
   game counts, however long the time that is given.
+- **A model of the sky is lit per pixel with its normal renormalised there**, like every
+  model here. The game's shaders interpolate between the dome's 257 vertices, which are
+  close enough for the two to look alike.
+- **The fade goes by the time that is given.** The game adds the time it counts for each
+  frame (Steam `007f0584`), which was not checked for a limit like that of [the
+  clouds](#the-clouds).
+- **Returning to the model in place ends a fade.** The game then fades that model in over
+  itself, which shows the same.
 
 The viewer scatters the stars and the clouds with seeds of its own choosing, the same in
 every run. Its camera has [the game's perspective](camera.md), so the moon and the clouds are
-as large in its frames as on the game's screen.
+as large in its frames as on the game's screen. It is [given its
+weather](../viewer.md#the-sky) and does not draw one, and it opens under the sky of its
+hour, without the fade from the fair sky of the day that starts a segment in the game.
 
 Not built:
 
-- The Steam release's [sky of models](#the-steam-releases-sky-of-models).
 - Skipping the sky under water.
+- The game's clock, which would change the weather.
 
 ## Open points
 
 - Whether the texture of the moon is meant to be mirrored: it is how the routine maps it.
-- What the two images of `sky/` that neither release names were for, `sunmap.bmp` and
-  `sunalpha.bmp`. No sun is drawn.
-- The weather of the Steam release beyond the choice of a sky's model.
+- Whether the weather of the Steam release changes anything but the model of the sky, its
+  light and the colour of the fog: no rain and no sound were looked for.
+- A mode of the Steam release's model lighting that the sky's branch tests (`007f0f2c`) and
+  that was not identified.

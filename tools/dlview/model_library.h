@@ -7,6 +7,7 @@
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
+#include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/model/drawable.h"
@@ -71,6 +72,11 @@ public:
     // The lights the game gives props of some kinds.
     const odl::data::PropLightTable& prop_lights() const { return prop_lights_; }
 
+    // The models that the Steam release draws as the sky.
+    const odl::data::SkyModelTable& sky_models() const { return sky_models_; }
+    // What the file of a name of that table holds. Nothing when the game has no such file.
+    std::optional<odl::model::Drawable> load_sky_model(std::string_view file) const;
+
     const odl::data::ItemTable& items() const { return items_; }
     const odl::data::ItemModelTable& item_models() const { return item_models_; }
     // The model of the table of item models that an item lies in the world as. Nothing when the
@@ -124,6 +130,7 @@ private:
     odl::data::AttachmentTable attachments_;
     odl::data::BodyTextureTable body_textures_;
     odl::data::PropLightTable prop_lights_;
+    odl::data::SkyModelTable sky_models_;
     std::vector<std::filesystem::path> files_;
     // By file name in lower case.
     std::unordered_map<std::string, std::size_t> places_;

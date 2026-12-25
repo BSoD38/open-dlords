@@ -14,6 +14,7 @@ odl_module(importer
         pe_image.cpp
         prop_light_extraction.cpp
         segment_extraction.cpp
+        sky_model_extraction.cpp
         sprite_extraction.cpp
         texture_extraction.cpp
         x86_decode.cpp

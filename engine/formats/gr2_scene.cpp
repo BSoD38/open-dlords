@@ -3,9 +3,12 @@
 #include "engine/formats/byte_reader.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
+#include <cmath>
 #include <cstring>
 #include <map>
+#include <numbers>
 #include <string_view>
 
 namespace odl::formats {
@@ -344,15 +347,94 @@ Gr2Scene::Mesh read_mesh(const Gr2Object& object, Catalogue& materials) {
     return mesh;
 }
 
-std::optional<Gr2Scene::Curve> read_curve(const Gr2Object& object) {
-    if (!object.has("Degree")) {
-        return std::nullopt;
+// The forms of a curve by the number in its `Format`, as Granny's table of them has them.
+constexpr std::int64_t identity_form = 2;             // DaIdentity
+constexpr std::int64_t quantised_quaternion_form = 9; // D4nK8uC7u
+
+struct Quantisation {
+    float scale = 0;
+    float offset = 0;
+};
+
+// What a number of four bits in `ScaleOffsetTableEntries` chooses for one component of the quaternions.
+Quantisation quantisation(std::uint32_t choice) {
+    constexpr std::array<float, 8> scales = {1.0F, 0.5F, 0.25F, 0.25F, 0.25F, 0.125F, 0.125F, 0.125F};
+    constexpr std::array<float, 8> offsets = {-0.5F, -0.25F, -0.375F, -0.125F, 0.125F, -0.125F, -0.0625F, 0.0F};
+    const float sign = (choice & 8U) != 0 ? -1.0F : 1.0F;
+    const float unit = sign * std::numbers::sqrt2_v<float>;
+    return {unit * scales[choice & 7U] / 127.0F, unit * offsets[choice & 7U]};
+}
+
+// A byte for each knot, then three for each quaternion: seven bits each for three of its components.
+// The top bits of the second and third bytes name the component left out, which is what makes the
+// quaternion of unit length; the top bit of the first byte makes it negative.
+Gr2Scene::Curve read_quantised_quaternions(const Gr2Object& data, std::int32_t degree) {
+    const auto stored = data.array("KnotsControls");
+    if (stored.empty()) {
+        return {degree, {}, {}};
     }
+    if (!stored.contiguous() || stored.type().size != 1) {
+        unknown_layout("KnotsControls");
+    }
+    const auto bytes = data.file().bytes(*stored.location(), stored.size());
+    const std::size_t count = bytes.size() / 4;
+    const auto byte = [&](std::size_t index) { return std::to_integer<std::uint32_t>(bytes[index]); };
+
+    const auto choices = static_cast<std::uint32_t>(data.integer("ScaleOffsetTableEntries"));
+    std::array<Quantisation, 4> components;
+    for (std::size_t i = 0; i < components.size(); ++i) {
+        components[i] = quantisation((choices >> (4 * i)) & 15U);
+    }
+    const float knots_per_second = data.real("OneOverKnotScale");
+
     Gr2Scene::Curve curve;
-    curve.degree = static_cast<std::int32_t>(object.integer("Degree"));
-    curve.knots = reals(object.array("Knots"));
-    curve.control_points = reals(object.array("Controls"));
+    curve.degree = degree;
+    curve.knots.reserve(count);
+    curve.control_points.reserve(count * 4);
+    for (std::size_t i = 0; i < count; ++i) {
+        curve.knots.push_back(static_cast<float>(byte(i)) / knots_per_second);
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::size_t first = count + 3 * i;
+        const std::size_t left_out = ((byte(first + 1) >> 7) << 1) | (byte(first + 2) >> 7);
+        std::array<float, 4> quaternion{};
+        float rest = 1.0F;
+        for (std::size_t k = 0; k < 3; ++k) {
+            const std::size_t component = (left_out + 1 + k) & 3;
+            const auto& [scale, offset] = components[component];
+            quaternion[component] = static_cast<float>(byte(first + k) & 127U) * scale + offset;
+            rest -= quaternion[component] * quaternion[component];
+        }
+        quaternion[left_out] = std::sqrt(std::max(rest, 0.0F));
+        if ((byte(first) & 128U) != 0) {
+            quaternion[left_out] = -quaternion[left_out];
+        }
+        curve.control_points.insert(curve.control_points.end(), quaternion.begin(), quaternion.end());
+    }
     return curve;
+}
+
+Gr2Scene::Curve read_curve(const Gr2Object& object) {
+    if (object.has("Degree")) {
+        return {static_cast<std::int32_t>(object.integer("Degree")), reals(object.array("Knots")),
+                reals(object.array("Controls"))};
+    }
+    // Later revisions keep a curve as a structure of one of several forms, each starting with a header.
+    const auto data = object.target("CurveData");
+    if (!data || data->type().members.empty() || data->type().members[0].kind != Gr2Kind::Inline) {
+        unknown_layout("CurveData");
+    }
+    const auto& header_name = data->type().members[0].name;
+    const auto header = data->part(header_name);
+    const auto degree = static_cast<std::int32_t>(header.integer("Degree"));
+    switch (header.integer("Format")) {
+    case identity_form:
+        return {degree, {}, {}};
+    case quantised_quaternion_form:
+        return read_quantised_quaternions(*data, degree);
+    default:
+        throw FormatError("gr2: a curve of a form the reader does not decode: " + header_name);
+    }
 }
 
 Gr2Scene::TrackGroup read_track_group(const Gr2Object& object) {

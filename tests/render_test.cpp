@@ -12,6 +12,7 @@
 #include "engine/render/targets.h"
 #include "engine/render/terrain_renderer.h"
 #include "engine/sky/sky.h"
+#include "engine/sky/sky_models.h"
 #include "engine/terrain/day.h"
 #include "engine/terrain/ground.h"
 
@@ -6157,4 +6158,337 @@ TEST_CASE("the sky writes no depth: what is drawn after it is in front of it") {
         check_colour(over, 0.25F, 0.25F, {90, 90, 90});
         check_colour(over, -0.25F, -0.25F, {90, 90, 90});
     }
+}
+
+namespace {
+
+// A wall that faces the viewer from the north, `distance` away: a quad of that half size with
+// its texture upright, wound clockwise for the viewer.
+sky::Dome wall_in_the_north(float half, float distance, const formats::Vec3& normal = {0.0F, 0.0F, -1.0F}) {
+    sky::Dome dome;
+    dome.vertices = {
+        {{-half, -half, distance}, normal, {0.0F, 1.0F}},
+        {{-half, half, distance}, normal, {0.0F, 0.0F}},
+        {{half, half, distance}, normal, {1.0F, 0.0F}},
+        {{half, -half, distance}, normal, {1.0F, 1.0F}},
+    };
+    dome.indices = {0, 1, 2, 0, 2, 3};
+    dome.parts = {{0, 6, 0}};
+    return dome;
+}
+
+// As far as the frame of a `SkyScene` reaches at that distance.
+sky::Dome wall_over_the_frame(const formats::Vec3& normal = {0.0F, 0.0F, -1.0F}) {
+    return wall_in_the_north(2000.0F, 1000.0F, normal);
+}
+
+terrain::Sunlight light_at_the_viewer(const level::Colour& colour, float range = 1.0e9F) {
+    terrain::Sunlight light;
+    light.range = range;
+    light.colour = colour;
+    return light;
+}
+
+// From so far behind the viewer that every point of a wall in the north takes all of it.
+terrain::Sunlight even_light(const level::Colour& colour = {1.0F, 1.0F, 1.0F}) {
+    terrain::Sunlight light;
+    light.position = {0.0F, 0.0F, -1.0e7F};
+    light.range = 1.0e10F;
+    light.colour = colour;
+    return light;
+}
+
+std::vector<model::Texture> textures_of(std::initializer_list<formats::Image> images) {
+    std::vector<model::Texture> textures;
+    for (const auto& image : images) {
+        textures.push_back(texture("sky", 0, image));
+    }
+    return textures;
+}
+
+} // namespace
+
+TEST_CASE("a model of the sky is drawn around the viewer with its texture, behind the rest of the sky") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    const auto wall = wall_in_the_north(500.0F, 1000.0F);
+    const auto textures = textures_of({quarters_of(4)});
+    scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&wall, textures}});
+    const std::vector<SkyRenderer::Dome> domes{{0, 1.0F, even_light()}};
+    scene.view.domes = domes;
+
+    check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, upright_quarters);
+
+    SUBCASE("a star, the moon and a cloud are over it") {
+        const auto sky_textures = textures_of({square_of(1, {60, 70, 80})});
+        const auto whole = wall_over_the_frame();
+        scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&whole, sky_textures}});
+        SkyRenderer::Textures images;
+        images.moon = square_of(moon_size, {250, 240, 230});
+        images.clouds = {square_of(1, red), square_of(1, green)};
+        scene.renderer.set_textures(images);
+        scene.renderer.set_stars(std::vector<sky::Star>{{towards(4.5F, 4.5F), 255}});
+        scene.view.stars = stars_at(0.0);
+        scene.view.moon = glm::vec3{0.0F, 0.0F, 1.0F};
+        const std::vector<sky::CloudQuad> clouds{
+            {{{{500.0F, 900.0F, 1000.0F}, {900.0F, 900.0F, 1000.0F}, {900.0F, 500.0F, 1000.0F}, {500.0F, 500.0F, 1000.0F}}},
+             0,
+             255}};
+        scene.view.clouds = clouds;
+        const auto drawn = scene.draw();
+        CHECK(pixel_at(drawn, {4, 4}) == star_colour(255, 0, 0));
+        check_colour(drawn, 0.0F, 0.0F, {250, 240, 230});
+        check_colour(drawn, 0.7F, 0.7F, red);
+        check_colour(drawn, -0.7F, -0.7F, {60, 70, 80});
+        CHECK(painted(drawn).size() == std::size_t{frame_size.width} * frame_size.height);
+    }
+
+    SUBCASE("without a model for the view, or without the model that the view names, the rest is drawn alone") {
+        scene.view.domes = {};
+        CHECK(painted(scene.draw()).empty());
+        const std::vector<SkyRenderer::Dome> missing{{1, 1.0F, even_light()}};
+        scene.view.domes = missing;
+        CHECK(painted(scene.draw()).empty());
+        scene.view.domes = domes;
+        scene.renderer.set_domes({});
+        CHECK(painted(scene.draw()).empty());
+    }
+}
+
+TEST_CASE("a model of the sky is lit by one light at the viewer: by the distance to it and the angle to the normal") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    const auto textures = textures_of({square_of(1, white)});
+    constexpr level::Colour colour{0.8F, 0.4F, 0.2F};
+    const auto draw = [&](const sky::Dome& dome, const terrain::Sunlight& light) {
+        scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&dome, textures}});
+        const std::vector<SkyRenderer::Dome> domes{{0, 1.0F, light}};
+        scene.view.domes = domes;
+        return scene.draw();
+    };
+
+    SUBCASE("a face that looks at the light, well within its range, takes all of it") {
+        check_colour(draw(wall_over_the_frame(), light_at_the_viewer(colour)), 0.0F, 0.0F, {204, 102, 51});
+    }
+    SUBCASE("the light fades linearly to nothing at its range") {
+        check_colour(draw(wall_over_the_frame(), light_at_the_viewer(colour, 4000.0F)), 0.0F, 0.0F, {153, 77, 38});
+        check_colour(draw(wall_over_the_frame(), light_at_the_viewer(colour, 1250.0F)), 0.0F, 0.0F, {41, 20, 10});
+        check_colour(draw(wall_over_the_frame(), light_at_the_viewer(colour, 900.0F)), 0.0F, 0.0F, black);
+    }
+    SUBCASE("it is scaled by the cosine of the angle between the normal and the way to the light") {
+        check_colour(draw(wall_over_the_frame({0.0F, 0.6F, -0.8F}), light_at_the_viewer(colour)), 0.0F, 0.0F,
+                     {163, 82, 41});
+        // The normal of a model's vertex need not be of unit length.
+        check_colour(draw(wall_over_the_frame({0.0F, 6.0F, -8.0F}), light_at_the_viewer(colour)), 0.0F, 0.0F,
+                     {163, 82, 41});
+    }
+    SUBCASE("a face that looks away from the light is black") {
+        check_colour(draw(wall_over_the_frame({0.0F, 0.0F, 1.0F}), light_at_the_viewer(colour)), 0.0F, 0.0F, black);
+    }
+    SUBCASE("away from the centre the wall is farther and at an angle") {
+        // Through the centre of that pixel the wall is 1125 units away, at 27 degrees.
+        check_colour(draw(wall_over_the_frame(), light_at_the_viewer(colour, 4000.0F)), 0.5F, 0.0F, {130, 65, 33});
+    }
+    SUBCASE("what the light brings is capped at full before the angle is counted") {
+        // Half of it, and a little more where the centre of that pixel is, just below the view axis.
+        const auto drawn = draw(wall_over_the_frame({0.0F, 0.866025F, -0.5F}), light_at_the_viewer({2.0F, 4.0F, 1.0F}));
+        check_colour(drawn, 0.0F, 0.0F, {131, 131, 131});
+    }
+    SUBCASE("it is modulated by the texture") {
+        const auto tinted = textures_of({square_of(1, {100, 200, 50})});
+        const auto whole = wall_over_the_frame();
+        scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&whole, tinted}});
+        const std::vector<SkyRenderer::Dome> domes{{0, 1.0F, light_at_the_viewer(colour)}};
+        scene.view.domes = domes;
+        check_colour(scene.draw(), 0.0F, 0.0F, {80, 80, 10});
+    }
+}
+
+TEST_CASE("a model of the sky shows the faces that are wound clockwise for the viewer, and not their backs") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    const auto textures = textures_of({square_of(1, white)});
+    auto wall = wall_over_the_frame();
+    const std::vector<SkyRenderer::Dome> domes{{0, 1.0F, even_light()}};
+    scene.view.domes = domes;
+
+    scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&wall, textures}});
+    CHECK(painted(scene.draw()).size() == std::size_t{frame_size.width} * frame_size.height);
+
+    wall.indices = {2, 1, 0, 3, 2, 0};
+    scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&wall, textures}});
+    CHECK(painted(scene.draw()).empty());
+}
+
+TEST_CASE("the models of the sky are drawn in their order, each blended by its opacity over what is behind it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    const auto wall = wall_over_the_frame();
+    const auto in_place = textures_of({square_of(1, {200, 100, 50})});
+    const auto incoming = textures_of({square_of(1, {0, 200, 100})});
+    scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&wall, in_place}, {&wall, incoming}});
+    std::vector<SkyRenderer::Dome> domes{{0, 1.0F, even_light()}, {1, 0.25F, even_light()}};
+    scene.view.domes = domes;
+
+    check_colour(scene.draw(), 0.0F, 0.0F, mixed({0, 200, 100}, 0.25F, {200, 100, 50}));
+
+    SUBCASE("more of it the further its fade has gone") {
+        domes[1].opacity = 0.75F;
+        check_colour(scene.draw(), 0.0F, 0.0F, mixed({0, 200, 100}, 0.75F, {200, 100, 50}));
+    }
+    SUBCASE("one without opacity is not drawn, and one of more than all of it is opaque") {
+        domes[1].opacity = 0.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, {200, 100, 50});
+        domes[1].opacity = 3.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, {0, 200, 100});
+    }
+    SUBCASE("each by its own light") {
+        domes[0].light = even_light({0.5F, 0.5F, 0.5F});
+        domes[1].opacity = 0.5F;
+        check_colour(scene.draw(), 0.0F, 0.0F, mixed({0, 200, 100}, 0.5F, {100, 50, 25}));
+    }
+    SUBCASE("the first over the clear colour") {
+        domes[0].opacity = 0.5F;
+        domes.pop_back();
+        scene.view.domes = domes;
+        check_colour(scene.draw(), 0.0F, 0.0F, mixed({200, 100, 50}, 0.5F));
+    }
+}
+
+TEST_CASE("a model of the sky is clipped neither by the far plane nor by the near one") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    const auto textures = textures_of({square_of(1, {60, 70, 80})});
+    const std::vector<SkyRenderer::Dome> domes{{0, 1.0F, even_light()}};
+    scene.view.domes = domes;
+    const auto fills_the_frame = [&](const sky::Dome& dome) {
+        scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&dome, textures}});
+        const auto drawn = scene.draw();
+        check_colour(drawn, 0.0F, 0.0F, {60, 70, 80});
+        return painted(drawn).size() == std::size_t{frame_size.width} * frame_size.height;
+    };
+
+    // The scene's planes are 1 and 100,000 units away.
+    CHECK(fills_the_frame(wall_in_the_north(1.0e7F, 5.0e6F)));
+    CHECK(fills_the_frame(wall_in_the_north(1.0F, 0.5F)));
+}
+
+TEST_CASE("a model of the sky is around the viewer, which lights it, wherever the camera is") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    const auto wall = wall_in_the_north(250.0F, 1000.0F);
+    const auto textures = textures_of({square_of(1, white)});
+    scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&wall, textures}});
+    // Half of it reaches the middle of the wall.
+    const std::vector<SkyRenderer::Dome> domes{{0, 1.0F, light_at_the_viewer({0.8F, 0.4F, 0.2F}, 2000.0F)}};
+    scene.view.domes = domes;
+
+    check_colour(scene.draw(), 0.0F, 0.0F, {102, 51, 26});
+
+    // The viewer is 500 units to the right of the camera and 250 above it.
+    scene.view.viewer = {500.0F, 250.0F, 0.0F};
+    const auto drawn = scene.draw();
+    check_colour(drawn, 0.5F, 0.25F, {102, 51, 26});
+    check_colour(drawn, 0.0F, 0.0F, background);
+    check_colour(drawn, 0.2F, 0.25F, background);
+    check_colour(drawn, 0.8F, 0.25F, background);
+}
+
+TEST_CASE("each part of a model of the sky has its texture, and a part without one is drawn white") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SkyScene scene(*graphics);
+    // Two walls side by side, each half of the frame.
+    sky::Dome walls;
+    const formats::Vec3 normal{0.0F, 0.0F, -1.0F};
+    for (const float left : {-2000.0F, 0.0F}) {
+        const auto first = static_cast<std::uint32_t>(walls.vertices.size());
+        walls.vertices.push_back({{left, -2000.0F, 1000.0F}, normal, {0.0F, 1.0F}});
+        walls.vertices.push_back({{left, 2000.0F, 1000.0F}, normal, {0.0F, 0.0F}});
+        walls.vertices.push_back({{left + 2000.0F, 2000.0F, 1000.0F}, normal, {1.0F, 0.0F}});
+        walls.vertices.push_back({{left + 2000.0F, -2000.0F, 1000.0F}, normal, {1.0F, 1.0F}});
+        for (const std::uint32_t corner : {0U, 1U, 2U, 0U, 2U, 3U}) {
+            walls.indices.push_back(first + corner);
+        }
+    }
+    auto textures = textures_of({square_of(1, red), square_of(1, green)});
+    const std::vector<SkyRenderer::Dome> domes{{0, 1.0F, even_light({0.5F, 0.5F, 0.5F})}};
+    scene.view.domes = domes;
+    const auto draw = [&] {
+        scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&walls, textures}});
+        return scene.draw();
+    };
+
+    walls.parts = {{0, 6, 1}, {6, 6, 0}};
+    auto drawn = draw();
+    check_colour(drawn, -0.5F, 0.0F, {0, 128, 0});
+    check_colour(drawn, 0.5F, 0.0F, {128, 0, 0});
+
+    SUBCASE("white, in the light, without a texture") {
+        walls.parts = {{0, 6, std::nullopt}, {6, 6, 0}};
+        drawn = draw();
+        check_colour(drawn, -0.5F, 0.0F, {128, 128, 128});
+        check_colour(drawn, 0.5F, 0.0F, {128, 0, 0});
+    }
+    SUBCASE("and with a texture that the file does not have, or that has no pixels") {
+        walls.parts = {{0, 6, 7}, {6, 6, 1}};
+        textures[1].image = {};
+        drawn = draw();
+        check_colour(drawn, -0.5F, 0.0F, {128, 128, 128});
+        check_colour(drawn, 0.5F, 0.0F, {128, 128, 128});
+    }
+    SUBCASE("a model without triangles draws nothing") {
+        const sky::Dome empty;
+        scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&empty, textures}});
+        CHECK(painted(scene.draw()).empty());
+    }
+}
+
+TEST_CASE("a model of the sky writes no depth either") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    CoverScene scene(*graphics);
+    scene.stand(quarters_of(8));
+    scene.look_at_it();
+    SkyRenderer sky_renderer(*graphics, scene.target.render_pass());
+    // Nearer than the sprite.
+    const auto wall = wall_in_the_north(1.0e4F, 100.0F);
+    const auto textures = textures_of({square_of(1, {60, 70, 80})});
+    sky_renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&wall, textures}});
+    SkyRenderer::View view;
+    view.view_projection = scene.view_projection;
+    const std::vector<SkyRenderer::Dome> domes{{0, 1.0F, even_light()}};
+    view.domes = domes;
+
+    const auto drawn = scene.target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) {
+            sky_renderer.draw(commands, extent, view);
+            scene.renderer.draw(commands, extent, scene.view_projection, scene.camera_position);
+        },
+        blue);
+    check_colour(drawn, -0.25F, 0.25F, red);
+    check_colour(drawn, 0.25F, -0.25F, black);
+    check_colour(drawn, 0.7F, 0.0F, {60, 70, 80});
 }

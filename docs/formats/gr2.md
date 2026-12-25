@@ -12,9 +12,8 @@ this project and needs no `granny2.dll`.
 | `Gr2Scene::Texture::rgba()` | The pixels of a texture, [compressed](#compressed-textures) or not |
 
 Verified: all 4,965 files of the Collector's Edition and all 4,974 of the Steam release
-decompress, their checksums match, every structure in them can be walked and every texture
-in them decodes to an image. One part of their contents is [not decoded](#open-points): nine
-files' curves.
+decompress, their checksums match, every structure in them can be walked, every texture in
+them decodes to an image and every curve of their animations is read.
 
 ## The files
 
@@ -473,9 +472,43 @@ group.
 | Orientation | 45,080 | 92,723 | | 315 | 141,580 | 6,090 |
 | Scale and shear | 232,313 | 48,677 | | 4,798 | | |
 
-The nine sky domes of the Steam release, of the newest tag, keep a curve as a `CurveData`
-structure whose type definition names its form. `Gr2Scene` skips those curves. Each of these
-files has one bone and one track.
+#### The curves of the newest tag
+
+The nine sky domes of the Steam release, of the newest tag, keep a curve another way. A
+curve there has one member, `CurveData`, a reference to a structure of whichever of Granny's
+forms of curve the exporter chose, 19 in that library (granny-steam `5006f3a0`). Every form
+starts with a header of two bytes, `Format` and `Degree`. The game's files use two:
+
+| `Format` | Granny's name | Further members | Holds |
+|---|---|---|---|
+| 2 | `DaIdentity` | `Dimension`, i16 | Nothing: a curve without knots |
+| 9 | `D4nK8uC7u` | `ScaleOffsetTableEntries`, u16; `OneOverKnotScale`, f32; `KnotsControls`, bytes | Quaternions, each knot in one byte and each quaternion in three |
+
+`KnotsControls` holds four bytes for each knot: first every knot, one byte each, then every
+quaternion, three bytes each (granny-steam `50004280` hands them out).
+
+- A knot is its byte divided by `OneOverKnotScale`, in seconds.
+- A quaternion has three of its four components in the low 7 bits of its three bytes. The
+  top bits of the second and the third byte, the second's worth 2, are the number of the
+  component that was left out; the three that are stored are the ones after it, in order
+  and wrapping from the fourth to the first.
+- A stored component is its 7 bits times a scale plus an offset. The four hex digits of
+  `ScaleOffsetTableEntries`, the lowest for the first component, each choose one of 16 pairs
+  of scale and offset. With s = √2, the first eight are
+
+  | Digit | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+  |---|---|---|---|---|---|---|---|---|
+  | Scale × 127 | s | s/2 | s/4 | s/4 | s/4 | s/8 | s/8 | s/8 |
+  | Offset | −s/2 | −s/4 | −3s/8 | −s/8 | s/8 | −s/8 | −s/16 | 0 |
+
+  and the other eight are those negated.
+- The component left out is the square root of 1 minus the squares of the other three,
+  negative when the top bit of the first byte is set. Granny takes the root of a negative
+  number where rounding pushes the squares past 1; `Gr2Scene` takes it of 0 there.
+
+Each dome has one bone and one track: a position and a scale of the first form, and an
+orientation of the second, of degree 2, whose three quaternions are the identity. Its first
+two knots are equal.
 
 ### Where the files come from
 
@@ -672,6 +705,9 @@ the range 0 to 255:
   alpha, dimensions from 16 to 1,024, and the image of 8 by 8 that is not compressed. The
   tests of the game's data hold eight of them by a checksum of their pixels.
 - The planes of every compressed texture of both releases end exactly where its bytes end.
+- The routine of the Steam release's `granny2.dll` that unpacks a curve of the newest tag
+  (granny-steam `50004280`) was run in Ghidra's emulator on 24 curves made up for it and on
+  the domes' own. `Gr2Scene` gives the same knots and quaternions to within 0.0000001.
 - Granny's own routine for a curve (granny `50038720`) was run in Ghidra's emulator on 279
   curves made up for it (`EmulateCalls` in [the
   guide](../reverse-engineering.md#querying-from-the-command-line)): positions, orientations
@@ -729,8 +765,10 @@ and was left unread.
 - Whether the newer `granny2.dll` of the Steam release decompresses a texture to the same
   pixels as the older one. The ten files that only the Steam release has were not compared
   with either.
-- The curves of the nine sky domes of the Steam release.
-- Whether the newer `granny2.dll` of the Steam release evaluates a curve the same way.
+- The 17 forms of curve of the newest tag that no file of the game uses. `Gr2Scene` refuses
+  a file that has one.
+- Whether the newer `granny2.dll` of the Steam release evaluates a curve the same way, and
+  what it gives at a time between two equal knots.
 - `LoopTranslation` of a track group and the first bit of its `AccumulationFlags`, which
   have to do with moving a model along with its animation.
 - How the game brings files with different units into one space. It leaves the axes as

@@ -22,6 +22,7 @@
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
 #include "engine/sky/sky.h"
+#include "engine/sky/sky_models.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -63,9 +64,14 @@ public:
         : monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
           water_shown(options.water),
           party_light_shown(options.party_light), fog_shown(options.fog), sky_shown(options.sky),
+          weather(library.steam_release() ? std::min(options.weather, sky::weather_count - 1) : sky::fair_weather),
           renderer_(renderer), prop_renderer_(prop_renderer), sky_(sky), library_(library), models_(models),
           options_(options), lens_(library.steam_release(), options.field_of_view),
-          party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light) {}
+          party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light) {
+        if (models_ != nullptr) {
+            sky_.load_models(*models_);
+        }
+    }
 
     Fly camera;
     bool props_shown = true;
@@ -76,6 +82,7 @@ public:
     bool party_light_shown = true;
     bool fog_shown = true;
     bool sky_shown = true;
+    std::size_t weather = sky::fair_weather;
 
     std::size_t index() const { return index_; }
 
@@ -136,7 +143,7 @@ public:
             sky_.draw(commands, extent, camera.view_projection(lens_, aspect(extent)),
                       {home.segment, home.x + double{camera.position.x} * level::world_units_per_level_unit,
                        home.z + double{camera.position.z} * level::world_units_per_level_unit, hour(), daylight(),
-                       fog_colour()});
+                       weather, fog_colour()});
         }
         renderer_.fog = fog_shown ? fog_ : std::nullopt;
         renderer_.lights.clear();
@@ -245,6 +252,14 @@ public:
         choose_lights_of_props();
     }
 
+    void step_weather(bool forwards) {
+        if (!library_.steam_release()) {
+            return;
+        }
+        weather = (weather + (forwards ? 1 : sky::weather_count - 1)) % sky::weather_count;
+        fog_ = fog_of_the_level();
+    }
+
     void open_or_shut_doors() {
         doors_open_ = !doors_open_;
         doors_moving_ = !level_.doors.empty();
@@ -323,6 +338,9 @@ public:
         }
         if (under_the_sky_) {
             shown += sky_shown ? ", under the sky" : ", sky hidden";
+            if (library_.steam_release()) {
+                shown += ", weather " + std::to_string(weather);
+            }
         }
         return level_.name + ", " + std::to_string(level_.mesh.drawn_faces) + " faces" + shown + ", at " +
                whole(camera.position.x) + "," + whole(camera.position.y) + "," + whole(camera.position.z) +
@@ -546,11 +564,8 @@ private:
         return library_.segments()->daylight_at(whole_hour, hour() - std::floor(hour()));
     }
 
-    // A number without a rule gives black.
     data::FogColour::Rgb fog_colour() const {
-        const auto& colours = library_.segments()->fog_colours;
-        return level_.settings->fog_colour < colours.size() ? colours[level_.settings->fog_colour].at(daylight())
-                                                            : data::FogColour::Rgb{};
+        return sky::fog_colour(library_.segments()->fog_colours, level_.settings->fog_colour, daylight(), weather);
     }
 
     // By the hour and the release: the colour of a level under the sky follows the daylight.
@@ -879,6 +894,12 @@ int show_level(const LevelOptions& options) {
                     break;
                 case SDLK_Y:
                     stage.sky_shown = !stage.sky_shown;
+                    break;
+                case SDLK_HOME:
+                    stage.step_weather(false);
+                    break;
+                case SDLK_END:
+                    stage.step_weather(true);
                     break;
                 default:
                     break;
