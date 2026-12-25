@@ -1,6 +1,6 @@
 #include "engine/level/items.h"
 
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 
 namespace odl::level {
 
@@ -18,16 +18,16 @@ Lying lying(std::int32_t item, const formats::Vec3& position, const formats::Vec
     if (entry == nullptr) {
         return {std::nullopt, Lying::Refused::NothingToDraw};
     }
-    return {LyingItem{number, model, position, angles, model::placement(position, angles, entry->scale)}, {}};
+    return {LyingItem{number, model, position, angles, model::world_transform(position, angles, entry->scale)}, {}};
 }
 
 formats::Vec3 set_down_in_a_level(const formats::Vec3& position, std::uint32_t flags,
-                                  const RestingPlace& resting_place) {
+                                  const RestingPosition& resting_position) {
     constexpr float rest_over_the_landing = 1.0F;
     if ((flags & SetDown) == 0) {
         return position;
     }
-    auto rest = resting_place(position);
+    auto rest = resting_position(position);
     if (!rest) {
         return position;
     }
@@ -37,13 +37,14 @@ formats::Vec3 set_down_in_a_level(const formats::Vec3& position, std::uint32_t f
 
 PlacedItems placed_items(const formats::LevelObjects& objects, const data::ItemTable& items,
                          const data::ItemModelTable& models, const formats::LevelBsp& bsp) {
-    const auto resting_place = resting_place_in(bsp);
+    const auto resting_position = resting_position_in(bsp);
     PlacedItems placed;
     for (const auto& object : objects.objects) {
         if (object.kind != formats::LevelObjects::Kind::Item) {
             continue;
         }
-        const auto made = lying(object.number, set_down_in_a_level(object.position, object.options[0], resting_place),
+        const auto made = lying(object.number,
+                                set_down_in_a_level(object.position, object.options[0], resting_position),
                                 object.angles, items, models);
         if (made.item) {
             placed.items.push_back(*made.item);

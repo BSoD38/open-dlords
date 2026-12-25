@@ -8,8 +8,8 @@ namespace odl::formats {
 
 namespace {
 
-Picture halved(const Picture& above) {
-    Picture level;
+Image halved(const Image& above) {
+    Image level;
     level.width = std::max(above.width / 2, 1U);
     level.height = std::max(above.height / 2, 1U);
     level.has_alpha = above.has_alpha;
@@ -32,13 +32,13 @@ Picture halved(const Picture& above) {
     return level;
 }
 
-unsigned alpha_at(const Picture& picture, std::size_t pixel) {
-    return std::to_integer<unsigned>(picture.rgba[pixel * 4 + 3]);
+unsigned alpha_at(const Image& image, std::size_t pixel) {
+    return std::to_integer<unsigned>(image.rgba[pixel * 4 + 3]);
 }
 
-// As `halved`, but a pixel counts for its colour by its alpha.
-Picture halved_by_alpha(const Picture& above) {
-    Picture level = halved(above);
+// As `halved`, but colour is weighted by alpha.
+Image halved_by_alpha(const Image& above) {
+    Image level = halved(above);
     for (std::uint32_t y = 0; y < level.height; ++y) {
         const std::uint32_t rows[] = {std::min(y * 2, above.height - 1), std::min(y * 2 + 1, above.height - 1)};
         for (std::uint32_t x = 0; x < level.width; ++x) {
@@ -68,29 +68,29 @@ unsigned scaled(unsigned alpha, double scale) {
     return static_cast<unsigned>(std::min(alpha * scale + 0.5, 255.0));
 }
 
-std::size_t drawn_pixels(const Picture& picture, double scale, unsigned reference) {
+std::size_t drawn_pixels(const Image& image, double scale, unsigned reference) {
     std::size_t drawn = 0;
-    for (std::size_t pixel = 0; pixel < picture.rgba.size() / 4; ++pixel) {
-        drawn += scaled(alpha_at(picture, pixel), scale) >= reference ? 1 : 0;
+    for (std::size_t pixel = 0; pixel < image.rgba.size() / 4; ++pixel) {
+        drawn += scaled(alpha_at(image, pixel), scale) >= reference ? 1 : 0;
     }
     return drawn;
 }
 
 } // namespace
 
-std::vector<Picture> cutout_levels(const Picture& picture, std::uint8_t reference) {
+std::vector<Image> alpha_tested_mip_levels(const Image& image, std::uint8_t reference) {
     constexpr double most = 256.0;
-    std::vector<Picture> levels{picture};
-    if (picture.rgba.empty()) {
+    std::vector<Image> levels{image};
+    if (image.rgba.empty()) {
         return levels;
     }
-    const double cover = static_cast<double>(drawn_pixels(picture, 1.0, reference)) /
-                         static_cast<double>(picture.rgba.size() / 4);
-    Picture plain = picture;
+    const double cover = static_cast<double>(drawn_pixels(image, 1.0, reference)) /
+                         static_cast<double>(image.rgba.size() / 4);
+    Image plain = image;
     while (plain.width > 1 || plain.height > 1) {
         plain = halved_by_alpha(plain);
         const auto wanted = static_cast<std::size_t>(cover * static_cast<double>(plain.rgba.size() / 4) + 0.5);
-        // The least scale between the two that draws at least `count` pixels, to one part in a thousand.
+        // The least scale between the two that passes at least `count` pixels, to one part in a thousand.
         const auto least_drawing = [&](std::size_t count, double from, double to) {
             for (int step = 0; step < 18; ++step) {
                 const double middle = (from + to) / 2.0;
@@ -105,15 +105,15 @@ std::vector<Picture> cutout_levels(const Picture& picture, std::uint8_t referenc
             if (reached == drawn_pixels(plain, 1.0, reference)) {
                 scale = 1.0;
             } else if (drawn_pixels(plain, most, reference) > reached) {
-                // Between pixels the alpha is a mean of theirs, so the edge of what is drawn lies
-                // half way between a pixel that is drawn and one that is not when the scale is in
-                // the middle of those that draw as many.
+                // Filtering interpolates alpha between texels, so the alpha-test edge lies half way
+                // between a texel that passes and one that fails when the scale is midway between
+                // those that pass as many.
                 scale = (least + least_drawing(reached + 1, least, most)) / 2.0;
             } else {
                 scale = least * 2.0;
             }
         }
-        Picture level = plain;
+        Image level = plain;
         for (std::size_t pixel = 0; pixel < level.rgba.size() / 4; ++pixel) {
             level.rgba[pixel * 4 + 3] = static_cast<std::byte>(scaled(alpha_at(plain, pixel), scale));
         }
@@ -122,8 +122,8 @@ std::vector<Picture> cutout_levels(const Picture& picture, std::uint8_t referenc
     return levels;
 }
 
-std::vector<Picture> mip_levels(const Picture& picture) {
-    std::vector<Picture> levels{picture};
+std::vector<Image> mip_levels(const Image& image) {
+    std::vector<Image> levels{image};
     while (levels.back().width > 1 || levels.back().height > 1) {
         levels.push_back(halved(levels.back()));
     }

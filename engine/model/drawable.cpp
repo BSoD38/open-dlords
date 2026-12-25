@@ -19,7 +19,7 @@ float finite(float value) {
 
 class Textures {
 public:
-    Textures(const Gr2Scene& scene, const data::TextureRules& rules, const Drawable::PictureSource& cache,
+    Textures(const Gr2Scene& scene, const data::TextureRules& rules, const Drawable::ImageSource& cache,
              std::vector<Texture>& textures)
         : scene_(scene), rules_(rules), cache_(cache), textures_(textures) {}
 
@@ -48,10 +48,10 @@ private:
                                           [&](const Gr2Scene::Texture& candidate) { return candidate.name() == name; });
         if (in_file != scene_.textures.end() && in_file->has_pixels()) {
             texture.source = Texture::Source::File;
-            texture.picture = {in_file->width, in_file->height, in_file->has_alpha(), in_file->rgba()};
-        } else if (auto picture = cache_ ? cache_(name) : std::nullopt) {
+            texture.image = {in_file->width, in_file->height, in_file->has_alpha(), in_file->rgba()};
+        } else if (auto image = cache_ ? cache_(name) : std::nullopt) {
             texture.source = Texture::Source::Cache;
-            texture.picture = std::move(*picture);
+            texture.image = std::move(*image);
         }
         if (texture.source != Texture::Source::Missing) {
             texture.traits = rules_.traits_of(name);
@@ -61,7 +61,7 @@ private:
 
     const Gr2Scene& scene_;
     const data::TextureRules& rules_;
-    const Drawable::PictureSource& cache_;
+    const Drawable::ImageSource& cache_;
     std::vector<Texture>& textures_;
 };
 
@@ -127,7 +127,7 @@ Mesh build_mesh(const Gr2Scene::Mesh& source, std::size_t model, const Model& bo
     return mesh;
 }
 
-// The place in a posture's skin matrices of that of the first bone of a model.
+// The index in a pose's skinning matrices of that of the first bone of a model.
 std::size_t first_skin_matrix_of(const Drawable& drawable, std::size_t model) {
     std::size_t first = 1;
     for (std::size_t i = 0; i < model && i < drawable.models.size(); ++i) {
@@ -136,8 +136,8 @@ std::size_t first_skin_matrix_of(const Drawable& drawable, std::size_t model) {
     return first;
 }
 
-// For each number a vertex can name a bone of its mesh by, that bone's skin matrix in a posture.
-std::array<const Matrix*, 256> skin_matrices_of(const Drawable& drawable, const Posture& posture, const Mesh& mesh) {
+// For each bone index a vertex of the mesh can hold, that bone's skinning matrix in a pose.
+std::array<const Matrix*, 256> skin_matrices_of(const Drawable& drawable, const Pose& pose, const Mesh& mesh) {
     std::array<const Matrix*, 256> matrices;
     matrices.fill(&identity);
     if (mesh.model >= drawable.models.size()) {
@@ -145,10 +145,10 @@ std::array<const Matrix*, 256> skin_matrices_of(const Drawable& drawable, const 
     }
     const std::size_t first = first_skin_matrix_of(drawable, mesh.model);
     const std::size_t bone_count = drawable.models[mesh.model].bones.size();
-    for (std::size_t place = 0; place < matrices.size() && place < mesh.bones.size(); ++place) {
-        const auto& bone = mesh.bones[place];
-        if (bone && *bone < bone_count && first + *bone < posture.skin_matrices.size()) {
-            matrices[place] = &posture.skin_matrices[first + *bone];
+    for (std::size_t bone_index = 0; bone_index < matrices.size() && bone_index < mesh.bones.size(); ++bone_index) {
+        const auto& bone = mesh.bones[bone_index];
+        if (bone && *bone < bone_count && first + *bone < pose.skin_matrices.size()) {
+            matrices[bone_index] = &pose.skin_matrices[first + *bone];
         }
     }
     return matrices;
@@ -158,11 +158,11 @@ formats::Vec3 with_weighted(const formats::Vec3& sum, const formats::Vec3& part,
     return {sum.x + part.x * weight, sum.y + part.y * weight, sum.z + part.z * weight};
 }
 
-// Where a posture has the vertices of a mesh.
+// The vertices of a mesh skinned to a pose.
 class Skin {
 public:
-    Skin(const Drawable& drawable, const Posture& posture, const Mesh& mesh)
-        : mesh_(mesh), matrices_(skin_matrices_of(drawable, posture, mesh)),
+    Skin(const Drawable& drawable, const Pose& pose, const Mesh& mesh)
+        : mesh_(mesh), matrices_(skin_matrices_of(drawable, pose, mesh)),
           stored_(mesh.rigid ? *matrices_.front() == identity : !mesh.has_weights()) {}
 
     formats::Vec3 position(std::size_t number) const {
@@ -171,11 +171,11 @@ public:
             return stored;
         }
         if (mesh_.rigid) {
-            return moved(*matrices_.front(), stored);
+            return transform_point(*matrices_.front(), stored);
         }
         formats::Vec3 position;
         for_each_weight(number, [&](const Matrix& matrix, float weight) {
-            position = with_weighted(position, moved(matrix, stored), weight);
+            position = with_weighted(position, transform_point(matrix, stored), weight);
         });
         return position;
     }
@@ -187,12 +187,13 @@ public:
         }
         if (mesh_.rigid) {
             const Matrix& matrix = *matrices_.front();
-            return {moved(matrix, stored.position), turned(matrix, stored.normal), stored.texture_coordinates};
+            return {transform_point(matrix, stored.position), transform_direction(matrix, stored.normal),
+                    stored.texture_coordinates};
         }
         Vertex vertex{{}, {}, stored.texture_coordinates};
         for_each_weight(number, [&](const Matrix& matrix, float weight) {
-            vertex.position = with_weighted(vertex.position, moved(matrix, stored.position), weight);
-            vertex.normal = with_weighted(vertex.normal, turned(matrix, stored.normal), weight);
+            vertex.position = with_weighted(vertex.position, transform_point(matrix, stored.position), weight);
+            vertex.normal = with_weighted(vertex.normal, transform_direction(matrix, stored.normal), weight);
         });
         return vertex;
     }
@@ -210,7 +211,7 @@ private:
 
     const Mesh& mesh_;
     std::array<const Matrix*, 256> matrices_;
-    // The posture leaves the vertices where the file stores them.
+    // The pose leaves the vertices in bind pose.
     bool stored_;
 };
 
@@ -223,7 +224,7 @@ bool starts_with_ignoring_case(std::string_view text, std::string_view start) {
            std::equal(start.begin(), start.end(), text.begin(), [](char a, char b) { return lower(a) == lower(b); });
 }
 
-// Black is the colour key of the substitute of a masked texture.
+// Black is the colour key of the substitute of an alpha-tested texture.
 bool is_colour_key(const std::byte* pixel) {
     return pixel[0] == std::byte{0} && pixel[1] == std::byte{0} && pixel[2] == std::byte{0};
 }
@@ -240,22 +241,22 @@ std::size_t Drawable::swap_textures(std::span<const data::TextureSwap> swaps, co
             continue;
         }
         auto substitute = substitutes(*swap);
-        if (!substitute || substitute->width != texture.picture.width ||
-            substitute->height != texture.picture.height) {
+        if (!substitute || substitute->width != texture.image.width ||
+            substitute->height != texture.image.height) {
             continue;
         }
-        substitute->has_alpha = texture.traits.has(data::TextureTraits::Masked);
+        substitute->has_alpha = texture.traits.has(data::TextureTraits::AlphaTested);
         for (std::size_t at = 0; at + 3 < substitute->rgba.size(); at += 4) {
             const bool transparent = substitute->has_alpha && is_colour_key(&substitute->rgba[at]);
             substitute->rgba[at + 3] = std::byte{transparent ? std::uint8_t{0} : std::uint8_t{255}};
         }
-        texture.picture = std::move(*substitute);
+        texture.image = std::move(*substitute);
         ++swapped;
     }
     return swapped;
 }
 
-Drawable Drawable::build(const Gr2Scene& scene, const data::TextureRules& rules, const PictureSource& cache) {
+Drawable Drawable::build(const Gr2Scene& scene, const data::TextureRules& rules, const ImageSource& cache) {
     Drawable drawable;
     Textures textures(scene, rules, cache, drawable.textures);
     for (std::size_t index = 0; index < scene.models.size(); ++index) {
@@ -280,7 +281,7 @@ Drawable Drawable::build(const Gr2Scene& scene, const data::TextureRules& rules,
 }
 
 void Drawable::add_leaves(Foliage first, std::optional<Foliage> second) {
-    // The wind reaches the bones of a model one after another, and all of them in half a turn more.
+    // The sway's phase advances from bone to bone of a model, and by half a turn more over all of them.
     constexpr float lead_of_a_bone = 96.0F;
     constexpr float lead_over_a_model = 512.0F;
     constexpr std::string_view of_the_first = "LeafBase";
@@ -289,14 +290,14 @@ void Drawable::add_leaves(Foliage first, std::optional<Foliage> second) {
         Texture texture;
         texture.name = std::move(foliage.name);
         texture.source = Texture::Source::Sprite;
-        texture.traits.flags = data::TextureTraits::Masked;
-        texture.picture = std::move(foliage.picture);
+        texture.traits.flags = data::TextureTraits::AlphaTested;
+        texture.image = std::move(foliage.image);
         textures.push_back(std::move(texture));
         return textures.size() - 1;
     };
-    const float first_side = first.side;
+    const float first_size = first.size;
     const std::size_t first_texture = texture_of(first);
-    const float second_side = second ? second->side : 0.0F;
+    const float second_size = second ? second->size : 0.0F;
     const std::optional<std::size_t> second_texture = second ? std::optional(texture_of(*second)) : std::nullopt;
     for (std::size_t model = 0; model < models.size(); ++model) {
         const auto& bones = models[model].bones;
@@ -304,24 +305,24 @@ void Drawable::add_leaves(Foliage first, std::optional<Foliage> second) {
             const auto number = static_cast<float>(bone);
             const float lead = lead_of_a_bone * number + lead_over_a_model * number / static_cast<float>(bones.size());
             if (bones[bone].name.starts_with(of_the_first)) {
-                leaves.push_back({model, bone, first_texture, first_side, lead});
+                leaves.push_back({model, bone, first_texture, first_size, lead});
             } else if (second_texture && bones[bone].name.starts_with(of_the_second)) {
-                leaves.push_back({model, bone, *second_texture, second_side, lead});
+                leaves.push_back({model, bone, *second_texture, second_size, lead});
             }
         }
     }
 }
 
 void Drawable::add_leaves_of(const data::Model& entry, const data::SpriteKindTable& kinds,
-                             const PictureSource& sprites) {
+                             const ImageSource& sprites) {
     const auto foliage = [&](std::optional<std::uint16_t> kind) -> std::optional<Foliage> {
         if (!kind || *kind >= kinds.kinds.size() || !sprites) {
             return std::nullopt;
         }
         const auto& sprite = kinds.kinds[*kind];
-        auto picture = sprites(sprite.file);
-        return picture ? std::optional(Foliage{sprite.file, std::move(*picture), sprite.size / entry.scale})
-                       : std::nullopt;
+        auto image = sprites(sprite.file);
+        return image ? std::optional(Foliage{sprite.file, std::move(*image), sprite.size / entry.scale})
+                     : std::nullopt;
     };
     if (!std::isfinite(entry.scale) || entry.scale <= 0.0F) {
         return;
@@ -331,11 +332,11 @@ void Drawable::add_leaves_of(const data::Model& entry, const data::SpriteKindTab
     }
 }
 
-formats::Vec3 Drawable::rest_place(const Leaf& leaf) const {
+formats::Vec3 Drawable::bind_position(const Leaf& leaf) const {
     if (leaf.model >= models.size() || leaf.bone >= models[leaf.model].bones.size()) {
         return {};
     }
-    return moved_to_origin(models[leaf.model].bones[leaf.bone].inverse_world);
+    return preimage_of_origin(models[leaf.model].bones[leaf.bone].inverse_world);
 }
 
 std::size_t Drawable::skin_matrix_of(const Leaf& leaf) const {
@@ -345,13 +346,13 @@ std::size_t Drawable::skin_matrix_of(const Leaf& leaf) const {
     return first_skin_matrix_of(*this, leaf.model) + leaf.bone;
 }
 
-std::vector<formats::Vec3> Drawable::leaf_places(const Posture& posture) const {
+std::vector<formats::Vec3> Drawable::leaf_positions(const Pose& pose) const {
     std::vector<formats::Vec3> places;
     places.reserve(leaves.size());
     for (const auto& leaf : leaves) {
         const std::size_t matrix = skin_matrix_of(leaf);
-        const auto rest = rest_place(leaf);
-        places.push_back(matrix < posture.skin_matrices.size() ? moved(posture.skin_matrices[matrix], rest) : rest);
+        const auto rest = bind_position(leaf);
+        places.push_back(matrix < pose.skin_matrices.size() ? transform_point(pose.skin_matrices[matrix], rest) : rest);
     }
     return places;
 }
@@ -369,33 +370,33 @@ std::size_t Drawable::skin_matrix_count() const {
     return count;
 }
 
-std::size_t Drawable::skin_matrix_of(const Mesh& mesh, std::size_t place) const {
-    if (place >= mesh.bones.size() || !mesh.bones[place] || mesh.model >= models.size() ||
-        *mesh.bones[place] >= models[mesh.model].bones.size()) {
+std::size_t Drawable::skin_matrix_of(const Mesh& mesh, std::size_t bone_index) const {
+    if (bone_index >= mesh.bones.size() || !mesh.bones[bone_index] || mesh.model >= models.size() ||
+        *mesh.bones[bone_index] >= models[mesh.model].bones.size()) {
         return 0;
     }
-    return first_skin_matrix_of(*this, mesh.model) + *mesh.bones[place];
+    return first_skin_matrix_of(*this, mesh.model) + *mesh.bones[bone_index];
 }
 
-Posture Drawable::posture(const Animation* playing, float seconds, std::uint32_t rounds) const {
-    Posture posture;
-    posture.skin_matrices.reserve(skin_matrix_count());
-    posture.skin_matrices.push_back(identity);
+Pose Drawable::pose(const Animation* playing, float seconds, std::uint32_t loops) const {
+    Pose pose;
+    pose.skin_matrices.reserve(skin_matrix_count());
+    pose.skin_matrices.push_back(identity);
     for (std::size_t i = 0; i < models.size(); ++i) {
         const auto& bones = models[i].bones;
-        std::vector<formats::Gr2Transform> pose;
+        std::vector<formats::Gr2Transform> local_pose;
         if (i == 0 && playing != nullptr) {
-            pose = playing->pose(models[i], seconds, rounds);
+            local_pose = playing->local_pose(models[i], seconds, loops);
         }
-        auto world = world_pose(bones, pose);
+        auto world = world_pose(bones, local_pose);
         for (std::size_t bone = 0; bone < bones.size(); ++bone) {
-            posture.skin_matrices.push_back(product(bones[bone].inverse_world, world[bone]));
+            pose.skin_matrices.push_back(multiply(bones[bone].inverse_world, world[bone]));
         }
         if (i == 0) {
-            posture.bones = std::move(world);
+            pose.bones = std::move(world);
         }
     }
-    return posture;
+    return pose;
 }
 
 std::optional<std::size_t> Drawable::bone_of(std::string_view name) const {
@@ -408,20 +409,20 @@ std::optional<std::size_t> Drawable::bone_of(std::string_view name) const {
     return found != bones.end() ? std::optional(static_cast<std::size_t>(found - bones.begin())) : std::nullopt;
 }
 
-std::optional<formats::Vec3> Drawable::bone_place(const Posture& posture, std::string_view name) const {
+std::optional<formats::Vec3> Drawable::bone_position(const Pose& pose, std::string_view name) const {
     const auto bone = bone_of(name);
-    if (!bone || *bone >= posture.bones.size()) {
+    if (!bone || *bone >= pose.bones.size()) {
         return std::nullopt;
     }
-    const auto& matrix = posture.bones[*bone];
+    const auto& matrix = pose.bones[*bone];
     return formats::Vec3{matrix[12], matrix[13], matrix[14]};
 }
 
-std::vector<Vertex> Drawable::posed(const Posture& posture, std::size_t mesh) const {
+std::vector<Vertex> Drawable::skinned_vertices(const Pose& pose, std::size_t mesh) const {
     if (mesh >= meshes.size()) {
         return {};
     }
-    const Skin skin(*this, posture, meshes[mesh]);
+    const Skin skin(*this, pose, meshes[mesh]);
     std::vector<Vertex> vertices(meshes[mesh].vertices.size());
     for (std::size_t i = 0; i < vertices.size(); ++i) {
         vertices[i] = skin.vertex(i);
@@ -429,11 +430,11 @@ std::vector<Vertex> Drawable::posed(const Posture& posture, std::size_t mesh) co
     return vertices;
 }
 
-std::vector<formats::Vec3> Drawable::posed_positions(const Posture& posture, std::size_t mesh) const {
+std::vector<formats::Vec3> Drawable::skinned_positions(const Pose& pose, std::size_t mesh) const {
     if (mesh >= meshes.size()) {
         return {};
     }
-    const Skin skin(*this, posture, meshes[mesh]);
+    const Skin skin(*this, pose, meshes[mesh]);
     std::vector<formats::Vec3> positions(meshes[mesh].vertices.size());
     for (std::size_t i = 0; i < positions.size(); ++i) {
         positions[i] = skin.position(i);
@@ -441,9 +442,9 @@ std::vector<formats::Vec3> Drawable::posed_positions(const Posture& posture, std
     return positions;
 }
 
-std::vector<formats::Vec3> Drawable::posed_positions(const Posture& posture, std::size_t mesh,
-                                                     std::span<const std::uint32_t> vertices) const {
-    const Skin skin(*this, posture, meshes.at(mesh));
+std::vector<formats::Vec3> Drawable::skinned_positions(const Pose& pose, std::size_t mesh,
+                                                       std::span<const std::uint32_t> vertices) const {
+    const Skin skin(*this, pose, meshes.at(mesh));
     std::vector<formats::Vec3> positions(vertices.size());
     for (std::size_t i = 0; i < positions.size(); ++i) {
         positions[i] = skin.position(vertices[i]);

@@ -30,7 +30,7 @@ inline std::vector<TestItemModel> test_item_models() {
 }
 
 // A routine that refuses numbers past the table and calls the loader with a model's scale, a
-// loader shaped like the game's, and behind them the loader's message and the table of item
+// loader shaped like the game's, and after them the loader's message and the table of item
 // models, which a nameless record follows. The loader keeps each model in 0x80 bytes of `memory`.
 inline std::vector<std::byte> build_item_model_code(std::uint32_t address, std::uint32_t memory,
                                                     const std::vector<TestItemModel>& models,

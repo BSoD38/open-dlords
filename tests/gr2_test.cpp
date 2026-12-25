@@ -1,5 +1,5 @@
 #include "gr2_builder.h"
-#include "gr2_packer.h"
+#include "gr2_compressor.h"
 
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/gr2.h"
@@ -20,7 +20,7 @@ using namespace odl::formats;
 
 namespace {
 
-using Place = Gr2File::Place;
+using Location = Gr2File::Location;
 using Kind = Gr2Kind;
 
 struct Noise {
@@ -59,41 +59,41 @@ std::vector<std::byte> varied_data() {
     return data;
 }
 
-using Unpack = std::function<std::vector<std::byte>(std::span<const std::byte>, const gr2::SectionRuns&)>;
-using Pack = std::function<std::vector<std::byte>(std::span<const std::byte>, const gr2::SectionRuns&)>;
+using Decompress = std::function<std::vector<std::byte>(std::span<const std::byte>, const gr2::SectionRuns&)>;
+using Compress = std::function<std::vector<std::byte>(std::span<const std::byte>, const gr2::SectionRuns&)>;
 
-struct Packing {
+struct Compression {
     std::uint32_t number;
-    Pack pack;
-    Unpack unpack;
+    Compress compress;
+    Decompress decompress;
 };
 
-const Packing oodle0{1, gr2_packer::pack_oodle0, gr2::unpack_oodle0};
-const Packing oodle1{2, gr2_packer::pack_oodle1, gr2::unpack_oodle1};
+const Compression oodle0{1, gr2_compressor::compress_oodle0, gr2::decompress_oodle0};
+const Compression oodle1{2, gr2_compressor::compress_oodle1, gr2::decompress_oodle1};
 
-std::vector<std::byte> file_with_packed_section(const std::vector<std::byte>& data, const gr2::SectionRuns& runs,
-                                                const Packing& packing) {
+std::vector<std::byte> file_with_compressed_section(const std::vector<std::byte>& data, const gr2::SectionRuns& runs,
+                                                    const Compression& compression) {
     Gr2Builder file;
     file.type({});
     auto& section = file.sections[1];
     section.data.bytes = data;
-    section.packing = packing.number;
+    section.compression = compression.number;
     section.first_16bit = runs.first_16bit;
     section.first_8bit = runs.first_8bit;
-    section.stored = packing.pack(data, runs);
+    section.stored = compression.compress(data, runs);
     return file.build();
 }
 
 void check_round_trip(const std::vector<std::byte>& data, std::uint32_t first_16bit, std::uint32_t first_8bit,
-                      const Packing& packing) {
+                      const Compression& compression) {
     const gr2::SectionRuns runs{first_16bit, first_8bit, static_cast<std::uint32_t>(data.size())};
-    const auto file = Gr2File::parse(file_with_packed_section(data, runs, packing));
-    CHECK(static_cast<std::uint32_t>(file.sections[1].packing) == packing.number);
+    const auto file = Gr2File::parse(file_with_compressed_section(data, runs, compression));
+    CHECK(static_cast<std::uint32_t>(file.sections[1].compression) == compression.number);
     CHECK(file.sections[1].data == data);
 }
 
 struct SceneFlaws {
-    bool corner_beyond_vertices = false;
+    bool index_beyond_vertices = false;
     bool half_a_triangle = false;
     bool group_beyond_triangles = false;
     bool bone_before_parent = false;
@@ -102,91 +102,92 @@ struct SceneFlaws {
     bool curves_of_a_later_kind = false;
 };
 
-// A tree: a trunk that follows one bone and a vine that bends between two.
+// A tree: a trunk rigidly bound to one bone and a vine skinned to two.
 std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
     constexpr std::uint32_t vertices_section = 1;
     constexpr std::uint32_t indices_section = 2;
     Gr2Builder b;
     const auto objects = [&] { return b.in(Gr2Builder::objects); };
 
-    const Place ints = b.type({{Kind::Int32, "Int32"}});
-    const Place shorts = b.type({{Kind::Int16, "Int16"}});
-    const Place reals = b.type({{Kind::Real32, "Real32"}});
-    const Place bytes = b.type({{Kind::UInt8, "UInt8"}});
-    const Place art_tool = b.type({{Kind::String, "FromArtToolName"},
-                                   {Kind::Real32, "UnitsPerMeter"},
-                                   {Kind::Real32, "Origin", {}, 3},
-                                   {Kind::Real32, "RightVector", {}, 3},
-                                   {Kind::Real32, "UpVector", {}, 3},
-                                   {Kind::Real32, "BackVector", {}, 3}});
-    const Place layout = b.type(
+    const Location ints = b.type({{Kind::Int32, "Int32"}});
+    const Location shorts = b.type({{Kind::Int16, "Int16"}});
+    const Location reals = b.type({{Kind::Real32, "Real32"}});
+    const Location bytes = b.type({{Kind::UInt8, "UInt8"}});
+    const Location art_tool = b.type({{Kind::String, "FromArtToolName"},
+                                      {Kind::Real32, "UnitsPerMeter"},
+                                      {Kind::Real32, "Origin", {}, 3},
+                                      {Kind::Real32, "RightVector", {}, 3},
+                                      {Kind::Real32, "UpVector", {}, 3},
+                                      {Kind::Real32, "BackVector", {}, 3}});
+    const Location layout = b.type(
         {{Kind::Int32, "BytesPerPixel"}, {Kind::Int32, "ShiftForComponent", {}, 4}, {Kind::Int32, "BitsForComponent", {}, 4}});
-    const Place level = b.type({{Kind::Int32, "Stride"}, {Kind::ReferenceToArray, "Pixels", bytes}});
-    const Place image = b.type({{Kind::ReferenceToArray, "MIPLevels", level}});
-    const Place texture = b.type({{Kind::String, "FromFileName"},
-                                  {Kind::Int32, "Width"},
-                                  {Kind::Int32, "Height"},
-                                  {Kind::Int32, "Encoding"},
-                                  {Kind::Int32, "SubFormat"},
-                                  {Kind::Inline, "Layout", layout},
-                                  {Kind::ReferenceToArray, "Images", image}});
-    // A map leads to a material, so the material's description is named before it is written.
-    const Place material{Gr2Builder::types, b.end(Gr2Builder::types).offset + 3 * 32};
-    const Place map = b.type({{Kind::String, "Usage"}, {Kind::Reference, "Map", material}});
+    const Location level = b.type({{Kind::Int32, "Stride"}, {Kind::ReferenceToArray, "Pixels", bytes}});
+    const Location image = b.type({{Kind::ReferenceToArray, "MIPLevels", level}});
+    const Location texture = b.type({{Kind::String, "FromFileName"},
+                                     {Kind::Int32, "Width"},
+                                     {Kind::Int32, "Height"},
+                                     {Kind::Int32, "Encoding"},
+                                     {Kind::Int32, "SubFormat"},
+                                     {Kind::Inline, "Layout", layout},
+                                     {Kind::ReferenceToArray, "Images", image}});
+    // A map points to a material, so the material's type is referenced before it is written.
+    const Location material{Gr2Builder::types, b.end(Gr2Builder::types).offset + 3 * 32};
+    const Location map = b.type({{Kind::String, "Usage"}, {Kind::Reference, "Map", material}});
     REQUIRE(b.type({{Kind::String, "Name"},
                     {Kind::ReferenceToArray, "Maps", map},
                     {Kind::Reference, "Texture", texture},
                     {Kind::VariantReference, "ExtendedData"}}) == material);
-    const Place bone = b.type({{Kind::String, "Name"},
-                               {Kind::Int32, "ParentIndex"},
-                               {Kind::Transform, "Transform"},
-                               {Kind::Real32, "InverseWorldTransform", {}, 16}});
-    const Place skeleton = b.type({{Kind::String, "Name"}, {Kind::ReferenceToArray, "Bones", bone}});
-    const Place vertex_data = b.type({{Kind::ReferenceToVariantArray, "Vertices"}});
-    const Place group = b.type({{Kind::Int32, "MaterialIndex"}, {Kind::Int32, "TriFirst"}, {Kind::Int32, "TriCount"}});
-    const Place topology = b.type({{Kind::ReferenceToArray, "Groups", group},
-                                   {Kind::ReferenceToArray, "Indices", ints},
-                                   {Kind::ReferenceToArray, "Indices16", shorts}});
-    const Place material_binding = b.type({{Kind::Reference, "Material", material}});
-    const Place bone_binding =
+    const Location bone = b.type({{Kind::String, "Name"},
+                                  {Kind::Int32, "ParentIndex"},
+                                  {Kind::Transform, "Transform"},
+                                  {Kind::Real32, "InverseWorldTransform", {}, 16}});
+    const Location skeleton = b.type({{Kind::String, "Name"}, {Kind::ReferenceToArray, "Bones", bone}});
+    const Location vertex_data = b.type({{Kind::ReferenceToVariantArray, "Vertices"}});
+    const Location group = b.type({{Kind::Int32, "MaterialIndex"}, {Kind::Int32, "TriFirst"},
+                                   {Kind::Int32, "TriCount"}});
+    const Location topology = b.type({{Kind::ReferenceToArray, "Groups", group},
+                                      {Kind::ReferenceToArray, "Indices", ints},
+                                      {Kind::ReferenceToArray, "Indices16", shorts}});
+    const Location material_binding = b.type({{Kind::Reference, "Material", material}});
+    const Location bone_binding =
         b.type({{Kind::String, "BoneName"}, {Kind::Real32, "OBBMin", {}, 3}, {Kind::Real32, "OBBMax", {}, 3}});
-    const Place mesh = b.type({{Kind::String, "Name"},
-                               {Kind::Reference, "PrimaryVertexData", vertex_data},
-                               {Kind::Reference, "PrimaryTopology", topology},
-                               {Kind::ReferenceToArray, "MaterialBindings", material_binding},
-                               {Kind::ReferenceToArray, "BoneBindings", bone_binding}});
-    const Place mesh_binding = b.type({{Kind::Reference, "Mesh", mesh}});
-    const Place model = b.type({{Kind::String, "Name"},
-                                {Kind::Reference, "Skeleton", skeleton},
-                                {Kind::Transform, "InitialPlacement"},
-                                {Kind::ReferenceToArray, "MeshBindings", mesh_binding}});
-    const Place curve = flaws.curves_of_a_later_kind
+    const Location mesh = b.type({{Kind::String, "Name"},
+                                  {Kind::Reference, "PrimaryVertexData", vertex_data},
+                                  {Kind::Reference, "PrimaryTopology", topology},
+                                  {Kind::ReferenceToArray, "MaterialBindings", material_binding},
+                                  {Kind::ReferenceToArray, "BoneBindings", bone_binding}});
+    const Location mesh_binding = b.type({{Kind::Reference, "Mesh", mesh}});
+    const Location model = b.type({{Kind::String, "Name"},
+                                   {Kind::Reference, "Skeleton", skeleton},
+                                   {Kind::Transform, "InitialPlacement"},
+                                   {Kind::ReferenceToArray, "MeshBindings", mesh_binding}});
+    const Location curve = flaws.curves_of_a_later_kind
                             ? b.type({{Kind::VariantReference, "CurveData"}})
                             : b.type({{Kind::Int32, "Degree"},
                                       {Kind::ReferenceToArray, "Knots", reals},
                                       {Kind::ReferenceToArray, "Controls", reals}});
-    const Place track = b.type({{Kind::String, "Name"},
-                                {Kind::Inline, "PositionCurve", curve},
-                                {Kind::Inline, "OrientationCurve", curve},
-                                {Kind::Inline, "ScaleShearCurve", curve}});
-    const Place track_group = b.type({{Kind::String, "Name"},
-                                      {Kind::ReferenceToArray, "TransformTracks", track},
-                                      {Kind::Transform, "InitialPlacement"},
-                                      {Kind::Int32, "AccumulationFlags"},
-                                      {Kind::Real32, "LoopTranslation", {}, 3}});
-    const Place animation = b.type({{Kind::String, "Name"},
-                                    {Kind::Real32, "Duration"},
-                                    {Kind::Real32, "TimeStep"},
-                                    {Kind::ArrayOfReferences, "TrackGroups", track_group}});
-    const Place rigid_vertex = b.type(
+    const Location track = b.type({{Kind::String, "Name"},
+                                   {Kind::Inline, "PositionCurve", curve},
+                                   {Kind::Inline, "OrientationCurve", curve},
+                                   {Kind::Inline, "ScaleShearCurve", curve}});
+    const Location track_group = b.type({{Kind::String, "Name"},
+                                         {Kind::ReferenceToArray, "TransformTracks", track},
+                                         {Kind::Transform, "InitialPlacement"},
+                                         {Kind::Int32, "AccumulationFlags"},
+                                         {Kind::Real32, "LoopTranslation", {}, 3}});
+    const Location animation = b.type({{Kind::String, "Name"},
+                                       {Kind::Real32, "Duration"},
+                                       {Kind::Real32, "TimeStep"},
+                                       {Kind::ArrayOfReferences, "TrackGroups", track_group}});
+    const Location rigid_vertex = b.type(
         {{Kind::Real32, "Position", {}, flaws.short_positions ? 2u : 3u},
          {Kind::Real32, "Normal", {}, 3},
          {Kind::Real32, "TextureCoordinates0", {}, 2}});
-    const Place bending_vertex = b.type({{Kind::Real32, "Position", {}, 3},
-                                         {Kind::NormalUInt8, "BoneWeights", {}, 4},
-                                         {Kind::UInt8, "BoneIndices", {}, 4},
-                                         {Kind::Real32, "Normal", {}, 3},
-                                         {Kind::Real32, "TextureCoordinates0", {}, 2}});
+    const Location bending_vertex = b.type({{Kind::Real32, "Position", {}, 3},
+                                            {Kind::NormalUInt8, "BoneWeights", {}, 4},
+                                            {Kind::UInt8, "BoneIndices", {}, 4},
+                                            {Kind::Real32, "Normal", {}, 3},
+                                            {Kind::Real32, "TextureCoordinates0", {}, 2}});
     b.root_type = b.type({{Kind::Reference, "ArtToolInfo", art_tool},
                           {Kind::ArrayOfReferences, "Textures", texture},
                           {Kind::ArrayOfReferences, "Materials", material},
@@ -196,49 +197,49 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
                           {Kind::ArrayOfReferences, "TrackGroups", track_group},
                           {Kind::ArrayOfReferences, "Animations", animation}});
 
-    const auto list_of = [&](std::initializer_list<Place> places) {
-        const Place list = objects().here();
-        for (const Place place : places) {
-            objects().pointer(place);
+    const auto list_of = [&](std::initializer_list<Location> places) {
+        const Location list = objects().here();
+        for (const Location location : places) {
+            objects().pointer(location);
         }
         return list;
     };
 
-    const Place the_art_tool = objects().here();
+    const Location the_art_tool = objects().here();
     objects().text("Sculptor").f32(39.5F).floats({0, 0, 0}).floats({1, 0, 0}).floats({0, 0, 1}).floats({0, -1, 0});
 
-    const Place pixels = objects().here();
+    const Location pixels = objects().here();
     for (std::uint8_t i = 0; i < 16; ++i) {
         objects().u8(static_cast<std::uint8_t>(i * 3));
     }
-    const Place levels = objects().here();
+    const Location levels = objects().here();
     objects().i32(8).array(16, pixels);
-    const Place images = objects().here();
+    const Location images = objects().here();
     objects().array(1, levels);
-    const Place bark_texture = objects().here();
+    const Location bark_texture = objects().here();
     objects().text("bark.tga").i32(2).i32(2).i32(1).i32(0);
     objects().i32(4).i32(0).i32(8).i32(16).i32(24).i32(8).i32(8).i32(8).i32(8).array(1, images);
 
-    const Place bark_map = objects().here();
+    const Location bark_map = objects().here();
     objects().text("bark map").array(0, {}).pointer(bark_texture).variant({}, {});
-    const Place maps = objects().here();
+    const Location maps = objects().here();
     objects().text("Diffuse Color").pointer(bark_map);
-    const Place bark = objects().here();
+    const Location bark = objects().here();
     objects().text("bark").array(1, maps).pointer({}).variant({}, {});
 
     Gr2Transform up_the_trunk;
     up_the_trunk.flags = 1;
     up_the_trunk.position = {0, 0, 40};
-    const Place bones = objects().here();
+    const Location bones = objects().here();
     objects().text("root").i32(-1).transform({}).floats({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1});
     objects().text("trunk").i32(flaws.bone_before_parent ? 2 : 0).transform(up_the_trunk);
     objects().floats({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -40, 1});
     objects().text("LeafBase01").i32(1).transform(up_the_trunk);
     objects().floats({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -80, 1});
-    const Place tree_skeleton = objects().here();
+    const Location tree_skeleton = objects().here();
     objects().text("tree").array(3, bones);
 
-    const Place trunk_vertices = b.in(vertices_section).here();
+    const Location trunk_vertices = b.in(vertices_section).here();
     for (const float x : {-1.0F, 1.0F}) {
         for (const float z : {0.0F, 80.0F}) {
             auto vertex = b.in(vertices_section);
@@ -246,26 +247,26 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
             vertex.floats({0, 1, 0}).floats({x, z / 80});
         }
     }
-    const Place trunk_corners = b.in(indices_section).here();
-    for (const std::int32_t corner : {0, 1, 2, 2, 1, flaws.corner_beyond_vertices ? 4 : 3}) {
+    const Location trunk_corners = b.in(indices_section).here();
+    for (const std::int32_t corner : {0, 1, 2, 2, 1, flaws.index_beyond_vertices ? 4 : 3}) {
         b.in(indices_section).i32(corner);
     }
-    const Place trunk_data = objects().here();
+    const Location trunk_data = objects().here();
     objects().variant_array(rigid_vertex, 4, trunk_vertices);
-    const Place trunk_groups = objects().here();
+    const Location trunk_groups = objects().here();
     objects().i32(0).i32(flaws.group_beyond_triangles ? 1 : 0).i32(2);
-    const Place trunk_topology = objects().here();
+    const Location trunk_topology = objects().here();
     objects().array(1, trunk_groups).array(flaws.half_a_triangle ? 5 : 6, trunk_corners).array(0, {});
-    const Place bark_binding = objects().here();
+    const Location bark_binding = objects().here();
     objects().pointer(bark);
-    const Place trunk_bones = objects().here();
+    const Location trunk_bones = objects().here();
     objects().text("trunk").floats({-1, -1, -40}).floats({1, 1, 40});
-    const Place trunk = objects().here();
+    const Location trunk = objects().here();
     objects().text("trunk").pointer(trunk_data).pointer(trunk_topology).array(1, bark_binding).array(1, trunk_bones);
 
     constexpr std::uint32_t deformable_vertices_section = 3;
     constexpr std::uint32_t deformable_indices_section = 4;
-    const Place vine_vertices = b.in(deformable_vertices_section).here();
+    const Location vine_vertices = b.in(deformable_vertices_section).here();
     for (std::uint8_t i = 0; i < 3; ++i) {
         auto vertex = b.in(deformable_vertices_section);
         vertex.floats({static_cast<float>(i), 0, 50});
@@ -273,56 +274,56 @@ std::vector<std::byte> scene_file(const SceneFlaws& flaws = {}) {
         vertex.u8(0).u8(flaws.weight_on_unnamed_bone ? 2 : 1).u8(0).u8(0);
         vertex.floats({0, 0, 1}).floats({0.5F, 0.25F});
     }
-    const Place vine_corners = b.in(deformable_indices_section).here();
+    const Location vine_corners = b.in(deformable_indices_section).here();
     b.in(deformable_indices_section).i16(2).i16(1).i16(0);
-    const Place vine_data = objects().here();
+    const Location vine_data = objects().here();
     objects().variant_array(bending_vertex, 3, vine_vertices);
-    const Place vine_groups = objects().here();
+    const Location vine_groups = objects().here();
     objects().i32(0).i32(0).i32(1);
-    const Place vine_topology = objects().here();
+    const Location vine_topology = objects().here();
     objects().array(1, vine_groups).array(0, {}).array(3, vine_corners);
-    const Place vine_bones = objects().here();
+    const Location vine_bones = objects().here();
     objects().text("trunk").floats({0, 0, 0}).floats({2, 0, 10});
     objects().text("LeafBase01").floats({0, 0, -30}).floats({2, 0, -30});
-    const Place vine = objects().here();
+    const Location vine = objects().here();
     objects().text("vine").pointer(vine_data).pointer(vine_topology).array(1, bark_binding).array(2, vine_bones);
 
     Gr2Transform beside_the_path;
     beside_the_path.flags = 3;
     beside_the_path.position = {1, 2, 3};
     beside_the_path.orientation = {0, 0, 0.6F, 0.8F};
-    const Place bindings = list_of({trunk, vine});
-    const Place tree = objects().here();
+    const Location bindings = list_of({trunk, vine});
+    const Location tree = objects().here();
     objects().text("tree").pointer(tree_skeleton).transform(beside_the_path).array(2, bindings);
 
-    const Place knots = objects().here();
+    const Location knots = objects().here();
     objects().floats({0, 1});
-    const Place positions = objects().here();
+    const Location positions = objects().here();
     objects().floats({0, 0, 40, 1, 2, 43});
-    const Place one_knot = objects().here();
+    const Location one_knot = objects().here();
     objects().floats({0});
-    const Place upright = objects().here();
+    const Location upright = objects().here();
     objects().floats({0, 0, 0, 1});
-    const Place tracks = objects().here();
+    const Location tracks = objects().here();
     if (flaws.curves_of_a_later_kind) {
         objects().text("trunk").variant({}, {}).variant({}, {}).variant({}, {});
     } else {
         objects().text("trunk").i32(1).array(2, knots).array(6, positions);
         objects().i32(0).array(1, one_knot).array(4, upright).i32(0).array(0, {}).array(0, {});
     }
-    const Place sway_tracks = objects().here();
+    const Location sway_tracks = objects().here();
     objects().text("tree").array(1, tracks).transform({}).i32(2).floats({0, 0, 5});
-    const Place sway_groups = list_of({sway_tracks});
-    const Place sway = objects().here();
+    const Location sway_groups = list_of({sway_tracks});
+    const Location sway = objects().here();
     objects().text("sway").f32(1.5F).f32(0.125F).array(1, sway_groups);
 
-    const Place textures = list_of({bark_texture});
-    const Place materials = list_of({bark, bark_map});
-    const Place skeletons = list_of({tree_skeleton});
-    const Place meshes = list_of({trunk, vine});
-    const Place models = list_of({tree});
-    const Place track_groups = list_of({sway_tracks});
-    const Place animations = list_of({sway});
+    const Location textures = list_of({bark_texture});
+    const Location materials = list_of({bark, bark_map});
+    const Location skeletons = list_of({tree_skeleton});
+    const Location meshes = list_of({trunk, vine});
+    const Location models = list_of({tree});
+    const Location track_groups = list_of({sway_tracks});
+    const Location animations = list_of({sway});
     b.root = objects().here();
     objects().pointer(the_art_tool).array(1, textures).array(2, materials).array(1, skeletons).array(2, meshes);
     objects().array(1, models).array(1, track_groups).array(1, animations);
@@ -335,29 +336,29 @@ TEST_CASE("Gr2File") {
     Gr2Builder b;
     b.tag = 0x8000000F;
     b.type({});
-    b.in(0).u32(0x11223344).pointer(Place{2, 4}).pointer({}).pointer(Place{7, 0});
+    b.in(0).u32(0x11223344).pointer(Location{2, 4}).pointer({}).pointer(Location{7, 0});
     b.in(2).u32(1).u32(2);
     b.in(4).u32(0x01010101);
     b.sections[1].alignment = 32;
     b.text("oak");
     b.root = {0, 8};
 
-    SUBCASE("holds the sections' data and where their pointers lead") {
+    SUBCASE("holds the sections' data and the targets of their pointer fixups") {
         const auto file = Gr2File::parse(b.build());
         REQUIRE(file.sections.size() == 8);
         CHECK(file.tag == 0x8000000F);
-        CHECK(file.root_type == Place{6, 0});
-        CHECK(file.root == Place{0, 8});
+        CHECK(file.root_type == Location{6, 0});
+        CHECK(file.root == Location{0, 8});
         CHECK(file.sections[0].data.size() == 16);
-        CHECK(file.sections[0].packing == Gr2File::Packing::None);
+        CHECK(file.sections[0].compression == Gr2File::Compression::None);
         CHECK(file.sections[1].alignment == 32);
         CHECK(file.sections[1].data.empty());
         CHECK(ByteReader(file.bytes({0, 0}, 4)).read<std::uint32_t>() == 0x11223344);
         CHECK(file.bytes({2, 8}, 0).empty());
-        CHECK(file.pointer({0, 4}) == Place{2, 4});
+        CHECK(file.pointer({0, 4}) == Location{2, 4});
         CHECK(!file.pointer({0, 8}));
         CHECK(!file.pointer({0, 0}));
-        CHECK(file.pointer({0, 12}) == Place{7, 0});
+        CHECK(file.pointer({0, 12}) == Location{7, 0});
         CHECK(file.text({7, 0}) == "oak");
         CHECK(file.text({7, 2}) == "k");
         CHECK(file.text({7, 3}).empty());
@@ -373,7 +374,7 @@ TEST_CASE("Gr2File") {
         CHECK_THROWS_WITH_AS(file.text({4, 0}), "gr2: text that does not end", FormatError);
     }
 
-    SUBCASE("takes both kinds of file that the game has") {
+    SUBCASE("accepts both file magics that the game has") {
         b.magic = {0x29, 0xDE, 0x6C, 0xC0, 0xBA, 0xA4, 0x53, 0x2B, 0x25, 0xF5, 0xB7, 0xA5, 0xF6, 0x66, 0xE2, 0xEE};
         CHECK(Gr2File::parse(b.build()).sections.size() == 8);
     }
@@ -383,7 +384,7 @@ TEST_CASE("Gr2File") {
         CHECK(Gr2File::checksum(bytes) == Gr2File::stored_checksum(bytes));
         bytes.back() ^= std::byte{1};
         CHECK(Gr2File::checksum(bytes) != Gr2File::stored_checksum(bytes));
-        // The checksum covers the file from the list of sections on.
+        // The checksum covers the file from the section table on.
         bytes.back() ^= std::byte{1};
         bytes[32 + 56 + 4] ^= std::byte{1};
         CHECK(Gr2File::checksum(bytes) != Gr2File::stored_checksum(bytes));
@@ -411,12 +412,13 @@ TEST_CASE("Gr2File") {
         auto crowded = b;
         crowded.sections.resize(Gr2File::max_sections + 1);
         CHECK_THROWS_WITH_AS(Gr2File::parse(crowded.build()), "gr2: more sections than the reader takes", FormatError);
-        auto packed = b;
-        packed.sections[0].packing = 3;
-        CHECK_THROWS_WITH_AS(Gr2File::parse(packed.build()), "gr2: a section packed in a way the reader does not know",
+        auto compressed = b;
+        compressed.sections[0].compression = 3;
+        CHECK_THROWS_WITH_AS(Gr2File::parse(compressed.build()),
+                             "gr2: a section compressed in a way the reader does not know",
                              FormatError);
         auto huge = b;
-        huge.sections[0].said_size = static_cast<std::uint32_t>(Gr2File::max_unpacked_size + 1);
+        huge.sections[0].said_size = static_cast<std::uint32_t>(Gr2File::max_decompressed_size + 1);
         CHECK_THROWS_WITH_AS(Gr2File::parse(huge.build()), "gr2: more data than the reader takes", FormatError);
         auto short_section = b;
         short_section.sections[7].said_size = 100;
@@ -435,26 +437,27 @@ TEST_CASE("Gr2File") {
         CHECK_THROWS_WITH_AS(Gr2File::parse(to_no_section.build()), "gr2: a pointer outside the file's data", FormatError);
         auto no_root = b;
         no_root.root = {0, 17};
-        CHECK_THROWS_WITH_AS(Gr2File::parse(no_root.build()), "gr2: no place for the file's own structure", FormatError);
+        CHECK_THROWS_WITH_AS(Gr2File::parse(no_root.build()), "gr2: no location for the file's own structure",
+                             FormatError);
     }
 }
 
 TEST_CASE("Gr2Object reads members of every kind by their names") {
     Gr2Builder b;
-    const Place pair = b.type({{Kind::Int16, "First"}, {Kind::UInt16, "Second"}});
-    const Place leaf = b.type({{Kind::String, "Name"}, {Kind::Real32, "Size"}});
-    const Place numbers = b.type({{Kind::Int8, "Small"},
-                                  {Kind::UInt8, "Bytes", {}, 3},
-                                  {Kind::BinormalInt8, "Tilt"},
-                                  {Kind::NormalUInt8, "Share"},
-                                  {Kind::Int16, "Short"},
-                                  {Kind::UInt16, "Word"},
-                                  {Kind::BinormalInt16, "Lean"},
-                                  {Kind::NormalUInt16, "Part"},
-                                  {Kind::Int32, "Whole"},
-                                  {Kind::UInt32, "Count"},
-                                  {Kind::Real32, "Real", {}, 2},
-                                  {Kind::Real16, "Half", {}, 4}});
+    const Location pair = b.type({{Kind::Int16, "First"}, {Kind::UInt16, "Second"}});
+    const Location leaf = b.type({{Kind::String, "Name"}, {Kind::Real32, "Size"}});
+    const Location numbers = b.type({{Kind::Int8, "Small"},
+                                     {Kind::UInt8, "Bytes", {}, 3},
+                                     {Kind::BinormalInt8, "Tilt"},
+                                     {Kind::NormalUInt8, "Share"},
+                                     {Kind::Int16, "Short"},
+                                     {Kind::UInt16, "Word"},
+                                     {Kind::BinormalInt16, "Lean"},
+                                     {Kind::NormalUInt16, "Part"},
+                                     {Kind::Int32, "Whole"},
+                                     {Kind::UInt32, "Count"},
+                                     {Kind::Real32, "Real", {}, 2},
+                                     {Kind::Real16, "Half", {}, 4}});
     b.root_type = b.type({{Kind::Inline, "Numbers", numbers},
                           {Kind::String, "Name"},
                           {Kind::String, "NoName"},
@@ -471,11 +474,11 @@ TEST_CASE("Gr2Object reads members of every kind by their names") {
                           {Kind::EmptyReference, "Unknown"}});
 
     auto data = b.in(3);
-    const Place leaves = data.here();
+    const Location leaves = data.here();
     data.text("oak").f32(3.5F).text("ash").f32(1.25F).text("yew").f32(9);
-    const Place chosen = data.here();
+    const Location chosen = data.here();
     data.pointer(leaves + 16).pointer(leaves);
-    const Place table = data.here();
+    const Location table = data.here();
     data.i16(-7).u16(7).i16(-8).u16(8).i16(-9).u16(9);
 
     Gr2Transform placement;
@@ -501,7 +504,7 @@ TEST_CASE("Gr2Object reads members of every kind by their names") {
         CHECK(type.members[0].kind == Kind::Inline);
         CHECK(type.members[0].size == 38);
         CHECK(type.members[1].offset == 38);
-        CHECK(type.members[3].size == Gr2Transform::packed_size);
+        CHECK(type.members[3].size == Gr2Transform::serialized_size);
         CHECK(type.members[4].count == 2);
         CHECK(type.members[4].size == 4);
         CHECK(type.members[4].offset == 114);
@@ -512,7 +515,7 @@ TEST_CASE("Gr2Object reads members of every kind by their names") {
         CHECK(type.find("chosen") == nullptr);
         CHECK(object.has("Table"));
         CHECK(!object.has("Tables"));
-        CHECK(object.place() == Place{0, 4});
+        CHECK(object.location() == Location{0, 4});
     }
 
     SUBCASE("numbers") {
@@ -542,7 +545,7 @@ TEST_CASE("Gr2Object reads members of every kind by their names") {
         CHECK(name_of(Kind::ReferenceToVariantArray) == "reference to variant array");
     }
 
-    SUBCASE("text, transforms and structures held in the object") {
+    SUBCASE("strings, transforms and inline structures") {
         CHECK(object.text("Name") == "root");
         CHECK(object.text("NoName").empty());
         CHECK(object.transform("Placement") == placement);
@@ -555,7 +558,7 @@ TEST_CASE("Gr2Object reads members of every kind by their names") {
         REQUIRE(leaf_object);
         CHECK(leaf_object->text("Name") == "ash");
         CHECK(leaf_object->real("Size") == 1.25F);
-        CHECK(leaf_object->place() == leaves + 8);
+        CHECK(leaf_object->location() == leaves + 8);
         CHECK(!object.target("NoLeaf"));
         const auto anything = object.target("Anything");
         REQUIRE(anything);
@@ -568,7 +571,7 @@ TEST_CASE("Gr2Object reads members of every kind by their names") {
         const auto all = object.array("Leaves");
         REQUIRE(all.size() == 3);
         CHECK(all.contiguous());
-        CHECK(all.place() == leaves);
+        CHECK(all.location() == leaves);
         CHECK(all.type().size == 8);
         CHECK(all[2].text("Name") == "yew");
 
@@ -585,7 +588,7 @@ TEST_CASE("Gr2Object reads members of every kind by their names") {
 
         const auto none = object.array("NoLeaves");
         CHECK(none.empty());
-        CHECK(!none.place());
+        CHECK(!none.location());
         CHECK(none.type().members.size() == 2);
         CHECK_THROWS_AS(all[3], FormatError);
         CHECK_THROWS_AS(none[0], FormatError);
@@ -609,7 +612,7 @@ TEST_CASE("Gr2Object reads members of every kind by their names") {
 
 TEST_CASE("Gr2Object refuses structures that do not fit the file") {
     Gr2Builder b;
-    const Place leaf = b.type({{Kind::String, "Name"}, {Kind::Real32, "Size"}});
+    const Location leaf = b.type({{Kind::String, "Name"}, {Kind::Real32, "Size"}});
 
     SUBCASE("an object that runs past its section") {
         b.root_type = leaf;
@@ -622,9 +625,9 @@ TEST_CASE("Gr2Object refuses structures that do not fit the file") {
                               {Kind::ReferenceToArray, "Lost", leaf},
                               {Kind::ArrayOfReferences, "Chosen", leaf},
                               {Kind::ReferenceToVariantArray, "Plain"}});
-        const Place leaves = b.in(3).here();
+        const Location leaves = b.in(3).here();
         b.in(3).text("oak").f32(1).text("ash").f32(2);
-        const Place chosen = b.in(3).here();
+        const Location chosen = b.in(3).here();
         b.in(3).pointer(leaves).pointer({});
         b.in(0).array(4, leaves).array(1, {}).array(2, chosen).variant_array({}, 1, leaves);
         const auto file = Gr2File::parse(b.build());
@@ -637,15 +640,15 @@ TEST_CASE("Gr2Object refuses structures that do not fit the file") {
         CHECK_THROWS_WITH_AS(picked[1], "gr2: an array with an element that is not there", FormatError);
     }
 
-    SUBCASE("descriptions that make no sense") {
-        const Place unknown = b.end(Gr2Builder::types);
+    SUBCASE("type definitions that make no sense") {
+        const Location unknown = b.end(Gr2Builder::types);
         b.in(Gr2Builder::types).u32(6).text("Odd").pointer({}).u32(0).u32(0).u32(0).u32(0).u32(0);
         b.in(Gr2Builder::types).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0);
-        const Place nameless = b.type({{Kind::Inline, "Part"}});
-        const Place itself{Gr2Builder::types, b.end(Gr2Builder::types).offset};
+        const Location nameless = b.type({{Kind::Inline, "Part"}});
+        const Location itself{Gr2Builder::types, b.end(Gr2Builder::types).offset};
         REQUIRE(b.type({{Kind::Int32, "Whole"}, {Kind::Inline, "Again", itself}}) == itself);
-        const Place vast = b.type({{Kind::Transform, "Many", {}, 0x10000000}});
-        const Place endless = b.end(Gr2Builder::types);
+        const Location vast = b.type({{Kind::Transform, "Many", {}, 0x10000000}});
+        const Location endless = b.end(Gr2Builder::types);
         b.in(Gr2Builder::types).u32(static_cast<std::uint32_t>(Kind::Int32)).text("Whole").pointer({}).u32(0);
         b.in(Gr2Builder::types).u32(0).u32(0).u32(0).u32(0);
         b.in(0).u32(0);
@@ -659,7 +662,7 @@ TEST_CASE("Gr2Object refuses structures that do not fit the file") {
     }
 
     SUBCASE("a structure with too many members") {
-        const Place crowded = b.end(Gr2Builder::types);
+        const Location crowded = b.end(Gr2Builder::types);
         for (std::size_t i = 0; i <= Gr2Type::max_members; ++i) {
             b.in(Gr2Builder::types).u32(static_cast<std::uint32_t>(Kind::UInt8)).text("B").pointer({}).u32(0);
             b.in(Gr2Builder::types).u32(0).u32(0).u32(0).u32(0);
@@ -672,31 +675,32 @@ TEST_CASE("Gr2Object refuses structures that do not fit the file") {
     }
 }
 
-TEST_CASE("packed Granny sections unpack to the data they were made from") {
-    for (const Packing* packing : {&oodle0, &oodle1}) {
-        CAPTURE(packing->number);
+TEST_CASE("compressed Granny sections decompress to the data they were made from") {
+    for (const Compression* compression : {&oodle0, &oodle1}) {
+        CAPTURE(compression->number);
         const auto data = varied_data();
         const auto size = static_cast<std::uint32_t>(data.size());
 
         SUBCASE("three runs") {
-            check_round_trip(data, 24000, 36000, *packing);
+            check_round_trip(data, 24000, 36000, *compression);
         }
         SUBCASE("one run of each kind alone") {
-            check_round_trip(data, size, size, *packing);
-            check_round_trip(data, 0, size, *packing);
-            check_round_trip(data, 0, 0, *packing);
+            check_round_trip(data, size, size, *compression);
+            check_round_trip(data, 0, size, *compression);
+            check_round_trip(data, 0, 0, *compression);
         }
-        SUBCASE("runs that end where no 32-bit word does") {
-            check_round_trip(data, 24001, 36003, *packing);
+        SUBCASE("runs that do not end on a 32-bit boundary") {
+            check_round_trip(data, 24001, 36003, *compression);
         }
-        SUBCASE("marks that lie beyond the section or out of order") {
-            check_round_trip(data, size + 4, size + 8, *packing);
-            check_round_trip(data, 36000, 24000, *packing);
+        SUBCASE("run boundaries that lie beyond the section or out of order") {
+            check_round_trip(data, size + 4, size + 8, *compression);
+            check_round_trip(data, 36000, 24000, *compression);
         }
         SUBCASE("little data") {
-            check_round_trip({std::byte{7}}, 1, 1, *packing);
-            check_round_trip({std::byte{7}, std::byte{7}, std::byte{7}, std::byte{7}, std::byte{9}}, 0, 4, *packing);
-            check_round_trip(std::vector<std::byte>(4000, std::byte{0xAB}), 0, 0, *packing);
+            check_round_trip({std::byte{7}}, 1, 1, *compression);
+            check_round_trip({std::byte{7}, std::byte{7}, std::byte{7}, std::byte{7}, std::byte{9}}, 0, 4,
+                             *compression);
+            check_round_trip(std::vector<std::byte>(4000, std::byte{0xAB}), 0, 0, *compression);
         }
         SUBCASE("data of every byte value") {
             std::vector<std::byte> every;
@@ -705,19 +709,19 @@ TEST_CASE("packed Granny sections unpack to the data they were made from") {
                     every.push_back(static_cast<std::byte>(value));
                 }
             }
-            check_round_trip(every, 256, 512, *packing);
+            check_round_trip(every, 256, 512, *compression);
         }
     }
 }
 
-TEST_CASE("data that repeats packs into much less") {
-    for (const Packing* packing : {&oodle0, &oodle1}) {
-        CAPTURE(packing->number);
+TEST_CASE("data that repeats compresses into much less") {
+    for (const Compression* compression : {&oodle0, &oodle1}) {
+        CAPTURE(compression->number);
         const std::vector<std::byte> same(4000, std::byte{0xAB});
-        CHECK(packing->pack(same, {0, 0, 4000}).size() < 120);
+        CHECK(compression->compress(same, {0, 0, 4000}).size() < 120);
         std::vector<std::byte> few;
         append_noise(few, 20000, 4, 21);
-        CHECK(packing->pack(few, {20000, 20000, 20000}).size() < 20000 * 3 / 8);
+        CHECK(compression->compress(few, {20000, 20000, 20000}).size() < 20000 * 3 / 8);
     }
 }
 
@@ -820,46 +824,47 @@ TEST_CASE("Oodle1Table") {
     }
 }
 
-TEST_CASE("an empty packed section holds nothing") {
+TEST_CASE("an empty compressed section holds nothing") {
     Gr2Builder b;
     b.type({});
-    b.sections[1].packing = 1;
-    b.sections[2].packing = 2;
+    b.sections[1].compression = 1;
+    b.sections[2].compression = 2;
     const auto file = Gr2File::parse(b.build());
     CHECK(file.sections[1].data.empty());
-    CHECK(file.sections[1].packing == Gr2File::Packing::Oodle0);
+    CHECK(file.sections[1].compression == Gr2File::Compression::Oodle0);
     CHECK(file.sections[2].data.empty());
-    CHECK(file.sections[2].packing == Gr2File::Packing::Oodle1);
+    CHECK(file.sections[2].compression == Gr2File::Compression::Oodle1);
 }
 
-TEST_CASE("damaged packed Granny sections are refused or unpack to something of the right size") {
+TEST_CASE("damaged compressed Granny sections are refused or decompress to something of the right size") {
     std::vector<std::byte> data;
     append_noise(data, 3000, 9, 11);
     append_noise(data, 1500, 256, 12);
     append_again(data, 500, 1500);
     const gr2::SectionRuns runs{2000, 4000, static_cast<std::uint32_t>(data.size())};
 
-    for (const Packing* packing : {&oodle0, &oodle1}) {
-        CAPTURE(packing->number);
-        const auto packed = packing->pack(data, runs);
+    for (const Compression* compression : {&oodle0, &oodle1}) {
+        CAPTURE(compression->number);
+        const auto compressed = compression->compress(data, runs);
         const auto survives = [&](std::span<const std::byte> damaged, const gr2::SectionRuns& said) {
             try {
-                return packing->unpack(damaged, said).size() == said.size;
+                return compression->decompress(damaged, said).size() == said.size;
             } catch (const FormatError&) {
                 return true;
             }
         };
-        REQUIRE(packing->unpack(packed, runs) == data);
+        REQUIRE(compression->decompress(compressed, runs) == data);
 
-        CHECK_THROWS_WITH_AS(packing->unpack(std::span(packed).first(35), runs), "gr2: a packed section that is too short",
+        CHECK_THROWS_WITH_AS(compression->decompress(std::span(compressed).first(35), runs),
+                             "gr2: a compressed section that is too short",
                              FormatError);
-        for (std::size_t length = 36; length < packed.size(); length += 97) {
+        for (std::size_t length = 36; length < compressed.size(); length += 97) {
             CAPTURE(length);
-            CHECK(survives(std::span(packed).first(length), runs));
+            CHECK(survives(std::span(compressed).first(length), runs));
         }
         Noise noise{99};
         for (int round = 0; round < 400; ++round) {
-            auto damaged = packed;
+            auto damaged = compressed;
             const auto at = noise.next(static_cast<std::uint32_t>(damaged.size()));
             damaged[at] ^= static_cast<std::byte>(1 + noise.next(255));
             CAPTURE(at);
@@ -867,7 +872,7 @@ TEST_CASE("damaged packed Granny sections are refused or unpack to something of 
         }
         auto longer = runs;
         longer.size += 5000;
-        CHECK(survives(packed, longer));
+        CHECK(survives(compressed, longer));
     }
 }
 
@@ -977,7 +982,7 @@ TEST_CASE("Gr2Scene") {
         CHECK(scene.animations[0].track_groups == std::vector<std::size_t>{0});
     }
 
-    SUBCASE("leaves out curves held in a later form") {
+    SUBCASE("skips curves stored in a later format") {
         const auto scene = Gr2Scene::parse(scene_file({.curves_of_a_later_kind = true}));
         REQUIRE(scene.track_groups.size() == 1);
         REQUIRE(scene.track_groups[0].transform_tracks.size() == 1);
@@ -989,8 +994,8 @@ TEST_CASE("Gr2Scene") {
     }
 
     SUBCASE("refuses meshes and skeletons that make no sense") {
-        CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.corner_beyond_vertices = true})),
-                             "gr2: a triangle with a corner that is no vertex of its mesh", FormatError);
+        CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.index_beyond_vertices = true})),
+                             "gr2: a triangle with an index that is no vertex of its mesh", FormatError);
         CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.half_a_triangle = true})),
                              "gr2: a mesh whose indices do not make whole triangles", FormatError);
         CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.group_beyond_triangles = true})),
@@ -998,7 +1003,7 @@ TEST_CASE("Gr2Scene") {
         CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.bone_before_parent = true})),
                              "gr2: a bone that does not come after its parent", FormatError);
         CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.weight_on_unnamed_bone = true})),
-                             "gr2: a vertex that follows a bone its mesh does not name", FormatError);
+                             "gr2: a vertex weighted to a bone its mesh does not name", FormatError);
         CHECK_THROWS_WITH_AS(Gr2Scene::parse(scene_file({.short_positions = true})),
                              "gr2: Position in a layout the reader does not know", FormatError);
     }

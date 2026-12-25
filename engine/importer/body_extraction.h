@@ -12,7 +12,7 @@ namespace odl::importer {
 // another, up to the last body that is not set up as body 0. The source is left unset.
 data::BodyTable extract_bodies(const PeImage& image);
 
-// Where the routine that sets up the model of a creature's body starts.
+// The entry address of the routine that sets up the model of a creature's body.
 std::uint32_t body_set_up_routine(const PeImage& image);
 
 } // namespace odl::importer

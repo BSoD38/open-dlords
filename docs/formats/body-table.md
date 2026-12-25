@@ -179,9 +179,9 @@ dltool bodies <out-dir>/bodies.odl     # every body, then every style of every s
 
 The importer (`extract_bodies`) finds the bodies without fixed addresses:
 
-1. It looks for the text `DAKGRANNY_MAX_MODELINFO EXCEEDED`, which the set-up and the
+1. It looks for the string `DAKGRANNY_MAX_MODELINFO EXCEEDED`, which the set-up and the
    style routine report when a slot is past the room for slots, and for the routines that
-   start shortly before a place in the code that names the text.
+   start shortly before a place in the code that references the string.
 2. It runs each of them in the importer's x86 interpreter as the set-up of body 0, with a
    slot in ECX and the body in EDX, and notes what the routine hands to the routines it
    calls. The first call that takes one argument from the stack, with a number below 256

@@ -2,14 +2,14 @@
 
 // docs/systems/sky-drawing.md#the-stars
 layout(push_constant) uniform Frame {
-    mat4 eye_to_clip;
-    vec4 fog;      // rgb: its colour of 255; a: the strength of the stars
+    mat4 view_projection;
+    vec4 fog;      // rgb: its colour of 255; a: the intensity of the stars
     vec2 extent;   // in pixels
     float size;    // of a star, in whole pixels
     uint clock;    // 256 to the time between two twinkles
 } frame;
 
-// xyz: from the eye, one unit long; w: the brightness of 255.
+// xyz: the direction from the camera, unit length; w: the brightness of 255.
 layout(location = 0) in vec4 star;
 
 layout(location = 0) flat out vec3 out_colour;
@@ -30,14 +30,14 @@ uint scrambled(uint value) {
 }
 
 void main() {
-    vec4 clip = frame.eye_to_clip * vec4(star.xyz, 0.0);
-    // A star behind the eye has its corners in one place, and so no pixels.
+    vec4 clip = frame.view_projection * vec4(star.xyz, 0.0);
+    // A star behind the camera is a degenerate quad, and so rasterises no fragments.
     if (clip.w <= 0.0) {
         gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
         out_colour = vec3(0.0);
         return;
     }
-    // Corners on whole pixels, so that the rasterizer's rounding gives every star as many.
+    // Corners snapped to whole pixels, so that the rasterizer's rounding gives every star as many.
     vec2 corner = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
     vec2 at = (clip.xy / clip.w * 0.5 + 0.5) * frame.extent;
     vec2 first = floor(at - 0.5 * (frame.size - 1.0));

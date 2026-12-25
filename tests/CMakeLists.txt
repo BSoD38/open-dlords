@@ -29,7 +29,7 @@ add_executable(odl_tests
     level_test.cpp
     model_test.cpp
     npc_script_test.cpp
-    picture_test.cpp
+    image_test.cpp
     scene_test.cpp
     segment_test.cpp
     sky_test.cpp

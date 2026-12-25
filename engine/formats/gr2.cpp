@@ -1,7 +1,7 @@
 #include "engine/formats/gr2.h"
 
 #include "engine/formats/byte_reader.h"
-#include "engine/formats/gr2_packing.h"
+#include "engine/formats/gr2_compression.h"
 
 #include <algorithm>
 #include <bit>
@@ -12,7 +12,7 @@ namespace odl::formats {
 
 namespace {
 
-using Place = Gr2File::Place;
+using Location = Gr2File::Location;
 
 // Little-endian files with 32-bit pointers; Granny has others for other machines.
 constexpr std::array<std::uint8_t, 16> magics[] = {
@@ -31,10 +31,10 @@ struct FileInfo {
     std::uint32_t revision = 0;
     std::uint32_t file_size = 0;
     std::uint32_t checksum = 0;
-    std::uint32_t section_table = 0; // from the end of the magic block
+    std::uint32_t section_table = 0; // offset from the end of the magic block
     std::uint32_t section_count = 0;
-    Place root_type;
-    Place root;
+    Location root_type;
+    Location root;
     std::uint32_t tag = 0;
 };
 
@@ -50,7 +50,7 @@ FileInfo read_file_info(std::span<const std::byte> file) {
     }
     reader.seek(20);
     if (reader.read<std::uint32_t>() != 0) {
-        throw FormatError("gr2: a header that is packed");
+        throw FormatError("gr2: a header that is compressed");
     }
 
     reader.seek(magic_block_size);
@@ -107,21 +107,21 @@ std::uint32_t size_of(Gr2Kind kind) {
     case Gr2Kind::ReferenceToVariantArray:
         return 12;
     case Gr2Kind::Transform:
-        return Gr2Transform::packed_size;
+        return Gr2Transform::serialized_size;
     case Gr2Kind::Inline:
         break;
     }
     throw FormatError("gr2: a member of a kind the reader does not know");
 }
 
-Gr2Type read_type(const Gr2File& file, Place place, int depth) {
+Gr2Type read_type(const Gr2File& file, Location location, int depth) {
     if (depth > max_inline_depth) {
         throw FormatError("gr2: structures held in one another too deep");
     }
     Gr2Type type;
     std::uint64_t size = 0;
-    for (;; place = place + member_record_size) {
-        ByteReader reader(file.bytes(place, member_record_size));
+    for (;; location = location + member_record_size) {
+        ByteReader reader(file.bytes(location, member_record_size));
         const auto kind = reader.read<std::uint32_t>();
         if (kind == 0) {
             break;
@@ -132,10 +132,10 @@ Gr2Type read_type(const Gr2File& file, Place place, int depth) {
 
         Gr2Member member;
         member.kind = static_cast<Gr2Kind>(kind);
-        if (const auto name = file.pointer(place + 4)) {
+        if (const auto name = file.pointer(location + 4)) {
             member.name = file.text(*name);
         }
-        member.type = file.pointer(place + 8);
+        member.type = file.pointer(location + 8);
         reader.seek(12);
         member.count = std::max(reader.read<std::uint32_t>(), std::uint32_t{1});
         if (member.kind == Gr2Kind::Inline) {
@@ -148,7 +148,7 @@ Gr2Type read_type(const Gr2File& file, Place place, int depth) {
         }
         member.offset = static_cast<std::uint32_t>(size);
         size += std::uint64_t{member.size} * member.count;
-        if (size > Gr2File::max_unpacked_size) {
+        if (size > Gr2File::max_decompressed_size) {
             throw FormatError("gr2: a structure larger than the reader takes");
         }
         type.members.push_back(std::move(member));
@@ -158,8 +158,8 @@ Gr2Type read_type(const Gr2File& file, Place place, int depth) {
 }
 
 template <typename T>
-T read_at(const Gr2File& file, Place place) {
-    return ByteReader(file.bytes(place, sizeof(T))).read<T>();
+T read_at(const Gr2File& file, Location location) {
+    return ByteReader(file.bytes(location, sizeof(T))).read<T>();
 }
 
 float half_to_float(std::uint16_t half) {
@@ -176,11 +176,11 @@ float half_to_float(std::uint16_t half) {
     return (half & 0x8000) != 0 ? -magnitude : magnitude;
 }
 
-Place element(const Gr2Object& object, const Gr2Member& member, std::size_t index) {
+Location element(const Gr2Object& object, const Gr2Member& member, std::size_t index) {
     if (index >= member.count) {
         throw FormatError("gr2: no such element in member " + member.name);
     }
-    return object.place() + member.offset + index * member.size;
+    return object.location() + member.offset + index * member.size;
 }
 
 [[noreturn]] void wrong_kind(const Gr2Member& member, std::string_view wanted) {
@@ -225,12 +225,12 @@ Gr2File Gr2File::parse(std::span<const std::byte> file) {
     gr2.pointers_.resize(info.section_count);
 
     ByteReader reader(file);
-    std::size_t unpacked_size = 0;
+    std::size_t decompressed_size = 0;
     for (std::uint32_t index = 0; index < info.section_count; ++index) {
         reader.seek(magic_block_size + info.section_table + index * section_record_size);
-        const auto packing = reader.read<std::uint32_t>();
+        const auto compression = reader.read<std::uint32_t>();
         const auto offset = reader.read<std::uint32_t>();
-        const auto packed_size = reader.read<std::uint32_t>();
+        const auto compressed_size = reader.read<std::uint32_t>();
         gr2::SectionRuns runs;
         runs.size = reader.read<std::uint32_t>();
         auto& section = gr2.sections[index];
@@ -240,29 +240,29 @@ Gr2File Gr2File::parse(std::span<const std::byte> file) {
         const auto pointers_offset = reader.read<std::uint32_t>();
         const auto pointer_count = reader.read<std::uint32_t>();
 
-        unpacked_size += runs.size;
-        if (unpacked_size > max_unpacked_size) {
+        decompressed_size += runs.size;
+        if (decompressed_size > max_decompressed_size) {
             throw FormatError("gr2: more data than the reader takes");
         }
-        const auto packed = reader.slice(offset, packed_size);
+        const auto compressed = reader.slice(offset, compressed_size);
         if (runs.size != 0) {
-            switch (packing) {
+            switch (compression) {
             case 0: {
                 const auto plain = reader.slice(offset, runs.size);
                 section.data.assign(plain.begin(), plain.end());
                 break;
             }
             case 1:
-                section.data = gr2::unpack_oodle0(packed, runs);
+                section.data = gr2::decompress_oodle0(compressed, runs);
                 break;
             case 2:
-                section.data = gr2::unpack_oodle1(packed, runs);
+                section.data = gr2::decompress_oodle1(compressed, runs);
                 break;
             default:
-                throw FormatError("gr2: a section packed in a way the reader does not know");
+                throw FormatError("gr2: a section compressed in a way the reader does not know");
             }
         }
-        section.packing = static_cast<Packing>(packing);
+        section.compression = static_cast<Compression>(compression);
 
         ByteReader records(reader.slice(pointers_offset, std::size_t{pointer_count} * pointer_record_size));
         auto& pointers = gr2.pointers_[index];
@@ -277,9 +277,10 @@ Gr2File Gr2File::parse(std::span<const std::byte> file) {
         std::sort(pointers.begin(), pointers.end(), [](const Pointer& a, const Pointer& b) { return a.from < b.from; });
     }
 
-    const auto inside = [&](Place place, std::size_t size) {
-        return place.section < gr2.sections.size() && place.offset <= gr2.sections[place.section].data.size() &&
-               size <= gr2.sections[place.section].data.size() - place.offset;
+    const auto inside = [&](Location location, std::size_t size) {
+        return location.section < gr2.sections.size() &&
+            location.offset <= gr2.sections[location.section].data.size() &&
+               size <= gr2.sections[location.section].data.size() - location.offset;
     };
     for (std::uint32_t index = 0; index < info.section_count; ++index) {
         for (const auto& pointer : gr2.pointers_[index]) {
@@ -289,40 +290,40 @@ Gr2File Gr2File::parse(std::span<const std::byte> file) {
         }
     }
     if (!inside(gr2.root_type, 0) || !inside(gr2.root, 0)) {
-        throw FormatError("gr2: no place for the file's own structure");
+        throw FormatError("gr2: no location for the file's own structure");
     }
     return gr2;
 }
 
-std::span<const std::byte> Gr2File::bytes(Place place, std::size_t size) const {
-    if (place.section >= sections.size()) {
+std::span<const std::byte> Gr2File::bytes(Location location, std::size_t size) const {
+    if (location.section >= sections.size()) {
         throw FormatError("gr2: data in a section the file does not have");
     }
-    const auto& data = sections[place.section].data;
-    if (place.offset > data.size() || size > data.size() - place.offset) {
+    const auto& data = sections[location.section].data;
+    if (location.offset > data.size() || size > data.size() - location.offset) {
         throw FormatError("gr2: data outside its section");
     }
-    return std::span(data).subspan(place.offset, size);
+    return std::span(data).subspan(location.offset, size);
 }
 
-std::optional<Gr2File::Place> Gr2File::pointer(Place place) const {
-    if (place.section >= pointers_.size()) {
+std::optional<Gr2File::Location> Gr2File::pointer(Location location) const {
+    if (location.section >= pointers_.size()) {
         throw FormatError("gr2: data in a section the file does not have");
     }
-    const auto& pointers = pointers_[place.section];
-    const auto found = std::lower_bound(pointers.begin(), pointers.end(), place.offset,
+    const auto& pointers = pointers_[location.section];
+    const auto found = std::lower_bound(pointers.begin(), pointers.end(), location.offset,
                                         [](const Pointer& pointer, std::uint32_t from) { return pointer.from < from; });
-    if (found == pointers.end() || found->from != place.offset) {
+    if (found == pointers.end() || found->from != location.offset) {
         return std::nullopt;
     }
     return found->to;
 }
 
-std::string Gr2File::text(Place place) const {
-    const auto rest = bytes(place, 0).data();
-    const auto& data = sections[place.section].data;
+std::string Gr2File::text(Location location) const {
+    const auto rest = bytes(location, 0).data();
+    const auto& data = sections[location.section].data;
     const auto length = static_cast<std::size_t>(std::find(rest, data.data() + data.size(), std::byte{0}) - rest);
-    if (length == data.size() - place.offset) {
+    if (length == data.size() - location.offset) {
         throw FormatError("gr2: text that does not end");
     }
     return {reinterpret_cast<const char*>(rest), length};
@@ -396,8 +397,8 @@ bool is_number(Gr2Kind kind) {
     }
 }
 
-Gr2Type Gr2Type::read(const Gr2File& file, Gr2File::Place place) {
-    return read_type(file, place, 0);
+Gr2Type Gr2Type::read(const Gr2File& file, Gr2File::Location location) {
+    return read_type(file, location, 0);
 }
 
 const Gr2Member* Gr2Type::find(std::string_view name) const {
@@ -405,12 +406,12 @@ const Gr2Member* Gr2Type::find(std::string_view name) const {
     return found == members.end() ? nullptr : &*found;
 }
 
-Gr2Object::Gr2Object(const Gr2File& file, Gr2File::Place type, Gr2File::Place place)
-    : Gr2Object(file, std::make_shared<const Gr2Type>(Gr2Type::read(file, type)), place) {}
+Gr2Object::Gr2Object(const Gr2File& file, Gr2File::Location type, Gr2File::Location location)
+    : Gr2Object(file, std::make_shared<const Gr2Type>(Gr2Type::read(file, type)), location) {}
 
-Gr2Object::Gr2Object(const Gr2File& file, std::shared_ptr<const Gr2Type> type, Gr2File::Place place)
-    : file_(&file), type_(std::move(type)), place_(place) {
-    file.bytes(place, type_->size);
+Gr2Object::Gr2Object(const Gr2File& file, std::shared_ptr<const Gr2Type> type, Gr2File::Location location)
+    : file_(&file), type_(std::move(type)), location_(location) {
+    file.bytes(location, type_->size);
 }
 
 Gr2Object Gr2Object::root(const Gr2File& file) {
@@ -486,7 +487,7 @@ Gr2Transform Gr2Object::transform(std::string_view name) const {
     if (m.kind != Gr2Kind::Transform) {
         wrong_kind(m, "transform");
     }
-    ByteReader reader(file_->bytes(element(*this, m, 0), Gr2Transform::packed_size));
+    ByteReader reader(file_->bytes(element(*this, m, 0), Gr2Transform::serialized_size));
     Gr2Transform transform;
     transform.flags = reader.read<std::uint32_t>();
     for (auto& value : transform.position) {
@@ -512,8 +513,8 @@ Gr2Object Gr2Object::part(std::string_view name, std::size_t index) const {
 std::optional<Gr2Object> Gr2Object::target(std::string_view name) const {
     const auto& m = member(name);
     const auto at = element(*this, m, 0);
-    std::optional<Place> type = m.type;
-    std::optional<Place> to;
+    std::optional<Location> type = m.type;
+    std::optional<Location> to;
     if (m.kind == Gr2Kind::Reference) {
         to = file_->pointer(at);
     } else if (m.kind == Gr2Kind::VariantReference) {
@@ -534,7 +535,7 @@ std::optional<Gr2Object> Gr2Object::target(std::string_view name) const {
 Gr2Array Gr2Object::array(std::string_view name) const {
     const auto& m = member(name);
     auto at = element(*this, m, 0);
-    std::optional<Place> type = m.type;
+    std::optional<Location> type = m.type;
     if (m.kind == Gr2Kind::ReferenceToVariantArray) {
         type = file_->pointer(at);
         at = at + pointer_size;
@@ -550,11 +551,11 @@ Gr2Array Gr2Object::array(std::string_view name) const {
     return {*file_, std::move(element_type), size == 0 ? std::nullopt : first, size, m.kind == Gr2Kind::ArrayOfReferences};
 }
 
-Gr2Array::Gr2Array(const Gr2File& file, std::shared_ptr<const Gr2Type> type, std::optional<Gr2File::Place> place,
+Gr2Array::Gr2Array(const Gr2File& file, std::shared_ptr<const Gr2Type> type, std::optional<Gr2File::Location> location,
                    std::size_t size, bool of_references)
-    : file_(&file), type_(std::move(type)), place_(place), size_(size), of_references_(of_references) {
-    if (place_) {
-        file.bytes(*place_, size_ * (of_references_ ? pointer_size : std::size_t{type_->size}));
+    : file_(&file), type_(std::move(type)), location_(location), size_(size), of_references_(of_references) {
+    if (location_) {
+        file.bytes(*location_, size_ * (of_references_ ? pointer_size : std::size_t{type_->size}));
     }
 }
 
@@ -563,9 +564,9 @@ Gr2Object Gr2Array::operator[](std::size_t index) const {
         throw FormatError("gr2: no such element in an array");
     }
     if (!of_references_) {
-        return {*file_, type_, *place_ + index * type_->size};
+        return {*file_, type_, *location_ + index * type_->size};
     }
-    const auto to = file_->pointer(*place_ + index * pointer_size);
+    const auto to = file_->pointer(*location_ + index * pointer_size);
     if (!to) {
         throw FormatError("gr2: an array with an element that is not there");
     }

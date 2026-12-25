@@ -41,19 +41,19 @@ void require_whole(const PropLightTable& table) {
     if (!PropLightTable::valid_factors(table.usual)) {
         throw FormatError("prop lights: light factors that make no sense");
     }
-    for (const auto* kinds : {&table.lit_by_their_models, &table.without_highlight,
+    for (const auto* kinds : {&table.lit_by_their_models, &table.without_specular,
                               &table.outdoors_lit_by_their_models, &table.outdoors_without_highlight}) {
         if (kinds->size() > PropLightTable::max_kinds) {
             throw FormatError("prop lights: too many kinds");
         }
         if (std::adjacent_find(kinds->begin(), kinds->end(), std::greater_equal<>()) != kinds->end()) {
-            throw FormatError("prop lights: the kinds are not in rising order");
+            throw FormatError("prop lights: the kinds are not in ascending order");
         }
     }
     const auto in_both = [](const std::vector<std::uint16_t>& some, const std::vector<std::uint16_t>& others) {
         return std::any_of(some.begin(), some.end(), [&](std::uint16_t kind) { return holds(others, kind); });
     };
-    if (in_both(table.without_highlight, table.lit_by_their_models) ||
+    if (in_both(table.without_specular, table.lit_by_their_models) ||
         in_both(table.outdoors_without_highlight, table.outdoors_lit_by_their_models)) {
         throw FormatError("prop lights: a kind that is lit in two ways");
     }
@@ -66,7 +66,7 @@ LightFactors factors_by(const PropLightTable& table, const std::vector<std::uint
     }
     LightFactors factors = table.usual;
     if (holds(unlit_highlight, kind)) {
-        factors.highlight = 0.0F;
+        factors.specular = 0.0F;
     }
     return factors;
 }
@@ -115,7 +115,7 @@ std::vector<PropLight> PropLightTable::of(std::uint16_t kind, bool has_emitter) 
 }
 
 LightFactors PropLightTable::factors_of(std::uint16_t kind, const Model& model) const {
-    return factors_by(*this, lit_by_their_models, without_highlight, kind, model);
+    return factors_by(*this, lit_by_their_models, without_specular, kind, model);
 }
 
 LightFactors PropLightTable::outdoor_factors_of(std::uint16_t kind, const Model& model) const {
@@ -131,7 +131,7 @@ bool PropLightTable::valid_light(const PropLight& light) {
 }
 
 bool PropLightTable::valid_factors(const LightFactors& factors) {
-    const auto numbers = {factors.lit, factors.highlight, factors.ambient};
+    const auto numbers = {factors.diffuse, factors.specular, factors.ambient};
     return std::all_of(numbers.begin(), numbers.end(),
                        [](float number) { return std::isfinite(number) && number >= 0.0F; });
 }
@@ -163,11 +163,11 @@ PropLightTable PropLightTable::parse(std::span<const std::byte> file) {
         light.range = reader.read<float>();
         light.on_walls = read_flag(reader);
     }
-    table.usual.lit = reader.read<float>();
-    table.usual.highlight = reader.read<float>();
+    table.usual.diffuse = reader.read<float>();
+    table.usual.specular = reader.read<float>();
     table.usual.ambient = reader.read<float>();
     table.lit_by_their_models = read_kinds(reader);
-    table.without_highlight = read_kinds(reader);
+    table.without_specular = read_kinds(reader);
     table.outdoors_lit_by_their_models = read_kinds(reader);
     table.outdoors_without_highlight = read_kinds(reader);
     if (!reader.at_end()) {
@@ -199,11 +199,11 @@ std::vector<std::byte> PropLightTable::serialize() const {
         append_number(file, light.range);
         append(file, light.on_walls ? 1 : 0, 1);
     }
-    append_number(file, usual.lit);
-    append_number(file, usual.highlight);
+    append_number(file, usual.diffuse);
+    append_number(file, usual.specular);
     append_number(file, usual.ambient);
     append_kinds(file, lit_by_their_models);
-    append_kinds(file, without_highlight);
+    append_kinds(file, without_specular);
     append_kinds(file, outdoors_lit_by_their_models);
     append_kinds(file, outdoors_without_highlight);
     return file;

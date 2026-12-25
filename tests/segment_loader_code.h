@@ -121,11 +121,11 @@ inline std::vector<TestSegment> test_segments() {
 // A caller and a routine shaped like the game's segment loader, with one case for each of
 // `segments` from `first_test_segment` on. It logs its segment number, takes the segments
 // below the first for terrain, where it stores through an unset pointer, reads levels
-// through one routine and, when another routine answers -1, object files through a third.
+// through one routine and, when another routine returns -1, object files through a third.
 // Each kind of setting goes through a routine of its own. One more routine sets where the
-// party arrives: by entry number in segment 0, at one place in the other terrain segments,
+// party arrives: by entry number in segment 0, at one position in the other terrain segments,
 // and from a level's origin elsewhere. The last works out the colour of the fog, between
-// the two colours of the rule by the daylight of the hour, and hands it to a renderer that
+// the two colours of the rule by the daylight of the hour, and passes it to a renderer that
 // it reaches through a pointer that nothing has set. A frame routine, which the caller
 // calls unless `frame_called` is false, asks for the level under the party, changes the
 // settings by it and calls the colour routine.
@@ -232,8 +232,8 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     if (frame_called) {
         code.call("frame");
     }
-    // The call after the return is never run: read as raw bytes it names a place inside the
-    // loader.
+    // The call after the return is never run: decoded as raw bytes it targets an address inside
+    // the loader.
     code.hex("c3").call("loader", 3).hex("cc cc cc cc cc cc");
     code.label("loader")
         .hex("83 ec 40") // sub esp,0x40
@@ -391,7 +391,7 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     }
     // [ecx] += [edx], three floats
     code.label("add vector").hex("d9 01 d8 02 d9 19 d9 41 04 d8 42 04 d9 59 04 d9 41 08 d8 42 08 d9 59 08 c3");
-    // The number on the floating-point stack, cut off towards zero:
+    // The value on the x87 stack, truncated towards zero:
     // push ebp; mov ebp,esp; sub esp,12; fnstcw [ebp-4]; fwait; mov ax,[ebp-4]; or ah,0x0c; mov [ebp-2],ax
     // fldcw [ebp-2]; fistp qword [ebp-12]; fldcw [ebp-4]; mov eax,[ebp-12]; leave; ret
     code.label("to integer")

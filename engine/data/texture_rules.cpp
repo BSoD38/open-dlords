@@ -34,14 +34,14 @@ using enum TextureTraits::Flag;
 constexpr Tag known_tags[] = {
     {scroll_tag, 0, true},
     {"LITE", Unlit, true},
-    {"GLOW", Unlit | Blended},
-    {"GSRT", Unlit | Blended | Sorted},
-    {"ALPH", Blended},
-    {"ALPD", Blended | TwoSided},
-    {"SORT", Blended | Sorted},
-    {"SORD", Blended | Sorted | TwoSided},
-    {"MASK", Masked},
-    {"MASD", Masked | TwoSided},
+    {"GLOW", Unlit | AlphaBlended},
+    {"GSRT", Unlit | AlphaBlended | Sorted},
+    {"ALPH", AlphaBlended},
+    {"ALPD", AlphaBlended | DoubleSided},
+    {"SORT", AlphaBlended | Sorted},
+    {"SORD", AlphaBlended | Sorted | DoubleSided},
+    {"MASK", AlphaTested},
+    {"MASD", AlphaTested | DoubleSided},
 };
 
 constexpr auto tag_texts = [] {
@@ -97,7 +97,7 @@ TextureTraits TextureRules::traits_of(std::string_view file) const {
     if (starts_with(file, scroll_tag)) {
         const char surface = upper(at(file, scroll_surface));
         if (surface == 'A' || surface == 'G') {
-            traits.flags |= Blended;
+            traits.flags |= AlphaBlended;
         }
         if (surface == 'G') {
             traits.flags |= Unlit;
@@ -118,8 +118,8 @@ TextureTraits TextureRules::traits_of(std::string_view file) const {
                                     [&](const Named& listed) { return same_ignoring_case(listed.name, stem); });
     if (named != names.end()) {
         traits.flags |= named->flags;
-        if (traits.has(Blended)) {
-            traits.flags &= static_cast<std::uint8_t>(~Masked);
+        if (traits.has(AlphaBlended)) {
+            traits.flags &= static_cast<std::uint8_t>(~AlphaTested);
         }
     }
     return traits;
@@ -130,10 +130,10 @@ std::span<const std::string_view> TextureRules::tags() {
 }
 
 bool TextureRules::valid_name(const Named& named) {
-    constexpr std::uint8_t listed_flags = Masked | Blended | TwoSided | Foliage;
+    constexpr std::uint8_t listed_flags = AlphaTested | AlphaBlended | DoubleSided | Foliage;
     const bool printable =
         std::all_of(named.name.begin(), named.name.end(), [](char c) { return c > ' ' && c <= '~'; });
-    const bool one_surface = (named.flags & Masked) == 0 || (named.flags & Blended) == 0;
+    const bool one_surface = (named.flags & AlphaTested) == 0 || (named.flags & AlphaBlended) == 0;
     return !named.name.empty() && named.name.size() <= max_name_length && printable && named.flags != 0 &&
            (named.flags & ~listed_flags) == 0 && one_surface;
 }

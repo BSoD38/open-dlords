@@ -1,13 +1,13 @@
 #include "engine/level/fog.h"
 #include "engine/level/moving_light.h"
 #include "engine/level/water.h"
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
 #include "engine/render/level_renderer.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/scenery_renderer.h"
-#include "engine/render/sight.h"
+#include "engine/render/culling.h"
 #include "engine/render/sky_renderer.h"
 #include "engine/render/targets.h"
 #include "engine/render/terrain_renderer.h"
@@ -40,7 +40,7 @@ using data::TextureTraits;
 using render::ModelRenderer;
 using Source = model::Texture::Source;
 
-// Mesa's drivers keep a little memory that they take once, or on threads of their own. They are
+// Mesa's drivers keep a little memory that they allocate once, or on threads of their own. They are
 // unloaded before the leak check of a sanitizer build runs, which then cannot see that the
 // memory was still in use. Nothing here starts a thread.
 extern "C" const char* __lsan_default_suppressions() {
@@ -55,7 +55,7 @@ constexpr int slack = 2;
 
 using Rgb = std::array<int, 3>;
 
-// The device named by ODL_RENDER_TEST_DEVICE, or the one the renderer would choose. None on a
+// The GPU named by ODL_RENDER_TEST_DEVICE, or the one the renderer would choose. Null on a
 // machine without Vulkan, where these tests have nothing to check.
 const render::Device* device() {
     static const std::unique_ptr<render::Device> made = [] {
@@ -71,28 +71,28 @@ const render::Device* device() {
             }
             return graphics;
         } catch (const render::RenderError& error) {
-            MESSAGE("no graphics device, so nothing is drawn: " << error.what());
+            MESSAGE("no GPU, so nothing is drawn: " << error.what());
             return std::unique_ptr<render::Device>();
         }
     }();
     return made.get();
 }
 
-formats::Picture picture(std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
-    formats::Picture made{width, height, true, {}};
+formats::Image image(std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
+    formats::Image made{width, height, true, {}};
     for (const auto value : rgba) {
         made.rgba.push_back(std::byte{value});
     }
     return made;
 }
 
-model::Texture texture(std::string name, std::uint8_t flags, formats::Picture pixels, Source source = Source::File) {
+model::Texture texture(std::string name, std::uint8_t flags, formats::Image pixels, Source source = Source::File) {
     return {std::move(name), source, TextureTraits{flags, 0, 0}, std::move(pixels)};
 }
 
-TEST_CASE("a sphere is out of sight when all of it lies beyond one side of the view") {
-    SUBCASE("with perspective") {
-        // From the origin along z, as wide and as high at a depth as twice the depth, from 10 to 1000 deep.
+TEST_CASE("a sphere is culled when it lies wholly outside one frustum plane") {
+    SUBCASE("with a perspective projection") {
+        // From the origin along +z: a 90-degree field of view, aspect 1, near plane 10, far plane 1000.
         const render::Frustum frustum(
             ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 10.0F, 1000.0F) *
             glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, 1.0F, 0.0F)));
@@ -106,7 +106,7 @@ TEST_CASE("a sphere is out of sight when all of it lies beyond one side of the v
         CHECK(frustum.excludes({0.0F, 0.0F, 2000.0F}, 10.0F));
         CHECK(frustum.excludes({0.0F, 0.0F, 4.0F}, 2.0F));
 
-        // The side of the view leans by half a right angle: a sphere touches it from 14.1 away.
+        // The side planes are inclined at 45 degrees: a sphere touches one from 14.1 away.
         CHECK_FALSE(frustum.excludes({-113.0F, 0.0F, 100.0F}, 10.0F));
         CHECK(frustum.excludes({-115.0F, 0.0F, 100.0F}, 10.0F));
         CHECK_FALSE(frustum.excludes({0.0F, 113.0F, 100.0F}, 10.0F));
@@ -117,7 +117,7 @@ TEST_CASE("a sphere is out of sight when all of it lies beyond one side of the v
         CHECK_FALSE(frustum.excludes({0.0F, 0.0F, 0.0F}, 50.0F));
         CHECK_FALSE(frustum.excludes({0.0F, 0.0F, -4000.0F}, 5000.0F));
     }
-    SUBCASE("without perspective") {
+    SUBCASE("with an orthographic projection") {
         const render::Frustum frustum(glm::orthoLH_ZO(-50.0F, 50.0F, -20.0F, 20.0F, 1.0F, 100.0F));
         CHECK_FALSE(frustum.excludes({0.0F, 0.0F, 50.0F}, 5.0F));
         CHECK_FALSE(frustum.excludes({54.0F, 0.0F, 50.0F}, 5.0F));
@@ -128,14 +128,14 @@ TEST_CASE("a sphere is out of sight when all of it lies beyond one side of the v
         CHECK(frustum.excludes({0.0F, 0.0F, -5.0F}, 5.0F));
         CHECK_FALSE(frustum.excludes({0.0F, 0.0F, -3.0F}, 5.0F));
     }
-    SUBCASE("a matrix that shows nothing has no sides to lie beyond") {
+    SUBCASE("a zero matrix has no frustum planes to lie outside") {
         CHECK_FALSE(render::Frustum(glm::mat4(0.0F)).excludes({1000.0F, 0.0F, 0.0F}, 1.0F));
     }
 }
 
-TEST_CASE("depths are sorted into slices from near to far, thinner the nearer") {
+TEST_CASE("depths are binned into slices from near to far, thinner the nearer") {
     using render::DepthSlices;
-    SUBCASE("each slice is as many times as deep as the one before it") {
+    SUBCASE("each slice is deeper than the one before it by a constant ratio") {
         // Eight doublings from the nearest to the farthest: four slices to a doubling.
         const std::vector<float> depths{2560.0F, 10.0F, 40.0F};
         const DepthSlices slices(depths);
@@ -155,7 +155,7 @@ TEST_CASE("depths are sorted into slices from near to far, thinner the nearer") 
             before = slice;
         }
     }
-    SUBCASE("what lies outside the depths it was made from goes to the first or the last") {
+    SUBCASE("a depth outside the range it was built from is clamped to the first or the last slice") {
         const std::vector<float> depths{10.0F, 2560.0F};
         const DepthSlices slices(depths);
         CHECK(slices.of(1.0F) == 0);
@@ -165,7 +165,7 @@ TEST_CASE("depths are sorted into slices from near to far, thinner the nearer") 
         CHECK(slices.of(std::numeric_limits<float>::infinity()) == 31);
         CHECK(slices.of(std::numeric_limits<float>::quiet_NaN()) == 0);
     }
-    SUBCASE("what is behind the eye or very near shares the first slice") {
+    SUBCASE("depths behind the camera or very near it share the first slice") {
         const std::vector<float> depths{-300.0F, 0.0F, 0.5F, 4096.0F};
         const DepthSlices slices(depths);
         CHECK(slices.of(-300.0F) == 0);
@@ -176,7 +176,7 @@ TEST_CASE("depths are sorted into slices from near to far, thinner the nearer") 
         CHECK(slices.of(2048.0F) == 29);
         CHECK(slices.of(4096.0F) == 31);
     }
-    SUBCASE("depths that are all alike, all behind the eye or none at all are one slice") {
+    SUBCASE("depths that are all equal, all behind the camera or empty make one slice") {
         const std::vector<float> alike{7.0F, 7.0F, 7.0F};
         const std::vector<float> behind{-7.0F, -1.0F, 0.0F};
         for (const DepthSlices& slices : {DepthSlices(alike), DepthSlices(behind), DepthSlices({})}) {
@@ -187,11 +187,11 @@ TEST_CASE("depths are sorted into slices from near to far, thinner the nearer") 
     }
 }
 
-// A rectangle facing the camera at depth z, as one batch. Its texture coordinates run from
-// `from` at the upper left to `to` at the lower right.
-void add_rectangle(model::Mesh& mesh, float left, float bottom, float right, float top, float z,
-                   std::optional<std::size_t> texture_index, bool clockwise = true, std::array<float, 2> from = {0, 0},
-                   std::array<float, 2> to = {1, 1}) {
+// A camera-facing quad at depth z, as one batch. Its texture coordinates run from `from` at the
+// top left to `to` at the bottom right.
+void add_quad(model::Mesh& mesh, float left, float bottom, float right, float top, float z,
+              std::optional<std::size_t> texture_index, bool clockwise = true, std::array<float, 2> from = {0, 0},
+              std::array<float, 2> to = {1, 1}) {
     const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
     const formats::Vec3 towards_camera{0, 0, -1};
     mesh.vertices.push_back({{left, bottom, z}, towards_camera, {from[0], to[1]}});
@@ -209,12 +209,12 @@ void add_rectangle(model::Mesh& mesh, float left, float bottom, float right, flo
     mesh.batches.push_back({first_index, 6, texture_index});
 }
 
-// Looks along +z from in front of the origin, x to the right and y up, with one unit from the
-// middle of the picture to each edge and no perspective.
+// Looks along +z from in front of the origin, x to the right and y up: an orthographic
+// projection with one unit from the centre of the frame to each edge.
 render::View flat_view() {
     render::View view;
-    view.eye = {0.0F, 0.0F, -5.0F};
-    view.camera = glm::lookAtLH(view.eye, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
+    view.camera_position = {0.0F, 0.0F, -5.0F};
+    view.camera = glm::lookAtLH(view.camera_position, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
     view.projection = glm::orthoLH_ZO(-1.0F, 1.0F, -1.0F, 1.0F, 0.1F, 20.0F);
     view.projection[1][1] = -view.projection[1][1];
     view.light_colour = glm::vec3(0.0F);
@@ -222,7 +222,7 @@ render::View flat_view() {
     return view;
 }
 
-Rgb colour_at(const formats::Picture& drawn, float x, float y) {
+Rgb colour_at(const formats::Image& drawn, float x, float y) {
     const auto column = static_cast<std::size_t>((x + 1.0F) / 2.0F * static_cast<float>(drawn.width));
     const auto row = static_cast<std::size_t>((1.0F - y) / 2.0F * static_cast<float>(drawn.height));
     const std::size_t at = (row * drawn.width + column) * 4;
@@ -230,7 +230,7 @@ Rgb colour_at(const formats::Picture& drawn, float x, float y) {
             std::to_integer<int>(drawn.rgba[at + 2])};
 }
 
-void check_colour(const formats::Picture& drawn, float x, float y, const Rgb& expected) {
+void check_colour(const formats::Image& drawn, float x, float y, const Rgb& expected) {
     CAPTURE(x);
     CAPTURE(y);
     const auto colour = colour_at(drawn, x, y);
@@ -251,18 +251,18 @@ constexpr Rgb black{0, 0, 0};
 struct Scene {
     explicit Scene(const render::Device& graphics)
         : target(graphics, frame_size), renderer(graphics, target.render_pass()), device_(graphics) {}
-    ~Scene() { CHECK(device_.complaints() == 0); }
+    ~Scene() { CHECK(device_.validation_messages() == 0); }
 
-    formats::Picture draw(const render::View& view) {
+    formats::Image draw(const render::View& view) {
         return target.render([&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, view); },
                              blue);
     }
-    formats::Picture draw(model::Drawable drawable, const render::View& view = flat_view()) {
+    formats::Image draw(model::Drawable drawable, const render::View& view = flat_view()) {
         renderer.load(std::move(drawable));
         return draw(view);
     }
 
-    render::PictureTarget target;
+    render::OffscreenTarget target;
     ModelRenderer renderer;
 
 private:
@@ -276,8 +276,8 @@ model::Drawable one_mesh(std::vector<model::Texture> textures, model::Mesh mesh)
     return drawable;
 }
 
-// Gives the drawable a model of that many bones, each holding what follows it where it is
-// stored, and has its mesh follow them: as a whole the first, or with every vertex on the first.
+// Gives the drawable a model of that many bones, all at the identity, and binds its mesh to
+// them: rigidly to the first, or skinned with every vertex fully weighted to the first.
 void with_bones(model::Drawable& drawable, std::size_t bone_count, bool skinned) {
     drawable.models = {{"model", {}}};
     auto& mesh = drawable.meshes.at(0);
@@ -298,33 +298,33 @@ constexpr model::Matrix shifted(float x) {
     return {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1};
 }
 
-// About y.
-constexpr model::Matrix half_turn{-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1};
+// 180 degrees about y.
+constexpr model::Matrix rotated_180{-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1};
 
-using LevelTexture = std::vector<formats::Picture>;
+using LevelTexture = std::vector<formats::Image>;
 
-formats::Picture plain(std::uint32_t side, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-    formats::Picture made{side, side, false, {}};
+formats::Image plain(std::uint32_t side, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+    formats::Image made{side, side, false, {}};
     for (std::uint32_t i = 0; i < side * side; ++i) {
         made.rgba.insert(made.rgba.end(), {std::byte{r}, std::byte{g}, std::byte{b}, std::byte{255}});
     }
     return made;
 }
 
-// A wall facing the camera at depth z, as one batch, its triangles turning clockwise unless it
-// is turned away. Its texture coordinates run from 0 at the upper left to `repeats` at the lower
-// right. It is in full light: a level without a lightmap gets a white one.
+// A camera-facing wall quad at depth z, as one batch, wound clockwise unless `turned_away`. Its
+// texture coordinates run from 0 at the top left to `repeats` at the bottom right. It is fully
+// lit: a level without a lightmap gets a white one.
 void add_wall(level::LevelMesh& mesh, float left, float bottom, float right, float top, float z, std::uint32_t texture,
               float repeats = 1.0F, bool turned_away = false) {
     if (mesh.lightmap.rgba.empty()) {
         mesh.lightmap = plain(2, 255, 255, 255);
     }
-    const std::array<float, 2> in_the_light{1.0F, 1.0F};
+    const std::array<float, 2> lightmap_coordinates{1.0F, 1.0F};
     const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
-    mesh.vertices.push_back({{left, bottom, z}, {0, repeats}, in_the_light});
-    mesh.vertices.push_back({{left, top, z}, {0, 0}, in_the_light});
-    mesh.vertices.push_back({{right, top, z}, {repeats, 0}, in_the_light});
-    mesh.vertices.push_back({{right, bottom, z}, {repeats, repeats}, in_the_light});
+    mesh.vertices.push_back({{left, bottom, z}, {0, repeats}, lightmap_coordinates});
+    mesh.vertices.push_back({{left, top, z}, {0, 0}, lightmap_coordinates});
+    mesh.vertices.push_back({{right, top, z}, {repeats, 0}, lightmap_coordinates});
+    mesh.vertices.push_back({{right, bottom, z}, {repeats, repeats}, lightmap_coordinates});
     const auto first_index = static_cast<std::uint32_t>(mesh.indices.size());
     for (const std::uint32_t corner : turned_away ? std::array{0U, 2U, 1U, 0U, 3U, 2U} : std::array{0U, 1U, 2U, 0U, 2U, 3U}) {
         mesh.indices.push_back(first + corner);
@@ -332,9 +332,9 @@ void add_wall(level::LevelMesh& mesh, float left, float bottom, float right, flo
     mesh.batches.push_back({0, texture, first_index, 6});
 }
 
-// Lays the wall added last on its level's lightmap: its upper left corner at `from` and its
-// lower right one at `to`, both in texels.
-void lay_on_lightmap(level::LevelMesh& mesh, std::array<float, 2> from, std::array<float, 2> to) {
+// Sets the lightmap coordinates of the wall added last: its top left corner at `from` and its
+// bottom right one at `to`, both in texels.
+void set_lightmap_coordinates(level::LevelMesh& mesh, std::array<float, 2> from, std::array<float, 2> to) {
     const auto corners = std::span(mesh.vertices).last(4);
     corners[0].lightmap_coordinates = {from[0], to[1]};
     corners[1].lightmap_coordinates = from;
@@ -342,19 +342,19 @@ void lay_on_lightmap(level::LevelMesh& mesh, std::array<float, 2> from, std::arr
     corners[3].lightmap_coordinates = to;
 }
 
-// Water facing the camera at depth z, after the walls of its level, in full light. All of it has
-// one place in the wave picture.
+// A camera-facing water quad at depth z, after the walls of its level, fully lit. All of it has
+// one texture coordinate in the wave bump map.
 void add_water(level::LevelMesh& mesh, float left, float bottom, float right, float top, float z,
-               std::array<float, 2> in_the_waves = {0.5F, 0.5F}, bool turned_away = false) {
+               std::array<float, 2> wave_coordinates = {0.5F, 0.5F}, bool turned_away = false) {
     if (mesh.lightmap.rgba.empty()) {
         mesh.lightmap = plain(2, 255, 255, 255);
     }
-    const std::array<float, 2> in_the_light{1.0F, 1.0F};
+    const std::array<float, 2> lightmap_coordinates{1.0F, 1.0F};
     const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
-    mesh.vertices.push_back({{left, bottom, z}, in_the_waves, in_the_light});
-    mesh.vertices.push_back({{left, top, z}, in_the_waves, in_the_light});
-    mesh.vertices.push_back({{right, top, z}, in_the_waves, in_the_light});
-    mesh.vertices.push_back({{right, bottom, z}, in_the_waves, in_the_light});
+    mesh.vertices.push_back({{left, bottom, z}, wave_coordinates, lightmap_coordinates});
+    mesh.vertices.push_back({{left, top, z}, wave_coordinates, lightmap_coordinates});
+    mesh.vertices.push_back({{right, top, z}, wave_coordinates, lightmap_coordinates});
+    mesh.vertices.push_back({{right, bottom, z}, wave_coordinates, lightmap_coordinates});
     if (mesh.water_index_count == 0) {
         mesh.first_water_index = static_cast<std::uint32_t>(mesh.indices.size());
     }
@@ -365,13 +365,13 @@ void add_water(level::LevelMesh& mesh, float left, float bottom, float right, fl
     mesh.water_index_count += 6;
 }
 
-const level::WavePicture level_waves{1, 1, {0, 0}};
+const level::WaveBumpMap flat_bump_map{1, 1, {0, 0}};
 
-level::WavePicture waves_of_one_slope(std::int8_t to_the_right, std::int8_t downwards) {
+level::WaveBumpMap uniform_bump_map(std::int8_t to_the_right, std::int8_t downwards) {
     return {1, 1, {to_the_right, downwards}};
 }
 
-// So far away that the way to it is the same from everywhere in the picture.
+// So far away that the direction to it is the same from every pixel of the frame.
 glm::vec3 far_towards(glm::vec3 direction) {
     return glm::normalize(direction) * 1.0e6F;
 }
@@ -379,45 +379,47 @@ glm::vec3 far_towards(glm::vec3 direction) {
 struct LevelScene {
     explicit LevelScene(const render::Device& graphics)
         : target(graphics, frame_size), renderer(graphics, target.render_pass()), device_(graphics) {}
-    ~LevelScene() { CHECK(device_.complaints() == 0); }
+    ~LevelScene() { CHECK(device_.validation_messages() == 0); }
 
-    // The walls, then the water as it is seen from `eye`.
-    formats::Picture draw_with_water(const glm::vec3& eye, const level::WaterMotion& motion = {}) {
+    // The walls, then the water as it is seen from `camera_position`.
+    formats::Image draw_with_water(const glm::vec3& camera_position, const level::WaterMotion& motion = {}) {
         return target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
-                renderer.draw(commands, extent, to_clip, model_places);
-                renderer.draw_water(commands, extent, to_clip, eye, motion);
+                renderer.draw(commands, extent, to_clip, model_transforms);
+                renderer.draw_water(commands, extent, to_clip, camera_position, motion);
             },
             blue);
     }
 
-    formats::Picture draw() {
+    formats::Image draw() {
         return target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, to_clip, model_places); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                renderer.draw(commands, extent, to_clip, model_transforms);
+            },
             blue);
     }
-    formats::Picture draw(const level::LevelMesh& mesh, const std::vector<LevelTexture>& textures) {
+    formats::Image draw(const level::LevelMesh& mesh, const std::vector<LevelTexture>& textures) {
         renderer.load(mesh, textures);
         return draw();
     }
 
-    render::PictureTarget target;
+    render::OffscreenTarget target;
     render::LevelRenderer renderer;
-    std::vector<glm::mat4> model_places;
+    std::vector<glm::mat4> model_transforms;
     glm::mat4 to_clip = flat_view().projection * flat_view().camera;
 
 private:
     const render::Device& device_;
 };
 
-// Two pixels of each, so that a point well inside a half has one colour whatever the filter.
-const formats::Picture red_and_green =
-    picture(4, 1, {255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255});
+// Two texels of each, so that a sample well inside a half has one colour whatever the filtering.
+const formats::Image red_and_green =
+    image(4, 1, {255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255});
 
 } // namespace
 
-TEST_CASE("the game's axes: models stand up, and what is higher is drawn higher") {
-    const auto upright = ModelRenderer::upright();
+TEST_CASE("the game's axes: models are rotated 90 degrees about X, and a higher y is drawn higher in the frame") {
+    const auto upright = ModelRenderer::axis_conversion();
     const auto turned = upright * glm::vec4(1.0F, 2.0F, 3.0F, 1.0F);
     CHECK(turned.x == doctest::Approx(1.0F));
     CHECK(turned.y == doctest::Approx(3.0F));
@@ -433,7 +435,7 @@ TEST_CASE("the game's axes: models stand up, and what is higher is drawn higher"
     CHECK(farthest.z / farthest.w == doctest::Approx(1.0F));
 }
 
-TEST_CASE("a frame without a model is the background") {
+TEST_CASE("a frame without a model is the clear colour") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -448,7 +450,7 @@ TEST_CASE("a frame without a model is the background") {
     check_colour(scene.draw(model::Drawable{}), -0.9F, 0.9F, background);
 }
 
-TEST_CASE("a frame drawn without reading it back is drawn once, at the picture's size, and timed") {
+TEST_CASE("a frame rendered without readback is recorded once, at the target's extent, and timed") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -463,26 +465,26 @@ TEST_CASE("a frame drawn without reading it back is drawn once, at the picture's
         },
         blue);
     CHECK(drawn == 1);
-    CHECK(times.recording > 0.0);
-    CHECK(times.on_the_device.has_value() == graphics->nanoseconds_between(0, 0).has_value());
-    CHECK(times.on_the_device.value_or(0.0) >= 0.0);
-    CHECK(times.on_the_device.value_or(0.0) < 10'000.0);
+    CHECK(times.cpu > 0.0);
+    CHECK(times.gpu.has_value() == graphics->nanoseconds_between(0, 0).has_value());
+    CHECK(times.gpu.value_or(0.0) >= 0.0);
+    CHECK(times.gpu.value_or(0.0) < 10'000.0);
     check_colour(scene.draw(flat_view()), 0.0F, 0.0F, background);
 }
 
-TEST_CASE("a buffer on the device holds what it was given, and the program cannot reach it") {
+TEST_CASE("a device-local buffer holds the bytes uploaded to it and is not host-mapped") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     const std::array<std::uint32_t, 3> numbers{0x01234567, 0x89ABCDEF, 0x0F1E2D3C};
-    const auto kept = render::on_device(*graphics, std::as_bytes(std::span(numbers)),
-                                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    const auto kept = render::device_local_buffer(*graphics, std::as_bytes(std::span(numbers)),
+                                                  VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
     CHECK(kept.data() == nullptr);
     REQUIRE(kept.size() == sizeof(numbers));
 
     const render::Buffer read(*graphics, kept.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                              render::Buffer::Memory::mapped_to_read);
+                              render::Buffer::Memory::mapped_readback);
     REQUIRE(read.data() != nullptr);
     graphics->run([&](VkCommandBuffer commands) {
         const VkBufferCopy all{0, 0, kept.size()};
@@ -490,12 +492,12 @@ TEST_CASE("a buffer on the device holds what it was given, and the program canno
     });
     CHECK(std::memcmp(read.data(), numbers.data(), sizeof(numbers)) == 0);
 
-    const auto empty = render::on_device(*graphics, {}, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    const auto empty = render::device_local_buffer(*graphics, {}, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     CHECK(empty.handle() != VK_NULL_HANDLE);
-    CHECK(graphics->complaints() == 0);
+    CHECK(graphics->validation_messages() == 0);
 }
 
-TEST_CASE("what is recorded reaches the device ahead of what is run next, with the buffers it reads") {
+TEST_CASE("recorded commands are submitted ahead of what is run next, and keep the buffers they read alive") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -507,7 +509,7 @@ TEST_CASE("what is recorded reaches the device ahead of what is run next, with t
     {
         const render::Buffer kept(*graphics, sizeof(numbers),
                                   VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                                  render::Buffer::Memory::on_the_device);
+                                  render::Buffer::Memory::device_local);
         {
             const render::Buffer staged(*graphics, sizeof(numbers), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
             std::memcpy(staged.data(), numbers.data(), sizeof(numbers));
@@ -515,33 +517,34 @@ TEST_CASE("what is recorded reaches the device ahead of what is run next, with t
                 vkCmdCopyBuffer(commands, staged.handle(), kept.handle(), 1, &all);
             });
         }
-        CHECK(graphics->memory_use().parts == before.parts + 2);
+        CHECK(graphics->memory_use().allocation_count == before.allocation_count + 2);
 
         CHECK_THROWS_AS(graphics->record([](VkCommandBuffer) { throw std::runtime_error("nothing to record"); }),
                         std::runtime_error);
 
         const render::Buffer read(*graphics, sizeof(numbers), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                                  render::Buffer::Memory::mapped_to_read);
+                                  render::Buffer::Memory::mapped_readback);
         graphics->run(
             [&](VkCommandBuffer commands) { vkCmdCopyBuffer(commands, kept.handle(), read.handle(), 1, &all); });
         CHECK(std::memcmp(read.data(), numbers.data(), sizeof(numbers)) == 0);
-        CHECK(graphics->memory_use().parts == before.parts + 2);
+        CHECK(graphics->memory_use().allocation_count == before.allocation_count + 2);
 
-        SUBCASE("what the commands that are run record on their way goes ahead of them too") {
+        SUBCASE("commands recorded from inside a run are submitted ahead of it too") {
             const std::array<std::uint32_t, 3> others{0x11111111, 0x22222222, 0x33333333};
             std::optional<render::Buffer> late;
             graphics->run([&](VkCommandBuffer commands) {
-                late = render::on_device(*graphics, std::as_bytes(std::span(others)), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+                late = render::device_local_buffer(*graphics, std::as_bytes(std::span(others)),
+                                                   VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
                 vkCmdCopyBuffer(commands, late->handle(), read.handle(), 1, &all);
             });
             CHECK(std::memcmp(read.data(), others.data(), sizeof(others)) == 0);
         }
     }
-    CHECK(graphics->memory_use().parts == before.parts);
-    CHECK(graphics->complaints() == 0);
+    CHECK(graphics->memory_use().allocation_count == before.allocation_count);
+    CHECK(graphics->validation_messages() == 0);
 }
 
-TEST_CASE("a frame goes behind what was recorded, and what it reads lives until it is done") {
+TEST_CASE("a frame is submitted after the recorded commands, and the buffers it reads live until it completes") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -551,7 +554,7 @@ TEST_CASE("a frame goes behind what was recorded, and what it reads lives until 
     const std::array<std::uint32_t, 3> numbers{0x01234567, 0x89ABCDEF, 0x0F1E2D3C};
     const VkBufferCopy all{0, 0, sizeof(numbers)};
     const render::Buffer read(*graphics, sizeof(numbers), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                              render::Buffer::Memory::mapped_to_read);
+                              render::Buffer::Memory::mapped_readback);
 
     VkCommandBufferAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
@@ -565,9 +568,9 @@ TEST_CASE("a frame goes behind what was recorded, and what it reads lives until 
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &frame;
     {
-        // Given to the device by what is recorded, read by the frame, and let go before either is done.
-        const auto kept = render::on_device(*graphics, std::as_bytes(std::span(numbers)),
-                                            VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        // Uploaded by recorded commands, read by the frame, and destroyed before either has completed.
+        const auto kept = render::device_local_buffer(*graphics, std::as_bytes(std::span(numbers)),
+                                                      VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         VkCommandBufferBeginInfo begin{};
         begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
         REQUIRE(vkBeginCommandBuffer(frame, &begin) == VK_SUCCESS);
@@ -575,13 +578,13 @@ TEST_CASE("a frame goes behind what was recorded, and what it reads lives until 
         REQUIRE(vkEndCommandBuffer(frame) == VK_SUCCESS);
         graphics->submit_frame(submit);
     }
-    // The buffer, what it was filled from, and the one read into.
-    CHECK(graphics->memory_use().parts == before.parts + 3);
+    // The buffer, its staging buffer, and the readback buffer.
+    CHECK(graphics->memory_use().allocation_count == before.allocation_count + 3);
     graphics->await_frame();
-    CHECK(graphics->memory_use().parts == before.parts + 1);
+    CHECK(graphics->memory_use().allocation_count == before.allocation_count + 1);
     CHECK(std::memcmp(read.data(), numbers.data(), sizeof(numbers)) == 0);
 
-    SUBCASE("and so does what is let go while the frame after it is on its way") {
+    SUBCASE("and so does a buffer destroyed while the next frame is in flight") {
         VkCommandBufferBeginInfo begin{};
         begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
         REQUIRE(vkBeginCommandBuffer(frame, &begin) == VK_SUCCESS);
@@ -590,16 +593,16 @@ TEST_CASE("a frame goes behind what was recorded, and what it reads lives until 
             const render::Buffer unused(*graphics, 64, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             graphics->submit_frame(submit);
         }
-        CHECK(graphics->memory_use().parts == before.parts + 2);
+        CHECK(graphics->memory_use().allocation_count == before.allocation_count + 2);
         graphics->await_frame();
-        CHECK(graphics->memory_use().parts == before.parts + 1);
+        CHECK(graphics->memory_use().allocation_count == before.allocation_count + 1);
     }
     graphics->wait_idle();
     vkFreeCommandBuffers(graphics->handle(), graphics->command_pool(), 1, &frame);
-    CHECK(graphics->complaints() == 0);
+    CHECK(graphics->validation_messages() == 0);
 }
 
-TEST_CASE("buffers and images are parts of a few blocks of the device's memory, and give them back") {
+TEST_CASE("buffers and images are suballocated from a few blocks of device memory, and free their allocations") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -614,89 +617,90 @@ TEST_CASE("buffers and images are parts of a few blocks of the device's memory, 
         for (std::uint32_t i = 0; i < of_each; ++i) {
             buffers.emplace_back(*graphics, bytes, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
             buffers.emplace_back(*graphics, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                                 render::Buffer::Memory::on_the_device);
+                                 render::Buffer::Memory::device_local);
             images.emplace_back(*graphics, VkExtent2D{16, 16}, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT,
                                 VK_IMAGE_ASPECT_COLOR_BIT);
         }
         const auto held = graphics->memory_use();
-        CHECK(held.parts == before.parts + 3 * of_each);
-        // One more at most for each of the three kinds of memory asked for.
+        CHECK(held.allocation_count == before.allocation_count + 3 * of_each);
+        // At most one more for each of the three memory types requested.
         CHECK(held.blocks <= before.blocks + 3);
-        CHECK(held.used >= before.used + 2 * of_each * bytes);
-        CHECK(held.taken >= held.used);
+        CHECK(held.allocation_bytes >= before.allocation_bytes + 2 * of_each * bytes);
+        CHECK(held.block_bytes >= held.allocation_bytes);
     }
     const auto after = graphics->memory_use();
-    CHECK(after.parts == before.parts);
-    CHECK(after.used == before.used);
-    CHECK(graphics->complaints() == 0);
+    CHECK(after.allocation_count == before.allocation_count);
+    CHECK(after.allocation_bytes == before.allocation_bytes);
+    CHECK(graphics->validation_messages() == 0);
 }
 
-TEST_CASE("a box is out of sight when all of it lies beyond one edge of the view") {
-    const auto cube = [](glm::vec3 middle, float half) { return render::Box{middle - half, middle + half}; };
+TEST_CASE("a bounding box is culled when it lies wholly outside one frustum plane") {
+    const auto cube = [](glm::vec3 centre, float half) { return render::BoundingBox{centre - half, centre + half}; };
 
-    SUBCASE("with perspective") {
-        // From the origin along z, as wide and as high at a depth as twice the depth, from 10 to 1000 deep.
+    SUBCASE("with a perspective projection") {
+        // From the origin along +z: a 90-degree field of view, aspect 1, near plane 10, far plane 1000.
         const auto to_clip = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 10.0F, 1000.0F) *
                              glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, 1.0F, 0.0F));
-        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 100.0F}, 10.0F)));
-        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 100.0F}, 0.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({0.0F, 0.0F, -100.0F}, 10.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({-300.0F, 0.0F, 100.0F}, 10.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({300.0F, 0.0F, 100.0F}, 10.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({0.0F, -300.0F, 100.0F}, 10.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({0.0F, 300.0F, 100.0F}, 10.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 2000.0F}, 10.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 4.0F}, 2.0F)));
+        CHECK_FALSE(render::outside_frustum(to_clip, cube({0.0F, 0.0F, 100.0F}, 10.0F)));
+        CHECK_FALSE(render::outside_frustum(to_clip, cube({0.0F, 0.0F, 100.0F}, 0.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({0.0F, 0.0F, -100.0F}, 10.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({-300.0F, 0.0F, 100.0F}, 10.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({300.0F, 0.0F, 100.0F}, 10.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({0.0F, -300.0F, 100.0F}, 10.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({0.0F, 300.0F, 100.0F}, 10.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({0.0F, 0.0F, 2000.0F}, 10.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({0.0F, 0.0F, 4.0F}, 2.0F)));
 
-        CHECK_FALSE(render::out_of_sight(to_clip, cube({-105.0F, 0.0F, 100.0F}, 10.0F)));
-        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 105.0F, 100.0F}, 10.0F)));
-        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 1000.0F}, 10.0F)));
-        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 10.0F}, 5.0F)));
-        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 0.0F}, 50.0F)));
-        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 0.0F}, 5000.0F)));
-        // Every corner is beyond an edge, though not all beyond the same one.
-        CHECK_FALSE(render::out_of_sight(to_clip, render::Box{{-5000.0F, -1.0F, 100.0F}, {5000.0F, 1.0F, 101.0F}}));
+        CHECK_FALSE(render::outside_frustum(to_clip, cube({-105.0F, 0.0F, 100.0F}, 10.0F)));
+        CHECK_FALSE(render::outside_frustum(to_clip, cube({0.0F, 105.0F, 100.0F}, 10.0F)));
+        CHECK_FALSE(render::outside_frustum(to_clip, cube({0.0F, 0.0F, 1000.0F}, 10.0F)));
+        CHECK_FALSE(render::outside_frustum(to_clip, cube({0.0F, 0.0F, 10.0F}, 5.0F)));
+        CHECK_FALSE(render::outside_frustum(to_clip, cube({0.0F, 0.0F, 0.0F}, 50.0F)));
+        CHECK_FALSE(render::outside_frustum(to_clip, cube({0.0F, 0.0F, 0.0F}, 5000.0F)));
+        // Every corner is outside some plane, though not all outside the same one.
+        CHECK_FALSE(render::outside_frustum(to_clip,
+                                            render::BoundingBox{{-5000.0F, -1.0F, 100.0F}, {5000.0F, 1.0F, 101.0F}}));
     }
-    SUBCASE("without perspective") {
+    SUBCASE("with an orthographic projection") {
         const auto to_clip = glm::orthoLH_ZO(-50.0F, 50.0F, -20.0F, 20.0F, 1.0F, 100.0F);
-        CHECK_FALSE(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 50.0F}, 5.0F)));
-        CHECK_FALSE(render::out_of_sight(to_clip, cube({52.0F, 0.0F, 50.0F}, 5.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({60.0F, 0.0F, 50.0F}, 5.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({0.0F, -30.0F, 50.0F}, 5.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({0.0F, 0.0F, 110.0F}, 5.0F)));
-        CHECK(render::out_of_sight(to_clip, cube({0.0F, 0.0F, -10.0F}, 5.0F)));
+        CHECK_FALSE(render::outside_frustum(to_clip, cube({0.0F, 0.0F, 50.0F}, 5.0F)));
+        CHECK_FALSE(render::outside_frustum(to_clip, cube({52.0F, 0.0F, 50.0F}, 5.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({60.0F, 0.0F, 50.0F}, 5.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({0.0F, -30.0F, 50.0F}, 5.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({0.0F, 0.0F, 110.0F}, 5.0F)));
+        CHECK(render::outside_frustum(to_clip, cube({0.0F, 0.0F, -10.0F}, 5.0F)));
     }
 }
 
-TEST_CASE("faces that turn clockwise on the screen are drawn, the others only when two-sided") {
+TEST_CASE("triangles wound clockwise on screen are drawn, the others only when double-sided") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     model::Mesh mesh;
-    add_rectangle(mesh, 0.2F, 0.2F, 0.8F, 0.8F, 0.0F, std::nullopt, true);
-    add_rectangle(mesh, -0.8F, 0.2F, -0.2F, 0.8F, 0.0F, std::nullopt, false);
-    add_rectangle(mesh, -0.8F, -0.8F, -0.2F, -0.2F, 0.0F, 0, false);
-    add_rectangle(mesh, 0.2F, -0.8F, 0.8F, -0.2F, 0.0F, 0, true);
+    add_quad(mesh, 0.2F, 0.2F, 0.8F, 0.8F, 0.0F, std::nullopt, true);
+    add_quad(mesh, -0.8F, 0.2F, -0.2F, 0.8F, 0.0F, std::nullopt, false);
+    add_quad(mesh, -0.8F, -0.8F, -0.2F, -0.2F, 0.0F, 0, false);
+    add_quad(mesh, 0.2F, -0.8F, 0.8F, -0.2F, 0.0F, 0, true);
     Scene scene(*graphics);
 
-    SUBCASE("without perspective") {
+    SUBCASE("with an orthographic projection") {
         const auto drawn = scene.draw(
-            one_mesh({texture("cape", TextureTraits::TwoSided, picture(1, 1, {255, 0, 0, 255}))}, mesh));
+            one_mesh({texture("cape", TextureTraits::DoubleSided, image(1, 1, {255, 0, 0, 255}))}, mesh));
         check_colour(drawn, 0.5F, 0.5F, white);
         check_colour(drawn, -0.5F, 0.5F, background);
         check_colour(drawn, -0.5F, -0.5F, red);
         check_colour(drawn, 0.5F, -0.5F, red);
         check_colour(drawn, 0.0F, 0.0F, background);
     }
-    SUBCASE("with the viewer's perspective") {
+    SUBCASE("with the viewer's perspective projection") {
         auto view = flat_view();
-        view.eye = {0.0F, 0.0F, -2.0F};
-        view.camera = glm::lookAtLH(view.eye, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
+        view.camera_position = {0.0F, 0.0F, -2.0F};
+        view.camera = glm::lookAtLH(view.camera_position, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
         // One unit to each edge at the distance of the model.
         view.projection = ModelRenderer::perspective(2.0F * std::atan(0.5F), 1.0F, 0.1F, 20.0F);
         const auto drawn = scene.draw(
-            one_mesh({texture("cape", TextureTraits::TwoSided, picture(1, 1, {255, 0, 0, 255}))}, mesh), view);
+            one_mesh({texture("cape", TextureTraits::DoubleSided, image(1, 1, {255, 0, 0, 255}))}, mesh), view);
         check_colour(drawn, 0.5F, 0.5F, white);
         check_colour(drawn, -0.5F, 0.5F, background);
         check_colour(drawn, -0.5F, -0.5F, red);
@@ -704,15 +708,15 @@ TEST_CASE("faces that turn clockwise on the screen are drawn, the others only wh
     }
 }
 
-TEST_CASE("a texture lies on a face with its first row at the top") {
+TEST_CASE("a texture is mapped onto a quad with its first row at the top") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     model::Mesh mesh;
-    add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
-    // Red and green above white and black, each two pixels wide and high.
-    formats::Picture quarters{4, 4, false, {}};
+    add_quad(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    // Red and green above white and black, each two texels wide and high.
+    formats::Image quarters{4, 4, false, {}};
     const std::array<std::array<std::uint8_t, 3>, 4> colours{{{255, 0, 0}, {0, 255, 0}, {255, 255, 255}, {0, 0, 0}}};
     for (std::size_t y = 0; y < 4; ++y) {
         for (std::size_t x = 0; x < 4; ++x) {
@@ -729,67 +733,67 @@ TEST_CASE("a texture lies on a face with its first row at the top") {
     check_colour(drawn, 0.5F, -0.5F, {0, 0, 0});
 }
 
-TEST_CASE("the nearer of two faces hides the other, whichever is drawn first") {
+TEST_CASE("the depth test keeps the nearer of two quads, whichever is drawn first") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     model::Mesh mesh;
-    add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 1.0F, 0);
-    add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 2.0F, std::nullopt);
-    add_rectangle(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 1.0F, 0);
+    add_quad(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 1.0F, 0);
+    add_quad(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 2.0F, std::nullopt);
+    add_quad(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 1.0F, 0);
     Scene scene(*graphics);
-    const auto drawn = scene.draw(one_mesh({texture("red", 0, picture(1, 1, {255, 0, 0, 255}))}, mesh));
+    const auto drawn = scene.draw(one_mesh({texture("red", 0, image(1, 1, {255, 0, 0, 255}))}, mesh));
     check_colour(drawn, -0.5F, 0.0F, red);
     check_colour(drawn, 0.5F, 0.0F, red);
 }
 
-TEST_CASE("only the textures named for it are drawn by their alpha") {
+TEST_CASE("alpha only counts for textures flagged as alpha-tested or alpha-blended") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
-    // Four pixels side by side: red of alpha 0, 39, 40 and 128.
-    const auto steps = picture(4, 1, {255, 0, 0, 0, 255, 0, 0, 39, 255, 0, 0, 40, 255, 0, 0, 128});
+    // Four texels side by side: red of alpha 0, 39, 40 and 128.
+    const auto steps = image(4, 1, {255, 0, 0, 0, 255, 0, 0, 39, 255, 0, 0, 40, 255, 0, 0, 128});
     const auto strip = [](std::size_t texture_index) {
         model::Mesh mesh;
         for (int i = 0; i < 4; ++i) {
             const float left = -1.0F + 0.5F * static_cast<float>(i);
             const float u = (static_cast<float>(i) + 0.5F) / 4.0F;
-            add_rectangle(mesh, left, -1.0F, left + 0.5F, 1.0F, 0.0F, texture_index, true, {u, 0.5F}, {u, 0.5F});
+            add_quad(mesh, left, -1.0F, left + 0.5F, 1.0F, 0.0F, texture_index, true, {u, 0.5F}, {u, 0.5F});
         }
         return mesh;
     };
     Scene scene(*graphics);
 
-    SUBCASE("a plain texture covers whatever its alpha") {
+    SUBCASE("an unflagged texture is opaque whatever its alpha") {
         const auto drawn = scene.draw(one_mesh({texture("plain", 0, steps)}, strip(0)));
         for (const float x : {-0.75F, -0.25F, 0.25F, 0.75F}) {
             check_colour(drawn, x, 0.0F, red);
         }
     }
-    SUBCASE("a masked texture leaves out the pixels of an alpha below 40 of 255 and covers with the rest") {
-        const auto drawn = scene.draw(one_mesh({texture("masked", TextureTraits::Masked, steps)}, strip(0)));
+    SUBCASE("an alpha-tested texture discards fragments of an alpha below 40 of 255 and is opaque elsewhere") {
+        const auto drawn = scene.draw(one_mesh({texture("masked", TextureTraits::AlphaTested, steps)}, strip(0)));
         check_colour(drawn, -0.75F, 0.0F, background);
         check_colour(drawn, -0.25F, 0.0F, background);
         check_colour(drawn, 0.25F, 0.0F, red);
         check_colour(drawn, 0.75F, 0.0F, red);
     }
-    SUBCASE("a blended texture is mixed with what is behind it by its alpha, and left out only at none") {
-        const auto drawn = scene.draw(one_mesh({texture("blended", TextureTraits::Blended, steps)}, strip(0)));
+    SUBCASE("an alpha-blended texture is blended over the framebuffer by its alpha, and discarded only at alpha 0") {
+        const auto drawn = scene.draw(one_mesh({texture("blended", TextureTraits::AlphaBlended, steps)}, strip(0)));
         check_colour(drawn, -0.75F, 0.0F, background);
         check_colour(drawn, -0.25F, 0.0F, {39, 0, 216});
         check_colour(drawn, 0.25F, 0.0F, {40, 0, 215});
         check_colour(drawn, 0.75F, 0.0F, {128, 0, 127});
     }
-    SUBCASE("a file's picture without alpha is drawn whole, or not at all when asked") {
-        auto opaque = picture(1, 1, {255, 0, 0, 255});
+    SUBCASE("a file's texture without an alpha channel is drawn opaque, or not at all when asked") {
+        auto opaque = image(1, 1, {255, 0, 0, 255});
         opaque.has_alpha = false;
         model::Mesh mesh;
-        add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
-        add_rectangle(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 0.0F, 1);
-        const auto drawable = one_mesh({texture("masked", TextureTraits::Masked, opaque),
-                                        texture("blended", TextureTraits::Blended, opaque)}, mesh);
+        add_quad(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
+        add_quad(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 0.0F, 1);
+        const auto drawable = one_mesh({texture("masked", TextureTraits::AlphaTested, opaque),
+                                        texture("blended", TextureTraits::AlphaBlended, opaque)}, mesh);
         REQUIRE(drawable.textures[0].alpha_is_undefined());
         auto drawn = scene.draw(drawable);
         check_colour(drawn, -0.5F, 0.0F, red);
@@ -801,48 +805,48 @@ TEST_CASE("only the textures named for it are drawn by their alpha") {
     }
 }
 
-TEST_CASE("blended faces are drawn after the others and do not hide what is behind them") {
+TEST_CASE("alpha-blended quads are drawn after the opaque ones and do not occlude what is behind them") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     // Red on the left and green on the right, both of alpha 128.
-    const auto halves = picture(2, 1, {255, 0, 0, 128, 0, 255, 0, 128});
+    const auto halves = image(2, 1, {255, 0, 0, 128, 0, 255, 0, 128});
     const std::array<float, 2> in_red{0.25F, 0.5F};
     const std::array<float, 2> in_green{0.75F, 0.5F};
     Scene scene(*graphics);
 
-    SUBCASE("a face in front of a blended one hides it, and one behind shows through") {
+    SUBCASE("an opaque quad in front of an alpha-blended one occludes it, and one behind shows through") {
         model::Mesh mesh;
-        add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 2.0F, 0, true, in_red, in_red);
-        add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 1.0F, std::nullopt);
-        add_rectangle(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 3.0F, std::nullopt);
-        const auto drawn = scene.draw(one_mesh({texture("glass", TextureTraits::Blended, halves)}, mesh));
+        add_quad(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 2.0F, 0, true, in_red, in_red);
+        add_quad(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 1.0F, std::nullopt);
+        add_quad(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 3.0F, std::nullopt);
+        const auto drawn = scene.draw(one_mesh({texture("glass", TextureTraits::AlphaBlended, halves)}, mesh));
         check_colour(drawn, -0.5F, 0.0F, white);
         check_colour(drawn, 0.5F, 0.0F, {255, 127, 127});
     }
-    SUBCASE("the triangles of a batch go nearest first, as the game sorts them") {
+    SUBCASE("the triangles of a batch are sorted front to back, as the game sorts them") {
         model::Mesh mesh;
         mesh.vertices = {{{-1, -1, 3}, {0, 0, -1}, in_green}, {{-1, 1, 3}, {0, 0, -1}, in_green},
                          {{1, 1, 3}, {0, 0, -1}, in_green},   {{-1, -1, 1}, {0, 0, -1}, in_red},
                          {{-1, 1, 1}, {0, 0, -1}, in_red},    {{1, 1, 1}, {0, 0, -1}, in_red}};
         mesh.indices = {0, 1, 2, 3, 4, 5};
         mesh.batches = {{0, 6, 0}};
-        scene.renderer.load(one_mesh({texture("glass", TextureTraits::Blended, halves)}, mesh));
-        // The far green goes over the near red.
+        scene.renderer.load(one_mesh({texture("glass", TextureTraits::AlphaBlended, halves)}, mesh));
+        // The far green is blended over the near red.
         check_colour(scene.draw(flat_view()), -0.5F, 0.5F, {64, 128, 64});
-        scene.renderer.triangle_order = ModelRenderer::TriangleOrder::FarthestFirst;
+        scene.renderer.triangle_order = ModelRenderer::TriangleOrder::BackToFront;
         check_colour(scene.draw(flat_view()), -0.5F, 0.5F, {128, 64, 64});
     }
-    SUBCASE("the batches of the farther model go first") {
+    SUBCASE("the batches of the farther model are drawn first") {
         model::Drawable drawable;
-        drawable.textures = {texture("glass", TextureTraits::Blended, halves)};
+        drawable.textures = {texture("glass", TextureTraits::AlphaBlended, halves)};
         model::Mesh near_mesh;
         near_mesh.model = 0;
-        add_rectangle(near_mesh, -1.0F, -1.0F, 1.0F, 1.0F, 1.0F, 0, true, in_red, in_red);
+        add_quad(near_mesh, -1.0F, -1.0F, 1.0F, 1.0F, 1.0F, 0, true, in_red, in_red);
         model::Mesh far_mesh;
         far_mesh.model = 1;
-        add_rectangle(far_mesh, -1.0F, -1.0F, 1.0F, 1.0F, 3.0F, 0, true, in_green, in_green);
+        add_quad(far_mesh, -1.0F, -1.0F, 1.0F, 1.0F, 3.0F, 0, true, in_green, in_green);
         drawable.meshes = {near_mesh, far_mesh};
         check_colour(scene.draw(drawable), 0.0F, 0.0F, {128, 64, 64});
         std::swap(drawable.meshes[0], drawable.meshes[1]);
@@ -850,17 +854,17 @@ TEST_CASE("blended faces are drawn after the others and do not hide what is behi
     }
 }
 
-TEST_CASE("an unlit texture keeps its brightness and the others take the light") {
+TEST_CASE("an unlit texture is drawn unshaded and the others are lit") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     model::Mesh mesh;
-    add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
-    add_rectangle(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 0.0F, 1);
+    add_quad(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
+    add_quad(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 0.0F, 1);
     Scene scene(*graphics);
-    scene.renderer.load(one_mesh({texture("lit", 0, picture(1, 1, {200, 100, 50, 255})),
-                                  texture("unlit", TextureTraits::Unlit, picture(1, 1, {200, 100, 50, 255}))}, mesh));
+    scene.renderer.load(one_mesh({texture("lit", 0, image(1, 1, {200, 100, 50, 255})),
+                                  texture("unlit", TextureTraits::Unlit, image(1, 1, {200, 100, 50, 255}))}, mesh));
     auto view = flat_view();
     view.ambient = glm::vec3(0.5F);
     view.light_colour = glm::vec3(0.25F);
@@ -879,20 +883,20 @@ TEST_CASE("an unlit texture keeps its brightness and the others take the light")
     check_colour(scene.draw(view), -0.5F, 0.0F, {200, 100, 50});
 }
 
-TEST_CASE("a scrolling texture moves the coordinates of its whole mesh") {
+TEST_CASE("a scrolling texture scrolls the texture coordinates of its whole mesh") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     model::Mesh mesh;
-    add_rectangle(mesh, -1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 0);
-    add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 0.0F, 0.0F, 1);
+    add_quad(mesh, -1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 0);
+    add_quad(mesh, -1.0F, -1.0F, 1.0F, 0.0F, 0.0F, 1);
     auto moving = texture("moving", 0, red_and_green);
     moving.traits.scroll_u = 5;
     auto drawable = one_mesh({moving, texture("carried along", 0, red_and_green)}, mesh);
     Scene scene(*graphics);
 
-    SUBCASE("one texture a second for five units, in frames of a tenth of a second at most") {
+    SUBCASE("five units scroll one texture width per second, in frames of a tenth of a second at most") {
         scene.renderer.load(drawable);
         check_colour(scene.draw(flat_view()), -0.5F, 0.5F, red);
         check_colour(scene.draw(flat_view()), 0.5F, 0.5F, green);
@@ -908,11 +912,11 @@ TEST_CASE("a scrolling texture moves the coordinates of its whole mesh") {
     SUBCASE("a frame of any length counts as a tenth of a second") {
         scene.renderer.load(drawable);
         scene.renderer.advance(30.0F);
-        // A tenth of a texture on: just inside the green half, where thirty whole textures would not be.
+        // Scrolled by a tenth of the texture: just inside the green half, where thirty whole widths would not be.
         check_colour(scene.draw(flat_view()), 0.1F, 0.5F, green);
         check_colour(scene.draw(flat_view()), -0.9F, 0.5F, red);
     }
-    SUBCASE("a mesh that follows several bones does not scroll") {
+    SUBCASE("a skinned mesh does not scroll") {
         drawable.meshes[0].rigid = false;
         scene.renderer.load(drawable);
         for (int frame = 0; frame < 5; ++frame) {
@@ -920,7 +924,7 @@ TEST_CASE("a scrolling texture moves the coordinates of its whole mesh") {
         }
         check_colour(scene.draw(flat_view()), -0.5F, 0.5F, red);
     }
-    SUBCASE("loading a model starts it afresh") {
+    SUBCASE("loading a model resets the scrolling") {
         scene.renderer.load(drawable);
         for (int frame = 0; frame < 5; ++frame) {
             scene.renderer.advance(0.1F);
@@ -930,14 +934,14 @@ TEST_CASE("a scrolling texture moves the coordinates of its whole mesh") {
     }
 }
 
-TEST_CASE("a loose picture is drawn from smaller levels when it is far, a file's from its one level") {
+TEST_CASE("a texture from an image file is sampled from its mipmaps when minified, a model file's from its one level") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
-    // Stripes four pixels wide. Drawn at an eighth of its size, every pixel of the frame falls in
-    // the middle of a black stripe of the picture itself, and on grey in its smaller levels.
-    formats::Picture stripes{64, 64, false, {}};
+    // Stripes four texels wide. Minified to an eighth of its size, every pixel of the frame samples
+    // the centre of a black stripe in mip level 0, and grey in the smaller mip levels.
+    formats::Image stripes{64, 64, false, {}};
     for (std::uint32_t y = 0; y < 64; ++y) {
         for (std::uint32_t x = 0; x < 64; ++x) {
             const auto value = (x + 2) / 4 % 2 == 0 ? std::byte{255} : std::byte{0};
@@ -945,7 +949,7 @@ TEST_CASE("a loose picture is drawn from smaller levels when it is far, a file's
         }
     }
     model::Mesh mesh;
-    add_rectangle(mesh, -0.125F, -0.125F, 0.125F, 0.125F, 0.0F, 0);
+    add_quad(mesh, -0.125F, -0.125F, 0.125F, 0.125F, 0.0F, 0);
     const std::array<float, 4> inside{-0.09F, -0.03F, 0.03F, 0.09F};
     Scene scene(*graphics);
 
@@ -966,17 +970,17 @@ TEST_CASE("a loose picture is drawn from smaller levels when it is far, a file's
     }
 }
 
-TEST_CASE("a posture puts each mesh where its bones have it") {
+TEST_CASE("a pose transforms each mesh by its bones") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     Scene scene(*graphics);
-    const auto red_texture = texture("red", 0, picture(1, 1, {255, 0, 0, 255}));
+    const auto red_texture = texture("red", 0, image(1, 1, {255, 0, 0, 255}));
 
-    SUBCASE("a rigid mesh goes with its bone through an animation") {
+    SUBCASE("a rigid mesh follows its bone through an animation") {
         model::Mesh mesh;
-        add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
+        add_quad(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
         mesh.bones = {0};
         auto drawable = one_mesh({red_texture}, mesh);
         drawable.models.push_back({"model", {{"bone", std::nullopt, {}, model::identity}}});
@@ -990,39 +994,39 @@ TEST_CASE("a posture puts each mesh where its bones have it") {
         check_colour(drawn, -0.5F, 0.0F, red);
         check_colour(drawn, 0.5F, 0.0F, background);
 
-        scene.renderer.pose(drawable.posture(&slide, 1.0F));
+        scene.renderer.set_pose(drawable.pose(&slide, 1.0F));
         drawn = scene.draw(flat_view());
         check_colour(drawn, -0.5F, 0.0F, background);
         check_colour(drawn, 0.5F, 0.0F, red);
 
-        scene.renderer.pose(drawable.posture(&slide, 2.5F));
+        scene.renderer.set_pose(drawable.pose(&slide, 2.5F));
         drawn = scene.draw(flat_view());
         check_colour(drawn, -0.75F, 0.0F, background);
         check_colour(drawn, 0.0F, 0.0F, red);
         check_colour(drawn, 0.75F, 0.0F, background);
     }
-    SUBCASE("the vertices of a skinned mesh are drawn where their bones have them") {
+    SUBCASE("the vertices of a skinned mesh are transformed by their bones' skinning matrices") {
         model::Mesh mesh;
-        add_rectangle(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
+        add_quad(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
         auto drawable = one_mesh({red_texture}, mesh);
         with_bones(drawable, 2, true);
-        // The right edge follows the second bone.
+        // The right edge is weighted to the second bone.
         drawable.meshes[0].bone_indices = {0, 0, 1, 1};
         check_colour(scene.draw(drawable), 0.5F, 0.0F, background);
 
-        auto posture = drawable.first_posture();
-        posture.skin_matrices.at(2) = shifted(1.0F);
-        scene.renderer.pose(posture);
+        auto pose = drawable.initial_pose();
+        pose.skin_matrices.at(2) = shifted(1.0F);
+        scene.renderer.set_pose(pose);
         auto drawn = scene.draw(flat_view());
         check_colour(drawn, -0.5F, 0.0F, red);
         check_colour(drawn, 0.5F, 0.0F, red);
 
-        scene.renderer.pose(drawable.first_posture());
+        scene.renderer.set_pose(drawable.initial_pose());
         check_colour(scene.draw(flat_view()), 0.5F, 0.0F, background);
     }
-    SUBCASE("a vertex goes with each of its bones by the bone's weight, with as many as eight of them") {
+    SUBCASE("a vertex blends the skinning matrices of its bones by their weights, with up to eight influences") {
         model::Mesh mesh;
-        add_rectangle(mesh, -1.0F, -1.0F, -0.5F, 1.0F, 0.0F, 0);
+        add_quad(mesh, -1.0F, -1.0F, -0.5F, 1.0F, 0.0F, 0);
         auto drawable = one_mesh({red_texture}, mesh);
         with_bones(drawable, 10, true);
         auto& skinned = drawable.meshes[0];
@@ -1030,19 +1034,19 @@ TEST_CASE("a posture puts each mesh where its bones have it") {
         skinned.bone_weights.clear();
         skinned.bone_indices.clear();
         for (std::size_t vertex = 0; vertex < skinned.vertices.size(); ++vertex) {
-            // The second bone has no weight and does not count as one of the eight.
+            // The second bone has zero weight and does not count as one of the eight influences.
             skinned.bone_weights.insert(skinned.bone_weights.end(), {32, 0, 32, 32, 32, 32, 32, 32, 31});
             skinned.bone_indices.insert(skinned.bone_indices.end(), {0, 1, 2, 3, 4, 5, 6, 7, 8});
         }
         check_colour(scene.draw(drawable), -0.75F, 0.0F, red);
 
-        auto posture = drawable.first_posture();
-        posture.skin_matrices.at(1 + 1) = shifted(50.0F);
-        // The last four weights are 127 of 255 together, which takes the strip all but one unit.
+        auto pose = drawable.initial_pose();
+        pose.skin_matrices.at(1 + 1) = shifted(50.0F);
+        // The last four weights are 127 of 255 together, which translates the strip by just under one unit.
         for (const std::size_t bone : {5U, 6U, 7U, 8U}) {
-            posture.skin_matrices.at(1 + bone) = shifted(2.0F);
+            pose.skin_matrices.at(1 + bone) = shifted(2.0F);
         }
-        scene.renderer.pose(posture);
+        scene.renderer.set_pose(pose);
         const auto drawn = scene.draw(flat_view());
         check_colour(drawn, -0.75F, 0.0F, background);
         check_colour(drawn, -0.1F, 0.0F, background);
@@ -1050,7 +1054,7 @@ TEST_CASE("a posture puts each mesh where its bones have it") {
         check_colour(drawn, 0.4F, 0.0F, red);
         check_colour(drawn, 0.6F, 0.0F, background);
 
-        SUBCASE("a vertex that more than eight bones move is refused, and the model before stays") {
+        SUBCASE("a vertex with more than eight bone influences is rejected, and the previous model stays loaded") {
             for (std::size_t vertex = 0; vertex < skinned.vertices.size(); ++vertex) {
                 skinned.bone_weights[vertex * 9 + 1] = 1;
             }
@@ -1058,13 +1062,13 @@ TEST_CASE("a posture puts each mesh where its bones have it") {
             check_colour(scene.draw(flat_view()), 0.1F, 0.0F, red);
         }
     }
-    SUBCASE("the light falls on a face as its bone has turned it") {
+    SUBCASE("lighting uses the normal as rotated by its bone") {
         for (const bool skinned : {false, true}) {
             CAPTURE(skinned);
             model::Mesh mesh;
-            add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+            add_quad(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
             auto drawable =
-                one_mesh({texture("grey", TextureTraits::TwoSided, picture(1, 1, {200, 200, 200, 255}))}, mesh);
+                one_mesh({texture("grey", TextureTraits::DoubleSided, image(1, 1, {200, 200, 200, 255}))}, mesh);
             with_bones(drawable, 1, skinned);
             scene.renderer.load(drawable);
             auto view = flat_view();
@@ -1073,20 +1077,20 @@ TEST_CASE("a posture puts each mesh where its bones have it") {
             view.light_direction = {0.0F, 0.0F, -1.0F};
             check_colour(scene.draw(view), 0.0F, 0.0F, {200, 200, 200});
 
-            auto posture = drawable.first_posture();
-            // The face shows its back to the light.
-            posture.skin_matrices.at(1) = half_turn;
-            scene.renderer.pose(posture);
+            auto pose = drawable.initial_pose();
+            // The quad now faces away from the light.
+            pose.skin_matrices.at(1) = rotated_180;
+            scene.renderer.set_pose(pose);
             check_colour(scene.draw(view), 0.0F, 0.0F, {100, 100, 100});
         }
     }
-    SUBCASE("blended triangles are ordered by where the posture has them") {
-        const auto halves = picture(2, 1, {255, 0, 0, 128, 0, 255, 0, 128});
+    SUBCASE("alpha-blended triangles are sorted by their posed positions") {
+        const auto halves = image(2, 1, {255, 0, 0, 128, 0, 255, 0, 128});
         const std::array<float, 2> in_red{0.25F, 0.5F};
         const std::array<float, 2> in_green{0.75F, 0.5F};
         model::Mesh mesh;
-        // A plain corner first, so that the blended batch does not start at the first vertex. Then
-        // two triangles stored with their backs to the camera, the red one nearer.
+        // An opaque corner triangle first, so that the alpha-blended batch does not start at the first
+        // vertex. Then two triangles stored facing away from the camera, the red one nearer.
         mesh.vertices = {{{0.8F, -1, 2}, {0, 0, 1}, in_red}, {{1, -0.8F, 2}, {0, 0, 1}, in_red},
                          {{1, -1, 2}, {0, 0, 1}, in_red},    {{-1, -1, 1}, {0, 0, 1}, in_red},
                          {{1, 1, 1}, {0, 0, 1}, in_red},     {{-1, 1, 1}, {0, 0, 1}, in_red},
@@ -1094,56 +1098,56 @@ TEST_CASE("a posture puts each mesh where its bones have it") {
                          {{-1, 1, 3}, {0, 0, 1}, in_green}};
         mesh.indices = {0, 1, 2, 3, 4, 5, 6, 7, 8};
         mesh.batches = {{0, 3, 1}, {3, 6, 0}};
-        auto drawable = one_mesh({texture("glass", TextureTraits::Blended, halves), red_texture}, mesh);
+        auto drawable = one_mesh({texture("glass", TextureTraits::AlphaBlended, halves), red_texture}, mesh);
         with_bones(drawable, 1, false);
         check_colour(scene.draw(drawable), -0.5F, 0.5F, background);
-        // Half a turn brings the green one nearer, so that the red goes over it.
-        auto turned = drawable.first_posture();
-        turned.skin_matrices.at(1) = half_turn;
-        const auto draw_placed_turned = [&]() {
-            const ModelRenderer::Placed placed{0, glm::mat4(1.0F), std::nullopt, &turned};
+        // A 180-degree rotation brings the green one nearer, so that the red is blended over it.
+        auto turned = drawable.initial_pose();
+        turned.skin_matrices.at(1) = rotated_180;
+        const auto draw_instance_rotated = [&]() {
+            const ModelRenderer::Instance instance{0, glm::mat4(1.0F), std::nullopt, &turned};
             return scene.target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) {
-                    scene.renderer.draw(commands, extent, flat_view(), std::span(&placed, 1));
+                    scene.renderer.draw(commands, extent, flat_view(), std::span(&instance, 1));
                 },
                 blue);
         };
 
-        SUBCASE("a rigid mesh by its placement") {
-            check_colour(draw_placed_turned(), 0.5F, 0.5F, {128, 64, 64});
-            scene.renderer.pose(turned);
+        SUBCASE("a rigid mesh by its bone's transform") {
+            check_colour(draw_instance_rotated(), 0.5F, 0.5F, {128, 64, 64});
+            scene.renderer.set_pose(turned);
             check_colour(scene.draw(flat_view()), 0.5F, 0.5F, {128, 64, 64});
         }
         SUBCASE("a skinned mesh by its skinned vertices") {
             with_bones(drawable, 1, true);
             scene.renderer.load(drawable);
-            check_colour(draw_placed_turned(), 0.5F, 0.5F, {128, 64, 64});
+            check_colour(draw_instance_rotated(), 0.5F, 0.5F, {128, 64, 64});
             check_colour(scene.draw(flat_view()), -0.5F, 0.5F, background);
-            scene.renderer.pose(turned);
+            scene.renderer.set_pose(turned);
             check_colour(scene.draw(flat_view()), 0.5F, 0.5F, {128, 64, 64});
         }
     }
-    SUBCASE("a posture of another model is refused, and the model stays as it was") {
+    SUBCASE("a pose of another model is rejected, and the model keeps its current pose") {
         model::Mesh mesh;
-        add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+        add_quad(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
         auto drawable = one_mesh({red_texture}, mesh);
         with_bones(drawable, 1, true);
         scene.renderer.load(drawable);
-        const auto refused = [&](const model::Posture& posture) {
-            CHECK_THROWS_AS(scene.renderer.pose(posture), render::RenderError);
+        const auto refused = [&](const model::Pose& pose) {
+            CHECK_THROWS_AS(scene.renderer.set_pose(pose), render::RenderError);
             check_colour(scene.draw(flat_view()), 0.0F, 0.0F, red);
         };
         refused({});
-        auto posture = drawable.first_posture();
-        posture.skin_matrices.pop_back();
-        refused(posture);
-        posture = drawable.first_posture();
-        posture.skin_matrices.push_back(model::identity);
-        refused(posture);
+        auto pose = drawable.initial_pose();
+        pose.skin_matrices.pop_back();
+        refused(pose);
+        pose = drawable.initial_pose();
+        pose.skin_matrices.push_back(model::identity);
+        refused(pose);
     }
 }
 
-TEST_CASE("a renderer takes one model after another") {
+TEST_CASE("a renderer loads one model after another") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -1151,34 +1155,37 @@ TEST_CASE("a renderer takes one model after another") {
     Scene scene(*graphics);
     for (int round = 0; round < 3; ++round) {
         model::Mesh mesh;
-        add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, round == 1 ? std::optional<std::size_t>() : 0);
-        const auto drawn = scene.draw(one_mesh({texture("red", 0, picture(1, 1, {255, 0, 0, 255})),
-                                                texture("never drawn", 0, picture(3, 5, {}))}, mesh));
+        add_quad(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, round == 1 ? std::optional<std::size_t>() : 0);
+        const auto drawn = scene.draw(one_mesh({texture("red", 0, image(1, 1, {255, 0, 0, 255})),
+                                                texture("never drawn", 0, image(3, 5, {}))}, mesh));
         check_colour(drawn, 0.0F, 0.0F, round == 1 ? white : red);
         CHECK(scene.renderer.drawable().meshes.size() == 1);
     }
     check_colour(scene.draw(model::Drawable{}), 0.0F, 0.0F, background);
 }
 
-TEST_CASE("several models are drawn, each wherever it is placed and as often as it is placed") {
+TEST_CASE("several models are drawn, each once per instance with that instance's world transform") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     const auto square = [](std::uint8_t r, std::uint8_t g, bool skinned = false, float half = 0.25F) {
         model::Mesh mesh;
-        add_rectangle(mesh, -half, -half, half, half, 0.0F, 0);
-        auto drawable = one_mesh({texture("paint", 0, picture(1, 1, {r, g, 0, 255}))}, mesh);
+        add_quad(mesh, -half, -half, half, half, 0.0F, 0);
+        auto drawable = one_mesh({texture("paint", 0, image(1, 1, {r, g, 0, 255}))}, mesh);
         with_bones(drawable, 1, skinned);
         return drawable;
     };
     const auto at = [](std::size_t model, float x, float y, float size = 1.0F) {
-        return ModelRenderer::Placed{model, glm::scale(glm::translate(glm::mat4(1.0F), {x, y, 0.0F}), glm::vec3(size))};
+        return ModelRenderer::Instance{model,
+                                       glm::scale(glm::translate(glm::mat4(1.0F), {x, y, 0.0F}), glm::vec3(size))};
     };
     Scene scene(*graphics);
-    const auto draw = [&scene](const std::vector<ModelRenderer::Placed>& placed) {
+    const auto draw = [&scene](const std::vector<ModelRenderer::Instance>& instances) {
         return scene.target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, flat_view(), placed); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                scene.renderer.draw(commands, extent, flat_view(), instances);
+            },
             blue);
     };
     // A rigid one and a skinned one.
@@ -1192,40 +1199,40 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
     check_colour(drawn, 0.5F, -0.5F, red);
     check_colour(drawn, 0.0F, 0.5F, background);
     check_colour(drawn, 0.9F, 0.9F, background);
-    // The one placed at twice its size reaches the corner.
+    // The instance scaled by two reaches the corner.
     check_colour(drawn, -0.9F, -0.9F, green);
 
-    SUBCASE("without a list, the first model is drawn where the view has the world") {
+    SUBCASE("without an instance list, the first model is drawn with the view's world matrix") {
         const auto first = scene.draw(flat_view());
         check_colour(first, 0.0F, 0.0F, red);
         check_colour(first, 0.5F, 0.5F, background);
     }
-    SUBCASE("an empty list draws nothing") {
+    SUBCASE("an empty instance list draws nothing") {
         check_colour(draw({}), 0.0F, 0.0F, background);
     }
-    SUBCASE("a posture goes to the model it is given for") {
-        auto posture = scene.renderer.drawable(1).first_posture();
-        posture.skin_matrices.at(1) = shifted(0.5F);
-        scene.renderer.pose(std::move(posture), 1);
+    SUBCASE("a pose is set on the model it is given for") {
+        auto pose = scene.renderer.drawable(1).initial_pose();
+        pose.skin_matrices.at(1) = shifted(0.5F);
+        scene.renderer.set_pose(std::move(pose), 1);
         const auto moved = draw({at(0, 0.0F, 0.0F), at(1, 0.0F, 0.0F)});
         check_colour(moved, -0.15F, 0.0F, red);
         check_colour(moved, 0.6F, 0.0F, green);
-        CHECK_THROWS_AS(scene.renderer.pose(scene.renderer.drawable(1).first_posture(), 2), render::RenderError);
+        CHECK_THROWS_AS(scene.renderer.set_pose(scene.renderer.drawable(1).initial_pose(), 2), render::RenderError);
     }
-    SUBCASE("a model placed with a posture stands in it, and its other copies as they stood") {
+    SUBCASE("an instance with its own pose is drawn in it, and the other instances in the model's pose") {
         for (const bool skinned : {false, true}) {
             CAPTURE(skinned);
             const auto model = scene.renderer.add(square(255, 255, skinned));
             const Rgb yellow{255, 255, 0};
-            auto to_the_right = scene.renderer.drawable(model).first_posture();
+            auto to_the_right = scene.renderer.drawable(model).initial_pose();
             to_the_right.skin_matrices.at(1) = shifted(0.5F);
             auto to_the_left = to_the_right;
             to_the_left.skin_matrices.at(1) = shifted(-0.5F);
             auto first = at(model, 0.0F, 0.5F);
-            first.posture = &to_the_right;
+            first.pose = &to_the_right;
             auto second = at(model, 0.0F, 0.0F);
             auto third = at(model, 0.0F, -0.5F);
-            third.posture = &to_the_left;
+            third.pose = &to_the_left;
             const auto drawn_so = draw({at(0, -0.6F, 0.5F), first, second, third});
             check_colour(drawn_so, -0.6F, 0.5F, red);
             check_colour(drawn_so, 0.5F, 0.5F, yellow);
@@ -1236,89 +1243,89 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
             check_colour(drawn_so, 0.0F, -0.5F, background);
         }
     }
-    SUBCASE("a copy is left out when the sphere around its model is out of sight") {
-        // The sphere around a square of half a unit reaches 0.354 from its middle.
-        const std::vector<ModelRenderer::Placed> placed{at(0, -0.5F, 0.5F),  at(1, 3.0F, 0.0F),
-                                                        at(0, 1.2F, 0.8F),   at(1, 0.0F, -1.4F),
-                                                        at(1, 1.9F, -0.6F, 4.0F)};
+    SUBCASE("an instance is culled when its model's bounding sphere is outside the view frustum") {
+        // The bounding sphere of a quad half a unit wide has a radius of 0.354.
+        const std::vector<ModelRenderer::Instance> instances{at(0, -0.5F, 0.5F),  at(1, 3.0F, 0.0F),
+                                                             at(0, 1.2F, 0.8F),   at(1, 0.0F, -1.4F),
+                                                             at(1, 1.9F, -0.6F, 4.0F)};
         const std::vector<bool> expected{true, false, true, false, true};
-        CHECK(scene.renderer.in_sight(flat_view(), placed) == expected);
-        const auto edge = draw(placed);
+        CHECK(scene.renderer.visible(flat_view(), instances) == expected);
+        const auto edge = draw(instances);
         CHECK(scene.renderer.drawn() == 3);
         check_colour(edge, -0.5F, 0.5F, red);
-        // What reaches over the edge of the picture is drawn up to it.
+        // An instance that crosses the edge of the frame is drawn up to it.
         check_colour(edge, 0.97F, 0.8F, red);
         check_colour(edge, 0.9F, 0.8F, background);
-        // The one four times its size, whose middle is far outside.
+        // The instance scaled by four, whose centre is far outside.
         check_colour(edge, 0.95F, -0.5F, green);
         check_colour(edge, 0.8F, -0.5F, background);
 
         draw({});
         CHECK(scene.renderer.drawn() == 0);
 
-        SUBCASE("too near or too far as well") {
+        SUBCASE("in front of the near plane or beyond the far plane as well") {
             auto near = at(0, 0.0F, 0.0F);
-            near.placement = glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, -5.5F});
+            near.transform = glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, -5.5F});
             auto far = at(0, 0.0F, 0.0F);
-            far.placement = glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 16.0F});
-            const std::vector<ModelRenderer::Placed> deep{near, at(1, 0.0F, 0.0F), far};
-            CHECK(scene.renderer.in_sight(flat_view(), deep) == std::vector<bool>{false, true, false});
+            far.transform = glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 16.0F});
+            const std::vector<ModelRenderer::Instance> deep{near, at(1, 0.0F, 0.0F), far};
+            CHECK(scene.renderer.visible(flat_view(), deep) == std::vector<bool>{false, true, false});
             check_colour(draw(deep), 0.0F, 0.0F, green);
             CHECK(scene.renderer.drawn() == 1);
         }
-        SUBCASE("by where the model was posed") {
-            auto posture = scene.renderer.drawable(1).first_posture();
-            posture.skin_matrices.at(1) = shifted(0.5F);
-            scene.renderer.pose(std::move(posture), 1);
-            const std::vector<ModelRenderer::Placed> posed{at(1, 0.9F, 0.5F), at(1, -1.7F, -0.5F)};
-            CHECK(scene.renderer.in_sight(flat_view(), posed) == std::vector<bool>{false, true});
-            const auto moved = draw(posed);
+        SUBCASE("by the bounding sphere of the model's current pose") {
+            auto pose = scene.renderer.drawable(1).initial_pose();
+            pose.skin_matrices.at(1) = shifted(0.5F);
+            scene.renderer.set_pose(std::move(pose), 1);
+            const std::vector<ModelRenderer::Instance> posed_instances{at(1, 0.9F, 0.5F), at(1, -1.7F, -0.5F)};
+            CHECK(scene.renderer.visible(flat_view(), posed_instances) == std::vector<bool>{false, true});
+            const auto moved = draw(posed_instances);
             CHECK(scene.renderer.drawn() == 1);
             check_colour(moved, 0.9F, 0.5F, background);
             check_colour(moved, -0.97F, -0.5F, green);
         }
-        SUBCASE("but not a copy in a posture of its own, which is drawn wherever it is") {
-            auto to_the_left = scene.renderer.drawable(1).first_posture();
+        SUBCASE("but not an instance with its own pose, which is never culled") {
+            auto to_the_left = scene.renderer.drawable(1).initial_pose();
             to_the_left.skin_matrices.at(1) = shifted(-2.0F);
             auto own = at(1, 2.5F, 0.0F);
-            own.posture = &to_the_left;
-            const std::vector<ModelRenderer::Placed> with_its_own{own, at(1, 2.5F, 0.5F)};
-            CHECK(scene.renderer.in_sight(flat_view(), with_its_own) == std::vector<bool>{true, false});
+            own.pose = &to_the_left;
+            const std::vector<ModelRenderer::Instance> with_its_own{own, at(1, 2.5F, 0.5F)};
+            CHECK(scene.renderer.visible(flat_view(), with_its_own) == std::vector<bool>{true, false});
             const auto shown = draw(with_its_own);
             CHECK(scene.renderer.drawn() == 1);
             check_colour(shown, 0.5F, 0.0F, green);
             check_colour(shown, 0.5F, 0.5F, background);
         }
     }
-    SUBCASE("many copies of two models, each at its own place") {
+    SUBCASE("many instances of two models, each with its own world transform") {
         constexpr int side = 8;
-        const auto middle_of = [](int cell) { return (static_cast<float>(cell) + 0.5F) / side * 2.0F - 1.0F; };
+        const auto centre_of = [](int cell) { return (static_cast<float>(cell) + 0.5F) / side * 2.0F - 1.0F; };
         const auto is_red = [](int row, int column) { return (row + column) % 2 == 0; };
-        const auto check_grid = [&](const formats::Picture& grid, const auto& colour_of) {
+        const auto check_grid = [&](const formats::Image& grid, const auto& colour_of) {
             for (int row = 0; row < side; ++row) {
                 for (int column = 0; column < side; ++column) {
-                    check_colour(grid, middle_of(column), middle_of(row), colour_of(row, column));
+                    check_colour(grid, centre_of(column), centre_of(row), colour_of(row, column));
                 }
             }
         };
-        std::vector<ModelRenderer::Placed> grid;
+        std::vector<ModelRenderer::Instance> grid;
         for (int row = 0; row < side; ++row) {
             for (int column = 0; column < side; ++column) {
-                grid.push_back(at(is_red(row, column) ? 0 : 1, middle_of(column), middle_of(row), 0.4F));
-                // As deep as it is far to the right, so that the copies of a model are not all about as far.
-                grid.back().placement[3][2] = static_cast<float>(column);
+                grid.push_back(at(is_red(row, column) ? 0 : 1, centre_of(column), centre_of(row), 0.4F));
+                // Depth by column, so that the instances of a model are not all at about the same depth.
+                grid.back().transform[3][2] = static_cast<float>(column);
             }
         }
 
-        SUBCASE("in the light of the view") {
+        SUBCASE("with the view's lighting") {
             check_grid(draw(grid), [&](int row, int column) { return is_red(row, column) ? red : green; });
             CHECK(scene.renderer.drawn() == grid.size());
         }
-        SUBCASE("each in a lighting of its own") {
+        SUBCASE("each with its own lighting") {
             const auto shade = [](int row, int column) { return static_cast<float>(row * side + column + 1) / 64.0F; };
             for (int row = 0; row < side; ++row) {
                 for (int column = 0; column < side; ++column) {
-                    // Every third one stays in the light of the view.
+                    // Every third one keeps the view's lighting.
                     if ((row * side + column) % 3 != 0) {
                         grid[static_cast<std::size_t>(row * side + column)].lighting =
                             render::Lighting{{}, glm::vec3(shade(row, column)), {}};
@@ -1331,22 +1338,22 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
                 return is_red(row, column) ? Rgb{lit, 0, 0} : Rgb{0, lit, 0};
             });
         }
-        SUBCASE("each in a posture of its own") {
-            // Every fifth one stays. Of the others, those in even columns stand a row higher than
-            // they are placed and those in odd columns two rows, and nearer than those that stay.
+        SUBCASE("each with its own pose") {
+            // Every fifth one keeps the model's pose. Of the others, the pose moves those in even columns
+            // one row up and those in odd columns two rows up, and nearer than those that keep it.
             const auto rows_up = [](int row, int column) {
                 return (row * side + column) % 5 == 0 ? 0 : 1 + column % 2;
             };
-            std::vector<model::Posture> postures(grid.size());
+            std::vector<model::Pose> poses(grid.size());
             for (int row = 0; row < side; ++row) {
                 for (int column = 0; column < side; ++column) {
                     const auto i = static_cast<std::size_t>(row * side + column);
-                    postures[i] = scene.renderer.drawable(grid[i].model).first_posture();
+                    poses[i] = scene.renderer.drawable(grid[i].model).initial_pose();
                     if (const int up = rows_up(row, column); up != 0) {
                         const float in_the_model = static_cast<float>(up) * 2.0F / side / 0.4F;
-                        postures[i].skin_matrices.at(1) =
+                        poses[i].skin_matrices.at(1) =
                             model::Matrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, in_the_model, -0.25F, 1};
-                        grid[i].posture = &postures[i];
+                        grid[i].pose = &poses[i];
                     }
                 }
             }
@@ -1359,21 +1366,21 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
             });
         }
     }
-    SUBCASE("copies in postures of their own, more than one draw makes, before copies of a smaller model") {
+    SUBCASE("instances with their own poses, more than fit in one draw call, before instances of a smaller model") {
         const auto small = scene.renderer.add(square(255, 255, false, 0.1F));
         const Rgb yellow{255, 255, 0};
         constexpr int in_a_row = 6;
         const auto x_of = [](int column) { return (static_cast<float>(column) + 0.5F) / in_a_row * 2.0F - 1.0F; };
-        std::vector<ModelRenderer::Placed> placed;
-        std::vector<model::Posture> postures(11, scene.renderer.drawable(0).first_posture());
+        std::vector<ModelRenderer::Instance> instances;
+        std::vector<model::Pose> poses(11, scene.renderer.drawable(0).initial_pose());
         for (int i = 0; i < 11; ++i) {
-            placed.push_back(at(0, x_of(i % in_a_row), i < in_a_row ? 0.75F : 0.25F, 0.4F));
-            placed.back().posture = &postures[static_cast<std::size_t>(i)];
+            instances.push_back(at(0, x_of(i % in_a_row), i < in_a_row ? 0.75F : 0.25F, 0.4F));
+            instances.back().pose = &poses[static_cast<std::size_t>(i)];
         }
         for (int i = 0; i < 2 * in_a_row; ++i) {
-            placed.push_back(at(small, x_of(i % in_a_row), i < in_a_row ? -0.25F : -0.75F));
+            instances.push_back(at(small, x_of(i % in_a_row), i < in_a_row ? -0.25F : -0.75F));
         }
-        const auto seen = draw(placed);
+        const auto seen = draw(instances);
         for (int i = 0; i < 2 * in_a_row; ++i) {
             CAPTURE(i);
             check_colour(seen, x_of(i % in_a_row), i < in_a_row ? 0.75F : 0.25F, i < 11 ? red : background);
@@ -1382,15 +1389,15 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
             check_colour(seen, x_of(i % in_a_row) + 0.13F, i < in_a_row ? -0.25F : -0.75F, background);
         }
     }
-    SUBCASE("what is nearer covers what is farther, in whichever order they are placed") {
+    SUBCASE("nearer instances occlude farther ones, whatever their order in the list") {
         const auto deep = [&](std::size_t model, float x, float depth) {
             auto copy = at(model, x, 0.0F);
-            copy.placement[3][2] = depth;
+            copy.transform[3][2] = depth;
             return copy;
         };
         // Three that overlap, a red one before a green one before a red one, and beside them the same from behind.
-        std::vector<ModelRenderer::Placed> stacked{deep(0, -0.6F, 6.0F), deep(1, -0.5F, 1.0F), deep(0, -0.4F, 0.2F),
-                                                   deep(1, 0.4F, 6.0F),  deep(0, 0.5F, 1.0F),  deep(1, 0.6F, 0.2F)};
+        std::vector<ModelRenderer::Instance> stacked{deep(0, -0.6F, 6.0F), deep(1, -0.5F, 1.0F), deep(0, -0.4F, 0.2F),
+                                                     deep(1, 0.4F, 6.0F),  deep(0, 0.5F, 1.0F),  deep(1, 0.6F, 0.2F)};
         for (int turn = 0; turn < 2; ++turn) {
             const auto seen = draw(stacked);
             check_colour(seen, -0.8F, 0.0F, red);
@@ -1404,17 +1411,17 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
             std::reverse(stacked.begin(), stacked.end());
         }
     }
-    SUBCASE("a posture of another model is refused before anything is drawn") {
-        model::Posture of_another = scene.renderer.drawable(0).first_posture();
+    SUBCASE("a pose of another model is rejected before anything is drawn") {
+        model::Pose of_another = scene.renderer.drawable(0).initial_pose();
         of_another.skin_matrices.push_back(model::identity);
         auto wrong = at(0, 0.0F, 0.0F);
-        wrong.posture = &of_another;
-        const std::vector<ModelRenderer::Placed> placed{at(1, 0.0F, 0.0F), wrong};
-        CHECK_THROWS_AS(scene.renderer.draw(VK_NULL_HANDLE, frame_size, flat_view(), placed), render::RenderError);
+        wrong.pose = &of_another;
+        const std::vector<ModelRenderer::Instance> instances{at(1, 0.0F, 0.0F), wrong};
+        CHECK_THROWS_AS(scene.renderer.draw(VK_NULL_HANDLE, frame_size, flat_view(), instances), render::RenderError);
     }
-    SUBCASE("a model that is not loaded is refused before anything is drawn") {
-        const std::vector<ModelRenderer::Placed> placed{at(0, 0.0F, 0.0F), at(2, 0.0F, 0.0F)};
-        CHECK_THROWS_AS(scene.renderer.draw(VK_NULL_HANDLE, frame_size, flat_view(), placed), render::RenderError);
+    SUBCASE("an instance of a model that is not loaded is rejected before anything is drawn") {
+        const std::vector<ModelRenderer::Instance> instances{at(0, 0.0F, 0.0F), at(2, 0.0F, 0.0F)};
+        CHECK_THROWS_AS(scene.renderer.draw(VK_NULL_HANDLE, frame_size, flat_view(), instances), render::RenderError);
     }
     SUBCASE("a renderer that is cleared has nothing left to draw") {
         scene.renderer.clear();
@@ -1425,7 +1432,7 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
     }
 }
 
-TEST_CASE("a copy whose placement mirrors its model shows the faces that the model shows, the other way round") {
+TEST_CASE("an instance whose world transform mirrors its model shows the same front faces as the model, mirrored") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -1434,33 +1441,33 @@ TEST_CASE("a copy whose placement mirrors its model shows the faces that the mod
     const Rgb glass_over_the_background{128, 0, 127};
     for (const bool skinned : {false, true}) {
         CAPTURE(skinned);
-        // From the top down: a face that is drawn, one that turns the other way, and the same two blended.
+        // From the top down: a front-facing quad, a back-facing one, and the same two alpha-blended.
         model::Mesh mesh;
-        add_rectangle(mesh, 0.2F, 0.5F, 0.8F, 0.9F, 0.0F, 0);
-        add_rectangle(mesh, 0.2F, 0.05F, 0.8F, 0.4F, 0.0F, 0, false);
-        add_rectangle(mesh, 0.2F, -0.4F, 0.8F, -0.05F, 0.0F, 1, true, in_red, in_red);
-        add_rectangle(mesh, 0.2F, -0.9F, 0.8F, -0.5F, 0.0F, 1, false, in_red, in_red);
-        auto drawable = one_mesh({texture("red", 0, picture(1, 1, {255, 0, 0, 255})),
-                                  texture("glass", TextureTraits::Blended,
-                                          picture(2, 1, {255, 0, 0, 128, 0, 255, 0, 128}))}, mesh);
+        add_quad(mesh, 0.2F, 0.5F, 0.8F, 0.9F, 0.0F, 0);
+        add_quad(mesh, 0.2F, 0.05F, 0.8F, 0.4F, 0.0F, 0, false);
+        add_quad(mesh, 0.2F, -0.4F, 0.8F, -0.05F, 0.0F, 1, true, in_red, in_red);
+        add_quad(mesh, 0.2F, -0.9F, 0.8F, -0.5F, 0.0F, 1, false, in_red, in_red);
+        auto drawable = one_mesh({texture("red", 0, image(1, 1, {255, 0, 0, 255})),
+                                  texture("glass", TextureTraits::AlphaBlended,
+                                          image(2, 1, {255, 0, 0, 128, 0, 255, 0, 128}))}, mesh);
         with_bones(drawable, 1, skinned);
         Scene scene(*graphics);
         scene.renderer.load(std::move(drawable));
-        const auto draw = [&scene](const std::vector<ModelRenderer::Placed>& placed) {
+        const auto draw = [&scene](const std::vector<ModelRenderer::Instance>& instances) {
             return scene.target.render(
                 [&](VkCommandBuffer commands, VkExtent2D extent) {
-                    scene.renderer.draw(commands, extent, flat_view(), placed);
+                    scene.renderer.draw(commands, extent, flat_view(), instances);
                 },
                 blue);
         };
-        const auto check_side = [&](const formats::Picture& drawn, float x, bool there) {
+        const auto check_side = [&](const formats::Image& drawn, float x, bool there) {
             check_colour(drawn, x, 0.7F, there ? red : background);
             check_colour(drawn, x, 0.22F, background);
             check_colour(drawn, x, -0.22F, there ? glass_over_the_background : background);
             check_colour(drawn, x, -0.7F, background);
         };
-        const ModelRenderer::Placed as_stored{0, glm::mat4(1.0F)};
-        const ModelRenderer::Placed turned_round{0, glm::scale(glm::mat4(1.0F), {-1.0F, 1.0F, 1.0F})};
+        const ModelRenderer::Instance as_stored{0, glm::mat4(1.0F)};
+        const ModelRenderer::Instance turned_round{0, glm::scale(glm::mat4(1.0F), {-1.0F, 1.0F, 1.0F})};
 
         auto drawn = draw({as_stored});
         check_side(drawn, 0.5F, true);
@@ -1468,7 +1475,7 @@ TEST_CASE("a copy whose placement mirrors its model shows the faces that the mod
         drawn = draw({turned_round});
         check_side(drawn, 0.5F, false);
         check_side(drawn, -0.5F, true);
-        // Copies of both kinds in one frame, in either order.
+        // Instances of both kinds in one frame, in either order.
         drawn = draw({as_stored, turned_round});
         check_side(drawn, 0.5F, true);
         check_side(drawn, -0.5F, true);
@@ -1478,17 +1485,17 @@ TEST_CASE("a copy whose placement mirrors its model shows the faces that the mod
     }
 }
 
-TEST_CASE("a thing that a body holds is drawn at the body's bone, as the body is placed and as it stands") {
+TEST_CASE("an object attached to a body is drawn at the body's bone, in the body's world transform and pose") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     const auto square = [](std::uint8_t r, std::uint8_t g) {
         model::Mesh mesh;
-        add_rectangle(mesh, -0.1F, -0.1F, 0.1F, 0.1F, 0.0F, 0);
-        return one_mesh({texture("paint", 0, picture(1, 1, {r, g, 0, 255}))}, mesh);
+        add_quad(mesh, -0.1F, -0.1F, 0.1F, 0.1F, 0.0F, 0);
+        return one_mesh({texture("paint", 0, image(1, 1, {r, g, 0, 255}))}, mesh);
     };
-    // A red body whose hand is right of it and above, comes down in a second and goes back in the next.
+    // A red body whose hand bone is to its upper right, moves down in a second and back in the next.
     auto body = square(255, 0);
     formats::Gr2Transform beside;
     beside.flags = 1;
@@ -1508,107 +1515,109 @@ TEST_CASE("a thing that a body holds is drawn at the body's bone, as the body is
     Scene scene(*graphics);
     CHECK(scene.renderer.add(body) == 0);
     CHECK(scene.renderer.add(square(0, 255)) == 1);
-    const auto draw = [&scene](const std::vector<ModelRenderer::Placed>& placed) {
+    const auto draw = [&scene](const std::vector<ModelRenderer::Instance>& instances) {
         return scene.target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
-                scene.renderer.draw(commands, extent, flat_view(), placed);
+                scene.renderer.draw(commands, extent, flat_view(), instances);
             },
             blue);
     };
-    CHECK(scene.renderer.posture(0).bones.size() == 2);
-    CHECK(scene.renderer.posture(1).bones.empty());
+    CHECK(scene.renderer.pose(0).bones.size() == 2);
+    CHECK(scene.renderer.pose(1).bones.empty());
 
-    ModelRenderer::Placed standing{0, glm::mat4(1.0F)};
-    SUBCASE("where the bone is in the body's posture") {
-        const auto held = scene.renderer.held(standing, 1, 1, 1.0F);
+    ModelRenderer::Instance standing{0, glm::mat4(1.0F)};
+    SUBCASE("at the bone's transform in the body's pose") {
+        const auto held = scene.renderer.attached(standing, 1, 1, 1.0F);
         CHECK(held.model == 1);
-        CHECK(held.posture == nullptr);
-        CHECK(held.placement == glm::translate(glm::mat4(1.0F), {0.5F, 0.25F, 0.0F}));
+        CHECK(held.pose == nullptr);
+        CHECK(held.transform == glm::translate(glm::mat4(1.0F), {0.5F, 0.25F, 0.0F}));
         auto drawn = draw({standing, held});
         check_colour(drawn, 0.0F, 0.0F, red);
         check_colour(drawn, 0.5F, 0.25F, green);
         check_colour(drawn, 0.5F, -0.25F, background);
-        CHECK(scene.renderer.held(standing, 1, 0, 1.0F).placement == glm::mat4(1.0F));
+        CHECK(scene.renderer.attached(standing, 1, 0, 1.0F).transform == glm::mat4(1.0F));
 
-        scene.renderer.pose(body.posture(&lowering, 1.0F));
-        drawn = draw({standing, scene.renderer.held(standing, 1, 1, 1.0F)});
+        scene.renderer.set_pose(body.pose(&lowering, 1.0F));
+        drawn = draw({standing, scene.renderer.attached(standing, 1, 1, 1.0F)});
         check_colour(drawn, 0.5F, 0.25F, background);
         check_colour(drawn, 0.5F, -0.25F, green);
     }
-    SUBCASE("or in the posture that the copy of the body has of its own") {
-        const auto lowered = body.posture(&lowering, 1.0F);
-        standing.posture = &lowered;
-        const auto held = scene.renderer.held(standing, 1, 1, 1.0F);
-        CHECK(held.posture == nullptr);
+    SUBCASE("or in the body instance's own pose") {
+        const auto lowered = body.pose(&lowering, 1.0F);
+        standing.pose = &lowered;
+        const auto held = scene.renderer.attached(standing, 1, 1, 1.0F);
+        CHECK(held.pose == nullptr);
         const auto drawn = draw({standing, held});
         check_colour(drawn, 0.5F, 0.25F, background);
         check_colour(drawn, 0.5F, -0.25F, green);
     }
-    SUBCASE("through the body's placement, and as large against the body as it is said to be") {
-        const ModelRenderer::Placed placed{
+    SUBCASE("through the body's world transform, and scaled relative to the body by the factor given") {
+        const ModelRenderer::Instance instance{
             0, glm::scale(glm::translate(glm::mat4(1.0F), {-0.3F, 0.1F, 0.0F}), glm::vec3(2.0F))};
-        auto drawn = draw({placed, scene.renderer.held(placed, 1, 1, 0.5F)});
+        auto drawn = draw({instance, scene.renderer.attached(instance, 1, 1, 0.5F)});
         check_colour(drawn, -0.3F, 0.1F, red);
         check_colour(drawn, 0.7F, 0.6F, green);
         check_colour(drawn, 0.85F, 0.6F, background);
         check_colour(drawn, 0.7F, 0.75F, background);
-        drawn = draw({placed, scene.renderer.held(placed, 1, 1, 1.0F)});
+        drawn = draw({instance, scene.renderer.attached(instance, 1, 1, 1.0F)});
         check_colour(drawn, 0.85F, 0.6F, green);
         check_colour(drawn, 0.7F, 0.75F, green);
     }
-    SUBCASE("on the other side of a body that is mirrored, with the faces it shows") {
-        const ModelRenderer::Placed turned_round{0, glm::scale(glm::mat4(1.0F), {-1.0F, 1.0F, 1.0F})};
-        const auto held = scene.renderer.held(turned_round, 1, 1, 1.0F);
-        CHECK(glm::determinant(glm::mat3(held.placement)) < 0.0F);
+    SUBCASE("on the other side of a mirrored body, with its front faces showing") {
+        const ModelRenderer::Instance turned_round{0, glm::scale(glm::mat4(1.0F), {-1.0F, 1.0F, 1.0F})};
+        const auto held = scene.renderer.attached(turned_round, 1, 1, 1.0F);
+        CHECK(glm::determinant(glm::mat3(held.transform)) < 0.0F);
         const auto drawn = draw({turned_round, held});
         check_colour(drawn, 0.0F, 0.0F, red);
         check_colour(drawn, -0.5F, 0.25F, green);
         check_colour(drawn, 0.5F, 0.25F, background);
     }
-    SUBCASE("in the body's lighting") {
+    SUBCASE("with the body's lighting") {
         render::Lighting dim;
         dim.ambient = glm::vec3(0.5F);
         standing.lighting = dim;
-        const auto held = scene.renderer.held(standing, 1, 1, 1.0F);
+        const auto held = scene.renderer.attached(standing, 1, 1, 1.0F);
         REQUIRE(held.lighting.has_value());
         const auto drawn = draw({standing, held});
         check_colour(drawn, 0.0F, 0.0F, {128, 0, 0});
         check_colour(drawn, 0.5F, 0.25F, {0, 128, 0});
     }
     SUBCASE("and not at a bone that the body does not have, nor on a body that is not loaded") {
-        CHECK_THROWS_WITH_AS(scene.renderer.held(standing, 1, 2, 1.0F), "a bone that the body does not have",
+        CHECK_THROWS_WITH_AS(scene.renderer.attached(standing, 1, 2, 1.0F), "a bone that the body does not have",
                              render::RenderError);
-        CHECK_THROWS_WITH_AS(scene.renderer.held({1, glm::mat4(1.0F)}, 0, 0, 1.0F),
+        CHECK_THROWS_WITH_AS(scene.renderer.attached({1, glm::mat4(1.0F)}, 0, 0, 1.0F),
                              "a bone that the body does not have", render::RenderError);
-        CHECK_THROWS_WITH_AS(scene.renderer.held({2, glm::mat4(1.0F)}, 1, 0, 1.0F), "a model that is not loaded",
+        CHECK_THROWS_WITH_AS(scene.renderer.attached({2, glm::mat4(1.0F)}, 1, 0, 1.0F), "a model that is not loaded",
                              render::RenderError);
-        CHECK_THROWS_WITH_AS(scene.renderer.posture(2), "a model that is not loaded", render::RenderError);
+        CHECK_THROWS_WITH_AS(scene.renderer.pose(2), "a model that is not loaded", render::RenderError);
     }
 }
 
-TEST_CASE("the blended batches of the farther of two placed models go first, whichever is listed first") {
+TEST_CASE("the alpha-blended batches of the farther of two instances are drawn first, whichever is listed first") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     const auto pane = [](std::uint8_t r, std::uint8_t g) {
         model::Mesh mesh;
-        add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
-        return one_mesh({texture("glass", TextureTraits::Blended, picture(1, 1, {r, g, 0, 128}))}, mesh);
+        add_quad(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+        return one_mesh({texture("glass", TextureTraits::AlphaBlended, image(1, 1, {r, g, 0, 128}))}, mesh);
     };
     Scene scene(*graphics);
     scene.renderer.add(pane(255, 0));
     scene.renderer.add(pane(0, 255));
-    const ModelRenderer::Placed near_red{0, glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 1.0F})};
-    const ModelRenderer::Placed far_green{1, glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 3.0F})};
-    for (const auto& placed : {std::vector{near_red, far_green}, std::vector{far_green, near_red}}) {
+    const ModelRenderer::Instance near_red{0, glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 1.0F})};
+    const ModelRenderer::Instance far_green{1, glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 3.0F})};
+    for (const auto& instances : {std::vector{near_red, far_green}, std::vector{far_green, near_red}}) {
         const auto drawn = scene.target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, flat_view(), placed); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                scene.renderer.draw(commands, extent, flat_view(), instances);
+            },
             blue);
         check_colour(drawn, 0.0F, 0.0F, {128, 64, 64});
     }
-    // The same pane twice: each has its own triangles in the order of the pass.
-    const std::vector twice{far_green, ModelRenderer::Placed{1, glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 2.0F})}};
+    // Two instances of the same pane: each has its own triangles in the sorted pass.
+    const std::vector twice{far_green, ModelRenderer::Instance{1, glm::translate(glm::mat4(1.0F), {0.0F, 0.0F, 2.0F})}};
     const auto drawn = scene.target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, flat_view(), twice); }, blue);
     check_colour(drawn, 0.0F, 0.0F, {0, 191, 64});
@@ -1616,42 +1625,42 @@ TEST_CASE("the blended batches of the farther of two placed models go first, whi
 
 namespace {
 
-// One white wall across the whole picture, facing the camera, in the lighting given.
-formats::Picture draw_lit(Scene& scene, const render::Lighting& lighting,
-                          const glm::mat4& placement = glm::mat4(1.0F)) {
+// One white wall covering the whole frame, facing the camera, with the lighting given.
+formats::Image draw_lit(Scene& scene, const render::Lighting& lighting,
+                        const glm::mat4& placement = glm::mat4(1.0F)) {
     if (scene.renderer.count() == 0) {
         model::Mesh mesh;
-        add_rectangle(mesh, -2.0F, -2.0F, 2.0F, 2.0F, 0.0F, 0);
-        scene.renderer.add(one_mesh({texture("chalk", 0, picture(1, 1, {255, 255, 255, 255}))}, mesh));
+        add_quad(mesh, -2.0F, -2.0F, 2.0F, 2.0F, 0.0F, 0);
+        scene.renderer.add(one_mesh({texture("chalk", 0, image(1, 1, {255, 255, 255, 255}))}, mesh));
     }
-    const ModelRenderer::Placed placed{0, placement, lighting};
+    const ModelRenderer::Instance instance{0, placement, lighting};
     return scene.target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) {
-            scene.renderer.draw(commands, extent, flat_view(), std::span(&placed, 1));
+            scene.renderer.draw(commands, extent, flat_view(), std::span(&instance, 1));
         },
         blue);
 }
 
-// `check_colour` reads the pixel whose middle is this far right of and below the place asked for.
-constexpr float to_pixel_middle = 1.0F / 64.0F;
+// `check_colour` reads the pixel whose centre is this far right of and below the point asked for.
+constexpr float to_pixel_centre = 1.0F / 64.0F;
 constexpr glm::vec3 straight_at_the_wall{0.0F, 0.0F, -1.0F};
 
 } // namespace
 
-TEST_CASE("a light on a model falls off evenly to nothing at its range, and lights a face by how it faces it") {
+TEST_CASE("a light on a model attenuates linearly to zero at its range and is scaled by the cosine of incidence") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     Scene scene(*graphics);
-    // One unit in front of the wall, over the middle of the pixel that is read at the origin.
-    const glm::vec3 place{to_pixel_middle, -to_pixel_middle, -1.0F};
+    // One unit in front of the wall, over the centre of the pixel that is read at the origin.
+    const glm::vec3 place{to_pixel_centre, -to_pixel_centre, -1.0F};
 
-    SUBCASE("half its strength is left halfway to its range") {
+    SUBCASE("half its intensity is left halfway to its range") {
         const std::vector<render::Light> lights{{place, 2.0F, {1.0F, 0.5F, 0.25F}}};
         const auto drawn = draw_lit(scene, {lights, {}, {}});
         check_colour(drawn, 0.0F, 0.0F, {128, 64, 32});
-        // 1.25 away, so three eighths are left, and seen at a slant of 0.8.
+        // 1.25 away, so three eighths are left, at a cosine of incidence of 0.8.
         check_colour(drawn, 0.75F, 0.0F, {77, 38, 19});
         check_colour(drawn, 0.0F, -0.75F, {77, 38, 19});
         check_colour(drawn, -0.75F, 0.0F, {77, 38, 19});
@@ -1662,17 +1671,17 @@ TEST_CASE("a light on a model falls off evenly to nothing at its range, and ligh
         check_colour(drawn, 0.0F, 0.0F, {43, 43, 43});
         check_colour(drawn, 0.75F, 0.0F, {0, 0, 0});
     }
-    SUBCASE("a light stays where it is in the world when the model is placed elsewhere") {
+    SUBCASE("a light's position is in world space, whatever the instance's world transform") {
         const std::vector<render::Light> lights{{place, 2.0F, {1.0F, 0.5F, 0.25F}}};
         const auto drawn = draw_lit(scene, {lights, {}, {}}, glm::translate(glm::mat4(1.0F), {0.5F, 0.25F, 0.0F}));
         check_colour(drawn, 0.0F, 0.0F, {128, 64, 32});
         check_colour(drawn, 0.75F, 0.0F, {77, 38, 19});
     }
-    SUBCASE("a light behind a face does not light it") {
+    SUBCASE("a light behind a surface does not light it") {
         const std::vector<render::Light> lights{{{0.0F, 0.0F, 1.0F}, 4.0F, {1.0F, 1.0F, 1.0F}}};
         check_colour(draw_lit(scene, {lights, {}, {}}), 0.0F, 0.0F, {0, 0, 0});
     }
-    SUBCASE("a far light is as strong everywhere, from the way it is given") {
+    SUBCASE("a directional light is unattenuated, and shines from the direction given as its position") {
         const std::vector<render::Light> lights{{{0.0F, 3.0F, -4.0F}, 0.0F, {1.0F, 0.5F, 0.25F}}};
         const auto drawn = draw_lit(scene, {lights, {}, {}});
         check_colour(drawn, 0.0F, 0.0F, {204, 102, 51});
@@ -1686,7 +1695,7 @@ TEST_CASE("the lights on a model are summed as the game sums them") {
         return;
     }
     Scene scene(*graphics);
-    const auto far_light = [](float brightness, const glm::vec3& towards = straight_at_the_wall) {
+    const auto directional_light = [](float brightness, const glm::vec3& towards = straight_at_the_wall) {
         return render::Light{towards, 0.0F, glm::vec3(brightness)};
     };
     const glm::vec3 slanted{0.0F, 0.6F, -0.8F};
@@ -1705,26 +1714,28 @@ TEST_CASE("the lights on a model are summed as the game sums them") {
     SUBCASE("a model no light reaches is black") {
         check(lit_by({}), {0, 0, 0});
     }
-    SUBCASE("the ambient light is added whatever way a face looks") {
+    SUBCASE("the ambient light is added whatever the surface normal") {
         check(lit_by({}, {0.25F, 0.5F, 0.125F}), {64, 128, 32});
-        check(lit_by({far_light(0.5F)}, {0.25F, 0.5F, 0.125F}), {191, 255, 159});
+        check(lit_by({directional_light(0.5F)}, {0.25F, 0.5F, 0.125F}), {191, 255, 159});
     }
-    SUBCASE("the main light is cut off at full strength before the slant of the face dims it") {
-        check(lit_by({far_light(3.0F, slanted)}), {204, 204, 204});
+    SUBCASE("the main light is clamped to full intensity before the cosine of incidence scales it") {
+        check(lit_by({directional_light(3.0F, slanted)}), {204, 204, 204});
     }
-    SUBCASE("the other lights are cut off only together with the ambient light") {
-        check(lit_by({far_light(0.0F), far_light(3.0F, slanted)}), {255, 255, 255});
-        check(lit_by({far_light(0.0F), far_light(0.5F, slanted), far_light(0.25F, slanted)}), {153, 153, 153});
-        // What the others give is cut off at full strength, and so is the whole.
-        check(lit_by({far_light(0.5F, slanted), far_light(3.0F), far_light(3.0F)}), {255, 255, 255});
+    SUBCASE("the other lights are clamped only as a sum with the ambient light") {
+        check(lit_by({directional_light(0.0F), directional_light(3.0F, slanted)}), {255, 255, 255});
+        check(lit_by({directional_light(0.0F), directional_light(0.5F, slanted), directional_light(0.25F, slanted)}),
+              {153, 153, 153});
+        // The sum of the others is clamped to full intensity, and so is the total.
+        check(lit_by({directional_light(0.5F, slanted), directional_light(3.0F), directional_light(3.0F)}),
+              {255, 255, 255});
     }
     SUBCASE("a model takes as many lights as it is given") {
-        const std::vector<render::Light> seven(7, far_light(0.125F));
+        const std::vector<render::Light> seven(7, directional_light(0.125F));
         check(lit_by(seven), {223, 223, 223});
     }
 }
 
-TEST_CASE("the main light of a model adds a highlight where the face mirrors it towards the eye") {
+TEST_CASE("the main light of a model adds a specular highlight where the surface reflects it towards the camera") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -1741,28 +1752,28 @@ TEST_CASE("the main light of a model adds a highlight where the face mirrors it 
             CHECK(std::abs(drawn[i] - expected[i]) <= slack);
         }
     };
-    // The eye looks straight at the wall, so a light straight in front is mirrored into it.
+    // The camera looks straight at the wall, so a light straight in front is reflected into it.
     check(shine_of(straight_at_the_wall), {255, 128, 64});
-    // Halfway between this light and the eye the face is seen at 0.9; that is sharpened to
-    // 0.72, then to 0.3168, and squared.
+    // The normal's dot product with the vector halfway between this light and the camera is 0.9;
+    // that is sharpened to 0.72, then to 0.3168, and squared.
     check(shine_of({0.0F, 0.6F, -0.8F}), {26, 13, 6});
     check(shine_of({0.0F, 0.8F, -0.6F}), {0, 0, 0});
-    // Only the main light has one.
+    // Only the main light has a highlight.
     check(shine_of({0.0F, 0.8F, -0.6F}, straight_at_the_wall), {0, 0, 0});
     check(shine_of(straight_at_the_wall, {0.0F, 0.8F, -0.6F}), {255, 128, 64});
 }
 
-TEST_CASE("each placed model is drawn in its own lighting, and one without in the light of the view") {
+TEST_CASE("each instance is drawn with its own lighting, and one without any with the view's lighting") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     model::Mesh mesh;
-    add_rectangle(mesh, -0.25F, -0.25F, 0.25F, 0.25F, 0.0F, 0);
+    add_quad(mesh, -0.25F, -0.25F, 0.25F, 0.25F, 0.0F, 0);
     Scene scene(*graphics);
-    scene.renderer.add(one_mesh({texture("paint", 0, picture(1, 1, {200, 100, 50, 255}))}, mesh));
+    scene.renderer.add(one_mesh({texture("paint", 0, image(1, 1, {200, 100, 50, 255}))}, mesh));
     const auto at = [](float x, float y, std::optional<render::Lighting> lighting) {
-        return ModelRenderer::Placed{0, glm::translate(glm::mat4(1.0F), {x, y, 0.0F}), lighting};
+        return ModelRenderer::Instance{0, glm::translate(glm::mat4(1.0F), {x, y, 0.0F}), lighting};
     };
     const std::vector<render::Light> dim{{straight_at_the_wall, 0.0F, glm::vec3(0.5F)}};
     const std::vector<render::Light> red{{straight_at_the_wall, 0.0F, {1.0F, 0.0F, 0.0F}}};
@@ -1770,9 +1781,11 @@ TEST_CASE("each placed model is drawn in its own lighting, and one without in th
     view.ambient = glm::vec3(0.25F);
     view.light_colour = glm::vec3(0.5F);
     view.light_direction = straight_at_the_wall;
-    const auto draw = [&](const std::vector<ModelRenderer::Placed>& placed) {
+    const auto draw = [&](const std::vector<ModelRenderer::Instance>& instances) {
         return scene.target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, placed); }, blue);
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                scene.renderer.draw(commands, extent, view, instances);
+            }, blue);
     };
 
     const auto drawn = draw({at(-0.5F, 0.5F, render::Lighting{dim, {}, {}}), at(0.5F, 0.5F, std::nullopt),
@@ -1784,8 +1797,8 @@ TEST_CASE("each placed model is drawn in its own lighting, and one without in th
     check_colour(drawn, 0.5F, -0.5F, {0, 0, 0});
     check_colour(drawn, 0.0F, 0.0F, {150, 75, 38});
 
-    SUBCASE("many more models and lights than before are taken in the next frame") {
-        std::vector<ModelRenderer::Placed> crowd;
+    SUBCASE("many more instances and lights than before are accepted in the next frame") {
+        std::vector<ModelRenderer::Instance> crowd;
         const std::vector<render::Light> three(3, render::Light{straight_at_the_wall, 0.0F, glm::vec3(0.125F)});
         for (int i = 0; i < 500; ++i) {
             crowd.push_back(at(-0.5F, 0.5F, render::Lighting{three, {}, {}}));
@@ -1798,42 +1811,42 @@ TEST_CASE("each placed model is drawn in its own lighting, and one without in th
     }
 }
 
-TEST_CASE("copies in the sun each have a light of their own from it, by their ball and their shade") {
+TEST_CASE("instances in sunlight each get their own light from the sun, by their bounding sphere and their shade") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     model::Mesh mesh;
-    add_rectangle(mesh, -0.25F, -0.25F, 0.25F, 0.25F, 0.0F, 0);
-    const auto paint = texture("paint", 0, picture(1, 1, {200, 100, 50, 255}));
+    add_quad(mesh, -0.25F, -0.25F, 0.25F, 0.25F, 0.0F, 0);
+    const auto paint = texture("paint", 0, image(1, 1, {200, 100, 50, 255}));
     Scene scene(*graphics);
     scene.renderer.add(one_mesh({paint}, mesh));
     auto view = flat_view();
     view.ambient = glm::vec3(0.25F);
     view.light_colour = glm::vec3(0.5F);
     view.light_direction = straight_at_the_wall;
-    // A copy's light stands before the middle of its ball, a unit and the ball's radius from it,
-    // and reaches four radii.
-    const glm::vec3 toward_the_eye{0.0F, 0.0F, -1.0F};
-    view.sun = render::Sun{toward_the_eye, toward_the_eye, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
-    const auto draw = [&](const std::vector<ModelRenderer::Placed>& placed) {
+    // An instance's light is in front of the centre of its bounding sphere, one unit plus the
+    // sphere's radius away, with a range of four radii.
+    const glm::vec3 toward_the_camera{0.0F, 0.0F, -1.0F};
+    view.sun = render::Sun{toward_the_camera, toward_the_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
+    const auto draw = [&](const std::vector<ModelRenderer::Instance>& instances) {
         return scene.target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
-                scene.renderer.draw(commands, extent, view, placed);
+                scene.renderer.draw(commands, extent, view, instances);
             },
             blue);
     };
-    // Over the middle of the pixel that is read at the copy's place.
+    // Over the centre of the pixel that is read at the instance's position.
     const auto at = [](float x, float y, float radius, float shade) {
-        ModelRenderer::Placed copy{0, glm::translate(glm::mat4(1.0F), {x, y, 0.0F})};
-        copy.in_the_sun = {{x + to_pixel_middle, y - to_pixel_middle, 0.0F}, radius, shade};
+        ModelRenderer::Instance copy{0, glm::translate(glm::mat4(1.0F), {x, y, 0.0F})};
+        copy.sunlit = {{x + to_pixel_centre, y - to_pixel_centre, 0.0F}, radius, shade};
         return copy;
     };
 
     // Two of four units are left of the first's light, three of eight of the second's, and the
-    // third stands in half the light of the first.
-    const std::vector<ModelRenderer::Placed> copies{at(-0.5F, 0.5F, 1.0F, 1.0F), at(0.5F, 0.5F, 2.0F, 1.0F),
-                                                    at(-0.5F, -0.5F, 1.0F, 0.5F), at(0.5F, -0.5F, 1.0F, 0.0F)};
+    // third gets half the light of the first.
+    const std::vector<ModelRenderer::Instance> copies{at(-0.5F, 0.5F, 1.0F, 1.0F), at(0.5F, 0.5F, 2.0F, 1.0F),
+                                                      at(-0.5F, -0.5F, 1.0F, 0.5F), at(0.5F, -0.5F, 1.0F, 0.0F)};
     auto drawn = draw(copies);
     CHECK(scene.renderer.drawn() == 4);
     check_colour(drawn, -0.5F, 0.5F, {100, 50, 25});
@@ -1841,71 +1854,71 @@ TEST_CASE("copies in the sun each have a light of their own from it, by their ba
     check_colour(drawn, -0.5F, -0.5F, {50, 25, 13});
     check_colour(drawn, 0.5F, -0.5F, {0, 0, 0});
 
-    SUBCASE("the light falls off from where it stands, and lights a face by how it faces it") {
-        // Half a unit to the side of the ball's middle.
+    SUBCASE("the light attenuates from its position, and is scaled by the cosine of incidence") {
+        // Half a unit to the side of the sphere's centre.
         auto aside = at(0.0F, 0.0F, 1.0F, 1.0F);
-        aside.in_the_sun->centre.x += 0.5F;
-        // 2.0616 units from the light, which leaves 0.4846 of it, at a slant of 0.9701.
+        aside.sunlit->centre.x += 0.5F;
+        // 2.0616 units from the light, which leaves 0.4846 of it, at a cosine of incidence of 0.9701.
         check_colour(draw({aside}), 0.0F, 0.0F, {94, 47, 24});
     }
-    SUBCASE("the ambient light of the sun dims with the shade, and what lifts it grows with the light") {
+    SUBCASE("the sun's ambient light dims with the shade, and its ambient boost grows with the light") {
         view.sun->colour = glm::vec3(0.0F);
         view.sun->ambient = {0.5F, 0.25F, 0.0F};
         drawn = draw(copies);
         check_colour(drawn, -0.5F, 0.5F, {100, 25, 0});
         check_colour(drawn, -0.5F, -0.5F, {50, 13, 0});
-        view.sun->lift_in_shade = 0.125F;
-        view.sun->lift_by_light = 0.25F;
+        view.sun->ambient_boost_in_shade = 0.125F;
+        view.sun->ambient_boost_by_light = 0.25F;
         drawn = draw(copies);
         check_colour(drawn, -0.5F, 0.5F, {175, 63, 19});
         check_colour(drawn, -0.5F, -0.5F, {100, 38, 13});
         check_colour(drawn, 0.5F, -0.5F, {25, 13, 6});
-        // No more than all of it is added, and no more than the full light comes of it.
-        view.sun->lift_in_shade = 3.0F;
+        // The boost is clamped to 1, and the sum to full intensity.
+        view.sun->ambient_boost_in_shade = 3.0F;
         check_colour(draw(copies), 0.5F, -0.5F, {200, 100, 50});
     }
-    SUBCASE("the light of a small ball still reaches one unit") {
-        view.sun->raised = glm::vec3(0.0F);
+    SUBCASE("the light of a small bounding sphere still has a range of one unit") {
+        view.sun->offset = glm::vec3(0.0F);
         check_colour(draw({at(0.0F, 0.0F, 0.125F, 1.0F)}), 0.0F, 0.0F, {175, 88, 44});
     }
-    SUBCASE("a copy in the sun looks as one whose lighting is the light the sun makes for it") {
+    SUBCASE("an instance in sunlight matches one lit explicitly by the light the sun makes for it") {
         view.sun->colour = {1.0F, 0.75F, 0.5F};
         view.sun->ambient = {0.25F, 0.125F, 0.0F};
-        view.sun->lift_in_shade = 0.0625F;
-        auto in_the_sun = at(-0.5F, 0.0F, 1.5F, 0.75F);
-        in_the_sun.in_the_sun->centre += glm::vec3(0.25F, -0.125F, 0.0F);
+        view.sun->ambient_boost_in_shade = 0.0625F;
+        auto sunlit = at(-0.5F, 0.0F, 1.5F, 0.75F);
+        sunlit.sunlit->centre += glm::vec3(0.25F, -0.125F, 0.0F);
         // A unit to the right, and its light as much.
         const std::vector<render::Light> made{
-            {in_the_sun.in_the_sun->centre + glm::vec3(1.0F, 0.0F, -2.5F), 6.0F, {0.75F, 0.5625F, 0.375F}}};
-        ModelRenderer::Placed lit{0, glm::translate(glm::mat4(1.0F), {0.5F, 0.0F, 0.0F})};
+            {sunlit.sunlit->centre + glm::vec3(1.0F, 0.0F, -2.5F), 6.0F, {0.75F, 0.5625F, 0.375F}}};
+        ModelRenderer::Instance lit{0, glm::translate(glm::mat4(1.0F), {0.5F, 0.0F, 0.0F})};
         lit.lighting = render::Lighting{made, {0.25F, 0.15625F, 0.0625F}, {}};
-        drawn = draw({in_the_sun, lit});
+        drawn = draw({sunlit, lit});
         for (const auto& [x, y] : {std::pair{-0.5F, 0.0F}, std::pair{-0.7F, 0.2F}, std::pair{-0.3F, -0.2F}}) {
             const auto own = colour_at(drawn, x, y);
             CHECK(own != background);
             check_colour(drawn, x + 1.0F, y, own);
         }
     }
-    SUBCASE("a copy with lighting of its own keeps it, and one that is not in the sun has the light of the view") {
+    SUBCASE("an instance with its own lighting keeps it, and one not in sunlight gets the view's lighting") {
         const std::vector<render::Light> red_light{{straight_at_the_wall, 0.0F, {1.0F, 0.0F, 0.0F}}};
         auto with_its_own = at(0.5F, 0.5F, 1.0F, 1.0F);
         with_its_own.lighting = render::Lighting{red_light, {}, {}};
-        const ModelRenderer::Placed in_the_view{0, glm::translate(glm::mat4(1.0F), {0.5F, -0.5F, 0.0F})};
+        const ModelRenderer::Instance in_the_view{0, glm::translate(glm::mat4(1.0F), {0.5F, -0.5F, 0.0F})};
         drawn = draw({at(-0.5F, 0.5F, 1.0F, 1.0F), with_its_own, in_the_view, at(-0.5F, -0.5F, 1.0F, 0.5F)});
         check_colour(drawn, -0.5F, 0.5F, {100, 50, 25});
         check_colour(drawn, 0.5F, 0.5F, {200, 0, 0});
         check_colour(drawn, 0.5F, -0.5F, {150, 75, 38});
         check_colour(drawn, -0.5F, -0.5F, {50, 25, 13});
     }
-    SUBCASE("in a view without a sun every copy has the light of the view") {
+    SUBCASE("in a view without a sun every instance gets the view's lighting") {
         view.sun.reset();
         drawn = draw(copies);
         for (const auto& [x, y] : {std::pair{-0.5F, 0.5F}, std::pair{0.5F, 0.5F}, std::pair{0.5F, -0.5F}}) {
             check_colour(drawn, x, y, {150, 75, 38});
         }
     }
-    SUBCASE("many copies in the sun are each drawn in their own") {
-        std::vector<ModelRenderer::Placed> crowd;
+    SUBCASE("many instances in sunlight are each drawn with their own light") {
+        std::vector<ModelRenderer::Instance> crowd;
         for (int i = 0; i < 2000; ++i) {
             crowd.push_back(at(-0.5F, 0.5F, 1.0F, 0.25F));
         }
@@ -1917,20 +1930,20 @@ TEST_CASE("copies in the sun each have a light of their own from it, by their ba
         check_colour(drawn, 0.5F, 0.5F, {125, 63, 31});
         check_colour(drawn, 0.5F, -0.5F, {100, 50, 25});
     }
-    SUBCASE("a skinned mesh, a mesh in a posture of its own and a blended one are lit by it as well") {
+    SUBCASE("a skinned mesh, an instance with its own pose and an alpha-blended mesh are lit by it as well") {
         auto skinned = one_mesh({paint}, mesh);
         with_bones(skinned, 2, true);
         auto rigid = one_mesh({paint}, mesh);
         with_bones(rigid, 2, false);
         const auto moved_right = [&](const model::Drawable& drawable) {
-            auto posture = drawable.first_posture();
-            for (auto& matrix : posture.skin_matrices) {
+            auto pose = drawable.initial_pose();
+            for (auto& matrix : pose.skin_matrices) {
                 matrix = shifted(1.0F);
             }
-            return posture;
+            return pose;
         };
-        const auto rigid_posture = moved_right(rigid);
-        const auto pane = texture("glass", TextureTraits::Blended, picture(1, 1, {200, 100, 50, 255}));
+        const auto rigid_pose = moved_right(rigid);
+        const auto pane = texture("glass", TextureTraits::AlphaBlended, image(1, 1, {200, 100, 50, 255}));
         const auto glass = one_mesh({pane}, mesh);
         const auto of = [&](std::size_t model, float x, float y, float radius, float shade) {
             auto copy = at(x, y, radius, shade);
@@ -1941,15 +1954,15 @@ TEST_CASE("copies in the sun each have a light of their own from it, by their ba
         const auto rigid_model = scene.renderer.add(rigid);
         const auto glass_model = scene.renderer.add(glass);
 
-        // The one in a posture of its own stands a unit to the left of where the posture shows it.
-        auto in_a_posture = of(rigid_model, -0.5F, -0.5F, 1.0F, 0.5F);
-        in_a_posture.placement = glm::translate(glm::mat4(1.0F), {-1.5F, -0.5F, 0.0F});
-        in_a_posture.posture = &rigid_posture;
-        // One more in that posture, which is not in the sun.
-        ModelRenderer::Placed out_of_the_sun{rigid_model, glm::translate(glm::mat4(1.0F), {-1.0F, 0.75F, 0.0F})};
-        out_of_the_sun.posture = &rigid_posture;
+        // The instance with its own pose is placed one unit to the left of where the pose draws it.
+        auto posed = of(rigid_model, -0.5F, -0.5F, 1.0F, 0.5F);
+        posed.transform = glm::translate(glm::mat4(1.0F), {-1.5F, -0.5F, 0.0F});
+        posed.pose = &rigid_pose;
+        // One more instance in that pose, which is not in sunlight.
+        ModelRenderer::Instance out_of_the_sun{rigid_model, glm::translate(glm::mat4(1.0F), {-1.0F, 0.75F, 0.0F})};
+        out_of_the_sun.pose = &rigid_pose;
         drawn = draw({of(skinned_model, -0.5F, 0.5F, 1.0F, 1.0F), of(skinned_model, 0.5F, 0.5F, 2.0F, 0.5F),
-                      in_a_posture, of(glass_model, 0.5F, -0.5F, 2.0F, 0.5F), of(glass_model, 0.0F, 0.0F, 1.0F, 1.0F),
+                      posed, of(glass_model, 0.5F, -0.5F, 2.0F, 0.5F), of(glass_model, 0.0F, 0.0F, 1.0F, 1.0F),
                       out_of_the_sun});
         check_colour(drawn, 0.0F, 0.75F, {150, 75, 38});
         check_colour(drawn, -0.5F, 0.5F, {100, 50, 25});
@@ -1960,15 +1973,15 @@ TEST_CASE("copies in the sun each have a light of their own from it, by their ba
     }
 }
 
-// What is seen at the upper left of a square, at its upper right, its lower left and its lower right.
+// The colours at the top left of a quad, its top right, its bottom left and its bottom right.
 using Quarters = std::array<Rgb, 4>;
 constexpr Quarters upright_quarters{red, green, white, black};
 constexpr Quarters rolled_to_the_left{green, black, red, white};
 constexpr Quarters rolled_to_the_right{white, red, black, green};
 
-// Red and green above white and black, each two pixels wide and high.
-formats::Picture four_quarters() {
-    formats::Picture quarters{4, 4, true, {}};
+// Red and green above white and black, each two texels wide and high.
+formats::Image four_quarters() {
+    formats::Image quarters{4, 4, true, {}};
     for (std::size_t y = 0; y < 4; ++y) {
         for (std::size_t x = 0; x < 4; ++x) {
             const Rgb colour = upright_quarters[y / 2 * 2 + x / 2];
@@ -1980,70 +1993,73 @@ formats::Picture four_quarters() {
     return quarters;
 }
 
-// A square of that side about `middle` shows the colours in the middles of its quarters, and
-// nothing past its sides.
-void check_quarters(const formats::Picture& drawn, glm::vec2 middle, float side, const Quarters& colours) {
+// A quad of that size centred on `centre` shows the colours at the centres of its quarters, and
+// nothing past its edges.
+void check_quarters(const formats::Image& drawn, glm::vec2 centre, float side, const Quarters& colours) {
     const float quarter = side / 4.0F;
-    check_colour(drawn, middle.x - quarter, middle.y + quarter, colours[0]);
-    check_colour(drawn, middle.x + quarter, middle.y + quarter, colours[1]);
-    check_colour(drawn, middle.x - quarter, middle.y - quarter, colours[2]);
-    check_colour(drawn, middle.x + quarter, middle.y - quarter, colours[3]);
+    check_colour(drawn, centre.x - quarter, centre.y + quarter, colours[0]);
+    check_colour(drawn, centre.x + quarter, centre.y + quarter, colours[1]);
+    check_colour(drawn, centre.x - quarter, centre.y - quarter, colours[2]);
+    check_colour(drawn, centre.x + quarter, centre.y - quarter, colours[3]);
     const float past = side / 2.0F + 0.05F;
-    check_colour(drawn, middle.x - past, middle.y, background);
-    check_colour(drawn, middle.x + past, middle.y, background);
-    check_colour(drawn, middle.x, middle.y + past, background);
-    check_colour(drawn, middle.x, middle.y - past, background);
+    check_colour(drawn, centre.x - past, centre.y, background);
+    check_colour(drawn, centre.x + past, centre.y, background);
+    check_colour(drawn, centre.x, centre.y + past, background);
+    check_colour(drawn, centre.x, centre.y - past, background);
 }
 
 constexpr model::Matrix moved_to(float x, float y, float z) {
     return {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1};
 }
 
-// A model of bones that are stored at `places`, with a leaf of that side and picture at each,
-// none of them ahead of the wind.
-model::Drawable leafy(std::initializer_list<glm::vec3> places, float side, formats::Picture leaf) {
+// A model with a bone at each of `bind_positions` and a leaf of that size and texture at each, all of
+// them in phase with the wind.
+model::Drawable leafy(std::initializer_list<glm::vec3> bind_positions, float size, formats::Image leaf) {
     model::Drawable drawable;
     drawable.models = {{"tree", {}}};
-    for (const auto& place : places) {
+    for (const auto& bind_position : bind_positions) {
         formats::Gr2Transform there;
-        there.position = {place.x, place.y, place.z};
+        there.position = {bind_position.x, bind_position.y, bind_position.z};
         drawable.models[0].bones.push_back({"LeafBase" + std::to_string(drawable.models[0].bones.size()), std::nullopt,
-                                            there, moved_to(-place.x, -place.y, -place.z)});
+                                            there, moved_to(-bind_position.x, -bind_position.y, -bind_position.z)});
     }
-    drawable.add_leaves({"leaf", std::move(leaf), side});
+    drawable.add_leaves({"leaf", std::move(leaf), size});
     for (auto& made : drawable.leaves) {
-        made.lead = 0.0F;
+        made.phase_lead = 0.0F;
     }
     return drawable;
 }
 
-// As `flat_view`, from `eye` towards the origin, with `up` towards the top of the picture.
-render::View flat_view_from(glm::vec3 eye, glm::vec3 up = {0.0F, 1.0F, 0.0F}) {
+// As `flat_view`, from `camera_position` towards the origin, with `up` towards the top of the frame.
+render::View flat_view_from(glm::vec3 camera_position, glm::vec3 up = {0.0F, 1.0F, 0.0F}) {
     auto view = flat_view();
-    view.eye = eye;
-    view.camera = glm::lookAtLH(eye, glm::vec3(0.0F), up);
+    view.camera_position = camera_position;
+    view.camera = glm::lookAtLH(camera_position, glm::vec3(0.0F), up);
     return view;
 }
 
-TEST_CASE("a leaf is a square that shows its picture upright to the eye, where its bone is") {
+TEST_CASE("a leaf is a camera-facing quad that shows its texture upright, at its bone's position") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     Scene scene(*graphics);
-    const auto draw = [&](const std::vector<ModelRenderer::Placed>& placed, const render::View& view = flat_view()) {
+    const auto draw = [&](const std::vector<ModelRenderer::Instance>& instances,
+                          const render::View& view = flat_view()) {
         return scene.target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, placed); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                scene.renderer.draw(commands, extent, view, instances);
+            },
             blue);
     };
 
-    SUBCASE("of the side it is given, with the first row of its picture at the top") {
+    SUBCASE("of the size it is given, with the first row of its texture at the top") {
         const auto drawn = scene.draw(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
         check_quarters(drawn, {0.0F, 0.0F}, 1.0F, upright_quarters);
         check_colour(drawn, -0.36F, 0.36F, red);
         check_colour(drawn, 0.36F, -0.36F, black);
     }
-    SUBCASE("where its bone is stored, and where a posture has the bone") {
+    SUBCASE("at its bone's bind position, and at the bone's position in a pose") {
         auto drawable = leafy({{-0.5F, 0.5F, 0.0F}, {0.5F, -0.5F, 1.0F}}, 0.5F, four_quarters());
         model::Animation rise;
         rise.duration = 2.0F;
@@ -2055,13 +2071,13 @@ TEST_CASE("a leaf is a square that shows its picture upright to the eye, where i
         check_quarters(drawn, {-0.5F, 0.5F}, 0.5F, upright_quarters);
         check_quarters(drawn, {0.5F, -0.5F}, 0.5F, upright_quarters);
 
-        scene.renderer.pose(drawable.posture(&rise, 1.0F));
+        scene.renderer.set_pose(drawable.pose(&rise, 1.0F));
         drawn = scene.draw(flat_view());
         check_quarters(drawn, {-0.5F, 0.5F}, 0.5F, upright_quarters);
         check_quarters(drawn, {0.5F, 0.5F}, 0.5F, upright_quarters);
         check_colour(drawn, 0.5F, -0.5F, background);
     }
-    SUBCASE("however its model is turned, and as large as its model is placed") {
+    SUBCASE("whatever the rotation of its model's world transform, and scaled by that transform") {
         scene.renderer.load(leafy({{-1.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
         const auto half_as_large = glm::scale(glm::mat4(1.0F), glm::vec3(0.5F));
         check_quarters(draw({{0, half_as_large}}), {-0.5F, 0.0F}, 0.5F, upright_quarters);
@@ -2070,46 +2086,46 @@ TEST_CASE("a leaf is a square that shows its picture upright to the eye, where i
         const auto moved = glm::translate(glm::mat4(1.0F), {1.0F, 0.5F, 0.0F});
         check_quarters(draw({{0, moved * half_as_large}}), {0.5F, 0.5F}, 0.5F, upright_quarters);
     }
-    SUBCASE("in the game's axes, where what a file has along z is up") {
+    SUBCASE("in the game's axes, where a file's z is up") {
         auto view = flat_view();
-        view.world = ModelRenderer::upright();
+        view.world = ModelRenderer::axis_conversion();
         const auto drawn = scene.draw(leafy({{0.0F, 0.0F, 0.5F}}, 0.5F, four_quarters()), view);
         check_quarters(drawn, {0.0F, 0.5F}, 0.5F, upright_quarters);
     }
-    SUBCASE("from wherever it is seen that is not nearly above or below it") {
+    SUBCASE("from any camera direction that is not nearly straight above or below it") {
         scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
         const glm::vec3 from_the_right{5.0F, 0.0F, 0.0F};
         const glm::vec3 from_behind{0.0F, 0.0F, 5.0F};
         const glm::vec3 from_above_to_the_left{-3.0F, 3.0F, 3.0F};
-        for (const glm::vec3 eye : {from_the_right, from_behind, from_above_to_the_left}) {
-            CAPTURE(eye.x);
-            CAPTURE(eye.z);
-            const auto drawn = scene.draw(flat_view_from(eye));
+        for (const glm::vec3 camera_position : {from_the_right, from_behind, from_above_to_the_left}) {
+            CAPTURE(camera_position.x);
+            CAPTURE(camera_position.z);
+            const auto drawn = scene.draw(flat_view_from(camera_position));
             check_quarters(drawn, {0.0F, 0.0F}, 1.0F, upright_quarters);
-            // As wide and as high as from the front: it is turned to the eye, not only about the upright.
+            // As wide and as high as from the front: it faces the camera fully, not only about the up axis.
             check_colour(drawn, -0.36F, 0.36F, red);
             check_colour(drawn, 0.36F, -0.36F, black);
         }
     }
-    SUBCASE("from nearly above or below, its top is to the north, and its right is to the right of that") {
+    SUBCASE("from nearly straight above or below, its top is to the north, and its right is to the right of that") {
         scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
         const glm::vec3 north{0.0F, 0.0F, 1.0F};
-        // Seen with the north at the top of the picture, from this far east of the way straight
-        // down, as a part of the way to the leaf.
+        // Seen with north at the top of the frame, along a direction this far east of straight down,
+        // as a component of the unit vector to the leaf.
         const auto from_above = [&](float east) {
             return flat_view_from(5.0F * glm::vec3(-east, std::sqrt(1.0F - east * east), 0.0F), north);
         };
         check_quarters(scene.draw(from_above(0.0F)), {0.0F, 0.0F}, 1.0F, upright_quarters);
-        // The game takes the other way of standing it up once the square of that part is 0.1.
+        // The game switches to the other orientation once the square of that component reaches 0.1.
         check_quarters(scene.draw(from_above(0.3F)), {0.0F, 0.0F}, 1.0F, upright_quarters);
         check_quarters(scene.draw(from_above(0.33F)), {0.0F, 0.0F}, 1.0F, rolled_to_the_right);
-        // From below, the right of the picture is to the left.
+        // From below, the right of the texture is to the left.
         const Quarters upside_down{black, white, green, red};
         check_quarters(scene.draw(flat_view_from({0.0F, -5.0F, 0.0F}, north)), {0.0F, 0.0F}, 1.0F, upside_down);
     }
 }
 
-TEST_CASE("the wind rolls a leaf about its middle and slides it along its sides") {
+TEST_CASE("the wind rolls a leaf about its centre and offsets it along its width and height") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2119,25 +2135,25 @@ TEST_CASE("the wind rolls a leaf about its middle and slides it along its sides"
 
     SUBCASE("to the left and up and to the right while the sway is one way, and back while it is the other") {
         scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, four_quarters()));
-        // A quarter of the way through the sway, where it is at its height: a slide of 0.05 of
-        // the side to the right and of 0.033 up.
+        // A quarter of the way through the sway, at its peak: an offset of 0.05 of the size to the
+        // right and of 0.033 up.
         view.leaves = {0.0F, 256.0F};
         check_quarters(scene.draw(view), {0.05F, 0.033F}, 1.0F, upright_quarters);
-        // With a roll of a quarter turn.
+        // With a roll of 90 degrees.
         view.leaves = {256.0F, 256.0F};
         check_quarters(scene.draw(view), {0.05F, 0.033F}, 1.0F, rolled_to_the_left);
         view.leaves = {256.0F, 768.0F};
         check_quarters(scene.draw(view), {-0.05F, -0.033F}, 1.0F, rolled_to_the_right);
-        // Where the sway turns round, the leaf is as it is in no wind.
+        // Where the sway changes sign, the leaf is as it is in no wind.
         view.leaves = {256.0F, 512.0F};
         check_quarters(scene.draw(view), {0.0F, 0.0F}, 1.0F, upright_quarters);
         view.leaves = {256.0F, 1024.0F};
         check_quarters(scene.draw(view), {0.0F, 0.0F}, 1.0F, upright_quarters);
     }
-    SUBCASE("by 0.05 of its side along its width and 0.033 along its height") {
-        // 1.6 wide and high, so that it slides by 2.6 pixels and by 1.7.
+    SUBCASE("by 0.05 of its size along its width and 0.033 along its height") {
+        // 1.6 wide and high, so that it is offset by 2.6 pixels and by 1.7.
         scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 1.6F, four_quarters()));
-        const auto shows = [](const formats::Picture& drawn, float x, float y) {
+        const auto shows = [](const formats::Image& drawn, float x, float y) {
             return colour_at(drawn, x, y) != background;
         };
         view.leaves = {0.0F, 256.0F};
@@ -2161,9 +2177,9 @@ TEST_CASE("the wind rolls a leaf about its middle and slides it along its sides"
             CHECK(!shows(drawn, 0.0F, 0.83F * side));
         }
     }
-    SUBCASE("a leaf is as far through the sway as the wind is and as it is ahead of the wind") {
+    SUBCASE("a leaf's sway phase is the wind's phase plus the leaf's own phase lead") {
         auto drawable = leafy({{-0.5F, 0.0F, 0.0F}, {0.5F, 0.0F, 0.0F}}, 0.5F, four_quarters());
-        drawable.leaves[1].lead = 256.0F;
+        drawable.leaves[1].phase_lead = 256.0F;
         scene.renderer.load(drawable);
         view.leaves = {256.0F, 0.0F};
         auto drawn = scene.draw(view);
@@ -2176,14 +2192,14 @@ TEST_CASE("the wind rolls a leaf about its middle and slides it along its sides"
     }
 }
 
-TEST_CASE("a leaf is drawn where the alpha of its picture is 40 of 255 or more, and whole there") {
+TEST_CASE("a leaf is alpha-tested: drawn opaque where the alpha of its texture is 40 of 255 or more") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
-    // Four stripes side by side, each two pixels wide: red of alpha 0, 39, 40 and 128.
-    const auto stripes = picture(8, 1, {255, 0, 0, 0,  255, 0, 0, 0,  255, 0, 0, 39,  255, 0, 0, 39,
-                                        255, 0, 0, 40, 255, 0, 0, 40, 255, 0, 0, 128, 255, 0, 0, 128});
+    // Four stripes side by side, each two texels wide: red of alpha 0, 39, 40 and 128.
+    const auto stripes = image(8, 1, {255, 0, 0, 0,  255, 0, 0, 0,  255, 0, 0, 39,  255, 0, 0, 39,
+                                      255, 0, 0, 40, 255, 0, 0, 40, 255, 0, 0, 128, 255, 0, 0, 128});
     Scene scene(*graphics);
     const auto drawn = scene.draw(leafy({{0.0F, 0.0F, 0.0F}}, 1.0F, stripes));
     check_colour(drawn, -0.375F, 0.0F, background);
@@ -2192,13 +2208,13 @@ TEST_CASE("a leaf is drawn where the alpha of its picture is 40 of 255 or more, 
     check_colour(drawn, 0.375F, 0.0F, red);
 }
 
-TEST_CASE("a small leaf is drawn from levels of its picture that keep how much of it is drawn") {
+TEST_CASE("a minified leaf is sampled from mip levels of its texture that preserve its alpha-test coverage") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
-    // Of every four squares of two pixels by two, three are red and one is green and clear.
-    formats::Picture dotted{8, 8, true, {}};
+    // Of every four blocks of two texels by two, three are red and one is green and transparent.
+    formats::Image dotted{8, 8, true, {}};
     for (std::size_t y = 0; y < 8; ++y) {
         for (std::size_t x = 0; x < 8; ++x) {
             const bool clear = x / 2 % 2 == 1 && y / 2 % 2 == 1;
@@ -2208,8 +2224,8 @@ TEST_CASE("a small leaf is drawn from levels of its picture that keep how much o
         }
     }
     Scene scene(*graphics);
-    // Two pixels wide and high: a level of two pixels by two, which is red all over, and not
-    // the mean of red and green that the picture comes to there.
+    // Two pixels wide and high: the mip level of two texels by two, which is red all over, and not
+    // the mean of red and green that the texture averages to there.
     const float two_pixels = 4.0F / static_cast<float>(frame_size.width);
     const auto drawn = scene.draw(leafy({{0.0F, 0.0F, 0.0F}}, two_pixels, dotted));
     for (const float x : {-0.015F, 0.015F}) {
@@ -2222,67 +2238,70 @@ TEST_CASE("a small leaf is drawn from levels of its picture that keep how much o
     check_colour(drawn, 0.0F, 0.05F, background);
 }
 
-TEST_CASE("a leaf takes the light as a face that is turned to the eye") {
+TEST_CASE("a leaf is lit as a surface whose normal points at the camera") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     Scene scene(*graphics);
-    scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 0.5F, picture(1, 1, {200, 100, 50, 255})));
+    scene.renderer.load(leafy({{0.0F, 0.0F, 0.0F}}, 0.5F, image(1, 1, {200, 100, 50, 255})));
     auto view = flat_view();
     view.ambient = glm::vec3(0.25F);
     view.light_colour = glm::vec3(0.5F);
-    const auto draw = [&](const std::vector<ModelRenderer::Placed>& placed) {
+    const auto draw = [&](const std::vector<ModelRenderer::Instance>& instances) {
         return scene.target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, placed); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                scene.renderer.draw(commands, extent, view, instances);
+            },
             blue);
     };
     const glm::vec3 from_the_right{1.0F, 0.0F, 0.0F};
 
-    SUBCASE("the light of the view, whichever side the leaf is seen from") {
+    SUBCASE("by the view's light, whichever side the leaf is seen from") {
         view.light_direction = straight_at_the_wall;
         check_colour(scene.draw(view), 0.0F, 0.0F, {150, 75, 38});
         view.light_direction = from_the_right;
         check_colour(scene.draw(view), 0.0F, 0.0F, {50, 25, 13});
-        view.eye = {5.0F, 0.0F, 0.0F};
-        view.camera = glm::lookAtLH(view.eye, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
+        view.camera_position = {5.0F, 0.0F, 0.0F};
+        view.camera = glm::lookAtLH(view.camera_position, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
         check_colour(scene.draw(view), 0.0F, 0.0F, {150, 75, 38});
     }
-    SUBCASE("a lighting of its copy's own") {
-        // A far light, towards which the leaf is turned by four parts of five.
+    SUBCASE("by its instance's own lighting") {
+        // A directional light, at a cosine of incidence of 0.8 to the leaf.
         const std::array<render::Light, 1> lights{render::Light{{0.6F, 0.0F, -0.8F}, 0.0F, glm::vec3(1.0F)}};
-        ModelRenderer::Placed copy{0, glm::mat4(1.0F)};
+        ModelRenderer::Instance copy{0, glm::mat4(1.0F)};
         copy.lighting = render::Lighting{lights, glm::vec3(0.0F), glm::vec3(0.0F)};
         check_colour(draw({copy}), 0.0F, 0.0F, {160, 80, 40});
         copy.lighting = render::Lighting{{}, glm::vec3(0.5F), glm::vec3(0.0F)};
         check_colour(draw({copy}), 0.0F, 0.0F, {100, 50, 25});
     }
-    SUBCASE("the sun, by the ball and the shade of its copy") {
-        // The light of a ball of one is 2 in front of the leaf's middle and reaches 4. The leaf is
-        // lit at its corners, 2.031 from the light and turned from it by as much: 0.4847 of it.
-        const glm::vec3 toward_the_eye{0.0F, 0.0F, -1.0F};
-        view.sun = render::Sun{toward_the_eye, toward_the_eye, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
-        ModelRenderer::Placed copy{0, glm::mat4(1.0F)};
-        copy.in_the_sun = {{0.0F, 0.0F, 0.0F}, 1.0F, 1.0F};
+    SUBCASE("by the sun, from the bounding sphere and the shade of its instance") {
+        // The light of a sphere of radius 1 is 2 in front of the leaf's centre with a range of 4. The
+        // leaf is lit at its corners, 2.031 from the light and inclined to it accordingly: 0.4847 of it.
+        const glm::vec3 toward_the_camera{0.0F, 0.0F, -1.0F};
+        view.sun = render::Sun{toward_the_camera, toward_the_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F,
+                               0.0F};
+        ModelRenderer::Instance copy{0, glm::mat4(1.0F)};
+        copy.sunlit = {{0.0F, 0.0F, 0.0F}, 1.0F, 1.0F};
         check_colour(draw({copy}), 0.0F, 0.0F, {97, 48, 24});
-        copy.in_the_sun->shade = 0.5F;
+        copy.sunlit->shade = 0.5F;
         check_colour(draw({copy}), 0.0F, 0.0F, {48, 24, 12});
-        // Of a ball of two, 3 in front and reaching 8: 0.6181 at the corners.
-        copy.in_the_sun = {{0.0F, 0.0F, 0.0F}, 2.0F, 1.0F};
+        // Of a sphere of radius 2, 3 in front with a range of 8: 0.6181 at the corners.
+        copy.sunlit = {{0.0F, 0.0F, 0.0F}, 2.0F, 1.0F};
         check_colour(draw({copy}), 0.0F, 0.0F, {124, 62, 31});
     }
-    SUBCASE("with the highlight of its main light") {
-        // A far light behind the eye, which the leaf mirrors back at it: 0.978 of the highlight at
-        // the corners, which are a little aside of the eye's line.
+    SUBCASE("with the specular highlight of its main light") {
+        // A directional light behind the camera, which the leaf reflects back at it: 0.978 of the
+        // highlight at the corners, which are a little off the camera's axis.
         const std::array<render::Light, 1> lights{render::Light{{0.0F, 0.0F, -1.0F}, 0.0F, glm::vec3(0.5F)}};
-        ModelRenderer::Placed copy{0, glm::mat4(1.0F)};
+        ModelRenderer::Instance copy{0, glm::mat4(1.0F)};
         copy.lighting = render::Lighting{lights, glm::vec3(0.0F), glm::vec3(0.25F)};
         check_colour(draw({copy}), 0.0F, 0.0F, {162, 112, 87});
     }
-    SUBCASE("and is in the fog as far as its corners are") {
-        ModelRenderer::Placed copy{0, glm::mat4(1.0F)};
+    SUBCASE("and is fogged by the distance of its corners from the camera") {
+        ModelRenderer::Instance copy{0, glm::mat4(1.0F)};
         copy.lighting = render::Lighting{{}, glm::vec3(1.0F), glm::vec3(0.0F)};
-        // The corners are 5.0125 from the eye.
+        // The corners are 5.0125 from the camera.
         view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 4.0F, 6.0F};
         check_colour(draw({copy}), 0.0F, 0.0F, {99, 114, 25});
         view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 1.0F, 4.5F};
@@ -2290,10 +2309,10 @@ TEST_CASE("a leaf takes the light as a face that is turned to the eye") {
         view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 5.5F, 9.0F};
         check_colour(draw({copy}), 0.0F, 0.0F, {200, 100, 50});
     }
-    SUBCASE("at its corners, with the mean of theirs between them") {
-        // A light close before the middle of the leaf, which does not reach its corners.
+    SUBCASE("per vertex at its corners, interpolated between them") {
+        // A light just in front of the centre of the leaf, whose range does not reach its corners.
         const std::array<render::Light, 1> lights{render::Light{{0.0F, 0.0F, -0.1F}, 0.3F, glm::vec3(1.0F)}};
-        ModelRenderer::Placed copy{0, glm::mat4(1.0F)};
+        ModelRenderer::Instance copy{0, glm::mat4(1.0F)};
         copy.lighting = render::Lighting{lights, glm::vec3(0.5F), glm::vec3(0.0F)};
         const auto drawn = draw({copy});
         check_colour(drawn, 0.0F, 0.0F, {100, 50, 25});
@@ -2301,56 +2320,56 @@ TEST_CASE("a leaf takes the light as a face that is turned to the eye") {
     }
 }
 
-TEST_CASE("the leaves of every copy of a model are drawn, each copy's in its light and its posture") {
+TEST_CASE("the leaves of every instance of a model are drawn, each instance's with its lighting and its pose") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     Scene scene(*graphics);
-    // A trunk in the middle of the model, and a leaf above it.
+    // A trunk at the centre of the model, and a leaf above it.
     model::Mesh trunk;
-    add_rectangle(trunk, -0.0625F, -0.25F, 0.0625F, 0.0F, 0.0F, 0);
-    auto tree = leafy({{0.0F, 0.125F, 0.0F}}, 0.25F, picture(1, 1, {200, 100, 50, 255}));
-    tree.textures.insert(tree.textures.begin(), texture("bark", 0, picture(1, 1, {100, 200, 100, 255})));
+    add_quad(trunk, -0.0625F, -0.25F, 0.0625F, 0.0F, 0.0F, 0);
+    auto tree = leafy({{0.0F, 0.125F, 0.0F}}, 0.25F, image(1, 1, {200, 100, 50, 255}));
+    tree.textures.insert(tree.textures.begin(), texture("bark", 0, image(1, 1, {100, 200, 100, 255})));
     tree.leaves[0].texture = 1;
     tree.meshes.push_back(trunk);
     const std::size_t tree_model = scene.renderer.add(tree);
-    const auto bush = leafy({{0.0F, 0.0F, 0.0F}}, 0.25F, picture(1, 1, {0, 100, 200, 255}));
+    const auto bush = leafy({{0.0F, 0.0F, 0.0F}}, 0.25F, image(1, 1, {0, 100, 200, 255}));
     const std::size_t bush_model = scene.renderer.add(bush);
 
     auto view = flat_view();
     view.ambient = glm::vec3(0.25F);
     view.light_colour = glm::vec3(0.5F);
     view.light_direction = straight_at_the_wall;
-    const glm::vec3 toward_the_eye{0.0F, 0.0F, -1.0F};
-    view.sun = render::Sun{toward_the_eye, toward_the_eye, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
+    const glm::vec3 toward_the_camera{0.0F, 0.0F, -1.0F};
+    view.sun = render::Sun{toward_the_camera, toward_the_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
     const auto at = [&](std::size_t model, float x, float y) {
-        return ModelRenderer::Placed{model, glm::translate(glm::mat4(1.0F), {x, y, 0.0F})};
+        return ModelRenderer::Instance{model, glm::translate(glm::mat4(1.0F), {x, y, 0.0F})};
     };
-    const auto in_the_sun = [&](std::size_t model, float x, float y, float leaf_height, float shade) {
+    const auto sunlit = [&](std::size_t model, float x, float y, float leaf_height, float shade) {
         auto copy = at(model, x, y);
-        copy.in_the_sun = {{x + to_pixel_middle, y + leaf_height - to_pixel_middle, 0.0F}, 1.0F, shade};
+        copy.sunlit = {{x + to_pixel_centre, y + leaf_height - to_pixel_centre, 0.0F}, 1.0F, shade};
         return copy;
     };
     auto dim = at(tree_model, 0.0F, 0.5F);
     dim.lighting = render::Lighting{{}, glm::vec3(0.5F), glm::vec3(0.0F)};
-    auto raised = scene.renderer.drawable(tree_model).first_posture();
+    auto raised = scene.renderer.drawable(tree_model).initial_pose();
     raised.skin_matrices.at(1) = moved_to(0.0F, 0.25F, 0.0F);
-    auto in_a_posture = at(tree_model, 0.0F, -0.5F);
-    in_a_posture.posture = &raised;
-    auto in_the_sun_in_a_posture = in_the_sun(tree_model, 0.8125F, 0.0F, 0.375F, 1.0F);
-    in_the_sun_in_a_posture.posture = &raised;
+    auto posed = at(tree_model, 0.0F, -0.5F);
+    posed.pose = &raised;
+    auto posed_in_the_sun = sunlit(tree_model, 0.8125F, 0.0F, 0.375F, 1.0F);
+    posed_in_the_sun.pose = &raised;
 
-    const std::vector<ModelRenderer::Placed> copies{
+    const std::vector<ModelRenderer::Instance> copies{
         at(tree_model, -0.5F, 0.5F),
         at(tree_model, 0.5F, 0.5F),
         at(bush_model, -0.75F, 0.0F),
         dim,
-        in_the_sun(tree_model, -0.5F, -0.5F, 0.125F, 1.0F),
-        in_the_sun(tree_model, 0.5F, -0.5F, 0.125F, 0.5F),
-        in_the_sun(bush_model, -0.75F, -0.75F, 0.0F, 1.0F),
-        in_a_posture,
-        in_the_sun_in_a_posture,
+        sunlit(tree_model, -0.5F, -0.5F, 0.125F, 1.0F),
+        sunlit(tree_model, 0.5F, -0.5F, 0.125F, 0.5F),
+        sunlit(bush_model, -0.75F, -0.75F, 0.0F, 1.0F),
+        posed,
+        posed_in_the_sun,
     };
     const auto drawn = scene.target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, copies); },
@@ -2358,22 +2377,22 @@ TEST_CASE("the leaves of every copy of a model are drawn, each copy's in its lig
     CHECK(scene.renderer.drawn() == copies.size());
     const Rgb leaf_in_the_light{150, 75, 38};
     const Rgb bark_in_the_light{75, 150, 75};
-    // Two in the light of the view, which are drawn together.
+    // Two with the view's lighting, which are instanced in one draw call.
     check_colour(drawn, -0.5F, 0.625F, leaf_in_the_light);
     check_colour(drawn, -0.5F, 0.375F, bark_in_the_light);
     check_colour(drawn, 0.5F, 0.625F, leaf_in_the_light);
     check_colour(drawn, 0.5F, 0.375F, bark_in_the_light);
     check_colour(drawn, -0.75F, 0.0F, {0, 75, 150});
-    // One in a lighting of its own.
+    // One with its own lighting.
     check_colour(drawn, 0.0F, 0.625F, {100, 50, 25});
     check_colour(drawn, 0.0F, 0.375F, {50, 100, 50});
-    // Three in the sun, one of them in half its light. Half the light of the sun reaches a leaf,
-    // which faces the eye and so is turned a little from the light before it.
+    // Three in sunlight, one of them with half its light. Half the sun's light reaches a leaf,
+    // which faces the camera and so is inclined a little to the light in front of it.
     check_colour(drawn, -0.5F, -0.375F, {99, 50, 25});
     check_colour(drawn, -0.5F, -0.625F, {50, 100, 50});
     check_colour(drawn, 0.5F, -0.375F, {50, 25, 12});
     check_colour(drawn, -0.75F, -0.75F, {0, 49, 98});
-    // Two in a posture that has the leaf a quarter higher, where the trunk does not follow.
+    // Two in a pose that moves the leaf up by a quarter, which the trunk does not follow.
     check_colour(drawn, 0.0F, -0.125F, leaf_in_the_light);
     check_colour(drawn, 0.0F, -0.375F, background);
     check_colour(drawn, 0.0F, -0.625F, bark_in_the_light);
@@ -2381,51 +2400,53 @@ TEST_CASE("the leaves of every copy of a model are drawn, each copy's in its lig
     check_colour(drawn, 0.8125F, 0.125F, background);
 }
 
-TEST_CASE("a model is in sight while its leaves are, and is measured with them") {
+TEST_CASE("a model is visible while its leaves are, and its bounding sphere includes them") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     Scene scene(*graphics);
     model::Mesh trunk;
-    add_rectangle(trunk, -0.05F, -0.05F, 0.05F, 0.05F, 0.0F, std::nullopt);
-    auto tree = leafy({{0.8F, 0.0F, 0.0F}}, 0.25F, picture(1, 1, {255, 0, 0, 255}));
+    add_quad(trunk, -0.05F, -0.05F, 0.05F, 0.05F, 0.0F, std::nullopt);
+    auto tree = leafy({{0.8F, 0.0F, 0.0F}}, 0.25F, image(1, 1, {255, 0, 0, 255}));
     tree.meshes.push_back(trunk);
     scene.renderer.load(tree);
 
-    // A leaf stays within 0.77 of its side from its bone, whatever the wind.
-    const auto bound = scene.renderer.bound();
+    // A leaf stays within 0.77 of its size from its bone, whatever the wind.
+    const auto bound = scene.renderer.bounding_sphere();
     CHECK(bound.centre.x == doctest::Approx(0.47125));
     CHECK(bound.centre.y == doctest::Approx(0.0).scale(1.0));
     CHECK(bound.radius == doctest::Approx(0.58806).epsilon(1e-4));
-    CHECK(scene.renderer.bound(7).radius == 0.0F);
+    CHECK(scene.renderer.bounding_sphere(7).radius == 0.0F);
 
-    const auto at = [](float x) { return ModelRenderer::Placed{0, glm::translate(glm::mat4(1.0F), {x, 0.0F, 0.0F})}; };
-    const std::vector<ModelRenderer::Placed> copies{at(-1.4F), at(-3.0F), at(0.9F), at(1.7F)};
-    CHECK(scene.renderer.in_sight(flat_view(), copies) == std::vector<bool>{true, false, true, false});
+    const auto at = [](float x) {
+        return ModelRenderer::Instance{0, glm::translate(glm::mat4(1.0F), {x, 0.0F, 0.0F})};
+    };
+    const std::vector<ModelRenderer::Instance> copies{at(-1.4F), at(-3.0F), at(0.9F), at(1.7F)};
+    CHECK(scene.renderer.visible(flat_view(), copies) == std::vector<bool>{true, false, true, false});
     const auto view = flat_view();
     const auto drawn = scene.target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { scene.renderer.draw(commands, extent, view, copies); },
         blue);
     CHECK(scene.renderer.drawn() == 2);
-    // The leaf of the first, whose trunk is out of the picture, and the trunk of the third.
+    // The leaf of the first, whose trunk is outside the frame, and the trunk of the third.
     check_colour(drawn, -0.6F, 0.0F, red);
     check_colour(drawn, 0.9F, 0.0F, white);
 
     model::Drawable bare;
     bare.meshes.push_back(trunk);
     scene.renderer.load(bare);
-    CHECK(scene.renderer.bound().radius == doctest::Approx(0.070711).epsilon(1e-4));
+    CHECK(scene.renderer.bounding_sphere().radius == doctest::Approx(0.070711).epsilon(1e-4));
 }
 
-TEST_CASE("a renderer refuses a model whose parts do not fit together and keeps the one it has") {
+TEST_CASE("a renderer rejects an inconsistent model and keeps the one it has loaded") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     model::Mesh sound;
-    add_rectangle(sound, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
-    const auto good = one_mesh({texture("red", 0, picture(1, 1, {255, 0, 0, 255}))}, sound);
+    add_quad(sound, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    const auto good = one_mesh({texture("red", 0, image(1, 1, {255, 0, 0, 255}))}, sound);
     Scene scene(*graphics);
     scene.renderer.load(good);
 
@@ -2449,12 +2470,12 @@ TEST_CASE("a renderer refuses a model whose parts do not fit together and keeps 
     bad.meshes[0].batches[0].index_count = 4;
     refused(bad);
     bad = good;
-    bad.textures[0].picture.width = 2;
+    bad.textures[0].image.width = 2;
     refused(bad);
     bad = good;
-    bad.textures[0].picture = formats::Picture{0, 1, true, {std::byte{1}}};
+    bad.textures[0].image = formats::Image{0, 1, true, {std::byte{1}}};
     refused(bad);
-    // A leaf of a model, of a bone or with a picture that it does not have.
+    // A leaf with a model, bone or texture index that the drawable does not have.
     bad = good;
     bad.leaves = {{0, 0, 0, 1.0F, 0.0F}};
     refused(bad);
@@ -2469,7 +2490,7 @@ TEST_CASE("a renderer refuses a model whose parts do not fit together and keeps 
     scene.renderer.load(bad);
 }
 
-TEST_CASE("a level's walls are drawn with their textures where their triangles turn clockwise") {
+TEST_CASE("a level's walls are drawn with their textures where their triangles are wound clockwise") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2482,18 +2503,18 @@ TEST_CASE("a level's walls are drawn with their textures where their triangles t
     add_wall(mesh, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F, 0);
     LevelScene scene(*graphics);
 
-    // Texture 1 is drawn by no batch and needs no picture.
+    // Texture 1 is drawn by no batch and needs no image.
     const auto drawn = scene.draw(mesh, {{plain(1, 255, 0, 0)}, {}, {red_and_green}});
 
     check_colour(drawn, -0.75F, -0.5F, red);
     check_colour(drawn, -0.25F, -0.5F, green);
     check_colour(drawn, 0.5F, -0.5F, red);
     check_colour(drawn, -0.5F, 0.5F, background);
-    // Behind the wall that is turned away, which hides nothing.
+    // Behind the back-facing wall, which occludes nothing.
     check_colour(drawn, 0.5F, 0.5F, red);
 }
 
-TEST_CASE("a level's models are drawn where they are placed, and one without a place as the file has it") {
+TEST_CASE("a level's models are drawn with their world transforms, and one without a transform as the file stores it") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2513,7 +2534,7 @@ TEST_CASE("a level's models are drawn where they are placed, and one without a p
     check_colour(as_in_the_file, -0.5F, 0.5F, {255, 255, 255});
     check_colour(as_in_the_file, 0.5F, 0.5F, background);
 
-    scene.model_places = {glm::mat4(1.0F), glm::translate(glm::mat4(1.0F), {0.0F, 1.0F, 0.0F})};
+    scene.model_transforms = {glm::mat4(1.0F), glm::translate(glm::mat4(1.0F), {0.0F, 1.0F, 0.0F})};
     const auto moved = scene.draw();
     check_colour(moved, -0.5F, -0.5F, red);
     check_colour(moved, 0.5F, -0.5F, background);
@@ -2521,7 +2542,7 @@ TEST_CASE("a level's models are drawn where they are placed, and one without a p
     check_colour(moved, -0.5F, 0.5F, {255, 255, 255});
 }
 
-TEST_CASE("a level's texture repeats, and is drawn from the smaller levels it comes with when far") {
+TEST_CASE("a level's texture wraps, and is sampled from the mip levels it comes with when minified") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2540,13 +2561,13 @@ TEST_CASE("a level's texture repeats, and is drawn from the smaller levels it co
             }
         }
     };
-    // The frame is 64 pixels wide: a texel of the largest level on each, then two, then four.
+    // The frame is 64 pixels wide: one texel of mip level 0 per pixel, then two, then four.
     filled_with(16.0F, red);
     filled_with(32.0F, green);
     filled_with(64.0F, white);
 }
 
-TEST_CASE("a level's walls are drawn with their textures times the light laid on them") {
+TEST_CASE("a level's walls are drawn with their textures modulated by the lightmap") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2554,9 +2575,9 @@ TEST_CASE("a level's walls are drawn with their textures times the light laid on
     level::LevelMesh mesh;
     add_wall(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.0F, 0);
     add_wall(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
-    // One sample on each quarter of the lightmap, and each wall on the middle of one of them.
-    mesh.lightmap = picture(2, 2, {128, 255, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 128, 64, 255});
-    lay_on_lightmap(mesh, {0.5F, 0.5F}, {0.5F, 0.5F});
+    // One texel on each quarter of the lightmap, and each wall at the centre of one of them.
+    mesh.lightmap = image(2, 2, {128, 255, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 128, 64, 255});
+    set_lightmap_coordinates(mesh, {0.5F, 0.5F}, {0.5F, 0.5F});
     for (auto& corner : std::span(mesh.vertices).first(4)) {
         corner.lightmap_coordinates = {1.5F, 1.5F};
     }
@@ -2582,24 +2603,24 @@ TEST_CASE("a level's walls are drawn with their textures times the light laid on
     check_colour(scene.draw(), 0.5F, 0.0F, white);
 }
 
-TEST_CASE("a level's light passes smoothly from one sample to the next, and moves by the shift it is given") {
+TEST_CASE("a level's lightmap is filtered bilinearly between texels, and offset by the shift it is given") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     level::LevelMesh mesh;
     add_wall(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
-    // Two rows alike, so that only the place along them counts: dark, light, dark, dark.
-    mesh.lightmap = picture(4, 2, {0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255,
-                                   0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255});
+    // Two identical rows, so that only the coordinate along them counts: dark, light, dark, dark.
+    mesh.lightmap = image(4, 2, {0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255,
+                                 0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255});
     constexpr float from = 1.25F;
     constexpr float to = 1.75F;
-    lay_on_lightmap(mesh, {from, 1.0F}, {to, 1.0F});
+    set_lightmap_coordinates(mesh, {from, 1.0F}, {to, 1.0F});
     LevelScene scene(*graphics);
     scene.draw(mesh, {{plain(1, 255, 255, 255)}});
 
-    // The light sample is all there is in the middle of its texel, 1.5 texels from the left, and
-    // half of what there is on either edge of it.
+    // The light texel has full weight at its centre, 1.5 texels from the left, and half weight on
+    // either edge of it.
     const auto shade_at = [&](float x, float shift) {
         const float pixel = std::floor((x + 1.0F) / 2.0F * static_cast<float>(frame_size.width)) + 0.5F;
         const float texels = from + (to - from) * pixel / static_cast<float>(frame_size.width) + shift;
@@ -2607,7 +2628,7 @@ TEST_CASE("a level's light passes smoothly from one sample to the next, and move
     };
     for (const float shift : {0.0F, level::lightmap_correction, 0.5F, -1.0F}) {
         CAPTURE(shift);
-        scene.renderer.lightmap_shift = shift;
+        scene.renderer.lightmap_offset = shift;
         const auto drawn = scene.draw();
         for (const float x : {-0.9F, -0.5F, 0.0F, 0.5F, 0.9F}) {
             CAPTURE(x);
@@ -2619,7 +2640,7 @@ TEST_CASE("a level's light passes smoothly from one sample to the next, and move
     CHECK(shade_at(0.5F, 0.5F) < 100);
 }
 
-TEST_CASE("a level renderer takes one level after another, and none") {
+TEST_CASE("a level renderer loads one level after another, and none") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2643,16 +2664,16 @@ TEST_CASE("a level renderer takes one level after another, and none") {
     check_colour(scene.draw(first, {{plain(1, 255, 0, 0)}}), -0.5F, 0.0F, red);
 }
 
-TEST_CASE("a level renderer refuses a level whose parts do not fit together and keeps the one it has") {
+TEST_CASE("a level renderer rejects an inconsistent level and keeps the one it has loaded") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     level::LevelMesh good;
     add_wall(good, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
-    const std::vector<LevelTexture> pictures{{plain(2, 255, 0, 0), plain(1, 255, 0, 0)}};
+    const std::vector<LevelTexture> images{{plain(2, 255, 0, 0), plain(1, 255, 0, 0)}};
     LevelScene scene(*graphics);
-    scene.renderer.load(good, pictures);
+    scene.renderer.load(good, images);
 
     const auto refused = [&](const level::LevelMesh& mesh, const std::vector<LevelTexture>& textures) {
         CHECK_THROWS_AS(scene.renderer.load(mesh, textures), render::RenderError);
@@ -2660,38 +2681,38 @@ TEST_CASE("a level renderer refuses a level whose parts do not fit together and 
     };
     auto bad = good;
     bad.indices[4] = 4;
-    refused(bad, pictures);
+    refused(bad, images);
     bad = good;
     bad.batches[0].texture = 1;
-    refused(bad, pictures);
+    refused(bad, images);
     bad = good;
     bad.batches[0].index_count = 9;
-    refused(bad, pictures);
+    refused(bad, images);
     bad = good;
     bad.batches[0].first_index = 3;
-    refused(bad, pictures);
+    refused(bad, images);
     bad = good;
     bad.batches[0].index_count = 4;
-    refused(bad, pictures);
+    refused(bad, images);
 
     bad = good;
     bad.lightmap = {};
-    refused(bad, pictures);
+    refused(bad, images);
     bad = good;
     bad.lightmap.rgba.pop_back();
-    refused(bad, pictures);
+    refused(bad, images);
 
     refused(good, {});
     refused(good, {{}});
     refused(good, {{plain(2, 255, 0, 0), plain(2, 255, 0, 0)}});
     refused(good, {{plain(1, 255, 0, 0), plain(1, 255, 0, 0)}});
-    auto short_of_pixels = pictures;
+    auto short_of_pixels = images;
     short_of_pixels[0][0].rgba.pop_back();
     refused(good, short_of_pixels);
-    refused(good, {{formats::Picture{0, 0, false, {}}}});
+    refused(good, {{formats::Image{0, 0, false, {}}}});
 }
 
-TEST_CASE("a level's water looked down on glints by the alpha of what it mirrors and lets a quarter through") {
+TEST_CASE("a level's water seen from above adds specular by its environment map's alpha and transmits a quarter") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2703,22 +2724,22 @@ TEST_CASE("a level's water looked down on glints by the alpha of what it mirrors
     const auto from_above = far_towards({0.0F, 1.0F, 0.0F});
     LevelScene scene(*graphics);
 
-    level::WaterPictures water{picture(1, 1, {40, 80, 120, 255}), level_waves};
+    level::WaterTextures water{image(1, 1, {40, 80, 120, 255}), flat_bump_map};
     scene.renderer.load(mesh, textures, &water);
     auto drawn = scene.draw_with_water(from_above);
     check_colour(drawn, -0.5F, 0.0F, {159, 86, 67});
     check_colour(drawn, 0.5F, 0.0F, red);
 
-    water.mirrored = picture(1, 1, {40, 80, 120, 102});
+    water.reflection = image(1, 1, {40, 80, 120, 102});
     scene.renderer.load(mesh, textures, &water);
     check_colour(scene.draw_with_water(from_above), -0.5F, 0.0F, {102, 34, 27});
 
-    water.mirrored = picture(1, 1, {40, 80, 120, 0});
+    water.reflection = image(1, 1, {40, 80, 120, 0});
     scene.renderer.load(mesh, textures, &water);
     check_colour(scene.draw_with_water(from_above), -0.5F, 0.0F, {64, 0, 0});
 }
 
-TEST_CASE("a level's water mirrors more the lower it is looked at from, and is not seen through from low down") {
+TEST_CASE("a level's water reflects more the lower the view angle, and is opaque from low down") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2729,7 +2750,7 @@ TEST_CASE("a level's water mirrors more the lower it is looked at from, and is n
     const std::vector<LevelTexture> textures{{plain(1, 255, 0, 0)}};
     LevelScene scene(*graphics);
 
-    level::WaterPictures water{picture(1, 1, {40, 80, 120, 0}), level_waves};
+    level::WaterTextures water{image(1, 1, {40, 80, 120, 0}), flat_bump_map};
     scene.renderer.load(mesh, textures, &water);
     check_colour(scene.draw_with_water(far_towards({0.0F, 0.0F, -1.0F})), 0.0F, 0.0F, {40, 80, 120});
     check_colour(scene.draw_with_water(far_towards({0.0F, 0.6F, -0.8F})), 0.0F, 0.0F, {16, 32, 48});
@@ -2737,12 +2758,12 @@ TEST_CASE("a level's water mirrors more the lower it is looked at from, and is n
     // From under the water.
     check_colour(scene.draw_with_water(far_towards({0.0F, -1.0F, 0.0F})), 0.0F, 0.0F, {40, 80, 120});
 
-    water.mirrored = picture(1, 1, {40, 80, 120, 255});
+    water.reflection = image(1, 1, {40, 80, 120, 255});
     scene.renderer.load(mesh, textures, &water);
     check_colour(scene.draw_with_water(far_towards({0.0F, 0.0F, -1.0F})), 0.0F, 0.0F, {168, 195, 209});
 }
 
-TEST_CASE("which part of its picture a level's water mirrors goes by the way to the eye across the ground") {
+TEST_CASE("a level's water samples its environment map by the horizontal direction to the camera") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2752,20 +2773,20 @@ TEST_CASE("which part of its picture a level's water mirrors goes by the way to 
     LevelScene scene(*graphics);
 
     // Red on the left and green on the right.
-    level::WaterPictures water{picture(4, 1, {255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0}), level_waves};
+    level::WaterTextures water{image(4, 1, {255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0}), flat_bump_map};
     scene.renderer.load(mesh, {}, &water);
     check_colour(scene.draw_with_water(far_towards({0.3F, 0.0F, -0.954F})), 0.0F, 0.0F, red);
     check_colour(scene.draw_with_water(far_towards({-0.3F, 0.0F, -0.954F})), 0.0F, 0.0F, green);
     check_colour(scene.draw_with_water(far_towards({0.3F, 0.0F, 0.954F})), 0.0F, 0.0F, red);
 
     // Red at the top and green at the bottom.
-    water.mirrored = picture(1, 4, {255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0});
+    water.reflection = image(1, 4, {255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0});
     scene.renderer.load(mesh, {}, &water);
     check_colour(scene.draw_with_water(far_towards({0.954F, 0.0F, 0.3F})), 0.0F, 0.0F, red);
     check_colour(scene.draw_with_water(far_towards({0.954F, 0.0F, -0.3F})), 0.0F, 0.0F, green);
 }
 
-TEST_CASE("the wave picture bends what a level's water mirrors, turned and slid by the water's motion") {
+TEST_CASE("the wave bump map perturbs a level's water reflection, rotated and scrolled by the water's motion") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2774,48 +2795,48 @@ TEST_CASE("the wave picture bends what a level's water mirrors, turned and slid 
     add_water(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F, {0.25F, 0.5F});
     LevelScene scene(*graphics);
 
-    // Black, then 64 more red with each of four pixels, then red: 0.04 of the picture's width
+    // Black, then 64 more red with each of four texels, then red: 0.04 of the texture's width
     // makes 51 of red where it rises.
-    formats::Picture rising{20, 1, true, {}};
+    formats::Image rising{20, 1, true, {}};
     for (int column = 0; column < 20; ++column) {
         const auto redness = static_cast<std::uint8_t>(std::clamp((column - 8) * 64, 0, 255));
         rising.rgba.insert(rising.rgba.end(), {std::byte{redness}, std::byte{0}, std::byte{0}, std::byte{0}});
     }
-    // Mirrors 0.46 of the way across the picture, between the pixel that is black and the first that is not.
-    const auto eye = far_towards({0.04F, 0.0F, -1.0F});
+    // Reflects 0.46 of the way across the texture, between the last black texel and the first that is not.
+    const auto camera_position = far_towards({0.04F, 0.0F, -1.0F});
     const level::WaterMotion still;
     const level::WaterMotion quarter_turn{{0.0F, 0.0F}, {0.0F, 1.0F}};
-    const auto redness_with = [&](const level::WavePicture& waves, const level::WaterMotion& motion) {
-        const level::WaterPictures water{rising, waves};
+    const auto redness_with = [&](const level::WaveBumpMap& waves, const level::WaterMotion& motion) {
+        const level::WaterTextures water{rising, waves};
         scene.renderer.load(mesh, {}, &water);
-        const auto colour = colour_at(scene.draw_with_water(eye, motion), 0.0F, 0.0F);
+        const auto colour = colour_at(scene.draw_with_water(camera_position, motion), 0.0F, 0.0F);
         CHECK(colour[1] == 0);
         CHECK(colour[2] == 0);
         return colour[0];
     };
-    const int unbent = 45;
-    const int bent_right = 96;
+    const int unperturbed = 45;
+    const int perturbed_right = 96;
 
-    CHECK(std::abs(redness_with(level_waves, still) - unbent) <= slack);
-    CHECK(std::abs(redness_with(waves_of_one_slope(127, 0), still) - bent_right) <= slack);
-    CHECK(redness_with(waves_of_one_slope(-127, 0), still) == 0);
-    CHECK(redness_with(waves_of_one_slope(-128, 0), still) == 0);
-    // A slope downwards bends the picture downwards, which this one does not show.
-    CHECK(std::abs(redness_with(waves_of_one_slope(0, 127), still) - unbent) <= slack);
+    CHECK(std::abs(redness_with(flat_bump_map, still) - unperturbed) <= slack);
+    CHECK(std::abs(redness_with(uniform_bump_map(127, 0), still) - perturbed_right) <= slack);
+    CHECK(redness_with(uniform_bump_map(-127, 0), still) == 0);
+    CHECK(redness_with(uniform_bump_map(-128, 0), still) == 0);
+    // A downward slope perturbs the lookup downwards, which this texture does not show.
+    CHECK(std::abs(redness_with(uniform_bump_map(0, 127), still) - unperturbed) <= slack);
 
-    CHECK(std::abs(redness_with(waves_of_one_slope(127, 0), quarter_turn) - unbent) <= slack);
-    CHECK(std::abs(redness_with(waves_of_one_slope(0, 127), quarter_turn) - bent_right) <= slack);
-    CHECK(redness_with(waves_of_one_slope(0, -127), quarter_turn) == 0);
+    CHECK(std::abs(redness_with(uniform_bump_map(127, 0), quarter_turn) - unperturbed) <= slack);
+    CHECK(std::abs(redness_with(uniform_bump_map(0, 127), quarter_turn) - perturbed_right) <= slack);
+    CHECK(redness_with(uniform_bump_map(0, -127), quarter_turn) == 0);
 
-    // The water is at a quarter of a picture that slopes one way on its left half and the other on its right.
-    const level::WavePicture two_slopes{2, 1, {127, 0, -127, 0}};
-    CHECK(std::abs(redness_with(two_slopes, still) - bent_right) <= slack);
+    // The water is at u = 0.25 of a bump map that slopes one way on its left half and the other on its right.
+    const level::WaveBumpMap two_slopes{2, 1, {127, 0, -127, 0}};
+    CHECK(std::abs(redness_with(two_slopes, still) - perturbed_right) <= slack);
     CHECK(redness_with(two_slopes, {{0.5F, 0.0F}, {1.0F, 0.0F}}) == 0);
-    CHECK(std::abs(redness_with(two_slopes, {{0.25F, 0.0F}, {1.0F, 0.0F}}) - unbent) <= slack);
-    CHECK(std::abs(redness_with(two_slopes, {{0.0F, 0.75F}, {1.0F, 0.0F}}) - bent_right) <= slack);
+    CHECK(std::abs(redness_with(two_slopes, {{0.25F, 0.0F}, {1.0F, 0.0F}}) - unperturbed) <= slack);
+    CHECK(std::abs(redness_with(two_slopes, {{0.0F, 0.75F}, {1.0F, 0.0F}}) - perturbed_right) <= slack);
 }
 
-TEST_CASE("a level's water faces the eye a little more where its waves lean to it, and never less") {
+TEST_CASE("a level's water faces the camera a little more where its waves tilt its normal towards it, and never less") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2823,28 +2844,28 @@ TEST_CASE("a level's water faces the eye a little more where its waves lean to i
     level::LevelMesh mesh;
     add_water(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F);
     LevelScene scene(*graphics);
-    const auto brightness = [&](const level::WavePicture& waves, glm::vec3 towards, const level::WaterMotion& motion) {
-        const level::WaterPictures water{picture(1, 1, {255, 255, 255, 0}), waves};
+    const auto brightness = [&](const level::WaveBumpMap& waves, glm::vec3 towards, const level::WaterMotion& motion) {
+        const level::WaterTextures water{image(1, 1, {255, 255, 255, 0}), waves};
         scene.renderer.load(mesh, {}, &water);
         return colour_at(scene.draw_with_water(far_towards(towards), motion), 0.0F, 0.0F)[0];
     };
     const level::WaterMotion still;
     const level::WaterMotion quarter_turn{{0.0F, 0.0F}, {0.0F, 1.0F}};
-    const int leaning = 250; // a fiftieth less of what it mirrors
+    const int leaning = 250; // a fiftieth less of its reflection
 
-    CHECK(brightness(level_waves, {1.0F, 0.0F, 0.0F}, still) == 255);
-    CHECK(std::abs(brightness(waves_of_one_slope(127, 0), {1.0F, 0.0F, 0.0F}, still) - leaning) <= 1);
-    CHECK(brightness(waves_of_one_slope(-127, 0), {1.0F, 0.0F, 0.0F}, still) == 255);
-    CHECK(brightness(waves_of_one_slope(127, 0), {-1.0F, 0.0F, 0.0F}, still) == 255);
-    CHECK(brightness(waves_of_one_slope(127, 0), {0.0F, 0.0F, 1.0F}, still) == 255);
-    CHECK(std::abs(brightness(waves_of_one_slope(0, 127), {0.0F, 0.0F, 1.0F}, still) - leaning) <= 1);
+    CHECK(brightness(flat_bump_map, {1.0F, 0.0F, 0.0F}, still) == 255);
+    CHECK(std::abs(brightness(uniform_bump_map(127, 0), {1.0F, 0.0F, 0.0F}, still) - leaning) <= 1);
+    CHECK(brightness(uniform_bump_map(-127, 0), {1.0F, 0.0F, 0.0F}, still) == 255);
+    CHECK(brightness(uniform_bump_map(127, 0), {-1.0F, 0.0F, 0.0F}, still) == 255);
+    CHECK(brightness(uniform_bump_map(127, 0), {0.0F, 0.0F, 1.0F}, still) == 255);
+    CHECK(std::abs(brightness(uniform_bump_map(0, 127), {0.0F, 0.0F, 1.0F}, still) - leaning) <= 1);
 
-    CHECK(std::abs(brightness(waves_of_one_slope(127, 0), {0.0F, 0.0F, 1.0F}, quarter_turn) - leaning) <= 1);
-    CHECK(brightness(waves_of_one_slope(127, 0), {1.0F, 0.0F, 0.0F}, quarter_turn) == 255);
-    CHECK(std::abs(brightness(waves_of_one_slope(0, -127), {1.0F, 0.0F, 0.0F}, quarter_turn) - leaning) <= 1);
+    CHECK(std::abs(brightness(uniform_bump_map(127, 0), {0.0F, 0.0F, 1.0F}, quarter_turn) - leaning) <= 1);
+    CHECK(brightness(uniform_bump_map(127, 0), {1.0F, 0.0F, 0.0F}, quarter_turn) == 255);
+    CHECK(std::abs(brightness(uniform_bump_map(0, -127), {1.0F, 0.0F, 0.0F}, quarter_turn) - leaning) <= 1);
 }
 
-TEST_CASE("a level's water takes the light laid on it") {
+TEST_CASE("a level's water is modulated by the lightmap") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2852,38 +2873,38 @@ TEST_CASE("a level's water takes the light laid on it") {
     level::LevelMesh mesh;
     add_water(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 0.5F);
     add_water(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 0.5F);
-    mesh.lightmap = picture(2, 2, {128, 255, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 128, 64, 255});
+    mesh.lightmap = image(2, 2, {128, 255, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 128, 64, 255});
     for (auto& corner : std::span(mesh.vertices).first(4)) {
         corner.lightmap_coordinates = {1.5F, 1.5F};
     }
     for (auto& corner : std::span(mesh.vertices).last(4)) {
         corner.lightmap_coordinates = {0.5F, 0.5F};
     }
-    const level::WaterPictures water{picture(1, 1, {200, 100, 50, 0}), level_waves};
-    const auto eye = far_towards({0.0F, 0.0F, -1.0F});
+    const level::WaterTextures water{image(1, 1, {200, 100, 50, 0}), flat_bump_map};
+    const auto camera_position = far_towards({0.0F, 0.0F, -1.0F});
     LevelScene scene(*graphics);
     scene.renderer.load(mesh, {}, &water);
 
-    auto drawn = scene.draw_with_water(eye);
+    auto drawn = scene.draw_with_water(camera_position);
     check_colour(drawn, -0.5F, 0.0F, {200, 50, 13});
     check_colour(drawn, 0.5F, 0.0F, {100, 100, 0});
 
     scene.renderer.lit = false;
-    drawn = scene.draw_with_water(eye);
+    drawn = scene.draw_with_water(camera_position);
     check_colour(drawn, -0.5F, 0.0F, {200, 100, 50});
     check_colour(drawn, 0.5F, 0.0F, {200, 100, 50});
 
-    // The light of the water moves with that of the walls: half a sample towards the black one.
+    // The water's lightmap lookup is shifted with that of the walls: half a texel towards the black one.
     scene.renderer.lit = true;
-    scene.renderer.lightmap_shift = -0.5F;
+    scene.renderer.lightmap_offset = -0.5F;
     for (auto& corner : std::span(mesh.vertices).first(4)) {
         corner.lightmap_coordinates = {1.0F, 2.0F};
     }
     scene.renderer.load(mesh, {}, &water);
-    check_colour(scene.draw_with_water(eye), -0.5F, 0.0F, {0, 0, 0});
+    check_colour(scene.draw_with_water(camera_position), -0.5F, 0.0F, {0, 0, 0});
 }
 
-TEST_CASE("a level's water is seen from both sides, and hides what is drawn after it") {
+TEST_CASE("a level's water is double-sided, and occludes what is drawn after it") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2894,7 +2915,7 @@ TEST_CASE("a level's water is seen from both sides, and hides what is drawn afte
     add_water(mesh, -1.0F, 0.0F, 1.0F, 1.0F, 0.5F);
     add_water(mesh, -1.0F, -1.0F, 1.0F, 0.0F, 0.5F, {0.5F, 0.5F}, true);
     const std::vector<LevelTexture> textures{{plain(1, 255, 0, 0)}};
-    const level::WaterPictures water{picture(1, 1, {0, 0, 0, 255}), level_waves};
+    const level::WaterTextures water{image(1, 1, {0, 0, 0, 255}), flat_bump_map};
     const auto from_above = far_towards({0.0F, 1.0F, 0.0F});
     const Rgb over_red{159, 86, 67};
     const Rgb over_the_background{96, 86, 131};
@@ -2921,7 +2942,7 @@ TEST_CASE("a level's water is seen from both sides, and hides what is drawn afte
     check_colour(drawn, 0.5F, 0.5F, red);
 }
 
-TEST_CASE("a level renderer draws the water it has pictures for, of a level with walls or without") {
+TEST_CASE("a level renderer draws the water it has textures for, of a level with walls or without") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -2934,55 +2955,55 @@ TEST_CASE("a level renderer draws the water it has pictures for, of a level with
     level::LevelMesh dry;
     add_wall(dry, -1.0F, -1.0F, 0.0F, 1.0F, 1.0F, 0);
     const std::vector<LevelTexture> textures{{plain(1, 255, 0, 0)}};
-    const level::WaterPictures water{picture(1, 1, {40, 80, 120, 0}), level_waves};
-    const auto eye = far_towards({0.0F, 0.0F, -1.0F});
+    const level::WaterTextures water{image(1, 1, {40, 80, 120, 0}), flat_bump_map};
+    const auto camera_position = far_towards({0.0F, 0.0F, -1.0F});
     const Rgb mirrored{40, 80, 120};
     LevelScene scene(*graphics);
 
-    check_colour(scene.draw_with_water(eye), 0.0F, 0.0F, background);
+    check_colour(scene.draw_with_water(camera_position), 0.0F, 0.0F, background);
 
     scene.renderer.load(mesh, textures);
-    auto drawn = scene.draw_with_water(eye);
+    auto drawn = scene.draw_with_water(camera_position);
     check_colour(drawn, -0.5F, 0.0F, red);
     check_colour(drawn, 0.5F, 0.0F, background);
 
     scene.renderer.load(mesh, textures, &water);
-    drawn = scene.draw_with_water(eye);
+    drawn = scene.draw_with_water(camera_position);
     check_colour(drawn, -0.5F, 0.0F, mirrored);
     check_colour(drawn, 0.5F, 0.0F, mirrored);
     // Only what is asked for is drawn.
     check_colour(scene.draw(), 0.5F, 0.0F, background);
 
     scene.renderer.load(water_alone, {}, &water);
-    drawn = scene.draw_with_water(eye);
+    drawn = scene.draw_with_water(camera_position);
     check_colour(drawn, -0.5F, 0.0F, background);
     check_colour(drawn, 0.5F, 0.0F, mirrored);
 
     scene.renderer.load(water_alone, {});
-    check_colour(scene.draw_with_water(eye), 0.5F, 0.0F, background);
+    check_colour(scene.draw_with_water(camera_position), 0.5F, 0.0F, background);
 
     scene.renderer.load(mesh, textures, &water);
     scene.renderer.load(dry, textures, &water);
-    drawn = scene.draw_with_water(eye);
+    drawn = scene.draw_with_water(camera_position);
     check_colour(drawn, -0.5F, 0.0F, red);
     check_colour(drawn, 0.5F, 0.0F, background);
 }
 
-TEST_CASE("a level renderer refuses water whose parts do not fit together and keeps the level it has") {
+TEST_CASE("a level renderer rejects inconsistent water and keeps the level it has loaded") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     level::LevelMesh good;
     add_water(good, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F);
-    const level::WaterPictures water{picture(1, 1, {40, 80, 120, 0}), level_waves};
-    const auto eye = far_towards({0.0F, 0.0F, -1.0F});
+    const level::WaterTextures water{image(1, 1, {40, 80, 120, 0}), flat_bump_map};
+    const auto camera_position = far_towards({0.0F, 0.0F, -1.0F});
     LevelScene scene(*graphics);
     scene.renderer.load(good, {}, &water);
 
-    const auto refused = [&](const level::LevelMesh& mesh, const level::WaterPictures* pictures) {
-        CHECK_THROWS_AS(scene.renderer.load(mesh, {}, pictures), render::RenderError);
-        check_colour(scene.draw_with_water(eye), 0.0F, 0.0F, {40, 80, 120});
+    const auto refused = [&](const level::LevelMesh& mesh, const level::WaterTextures* images) {
+        CHECK_THROWS_AS(scene.renderer.load(mesh, {}, images), render::RenderError);
+        check_colour(scene.draw_with_water(camera_position), 0.0F, 0.0F, {40, 80, 120});
     };
     auto bad = good;
     bad.water_index_count = 9;
@@ -3005,27 +3026,27 @@ TEST_CASE("a level renderer refuses water whose parts do not fit together and ke
     bad.lightmap = {};
     refused(bad, &water);
 
-    auto pictures = water;
-    pictures.waves.slopes.pop_back();
-    refused(good, &pictures);
-    pictures = water;
-    pictures.waves = {0, 1, {}};
-    refused(good, &pictures);
-    pictures = water;
-    pictures.waves = {2, 1, {0, 0}};
-    refused(good, &pictures);
-    pictures = water;
-    pictures.mirrored.rgba.pop_back();
-    refused(good, &pictures);
-    pictures = water;
-    pictures.mirrored = {};
-    refused(good, &pictures);
+    auto images = water;
+    images.bump_map.slopes.pop_back();
+    refused(good, &images);
+    images = water;
+    images.bump_map = {0, 1, {}};
+    refused(good, &images);
+    images = water;
+    images.bump_map = {2, 1, {0, 0}};
+    refused(good, &images);
+    images = water;
+    images.reflection.rgba.pop_back();
+    refused(good, &images);
+    images = water;
+    images.reflection = {};
+    refused(good, &images);
 }
 
 namespace {
 
-// Says that the four corners added last are of a face that looks along z, whose lightmap runs
-// along x and y.
+// Marks the four vertices added last as a face with its normal along z, whose lightmap
+// axes are x and y.
 void face_along_z(level::LevelMesh& mesh) {
     for (auto& corner : std::span(mesh.vertices).last(4)) {
         corner.normal = {0, 0, -1};
@@ -3042,14 +3063,14 @@ level::Colour mixed(const level::Colour& fog, const level::Colour& own, float le
     return {fog[0] + (own[0] - fog[0]) * left, fog[1] + (own[1] - fog[1]) * left, fog[2] + (own[2] - fog[2]) * left};
 }
 
-// Where the pixel that `check_colour` reads at x and y has its middle.
-glm::vec2 middle_of_pixel(float x, float y) {
-    return {x + to_pixel_middle, y - to_pixel_middle};
+// The centre of the pixel that `check_colour` reads at x and y.
+glm::vec2 pixel_centre(float x, float y) {
+    return {x + to_pixel_centre, y - to_pixel_centre};
 }
 
-// From the origin along +z, as deep as wide and high: a face one unit deep fills the picture
+// From the origin along +z with a 90-degree field of view: a face at depth 1 fills the frame
 // from -1 to 1.
-glm::mat4 quarter_turn_wide() {
+glm::mat4 perspective_90_degrees() {
     return ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 0.1F, 100.0F) *
            glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, 1.0F, 0.0F));
 }
@@ -3058,7 +3079,7 @@ constexpr level::Colour warm{1.0F, 0.5F, 0.25F};
 
 } // namespace
 
-TEST_CASE("a moving light is shown on a level's wall wherever it gives more than the wall's own light") {
+TEST_CASE("a moving light shows on a level's wall wherever it exceeds the wall's lightmap") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -3070,7 +3091,7 @@ TEST_CASE("a moving light is shown on a level's wall wherever it gives more than
     const std::vector<LevelTexture> textures{{plain(1, 255, 255, 255)}};
     LevelScene scene(*graphics);
     scene.renderer.load(mesh, textures);
-    const auto over = middle_of_pixel(0.0F, 0.0F);
+    const auto over = pixel_centre(0.0F, 0.0F);
 
     check_colour(scene.draw(), 0.0F, 0.0F, {0, 0, 0});
 
@@ -3083,19 +3104,19 @@ TEST_CASE("a moving light is shown on a level's wall wherever it gives more than
     check_colour(drawn, 0.5F, 0.25F, {175, 88, 44});
     check_colour(drawn, -0.25F, 0.5F, {175, 88, 44});
 
-    SUBCASE("as the level module has it, everywhere") {
+    SUBCASE("as the level module computes it, everywhere") {
         const level::MovingLight light{{0.3F, -0.2F, -0.4F}, 1.5F, 0.25F, warm};
         scene.renderer.lights = {light};
         drawn = scene.draw();
         const formats::LevelBsp::Plane plane{{0, 0, -1}, 0.0F, 2};
         for (const float x : {-0.875F, -0.5F, 0.0F, 0.25F, 0.5F, 0.875F}) {
             for (const float y : {-0.875F, -0.25F, 0.0F, 0.5F, 0.875F}) {
-                const auto at = middle_of_pixel(x, y);
+                const auto at = pixel_centre(x, y);
                 check_colour(drawn, x, y, as_drawn(light.on(plane, {0, 1}, {at.x, at.y, 0.0F})));
             }
         }
     }
-    SUBCASE("a light away from the wall reaches less far, less what its extra gives back") {
+    SUBCASE("a light off the wall has a shorter range on it, less what its extra gives back") {
         scene.renderer.lights = {{{over.x, over.y, -1.0F}, 2.0F, 0.5F, warm}};
         drawn = scene.draw();
         check_colour(drawn, 0.0F, 0.0F, {191, 96, 48});
@@ -3104,7 +3125,7 @@ TEST_CASE("a moving light is shown on a level's wall wherever it gives more than
         scene.renderer.lights = {{{over.x, over.y, 1.0F}, 2.0F, 0.5F, warm}};
         check_colour(scene.draw(), 0.0F, 0.0F, {191, 96, 48});
     }
-    SUBCASE("each of red, green and blue is the more of the wall's light and the moving light's") {
+    SUBCASE("each colour channel is the maximum of the wall's lightmap and the moving light") {
         mesh.lightmap = plain(2, 100, 100, 100);
         scene.renderer.load(mesh, textures);
         drawn = scene.draw();
@@ -3118,17 +3139,17 @@ TEST_CASE("a moving light is shown on a level's wall wherever it gives more than
         check_colour(drawn, 0.75F, 0.0F, {159, 255, 40});
         check_colour(drawn, 0.0F, 0.0F, {255, 128, 64});
     }
-    SUBCASE("the wall's texture is drawn times it") {
+    SUBCASE("the wall's texture is modulated by it") {
         scene.renderer.load(mesh, std::vector<LevelTexture>{{plain(1, 200, 100, 255)}});
         check_colour(scene.draw(), 0.0F, 0.0F, {200, 50, 64});
     }
-    SUBCASE("walls without their light take none of it") {
+    SUBCASE("walls drawn unlit take none of it") {
         scene.renderer.lit = false;
         check_colour(scene.draw(), 0.75F, 0.0F, white);
     }
     SUBCASE("no more lights than the game keeps are shown") {
         const level::MovingLight dark{{0, 0, 5}, 1.0F, 0.0F, {}};
-        std::vector<level::MovingLight> lights(level::most_moving_lights, dark);
+        std::vector<level::MovingLight> lights(level::max_moving_lights, dark);
         lights.push_back(scene.renderer.lights.front());
         scene.renderer.lights = lights;
         check_colour(scene.draw(), 0.0F, 0.0F, {0, 0, 0});
@@ -3138,7 +3159,7 @@ TEST_CASE("a moving light is shown on a level's wall wherever it gives more than
     }
 }
 
-TEST_CASE("a moving light falls on a model of a level where the model stands") {
+TEST_CASE("a moving light lights a level's model at the model's world transform") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -3150,24 +3171,24 @@ TEST_CASE("a moving light falls on a model of a level where the model stands") {
     mesh.lightmap = plain(2, 0, 0, 0);
     LevelScene scene(*graphics);
     scene.renderer.load(mesh, std::vector<LevelTexture>{{plain(1, 255, 255, 255)}});
-    const auto over = middle_of_pixel(0.5F, 0.5F);
+    const auto over = pixel_centre(0.5F, 0.5F);
     scene.renderer.lights = {{{over.x, over.y, 0.0F}, 1.0F, 0.0F, warm}};
 
     check_colour(scene.draw(), -0.5F, -0.5F, {0, 0, 0});
 
-    scene.model_places = {glm::mat4(1.0F), glm::translate(glm::mat4(1.0F), {1.0F, 1.0F, 0.0F})};
+    scene.model_transforms = {glm::mat4(1.0F), glm::translate(glm::mat4(1.0F), {1.0F, 1.0F, 0.0F})};
     auto drawn = scene.draw();
     check_colour(drawn, 0.5F, 0.5F, {255, 128, 64});
     check_colour(drawn, 0.75F, 0.5F, {191, 96, 48});
 
-    // A quarter turn about x lays the model flat, seen from above: x to the right and z up the
-    // picture. The light is a quarter of a unit over it.
+    // A 90-degree rotation about x lays the model flat, seen from above: x to the right and z up
+    // the frame. The light is a quarter of a unit above it.
     const float height = 0.5F;
-    scene.model_places[1] = glm::translate(glm::mat4(1.0F), {1.0F, height, 0.5F}) *
+    scene.model_transforms[1] = glm::translate(glm::mat4(1.0F), {1.0F, height, 0.5F}) *
                             glm::rotate(glm::mat4(1.0F), glm::half_pi<float>(), {1.0F, 0.0F, 0.0F});
     scene.to_clip = flat_view().projection *
                     glm::lookAtLH(glm::vec3(0.0F, 5.0F, 0.0F), glm::vec3(0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
-    const auto under = middle_of_pixel(0.5F, 0.0F);
+    const auto under = pixel_centre(0.5F, 0.0F);
     scene.renderer.lights = {{{under.x, height + 0.25F, under.y}, 2.0F, 0.0F, warm}};
     drawn = scene.draw();
     check_colour(drawn, 0.5F, 0.0F, {223, 112, 56});
@@ -3176,7 +3197,7 @@ TEST_CASE("a moving light falls on a model of a level where the model stands") {
     check_colour(drawn, 0.5F, 0.75F, background);
 }
 
-TEST_CASE("a level's water takes a moving light as its walls do") {
+TEST_CASE("a level's water is lit by a moving light as its walls are") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -3185,24 +3206,24 @@ TEST_CASE("a level's water takes a moving light as its walls do") {
     add_water(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.5F);
     face_along_z(mesh);
     mesh.lightmap = plain(2, 0, 0, 0);
-    const level::WaterPictures water{picture(1, 1, {200, 100, 50, 0}), level_waves};
-    const auto eye = far_towards({0.0F, 0.0F, -1.0F});
+    const level::WaterTextures water{image(1, 1, {200, 100, 50, 0}), flat_bump_map};
+    const auto camera_position = far_towards({0.0F, 0.0F, -1.0F});
     LevelScene scene(*graphics);
     scene.renderer.load(mesh, {}, &water);
-    const auto over = middle_of_pixel(0.0F, 0.0F);
+    const auto over = pixel_centre(0.0F, 0.0F);
 
-    check_colour(scene.draw_with_water(eye), 0.0F, 0.0F, {0, 0, 0});
+    check_colour(scene.draw_with_water(camera_position), 0.0F, 0.0F, {0, 0, 0});
 
     scene.renderer.lights = {{{over.x, over.y, 0.5F}, 2.0F, 0.0F, warm}};
-    auto drawn = scene.draw_with_water(eye);
+    auto drawn = scene.draw_with_water(camera_position);
     check_colour(drawn, 0.0F, 0.0F, {200, 50, 13});
     check_colour(drawn, 0.75F, 0.0F, {125, 31, 8});
 
     scene.renderer.lit = false;
-    check_colour(scene.draw_with_water(eye), 0.75F, 0.0F, {200, 100, 50});
+    check_colour(scene.draw_with_water(camera_position), 0.75F, 0.0F, {200, 100, 50});
 }
 
-TEST_CASE("fog hides a level's walls by how deep into the view they lie, and its water by how far it is") {
+TEST_CASE("fog is applied to a level's walls by view depth, and to its water by distance from the camera") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -3210,9 +3231,9 @@ TEST_CASE("fog hides a level's walls by how deep into the view they lie, and its
     const level::Colour haze{0.0F, 0.5F, 0.0F};
     const std::vector<LevelTexture> textures{{plain(1, 255, 255, 255)}};
     LevelScene scene(*graphics);
-    scene.to_clip = quarter_turn_wide();
+    scene.to_clip = perspective_90_degrees();
 
-    SUBCASE("a wall across the view is as deep in the fog everywhere") {
+    SUBCASE("a wall perpendicular to the view axis is equally fogged everywhere") {
         level::LevelMesh mesh;
         add_wall(mesh, -3.0F, -3.0F, 3.0F, 3.0F, 3.0F, 0);
         scene.renderer.load(mesh, textures);
@@ -3229,14 +3250,14 @@ TEST_CASE("fog hides a level's walls by how deep into the view they lie, and its
         check_colour(scene.draw(), 0.5F, 0.5F, white);
         scene.renderer.fog = level::Fog{haze, 1.0F, 2.5F, 0.0F, 0.0F};
         check_colour(scene.draw(), 0.5F, 0.5F, {0, 128, 0});
-        // The game's sum leaves everything clear when the fog ends before it starts.
+        // The game's formula leaves everything unfogged when the fog ends before it starts.
         scene.renderer.fog = level::Fog{haze, 2.0F, 1.0F, 0.0F, 0.0F};
         check_colour(scene.draw(), 0.5F, 0.5F, white);
 
         scene.renderer.fog.reset();
         check_colour(scene.draw(), 0.9F, -0.9F, white);
     }
-    SUBCASE("the fog goes over the light and the texture of a wall") {
+    SUBCASE("the fog is applied over the lighting and the texture of a wall") {
         level::LevelMesh mesh;
         add_wall(mesh, -3.0F, -3.0F, 3.0F, 3.0F, 3.0F, 0);
         mesh.lightmap = plain(2, 128, 128, 128);
@@ -3244,52 +3265,52 @@ TEST_CASE("fog hides a level's walls by how deep into the view they lie, and its
         scene.renderer.fog = level::Fog{haze, 2.0F, 4.0F, 0.0F, 0.0F};
         check_colour(scene.draw(), 0.0F, 0.0F, {64, 64, 0});
     }
-    SUBCASE("water is deeper in the fog the farther from the eye it is") {
+    SUBCASE("water is more fogged the farther from the camera it is") {
         level::LevelMesh mesh;
         add_water(mesh, -3.0F, -3.0F, 3.0F, 3.0F, 3.0F);
-        const level::WaterPictures water{picture(1, 1, {200, 100, 50, 0}), level_waves};
+        const level::WaterTextures water{image(1, 1, {200, 100, 50, 0}), flat_bump_map};
         scene.renderer.load(mesh, {}, &water);
-        const glm::vec3 eye{0.0F};
-        const auto clear = scene.draw_with_water(eye);
+        const glm::vec3 camera_position{0.0F};
+        const auto clear = scene.draw_with_water(camera_position);
         const auto own = [&](float x, float y) {
             const auto colour = colour_at(clear, x, y);
             return level::Colour{static_cast<float>(colour[0]) / 255.0F, static_cast<float>(colour[1]) / 255.0F,
                                  static_cast<float>(colour[2]) / 255.0F};
         };
 
-        // Its fog goes by the second pair of numbers.
+        // Its fog uses the second pair of distances.
         const level::Fog fog{haze, 0.0F, 0.1F, 3.0F, 4.5F};
         scene.renderer.fog = fog;
-        const auto drawn = scene.draw_with_water(eye);
+        const auto drawn = scene.draw_with_water(camera_position);
         for (const float x : {0.0F, 0.5F, 0.75F, 0.875F}) {
             const float y = 0.0F;
-            const auto at = middle_of_pixel(x, y) * 3.0F;
-            const float left = level::Fog::left(fog.start, fog.end, glm::length(glm::vec3(at, 3.0F)));
+            const auto at = pixel_centre(x, y) * 3.0F;
+            const float left = level::Fog::factor(fog.start, fog.end, glm::length(glm::vec3(at, 3.0F)));
             check_colour(drawn, x, y, as_drawn(mixed(haze, own(x, y), left)));
         }
         CHECK(colour_at(drawn, 0.875F, 0.0F) != colour_at(clear, 0.875F, 0.0F));
     }
 }
 
-TEST_CASE("fog hides a model by how far from the eye it is") {
+TEST_CASE("fog is applied to a model by its distance from the camera") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     Scene scene(*graphics);
     model::Mesh mesh;
-    add_rectangle(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
+    add_quad(mesh, -1.0F, -1.0F, 1.0F, 1.0F, 0.0F, 0);
     const auto drawable = one_mesh({texture("wall", 0, plain(1, 255, 255, 255))}, mesh);
     auto view = flat_view();
     check_colour(scene.draw(drawable, view), 0.0F, 0.0F, white);
 
-    // The eye is five units before the model.
+    // The camera is five units in front of the model.
     const level::Colour haze{0.0F, 0.5F, 0.0F};
     view.fog = render::Fog{{0.0F, 0.5F, 0.0F}, 4.0F, 6.0F};
     auto drawn = scene.draw(view);
     for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{0.875F, 0.0F}, std::pair{-0.875F, 0.875F}}) {
-        const auto at = middle_of_pixel(x, y);
-        const float left = level::Fog::left(4.0F, 6.0F, glm::length(glm::vec3(at, 5.0F)));
+        const auto at = pixel_centre(x, y);
+        const float left = level::Fog::factor(4.0F, 6.0F, glm::length(glm::vec3(at, 5.0F)));
         check_colour(drawn, x, y, as_drawn(mixed(haze, {1.0F, 1.0F, 1.0F}, left)));
     }
     check_colour(drawn, 0.0F, 0.0F, {128, 191, 128});
@@ -3316,7 +3337,7 @@ constexpr std::uint16_t white565 = 0xFFFF;
 constexpr std::uint16_t black565 = 0;
 
 // Leaves every point of the ground its shade.
-const formats::IndexedPicture no_noise{1, 1, {128}};
+const formats::IndexedImage no_noise{1, 1, {128}};
 
 TerrainGrid level_ground(std::uint8_t shade = 255, float height = 0.0F, float water_height = 0.0F) {
     TerrainGrid grid;
@@ -3339,11 +3360,11 @@ struct TerrainScene {
         : target(graphics, frame_size), renderer(graphics, target.render_pass()), device_(graphics) {
         renderer.texture_inset = terrain::collectors_rules.texture_inset;
     }
-    ~TerrainScene() { CHECK(device_.complaints() == 0); }
+    ~TerrainScene() { CHECK(device_.validation_messages() == 0); }
 
-    // Textures of four pixels, each of one colour.
-    void load(std::initializer_list<std::uint16_t> colours, std::span<const formats::Picture> roads = {},
-              const level::WaterPictures* water = nullptr) {
+    // Textures of four texels, each of one colour.
+    void load(std::initializer_list<std::uint16_t> colours, std::span<const formats::Image> roads = {},
+              const level::WaterTextures* water = nullptr) {
         renderer.load({static_cast<std::uint32_t>(colours.size()), 2, roads, water});
         std::uint32_t number = 0;
         for (const auto colour : colours) {
@@ -3352,54 +3373,56 @@ struct TerrainScene {
     }
 
     void set_block(const TerrainGrid& grid, const TerrainQuadtree& tree, const glm::dvec3& origin = glm::dvec3(0.0),
-                   const formats::IndexedPicture& noise = no_noise) {
+                   const formats::IndexedImage& noise = no_noise) {
         renderer.set_block(0, origin, terrain::build_ground(grid, tree, noise));
     }
 
-    // Without perspective and from far away, x to the right and z up the picture, which shows
-    // `half` world units from its middle to each edge. From below, x is to the left.
+    // An orthographic projection from far away, x to the right and z up the frame, which shows
+    // `half` world units from its centre to each edge. From below, x is to the left.
     void look_straight_at(double x, double z, float half, bool from_below = false) {
         constexpr double away = 1.0e6;
-        eye = {x, from_below ? -away : away, z};
+        camera_position = {x, from_below ? -away : away, z};
         auto projection = glm::orthoLH_ZO(-half, half, -half, half, 1.0F, static_cast<float>(2.0 * away));
         projection[1][1] = -projection[1][1];
-        eye_to_clip = projection * glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, from_below ? 1.0F : -1.0F, 0.0F),
-                                                 glm::vec3(0.0F, 0.0F, 1.0F));
+        view_projection = projection * glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, from_below ? 1.0F : -1.0F, 0.0F),
+                                                     glm::vec3(0.0F, 0.0F, 1.0F));
     }
 
-    // With a view as wide and as high as the eye is over what it looks down on.
+    // A 90-degree field of view: the frame's half-extent is the camera's height above what it looks down on.
     void look_down_from(double x, double height, double z) {
-        eye = {x, height, z};
-        eye_to_clip = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
+        camera_position = {x, height, z};
+        view_projection = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
                       glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, -1.0F, 0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
     }
 
-    formats::Picture draw() {
-        return target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, eye_to_clip, eye); },
-            blue);
-    }
-
-    formats::Picture draw_with_water(const level::WaterMotion& motion = {}) {
+    formats::Image draw() {
         return target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
-                renderer.draw(commands, extent, eye_to_clip, eye);
-                renderer.draw_water(commands, extent, eye_to_clip, eye, motion);
+                renderer.draw(commands, extent, view_projection, camera_position);
             },
             blue);
     }
 
-    render::PictureTarget target;
+    formats::Image draw_with_water(const level::WaterMotion& motion = {}) {
+        return target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                renderer.draw(commands, extent, view_projection, camera_position);
+                renderer.draw_water(commands, extent, view_projection, camera_position, motion);
+            },
+            blue);
+    }
+
+    render::OffscreenTarget target;
     render::TerrainRenderer renderer;
-    glm::mat4 eye_to_clip{1.0F};
-    glm::dvec3 eye{0.0};
+    glm::mat4 view_projection{1.0F};
+    glm::dvec3 camera_position{0.0};
 
 private:
     const render::Device& device_;
 };
 
-// Four pixels a side, each quarter of one colour: `colours` are those of the upper left, the upper
-// right, the lower left and the lower right.
+// 4x4 texels, each quarter of one colour: `colours` are those of the top left, the top right,
+// the bottom left and the bottom right.
 template <typename Pixel>
 std::vector<Pixel> in_quarters(const std::array<Pixel, 4>& colours) {
     std::vector<Pixel> pixels;
@@ -3414,8 +3437,8 @@ std::vector<Pixel> in_quarters(const std::array<Pixel, 4>& colours) {
 // Red and green over blue and white.
 const std::vector<std::uint16_t> four_colours565 = in_quarters<std::uint16_t>({red565, green565, blue565, white565});
 
-formats::Picture four_colours() {
-    formats::Picture made{4, 4, true, {}};
+formats::Image four_colours() {
+    formats::Image made{4, 4, true, {}};
     for (const auto pixel : in_quarters<std::uint32_t>({0xFF0000FF, 0x00FF00FF, 0x0000FFFF, 0xFFFFFFFF})) {
         for (const int shift : {24, 16, 8, 0}) {
             made.rgba.push_back(static_cast<std::byte>(pixel >> shift & 0xFF));
@@ -3423,11 +3446,11 @@ formats::Picture four_colours() {
     }
     return made;
 }
-constexpr Rgb blue_of_picture{0, 0, 255};
+constexpr Rgb blue_of_texture{0, 0, 255};
 
-// The colours in the middles of the four quarters of the picture: upper left, upper right, lower
-// left, lower right.
-void check_quarters(const formats::Picture& drawn, const std::array<Rgb, 4>& expected) {
+// The colours at the centres of the four quarters of the frame: top left, top right, bottom
+// left, bottom right.
+void check_quarters(const formats::Image& drawn, const std::array<Rgb, 4>& expected) {
     check_colour(drawn, -0.5F, 0.5F, expected[0]);
     check_colour(drawn, 0.5F, 0.5F, expected[1]);
     check_colour(drawn, -0.5F, -0.5F, expected[2]);
@@ -3436,7 +3459,7 @@ void check_quarters(const formats::Picture& drawn, const std::array<Rgb, 4>& exp
 
 } // namespace
 
-TEST_CASE("each tile of the overworld's ground shows the texture of its number") {
+TEST_CASE("each tile of the overworld's ground shows the texture of its texture index") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -3463,7 +3486,7 @@ TEST_CASE("each tile of the overworld's ground shows the texture of its number")
     const std::array<Rgb, 4> by_tile{white, red, red, green};
     check_quarters(scene.draw(), by_tile);
 
-    SUBCASE("a texture given again takes the place of the one before") {
+    SUBCASE("a texture set again replaces the previous one") {
         scene.renderer.set_texture(0, std::vector<std::uint16_t>(4, black565));
         check_quarters(scene.draw(), {white, black, black, green});
     }
@@ -3474,13 +3497,13 @@ TEST_CASE("each tile of the overworld's ground shows the texture of its number")
         CHECK_FALSE(scene.renderer.has_block(0));
         check_quarters(scene.draw(), {background, background, background, background});
     }
-    SUBCASE("loading again leaves neither the blocks nor the textures") {
+    SUBCASE("loading again discards both the blocks and the textures") {
         scene.renderer.load({1, 2, {}, nullptr});
         CHECK(scene.renderer.block_count() == 0);
         CHECK_FALSE(scene.renderer.has_texture(0));
         check_quarters(scene.draw(), {background, background, background, background});
     }
-    SUBCASE("a block is drawn from where the eye is, however far from the world's origin both are") {
+    SUBCASE("a block is drawn camera-relative, however far from the world origin both are") {
         const glm::dvec3 far_off{3.0e9 + 100.0, 0.0, 5.0e9 + 100.0};
         scene.set_block(level_ground(), tree, far_off);
         // Two world units to a pixel, over the corner where the four tiles meet.
@@ -3490,7 +3513,7 @@ TEST_CASE("each tile of the overworld's ground shows the texture of its number")
         scene.look_straight_at(tile_size, tile_size, 64.0F);
         check_quarters(scene.draw(), by_tile);
     }
-    SUBCASE("blocks are drawn each at its own place") {
+    SUBCASE("blocks are drawn each at its own origin") {
         auto other = tiles_of_one_texture();
         for (auto& tile : other.tiles) {
             tile.texture = 1;
@@ -3503,14 +3526,14 @@ TEST_CASE("each tile of the overworld's ground shows the texture of its number")
     }
 }
 
-TEST_CASE("blocks of terrain that are out of sight are left out, by their heights too") {
+TEST_CASE("terrain blocks outside the view frustum are culled, by their heights too") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     TerrainScene scene(*graphics);
     scene.load({red565, green565});
-    CHECK(scene.renderer.blocks_in_sight() == 0);
+    CHECK(scene.renderer.visible_blocks() == 0);
     scene.set_block(level_ground(), tiles_of_one_texture());
     auto green_tiles = tiles_of_one_texture();
     for (auto& tile : green_tiles.tiles) {
@@ -3524,46 +3547,46 @@ TEST_CASE("blocks of terrain that are out of sight are left out, by their height
 
     scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size));
     check_quarters(scene.draw(), {red, red, red, red});
-    CHECK(scene.renderer.blocks_in_sight() == 1);
+    CHECK(scene.renderer.visible_blocks() == 1);
 
     scene.look_straight_at(Terrain::block_size, tile_size, static_cast<float>(tile_size));
     check_quarters(scene.draw(), {red, green, red, green});
-    CHECK(scene.renderer.blocks_in_sight() == 2);
+    CHECK(scene.renderer.visible_blocks() == 2);
 
     scene.look_straight_at(-1.0e6, tile_size, static_cast<float>(tile_size));
     check_quarters(scene.draw(), {background, background, background, background});
-    CHECK(scene.renderer.blocks_in_sight() == 0);
+    CHECK(scene.renderer.visible_blocks() == 0);
 
-    // Over the middle of the second block, which is all that the view has room for.
-    const double middle_x = Terrain::block_size * 1.5;
-    const double middle_z = Terrain::block_size * 0.5;
-    scene.look_down_from(middle_x, 1000.0, middle_z);
+    // Above the centre of the second block, the only one inside the view frustum.
+    const double centre_x = Terrain::block_size * 1.5;
+    const double centre_z = Terrain::block_size * 0.5;
+    scene.look_down_from(centre_x, 1000.0, centre_z);
     check_quarters(scene.draw(), {green, green, green, green});
-    CHECK(scene.renderer.blocks_in_sight() == 1);
+    CHECK(scene.renderer.visible_blocks() == 1);
 
-    SUBCASE("ground above the eye is behind it") {
+    SUBCASE("ground above the camera is behind it") {
         beside(5000.0F);
-        scene.look_down_from(middle_x, 1000.0, middle_z);
+        scene.look_down_from(centre_x, 1000.0, centre_z);
         check_quarters(scene.draw(), {background, background, background, background});
-        CHECK(scene.renderer.blocks_in_sight() == 0);
-        scene.look_down_from(middle_x, 6000.0, middle_z);
+        CHECK(scene.renderer.visible_blocks() == 0);
+        scene.look_down_from(centre_x, 6000.0, centre_z);
         check_quarters(scene.draw(), {green, green, green, green});
-        CHECK(scene.renderer.blocks_in_sight() == 1);
+        CHECK(scene.renderer.visible_blocks() == 1);
     }
-    SUBCASE("ground farther down than the view reaches") {
+    SUBCASE("ground beyond the far plane") {
         beside(-2.0e5F);
-        scene.look_down_from(middle_x, 1000.0, middle_z);
+        scene.look_down_from(centre_x, 1000.0, centre_z);
         check_quarters(scene.draw(), {background, background, background, background});
-        CHECK(scene.renderer.blocks_in_sight() == 0);
+        CHECK(scene.renderer.visible_blocks() == 0);
     }
-    SUBCASE("nothing is in sight once nothing is loaded") {
+    SUBCASE("nothing is visible once nothing is loaded") {
         scene.renderer.load({1, 2, {}, nullptr});
         scene.draw();
-        CHECK(scene.renderer.blocks_in_sight() == 0);
+        CHECK(scene.renderer.visible_blocks() == 0);
     }
 }
 
-TEST_CASE("the ground is seen from above and not from below") {
+TEST_CASE("the ground is back-face culled: drawn from above and not from below") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -3577,7 +3600,7 @@ TEST_CASE("the ground is seen from above and not from below") {
     check_quarters(scene.draw(), {background, background, background, background});
 }
 
-TEST_CASE("a tile's texture is laid on it by the tile's turns, mirrored or not") {
+TEST_CASE("a tile's texture is mapped by the tile's 90-degree rotation steps, mirrored or not") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -3587,41 +3610,41 @@ TEST_CASE("a tile's texture is laid on it by the tile's turns, mirrored or not")
         bool flipped;
         std::array<Rgb, 4> quarters;
     };
-    // Unturned, the picture's left is the tile's lower x and its top the higher z.
-    const std::array<Laid, 6> ways{{{0, false, {red, green, blue_of_picture, white}},
-                                    {1, false, {blue_of_picture, red, white, green}},
-                                    {2, false, {white, blue_of_picture, green, red}},
-                                    {3, false, {green, white, red, blue_of_picture}},
-                                    {0, true, {green, red, white, blue_of_picture}},
-                                    {1, true, {white, green, blue_of_picture, red}}}};
+    // Unrotated, the texture's left is the tile's lower x and its top the higher z.
+    const std::array<Laid, 6> ways{{{0, false, {red, green, blue_of_texture, white}},
+                                    {1, false, {blue_of_texture, red, white, green}},
+                                    {2, false, {white, blue_of_texture, green, red}},
+                                    {3, false, {green, white, red, blue_of_texture}},
+                                    {0, true, {green, red, white, blue_of_texture}},
+                                    {1, true, {white, green, blue_of_texture, red}}}};
     TerrainScene scene(*graphics);
     scene.renderer.load({1, 4, {}, nullptr});
     scene.renderer.set_texture(0, four_colours565);
-    // One tile fills the picture.
+    // One tile fills the frame.
     scene.look_straight_at(3.5 * tile_size, 6.5 * tile_size, static_cast<float>(cell_size));
     for (const auto& way : ways) {
         CAPTURE(way.turns);
         CAPTURE(way.flipped);
         auto tree = tiles_of_one_texture();
-        tile_at(tree, 3, 6).turns = way.turns;
+        tile_at(tree, 3, 6).quarter_turns = way.turns;
         tile_at(tree, 3, 6).flipped = way.flipped;
         scene.set_block(level_ground(), tree);
         check_quarters(scene.draw(), way.quarters);
     }
 }
 
-TEST_CASE("the ground has its shade with the noise over it, in the light of the day") {
+TEST_CASE("the ground's vertex colour is its shade with the noise applied, modulated by the day's light") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
-    // Red and blue take the one number at even x and the other at odd x, green by z.
-    const formats::IndexedPicture noise{2, 1, {0, 255}};
+    // Red and blue take one noise value at even x and the other at odd x, green by z.
+    const formats::IndexedImage noise{2, 1, {0, 255}};
     TerrainScene scene(*graphics);
     scene.load({white565});
     scene.set_block(level_ground(100), tiles_of_one_texture(), glm::dvec3(0.0), noise);
-    // The tile at the block's corner: its middle point in the middle of the picture, its corner
-    // of lowest x and z at the lower left.
+    // The tile at the block's corner: its centre point at the centre of the frame, its corner of
+    // lowest x and z at the bottom left.
     scene.look_straight_at(cell_size, cell_size, static_cast<float>(cell_size));
     const float edge = 0.98F;
 
@@ -3636,7 +3659,7 @@ TEST_CASE("the ground has its shade with the noise over it, in the light of the 
     check_colour(drawn, 0.0F, 0.0F, {73, 73, 81});
     check_colour(drawn, 0.0F, -edge, {73, 51, 81});
 
-    SUBCASE("without its light the ground shows its texture alone, without its texture its light") {
+    SUBCASE("unlit, the ground shows its texture alone; untextured, its lighting alone") {
         scene.renderer.day = {};
         scene.renderer.set_texture(0, std::vector<std::uint16_t>(4, red565));
         check_colour(scene.draw(), 0.0F, 0.0F, {117, 0, 0});
@@ -3647,7 +3670,7 @@ TEST_CASE("the ground has its shade with the noise over it, in the light of the 
         scene.renderer.lit = true;
         check_colour(scene.draw(), 0.0F, 0.0F, {117, 117, 117});
     }
-    SUBCASE("the colour stays within a byte") {
+    SUBCASE("the colour is clamped to a byte") {
         scene.set_block(level_ground(250), tiles_of_one_texture(), glm::dvec3(0.0), noise);
         scene.renderer.day = {};
         check_colour(scene.draw(), 0.0F, 0.0F, white);
@@ -3656,21 +3679,21 @@ TEST_CASE("the ground has its shade with the noise over it, in the light of the 
     }
 }
 
-TEST_CASE("a tile's piece of road is laid over its ground by the piece's own turns") {
+TEST_CASE("a tile's road piece is drawn over its ground, mapped by the piece's own rotation steps") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
-    formats::Picture half_blue{4, 4, true, {}};
-    formats::Picture nothing{4, 4, true, {}};
+    formats::Image half_blue{4, 4, true, {}};
+    formats::Image nothing{4, 4, true, {}};
     for (std::size_t pixel = 0; pixel < 16; ++pixel) {
         half_blue.rgba.insert(half_blue.rgba.end(), {std::byte{0}, std::byte{0}, std::byte{255}, std::byte{128}});
         nothing.rgba.insert(nothing.rgba.end(), {std::byte{255}, std::byte{0}, std::byte{0}, std::byte{0}});
     }
-    const std::vector<formats::Picture> pieces{four_colours(), half_blue, nothing};
+    const std::vector<formats::Image> pieces{four_colours(), half_blue, nothing};
     auto tree = tiles_of_one_texture();
     tile_at(tree, 0, 0).road = TerrainQuadtree::Road{0, 2, false};
-    tile_at(tree, 0, 0).turns = 1;
+    tile_at(tree, 0, 0).quarter_turns = 1;
     tile_at(tree, 1, 0).road = TerrainQuadtree::Road{1, 0, false};
     tile_at(tree, 0, 1).road = TerrainQuadtree::Road{2, 0, false};
     TerrainScene scene(*graphics);
@@ -3684,19 +3707,19 @@ TEST_CASE("a tile's piece of road is laid over its ground by the piece's own tur
     check_colour(drawn, -0.5F, 0.5F, white);
     check_colour(drawn, 0.5F, 0.5F, white);
 
-    // The tile with the piece of four colours, which two turns stand on its head.
+    // The tile with the piece of four colours, rotated 180 degrees by its two turns.
     scene.look_straight_at(cell_size, cell_size, static_cast<float>(cell_size));
-    check_quarters(scene.draw(), {white, blue_of_picture, green, red});
+    check_quarters(scene.draw(), {white, blue_of_texture, green, red});
 
-    SUBCASE("the road takes the light of the ground") {
+    SUBCASE("the road is lit as the ground is") {
         scene.set_block(level_ground(128), tree);
         check_quarters(scene.draw(), {Rgb{128, 128, 128}, Rgb{0, 0, 128}, Rgb{0, 128, 0}, Rgb{128, 0, 0}});
     }
-    SUBCASE("the roads can be left out") {
+    SUBCASE("the roads can be switched off") {
         scene.renderer.roads = false;
         check_quarters(scene.draw(), {white, white, white, white});
     }
-    SUBCASE("without pictures of its pieces no road is drawn") {
+    SUBCASE("without textures for its pieces no road is drawn") {
         scene.load({white565});
         scene.set_block(level_ground(), tree);
         check_quarters(scene.draw(), {white, white, white, white});
@@ -3705,12 +3728,12 @@ TEST_CASE("a tile's piece of road is laid over its ground by the piece's own tur
     }
 }
 
-TEST_CASE("ground far from the eye shows its texture blurred") {
+TEST_CASE("ground far from the camera is sampled from the mipmaps of its texture") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
-    // White in the middle, black all around: a quarter of it is white.
+    // White in the centre, black all around: a quarter of it is white.
     std::vector<std::uint16_t> framed(16, black565);
     for (const std::size_t pixel : {5U, 6U, 9U, 10U}) {
         framed[pixel] = white565;
@@ -3722,7 +3745,7 @@ TEST_CASE("ground far from the eye shows its texture blurred") {
 
     scene.look_straight_at(0.5 * tile_size, 0.5 * tile_size, static_cast<float>(cell_size));
     check_colour(scene.draw(), 0.0F, 0.0F, white);
-    // A tile to a pixel, with the middle of the tile in the middle of the pixel.
+    // One tile per pixel, with the centre of the tile at the centre of the pixel.
     scene.look_straight_at(Terrain::block_size / 2.0, Terrain::block_size / 2.0, Terrain::block_size / 2.0F);
     const auto drawn = scene.draw();
     for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{0.5F, -0.3F}, std::pair{-0.9F, 0.9F}}) {
@@ -3736,7 +3759,7 @@ TEST_CASE("ground far from the eye shows its texture blurred") {
     }
 }
 
-TEST_CASE("fog hides the overworld's ground by how deep into the view it lies") {
+TEST_CASE("fog is applied to the overworld's ground by view depth") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -3760,7 +3783,7 @@ TEST_CASE("fog hides the overworld's ground by how deep into the view it lies") 
     scene.renderer.fog = level::Fog{haze, 2000.0F, 1000.0F, 0.0F, 0.0F};
     check_colour(scene.draw(), 0.5F, 0.5F, white);
 
-    SUBCASE("the fog goes over the texture and the light of the ground") {
+    SUBCASE("the fog is applied over the texture and the lighting of the ground") {
         auto tree = tiles_of_one_texture();
         for (auto& tile : tree.tiles) {
             tile.texture = 1;
@@ -3771,29 +3794,29 @@ TEST_CASE("fog hides the overworld's ground by how deep into the view it lies") 
     }
 }
 
-TEST_CASE("a tile with water has a sheet of the game's water over it, in its own colour") {
+TEST_CASE("a tile with water has a quad of the game's water over it, in its own colour") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     auto tree = tiles_of_one_texture();
     tile_at(tree, 0, 0).water = true;
-    level::WaterPictures water{picture(1, 1, {40, 80, 120, 255}), level_waves};
+    level::WaterTextures water{image(1, 1, {40, 80, 120, 255}), flat_bump_map};
     TerrainScene scene(*graphics);
     scene.load({white565}, {}, &water);
     scene.set_block(level_ground(255, 0.0F, 100.0F), tree);
     scene.look_straight_at(cell_size, cell_size, static_cast<float>(cell_size));
 
     check_colour(scene.draw(), 0.0F, 0.0F, white);
-    // Looked down on it glints by the alpha of what it mirrors and lets a quarter through.
-    constexpr Rgb glinting{104, 118, 99};
-    check_quarters(scene.draw_with_water(), {glinting, glinting, glinting, glinting});
+    // Seen from above it adds specular by its environment map's alpha and transmits a quarter.
+    constexpr Rgb with_specular{104, 118, 99};
+    check_quarters(scene.draw_with_water(), {with_specular, with_specular, with_specular, with_specular});
 
-    SUBCASE("only the tiles with water have a sheet") {
+    SUBCASE("only the tiles with water have a water quad") {
         scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size));
-        check_quarters(scene.draw_with_water(), {white, white, glinting, white});
+        check_quarters(scene.draw_with_water(), {white, white, with_specular, white});
     }
-    SUBCASE("the water takes the light of the day that is the water's") {
+    SUBCASE("the water is lit by the day's water colour") {
         scene.renderer.day.water = {128.0F, 255.0F, 255.0F};
         check_colour(scene.draw_with_water(), 0.0F, 0.0F, {84, 118, 99});
         scene.renderer.lit = false;
@@ -3807,22 +3830,22 @@ TEST_CASE("a tile with water has a sheet of the game's water over it, in its own
         scene.set_block(level_ground(255, 200.0F, 100.0F), tree);
         check_colour(scene.draw_with_water(), 0.0F, 0.0F, white);
     }
-    SUBCASE("it is seen from below too, where the ground is not") {
-        water.mirrored = picture(1, 1, {40, 80, 120, 0});
+    SUBCASE("it is double-sided: drawn from below too, where the ground is culled") {
+        water.reflection = image(1, 1, {40, 80, 120, 0});
         scene.load({white565}, {}, &water);
         scene.set_block(level_ground(255, 0.0F, 100.0F), tree);
         scene.look_straight_at(tile_size, tile_size, static_cast<float>(tile_size), true);
         // From below, lower x is to the right.
         check_quarters(scene.draw_with_water(), {background, background, background, Rgb{17, 51, 64}});
     }
-    SUBCASE("without pictures for it no water is drawn") {
+    SUBCASE("without textures for it no water is drawn") {
         scene.load({white565});
         scene.set_block(level_ground(255, 0.0F, 100.0F), tree);
         check_colour(scene.draw_with_water(), 0.0F, 0.0F, white);
     }
 }
 
-TEST_CASE("the overworld's waves lie 16384 world units to a picture, and slide with the water's motion") {
+TEST_CASE("the overworld's wave bump map tiles every 16384 world units, and scrolls with the water's motion") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -3831,39 +3854,39 @@ TEST_CASE("the overworld's waves lie 16384 world units to a picture, and slide w
     for (auto& tile : tree.tiles) {
         tile.water = true;
     }
-    // Red on the left and green on the right, behind waves that lean one way in the left half of
-    // their picture and the other way in the right half.
-    const level::WaterPictures water{picture(2, 1, {255, 0, 0, 0, 0, 255, 0, 0}), {2, 1, {127, 0, -127, 0}}};
+    // An environment map red on the left and green on the right, and a bump map that slopes one way
+    // in its left half and the other way in its right half.
+    const level::WaterTextures water{image(2, 1, {255, 0, 0, 0, 0, 255, 0, 0}), {2, 1, {127, 0, -127, 0}}};
     TerrainScene scene(*graphics);
     scene.load({white565}, {}, &water);
     scene.set_block(level_ground(255, 0.0F, 100.0F), tree);
 
-    constexpr Rgb bent_to_green{45, 94, 0};
-    constexpr Rgb bent_to_red{63, 68, 0};
+    constexpr Rgb perturbed_to_green{45, 94, 0};
+    constexpr Rgb perturbed_to_red{63, 68, 0};
     scene.look_straight_at(4096.0, 1024.0, 64.0F, true);
-    check_colour(scene.draw_with_water(), 0.0F, 0.0F, bent_to_green);
-    check_colour(scene.draw_with_water({{0.5F, 0.0F}, {1.0F, 0.0F}}), 0.0F, 0.0F, bent_to_red);
+    check_colour(scene.draw_with_water(), 0.0F, 0.0F, perturbed_to_green);
+    check_colour(scene.draw_with_water({{0.5F, 0.0F}, {1.0F, 0.0F}}), 0.0F, 0.0F, perturbed_to_red);
     scene.look_straight_at(12288.0, 1024.0, 64.0F, true);
-    check_colour(scene.draw_with_water(), 0.0F, 0.0F, bent_to_red);
+    check_colour(scene.draw_with_water(), 0.0F, 0.0F, perturbed_to_red);
     scene.look_straight_at(4096.0 + 16384.0, 1024.0, 64.0F, true);
-    check_colour(scene.draw_with_water(), 0.0F, 0.0F, bent_to_green);
+    check_colour(scene.draw_with_water(), 0.0F, 0.0F, perturbed_to_green);
 }
 
-TEST_CASE("fog hides the overworld's water by how far from the eye it is") {
+TEST_CASE("fog is applied to the overworld's water by its distance from the camera") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     auto tree = tiles_of_one_texture();
     tile_at(tree, 0, 0).water = true;
-    const level::WaterPictures water{picture(1, 1, {40, 80, 120, 255}), level_waves};
+    const level::WaterTextures water{image(1, 1, {40, 80, 120, 255}), flat_bump_map};
     TerrainScene scene(*graphics);
     scene.load({white565}, {}, &water);
     scene.set_block(level_ground(255, 0.0F, 100.0F), tree);
     scene.look_down_from(cell_size, 3000.0, cell_size);
     check_colour(scene.draw_with_water(), 0.0F, 0.0F, {104, 118, 99});
 
-    // The ground's fog is the first pair of numbers, the water's the second.
+    // The ground's fog is the first pair of distances, the water's the second.
     const level::Colour haze{0.0F, 0.5F, 0.0F};
     scene.renderer.fog = level::Fog{haze, 1.0e6F, 2.0e6F, 2000.0F, 3800.0F};
     const auto drawn = scene.draw_with_water();
@@ -3873,7 +3896,7 @@ TEST_CASE("fog hides the overworld's water by how far from the eye it is") {
     check_colour(scene.draw_with_water(), 0.0F, 0.0F, {104, 118, 99});
 }
 
-TEST_CASE("a terrain renderer refuses what does not fit together and keeps what it has") {
+TEST_CASE("a terrain renderer rejects inconsistent data and keeps what it has loaded") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -3885,7 +3908,7 @@ TEST_CASE("a terrain renderer refuses what does not fit together and keeps what 
     CHECK_THROWS_AS(scene.renderer.set_texture(0, std::vector<std::uint16_t>(4, red565)), render::RenderError);
     CHECK_THROWS_AS(scene.renderer.set_texture(0, std::vector<std::uint16_t>{}), render::RenderError);
 
-    const std::vector<formats::Picture> uneven{plain(2, 255, 0, 0), plain(1, 255, 0, 0)};
+    const std::vector<formats::Image> uneven{plain(2, 255, 0, 0), plain(1, 255, 0, 0)};
     CHECK_THROWS_AS(scene.renderer.load({1, 2, uneven, nullptr}), render::RenderError);
     CHECK_FALSE(scene.renderer.has_texture(0));
     CHECK_THROWS_AS(scene.renderer.set_texture(0, std::vector<std::uint16_t>(4, red565)), render::RenderError);
@@ -3907,19 +3930,19 @@ TEST_CASE("a terrain renderer refuses what does not fit together and keeps what 
     check_quarters(scene.draw(), as_set);
 
     auto mesh = terrain::build_ground(level_ground(), tree, no_noise);
-    auto& middle_of_a_tile = mesh.points[terrain::GroundMesh::middle_of(4, 0)];
-    SUBCASE("a tile of a texture that was not given") {
-        middle_of_a_tile.texture = 2;
+    auto& tile_centre = mesh.points[terrain::GroundMesh::centre_of(4, 0)];
+    SUBCASE("a tile with a texture that was not set") {
+        tile_centre.texture = 2;
         CHECK_THROWS_AS(scene.renderer.set_block(0, glm::dvec3(0.0), mesh), render::RenderError);
         scene.renderer.load({2, 2, {}, nullptr});
         scene.renderer.set_texture(1, std::vector<std::uint16_t>(4, green565));
-        middle_of_a_tile.texture = 0;
+        tile_centre.texture = 0;
         CHECK_THROWS_AS(scene.renderer.set_block(0, glm::dvec3(0.0), mesh), render::RenderError);
         CHECK_FALSE(scene.renderer.has_block(0));
         return;
     }
-    SUBCASE("only the middle of a tile says what covers it") {
-        mesh.points[terrain::GroundMesh::middle_of(4, 0) - 1].texture = 2;
+    SUBCASE("only the centre point of a tile says what covers it") {
+        mesh.points[terrain::GroundMesh::centre_of(4, 0) - 1].texture = 2;
         mesh.points.front().texture = 2;
         CHECK_NOTHROW(scene.renderer.set_block(0, glm::dvec3(0.0), mesh));
     }
@@ -3931,7 +3954,7 @@ TEST_CASE("a terrain renderer refuses what does not fit together and keeps what 
         mesh.points.push_back(mesh.points.front());
         CHECK_THROWS_AS(scene.renderer.set_block(0, glm::dvec3(0.0), mesh), render::RenderError);
     }
-    SUBCASE("water that is not whole sheets") {
+    SUBCASE("water that is not whole quads") {
         mesh.water.resize(3);
         CHECK_THROWS_AS(scene.renderer.set_block(0, glm::dvec3(0.0), mesh), render::RenderError);
     }
@@ -3953,28 +3976,28 @@ TEST_CASE("a block of terrain without ground draws none") {
     scene.renderer.set_block(0, glm::dvec3(0.0), terrain::GroundMesh{});
     CHECK(scene.renderer.has_block(0));
     check_quarters(scene.draw_with_water(), {background, background, background, background});
-    CHECK(scene.renderer.blocks_in_sight() == 0);
+    CHECK(scene.renderer.visible_blocks() == 0);
 }
 
-TEST_CASE("a tile's picture is cut short of its edges by the inset, the rest spread over the tile") {
+TEST_CASE("a tile's texture coordinates are inset from the texture's edges, the rest stretched over the tile") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     TerrainScene scene(*graphics);
-    // Four pixels a side, the left half red and the right half green.
+    // 4x4 texels, the left half red and the right half green.
     scene.renderer.load({1, 4, {}, nullptr});
     scene.renderer.set_texture(0, in_quarters<std::uint16_t>({red565, green565, red565, green565}));
     scene.set_block(level_ground(), tiles_of_one_texture());
-    // One tile fills the picture.
+    // One tile fills the frame.
     scene.look_straight_at(tile_size / 2.0, tile_size / 2.0, static_cast<float>(tile_size / 2.0));
 
-    // Between the middles of the picture's second and third pixels the red turns green.
+    // Between the centres of the texture's second and third texels the red blends to green.
     const auto expected_at = [](float x, float inset) {
         const auto width = static_cast<float>(frame_size.width);
         const float across = (std::floor((x + 1.0F) / 2.0F * width) + 0.5F) / width;
-        const float in_picture = inset + across * (1.0F - 2.0F * inset);
-        const float green_share = std::clamp((in_picture - 0.375F) / 0.25F, 0.0F, 1.0F);
+        const float in_texture = inset + across * (1.0F - 2.0F * inset);
+        const float green_share = std::clamp((in_texture - 0.375F) / 0.25F, 0.0F, 1.0F);
         return as_drawn({1.0F - green_share, green_share, 0.0F});
     };
     for (const float inset : {0.0F, 1.0F / 32.0F, 0.25F, 0.375F}) {
@@ -3993,7 +4016,7 @@ TEST_CASE("a tile's picture is cut short of its edges by the inset, the rest spr
 namespace {
 
 constexpr Rgb paint{200, 100, 50};
-// Far enough from the world's corner for a float to count eighths of a world unit there.
+// Far enough from the world origin that a float resolves only eighths of a world unit there.
 constexpr double far_east = 1.9e6;
 constexpr double far_north = 1.7e6;
 
@@ -4003,68 +4026,70 @@ struct SceneryScene {
         renderer.lit = false;
         renderer.view_distance = 1.0e7F;
     }
-    ~SceneryScene() { CHECK(device_.complaints() == 0); }
+    ~SceneryScene() { CHECK(device_.validation_messages() == 0); }
 
-    // As the terrain's scene looks: x to the right and z up the picture.
+    // As the terrain's scene looks: x to the right and z up the frame.
     void look_straight_at(double x, double z, float half) {
         constexpr double away = 1.0e6;
-        eye = {x, away, z};
+        camera_position = {x, away, z};
         auto projection = glm::orthoLH_ZO(-half, half, -half, half, 1.0F, static_cast<float>(2.0 * away));
         projection[1][1] = -projection[1][1];
-        eye_to_clip =
+        view_projection =
             projection * glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, -1.0F, 0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
     }
 
     void look_down_from(double x, double height, double z) {
-        eye = {x, height, z};
-        eye_to_clip = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
+        camera_position = {x, height, z};
+        view_projection = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
                       glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, -1.0F, 0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
     }
 
-    // A quarter of a turn wide and high: what is `deep` ahead of the eye shows `deep` to each side
-    // of the middle. Turned from the world's +z towards its +x, and up from the level.
+    // A 90-degree field of view: what is `deep` ahead of the camera shows `deep` to each side of
+    // the centre. Yawed from world +z towards +x, and pitched up from the horizontal.
     void look_from(const glm::dvec3& from, float turned = 0.0F, float up = 0.0F) {
-        eye = from;
+        camera_position = from;
         const glm::vec3 ahead{std::sin(turned) * std::cos(up), std::sin(up), std::cos(turned) * std::cos(up)};
-        eye_to_clip = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
+        view_projection = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
                       glm::lookAtLH(glm::vec3(0.0F), ahead, glm::vec3(0.0F, 1.0F, 0.0F));
     }
 
-    formats::Picture draw() {
+    formats::Image draw() {
         return target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, eye_to_clip, eye); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                renderer.draw(commands, extent, view_projection, camera_position);
+            },
             blue);
     }
 
-    render::PictureTarget target;
+    render::OffscreenTarget target;
     render::SceneryRenderer renderer;
-    glm::mat4 eye_to_clip{1.0F};
-    glm::dvec3 eye{0.0};
+    glm::mat4 view_projection{1.0F};
+    glm::dvec3 camera_position{0.0};
 
 private:
     const render::Device& device_;
 };
 
-// A sheet that lies flat on the ground and faces up, `along_x` by `along_z` world units at a
-// scale of 1, its middle where a prop of it stands.
+// A quad that lies flat on the ground and faces up, `along_x` by `along_z` world units at a
+// scale of 1, centred on the position of a prop of it.
 model::Drawable sheet(float along_x, float along_z, const Rgb& colour = paint) {
     model::Mesh mesh;
     const formats::Vec3 upwards{0, 0, 1};
     const float x = along_x / 2.0F;
     const float z = along_z / 2.0F;
-    // The file's y is the world's z turned back.
+    // The file's y is the world's z negated.
     mesh.vertices = {{{-x, z, 0}, upwards, {0, 1}}, {{-x, -z, 0}, upwards, {0, 0}}, {{x, -z, 0}, upwards, {1, 0}},
                      {{x, z, 0}, upwards, {1, 1}}};
     mesh.indices = {0, 1, 2, 0, 2, 3};
     mesh.batches.push_back({0, 6, 0});
     const auto of_255 = [](int part) { return static_cast<std::uint8_t>(part); };
     return one_mesh(
-        {texture("paint", 0, picture(1, 1, {of_255(colour[0]), of_255(colour[1]), of_255(colour[2]), 255}))}, mesh);
+        {texture("paint", 0, image(1, 1, {of_255(colour[0]), of_255(colour[1]), of_255(colour[2]), 255}))}, mesh);
 }
 
-// A square sheet whose animation slides it along the world's x: by its own width in the first
+// A square quad whose animation translates it along world x: by its own width in the first
 // second, and back in the next.
-model::Drawable sliding_sheet(const Rgb& colour) {
+model::Drawable sliding_quad(const Rgb& colour) {
     auto drawable = sheet(1.0F, 1.0F, colour);
     drawable.meshes[0].bones = {0};
     drawable.models.push_back({"model", {{"bone", std::nullopt, {}, model::identity}}});
@@ -4081,7 +4106,7 @@ terrain::SceneryProp prop_at(std::size_t model, const formats::Vec3& position, f
     terrain::SceneryProp prop;
     prop.model = model;
     prop.position = position;
-    prop.placement = model::placement(position, angles, scale);
+    prop.transform = model::world_transform(position, angles, scale);
     prop.centre = position;
     prop.radius = scale;
     prop.shade = 255;
@@ -4094,7 +4119,7 @@ formats::Vec3 from_far(float x, float y, float z) {
 
 } // namespace
 
-TEST_CASE("a prop of the scenery is drawn where it stands, as finely far from the world's corner as near it") {
+TEST_CASE("a scenery prop is drawn at its position, as precisely far from the world origin as near it") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -4110,7 +4135,7 @@ TEST_CASE("a prop of the scenery is drawn where it stands, as finely far from th
     scene.look_straight_at(far_east, far_north, 1000.0F);
 
     auto drawn = scene.draw();
-    CHECK(scene.renderer.props_in_sight() == 1);
+    CHECK(scene.renderer.visible_props() == 1);
     for (const auto& [x, y] : {std::pair{0.3F, -0.2F}, std::pair{0.15F, -0.05F}, std::pair{0.45F, -0.35F}}) {
         check_colour(drawn, x, y, paint);
     }
@@ -4119,12 +4144,12 @@ TEST_CASE("a prop of the scenery is drawn where it stands, as finely far from th
         check_colour(drawn, x, y, background);
     }
 
-    SUBCASE("a prop is turned and scaled about the place it stands at") {
-        // Twice as long as wide; a quarter turn about the upright lays its length along z.
+    SUBCASE("a prop is rotated and scaled about its position") {
+        // Twice as long as wide; a 90-degree rotation about the up axis lays its length along z.
         scene.renderer.set_block(40, {prop_at(3, from_far(-500.0F, 0.0F, 400.0F), 200.0F),
                                       prop_at(3, from_far(500.0F, 0.0F, 400.0F), 200.0F, {0, 256, 0})});
         drawn = scene.draw();
-        CHECK(scene.renderer.props_in_sight() == 2);
+        CHECK(scene.renderer.visible_props() == 2);
         check_colour(drawn, -0.65F, 0.4F, paint);
         check_colour(drawn, -0.35F, 0.4F, paint);
         check_colour(drawn, -0.5F, 0.55F, background);
@@ -4132,9 +4157,9 @@ TEST_CASE("a prop of the scenery is drawn where it stands, as finely far from th
         check_colour(drawn, 0.5F, 0.25F, paint);
         check_colour(drawn, 0.65F, 0.4F, background);
     }
-    SUBCASE("the eye's place is not rounded to what a float holds so far out") {
+    SUBCASE("the camera position is not rounded to float precision so far out") {
         scene.renderer.set_block(40, {prop_at(7, from_far(1.5F, 0.0F, 0.0F))});
-        // A pixel is a sixteenth of a world unit, and the sheet starts 0.7 units right of the eye.
+        // A pixel is a sixteenth of a world unit, and the quad starts 0.7 units right of the camera.
         scene.look_straight_at(far_east + 0.3, far_north, 2.0F);
         drawn = scene.draw();
         check_colour(drawn, 0.33F, 0.0F, background);
@@ -4142,7 +4167,7 @@ TEST_CASE("a prop of the scenery is drawn where it stands, as finely far from th
         check_colour(drawn, 0.83F, 0.0F, paint);
         check_colour(drawn, 0.86F, 0.0F, background);
     }
-    SUBCASE("a block's props go with the block") {
+    SUBCASE("a block's props are dropped with the block") {
         scene.renderer.set_block(41, {prop_at(7, from_far(-600.0F, 0.0F, 600.0F), 200.0F)});
         CHECK(scene.renderer.prop_count() == 2);
         drawn = scene.draw();
@@ -4153,18 +4178,18 @@ TEST_CASE("a prop of the scenery is drawn where it stands, as finely far from th
         CHECK_FALSE(scene.renderer.has_block(40));
         CHECK(scene.renderer.prop_count() == 1);
         drawn = scene.draw();
-        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.visible_props() == 1);
         check_colour(drawn, 0.3F, -0.2F, background);
         check_colour(drawn, -0.6F, 0.6F, paint);
 
         scene.renderer.set_block(41, {});
         CHECK(scene.renderer.has_block(41));
         check_colour(scene.draw(), -0.6F, 0.6F, background);
-        CHECK(scene.renderer.props_in_sight() == 0);
+        CHECK(scene.renderer.visible_props() == 0);
     }
 }
 
-TEST_CASE("a prop of the scenery is shown by its ball, wherever in it the prop stands") {
+TEST_CASE("a scenery prop is culled by its bounding sphere, wherever in it the prop's position is") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -4173,24 +4198,24 @@ TEST_CASE("a prop of the scenery is shown by its ball, wherever in it the prop s
     scene.renderer.set_model(1, sheet(1.0F, 1.0F));
     scene.look_straight_at(far_east, far_north, 1000.0F);
 
-    // Stands outside the picture and reaches into it.
+    // Its position is outside the frame and its mesh reaches into it.
     auto reaching_in = prop_at(1, from_far(1400.0F, 0.0F, 0.0F), 1000.0F);
     reaching_in.radius = 750.0F;
     scene.renderer.set_block(0, {reaching_in});
     check_colour(scene.draw(), 0.95F, 0.0F, paint);
-    CHECK(scene.renderer.props_in_sight() == 1);
+    CHECK(scene.renderer.visible_props() == 1);
 
-    // A block's props are found in sight one by one.
+    // A block's props are culled one by one.
     scene.renderer.set_block(0, {prop_at(1, from_far(5000.0F, 0.0F, 0.0F), 500.0F),
                                  prop_at(1, from_far(-400.0F, 0.0F, 300.0F), 500.0F)});
     scene.renderer.set_block(1, {prop_at(1, from_far(0.0F, 0.0F, 9000.0F), 500.0F)});
     const auto drawn = scene.draw();
     CHECK(scene.renderer.prop_count() == 3);
-    CHECK(scene.renderer.props_in_sight() == 1);
+    CHECK(scene.renderer.visible_props() == 1);
     check_colour(drawn, -0.4F, 0.3F, paint);
 }
 
-TEST_CASE("a tree of the scenery has its leaves, which reach out of its ball and sway in the wind") {
+TEST_CASE("a scenery tree has its leaves, which extend beyond its bounding sphere and sway in the wind") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -4198,19 +4223,19 @@ TEST_CASE("a tree of the scenery has its leaves, which reach out of its ball and
     SceneryScene scene(*graphics);
     scene.look_straight_at(far_east, far_north, 1000.0F);
 
-    SUBCASE("a leaf is in the picture while the tree and its ball are out of it") {
+    SUBCASE("a leaf is inside the frame while the tree and its bounding sphere are outside it") {
         // A leaf half as wide as the tree is large, three times its size to the west of it.
         scene.renderer.set_model(1, leafy({{-3.0F, 0.0F, 0.0F}}, 0.5F, four_quarters()));
         scene.renderer.set_block(0, {prop_at(1, from_far(2500.0F, 0.0F, 0.0F), 800.0F)});
         // Seen from straight above, its top is to the north.
         check_quarters(scene.draw(), {0.1F, 0.0F}, 0.4F, upright_quarters);
-        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.visible_props() == 1);
     }
-    SUBCASE("the time that goes by is the wind's") {
+    SUBCASE("the time advanced drives the wind") {
         scene.renderer.set_model(1, leafy({{0.0F, 0.0F, 0.0F}}, 1.5F, four_quarters()));
         scene.renderer.set_block(0, {prop_at(1, from_far(0.0F, 0.0F, 0.0F), 800.0F)});
         // Just inside two opposite corners of the leaf while it is still. Rolled by 5 degrees or
-        // more, it has left the one that its slide takes it away from.
+        // more, it has left the one that its offset takes it away from.
         const auto in_both_corners = [&]() {
             const auto drawn = scene.draw();
             return colour_at(drawn, 0.56F, 0.56F) != background && colour_at(drawn, -0.56F, -0.56F) != background;
@@ -4218,7 +4243,7 @@ TEST_CASE("a tree of the scenery has its leaves, which reach out of its ball and
         CHECK(in_both_corners());
         scene.renderer.advance(0.0F);
         CHECK(in_both_corners());
-        // A moment at which the wind has the leaf rolled by 20 of a turn's 1024 at the least.
+        // A time at which the wind rolls the leaf by at least 20/1024 of a turn.
         float seconds = 5.0F;
         const auto rolled_by = [](float at) {
             const auto sway = model::leaf_sway_at(at);
@@ -4233,7 +4258,7 @@ TEST_CASE("a tree of the scenery has its leaves, which reach out of its ball and
     }
 }
 
-TEST_CASE("a prop of the scenery is lit by the day, with a light placed by its ball and dimmed by its shade") {
+TEST_CASE("a scenery prop is lit by the day, with a light positioned by its bounding sphere and dimmed by its shade") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -4244,8 +4269,8 @@ TEST_CASE("a prop of the scenery is lit by the day, with a light placed by its b
     scene.renderer.lit = true;
     scene.renderer.day.ground = {255.0F, 255.0F, 255.0F};
     scene.renderer.factors = {1.0F, 0.0F, 0.0F};
-    // With a ball of 1024 units the light stands 4096 units off along each axis: 0.57735 of it
-    // falls on a face that looks up, from 7094.5 units away of the 32768 it reaches.
+    // With a bounding sphere of radius 1024 the light is 4096 units off along each axis: 0.57735 of
+    // it falls on an upward-facing surface, from 7094.5 units away of its range of 32768.
     const auto with_shade = [](std::uint8_t shade) {
         auto prop = prop_at(1, from_far(0.0F, 30.0F, 0.0F), 64.0F);
         prop.radius = 1024.0F;
@@ -4254,29 +4279,29 @@ TEST_CASE("a prop of the scenery is lit by the day, with a light placed by its b
     };
     scene.renderer.set_block(0, with_shade(255));
 
-    // 0.78349 x 0.57735 from the light, and 0.18775 around.
+    // 0.78349 x 0.57735 from the light, and 0.18775 ambient.
     check_colour(scene.draw(), 0.0F, 0.0F, {128, 64, 32});
 
-    SUBCASE("the factors weigh the light on a face, which is never more than full, and the ambient light") {
+    SUBCASE("the factors weight the diffuse light, which is clamped to full intensity, and the ambient light") {
         scene.renderer.factors = {1.33F, 0.5F, 0.5F};
         // 0.57735 and 0.165 + 0.18775.
         check_colour(scene.draw(), 0.0F, 0.0F, {186, 93, 47});
     }
     SUBCASE("the shade of the ground dims it") {
         scene.renderer.set_block(0, with_shade(128));
-        // 0.50196 x 0.45235, and 0.12549 around.
+        // 0.50196 x 0.45235, and 0.12549 ambient.
         check_colour(scene.draw(), 0.0F, 0.0F, {70, 35, 18});
     }
-    SUBCASE("the colour of the day colours it") {
+    SUBCASE("the day's colour tints it") {
         scene.renderer.day.ground = {128.0F, 255.0F, 255.0F};
         check_colour(scene.draw(), 0.0F, 0.0F, {83, 64, 32});
     }
-    SUBCASE("the light stands by the middle of the ball, not where the prop stands") {
+    SUBCASE("the light is positioned from the centre of the bounding sphere, not from the prop's position") {
         auto prop = with_shade(255);
-        // The light is then straight above the sheet, 4096 units away.
+        // The light is then straight above the quad, 4096 units away.
         prop[0].centre = {prop[0].position.x + 4096.0F, prop[0].position.y, prop[0].position.z + 4096.0F};
         scene.renderer.set_block(0, prop);
-        // 0.875 of it, and 0.18775 around.
+        // 0.875 of it, and 0.18775 ambient.
         check_colour(scene.draw(), 0.0F, 0.0F, {200, 100, 50});
         scene.renderer.factors = {0.5F, 0.0F, 0.0F};
         check_colour(scene.draw(), 0.0F, 0.0F, {125, 63, 31});
@@ -4289,13 +4314,13 @@ TEST_CASE("a prop of the scenery is lit by the day, with a light placed by its b
         // Half the day's white and half of the mean of white and the sky's blue.
         check_colour(scene.draw(), 0.0F, 0.0F, {143, 72, 39});
     }
-    SUBCASE("without the light of the day a prop stands in the renderer's own") {
+    SUBCASE("without the day's lighting a prop is lit by the renderer's own light") {
         scene.renderer.lit = false;
         check_colour(scene.draw(), 0.0F, 0.0F, paint);
     }
 }
 
-TEST_CASE("a prop with light factors of its own is lit by them, and the others by the renderer's") {
+TEST_CASE("a prop with its own light factors is lit by them, and the others by the renderer's") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -4319,14 +4344,14 @@ TEST_CASE("a prop with light factors of its own is lit by them, and the others b
                                   standing_at(200.0F, -200.0F, dim)});
     scene.renderer.set_placed(1, {standing_at(200.0F, 200.0F, bright)});
 
-    // The light falls on each as on the scenery's: 0.78349 x 0.57735 of it at full strength, and
-    // 0.18775 around.
+    // Each is lit as the scenery's props are: 0.78349 x 0.57735 of the light at full intensity, and
+    // 0.18775 ambient.
     const Rgb usual{128, 64, 32};
     const Rgb brightly{186, 93, 47};
-    // Half of 0.45235, and 0.18775 around.
+    // Half of 0.45235, and 0.18775 ambient.
     const Rgb dimly{83, 41, 21};
     auto drawn = scene.draw();
-    CHECK(scene.renderer.props_in_sight() == 6);
+    CHECK(scene.renderer.visible_props() == 6);
     check_colour(drawn, -0.5F, 0.5F, dimly);
     check_colour(drawn, 0.0F, 0.5F, usual);
     check_colour(drawn, 0.5F, 0.5F, brightly);
@@ -4343,14 +4368,14 @@ TEST_CASE("a prop with light factors of its own is lit by them, and the others b
         check_colour(drawn, 0.0F, -0.5F, usual);
         check_colour(drawn, 0.5F, -0.5F, dimly);
     }
-    SUBCASE("the renderer's factors do not weigh its light") {
+    SUBCASE("the renderer's factors do not weight its light") {
         scene.renderer.factors = bright;
         drawn = scene.draw();
         check_colour(drawn, -0.5F, 0.5F, dimly);
         check_colour(drawn, 0.0F, 0.5F, brightly);
         check_colour(drawn, 0.5F, -0.5F, dimly);
     }
-    SUBCASE("its shade dims it, and the colour of the day colours it") {
+    SUBCASE("its shade dims it, and the day's colour tints it") {
         auto shaded = standing_at(-200.0F, -200.0F, data::LightFactors{1.0F, 0.0F, 0.0F});
         shaded.shade = 128;
         scene.renderer.set_placed(0, {shaded});
@@ -4359,15 +4384,15 @@ TEST_CASE("a prop with light factors of its own is lit by them, and the others b
         scene.renderer.day.ground = {128.0F, 255.0F, 255.0F};
         check_colour(scene.draw(), -0.5F, -0.5F, {83, 64, 32});
     }
-    SUBCASE("its light stands by the middle of its ball, not where it stands") {
+    SUBCASE("its light is positioned from the centre of its bounding sphere, not from its position") {
         auto aside = standing_at(-200.0F, -200.0F, dim);
-        // The light is then straight above the sheet, 4096 units away: 0.875 of half of it, and
-        // 0.18775 around.
+        // The light is then straight above the quad, 4096 units away: 0.875 of half of it, and
+        // 0.18775 ambient.
         aside.centre = {aside.position.x + 4096.0F, aside.position.y, aside.position.z + 4096.0F};
         scene.renderer.set_placed(0, {aside});
         check_colour(scene.draw(), -0.5F, -0.5F, {125, 63, 31});
     }
-    SUBCASE("without the light of the day it stands in the renderer's own") {
+    SUBCASE("without the day's lighting it is lit by the renderer's own light") {
         scene.renderer.lit = false;
         drawn = scene.draw();
         check_colour(drawn, -0.5F, -0.5F, paint);
@@ -4388,7 +4413,7 @@ TEST_CASE("the props placed on a block are drawn with its scenery, and each of t
     CHECK(scene.renderer.prop_count() == 2);
 
     auto drawn = scene.draw();
-    CHECK(scene.renderer.props_in_sight() == 2);
+    CHECK(scene.renderer.visible_props() == 2);
     check_colour(drawn, 0.3F, -0.2F, paint);
     check_colour(drawn, -0.5F, 0.4F, paint);
 
@@ -4396,7 +4421,7 @@ TEST_CASE("the props placed on a block are drawn with its scenery, and each of t
         scene.renderer.placed_shown = false;
         CHECK(scene.renderer.prop_count() == 1);
         drawn = scene.draw();
-        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.visible_props() == 1);
         check_colour(drawn, 0.3F, -0.2F, paint);
         check_colour(drawn, -0.5F, 0.4F, background);
     }
@@ -4404,13 +4429,13 @@ TEST_CASE("the props placed on a block are drawn with its scenery, and each of t
         scene.renderer.props_shown = false;
         CHECK(scene.renderer.prop_count() == 1);
         drawn = scene.draw();
-        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.visible_props() == 1);
         check_colour(drawn, 0.3F, -0.2F, background);
         check_colour(drawn, -0.5F, 0.4F, paint);
         scene.renderer.placed_shown = false;
         CHECK(scene.renderer.prop_count() == 0);
         check_colour(scene.draw(), -0.5F, 0.4F, background);
-        CHECK(scene.renderer.props_in_sight() == 0);
+        CHECK(scene.renderer.visible_props() == 0);
     }
     SUBCASE("each of the two is set without the other") {
         scene.renderer.set_placed(40, {prop_at(7, from_far(-500.0F, 0.0F, -600.0F), 200.0F),
@@ -4428,19 +4453,19 @@ TEST_CASE("the props placed on a block are drawn with its scenery, and each of t
         check_colour(drawn, 0.3F, -0.2F, background);
         check_colour(drawn, -0.5F, -0.6F, paint);
     }
-    SUBCASE("they go with the block, and a block may have them alone") {
+    SUBCASE("they are dropped with the block, and a block may have them alone") {
         scene.renderer.set_placed(41, {prop_at(7, from_far(700.0F, 0.0F, 700.0F), 200.0F)});
         CHECK(scene.renderer.has_block(41));
         CHECK(scene.renderer.prop_count() == 3);
         scene.renderer.drop_block(40);
         CHECK(scene.renderer.prop_count() == 1);
         drawn = scene.draw();
-        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.visible_props() == 1);
         check_colour(drawn, 0.3F, -0.2F, background);
         check_colour(drawn, -0.5F, 0.4F, background);
         check_colour(drawn, 0.7F, 0.7F, paint);
     }
-    SUBCASE("one of a model the renderer was not given is refused, and the block stays as it was") {
+    SUBCASE("one of a model the renderer was not given is rejected, and the block stays as it was") {
         CHECK_THROWS_AS(scene.renderer.set_placed(40, {prop_at(7, from_far(700.0F, 0.0F, 700.0F), 200.0F),
                                                        prop_at(2, from_far(0.0F, 0.0F, 0.0F), 400.0F)}),
                         render::RenderError);
@@ -4451,14 +4476,14 @@ TEST_CASE("the props placed on a block are drawn with its scenery, and each of t
         check_colour(drawn, -0.5F, 0.4F, paint);
         check_colour(drawn, 0.7F, 0.7F, background);
     }
-    SUBCASE("placed props far from the scenery's are left out on their own when out of sight") {
+    SUBCASE("placed props far from the scenery's are culled separately when outside the view frustum") {
         scene.renderer.set_placed(40, {prop_at(7, from_far(50000.0F, 0.0F, 0.0F), 200.0F)});
         drawn = scene.draw();
-        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.visible_props() == 1);
         check_colour(drawn, 0.3F, -0.2F, paint);
         scene.look_straight_at(far_east + 50000.0, far_north, 1000.0F);
         check_colour(scene.draw(), 0.0F, 0.0F, paint);
-        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.visible_props() == 1);
     }
 }
 
@@ -4489,54 +4514,54 @@ TEST_CASE("the monsters and the items placed on a block are drawn with it, and e
         check_colour(drawn, 0.7F, 0.7F, item);
     };
     check(paint, red, green);
-    CHECK(scene.renderer.props_in_sight() == 1);
-    CHECK(scene.renderer.monsters_in_sight() == 1);
-    CHECK(scene.renderer.items_in_sight() == 2);
+    CHECK(scene.renderer.visible_props() == 1);
+    CHECK(scene.renderer.visible_monsters() == 1);
+    CHECK(scene.renderer.visible_items() == 2);
 
     SUBCASE("the monsters") {
         scene.renderer.monsters_shown = false;
         CHECK(scene.renderer.monster_count() == 0);
         CHECK(scene.renderer.item_count() == 2);
         check(paint, background, green);
-        CHECK(scene.renderer.props_in_sight() == 1);
-        CHECK(scene.renderer.monsters_in_sight() == 0);
-        CHECK(scene.renderer.items_in_sight() == 2);
+        CHECK(scene.renderer.visible_props() == 1);
+        CHECK(scene.renderer.visible_monsters() == 0);
+        CHECK(scene.renderer.visible_items() == 2);
     }
     SUBCASE("the items") {
         scene.renderer.items_shown = false;
         CHECK(scene.renderer.monster_count() == 1);
         CHECK(scene.renderer.item_count() == 0);
         check(paint, red, background);
-        CHECK(scene.renderer.props_in_sight() == 1);
-        CHECK(scene.renderer.monsters_in_sight() == 1);
-        CHECK(scene.renderer.items_in_sight() == 0);
+        CHECK(scene.renderer.visible_props() == 1);
+        CHECK(scene.renderer.visible_monsters() == 1);
+        CHECK(scene.renderer.visible_items() == 0);
     }
     SUBCASE("and they stay when the props are hidden") {
         scene.renderer.props_shown = false;
         scene.renderer.placed_shown = false;
         check(background, red, green);
-        CHECK(scene.renderer.props_in_sight() == 0);
-        CHECK(scene.renderer.monsters_in_sight() == 1);
-        CHECK(scene.renderer.items_in_sight() == 2);
+        CHECK(scene.renderer.visible_props() == 0);
+        CHECK(scene.renderer.visible_monsters() == 1);
+        CHECK(scene.renderer.visible_items() == 2);
     }
-    SUBCASE("those out of sight are not counted among those in sight") {
+    SUBCASE("those culled are not counted among the visible") {
         scene.look_straight_at(far_east - 500.0, far_north - 600.0, 150.0F);
         check_colour(scene.draw(), 0.0F, 0.0F, green);
-        CHECK(scene.renderer.props_in_sight() == 0);
-        CHECK(scene.renderer.monsters_in_sight() == 0);
-        CHECK(scene.renderer.items_in_sight() == 1);
+        CHECK(scene.renderer.visible_props() == 0);
+        CHECK(scene.renderer.visible_monsters() == 0);
+        CHECK(scene.renderer.visible_items() == 1);
         scene.look_straight_at(far_east - 500.0, far_north + 400.0, 150.0F);
         check_colour(scene.draw(), 0.0F, 0.0F, red);
-        CHECK(scene.renderer.props_in_sight() == 0);
-        CHECK(scene.renderer.monsters_in_sight() == 1);
-        CHECK(scene.renderer.items_in_sight() == 0);
+        CHECK(scene.renderer.visible_props() == 0);
+        CHECK(scene.renderer.visible_monsters() == 1);
+        CHECK(scene.renderer.visible_items() == 0);
 
         scene.renderer.set_monsters(40, {prop_at(7, from_far(-500.0F, 0.0F, 400.0F), 200.0F),
                                          prop_at(7, from_far(700.0F, 0.0F, -700.0F), 200.0F)});
         scene.draw();
-        CHECK(scene.renderer.monsters_in_sight() == 1);
+        CHECK(scene.renderer.visible_monsters() == 1);
     }
-    SUBCASE("given again, they take the place of those the block had") {
+    SUBCASE("set again, they replace those the block had") {
         scene.renderer.set_monsters(40, {});
         scene.renderer.set_items(40, {prop_at(7, from_far(0.0F, 0.0F, 0.0F), 200.0F)});
         CHECK(scene.renderer.monster_count() == 0);
@@ -4545,7 +4570,7 @@ TEST_CASE("the monsters and the items placed on a block are drawn with it, and e
         check(paint, background, background);
         check_colour(scene.draw(), 0.0F, 0.0F, green);
     }
-    SUBCASE("they go with the block, and a block may have them alone") {
+    SUBCASE("they are dropped with the block, and a block may have them alone") {
         scene.renderer.set_monsters(41, {prop_at(7, from_far(0.0F, 0.0F, 0.0F), 200.0F)});
         CHECK(scene.renderer.has_block(41));
         scene.renderer.set_items(42, {prop_at(7, from_far(0.0F, 0.0F, -300.0F), 200.0F)});
@@ -4561,25 +4586,25 @@ TEST_CASE("the monsters and the items placed on a block are drawn with it, and e
         const auto drawn = scene.draw();
         check_colour(drawn, 0.0F, 0.0F, red);
         check_colour(drawn, 0.0F, -0.3F, green);
-        CHECK(scene.renderer.monsters_in_sight() == 1);
-        CHECK(scene.renderer.items_in_sight() == 1);
+        CHECK(scene.renderer.visible_monsters() == 1);
+        CHECK(scene.renderer.visible_items() == 1);
     }
 }
 
-TEST_CASE("a monster of the scenery moves as its body's animation has it, and all of one body alike") {
+TEST_CASE("a scenery monster is posed by its body's animation, and all monsters of one body share the pose") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     SceneryScene scene(*graphics);
-    scene.renderer.set_body(3, sliding_sheet(red));
+    scene.renderer.set_body(3, sliding_quad(red));
     scene.renderer.set_body(4, sheet(1.0F, 1.0F, green));
     scene.renderer.set_monsters(40, {prop_at(3, from_far(-600.0F, 0.0F, 500.0F), 300.0F),
                                      prop_at(3, from_far(-600.0F, 0.0F, -500.0F), 300.0F),
                                      prop_at(4, from_far(-600.0F, 0.0F, 0.0F), 300.0F)});
     scene.look_straight_at(far_east, far_north, 1000.0F);
 
-    // Where the sliding ones are, as far to the right of where they stand.
+    // The sliding ones are this far to the right of their positions.
     const auto check_slid_by = [&](float slid) {
         CAPTURE(slid);
         const auto drawn = scene.draw();
@@ -4599,14 +4624,14 @@ TEST_CASE("a monster of the scenery moves as its body's animation has it, and al
     scene.renderer.advance(0.5F);
     check_slid_by(0.0F);
 
-    SUBCASE("by the time that has passed, whether it was in sight or not") {
+    SUBCASE("by the time that has passed, whether it was visible or not") {
         scene.look_straight_at(far_east + 50000.0, far_north, 1000.0F);
         scene.renderer.advance(1.0F);
         scene.draw();
-        CHECK(scene.renderer.monsters_in_sight() == 0);
+        CHECK(scene.renderer.visible_monsters() == 0);
         scene.look_straight_at(far_east, far_north, 1000.0F);
         check_slid_by(0.3F);
-        CHECK(scene.renderer.monsters_in_sight() == 3);
+        CHECK(scene.renderer.visible_monsters() == 3);
     }
     SUBCASE("and time does not go back") {
         scene.renderer.advance(1.0F);
@@ -4617,9 +4642,9 @@ TEST_CASE("a monster of the scenery moves as its body's animation has it, and al
 
 namespace {
 
-// A sliding sheet with a hand, a sheet and a half along the file's x from its middle.
+// A sliding quad with a hand bone, one and a half quad widths along model-space x from its centre.
 model::Drawable body_with_a_hand(const Rgb& colour) {
-    auto body = sliding_sheet(colour);
+    auto body = sliding_quad(colour);
     formats::Gr2Transform beside;
     beside.flags = 1;
     beside.position = {1.5F, 0.0F, 0.0F};
@@ -4627,9 +4652,9 @@ model::Drawable body_with_a_hand(const Rgb& colour) {
     return body;
 }
 
-// A sliding sheet that lies a sheet and a half up the picture from where it is placed.
+// A sliding quad that lies one and a half quad widths up the frame from its position.
 model::Drawable hat(const Rgb& colour) {
-    auto drawable = sliding_sheet(colour);
+    auto drawable = sliding_quad(colour);
     for (auto& vertex : drawable.meshes[0].vertices) {
         vertex.position.y -= 1.5F;
     }
@@ -4638,7 +4663,7 @@ model::Drawable hat(const Rgb& colour) {
 
 } // namespace
 
-TEST_CASE("what a monster of the scenery holds is drawn at its bone, and what it wears on its skeleton") {
+TEST_CASE("what a scenery monster holds is drawn at its bone, and what it wears is posed with its skeleton") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -4654,7 +4679,7 @@ TEST_CASE("what a monster of the scenery holds is drawn at its bone, and what it
     CHECK_FALSE(scene.renderer.has_item_model(8));
 
     const std::vector<terrain::SceneryProp> monsters{prop_at(7, from_far(-500.0F, 0.0F, 400.0F), 200.0F)};
-    // A sword half as large as the body would make it, and a hat.
+    // A sword scaled to half of what the body's transform would give it, and a hat.
     const std::vector<terrain::WornPiece> pieces{{0, 7, std::size_t{1}, 0.5F}, {0, 8, std::nullopt, 1.0F}};
     scene.renderer.set_block(40, {prop_at(7, from_far(300.0F, 50.0F, -200.0F), 400.0F)});
     scene.renderer.set_monsters(40, monsters, pieces);
@@ -4663,7 +4688,7 @@ TEST_CASE("what a monster of the scenery holds is drawn at its bone, and what it
     CHECK(scene.renderer.monster_count() == 1);
     CHECK(scene.renderer.item_count() == 1);
 
-    // Where the monster stands, as far to the right as it has slid; the hand is on the side `hand`.
+    // At the monster's position, offset to the right by `slid`; the hand is on the side `hand`.
     const auto check = [&](float monster_x, float slid, float hand, bool dressed) {
         CAPTURE(monster_x);
         CAPTURE(slid);
@@ -4679,15 +4704,15 @@ TEST_CASE("what a monster of the scenery holds is drawn at its bone, and what it
         check_colour(drawn, 0.7F, 0.7F, green);
     };
     const auto check_counts = [&](std::size_t monsters_seen, std::size_t pieces_seen) {
-        CHECK(scene.renderer.props_in_sight() == 1);
-        CHECK(scene.renderer.monsters_in_sight() == monsters_seen);
-        CHECK(scene.renderer.pieces_in_sight() == pieces_seen);
-        CHECK(scene.renderer.items_in_sight() == 1);
+        CHECK(scene.renderer.visible_props() == 1);
+        CHECK(scene.renderer.visible_monsters() == monsters_seen);
+        CHECK(scene.renderer.visible_pieces() == pieces_seen);
+        CHECK(scene.renderer.visible_items() == 1);
     };
     check(-0.5F, 0.0F, 1.0F, true);
     check_counts(1, 2);
 
-    SUBCASE("and goes with the monster as its animation moves it") {
+    SUBCASE("and follows the monster as its animation moves it") {
         scene.renderer.advance(1.0F);
         check(-0.5F, 0.2F, 1.0F, true);
         scene.renderer.advance(0.5F);
@@ -4696,7 +4721,7 @@ TEST_CASE("what a monster of the scenery holds is drawn at its bone, and what it
     }
     SUBCASE("on the other side of a monster that is mirrored") {
         auto turned_round = monsters;
-        turned_round[0].placement = model::mirrored(turned_round[0].placement);
+        turned_round[0].transform = model::mirrored(turned_round[0].transform);
         scene.renderer.set_monsters(40, turned_round, pieces);
         check(-0.5F, 0.0F, -1.0F, true);
         check_counts(1, 2);
@@ -4727,23 +4752,23 @@ TEST_CASE("what a monster of the scenery holds is drawn at its bone, and what it
         check_colour(drawn, -0.5F, 0.7F, background);
         check_counts(0, 0);
     }
-    SUBCASE("that of a monster out of sight is not drawn, nor counted") {
+    SUBCASE("that of a monster outside the view frustum is not drawn, nor counted") {
         scene.look_straight_at(far_east + 300.0, far_north - 200.0, 150.0F);
         check_colour(scene.draw(), 0.0F, 0.0F, paint);
-        CHECK(scene.renderer.props_in_sight() == 1);
-        CHECK(scene.renderer.monsters_in_sight() == 0);
-        CHECK(scene.renderer.pieces_in_sight() == 0);
-        // The hand alone in the picture: what it holds is in sight on its own.
+        CHECK(scene.renderer.visible_props() == 1);
+        CHECK(scene.renderer.visible_monsters() == 0);
+        CHECK(scene.renderer.visible_pieces() == 0);
+        // The hand alone in the frame: what it holds is visible on its own.
         scene.look_straight_at(far_east - 200.0, far_north + 400.0, 60.0F);
         check_colour(scene.draw(), 0.0F, 0.0F, green);
-        CHECK(scene.renderer.monsters_in_sight() == 0);
-        CHECK(scene.renderer.pieces_in_sight() == 1);
+        CHECK(scene.renderer.visible_monsters() == 0);
+        CHECK(scene.renderer.visible_pieces() == 1);
         scene.renderer.advance(1.0F);
         check_colour(scene.draw(), 0.0F, 0.0F, background);
         scene.look_straight_at(far_east, far_north + 400.0, 60.0F);
         check_colour(scene.draw(), 0.0F, 0.0F, green);
     }
-    SUBCASE("given again without it, the monsters are bare, and it goes with the block") {
+    SUBCASE("set again without it, the monsters are bare, and it is dropped with the block") {
         scene.renderer.set_monsters(40, monsters);
         check(-0.5F, 0.0F, 1.0F, false);
         check_counts(1, 0);
@@ -4754,9 +4779,9 @@ TEST_CASE("what a monster of the scenery holds is drawn at its bone, and what it
         check_colour(drawn, -0.5F, 0.4F, background);
         check_colour(drawn, -0.2F, 0.4F, background);
         check_colour(drawn, -0.5F, 0.7F, background);
-        CHECK(scene.renderer.pieces_in_sight() == 0);
+        CHECK(scene.renderer.visible_pieces() == 0);
     }
-    SUBCASE("a renderer refuses what does not fit the block and keeps what the block had") {
+    SUBCASE("a renderer rejects what does not fit the block and keeps what the block had") {
         using Pieces = std::vector<terrain::WornPiece>;
         CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, Pieces{{1, 7, std::size_t{1}, 0.5F}}),
                              "block 40 has a monster that wears something and is not of the block",
@@ -4781,7 +4806,7 @@ TEST_CASE("what a monster of the scenery holds is drawn at its bone, and what it
     }
 }
 
-TEST_CASE("a monster and an item of the scenery are left out from where a prop is") {
+TEST_CASE("a scenery monster and a scenery item are culled beyond the same distance as a prop") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -4789,7 +4814,7 @@ TEST_CASE("a monster and an item of the scenery are left out from where a prop i
     SceneryScene scene(*graphics);
     scene.renderer.set_body(1, sheet(1.0F, 1.0F, red));
     scene.renderer.set_item_model(1, sheet(1.0F, 1.0F, green));
-    // Gone 2048 units short of the view's end.
+    // The fade end is 2048 units short of the view distance.
     scene.renderer.view_distance = 10000.0F;
     scene.renderer.set_monsters(0, {prop_at(1, from_far(-3000.0F, 100.0F, 0.0F), 2000.0F)});
     scene.renderer.set_items(0, {prop_at(1, from_far(3000.0F, 100.0F, 0.0F), 2000.0F)});
@@ -4799,35 +4824,35 @@ TEST_CASE("a monster and an item of the scenery are left out from where a prop i
     auto drawn = scene.draw();
     check_colour(drawn, -3.0F / 7.0F, 0.0F, red);
     check_colour(drawn, 3.0F / 7.0F, 0.0F, green);
-    CHECK(scene.renderer.monsters_in_sight() == 1);
-    CHECK(scene.renderer.items_in_sight() == 1);
+    CHECK(scene.renderer.visible_monsters() == 1);
+    CHECK(scene.renderer.visible_items() == 1);
 
     // 8078 units.
     scene.look_down_from(far_east, 100.0 + 7500.0, far_north);
     drawn = scene.draw();
     check_colour(drawn, -0.4F, 0.0F, background);
     check_colour(drawn, 0.4F, 0.0F, background);
-    CHECK(scene.renderer.monsters_in_sight() == 0);
-    CHECK(scene.renderer.items_in_sight() == 0);
+    CHECK(scene.renderer.visible_monsters() == 0);
+    CHECK(scene.renderer.visible_items() == 0);
 
     scene.renderer.view_distance = 10200.0F;
     drawn = scene.draw();
     check_colour(drawn, -0.4F, 0.0F, red);
     check_colour(drawn, 0.4F, 0.0F, green);
 
-    // A view that ends before the fading does has neither.
+    // A view distance that ends before the fade does shows neither.
     for (const auto& [east, colour] : {std::pair{-3000.0, red}, std::pair{3000.0, green}}) {
         scene.look_down_from(far_east + east, 100.0 + 500.0, far_north);
         scene.renderer.view_distance = 2600.0F;
         check_colour(scene.draw(), 0.0F, 0.0F, colour);
         scene.renderer.view_distance = 1000.0F;
         check_colour(scene.draw(), 0.0F, 0.0F, background);
-        CHECK(scene.renderer.monsters_in_sight() == 0);
-        CHECK(scene.renderer.items_in_sight() == 0);
+        CHECK(scene.renderer.visible_monsters() == 0);
+        CHECK(scene.renderer.visible_items() == 0);
     }
 }
 
-TEST_CASE("a scenery renderer refuses a monster of a body and an item of a model it was not given") {
+TEST_CASE("a scenery renderer rejects a monster of a body and an item of a model it was not given") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -4878,7 +4903,7 @@ TEST_CASE("a scenery renderer refuses a monster of a body and an item of a model
     check_colour(drawn, -0.5F, -0.5F, background);
 }
 
-TEST_CASE("a monster of the scenery that shows other textures is drawn as the body given with those textures") {
+TEST_CASE("a scenery monster with texture swaps is drawn as the body that was set with those swaps") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -4912,13 +4937,13 @@ TEST_CASE("a monster of the scenery that shows other textures is drawn as the bo
     };
     check(red, green, paint);
     CHECK(scene.renderer.monster_count() == 3);
-    CHECK(scene.renderer.monsters_in_sight() == 3);
+    CHECK(scene.renderer.visible_monsters() == 3);
 
-    SUBCASE("and as its body is when it is given without them") {
+    SUBCASE("and as its plain body when it is set without them") {
         scene.renderer.set_monsters(40, monsters);
         check(red, red, red);
     }
-    SUBCASE("a look that the scenery was not given is refused, and the block keeps its monsters") {
+    SUBCASE("texture swaps that the scenery was not given are rejected, and the block keeps its monsters") {
         const std::vector<terrain::DressedMonster> bald{{0, Swaps{{"head", "textures/", "headbald"}}}};
         CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, {}, bald),
                              "block 40 has a monster that wears textures on body 7 that the scenery was not given",
@@ -4943,42 +4968,42 @@ TEST_CASE("a monster of the scenery that shows other textures is drawn as the bo
     }
 }
 
-TEST_CASE("a prop of the scenery is left out from where the game has let it fade to nothing") {
+TEST_CASE("a scenery prop is culled beyond the distance where the game has faded it out") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     SceneryScene scene(*graphics);
     scene.renderer.set_model(1, sheet(1.0F, 1.0F));
-    // Gone 2048 units short of the view's end.
+    // The fade end is 2048 units short of the view distance.
     scene.renderer.view_distance = 10000.0F;
     auto prop = prop_at(1, from_far(0.0F, 100.0F, 0.0F), 4000.0F);
-    // How far the prop is counts, not how far the middle of its ball.
+    // The distance to the prop's position counts, not to the centre of its bounding sphere.
     prop.centre = from_far(0.0F, 100.0F, 3000.0F);
     prop.radius = 6000.0F;
     scene.renderer.set_block(0, {prop});
 
     scene.look_down_from(far_east, 100.0 + 7900.0, far_north);
     check_colour(scene.draw(), 0.0F, 0.0F, paint);
-    CHECK(scene.renderer.props_in_sight() == 1);
+    CHECK(scene.renderer.visible_props() == 1);
 
     scene.look_down_from(far_east, 100.0 + 8000.0, far_north);
     check_colour(scene.draw(), 0.0F, 0.0F, background);
-    CHECK(scene.renderer.props_in_sight() == 0);
+    CHECK(scene.renderer.visible_props() == 0);
 
     scene.renderer.view_distance = 10100.0F;
     check_colour(scene.draw(), 0.0F, 0.0F, paint);
 
-    // A view that ends before the fading does has no props.
+    // A view distance that ends before the fade does shows no props.
     scene.look_down_from(far_east, 100.0 + 500.0, far_north);
     scene.renderer.view_distance = 2600.0F;
     check_colour(scene.draw(), 0.0F, 0.0F, paint);
     scene.renderer.view_distance = 1000.0F;
     check_colour(scene.draw(), 0.0F, 0.0F, background);
-    CHECK(scene.renderer.props_in_sight() == 0);
+    CHECK(scene.renderer.visible_props() == 0);
 }
 
-TEST_CASE("fog hides a prop of the scenery by how far from the eye it is") {
+TEST_CASE("fog is applied to a scenery prop by its distance from the camera") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -4992,14 +5017,14 @@ TEST_CASE("fog hides a prop of the scenery by how far from the eye it is") {
     scene.renderer.fog = level::Fog{haze, 0.0F, 1.0F, 500.0F, 1500.0F};
     const auto drawn = scene.draw();
     for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{0.5F, -0.75F}}) {
-        const auto at = middle_of_pixel(x, y);
-        const float left = level::Fog::left(500.0F, 1500.0F, 1000.0F * glm::length(glm::vec3(at, 1.0F)));
+        const auto at = pixel_centre(x, y);
+        const float left = level::Fog::factor(500.0F, 1500.0F, 1000.0F * glm::length(glm::vec3(at, 1.0F)));
         check_colour(drawn, x, y, as_drawn(mixed(haze, {200.0F / 255.0F, 100.0F / 255.0F, 50.0F / 255.0F}, left)));
     }
     check_colour(drawn, 0.0F, 0.0F, {100, 114, 25});
 }
 
-TEST_CASE("a scenery renderer refuses a prop of a model it was not given, and a model it has") {
+TEST_CASE("a scenery renderer rejects a prop of a model it was not given, and a model it already has") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5027,11 +5052,11 @@ namespace {
 
 // The block that `far_east`, `far_north` lies in.
 constexpr std::uint32_t far_block = 12 * 16 + 14;
-constexpr float eye_height = 5000.0F;
+constexpr float camera_height = 5000.0F;
 
-// Red and green above white and black, each `side / 2` pixels wide and high and of that alpha.
-formats::Picture quarters_of(std::uint32_t side, std::uint8_t alpha = 255) {
-    formats::Picture quarters{side, side, true, {}};
+// Red and green above white and black, each `side / 2` texels wide and high and of that alpha.
+formats::Image quarters_of(std::uint32_t side, std::uint8_t alpha = 255) {
+    formats::Image quarters{side, side, true, {}};
     for (std::uint32_t y = 0; y < side; ++y) {
         for (std::uint32_t x = 0; x < side; ++x) {
             const Rgb colour = upright_quarters[y / (side / 2) * 2 + x / (side / 2)];
@@ -5053,40 +5078,39 @@ terrain::CoverSprite sprite_at(const formats::Vec3& position, float width, float
     return sprite;
 }
 
-// A scene with one sprite 1000 wide and high, and the eye 1000 from its middle wherever it
-// looks at it from: the sprite reaches halfway to each edge of the picture.
+// A scene with one sprite 1000 wide and high, and the camera 1000 from its centre whatever
+// direction it looks at it from: the sprite reaches halfway to each edge of the frame.
 struct CoverScene : SceneryScene {
     explicit CoverScene(const render::Device& graphics) : SceneryScene(graphics) {}
 
-    void stand(const formats::Picture& picture, float sway = 0.0F, bool mirrored = false) {
-        renderer.set_sprite_kind(1, picture, sway);
-        auto sprite = sprite_at(middle, 1000.0F, 1000.0F);
+    void stand(const formats::Image& image, float sway = 0.0F, bool mirrored = false) {
+        renderer.set_sprite_kind(1, image, sway);
+        auto sprite = sprite_at(centre, 1000.0F, 1000.0F);
         sprite.mirrored = mirrored;
         renderer.set_cover(far_block, std::vector{sprite});
     }
 
     void look_at_it(float turned = 0.0F, float up = 0.0F, double from = 1000.0) {
         const glm::dvec3 ahead{std::sin(turned) * std::cos(up), std::sin(up), std::cos(turned) * std::cos(up)};
-        look_from(glm::dvec3{middle.x, middle.y, middle.z} - from * ahead, turned, up);
+        look_from(glm::dvec3{centre.x, centre.y, centre.z} - from * ahead, turned, up);
     }
 
-    formats::Vec3 middle = from_far(0.0F, eye_height, 0.0F);
+    formats::Vec3 centre = from_far(0.0F, camera_height, 0.0F);
 };
 
-// The four corners of a shape that bulges nowhere, as they show: the paint is just inside each
-// and the background just outside it.
-void check_corners(const formats::Picture& drawn, const std::array<glm::vec2, 4>& corners, const Rgb& colour) {
-    const glm::vec2 middle = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.0F;
+// The projected corners of a convex quad: the paint is just inside each and the background just outside it.
+void check_corners(const formats::Image& drawn, const std::array<glm::vec2, 4>& corners, const Rgb& colour) {
+    const glm::vec2 centre = (corners[0] + corners[1] + corners[2] + corners[3]) / 4.0F;
     for (const auto& corner : corners) {
-        const glm::vec2 inwards = glm::sign(middle - corner) * 0.05F;
+        const glm::vec2 inwards = glm::sign(centre - corner) * 0.05F;
         check_colour(drawn, corner.x + inwards.x, corner.y + inwards.y, colour);
         check_colour(drawn, corner.x - inwards.x, corner.y + inwards.y, background);
         check_colour(drawn, corner.x + inwards.x, corner.y - inwards.y, background);
     }
 }
 
-// Upper left, upper right, lower left and lower right of a sprite 1000 wide and high that is
-// 1000 ahead, with its top that far to the right and that much deeper into the view.
+// Top left, top right, bottom left and bottom right of a sprite 1000 wide and high that is
+// 1000 ahead, with its top edge that far to the right and that much deeper into the view.
 std::array<glm::vec2, 4> swayed_corners(float aside, float deeper) {
     const float top = 1000.0F + deeper;
     return {{{(-500.0F + aside) / top, 500.0F / top},
@@ -5097,7 +5121,7 @@ std::array<glm::vec2, 4> swayed_corners(float aside, float deeper) {
 
 } // namespace
 
-TEST_CASE("a sprite of the ground cover stands upright, across where the camera looks on the level") {
+TEST_CASE("a ground-cover sprite is a vertical billboard, perpendicular to the camera's horizontal view direction") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5110,14 +5134,14 @@ TEST_CASE("a sprite of the ground cover stands upright, across where the camera 
         CAPTURE(turned);
         scene.look_at_it(turned);
         check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, upright_quarters);
-        CHECK(scene.renderer.sprites_in_sight() == 1);
+        CHECK(scene.renderer.visible_sprites() == 1);
     }
 
-    SUBCASE("it does not lean back for a camera that looks down on it") {
+    SUBCASE("it does not tilt back for a camera that pitches down at it") {
         const float down = glm::radians(30.0F);
         scene.look_at_it(0.4F, -down);
         const auto drawn = scene.draw();
-        // Its top is nearer than its middle and its foot farther.
+        // Its top is nearer than its centre and its base farther.
         const float top = 500.0F * std::cos(down) / (1000.0F - 500.0F * std::sin(down));
         const float foot = -500.0F * std::cos(down) / (1000.0F + 500.0F * std::sin(down));
         check_colour(drawn, 0.2F, top - 0.12F, green);
@@ -5126,11 +5150,10 @@ TEST_CASE("a sprite of the ground cover stands upright, across where the camera 
         check_colour(drawn, 0.2F, foot - 0.06F, background);
         check_colour(drawn, -0.2F, 0.2F, red);
     }
-    SUBCASE("its picture goes round at its edges, where the top row is mixed with the bottom one") {
+    SUBCASE("its texture wraps at its edges, where the top row is filtered with the bottom one") {
         scene.look_at_it();
         const auto drawn = scene.draw();
-        // A pixel of the frame is 7/32 of one of the picture's: the first is the half of it past
-        // the edge.
+        // A frame pixel is 7/32 of a texel: the centre of the first is half of that past the edge.
         const float into_the_first = 0.5F * 7.0F / 32.0F;
         const auto at_the_top = [&](const Rgb& top, const Rgb& bottom) {
             level::Colour colour{};
@@ -5144,14 +5167,15 @@ TEST_CASE("a sprite of the ground cover stands upright, across where the camera 
         check_colour(drawn, -0.25F, 0.49F, at_the_top(red, white));
         check_colour(drawn, 0.25F, 0.49F, at_the_top(green, black));
     }
-    SUBCASE("nor does it roll with a camera that does: it is wide along the level") {
+    SUBCASE("nor does it roll with a camera that rolls: its width stays horizontal") {
         const float rolled = glm::radians(30.0F);
-        scene.eye = glm::dvec3{scene.middle.x, scene.middle.y, scene.middle.z} - glm::dvec3{0.0, 0.0, 1000.0};
-        scene.eye_to_clip = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
+        scene.camera_position = glm::dvec3{scene.centre.x, scene.centre.y, scene.centre.z} -
+            glm::dvec3{0.0, 0.0, 1000.0};
+        scene.view_projection = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
                             glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, 0.0F, 1.0F),
                                           glm::vec3(std::sin(rolled), std::cos(rolled), 0.0F));
         const auto drawn = scene.draw();
-        // Where the camera shows a place that many units east of the sprite's middle and above it.
+        // The frame coordinates of a point that many units east of the sprite's centre and above it.
         const auto shown_at = [&](glm::vec2 place) {
             return glm::vec2{place.x * std::cos(rolled) - place.y * std::sin(rolled),
                              place.x * std::sin(rolled) + place.y * std::cos(rolled)} /
@@ -5170,8 +5194,8 @@ TEST_CASE("a sprite of the ground cover stands upright, across where the camera 
             check_colour(drawn, outside.x, outside.y, background);
         }
     }
-    SUBCASE("seen from straight above it is a line, which covers nothing") {
-        scene.look_down_from(far_east, double{eye_height} + 1000.0, far_north);
+    SUBCASE("seen from straight above it is edge-on, and covers no pixels") {
+        scene.look_down_from(far_east, double{camera_height} + 1000.0, far_north);
         const auto drawn = scene.draw();
         for (const float at : {-0.4F, 0.0F, 0.4F}) {
             check_colour(drawn, at, 0.0F, background);
@@ -5185,28 +5209,28 @@ TEST_CASE("a sprite of the ground cover stands upright, across where the camera 
         scene.renderer.cover_shown = true;
         check_colour(scene.draw(), -0.25F, 0.25F, red);
     }
-    SUBCASE("it goes with its block") {
+    SUBCASE("it is dropped with its block") {
         scene.look_at_it();
         scene.renderer.drop_block(far_block);
         CHECK(scene.renderer.sprite_count() == 0);
         check_colour(scene.draw(), -0.25F, 0.25F, background);
-        CHECK(scene.renderer.sprites_in_sight() == 0);
+        CHECK(scene.renderer.visible_sprites() == 0);
     }
 }
 
-TEST_CASE("a sprite of the ground cover shows its picture from the first pixel to the last, not past it") {
+TEST_CASE("a ground-cover sprite's texture coordinates run from the first texel to the last, not past it") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     CoverScene scene(*graphics);
-    // One pixel of each colour: the sprite's middle is the middle of the first, and its far
+    // One texel of each colour: the sprite's centre is the centre of the first, and its far
     // corner is where the four meet.
     scene.stand(quarters_of(2));
     scene.look_at_it();
     const auto drawn = scene.draw();
     const auto expected = [](glm::vec2 at) {
-        // How far from the middle of the first pixel, in pixels of the picture.
+        // The distance from the centre of the first texel, in texels.
         const float across = std::abs(at.x);
         const float down = std::abs(at.y);
         level::Colour colour{};
@@ -5221,13 +5245,13 @@ TEST_CASE("a sprite of the ground cover shows its picture from the first pixel t
     const float pixel = 1.0F / 32.0F;
     for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{8.0F, 0.0F}, std::pair{0.0F, -8.0F},
                                std::pair{13.0F, -13.0F}, std::pair{-10.0F, 10.0F}, std::pair{14.0F, 6.0F}}) {
-        check_colour(drawn, x * pixel, y * pixel, expected(middle_of_pixel(x * pixel, y * pixel)));
+        check_colour(drawn, x * pixel, y * pixel, expected(pixel_centre(x * pixel, y * pixel)));
     }
     // Red but for the half of a pixel of the frame.
     check_colour(drawn, 0.0F, 0.0F, {251, 8, 4});
 }
 
-TEST_CASE("every second sprite of a square shows its picture the other way round") {
+TEST_CASE("every second sprite of a cell shows its texture mirrored") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5241,7 +5265,7 @@ TEST_CASE("every second sprite of a square shows its picture the other way round
     }
 }
 
-TEST_CASE("a block's ground cover is drawn kind by kind, each sprite of its own size where it stands") {
+TEST_CASE("a block's ground cover is drawn kind by kind, each sprite with its own size at its position") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5251,24 +5275,24 @@ TEST_CASE("a block's ground cover is drawn kind by kind, each sprite of its own 
     scene.renderer.set_sprite_kind(2, plain(4, 0, 255, 0), 0.0F);
     CHECK(scene.renderer.has_sprite_kind(2));
     CHECK(!scene.renderer.has_sprite_kind(3));
-    // 1000 ahead of an eye that looks north: one to the left, two to the right, one above the other.
+    // 1000 ahead of a camera that looks north: one to the left, two to the right, one above the other.
     scene.renderer.set_cover(far_block,
                              std::vector{
-                                 sprite_at(from_far(400.0F, eye_height + 300.0F, 1000.0F), 400.0F, 200.0F, 2),
-                                 sprite_at(from_far(-500.0F, eye_height, 1000.0F), 200.0F, 800.0F, 1),
-                                 sprite_at(from_far(400.0F, eye_height - 300.0F, 1000.0F), 200.0F, 400.0F, 2),
+                                 sprite_at(from_far(400.0F, camera_height + 300.0F, 1000.0F), 400.0F, 200.0F, 2),
+                                 sprite_at(from_far(-500.0F, camera_height, 1000.0F), 200.0F, 800.0F, 1),
+                                 sprite_at(from_far(400.0F, camera_height - 300.0F, 1000.0F), 200.0F, 400.0F, 2),
                              });
     CHECK(scene.renderer.sprite_count() == 3);
-    scene.look_from({far_east, double{eye_height}, far_north});
+    scene.look_from({far_east, double{camera_height}, far_north});
     const auto drawn = scene.draw();
-    CHECK(scene.renderer.sprites_in_sight() == 3);
+    CHECK(scene.renderer.visible_sprites() == 3);
     check_corners(drawn, {{{-0.6F, 0.4F}, {-0.4F, 0.4F}, {-0.6F, -0.4F}, {-0.4F, -0.4F}}}, paint);
     check_corners(drawn, {{{0.2F, 0.4F}, {0.6F, 0.4F}, {0.2F, 0.2F}, {0.6F, 0.2F}}}, green);
     check_corners(drawn, {{{0.3F, -0.1F}, {0.5F, -0.1F}, {0.3F, -0.5F}, {0.5F, -0.5F}}}, green);
 
-    SUBCASE("a block that is given again has what it is given") {
+    SUBCASE("a block that is set again has what it was set to") {
         scene.renderer.set_cover(far_block,
-                                 std::vector{sprite_at(from_far(0.0F, eye_height, 1000.0F), 400.0F, 400.0F, 1)});
+                                 std::vector{sprite_at(from_far(0.0F, camera_height, 1000.0F), 400.0F, 400.0F, 1)});
         CHECK(scene.renderer.sprite_count() == 1);
         const auto again = scene.draw();
         check_corners(again, {{{-0.2F, 0.2F}, {0.2F, 0.2F}, {-0.2F, -0.2F}, {0.2F, -0.2F}}}, paint);
@@ -5280,9 +5304,9 @@ TEST_CASE("a block's ground cover is drawn kind by kind, each sprite of its own 
         CHECK(scene.renderer.sprite_count() == 0);
         check_colour(scene.draw(), -0.5F, 0.0F, background);
     }
-    SUBCASE("a kind is given once, with a picture that is not empty, before the sprites that are of it") {
+    SUBCASE("a kind is set once, with a non-empty image, before the sprites of that kind") {
         CHECK_THROWS_AS(scene.renderer.set_sprite_kind(1, plain(4, 1, 2, 3), 0.0F), render::RenderError);
-        CHECK_THROWS_AS(scene.renderer.set_sprite_kind(5, formats::Picture{}, 0.0F), render::RenderError);
+        CHECK_THROWS_AS(scene.renderer.set_sprite_kind(5, formats::Image{}, 0.0F), render::RenderError);
         CHECK(!scene.renderer.has_sprite_kind(5));
         CHECK_THROWS_AS(
             scene.renderer.set_cover(3, std::vector{sprite_at(from_far(0.0F, 0.0F, 0.0F), 1.0F, 1.0F, 7)}),
@@ -5292,20 +5316,20 @@ TEST_CASE("a block's ground cover is drawn kind by kind, each sprite of its own 
     }
 }
 
-TEST_CASE("a sprite of the ground cover is drawn where the alpha of its picture is 40 of 255 or more, and whole") {
+TEST_CASE("a ground-cover sprite is alpha-tested: drawn opaque where the alpha of its texture is 40 of 255 or more") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     CoverScene scene(*graphics);
-    // The left half just under what is drawn, the right half just at it.
-    formats::Picture picture{8, 8, true, {}};
+    // The left half just under the alpha-test threshold, the right half just at it.
+    formats::Image image{8, 8, true, {}};
     for (std::uint32_t at = 0; at < 64; ++at) {
         for (const int part : {200, 100, 50, at % 8 < 4 ? 39 : 40}) {
-            picture.rgba.push_back(static_cast<std::byte>(part));
+            image.rgba.push_back(static_cast<std::byte>(part));
         }
     }
-    scene.stand(picture);
+    scene.stand(image);
     scene.look_at_it();
     const auto drawn = scene.draw();
     for (const float y : {-0.4F, 0.0F, 0.4F}) {
@@ -5315,7 +5339,7 @@ TEST_CASE("a sprite of the ground cover is drawn where the alpha of its picture 
     }
 }
 
-TEST_CASE("the ground cover has the light of the day on the ground, by the shade of each sprite") {
+TEST_CASE("the ground cover is lit by the day's ground colour, scaled by the shade of each sprite") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5323,20 +5347,20 @@ TEST_CASE("the ground cover has the light of the day on the ground, by the shade
     SceneryScene scene(*graphics);
     scene.renderer.set_sprite_kind(1, plain(4, 255, 255, 255), 0.0F);
     scene.renderer.set_sprite_kind(2, plain(4, 200, 100, 50), 0.0F);
-    auto in_the_sun = sprite_at(from_far(-500.0F, eye_height, 1000.0F), 400.0F, 400.0F, 1);
-    auto in_the_shade = sprite_at(from_far(0.0F, eye_height, 1000.0F), 400.0F, 400.0F, 1);
+    auto sunlit = sprite_at(from_far(-500.0F, camera_height, 1000.0F), 400.0F, 400.0F, 1);
+    auto in_the_shade = sprite_at(from_far(0.0F, camera_height, 1000.0F), 400.0F, 400.0F, 1);
     in_the_shade.shade = 128;
-    auto painted = sprite_at(from_far(500.0F, eye_height, 1000.0F), 400.0F, 400.0F, 2);
+    auto painted = sprite_at(from_far(500.0F, camera_height, 1000.0F), 400.0F, 400.0F, 2);
     painted.shade = 128;
-    scene.renderer.set_cover(far_block, std::vector{in_the_sun, in_the_shade, painted});
-    scene.look_from({far_east, double{eye_height}, far_north});
+    scene.renderer.set_cover(far_block, std::vector{sunlit, in_the_shade, painted});
+    scene.look_from({far_east, double{camera_height}, far_north});
     scene.renderer.lit = true;
     scene.renderer.day.ground = {200.0F, 100.0F, 51.0F};
     scene.renderer.day.water = {7.0F, 7.0F, 7.0F};
 
     const auto drawn = scene.draw();
     check_colour(drawn, -0.5F, 0.0F, {200, 100, 51});
-    // Each part is what is whole of the day's by 128 of 255.
+    // Each channel is the integer part of the day's times 128 of 255.
     check_colour(drawn, 0.0F, 0.0F, {100, 50, 25});
     check_colour(drawn, 0.5F, 0.0F, {78, 20, 5});
 
@@ -5349,7 +5373,7 @@ TEST_CASE("the ground cover has the light of the day on the ground, by the shade
     }
 }
 
-TEST_CASE("fog hides the ground cover as it hides the ground, by how deep in the view a sprite is") {
+TEST_CASE("fog is applied to the ground cover as to the ground, by the view depth of a sprite") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5358,43 +5382,43 @@ TEST_CASE("fog hides the ground cover as it hides the ground, by how deep in the
     scene.stand(plain(4, 200, 100, 50));
     const level::Colour haze{0.0F, 0.5F, 0.0F};
     const level::Colour own{200.0F / 255.0F, 100.0F / 255.0F, 50.0F / 255.0F};
-    // The ranges for things are not the ground's.
+    // The ranges for objects are not the ground's.
     scene.renderer.fog = level::Fog{haze, 500.0F, 1500.0F, 0.0F, 1.0F};
 
     for (const float turned : {0.0F, 1.1F}) {
         CAPTURE(turned);
         scene.look_at_it(turned);
         const auto drawn = scene.draw();
-        // As deep at its sides as in its middle, though farther from the eye there.
+        // The same view depth at its edges as at its centre, though farther from the camera there.
         for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{0.45F, 0.45F}, std::pair{-0.45F, -0.3F}}) {
             check_colour(drawn, x, y, as_drawn(mixed(haze, own, 0.5F)));
         }
         check_colour(drawn, 0.0F, 0.0F, {100, 114, 25});
     }
 
-    SUBCASE("and by how deep each of its corners is, when they are not as deep") {
-        // From above, the top of the sprite is 250 nearer than its middle and its foot 250 farther.
+    SUBCASE("and by the view depth of each of its corners, when they differ") {
+        // From above, the top of the sprite is 250 nearer than its centre and its base 250 farther.
         const float down = glm::radians(30.0F);
         scene.look_at_it(0.0F, -down);
         const auto drawn = scene.draw();
         const auto left_at = [&](float y) {
-            const float above_the_middle = 1000.0F * y / (std::cos(down) + y * std::sin(down));
-            return level::Fog::left(500.0F, 1500.0F, 1000.0F - above_the_middle * std::sin(down));
+            const float above_centre = 1000.0F * y / (std::cos(down) + y * std::sin(down));
+            return level::Fog::factor(500.0F, 1500.0F, 1000.0F - above_centre * std::sin(down));
         };
         CHECK(left_at(500.0F * std::cos(down) / 750.0F) == doctest::Approx(0.75));
         CHECK(left_at(-500.0F * std::cos(down) / 1250.0F) == doctest::Approx(0.25));
         for (const float y : {0.5F, 0.3125F, 0.0F, -0.3125F}) {
-            check_colour(drawn, 0.0F, y, as_drawn(mixed(haze, own, left_at(middle_of_pixel(0.0F, y).y))));
+            check_colour(drawn, 0.0F, y, as_drawn(mixed(haze, own, left_at(pixel_centre(0.0F, y).y))));
         }
     }
-    SUBCASE("from where it ends, the fog is all there is to see of a sprite") {
+    SUBCASE("from the fog end on, a sprite is drawn in the fog colour alone") {
         scene.renderer.fog = level::Fog{haze, 500.0F, 900.0F, 0.0F, 1.0F};
         scene.look_at_it();
         check_colour(scene.draw(), 0.0F, 0.0F, as_drawn(haze));
     }
 }
 
-TEST_CASE("a sprite of the ground cover fades with its distance from the eye, and is gone before the view ends") {
+TEST_CASE("a ground-cover sprite fades out with its distance from the camera, and is gone before the view distance") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5403,11 +5427,12 @@ TEST_CASE("a sprite of the ground cover fades with its distance from the eye, an
     const level::Colour own{200.0F / 255.0F, 100.0F / 255.0F, 50.0F / 255.0F};
     const level::Colour behind{0.0F, 0.0F, 1.0F};
     const auto faded = [&](float view_distance, float distance, float alpha = 1.0F) {
-        const float kept = static_cast<float>(terrain::cover_opacity(terrain::cover_reach(view_distance), distance));
+        const float kept = static_cast<float>(terrain::cover_opacity(terrain::cover_draw_distance(view_distance),
+                                                                     distance));
         return as_drawn(mixed(behind, own, alpha * kept / 255.0F));
     };
 
-    SUBCASE("from 0.66 of the view's distance to 0.85 of it") {
+    SUBCASE("from 0.66 of the view distance to 0.85 of it") {
         scene.stand(plain(4, 200, 100, 50));
         scene.look_at_it();
         for (const float view_distance : {1600.0F, 1500.0F, 1400.0F, 1300.0F, 1250.0F}) {
@@ -5415,43 +5440,43 @@ TEST_CASE("a sprite of the ground cover fades with its distance from the eye, an
             scene.renderer.view_distance = view_distance;
             const auto drawn = scene.draw();
             check_colour(drawn, 0.0F, 0.0F, faded(view_distance, 1000.0F));
-            // The whole sprite fades by how far its middle is.
+            // The whole sprite fades by the distance of its centre.
             check_colour(drawn, 0.45F, 0.45F, faded(view_distance, 1000.0F));
-            CHECK(scene.renderer.sprites_in_sight() == 1);
+            CHECK(scene.renderer.visible_sprites() == 1);
         }
         scene.renderer.view_distance = 1600.0F;
         check_colour(scene.draw(), 0.0F, 0.0F, paint);
         scene.renderer.view_distance = 1400.0F;
         check_colour(scene.draw(), 0.0F, 0.0F, {144, 72, 108});
 
-        // It is as far whichever way the camera looks at it from: from above, its middle is 1000 away.
+        // The distance is the same whatever direction the camera looks from: from above, its centre is 1000 away.
         scene.look_at_it(0.9F, -1.0F);
         check_colour(scene.draw(), 0.0F, 0.0F, faded(1400.0F, 1000.0F));
-        // And off to the side of the view, where it is as far and not as deep.
-        const glm::dvec3 middle{scene.middle.x, scene.middle.y, scene.middle.z};
-        scene.look_from(middle - glm::dvec3{0.0, 0.0, 1000.0}, 0.5F);
+        // And off to the side of the view, at the same distance but a smaller view depth.
+        const glm::dvec3 centre{scene.centre.x, scene.centre.y, scene.centre.z};
+        scene.look_from(centre - glm::dvec3{0.0, 0.0, 1000.0}, 0.5F);
         check_colour(scene.draw(), -0.5F, 0.0F, faded(1400.0F, 1000.0F));
 
-        // What is left of it is a whole number of 255: with 40 it is drawn, where 39.3 would not be.
+        // Its remaining opacity is an integer of 255: at 40 it is drawn, where 39.3 would not be.
         scene.look_at_it();
         scene.renderer.view_distance = 1218.4F;
-        REQUIRE(terrain::cover_opacity(terrain::cover_reach(1218.4F), 1000.0F) == 40);
+        REQUIRE(terrain::cover_opacity(terrain::cover_draw_distance(1218.4F), 1000.0F) == 40);
         check_colour(scene.draw(), 0.0F, 0.0F, faded(1218.4F, 1000.0F));
         check_colour(scene.draw(), 0.0F, 0.0F, {31, 16, 223});
 
         // With less than 40 of 255 left of its alpha, nothing of it is drawn.
         scene.renderer.view_distance = 1210.0F;
-        REQUIRE(terrain::cover_opacity(terrain::cover_reach(1210.0F), 1000.0F) < 40);
+        REQUIRE(terrain::cover_opacity(terrain::cover_draw_distance(1210.0F), 1000.0F) < 40);
         check_colour(scene.draw(), 0.0F, 0.0F, background);
         scene.renderer.view_distance = 1170.0F;
         check_colour(scene.draw(), 0.0F, 0.0F, background);
     }
-    SUBCASE("only then is it mixed with what is behind it, by the alpha of its picture") {
+    SUBCASE("only then is it alpha-blended with what is behind it, by the alpha of its texture") {
         scene.stand(quarters_of(8, 128));
         scene.look_at_it();
         check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, upright_quarters);
         scene.renderer.view_distance = 1450.0F;
-        const float kept = static_cast<float>(terrain::cover_opacity(terrain::cover_reach(1450.0F), 1000.0F));
+        const float kept = static_cast<float>(terrain::cover_opacity(terrain::cover_draw_distance(1450.0F), 1000.0F));
         REQUIRE(kept < 255.0F);
         REQUIRE(kept * 128.0F / 255.0F > 60.0F);
         const float left = kept / 255.0F * 128.0F / 255.0F;
@@ -5459,30 +5484,30 @@ TEST_CASE("a sprite of the ground cover fades with its distance from the eye, an
         check_colour(drawn, -0.25F, 0.25F, as_drawn(mixed(behind, {1.0F, 0.0F, 0.0F}, left)));
         check_colour(drawn, -0.25F, -0.25F, as_drawn(mixed(behind, {1.0F, 1.0F, 1.0F}, left)));
     }
-    SUBCASE("a view that ends where the fading would begin has no ground cover") {
+    SUBCASE("a view distance that ends where the fade would start shows no ground cover") {
         scene.stand(plain(4, 200, 100, 50));
         scene.look_at_it();
         scene.renderer.view_distance = 0.0F;
         check_colour(scene.draw(), 0.0F, 0.0F, background);
-        CHECK(scene.renderer.sprites_in_sight() == 0);
+        CHECK(scene.renderer.visible_sprites() == 0);
     }
 }
 
-TEST_CASE("the wind takes the top of a sprite of the ground cover aside and into the view, its foot stays") {
+TEST_CASE("the wind displaces the top of a ground-cover sprite sideways and in view depth, its base stays fixed") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     CoverScene scene(*graphics);
     const float turn = 2.0F * std::numbers::pi_v<float> / 1024.0F;
-    // Where the sway has gone 32 of a turn's 1024 further.
-    scene.middle = from_far(390.0F, eye_height, 0.0F);
-    REQUIRE(terrain::cover_lead(scene.middle) == 0.0F);
-    // Of a kind that takes half of the wind's sway: how far aside and how much deeper.
+    // Where the sway is 32/1024 of a turn further on.
+    scene.centre = from_far(390.0F, camera_height, 0.0F);
+    REQUIRE(terrain::cover_phase_lead(scene.centre) == 0.0F);
+    // For a kind that takes half of the wind's sway: the sideways and the view-depth displacement.
     const auto half = [&](float seconds) {
         const auto sway = terrain::cover_sway_at(scene.renderer.rules, double{seconds});
-        return std::pair{0.5F * sway.reach * std::sin(sway.phase * turn),
-                         0.5F * sway.reach * 1.5F * std::sin((sway.phase + 768.0F) * turn)};
+        return std::pair{0.5F * sway.amplitude * std::sin(sway.phase * turn),
+                         0.5F * sway.amplitude * 1.5F * std::sin((sway.phase + 768.0F) * turn)};
     };
 
     SUBCASE("a kind that does not sway stands still") {
@@ -5491,10 +5516,10 @@ TEST_CASE("the wind takes the top of a sprite of the ground cover aside and into
         scene.renderer.advance(3.3F);
         check_corners(scene.draw(), swayed_corners(0.0F, 0.0F), paint);
     }
-    SUBCASE("a kind sways by its share of the wind's reach, which is the release's") {
+    SUBCASE("a kind sways by its share of the wind's amplitude, which depends on the release") {
         scene.stand(plain(4, 200, 100, 50), 0.5F);
         scene.look_at_it();
-        // As the wind begins the top is as near as it comes: by half of one and a half times 256.
+        // As the wind starts the top is at its nearest: by half of one and a half times 256.
         CHECK(half(0.0F).first == 0.0F);
         CHECK(half(0.0F).second == doctest::Approx(-192.0));
         check_corners(scene.draw(), swayed_corners(0.0F, -192.0F), paint);
@@ -5502,31 +5527,31 @@ TEST_CASE("the wind takes the top of a sprite of the ground cover aside and into
         scene.renderer.rules = terrain::steam_rules;
         check_corners(scene.draw(), swayed_corners(0.0F, -96.0F), paint);
     }
-    SUBCASE("a sprite is ahead of the wind by where it stands") {
+    SUBCASE("a sprite's phase lead on the wind depends on its position") {
         // A quarter of a turn further on: 256 steps of 12 units.
-        scene.middle = from_far(390.0F + 3072.0F, eye_height, 0.0F);
-        REQUIRE(terrain::cover_lead(scene.middle) == 256.0F);
+        scene.centre = from_far(390.0F + 3072.0F, camera_height, 0.0F);
+        REQUIRE(terrain::cover_phase_lead(scene.centre) == 256.0F);
         scene.stand(plain(4, 200, 100, 50), 0.5F);
         scene.look_at_it();
         check_corners(scene.draw(), swayed_corners(128.0F, 0.0F), paint);
     }
-    SUBCASE("aside is to the camera's right, and deeper is the way it looks, wherever that is") {
-        scene.middle = from_far(390.0F + 3072.0F, eye_height, 0.0F);
+    SUBCASE("sideways is to the camera's right, and deeper is along its view direction, wherever that points") {
+        scene.centre = from_far(390.0F + 3072.0F, camera_height, 0.0F);
         scene.stand(plain(4, 200, 100, 50), 0.5F);
         for (const float turned : {1.3F, -2.6F}) {
             CAPTURE(turned);
             scene.look_at_it(turned);
             check_corners(scene.draw(), swayed_corners(128.0F, 0.0F), paint);
         }
-        scene.middle = from_far(390.0F, eye_height, 0.0F);
-        scene.renderer.set_cover(far_block, std::vector{sprite_at(scene.middle, 1000.0F, 1000.0F)});
+        scene.centre = from_far(390.0F, camera_height, 0.0F);
+        scene.renderer.set_cover(far_block, std::vector{sprite_at(scene.centre, 1000.0F, 1000.0F)});
         scene.look_at_it(2.2F);
         check_corners(scene.draw(), swayed_corners(0.0F, -192.0F), paint);
     }
-    SUBCASE("the time that goes by is the wind's") {
+    SUBCASE("the time advanced drives the wind") {
         scene.stand(plain(4, 200, 100, 50), 0.5F);
         scene.look_at_it();
-        // A moment at which the wind has the top well to one side.
+        // A time at which the wind displaces the top well to one side.
         float seconds = 0.5F;
         while (std::abs(half(seconds).first) < 100.0F && seconds < 60.0F) {
             seconds += 0.0625F;
@@ -5537,7 +5562,7 @@ TEST_CASE("the wind takes the top of a sprite of the ground cover aside and into
     }
 }
 
-TEST_CASE("the ground cover of a block out of sight, or all too far to be seen, is not drawn") {
+TEST_CASE("the ground cover of a block outside the view frustum, or wholly beyond the fade end, is not drawn") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5546,37 +5571,37 @@ TEST_CASE("the ground cover of a block out of sight, or all too far to be seen, 
     scene.renderer.set_sprite_kind(1, plain(4, 200, 100, 50), 0.0F);
     scene.renderer.set_sprite_kind(2, plain(4, 200, 100, 50), 1.0F);
     const auto two_of = [](std::uint16_t kind) {
-        return std::vector{sprite_at(from_far(0.0F, eye_height, 1000.0F), 400.0F, 400.0F, kind),
-                           sprite_at(from_far(300.0F, eye_height, 1300.0F), 400.0F, 400.0F, kind)};
+        return std::vector{sprite_at(from_far(0.0F, camera_height, 1000.0F), 400.0F, 400.0F, kind),
+                           sprite_at(from_far(300.0F, camera_height, 1300.0F), 400.0F, 400.0F, kind)};
     };
     scene.renderer.set_cover(far_block, two_of(1));
-    const glm::dvec3 eye{far_east, double{eye_height}, far_north};
-    scene.look_from(eye);
+    const glm::dvec3 camera_position{far_east, double{camera_height}, far_north};
+    scene.look_from(camera_position);
     scene.draw();
-    CHECK(scene.renderer.sprites_in_sight() == 2);
-    // Behind the eye.
-    scene.look_from(eye, std::numbers::pi_v<float>);
+    CHECK(scene.renderer.visible_sprites() == 2);
+    // Behind the camera.
+    scene.look_from(camera_position, std::numbers::pi_v<float>);
     scene.draw();
-    CHECK(scene.renderer.sprites_in_sight() == 0);
+    CHECK(scene.renderer.visible_sprites() == 0);
 
-    // The nearest of the block is 800 from the eye, and a sprite is gone at 0.85 of the view's distance.
-    scene.look_from(eye);
+    // The nearest of the block is 800 from the camera, and a sprite's fade ends at 0.85 of the view distance.
+    scene.look_from(camera_position);
     scene.renderer.view_distance = 1000.0F;
     scene.draw();
-    CHECK(scene.renderer.sprites_in_sight() == 2);
+    CHECK(scene.renderer.visible_sprites() == 2);
     scene.renderer.view_distance = 900.0F;
     scene.draw();
-    CHECK(scene.renderer.sprites_in_sight() == 0);
+    CHECK(scene.renderer.visible_sprites() == 0);
 
     SUBCASE("it is drawn while the wind may bring the top of one of its sprites near enough") {
         // By one and a half times 256 for a kind that sways fully.
         scene.renderer.set_cover(far_block, two_of(2));
         scene.renderer.view_distance = 500.0F;
         scene.draw();
-        CHECK(scene.renderer.sprites_in_sight() == 2);
+        CHECK(scene.renderer.visible_sprites() == 2);
         scene.renderer.view_distance = 480.0F;
         scene.draw();
-        CHECK(scene.renderer.sprites_in_sight() == 0);
+        CHECK(scene.renderer.visible_sprites() == 0);
     }
 }
 
@@ -5584,29 +5609,29 @@ namespace {
 
 using render::SkyRenderer;
 
-// The sky as a frame draws it, in a view a quarter of a turn high.
+// The sky as a frame draws it, with a 90-degree vertical field of view.
 struct SkyScene {
     explicit SkyScene(const render::Device& graphics, VkExtent2D size = frame_size)
         : target(graphics, size), renderer(graphics, target.render_pass()), device_(graphics) {
         look({0.0F, 0.0F, 1.0F});
     }
-    ~SkyScene() { CHECK(device_.complaints() == 0); }
+    ~SkyScene() { CHECK(device_.validation_messages() == 0); }
 
-    void look(const glm::vec3& ahead, const glm::vec3& up = {0.0F, 1.0F, 0.0F}, float reach = 1.0e5F) {
+    void look(const glm::vec3& ahead, const glm::vec3& up = {0.0F, 1.0F, 0.0F}, float far_plane = 1.0e5F) {
         const auto size = target.extent();
         const float aspect = static_cast<float>(size.width) / static_cast<float>(size.height);
-        view.eye_to_clip = ModelRenderer::perspective(glm::half_pi<float>(), aspect, 1.0F, reach) *
+        view.view_projection = ModelRenderer::perspective(glm::half_pi<float>(), aspect, 1.0F, far_plane) *
                            glm::lookAtLH(glm::vec3(0.0F), ahead, up);
     }
-    // Straight up, with the north at the top of the picture: the east is on its left.
+    // Straight up, with north at the top of the frame: east is on its left.
     void look_up() { look({0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 1.0F}); }
 
-    formats::Picture draw() {
+    formats::Image draw() {
         return target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, view); }, blue);
     }
 
-    render::PictureTarget target;
+    render::OffscreenTarget target;
     SkyRenderer renderer;
     SkyRenderer::View view;
 
@@ -5614,7 +5639,7 @@ private:
     const render::Device& device_;
 };
 
-// Where a point of the picture, in pixels from its upper left, is seen by a scene that looks north.
+// The view direction through a point of the frame, in pixels from its top left, for a scene that looks north.
 formats::Vec3 towards(float column, float row, VkExtent2D size = frame_size) {
     const auto width = static_cast<float>(size.width);
     const auto height = static_cast<float>(size.height);
@@ -5625,14 +5650,14 @@ formats::Vec3 towards(float column, float row, VkExtent2D size = frame_size) {
 
 using Pixel = std::array<std::uint32_t, 2>;
 
-Rgb pixel_at(const formats::Picture& drawn, const Pixel& pixel) {
+Rgb pixel_at(const formats::Image& drawn, const Pixel& pixel) {
     const std::size_t at = (std::size_t{pixel[1]} * drawn.width + pixel[0]) * 4;
     return {std::to_integer<int>(drawn.rgba[at]), std::to_integer<int>(drawn.rgba[at + 1]),
             std::to_integer<int>(drawn.rgba[at + 2])};
 }
 
-// The pixels that are not the background's, row by row, each as its column and its row.
-std::vector<Pixel> painted(const formats::Picture& drawn) {
+// The pixels that are not the clear colour, row by row, each as its column and its row.
+std::vector<Pixel> painted(const formats::Image& drawn) {
     std::vector<Pixel> pixels;
     for (std::uint32_t row = 0; row < drawn.height; ++row) {
         for (std::uint32_t column = 0; column < drawn.width; ++column) {
@@ -5656,8 +5681,8 @@ Rgb star_colour(std::uint8_t brightness, std::uint32_t star, std::uint32_t clock
     return {colour[0], colour[1], colour[2]};
 }
 
-formats::Picture square_of(std::uint32_t side, const Rgb& colour, std::uint8_t alpha = 255) {
-    formats::Picture made{side, side, true, {}};
+formats::Image square_of(std::uint32_t side, const Rgb& colour, std::uint8_t alpha = 255) {
+    formats::Image made{side, side, true, {}};
     made.rgba.reserve(std::size_t{side} * side * 4);
     for (std::uint32_t i = 0; i < side * side; ++i) {
         for (const int part : {colour[0], colour[1], colour[2], int{alpha}}) {
@@ -5667,22 +5692,22 @@ formats::Picture square_of(std::uint32_t side, const Rgb& colour, std::uint8_t a
     return made;
 }
 
-// At 12 units to a pixel and 16,384 units away, a moon of this many pixels reaches three eighths
-// of the way from the middle of the picture to its edges when it is looked at.
-constexpr std::uint32_t moon_side = 1024;
-constexpr float moon_reach = 0.375F;
-// Its picture is seen the other way round from left to right.
+// At 12 units to a texel and 16,384 units away, a moon texture of this size reaches three eighths
+// of the way from the centre of the frame to its edges when it is looked at.
+constexpr std::uint32_t moon_size = 1024;
+constexpr float moon_half_extent = 0.375F;
+// Its texture is seen mirrored left to right.
 constexpr Quarters moon_quarters{green, red, black, white};
 
-// A cloud that lies level, `side` wide and deep, with its middle that high over the eye.
-sky::CloudQuad cloud_over(float side, float height, std::size_t picture = 0, std::uint8_t opacity = 255) {
-    const float half = side / 2.0F;
+// A horizontal cloud quad, `size` wide and deep, with its centre that high above the camera.
+sky::CloudQuad cloud_over(float size, float height, std::size_t image = 0, std::uint8_t opacity = 255) {
+    const float half = size / 2.0F;
     return {{{{-half, height, -half}, {half, height, -half}, {half, height, half}, {-half, height, half}}},
-            picture,
+            image,
             opacity};
 }
 
-// A cloud's picture from below, the north at the top: its first row is in the south, and its
+// A cloud's texture seen from below, north at the top: its first row is in the south, and its
 // first column in the east, which is on the left.
 constexpr Quarters cloud_quarters{white, black, red, green};
 
@@ -5697,7 +5722,7 @@ Rgb mixed(const Rgb& over, float share, const Rgb& under = background) {
 
 } // namespace
 
-TEST_CASE("a star is one pixel of the picture, in the colour its brightness and the fog give it") {
+TEST_CASE("a star is one pixel of the frame, in the colour its brightness and the fog give it") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5710,28 +5735,28 @@ TEST_CASE("a star is one pixel of the picture, in the colour its brightness and 
     REQUIRE(painted(drawn) == std::vector<Pixel>{{40, 20}});
     CHECK(pixel_at(drawn, {40, 20}) == star_colour(200, 0, 0));
 
-    SUBCASE("by how strongly the stars show, and against the fog of the frame") {
+    SUBCASE("by the stars' intensity, and against the fog of the frame") {
         scene.view.stars = SkyRenderer::Stars{0.5F, {48, 108, 120}, 0.0};
         CHECK(pixel_at(scene.draw(), {40, 20}) == star_colour(200, 0, 0, 0.5F, {48, 108, 120}));
         CHECK(star_colour(200, 0, 0, 0.5F, {48, 108, 120}) != star_colour(200, 0, 0));
     }
-    SUBCASE("not when the stars do not show at all, nor when the frame has none") {
+    SUBCASE("not when the stars' intensity is zero, nor when the frame has none") {
         scene.view.stars = stars_at(0.0, 0.0F);
         CHECK(painted(scene.draw()).empty());
         scene.view.stars.reset();
         CHECK(painted(scene.draw()).empty());
     }
-    SUBCASE("the stars it is given take the place of those it had") {
+    SUBCASE("the stars it is given replace those it had") {
         scene.renderer.set_stars(std::vector<sky::Star>{{towards(10.5F, 50.5F), 90}});
         CHECK(painted(scene.draw()) == std::vector<Pixel>{{10, 50}});
         scene.renderer.set_stars({});
         CHECK(painted(scene.draw()).empty());
     }
-    SUBCASE("wherever the camera looks, a star stays where it is in the sky") {
+    SUBCASE("wherever the camera looks, a star keeps its direction in the sky") {
         const formats::Vec3 east{1.0F, 0.0F, 0.0F};
         scene.renderer.set_stars(std::vector<sky::Star>{{east, 200}});
         CHECK(painted(scene.draw()).empty());
-        // A little to the left of the star and under it, so that it is right of the middle and over it.
+        // A little to the left of the star and under it, so that it is right of the centre and above it.
         scene.look({1.0F, -0.1F, 0.1F});
         const auto pixels = painted(scene.draw());
         REQUIRE(pixels.size() == 1);
@@ -5742,7 +5767,7 @@ TEST_CASE("a star is one pixel of the picture, in the colour its brightness and 
     }
 }
 
-TEST_CASE("the stars behind the eye and those past the picture's edges are not drawn") {
+TEST_CASE("the stars behind the camera and those outside the frame's edges are not drawn") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -5793,11 +5818,11 @@ TEST_CASE("a star twinkles with the clock, each one at moments of its own") {
     CHECK(star_colour(120, 4, 0) != star_colour(120, 5, 0));
     CHECK(star_colour(120, 5, 0) != star_colour(120, 5, 563));
 
-    SUBCASE("for as long as the clock goes, which starts anew after its last part") {
+    SUBCASE("for as long as the clock runs, which wraps after its last part") {
         // 2 to the power of 32 parts are 838,860.8 seconds.
         check_at(838860.8 + 0.11, 563);
     }
-    SUBCASE("and never to more than all of the brightness or to less than none") {
+    SUBCASE("and is clamped between zero and full brightness") {
         const std::vector<sky::Star> ends{{towards(2.5F, 30.5F), 250}, {towards(10.5F, 30.5F), 3}};
         scene.renderer.set_stars(ends);
         // A quarter of a second, 1,280 parts, at which the first would go past and the second below.
@@ -5815,7 +5840,7 @@ TEST_CASE("a star twinkles with the clock, each one at moments of its own") {
     }
 }
 
-TEST_CASE("a star is a pixel in a picture of the heights the game was played at, and more in a higher one") {
+TEST_CASE("a star is one pixel at the frame heights the game was played at, and larger in a taller frame") {
     CHECK(SkyRenderer::star_size(0) == 1);
     CHECK(SkyRenderer::star_size(600) == 1);
     CHECK(SkyRenderer::star_size(1080) == 1);
@@ -5829,16 +5854,16 @@ TEST_CASE("a star is a pixel in a picture of the heights the game was played at,
     if (graphics == nullptr) {
         return;
     }
-    SUBCASE("two pixels wide and high from 1,440 lines, about where it stands") {
-        const VkExtent2D tall{64, 1440};
-        SkyScene scene(*graphics, tall);
-        scene.renderer.set_stars(std::vector<sky::Star>{{towards(40.7F, 700.7F, tall), 200}});
+    SUBCASE("two pixels wide and high from 1,440 lines, around its position") {
+        const VkExtent2D tall_extent{64, 1440};
+        SkyScene scene(*graphics, tall_extent);
+        scene.renderer.set_stars(std::vector<sky::Star>{{towards(40.7F, 700.7F, tall_extent), 200}});
         scene.view.stars = stars_at(0.0);
         const auto drawn = scene.draw();
         CHECK(painted(drawn) == std::vector<Pixel>{{40, 700}, {41, 700}, {40, 701}, {41, 701}});
         CHECK(pixel_at(drawn, {41, 701}) == star_colour(200, 0, 0));
     }
-    SUBCASE("three from 2,160 lines, with the pixel it stands in at the middle") {
+    SUBCASE("three from 2,160 lines, centred on the pixel it falls in") {
         const VkExtent2D taller{64, 2160};
         SkyScene scene(*graphics, taller);
         scene.renderer.set_stars(std::vector<sky::Star>{{towards(40.7F, 700.7F, taller), 200}});
@@ -5850,38 +5875,38 @@ TEST_CASE("a star is a pixel in a picture of the heights the game was played at,
     }
 }
 
-TEST_CASE("the moon is its picture on the camera's plane, the other way round from left to right") {
+TEST_CASE("the moon is a view-plane-aligned quad that shows its texture mirrored left to right") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     SkyScene scene(*graphics);
-    SkyRenderer::Pictures pictures;
-    pictures.moon = quarters_of(moon_side);
-    scene.renderer.set_pictures(pictures);
+    SkyRenderer::Textures images;
+    images.moon = quarters_of(moon_size);
+    scene.renderer.set_textures(images);
     scene.view.moon = glm::vec3{0.0F, 0.0F, 1.0F};
-    check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_reach, moon_quarters);
+    check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_half_extent, moon_quarters);
 
     SUBCASE("with the red sky's clouds as with the usual ones") {
         scene.view.red_sky_clouds = true;
-        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_reach, moon_quarters);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_half_extent, moon_quarters);
     }
-    SUBCASE("upright for the camera wherever in the sky it stands") {
+    SUBCASE("upright for the camera wherever in the sky it is") {
         const glm::vec3 rising = glm::normalize(glm::vec3{1.0F, 0.6F, 0.0F});
         scene.view.moon = rising;
         scene.look(rising);
-        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_reach, moon_quarters);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_half_extent, moon_quarters);
         scene.view.moon = glm::vec3{0.0F, 1.0F, 0.0F};
         scene.look_up();
-        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_reach, moon_quarters);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_half_extent, moon_quarters);
     }
-    SUBCASE("away from the middle it is not turned to the eye: it is as wide and as high on the plane") {
+    SUBCASE("off-centre it does not turn to face the camera: it keeps its width and height on the view plane") {
         // Half as far to the right as ahead.
         const glm::vec3 aside = glm::normalize(glm::vec3{0.5F, 0.0F, 1.0F});
         scene.view.moon = aside;
         const auto drawn = scene.draw();
         const float ahead = sky::moon_distance * aside.z;
-        const float half = static_cast<float>(moon_side) * sky::moon_units_a_pixel / 2.0F / ahead;
+        const float half = static_cast<float>(moon_size) * sky::moon_units_a_pixel / 2.0F / ahead;
         check_colour(drawn, 0.5F + half - 0.04F, 0.1F, red);
         check_colour(drawn, 0.5F + half + 0.04F, 0.1F, background);
         check_colour(drawn, 0.5F - half + 0.04F, 0.1F, green);
@@ -5891,138 +5916,137 @@ TEST_CASE("the moon is its picture on the camera's plane, the other way round fr
         check_colour(drawn, 0.6F, -half + 0.04F, white);
         check_colour(drawn, 0.6F, -half - 0.04F, background);
     }
-    SUBCASE("as large as its picture is, at twelve units to a pixel") {
-        pictures.moon = quarters_of(moon_side / 2);
-        scene.renderer.set_pictures(pictures);
-        check_quarters(scene.draw(), {0.0F, 0.0F}, moon_reach, moon_quarters);
+    SUBCASE("as large as its texture is, at twelve units to a texel") {
+        images.moon = quarters_of(moon_size / 2);
+        scene.renderer.set_textures(images);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, moon_half_extent, moon_quarters);
     }
-    SUBCASE("mixed with the sky behind it by the alpha of its picture") {
-        pictures.moon = quarters_of(moon_side, 128);
-        scene.renderer.set_pictures(pictures);
+    SUBCASE("alpha-blended with the sky behind it by the alpha of its texture") {
+        images.moon = quarters_of(moon_size, 128);
+        scene.renderer.set_textures(images);
         const auto drawn = scene.draw();
         const float share = 128.0F / 255.0F;
         check_colour(drawn, -0.2F, 0.2F, mixed(green, share));
         check_colour(drawn, 0.2F, 0.2F, mixed(red, share));
         check_colour(drawn, 0.2F, -0.2F, mixed(white, share));
-        pictures.moon = quarters_of(moon_side, 0);
-        scene.renderer.set_pictures(pictures);
+        images.moon = quarters_of(moon_size, 0);
+        scene.renderer.set_textures(images);
         CHECK(painted(scene.draw()).empty());
     }
-    SUBCASE("it is never too far to be drawn") {
+    SUBCASE("it is never clipped by the far plane") {
         scene.look({0.0F, 0.0F, 1.0F}, {0.0F, 1.0F, 0.0F}, 100.0F);
-        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_reach, moon_quarters);
+        check_quarters(scene.draw(), {0.0F, 0.0F}, 2.0F * moon_half_extent, moon_quarters);
     }
-    SUBCASE("not when the frame has none, nor without a picture of it") {
+    SUBCASE("not when the frame has none, nor without a texture for it") {
         scene.view.moon.reset();
         CHECK(painted(scene.draw()).empty());
         scene.view.moon = glm::vec3{0.0F, 0.0F, 1.0F};
-        scene.renderer.set_pictures({});
+        scene.renderer.set_textures({});
         CHECK(painted(scene.draw()).empty());
     }
 }
 
-TEST_CASE("a cloud is its picture laid on its four corners, seen from below") {
+TEST_CASE("a cloud is a quad with its texture mapped to its four corners, seen from below") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     SkyScene scene(*graphics);
-    SkyRenderer::Pictures pictures;
-    pictures.clouds = {quarters_of(4), square_of(1, {200, 100, 50})};
-    pictures.red_sky_clouds = {square_of(1, {90, 20, 10}), quarters_of(4)};
-    scene.renderer.set_pictures(pictures);
+    SkyRenderer::Textures images;
+    images.clouds = {quarters_of(4), square_of(1, {200, 100, 50})};
+    images.red_sky_clouds = {square_of(1, {90, 20, 10}), quarters_of(4)};
+    scene.renderer.set_textures(images);
     scene.look_up();
-    // 1,000 wide and 1,000 over the eye: it reaches halfway to each edge of the picture.
+    // 1,000 wide and 1,000 above the camera: it reaches halfway to each edge of the frame.
     std::vector<sky::CloudQuad> clouds{cloud_over(1000.0F, 1000.0F)};
     scene.view.clouds = clouds;
     check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, cloud_quarters);
 
-    SUBCASE("each corner where it is: an edge that is twice as high shows half as far from the middle") {
+    SUBCASE("each corner at its own position: an edge that is twice as high projects half as far from the centre") {
         clouds[0].corners[2].y = 2000.0F;
         clouds[0].corners[3].y = 2000.0F;
         const auto drawn = scene.draw();
-        // The middles of the picture's quarters are 1,750 and 1,250 over the eye.
+        // The centres of the texture's quarters are 1,750 and 1,250 above the camera.
         check_colour(drawn, 250.0F / 1750.0F, 250.0F / 1750.0F, black);
         check_colour(drawn, -250.0F / 1750.0F, 250.0F / 1750.0F, white);
         check_colour(drawn, 0.2F, -0.2F, green);
         check_colour(drawn, -0.2F, -0.2F, red);
-        // Where the cloud is 1,800 over the eye, its side is 500 of 1,800 from the middle.
+        // Where the cloud is 1,800 above the camera, its edge is 500 of 1,800 from the centre.
         check_colour(drawn, 300.0F / 1800.0F, 300.0F / 1800.0F, black);
         check_colour(drawn, 0.3F, 300.0F / 1800.0F, background);
         check_colour(drawn, 0.0F, 0.3F, background);
         check_colour(drawn, 350.0F / 1150.0F, -350.0F / 1150.0F, green);
         check_colour(drawn, 0.4F, 0.1F, background);
     }
-    SUBCASE("in the small picture when it is of the small kind") {
-        clouds[0].picture = 1;
+    SUBCASE("with the small texture when it is of the small kind") {
+        clouds[0].texture = 1;
         const auto drawn = scene.draw();
         check_colour(drawn, 0.25F, 0.25F, {200, 100, 50});
         check_colour(drawn, -0.25F, -0.25F, {200, 100, 50});
         check_colour(drawn, 0.6F, 0.0F, background);
     }
-    SUBCASE("in the red sky's pictures under the red sky") {
+    SUBCASE("with the red sky's textures under the red sky") {
         scene.view.red_sky_clouds = true;
         check_colour(scene.draw(), 0.25F, 0.25F, {90, 20, 10});
-        clouds[0].picture = 1;
+        clouds[0].texture = 1;
         check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, cloud_quarters);
     }
-    SUBCASE("its picture goes round at its edges, where the last row is mixed with the first") {
-        // A pixel of the frame is an eighth of one of the picture's: the first is the half of it
-        // past the edge.
+    SUBCASE("its texture wraps at its edges, where the last row is filtered with the first") {
+        // A frame pixel is an eighth of a texel: the centre of the first is half of that past the edge.
         const float of_the_edge = 0.5F + 0.5F / 8.0F;
         const auto drawn = scene.draw();
         check_colour(drawn, -0.25F, 0.49F, mixed(white, of_the_edge, red));
         check_colour(drawn, 0.25F, 0.49F, mixed(black, of_the_edge, green));
     }
-    SUBCASE("never too far, nor too near, to be drawn") {
+    SUBCASE("never clipped by the far plane, nor by the near plane") {
         scene.look({0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 1.0F}, 100.0F);
         check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, cloud_quarters);
         clouds[0] = cloud_over(0.5F, 0.5F);
         check_quarters(scene.draw(), {0.0F, 0.0F}, 1.0F, cloud_quarters);
     }
-    SUBCASE("the pictures it is given take the place of those it had") {
-        pictures.clouds[0] = square_of(2, {10, 200, 30});
-        scene.renderer.set_pictures(pictures);
+    SUBCASE("the textures it is given replace those it had") {
+        images.clouds[0] = square_of(2, {10, 200, 30});
+        scene.renderer.set_textures(images);
         check_colour(scene.draw(), 0.25F, 0.25F, {10, 200, 30});
-        scene.renderer.set_pictures({});
+        scene.renderer.set_textures({});
         CHECK(painted(scene.draw()).empty());
     }
 }
 
-TEST_CASE("a cloud is drawn in the light of the day, as faintly as its opacity says") {
+TEST_CASE("a cloud is modulated by the day's light, and blended by its opacity") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     SkyScene scene(*graphics);
-    SkyRenderer::Pictures pictures;
-    pictures.clouds = {square_of(1, white), square_of(1, {255, 128, 0}, 128)};
-    scene.renderer.set_pictures(pictures);
+    SkyRenderer::Textures images;
+    images.clouds = {square_of(1, white), square_of(1, {255, 128, 0}, 128)};
+    scene.renderer.set_textures(images);
     scene.look_up();
     std::vector<sky::CloudQuad> clouds{cloud_over(1000.0F, 1000.0F)};
     scene.view.clouds = clouds;
 
-    SUBCASE("its picture times the light, which is cut to whole numbers of 255") {
+    SUBCASE("its texture times the light, which is truncated to integers of 255") {
         scene.view.cloud_light = {200.9F, 100.2F, 50.7F};
         check_colour(scene.draw(), 0.0F, 0.0F, {200, 100, 50});
         CHECK(pixel_at(scene.draw(), {32, 32}) == Rgb{200, 100, 50});
     }
-    SUBCASE("mixed with the sky behind it by its opacity of 255") {
+    SUBCASE("alpha-blended with the sky behind it by its opacity of 255") {
         scene.view.cloud_light = {200.0F, 100.0F, 50.0F};
         clouds[0].opacity = sky::Clouds::full_opacity;
         check_colour(scene.draw(), 0.0F, 0.0F, mixed({200, 100, 50}, 48.0F / 255.0F));
         clouds[0].opacity = 7;
         check_colour(scene.draw(), 0.0F, 0.0F, mixed({200, 100, 50}, 7.0F / 255.0F));
     }
-    SUBCASE("and by the alpha of its picture with it") {
-        clouds[0].picture = 1;
+    SUBCASE("and by the alpha of its texture with it") {
+        clouds[0].texture = 1;
         clouds[0].opacity = 128;
         const float share = 128.0F / 255.0F * 128.0F / 255.0F;
         check_colour(scene.draw(), 0.0F, 0.0F, mixed({255, 128, 0}, share));
     }
-    SUBCASE("the moon is not in that light") {
-        pictures.moon = square_of(moon_side, {250, 240, 230});
-        scene.renderer.set_pictures(pictures);
+    SUBCASE("the moon is not modulated by that light") {
+        images.moon = square_of(moon_size, {250, 240, 230});
+        scene.renderer.set_textures(images);
         scene.view.cloud_light = {10.0F, 10.0F, 10.0F};
         scene.view.clouds = {};
         scene.view.moon = glm::vec3{0.0F, 1.0F, 0.0F};
@@ -6036,10 +6060,10 @@ TEST_CASE("the sky is drawn in its order: the stars, the moon over them, and the
         return;
     }
     SkyScene scene(*graphics);
-    SkyRenderer::Pictures pictures;
-    pictures.moon = square_of(moon_side, {250, 240, 230});
-    pictures.clouds = {square_of(1, red), square_of(1, green)};
-    scene.renderer.set_pictures(pictures);
+    SkyRenderer::Textures images;
+    images.moon = square_of(moon_size, {250, 240, 230});
+    images.clouds = {square_of(1, red), square_of(1, green)};
+    scene.renderer.set_textures(images);
 
     SUBCASE("a star behind the moon is hidden by it") {
         scene.renderer.set_stars(std::vector<sky::Star>{{towards(30.5F, 30.5F), 255}, {towards(4.5F, 4.5F), 255}});
@@ -6078,7 +6102,7 @@ TEST_CASE("the sky is drawn in its order: the stars, the moon over them, and the
     }
 }
 
-TEST_CASE("the sky has no depth: what is drawn after it is in front of it") {
+TEST_CASE("the sky writes no depth: what is drawn after it is in front of it") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
@@ -6087,15 +6111,15 @@ TEST_CASE("the sky has no depth: what is drawn after it is in front of it") {
     scene.stand(quarters_of(8));
     scene.look_at_it();
     SkyRenderer sky_renderer(*graphics, scene.target.render_pass());
-    SkyRenderer::Pictures pictures;
-    pictures.moon = square_of(moon_side, {250, 240, 230});
-    pictures.clouds = {square_of(1, {90, 90, 90}), square_of(1, {90, 90, 90})};
-    sky_renderer.set_pictures(pictures);
+    SkyRenderer::Textures images;
+    images.moon = square_of(moon_size, {250, 240, 230});
+    images.clouds = {square_of(1, {90, 90, 90}), square_of(1, {90, 90, 90})};
+    sky_renderer.set_textures(images);
 
     SkyRenderer::View view;
-    view.eye_to_clip = scene.eye_to_clip;
+    view.view_projection = scene.view_projection;
     view.moon = glm::vec3{0.0F, 0.0F, 1.0F};
-    // A cloud that stands across the view, nearer than the sprite.
+    // A cloud quad perpendicular to the view axis, nearer than the sprite.
     const std::vector<sky::CloudQuad> clouds{
         {{{{-300.0F, 300.0F, 500.0F}, {300.0F, 300.0F, 500.0F}, {300.0F, -300.0F, 500.0F}, {-300.0F, -300.0F, 500.0F}}},
          0,
@@ -6105,7 +6129,7 @@ TEST_CASE("the sky has no depth: what is drawn after it is in front of it") {
     const auto drawn = scene.target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) {
             sky_renderer.draw(commands, extent, view);
-            scene.renderer.draw(commands, extent, scene.eye_to_clip, scene.eye);
+            scene.renderer.draw(commands, extent, scene.view_projection, scene.camera_position);
         },
         blue);
     check_colour(drawn, -0.25F, 0.25F, red);
@@ -6115,17 +6139,17 @@ TEST_CASE("the sky has no depth: what is drawn after it is in front of it") {
     check_colour(drawn, 0.55F, 0.55F, {90, 90, 90});
     check_colour(drawn, 0.7F, 0.0F, background);
 
-    SUBCASE("nor does it ask for any: drawn last, it is over what stands right before the eye") {
+    SUBCASE("nor does it test depth: drawn last, it is over what is right in front of the camera") {
         scene.look_at_it(0.0F, 0.0F, 1.5);
-        view.eye_to_clip = scene.eye_to_clip;
+        view.view_projection = scene.view_projection;
         const auto alone = scene.draw();
         const auto over = scene.target.render(
             [&](VkCommandBuffer commands, VkExtent2D extent) {
-                scene.renderer.draw(commands, extent, scene.eye_to_clip, scene.eye);
+                scene.renderer.draw(commands, extent, scene.view_projection, scene.camera_position);
                 sky_renderer.draw(commands, extent, view);
             },
             blue);
-        // The sprite fills the view, and the cloud lies over the middle of it.
+        // The sprite fills the view, and the cloud lies over the centre of it.
         for (const float side : {-0.8F, 0.8F}) {
             CHECK(colour_at(alone, side, side) != background);
             CHECK(colour_at(over, side, side) == colour_at(alone, side, side));

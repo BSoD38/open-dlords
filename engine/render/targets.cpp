@@ -11,7 +11,7 @@ namespace odl::render {
 
 namespace {
 
-constexpr VkFormat picture_format = VK_FORMAT_R8G8B8A8_UNORM;
+constexpr VkFormat offscreen_format = VK_FORMAT_R8G8B8A8_UNORM;
 
 VkImageAspectFlags depth_aspects(VkFormat format) {
     const bool stencil = format == VK_FORMAT_D24_UNORM_S8_UINT || format == VK_FORMAT_D32_SFLOAT_S8_UINT;
@@ -23,7 +23,7 @@ Image depth_buffer(const Device& device, VkExtent2D extent) {
     return Image(device, extent, format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, depth_aspects(format));
 }
 
-// `read_back`: the colours are copied out of the image once the pass is over.
+// `read_back`: the colour attachment is copied out once the pass has ended.
 VkRenderPass make_render_pass(const Device& device, VkFormat colour_format, VkImageLayout shown_as, bool read_back) {
     std::array<VkAttachmentDescription, 2> attachments{};
     attachments[0].format = colour_format;
@@ -132,15 +132,15 @@ VkSurfaceFormatKHR choose_format(const Device& device) {
     return formats.front();
 }
 
-// A way of showing frames that does not hold them back for the display, if the window has one:
-// one that shows whole frames before one that tears.
+// A present mode that does not wait for vsync, if the surface has one: one that does not
+// tear before one that does.
 VkPresentModeKHR fastest_present_mode(const Device& device) {
     std::uint32_t count = 0;
     check(vkGetPhysicalDeviceSurfacePresentModesKHR(device.physical(), device.surface(), &count, nullptr),
-          "list the window's ways of showing");
+          "list the surface's present modes");
     std::vector<VkPresentModeKHR> modes(count);
     check(vkGetPhysicalDeviceSurfacePresentModesKHR(device.physical(), device.surface(), &count, modes.data()),
-          "list the window's ways of showing");
+          "list the surface's present modes");
     for (const VkPresentModeKHR wanted : {VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR}) {
         if (std::find(modes.begin(), modes.end(), wanted) != modes.end()) {
             return wanted;
@@ -151,22 +151,23 @@ VkPresentModeKHR fastest_present_mode(const Device& device) {
 
 } // namespace
 
-PictureTarget::PictureTarget(const Device& device, VkExtent2D extent)
+OffscreenTarget::OffscreenTarget(const Device& device, VkExtent2D extent)
     : device_(device), extent_(extent),
-      colour_(device, extent, picture_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+      colour_(device, extent, offscreen_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
               VK_IMAGE_ASPECT_COLOR_BIT),
       depth_(depth_buffer(device, extent)),
       pixels_(device, VkDeviceSize{extent.width} * extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-              Buffer::Memory::mapped_to_read) {
+              Buffer::Memory::mapped_readback) {
     try {
-        render_pass_ = make_render_pass(device, picture_format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, true);
+        render_pass_ = make_render_pass(device, offscreen_format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, true);
         framebuffer_ = make_framebuffer(device, render_pass_, colour_.view(), depth_.view(), extent);
         if (device.nanoseconds_between(0, 0)) {
             VkQueryPoolCreateInfo stamps{};
             stamps.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
             stamps.queryType = VK_QUERY_TYPE_TIMESTAMP;
             stamps.queryCount = 2;
-            check(vkCreateQueryPool(device.handle(), &stamps, nullptr, &stamps_), "make room for time stamps");
+            check(vkCreateQueryPool(device.handle(), &stamps, nullptr, &timestamp_queries_),
+                  "create the timestamp query pool");
         }
     } catch (...) {
         destroy();
@@ -174,13 +175,13 @@ PictureTarget::PictureTarget(const Device& device, VkExtent2D extent)
     }
 }
 
-PictureTarget::~PictureTarget() {
+OffscreenTarget::~OffscreenTarget() {
     destroy();
 }
 
-void PictureTarget::destroy() {
-    if (stamps_ != VK_NULL_HANDLE) {
-        vkDestroyQueryPool(device_.handle(), stamps_, nullptr);
+void OffscreenTarget::destroy() {
+    if (timestamp_queries_ != VK_NULL_HANDLE) {
+        vkDestroyQueryPool(device_.handle(), timestamp_queries_, nullptr);
     }
     if (framebuffer_ != VK_NULL_HANDLE) {
         vkDestroyFramebuffer(device_.handle(), framebuffer_, nullptr);
@@ -190,7 +191,7 @@ void PictureTarget::destroy() {
     }
 }
 
-formats::Picture PictureTarget::render(const DrawFrame& draw, const Colour& background) {
+formats::Image OffscreenTarget::render(const DrawFrame& draw, const Colour& background) {
     device_.run([&](VkCommandBuffer commands) {
         draw_in_pass(commands, render_pass_, framebuffer_, extent_, draw, background);
         VkBufferImageCopy region{};
@@ -199,44 +200,45 @@ formats::Picture PictureTarget::render(const DrawFrame& draw, const Colour& back
         vkCmdCopyImageToBuffer(commands, colour_.handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pixels_.handle(), 1,
                                &region);
     });
-    formats::Picture picture;
-    picture.width = extent_.width;
-    picture.height = extent_.height;
-    picture.rgba.assign(pixels_.data(), pixels_.data() + pixels_.size());
-    for (std::size_t alpha = 3; alpha < picture.rgba.size(); alpha += 4) {
-        picture.rgba[alpha] = std::byte{0xFF};
+    formats::Image image;
+    image.width = extent_.width;
+    image.height = extent_.height;
+    image.rgba.assign(pixels_.data(), pixels_.data() + pixels_.size());
+    for (std::size_t alpha = 3; alpha < image.rgba.size(); alpha += 4) {
+        image.rgba[alpha] = std::byte{0xFF};
     }
-    return picture;
+    return image;
 }
 
-DrawTimes PictureTarget::draw(const DrawFrame& draw, const Colour& background) {
+DrawTimes OffscreenTarget::draw(const DrawFrame& draw, const Colour& background) {
     DrawTimes times;
     device_.run([&](VkCommandBuffer commands) {
         const auto start = std::chrono::steady_clock::now();
-        if (stamps_ != VK_NULL_HANDLE) {
-            vkCmdResetQueryPool(commands, stamps_, 0, 2);
-            vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, stamps_, 0);
+        if (timestamp_queries_ != VK_NULL_HANDLE) {
+            vkCmdResetQueryPool(commands, timestamp_queries_, 0, 2);
+            vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestamp_queries_, 0);
         }
         draw_in_pass(commands, render_pass_, framebuffer_, extent_, draw, background);
-        if (stamps_ != VK_NULL_HANDLE) {
-            vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, stamps_, 1);
+        if (timestamp_queries_ != VK_NULL_HANDLE) {
+            vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamp_queries_, 1);
         }
-        times.recording = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        times.cpu = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     });
-    if (stamps_ != VK_NULL_HANDLE) {
+    if (timestamp_queries_ != VK_NULL_HANDLE) {
         std::array<std::uint64_t, 2> stamps{};
-        check(vkGetQueryPoolResults(device_.handle(), stamps_, 0, 2, sizeof(stamps), stamps.data(), sizeof(stamps[0]),
+        check(vkGetQueryPoolResults(device_.handle(), timestamp_queries_, 0, 2, sizeof(stamps), stamps.data(),
+                                    sizeof(stamps[0]),
                                     VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT),
-              "read the time stamps");
+              "read the timestamp queries");
         if (const auto taken = device_.nanoseconds_between(stamps[0], stamps[1])) {
-            times.on_the_device = *taken * 1e-6;
+            times.gpu = *taken * 1e-6;
         }
     }
     return times;
 }
 
-WindowTarget::WindowTarget(const Device& device, VkExtent2D extent, bool wait_for_display)
-    : device_(device), wanted_(extent), wait_for_display_(wait_for_display) {
+WindowTarget::WindowTarget(const Device& device, VkExtent2D extent, bool vsync)
+    : device_(device), wanted_(extent), vsync_(vsync) {
     try {
         format_ = choose_format(device);
         render_pass_ = make_render_pass(device, format_.format, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, false);
@@ -298,7 +300,7 @@ void WindowTarget::make_swapchain() {
     destroy_swapchain();
     VkSurfaceCapabilitiesKHR surface{};
     check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device_.physical(), device_.surface(), &surface),
-          "ask what the window can show");
+          "get the surface's capabilities");
     VkExtent2D extent = surface.currentExtent;
     if (extent.width == std::numeric_limits<std::uint32_t>::max()) {
         extent.width = std::clamp(wanted_.width, surface.minImageExtent.width, surface.maxImageExtent.width);
@@ -336,19 +338,19 @@ void WindowTarget::make_swapchain() {
             break;
         }
     }
-    info.presentMode = wait_for_display_ ? VK_PRESENT_MODE_FIFO_KHR : fastest_present_mode(device_);
+    info.presentMode = vsync_ ? VK_PRESENT_MODE_FIFO_KHR : fastest_present_mode(device_);
     info.clipped = VK_TRUE;
     info.oldSwapchain = old;
     const VkResult made = vkCreateSwapchainKHR(device_.handle(), &info, nullptr, &swapchain_);
     if (old != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(device_.handle(), old, nullptr);
     }
-    check(made, "make the window's images");
+    check(made, "create the swapchain");
 
     std::uint32_t count = 0;
-    check(vkGetSwapchainImagesKHR(device_.handle(), swapchain_, &count, nullptr), "get the window's images");
+    check(vkGetSwapchainImagesKHR(device_.handle(), swapchain_, &count, nullptr), "get the swapchain's images");
     std::vector<VkImage> images(count);
-    check(vkGetSwapchainImagesKHR(device_.handle(), swapchain_, &count, images.data()), "get the window's images");
+    check(vkGetSwapchainImagesKHR(device_.handle(), swapchain_, &count, images.data()), "get the swapchain's images");
 
     depth_ = depth_buffer(device_, extent);
     for (const auto image : images) {
@@ -370,14 +372,14 @@ void WindowTarget::make_swapchain() {
 
 void WindowTarget::resize(VkExtent2D extent) {
     wanted_ = extent;
-    stale_ = true;
+    swapchain_out_of_date_ = true;
 }
 
 bool WindowTarget::render(const DrawFrame& draw, const Colour& background) {
-    if (stale_ || swapchain_ == VK_NULL_HANDLE) {
+    if (swapchain_out_of_date_ || swapchain_ == VK_NULL_HANDLE) {
         device_.wait_idle();
         make_swapchain();
-        stale_ = false;
+        swapchain_out_of_date_ = false;
     }
     if (swapchain_ == VK_NULL_HANDLE) {
         return false;
@@ -388,11 +390,11 @@ bool WindowTarget::render(const DrawFrame& draw, const Colour& background) {
     const VkResult acquired = vkAcquireNextImageKHR(device_.handle(), swapchain_, std::numeric_limits<std::uint64_t>::max(),
                                                     acquired_, VK_NULL_HANDLE, &image);
     if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
-        stale_ = true;
+        swapchain_out_of_date_ = true;
         return false;
     }
     if (acquired != VK_SUBOPTIMAL_KHR) {
-        check(acquired, "get an image of the window");
+        check(acquired, "acquire a swapchain image");
     }
 
     check(vkResetCommandBuffer(commands_, 0), "reset the frame's commands");
@@ -424,9 +426,9 @@ bool WindowTarget::render(const DrawFrame& draw, const Colour& background) {
     present.pImageIndices = &image;
     const VkResult presented = vkQueuePresentKHR(device_.queue(), &present);
     if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR || acquired == VK_SUBOPTIMAL_KHR) {
-        stale_ = true;
+        swapchain_out_of_date_ = true;
     } else {
-        check(presented, "show the frame");
+        check(presented, "present the frame");
     }
     return true;
 }

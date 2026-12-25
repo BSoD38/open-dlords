@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/formats/picture.h"
+#include "engine/formats/image.h"
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
 
@@ -15,29 +15,29 @@ using Colour = std::array<float, 4>;
 // Records what a frame draws. Called inside the target's render pass.
 using DrawFrame = std::function<void(VkCommandBuffer commands, VkExtent2D extent)>;
 
-// Colours are kept as the game keeps them: the numbers of the textures go to the screen as
-// they are, and blending works on those numbers.
+// No colour-space conversion, as in the game: texel values reach the framebuffer unchanged, and
+// blending works on those values.
 
 // In milliseconds.
 struct DrawTimes {
-    // What the program spends on the frame's commands.
-    double recording = 0;
-    // From the first of the frame's work on the graphics device to the last. Nothing when the
-    // device cannot say.
-    std::optional<double> on_the_device;
+    // CPU time spent recording the frame's commands.
+    double cpu = 0;
+    // GPU time from the start of the frame's commands to their end. Nothing when the device
+    // has no timestamps.
+    std::optional<double> gpu;
 };
 
-class PictureTarget {
+class OffscreenTarget {
 public:
-    PictureTarget(const Device& device, VkExtent2D extent);
-    ~PictureTarget();
-    PictureTarget(const PictureTarget&) = delete;
-    PictureTarget& operator=(const PictureTarget&) = delete;
+    OffscreenTarget(const Device& device, VkExtent2D extent);
+    ~OffscreenTarget();
+    OffscreenTarget(const OffscreenTarget&) = delete;
+    OffscreenTarget& operator=(const OffscreenTarget&) = delete;
 
     VkRenderPass render_pass() const { return render_pass_; }
     VkExtent2D extent() const { return extent_; }
-    formats::Picture render(const DrawFrame& draw, const Colour& background);
-    // Draws a frame and waits for it without reading the picture back, to time the drawing.
+    formats::Image render(const DrawFrame& draw, const Colour& background);
+    // Renders a frame and waits for it without reading it back, to time the rendering.
     DrawTimes draw(const DrawFrame& draw, const Colour& background);
 
 private:
@@ -50,16 +50,16 @@ private:
     Buffer pixels_;
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
     VkFramebuffer framebuffer_ = VK_NULL_HANDLE;
-    VkQueryPool stamps_ = VK_NULL_HANDLE;
+    VkQueryPool timestamp_queries_ = VK_NULL_HANDLE;
 };
 
-// Draws frames to the window whose surface the device was made with.
+// Renders frames to the swapchain of the window whose surface the device was created with.
 class WindowTarget {
 public:
-    // `extent` is the window's size in pixels, used when the surface does not give its own.
-    // Without `wait_for_display` frames are shown as fast as they are drawn, where the window
-    // system allows it.
-    WindowTarget(const Device& device, VkExtent2D extent, bool wait_for_display = true);
+    // `extent` is the window's size in pixels, used when the surface does not report its
+    // own. Without `vsync` frames are presented as fast as they are rendered, where the
+    // window system allows it.
+    WindowTarget(const Device& device, VkExtent2D extent, bool vsync = true);
     ~WindowTarget();
     WindowTarget(const WindowTarget&) = delete;
     WindowTarget& operator=(const WindowTarget&) = delete;
@@ -67,7 +67,7 @@ public:
     VkRenderPass render_pass() const { return render_pass_; }
     VkExtent2D extent() const { return extent_; }
     void resize(VkExtent2D extent);
-    // False when nothing was shown, as with a window that has no area.
+    // False when nothing was presented, as with a zero-area window.
     bool render(const DrawFrame& draw, const Colour& background);
 
 private:
@@ -77,7 +77,7 @@ private:
 
     const Device& device_;
     VkExtent2D wanted_;
-    bool wait_for_display_;
+    bool vsync_;
     VkExtent2D extent_{};
     VkSurfaceFormatKHR format_{};
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
@@ -88,7 +88,7 @@ private:
     Image depth_;
     VkSemaphore acquired_ = VK_NULL_HANDLE;
     VkCommandBuffer commands_ = VK_NULL_HANDLE;
-    bool stale_ = false;
+    bool swapchain_out_of_date_ = false;
 };
 
 } // namespace odl::render

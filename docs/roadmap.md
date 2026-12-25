@@ -2,16 +2,16 @@
 
 ## Guiding decisions
 
-- **Clean-room.** The engine is new code that loads the user's own game files. No game assets,
-  proprietary DLLs or decompiled original code enter the repository.
+- **Clean-room.** The engine is new code that loads the user's own game files. No game
+  assets, proprietary DLLs or decompiled original code enter the repository.
 - **C++20**, CMake, SDL3 for windowing and input, Vulkan for rendering (MoltenVK on macOS),
   OpenAL Soft or miniaudio for sound.
-- **Established libraries** for low-level work, such as the Vulkan Memory Allocator for the
-  memory of the graphics device, in place of code of our own.
+- **Established libraries** for low-level work, such as the Vulkan Memory Allocator for GPU
+  memory, in place of code of our own.
 - **Platforms.** Windows, macOS and Linux are first-class. Console homebrew and other
   unofficial ports are bonuses once everything else is complete.
-- **Layering.** Data, rules and rendering stay separate, so a ruleset (Collector's Edition or Steam) can be
-  swapped without touching the renderer.
+- **Layering.** Data, rules and rendering stay separate, so a ruleset (Collector's Edition
+  or Steam) can be swapped without touching the renderer.
 - **Ghidra** is a first-class tool for developers in every phase. Findings are written up
   in `docs/`. Players never need it.
 - **Import once.** Data that the original keeps inside its executable is imported into the
@@ -41,7 +41,7 @@
 - [x] Scene tables of each segment and the event scripts they call: layouts and readers
       ([formats/scene-tables.md](formats/scene-tables.md))
 - [x] Segment table, which the executables hold as code: the levels of each segment and
-      where they stand, imported by running the segment loader
+      where they are placed, imported by running the segment loader
       ([formats/segment-table.md](formats/segment-table.md))
 - [x] Segment settings that the loader passes to routines: water texture, view distance
       and fog of each segment, which differ between the releases, imported with the levels
@@ -52,12 +52,12 @@
 - [x] The settings that the frame routine gives single levels of a segment, imported by
       running it for each level
 - [ ] Segment settings held elsewhere: the changes the frame routine makes by the party's
-      place and under water, and the values the loader stores straight into globals
+      position and under water, and the values the loader stores straight into globals
 - [ ] Configuration and key bindings
 - [x] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
       ([formats/level.md](formats/level.md))
 - [x] How the game draws the walls of a level: which faces, their texture and lightmap
-      coordinates, the levels of detail and the states
+      coordinates, the mip levels and the render states
       ([systems/level-drawing.md](systems/level-drawing.md))
 - [x] Level files: the doors of a level, how the game moves them and draws them moved
       ([formats/level.md](formats/level.md#doors),
@@ -76,7 +76,7 @@
       ([formats/sprite-kinds.md](formats/sprite-kinds.md))
 - [ ] Overworld terrain: the fields listed as open in that page
 - [x] How the game draws the overworld's ground, roads and water: a tile's triangles and
-      texture coordinates, the colour of a point, the light of the day and the fog
+      texture coordinates, the colour of a point, the daylight and the fog
       ([systems/terrain-drawing.md](systems/terrain-drawing.md))
 - [x] How the game makes and lights the props of the overworld's scenery, and when it
       draws them ([systems/terrain-drawing.md](systems/terrain-drawing.md#the-scenery),
@@ -89,33 +89,33 @@
       and over the levels that have one ([systems/sky-drawing.md](systems/sky-drawing.md))
 - [ ] How the Steam release draws its models of the sky, and its weather
       ([systems/sky-drawing.md](systems/sky-drawing.md#the-steam-releases-sky-of-models))
-- [x] How the game's camera sees: its perspective and the zoom of each release
+- [x] The game's camera: its perspective projection and the zoom of each release
       ([systems/camera.md](systems/camera.md))
-- [ ] Where the game's camera stands and how it follows the party
+- [ ] Where the game's camera is placed and how it follows the party
 - [ ] How the game draws the light of light sources on the overworld's ground
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
 - [x] The light factors in that table, and from the code the kinds of prop that are lit by
       them and the factors of everything else
       ([formats/prop-lights.md](formats/prop-lights.md#the-light-factors-of-a-kind))
-- [x] The lights that the executables give props in code, imported: the place, colour and
+- [x] The lights that the executables give props in code, imported: the position, colour and
       range of each ([formats/prop-lights.md](formats/prop-lights.md))
 - [x] The lights that props paint on the walls of a level, imported with those they carry
       ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint))
 - [x] The bodies of creatures and characters, which the executables set up in code,
       imported: the model, scale and animations of each, and the animations of each way
       to hold a weapon ([formats/body-table.md](formats/body-table.md))
-- [x] Granny GR2 models and animations: the container, both packings, meshes, skeletons,
-      materials and animation curves ([formats/gr2.md](formats/gr2.md))
-- [x] Granny GR2: the textures packed inside the files
-      ([formats/gr2.md](formats/gr2.md#packed-textures))
+- [x] Granny GR2 models and animations: the container, both compression schemes, meshes,
+      skeletons, materials and animation curves ([formats/gr2.md](formats/gr2.md))
+- [x] Granny GR2: the textures compressed inside the files
+      ([formats/gr2.md](formats/gr2.md#compressed-textures))
 - [x] What the name of a model's texture changes in how it is drawn, with the names the
       executables list imported ([formats/texture-rules.md](formats/texture-rules.md))
-- [x] Granny GR2: working a curve out at a given time, as Granny does
+- [x] Granny GR2: evaluating a curve at a given time, as Granny does
       ([systems/model-drawing.md](systems/model-drawing.md#playing-an-animation))
 - [ ] Granny GR2: the curves of the Steam release's sky domes
-- [x] How the game draws a model: the pose, the placement, the two passes and the texture
-      of each group ([systems/model-drawing.md](systems/model-drawing.md))
+- [x] How the game draws a model: the pose, the world transform, the two passes and the
+      texture of each group ([systems/model-drawing.md](systems/model-drawing.md))
 - [x] Standalone viewer: a model as its first animation starts ([viewer.md](viewer.md))
 - [x] Standalone viewer: a model playing its animations ([viewer.md](viewer.md#animations))
 - [x] Standalone viewer: a body with the animations the game gives it
@@ -124,12 +124,13 @@
       ([systems/creature-animation.md](systems/creature-animation.md))
 - [ ] The table of actions imported: the animation of each action, the way it is played
       and its easing; and the same read from the Steam release
-- [ ] Animations mixed as the game mixes them: one over another, eased in and out
-- [ ] A character with what it wears, each piece a model of its own on the body's bones
+- [ ] Animations blended as the game blends them: one over another, eased in and out
+- [ ] A character with what it wears, each piece a model of its own attached to the body's
+      bones
 - [x] Standalone viewer: the walls of a level with their textures
       ([viewer.md](viewer.md#levels))
-- [x] Standalone viewer: a level's light, from its lightmaps as the game maps them
-- [x] Standalone viewer: the props placed in a level, each where the game stands it
+- [x] Standalone viewer: a level's lighting, from its lightmaps as the game maps them
+- [x] Standalone viewer: the props placed in a level, each where the game places it
 - [x] How the game lights a model: the lights it chooses for an object and the sums of
       its shaders ([systems/model-drawing.md](systems/model-drawing.md#the-light))
 - [x] Standalone viewer: the lights of a level's files on its props
@@ -154,8 +155,8 @@
 - [x] Standalone viewer: the monsters and the items placed in the levels and on the
       overworld, each where the game puts it
       ([systems/monsters-and-items.md](systems/monsters-and-items.md))
-- [x] Standalone viewer: what a monster wears and holds, each piece at its bone, and the
-      mirroring of every second monster
+- [x] Standalone viewer: what a monster wears and holds, each piece attached to its bone,
+      and the mirroring of every second monster
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds),
       [formats/attachment-table.md](formats/attachment-table.md))
 - [x] Standalone viewer: the texture swaps on a monster's body by what it wears, and the
@@ -164,15 +165,15 @@
       [formats/body-texture-table.md](formats/body-texture-table.md))
 - [ ] The skins, the faces and the hair that the player picks for a member of the party
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
-      lie in the card's own memory, where those of the terrain and of a level's walls are,
-      and each placed copy of a model stands in a posture of its own
-- [x] Renderer: the memory of buffers and pictures handed out in parts of large blocks,
-      by the Vulkan Memory Allocator
-- [x] Renderer: what is sent to the card recorded and sent with the next frame, which
-      does not wait for it; blocks of terrain read and built on a thread of their own
-- [x] Renderer: models out of sight left out, the others drawn from near to far, and the
-      rigid meshes of a model's copies by instancing
-- [ ] Renderer: depth counted from far to near, which stays exact far away
+      lie in GPU memory, where those of the terrain and of a level's walls are, and each
+      instance of a model has a pose of its own
+- [x] Renderer: the memory of buffers and images sub-allocated from large blocks by the
+      Vulkan Memory Allocator
+- [x] Renderer: uploads to the GPU recorded and submitted with the next frame, which does
+      not wait for them; blocks of terrain read and built on a thread of their own
+- [x] Renderer: models outside the view frustum culled, the others drawn front to back, and
+      the rigid meshes of a model's instances drawn instanced
+- [ ] Renderer: reversed depth, from far to near, which stays precise far away
 
 ## Phase 2: reverse-engineer the logic
 
@@ -203,21 +204,22 @@
 
 ## Phase 4: beyond parity
 
-- [ ] Per-feature switches between Collector's Edition and Steam rules, UI, levelling and content
-- [ ] A view of the overworld that reaches farther than the game's, off unless the player
-      asks for it: the viewer can already draw the ground and the water to any distance,
-      with the fog stretched as far
+- [ ] Per-feature switches between Collector's Edition and Steam rules, UI, levelling and
+      content
+- [ ] A view distance on the overworld longer than the game's, off unless the player asks
+      for it: the viewer can already draw the ground and the water to any distance, with the
+      fog stretched as far
       ([systems/terrain-drawing.md](systems/terrain-drawing.md#what-the-code-here-does)).
-      Still to do for it: far ground in fewer triangles for the cards that need it, and
-      scenery, objects and monsters for the ground the game would not have held
+      Still to do for it: far ground at a lower level of detail for the GPUs that need it,
+      and scenery, objects and monsters for the ground the game would not have held
 - [ ] Settings that put right what the original draws wrongly, each off unless the player
-      turns it on. The first: blended triangles drawn farthest first instead of nearest
-      first ([systems/model-drawing.md](systems/model-drawing.md#the-second-pass)), which
-      the renderer and the viewer can already do. The second: a level's light moved by
-      the quarter of a sample between where the game draws it and where it was worked out
-      ([systems/level-drawing.md](systems/level-drawing.md#coordinates)), which they can
-      do too. A third to weigh: every light that reaches an object lighting it, where the
-      game keeps the two strongest
+      turns it on. The first: alpha-blended triangles sorted back to front instead of front
+      to back ([systems/model-drawing.md](systems/model-drawing.md#the-second-pass)), which
+      the renderer and the viewer can already do. The second: a level's lightmaps shifted by
+      the quarter of a sample between where the game draws them and where they were computed
+      ([systems/level-drawing.md](systems/level-drawing.md#coordinates)), which they can do
+      too. A third to weigh: every light that reaches an object lighting it, where the game
+      keeps the two strongest
       ([systems/model-drawing.md](systems/model-drawing.md#the-lights-of-an-object)). A
       fourth: the light a prop paints on walls kept from the far side of a wall, and painted
       where the samples are drawn, not half a step from there
@@ -227,14 +229,15 @@
       overworld ([systems/sky-drawing.md](systems/sky-drawing.md#where-there-is-a-sky))
 - [ ] The towns' levels by day in the Collector's Edition, which look as they do at night,
       in the original game as well: the lamps burn, the windows are lit and the streets are
-      dark. A level's light is worked out once, and only the colour of the fog and the sky
-      go by the hour ([formats/segment-table.md](formats/segment-table.md#the-colour-of-the-fog)).
-      To weigh: daylight on what lies under the sky, and lamps and windows that go out by
-      day. Whether the Steam release does better is still to be looked at
-- [ ] A wider view on a wide screen, off unless the player turns it on: the game's view is
-      as wide in degrees on every screen and so less high on a wide one
-      ([systems/camera.md](systems/camera.md)); the setting keeps the height of a screen of
-      4 to 3 and shows more at the sides
+      dark. A level's lighting is computed once, and only the colour of the fog and the sky
+      go by the hour
+      ([formats/segment-table.md](formats/segment-table.md#the-colour-of-the-fog)). To
+      weigh: daylight on what lies under the sky, and lamps and windows that go out by day.
+      Whether the Steam release does better is still to be looked at
+- [ ] A wider field of view on a wide screen, off unless the player turns it on: the game's
+      horizontal field of view is the same on every screen and so the vertical one smaller
+      on a wide one ([systems/camera.md](systems/camera.md)); the setting keeps the vertical
+      field of view of a 4:3 screen and shows more at the sides
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that

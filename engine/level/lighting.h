@@ -22,17 +22,17 @@ namespace odl::level {
 // Red, green and blue, 1 being full.
 using Colour = std::array<float, 3>;
 
-// A light of a level as it lights what stands there, in level units.
+// A light of a level as it lights the objects there, in level units.
 struct PointLight {
     formats::Vec3 position;
-    // Its strength falls evenly from full at the light to nothing this far from it.
+    // Linear attenuation: full intensity at the light, none at this distance from it.
     float range = 0;
     Colour colour{1.0F, 1.0F, 1.0F};
-    // A light of the level's files lights only what it sees. One that a prop carries lights
-    // through walls.
-    bool hidden_by_walls = true;
-    // The game keeps a special light on a thing besides the others, as the main one, and has
-    // the thing mirror it. The party's light is one.
+    // A light of the level's files lights only what it has line of sight to. One that a prop
+    // carries lights through walls.
+    bool occluded_by_walls = true;
+    // The game keeps a special light on an object besides the others, as the main one, and
+    // gives the object a specular highlight from it. The party's light is one.
     bool special = false;
 
     bool operator==(const PointLight&) const = default;
@@ -40,36 +40,36 @@ struct PointLight {
 
 std::vector<PointLight> point_lights(const formats::LevelLights& lights);
 
-// Gives where a bone of a prop's model is in the world, in world units, if the model has it.
-using BonePlace = std::function<std::optional<formats::Vec3>(std::string_view bone)>;
+// Gives the world-space position of a bone of a prop's model, in world units, if the model has it.
+using BonePosition = std::function<std::optional<formats::Vec3>(std::string_view bone)>;
 
 // The lights that the game gives a prop of `kind` when it makes the prop (`0050e7e0`), as `table`
-// has them: those that light the things near the prop. A light at a bone that the prop's model
-// does not have is left out.
+// has them: those that light the objects near the prop. A light at a bone that the prop's model
+// does not have is skipped.
 std::vector<PointLight> carried_lights(const data::PropLightTable& table, const PlacedProp& prop,
-                                       const formats::PropRecord& kind, const BonePlace& bone_place);
+                                       const formats::PropRecord& kind, const BonePosition& bone_position);
 
-// Likewise the lights that the game paints on the walls around the prop when it makes it.
+// Likewise the lights that the game bakes into the walls' lightmaps around the prop when it makes it.
 std::vector<WallLight> wall_lights(const data::PropLightTable& table, const PlacedProp& prop,
-                                   const formats::PropRecord& kind, const BonePlace& bone_place);
+                                   const formats::PropRecord& kind, const BonePosition& bone_position);
 
-// Whether nothing solid of the level stands between two points. `placements[i]` is where model i
-// of the level stands; a model without one stands as the file has it, a door shut.
-bool sees(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
-          std::span<const ModelPlacement> placements = {});
+// Line of sight: whether no solid of the level lies between two points. `placements[i]` is the
+// transform of model i of the level; a model without one is where the file has it, a door shut.
+bool has_line_of_sight(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
+                       std::span<const ModelPlacement> placements = {});
 
-// How far a straight way from one point to another gets before it meets something solid of the
-// level: `to` when nothing stands between.
-formats::Vec3 reached(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
-                      std::span<const ModelPlacement> placements = {});
+// Line trace: the point where the line from one point to another first hits a solid of the
+// level, or `to` when it hits nothing.
+formats::Vec3 trace(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
+                    std::span<const ModelPlacement> placements = {});
 
-// The light on one thing in a level, to be summed as docs/systems/model-drawing.md has it.
+// The lighting of one object in a level, to be summed as docs/systems/model-drawing.md has it.
 struct ObjectLighting {
     struct Light {
-        // Which of the level's lights.
+        // Index into the level's lights.
         std::size_t source = 0;
         float range = 0;
-        // What the thing takes of the light where the light is at full strength.
+        // What the object takes of the light at the light's full intensity.
         Colour colour{};
 
         bool operator==(const Light&) const = default;
@@ -78,20 +78,20 @@ struct ObjectLighting {
     // The main light first.
     std::vector<Light> lights;
     Colour ambient{};
-    // What the thing adds where it mirrors the main light towards the eye: nothing unless that
-    // light is a special one.
-    Colour highlight{};
+    // The colour of the object's specular highlight from the main light: zero unless that light
+    // is a special one.
+    Colour specular{};
 
     bool operator==(const ObjectLighting&) const = default;
 };
 
-// The game lights a thing by the strongest lights that reach it and see its centre, and by a
-// special light besides.
-inline constexpr std::size_t lights_on_a_thing = 2;
+// The game lights an object by the most intense lights that are in range of it and have line of
+// sight to its centre, and by a special light besides.
+inline constexpr std::size_t max_lights_per_object = 2;
 
-// Chooses the lights of a thing the game takes for a ball, as the game does before it draws the
-// thing. Among lights of one strength the earlier of the level comes first. Of the special
-// lights the strongest is kept as such.
+// Selects the lights of an object by its bounding sphere, as the game does before it draws the
+// object. Among lights of equal intensity the earlier of the level comes first. Of the special
+// lights the most intense is kept as such.
 ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp,
                            const formats::Vec3& centre, float radius, const data::LightFactors& factors,
                            std::span<const ModelPlacement> placements = {});

@@ -1,7 +1,7 @@
 #include "engine/formats/gr2_oodle1.h"
 
 #include "engine/formats/byte_reader.h"
-#include "engine/formats/gr2_packing.h"
+#include "engine/formats/gr2_compression.h"
 
 #include <algorithm>
 #include <optional>
@@ -11,17 +11,18 @@ namespace odl::formats::gr2 {
 
 namespace {
 
-constexpr std::uint32_t low_reach_bits = 2;
-constexpr std::uint32_t middle_reach_bits = 8;
-constexpr std::uint32_t high_reach_shift = low_reach_bits + middle_reach_bits;
+constexpr std::uint32_t low_distance_bits = 2;
+constexpr std::uint32_t middle_distance_bits = 8;
+constexpr std::uint32_t high_distance_shift = low_distance_bits + middle_distance_bits;
 
 struct RunTables {
     explicit RunTables(const RunSettings& settings)
-        : low_reach_limit(std::min(settings.reach + 1, 1u << low_reach_bits)),
-          middle_reach_limit(std::min((settings.reach >> low_reach_bits) + 1, 1u << middle_reach_bits)),
-          low_reaches(low_reach_limit - 1, low_reach_limit),
-          high_reaches(settings.reach >> high_reach_shift, (settings.distinct_reaches >> high_reach_shift) + 1),
-          middle_reaches((settings.reach >> high_reach_shift) + 1) {
+        : low_distance_limit(std::min(settings.max_distance + 1, 1u << low_distance_bits)),
+          middle_distance_limit(std::min((settings.max_distance >> low_distance_bits) + 1, 1u << middle_distance_bits)),
+          low_reaches(low_distance_limit - 1, low_distance_limit),
+          high_distances(settings.max_distance >> high_distance_shift,
+                         (settings.distinct_distances >> high_distance_shift) + 1),
+          middle_distances((settings.max_distance >> high_distance_shift) + 1) {
         const std::uint32_t largest_literal = settings.literal_limit == 0 ? 0 : settings.literal_limit - 1;
         literals.reserve(4);
         for (int i = 0; i < 4; ++i) {
@@ -34,20 +35,20 @@ struct RunTables {
     }
 
     Oodle1Table& middle_reach(std::uint32_t high) {
-        auto& table = middle_reaches.at(high);
+        auto& table = middle_distances.at(high);
         if (!table) {
-            table.emplace(middle_reach_limit - 1, middle_reach_limit);
+            table.emplace(middle_distance_limit - 1, middle_distance_limit);
         }
         return *table;
     }
 
-    std::uint32_t low_reach_limit;
-    std::uint32_t middle_reach_limit;
-    std::vector<Oodle1Table> literals; // by the place in the section, modulo 4
-    std::vector<Oodle1Table> lengths;  // by the length symbol before
+    std::uint32_t low_distance_limit;
+    std::uint32_t middle_distance_limit;
+    std::vector<Oodle1Table> literals; // indexed by the offset in the section, modulo 4
+    std::vector<Oodle1Table> lengths;  // indexed by the previous length symbol
     Oodle1Table low_reaches;
-    Oodle1Table high_reaches;
-    std::vector<std::optional<Oodle1Table>> middle_reaches; // by the high part of the same distance
+    Oodle1Table high_distances;
+    std::vector<std::optional<Oodle1Table>> middle_distances; // indexed by the high part of the same distance
 };
 
 } // namespace
@@ -117,7 +118,7 @@ void Oodle1Table::count_late(std::uint32_t index) {
 }
 
 void Oodle1Table::add(std::uint16_t value) {
-    if (weights_.size() >= most_entries) {
+    if (weights_.size() >= max_entries) {
         throw FormatError("gr2: an Oodle1 stream with more values than a table takes");
     }
     weights_.push_back(2);
@@ -135,7 +136,7 @@ void Oodle1Table::halve() {
 
     std::uint32_t heaviest = 0;
     for (std::uint32_t index = 1; index <= used(); ++index) {
-        // An entry that has come up once at most goes, and the last entry takes its place.
+        // An entry of weight 1 or less is removed, and the last entry takes its place.
         while (index <= used() && weights_[index] <= 1) {
             weights_[index] = weights_.back();
             values_[index] = values_.back();
@@ -184,9 +185,9 @@ void Oodle1Table::settle() {
     settled_ = used();
 }
 
-std::vector<std::byte> unpack_oodle1(std::span<const std::byte> packed, const SectionRuns& runs) {
-    const auto settings = read_run_settings(packed);
-    RangeDecoder coder(packed_stream(packed));
+std::vector<std::byte> decompress_oodle1(std::span<const std::byte> compressed, const SectionRuns& runs) {
+    const auto settings = read_run_settings(compressed);
+    RangeDecoder coder(compressed_stream(compressed));
     std::vector<std::byte> data(runs.size);
 
     std::size_t position = 0;
@@ -199,7 +200,7 @@ std::vector<std::byte> unpack_oodle1(std::span<const std::byte> packed, const Se
         RunTables tables(run_settings);
 
         std::uint32_t length_symbol = 0;
-        std::uint32_t unpacked = 0;
+        std::uint32_t decompressed = 0;
         while (position < end) {
             length_symbol = next_value(tables.lengths[length_symbol], coder, length_symbols);
             if (length_symbol == 0) {
@@ -209,26 +210,28 @@ std::vector<std::byte> unpack_oodle1(std::span<const std::byte> packed, const Se
                     throw FormatError("gr2: an Oodle1 stream with a literal that is no byte");
                 }
                 data[position++] = static_cast<std::byte>(literal);
-                ++unpacked;
+                ++decompressed;
                 continue;
             }
 
             const std::uint32_t length = copy_length(length_symbol);
-            const std::uint32_t reach = std::min(run_settings.reach, unpacked);
-            const std::uint32_t low = next_value(tables.low_reaches, coder, tables.low_reach_limit);
-            const std::uint32_t high = next_value(tables.high_reaches, coder, (reach >> high_reach_shift) + 1);
+            const std::uint32_t max_distance = std::min(run_settings.max_distance, decompressed);
+            const std::uint32_t low = next_value(tables.low_reaches, coder, tables.low_distance_limit);
+            const std::uint32_t high = next_value(tables.high_distances, coder,
+                                                  (max_distance >> high_distance_shift) + 1);
             const std::uint32_t middle = next_value(
                 tables.middle_reach(high), coder,
-                std::min((reach >> low_reach_bits) + 1, 1u << middle_reach_bits));
+                std::min((max_distance >> low_distance_bits) + 1, 1u << middle_distance_bits));
             const std::size_t distance =
-                std::size_t{low} + 1 + (std::size_t{middle} << low_reach_bits) + (std::size_t{high} << high_reach_shift);
+                std::size_t{low} + 1 + (std::size_t{middle} << low_distance_bits) +
+                    (std::size_t{high} << high_distance_shift);
             if (distance > position || length > data.size() - position) {
                 throw FormatError("gr2: an Oodle1 stream with a copy from outside the section");
             }
             for (std::uint32_t i = 0; i < length; ++i, ++position) {
                 data[position] = data[position - distance];
             }
-            unpacked += length;
+            decompressed += length;
         }
     }
     return data;

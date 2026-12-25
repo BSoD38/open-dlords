@@ -23,7 +23,7 @@ That routine
    [body table](../formats/body-table.md) gives that number;
 3. clears the angles about X and Z. A monster keeps its heading and nothing else;
 4. sets the monster down on the ground under it, unless its spawn flags say otherwise:
-   [below](#setting-a-thing-down);
+   [below](#setting-an-object-down);
 5. dresses it by the gear of its record: [below](#what-a-monster-wears-and-holds);
 6. goes by the spawn flags, the first option byte.
 
@@ -46,16 +46,16 @@ the same one (`00510720` calls it). Their spawn flags and their option are field
 own in a record of the list.
 
 A monster is drawn by the routine that places the model of any object (`0052e880`): at its
-position, turned by its heading, at the scale of its body, and lower by how far it hides.
-The game measures its ball anew each time, in the pose it has at that moment, and lights it
-as it lights an object that has no light factors of its own
+position, rotated by its heading, at the scale of its body, and lowered by how far it hides.
+The game computes its bounding sphere anew each time, in the pose it has at that moment, and
+lights it as it lights an object that has no light factors of its own
 ([model-drawing.md](model-drawing.md#the-light)). Every second monster is drawn
-[mirrored](#mirrored-monsters). On the overworld a monster fades out and is gone with
+[mirrored](#mirrored-monsters). On the overworld a monster fades out and is culled with
 distance as a prop is, by the same routine (`0048df40`).
 
-A monster that has just been made stands in animation 0 of its body
-([creature-animation.md](creature-animation.md#the-animation-a-creature-stands-in)), in the way to hold a weapon
-that the body is set up with.
+A monster that has just been made is in animation 0 of its body, its [idle
+animation](creature-animation.md#the-idle-animation), in the way to hold a weapon that the
+body is set up with.
 
 ## What a monster wears and holds
 
@@ -71,10 +71,10 @@ placement that both come up, it keeps the later. It has ten items at the most.
 
 ### Dressing
 
-The routine that dresses a creature (`0047e580`; Steam `004994a0`) goes through the items
-the creature has and attaches each that has the flag `0x200` of the
-[item table](../formats/item-table.md#flags), by the item's category and kind. A place on
-the body is a socket, a number that stands for a bone
+The routine that dresses a creature (`0047e580`; Steam `004994a0`) goes through the items the
+creature has and attaches each that has the flag `0x200` of the [item
+table](../formats/item-table.md#flags), by the item's category and kind. An attachment point
+on the body is a socket, a number that stands for a bone
 ([attachment-table.md](../formats/attachment-table.md#sockets)).
 
 | Item | Where |
@@ -142,15 +142,15 @@ bodies have hair.
 
 ### Where a piece is drawn
 
-The game draws a piece where its bone is (`0048dad0`, `00472fa0`): in the pose the body has
-at that moment, through the body's placement. The piece's axes are the bone's, divided by
-the scale of the body and multiplied by the scale that the
-[item-model table](../formats/item-model-table.md) gives the piece's model. So a sword is
-as long in the hand of a small body as in that of a large one.
+The game draws a piece at the transform of its bone (`0048dad0`, `00472fa0`): in the pose the
+body has at that moment, multiplied by the body's world transform. The piece's axes are the
+bone's, divided by the scale of the body and multiplied by the scale that the [item-model
+table](../formats/item-model-table.md) gives the piece's model. So a sword is as long in the
+hand of a small body as in that of a large one.
 
 A piece worn in place of hair has no bone. Its model has the body's skeleton, and the game
-draws it with the body's own matrix and plays on it every animation that it plays on the
-body ([creature-animation.md](creature-animation.md#what-a-creature-wears)).
+draws it with the body's own world matrix and plays on it every animation that it plays on
+the body ([creature-animation.md](creature-animation.md#what-a-creature-wears)).
 
 ### Mirrored monsters
 
@@ -161,45 +161,45 @@ of a list that the routine holds: 51 bodies
 below 8 are the party's, and a member of the party is mirrored by a mark of its own
 character instead.
 
-A mirrored object has its first axis turned round when its matrix is built (`004735d0`),
-and its faces are culled the other way (`00471930`). What it holds goes with the bones, so
-a mirrored monster holds in its other hand what its twin holds. The states that have a
-left and a right swap their animations for it
+A mirrored object has its first axis negated when its matrix is built (`004735d0`), and its
+triangles are culled with the winding flipped (`00471930`). What it holds goes with the
+bones, so a mirrored monster holds in its other hand what its twin holds. The states that
+have a left and a right swap their animations for it
 ([creature-animation.md](creature-animation.md#left-and-right)).
 
-The models are made with the right hand on the side that the game's world matrix shows as
-the left: the matrix takes a file's axes into a left-handed world without turning one
-round ([model-drawing.md](model-drawing.md#the-placement)). So a monster that is not
-mirrored holds the weapon of socket 0 in the hand that looks like its left, and a mirrored
-one in the hand that looks like its right. This follows from the code and the files and
-was not compared with the game on the screen.
+The models are made with the right hand on the side that the game's world matrix shows as the
+left: the matrix takes model space into a left-handed world without negating an axis
+([model-drawing.md](model-drawing.md#the-world-transform)). So a monster that is not mirrored
+holds the weapon of socket 0 in the hand that looks like its left, and a mirrored one in the
+hand that looks like its right. This follows from the code and the files and was not compared
+with the game on the screen.
 
-## Setting a thing down
+## Setting an object down
 
-A routine (`00445d80`) puts a thing on the ground under it and then raises it by a height
+A routine (`00445d80`) puts an object on the ground under it and then raises it by a height
 its caller names: nothing for a monster, one world unit for an item in a level, 128 for an
-item on the overworld. It has the thing fall to 327,670 units under the world's middle with
-the game's code for moving things (`00416170`), which stops it where it lands.
+item on the overworld. It has the object fall to 327,670 units under the world's centre with
+the game's movement code (`00416170`), which stops it where it lands.
 
 In a level that code works in the level's units, 16 world units each, and in the second of
-the four hulls of the level's [clip nodes](../formats/level.md#clip-node), the one that a
-thing as wide as a person is moved through. Measured on one level, that hull stands 32 level
-units off the walls, 2 over the floors and 4 under the ceilings. So a thing that is set down
-has its origin 2 level units and a little over the floor that is drawn: 32 world units,
-about a fiftieth of the height of a man's body.
+the four hulls of the level's [clip nodes](../formats/level.md#clip-node), the one that an
+object as wide as a person is moved through. Measured on one level, that hull is offset 32
+level units from the walls, 2 above the floors and 4 below the ceilings. So an object that is
+set down has its origin 2 level units and a little above the floor that is drawn: 32 world
+units, about a fiftieth of the height of a man's body.
 
-1. A thing that is stored in the solid of the hull is first moved out of it (`00416050`).
+1. An object that is stored in the solid of the hull is first moved out of it (`00416050`).
    The game tries a tenth of a level unit along x, back along x, along z, back along z,
-   upwards and downwards, and takes the first of these places that is in the open. If none
+   upwards and downwards, and takes the first of these positions that is in the open. If none
    is, it tries twice as far, and so on.
-2. The thing is raised by 48 level units, or as far as the hull lets it rise.
+2. The object is raised by 48 level units, or as far as the hull lets it rise.
 3. It falls from there. The fall (`004087e0`, `00406cc0`) is traced through every model of
-   the level, each where the file has it, and ends a thirty-second of a level unit before
-   the plane it meets (`00406a60`).
+   the level, each at its stored position, and ends a thirty-second of a level unit before
+   the plane it hits (`00406a60`).
 
-A thing with nothing under it stays where it was.
+An object with nothing under it stays where it was.
 
-Where a segment has terrain and the thing is not inside one of its levels, the thing takes
+Where a segment has terrain and the object is not inside one of its levels, the object takes
 the height of the ground under it.
 
 Of the 254 monsters that the levels of the Collector's Edition place, 14 stay where they are
@@ -220,12 +220,12 @@ first option byte.
 - The item lies as the model that its record names, a number of the
   [item-model table](../formats/item-model-table.md), at the scale which that table gives
   the model. A number past the table is refused.
-- It lies where the record has it and turned by all three of its angles, as a
-  [prop](model-drawing.md#where-a-prop-stands) is.
+- It lies at the record's position, rotated by all three of its angles, as a
+  [prop](model-drawing.md#the-transform-of-a-prop) is.
 
 | Flag | Meaning |
 |---|---|
-| `0x01` | The item is set down. On the overworld only one whose height is exactly 0, which then lies 128 units over the ground. In a level it comes to rest one world unit over where a thing is [set down](#setting-a-thing-down) |
+| `0x01` | The item is set down. On the overworld only one whose height is exactly 0, which then lies 128 units over the ground. In a level it comes to rest one world unit over where an object is [set down](#setting-an-object-down) |
 | `0x02` | In a level, an item that is set down may end higher than it is stored. Without the flag such an item is put back where it is stored |
 
 No item that a level places has flag `0x01`, so each lies where it is stored. The overworld's
@@ -237,8 +237,8 @@ their own, on tables and floors of what is built there.
 
 `odl::level` has these rules:
 
-- `spawned` makes a creature of a record's numbers: its body, where it stands, its heading
-  and whether it is unseen or dead. `placed_creatures` does so for the monsters of a level.
+- `spawned` makes a creature of a record's numbers: its body, its position, its heading and
+  whether it is unseen or dead. `placed_creatures` does so for the monsters of a level.
   Given the tables of the gear, both also say whether the creature is mirrored and what it
   shows of what it wears.
 - `rolled_gear` rolls the items of a record, `attachments_of` is the rule of the dressing
@@ -246,14 +246,14 @@ their own, on tables and floors of what is built there.
   `mirrored` that of the mirroring. The game rolls with its own random numbers. Here the
   rolls of a monster come from a seed made of its creature number and its kind, so a
   place looks the same each time it is loaded.
-- `resting_place` is where a thing comes to rest in a level, by the three steps above.
+- `resting_position` is where an object comes to rest in a level, by the three steps above.
 - `lying` makes an item of its number, and `set_down_in_a_level` is the rule of its flags.
   `placed_items` does both for the items of a level.
 
 `odl::terrain::placed_monsters_of` and `placed_items_of` do the same for the part of the
 overworld's list that lies on a block, with the height of the ground for the monsters that
 are set down. The first also gives each piece that a monster wears: its model, the bone of
-the body it is held at, and how large it is against the body. It lists the monsters whose
+the body it is attached to, and its scale relative to the body. It lists the monsters whose
 bodies have texture swaps, with those swaps.
 
 The monsters of a level are numbered from 8 in the order of the level's records, and those
@@ -261,13 +261,12 @@ of the overworld from 8 in the order of its list. The game counts on through the
 a segment, and numbers the monsters of the overworld as it makes them.
 
 The [viewer](../viewer.md#levels) draws the monsters and the items of a level and of the
-overworld. A monster stands in animation 0 of its body and moves as that has it, all those
-of one body alike. Both are lit as a prop without light factors of its own is. A piece
-that a monster holds is drawn at its bone in the body's posture, lit as the body is, and
-is in or out of sight on its own. `ModelRenderer` draws a copy whose placement mirrors its
-model with the faces culled the other way. A body with texture swaps is a model of its
-own, loaded once for the body and its swaps
-([model-drawing.md](model-drawing.md#texture-swaps)).
+overworld. A monster plays animation 0 of its body, all those of one body in the same pose.
+Both are lit as a prop without light factors of its own is. A piece that a monster holds is
+drawn at its bone in the body's pose, lit as the body is, and is culled on its own.
+`ModelRenderer` draws an instance whose world transform mirrors its model with the front-face
+winding flipped. A body with texture swaps is a model of its own, loaded once for the body
+and its swaps ([model-drawing.md](model-drawing.md#texture-swaps)).
 
 Two things the game does are left out on purpose. There is no table of 64, so no creature
 goes without its textures. And a substitute keeps the full colour of its file, where the
@@ -295,16 +294,16 @@ dimensions of the one texture of the body that it replaces.
 - Whether the game lights a piece as it lights the body.
 - The way a monster holds its weapon goes by its body here, not by the weapon it has.
 - Whether a monster that is not mirrored looks left-handed in the game, as it does here.
-- Monsters that hide or are not shown are left out here; how one comes out of the ground,
-  and what state 13 does, was not read. Nor was how a dead one lies.
-- Whether the game draws a creature as far over the floor as it is set down. The feet of
+- Monsters that hide or are not shown are skipped here; how one comes out of the ground, and
+  what state 13 does, was not read. Nor was how a dead one lies.
+- Whether the game draws a creature as far above the floor as it is set down. The feet of
   most bodies are within a few world units of the body's origin, where the model of a prop
-  reaches below its origin by about as much as the hull stands over the floor
+  extends below its origin by about as much as the hull is offset above the floor
   ([level.md](../formats/level.md#props)).
 - The second option of a monster.
 - The fading in of a monster, and on the overworld the fading of both with distance.
 - An emitter that an item's kind may carry.
-- A monster of a level that stands outside the level on its segment's terrain. The code
+- A monster of a level that is placed outside the level on its segment's terrain. The code
   here sets every monster of a level down in the level.
 - The creature numbers that the game gives: counted on through the levels of a segment,
   and on the overworld in the order in which it makes the monsters as the party moves.

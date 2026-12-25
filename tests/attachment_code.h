@@ -57,7 +57,7 @@ inline std::string test_armour_substitute(std::size_t kind, std::size_t part) {
 struct TestAttachments {
     std::vector<std::string_view> sockets = {"HandRBase",  "HandLBase", "ArmGuard",     "ArmGuardHigh", "CrownTop",
                                              "PauldronR",  "PauldronL", "PauldronLowR", "PauldronLowL"};
-    // The bodies whose odd creatures the maker leaves as they are.
+    // The bodies whose odd creatures the maker does not mirror.
     std::vector<std::uint32_t> never_mirrored = {2, 5};
     // The socket of a shield, that of the bodies listed, and the bodies that have none.
     std::uint8_t shield = 2;
@@ -88,7 +88,7 @@ struct TestAttachments {
 
 struct TestAttachmentCode {
     std::string_view message = "DAK: INVALID ATTACHITEM RECORD FOR OBJECT: %d";
-    // How many things the dresser attaches besides two shoulder pieces and a shield.
+    // How many items the dresser attaches besides two shoulder pieces and a shield.
     std::size_t other_attachments = 1;
     bool maker_marks_the_mirrored = true;
     // The attaching routine looks a model up in the table of shoulder pieces for the left
@@ -120,13 +120,13 @@ inline constexpr std::uint32_t variant_bodies_room = 4;
 inline constexpr std::uint32_t variants_at = 0x540;
 inline constexpr std::uint32_t variants_of_a_body_size = 4 * (1 + 8) * 8;
 inline constexpr std::uint32_t attachment_texts_at = 0x9C0;
-// A creature's record and where it keeps its body, in 16 bits.
+// The size of a creature's record and the offset of its 16-bit body field.
 inline constexpr std::uint32_t creature_size = 8;
 inline constexpr std::uint32_t creature_body_at = 2;
-// Where the maker marks the object of a creature that is drawn mirrored.
+// The offset of the flag the maker sets in the object of a creature that is drawn mirrored.
 inline constexpr std::uint32_t mirrored_mark_at = 0x64;
 
-// What `build_attachment_code` reads: the table of the bones that things are attached to, the
+// What `build_attachment_code` reads: the table of the bones that items are attached to, the
 // two tables of the models shown in place of an item's, the message of the routine that
 // attaches, the names of the bones, the hair of the bodies, and the names of the textures that
 // a body shows by what its creature wears.
@@ -224,8 +224,8 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
 // attaches an item to it, each shaped like the game's, with the routines they call: those that
 // pick the sockets of a body's shoulders and of its shield, those that look up the model shown
 // in place of an item's, the one that picks a body's hair and the one that names the texture
-// of a kind of armour. `data` is where `build_attachment_data` lies, `set_up` the
-// routine that sets up the model of a body, and `creatures` the memory of the creatures.
+// of a kind of armour. `data` is the address of `build_attachment_data`'s bytes, `set_up` that
+// of the routine that sets up the model of a body, and `creatures` that of the creature records.
 inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::uint32_t data, std::uint32_t set_up,
                                                     std::uint32_t creatures, const TestAttachments& attachments,
                                                     const TestAttachmentCode& shape = {}) {
@@ -244,8 +244,8 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     };
     // MOV EDX, item / MOV ECX, ESI / CALL attach
     const auto attach = [&code](std::uint32_t item) { code.hex("BA").u32(item).hex("8B CE").call("attach"); };
-    // A loop over the records of a table, which gives a field of the record of the body in ECX
-    // and the model in EDX, and the model where there is none.
+    // A loop over the records of a table, which returns a field of the record of the body in
+    // ECX and the model in EDX, and the model where there is none.
     const auto lookup = [&code](const std::string& name, std::uint32_t table, std::uint8_t record_size,
                                 std::size_t records, std::uint32_t given_at) {
         code.label(name).hex("33 C0");
@@ -322,9 +322,9 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         code.u32(data + attachment_hair_at + attachment_hair_size * static_cast<std::uint32_t>(i)).hex("C2 0C 00");
     }
 
-    // ECX = body, EDX = skin, and on the stack the kind of armour, the part of the body and
-    // where to write the names of the texture, of the folder and of the substitute. EAX = the set
-    // of the body, which for a skin other than 0 is the last one whatever the body.
+    // ECX = body, EDX = skin, and on the stack the kind of armour, the part of the body and the
+    // output buffers for the names of the texture, of the folder and of the substitute. EAX = the
+    // set of the body, which for a skin other than 0 is the last one whatever the body.
     const auto name_armour = [&](const std::string& label) {
         code.label(label).hex("53 56 57  33 C0");
         for (std::size_t i = 0; i < attachments.armour_bodies.size(); ++i) {

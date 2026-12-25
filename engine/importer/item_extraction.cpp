@@ -24,7 +24,7 @@ std::uint32_t read_u32(std::span<const std::byte> bytes, std::size_t offset) {
     return ByteReader(bytes.subspan(offset, 4)).read<std::uint32_t>();
 }
 
-// Addresses of `MOV word ptr [address], constant` instructions. The builder is made of
+// Addresses of `MOV word ptr [address], imm16` instructions. The builder is made of
 // thousands of them, and hardly any other code uses the form.
 std::vector<std::uint32_t> constant_stores(const PeImage& image, const PeImage::Section& section) {
     const auto code = image.file_data(section);
@@ -39,7 +39,7 @@ std::vector<std::uint32_t> constant_stores(const PeImage& image, const PeImage::
 }
 
 // The builder clears each record before filling it and returns the last item number, so
-// the fills give the record size and the place of item 1.
+// the fills give the record size and the address of item 1.
 std::optional<RawItemTable> build_from(const PeImage& image, std::uint32_t entry) {
     try {
         X86Machine machine(image);
@@ -51,14 +51,14 @@ std::optional<RawItemTable> build_from(const PeImage& image, std::uint32_t entry
 
         std::map<std::uint32_t, std::size_t> clears_by_size;
         std::uint32_t record_size = 0;
-        std::size_t most_clears = 0;
+        std::size_t max_clears = 0;
         for (const auto& fill : machine.fills()) {
             if (fill.value != 0) {
                 continue;
             }
             const auto clears = ++clears_by_size[fill.size];
-            if (clears > most_clears) {
-                most_clears = clears;
+            if (clears > max_clears) {
+                max_clears = clears;
                 record_size = fill.size;
             }
         }
@@ -107,7 +107,7 @@ RawItemTable extract_item_table(const PeImage& image) {
         if (stores.size() < minimum_constant_stores) {
             continue;
         }
-        // Nearly all of the stores are in the builder, so the middle one is inside it and
+        // Nearly all of the stores are in the builder, so the median one is inside it and
         // the builder's entry is a call target below that.
         for (const auto entry : call_targets_up_to(image, section, stores[stores.size() / 2])) {
             if (auto table = build_from(image, entry)) {

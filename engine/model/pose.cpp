@@ -10,7 +10,7 @@ Matrix matrix_of(const formats::Gr2Transform& transform) {
     const std::array<float, 9> turn{1 - 2 * (y * y + z * z), 2 * (x * y - z * w),     2 * (x * z + y * w),
                                     2 * (x * y + z * w),     1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
                                     2 * (x * z - y * w),     2 * (y * z + x * w),     1 - 2 * (x * x + y * y)};
-    // Granny scales and shears a point, then turns it, then moves it.
+    // Granny scales and shears a point, then rotates it, then translates it.
     Matrix matrix{};
     for (std::size_t row = 0; row < 3; ++row) {
         for (std::size_t column = 0; column < 3; ++column) {
@@ -24,7 +24,7 @@ Matrix matrix_of(const formats::Gr2Transform& transform) {
     return matrix;
 }
 
-Matrix product(const Matrix& first, const Matrix& second) {
+Matrix multiply(const Matrix& first, const Matrix& second) {
     Matrix result{};
     for (std::size_t row = 0; row < 4; ++row) {
         for (std::size_t column = 0; column < 4; ++column) {
@@ -36,18 +36,18 @@ Matrix product(const Matrix& first, const Matrix& second) {
     return result;
 }
 
-formats::Vec3 turned(const Matrix& m, const formats::Vec3& v) {
+formats::Vec3 transform_direction(const Matrix& m, const formats::Vec3& v) {
     return {v.x * m[0] + v.y * m[4] + v.z * m[8], v.x * m[1] + v.y * m[5] + v.z * m[9],
             v.x * m[2] + v.y * m[6] + v.z * m[10]};
 }
 
-formats::Vec3 moved(const Matrix& m, const formats::Vec3& point) {
-    const auto v = turned(m, point);
+formats::Vec3 transform_point(const Matrix& m, const formats::Vec3& point) {
+    const auto v = transform_direction(m, point);
     return {v.x + m[12], v.y + m[13], v.z + m[14]};
 }
 
-formats::Vec3 moved_to_origin(const Matrix& m) {
-    // The rows of the inverse of its turn and scale, each times the determinant.
+formats::Vec3 preimage_of_origin(const Matrix& m) {
+    // The rows of the inverse of its upper 3x3, each times the determinant.
     const std::array<float, 9> cofactors{
         m[5] * m[10] - m[6] * m[9], m[2] * m[9] - m[1] * m[10], m[1] * m[6] - m[2] * m[5],
         m[6] * m[8] - m[4] * m[10], m[0] * m[10] - m[2] * m[8], m[2] * m[4] - m[0] * m[6],
@@ -64,13 +64,13 @@ formats::Vec3 moved_to_origin(const Matrix& m) {
 }
 
 std::vector<Matrix> world_pose(std::span<const formats::Gr2Scene::Bone> bones,
-                               std::span<const formats::Gr2Transform> pose) {
+                               std::span<const formats::Gr2Transform> local_pose) {
     std::vector<Matrix> world(bones.size());
     for (std::size_t i = 0; i < bones.size(); ++i) {
         const auto& bone = bones[i];
-        world[i] = matrix_of(i < pose.size() ? pose[i] : bone.transform);
+        world[i] = matrix_of(i < local_pose.size() ? local_pose[i] : bone.transform);
         if (bone.parent && *bone.parent < i) {
-            world[i] = product(world[i], world[*bone.parent]);
+            world[i] = multiply(world[i], world[*bone.parent]);
         }
     }
     return world;

@@ -17,47 +17,47 @@ namespace odl::formats {
 // structures, so its data is read by the names of their members.
 class Gr2File {
 public:
-    struct Place {
+    struct Location {
         std::uint32_t section = 0;
         std::uint32_t offset = 0;
 
-        auto operator<=>(const Place&) const = default;
-        Place operator+(std::size_t bytes) const { return {section, offset + static_cast<std::uint32_t>(bytes)}; }
+        auto operator<=>(const Location&) const = default;
+        Location operator+(std::size_t bytes) const { return {section, offset + static_cast<std::uint32_t>(bytes)}; }
     };
 
-    enum class Packing : std::uint32_t { None = 0, Oodle0 = 1, Oodle1 = 2 };
+    enum class Compression : std::uint32_t { None = 0, Oodle0 = 1, Oodle1 = 2 };
 
     struct Section {
-        Packing packing = Packing::None;
+        Compression compression = Compression::None;
         std::uint32_t alignment = 0;
-        std::vector<std::byte> data; // unpacked
+        std::vector<std::byte> data; // decompressed
     };
 
     static constexpr std::size_t max_sections = 32;
-    static constexpr std::size_t max_unpacked_size = std::size_t{256} << 20;
+    static constexpr std::size_t max_decompressed_size = std::size_t{256} << 20;
 
     static Gr2File parse(std::span<const std::byte> file);
-    // What the file's header holds as its checksum, and what the file's bytes add up to.
+    // The CRC-32 stored in the file's header, and the one computed over the file's bytes.
     static std::uint32_t stored_checksum(std::span<const std::byte> file);
     static std::uint32_t checksum(std::span<const std::byte> file);
 
     std::uint32_t tag = 0; // the revision of Granny's structures that the data follows
-    Place root_type;
-    Place root;
+    Location root_type;
+    Location root;
     std::vector<Section> sections;
 
-    std::span<const std::byte> bytes(Place place, std::size_t size) const;
-    // Where the pointer held at `place` leads; nothing when it is null.
-    std::optional<Place> pointer(Place place) const;
-    std::string text(Place place) const;
+    std::span<const std::byte> bytes(Location location, std::size_t size) const;
+    // The target of the pointer stored at `location`; nothing when it is null.
+    std::optional<Location> pointer(Location location) const;
+    std::string text(Location location) const;
 
 private:
     struct Pointer {
         std::uint32_t from = 0;
-        Place to;
+        Location to;
     };
 
-    std::vector<std::vector<Pointer>> pointers_; // of each section, in the order of `from`
+    std::vector<std::vector<Pointer>> pointers_; // pointer fixups of each section, sorted by `from`
 };
 
 enum class Gr2Kind : std::uint32_t {
@@ -90,7 +90,7 @@ bool is_number(Gr2Kind kind);
 struct Gr2Member {
     Gr2Kind kind{};
     std::string name;
-    std::optional<Gr2File::Place> type; // of what the member holds or leads to
+    std::optional<Gr2File::Location> type; // of what the member holds or points to
     std::uint32_t count = 1;            // elements held in the object itself
     std::uint32_t offset = 0;           // of the first element, from the object's start
     std::uint32_t size = 0;             // of one element
@@ -102,7 +102,7 @@ struct Gr2Type {
     std::vector<Gr2Member> members;
     std::uint32_t size = 0;
 
-    static Gr2Type read(const Gr2File& file, Gr2File::Place place);
+    static Gr2Type read(const Gr2File& file, Gr2File::Location location);
     const Gr2Member* find(std::string_view name) const;
 };
 
@@ -112,7 +112,7 @@ struct Gr2Transform {
     std::array<float, 4> orientation{0, 0, 0, 1}; // a quaternion, x y z w
     std::array<float, 9> scale_shear{1, 0, 0, 0, 1, 0, 0, 0, 1};
 
-    static constexpr std::size_t packed_size = 68;
+    static constexpr std::size_t serialized_size = 68;
 
     bool operator==(const Gr2Transform&) const = default;
 };
@@ -123,13 +123,13 @@ class Gr2Array;
 // or for a value of another kind than the member's, is an error.
 class Gr2Object {
 public:
-    Gr2Object(const Gr2File& file, Gr2File::Place type, Gr2File::Place place);
-    Gr2Object(const Gr2File& file, std::shared_ptr<const Gr2Type> type, Gr2File::Place place);
+    Gr2Object(const Gr2File& file, Gr2File::Location type, Gr2File::Location location);
+    Gr2Object(const Gr2File& file, std::shared_ptr<const Gr2Type> type, Gr2File::Location location);
     static Gr2Object root(const Gr2File& file);
 
     const Gr2File& file() const { return *file_; }
     const Gr2Type& type() const { return *type_; }
-    Gr2File::Place place() const { return place_; }
+    Gr2File::Location location() const { return location_; }
 
     bool has(std::string_view member) const { return type_->find(member) != nullptr; }
     const Gr2Member& member(std::string_view name) const;
@@ -146,29 +146,29 @@ public:
 private:
     const Gr2File* file_;
     std::shared_ptr<const Gr2Type> type_;
-    Gr2File::Place place_;
+    Gr2File::Location location_;
 };
 
-// The elements a member leads to, whichever of its three ways the file holds them in.
+// The elements a member points to, in whichever of the three array kinds the file holds them.
 class Gr2Array {
 public:
-    Gr2Array(const Gr2File& file, std::shared_ptr<const Gr2Type> type, std::optional<Gr2File::Place> place,
+    Gr2Array(const Gr2File& file, std::shared_ptr<const Gr2Type> type, std::optional<Gr2File::Location> location,
              std::size_t size, bool of_references);
 
     const Gr2File& file() const { return *file_; }
     std::size_t size() const { return size_; }
     bool empty() const { return size_ == 0; }
     const Gr2Type& type() const { return *type_; }
-    // Elements that lie one after another start here, type().size apart.
+    // Contiguous elements start at location(), with a stride of type().size.
     bool contiguous() const { return !of_references_; }
-    std::optional<Gr2File::Place> place() const { return place_; }
+    std::optional<Gr2File::Location> location() const { return location_; }
 
     Gr2Object operator[](std::size_t index) const;
 
 private:
     const Gr2File* file_;
     std::shared_ptr<const Gr2Type> type_;
-    std::optional<Gr2File::Place> place_;
+    std::optional<Gr2File::Location> location_;
     std::size_t size_;
     bool of_references_;
 };

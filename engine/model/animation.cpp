@@ -14,21 +14,21 @@ using formats::Gr2Scene;
 
 constexpr std::size_t highest_degree = 3;
 constexpr std::size_t widest_curve = 9;
-// Of a track group's flags: its tracks are in the order of their names.
+// Of a track group's flags: its tracks are sorted by name.
 constexpr std::int32_t sorted_tracks = 2;
 
-// The knots and controls that the formula of a curve reads around one time: twice the degree in
-// knots, with the time between the two middle ones, and the control of each but the last ones.
+// The knots and controls that the evaluation of a curve reads around one time: twice the degree
+// in knots, with the time between the two central ones, and the control of each but the last ones.
 struct Window {
     std::array<float, 2 * highest_degree> knots{};
-    std::array<std::size_t, 2 * highest_degree> controls{};
-    // Put together across an end of the curve.
+    std::array<std::size_t, 2 * highest_degree> control_points{};
+    // Assembled across an end of the curve.
     bool gathered = false;
 };
 
 Window window(std::span<const float> knots, std::size_t degree, std::size_t span, Wrap wrap) {
     const std::size_t count = knots.size();
-    // The last knot of a curve whose end wraps is the first of its next round.
+    // The last knot of a curve whose end wraps is the first of its next loop.
     const std::size_t own = wrap.end ? count - 1 : count;
     const auto first = static_cast<std::ptrdiff_t>(span) - static_cast<std::ptrdiff_t>(degree);
     Window window;
@@ -51,12 +51,12 @@ Window window(std::span<const float> knots, std::size_t degree, std::size_t span
             source = count - 1;
         }
         window.knots[entry] = knots[source] + shift;
-        window.controls[entry] = source;
+        window.control_points[entry] = source;
     }
     return window;
 }
 
-// How much of each control a curve takes at a time: the B-spline's blending functions.
+// The weight of each control of a curve at a time: the B-spline's basis functions.
 std::array<float, highest_degree + 1> weights(std::size_t degree, const std::array<float, 2 * highest_degree>& k, float t) {
     switch (degree) {
     case 1: {
@@ -79,8 +79,8 @@ std::array<float, highest_degree + 1> weights(std::size_t degree, const std::arr
         const float f = (t - k[2]) / (k[5] - k[2]);
         const float outer = (1 - b) * (1 - a);
         const float inner = c * a;
-        const float middle = (1 - c) * a + (1 - a) * b;
-        return {(1 - d) * outer, outer * d + (1 - e) * middle, middle * e + (1 - f) * inner, inner * f};
+        const float centre = (1 - c) * a + (1 - a) * b;
+        return {(1 - d) * outer, outer * d + (1 - e) * centre, centre * e + (1 - f) * inner, inner * f};
     }
     default:
         return {1};
@@ -135,20 +135,20 @@ const Gr2Scene::TransformTrack* track_named(const Gr2Scene::TrackGroup& group, s
                                         [&](const Gr2Scene::TransformTrack& track) { return track.name == name; });
         return found == tracks.end() ? nullptr : &*found;
     }
-    // Granny halves a sorted group, and of several tracks of one name finds the one it lands on.
+    // Granny binary-searches a sorted group, and of several tracks of one name finds the one it lands on.
     std::size_t first = 0;
     std::size_t left = tracks.size();
     while (left > 0 && first < tracks.size()) {
-        const std::size_t middle = first + left / 2;
-        const int found = order(name, tracks[middle].name);
+        const std::size_t centre = first + left / 2;
+        const int found = order(name, tracks[centre].name);
         if (found == 0) {
-            return &tracks[middle];
+            return &tracks[centre];
         }
         if (found < 0) {
-            left = middle - first;
+            left = centre - first;
         } else {
-            left -= middle - first + 1;
-            first = middle + 1;
+            left -= centre - first + 1;
+            first = centre + 1;
         }
     }
     return nullptr;
@@ -161,12 +161,12 @@ void sample(const Gr2Scene::Curve& curve, float seconds, Wrap wrap, std::span<fl
     if (dimension == 0 || dimension > widest_curve) {
         return;
     }
-    const std::size_t count = std::min(curve.knots.size(), curve.controls.size() / dimension);
+    const std::size_t count = std::min(curve.knots.size(), curve.control_points.size() / dimension);
     if (count == 0) {
         return;
     }
     const auto control = [&](std::size_t index) {
-        return std::span(curve.controls).subspan(index * dimension, dimension);
+        return std::span(curve.control_points).subspan(index * dimension, dimension);
     };
     if (count == 1 || curve.degree < 0 || static_cast<std::size_t>(curve.degree) > highest_degree) {
         std::ranges::copy(control(0), value.begin());
@@ -179,16 +179,16 @@ void sample(const Gr2Scene::Curve& curve, float seconds, Wrap wrap, std::span<fl
     const std::size_t span = std::min(static_cast<std::size_t>(reached - knots.begin()), count - 1);
     const Window around = window(knots, degree, span, wrap);
 
-    std::array<std::array<float, widest_curve>, highest_degree + 1> controls{};
+    std::array<std::array<float, widest_curve>, highest_degree + 1> control_points{};
     for (std::size_t i = 0; i <= degree; ++i) {
-        std::ranges::copy(control(around.controls[i]), controls[i].begin());
+        std::ranges::copy(control(around.control_points[i]), control_points[i].begin());
     }
-    // Only where it has put a window together does Granny see to it that each quaternion is on
-    // the side of the one before; elsewhere the file has them so.
+    // Only where it has assembled a window does Granny flip each quaternion into the hemisphere
+    // of the one before; elsewhere the file has them so.
     if (dimension == 4 && around.gathered) {
         for (std::size_t i = 1; i <= degree; ++i) {
-            const auto& before = controls[i - 1];
-            auto& quaternion = controls[i];
+            const auto& before = control_points[i - 1];
+            auto& quaternion = control_points[i];
             if (before[0] * quaternion[0] + before[1] * quaternion[1] + before[2] * quaternion[2] +
                     before[3] * quaternion[3] < 0.0F) {
                 for (std::size_t part = 0; part < 4; ++part) {
@@ -201,7 +201,7 @@ void sample(const Gr2Scene::Curve& curve, float seconds, Wrap wrap, std::span<fl
     for (std::size_t part = 0; part < dimension; ++part) {
         float sum = 0;
         for (std::size_t i = 0; i <= degree; ++i) {
-            sum += share[i] * controls[i][part];
+            sum += share[i] * control_points[i][part];
         }
         value[part] = sum;
     }
@@ -233,15 +233,15 @@ std::optional<Animation> Animation::bind(const Gr2Scene& scene, std::size_t inde
     return animation;
 }
 
-std::vector<formats::Gr2Transform> Animation::pose(const Model& model, float seconds, std::uint32_t rounds) const {
+std::vector<formats::Gr2Transform> Animation::local_pose(const Model& model, float seconds, std::uint32_t loops) const {
     float clock = 0;
-    float round = 0;
-    const float last_round = rounds == 0 ? 0.0F : static_cast<float>(rounds - 1);
+    float loop = 0;
+    const float last_loop = loops == 0 ? 0.0F : static_cast<float>(loops - 1);
     if (duration > 0.0F && std::isfinite(seconds)) {
         clock = seconds;
-        if (rounds != 0) {
-            round = std::clamp(std::floor(seconds / duration), 0.0F, last_round);
-            clock -= round * duration;
+        if (loops != 0) {
+            loop = std::clamp(std::floor(seconds / duration), 0.0F, last_loop);
+            clock -= loop * duration;
         } else if (clock > duration || clock < 0.0F) {
             clock = std::fmod(clock, duration);
             if (clock < 0.0F) {
@@ -250,21 +250,21 @@ std::vector<formats::Gr2Transform> Animation::pose(const Model& model, float sec
         }
         clock = std::clamp(clock, 0.0F, duration);
     }
-    const Wrap wrap = rounds == 0 ? Wrap{true, true} : Wrap{round > 0.0F, round < last_round};
-    std::vector<formats::Gr2Transform> pose(model.bones.size());
+    const Wrap wrap = loops == 0 ? Wrap{true, true} : Wrap{loop > 0.0F, loop < last_loop};
+    std::vector<formats::Gr2Transform> local_pose(model.bones.size());
     for (std::size_t i = 0; i < model.bones.size(); ++i) {
-        pose[i] = model.bones[i].transform;
+        local_pose[i] = model.bones[i].transform;
         if (i >= tracks.size() || !tracks[i]) {
             continue;
         }
-        // A curve without knots leaves its part of the transform out; one in a form the reader
-        // does not take apart keeps the bone's own.
-        sample_into(pose[i].position, tracks[i]->position, {0, 0, 0}, clock, wrap);
-        sample_into(pose[i].orientation, tracks[i]->orientation, {0, 0, 0, 1}, clock, wrap);
-        sample_into(pose[i].scale_shear, tracks[i]->scale_shear, {1, 0, 0, 0, 1, 0, 0, 0, 1}, clock, wrap);
-        normalise(pose[i].orientation);
+        // A curve without knots leaves its part of the transform at identity; one in a format the
+        // reader does not decode keeps the bone's own.
+        sample_into(local_pose[i].position, tracks[i]->position, {0, 0, 0}, clock, wrap);
+        sample_into(local_pose[i].orientation, tracks[i]->orientation, {0, 0, 0, 1}, clock, wrap);
+        sample_into(local_pose[i].scale_shear, tracks[i]->scale_shear, {1, 0, 0, 0, 1, 0, 0, 0, 1}, clock, wrap);
+        normalise(local_pose[i].orientation);
     }
-    return pose;
+    return local_pose;
 }
 
 } // namespace odl::model

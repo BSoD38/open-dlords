@@ -1,4 +1,4 @@
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 
 #include <cmath>
 #include <numbers>
@@ -12,7 +12,7 @@ struct Turn {
     float cosine = 1;
 };
 
-Turn turn_of(float angle) {
+Turn rotation_of(float angle) {
     float wrapped = std::fmod(angle, angle_units_per_turn);
     if (wrapped < 0.0F) {
         wrapped += angle_units_per_turn;
@@ -35,9 +35,10 @@ Matrix about_z(Turn t) {
 
 } // namespace
 
-Matrix placement(const formats::Vec3& position, const formats::Vec3& angles, float scale) {
+Matrix world_transform(const formats::Vec3& position, const formats::Vec3& angles, float scale) {
     Matrix placed =
-        product(product(about_x(turn_of(angles.x)), about_z(turn_of(angles.y))), about_y(turn_of(angles.z)));
+        multiply(multiply(about_x(rotation_of(angles.x)), about_z(rotation_of(angles.y))),
+                 about_y(rotation_of(angles.z)));
     for (std::size_t i = 0; i < 12; ++i) {
         placed[i] *= scale;
     }
@@ -47,8 +48,8 @@ Matrix placement(const formats::Vec3& position, const formats::Vec3& angles, flo
     return placed;
 }
 
-Matrix mirrored(const Matrix& placement) {
-    Matrix turned_round = placement;
+Matrix mirrored(const Matrix& transform) {
+    Matrix turned_round = transform;
     for (std::size_t i = 0; i < 3; ++i) {
         turned_round[i] = -turned_round[i];
     }
@@ -56,7 +57,7 @@ Matrix mirrored(const Matrix& placement) {
 }
 
 float size_against_body(float scale, float body_scale) {
-    // The game leaves a thing as large as the body makes it where the body has no size.
+    // The game leaves an object at the body's scale where the body's scale is 0.
     return body_scale != 0.0F ? scale / body_scale : 1.0F;
 }
 

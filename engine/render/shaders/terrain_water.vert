@@ -5,24 +5,24 @@
 
 layout(push_constant) uniform Water {
     mat4 to_clip;
-    vec4 from_eye; // where the block's corner lies, counted from the eye
-    vec2 slide;
-    vec2 turn;
+    vec4 from_camera; // the block's origin, relative to the camera
+    vec2 scroll;
+    vec2 rotation;
 } water;
 
 layout(location = 0) in vec3 position;
 layout(location = 1) in uvec4 own_colour;
 
 layout(location = 0) out vec2 out_wave_coordinates;
-layout(location = 1) out vec3 out_to_eye;
+layout(location = 1) out vec3 out_to_camera;
 layout(location = 2) out vec3 out_light;
 
-// How many world units the game's wave picture covers each way (1.5C 00537020).
-const float wave_picture_span = 16384.0;
+// How many world units the game's wave bump map spans along each axis (1.5C 00537020).
+const float wave_texture_span = 16384.0;
 
 void main() {
     gl_Position = water.to_clip * vec4(position, 1.0);
-    out_wave_coordinates = position.xz / wave_picture_span + water.slide;
-    out_to_eye = -(position + water.from_eye.xyz);
+    out_wave_coordinates = position.xz / wave_texture_span + water.scroll;
+    out_to_camera = -(position + water.from_camera.xyz);
     out_light = in_daylight(vec3(own_colour.rgb), frame.water_day.rgb);
 }

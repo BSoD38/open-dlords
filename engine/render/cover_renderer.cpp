@@ -1,7 +1,7 @@
 #include "engine/render/cover_renderer.h"
 
 #include "engine/formats/mip_levels.h"
-#include "engine/render/sight.h"
+#include "engine/render/culling.h"
 #include "engine/render/texture_upload.h"
 
 #include <glm/gtc/type_ptr.hpp>
@@ -23,22 +23,22 @@ constexpr std::uint32_t fragment_code[] = {
 #include "cover.frag.inc"
 };
 
-// Of 255: the alpha from which the game draws a pixel of a sprite.
+// Out of 255: the alpha-test reference from which the game draws a pixel of a sprite.
 constexpr std::uint8_t drawn_from = 40;
 constexpr std::uint32_t kinds_a_pool = 32;
-// The farthest the top of a sprite goes for each unit the wind sways it: into the view, when it
-// is not aside.
+// The farthest the top of a sprite moves for each unit the wind sways it: along the view
+// direction, when it is not displaced sideways.
 constexpr double swayed_by = 1.5;
 
 // cover_frame.glsl
 struct FrameData {
-    glm::mat4 eye_to_clip;
+    glm::mat4 view_projection;
     glm::vec4 side;
     glm::vec4 right;
     glm::vec4 ahead;
     glm::vec4 day;
     glm::vec4 fog_colour;
-    glm::vec4 reach;
+    glm::vec4 distances;
     glm::vec4 sway;
 };
 
@@ -62,7 +62,7 @@ glm::dvec3 in_doubles(const formats::Vec3& place) {
     return {place.x, place.y, place.z};
 }
 
-glm::vec3 of_length_one(const glm::vec3& way, const glm::vec3& otherwise) {
+glm::vec3 normalized_or(const glm::vec3& way, const glm::vec3& otherwise) {
     const float length = glm::length(way);
     return length > 0.0F ? way / length : otherwise;
 }
@@ -131,7 +131,8 @@ void CoverRenderer::make_layouts() {
     sets.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     sets.bindingCount = static_cast<std::uint32_t>(bindings.size());
     sets.pBindings = bindings.data();
-    check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout_), "lay out the shaders' data");
+    check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout_),
+          "create the descriptor set layout");
 
     VkPushConstantRange batch{};
     batch.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -142,7 +143,7 @@ void CoverRenderer::make_layouts() {
     layout.pSetLayouts = &set_layout_;
     layout.pushConstantRangeCount = 1;
     layout.pPushConstantRanges = &batch;
-    check(vkCreatePipelineLayout(device_.handle(), &layout, nullptr, &layout_), "lay out the pipeline");
+    check(vkCreatePipelineLayout(device_.handle(), &layout, nullptr, &layout_), "create the pipeline layout");
 }
 
 void CoverRenderer::make_pipeline(VkRenderPass render_pass) {
@@ -165,7 +166,7 @@ void CoverRenderer::make_pipeline(VkRenderPass render_pass) {
         stages[1].module = fragment;
         stages[1].pName = "main";
 
-        // The four corners of a sprite are made from the sprite, of which an instance is one.
+        // One instance per sprite: the vertex shader generates its four corners.
         const VkVertexInputBindingDescription binding{0, sizeof(SpriteData), VK_VERTEX_INPUT_RATE_INSTANCE};
         const std::array<VkVertexInputAttributeDescription, 2> attributes{{
             {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(SpriteData, place)},
@@ -204,8 +205,7 @@ void CoverRenderer::make_pipeline(VkRenderPass render_pass) {
         depth.depthWriteEnable = VK_TRUE;
         depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
 
-        // A sprite that does not fade gives an alpha of 1, which leaves nothing of what is
-        // behind it.
+        // A sprite that does not fade outputs an alpha of 1, which blends as opaque.
         VkPipelineColorBlendAttachmentState attachment{};
         attachment.blendEnable = VK_TRUE;
         attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
@@ -262,7 +262,7 @@ VkDescriptorSet CoverRenderer::make_set(VkImageView view) {
         pool.poolSizeCount = static_cast<std::uint32_t>(sizes.size());
         pool.pPoolSizes = sizes.data();
         VkDescriptorPool made = VK_NULL_HANDLE;
-        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &made), "make room for shader data");
+        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &made), "create the descriptor pool");
         pools_.push_back(made);
     }
     VkDescriptorSetAllocateInfo allocate{};
@@ -271,11 +271,11 @@ VkDescriptorSet CoverRenderer::make_set(VkImageView view) {
     allocate.descriptorSetCount = 1;
     allocate.pSetLayouts = &set_layout_;
     VkDescriptorSet set = VK_NULL_HANDLE;
-    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &set), "make a set of shader data");
+    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &set), "allocate a descriptor set");
     ++sets_made_;
 
     const VkDescriptorBufferInfo frame{frame_data_.handle(), 0, sizeof(FrameData)};
-    const VkDescriptorImageInfo picture{sampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkDescriptorImageInfo image{sampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     std::array<VkWriteDescriptorSet, 2> writes{};
     writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     writes[0].dstSet = set;
@@ -288,25 +288,25 @@ VkDescriptorSet CoverRenderer::make_set(VkImageView view) {
     writes[1].dstBinding = 1;
     writes[1].descriptorCount = 1;
     writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    writes[1].pImageInfo = &picture;
+    writes[1].pImageInfo = &image;
     vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
     return set;
 }
 
-void CoverRenderer::set_kind(std::size_t number, const formats::Picture& picture, float sway) {
+void CoverRenderer::set_kind(std::size_t number, const formats::Image& image, float sway) {
     if (has_kind(number)) {
         throw RenderError("the ground cover has sprite kind " + std::to_string(number) + " already");
     }
     Kind kind;
-    // The game gives a sprite's picture one level, which glitters far away: see
+    // The game gives a sprite's texture one mip level, which shimmers in the distance: see
     // docs/systems/model-drawing.md#leaves.
-    kind.image = upload_texture(device_, formats::cutout_levels(picture, drawn_from));
+    kind.image = upload_texture(device_, formats::alpha_tested_mip_levels(image, drawn_from));
     kind.set = make_set(kind.image.view());
     kind.sway = sway;
-    // The game's corners are at the first and the last pixel of the picture, not past the last.
-    const auto width = static_cast<float>(picture.width);
-    const auto height = static_cast<float>(picture.height);
-    kind.shown = {(width - 1.0F) / width, (height - 1.0F) / height};
+    // The game's corners are at the first and the last texel of the texture, not past the last.
+    const auto width = static_cast<float>(image.width);
+    const auto height = static_cast<float>(image.height);
+    kind.uv_extent = {(width - 1.0F) / width, (height - 1.0F) / height};
     kinds_.emplace(number, std::move(kind));
 }
 
@@ -337,17 +337,19 @@ void CoverRenderer::set_block(std::uint32_t number, std::span<const terrain::Cov
             block.batches.push_back({sprite.kind, static_cast<std::uint32_t>(data.size()), 0});
         }
         ++block.batches.back().count;
-        const auto middle = in_doubles(sprite.position);
-        data.push_back({glm::vec3(middle - block.origin), terrain::cover_lead(sprite.position), sprite.width * 0.5F,
-                        sprite.height * 0.5F, static_cast<float>(sprite.shade), sprite.mirrored ? 1.0F : 0.0F});
-        const glm::dvec3 reach(double{sprite.width} * 0.5, double{sprite.height} * 0.5, double{sprite.width} * 0.5);
-        block.low = glm::min(block.low, middle - reach);
-        block.high = glm::max(block.high, middle + reach);
-        block.most_sway = std::max(block.most_sway, kind->second.sway);
+        const auto centre = in_doubles(sprite.position);
+        data.push_back({glm::vec3(centre - block.origin), terrain::cover_phase_lead(sprite.position),
+                        sprite.width * 0.5F, sprite.height * 0.5F, static_cast<float>(sprite.shade),
+                        sprite.mirrored ? 1.0F : 0.0F});
+        const glm::dvec3 half_extent(double{sprite.width} * 0.5, double{sprite.height} * 0.5,
+                                     double{sprite.width} * 0.5);
+        block.low = glm::min(block.low, centre - half_extent);
+        block.high = glm::max(block.high, centre + half_extent);
+        block.max_sway = std::max(block.max_sway, kind->second.sway);
     }
     block.count = static_cast<std::uint32_t>(data.size());
     if (!data.empty()) {
-        block.sprites = on_device(device_, std::as_bytes(std::span(data)), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        block.sprites = device_local_buffer(device_, std::as_bytes(std::span(data)), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     }
     blocks_.insert_or_assign(number, std::move(block));
 }
@@ -365,19 +367,20 @@ std::size_t CoverRenderer::sprite_count() const {
 }
 
 void CoverRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& view) {
-    in_sight_ = 0;
-    if (!(view.reach.gone_at > view.reach.fades_from)) {
+    visible_ = 0;
+    if (!(view.draw_distance.fade_end > view.draw_distance.fade_start)) {
         return;
     }
-    const auto& to_clip = view.eye_to_clip;
-    // The rows of a perspective: across the picture, and into it.
-    const glm::vec3 right = of_length_one({to_clip[0][0], to_clip[1][0], to_clip[2][0]}, {1.0F, 0.0F, 0.0F});
-    const glm::vec3 ahead = of_length_one({to_clip[0][3], to_clip[1][3], to_clip[2][3]}, {0.0F, 0.0F, 0.0F});
-    // The game turns a sprite by where the camera looks, on the level (1.5C `0052ac20`).
-    const glm::vec3 side = of_length_one({-ahead.z, 0.0F, ahead.x}, -right);
+    const auto& to_clip = view.view_projection;
+    // The rows of a perspective projection: the camera's right axis, and its view direction.
+    const glm::vec3 right = normalized_or({to_clip[0][0], to_clip[1][0], to_clip[2][0]}, {1.0F, 0.0F, 0.0F});
+    const glm::vec3 ahead = normalized_or({to_clip[0][3], to_clip[1][3], to_clip[2][3]}, {0.0F, 0.0F, 0.0F});
+    // The game orients a sprite by the camera's view direction projected onto the horizontal
+    // plane (1.5C `0052ac20`).
+    const glm::vec3 side = normalized_or({-ahead.z, 0.0F, ahead.x}, -right);
 
     FrameData frame{};
-    frame.eye_to_clip = to_clip;
+    frame.view_projection = to_clip;
     frame.side = glm::vec4(side, 0.0F);
     frame.right = glm::vec4(right, 0.0F);
     frame.ahead = glm::vec4(ahead, 0.0F);
@@ -386,27 +389,27 @@ void CoverRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     }
     if (view.fog) {
         frame.fog_colour = glm::vec4(view.fog->colour, 1.0F);
-        frame.reach.x = view.fog->start;
-        frame.reach.y = view.fog->end;
+        frame.distances.x = view.fog->start;
+        frame.distances.y = view.fog->end;
     }
-    frame.reach.z = view.reach.fades_from;
-    frame.reach.w = view.reach.gone_at;
-    frame.sway = glm::vec4(view.sway.reach, view.sway.phase, 0.0F, 0.0F);
+    frame.distances.z = view.draw_distance.fade_start;
+    frame.distances.w = view.draw_distance.fade_end;
+    frame.sway = glm::vec4(view.sway.amplitude, view.sway.phase, 0.0F, 0.0F);
     std::memcpy(frame_data_.data(), &frame, sizeof(frame));
 
     bool bound = false;
-    const double gone_at = view.reach.gone_at;
+    const double fade_end = view.draw_distance.fade_end;
     for (const auto& held : blocks_) {
         const auto& block = held.second;
         if (block.count == 0) {
             continue;
         }
-        const double swayed = swayed_by * double{view.sway.reach} * double{block.most_sway};
-        const glm::dvec3 low = block.low - swayed - view.eye;
-        const glm::dvec3 high = block.high + swayed - view.eye;
+        const double swayed = swayed_by * double{view.sway.amplitude} * double{block.max_sway};
+        const glm::dvec3 low = block.low - swayed - view.camera_position;
+        const glm::dvec3 high = block.high + swayed - view.camera_position;
         const glm::dvec3 nearest = glm::clamp(glm::dvec3(0.0), low, high);
-        if (glm::dot(nearest, nearest) > gone_at * gone_at ||
-            out_of_sight(to_clip, {glm::vec3(low), glm::vec3(high)})) {
+        if (glm::dot(nearest, nearest) > fade_end * fade_end ||
+            outside_frustum(to_clip, {glm::vec3(low), glm::vec3(high)})) {
             continue;
         }
         if (!bound) {
@@ -423,13 +426,13 @@ void CoverRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         vkCmdBindVertexBuffers(commands, 0, 1, &sprites, &from_the_start);
         for (const auto& batch : block.batches) {
             const Kind& kind = kinds_.at(batch.kind);
-            const BatchData constants{glm::vec3(block.origin - view.eye), kind.sway, kind.shown};
+            const BatchData constants{glm::vec3(block.origin - view.camera_position), kind.sway, kind.uv_extent};
             vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                sizeof(constants), &constants);
             vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &kind.set, 0, nullptr);
             vkCmdDraw(commands, 4, batch.count, 0, batch.first);
         }
-        in_sight_ += block.count;
+        visible_ += block.count;
     }
 }
 

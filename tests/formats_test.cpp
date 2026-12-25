@@ -118,15 +118,15 @@ TEST_CASE("AlTexture") {
         CHECK(texture.frames[1][0] == std::byte{0x22});
         CHECK(texture.frame_as_bgra8888(0) == texture.frames[0]);
     }
-    SUBCASE("gives a frame as a picture, red first") {
+    SUBCASE("gives a frame as an RGBA image") {
         const auto data = ByteBuilder().text(" 8LA").u32(1).u32(2).u32(1).u32(20).u32(0x80112233).u32(0x00445566).bytes;
-        const auto picture = AlTexture::parse(data).frame_as_picture(0);
-        CHECK(picture.width == 2);
-        CHECK(picture.height == 1);
-        CHECK(picture.has_alpha);
+        const auto image = AlTexture::parse(data).frame_as_image(0);
+        CHECK(image.width == 2);
+        CHECK(image.height == 1);
+        CHECK(image.has_alpha);
         const std::vector<std::byte> expected{std::byte{0x11}, std::byte{0x22}, std::byte{0x33}, std::byte{0x80},
                                               std::byte{0x44}, std::byte{0x55}, std::byte{0x66}, std::byte{0x00}};
-        CHECK(picture.rgba == expected);
+        CHECK(image.rgba == expected);
     }
     SUBCASE("expands 16-bit ARGB4444 pixels to BGRA") {
         const auto data = ByteBuilder().text(" 4LA").u32(1).u32(1).u32(1).u32(20).u16(0xF720).bytes;

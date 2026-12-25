@@ -44,8 +44,8 @@ struct BspFile {
     }
 };
 
-// One square in the z = 0 plane between a solid leaf and an open one.
-BspFile square_level() {
+// One quad in the z = 0 plane between a solid leaf and an open one.
+BspFile quad_level() {
     BspFile file;
     file.lumps[Entities].c_string("{\n\"classname\" \"worldspawn\"\n}\n{\n\"classname\" \"light\"\n\"origin\" \"1 2 3\"\n}\n");
     file.lumps[Planes].f32(0).f32(0).f32(1).f32(0).i32(2);
@@ -132,7 +132,7 @@ ByteBuilder object_file(std::uint32_t count, std::initializer_list<ByteBuilder> 
 
 TEST_CASE("LevelBsp") {
     SUBCASE("reads every lump") {
-        const auto bsp = LevelBsp::parse(square_level().bytes());
+        const auto bsp = LevelBsp::parse(quad_level().bytes());
 
         REQUIRE(bsp.entities.size() == 2);
         CHECK(bsp.entities[0].find("classname") == "worldspawn");
@@ -187,55 +187,55 @@ TEST_CASE("LevelBsp") {
         CHECK_FALSE(info.has_texture());
     }
     SUBCASE("walks a face's edges, taking a negative one from its far end") {
-        const auto bsp = LevelBsp::parse(square_level().bytes());
+        const auto bsp = LevelBsp::parse(quad_level().bytes());
         CHECK(bsp.face_vertices(bsp.faces[0]) == std::vector<Vec3>{{0, 0, 0}, {64, 0, 0}, {64, 64, 0}, {0, 64, 0}});
     }
     SUBCASE("rejects another version") {
-        auto file = square_level();
+        auto file = quad_level();
         file.version = 29;
         CHECK_THROWS_AS(LevelBsp::parse(file.bytes()), FormatError);
     }
     SUBCASE("rejects a lump outside the file") {
-        auto bytes = square_level().bytes();
+        auto bytes = quad_level().bytes();
         bytes.pop_back();
         CHECK_THROWS_AS(LevelBsp::parse(bytes), FormatError);
     }
     SUBCASE("rejects a lump ending inside a record") {
-        auto file = square_level();
+        auto file = quad_level();
         file.lumps[Vertices].u8(0);
         CHECK_THROWS_AS(LevelBsp::parse(file.bytes()), FormatError);
     }
     SUBCASE("rejects references outside their lump") {
-        auto face_edges = square_level();
+        auto face_edges = quad_level();
         face_edges.lumps[SurfaceEdges].bytes.resize(12);
         face_edges.lumps[EdgeTags].bytes.resize(6);
         CHECK_THROWS_AS(LevelBsp::parse(face_edges.bytes()), FormatError);
 
-        auto edge = square_level();
+        auto edge = quad_level();
         edge.lumps[SurfaceEdges].i32(-5);
         CHECK_THROWS_AS(LevelBsp::parse(edge.bytes()), FormatError);
 
-        auto vertex = square_level();
+        auto vertex = quad_level();
         vertex.lumps[Edges].u32(0).u32(4);
         CHECK_THROWS_AS(LevelBsp::parse(vertex.bytes()), FormatError);
 
-        auto node_child = square_level();
+        auto node_child = quad_level();
         node_child.lumps[Nodes].i32(0).i32(2).i32(-1).fill(20, 0);
         CHECK_THROWS_AS(LevelBsp::parse(node_child.bytes()), FormatError);
 
-        auto leaf_child = square_level();
+        auto leaf_child = quad_level();
         leaf_child.lumps[Nodes].i32(0).i32(-3).i32(-1).fill(20, 0);
         CHECK_THROWS_AS(LevelBsp::parse(leaf_child.bytes()), FormatError);
 
-        auto marked = square_level();
+        auto marked = quad_level();
         marked.lumps[MarkSurfaces].u32(1);
         CHECK_THROWS_AS(LevelBsp::parse(marked.bytes()), FormatError);
 
-        auto visibility = square_level();
+        auto visibility = quad_level();
         visibility.lumps[Leaves].i32(-1).i32(1).fill(24, 0);
         CHECK_THROWS_AS(LevelBsp::parse(visibility.bytes()), FormatError);
 
-        auto plane_type = square_level();
+        auto plane_type = quad_level();
         plane_type.lumps[Planes].f32(1).f32(0).f32(0).f32(0).i32(6);
         CHECK_THROWS_AS(LevelBsp::parse(plane_type.bytes()), FormatError);
     }
@@ -293,7 +293,7 @@ TEST_CASE("LevelTextures") {
         CHECK(textures[0].mips[3].size() == 16 * 16);
         CHECK(textures[0].mips[3].back() == 0x001F);
     }
-    SUBCASE("a file without the marker has one level per texture") {
+    SUBCASE("a file without the marker has one mip level per texture") {
         ByteBuilder file;
         file.u32(2).append(texture_record("a", "bmp", 128, 128)).fill(128 * 128 * 2, 1).append(texture_record("b", "tga", 256, 256)).fill(256 * 256 * 2, 2);
         const auto textures = LevelTextures::parse(file.bytes).textures;

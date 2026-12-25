@@ -17,9 +17,9 @@ lists and monster gear all index this table.
 | Items that exist | 845 | 865 |
 | Name loader | `00437f80` | `00444690` |
 
-The builder is straight-line code, about 20,000 instructions in the Collector's Edition: stores of
-constants into the table, with calls to seven small helpers that fill groups of fields. It
-returns the last item number. Record 0 is unused.
+The builder is straight-line code, about 20,000 instructions in the Collector's Edition:
+stores of constants into the table, with calls to seven small helpers that fill groups of
+fields. It returns the last item number. Record 0 is unused.
 
 ## Getting the table
 
@@ -129,11 +129,12 @@ interpreter. Nothing in it depends on the addresses of one build.
 1. **Load.** `PeImage` maps the sections of the executable to their addresses. The part of a
    section that the file does not back, which is where the table lives, reads as zero.
 2. **Find.** The builder consists of thousands of `MOV word ptr [address], constant`
-   instructions, a form that hardly any other code uses: 2,658 of the 2,695 in the Collector's
-   Edition executable are in the builder. The middle one of them is therefore inside the builder,
-   and the builder's entry is a `CALL` target below it. The targets come from a scan of raw
-   bytes, so some are not real. They are tried from the nearest one down until one passes
-   the check; both known executables have one false target above the real entry.
+   instructions, a form that hardly any other code uses: 2,658 of the 2,695 in the
+   Collector's Edition executable are in the builder. The middle one of them is therefore
+   inside the builder, and the builder's entry is a `CALL` target below it. The targets come
+   from a scan of raw bytes, so some are not real. They are tried from the nearest one down
+   until one passes the check; both known executables have one false target above the real
+   entry.
 3. **Run.** `X86Machine` interprets the routine until it returns. It implements only what
    these routines use: moves, basic arithmetic and shifts, conditional jumps, calls, the
    string instructions and a few floating-point ones. Any other instruction ends the
@@ -260,7 +261,7 @@ total A and the defender's total D into a chance to hit in percent:
 
 - 50 + (A − D) / 2;
 - when A is larger than D, plus A / 100 × (100 − that chance) × (1 − D / A);
-- kept between 5 and 95.
+- clamped to the range 5 to 95.
 
 A roll from 0 to 99 above the chance is a miss. The weapon's accuracy at 0x76 enters A twice.
 

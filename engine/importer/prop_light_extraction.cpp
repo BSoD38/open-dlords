@@ -31,32 +31,32 @@ namespace {
 constexpr std::string_view failure_message = "DEEP6: Error Loading PROP RECNO# %d";
 constexpr std::uint32_t farthest_message_from_entry = 0x100;
 constexpr std::uint64_t step_limit = 200'000;
-constexpr std::uint32_t most_kinds = 4096;
+constexpr std::uint32_t max_kinds = 4096;
 
-// The routine takes a slot and a kind in registers, and on the stack where the prop stands, its
+// The routine takes a slot and a kind in registers, and on the stack the prop's position, its
 // three angles and whether to set it on the ground.
 constexpr std::uint32_t maker_stack_bytes = 12;
-// The routine that keeps a light takes a place and a colour in registers, and on the stack the
+// The routine that keeps a light takes a position and a colour in registers, and on the stack the
 // range and two numbers more, the second of them 0 for a light like any other.
 constexpr std::uint32_t light_stack_bytes = 12;
-// The routine that paints a light on the walls takes a place in a register, and on the stack how
-// far the light reaches, a number that is 0, and the red, green and blue of the light, each up
-// to 255.
+// The routine that paints a light on the walls takes a position in a register, and on the
+// stack the light's range, a number that is 0, and the red, green and blue of the light, each
+// up to 255.
 constexpr std::uint32_t paint_stack_bytes = 20;
 // The routine that paints measures in level units, the one that keeps a light in world units.
 constexpr float world_units_per_level_unit = 16.0F;
 // The routine that finds a bone takes a model and a name in registers, and on the stack where to
-// put the bone's place and how it is turned.
+// store the bone's position and its orientation.
 constexpr std::uint32_t bone_stack_bytes = 8;
 
-// Where a record of D6PROP.DAT holds what the routine reads of it.
+// The offsets in a record of D6PROP.DAT of the fields the routine reads.
 constexpr std::uint32_t flags_offset = 0x20;
 constexpr std::uint32_t radius_offset = 0x24;
 constexpr std::uint32_t height_offset = 0x28;
 constexpr std::uint32_t emitter_offset = 0x3C;
 constexpr std::uint32_t has_its_own_size = 0x02;
 
-// A routine that is skipped hands back 0, and what is run reads and writes there as it would
+// A routine that is skipped returns 0, and what is run reads and writes there as it would
 // whatever it had asked for.
 constexpr std::uint32_t nothing_size = 0x10000;
 constexpr std::uint32_t scratch = 0x10000000;
@@ -65,27 +65,27 @@ constexpr std::uint32_t record = scratch;
 constexpr std::uint32_t place_argument = scratch + 0x100;
 constexpr std::uint32_t angles_argument = scratch + 0x110;
 
-// A routine no longer than this that every way through can be followed, and that calls only
-// such routines, works something out and is run.
+// A routine no longer than this whose every path can be followed, and that calls only such
+// routines, computes something and is run.
 constexpr std::size_t longest_run_routine = 256;
 constexpr int deepest_run_calls = 2;
-// As much as can be followed of a routine of the C library that hands a number to the processor
-// or to another routine for it.
+// As much as can be followed of a routine of the C library that passes a number to an x87
+// instruction or to another routine for it.
 constexpr std::size_t longest_library_routine = 32;
 
-// A thing says in one number that it is a prop, and in the lower half of that number which slot
-// it has.
+// An object marks in one field that it is a prop, and holds its slot in the low word of
+// that field.
 constexpr std::uint32_t is_a_prop = 0x08000000;
 constexpr std::uint32_t slot = 5;
 constexpr std::uint32_t thing = scratch;
 constexpr std::uint32_t thing_fields = scratch_size / 4;
-// How far into a routine a mention of the table of kinds may lie.
+// The largest offset from a routine's entry of a reference to the table of kinds.
 constexpr std::uint32_t farthest_kind_from_entry = 0x1000;
 
 constexpr float quarter_turn = 256.0F;
 // How far a probe moves what it moves.
 constexpr float step = 1024.0F;
-// The arithmetic of the game's routine shows below this.
+// The rounding error of the game's arithmetic shows below this.
 constexpr float finest = 1.0F / 4096.0F;
 
 struct NotAsExpected {};
@@ -153,8 +153,8 @@ std::optional<std::string> bone_name_at(const X86Machine& machine, std::uint32_t
     return name.empty() ? std::nullopt : std::optional(name);
 }
 
-// The routines that a run of the game's code comes to, told apart by what is to be done with a
-// CALL of each.
+// The callees that a run of the game's code reaches, classified by how a CALL of each
+// is handled.
 class Callees {
 public:
     explicit Callees(const PeImage& image) : image_(image) {}
@@ -169,7 +169,7 @@ public:
         return found->second;
     }
 
-    // Whether the routine, or one it calls, has the processor take a square root.
+    // Whether the routine, or one it calls, holds an FSQRT instruction.
     bool takes_a_root(std::uint32_t target, int depth = deepest_run_calls) {
         const auto& flow = flow_of(target);
         if (flow.square_root || depth == 0) {
@@ -189,7 +189,7 @@ public:
         return found->second;
     }
 
-    // Runs what works something out, stands in for the C library, and skips the rest.
+    // Runs what computes something, emulates the C library, and skips the rest.
     bool on_plain_call(X86Machine& machine, std::uint32_t target) {
         const auto part = part_of(target);
         if (part == Part::Run) {
@@ -206,8 +206,8 @@ public:
     }
 
 private:
-    // The C library's routine for a function of the number on top of the floating-point stack,
-    // told by the processor's instruction for it, which the routine or one it calls holds.
+    // The C library's routine for a function of ST(0), identified by the x87 instruction for it,
+    // which the routine or one it calls holds.
     Part function_of(std::uint32_t target) {
         const auto& flow = flow_of(target);
         if (flow.stack_release != 0 || flow.instructions > longest_library_routine) {
@@ -251,7 +251,7 @@ class PropMaker {
 public:
     explicit PropMaker(const PeImage& image) : image_(image) {}
 
-    // Whether `entry` is the routine: one that picks records from a table by the kind and gives
+    // Whether `entry` is the routine: one that indexes a table of records by the kind and gives
     // some kind a light.
     bool take(std::uint32_t entry) {
         const auto flow = x86_follow_routine(image_, entry);
@@ -268,7 +268,7 @@ public:
                    })->first;
         kinds_ = 0;
         for (const auto number : flow.compared_numbers) {
-            if (number < most_kinds) {
+            if (number < max_kinds) {
                 kinds_ = std::max(kinds_, number + 1);
             }
         }
@@ -350,8 +350,8 @@ public:
 
     std::uint32_t kinds() const { return kinds_; }
 
-    // Where the routine notes the kind of the prop it makes in the first slot: what it stores the
-    // kind to, whichever the kind.
+    // The addresses at which the routine stores the kind of the prop it makes in the first slot,
+    // whichever the kind.
     std::set<std::uint32_t> notes_of_the_kind() {
         const auto noted = [&](std::uint32_t kind) {
             std::set<std::uint32_t> places;
@@ -376,8 +376,8 @@ private:
     Part part_of(std::uint32_t target) { return callees_.part_of(target); }
     bool on_plain_call(X86Machine& machine, std::uint32_t target) { return callees_.on_plain_call(machine, target); }
 
-    // Whether the routine at `target` turns the three bytes of a colour into numbers and stores
-    // them with the place and the range it is given.
+    // Whether the routine at `target` converts the three bytes of a colour to floats and stores
+    // them with the position and the range it is passed.
     bool keeps_a_light(std::uint32_t target) {
         if (flow_of(target).stack_release != light_stack_bytes) {
             return false;
@@ -411,8 +411,8 @@ private:
         });
     }
 
-    // Whether the routine at `target` hands the five numbers it is given on, in a row, to a routine
-    // it calls.
+    // Whether the routine at `target` passes the five numbers it is given on, as an array, to a
+    // routine it calls.
     bool paints_on_walls(std::uint32_t target) {
         if (flow_of(target).stack_release != paint_stack_bytes) {
             return false;
@@ -449,7 +449,7 @@ private:
         return handed_on;
     }
 
-    // The colour that three numbers of red, green and blue make, each a whole number up to 255.
+    // The colour that three floats of red, green and blue make, each an integer up to 255.
     static std::uint32_t colour_of(const X86Machine& machine, std::uint32_t address) {
         std::uint32_t colour = 0;
         for (std::uint32_t channel = 0; channel < 3; ++channel) {
@@ -531,8 +531,8 @@ private:
         return made;
     }
 
-    // The lights of a kind, each with how its place follows what the routine is given: found by
-    // giving it one thing changed at a time.
+    // The lights of a kind, each with how its position follows the routine's arguments: found by
+    // changing one argument at a time.
     std::vector<PropLight> lights_of(std::uint32_t kind, bool emitter) {
         Probe still;
         still.emitter = emitter;
@@ -574,7 +574,7 @@ private:
                 return Vec3{(made.place.x - rest.x) / step, (made.place.y - rest.y) / step,
                             (made.place.z - rest.z) / step};
             };
-            // The same share of a place along each axis, and none of it across.
+            // The same share of a position along each axis, and no cross terms.
             const auto share = [&](const std::array<std::vector<Made>, 3>& moved) {
                 const std::array rows{per_step(moved[0][i]), per_step(moved[1][i]), per_step(moved[2][i])};
                 const float taken = rows[0].x;
@@ -601,7 +601,7 @@ private:
             }
             light.rise_by_height = rounded(by_height.y);
 
-            // A quarter turn takes what is ahead to the side and what is aside to the back.
+            // A 90-degree rotation takes what is ahead to the side and what is aside to the back.
             const Vec3 turned = quarter[i].place;
             const float aside = ((rest.x - turned.x) + (rest.z - turned.z)) / 2.0F;
             const float ahead = ((rest.z - turned.z) - (rest.x - turned.x)) / 2.0F;
@@ -635,7 +635,7 @@ private:
     }
 
     static float rounded(float number) {
-        // Adding 0 takes the sign off a zero.
+        // Adding 0 turns a negative zero positive.
         return std::round(number / finest) * finest + 0.0F;
     }
 
@@ -645,20 +645,19 @@ private:
     std::uint32_t kinds_ = 0;
     std::optional<std::uint32_t> light_routine_;
     std::optional<std::uint32_t> paint_routine_;
-    // The CALLs of the routine that hand over a light, and those of them that a run came to.
+    // The call sites of the routine that pass a light on, and those of them that a run reached.
     std::set<std::uint32_t> light_sites_;
     std::set<std::uint32_t> sites_reached_;
     Callees callees_{image_};
 };
 
-// The routine that says, before the game draws a prop, how much the prop takes of the light on it.
+// The routine that sets, before the game draws a prop, the prop's light factors.
 class FactorSetter {
 public:
     FactorSetter(const PeImage& image, std::uint32_t kinds) : image_(image), kinds_(kinds) {}
 
-    // Whether `entry` is the routine: one that picks the kind of a prop from `kinds_by_slot` and,
-    // for some kind, puts three numbers of the prop that lie in a row where three others lie in a
-    // row.
+    // Whether `entry` is the routine: one that reads the kind of a prop from `kinds_by_slot` and,
+    // for some kind, copies three consecutive fields of the prop to three consecutive addresses.
     bool take(std::uint32_t entry, std::uint32_t kinds_by_slot) {
         try {
             const auto& flow = flow_of(entry);
@@ -694,10 +693,10 @@ public:
         }
         const auto indoors = kinds_lit(std::nullopt);
         table.lit_by_their_models = indoors.by_their_models;
-        table.without_highlight = indoors.without_highlight;
+        table.without_specular = indoors.without_specular;
 
-        // Where there is terrain the routine goes another way, by a number of the game's that is
-        // nothing from the start on.
+        // Where there is terrain the routine takes another branch, on a global of the game's that
+        // is initially 0.
         std::optional<KindsLit> outdoors;
         std::set<std::uint32_t> tried;
         for (const auto global : flow_of(entry_).consulted_globals) {
@@ -723,7 +722,7 @@ public:
             throw FormatError("prop lights: no way found by which the game lights a prop where there is terrain");
         }
         table.outdoors_lit_by_their_models = outdoors->by_their_models;
-        table.outdoors_without_highlight = outdoors->without_highlight;
+        table.outdoors_without_highlight = outdoors->without_specular;
     }
 
 private:
@@ -741,16 +740,16 @@ private:
 
     struct KindsLit {
         std::vector<std::uint16_t> by_their_models;
-        std::vector<std::uint16_t> without_highlight;
+        std::vector<std::uint16_t> without_specular;
 
         bool operator==(const KindsLit&) const = default;
     };
 
-    // Every number of the thing passes for the one that says it is a prop in the slot, and says
-    // which number of the thing it is.
+    // Every field of the object passes for the one that marks it as a prop in the slot, and
+    // encodes its own field index.
     static constexpr std::uint32_t field_mark(std::uint32_t field) { return is_a_prop | field << 16 | slot; }
 
-    // Where a run put three numbers of the thing that lie in a row, in their order, and which.
+    // The address a run copied three consecutive fields of the object to, in order, and which.
     static std::optional<Copied> own_numbers(const std::vector<Store>& stores) {
         std::vector<Copied> copies;
         for (const auto& store : stores) {
@@ -773,8 +772,8 @@ private:
 
     const X86Flow& flow_of(std::uint32_t target) { return callees_.flow_of(target); }
 
-    // Which kinds take the light on them in a way of their own, with one number of the game's
-    // raised or with none.
+    // Which kinds take the light on them in a way of their own, with one global of the game's
+    // set to 1 or with none.
     KindsLit kinds_lit(std::optional<std::uint32_t> raised) {
         KindsLit lit;
         std::optional<std::vector<Store>> elsewhere;
@@ -799,7 +798,7 @@ private:
                     }
                     lit.by_their_models.push_back(static_cast<std::uint16_t>(kind));
                 } else if (on_the_factors == std::vector{Store{factors_ + 4, 0}}) {
-                    lit.without_highlight.push_back(static_cast<std::uint16_t>(kind));
+                    lit.without_specular.push_back(static_cast<std::uint16_t>(kind));
                 } else if (!on_the_factors.empty()) {
                     throw NotAsExpected{};
                 }
@@ -814,8 +813,8 @@ private:
         return lit;
     }
 
-    // A routine that works a length out is run, as what follows goes by its answer; any other
-    // that could be run is left out with the rest.
+    // A routine that computes a length is run, as what follows branches on its result; any other
+    // that could be run is skipped with the rest.
     bool on_call(X86Machine& machine, std::uint32_t target) {
         if (callees_.part_of(target) == Callees::Part::Run && !callees_.takes_a_root(target)) {
             return skip(machine, flow_of(target).stack_release);
@@ -851,8 +850,8 @@ private:
     std::uint32_t kinds_ = 0;
     std::uint32_t entry_ = 0;
     std::uint32_t kinds_by_slot_ = 0;
-    // The first of the three numbers the game lights by, and which number of a thing it is set
-    // from for a prop that is lit by its model.
+    // The address of the first of the three light factors, and the index of the object's field
+    // it is set from for a prop that is lit by its model.
     std::uint32_t factors_ = 0;
     std::uint32_t first_field_ = 0;
     Callees callees_{image_};

@@ -25,15 +25,15 @@ Cover cover_of(std::span<const formats::TerrainObject> objects, std::size_t bloc
             continue;
         }
         const auto kind = static_cast<std::uint16_t>(object.number);
-        const auto tall = tables.tall(kind);
-        if (!tall) {
-            ++cover.without_picture;
+        const auto height_per_width = tables.height_per_width(kind);
+        if (!height_per_width) {
+            ++cover.without_texture;
             continue;
         }
-        const auto square_x = static_cast<std::int64_t>(std::floor(object.position.x / Cover::square));
-        const auto square_z = static_cast<std::int64_t>(std::floor(object.position.z / Cover::square));
+        const auto square_x = static_cast<std::int64_t>(std::floor(object.position.x / Cover::cell_size));
+        const auto square_z = static_cast<std::int64_t>(std::floor(object.position.z / Cover::cell_size));
         std::size_t& held = held_by_square[square_z * squares_a_side + square_x];
-        if (held >= rules.cover_in_a_square) {
+        if (held >= rules.cover_per_cell) {
             ++cover.refused;
             continue;
         }
@@ -41,7 +41,7 @@ Cover cover_of(std::span<const formats::TerrainObject> objects, std::size_t bloc
         CoverSprite sprite;
         sprite.kind = kind;
         sprite.width = object.scale * tables.kinds[kind].size;
-        sprite.height = static_cast<float>(*tall) * sprite.width;
+        sprite.height = static_cast<float>(*height_per_width) * sprite.width;
         sprite.position = object.position;
         if (sprite.position.y == 0.0F) {
             sprite.position.y = height_at(grid, sprite.position.x - corner_x, sprite.position.z - corner_z) +
@@ -55,27 +55,28 @@ Cover cover_of(std::span<const formats::TerrainObject> objects, std::size_t bloc
     return cover;
 }
 
-float cover_lead(const formats::Vec3& position) {
+float cover_phase_lead(const formats::Vec3& position) {
     constexpr float units_a_step = 12.0F;
     constexpr std::int64_t turn = 1024;
     return static_cast<float>(static_cast<std::int64_t>((position.z + position.x) / units_a_step) % turn);
 }
 
-CoverReach cover_reach(float view_distance) {
-    constexpr float fades_from = 0.66F;
-    constexpr float gone_at = 0.85F;
-    return {view_distance * fades_from, view_distance * gone_at};
+CoverDrawDistance cover_draw_distance(float view_distance) {
+    constexpr float fade_start = 0.66F;
+    constexpr float fade_end = 0.85F;
+    return {view_distance * fade_start, view_distance * fade_end};
 }
 
-std::uint8_t cover_opacity(const CoverReach& reach, float distance) {
+std::uint8_t cover_opacity(const CoverDrawDistance& draw_distance, float distance) {
     constexpr float whole = 255.0F;
-    if (!(distance > reach.fades_from)) {
+    if (!(distance > draw_distance.fade_start)) {
         return 255;
     }
-    if (!(distance < reach.gone_at)) {
+    if (!(distance < draw_distance.fade_end)) {
         return 0;
     }
-    const float gone = std::trunc((distance - reach.fades_from) * whole / (reach.gone_at - reach.fades_from));
+    const float gone = std::trunc((distance - draw_distance.fade_start) * whole /
+                                  (draw_distance.fade_end - draw_distance.fade_start));
     return static_cast<std::uint8_t>(whole - gone);
 }
 

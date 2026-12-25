@@ -3,7 +3,7 @@
 
 #include "engine/formats/byte_reader.h"
 #include "engine/level/items.h"
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/ground.h"
 
@@ -30,7 +30,7 @@ namespace {
 
 constexpr std::size_t texture_count = 5;
 
-formats::IndexedPicture noise() {
+formats::IndexedImage noise() {
     return {2, 2, {0, 10, 20, 30}};
 }
 
@@ -160,7 +160,7 @@ std::vector<std::uint32_t> textures_of(const terrain::LoadedBlock& block) {
 
 } // namespace
 
-TEST_CASE("a loader builds the blocks wanted, the most wanted first, and brings each texture once") {
+TEST_CASE("a loader builds the requested blocks, the most wanted first, and delivers each texture once") {
     Reads reads;
     terrain::BlockLoader loader(reads.source(), noise());
     CHECK_FALSE(loader.wait());
@@ -179,10 +179,10 @@ TEST_CASE("a loader builds the blocks wanted, the most wanted first, and brings 
     }
     CHECK(textures_of(blocks[0]) == std::vector<std::uint32_t>{2, 3});
     CHECK(textures_of(blocks[1]) == std::vector<std::uint32_t>{1});
-    CHECK(blocks[0].textures[1].levels == terrain::texture_levels(pixels_of(3)));
+    CHECK(blocks[0].textures[1].levels == terrain::ground_mip_levels(pixels_of(3)));
     CHECK(reads.textures_read() == std::vector<std::size_t>{2, 3, 1});
 
-    SUBCASE("a block taken and wanted again is built again, with no texture to bring") {
+    SUBCASE("a block taken and requested again is rebuilt, with no texture to deliver") {
         const std::vector<std::uint32_t> again{2};
         loader.request(again);
         const auto second = all_of(loader);
@@ -192,7 +192,7 @@ TEST_CASE("a loader builds the blocks wanted, the most wanted first, and brings 
     }
 }
 
-TEST_CASE("the blocks wanted take the place of those wanted before, but for the one being loaded") {
+TEST_CASE("a new request replaces the previous one, except for the block being loaded") {
     Reads reads;
     reads.held_block = 5;
     terrain::BlockLoader loader(reads.source(), noise());
@@ -219,7 +219,7 @@ TEST_CASE("a block that waits to be taken is not loaded again") {
     CHECK(reads.grids_read() == std::vector<std::size_t>{4});
 }
 
-TEST_CASE("a block that cannot be loaded is thrown where it would have been taken, and the others come") {
+TEST_CASE("a block that fails to load throws where it would have been taken, and the others still come") {
     Reads reads;
     reads.unreadable = 2;
     terrain::BlockLoader loader(reads.source(), noise());
@@ -248,7 +248,7 @@ TEST_CASE("a block that cannot be loaded is thrown where it would have been take
     CHECK(textures_of(blocks[1]) == std::vector<std::uint32_t>{3, 4});
 }
 
-TEST_CASE("a loader rests while eight blocks wait to be taken") {
+TEST_CASE("a loader pauses while eight blocks wait to be taken") {
     Reads reads;
     terrain::BlockLoader loader(reads.source(), noise());
     std::vector<std::uint32_t> wanted;
@@ -262,7 +262,7 @@ TEST_CASE("a loader rests while eight blocks wait to be taken") {
     CHECK(numbers_of(all_of(loader)) == wanted);
 }
 
-TEST_CASE("a loader that is let go with blocks left to load stops after the one it is in") {
+TEST_CASE("a loader destroyed with blocks left to load stops after the one in progress") {
     Reads reads;
     reads.held_block = 0;
     {
@@ -277,7 +277,7 @@ TEST_CASE("a loader that is let go with blocks left to load stops after the one 
 
 namespace {
 
-// Two units long along the file's x.
+// Two units long along model-space x.
 model::Drawable a_stick() {
     model::Drawable stick;
     stick.models.push_back({"stick", {}});
@@ -344,7 +344,7 @@ formats::TerrainPlacement placed_in(std::size_t block, std::int32_t kind, float 
 
 } // namespace
 
-TEST_CASE("a loader with a source of scenery gives each block its props, and a model with the first that has it") {
+TEST_CASE("a loader with a scenery source gives each block its props, and a model with the first block that has it") {
     Reads reads;
     reads.objects = [](std::size_t block) {
         return std::vector{prop_in(block, 1, 5000.0F, 6000.0F), prop_in(block, 2, 7000.0F, 8000.0F)};
@@ -364,7 +364,7 @@ TEST_CASE("a loader with a source of scenery gives each block its props, and a m
         const auto& prop = block.scenery.props[0];
         CHECK(prop.kind == 1);
         CHECK(prop.model == 1);
-        // On the ground of its block, in the block's shade, with the ball of the stick.
+        // On the ground of its block, in the block's shade, with the bounding sphere of the stick.
         CHECK(prop.position == formats::Vec3{static_cast<float>(block.number) * Terrain::block_size + 5000.0F,
                                              static_cast<float>(block.number) * 100.0F, 6000.0F});
         CHECK(prop.shade == block.number * 10);
@@ -407,7 +407,7 @@ TEST_CASE("a loader gives each block the props placed on it, and a model once fo
     // At its own height and its own angles, at the scale of its model, in the block's shade.
     const formats::Vec3 stands{3.0F * Terrain::block_size + 3000.0F, 250.0F, 4000.0F};
     CHECK(wall.position == stands);
-    CHECK(wall.placement == model::placement(stands, {0, 256, 0}, 2.0F));
+    CHECK(wall.transform == model::world_transform(stands, {0, 256, 0}, 2.0F));
     CHECK(wall.shade == 30);
     CHECK(wall.radius == doctest::Approx(2.0).epsilon(0.02));
     CHECK(wall.factors == data::LightFactors{1.5F, 0.0F, 0.25F});
@@ -446,7 +446,7 @@ TEST_CASE("a loader gives each block the props placed on it, and a model once fo
 
 namespace {
 
-// Kind 1 is 100 wide and has a picture three times as high as wide; the picture of kind 2
+// Kind 1 is 100 wide and has an image three times as high as wide; the image of kind 2
 // cannot be had, and that of kind 3 is empty.
 struct Sprites {
     std::mutex mutex;
@@ -455,18 +455,18 @@ struct Sprites {
     void give_to(terrain::ScenerySource& source) {
         source.sprites = {
             {"", 0.0F, 0.0F}, {"grass.al8", 100.0F, 0.5F}, {"gone.al8", 50.0F, 0.0F}, {"empty.al8", 50.0F, 0.0F}};
-        source.sprite = [this](std::size_t kind) -> std::optional<formats::Picture> {
+        source.sprite = [this](std::size_t kind) -> std::optional<formats::Image> {
             {
                 const std::lock_guard lock(mutex);
                 asked.push_back(kind);
             }
             if (kind == 3) {
-                return formats::Picture{};
+                return formats::Image{};
             }
             if (kind != 1) {
                 return std::nullopt;
             }
-            return formats::Picture{2, 6, true, std::vector<std::byte>(2 * 6 * 4)};
+            return formats::Image{2, 6, true, std::vector<std::byte>(2 * 6 * 4)};
         };
     }
 
@@ -484,7 +484,7 @@ formats::TerrainObject sprite_in(std::size_t block, std::int16_t kind, float x, 
 
 } // namespace
 
-TEST_CASE("a loader gives each block its ground cover, and the picture of a kind with the first that has it") {
+TEST_CASE("a loader gives each block its ground cover, and the image of a kind with the first that has it") {
     Reads reads;
     reads.objects = [](std::size_t block) {
         return std::vector{sprite_in(block, 1, 5000.0F, 6000.0F), prop_in(block, 1, 5000.0F, 6000.0F),
@@ -496,9 +496,9 @@ TEST_CASE("a loader gives each block its ground cover, and the picture of a kind
     auto source = models.source();
     sprites.give_to(source);
     SUBCASE("by the rules of the release it is given") {
-        source.rules.cover_in_a_square = 2;
+        source.rules.cover_per_cell = 2;
     }
-    const std::size_t held = source.rules.cover_in_a_square == 2 ? 2 : 3;
+    const std::size_t held = source.rules.cover_per_cell == 2 ? 2 : 3;
     terrain::BlockLoader loader(reads.source(), noise(), std::move(source));
     const std::vector<std::uint32_t> wanted{3, 4};
     loader.request(wanted);
@@ -509,7 +509,7 @@ TEST_CASE("a loader gives each block its ground cover, and the picture of a kind
         CAPTURE(block.number);
         CHECK(block.scenery.props.size() == 1);
         CHECK(block.cover.refused == 3 - held);
-        CHECK(block.cover.without_picture == 2);
+        CHECK(block.cover.without_texture == 2);
         REQUIRE(block.cover.sprites.size() == held);
         const auto& grass = block.cover.sprites[0];
         CHECK(grass.kind == 1);
@@ -522,15 +522,15 @@ TEST_CASE("a loader gives each block its ground cover, and the picture of a kind
         CHECK(!grass.mirrored);
         CHECK(block.cover.sprites[1].mirrored);
     }
-    REQUIRE(blocks[0].pictures.size() == 1);
-    CHECK(blocks[0].pictures[0].kind == 1);
-    CHECK(blocks[0].pictures[0].picture.width == 2);
-    CHECK(blocks[0].pictures[0].picture.height == 6);
-    CHECK(blocks[1].pictures.empty());
+    REQUIRE(blocks[0].images.size() == 1);
+    CHECK(blocks[0].images[0].kind == 1);
+    CHECK(blocks[0].images[0].image.width == 2);
+    CHECK(blocks[0].images[0].image.height == 6);
+    CHECK(blocks[1].images.empty());
     CHECK(sprites.kinds_asked() == std::vector<std::size_t>{1, 2, 3});
 }
 
-TEST_CASE("a loader whose source has no pictures of sprites gives no ground cover") {
+TEST_CASE("a loader whose source has no sprite images gives no ground cover") {
     Reads reads;
     reads.objects = [](std::size_t block) { return std::vector{sprite_in(block, 1, 5000.0F, 6000.0F)}; };
     Models models;
@@ -541,8 +541,8 @@ TEST_CASE("a loader whose source has no pictures of sprites gives no ground cove
     REQUIRE(blocks.size() == 1);
     CHECK(blocks[0].cover.sprites.empty());
     CHECK(blocks[0].cover.refused == 0);
-    CHECK(blocks[0].cover.without_picture == 0);
-    CHECK(blocks[0].pictures.empty());
+    CHECK(blocks[0].cover.without_texture == 0);
+    CHECK(blocks[0].images.empty());
 }
 
 TEST_CASE("a prop at a block's edge is lit by the shade of the block beside it too") {
@@ -661,7 +661,7 @@ struct Inhabitants {
         return inhabitants;
     }
 
-    // Monster 1 is of body 25 and wears a wig, under which the head of that body shows another
+    // Monster 1 is of body 25 and wears a wig, under which the head of that body has a swapped
     // texture; monster 3 is of the same body and bare.
     terrain::ScenerySource::Inhabitants with_other_textures() {
         using odl::data::BodyTextureTable;
@@ -743,7 +743,7 @@ TEST_CASE("a loader gives each block the monsters and the items placed on it, an
     // On the ground of its block, facing as it is placed, at the scale of its body, in the block's shade.
     const formats::Vec3 stands{3.0F * Terrain::block_size + 3000.0F, 300.0F, 2000.0F};
     CHECK(monster.position == stands);
-    CHECK(monster.placement == model::placement(stands, {0, 256, 0}, 2.0F));
+    CHECK(monster.transform == model::world_transform(stands, {0, 256, 0}, 2.0F));
     CHECK(monster.shade == 30);
     CHECK(monster.radius == doctest::Approx(2.0).epsilon(0.02));
     CHECK_FALSE(monster.factors.has_value());
@@ -756,7 +756,7 @@ TEST_CASE("a loader gives each block the monsters and the items placed on it, an
     // At its own height, at the scale of its model.
     const formats::Vec3 lies{3.0F * Terrain::block_size + 3000.0F, 250.0F, 4000.0F};
     CHECK(item.position == lies);
-    CHECK(item.placement == model::placement(lies, {0, 256, 0}, 4.0F));
+    CHECK(item.transform == model::world_transform(lies, {0, 256, 0}, 4.0F));
     CHECK(item.shade == 30);
     CHECK(item.radius == doctest::Approx(4.0).epsilon(0.02));
 
@@ -803,7 +803,7 @@ TEST_CASE("a loader gives each block the monsters and the items placed on it, an
     }
 }
 
-TEST_CASE("a loader dresses the monsters of a block, and brings what they wear with the first block that has it") {
+TEST_CASE("a loader dresses the monsters of a block, and delivers what they wear with the first block that has it") {
     using Kind = formats::TerrainPlacement::Kind;
     Reads reads;
     reads.placements = {placed_in(Kind::Monster, 3, 1, 3000.0F, 950.0F, 2000.0F),
@@ -823,10 +823,10 @@ TEST_CASE("a loader dresses the monsters of a block, and brings what they wear w
     const std::vector<terrain::WornPiece> pieces{{0, 1, std::size_t{1}, 2.0F}, {0, 1, std::nullopt, 1.0F}};
     const auto& third = blocks[0];
     REQUIRE(third.monsters.monsters.size() == 1);
-    CHECK(third.monsters.monsters[0].placement ==
-          model::placement(third.monsters.monsters[0].position, {0, 256, 0}, 2.0F));
+    CHECK(third.monsters.monsters[0].transform ==
+          model::world_transform(third.monsters.monsters[0].position, {0, 256, 0}, 2.0F));
     CHECK(third.monsters.pieces == pieces);
-    CHECK(third.monsters.pieces_left_out == 2);
+    CHECK(third.monsters.pieces_skipped == 2);
     REQUIRE(third.item_models.size() == 1);
     CHECK(third.item_models[0].number == 1);
     REQUIRE(third.worn.size() == 1);
@@ -837,8 +837,8 @@ TEST_CASE("a loader dresses the monsters of a block, and brings what they wear w
     // The second monster of the list is the odd one.
     const auto& fourth = blocks[1];
     REQUIRE(fourth.monsters.monsters.size() == 1);
-    CHECK(fourth.monsters.monsters[0].placement ==
-          model::mirrored(model::placement(fourth.monsters.monsters[0].position, {0, 256, 0}, 2.0F)));
+    CHECK(fourth.monsters.monsters[0].transform ==
+          model::mirrored(model::world_transform(fourth.monsters.monsters[0].position, {0, 256, 0}, 2.0F)));
     CHECK(fourth.monsters.pieces == pieces);
     CHECK(fourth.bodies.empty());
     CHECK(fourth.item_models.empty());
@@ -849,7 +849,7 @@ TEST_CASE("a loader dresses the monsters of a block, and brings what they wear w
     CHECK(inhabitants.worn_asked() == std::vector<std::pair<std::size_t, std::size_t>>{{1, 1}});
 }
 
-TEST_CASE("a loader brings the body of a monster that shows other textures as it shows them, once") {
+TEST_CASE("a loader delivers the body of a monster with texture swaps with the swaps applied, once") {
     using Kind = formats::TerrainPlacement::Kind;
     Reads reads;
     reads.placements = {placed_in(Kind::Monster, 3, 1, 3000.0F, 950.0F, 2000.0F),
@@ -875,7 +875,7 @@ TEST_CASE("a loader brings the body of a monster that shows other textures as it
         CHECK(third.dressed[0].body == 25);
         CHECK(third.dressed[0].swaps == hair);
         CHECK(third.dressed[0].drawable.meshes.size() == 1);
-        // The body as it is comes too: the monster is measured by it.
+        // The unswapped body comes too: the monster's bounds are computed from it.
         REQUIRE(third.bodies.size() == 1);
         CHECK(third.bodies[0].number == 25);
 
@@ -887,7 +887,7 @@ TEST_CASE("a loader brings the body of a monster that shows other textures as it
         CHECK(fourth.bodies.empty());
         CHECK(inhabitants.looks_asked() == std::vector<Inhabitants::Look>{{25, hair}});
     }
-    SUBCASE("once for the monsters of one block that show the same") {
+    SUBCASE("once for the monsters of one block with the same swaps") {
         reads.placements.push_back(placed_in(Kind::Monster, 3, 1, 2500.0F, 950.0F, 1500.0F));
         auto scenery = models.source();
         scenery.inhabitants = inhabitants.with_other_textures();
@@ -899,7 +899,7 @@ TEST_CASE("a loader brings the body of a monster that shows other textures as it
         CHECK(blocks[0].dressed.size() == 1);
         CHECK(inhabitants.looks_asked().size() == 1);
     }
-    SUBCASE("and leaves the monster as its body is when it cannot be had so") {
+    SUBCASE("and leaves the monster with its unswapped body when the swapped one cannot be had") {
         inhabitants.looks_can_be_had = false;
         auto scenery = models.source();
         scenery.inhabitants = inhabitants.with_other_textures();
@@ -928,11 +928,11 @@ TEST_CASE("a loader brings the body of a monster that shows other textures as it
     }
 }
 
-TEST_CASE("the body that a monster of a failed block shows other textures on comes with the next block that has it") {
+TEST_CASE("the texture-swapped body of a monster of a failed block comes with the next block that has it") {
     using Kind = formats::TerrainPlacement::Kind;
     Reads reads;
     reads.unreadable = 16;
-    // The first monster of block 17 stands clear of the block that cannot be read, the second
+    // The first monster of block 17 is placed clear of the block that cannot be read, the second
     // in its shade.
     reads.placements = {placed_in(Kind::Monster, 20, 1, 5000.0F, 0.0F, 6000.0F),
                         placed_in(Kind::Monster, 17, 1, 5000.0F, 0.0F, 6000.0F),
@@ -1039,7 +1039,7 @@ TEST_CASE("a body and a model of an item that a failed block read come with the 
 
 TEST_CASE("a model that a failed block read comes with the next block that has it") {
     Reads reads;
-    // Block 17's prop stands at its edge, where its shade takes block 16's grid, which cannot be read.
+    // Block 17's prop is placed at its edge, where its shade takes block 16's grid, which cannot be read.
     reads.unreadable = 16;
     reads.objects = [](std::size_t block) { return std::vector{prop_in(block, 1, 500.0F, 6000.0F)}; };
     Models models;
@@ -1066,9 +1066,9 @@ TEST_CASE("a model that a failed block read comes with the next block that has i
     CHECK(models.models_asked() == std::vector<std::size_t>{1, 1});
 }
 
-TEST_CASE("the picture of a sprite that a failed block read comes with the next block that has it") {
+TEST_CASE("the image of a sprite that a failed block read comes with the next block that has it") {
     Reads reads;
-    // Block 17's sprite stands at its edge, where its shade takes block 16's grid, which cannot be read.
+    // Block 17's sprite is placed at its edge, where its shade takes block 16's grid, which cannot be read.
     reads.unreadable = 16;
     reads.objects = [](std::size_t block) { return std::vector{sprite_in(block, 1, 500.0F, 6000.0F)}; };
     Models models;
@@ -1092,8 +1092,8 @@ TEST_CASE("the picture of a sprite that a failed block read comes with the next 
     }
     CHECK(failures == 1);
     REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
-    REQUIRE(blocks[0].pictures.size() == 1);
-    CHECK(blocks[0].pictures[0].kind == 1);
+    REQUIRE(blocks[0].images.size() == 1);
+    CHECK(blocks[0].images[0].kind == 1);
     CHECK(blocks[0].cover.sprites.size() == 1);
     CHECK(sprites.kinds_asked() == std::vector<std::size_t>{1, 1});
 }

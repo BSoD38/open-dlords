@@ -5,7 +5,7 @@ a time:
 
 | File | Holds | Reader |
 |---|---|---|
-| `TERRDATA.GRD` | The height of the ground, the height of the water and the shade at every point | `TerrainGridHeader`, `TerrainGrid` |
+| `TERRDATA.GRD` | The heightmap: the height of the ground, the height of the water and the shade at every grid point | `TerrainGridHeader`, `TerrainGrid` |
 | `TERRDATA.QAD` | A quadtree over each block: level of detail, and for each tile its texture, water and road | `TerrainQuadHeader`, `TerrainQuadtree` |
 | `TERRDATA.TEX` | The ground textures | `TerrainTextureIndex`, `TerrainTexture` |
 | `TERRDATA.OBJ` | The trees, rocks and plants of each block | `TerrainObjectIndex`, `TerrainObject` |
@@ -16,8 +16,8 @@ release, whose executable builds the path as `Spoke%d/%s`. `TerrainFiles` finds 
 and reads single blocks from it.
 
 The game also reads `roadway/roadway.al8`, 14 frames of 256 × 256 pixels with the pieces of
-road, and `terrmap/RGBBUMPMAP.BMP`, 64 × 64 pixels of 8 bits whose numbers give the ground
-[a grain of colour](../systems/terrain-drawing.md#the-colour-of-the-ground). Both lie in the
+road, and `terrmap/RGBBUMPMAP.BMP`, 64 × 64 8-bit pixels whose values give the ground [a
+grain of colour](../systems/terrain-drawing.md#the-colour-of-the-ground). Both lie in the
 game's folder in either release. The other files that look like terrain are
 [not read](#files-the-game-does-not-read).
 
@@ -39,7 +39,7 @@ same.
 - A **tile** is 2 × 2 cells. It is the unit of texture, water and road, and the smallest
   node of the quadtree. A block has 64 × 64 tiles.
 - Angles count 1024 to a full turn.
-- Drawn with X to the right and Z upwards, the terrain is the picture of
+- Drawn with X to the right and Z upwards, the terrain matches the image
   `maps/WorldMap.bmp`, the map the game shows the player.
 
 The game keeps a window of 4 × 4 blocks around the party in memory.
@@ -59,7 +59,7 @@ The game keeps a window of 4 × 4 blocks around the party in memory.
 The heights span −45,792.48 to 68,184.77 in the Collector's Edition and −48,748.01 to
 66,014.94 in the Steam release.
 
-A block is 129 × 129 points of 10 bytes, in rows along X: point (x, z) is number
+A block is 129 × 129 grid points of 10 bytes, in rows along X: point (x, z) is at index
 `z × 129 + x`. The last row and the last column repeat the first of the next block.
 
 | Offset | Type | Meaning |
@@ -85,7 +85,7 @@ The file is 24 + 256 × 166,410 = 42,600,984 bytes.
 A block holds seven levels of nodes one after the other, the finest first. Level 0 is the
 64 × 64 tiles, level 1 has 32 × 32 nodes of four tiles each, and so on up to level 6, the
 one node that spans the block: 4096 + 1024 + 256 + 64 + 16 + 4 + 1 = 5461. Within a level
-the nodes are in rows along X: node (x, z) of a level with `n` nodes to a side is number
+the nodes are in rows along X: node (x, z) of a level with `n` nodes to a side is at index
 `z × n + x`.
 
 A node is 20 bytes:
@@ -93,10 +93,10 @@ A node is 20 bytes:
 | Offset | Type | Meaning |
 |---|---|---|
 | 0 | f32 | Roughness, see [level of detail](#level-of-detail) |
-| 4 | f32 | The highest of the node's own nine points: its corners, the middles of its sides and its centre |
+| 4 | f32 | The highest of the node's own nine points: its corners, the midpoints of its edges and its centre |
 | 8 | 4 × u8 | Level 0: the [ground](#ground-numbers) at the tile's corners. Otherwise 0 |
-| 12 | u16 | Level 0: number of the tile's texture in `TERRDATA.TEX`. Otherwise 0 |
-| 14 | u16 | Level 0: how the texture is laid, see [orientation](#orientation-of-a-tiles-texture). Otherwise 0 |
+| 12 | u16 | Level 0: index of the tile's texture in `TERRDATA.TEX`. Otherwise 0 |
+| 14 | u16 | Level 0: how the texture is oriented, see [orientation](#orientation-of-a-tiles-texture). Otherwise 0 |
 | 16 | u16 | Flags |
 | 18 | u16 | 0 |
 
@@ -107,7 +107,7 @@ Flags of a tile (level 0):
 | `0x1000` | Water: the game draws the water's surface over the tile. 97,423 tiles |
 | `0x8000` | Road: the game draws a piece of road over the tile. 12,688 tiles |
 | `0x00FF` | With road: the piece, a frame of `roadway/roadway.al8`, 0 to 13. The game ignores a road whose piece is 14 or more |
-| `0x0300` | With road: quarter turns of the piece |
+| `0x0300` | With road: 90-degree rotations of the piece |
 | `0x2000` | With road: the piece is mirrored |
 
 Flags of a node of level 1:
@@ -120,7 +120,7 @@ The nodes of levels 2 to 6 have no flags. `TerrainQuadtree::parse` refuses any o
 
 ### Level of detail
 
-The game walks a block's quadtree from the top and decides at each node whether to draw it
+The game walks a block's quadtree from the root and decides at each node whether to draw it
 whole or to go on to its four children. It draws the node whole when
 
 ```
@@ -128,9 +128,9 @@ whole or to go on to its four children. It draws the node whole when
 ```
 
 where `dx`, `dy`, `dz` lead from the camera to the node, `size` is the node's side and
-`factor` is a number the game holds in a variable. A rough node is thus kept fine from
-farther away. A tile is drawn as a fan of eight triangles around its centre point, with the
-nine points that also give its highest height: see
+`factor` is a number the game holds in a variable. A rough node is thus subdivided from
+farther away. A tile is drawn as a triangle fan of eight triangles around its centre point,
+with the nine points that also give its highest height: see
 [terrain-drawing.md](../systems/terrain-drawing.md#a-tile).
 
 ### Ground numbers
@@ -150,7 +150,7 @@ there, not on the variant:
 | One number each | 8, 12, 16, 17, 18, 19, 20, 21, 22 |
 
 The numbers 13 to 15 and 23 are not used. Each number has a bitmap in `terrtex_tf/`: its
-texture in `TERRDATA.TEX` is that bitmap with the colours cut to 16 bits.
+texture in `TERRDATA.TEX` is that bitmap with the colours reduced to 16 bits.
 
 | Number | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 16 | 17 | 18 | 19 | 20 | 21 | 22 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -158,20 +158,21 @@ texture in `TERRDATA.TEX` is that bitmap with the colours cut to 16 bits.
 
 ### Orientation of a tile's texture
 
-`TERRDATA.TEX` keeps, for each texture, the ground at the picture's bottom left, bottom
-right, top right and top left. A tile's orientation word says how the picture is laid on
-the tile: bits `0x0003` are quarter turns and `0x4000` mirrors it. With `tile[j]` the tile's
-ground numbers in their own order and `picture[i]` the texture's:
+`TERRDATA.TEX` keeps, for each texture, the ground at the texture's bottom left, bottom
+right, top right and top left. A tile's orientation word says how the texture is mapped onto
+the tile: bits `0x0003` are the 90-degree rotations, `quarter_turns`, and `0x4000` mirrors
+it. With `tile[j]` the tile's ground numbers in their own order and `texture[i]` the
+texture's:
 
 ```
-not mirrored:  picture[i] = tile[(3 + turns − i) mod 4]
-mirrored:      picture[i] = tile[(i + turns + 2) mod 4]
+not mirrored:  texture[i] = tile[(3 + quarter_turns − i) mod 4]
+mirrored:      texture[i] = tile[(i + quarter_turns + 2) mod 4]
 ```
 
-Unturned and unmirrored, the picture's left is the tile's lower X and its top the higher Z.
+Unrotated and unmirrored, the texture's left is the tile's lower X and its top the higher Z.
 `TerrainQuadtree::Tile::ground_of_texture` gives the right-hand side. The texture
 coordinates the game makes of the word are in
-[terrain-drawing.md](../systems/terrain-drawing.md#where-the-texture-lies).
+[terrain-drawing.md](../systems/terrain-drawing.md#texture-coordinates).
 
 The rule holds for 1,048,001 of the 1,048,576 tiles of either release. The other 575 lie in
 one line along the edge of the region in the south-west corner (blocks 2, 18, 34, 50, 66 and
@@ -180,30 +181,30 @@ shows only the region's own.
 
 ### Water
 
-A tile with the water flag gets a sheet of water whose corners are at the water heights of
-the grid points at the tile's corners. A place counts as under water when it lies on such a
-tile and below the water height there, taken between the four corners.
+A tile with the water flag gets a water quad whose corners are at the water heights of the
+grid points at the tile's corners. A point counts as under water when it lies on such a tile
+and below the water height there, taken between the four corners.
 
 The flag and the heights are separate data. In the Collector's Edition the water lies above
 the ground at a corner of 86,819 of the 97,423 marked tiles; on the others it lies below the
 ground, by a fraction of a unit to several thousand. 2,857 tiles without the flag have a
-water height above the ground at a corner; the game draws no water there. How a sheet is
-drawn is in [terrain-drawing.md](../systems/terrain-drawing.md#water).
+water height above the ground at a corner; the game draws no water there. How a water quad
+is drawn is in [terrain-drawing.md](../systems/terrain-drawing.md#water).
 
 ## Textures: `TERRDATA.TEX`
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0 | u32 | Number of textures: 674 in the Collector's Edition, 659 in the Steam release |
-| 4 | 2560 × 4 × u8 | The ground numbers of each texture: the picture's bottom left, bottom right, top right, top left |
+| 4 | 2560 × 4 × u8 | The ground numbers of each texture: the texture's bottom left, bottom right, top right, top left |
 | `0x2804` | 2560 × u32 | Offset of each texture |
 | `0x5004` | textures | 163,840 bytes each |
 
 The index has room for 2560 textures; unused entries are zero. Texture `i` is at
 `0x5004 + i × 163,840`.
 
-A texture is a picture of 256 × 256 pixels followed by the same picture at 128 × 128. Pixels
-are u16 RGB565, in rows from the top.
+A texture is an image of 256 × 256 pixels followed by its mip level of 128 × 128. Pixels are
+u16 RGB565, top row first.
 
 A texture whose four numbers are equal shows one ground. The others blend the grounds of
 the four corners into one another.
@@ -230,19 +231,19 @@ release.
 | Flag | Meaning |
 |---|---|
 | `0x01` | A prop: a model, which the prop's [`D6PROP.DAT`](data-tables.md#d6propdat) record names in the [model table](model-table.md). The scale multiplies the model's own |
-| `0x02` | Without `0x01`: a sprite, a picture that turns to face the camera |
+| `0x02` | Without `0x01`: a sprite, a billboard that turns to face the camera |
 | `0x04` | Set on 12,893 props of the Collector's Edition and 7,129 of the Steam release, never on sprites. The game does not read it |
 
-Every record lies inside its block. A height of 0 stands for the ground at that place: the
-game puts the object on the terrain. All sprites and half of the props have it. The other
-props have a height below the ground at their place: by 128 units at least, about a
-thousand as a rule, and tens of thousands for some of the numbers 508 to 511. A kind of
-prop is of one sort or the other throughout; see
+Every record lies inside its block. A height of 0 stands for the ground at that position:
+the game puts the object on the terrain. All sprites and half of the props have it. The
+other props have a height below the ground at their position: by 128 units at least, about a
+thousand as a rule, and tens of thousands for some of the numbers 508 to 511. A kind of prop
+is of one sort or the other throughout; see
 [terrain-drawing.md](../systems/terrain-drawing.md#a-prop) for what the game makes of a
 prop.
 
 Sprites are the ground cover: grass, scrub and flowers. Their kinds are a table inside the
-executable that gives the picture and the size of each; see
+executable that gives the texture and the size of each; see
 [sprite-kinds.md](sprite-kinds.md). The terrain uses the kinds 6, 8 to 14 and 24 to 28.
 Trees and rocks are props. The leaves of a tree are sprites again, which the game draws at
 bones of the tree's model: see [model-table.md](model-table.md#leaves).
@@ -294,10 +295,10 @@ all three of its angles and at the scale of its model: see
 tilted.
 
 A monster is made by the routine that makes a level's (`00510720` calls `0049c220`), which
-takes the two options as it takes a level's
-[monster options](level.md#objects-bol). 56 of the 95 are set down on the ground, 36 stay at
-the height they are stored at, on what is built there or in it, two of them under the
-ground, and 3 are made unseen. They are of 37 bodies and stand on 38 blocks.
+takes the two options as it takes a level's [monster options](level.md#objects-bol). 56 of
+the 95 are set down on the ground, 36 stay at the height they are stored at, on what is
+built there or in it, two of them under the ground, and 3 are made unseen. They are of 37
+bodies and are placed on 38 blocks.
 
 An item is made by the routine that makes a level's too (`00510660` calls `0050e1b0`), with
 flags that the code gives it and not the file: see
@@ -336,12 +337,12 @@ Neither executable contains the names of these files.
 | Decides between a node and its children | `00534470` | |
 | Draws a tile | `00535300` | |
 | Makes a vertex of a grid point | `00536760` | `00566cb0` |
-| Gives a texture by its number | `0052efb0` | `00560d00` |
+| Gives a texture by its index | `0052efb0` | `00560d00` |
 | Loads `terrmap/RGBBUMPMAP.BMP` | `0052f0b0` | `00560ff0` |
-| Gives the water height at a place | `00533d50` | |
+| Gives the water height at a position | `00533d50` | |
 | Makes a prop of the scenery, a sprite | `005111f0`, `005114f0` | |
 | Makes a placed prop, item, monster | `005110f0`, `00510660`, `00510720` | |
-| Keeps a placed prop with a large ball | `00530290` | |
+| Keeps a placed prop with a large bounding sphere | `00530290` | |
 
 ## Tools
 
@@ -353,7 +354,7 @@ Neither executable contains the names of these files.
 
 ## Open points
 
-- How the editor worked out a node's roughness.
+- How the editor computed a node's roughness.
 - The flag `0x04` of scenery records.
 - Prop number 17 among the scenery, which the game treats apart from the others.
 - The numbers of the editor in `TERRDATA.TOB`, and `TERRGRID.RAW`.

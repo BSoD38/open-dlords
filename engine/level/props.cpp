@@ -1,6 +1,6 @@
 #include "engine/level/props.h"
 
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,10 +11,10 @@ namespace odl::level {
 
 namespace {
 
-constexpr std::string_view left_out_of_the_ball = "NOCOLL_";
+constexpr std::string_view excluded_from_bounds = "NOCOLL_";
 
-// The file's Z is the world's upright and its Y the world's Z, backwards.
-formats::Vec3 in_the_world(const formats::Vec3& in_the_file) {
+// The file's Z is the world's up axis (Y) and its Y the world's -Z.
+formats::Vec3 to_world_axes(const formats::Vec3& in_the_file) {
     return {in_the_file.x, in_the_file.z, -in_the_file.y};
 }
 
@@ -42,58 +42,59 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
             continue;
         }
         placed.props.push_back({object.number, number, object.position, object.angles,
-                                model::placement(object.position, object.angles, models.models[number].scale),
+                                model::world_transform(object.position, object.angles, models.models[number].scale),
                                 object.options[0] != 0 || (kind.flags & formats::PropRecord::StartsOff) != 0});
     }
     return placed;
 }
 
-std::vector<formats::Vec3> measured_vertices(const model::Drawable& drawable, const model::Posture& posture) {
-    std::vector<formats::Vec3> measured;
+std::vector<formats::Vec3> bounds_vertices(const model::Drawable& drawable, const model::Pose& pose) {
+    std::vector<formats::Vec3> bounds_vertices;
     for (std::size_t i = 0; i < drawable.meshes.size(); ++i) {
         const auto& mesh = drawable.meshes[i];
         const bool of_a_model_left_out = mesh.model < drawable.models.size() &&
-                                         drawable.models[mesh.model].name.starts_with(left_out_of_the_ball);
-        if (mesh.name.starts_with(left_out_of_the_ball) || of_a_model_left_out) {
+                                         drawable.models[mesh.model].name.starts_with(excluded_from_bounds);
+        if (mesh.name.starts_with(excluded_from_bounds) || of_a_model_left_out) {
             continue;
         }
-        for (const auto& vertex : drawable.posed(posture, i)) {
-            measured.push_back(vertex.position);
+        for (const auto& vertex : drawable.skinned_vertices(pose, i)) {
+            bounds_vertices.push_back(vertex.position);
         }
     }
-    return measured;
+    return bounds_vertices;
 }
 
-std::optional<Ball> ball_of(const model::Drawable& drawable, const model::Posture& posture,
-                            const model::Matrix& placement) {
-    return ball_of(measured_vertices(drawable, posture), placement);
+std::optional<BoundingSphere> bounding_sphere_of(const model::Drawable& drawable, const model::Pose& pose,
+                                                 const model::Matrix& transform) {
+    return bounding_sphere_of(bounds_vertices(drawable, pose), transform);
 }
 
-std::optional<Ball> ball_of(std::span<const formats::Vec3> measured, const model::Matrix& placement) {
-    if (measured.empty()) {
+std::optional<BoundingSphere> bounding_sphere_of(std::span<const formats::Vec3> bounds_vertices,
+                                                 const model::Matrix& transform) {
+    if (bounds_vertices.empty()) {
         return std::nullopt;
     }
     constexpr float most = std::numeric_limits<float>::max();
     formats::Vec3 least{most, most, most};
     formats::Vec3 greatest{-most, -most, -most};
-    for (const auto& vertex : measured) {
-        const auto at = model::moved(placement, vertex);
+    for (const auto& vertex : bounds_vertices) {
+        const auto at = model::transform_point(transform, vertex);
         least = {std::min(least.x, at.x), std::min(least.y, at.y), std::min(least.z, at.z)};
         greatest = {std::max(greatest.x, at.x), std::max(greatest.y, at.y), std::max(greatest.z, at.z)};
     }
     const formats::Vec3 across{greatest.x - least.x, greatest.y - least.y, greatest.z - least.z};
-    const auto middle = in_the_world(
+    const auto centre = to_world_axes(
         {(least.x + greatest.x) / 2.0F, (least.y + greatest.y) / 2.0F, (least.z + greatest.z) / 2.0F});
-    return Ball{{middle.x / world_units_per_level_unit, middle.y / world_units_per_level_unit,
-                 middle.z / world_units_per_level_unit},
-                std::sqrt(across.x * across.x + across.y * across.y + across.z * across.z) / 2.0F /
-                    world_units_per_level_unit};
+    return BoundingSphere{{centre.x / world_units_per_level_unit, centre.y / world_units_per_level_unit,
+                           centre.z / world_units_per_level_unit},
+                          std::sqrt(across.x * across.x + across.y * across.y + across.z * across.z) / 2.0F /
+                              world_units_per_level_unit};
 }
 
-std::optional<formats::Vec3> bone_in_the_world(const model::Drawable& drawable, const model::Posture& posture,
-                                               const model::Matrix& placement, std::string_view bone) {
-    const auto in_the_file = drawable.bone_place(posture, bone);
-    return in_the_file ? std::optional(in_the_world(model::moved(placement, *in_the_file))) : std::nullopt;
+std::optional<formats::Vec3> bone_world_position(const model::Drawable& drawable, const model::Pose& pose,
+                                                 const model::Matrix& transform, std::string_view bone) {
+    const auto in_the_file = drawable.bone_position(pose, bone);
+    return in_the_file ? std::optional(to_world_axes(model::transform_point(transform, *in_the_file))) : std::nullopt;
 }
 
 } // namespace odl::level

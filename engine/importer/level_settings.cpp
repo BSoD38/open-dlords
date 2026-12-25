@@ -23,7 +23,7 @@ namespace {
 
 constexpr std::uint64_t step_limit = 100'000;
 constexpr std::uint32_t page_size = 4096;
-// How far before its call of the colour routine the frame routine is taken to start at most.
+// The largest distance assumed from the frame routine's entry to its call of the colour routine.
 constexpr std::uint32_t farthest_entry = 0x2000;
 constexpr std::size_t fog_numbers = 5;
 constexpr std::uint32_t full_opacity = 255;
@@ -48,8 +48,8 @@ public:
     FrameRoutine(const PeImage& image, const FrameCode& code) : image_(image), code_(code) {}
 
     // The frame routine goes by the segment number and calls the colour routine once, at
-    // `site`. Of the places that are called and from which a run comes to that call, the
-    // first is where the routine starts.
+    // `site`. Of the call targets from which a run reaches that call site, the first is
+    // the routine's entry.
     void find(std::uint32_t segment_with_levels) {
         std::optional<std::pair<std::uint32_t, std::uint32_t>> found;
         for (const auto& section : image_.sections()) {
@@ -84,15 +84,15 @@ public:
         site_ = found->second;
     }
 
-    // Every call is replaced and answers the level, which is what the routine that looks up
-    // the level under the party would answer. The run ends where the colour routine is
-    // called, which is after the settings were changed.
+    // Every call is replaced by a stub that returns the level, which is what the routine that
+    // looks up the level under the party would return. The run ends where the colour routine
+    // is called, which is after the settings were changed.
     FrameRun run(std::uint32_t segment, std::uint32_t level) { return run_from(entry_, site_, segment, level); }
 
 private:
     FrameRun run_from(std::uint32_t entry, std::uint32_t site, std::uint32_t segment, std::uint32_t level) {
         X86Machine machine(image_);
-        // The routine looks at the party's place through a pointer that nothing has set.
+        // The routine reads the party's position through a pointer that nothing has set.
         machine.map(0, page_size);
         machine.write_u32(code_.segment_variable, segment);
         FrameRun run;

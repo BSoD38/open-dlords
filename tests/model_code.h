@@ -54,7 +54,7 @@ inline std::vector<TestAnimation> test_animations() {
 }
 
 // A routine that refuses numbers past the table and calls the loader with a model's scale,
-// a loader shaped like the game's, a routine that reads a model's light factors, and behind
+// a loader shaped like the game's, a routine that reads a model's light factors, and after
 // them the message of the loader, the table of models and the table of animations. The loader
 // keeps each model in 0x80 bytes of `memory`.
 inline std::vector<std::byte> build_model_code(std::uint32_t address, std::uint32_t memory,

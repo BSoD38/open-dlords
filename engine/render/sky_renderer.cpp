@@ -20,23 +20,23 @@ constexpr std::uint32_t star_vertex_code[] = {
 constexpr std::uint32_t star_fragment_code[] = {
 #include "sky_stars.frag.inc"
 };
-constexpr std::uint32_t picture_vertex_code[] = {
-#include "sky_pictures.vert.inc"
+constexpr std::uint32_t quad_vertex_code[] = {
+#include "sky_quad.vert.inc"
 };
-constexpr std::uint32_t picture_fragment_code[] = {
-#include "sky_pictures.frag.inc"
+constexpr std::uint32_t quad_fragment_code[] = {
+#include "sky_quad.frag.inc"
 };
 
 constexpr std::uint32_t lines_to_a_star_pixel = 720;
 constexpr double clock_parts_a_twinkle = 256.0;
 constexpr float whole = 255.0F;
-constexpr std::size_t corners_a_picture = 6;
-// After the two of the clouds: sky_pictures.frag.
-constexpr float moon_picture = 2.0F;
+constexpr std::size_t vertices_per_quad = 6;
+// The texture index after the two of the clouds: sky_quad.frag.
+constexpr float moon_texture = 2.0F;
 
 // sky_stars.vert
 struct StarFrame {
-    glm::mat4 eye_to_clip;
+    glm::mat4 view_projection;
     glm::vec4 fog;
     glm::vec2 extent;
     float size;
@@ -48,14 +48,14 @@ struct StarData {
     float brightness;
 };
 
-// sky_pictures.vert
+// sky_quad.vert
 struct Corner {
-    glm::vec4 place_and_picture;
+    glm::vec4 position_and_texture;
     glm::vec2 coordinates;
     glm::vec4 light;
 };
 
-glm::vec3 of_length_one(const glm::vec3& way, const glm::vec3& otherwise) {
+glm::vec3 normalized_or(const glm::vec3& way, const glm::vec3& otherwise) {
     const float length = glm::length(way);
     return length > 0.0F ? way / length : otherwise;
 }
@@ -64,12 +64,12 @@ formats::Vec3 plain(const glm::vec3& v) {
     return {v.x, v.y, v.z};
 }
 
-void add_picture(std::vector<Corner>& corners, const std::array<formats::Vec3, 4>& places, float picture,
-                 const glm::vec4& light) {
+void add_quad(std::vector<Corner>& corners, const std::array<formats::Vec3, 4>& places, float image,
+              const glm::vec4& light) {
     for (const std::size_t corner : {0U, 1U, 2U, 0U, 2U, 3U}) {
         const auto& place = places[corner];
-        corners.push_back({{place.x, place.y, place.z, picture},
-                           {sky::picture_corners[corner][0], sky::picture_corners[corner][1]},
+        corners.push_back({{place.x, place.y, place.z, image},
+                           {sky::quad_texture_coordinates[corner][0], sky::quad_texture_coordinates[corner][1]},
                            light});
     }
 }
@@ -98,7 +98,7 @@ SkyRenderer::SkyRenderer(const Device& device, VkRenderPass render_pass) : devic
         sampler.magFilter = VK_FILTER_LINEAR;
         sampler.minFilter = VK_FILTER_LINEAR;
         sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-        // The game sets no address mode, so a picture goes round at its edges.
+        // The game sets no address mode, so a texture wraps at its edges.
         sampler.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         sampler.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
@@ -109,10 +109,10 @@ SkyRenderer::SkyRenderer(const Device& device, VkRenderPass render_pass) : devic
         pool.maxSets = 2;
         pool.poolSizeCount = static_cast<std::uint32_t>(sizes.size());
         pool.pPoolSizes = sizes.data();
-        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &pool_), "make room for shader data");
-        corners_ = Buffer(device, (sky::Clouds::count + 1) * corners_a_picture * sizeof(Corner),
+        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &pool_), "create the descriptor pool");
+        corners_ = Buffer(device, (sky::Clouds::count + 1) * vertices_per_quad * sizeof(Corner),
                           VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-        set_pictures({});
+        set_textures({});
     } catch (...) {
         destroy();
         throw;
@@ -132,12 +132,12 @@ void SkyRenderer::destroy() {
     if (sampler_ != VK_NULL_HANDLE) {
         vkDestroySampler(device, sampler_, nullptr);
     }
-    for (const auto pipeline : {star_pipeline_, picture_pipeline_}) {
+    for (const auto pipeline : {star_pipeline_, quad_pipeline_}) {
         if (pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, pipeline, nullptr);
         }
     }
-    for (const auto layout : {star_layout_, picture_layout_}) {
+    for (const auto layout : {star_layout_, quad_layout_}) {
         if (layout != VK_NULL_HANDLE) {
             vkDestroyPipelineLayout(device, layout, nullptr);
         }
@@ -159,7 +159,8 @@ void SkyRenderer::make_layouts() {
     sets.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     sets.bindingCount = static_cast<std::uint32_t>(bindings.size());
     sets.pBindings = bindings.data();
-    check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout_), "lay out the shaders' data");
+    check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout_),
+          "create the descriptor set layout");
 
     VkPushConstantRange frame{};
     frame.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
@@ -168,12 +169,12 @@ void SkyRenderer::make_layouts() {
     layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     layout.pushConstantRangeCount = 1;
     layout.pPushConstantRanges = &frame;
-    check(vkCreatePipelineLayout(device_.handle(), &layout, nullptr, &star_layout_), "lay out the pipeline");
+    check(vkCreatePipelineLayout(device_.handle(), &layout, nullptr, &star_layout_), "create the pipeline layout");
 
     frame.size = sizeof(glm::mat4);
     layout.setLayoutCount = 1;
     layout.pSetLayouts = &set_layout_;
-    check(vkCreatePipelineLayout(device_.handle(), &layout, nullptr, &picture_layout_), "lay out the pipeline");
+    check(vkCreatePipelineLayout(device_.handle(), &layout, nullptr, &quad_layout_), "create the pipeline layout");
 }
 
 void SkyRenderer::make_pipelines(VkRenderPass render_pass) {
@@ -185,7 +186,7 @@ void SkyRenderer::make_pipelines(VkRenderPass render_pass) {
     };
     try {
         shaders = {make_shader(device_, star_vertex_code), make_shader(device_, star_fragment_code),
-                   make_shader(device_, picture_vertex_code), make_shader(device_, picture_fragment_code)};
+                   make_shader(device_, quad_vertex_code), make_shader(device_, quad_fragment_code)};
 
         VkPipelineInputAssemblyStateCreateInfo assembly{};
         assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -260,11 +261,11 @@ void SkyRenderer::make_pipelines(VkRenderPass render_pass) {
         check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &info, nullptr, &star_pipeline_),
               "make a pipeline");
 
-        const std::array<VkPipelineShaderStageCreateInfo, 2> picture_stages{
+        const std::array<VkPipelineShaderStageCreateInfo, 2> quad_stages{
             stage_of(VK_SHADER_STAGE_VERTEX_BIT, shaders[2]), stage_of(VK_SHADER_STAGE_FRAGMENT_BIT, shaders[3])};
         const VkVertexInputBindingDescription corner_binding{0, sizeof(Corner), VK_VERTEX_INPUT_RATE_VERTEX};
         const std::array<VkVertexInputAttributeDescription, 3> corner_attributes{{
-            {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Corner, place_and_picture)},
+            {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Corner, position_and_texture)},
             {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(Corner, coordinates)},
             {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Corner, light)},
         }};
@@ -273,9 +274,9 @@ void SkyRenderer::make_pipelines(VkRenderPass render_pass) {
         input.pVertexAttributeDescriptions = corner_attributes.data();
         assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
         attachment.blendEnable = VK_TRUE;
-        info.pStages = picture_stages.data();
-        info.layout = picture_layout_;
-        check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &info, nullptr, &picture_pipeline_),
+        info.pStages = quad_stages.data();
+        info.layout = quad_layout_;
+        check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &info, nullptr, &quad_pipeline_),
               "make a pipeline");
     } catch (...) {
         let_go();
@@ -291,18 +292,18 @@ VkDescriptorSet SkyRenderer::make_set(const std::array<VkImageView, 3>& views) {
     allocate.descriptorSetCount = 1;
     allocate.pSetLayouts = &set_layout_;
     VkDescriptorSet set = VK_NULL_HANDLE;
-    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &set), "make a set of shader data");
+    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &set), "allocate a descriptor set");
 
-    std::array<VkDescriptorImageInfo, 3> pictures{};
+    std::array<VkDescriptorImageInfo, 3> images{};
     std::array<VkWriteDescriptorSet, 3> writes{};
     for (std::uint32_t i = 0; i < writes.size(); ++i) {
-        pictures[i] = {sampler_, views[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        images[i] = {sampler_, views[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = set;
         writes[i].dstBinding = i;
         writes[i].descriptorCount = 1;
         writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[i].pImageInfo = &pictures[i];
+        writes[i].pImageInfo = &images[i];
     }
     vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
     return set;
@@ -315,53 +316,54 @@ void SkyRenderer::set_stars(std::span<const sky::Star> stars) {
         data.push_back({{star.direction.x, star.direction.y, star.direction.z}, static_cast<float>(star.brightness)});
     }
     stars_ = data.empty() ? Buffer()
-                          : on_device(device_, std::as_bytes(std::span(data)), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+                          : device_local_buffer(device_, std::as_bytes(std::span(data)),
+                                                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     star_count_ = static_cast<std::uint32_t>(data.size());
 }
 
-void SkyRenderer::set_pictures(const Pictures& pictures) {
-    const auto uploaded = [&](const formats::Picture& picture) {
-        const formats::Picture nothing{1, 1, true, std::vector<std::byte>(4)};
-        const auto& shown = picture.rgba.empty() ? nothing : picture;
+void SkyRenderer::set_textures(const Textures& images) {
+    const auto uploaded = [&](const formats::Image& image) {
+        const formats::Image nothing{1, 1, true, std::vector<std::byte>(4)};
+        const auto& shown = image.rgba.empty() ? nothing : image;
         return upload_texture(device_, std::span(&shown, 1));
     };
-    Image moon = uploaded(pictures.moon);
-    std::array<Image, 2> clouds{uploaded(pictures.clouds[0]), uploaded(pictures.clouds[1])};
-    std::array<Image, 2> red_sky_clouds{uploaded(pictures.red_sky_clouds[0]), uploaded(pictures.red_sky_clouds[1])};
+    Image moon = uploaded(images.moon);
+    std::array<Image, 2> clouds{uploaded(images.clouds[0]), uploaded(images.clouds[1])};
+    std::array<Image, 2> red_sky_clouds{uploaded(images.red_sky_clouds[0]), uploaded(images.red_sky_clouds[1])};
 
     if (usual_set_ != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(device_.handle());
-        check(vkResetDescriptorPool(device_.handle(), pool_, 0), "make room for shader data anew");
+        check(vkResetDescriptorPool(device_.handle(), pool_, 0), "reset the descriptor pool");
         usual_set_ = VK_NULL_HANDLE;
         red_sky_set_ = VK_NULL_HANDLE;
     }
     moon_ = std::move(moon);
     clouds_ = std::move(clouds);
     red_sky_clouds_ = std::move(red_sky_clouds);
-    moon_size_ = {pictures.moon.width, pictures.moon.height};
+    moon_size_ = {images.moon.width, images.moon.height};
     usual_set_ = make_set({clouds_[0].view(), clouds_[1].view(), moon_.view()});
     red_sky_set_ = make_set({red_sky_clouds_[0].view(), red_sky_clouds_[1].view(), moon_.view()});
 }
 
 void SkyRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& view) {
-    const bool stars_show = view.stars && view.stars->strength > 0.0F && star_count_ != 0;
-    const auto& to_clip = view.eye_to_clip;
+    const bool stars_show = view.stars && view.stars->intensity > 0.0F && star_count_ != 0;
+    const auto& to_clip = view.view_projection;
 
     std::vector<Corner> corners;
-    corners.reserve((view.clouds.size() + 1) * corners_a_picture);
+    corners.reserve((view.clouds.size() + 1) * vertices_per_quad);
     if (view.moon) {
-        // The rows of a perspective: to the right of the camera, and ahead of it.
-        const glm::vec3 right = of_length_one({to_clip[0][0], to_clip[1][0], to_clip[2][0]}, {1.0F, 0.0F, 0.0F});
-        const glm::vec3 ahead = of_length_one({to_clip[0][3], to_clip[1][3], to_clip[2][3]}, {0.0F, 0.0F, 1.0F});
+        // The rows of a perspective projection: the camera's right axis, and its view direction.
+        const glm::vec3 right = normalized_or({to_clip[0][0], to_clip[1][0], to_clip[2][0]}, {1.0F, 0.0F, 0.0F});
+        const glm::vec3 ahead = normalized_or({to_clip[0][3], to_clip[1][3], to_clip[2][3]}, {0.0F, 0.0F, 1.0F});
         const auto places = sky::moon_corners(plain(*view.moon), plain(right), plain(glm::cross(ahead, right)),
                                               moon_size_.width, moon_size_.height);
-        add_picture(corners, places, moon_picture, glm::vec4(1.0F));
+        add_quad(corners, places, moon_texture, glm::vec4(1.0F));
     }
-    // The game cuts the light to whole numbers.
+    // The game truncates the light to integers.
     const glm::vec3 cloud_light = glm::floor(glm::make_vec3(view.cloud_light.data())) / whole;
     for (const auto& cloud : view.clouds) {
-        add_picture(corners, cloud.corners, static_cast<float>(cloud.picture),
-                    glm::vec4(cloud_light, static_cast<float>(cloud.opacity) / whole));
+        add_quad(corners, cloud.corners, static_cast<float>(cloud.texture),
+                 glm::vec4(cloud_light, static_cast<float>(cloud.opacity) / whole));
     }
     if (!stars_show && corners.empty()) {
         return;
@@ -377,9 +379,9 @@ void SkyRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& 
     if (stars_show) {
         const auto& stars = *view.stars;
         StarFrame frame{};
-        frame.eye_to_clip = to_clip;
+        frame.view_projection = to_clip;
         frame.fog = {static_cast<float>(stars.fog[0]), static_cast<float>(stars.fog[1]),
-                     static_cast<float>(stars.fog[2]), stars.strength};
+                     static_cast<float>(stars.fog[2]), stars.intensity};
         frame.extent = {static_cast<float>(extent.width), static_cast<float>(extent.height)};
         frame.size = static_cast<float>(star_size(extent.height));
         const double parts = std::max(stars.seconds, 0.0) * double{sky::star_twinkles_a_second} * clock_parts_a_twinkle;
@@ -396,11 +398,11 @@ void SkyRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& 
             corners_ = Buffer(device_, bytes.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         }
         std::memcpy(corners_.data(), bytes.data(), bytes.size());
-        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, picture_pipeline_);
-        vkCmdPushConstants(commands, picture_layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4),
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, quad_pipeline_);
+        vkCmdPushConstants(commands, quad_layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4),
                            glm::value_ptr(to_clip));
         const VkDescriptorSet set = view.red_sky_clouds ? red_sky_set_ : usual_set_;
-        vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, picture_layout_, 0, 1, &set, 0, nullptr);
+        vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, quad_layout_, 0, 1, &set, 0, nullptr);
         const VkBuffer buffer = corners_.handle();
         vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &from_the_start);
         vkCmdDraw(commands, static_cast<std::uint32_t>(corners.size()), 1, 0, 0);

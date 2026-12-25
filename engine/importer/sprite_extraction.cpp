@@ -27,8 +27,8 @@ constexpr std::size_t name_size = 0x50;
 constexpr std::size_t size_offset = 0x58;
 constexpr std::size_t sway_offset = 0x5C;
 
-// The file name that the routine at `entry` puts into `pattern` for a kind, if that is the
-// first thing it does.
+// The file name that the routine at `entry` formats into `pattern` for a kind, if that is
+// the first call it makes.
 std::optional<std::uint32_t> name_of_kind(const PeImage& image, std::uint32_t entry, std::uint32_t pattern,
                                           std::uint32_t kind) {
     try {
@@ -128,7 +128,7 @@ SpriteKindTable extract_sprite_kinds(const PeImage& image) {
             }
         }
     }
-    throw FormatError("sprite kinds: no routine in the executable builds the path of a sprite's picture");
+    throw FormatError("sprite kinds: no routine in the executable builds the path of a sprite's texture");
 }
 
 } // namespace odl::importer

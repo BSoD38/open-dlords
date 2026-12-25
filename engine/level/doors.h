@@ -10,47 +10,46 @@
 
 namespace odl::level {
 
-// A turning door's place counts this many to a full turn.
-inline constexpr float door_places_per_turn = 1024.0F;
-// An event gives a door's speed as what the door moves in this long (`0045ae10`).
+// A rotating door's position counts this many units to a full turn.
+inline constexpr float door_units_per_turn = 1024.0F;
+// An event gives a door's speed as the amount the door moves in this time (`0045ae10`).
 inline constexpr float seconds_per_door_speed = 0.035F;
 
-// Where a model of a level stands: a point p of the file is at turn · p + shift. The turn is a
-// rotation.
+// The transform of a model of a level: a point p of the file is at rotation · p + translation.
 struct ModelPlacement {
-    std::array<float, 9> turn{1.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 1.0F}; // by rows
-    formats::Vec3 shift;
+    std::array<float, 9> rotation{1.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 1.0F}; // row-major
+    formats::Vec3 translation;
 
-    formats::Vec3 placed(const formats::Vec3& in_the_file) const;
-    formats::Vec3 in_the_file(const formats::Vec3& placed) const;
+    formats::Vec3 to_world(const formats::Vec3& in_model_space) const;
+    formats::Vec3 to_model(const formats::Vec3& in_world_space) const;
 
     bool operator==(const ModelPlacement&) const = default;
 };
 
 // A model of a level that the game's events move.
 struct Door {
-    enum class Kind : std::uint8_t { Sliding = 1, Turning = 2 };
+    enum class Kind : std::uint8_t { Sliding = 1, Rotating = 2 };
 
     std::uint32_t model = 0;
     // What an event names the door by, together with the level's slot in its segment.
     std::uint32_t id = 0;
     Kind kind = Kind::Sliding;
-    // 0, 1 or 2 for x, y or z: what the door slides along or turns about.
+    // 0, 1 or 2 for x, y or z: the axis the door slides along or rotates about.
     std::uint8_t axis = 0;
-    // The door's place when it is open, its place when shut being 0: in level units along the
-    // axis for a door that slides, in 1024ths of a turn about it for one that turns.
+    // The door's position when it is open, its position when shut being 0: in level units along
+    // the axis for a sliding door, in 1024ths of a turn about it for a rotating one.
     float open_at = 0;
-    // A point of the line that a turning door turns about.
+    // A point on the axis of rotation of a rotating door.
     formats::Vec3 hinge;
 
-    // Such a door has no open and no shut: whichever it is moved towards, it turns on the one
-    // way and its place stays within one turn.
-    bool turns_without_end() const;
-    // The place of a door that was at `place` and has moved by `amount`, which is not negative.
-    float nearer_open(float place, float amount) const;
-    float nearer_shut(float place, float amount) const;
+    // Such a door has no open and no shut: whichever it is moved towards, it rotates in the one
+    // direction and its position stays within one turn.
+    bool rotates_endlessly() const;
+    // The position of a door that was at `position` and has moved by `amount`, which is not negative.
+    float nearer_open(float position, float amount) const;
+    float nearer_shut(float position, float amount) const;
 
-    ModelPlacement placement(float place) const;
+    ModelPlacement placement(float position) const;
 
     bool operator==(const Door&) const = default;
 };
@@ -60,8 +59,8 @@ struct Door {
 // cannot use.
 std::vector<Door> doors_of(const formats::LevelBsp& bsp);
 
-// Where every model of a level stands when `places[i]` is the place of `doors[i]`.
+// The transform of every model of a level when `positions[i]` is the position of `doors[i]`.
 std::vector<ModelPlacement> placements(const formats::LevelBsp& bsp, std::span<const Door> doors,
-                                       std::span<const float> places);
+                                       std::span<const float> positions);
 
 } // namespace odl::level

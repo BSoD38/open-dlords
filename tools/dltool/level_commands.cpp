@@ -126,7 +126,7 @@ int cmd_levelents(std::span<const std::string> args) {
     const auto doors = odl::level::doors_of(level.bsp);
     for (std::size_t i = 0; i < doors.size(); ++i) {
         const auto& door = doors[i];
-        const bool turns = door.kind == odl::level::Door::Kind::Turning;
+        const bool turns = door.kind == odl::level::Door::Kind::Rotating;
         std::printf("door %zu: id %u, model %u, %s %c to %g", i, door.id, door.model,
                     turns ? "turns about" : "slides along", "xyz"[door.axis], static_cast<double>(door.open_at));
         if (turns) {
@@ -206,7 +206,7 @@ int cmd_levelobj(std::span<const std::string> args) {
                 obj << "usemtl untextured\n";
             }
             for (const auto& corner : bsp.face_vertices(face)) {
-                // The first row of a texture is its top; OBJ counts from the bottom.
+                // The first row of a texture is its top; OBJ's v counts from the bottom.
                 const auto at = odl::level::texture_coordinates(info, corner, size);
                 obj << "vt " << at[0] << ' ' << -at[1] << '\n';
             }

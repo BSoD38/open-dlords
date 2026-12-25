@@ -8,7 +8,7 @@
 
 namespace odl::formats::gr2 {
 
-// How often each value has come up so far in one of the streams of an Oodle0 run. Entry 0 stands for every
+// The adaptive frequency table of one of the streams of an Oodle0 run. Entry 0 is the escape for every
 // value that has no entry yet: after it the value itself follows in the stream.
 class Oodle0Table {
 public:
@@ -18,7 +18,7 @@ public:
 
     struct Entry {
         std::uint32_t index = 0;
-        std::uint32_t start = 0; // the weights before it, added up
+        std::uint32_t start = 0; // the cumulative weight before it
         std::uint32_t weight = 0;
     };
 
@@ -26,7 +26,7 @@ public:
     std::uint32_t total();
     Entry entry_at(std::uint32_t point) const;
     std::uint16_t value(std::uint32_t index) const { return values_[index]; }
-    // True for entry 0: the value that the stream gives next is then to be handed to `learn`.
+    // True for entry 0: the value that the stream gives next is then to be passed to `learn`.
     bool count(std::uint32_t index);
     void learn(std::uint16_t value) { values_[used_] = value; }
 
@@ -45,15 +45,15 @@ private:
     std::uint32_t used_ = 0;
     std::vector<std::uint32_t> weights_;
     std::vector<std::uint16_t> values_;
-    // Entries are counted in bins of 1 << bin_shift_ so that one is found without adding up all before it;
-    // the last bin takes every entry from last_bin_start_ on.
+    // Weights are summed in bins of 1 << bin_shift_ entries so that an entry is found without a full prefix
+    // sum; the last bin takes every entry from last_bin_start_ on.
     std::uint32_t bin_shift_ = 0;
     std::uint32_t last_bin_start_ = 0;
     std::array<std::uint32_t, bin_count> bins_{};
     std::uint32_t total_ = 0;
 };
 
-// 32-bit little-endian words, read from the lowest bit up. Past the stream's end it reads zeros.
+// 32-bit little-endian words, read least significant bit first. Past the stream's end it reads zeros.
 class BitSource {
 public:
     explicit BitSource(std::span<const std::byte> bytes) : bytes_(bytes) {}
@@ -72,7 +72,7 @@ public:
         return value;
     }
 
-    // The first bit read is the lowest of the number.
+    // The first bit read is the least significant.
     std::uint32_t bits(unsigned count) {
         std::uint32_t value = 0;
         for (unsigned i = 0; i < count; ++i) {
@@ -96,7 +96,7 @@ public:
     // Where the code lies when the range between low_ and high_ is cut into `scale` parts.
     std::uint32_t point(std::uint32_t scale) const;
     void take(std::uint32_t start, std::uint32_t weight, std::uint32_t scale);
-    // A value below `limit` that is coded with the same weight as every other.
+    // A value below `limit`, coded with a uniform distribution.
     std::uint32_t plain(std::uint32_t limit);
 
 private:

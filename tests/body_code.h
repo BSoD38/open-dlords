@@ -14,7 +14,7 @@
 struct TestBodyAnimation {
     std::uint8_t number = 0;
     std::string_view file;
-    // The routine puts the body's prefix over the start of the name before it hands it on.
+    // The routine overwrites the start of the name with the body's prefix before it passes it on.
     bool prefixed = false;
 };
 
@@ -24,7 +24,7 @@ struct TestBody {
     float scale = 1;
     std::vector<TestBodyAnimation> animations;
     std::optional<std::uint8_t> style = {};
-    // The set-up reaches the style routine through the routine that swaps one style for another.
+    // The set-up calls the style routine through the routine that swaps one style for another.
     bool style_by_swap = false;
     std::uint16_t leaves = 0;
     std::string_view prefix = "MANA";
@@ -34,9 +34,9 @@ using TestStyles = std::array<std::vector<TestBodyAnimation>, 7>;
 
 struct TestBodyCode {
     std::string_view message = "DAKGRANNY_MAX_MODELINFO EXCEEDED";
-    // The style routine names the message as the set-up does.
+    // The style routine references the message as the set-up does.
     bool style_routine_complains = true;
-    // What the style routine hands on when told to take a style's animations away.
+    // What the style routine passes on when told to take a style's animations away.
     bool taking_away_hands_on_files = false;
 };
 
@@ -59,13 +59,13 @@ inline TestStyles test_styles() {
     return styles;
 }
 
-// Where `build_body_code` has the routine that sets up the model of a body.
+// The offset in `build_body_code` of the routine that sets up the model of a body.
 inline constexpr std::uint32_t body_set_up_at = 16;
 
 // A routine that sets up the model of a body, one that gives a body the animations of a
 // style or takes them away and one that swaps a style for another, each called once from a
-// routine before them, and behind them the routines they call and their texts. A slot's
-// record lies at `memory`, whatever the slot.
+// routine before them, and after them the routines they call and their strings. A slot's
+// record is at the address `memory`, whatever the slot.
 inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32_t memory,
                                               const std::vector<TestBody>& bodies, const TestStyles& styles,
                                               const TestBodyCode& shape = {}) {
@@ -126,7 +126,7 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
         }
         code.jump("make");
     }
-    // The routine's two arguments go on to the routine that makes the object.
+    // The routine's two arguments are passed on to the routine that makes the object.
     code.label("make").hex("8B 44 24 14  50  8B 54 24 14  8B CB").call("make_object");
     code.hex("5F 5E 5B  C2 08 00");
 
@@ -164,15 +164,15 @@ inline std::vector<std::byte> build_body_code(std::uint32_t address, std::uint32
     code.label("swap_style").hex("53 57  8B D9  8B FA  6A 00  FF 74 24 10").call("styles");
     code.hex("6A 01  FF 74 24 14  8B D7  8B CB").call("styles").hex("5F 5B  C2 08 00");
 
-    // Copies the name at [ESP + 4] to the stack, puts the text at [ESP + 8] over its start
-    // and hands the copy on, with ECX and EDX as they came.
+    // Copies the name at [ESP + 4] to the stack, overwrites its start with the string at
+    // [ESP + 8] and passes the copy on, with ECX and EDX unchanged.
     code.label("keep_with_prefix").hex("56 57  83 EC 40  8B 74 24 4C  8B FC");
     code.hex("8A 06  88 07  46  47  84 C0  75 F6");
     code.hex("8B 74 24 50  8B FC");
     code.hex("8A 06  84 C0  74 06  88 07  46  47  EB F4");
     code.hex("8B C4  50").call("keep_file").hex("83 C4 40  5F 5E  C3");
 
-    // Copies the text at ECX to EDX.
+    // Copies the string at ECX to EDX.
     code.label("copy_text").hex("8A 01  88 02  41  42  84 C0  75 F6  C3");
     code.label("keep_file").hex("C2 04 00");
     code.label("forget_file").hex("C3");

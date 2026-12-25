@@ -30,7 +30,7 @@ constexpr std::uint16_t on_the_upper_arms = 6;
 constexpr std::uint16_t gem = 1;
 // The kind of jewellery that is a belt.
 constexpr std::uint16_t belt = 2;
-// A special item that is not shown: a creature that has it shows other textures.
+// A special item that is not shown: a creature that has it gets texture swaps.
 constexpr std::uint16_t mark = 936;
 constexpr std::array<std::int32_t, 4> party_like_bodies{78, 80, 81, 82};
 constexpr std::int32_t body_with_variants = 25;
@@ -54,7 +54,7 @@ constexpr std::array<MarkedLook, 3> marked_looks{{
 constexpr std::uint8_t in_the_right_hand = 1;
 constexpr std::uint8_t in_the_left_hand = 2;
 constexpr std::uint8_t ranged = 6;
-// The game keeps where it put the piece of a placement in sixteen places.
+// The game keeps where it put the piece of a placement in sixteen entries.
 constexpr std::size_t placements = 16;
 // The sockets for which the game takes one side of a pair of shoulder pieces.
 constexpr std::array<std::uint8_t, 3> right_side{16, 11, RightUpperArm};
@@ -88,7 +88,7 @@ bool is_one_of(const std::array<std::uint8_t, 3>& sockets, std::uint8_t socket) 
 
 // The items a creature has of those it wears, in their order.
 template <typename Visit> void each_worn(std::span<const std::uint16_t> worn, const GearTables& tables, Visit&& visit) {
-    for (std::size_t slot = 0; slot < std::min(worn.size(), most_worn); ++slot) {
+    for (std::size_t slot = 0; slot < std::min(worn.size(), max_worn); ++slot) {
         const auto number = worn[slot];
         if (number != 0 && number <= tables.items.count()) {
             visit(number, tables.items.item(number));
@@ -124,8 +124,8 @@ std::vector<std::uint16_t> rolled_gear(const MonsterRecord& record, const Roll& 
         items[*place] = piece.item;
     }
     std::erase(items, 0);
-    if (items.size() > most_worn) {
-        items.resize(most_worn);
+    if (items.size() > max_worn) {
+        items.resize(max_worn);
     }
     return items;
 }
@@ -136,7 +136,7 @@ std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<co
     const auto& rules = tables.attachments.rules(body);
     std::vector<Attachment> shown;
     const auto attach = [&](std::uint16_t number, const ItemRecord& item, std::optional<std::uint8_t> socket) {
-        if (shown.size() == most_attachments || (socket && *socket >= tables.attachments.sockets.size())) {
+        if (shown.size() == max_attachments || (socket && *socket >= tables.attachments.sockets.size())) {
             return;
         }
         std::int32_t model = item.world_model;
@@ -221,8 +221,8 @@ std::vector<data::TextureSwap> texture_swaps_of(const MonsterRecord& record, std
     using Table = data::BodyTextureTable;
     const std::int32_t body = record.body;
     const bool as_the_party = dressed_as_the_party(body);
-    // The variant that the thing worn on each part of the body names: of two things on one
-    // part, that of the later.
+    // The variant that the item worn on each part of the body names: of two items on one part,
+    // that of the later.
     std::array<std::uint16_t, Table::armour_parts> armour{};
     std::array<std::uint16_t, Table::variant_slots> variants{};
     bool marked = false;

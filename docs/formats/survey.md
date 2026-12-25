@@ -1,7 +1,7 @@
 # Survey of formats not yet decoded
 
-First observations only. Anything marked *guess* comes from file sizes and hex dumps and still
-needs confirming in Ghidra.
+First observations only. Anything marked *guess* comes from file sizes and hex dumps and
+still needs confirming in Ghidra.
 
 ## Levels
 
@@ -48,9 +48,10 @@ One function in the Steam executable loads all of them, at `00457c30`.
 
 ## Configuration
 
-- `*.kbd` are text console scripts in the Quake style: `bind <key> "<command>"`, `exec <file>`,
-  `#` comments. `autoexec.kbd` runs first and executes `cheats.kbd`.
-- `gameopt.dat` (1.5C, 84 bytes) and `config.dat` (Steam, 100 bytes) are arrays of u32 options.
+- `*.kbd` are text console scripts in the Quake style: `bind <key> "<command>"`,
+  `exec <file>`, `#` comments. `autoexec.kbd` runs first and executes `cheats.kbd`.
+- `gameopt.dat` (1.5C, 84 bytes) and `config.dat` (Steam, 100 bytes) are arrays of u32
+  options.
 - `SSPATH.DAT` is text mapping `SPEECH`, `MUSIC`, `MOVIE` and `CD-ROM` to directories.
 - `language.txt` (Steam) names the language, for example `FRENCH`.
 

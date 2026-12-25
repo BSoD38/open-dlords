@@ -27,13 +27,13 @@ struct Patch {
     std::uint32_t width = 0;
     std::uint32_t height = 0;
 
-    bool apart_from(const Patch& other) const {
+    bool disjoint_from(const Patch& other) const {
         return x + width <= other.x || other.x + other.width <= x || y + height <= other.y ||
                other.y + other.height <= y;
     }
 };
 
-// Where in the lightmap the samples of a face lie, given where its first corner falls among them.
+// Where in the lightmap the samples of a face lie, given where its first vertex falls among them.
 Patch patch_of(const level::LevelMesh& mesh, std::size_t first_vertex, std::array<float, 2> among_its_samples,
                std::uint32_t width, std::uint32_t height) {
     const auto at = mesh.vertices.at(first_vertex).lightmap_coordinates;
@@ -48,20 +48,20 @@ Patch patch_of(const level::LevelMesh& mesh, std::size_t first_vertex, std::arra
     return patch;
 }
 
-std::array<std::uint8_t, 4> texel(const formats::Picture& picture, std::uint32_t x, std::uint32_t y) {
+std::array<std::uint8_t, 4> texel(const formats::Image& image, std::uint32_t x, std::uint32_t y) {
     std::array<std::uint8_t, 4> parts{};
     for (std::size_t part = 0; part < parts.size(); ++part) {
-        parts[part] = std::to_integer<std::uint8_t>(picture.rgba.at((std::size_t{y} * picture.width + x) * 4 + part));
+        parts[part] = std::to_integer<std::uint8_t>(image.rgba.at((std::size_t{y} * image.width + x) * 4 + part));
     }
     return parts;
 }
 
-bool holds(const formats::Picture& picture, const Patch& patch, std::span<const std::uint16_t> samples) {
+bool holds(const formats::Image& image, const Patch& patch, std::span<const std::uint16_t> samples) {
     bool same = samples.size() == std::size_t{patch.width} * patch.height;
     for (std::uint32_t row = 0; same && row < patch.height; ++row) {
         for (std::uint32_t column = 0; column < patch.width; ++column) {
             const auto colour = formats::rgb565_to_rgb888(level::brightened(samples[row * patch.width + column]));
-            same &= texel(picture, patch.x + column, patch.y + row) ==
+            same &= texel(image, patch.x + column, patch.y + row) ==
                     std::array<std::uint8_t, 4>{colour[0], colour[1], colour[2], 255};
         }
     }
@@ -70,7 +70,7 @@ bool holds(const formats::Picture& picture, const Patch& patch, std::span<const 
 
 } // namespace
 
-TEST_CASE("a level texture is measured from its anchor, four texels to a unit of its axes") {
+TEST_CASE("a level texture's coordinates are measured from its anchor, four texels to a unit of its axes") {
     const auto plain = texture_info(across, down, {0, 0, 0}, 0);
     CHECK(level::texture_coordinates(plain, {128, 0, 7}, 256) == std::array<float, 2>{1.0F, 0.0F});
     CHECK(level::texture_coordinates(plain, {64, -64, 0}, 256) == std::array<float, 2>{0.5F, 0.5F});
@@ -91,11 +91,11 @@ TEST_CASE("a stretched level texture has texels as wide as its axes are long") {
     CHECK(corner[0] == doctest::Approx(1.0));
     CHECK(corner[1] == doctest::Approx(0.5));
 
-    // The same axes without the flag pack the texture closer instead.
+    // The same axes without the flag scale the texture down instead.
     const auto packed = texture_info({1, 0, 0, 0}, {0, -1, 0, 0}, {0, 0, 0}, 0);
     CHECK(level::texture_coordinates(packed, {256, -128, 0}, 256) == std::array<float, 2>{4.0F, 2.0F});
 
-    // An offset is cut by as much as the axis is longer than the usual 0.5.
+    // An offset is divided by as much as the axis is longer than the usual 0.5.
     const auto offset = texture_info({1, 0, 0, 16}, {0, -2, 0, 16}, {0, 0, 0}, flag);
     CHECK(level::texture_coordinates(offset, {0, 0, 0}, 256) == std::array<float, 2>{8.0F / 256, 4.0F / 256});
 
@@ -103,7 +103,7 @@ TEST_CASE("a stretched level texture has texels as wide as its axes are long") {
     CHECK(level::texture_coordinates(no_axis, {5, 0, 0}, 256)[0] == 16.0F / 256);
 }
 
-TEST_CASE("a level mesh has the walls of each model by texture, turned for the game's world") {
+TEST_CASE("a level mesh batches the walls of each model by texture, with the winding flipped for the game's world") {
     LevelBsp bsp;
     bsp.planes = {{{0, 0, 1}, 0, 2}};
     bsp.texture_infos = {
@@ -114,7 +114,7 @@ TEST_CASE("a level mesh has the walls of each model by texture, turned for the g
         texture_info(across, down, {0, 0, 0}, static_cast<std::int32_t>(0x2000 | 1)),
         texture_info(across, down, {0, 0, 0}, static_cast<std::int32_t>(0x1000 | 1)),
     };
-    // Seen from -z with y up, the corners of each face turn counter-clockwise, as in the files.
+    // Seen from -z with y up, the vertices of each face wind counter-clockwise, as in the files.
     add_face(bsp, {{0, 0, 0}, {64, 0, 0}, {64, 64, 0}, {0, 64, 0}}, 0);
     add_face(bsp, {{0, 0, 0}, {32, 0, 0}, {0, 32, 0}}, 1);
     add_face(bsp, {{0, 0, 0}, {32, 0, 0}, {0, 32, 0}}, 2);
@@ -149,7 +149,7 @@ TEST_CASE("a level mesh has the walls of each model by texture, turned for the g
                                                      7,  10, 9, 7,  11, 10, 12, 14, 13, 15, 17, 16});
 }
 
-TEST_CASE("a level mesh has the water of every model after the walls: faces with the flag that look as their planes") {
+TEST_CASE("a level mesh has the water of every model after the walls: flagged faces on the front of their planes") {
     LevelBsp bsp;
     bsp.planes = {{{0, 1, 0}, 0, 1}};
     bsp.texture_infos = {
@@ -180,7 +180,7 @@ TEST_CASE("a level mesh has the water of every model after the walls: faces with
     CHECK(mesh.water_index_count == 9);
     CHECK(mesh.indices == std::vector<std::uint32_t>{0, 2, 1, 3, 5, 4, 3, 6, 5, 7, 9, 8});
     REQUIRE(mesh.vertices.size() == 10);
-    // The wave picture is laid by x and z, once over 1024 units.
+    // The wave bump map is mapped by x and z, tiling every 1024 units.
     CHECK(mesh.vertices[3].position == Vec3{0, 10, 0});
     CHECK(mesh.vertices[3].texture_coordinates == std::array{0.0F, 0.0F});
     CHECK(mesh.vertices[4].texture_coordinates == std::array{0.0F, 0.5F});
@@ -192,11 +192,11 @@ TEST_CASE("a level mesh has the water of every model after the walls: faces with
     CHECK(mesh.vertices[9].texture_coordinates == std::array{-0.5F, 3.0F});
 }
 
-TEST_CASE("a level mesh lights the corners of water by the height of their face's highest corner") {
+TEST_CASE("a level mesh lights the vertices of water by the height of their face's highest vertex") {
     LevelBsp bsp;
     bsp.texture_infos = {texture_info(across, down, {0, 0, 0}, static_cast<std::int32_t>(0x8000 | 0))};
     bsp.planes = {{{0, 0, 1}, 0, 2}, {{0, 1, 0}, 0, 1}};
-    // Water that stands upright, on x and y.
+    // Vertical water, in the xy plane.
     add_face(bsp, {{0, 0, 0}, {64, 0, 0}, {64, 128, 0}, {0, 128, 0}}, 0);
     add_face(bsp, {{0, 0, 0}, {0, 0, 128}, {64, 0, 128}}, 0);
     bsp.faces.back().plane = 1;
@@ -246,7 +246,7 @@ TEST_CASE("a level mesh lights the corners of water by the height of their face'
     CHECK(mesh.patches[1] == level::LightmapPatch{1, level_water.x, level_water.y, 2, 3, 0, 0});
 }
 
-TEST_CASE("a level's samples are a little brighter in each colour once loaded, up to full") {
+TEST_CASE("a level's lightmap samples are a little brighter in each channel once loaded, saturating at full") {
     CHECK(level::brightened(0) == (2 << 11 | 4 << 5 | 3));
     CHECK(level::brightened(10 << 11 | 20 << 5 | 5) == (12 << 11 | 24 << 5 | 8));
     CHECK(level::brightened(30 << 11 | 61 << 5 | 29) == 0xFFFF);
@@ -254,7 +254,7 @@ TEST_CASE("a level's samples are a little brighter in each colour once loaded, u
     CHECK(level::brightened(31 << 11) == (31 << 11 | 4 << 5 | 3));
 }
 
-TEST_CASE("a level mesh lays the samples of each lit face in its lightmap, and the face's corners on them") {
+TEST_CASE("a level mesh packs the samples of each lit face into its lightmap, and maps the face's vertices onto them") {
     LevelBsp bsp;
     bsp.texture_infos = {texture_info(across, down, {0, 0, 0}, 0)};
     bsp.planes = {{{0, 0, 1}, 0, 2}, {{0, 1, 0}, 0, 1}};
@@ -280,7 +280,7 @@ TEST_CASE("a level mesh lays the samples of each lit face in its lightmap, and t
     CHECK(mesh.lightmap.height == 16);
     REQUIRE(mesh.lightmap.rgba.size() == 16 * 16 * 4);
 
-    // The wall lies on x and y, a sample to 64 units from where its lightmap begins.
+    // The wall lies in the xy plane, a sample to 64 units from where its lightmap begins.
     const auto wall = patch_of(mesh, 0, {1, 1}, 5, 4);
     CHECK(holds(mesh.lightmap, wall, std::span(lightmaps.samples).subspan(0, 20)));
     const auto from_wall = [&](std::size_t vertex) {
@@ -291,7 +291,7 @@ TEST_CASE("a level mesh lays the samples of each lit face in its lightmap, and t
     CHECK(from_wall(2) == std::array{3.0F, 2.0F});
     CHECK(from_wall(3) == std::array{1.0F, 2.0F});
 
-    // The floor lies on x and z.
+    // The floor lies in the xz plane.
     const auto floor = patch_of(mesh, 4, {1, 1}, 3, 4);
     CHECK(holds(mesh.lightmap, floor, std::span(lightmaps.samples).subspan(20, 12)));
     CHECK(mesh.vertices[5].lightmap_coordinates ==
@@ -299,7 +299,7 @@ TEST_CASE("a level mesh lays the samples of each lit face in its lightmap, and t
     CHECK(mesh.vertices[6].lightmap_coordinates ==
           std::array{static_cast<float>(floor.x) + 104.0F / 64, static_cast<float>(floor.y) + 164.0F / 64});
 
-    // The face without samples has all its corners in the middle of four white ones.
+    // The face without samples has all its vertices at the centre of four white texels.
     const auto white = patch_of(mesh, 7, {1, 1}, 2, 2);
     CHECK(mesh.vertices[8].lightmap_coordinates == mesh.vertices[7].lightmap_coordinates);
     CHECK(mesh.vertices[9].lightmap_coordinates == mesh.vertices[7].lightmap_coordinates);
@@ -309,11 +309,11 @@ TEST_CASE("a level mesh lays the samples of each lit face in its lightmap, and t
         }
     }
 
-    CHECK(wall.apart_from(floor));
-    CHECK(wall.apart_from(white));
-    CHECK(floor.apart_from(white));
+    CHECK(wall.disjoint_from(floor));
+    CHECK(wall.disjoint_from(white));
+    CHECK(floor.disjoint_from(white));
 
-    // Every corner has the plane of its face and the axes of the face's lightmap, lit or not.
+    // Every vertex has the plane normal of its face and the axes of the face's lightmap, lit or not.
     for (const std::size_t vertex : {0U, 3U, 7U, 9U}) {
         CHECK(mesh.vertices[vertex].normal == Vec3{0, 0, 1});
         CHECK(mesh.vertices[vertex].lightmap_axes == std::array<std::uint16_t, 2>{0, 1});
@@ -329,7 +329,7 @@ TEST_CASE("a level mesh lays the samples of each lit face in its lightmap, and t
     CHECK(mesh.patches[1] == level::LightmapPatch{1, floor.x, floor.y, 3, 4, -64, -64});
 }
 
-TEST_CASE("a level mesh without lightmaps has a white one, and every corner on it") {
+TEST_CASE("a level mesh without lightmaps has a white one, and every vertex mapped onto it") {
     LevelBsp bsp;
     bsp.planes = {{{0, 0, 1}, 0, 2}};
     bsp.texture_infos = {texture_info(across, down, {0, 0, 0}, 0)};
@@ -349,7 +349,7 @@ TEST_CASE("a level mesh without lightmaps has a white one, and every corner on i
     CHECK(mesh.patches.empty());
 }
 
-TEST_CASE("a level mesh keeps many lightmaps apart, in a picture that grows to hold them") {
+TEST_CASE("a level mesh packs many lightmaps without overlap, in an atlas that grows to hold them") {
     LevelBsp bsp;
     bsp.texture_infos = {texture_info(across, down, {0, 0, 0}, 0)};
     bsp.planes = {{{0, 0, 1}, 0, 2}};
@@ -381,13 +381,13 @@ TEST_CASE("a level mesh keeps many lightmaps apart, in a picture that grows to h
     bool apart = true;
     for (std::size_t a = 0; a < patches.size(); ++a) {
         for (std::size_t b = a + 1; b < patches.size(); ++b) {
-            apart &= patches[a].apart_from(patches[b]);
+            apart &= patches[a].disjoint_from(patches[b]);
         }
     }
     CHECK(apart);
 }
 
-TEST_CASE("a level mesh refuses faces that name what the level does not have") {
+TEST_CASE("a level mesh refuses faces that reference what the level does not have") {
     LevelBsp sound;
     sound.texture_infos = {texture_info(across, down, {0, 0, 0}, 0)};
     sound.planes = {{{0, 0, 1}, 0, 2}};
@@ -448,11 +448,11 @@ TEST_CASE("a level mesh refuses lightmaps that are not those of its faces") {
     refused(without_plane, sound);
 }
 
-TEST_CASE("a level texture's pictures widen its colours, level by level") {
+TEST_CASE("a level texture's images expand its RGB565 colours, mip level by mip level") {
     formats::LevelTextures::Texture texture;
     texture.size = 2;
     texture.mips = {{0xF800, 0x07E0, 0x001F, 0xFFFF}, {0x8410}};
-    const auto levels = level::pictures(texture);
+    const auto levels = level::images(texture);
     REQUIRE(levels.size() == 2);
     CHECK(levels[0].width == 2);
     CHECK(levels[0].height == 2);
@@ -468,7 +468,7 @@ TEST_CASE("a level texture's pictures widen its colours, level by level") {
     CHECK(levels[1].rgba == bytes({132, 130, 132, 255}));
 
     texture.mips[1].push_back(0);
-    CHECK_THROWS_AS(level::pictures(texture), formats::FormatError);
+    CHECK_THROWS_AS(level::images(texture), formats::FormatError);
     texture.mips = {{0, 0, 0, 0}, {0}, {}};
-    CHECK_THROWS_AS(level::pictures(texture), formats::FormatError);
+    CHECK_THROWS_AS(level::images(texture), formats::FormatError);
 }

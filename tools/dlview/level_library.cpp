@@ -19,8 +19,8 @@ using namespace odl;
 namespace {
 
 constexpr std::string_view water_folder = "waterart";
-constexpr std::string_view wave_heights = "WaterbumpB01.bmp";
-constexpr std::string_view mirrored_at_the_start = "skywrapE.bmp";
+constexpr std::string_view wave_height_map = "WaterbumpB01.bmp";
+constexpr std::string_view default_reflection = "skywrapE.bmp";
 constexpr std::string_view steam_executable = "DLSteamEdition.exe";
 
 std::string lower(std::string_view text) {
@@ -30,8 +30,8 @@ std::string lower(std::string_view text) {
     return result;
 }
 
-// The picture that the first segment with the level has its water mirror.
-std::string mirrored_on(const data::SegmentTable* segments, const std::string& level) {
+// The environment map that the first segment with the level has its water reflect.
+std::string reflection_of(const data::SegmentTable* segments, const std::string& level) {
     if (segments != nullptr) {
         const auto wanted = lower(level);
         for (const auto& segment : segments->segments) {
@@ -42,7 +42,7 @@ std::string mirrored_on(const data::SegmentTable* segments, const std::string& l
             }
         }
     }
-    return std::string(mirrored_at_the_start);
+    return std::string(default_reflection);
 }
 
 // The first segment with the level that sets something while the party is on it.
@@ -98,20 +98,20 @@ std::size_t LevelLibrary::find(std::string_view name) const {
     return static_cast<std::size_t>(found - names_.begin());
 }
 
-std::optional<level::WaterPictures> LevelLibrary::water_of(const std::string& level) const {
-    const auto mirrored = mirrored_on(segments_, level);
+std::optional<level::WaterTextures> LevelLibrary::water_of(const std::string& level) const {
+    const auto mirrored = reflection_of(segments_, level);
     try {
         const auto folder = formats::find_file_ignoring_case(game_dir_, water_folder);
-        const auto picture = [&](std::string_view name) {
+        const auto image = [&](std::string_view name) {
             const auto path = folder ? formats::find_file_ignoring_case(*folder, name) : std::nullopt;
             if (!path) {
                 throw std::runtime_error("no " + std::string(water_folder) + "/" + std::string(name));
             }
             return formats::read_file(*path);
         };
-        return level::WaterPictures{
-            formats::read_bmp_with_alpha(picture(mirrored)),
-            level::WavePicture::from_heights(formats::read_indexed_bmp(picture(wave_heights)))};
+        return level::WaterTextures{
+            formats::read_bmp_with_alpha(image(mirrored)),
+            level::WaveBumpMap::from_heights(formats::read_indexed_bmp(image(wave_height_map)))};
     } catch (const std::exception& error) {
         std::cerr << "dlview: " << level << ": no water, " << error.what() << '\n';
         return std::nullopt;
@@ -146,7 +146,7 @@ Level LevelLibrary::load(std::size_t index) const {
         level.mesh = level::LevelMesh::build(bsp, sizes);
     }
     for (const auto& texture : textures) {
-        level.textures.push_back(level::pictures(texture));
+        level.textures.push_back(level::images(texture));
     }
 
     if (const auto nodes = file(".nvs"), leaves = file(".l2n"); nodes && leaves) {

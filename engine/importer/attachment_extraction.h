@@ -8,13 +8,13 @@
 
 namespace odl::importer {
 
-// Reads the table of the bones that things are attached to and runs the game's own routines
+// Reads the table of the bones that objects are attached to and runs the game's own routines
 // for each of `body_count` bodies and for one past them: the routine that makes a creature's
 // object, those that pick a body's sockets and its hair, and those that give the model shown
 // in place of an item's. The source is left unset.
 data::AttachmentTable extract_attachments(const PeImage& image, std::size_t body_count);
 
-// Where the routine that dresses a creature starts.
+// The entry address of the routine that dresses a creature.
 std::uint32_t dress_routine(const PeImage& image);
 
 } // namespace odl::importer

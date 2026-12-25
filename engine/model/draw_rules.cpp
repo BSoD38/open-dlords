@@ -8,7 +8,7 @@ namespace odl::model {
 
 namespace {
 
-// The game takes a whole texture off again once the first vertex has moved this far.
+// The game scrolls back by one whole texture once the first vertex's coordinate exceeds this.
 constexpr float farthest_coordinate = 2.0F;
 
 float step(int amount, float coordinate, float seconds) {

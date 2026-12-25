@@ -3,7 +3,7 @@
 #include "engine/level/creatures.h"
 #include "engine/level/items.h"
 #include "engine/level/props.h"
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 #include "engine/terrain/ground.h"
 
 #include <algorithm>
@@ -18,7 +18,7 @@ using formats::Terrain;
 constexpr std::int32_t last_point = static_cast<std::int32_t>(Terrain::blocks_per_side * Terrain::cells_per_block) - 1;
 // The radius and the height of a kind that does not give its own.
 constexpr float unsized = 512.0F;
-// A large bush, whose ball the game makes of its kind's radius and height.
+// A large bush, whose bounding sphere the game makes of its kind's radius and height.
 constexpr std::uint16_t wide_bush = 17;
 
 std::int32_t point_at(float along) {
@@ -46,15 +46,15 @@ bool made(const formats::TerrainPlacement& placement) {
     return (placement.flags & TerrainPlacement::Present) != 0 && (placement.flags & TerrainPlacement::Gone) == 0;
 }
 
-// The ball the game takes a thing for and its share of the day's light. `unmeasured` is the
-// radius of a thing with nothing to measure.
-void measure(SceneryProp& thing, const std::vector<formats::Vec3>& measured, float unmeasured,
+// The bounding sphere the game gives an object and its share of the daylight. `unmeasured` is
+// the radius of an object without vertices to bound.
+void measure(SceneryProp& thing, const std::vector<formats::Vec3>& bounds_vertices, float unmeasured,
              const ShadeAt& shade_at) {
-    if (const auto ball = level::ball_of(measured, thing.placement)) {
-        thing.centre = {ball->centre.x * level::world_units_per_level_unit,
-                        ball->centre.y * level::world_units_per_level_unit,
-                        ball->centre.z * level::world_units_per_level_unit};
-        thing.radius = ball->radius * level::world_units_per_level_unit;
+    if (const auto sphere = level::bounding_sphere_of(bounds_vertices, thing.transform)) {
+        thing.centre = {sphere->centre.x * level::world_units_per_level_unit,
+                        sphere->centre.y * level::world_units_per_level_unit,
+                        sphere->centre.z * level::world_units_per_level_unit};
+        thing.radius = sphere->radius * level::world_units_per_level_unit;
     } else {
         thing.centre = thing.position;
         thing.radius = unmeasured;
@@ -91,8 +91,8 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
         ++scenery.switched_off;
         return;
     }
-    const auto* measured = tables.measured(model);
-    if (measured == nullptr) {
+    const auto* bounds_vertices = tables.bounds_vertices(model);
+    if (bounds_vertices == nullptr) {
         ++scenery.without_model;
         return;
     }
@@ -104,9 +104,10 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
     if (prop.position.y == 0.0F) {
         prop.position.y = height_at(grid, prop.position.x - corner.x, prop.position.z - corner.z);
     }
-    prop.placement = model::placement(prop.position, asked.angles, tables.models.models[model].scale * asked.scale);
+    prop.transform = model::world_transform(prop.position, asked.angles,
+                                            tables.models.models[model].scale * asked.scale);
     const bool sized = (kind.flags & formats::PropRecord::Sized) != 0;
-    measure(prop, *measured, sized ? kind.radius : unsized, shade_at);
+    measure(prop, *bounds_vertices, sized ? kind.radius : unsized, shade_at);
     if (number == wide_bush) {
         prop.radius = 2.0F * (sized ? std::max(kind.radius, kind.height) : unsized);
     }
@@ -165,7 +166,7 @@ Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements,
 Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                             const formats::TerrainGrid& grid, const MonsterTables& tables, const ShadeAt& shade_at) {
     const auto corner = corner_of(block);
-    const level::RestingPlace on_the_ground = [&](const formats::Vec3& place) {
+    const level::RestingPosition on_the_ground = [&](const formats::Vec3& place) {
         return std::optional(
             formats::Vec3{place.x, height_at(grid, place.x - corner.x, place.z - corner.z), place.z});
     };
@@ -193,8 +194,8 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
             ++monsters.unseen;
             continue;
         }
-        const auto* measured = tables.measured(creature->body);
-        if (measured == nullptr) {
+        const auto* bounds_vertices = tables.bounds_vertices(creature->body);
+        if (bounds_vertices == nullptr) {
             ++monsters.without_model;
             continue;
         }
@@ -202,9 +203,9 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
         monster.kind = creature->kind;
         monster.model = creature->body;
         monster.position = creature->position;
-        monster.placement = creature->placement;
+        monster.transform = creature->transform;
         const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature->kind));
-        measure(monster, *measured, static_cast<float>(std::max(kind.radius, 0)), shade_at);
+        measure(monster, *bounds_vertices, static_cast<float>(std::max(kind.radius, 0)), shade_at);
         monsters.monsters.push_back(monster);
         if (!creature->swaps.empty() && tables.dressed_can_be_had &&
             tables.dressed_can_be_had(creature->body, creature->swaps)) {
@@ -214,7 +215,7 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
             WornPiece piece{monsters.monsters.size() - 1, attachment.model, std::nullopt, 1.0F};
             if (attachment.socket) {
                 piece.bone = tables.bone_of(creature->body, tables.gear->attachments.sockets[*attachment.socket]);
-                piece.against_the_body =
+                piece.scale_relative_to_body =
                     model::size_against_body(tables.gear->models.find(attachment.model)->scale,
                                              tables.bodies.body(creature->body).model.scale);
             }
@@ -224,7 +225,7 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
                                         worn_on_the_body ? std::optional(creature->body) : std::nullopt)) {
                 monsters.pieces.push_back(piece);
             } else {
-                ++monsters.pieces_left_out;
+                ++monsters.pieces_skipped;
             }
         }
     }
@@ -255,8 +256,8 @@ Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std
             position.y = height_at(grid, position.x - corner.x, position.z - corner.z) + level::item_over_the_ground;
         }
         const auto made_item = level::lying(placement.number, position, placement.angles, tables.items, tables.models);
-        const auto* measured = made_item.item ? tables.measured(made_item.item->model) : nullptr;
-        if (measured == nullptr) {
+        const auto* bounds_vertices = made_item.item ? tables.bounds_vertices(made_item.item->model) : nullptr;
+        if (bounds_vertices == nullptr) {
             ++(made_item.item || made_item.refused == level::Lying::Refused::NothingToDraw ? items.without_model
                                                                                            : items.refused);
             continue;
@@ -265,14 +266,14 @@ Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std
         item.kind = made_item.item->item;
         item.model = made_item.item->model;
         item.position = position;
-        item.placement = made_item.item->placement;
-        measure(item, *measured, unmeasured, shade_at);
+        item.transform = made_item.item->transform;
+        measure(item, *bounds_vertices, unmeasured, shade_at);
         items.items.push_back(item);
     }
     return items;
 }
 
-PropReach prop_reach(float view_distance) {
+PropDrawDistance prop_draw_distance(float view_distance) {
     constexpr float fade_starts_short_by = 8192.0F;
     constexpr float fade_ends_short_by = 2048.0F;
     return {view_distance - fade_starts_short_by, view_distance - fade_ends_short_by};

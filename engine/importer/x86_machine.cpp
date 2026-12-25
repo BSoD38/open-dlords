@@ -47,12 +47,12 @@ std::string missing_memory_message(std::uint32_t address) {
     return text;
 }
 
-// Of the low byte, as the processor counts it.
+// Of the low byte only, as the parity flag is defined.
 bool even_parity(std::uint32_t value) {
     return std::popcount(value & 0xFF) % 2 == 0;
 }
 
-// What a comparison leaves in the status word.
+// The condition codes a comparison leaves in the x87 status word.
 constexpr std::uint16_t float_below = 0x0100;
 constexpr std::uint16_t float_equal = 0x4000;
 constexpr std::uint16_t float_unordered = 0x4500;
@@ -805,7 +805,7 @@ void X86Machine::floating_point(std::uint8_t opcode) {
     float_at(0) = float_operation(modrm.reg, float_at(0), operand).value();
 }
 
-// The forms that name no memory: `second` picks the operation and the register ST(i).
+// The register forms (ModR/M mod 3): `second` picks the operation and the register ST(i).
 void X86Machine::float_registers(std::uint8_t opcode, std::uint8_t second) {
     const int operation = (second >> 3) & 7;
     const std::size_t other = second & 7;
@@ -849,8 +849,8 @@ void X86Machine::float_registers(std::uint8_t opcode, std::uint8_t second) {
             float_pop();
         }
     } else if (opcode == 0xD8 || opcode == 0xDC || opcode == 0xDE) {
-        // DC and DE put the result in ST(i), where the two ways round of a subtraction
-        // and of a division trade places.
+        // DC and DE put the result in ST(i), where the plain and reversed forms of
+        // subtraction and of division trade places.
         const auto result = float_operation(operation, float_at(0), float_at(other));
         if (!result) {
             unsupported();

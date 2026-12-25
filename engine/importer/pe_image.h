@@ -8,7 +8,7 @@
 
 namespace odl::importer {
 
-// A 32-bit Windows executable, addressed the way it is laid out in memory.
+// A 32-bit Windows executable (PE32), addressed by virtual address.
 class PeImage {
 public:
     struct Section {

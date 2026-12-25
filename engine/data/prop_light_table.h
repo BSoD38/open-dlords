@@ -21,23 +21,23 @@ struct PropLight {
     std::uint16_t kind = 0;
     // Given only when the kind's record names an emitter.
     bool with_emitter = false;
-    // The light is at `of_bone` of where a bone of the prop's model is and `of_prop` of where the
-    // prop stands, moved by the rest. An empty name asks for no bone.
+    // The light is at `of_bone` times the position of a bone of the prop's model plus `of_prop`
+    // times the prop's position, offset by the rest. An empty name asks for no bone.
     std::string bone;
     float of_bone = 0;
     float of_prop = 0;
-    // Along the axes of the world, Y upright.
+    // In world space, Y up.
     formats::Vec3 offset;
-    // Upright, for each unit of the kind's height.
+    // Along the up axis, for each unit of the kind's height.
     float rise_by_height = 0;
     // With `a` the prop's Y angle: `ahead` along (sin a, 0, cos a), `aside` along (cos a, 0, -sin a).
     float ahead = 0;
     float aside = 0;
     std::array<std::uint8_t, 3> colour{};
-    // The light falls evenly from full where it is to nothing this far from it.
+    // Linear attenuation: full intensity at the light, none at this distance from it.
     float range = 0;
-    // Painted once on the walls of the level around the prop, where the others light the things
-    // near them for as long as the prop is there.
+    // Baked once into the lightmap of the level's walls around the prop, where the others light
+    // the objects near them for as long as the prop is there.
     bool on_walls = false;
 
     bool operator==(const PropLight&) const = default;
@@ -54,20 +54,20 @@ struct PropLightTable {
     SourceId source;
     // By kind, those of one kind in the order the game makes them.
     std::vector<PropLight> lights;
-    // What the game has a thing take of the light on it, unless it is a prop of a kind below.
+    // The light factors the game gives an object, unless it is a prop of a kind below.
     LightFactors usual;
-    // The kinds of prop that the game lights by the numbers of their models where there is no
-    // terrain, in rising order.
+    // The kinds of prop that the game lights by the light factors of their models where there is
+    // no terrain, in ascending order.
     std::vector<std::uint16_t> lit_by_their_models;
-    // The kinds on which it shows no highlight there, in rising order. None is in both lists.
-    std::vector<std::uint16_t> without_highlight;
+    // The kinds that get no specular highlight there, in ascending order. None is in both lists.
+    std::vector<std::uint16_t> without_specular;
     // The same two lists for where there is terrain, where the game goes by other kinds.
     std::vector<std::uint16_t> outdoors_lit_by_their_models;
     std::vector<std::uint16_t> outdoors_without_highlight;
 
     // The lights of a kind, those it has only with an emitter among them when `has_emitter`.
     std::vector<PropLight> of(std::uint16_t kind, bool has_emitter) const;
-    // What a prop takes of the light on it where there is no terrain, and where there is.
+    // The light factors of a prop where there is no terrain, and where there is.
     LightFactors factors_of(std::uint16_t kind, const Model& model) const;
     LightFactors outdoor_factors_of(std::uint16_t kind, const Model& model) const;
 

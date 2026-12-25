@@ -10,9 +10,9 @@
 #include <string_view>
 #include <vector>
 
-// Builds a Granny file out of sections whose pointers are given by where they lead.
+// Builds a Granny file out of sections whose pointer fixups are given by their targets.
 struct Gr2Builder {
-    using Place = odl::formats::Gr2File::Place;
+    using Location = odl::formats::Gr2File::Location;
     using Kind = odl::formats::Gr2Kind;
 
     static constexpr std::uint32_t objects = 0;
@@ -21,13 +21,13 @@ struct Gr2Builder {
 
     struct Pointer {
         std::uint32_t from = 0;
-        Place to;
+        Location to;
     };
 
     struct Section {
         ByteBuilder data;
         std::vector<Pointer> pointers;
-        std::uint32_t packing = 0;
+        std::uint32_t compression = 0;
         std::uint32_t alignment = 4;
         std::optional<std::uint32_t> first_16bit; // the section's end when not given
         std::optional<std::uint32_t> first_8bit;
@@ -38,7 +38,7 @@ struct Gr2Builder {
     struct Member {
         Kind kind;
         std::string_view name;
-        std::optional<Place> type = std::nullopt;
+        std::optional<Location> type = std::nullopt;
         std::uint32_t count = 0;
     };
 
@@ -46,7 +46,7 @@ struct Gr2Builder {
         Gr2Builder& file;
         std::uint32_t section;
 
-        Place here() const { return file.end(section); }
+        Location here() const { return file.end(section); }
         Writer& u8(std::uint8_t value) { return put([&](ByteBuilder& b) { b.u8(value); }); }
         Writer& i16(std::int16_t value) { return put([&](ByteBuilder& b) { b.i16(value); }); }
         Writer& u16(std::uint16_t value) { return put([&](ByteBuilder& b) { b.u16(value); }); }
@@ -60,16 +60,16 @@ struct Gr2Builder {
             return *this;
         }
 
-        Writer& pointer(std::optional<Place> to) {
+        Writer& pointer(std::optional<Location> to) {
             if (to) {
                 file.sections[section].pointers.push_back({here().offset, *to});
             }
             return u32(0);
         }
         Writer& text(std::string_view value) { return pointer(file.text(value)); }
-        Writer& array(std::uint32_t count, std::optional<Place> first) { return u32(count).pointer(first); }
-        Writer& variant(std::optional<Place> type, std::optional<Place> to) { return pointer(type).pointer(to); }
-        Writer& variant_array(std::optional<Place> type, std::uint32_t count, std::optional<Place> first) {
+        Writer& array(std::uint32_t count, std::optional<Location> first) { return u32(count).pointer(first); }
+        Writer& variant(std::optional<Location> type, std::optional<Location> to) { return pointer(type).pointer(to); }
+        Writer& variant_array(std::optional<Location> type, std::uint32_t count, std::optional<Location> first) {
             return pointer(type).u32(count).pointer(first);
         }
         Writer& transform(const odl::formats::Gr2Transform& value) {
@@ -99,31 +99,31 @@ struct Gr2Builder {
                                        0x84, 0x72, 0x8C, 0x7E, 0x5E, 0x19, 0x00, 0x1E};
     std::uint32_t revision = 6;
     std::uint32_t tag = 0x80000010;
-    Place root_type{types, 0};
-    Place root{objects, 0};
+    Location root_type{types, 0};
+    Location root{objects, 0};
     std::optional<std::uint32_t> said_file_size;
 
-    Place end(std::uint32_t section) const {
+    Location end(std::uint32_t section) const {
         return {section, static_cast<std::uint32_t>(sections[section].data.bytes.size())};
     }
 
     Writer in(std::uint32_t section) { return {*this, section}; }
 
-    Place text(std::string_view value) {
-        const Place place = end(texts);
+    Location text(std::string_view value) {
+        const Location location = end(texts);
         sections[texts].data.c_string(value);
-        return place;
+        return location;
     }
 
-    Place type(std::initializer_list<Member> members) {
-        const Place place = end(types);
+    Location type(std::initializer_list<Member> members) {
+        const Location location = end(types);
         auto writer = in(types);
         for (const auto& member : members) {
             writer.u32(static_cast<std::uint32_t>(member.kind)).text(member.name).pointer(member.type).u32(member.count);
             writer.u32(0).u32(0).u32(0).u32(0);
         }
         writer.u32(0).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0);
-        return place;
+        return location;
     }
 
     std::vector<std::byte> build() const {
@@ -138,7 +138,7 @@ struct Gr2Builder {
             const auto size = static_cast<std::uint32_t>(section.data.bytes.size());
             const std::size_t pointers_at = position;
             position += section.pointers.size() * 12;
-            table.u32(section.packing).u32(static_cast<std::uint32_t>(position));
+            table.u32(section.compression).u32(static_cast<std::uint32_t>(position));
             table.u32(static_cast<std::uint32_t>(stored.size())).u32(section.said_size.value_or(size));
             table.u32(section.alignment).u32(section.first_16bit.value_or(size)).u32(section.first_8bit.value_or(size));
             table.u32(static_cast<std::uint32_t>(pointers_at)).u32(static_cast<std::uint32_t>(section.pointers.size()));

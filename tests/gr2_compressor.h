@@ -2,7 +2,7 @@
 
 #include "engine/formats/gr2_oodle0.h"
 #include "engine/formats/gr2_oodle1.h"
-#include "engine/formats/gr2_packing.h"
+#include "engine/formats/gr2_compression.h"
 
 #include <algorithm>
 #include <array>
@@ -14,9 +14,9 @@
 #include <stdexcept>
 #include <vector>
 
-// Packers for the two ways a Granny section is packed, for making test files. They share the library's
+// Compressors for the two ways a Granny section is compressed, for making test files. They share the library's
 // tables of weights and do the rest themselves.
-namespace gr2_packer {
+namespace gr2_compressor {
 
 using namespace odl::formats::gr2;
 
@@ -38,7 +38,7 @@ inline std::uint32_t length_symbol_within(std::size_t length) {
     return static_cast<std::uint32_t>(std::min<std::size_t>(length, 61)) - 1;
 }
 
-// Copies start within the run, as far back as the last place the same three bytes were seen.
+// Copies start within the run, as far back as the last position the same three bytes were seen.
 inline std::vector<Token> tokens_of(std::span<const std::byte> run) {
     std::vector<Token> tokens;
     std::map<std::array<std::byte, 3>, std::size_t> seen;
@@ -78,7 +78,7 @@ inline std::uint32_t group_shift(std::uint32_t length_symbol) {
     return (3 - std::min(length_symbol / 16, 3u)) * 8;
 }
 
-// What a run's twelve bytes say, but for the distinct distances, which each packing counts its own way.
+// What a run's twelve bytes say, but for the distinct distances, which each compression counts its own way.
 inline RunSettings settings_of(const std::vector<Token>& tokens) {
     RunSettings settings;
     std::set<std::uint32_t> literals;
@@ -91,7 +91,7 @@ inline RunSettings settings_of(const std::vector<Token>& tokens) {
             literals.insert(token.literal);
             settings.literal_limit = std::max(settings.literal_limit, std::uint32_t{token.literal} + 1);
         } else {
-            settings.reach = std::max(settings.reach, token.distance);
+            settings.max_distance = std::max(settings.max_distance, token.distance);
         }
     }
     settings.distinct_literals = static_cast<std::uint32_t>(literals.size());
@@ -105,13 +105,13 @@ inline RunSettings settings_of(const std::vector<Token>& tokens) {
     return settings;
 }
 
-inline void append_settings(std::vector<std::byte>& packed, const RunSettings& settings) {
-    const std::uint32_t words[3] = {settings.literal_limit | (settings.reach << 9),
-                                    settings.distinct_literals | (settings.distinct_reaches << 9),
+inline void append_settings(std::vector<std::byte>& compressed, const RunSettings& settings) {
+    const std::uint32_t words[3] = {settings.literal_limit | (settings.max_distance << 9),
+                                    settings.distinct_literals | (settings.distinct_distances << 9),
                                     settings.distinct_lengths};
     for (const std::uint32_t word : words) {
         for (int i = 0; i < 4; ++i) {
-            packed.push_back(static_cast<std::byte>((word >> (8 * i)) & 0xFF));
+            compressed.push_back(static_cast<std::byte>((word >> (8 * i)) & 0xFF));
         }
     }
 }
@@ -210,8 +210,8 @@ inline void put(Oodle0Table& table, ArithmeticWriter& writer, std::uint32_t valu
     put_or(table, writer, value, [&] { writer.plain(value, limit); });
 }
 
-inline std::vector<std::byte> pack_oodle0(std::span<const std::byte> data, const SectionRuns& runs) {
-    std::vector<std::byte> packed;
+inline std::vector<std::byte> compress_oodle0(std::span<const std::byte> data, const SectionRuns& runs) {
+    std::vector<std::byte> compressed;
     ArithmeticWriter writer;
     std::size_t position = 0;
     for (std::size_t run = 0; run < run_count; ++run) {
@@ -226,36 +226,37 @@ inline std::vector<std::byte> pack_oodle0(std::span<const std::byte> data, const
                 high_parts.insert((token.distance - 1) >> 2);
             }
         }
-        settings.distinct_reaches = static_cast<std::uint32_t>(high_parts.size());
-        append_settings(packed, settings);
+        settings.distinct_distances = static_cast<std::uint32_t>(high_parts.size());
+        append_settings(compressed, settings);
 
-        const std::uint32_t low_limit = std::min(settings.reach, 4u);
+        const std::uint32_t low_limit = std::min(settings.max_distance, 4u);
         Oodle0Table literals(settings.distinct_literals);
         Oodle0Table low_reaches(low_limit);
-        Oodle0Table high_reaches(settings.distinct_reaches);
+        Oodle0Table high_distances(settings.distinct_distances);
         std::vector<Oodle0Table> lengths;
         for (std::uint32_t before = 0; before < length_symbols; ++before) {
             lengths.emplace_back(settings.distinct_lengths_after(before));
         }
 
         std::uint32_t before = 0;
-        std::uint32_t unpacked = 0;
+        std::uint32_t decompressed = 0;
         for (const auto& token : tokens) {
             put(lengths[before], writer, token.length_symbol, length_symbols);
             before = token.length_symbol;
             if (token.length_symbol == 0) {
                 put(literals, writer, token.literal, settings.literal_limit);
-                ++unpacked;
+                ++decompressed;
             } else {
                 put(low_reaches, writer, (token.distance - 1) & 3, low_limit);
-                put(high_reaches, writer, (token.distance - 1) >> 2, (std::min(settings.reach, unpacked) >> 2) + 1);
-                unpacked += copy_length(token.length_symbol);
+                put(high_distances, writer, (token.distance - 1) >> 2,
+                    (std::min(settings.max_distance, decompressed) >> 2) + 1);
+                decompressed += copy_length(token.length_symbol);
             }
         }
     }
     const auto stream = writer.finish();
-    packed.insert(packed.end(), stream.begin(), stream.end());
-    return packed;
+    compressed.insert(compressed.end(), stream.begin(), stream.end());
+    return compressed;
 }
 
 // The counterpart of the reader's range decoder.
@@ -359,8 +360,8 @@ inline void put(Oodle1Table& table, RangeWriter& writer, std::uint32_t value, st
     put_or(table, writer, value, [&] { writer.plain(value, limit); });
 }
 
-inline std::vector<std::byte> pack_oodle1(std::span<const std::byte> data, const SectionRuns& runs) {
-    std::vector<std::byte> packed;
+inline std::vector<std::byte> compress_oodle1(std::span<const std::byte> data, const SectionRuns& runs) {
+    std::vector<std::byte> compressed;
     RangeWriter writer;
     std::size_t position = 0;
     for (std::size_t run = 0; run < run_count; ++run) {
@@ -375,12 +376,12 @@ inline std::vector<std::byte> pack_oodle1(std::span<const std::byte> data, const
             }
         }
         if (!high_parts.empty()) {
-            settings.distinct_reaches = static_cast<std::uint32_t>(high_parts.size() - 1) << 10;
+            settings.distinct_distances = static_cast<std::uint32_t>(high_parts.size() - 1) << 10;
         }
-        append_settings(packed, settings);
+        append_settings(compressed, settings);
 
-        const std::uint32_t low_limit = std::min(settings.reach + 1, 4u);
-        const std::uint32_t middle_limit = std::min((settings.reach >> 2) + 1, 256u);
+        const std::uint32_t low_limit = std::min(settings.max_distance + 1, 4u);
+        const std::uint32_t middle_limit = std::min((settings.max_distance >> 2) + 1, 256u);
         const std::uint32_t largest_literal = settings.literal_limit == 0 ? 0 : settings.literal_limit - 1;
         std::vector<Oodle1Table> literals(4, Oodle1Table(largest_literal, settings.distinct_literals));
         std::vector<Oodle1Table> lengths;
@@ -388,32 +389,34 @@ inline std::vector<std::byte> pack_oodle1(std::span<const std::byte> data, const
             lengths.emplace_back(length_symbols - 1, settings.distinct_lengths_after(before));
         }
         Oodle1Table low_reaches(low_limit - 1, low_limit);
-        Oodle1Table high_reaches(settings.reach >> 10, (settings.distinct_reaches >> 10) + 1);
-        std::vector<Oodle1Table> middle_reaches((settings.reach >> 10) + 1, Oodle1Table(middle_limit - 1, middle_limit));
+        Oodle1Table high_distances(settings.max_distance >> 10, (settings.distinct_distances >> 10) + 1);
+        std::vector<Oodle1Table> middle_distances((settings.max_distance >> 10) + 1,
+                                                  Oodle1Table(middle_limit - 1, middle_limit));
 
         std::uint32_t before = 0;
-        std::uint32_t unpacked = 0;
+        std::uint32_t decompressed = 0;
         for (const auto& token : tokens) {
             put(lengths[before], writer, token.length_symbol, length_symbols);
             before = token.length_symbol;
             if (token.length_symbol == 0) {
                 put(literals[position & 3], writer, token.literal, settings.literal_limit);
                 ++position;
-                ++unpacked;
+                ++decompressed;
             } else {
-                const std::uint32_t reach = std::min(settings.reach, unpacked);
+                const std::uint32_t max_distance = std::min(settings.max_distance, decompressed);
                 const std::uint32_t distance = token.distance - 1;
                 put(low_reaches, writer, distance & 3, low_limit);
-                put(high_reaches, writer, distance >> 10, (reach >> 10) + 1);
-                put(middle_reaches[distance >> 10], writer, (distance >> 2) & 0xFF, std::min((reach >> 2) + 1, 256u));
+                put(high_distances, writer, distance >> 10, (max_distance >> 10) + 1);
+                put(middle_distances[distance >> 10], writer, (distance >> 2) & 0xFF,
+                    std::min((max_distance >> 2) + 1, 256u));
                 position += copy_length(token.length_symbol);
-                unpacked += copy_length(token.length_symbol);
+                decompressed += copy_length(token.length_symbol);
             }
         }
     }
     const auto stream = writer.finish();
-    packed.insert(packed.end(), stream.begin(), stream.end());
-    return packed;
+    compressed.insert(compressed.end(), stream.begin(), stream.end());
+    return compressed;
 }
 
-} // namespace gr2_packer
+} // namespace gr2_compressor

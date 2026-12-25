@@ -32,8 +32,8 @@ struct ColourRun {
     std::vector<std::uint32_t> called;
 };
 
-// No renderer is there. Its pointers read as zero, so the call of one of its methods names
-// no routine of the image, and that call's arguments are what the renderer would have got.
+// No renderer exists. Its pointers read as zero, so a call of one of its methods targets no
+// routine of the image, and that call's arguments are what the renderer would have got.
 ColourRun run_rule(const PeImage& image, const FogColourCode& code, std::uint32_t rule,
                    const std::optional<Daylight>& daylight) {
     X86Machine machine(image);
@@ -74,8 +74,8 @@ struct DaylightCode {
     std::uint32_t hour_variable = 0;
 };
 
-// Of the routines the colour routine calls, the one for the daylight picks from a table
-// by the one global it loads, which is the hour.
+// Of the routines the colour routine calls, the one for the daylight indexes a table by
+// the one global it loads, which is the hour.
 DaylightCode find_daylight_code(const PeImage& image, const std::vector<std::uint32_t>& called) {
     std::optional<DaylightCode> found;
     for (const auto target : distinct(called)) {

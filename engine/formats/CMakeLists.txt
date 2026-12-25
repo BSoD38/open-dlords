@@ -8,7 +8,7 @@ odl_module(formats
         gr2_bink.cpp
         gr2_oodle0.cpp
         gr2_oodle1.cpp
-        gr2_packing.cpp
+        gr2_compression.cpp
         gr2_scene.cpp
         gr2_texture.cpp
         io.cpp
@@ -20,7 +20,7 @@ odl_module(formats
         npc_pak.cpp
         npc_script.cpp
         mip_levels.cpp
-        picture.cpp
+        image.cpp
         scene_tables.cpp
         string_table.cpp
         terrain.cpp

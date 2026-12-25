@@ -25,9 +25,9 @@ BlockSource BlockSource::reading(formats::TerrainFiles files) {
             shared->placements()};
 }
 
-BlockLoader::BlockLoader(BlockSource source, formats::IndexedPicture noise, std::optional<ScenerySource> scenery)
+BlockLoader::BlockLoader(BlockSource source, formats::IndexedImage noise, std::optional<ScenerySource> scenery)
     : source_(std::move(source)), noise_(std::move(noise)), scenery_(std::move(scenery)),
-      textures_given_(source_.texture_count, false), worker_([this] { work(); }) {}
+      textures_set_(source_.texture_count, false), worker_([this] { work(); }) {}
 
 BlockLoader::~BlockLoader() {
     {
@@ -120,8 +120,8 @@ LoadedBlock BlockLoader::load(std::uint32_t number) {
     for (const auto& tile : quadtree.tiles) {
         const bool brought = std::any_of(block.textures.begin(), block.textures.end(),
                                          [&](const GroundTexture& texture) { return texture.number == tile.texture; });
-        if (tile.texture < textures_given_.size() && !textures_given_[tile.texture] && !brought) {
-            block.textures.push_back({tile.texture, texture_levels(source_.texture(tile.texture))});
+        if (tile.texture < textures_set_.size() && !textures_set_[tile.texture] && !brought) {
+            block.textures.push_back({tile.texture, ground_mip_levels(source_.texture(tile.texture))});
         }
     }
     const auto grid = source_.grid(number);
@@ -130,7 +130,7 @@ LoadedBlock BlockLoader::load(std::uint32_t number) {
         load_scenery(block, grid);
     }
     for (const auto& texture : block.textures) {
-        textures_given_[texture.number] = true;
+        textures_set_[texture.number] = true;
     }
     return block;
 }
@@ -142,15 +142,15 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
 
     // The models that the block brings are kept apart until the block is whole.
     struct Meeting {
-        Measured& known;
+        BoundsVertices& known;
         const std::function<std::optional<model::Drawable>(std::size_t)>& read;
         std::vector<SceneryModel>& brought;
-        Measured met{};
+        BoundsVertices met{};
 
         // Of the first model of each that is read, where they are wanted.
         Bones* bones = nullptr;
 
-        const std::vector<formats::Vec3>* measured(std::size_t model) {
+        const std::vector<formats::Vec3>* bounds_vertices(std::size_t model) {
             auto found = known.find(model);
             if (found == known.end()) {
                 found = met.find(model);
@@ -158,7 +158,7 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
                     auto drawable = read(model);
                     found = met.emplace(model, std::nullopt).first;
                     if (drawable) {
-                        found->second = level::measured_vertices(*drawable, drawable->first_posture());
+                        found->second = level::bounds_vertices(*drawable, drawable->initial_pose());
                         if (bones != nullptr && !drawable->models.empty()) {
                             auto& names = (*bones)[model];
                             for (const auto& bone : drawable->models.front().bones) {
@@ -172,8 +172,8 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
             return found->second ? &*found->second : nullptr;
         }
     };
-    Meeting models{measured_, scenery_->model, block.models};
-    const auto measured = [&](std::size_t model) { return models.measured(model); };
+    Meeting models{bounds_vertices_, scenery_->model, block.models};
+    const auto bounds_vertices = [&](std::size_t model) { return models.bounds_vertices(model); };
 
     std::unordered_map<std::size_t, formats::TerrainGrid> neighbours;
     const auto shade_at = [&](std::int32_t x, std::int32_t z) -> std::optional<std::uint8_t> {
@@ -192,17 +192,17 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         return points->at(static_cast<std::size_t>(x % cells), static_cast<std::size_t>(z % cells)).shade;
     };
 
-    decltype(tall_) seen;
-    const auto tall = [&](std::size_t kind) {
-        auto known = tall_.find(kind);
-        if (known == tall_.end()) {
+    decltype(height_per_width_) seen;
+    const auto height_per_width = [&](std::size_t kind) {
+        auto known = height_per_width_.find(kind);
+        if (known == height_per_width_.end()) {
             known = seen.find(kind);
             if (known == seen.end()) {
-                auto picture = scenery_->sprite(kind);
+                auto image = scenery_->sprite(kind);
                 known = seen.emplace(kind, std::nullopt).first;
-                if (picture && picture->width != 0) {
-                    known->second = picture->height / picture->width;
-                    block.pictures.push_back({kind, std::move(*picture)});
+                if (image && image->width != 0) {
+                    known->second = image->height / image->width;
+                    block.images.push_back({kind, std::move(*image)});
                 }
             }
         }
@@ -210,17 +210,18 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
     };
 
     const auto objects = source_.objects ? source_.objects(block.number) : std::vector<formats::TerrainObject>{};
-    const SceneryTables tables{scenery_->kinds, scenery_->models, measured, scenery_->lit_by_their_models};
+    const SceneryTables tables{scenery_->kinds, scenery_->models, bounds_vertices, scenery_->lit_by_their_models};
     block.scenery = scenery_of(objects, block.number, grid, tables, shade_at);
     block.placed = placed_scenery_of(source_.placements, block.number, grid, tables, shade_at);
     if (scenery_->sprite) {
-        block.cover = cover_of(objects, block.number, grid, {scenery_->sprites, tall}, shade_at, scenery_->rules);
+        block.cover = cover_of(objects, block.number, grid, {scenery_->sprites, height_per_width}, shade_at,
+                               scenery_->rules);
     }
     if (const auto& inhabitants = scenery_->inhabitants) {
         Bones bones_met;
         Worn worn_met;
-        Meeting bodies{measured_bodies_, inhabitants->body, block.bodies, {}, &bones_met};
-        Meeting item_models{measured_item_models_, inhabitants->item_model, block.item_models};
+        Meeting bodies{body_bounds_vertices_, inhabitants->body, block.bodies, {}, &bones_met};
+        Meeting item_models{item_model_bounds_vertices_, inhabitants->item_model, block.item_models};
         const auto gear = inhabitants->attachments
                               ? std::optional(level::GearTables{inhabitants->items, inhabitants->item_models,
                                                                 *inhabitants->attachments,
@@ -241,7 +242,7 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         };
         const auto piece_can_be_had = [&](std::size_t model, std::optional<std::size_t> worn_by) {
             if (!worn_by) {
-                return item_models.measured(model) != nullptr;
+                return item_models.bounds_vertices(model) != nullptr;
             }
             const std::pair wearing(model, *worn_by);
             auto found = worn_.find(wearing);
@@ -275,21 +276,21 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         };
         block.monsters = placed_monsters_of(
             source_.placements, block.number, grid,
-            {inhabitants->monsters, inhabitants->bodies, [&](std::size_t body) { return bodies.measured(body); },
+            {inhabitants->monsters, inhabitants->bodies, [&](std::size_t body) { return bodies.bounds_vertices(body); },
              gear ? &*gear : nullptr, bone_of, piece_can_be_had, dressed_can_be_had},
             shade_at);
         block.items = placed_items_of(source_.placements, block.number, grid,
                                       {inhabitants->items, inhabitants->item_models,
-                                       [&](std::size_t model) { return item_models.measured(model); }},
+                                       [&](std::size_t model) { return item_models.bounds_vertices(model); }},
                                       shade_at);
-        measured_bodies_.merge(bodies.met);
-        measured_item_models_.merge(item_models.met);
+        body_bounds_vertices_.merge(bodies.met);
+        item_model_bounds_vertices_.merge(item_models.met);
         bones_of_bodies_.merge(bones_met);
         worn_.merge(worn_met);
         dressed_.merge(dressed_met);
     }
-    measured_.merge(models.met);
-    tall_.merge(seen);
+    bounds_vertices_.merge(models.met);
+    height_per_width_.merge(seen);
 }
 
 } // namespace odl::terrain

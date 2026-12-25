@@ -12,14 +12,14 @@ struct TerrainOptions {
     std::filesystem::path game_dir;
     std::optional<std::filesystem::path> shot;
     VkExtent2D size{1280, 720};
-    // In world units, looking along the world's z. Without it the camera stands where the party
-    // arrives, turned as the party is.
+    // In world units, looking along the world's z. Without it the camera is placed where the
+    // party arrives, facing as the party does.
     std::optional<glm::dvec3> position;
     // One of the entries the game brings the party to the overworld by.
     std::optional<std::uint8_t> arrival;
     std::optional<float> yaw;
     std::optional<float> pitch;
-    // In radians, from the bottom of the frame to its top. Without it, what the game shows.
+    // The vertical field of view in radians. Without it, the game's.
     std::optional<float> field_of_view;
     bool textured = true;
     bool lit = true;
@@ -42,17 +42,17 @@ struct TerrainOptions {
     bool sky = true;
     // Of the day, from 0 to 24.
     float hour = 12.0F;
-    // How long the overworld's clock has run when a shot is taken.
+    // How long the overworld's clock has run when a screenshot is taken.
     float seconds = 0.0F;
-    // How far the ground is drawn, in cells. Without it, as far as the game's view goes. The fog
-    // starts and ends as many times as far as the game's as the reach is of the game's.
-    std::optional<float> reach;
+    // The view distance of the ground, in cells. Without it, the game's. The fog's start and end
+    // are scaled by its ratio to the game's.
+    std::optional<float> view_distance;
     std::filesystem::path import_dir;
-    // In a window, how many frames to show before leaving; with a shot, how many times to draw
-    // the picture, to say how long a frame takes.
+    // In a window, how many frames to present before exiting; with a screenshot, how many times
+    // to render the frame, to report the frame time.
     std::optional<std::uint64_t> frames;
-    // In a window: show frames at the display's rate, not as fast as they are drawn.
-    bool wait_for_display = true;
+    // In a window: present frames at the display's refresh rate, not as fast as they are rendered.
+    bool vsync = true;
     odl::render::DeviceOptions device;
 };
 

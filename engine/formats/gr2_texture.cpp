@@ -81,10 +81,10 @@ std::vector<std::byte> Gr2Scene::Texture::rgba() const {
         if (has_alpha()) {
             flags |= gr2::bink_flags::alpha;
         }
-        return gr2::unpack_bink_picture(mip_levels.front().pixels, width, height, flags);
+        return gr2::decompress_bink_image(mip_levels.front().pixels, width, height, flags);
     }
     default:
-        throw FormatError("gr2: a texture packed in a way the reader does not know");
+        throw FormatError("gr2: a texture compressed in a way the reader does not know");
     }
 }
 

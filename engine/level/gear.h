@@ -29,16 +29,16 @@ enum Socket : std::uint8_t {
 // The game numbers the monsters it places from here, after the party.
 inline constexpr std::uint32_t first_placed_creature = 8;
 
-inline constexpr std::size_t most_worn = 10;
-inline constexpr std::size_t most_attachments = 16;
+inline constexpr std::size_t max_worn = 10;
+inline constexpr std::size_t max_attachments = 16;
 
-// A thing that a creature wears or holds, as it is drawn.
+// An item that a creature wears or holds, as it is drawn.
 struct Attachment {
     std::uint16_t item = 0;
     // A number of the table of item models.
     std::uint16_t model = 0;
-    // The bone it is held at. Without one it is a head piece worn in place of hair, a model on
-    // the body's own skeleton that moves as the body does.
+    // The socket (bone) it is attached to. Without one it is a head piece worn in place of
+    // hair, a model on the body's own skeleton that takes the body's pose.
     std::optional<std::uint8_t> socket;
 
     bool operator==(const Attachment&) const = default;
@@ -65,18 +65,17 @@ std::vector<std::uint16_t> rolled_gear(const formats::MonsterRecord& record, con
 
 // What a monster of a record shows of the items it wears (1.5C `0047e580`, `00510920`): each
 // with the model the game attaches for a creature of its body. A piece the game has no model
-// or no socket for is left out. A monster that the game dresses as it dresses the party has
+// or no socket for is skipped. A monster that the game dresses as it dresses the party has
 // the hair of its body besides (1.5C `00482500`), as the helm it wears leaves it.
 std::vector<Attachment> attachments_of(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
                                        const GearTables& tables);
 
 // The bodies of the monsters that the game dresses as it dresses the party: their armour is
-// textures on the body, and they have hair of their own.
+// texture swaps on the body, and they have hair of their own.
 bool dressed_as_the_party(std::int32_t body);
 
-// The textures a monster shows in place of its body's own (1.5C `0047e580`), in the order
-// in which the game takes them: of two for one texture, the first counts. `kind` is the number
-// of its record.
+// The texture swaps of a monster's body (1.5C `0047e580`), in the order in which the game
+// takes them: of two for one texture, the first counts. `kind` is the number of its record.
 std::vector<data::TextureSwap> texture_swaps_of(const formats::MonsterRecord& record, std::uint16_t kind,
                                                 std::span<const std::uint16_t> worn, const GearTables& tables);
 

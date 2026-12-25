@@ -11,17 +11,17 @@ namespace odl::render {
 
 namespace {
 
-glm::dvec3 in_doubles(const formats::Vec3& place) {
-    return {place.x, place.y, place.z};
+glm::dvec3 in_doubles(const formats::Vec3& position) {
+    return {position.x, position.y, position.z};
 }
 
 glm::vec3 as_glm(const formats::Vec3& v) {
     return {v.x, v.y, v.z};
 }
 
-Sun as_the_renderer_takes(const terrain::Sun& sun) {
-    return {as_glm(sun.aside_by_radius), as_glm(sun.raised), sun.reach_by_radius, glm::make_vec3(sun.colour.data()),
-            glm::make_vec3(sun.ambient.data()), sun.lift_in_shade, sun.lift_by_light};
+Sun to_render_sun(const terrain::Sun& sun) {
+    return {as_glm(sun.offset_per_radius), as_glm(sun.offset), sun.range_per_radius, glm::make_vec3(sun.colour.data()),
+            glm::make_vec3(sun.ambient.data()), sun.ambient_boost_in_shade, sun.ambient_boost_by_light};
 }
 
 } // namespace
@@ -64,8 +64,8 @@ void SceneryRenderer::set_dressed_body(std::size_t body, std::vector<data::Textu
     dressed_by_number_.emplace(std::pair(body, std::move(swaps)), models_.add(std::move(drawable)));
 }
 
-SceneryRenderer::Props SceneryRenderer::made_of(std::uint32_t block, const std::vector<terrain::SceneryProp>& props,
-                                                const ModelNumbers& numbers, const char* what) const {
+SceneryRenderer::Props SceneryRenderer::make_props(std::uint32_t block, const std::vector<terrain::SceneryProp>& props,
+                                                   const ModelNumbers& numbers, const char* what) const {
     constexpr float full_light = 255.0F;
     Props made;
     made.low = glm::dvec3(std::numeric_limits<double>::max());
@@ -77,48 +77,48 @@ SceneryRenderer::Props SceneryRenderer::made_of(std::uint32_t block, const std::
             throw RenderError("block " + std::to_string(block) + " has something of " + what + " " +
                               std::to_string(prop.model) + ", which the scenery was not given");
         }
-        auto turned = glm::make_mat4(prop.placement.data());
-        turned[3] = glm::vec4(0.0F, 0.0F, 0.0F, 1.0F);
+        auto rotation_scale = glm::make_mat4(prop.transform.data());
+        rotation_scale[3] = glm::vec4(0.0F, 0.0F, 0.0F, 1.0F);
         const auto centre = in_doubles(prop.centre);
-        const auto place = in_doubles(prop.position);
+        const auto position = in_doubles(prop.position);
         auto own_light = in_the_shared_sun;
         if (prop.factors) {
             own_light = static_cast<std::uint32_t>(made.own_light.size());
             made.own_light.push_back({*prop.factors, prop.shade});
         }
-        made.props.push_back({static_cast<std::uint32_t>(model->second), own_light, turned, place, centre,
+        made.props.push_back({static_cast<std::uint32_t>(model->second), own_light, rotation_scale, position, centre,
                               prop.radius, static_cast<float>(prop.shade) / full_light});
-        made.low = glm::min(made.low, glm::min(centre - double{prop.radius}, place));
-        made.high = glm::max(made.high, glm::max(centre + double{prop.radius}, place));
-        // The leaves of a tree reach out of the ball the game takes it for.
-        take_in(made, place, turned, models_.bound(model->second));
+        made.low = glm::min(made.low, glm::min(centre - double{prop.radius}, position));
+        made.high = glm::max(made.high, glm::max(centre + double{prop.radius}, position));
+        // The leaves of a tree extend beyond the bounding sphere the game gives it.
+        extend_bounds(made, position, rotation_scale, models_.bounding_sphere(model->second));
     }
     return made;
 }
 
-void SceneryRenderer::take_in(Props& props, const glm::dvec3& place, const glm::mat4& turned,
-                              const ModelRenderer::Sphere& drawn, double slack) {
-    const auto from_its_place = ModelRenderer::upright() * turned * glm::vec4(drawn.centre, 1.0F);
-    const auto middle = place + glm::dvec3(glm::vec3(from_its_place));
-    const double reach = double{drawn.radius} * glm::length(glm::vec3(turned[0])) + slack;
-    props.low = glm::min(props.low, middle - reach);
-    props.high = glm::max(props.high, middle + reach);
+void SceneryRenderer::extend_bounds(Props& props, const glm::dvec3& position, const glm::mat4& rotation_scale,
+                                    const ModelRenderer::BoundingSphere& drawn, double margin) {
+    const auto from_its_place = ModelRenderer::axis_conversion() * rotation_scale * glm::vec4(drawn.centre, 1.0F);
+    const auto centre = position + glm::dvec3(glm::vec3(from_its_place));
+    const double extent = double{drawn.radius} * glm::length(glm::vec3(rotation_scale[0])) + margin;
+    props.low = glm::min(props.low, centre - extent);
+    props.high = glm::max(props.high, centre + extent);
 }
 
 void SceneryRenderer::set_block(std::uint32_t number, const std::vector<terrain::SceneryProp>& props) {
-    auto made = made_of(number, props, models_by_number_, "model");
+    auto made = make_props(number, props, models_by_number_, "model");
     blocks_[number].scenery = std::move(made);
 }
 
 void SceneryRenderer::set_placed(std::uint32_t number, const std::vector<terrain::SceneryProp>& props) {
-    auto made = made_of(number, props, models_by_number_, "model");
+    auto made = make_props(number, props, models_by_number_, "model");
     blocks_[number].placed = std::move(made);
 }
 
 void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters,
                                    std::span<const terrain::WornPiece> pieces,
                                    std::span<const terrain::DressedMonster> dressed) {
-    auto made = made_of(number, monsters, bodies_by_number_, "body");
+    auto made = make_props(number, monsters, bodies_by_number_, "body");
     const auto refuse = [&](const std::string& why) {
         throw RenderError("block " + std::to_string(number) + " has a monster that wears " + why);
     };
@@ -149,7 +149,7 @@ void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terra
             if (found == item_models_by_number_.end()) {
                 refuse("item model " + std::to_string(piece.model) + ", which the scenery was not given");
             }
-            if (*piece.bone >= models_.posture(bodies_by_number_.at(body)).bones.size()) {
+            if (*piece.bone >= models_.pose(bodies_by_number_.at(body)).bones.size()) {
                 refuse("something at a bone that body " + std::to_string(body) + " does not have");
             }
             model = found->second;
@@ -162,18 +162,20 @@ void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terra
             model = found->second;
         }
         worn.push_back({static_cast<std::uint32_t>(piece.monster), static_cast<std::uint32_t>(model), piece.bone,
-                        piece.against_the_body});
+                        piece.scale_relative_to_body});
     }
     for (const auto& piece : worn) {
-        // Where the body stands now. An animation is taken to move a bone by no more than the
-        // body's ball is wide.
+        // In the body's current pose. An animation is assumed to move a bone by no more than the
+        // diameter of the body's bounding sphere.
         const auto& monster = made.props[piece.monster];
-        auto turned = monster.turned;
+        auto rotation_scale = monster.rotation_scale;
         if (piece.bone) {
-            turned = glm::scale(turned * glm::make_mat4(models_.posture(monster.model).bones[*piece.bone].data()),
-                                glm::vec3(piece.against_the_body));
+            rotation_scale = glm::scale(rotation_scale *
+                                        glm::make_mat4(models_.pose(monster.model).bones[*piece.bone].data()),
+                                        glm::vec3(piece.scale_relative_to_body));
         }
-        take_in(made, monster.position, turned, models_.bound(piece.model), 2.0 * double{monster.radius});
+        extend_bounds(made, monster.position, rotation_scale, models_.bounding_sphere(piece.model),
+                      2.0 * double{monster.radius});
     }
     auto& block = blocks_[number];
     block.monsters = std::move(made);
@@ -182,12 +184,12 @@ void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terra
 }
 
 void SceneryRenderer::set_items(std::uint32_t number, const std::vector<terrain::SceneryProp>& items) {
-    auto made = made_of(number, items, item_models_by_number_, "item model");
+    auto made = make_props(number, items, item_models_by_number_, "item model");
     blocks_[number].items = std::move(made);
 }
 
-void SceneryRenderer::set_sprite_kind(std::size_t number, const formats::Picture& picture, float sway) {
-    cover_.set_kind(number, picture, sway);
+void SceneryRenderer::set_sprite_kind(std::size_t number, const formats::Image& image, float sway) {
+    cover_.set_kind(number, image, sway);
 }
 
 void SceneryRenderer::set_cover(std::uint32_t number, std::span<const terrain::CoverSprite> sprites) {
@@ -224,55 +226,56 @@ std::size_t SceneryRenderer::item_count() const {
     return count;
 }
 
-std::size_t SceneryRenderer::pose_in_sight(const View& view, std::size_t first, std::size_t last) {
-    const auto monsters = std::span<const ModelRenderer::Placed>(placed_).subspan(first, last - first);
-    const auto seen = models_.in_sight(view, monsters);
-    bodies_in_sight_.clear();
+std::size_t SceneryRenderer::pose_visible(const View& view, std::size_t first, std::size_t last) {
+    const auto monsters = std::span<const ModelRenderer::Instance>(instances_).subspan(first, last - first);
+    const auto seen = models_.visible(view, monsters);
+    visible_bodies_.clear();
     for (std::size_t monster = 0; monster < monsters.size(); ++monster) {
         if (seen[monster]) {
-            bodies_in_sight_.push_back(monsters[monster].model);
+            visible_bodies_.push_back(monsters[monster].model);
         }
     }
-    const auto in_sight = bodies_in_sight_.size();
+    const auto visible = visible_bodies_.size();
     for (const auto& worn : worn_) {
-        bodies_in_sight_.push_back(placed_[worn.copy].model);
+        visible_bodies_.push_back(instances_[worn.instance].model);
     }
-    std::sort(bodies_in_sight_.begin(), bodies_in_sight_.end());
-    bodies_in_sight_.erase(std::unique(bodies_in_sight_.begin(), bodies_in_sight_.end()), bodies_in_sight_.end());
-    for (const auto body : bodies_in_sight_) {
+    std::sort(visible_bodies_.begin(), visible_bodies_.end());
+    visible_bodies_.erase(std::unique(visible_bodies_.begin(), visible_bodies_.end()), visible_bodies_.end());
+    for (const auto body : visible_bodies_) {
         const auto& drawable = models_.drawable(body);
         if (drawable.animation) {
-            models_.pose(drawable.posture(&*drawable.animation, static_cast<float>(seconds_)), body);
+            models_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), body);
         }
     }
-    return in_sight;
+    return visible;
 }
 
-std::size_t SceneryRenderer::place_pieces(const View& view) {
-    const auto first_piece = placed_.size();
-    // Their models, where they move as the bodies do.
-    bodies_in_sight_.clear();
+std::size_t SceneryRenderer::add_worn_instances(const View& view) {
+    const auto first_piece = instances_.size();
+    // Their models, where they are animated as the bodies are.
+    visible_bodies_.clear();
     for (const auto& worn : worn_) {
         const auto& piece = *worn.piece;
         if (piece.bone) {
-            auto copy = models_.held(placed_[worn.copy], piece.model, *piece.bone, piece.against_the_body);
-            placed_.push_back(copy);
+            auto instance = models_.attached(instances_[worn.instance], piece.model, *piece.bone,
+                                             piece.scale_relative_to_body);
+            instances_.push_back(instance);
         } else {
-            auto copy = placed_[worn.copy];
-            copy.model = piece.model;
-            placed_.push_back(copy);
-            bodies_in_sight_.push_back(piece.model);
+            auto instance = instances_[worn.instance];
+            instance.model = piece.model;
+            instances_.push_back(instance);
+            visible_bodies_.push_back(piece.model);
         }
     }
-    std::sort(bodies_in_sight_.begin(), bodies_in_sight_.end());
-    bodies_in_sight_.erase(std::unique(bodies_in_sight_.begin(), bodies_in_sight_.end()), bodies_in_sight_.end());
-    for (const auto model : bodies_in_sight_) {
+    std::sort(visible_bodies_.begin(), visible_bodies_.end());
+    visible_bodies_.erase(std::unique(visible_bodies_.begin(), visible_bodies_.end()), visible_bodies_.end());
+    for (const auto model : visible_bodies_) {
         const auto& drawable = models_.drawable(model);
         if (drawable.animation) {
-            models_.pose(drawable.posture(&*drawable.animation, static_cast<float>(seconds_)), model);
+            models_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), model);
         }
     }
-    const auto seen = models_.in_sight(view, std::span<const ModelRenderer::Placed>(placed_).subspan(first_piece));
+    const auto seen = models_.visible(view, std::span<const ModelRenderer::Instance>(instances_).subspan(first_piece));
     return static_cast<std::size_t>(std::count(seen.begin(), seen.end(), true));
 }
 
@@ -281,114 +284,117 @@ void SceneryRenderer::advance(float seconds) {
     seconds_ += std::max(seconds, 0.0F);
 }
 
-void SceneryRenderer::place(const Props& props, const glm::mat4& eye_to_clip, const glm::dvec3& eye,
-                            double gone_at, std::vector<std::size_t>* copies) {
-    if (copies != nullptr) {
-        copies->assign(props.props.size(), not_placed);
+void SceneryRenderer::add_instances(const Props& props, const glm::mat4& view_projection,
+                                    const glm::dvec3& camera_position, double fade_end,
+                                    std::vector<std::size_t>* instance_of_prop) {
+    if (instance_of_prop != nullptr) {
+        instance_of_prop->assign(props.props.size(), no_instance);
     }
-    if (props.props.empty() || out_of_sight(eye_to_clip, {glm::vec3(props.low - eye), glm::vec3(props.high - eye)})) {
+    if (props.props.empty() || outside_frustum(view_projection, {glm::vec3(props.low - camera_position),
+                                                                 glm::vec3(props.high - camera_position)})) {
         return;
     }
     for (const auto& prop : props.props) {
-        const glm::dvec3 from_eye = prop.position - eye;
-        if (glm::dot(from_eye, from_eye) > gone_at * gone_at) {
+        const glm::dvec3 from_camera = prop.position - camera_position;
+        if (glm::dot(from_camera, from_camera) > fade_end * fade_end) {
             continue;
         }
-        if (copies != nullptr) {
-            (*copies)[static_cast<std::size_t>(&prop - props.props.data())] = placed_.size();
+        if (instance_of_prop != nullptr) {
+            (*instance_of_prop)[static_cast<std::size_t>(&prop - props.props.data())] = instances_.size();
         }
-        auto& copy = placed_.emplace_back();
-        copy.model = prop.model;
-        copy.placement = prop.turned;
-        // In the axes of the model's file, as `model::placement` leaves it.
-        copy.placement[3] = glm::vec4(static_cast<float>(from_eye.x), static_cast<float>(-from_eye.z),
-                                      static_cast<float>(from_eye.y), 1.0F);
+        auto& instance = instances_.emplace_back();
+        instance.model = prop.model;
+        instance.transform = prop.rotation_scale;
+        // In model-space axes, as `model::world_transform` leaves it.
+        instance.transform[3] = glm::vec4(static_cast<float>(from_camera.x), static_cast<float>(-from_camera.z),
+                                          static_cast<float>(from_camera.y), 1.0F);
         if (lit && prop.own_light == in_the_shared_sun) {
-            copy.in_the_sun = {glm::vec3(prop.centre - eye), prop.radius, prop.shade};
+            instance.sunlit = {glm::vec3(prop.centre - camera_position), prop.radius, prop.shade};
         } else if (lit) {
-            lit_on_their_own_.push_back({placed_.size() - 1, &prop, &props.own_light[prop.own_light]});
+            own_lit_.push_back({instances_.size() - 1, &prop, &props.own_light[prop.own_light]});
         }
     }
 }
 
-void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& eye_to_clip,
-                           const glm::dvec3& eye) {
-    placed_.clear();
-    lit_on_their_own_.clear();
-    const double gone_at = terrain::prop_reach(view_distance).gone_at;
-    if (gone_at >= 0.0) {
+void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& view_projection,
+                           const glm::dvec3& camera_position) {
+    instances_.clear();
+    own_lit_.clear();
+    const double fade_end = terrain::prop_draw_distance(view_distance).fade_end;
+    if (fade_end >= 0.0) {
         for (const auto& held : blocks_) {
             if (props_shown) {
-                place(held.second.scenery, eye_to_clip, eye, gone_at);
+                add_instances(held.second.scenery, view_projection, camera_position, fade_end);
             }
             if (placed_shown) {
-                place(held.second.placed, eye_to_clip, eye, gone_at);
+                add_instances(held.second.placed, view_projection, camera_position, fade_end);
             }
         }
     }
-    const auto first_monster = placed_.size();
+    const auto first_monster = instances_.size();
     worn_.clear();
-    if (gone_at >= 0.0 && monsters_shown) {
+    if (fade_end >= 0.0 && monsters_shown) {
         for (const auto& held : blocks_) {
-            place(held.second.monsters, eye_to_clip, eye, gone_at, &copies_);
+            add_instances(held.second.monsters, view_projection, camera_position, fade_end, &instance_of_prop_);
             for (const auto& bare : held.second.bare_bodies) {
-                if (!gear_shown && copies_[bare.monster] != not_placed) {
-                    placed_[copies_[bare.monster]].model = bare.model;
+                if (!gear_shown && instance_of_prop_[bare.monster] != no_instance) {
+                    instances_[instance_of_prop_[bare.monster]].model = bare.model;
                 }
             }
             for (const auto& piece : held.second.pieces) {
-                if (gear_shown && copies_[piece.monster] != not_placed) {
-                    worn_.push_back({copies_[piece.monster], &piece});
+                if (gear_shown && instance_of_prop_[piece.monster] != no_instance) {
+                    worn_.push_back({instance_of_prop_[piece.monster], &piece});
                 }
             }
         }
     }
-    const auto first_item = placed_.size();
-    if (gone_at >= 0.0 && items_shown) {
+    const auto first_item = instances_.size();
+    if (fade_end >= 0.0 && items_shown) {
         for (const auto& held : blocks_) {
-            place(held.second.items, eye_to_clip, eye, gone_at);
+            add_instances(held.second.items, view_projection, camera_position, fade_end);
         }
     }
     own_suns_.clear();
-    own_suns_.reserve(lit_on_their_own_.size());
-    for (const auto& own : lit_on_their_own_) {
-        const glm::vec3 centre(own.prop->centre - eye);
+    own_suns_.reserve(own_lit_.size());
+    for (const auto& own : own_lit_) {
+        const glm::vec3 centre(own.prop->centre - camera_position);
         const auto sun = terrain::sunlight(rules, day.ground, hour, {centre.x, centre.y, centre.z}, own.prop->radius,
                                            own.light->shade, own.light->factors);
-        own_suns_.push_back({as_glm(sun.place), sun.range, glm::make_vec3(sun.colour.data())});
-        placed_[own.copy].lighting =
+        own_suns_.push_back({as_glm(sun.position), sun.range, glm::make_vec3(sun.colour.data())});
+        instances_[own.instance].lighting =
             Lighting{{&own_suns_.back(), 1}, glm::make_vec3(sun.ambient.data()), glm::vec3(0.0F)};
     }
 
     View view;
-    view.world = ModelRenderer::upright();
-    view.projection = eye_to_clip;
+    view.world = ModelRenderer::axis_conversion();
+    view.projection = view_projection;
     view.leaves = model::leaf_sway_at(seconds_);
     if (lit) {
-        view.sun = as_the_renderer_takes(terrain::sun_of(rules, day.ground, hour, factors));
+        view.sun = to_render_sun(terrain::sun_of(rules, day.ground, hour, factors));
     }
     if (fog) {
         view.fog = Fog{glm::make_vec3(fog->colour.data()), fog->start, fog->end};
     }
-    monsters_in_sight_ = pose_in_sight(view, first_monster, first_item);
-    const auto items_seen = models_.in_sight(view, std::span<const ModelRenderer::Placed>(placed_).subspan(first_item));
-    items_in_sight_ = static_cast<std::size_t>(std::count(items_seen.begin(), items_seen.end(), true));
-    pieces_in_sight_ = place_pieces(view);
-    models_.draw(commands, extent, view, placed_);
+    visible_monsters_ = pose_visible(view, first_monster, first_item);
+    const auto items_seen = models_.visible(view,
+                                            std::span<const ModelRenderer::Instance>(instances_).subspan(first_item));
+    visible_items_ = static_cast<std::size_t>(std::count(items_seen.begin(), items_seen.end(), true));
+    visible_pieces_ = add_worn_instances(view);
+    models_.draw(commands, extent, view, instances_);
 
     if (cover_shown) {
-        CoverRenderer::View over_the_ground;
-        over_the_ground.eye_to_clip = eye_to_clip;
-        over_the_ground.eye = eye;
+        CoverRenderer::View cover_view;
+        cover_view.view_projection = view_projection;
+        cover_view.camera_position = camera_position;
         if (lit) {
-            over_the_ground.day = day.ground;
+            cover_view.day = day.ground;
         }
         if (fog) {
-            over_the_ground.fog = Fog{glm::make_vec3(fog->colour.data()), fog->wall_start, fog->wall_end};
+            cover_view.fog = Fog{glm::make_vec3(fog->colour.data()), fog->wall_start, fog->wall_end};
         }
-        over_the_ground.reach = terrain::cover_reach(view_distance);
-        over_the_ground.sway = terrain::cover_sway_at(rules, seconds_);
-        cover_.draw(commands, extent, over_the_ground);
+        cover_view.draw_distance = terrain::cover_draw_distance(view_distance);
+        cover_view.sway = terrain::cover_sway_at(rules, seconds_);
+        cover_.draw(commands, extent, cover_view);
     }
 }
 

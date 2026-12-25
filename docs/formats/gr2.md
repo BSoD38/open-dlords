@@ -6,20 +6,21 @@ this project and needs no `granny2.dll`.
 
 | Reader | Gives |
 |---|---|
-| `Gr2File` | The sections of a file, unpacked, and where their pointers lead |
+| `Gr2File` | The sections of a file, decompressed, and the targets of their pointers |
 | `Gr2Object`, `Gr2Array`, `Gr2Type` | Any structure of a file, read by the names of its members |
 | `Gr2Scene` | The models of a file: textures, materials, skeletons, meshes, models and animations |
-| `Gr2Scene::Texture::rgba()` | The pixels of a texture, [packed](#packed-textures) or not |
+| `Gr2Scene::Texture::rgba()` | The pixels of a texture, [compressed](#compressed-textures) or not |
 
 Verified: all 4,965 files of the Collector's Edition and all 4,974 of the Steam release
-unpack, their checksums hold, every structure in them can be walked and every texture in
-them unpacks to a picture. One part of their contents is [not decoded](#open-points): nine
+decompress, their checksums match, every structure in them can be walked and every texture
+in them decodes to an image. One part of their contents is [not decoded](#open-points): nine
 files' curves.
 
 ## The files
 
 - The files lie in `grn_model/`. 4,964 are byte-identical between the two releases; the
-  Collector's Edition has 1 of its own and the Steam release 10 (sky domes and a test dungeon).
+  Collector's Edition has 1 of its own and the Steam release 10 (sky domes and a test
+  dungeon).
 - A model and each of its animations are separate files, the animations named
   `<Model>_<group>_<action>.gr2`. The [model table](model-table.md) says which files a prop
   uses. It names many of them `.grn`, which the game opens as `.gr2`.
@@ -45,15 +46,15 @@ All offsets are from the start of the file unless said otherwise.
 |---|---|---|
 | 0 | 16 bytes | Magic |
 | 16 | u32 | Size of the header with its section records: 88 + 44 × sections |
-| 20 | u32 | 0: the header is not packed |
+| 20 | u32 | 0: the header is not compressed |
 | 24 | 8 bytes | Not read |
 | 32 | u32 | Revision of the file format: 6 |
 | 36 | u32 | Size of the file |
 | 40 | u32 | [Checksum](#checksum) |
 | 44 | u32 | Offset of the section records, from 32: 56 |
 | 48 | u32 | Number of sections |
-| 52 | u32, u32 | Section and offset of the description of the file's own structure |
-| 60 | u32, u32 | Section and offset of the file's own structure |
+| 52 | u32, u32 | Section and offset of the type definition of the root structure |
+| 60 | u32, u32 | Section and offset of the root structure |
 | 68 | u32 | Tag |
 | 72 | 16 bytes | Not read |
 
@@ -61,40 +62,40 @@ A section record is 44 bytes:
 
 | Offset | Type | Meaning |
 |---|---|---|
-| 0 | u32 | Packing: 0 none, 1 Oodle0, 2 Oodle1 |
+| 0 | u32 | Compression: 0 none, 1 Oodle0, 2 Oodle1 |
 | 4 | u32 | Offset of the section's data |
 | 8 | u32 | Size of the data in the file |
-| 12 | u32 | Size of the data once unpacked |
-| 16 | u32 | Alignment the data wants in memory: 4 or 32 |
-| 20 | u32 | Where the 16-bit data starts in the unpacked section |
-| 24 | u32 | Where the 8-bit data starts |
-| 28 | u32 | Offset of the section's pointer records |
-| 32 | u32 | Number of pointer records |
-| 36 | u32 | Offset of the records for machines of the other byte order |
+| 12 | u32 | Size of the data once decompressed |
+| 16 | u32 | Alignment of the data in memory: 4 or 32 |
+| 20 | u32 | Offset of the 16-bit data in the decompressed section |
+| 24 | u32 | Offset of the 8-bit data |
+| 28 | u32 | Offset of the section's pointer fixup records |
+| 32 | u32 | Number of pointer fixup records |
+| 36 | u32 | Offset of the byte-swap records, for machines of the other endianness |
 | 40 | u32 | Number of those records |
 
-The two marks at 20 and 24 split a section into data made of 32-bit, of 16-bit and of 8-bit
-values. They are multiples of 4, in order, and matter only to the
-[packings](#packed-sections). The records at 36 are 16 bytes each and say how to swap the
-bytes of mixed data; the reader does not need them.
+The two offsets at 20 and 24 split a section into data made of 32-bit, of 16-bit and of
+8-bit values. They are multiples of 4, in ascending order, and matter only to the
+[compression](#compressed-sections). The byte-swap records at 36 are 16 bytes each and say
+how to swap the bytes of mixed data; the reader does not need them.
 
-After the header the file holds, for each section in turn, its pointer records, its
-byte-order records and its data, without gaps.
+After the header the file holds, for each section in turn, its pointer fixup records, its
+byte-swap records and its data, without padding.
 
 The sections each have a use:
 
 | Section | Holds |
 |---|---|
 | 0 | The structures |
-| 1 | Vertices of meshes that follow one bone |
+| 1 | Vertices of rigid meshes, each bound to one bone |
 | 2 | Indices of those meshes |
-| 3 | Vertices of meshes that bend between bones |
+| 3 | Vertices of skinned meshes |
 | 4 | Indices of those meshes |
-| 5 | Pixels of textures. The section is never packed; the textures in it [are](#packed-textures) |
-| 6 | What can be thrown away after loading: the descriptions of the structures |
+| 5 | Pixels of textures. The section is never compressed; the textures in it [are](#compressed-textures) |
+| 6 | What can be discarded after loading: the type definitions of the structures |
 | 7 | What is not loaded |
 
-The files of six sections lack the last two and keep the descriptions in section 0.
+The files of six sections lack the last two and keep the type definitions in section 0.
 
 ### Checksum
 
@@ -103,27 +104,28 @@ section records to its end, that is from offset 88.
 
 ### Pointers
 
-A pointer takes 4 bytes in a section. The reader ignores what those bytes hold in the file:
-a pointer record gives the pointer its target.
+A pointer is 4 bytes in a section. The reader ignores what those bytes hold in the file: a
+pointer fixup record gives the pointer its target.
 
 | Offset | Type | Meaning |
 |---|---|---|
-| 0 | u32 | Where the pointer lies in the section the record belongs to |
+| 0 | u32 | Offset of the pointer in the section the record belongs to |
 | 4 | u32 | Section of the target |
 | 8 | u32 | Offset of the target in that section |
 
-A pointer without a record is null.
+A pointer without a fixup record is null.
 
 ## Structures
 
-A structure is described by a list of 32-byte member records that a record of kind 0 ends:
+The type definition of a structure is an array of 32-byte member records, terminated by a
+record of kind 0:
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0 | u32 | Kind |
-| 4 | pointer | Name, text that a zero byte ends |
-| 8 | pointer | Description of the structure the member holds or leads to, for the kinds that have one |
-| 12 | u32 | How many values the member holds one after another; 0 stands for 1 |
+| 4 | pointer | Name, a null-terminated string |
+| 8 | pointer | Type definition of the structure the member holds or points to, for the kinds that have one |
+| 12 | u32 | Array length: how many values the member holds; 0 stands for 1 |
 | 16 | 16 bytes | Not read |
 
 The members of a structure follow one another without padding.
@@ -132,48 +134,50 @@ The members of a structure follow one another without padding.
 |---|---|---|---|
 | 1 | `Inline` | as described | A structure |
 | 2 | `Reference` | 4 | Pointer to a structure |
-| 3 | `ReferenceToArray` | 8 | u32 count, pointer to structures one after another |
-| 4 | `ArrayOfReferences` | 8 | u32 count, pointer to pointers to structures |
-| 5 | `VariantReference` | 8 | Pointer to a description, pointer to a structure of it |
-| 7 | `ReferenceToVariantArray` | 12 | Pointer to a description, u32 count, pointer to structures |
-| 8 | `String` | 4 | Pointer to text |
+| 3 | `ReferenceToArray` | 8 | u32 count, pointer to an array of structures |
+| 4 | `ArrayOfReferences` | 8 | u32 count, pointer to an array of pointers to structures |
+| 5 | `VariantReference` | 8 | Pointer to a type definition, pointer to a structure of that type |
+| 7 | `ReferenceToVariantArray` | 12 | Pointer to a type definition, u32 count, pointer to an array of structures of that type |
+| 8 | `String` | 4 | Pointer to a null-terminated string |
 | 9 | `Transform` | 68 | u32 flags, position (3 × f32), orientation (quaternion x y z w), scale and shear (3 × 3 f32) |
 | 10 | `Real32` | 4 | |
 | 11, 12 | `Int8`, `UInt8` | 1 | |
-| 13 | `BinormalInt8` | 1 | A fraction of 127 |
-| 14 | `NormalUInt8` | 1 | A fraction of 255 |
+| 13 | `BinormalInt8` | 1 | Signed normalised: a fraction of 127 |
+| 14 | `NormalUInt8` | 1 | Unsigned normalised: a fraction of 255 |
 | 15, 16 | `Int16`, `UInt16` | 2 | |
-| 17 | `BinormalInt16` | 2 | A fraction of 32,767 |
-| 18 | `NormalUInt16` | 2 | A fraction of 65,535 |
+| 17 | `BinormalInt16` | 2 | Signed normalised: a fraction of 32,767 |
+| 18 | `NormalUInt16` | 2 | Unsigned normalised: a fraction of 65,535 |
 | 19, 20 | `Int32`, `UInt32` | 4 | |
 | 21 | `Real16` | 2 | A half-precision float |
-| 22 | `EmptyReference` | 4 | Pointer to something without a description |
+| 22 | `EmptyReference` | 4 | Pointer to data without a type definition |
 
 The flags of a transform say which of its parts are not the identity: 1 the position, 2 the
 orientation, 4 the scale and shear.
 
-A file's own structure is described at the place its header names. Everything else is
-reached from it.
+The type definition of a file's root structure is at the place its header names. Everything
+else is reached from the root structure.
 
-## Packed sections
+## Compressed sections
 
-Both packings code a section as a string of **literals**, single bytes, and **copies** of
-bytes that came earlier in the section. They differ in how they code the numbers of that
-string. In both, a number comes out of a table of weights that learns as the stream goes.
+Both compression schemes code a section the LZ77 way, as a sequence of **literals**, single
+bytes, and **matches**, copies of bytes that came earlier in the section. They differ in how
+they entropy-code the numbers of that sequence. In both, a number is decoded with an
+adaptive table of weights, which is updated as the stream goes.
 
-A packed section starts with 36 bytes, twelve for each of three **runs**: the bytes before
-the mark of the 16-bit data, those up to the mark of the 8-bit data, and the rest.
+A compressed section starts with 36 bytes, twelve for each of three **runs**: the bytes
+before the offset of the 16-bit data, those up to the offset of the 8-bit data, and the
+rest.
 
 | Offset | Bits | Meaning |
 |---|---|---|
 | 0 | 0 to 8 | Every literal of the run is below this |
-| 0 | 9 to 31 | Reach: how far back the copies of the run go |
+| 0 | 9 to 31 | Window: how far back the matches of the run go |
 | 4 | 0 to 8 | How many different literals the run has |
 | 4 | 9 to 31 | How many different high parts its distances have |
 | 8 | 4 bytes | How many different length symbols follow a length symbol, for four groups of symbols |
 
 One coded stream for all three runs follows. A run without bytes still has its twelve bytes.
-The tables start afresh with each run; the decoder's state carries on.
+The tables are reset with each run; the decoder's state carries over.
 
 A run is read like this:
 
@@ -187,28 +191,28 @@ until the run is full:
     before = symbol
 ```
 
-A symbol from 1 to 60 copies one byte more than itself. Symbols 61 to 64 copy 128, 192, 256
-and 512 bytes. A copy may run into the bytes it is itself writing. There are 65 length
-tables, one for each symbol that can come before. The table after symbol `s` expects as many
-different symbols as byte `3 − min(s / 16, 3)` of the four at offset 8 says.
+A symbol from 1 to 60 is a match of one byte more than itself. Symbols 61 to 64 are matches
+of 128, 192, 256 and 512 bytes. A match may overlap the bytes it is itself writing. There
+are 65 length tables, one for each symbol that can come before. The table after symbol `s`
+expects as many different symbols as byte `3 − min(s / 16, 3)` of the four at offset 8 says.
 
 ### Oodle0
 
-The stream is 32-bit little-endian words whose bits are taken from the lowest up. Past its
-end it reads as zeros.
+The stream is 32-bit little-endian words whose bits are read from the least significant up.
+Past its end it reads as zeros.
 
-**The decoder** is an arithmetic decoder of 31 bits. It keeps `low` = 0, `high` = 2³¹ − 1 and
-`code` = the first 31 bits of the stream, the first being the highest.
+**The decoder** is a 31-bit arithmetic decoder. It keeps `low` = 0, `high` = 2³¹ − 1 and
+`code` = the first 31 bits of the stream, the first being the most significant.
 
-- To choose among weights that add up to `total` it works out
+- To choose among weights that add up to `total` it computes
   `point = ((code − low + 1) × total − 1) / (high − low + 1)`.
 - Once the choice is known to cover the weights from `start` to `start + weight`, with
   `width = high − low + 1`: `high = low + width × (start + weight) / total − 1` and
   `low = low + width × start / total`.
-- Then it repeats: while the highest bits of `low` and `high` are equal, all three are
-  shifted up by a bit, `high` taking a 1 and `code` the next bit of the stream. While `low`
-  starts with bits 01 and `high` with 10, the second bit of all three is taken out, the rest
-  shifted up the same way.
+- Then it renormalises: while the most significant bits of `low` and `high` are equal, all
+  three are shifted left by a bit, `high` taking a 1 and `code` the next bit of the stream.
+  While `low` starts with bits 01 and `high` with 10, the second bit of all three is taken
+  out, the rest shifted left the same way.
 - A **plain** number below a limit is a choice among `limit` weights of 1.
 
 **A table** is told how many different numbers it will see, `n`. It holds entries with a
@@ -229,8 +233,8 @@ The limit of the plain number and `n` depend on the table:
 |---|---|---|
 | Lengths, one for each symbol before | as the run's byte for the group says | 65 |
 | Literals | different literals of the run | the run's limit for literals |
-| Low part of a distance | min(reach, 4) | the same |
-| High part of a distance | different high parts of the run | (min(reach, bytes of the run so far) >> 2) + 1 |
+| Low part of a distance | min(window, 4) | the same |
+| High part of a distance | different high parts of the run | (min(window, bytes of the run so far) >> 2) + 1 |
 
 A distance is read low part first and is `low + 1 + 4 × high`.
 
@@ -239,13 +243,13 @@ A distance is read low part first and is `low + 1 + 4 × high`.
 1. The weight of the escape is halved, rounding down.
 2. Going through the other entries in order: an entry of weight 1 or less is removed, the
    last entry takes its place and is looked at in turn. Any other weight is halved.
-3. The entry that now has the greatest weight, the first of them if several do, changes
-   places with the entry at position `p`.
+3. The entry that now has the greatest weight, the first of them if several do, is swapped
+   with the entry at index `p`.
 4. If the escape has weight 0 and the table has fewer than `n` entries, the escape gets
    weight 2.
 
-The position `p` comes from the 16 bins in which the original keeps its entries. With `e`
-the number of entries before step 2, the escape included:
+The index `p` comes from the 16 bins in which the original keeps its entries. With `e` the
+number of entries before step 2, the escape included:
 
 - If `e` is below 6, `p` is 1.
 - Otherwise a bin size is chosen among the powers of two, from 1 up to the first that is
@@ -273,9 +277,9 @@ it takes a byte `b`: `code = code << 8 | spare << 7 | b >> 1`, `spare = b & 1` a
 
 **A table** is told the largest number it can see, `L`, and how many different numbers it
 will see, `n`. Its entries have weights, but the decoder chooses by **shares** of `0x4000`
-that are worked out from the weights only now and then. An entry added since the shares were
-last worked out is **late** and has no share yet. Entry 0 is the escape and starts with
-weight 4 and the whole of `0x4000`.
+that are recomputed from the weights only now and then. An entry added since the shares were
+last computed is **late** and has no share yet. Entry 0 is the escape and starts with weight
+4 and the whole of `0x4000`.
 
 A table starts with `total = 4`, `step = 4`, `settle at = 8`,
 `halve at = 32 × L` kept between 256 and 15,160, and
@@ -283,7 +287,7 @@ A table starts with `total = 4`, `step = 4`, `settle at = 8`,
 number of a table is read like this:
 
 1. If `total` has reached `settle at`: first, if `settle at` has reached `halve at`, the
-   weights are halved. Then the shares are worked out again.
+   weights are halved. Then the shares are recomputed.
 2. The decoder chooses an entry by the shares. Its weight and `total` go up by 1.
 3. An entry other than the escape gives its number.
 4. After the escape, if the table has late entries, a plain number below 2 follows. If it
@@ -293,7 +297,7 @@ number of a table is read like this:
    going up by 2. When the table then has `n` entries besides the escape, the weight of the
    escape is taken off `total` and becomes 0.
 
-Working out the shares: with `unit = 0x4000 × 8 / total`, entry `i` starts where the entry
+Computing the shares: with `unit = 0x4000 × 8 / total`, entry `i` starts where the entry
 before ends and has `weight × unit / 8` of the scale; the last entry runs to `0x4000`. Then,
 if `2 × step` is above `step limit`, `settle at = total + step limit`; otherwise `step`
 doubles and `settle at = total + step`. No entry is late afterwards.
@@ -301,41 +305,41 @@ doubles and `settle at = total + step`. No entry is late afterwards.
 Halving: the weight of the escape is halved, rounding down. Going through the other entries
 in order, an entry of weight 1 or less is removed, the last entry takes its place and is
 looked at in turn; any other weight is halved. The entry that now has the greatest weight,
-the first of them if several do, changes places with the last entry. If the escape has
-weight 0 and the table has fewer than `n` entries, the escape gets weight 1. `total` is the
-sum of the weights again.
+the first of them if several do, is swapped with the last entry. If the escape has weight 0
+and the table has fewer than `n` entries, the escape gets weight 1. `total` is the sum of
+the weights again.
 
 | Table | `L` | `n` | Limit of a plain number |
 |---|---|---|---|
 | Lengths, one for each symbol before | 64 | as the run's byte for the group says | 65 |
-| Literals, one for each place in the section modulo 4 | limit for literals − 1 | different literals of the run | the run's limit for literals |
-| Low part of a distance | `c − 1` | `c` = min(reach + 1, 4) | `c` |
-| High part of a distance | reach >> 10 | (the run's count of high parts >> 10) + 1 | (min(reach, bytes of the run so far) >> 10) + 1 |
-| Middle part, one for each high part | `m − 1` | `m` = min((reach >> 2) + 1, 256) | min((min(reach, bytes of the run so far) >> 2) + 1, 256) |
+| Literals, one for each offset in the section modulo 4 | limit for literals − 1 | different literals of the run | the run's limit for literals |
+| Low part of a distance | `c − 1` | `c` = min(window + 1, 4) | `c` |
+| High part of a distance | window >> 10 | (the run's count of high parts >> 10) + 1 | (min(window, bytes of the run so far) >> 10) + 1 |
+| Middle part, one for each high part | `m − 1` | `m` = min((window >> 2) + 1, 256) | min((min(window, bytes of the run so far) >> 2) + 1, 256) |
 
 A distance is read low part, high part, middle part, and is
 `low + 1 + 4 × middle + 1024 × high`.
 
 ## What a file holds
 
-The file's own structure lists what the file has. `Gr2Scene` reads these members of it and
+The file's root structure lists what the file has. `Gr2Scene` reads these members of it and
 leaves the rest:
 
 | Member | Holds | Members read |
 |---|---|---|
-| `ArtToolInfo` | The program the model was made in, and its axes | `FromArtToolName`, `UnitsPerMeter`, `Origin`, `RightVector`, `UpVector`, `BackVector` |
-| `Textures` | Pictures | `FromFileName`, `Width`, `Height`, `Encoding`, `SubFormat`, `Layout` (`BytesPerPixel`, `ShiftForComponent`, `BitsForComponent`), `Images` → `MIPLevels` → `Pixels` |
-| `Materials` | A texture, or other materials by their use | `Name`, `Texture`, `Maps` (`Usage`, `Map`) |
+| `ArtToolInfo` | The art tool the model was made in, and its coordinate system | `FromArtToolName`, `UnitsPerMeter`, `Origin`, `RightVector`, `UpVector`, `BackVector` |
+| `Textures` | Textures | `FromFileName`, `Width`, `Height`, `Encoding`, `SubFormat`, `Layout` (`BytesPerPixel`, `ShiftForComponent`, `BitsForComponent`), `Images` → `MIPLevels` → `Pixels` |
+| `Materials` | A texture, or other materials by their usage | `Name`, `Texture`, `Maps` (`Usage`, `Map`) |
 | `Skeletons` | Bones | `Name`, `Bones` (`Name`, `ParentIndex`, `Transform`, `InverseWorldTransform`) |
 | `Meshes` | Vertices and triangles | `Name`, `PrimaryVertexData` → `Vertices`, `PrimaryTopology` (`Indices` or `Indices16`, `Groups`), `MaterialBindings`, `BoneBindings` (`BoneName`, `OBBMin`, `OBBMax`) |
-| `Models` | A skeleton and the meshes on it | `Name`, `Skeleton`, `InitialPlacement`, `MeshBindings` |
-| `TrackGroups` | The curves that move one model | `Name`, `TransformTracks` (`Name`, `PositionCurve`, `OrientationCurve`, `ScaleShearCurve`), `InitialPlacement`, `AccumulationFlags`, `LoopTranslation` |
+| `Models` | A skeleton and the meshes bound to it | `Name`, `Skeleton`, `InitialPlacement`, `MeshBindings` |
+| `TrackGroups` | The animation curves of one model | `Name`, `TransformTracks` (`Name`, `PositionCurve`, `OrientationCurve`, `ScaleShearCurve`), `InitialPlacement`, `AccumulationFlags`, `LoopTranslation` |
 | `Animations` | Track groups played together | `Name`, `Duration`, `TimeStep`, `TrackGroups` |
 
 ### Meshes
 
-The vertices of a mesh are an array whose layout the file describes. The game's files use
-three, all of 32-bit floats but for the weights:
+The vertices of a mesh are an array whose vertex layout the file describes. The game's files
+use three, all of 32-bit floats but for the weights:
 
 | Layout | Bytes | Meshes (Collector's Edition) |
 |---|---|---|
@@ -345,72 +349,74 @@ three, all of 32-bit floats but for the weights:
 
 Two more meshes have no vertices at all.
 
-- Vertices are in the space of the model, where the bones' `InverseWorldTransform` expects
-  them. `ArtToolInfo` gives the units and axes the art tool had; the game does not read
-  them, and every file has Z up whatever it says there
+- Vertices are in model space, where the bones' `InverseWorldTransform` expects them.
+  `ArtToolInfo` gives the units and axes the art tool had; the game does not read them, and
+  every file has Z up whatever it says there
   ([model-drawing.md](../systems/model-drawing.md#the-pose)).
-- A weight is a byte out of 255, and the weights of a vertex add up to 255. A bone index
-  counts in the mesh's `BoneBindings`, which name bones of the skeleton and give each a box
-  in the bone's space.
-- A mesh without weights has one bone binding and follows that bone as a whole.
+- A weight is a byte out of 255, and the weights of a vertex add up to 255. A bone index is
+  an index into the mesh's `BoneBindings`, which name bones of the skeleton and give each a
+  bounding box in the bone's space.
+- A mesh without weights has one bone binding and is rigidly bound to that bone.
 - Indices are 32-bit in three meshes out of four and 16-bit in the rest, three to a
   triangle. A group is a run of triangles with one material, by its index in the mesh's
   `MaterialBindings`. 1,437 meshes have no material bindings, though their groups name
   material 0, and 125 have a binding without a material.
 - No mesh has morph targets.
 - The numbers are not all sound. About twenty meshes have a vertex or a few whose texture
-  coordinates are no number or absurdly large, such as −10³⁰, on faces that point straight
-  down. The same values come out of files packed either way, so they are the files' own.
-  One test model has normals that are no numbers. 498 meshes have normals of length 0. All
-  other normals have length 1, and every position is finite and within 3,000 units.
+  coordinates are NaN or absurdly large, such as −10³⁰, on triangles that face straight
+  down. The same values come out of files compressed either way, so they are the files' own.
+  One test model has NaN normals. 498 meshes have zero-length normals. All other normals are
+  of unit length, and every position is finite and within 3,000 units.
 
 ### Skeletons
 
 A bone has the index of its parent, −1 for none, and a parent always comes before its
-children. A skeleton can have several bones without a parent. `Transform` places the bone in its parent. `InverseWorldTransform` is 16 floats, a
-matrix that takes a point of the model at rest into the bone's space, with the translation
-in the thirteenth to fifteenth.
+children. A skeleton can have several root bones. `Transform` is the bone's local transform,
+relative to its parent. `InverseWorldTransform` is the inverse bind matrix, a 4×4 matrix of
+16 floats that takes a point of the model in bind pose into the bone's space, with the
+translation in the thirteenth to fifteenth.
 
 The largest skeleton has 282 bones. The bones that carry the
 [leaves](model-table.md#leaves) of the trees are named `LeafBase…` and `BLeafBase…`.
 
 ### Materials and textures
 
-A material either has a texture or names other materials by use: `Diffuse Color` 6,969
+A material either has a texture or names other materials by usage: `Diffuse Color` 6,969
 times, `Opacity` 1,926 times, a few others. The files made with Maya use that program's
 names instead.
 
 A texture says how it is stored:
 
-| `Encoding` | `SubFormat` | Bytes a pixel | Textures (Collector's Edition) | |
+| `Encoding` | `SubFormat` | Bytes per pixel | Textures (Collector's Edition) | |
 |---|---|---|---|---|
-| 1 | 0 | 4 | 1,727 | No pixels in the file, only the name of the picture it was made from |
-| 1 | 0 | 2 or 4 | 8 | Pixels as they are, row after row |
-| 3 | 0, 4 or 6 | 3 | 3,439 | [Packed](#packed-textures) |
-| 3 | 0, 1 or 5 | 4 | 1,747 | [Packed](#packed-textures), with alpha |
+| 1 | 0 | 4 | 1,727 | No pixels in the file, only the name of the image file it was made from |
+| 1 | 0 | 2 or 4 | 8 | Uncompressed pixels, row after row |
+| 3 | 0, 4 or 6 | 3 | 3,439 | [Compressed](#compressed-textures) |
+| 3 | 0, 1 or 5 | 4 | 1,747 | [Compressed](#compressed-textures), with alpha |
 
-A texture with pixels has one image of one level here. `Gr2Scene::Texture::rgba()` gives
-its pixels as four bytes each, red, green, blue and alpha, rows from the top.
+A texture with pixels has one image of one mip level here. `Gr2Scene::Texture::rgba()` gives
+its pixels as 8-bit RGBA, top row first.
 
-**Pixels as they are.** A level has a `Stride`, the bytes from one row to the next, and
-`Layout` says where a colour lies in a pixel: a pixel is a little-endian number of
-`BytesPerPixel` bytes, and component `i` of red, green, blue and alpha is the
-`BitsForComponent[i]` bits from bit `ShiftForComponent[i]` up. The eight textures of this
-kind are those of one model: five of 16 bits with red in the lowest 5 bits, green in the
-next 6 and blue in the highest 5, and three of 32 bits with red in the lowest byte.
+**Uncompressed pixels.** A mip level has a `Stride`, the bytes from one row to the next, and
+`Layout` is the pixel format: a pixel is a little-endian integer of `BytesPerPixel` bytes,
+and component `i` of red, green, blue and alpha is the `BitsForComponent[i]` bits from bit
+`ShiftForComponent[i]` up. The eight textures of this kind are those of one model: five of
+16 bits with red in the 5 least significant bits, green in the next 6 and blue in the 5 most
+significant, and three of 32 bits with red in the least significant byte.
 
-Granny hands pixels over in the layout its caller asks for (granny `500032c0`): it moves
-each component so that its highest bit comes to lie where the highest bit of that
-component is to be, drops the bits that do not fit and leaves at 0 those it has nothing
-for, a whole component too. A texture that is not packed and has no alpha so gets an alpha
-of 0. A packed one gets whatever was in the memory of a plane that Granny does not fill
+Granny converts pixels to the pixel format its caller asks for (granny `500032c0`): it
+shifts each component so that its most significant bit comes to lie where the most
+significant bit of that component is to be, drops the bits that do not fit and leaves at 0
+those it has nothing for, a whole component too. An uncompressed texture without alpha so
+gets an alpha of 0. A compressed one gets whatever was in the memory of a plane that Granny
+does not fill
 ([model-drawing.md](../systems/model-drawing.md#textures-drawn-by-an-alpha-they-do-not-have)).
-The reader here does otherwise: it widens a component of fewer than 8 bits to the nearest
-of 0 to 255, and gives an alpha of 255 where a texture has none.
+The reader here does otherwise: it widens a component of fewer than 8 bits to the nearest of
+0 to 255, and gives an alpha of 255 where a texture has none.
 
-**Packed.** Encoding 3 is Granny's own wavelet packing, named after Bink. Its 5,186 textures
-are 307 MiB of section 5, close to half of all the data in the files, and unpack to 283
-million pixels.
+**Compressed.** Encoding 3 is Granny's own wavelet compression, named after Bink. Its 5,186
+textures are 307 MiB of section 5, close to half of all the data in the files, and
+decompress to 283 million pixels.
 
 ### How the game uses the textures
 
@@ -418,49 +424,48 @@ From the executable of the Collector's Edition:
 
 - When it loads a model's file, the game goes through the file's `Textures` (1.5C
   `0046e440`). It names each by its `FromFileName` without the folders, and for one whose
-  `Width` and `Height` are not 0 it makes a Direct3D texture of one level and has Granny
-  copy the first level of the first image into it with `GrannyCopyTextureImage` (1.5C
+  `Width` and `Height` are not 0 it makes a Direct3D texture of one mip level and has Granny
+  copy the first mip level of the first image into it with `GrannyCopyTextureImage` (1.5C
   `0046e520`).
 - When it sets up a mesh, it asks Granny for the diffuse texture of each material
-  (`GrannyGetMaterialTextureByType` with type 2, which Granny finds by the use
-  `Diffuse Color`, or `color` in the files made with Maya) and looks for the texture's
-  name among those of the file. If the name is not there, or the first texture of that
-  name has no pixels, it loads the picture `CacheTex/<name>` with D3DX, once for all
-  models that name it (1.5C `0046f420`, `0040c6b0`). It asks for no other use here,
-  `Opacity` included. `Gr2Scene::diffuse_texture` finds the texture the way Granny does;
-  the steps are in
+  (`GrannyGetMaterialTextureByType` with type 2, which Granny finds by the usage
+  `Diffuse Color`, or `color` in the files made with Maya) and looks for the texture's name
+  among those of the file. If the name is not there, or the first texture of that name has
+  no pixels, it loads the image file `CacheTex/<name>` with D3DX, once for all models that
+  name it (1.5C `0046f420`, `0040c6b0`). It asks for no other use here, `Opacity` included.
+  `Gr2Scene::diffuse_texture` finds the texture the way Granny does; the steps are in
   [model-drawing.md](../systems/model-drawing.md#the-texture-of-a-group).
-- So the 1,727 textures without pixels stand for pictures in `cachetex/`. They have 432
-  different names, of which 15 have no picture there.
+- So the 1,727 textures without pixels stand for image files in `cachetex/`. They have 432
+  different names, of which 15 have no image file there.
 - The name also decides the pixel format of the Direct3D texture and how the texture is
-  drawn: blended, masked, from both sides, unlit or scrolling (1.5C `0046e6a0`). See
-  [texture-rules.md](texture-rules.md). A texture keeps its alpha only when its name makes
-  it masked or blended.
+  drawn: alpha-blended, alpha-tested, double-sided, unlit or scrolling (1.5C `0046e6a0`).
+  See [texture-rules.md](texture-rules.md). A texture keeps its alpha only when its name
+  makes it alpha-tested or alpha-blended.
 
 ### Animations
 
 Every file but three has exactly one animation, model files included. An animation has a
 duration, up to 13.3 seconds, and a time step, 1/30 second in nine files out of ten. It
-names track groups, one for each model it moves. A track group has a transform track for
-each bone it moves, by the bone's name, and a track has three curves.
+names track groups, one for each model it animates. A track group has a transform track for
+each bone it animates, by the bone's name, and a track has three curves.
 
 In the files of the two older tags a curve is three members:
 
 | Member | Holds |
 |---|---|
 | `Degree` | 0 to 3 |
-| `Knots` | Times in seconds, rising |
-| `Controls` | For each knot 3 numbers of a position, 4 of an orientation or 9 of scale and shear |
+| `Knots` | Times in seconds, ascending |
+| `Controls` | The control points: for each knot 3 numbers of a position, 4 of an orientation or 9 of scale and shear |
 
-A curve of one knot is a constant, and a curve without knots stands for no movement, no
-turn or a scale of 1. How Granny works out the others at a time is in
-[model-drawing.md](../systems/model-drawing.md#a-track-at-a-time); `odl::model::sample`
-does the same.
+A curve of one knot is a constant, and a curve without knots stands for no translation, no
+rotation or a scale of 1. How Granny evaluates the others at a time is in
+[model-drawing.md](../systems/model-drawing.md#a-track-at-a-time); `odl::model::sample` does
+the same.
 
-Of a track group's `AccumulationFlags`, the bit of value 2 says that the tracks are in the
-order of their names, which is how Granny then looks for one. 6,369 track groups have it
-and 1,354 do not; every group that has it is in order. 202 tracks share their name with
-another of their group.
+Of a track group's `AccumulationFlags`, the flag of value 2 says that the tracks are sorted
+by name, which is how Granny then looks for one. 6,369 track groups have it and 1,354 do
+not; every group that has it is in order. 202 tracks share their name with another of their
+group.
 
 | Curve | Without knots | One knot | Degree 0 | Degree 1 | Degree 2 | Degree 3 |
 |---|---|---|---|---|---|---|
@@ -469,8 +474,8 @@ another of their group.
 | Scale and shear | 232,313 | 48,677 | | 4,798 | | |
 
 The nine sky domes of the Steam release, of the newest tag, keep a curve as a `CurveData`
-structure whose description names its form. `Gr2Scene` leaves those curves out. Each of
-these files has one bone and one track.
+structure whose type definition names its form. `Gr2Scene` skips those curves. Each of these
+files has one bone and one track.
 
 ### Where the files come from
 
@@ -485,13 +490,13 @@ Other figures of the Collector's Edition: 2,405 files with meshes, 3,252 models,
 meshes with 1,266,408 vertices and 1,365,837 triangles, 70,805 bones, 285,788 transform
 tracks. 72 files hold several models, one of them 81. The largest mesh has 5,047 vertices.
 
-## Packed textures
+## Compressed textures
 
-Encoding 3 takes each plane of a picture apart with a wavelet, four times over, and codes
-what is left with the decoder and the tables of one of the two
-[section packings](#packed-sections). Granny's routine for it is
-`GrannyBinkDecompressTexture` (granny `5000a320`). Three bits of `SubFormat` say how a
-picture is packed:
+Encoding 3 decomposes each plane of an image with a wavelet, four levels deep, and codes the
+coefficients with the decoder and the tables of one of the two
+[section compressions](#compressed-sections). Granny's routine for it is
+`GrannyBinkDecompressTexture` (granny `5000a320`). Three flags of `SubFormat` say how an
+image is compressed:
 
 | Bit, by its value | When set | When clear |
 |---|---|---|
@@ -499,7 +504,7 @@ picture is packed:
 | 2, plain colours | The planes are red, green and blue, four times as large | The planes are a mean of the colours and two differences |
 | 4, coder | The decoder and tables of [Oodle1](#oodle1) | Those of [Oodle0](#oodle0) |
 
-Before it unpacks a texture, Granny sets the bit for alpha itself if the `Layout` has bits
+Before it decompresses a texture, Granny sets the alpha flag itself if the `Layout` has bits
 for alpha (granny `50034d50`).
 
 | `SubFormat` | Decoder | Planes | Textures (Collector's Edition) |
@@ -510,17 +515,17 @@ for alpha (granny `50034d50`).
 | 5 | Oodle1 | Mean, differences and alpha | 1,283 |
 | 6 | Oodle1 | Red, green and blue | 3 |
 
-The sides of these textures are powers of two from 8 to 1,024. The `Stride` of a packed
-level is 0.
+The dimensions of these textures are powers of two from 8 to 1,024. The `Stride` of a
+compressed mip level is 0.
 
-### A picture of few pixels
+### An image of few pixels
 
-A picture of 256 pixels or fewer is not packed. Its bytes are the colours, row after row:
-red, green, blue and, with the bit for alpha, alpha. Two textures of 8 by 8 are stored so.
+An image of 256 pixels or fewer is not compressed. Its bytes are the colours, row after row:
+red, green, blue and, with the alpha flag, alpha. Two textures of 8 by 8 are stored so.
 
 ### The stream
 
-For any other picture both sides are rounded up to a multiple of 16, which is the size of
+For any other image both dimensions are rounded up to a multiple of 16, which is the size of
 the planes: `w` by `h`. The game's textures need no rounding.
 
 | Offset | Size | |
@@ -535,45 +540,44 @@ A plane:
 | 0 | 4 | `c`, the bytes of the code stream |
 | 4 | 4 | `b`, the bytes of the bit stream |
 | 8 | `c` | The code stream: what the decoder of Oodle0 or Oodle1 reads, started anew for each plane |
-| 8 + `c` | `b` | The bit stream: 32-bit little-endian words whose bits are taken from the lowest up |
+| 8 + `c` | `b` | The bit stream: 32-bit little-endian words whose bits are read from the least significant up |
 
-Below, a **number of `k` bits** comes from the bit stream, its lowest bit first, and a
+Below, a **`k`-bit number** comes from the bit stream, least significant bit first, and a
 **plain number** from the decoder. A **table up to `m`** is a table of the plane's decoder
-for the numbers 0 to `m`: for Oodle0 one that will see `m + 1` different numbers, for
-Oodle1 one with `L = m` and `n = m + 1`. The number after the escape of such a table is a
-plain number below `m + 1`, unless said otherwise. A **sign** is one bit, 1 for negative,
-and follows only a number that is not 0. `bits(x)` is how many bits it takes to write `x`,
-0 for 0.
+for the numbers 0 to `m`: for Oodle0 one that will see `m + 1` different numbers, for Oodle1
+one with `L = m` and `n = m + 1`. The number after the escape of such a table is a plain
+number below `m + 1`, unless said otherwise. A **sign** is one bit, 1 for negative, and
+follows only a number that is not 0. `bits(x)` is how many bits it takes to write `x`, 0 for
+0.
 
-A plane is `w × h` samples of 16 bits with a sign. The stream gives it as 13 **bands** and
-a flag for each row:
+A plane is `w × h` signed 16-bit samples. The stream gives it as 13 **bands** and a flag for
+each row:
 
 1. The averages, `w/16` by `h/16`.
 2. For each level `l` from 4 down to 1, three bands of differences of `w >> l` by `h >> l`:
    the differences along the rows, those along the columns, and those of both.
 3. The row flags.
 
-**The averages.** One bit says whether all are the same; if so, a number of 16 bits is that
-average. Otherwise `m`, a number of 16 bits, then the first average, a number of 16 bits. A
-table up to `m` gives every other average, row after row, as a size with a sign that is
-added to a guess: the average before it in the first row, the one above it in the first
-column, and elsewhere half the sum of the one above and the one before, rounded towards
-zero.
+**The averages.** One bit says whether all are the same; if so, a 16-bit number is that
+average. Otherwise `m`, a 16-bit number, then the first average, a 16-bit number. A table up
+to `m` gives every other average, row after row, as a magnitude with a sign that is added to
+a prediction: the average before it in the first row, the one above it in the first column,
+and elsewhere half the sum of the one above and the one before, rounded towards zero.
 
-**A band of differences.** A number of 16 bits is the scale `q` of the band: what is read
-is multiplied by it. One bit says whether all differences are the same; if so, a number of
-16 bits, times `q` and kept to 16 bits, is that difference. Otherwise:
+**A band of differences.** A 16-bit number is the scale `q` of the band: what is read is
+multiplied by it. One bit says whether all differences are the same; if so, a 16-bit number,
+times `q` and truncated to 16 bits, is that difference. Otherwise:
 
-1. `m`, a number of 16 bits. There are `min(15, bits(m × q)) + 1` tables up to `m` for
-   the differences, a table up to 63 for the runs of values and a table up to 255 for the
-   runs of zeros. After the escape of the last two the number comes from the bit stream,
-   6 and 8 bits.
+1. `m`, a 16-bit number. There are `min(15, bits(m × q)) + 1` tables up to `m` for the
+   differences, a table up to 63 for the runs of values and a table up to 255 for the runs
+   of zeros. After the escape of the last two the number comes from the bit stream, 6 and 8
+   bits.
 2. The first difference is a plain number below `m + 1` with a sign.
-3. The rest follows row after row in turns. A turn reads a number from the table of the
-   runs of values, then one from the table of the runs of zeros. That many differences
-   follow, each a size from one of the tables with a sign, and after them that many zeros.
-   A run goes on into the next row, and the band ends with its last row, whatever is left
-   of a run.
+3. The rest follows row after row in turns. A turn reads a number from the table of the runs
+   of values, then one from the table of the runs of zeros. That many differences follow,
+   each a magnitude from one of the tables with a sign, and after them that many zeros. A
+   run goes on into the next row, and the band ends with its last row, whatever is left of a
+   run.
 
 | Table | Number | Stands for |
 |---|---|---|
@@ -583,8 +587,8 @@ is multiplied by it. One bit says whether all differences are the same; if so, a
 | | 1 to 251 | The number + 2 zeros |
 | | 252, 253, 254, 255 | 514, 1,026, 2,050, 3,074 zeros |
 
-The table of a difference is `min(15, bits(s >> 2))`, where `s` adds up the sizes of four
-differences of the band that are already known, after their scaling: the one before it,
+The table of a difference is `min(15, bits(s >> 2))`, where `s` adds up the magnitudes of
+four differences of the band that are already known, after their scaling: the one before it,
 and the three above it to the left, straight above and to the right.
 
 - The first of a row has none before it and none above to the left: the one straight above
@@ -627,10 +631,10 @@ odd[k]  = 27400 × (L[k] + L[k+1]) − 4230 × (L[k−1] + L[k+2])
 ```
 
 Past the ends both are mirrored: `L[−1] = L[1]`, `L[n + i] = L[n − 1 − i]`,
-`H[−1 − i] = H[i]` and `H[n + i] = H[n − 2 − i]`. The sums are of 32 bits and wrap. A
-sample is `(sum + 32767) >> 16`, the shift keeping the sign, kept to 16 bits. A merge by
-these filters takes averages that are √2 times the samples they stand for: where every
-merge is done with them, an average of level 4 is 16 times the mean of its 256 samples.
+`H[−1 − i] = H[i]` and `H[n + i] = H[n − 2 − i]`. The sums are 32-bit and wrap. A sample is
+`(sum + 32767) >> 16`, an arithmetic shift, truncated to 16 bits. A merge by these filters
+takes averages that are √2 times the samples they stand for: where every merge is done with
+them, an average of level 4 is 16 times the mean of its 256 samples.
 
 A shorter row or column is merged without the filters: `even[k] = half(2 × L[k] + H[k])`
 and `odd[k] = half(2 × L[k] − H[k])`, where `half(x)` is `(x + 1) / 2` for `x` of 0 or
@@ -638,47 +642,48 @@ more and `(x − 2) / 2` below, both rounded towards zero.
 
 ### Colours
 
-The planes are cut down to the size of the picture and each sample becomes a byte, kept
-between 0 and 255:
+The planes are cropped to the size of the image and each sample becomes a byte, clamped to
+the range 0 to 255:
 
-- Without the bit for plain colours: `green = p0 − (p1 + p2) / 4`, the division rounded
-  towards zero, `red = p1 + green`, `blue = p2 + green`, and alpha is `p3`.
-- With it every plane is shifted down by 2 bits: red, green, blue and alpha.
+- Without the plain-colours flag: `green = p0 − (p1 + p2) / 4`, the division rounded towards
+  zero, `red = p1 + green`, `blue = p2 + green`, and alpha is `p3`.
+- With it every plane is shifted right by 2 bits: red, green, blue and alpha.
 
 ## How the reader was checked
 
-- Every file of both releases unpacks to the size its header gives, its checksum holds,
-  every pointer leads into a section and every structure reached from the file's own can be
-  read. `dltool gr2check <folder>` repeats this.
-- Sections of every packing give data that makes sense as a whole: every index of the
-  10,563 meshes names a vertex of its mesh, every position is finite and within 3,000
-  units, the weights of every vertex add up to 255, the knots of all 857,364 curves rise
-  and each curve has as many controls as its knots ask for.
-- 56 sections of 256 bytes or more are found in two files that pack them differently, and
-  unpack to the same bytes: 54 as Oodle0 and Oodle1, 2 as Oodle0 and not packed.
-- The tests pack data with packers of their own and unpack it again, and feed the reader
-  damaged files. The packers share the reader's tables, so these tests do not show that the
-  tables are right; the game's files do.
-- The unpacked bytes of sections have **not** been compared with those `granny2.dll` gives.
-- 37 packed textures were unpacked by Granny's own routine, run in Ghidra's emulator from
-  the `granny2.dll` of the Collector's Edition (`DecodeTexture` in
-  [the guide](../reverse-engineering.md#querying-from-the-command-line)), and the reader
-  gives the same bytes for every one. They cover each `SubFormat` the game has, with and
-  without alpha, sides from 16 to 1,024, and the picture of 8 by 8 that is not packed. The
+- Every file of both releases decompresses to the size its header gives, its checksum
+  matches, every pointer leads into a section and every structure reached from the root
+  structure can be read. `dltool gr2check <folder>` repeats this.
+- Sections of every compression give data that makes sense as a whole: every index of the
+  10,563 meshes names a vertex of its mesh, every position is finite and within 3,000 units,
+  the weights of every vertex add up to 255, the knots of all 857,364 curves ascend and each
+  curve has as many control points as its knots ask for.
+- 56 sections of 256 bytes or more are found in two files that compress them differently,
+  and decompress to the same bytes: 54 as Oodle0 and Oodle1, 2 as Oodle0 and uncompressed.
+- The tests compress data with compressors of their own and decompress it again, and feed
+  the reader corrupt files. The compressors share the reader's tables, so these tests do not
+  show that the tables are right; the game's files do.
+- The decompressed bytes of sections have **not** been compared with those `granny2.dll`
+  gives.
+- 37 compressed textures were decompressed by Granny's own routine, run in Ghidra's emulator
+  from the `granny2.dll` of the Collector's Edition (`DecodeTexture` in [the
+  guide](../reverse-engineering.md#querying-from-the-command-line)), and the reader gives
+  the same bytes for every one. They cover each `SubFormat` the game has, with and without
+  alpha, dimensions from 16 to 1,024, and the image of 8 by 8 that is not compressed. The
   tests of the game's data hold eight of them by a checksum of their pixels.
-- The planes of every packed texture of both releases end exactly where its bytes end.
-- Granny's own routine for a curve (granny `50038720`) was run in Ghidra's emulator on
-  279 curves made up for it (`EmulateCalls` in
-  [the guide](../reverse-engineering.md#querying-from-the-command-line)): positions,
-  orientations and scales of every degree, of 2 to 12 knots. Each was worked out 40 times:
-  with each end held or wrapping, at its ends, at knots and between them.
-  `odl::model::sample` gives the same numbers to within 0.000002. In 120 of the 11,160
-  cases the emulator gives a quaternion the other sign, which is the same turn; it comes
-  from the emulator taking −0 for less than 0 where Granny compares two quaternions.
-- The tests pack pictures with a packer of their own, which takes a picture apart with the
-  wavelet in floating point, and get them back to within 3 of each colour, or 1 where the
-  planes are red, green and blue. They cover what the game's textures do not: sides that
-  are not powers of two and every combination of the bits of `SubFormat`.
+- The planes of every compressed texture of both releases end exactly where its bytes end.
+- Granny's own routine for a curve (granny `50038720`) was run in Ghidra's emulator on 279
+  curves made up for it (`EmulateCalls` in [the
+  guide](../reverse-engineering.md#querying-from-the-command-line)): positions, orientations
+  and scales of every degree, of 2 to 12 knots. Each was evaluated 40 times: with each end
+  held or wrapping, at its ends, at knots and between them. `odl::model::sample` gives the
+  same numbers to within 0.000002. In 120 of the 11,160 cases the emulator gives the negated
+  quaternion, which is the same rotation; it comes from the emulator taking −0 for less than
+  0 where Granny compares two quaternions.
+- The tests compress images with a compressor of their own, which decomposes an image with
+  the wavelet in floating point, and get them back to within 3 of each colour, or 1 where
+  the planes are red, green and blue. They cover what the game's textures do not: dimensions
+  that are not powers of two and every combination of the flags of `SubFormat`.
 
 ## Tools
 
@@ -686,15 +691,15 @@ between 0 and 255:
   models and animations of a file, with every bone or every track if asked.
 - `dltool gr2tree <file.gr2> [depth] [elements]` prints every structure of a file with the
   names of its members.
-- `dltool gr2texture <file.gr2> <texture> <out.tga>` unpacks one texture of a file into a
-  picture.
-- `dltool gr2check <folder>` reads every Granny file under a folder, unpacks its textures
+- `dltool gr2texture <file.gr2> <texture> <out.tga>` decodes one texture of a file into an
+  image file.
+- `dltool gr2check <folder>` reads every Granny file under a folder, decodes its textures
   and names the files it cannot read.
 
 ## Sources
 
-The container and the structures are described by the files themselves and by open
-readers. The two packings were worked out by others; the decoders here were written for
+The container and the structures are described by the files themselves and by open readers.
+The two compression schemes were worked out by others; the decoders here were written for
 this project from these implementations, without copying their code:
 
 - [blendergranny](https://github.com/Rasetsuu/blendergranny) (MIT): Oodle0 and Oodle1.
@@ -705,27 +710,27 @@ this project from these implementations, without copying their code:
 
 Their notices are in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
-The packing of textures was worked out for this project from the `granny2.dll` that comes
-with the Collector's Edition, version 2.4.0.11, read the way
+The compression of textures was worked out for this project from the `granny2.dll` that
+comes with the Collector's Edition, version 2.4.0.11, read the way
 [the guide](../reverse-engineering.md) describes for the game's executables. Addresses
-marked `granny` are that file's. No open description of the packing was used: the one open
-decoder that was found says of itself that Granny's own source was consulted for it, and
-was left unread.
+marked `granny` are that file's. No open description of the compression was used: the one
+open decoder that was found says of itself that Granny's own source was consulted for it,
+and was left unread.
 
 ## Open points
 
-- The 15 names of textures without pixels that have no picture in `cachetex/`, and what
+- The 15 names of textures without pixels that have no image file in `cachetex/`, and what
   the bitmaps of `grn_texture/` replace.
-- Packed textures of kinds that the game has none of were never compared with Granny:
-  the bit for plain colours together with alpha or with the tables of Oodle0, and sides
+- Compressed textures of kinds that the game has none of were never compared with Granny:
+  the plain-colours flag together with alpha or with the tables of Oodle0, and dimensions
   that are not powers of two, among them the columns of 10 samples that are the only ones to
   be merged with the filters where a row of the same length is not. Encoding 2, which is
   S3TC, is not read; no file uses it.
-- Whether the newer `granny2.dll` of the Steam release unpacks a texture to the same
-  pixels as the older one. The ten files that only the Steam release has were not
-  compared with either.
+- Whether the newer `granny2.dll` of the Steam release decompresses a texture to the same
+  pixels as the older one. The ten files that only the Steam release has were not compared
+  with either.
 - The curves of the nine sky domes of the Steam release.
-- Whether the newer `granny2.dll` of the Steam release works a curve out the same way.
+- Whether the newer `granny2.dll` of the Steam release evaluates a curve the same way.
 - `LoopTranslation` of a track group and the first bit of its `AccumulationFlags`, which
   have to do with moving a model along with its animation.
 - How the game brings files with different units into one space. It leaves the axes as
@@ -736,4 +741,4 @@ was left unread.
 - Members that `Gr2Scene` does not read: `ExtendedData`, the light and camera of a bone,
   the vector tracks of the newest tag, the text tracks and the `_GrannyFileStringTable` of
   the oldest tag.
-- A comparison of the unpacked bytes with those of `granny2.dll`.
+- A comparison of the decompressed bytes with those of `granny2.dll`.

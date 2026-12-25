@@ -12,11 +12,11 @@ namespace odl::render {
 
 namespace {
 
-// What was recorded is submitted without a frame once it holds more than this back.
+// Pending commands are submitted without a frame once they defer the destruction of more than this.
 constexpr VkDeviceSize flush_after_bytes = VkDeviceSize{32} << 20;
 
 constexpr const char* validation_layer = "VK_LAYER_KHRONOS_validation";
-// MoltenVK is only listed, and only works, with these two.
+// MoltenVK is only enumerated, and only works, with these two extensions.
 constexpr const char* portability_enumeration = "VK_KHR_portability_enumeration";
 constexpr const char* portability_subset = "VK_KHR_portability_subset";
 
@@ -48,7 +48,7 @@ std::vector<VkExtensionProperties> device_extensions(VkPhysicalDevice device) {
 }
 
 std::vector<VkPhysicalDevice> physical_devices(VkInstance instance) {
-    return list_of<VkPhysicalDevice>("list the graphics devices", [instance](std::uint32_t* count, VkPhysicalDevice* out) {
+    return list_of<VkPhysicalDevice>("list the GPUs", [instance](std::uint32_t* count, VkPhysicalDevice* out) {
         return vkEnumeratePhysicalDevices(instance, count, out);
     });
 }
@@ -68,14 +68,14 @@ VKAPI_ATTR VkBool32 VKAPI_CALL on_message(VkDebugUtilsMessageSeverityFlagBitsEXT
     return VK_FALSE;
 }
 
-VkDebugUtilsMessengerCreateInfoEXT messenger_info(std::atomic<std::uint32_t>& complaints) {
+VkDebugUtilsMessengerCreateInfoEXT messenger_info(std::atomic<std::uint32_t>& validation_messages) {
     VkDebugUtilsMessengerCreateInfoEXT info{};
     info.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
     info.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
     info.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
                        VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     info.pfnUserCallback = on_message;
-    info.pUserData = &complaints;
+    info.pUserData = &validation_messages;
     return info;
 }
 
@@ -167,7 +167,7 @@ void Device::make_instance(const DeviceOptions& options) {
     application.pApplicationName = "open-dlords";
     application.apiVersion = VK_API_VERSION_1_1;
 
-    auto messenger = messenger_info(complaints_);
+    auto messenger = messenger_info(validation_messages_);
     VkInstanceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     info.flags = flags;
@@ -212,8 +212,8 @@ void Device::choose_physical(const DeviceOptions& options) {
     }
     if (physical_ == VK_NULL_HANDLE) {
         throw RenderError(options.device_name.empty()
-                              ? "vulkan: no graphics device that can draw here"
-                              : "vulkan: no graphics device named '" + options.device_name + "' that can draw here");
+                              ? "vulkan: no GPU that can draw here"
+                              : "vulkan: no GPU named '" + options.device_name + "' that can draw here");
     }
 }
 
@@ -253,7 +253,7 @@ void Device::make_device() {
     info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
     info.ppEnabledExtensionNames = extensions.data();
     info.pEnabledFeatures = &wanted;
-    check(vkCreateDevice(physical_, &info, nullptr, &device_), "open the graphics device");
+    check(vkCreateDevice(physical_, &info, nullptr, &device_), "create the logical device");
     vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
 
     VkCommandPoolCreateInfo pool{};
@@ -324,7 +324,7 @@ std::optional<double> Device::nanoseconds_between(std::uint64_t earlier, std::ui
     if (timestamp_bits_ == 0) {
         return std::nullopt;
     }
-    // The count starts again from 0 past its highest bit.
+    // The timestamp counter wraps to 0 past its highest valid bit.
     const std::uint64_t mask = timestamp_bits_ >= 64 ? ~std::uint64_t{0} : (std::uint64_t{1} << timestamp_bits_) - 1;
     return static_cast<double>((later - earlier) & mask) * static_cast<double>(nanoseconds_per_tick_);
 }
@@ -421,7 +421,7 @@ void Device::run(const std::function<void(VkCommandBuffer)>& commands) const {
     try {
         commands(buffer);
         check(vkEndCommandBuffer(buffer), "end commands");
-        // Only now, so that what the commands recorded on their way goes ahead of them too.
+        // Only now, so that what the commands recorded on their way is submitted ahead of them too.
         flush();
         VkSubmitInfo submit{};
         submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -439,7 +439,7 @@ void Device::run(const std::function<void(VkCommandBuffer)>& commands) const {
 
 void Device::wait_idle() const {
     flush();
-    check(vkDeviceWaitIdle(device_), "wait for the graphics device");
+    check(vkDeviceWaitIdle(device_), "wait for the device to idle");
     release_all();
 }
 

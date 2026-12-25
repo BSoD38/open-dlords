@@ -4,47 +4,48 @@
 #include "cover_frame.glsl"
 #include "fog.glsl"
 
-// A sprite: its middle from the block's origin, how far through the sway it is ahead of the wind,
-// half its width and height, its shade of 255, and 1 when its picture is the other way round.
+// A sprite, one per instance: its centre relative to the block's origin, its phase lead on the
+// wind's sway, half its width and height, its shade out of 255, and 1 when its texture is mirrored.
 layout(location = 0) in vec4 place_and_lead;
 layout(location = 1) in vec4 shape;
 
 layout(location = 0) out vec2 out_coordinates;
 layout(location = 1) flat out vec3 out_light;
 layout(location = 2) flat out float out_opacity;
-layout(location = 3) out float out_left_by_the_fog;
+layout(location = 3) out float out_fog_factor;
 
 const float turn = 6.283185307179586 / 1024.0;
 const float whole = 255.0;
-// How far a sprite's top goes into the view and out of it, for each unit it goes aside.
+// How far a sprite's top moves along the view direction, for each unit it moves sideways.
 const float sway_in_depth = 1.5;
 const float depth_ahead = 768.0;
 
 void main() {
-    // A strip: the two corners of the top, then the two of the bottom.
+    // A triangle strip: the two top corners, then the two bottom corners.
     bool top = gl_VertexIndex < 2;
-    bool first_side = (gl_VertexIndex & 1) == 0;
+    bool first_edge = (gl_VertexIndex & 1) == 0;
 
-    vec3 middle = batch.origin + place_and_lead.xyz;
-    float away = length(middle);
-    float fading_over = frame.reach.w - frame.reach.z;
-    float gone = away > frame.reach.z ? floor(min(away - frame.reach.z, fading_over) * whole / fading_over) : 0.0;
-    out_opacity = (whole - gone) / whole;
+    vec3 centre = batch.origin + place_and_lead.xyz;
+    float distance_to_camera = length(centre);
+    float fading_over = frame.distances.w - frame.distances.z;
+    float past_fade_start = min(distance_to_camera - frame.distances.z, fading_over);
+    float faded = distance_to_camera > frame.distances.z ? floor(past_fade_start * whole / fading_over) : 0.0;
+    out_opacity = (whole - faded) / whole;
 
-    vec3 place = middle + (first_side ? shape.x : -shape.x) * frame.side.xyz;
-    place.y += top ? shape.y : -shape.y;
+    vec3 position = centre + (first_edge ? shape.x : -shape.x) * frame.width_axis.xyz;
+    position.y += top ? shape.y : -shape.y;
     if (top) {
         float along = place_and_lead.w + frame.sway.y;
         float aside = sin(along * turn);
         float deeper = sway_in_depth * sin((along + depth_ahead) * turn);
-        place += frame.sway.x * batch.sway * (aside * frame.right.xyz + deeper * frame.ahead.xyz);
+        position += frame.sway.x * batch.sway * (aside * frame.right.xyz + deeper * frame.view_direction.xyz);
     }
-    // A sprite that is gone has its corners in one place, and so no pixels.
-    gl_Position = gone < whole ? frame.eye_to_clip * vec4(place, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
+    // A sprite that has faded out is a degenerate quad, and so rasterises no fragments.
+    gl_Position = faded < whole ? frame.view_projection * vec4(position, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
 
-    bool from_the_start = first_side != (shape.w != 0.0);
-    out_coordinates = vec2(from_the_start ? 0.0 : batch.shown.x, top ? 0.0 : batch.shown.y);
+    bool from_the_start = first_edge != (shape.w != 0.0);
+    out_coordinates = vec2(from_the_start ? 0.0 : batch.uv_extent.x, top ? 0.0 : batch.uv_extent.y);
     out_light = frame.day.a != 0.0 ? floor(shape.z * frame.day.rgb * (1.0 / whole)) / whole : vec3(1.0);
-    // The projection leaves in w how deep into the view the corner lies.
-    out_left_by_the_fog = frame.fog_colour.a != 0.0 ? fog_left(frame.reach.x, frame.reach.y, gl_Position.w) : 1.0;
+    // The projection leaves the view depth of the corner in w.
+    out_fog_factor = frame.fog_colour.a != 0.0 ? fog_factor(frame.distances.x, frame.distances.y, gl_Position.w) : 1.0;
 }

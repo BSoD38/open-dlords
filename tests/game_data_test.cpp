@@ -23,7 +23,7 @@
 #include "engine/formats/mip_levels.h"
 #include "engine/formats/npc_pak.h"
 #include "engine/formats/npc_script.h"
-#include "engine/formats/picture.h"
+#include "engine/formats/image.h"
 #include "engine/formats/rgb565.h"
 #include "engine/formats/scene_tables.h"
 #include "engine/formats/string_table.h"
@@ -43,7 +43,7 @@
 #include "engine/level/water.h"
 #include "engine/model/animation.h"
 #include "engine/model/drawable.h"
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 #include "engine/sky/sky.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/cover.h"
@@ -168,7 +168,8 @@ bool faces_use_existing_textures(const LevelBsp& bsp, const LevelTextures& textu
     return valid;
 }
 
-// The rectangle the level compiler lays over a face: a grid of 64 units on two coordinate axes, one sample wider than the face on every side.
+// The lightmap rectangle the level compiler lays over a face: a grid of 64 units on two
+// coordinate axes, one sample wider than the face on every side.
 LevelLightmaps::FaceLightmap compiled_lightmap(const LevelBsp& bsp, const LevelBsp::Face& face) {
     const auto axes = lightmap_axes(bsp.planes[face.plane]);
     const auto corners = bsp.face_vertices(face);
@@ -216,8 +217,8 @@ struct LightTally {
     std::size_t with_a_sample_to_spare = 0;
 };
 
-// Looks for the samples of every wall in the mesh's lightmap, where the wall's corners point. The
-// mesh has the walls of each model by texture, in the order of the level's faces.
+// Looks for the samples of every wall in the mesh's lightmap, at the lightmap coordinates of its
+// vertices. The mesh has the walls of each model by texture, in the order of the level's faces.
 LightTally tally_light(const LevelBsp& bsp, const LevelLightmaps& lightmaps, const odl::level::LevelMesh& mesh) {
     constexpr float close = 0.01F;
     LightTally tally;
@@ -781,7 +782,7 @@ TEST_CASE("game data: the files of every level parse and agree with each other")
     }
 }
 
-TEST_CASE("game data: the doors of every level are those of its models, and turn the way that keeps them out of rock") {
+TEST_CASE("game data: the doors of every level are those of its models, and rotate so that they stay out of rock") {
     for (const auto& root : install_dirs()) {
         std::size_t sliding = 0;
         std::size_t turning = 0;
@@ -803,21 +804,21 @@ TEST_CASE("game data: the doors of every level are those of its models, and turn
                 CHECK(model.origin == Vec3{});
                 CHECK(door.open_at == std::round(door.open_at));
                 sliding += door.kind == odl::level::Door::Kind::Sliding;
-                turning += door.kind == odl::level::Door::Kind::Turning;
-                without_end += door.turns_without_end();
-                if (door.kind != odl::level::Door::Kind::Turning || door.turns_without_end()) {
+                turning += door.kind == odl::level::Door::Kind::Rotating;
+                without_end += door.rotates_endlessly();
+                if (door.kind != odl::level::Door::Kind::Rotating || door.rotates_endlessly()) {
                     continue;
                 }
-                const Vec3 middle{(model.mins.x + model.maxs.x) / 2, (model.mins.y + model.maxs.y) / 2,
+                const Vec3 centre{(model.mins.x + model.maxs.x) / 2, (model.mins.y + model.maxs.y) / 2,
                                   (model.mins.z + model.maxs.z) / 2};
                 const auto in_rock = [&](float place) {
                     const auto placement = door.placement(place);
                     for (const float x : {model.mins.x, model.maxs.x}) {
                         for (const float y : {model.mins.y, model.maxs.y}) {
                             for (const float z : {model.mins.z, model.maxs.z}) {
-                                const Vec3 inside{(x + middle.x) / 2, (y + middle.y) / 2, (z + middle.z) / 2};
-                                const auto there = placement.placed(inside);
-                                if (!odl::level::sees(walls, there, there)) {
+                                const Vec3 inside{(x + centre.x) / 2, (y + centre.y) / 2, (z + centre.z) / 2};
+                                const auto there = placement.to_world(inside);
+                                if (!odl::level::has_line_of_sight(walls, there, there)) {
                                     return true;
                                 }
                             }
@@ -832,7 +833,7 @@ TEST_CASE("game data: the doors of every level are those of its models, and turn
         CHECK(sliding == 322);
         CHECK(turning == 171);
         CHECK(without_end == 2);
-        // A door turned the other way about its hinge would open into the rock beside it far
+        // A door rotated the other way about its hinge would open into the rock beside it far
         // more often.
         CHECK(into_rock < 10);
         CHECK(into_rock_the_other_way > 90);
@@ -860,9 +861,9 @@ TEST_CASE("game data: the walls of every level make a mesh, textured and lit as 
             std::vector<std::uint32_t> sizes;
             for (const auto& texture : textures) {
                 sizes.push_back(texture.size);
-                const auto pictures = odl::level::pictures(texture);
-                CHECK(pictures.size() == 4);
-                CHECK(pictures.back().width == texture.size / 8);
+                const auto images = odl::level::images(texture);
+                CHECK(images.size() == 4);
+                CHECK(images.back().width == texture.size / 8);
             }
 
             const auto mesh = odl::level::LevelMesh::build(bsp, sizes, &lightmaps);
@@ -871,13 +872,13 @@ TEST_CASE("game data: the walls of every level make a mesh, textured and lit as 
             drawn += mesh.drawn_faces;
 
             // Every wall has samples and lies at least one of them inside its own on every side,
-            // so that light drawn smoothly owes nothing to the lightmaps laid beside the wall's.
+            // so that bilinear filtering reads nothing of the lightmaps laid beside the wall's.
             const auto light = tally_light(bsp, lightmaps, mesh);
             CHECK(light.lit == mesh.drawn_faces);
             CHECK(light.found_in_the_lightmap == light.lit);
             CHECK(light.with_a_sample_to_spare == light.lit);
             lit += light.lit;
-            // The largest picture every Vulkan device takes.
+            // The largest texture dimension every Vulkan device supports.
             CHECK(mesh.lightmap.width <= 4096);
             CHECK(mesh.lightmap.height <= 4096);
             CHECK(mesh.lightmap.rgba.size() == std::size_t{mesh.lightmap.width} * mesh.lightmap.height * 4);
@@ -992,7 +993,7 @@ TEST_CASE("game data: every level lies in a fog that its segments set, and the p
             levels_in_fog += in_fog ? 1 : 0;
 
             // A member of the party at each waypoint, which floats where the light starts from,
-            // looking each of four ways.
+            // facing each of four headings.
             const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
             for (const auto& node : navigation.nodes) {
                 const Vec3 feet{node.position.x, node.position.y - 64.0F, node.position.z};
@@ -1006,7 +1007,7 @@ TEST_CASE("game data: every level lies in a fog that its segments set, and the p
                     ++lights;
                     stopped_short += gone < 79.999F ? 1 : 0;
                 }
-                const auto over_the_head = party.on_things(bsp, feet, node.position);
+                const auto over_the_head = party.on_objects(bsp, feet, node.position);
                 CHECK(over_the_head.special);
                 CHECK(over_the_head.position.y <= feet.y + 1766.0F / 16.0F + 0.001F);
                 CHECK(over_the_head.position.y >= feet.y + 32.0F);
@@ -1031,31 +1032,31 @@ TEST_CASE("game data: every level lies in a fog that its segments set, and the p
     }
 }
 
-TEST_CASE("game data: every level's water is half its liquid faces, lit, and mirrors a picture its segment names") {
+TEST_CASE("game data: every level's water is half its liquid faces, lit, with a reflection texture its segment names") {
     using odl::data::SegmentTable;
-    using odl::level::WavePicture;
+    using odl::level::WaveBumpMap;
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
         const auto table = SegmentTable::parse(read_file(imported_from(root) / SegmentTable::file_name));
         const auto water_directory = find_file_ignoring_case(root, "waterart");
         REQUIRE(water_directory.has_value());
-        const auto picture_file = [&](const std::string& name) {
+        const auto image_file = [&](const std::string& name) {
             const auto path = find_file_ignoring_case(*water_directory, name);
             REQUIRE(path.has_value());
             return read_file(*path);
         };
 
-        const auto waves = WavePicture::from_heights(read_indexed_bmp(picture_file("WaterbumpB01.bmp")));
+        const auto waves = WaveBumpMap::from_heights(read_indexed_bmp(image_file("WaterbumpB01.bmp")));
         CHECK(waves.width == 512);
         CHECK(waves.height == 512);
-        // The heights fall gently enough that no difference comes round.
+        // The heights fall gently enough that no difference wraps around.
         const auto steepest = std::ranges::max(waves.slopes, {}, [](std::int8_t slope) { return std::abs(slope); });
         CHECK(std::abs(steepest) == 89);
 
         std::size_t water = 0;
         std::size_t upright = 0;
         std::size_t sloping = 0;
-        std::map<std::string, std::size_t> by_picture;
+        std::map<std::string, std::size_t> by_image;
         std::set<std::string> levels_with_water;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
@@ -1118,25 +1119,25 @@ TEST_CASE("game data: every level's water is half its liquid faces, lit, and mir
                     mirrored.insert(segment.settings->water_texture);
                 }
             }
-            // Whichever of its segments the party is in, the level's water mirrors the same picture.
+            // Whichever of its segments the party is in, the level's water reflects the same texture.
             REQUIRE(mirrored.size() == 1);
             CHECK(!mirrored.begin()->empty());
-            by_picture[*mirrored.begin()] += mesh.water_faces;
+            by_image[*mirrored.begin()] += mesh.water_faces;
         }
         CHECK(water == 3765);
         CHECK(upright == 15);
         CHECK(sloping == 6);
         CHECK(levels_with_water.size() == 13);
-        CHECK(by_picture == std::map<std::string, std::size_t>{
+        CHECK(by_image == std::map<std::string, std::size_t>{
                                 {"lavawater00.bmp", 1054}, {"poolwater00.bmp", 265}, {"sewerceilingB01.bmp", 2446}});
 
-        // Each picture the water mirrors has an alpha of its own.
+        // Each reflection texture has an alpha channel of its own.
         for (const auto& name : {"lavawater00.bmp", "poolwater00.bmp", "sewerceilingB01.bmp", "skywrapE.bmp"}) {
             CAPTURE(name);
-            const auto picture = read_bmp_with_alpha(picture_file(name));
-            CHECK(picture.has_alpha);
-            CHECK(picture.height == 512);
-            CHECK(picture.width == (std::string_view(name) == "skywrapE.bmp" ? 1024 : 512));
+            const auto image = read_bmp_with_alpha(image_file(name));
+            CHECK(image.has_alpha);
+            CHECK(image.height == 512);
+            CHECK(image.width == (std::string_view(name) == "skywrapE.bmp" ? 1024 : 512));
         }
     }
 }
@@ -1449,33 +1450,33 @@ TEST_CASE("game data: the imported arrivals lie in the terrain and inside the le
     }
 }
 
-TEST_CASE("game data: the sky has its pictures, and the levels of eight segments lie under it") {
+TEST_CASE("game data: the sky has its textures, and the levels of eight segments lie under it") {
     using odl::data::SegmentLevel;
     using odl::data::SegmentTable;
     namespace sky = odl::sky;
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
-        const auto pictures = [&](const std::string& name) {
+        const auto images = [&](const std::string& name) {
             return AlTexture::parse(read_file(game_file(root, name)));
         };
-        const auto moon = pictures("moon\\.al4");
+        const auto moon = images("moon\\.al4");
         CHECK(moon.frames.size() > sky::moon_phase);
         CHECK(moon.width == 128);
         CHECK(moon.height == 128);
-        CHECK(moon.frame_as_picture(sky::moon_phase).has_alpha);
-        // The red sky's clouds are as large as the others, so a cloud keeps its size under both.
+        CHECK(moon.frame_as_image(sky::moon_phase).has_alpha);
+        // The red sky's cloud textures are as large as the others, so a cloud keeps its size under both.
         for (const std::string kind : {"cloud", "firecloud"}) {
             CAPTURE(kind);
-            const auto large = pictures(kind + "-lg\\.al8");
-            const auto small = pictures(kind + "-sm\\.al8");
+            const auto large = images(kind + "-lg\\.al8");
+            const auto small = images(kind + "-sm\\.al8");
             CHECK(large.frames.size() == 1);
             CHECK(small.frames.size() == 1);
             CHECK(large.width == 512);
             CHECK(large.height == 512);
             CHECK(small.width == 256);
             CHECK(small.height == 256);
-            CHECK(large.frame_as_picture(0).has_alpha);
-            CHECK(small.frame_as_picture(0).has_alpha);
+            CHECK(large.frame_as_image(0).has_alpha);
+            CHECK(small.frame_as_image(0).has_alpha);
         }
 
         const auto table = SegmentTable::parse(read_file(imported_from(root) / SegmentTable::file_name));
@@ -1636,15 +1637,15 @@ TEST_CASE("game data: the terrain files parse and agree with each other") {
         CHECK(water_tiles == 97423);
         CHECK(road_tiles == 12688);
         CHECK(tiles_kept_fine == 30909);
-        // The mark of water and the water heights are two things: the surface lies above the ground at a
-        // corner of most marked tiles and of few others.
+        // The water flag and the water heights are two things: the surface lies above the ground at a
+        // corner of most flagged tiles and of few others.
         CHECK(dry_water_tiles < water_tiles / 8);
         CHECK(wet_tiles_without_water < 5000);
         // A few hundred tiles have a texture whose grounds are not theirs.
         CHECK(texture_of_other_ground < 1000);
         CHECK(tiles_without_texture == 0);
         CHECK(objects_outside_their_block == 0);
-        // Sprites stand upright on the ground; props only turn about the vertical.
+        // Sprites are unrotated and on the ground; props are rotated about the vertical axis only.
         CHECK(odd_objects == 0);
         CHECK(props == (steam ? 32040 : 37973));
         CHECK(sprites == (steam ? 1147148 : 1010990));
@@ -1674,7 +1675,7 @@ TEST_CASE("game data: the terrain files parse and agree with each other") {
         CHECK(by_kind[TerrainPlacement::Kind::Item] == 6);
         CHECK(by_kind[TerrainPlacement::Kind::Monster] == 95);
 
-        // A texture of one ground is that ground's bitmap, with the colours cut to 16 bits.
+        // A texture of one ground is that ground's bitmap, with the colours truncated to RGB565.
         const auto bitmap_folder = find_file_ignoring_case(root, "terrtex_tf");
         REQUIRE(bitmap_folder);
         const auto bitmap_path = find_file_ignoring_case(*bitmap_folder, "terraintexture91.bmp");
@@ -1686,12 +1687,12 @@ TEST_CASE("game data: the terrain files parse and agree with each other") {
         REQUIRE(uniform != textures.end());
         const auto texture = terrain.texture(static_cast<std::size_t>(uniform - textures.begin()));
         constexpr std::size_t bitmap_header = 54;
-        constexpr std::size_t side = TerrainTextureIndex::side;
+        constexpr std::size_t side = TerrainTextureIndex::texture_size;
         REQUIRE(bitmap.size() >= bitmap_header + side * side * 3);
         std::size_t other_pixels = 0;
         for (std::size_t y = 0; y < side; ++y) {
             for (std::size_t x = 0; x < side; ++x) {
-                // A bitmap's rows run from the bottom.
+                // A BMP stores its rows bottom-up.
                 const auto* bgr = &bitmap[bitmap_header + ((side - 1 - y) * side + x) * 3];
                 const auto word = static_cast<std::uint16_t>(((std::to_integer<unsigned>(bgr[2]) >> 3) << 11) |
                                                              ((std::to_integer<unsigned>(bgr[1]) >> 2) << 5) |
@@ -1703,7 +1704,7 @@ TEST_CASE("game data: the terrain files parse and agree with each other") {
     }
 }
 
-TEST_CASE("game data: every block of the overworld makes ground, with the game's roads, water and noise") {
+TEST_CASE("game data: every block of the overworld builds a ground mesh, with the game's roads, water and noise") {
     using odl::terrain::GroundMesh;
     using odl::terrain::GroundPoint;
     const auto in_folder = [](const fs::path& root, std::string_view folder, std::string_view name) {
@@ -1717,7 +1718,7 @@ TEST_CASE("game data: every block of the overworld makes ground, with the game's
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
 
-        // Its sides divide a block's, so the noise of a point is the same counted from the
+        // Its dimensions divide a block's, so the noise of a point is the same counted from the
         // block's corner as from the corner of the blocks the game holds.
         const auto noise = read_indexed_bmp(in_folder(root, "terrmap", "RGBBUMPMAP.BMP"));
         CHECK(noise.width == 64);
@@ -1733,33 +1734,34 @@ TEST_CASE("game data: every block of the overworld makes ground, with the game's
         const auto texture_count = terrain.textures().textures.size();
         std::size_t road_tiles = 0;
         std::size_t sheets = 0;
-        std::size_t level_sheets = 0;
+        std::size_t level_water_quads = 0;
         std::size_t out_of_place = 0;
         std::set<std::uint16_t> pieces;
         for (std::size_t block = 0; block < Terrain::block_count; ++block) {
             const auto quadtree = terrain.quadtree(block);
             const auto mesh = odl::terrain::build_ground(terrain.grid(block), quadtree, noise);
             REQUIRE(mesh.points.size() == Terrain::points_per_side * Terrain::points_per_side);
-            REQUIRE(mesh.water.size() % GroundMesh::vertices_per_sheet == 0);
+            REQUIRE(mesh.water.size() % GroundMesh::vertices_per_water_quad == 0);
             road_tiles += mesh.road_tiles;
-            sheets += mesh.water.size() / GroundMesh::vertices_per_sheet;
+            sheets += mesh.water.size() / GroundMesh::vertices_per_water_quad;
             for (std::size_t z = 0; z < TerrainQuadtree::tiles_per_side; ++z) {
                 for (std::size_t x = 0; x < TerrainQuadtree::tiles_per_side; ++x) {
                     const auto& covered = mesh.tile(x, z);
                     const auto& tile = quadtree.tile(x, z);
                     const bool as_the_file = covered.texture == tile.texture && covered.texture < texture_count &&
-                                             (covered.laying & 7) == GroundPoint::laying_of(tile.turns, tile.flipped);
+                                             (covered.orientation & 7) ==
+                                                 GroundPoint::orientation_of(tile.quarter_turns, tile.flipped);
                     out_of_place += as_the_file ? 0 : 1;
                     if (covered.road != GroundPoint::no_road) {
                         pieces.insert(covered.road);
                     }
                 }
             }
-            for (std::size_t sheet = 0; sheet < mesh.water.size(); sheet += GroundMesh::vertices_per_sheet) {
+            for (std::size_t sheet = 0; sheet < mesh.water.size(); sheet += GroundMesh::vertices_per_water_quad) {
                 const float height = mesh.water[sheet].position.y;
-                level_sheets += std::all_of(mesh.water.begin() + static_cast<std::ptrdiff_t>(sheet),
-                                            mesh.water.begin() + static_cast<std::ptrdiff_t>(sheet + 4),
-                                            [height](const auto& corner) { return corner.position.y == height; })
+                level_water_quads += std::all_of(mesh.water.begin() + static_cast<std::ptrdiff_t>(sheet),
+                                                 mesh.water.begin() + static_cast<std::ptrdiff_t>(sheet + 4),
+                                                 [height](const auto& corner) { return corner.position.y == height; })
                                     ? 1
                                     : 0;
             }
@@ -1769,13 +1771,13 @@ TEST_CASE("game data: every block of the overworld makes ground, with the game's
         CHECK(out_of_place == 0);
         CHECK(pieces.size() == TerrainQuadtree::road_pieces);
         CHECK(*pieces.rbegin() == TerrainQuadtree::road_pieces - 1);
-        // The water of the overworld slopes with the ground: hardly a sheet has its corners at
-        // one height.
-        CHECK(level_sheets == (steam ? 615 : 0));
+        // The water of the overworld slopes with the ground: hardly a water quad has its corners
+        // at one height.
+        CHECK(level_water_quads == (steam ? 615 : 0));
     }
 }
 
-TEST_CASE("game data: the imported sprite kinds name pictures of the game and cover the terrain's sprites") {
+TEST_CASE("game data: the imported sprite kinds name image files of the game and cover the terrain's sprites") {
     using odl::data::SpriteKind;
     using odl::data::SpriteKindTable;
     std::vector<SpriteKindTable> tables;
@@ -1792,10 +1794,10 @@ TEST_CASE("game data: the imported sprite kinds name pictures of the game and co
         REQUIRE(folder);
         for (const auto& kind : table.kinds) {
             CAPTURE(kind.file);
-            const auto picture = find_file_ignoring_case(*folder, kind.file);
-            REQUIRE(picture);
+            const auto image = find_file_ignoring_case(*folder, kind.file);
+            REQUIRE(image);
             if (kind.file.ends_with(".AL8")) {
-                const auto texture = AlTexture::parse(read_file(*picture));
+                const auto texture = AlTexture::parse(read_file(*image));
                 CHECK(texture.frames.size() == 1);
                 CHECK(texture.height >= texture.width);
             }
@@ -1817,7 +1819,7 @@ TEST_CASE("game data: the imported sprite kinds name pictures of the game and co
             REQUIRE(number >= 0);
             const auto& kind = table.kind(static_cast<std::size_t>(number));
             CHECK(kind.file.ends_with(".AL8"));
-            // Sizes in world units; the kinds with .BMP pictures have sizes of a few units.
+            // Sizes in world units; the kinds with .BMP images have sizes of a few units.
             CHECK(kind.size >= 768.0F);
         }
         tables.push_back(table);
@@ -1852,8 +1854,8 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
         CHECK(table.model(32) == chest);
         CHECK(table.model(548) == Model{"TreePot.GR2", 5.5F, {}, 29, {}, {0.0F, 1.0F, 0.33F}});
         CHECK(table.model(133).light == odl::data::LightFactors{0.6F, 0.0F, 1.9F});
-        // Most models have numbers with which nothing of a light would fall on their faces.
-        CHECK(std::ranges::count_if(table.models, [](const Model& model) { return model.light.lit != 0.0F; }) ==
+        // Most models have a diffuse light factor of 0.
+        CHECK(std::ranges::count_if(table.models, [](const Model& model) { return model.light.diffuse != 0.0F; }) ==
               (steam ? 61 : 60));
 
         const auto folder = find_file_ignoring_case(root, "grn_model");
@@ -1875,7 +1877,7 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
         std::size_t animations_without_file = 0;
         std::size_t with_leaves = 0;
         std::size_t with_second_leaves = 0;
-        std::size_t leaves_without_picture = 0;
+        std::size_t leaves_without_texture = 0;
         for (std::size_t number = 1; number < table.models.size(); ++number) {
             const auto& model = table.models[number];
             CAPTURE(number);
@@ -1889,7 +1891,7 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
             with_leaves += model.leaves.has_value();
             with_second_leaves += model.second_leaves.has_value();
             for (const auto kind : {model.leaves, model.second_leaves}) {
-                leaves_without_picture += kind && !sprites.kind(*kind).file.ends_with(".AL8");
+                leaves_without_texture += kind && !sprites.kind(*kind).file.ends_with(".AL8");
             }
         }
         // The game cannot open model 388, whose name lacks an extension, and the Steam
@@ -1902,7 +1904,7 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
         CHECK(animations_without_file == 0);
         CHECK(with_leaves == (steam ? 27 : 15));
         CHECK(with_second_leaves == 1);
-        CHECK(leaves_without_picture == 0);
+        CHECK(leaves_without_texture == 0);
 
         const auto props = load_table(root, R"(d6prop\.dat)", prop_record_size);
         const auto model_of_prop = [&](std::size_t prop) {
@@ -1941,7 +1943,7 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
     }
 }
 
-TEST_CASE("game data: the overworld's ground cover is made of every sprite of its blocks, standing on the ground") {
+TEST_CASE("game data: the overworld's ground cover is made of every sprite of its blocks, placed on the ground") {
     using odl::data::SpriteKindTable;
     using odl::terrain::Cover;
     for (const auto& root : install_dirs()) {
@@ -1956,13 +1958,13 @@ TEST_CASE("game data: the overworld's ground cover is made of every sprite of it
         const TerrainFiles terrain(*directory);
 
         std::map<std::size_t, std::pair<std::uint32_t, std::uint32_t>> sizes;
-        const auto tall = [&](std::size_t kind) -> std::optional<std::uint32_t> {
+        const auto height_per_width = [&](std::size_t kind) -> std::optional<std::uint32_t> {
             auto found = sizes.find(kind);
             if (found == sizes.end()) {
                 const auto file = find_file_ignoring_case(*folder, table.kind(kind).file);
                 REQUIRE(file);
-                const auto picture = AlTexture::parse(read_file(*file)).frame_as_picture(0);
-                found = sizes.emplace(kind, std::pair{picture.width, picture.height}).first;
+                const auto image = AlTexture::parse(read_file(*file)).frame_as_image(0);
+                found = sizes.emplace(kind, std::pair{image.width, image.height}).first;
             }
             return found->second.second / found->second.first;
         };
@@ -1972,7 +1974,7 @@ TEST_CASE("game data: the overworld's ground cover is made of every sprite of it
 
         std::size_t sprites = 0;
         std::size_t mirrored = 0;
-        std::size_t most_in_a_square = 0;
+        std::size_t max_per_cell = 0;
         std::size_t blocks_with_cover = 0;
         float widest = 0.0F;
         float highest = 0.0F;
@@ -1981,9 +1983,10 @@ TEST_CASE("game data: the overworld's ground cover is made of every sprite of it
             CAPTURE(block);
             const auto grid = terrain.grid(block);
             const auto objects = terrain.objects(block);
-            const auto cover = odl::terrain::cover_of(objects, block, grid, {table.kinds, tall}, everywhere, rules);
+            const auto cover = odl::terrain::cover_of(objects, block, grid, {table.kinds, height_per_width}, everywhere,
+                                                      rules);
             CHECK(cover.refused == 0);
-            CHECK(cover.without_picture == 0);
+            CHECK(cover.without_texture == 0);
             sprites += cover.sprites.size();
             blocks_with_cover += cover.sprites.empty() ? 0 : 1;
             const float corner_x = static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size;
@@ -2007,17 +2010,17 @@ TEST_CASE("game data: the overworld's ground cover is made of every sprite of it
                 const float ground =
                     odl::terrain::height_at(grid, sprite.position.x - corner_x, sprite.position.z - corner_z);
                 CHECK(sprite.position.y == ground + sprite.height * 0.5F);
-                const auto square = std::pair{static_cast<int>(sprite.position.x / Cover::square),
-                                              static_cast<int>(sprite.position.z / Cover::square)};
-                most_in_a_square = std::max(most_in_a_square, ++by_square[square]);
+                const auto square = std::pair{static_cast<int>(sprite.position.x / Cover::cell_size),
+                                              static_cast<int>(sprite.position.z / Cover::cell_size)};
+                max_per_cell = std::max(max_per_cell, ++by_square[square]);
             }
             CHECK(made == cover.sprites.end());
         }
         CHECK(sprites == (steam ? 1147148 : 1010990));
         CHECK(blocks_with_cover == (steam ? 235 : 236));
-        // Fewer than the release lets a square hold, and on Steam more than the other release would.
-        CHECK(most_in_a_square == (steam ? 65 : 43));
-        CHECK(most_in_a_square <= rules.cover_in_a_square);
+        // Fewer than the release lets a cell hold, and on Steam more than the other release would.
+        CHECK(max_per_cell == (steam ? 65 : 43));
+        CHECK(max_per_cell <= rules.cover_per_cell);
         CHECK(mirrored * 2 > sprites * 9 / 10);
         CHECK(mirrored * 2 < sprites);
         CHECK(widest <= 2048.0F);
@@ -2041,7 +2044,7 @@ TEST_CASE("game data: the overworld's ground cover is made of every sprite of it
     }
 }
 
-TEST_CASE("game data: every prop of the overworld's scenery is made, standing on the ground or sunk into it") {
+TEST_CASE("game data: every prop of the overworld's scenery is made, placed on the ground or sunk into it") {
     using odl::data::ModelTable;
     using odl::model::Drawable;
     using odl::terrain::ShadeAt;
@@ -2078,15 +2081,15 @@ TEST_CASE("game data: every prop of the overworld's scenery is made, standing on
             }
             return shades[static_cast<std::size_t>(z) * cells + static_cast<std::size_t>(x)];
         };
-        std::map<std::size_t, std::vector<Vec3>> measured;
+        std::map<std::size_t, std::vector<Vec3>> bounds_vertices;
         const auto measure = [&](std::size_t model) -> const std::vector<Vec3>* {
-            auto found = measured.find(model);
-            if (found == measured.end()) {
+            auto found = bounds_vertices.find(model);
+            if (found == bounds_vertices.end()) {
                 const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(models.models[model].file));
                 REQUIRE(file);
                 const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
-                auto vertices = odl::level::measured_vertices(drawable, drawable.first_posture());
-                found = measured.emplace(model, std::move(vertices)).first;
+                auto vertices = odl::level::bounds_vertices(drawable, drawable.initial_pose());
+                found = bounds_vertices.emplace(model, std::move(vertices)).first;
             }
             return &found->second;
         };
@@ -2128,8 +2131,8 @@ TEST_CASE("game data: every prop of the overworld's scenery is made, standing on
                 }
                 const auto sun = odl::terrain::sunlight(odl::terrain::collectors_rules, white, 12.0F, prop.centre,
                                                         prop.radius, prop.shade, {1.0F, 0.0F, 0.0F});
-                const float away = std::hypot(sun.place.x - prop.centre.x, sun.place.y - prop.centre.y,
-                                              sun.place.z - prop.centre.z);
+                const float away = std::hypot(sun.position.x - prop.centre.x, sun.position.y - prop.centre.y,
+                                              sun.position.z - prop.centre.z);
                 least_light = std::min(least_light, 1.0F - away / sun.range);
             }
         }
@@ -2137,17 +2140,17 @@ TEST_CASE("game data: every prop of the overworld's scenery is made, standing on
         CHECK(set_on_the_ground == (steam ? 17652 : 19222));
         CHECK(least_sunk == doctest::Approx(128.0F).epsilon(0.001));
         CHECK(kinds_placed.size() == 36);
-        CHECK(measured.size() == 36);
+        CHECK(bounds_vertices.size() == 36);
         // Nothing of the scenery plays an animation.
-        CHECK(std::ranges::all_of(measured, [&](const auto& model) {
+        CHECK(std::ranges::all_of(bounds_vertices, [&](const auto& model) {
             return models.models[model.first].animations.empty();
         }));
-        // The day's light reaches the middle of every prop, the small ones least.
+        // Sunlight reaches the centre of every prop, the small ones least.
         CHECK(least_light == doctest::Approx(0.46).epsilon(0.03));
     }
 }
 
-TEST_CASE("game data: the props placed on the overworld are made in the blocks they stand in, at their own height") {
+TEST_CASE("game data: the props placed on the overworld are made in the blocks containing them, at their own height") {
     using odl::data::ModelTable;
     using odl::data::PropLightTable;
     using odl::formats::TerrainPlacement;
@@ -2179,17 +2182,17 @@ TEST_CASE("game data: the props placed on the overworld are made in the blocks t
                 .at(static_cast<std::size_t>(x % cells), static_cast<std::size_t>(z % cells))
                 .shade;
         };
-        std::map<std::size_t, std::vector<Vec3>> measured;
+        std::map<std::size_t, std::vector<Vec3>> bounds_vertices;
         std::size_t models_that_move = 0;
         const auto measure = [&](std::size_t model) -> const std::vector<Vec3>* {
-            auto found = measured.find(model);
-            if (found == measured.end()) {
+            auto found = bounds_vertices.find(model);
+            if (found == bounds_vertices.end()) {
                 const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(models.models[model].file));
                 REQUIRE(file);
                 const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
                 models_that_move += !models.models[model].animations.empty();
-                auto vertices = odl::level::measured_vertices(drawable, drawable.first_posture());
-                found = measured.emplace(model, std::move(vertices)).first;
+                auto vertices = odl::level::bounds_vertices(drawable, drawable.initial_pose());
+                found = bounds_vertices.emplace(model, std::move(vertices)).first;
             }
             return &found->second;
         };
@@ -2236,7 +2239,7 @@ TEST_CASE("game data: the props placed on the overworld are made in the blocks t
                 deepest = std::min(deepest, over);
                 if (prop.factors) {
                     ++lit_by_their_models;
-                    // The pieces of one town's wall and gates, which have no highlight.
+                    // The pieces of one town's wall and gates, which have no specular highlight.
                     CHECK(*prop.factors == odl::data::LightFactors{1.33F, 0.0F, 0.5F});
                 }
             }
@@ -2247,7 +2250,7 @@ TEST_CASE("game data: the props placed on the overworld are made in the blocks t
         CHECK(std::ranges::includes(to_make, made));
         CHECK(blocks_with_some == 124);
         CHECK(kinds_made.size() == 206);
-        CHECK(measured.size() == 205);
+        CHECK(bounds_vertices.size() == 205);
         CHECK(models_that_move == 15);
         CHECK(lit_by_their_models == 38);
         // Buildings stand with their feet in the ground, which is not the same in the two releases,
@@ -2255,7 +2258,8 @@ TEST_CASE("game data: the props placed on the overworld are made in the blocks t
         CHECK(under_the_ground == (steam ? 521 : 512));
         CHECK(highest == doctest::Approx(steam ? 19372.0F : 19167.5F).epsilon(0.001));
         CHECK(deepest == doctest::Approx(steam ? -8409.3F : -7990.1F).epsilon(0.001));
-        // Those with a ball of 4096 world units or more, which the game shows from farther off.
+        // Those with a bounding sphere of 4096 world units or more in radius, which the game
+        // draws from farther off.
         CHECK(large == 378);
     }
 }
@@ -2308,7 +2312,7 @@ TEST_CASE("game data: the imported bodies name files of the game and cover the b
                 without_file.push_back(number);
             }
             const auto& animations = body.model.animations;
-            // A new creature stands in the animation with the number 0.
+            // A new creature plays the animation with the number 0.
             REQUIRE(!animations.empty());
             CHECK(animations.front().number == 0);
             if (!std::all_of(animations.begin(), animations.end(),
@@ -2346,7 +2350,7 @@ TEST_CASE("game data: the imported bodies name files of the game and cover the b
     }
 }
 
-TEST_CASE("game data: the bodies' animations move the models they are played on") {
+TEST_CASE("game data: the bodies' animations bind to the models they are played on") {
     using odl::data::BodyTable;
     using odl::data::ModelTable;
     for (const auto& root : install_dirs()) {
@@ -2377,7 +2381,7 @@ TEST_CASE("game data: the bodies' animations move the models they are played on"
                 without_tracks += !bound.has_value();
                 if (bound) {
                     CHECK(bound->duration > 0.0F);
-                    CHECK(bound->pose(model, bound->duration / 2).size() == model.bones.size());
+                    CHECK(bound->local_pose(model, bound->duration / 2).size() == model.bones.size());
                 }
             }
         }
@@ -2386,14 +2390,14 @@ TEST_CASE("game data: the bodies' animations move the models they are played on"
     }
 }
 
-TEST_CASE("game data: the Granny files unpack to meshes, skeletons and curves that make sense") {
+TEST_CASE("game data: the Granny files decompress to meshes, skeletons and curves that make sense") {
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
         auto files = files_matching(root, R"(.*\.gr2)");
         std::sort(files.begin(), files.end());
         CHECK(files.size() == (is_steam_edition(root) ? 4974 : 4965));
 
-        std::map<Gr2File::Packing, std::size_t> sections;
+        std::map<Gr2File::Compression, std::size_t> sections;
         std::size_t meshes = 0;
         std::size_t curves = 0;
         float largest_coordinate = 0;
@@ -2409,10 +2413,10 @@ TEST_CASE("game data: the Granny files unpack to meshes, skeletons and curves th
                 return;
             }
             ++curves;
-            curves_fit_their_knots &= curve->controls.size() == curve->knots.size() * dimensions &&
+            curves_fit_their_knots &= curve->control_points.size() == curve->knots.size() * dimensions &&
                                       std::is_sorted(curve->knots.begin(), curve->knots.end()) &&
                                       curve->degree >= 0 && curve->degree <= 3;
-            for (const float number : curve->controls) {
+            for (const float number : curve->control_points) {
                 measure(number);
             }
         };
@@ -2424,7 +2428,7 @@ TEST_CASE("game data: the Granny files unpack to meshes, skeletons and curves th
             REQUIRE(Gr2File::checksum(bytes) == Gr2File::stored_checksum(bytes));
             const auto file = Gr2File::parse(bytes);
             for (const auto& section : file.sections) {
-                sections[section.packing] += !section.data.empty();
+                sections[section.compression] += !section.data.empty();
             }
             const auto scene = Gr2Scene::read(file);
             meshes += scene.meshes.size();
@@ -2459,9 +2463,9 @@ TEST_CASE("game data: the Granny files unpack to meshes, skeletons and curves th
                 }
             }
         }
-        CHECK(sections[Gr2File::Packing::None] > 100);
-        CHECK(sections[Gr2File::Packing::Oodle0] > 500);
-        CHECK(sections[Gr2File::Packing::Oodle1] > 200);
+        CHECK(sections[Gr2File::Compression::None] > 100);
+        CHECK(sections[Gr2File::Compression::Oodle0] > 500);
+        CHECK(sections[Gr2File::Compression::Oodle1] > 200);
         CHECK(meshes > 500);
         CHECK(curves > 40000);
         CHECK(numbers_are_finite);
@@ -2471,8 +2475,8 @@ TEST_CASE("game data: the Granny files unpack to meshes, skeletons and curves th
     }
 }
 
-TEST_CASE("game data: the textures of the Granny files unpack to pictures") {
-    // Granny's own library unpacks these to the same pixels.
+TEST_CASE("game data: the textures of the Granny files decompress to images") {
+    // Granny's own library decompresses these to the same pixels.
     struct Known {
         const char* file;
         std::size_t texture;
@@ -2501,23 +2505,23 @@ TEST_CASE("game data: the textures of the Granny files unpack to pictures") {
 
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
-        for (const auto& picture : known) {
-            CAPTURE(picture.file);
-            CAPTURE(picture.texture);
-            const auto path = find_file_ignoring_case(root / "grn_model", picture.file);
+        for (const auto& image : known) {
+            CAPTURE(image.file);
+            CAPTURE(image.texture);
+            const auto path = find_file_ignoring_case(root / "grn_model", image.file);
             REQUIRE(path);
             const auto scene = Gr2Scene::parse(read_file(*path));
-            REQUIRE(picture.texture < scene.textures.size());
-            const auto& texture = scene.textures[picture.texture];
-            CHECK(texture.width == picture.width);
-            CHECK(texture.height == picture.height);
-            CHECK(texture.has_alpha() == picture.alpha);
-            CHECK(fnv1a(texture.rgba()) == picture.pixels);
+            REQUIRE(image.texture < scene.textures.size());
+            const auto& texture = scene.textures[image.texture];
+            CHECK(texture.width == image.width);
+            CHECK(texture.height == image.height);
+            CHECK(texture.has_alpha() == image.alpha);
+            CHECK(fnv1a(texture.rgba()) == image.pixels);
         }
 
         auto files = files_matching(root / "grn_model", R"(.*\.gr2)");
         std::sort(files.begin(), files.end());
-        std::map<std::int32_t, std::size_t> pictures;
+        std::map<std::int32_t, std::size_t> images;
         std::size_t named_only = 0;
         bool opaque_where_without_alpha = true;
         constexpr std::size_t every = 16;
@@ -2531,7 +2535,7 @@ TEST_CASE("game data: the textures of the Granny files unpack to pictures") {
                 }
                 const auto pixels = texture.rgba();
                 REQUIRE(pixels.size() == std::size_t{texture.width} * texture.height * 4);
-                ++pictures[texture.encoding];
+                ++images[texture.encoding];
                 if (!texture.has_alpha()) {
                     for (std::size_t at = 3; at < pixels.size(); at += 4) {
                         opaque_where_without_alpha &= pixels[at] == std::byte{0xFF};
@@ -2539,11 +2543,11 @@ TEST_CASE("game data: the textures of the Granny files unpack to pictures") {
                 }
             }
         }
-        CHECK(pictures[Gr2Scene::Texture::bink_encoding] > 250);
+        CHECK(images[Gr2Scene::Texture::bink_encoding] > 250);
         CHECK(named_only > 50);
         CHECK(opaque_where_without_alpha);
 
-        // The only pictures that are not packed.
+        // The only textures that are not compressed.
         const auto shack = find_file_ignoring_case(root / "grn_model", "ShackA.GR2");
         REQUIRE(shack);
         std::size_t plain = 0;
@@ -2560,9 +2564,9 @@ TEST_CASE("game data: the textures of the Granny files unpack to pictures") {
 TEST_CASE("game data: the imported texture rules read the names of the textures in the Granny files") {
     using odl::data::TextureRules;
     using odl::data::TextureTraits;
-    constexpr std::uint8_t masked = TextureTraits::Masked;
-    constexpr std::uint8_t blended = TextureTraits::Blended;
-    constexpr std::uint8_t two_sided = TextureTraits::TwoSided;
+    constexpr std::uint8_t masked = TextureTraits::AlphaTested;
+    constexpr std::uint8_t blended = TextureTraits::AlphaBlended;
+    constexpr std::uint8_t double_sided = TextureTraits::DoubleSided;
     constexpr std::uint8_t unlit = TextureTraits::Unlit;
     struct Known {
         const char* file;
@@ -2577,7 +2581,7 @@ TEST_CASE("game data: the imported texture rules read the names of the textures 
         {"Ghost_basemodel.GR2", 2, {unlit, 0, 0}},
         {"Activator_ElvenArin_basemodel.GR2", 3, {blended | unlit | TextureTraits::Sorted, 0, 0}},
         {"cobwebA.gr2", 0, {blended, 0, 0}},
-        {"PineC.gr2", 0, {masked | two_sided, 0, 0}},
+        {"PineC.gr2", 0, {masked | double_sided, 0, 0}},
     }};
 
     for (const auto& root : install_dirs()) {
@@ -2590,8 +2594,8 @@ TEST_CASE("game data: the imported texture rules read the names of the textures 
         };
         REQUIRE(rules.names.size() == 82);
         CHECK(listed_as(masked) == 32);
-        CHECK(listed_as(masked | two_sided) == 27);
-        CHECK(listed_as(two_sided) == 13);
+        CHECK(listed_as(masked | double_sided) == 27);
+        CHECK(listed_as(double_sided) == 13);
         CHECK(listed_as(blended) == 6);
         CHECK(listed_as(masked | TextureTraits::Foliage) == 4);
 
@@ -2617,7 +2621,7 @@ TEST_CASE("game data: the imported texture rules read the names of the textures 
                 special += traits != TextureTraits{};
                 CHECK(std::abs(traits.scroll_u) <= 9);
                 CHECK(std::abs(traits.scroll_v) <= 9);
-                CHECK((traits.has(TextureTraits::Blended) || !traits.has(TextureTraits::Sorted)));
+                CHECK((traits.has(TextureTraits::AlphaBlended) || !traits.has(TextureTraits::Sorted)));
                 CHECK(!traits.has(TextureTraits::Foliage));
             }
         }
@@ -2729,7 +2733,7 @@ TEST_CASE("game data: the imported item models name files of the game and cover 
     }
 }
 
-TEST_CASE("game data: the monsters of every level stand where the game sets them down, and its items lie as stored") {
+TEST_CASE("game data: every level's monsters are placed where the game sets them down, and its items lie as stored") {
     using odl::data::BodyTable;
     using odl::data::ItemModelTable;
     using odl::data::ItemTable;
@@ -2768,7 +2772,7 @@ TEST_CASE("game data: the monsters of every level stand where the game sets them
             const auto objects = LevelObjects::parse(read_file(*objects_path));
             const auto placed = odl::level::placed_creatures(objects, monsters, bodies, bsp, false);
             CHECK(placed.refused == 0);
-            const auto resting = odl::level::resting_place_in(bsp);
+            const auto resting = odl::level::resting_position_in(bsp);
             auto creature = placed.creatures.begin();
             for (const auto& object : objects.objects) {
                 if (object.kind != LevelObjects::Kind::Monster) {
@@ -2780,11 +2784,11 @@ TEST_CASE("game data: the monsters of every level stand where the game sets them
                 CHECK(!creature->dead);
                 bodies_made.insert(creature->body);
                 turned += creature->heading != 0.0F;
-                if ((object.options[0] & odl::level::KeepsItsPlace) != 0) {
+                if ((object.options[0] & odl::level::KeepsPosition) != 0) {
                     ++keep_their_place;
                     CHECK(creature->position == object.position);
                 } else {
-                    // Every other one has a place to rest, and once there it stays there.
+                    // Every other one has a resting position, and once there it stays there.
                     const auto rest = resting(object.position);
                     REQUIRE(rest);
                     CHECK(creature->position == *rest);
@@ -2888,22 +2892,22 @@ TEST_CASE("game data: the monsters placed on the overworld stand on its ground, 
                 .at(static_cast<std::size_t>(x % cells), static_cast<std::size_t>(z % cells))
                 .shade;
         };
-        using Measured = std::map<std::size_t, std::vector<Vec3>>;
-        const auto measuring = [&](Measured& measured, auto file_of) {
-            return [&measured, &folder, file_of](std::size_t number) -> const std::vector<Vec3>* {
-                auto found = measured.find(number);
-                if (found == measured.end()) {
+        using BoundsVertices = std::map<std::size_t, std::vector<Vec3>>;
+        const auto measuring = [&](BoundsVertices& bounds_vertices, auto file_of) {
+            return [&bounds_vertices, &folder, file_of](std::size_t number) -> const std::vector<Vec3>* {
+                auto found = bounds_vertices.find(number);
+                if (found == bounds_vertices.end()) {
                     const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(file_of(number)));
                     REQUIRE(file);
                     const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
-                    auto vertices = odl::level::measured_vertices(drawable, drawable.first_posture());
-                    found = measured.emplace(number, std::move(vertices)).first;
+                    auto vertices = odl::level::bounds_vertices(drawable, drawable.initial_pose());
+                    found = bounds_vertices.emplace(number, std::move(vertices)).first;
                 }
                 return &found->second;
             };
         };
-        Measured bodies_measured;
-        Measured item_models_measured;
+        BoundsVertices bodies_measured;
+        BoundsVertices item_models_measured;
         const odl::terrain::MonsterTables monster_tables{
             monsters, bodies,
             measuring(bodies_measured, [&](std::size_t body) { return bodies.body(body).model.file; })};
@@ -2935,7 +2939,7 @@ TEST_CASE("game data: the monsters placed on the overworld stand on its ground, 
             CAPTURE(block);
             const float corner_x = static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size;
             const float corner_z = static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size;
-            const auto over_the_ground = [&](const Vec3& position) {
+            const auto cover_view = [&](const Vec3& position) {
                 return position.y -
                        odl::terrain::height_at(grids[block], position.x - corner_x, position.z - corner_z);
             };
@@ -2948,7 +2952,7 @@ TEST_CASE("game data: the monsters placed on the overworld stand on its ground, 
             for (const auto& monster : there.monsters) {
                 ++made;
                 CHECK(monster.radius > 0.0F);
-                const float over = over_the_ground(monster.position);
+                const float over = cover_view(monster.position);
                 on_the_ground += over == 0.0F;
                 under_the_ground += over < 0.0F;
             }
@@ -2959,7 +2963,7 @@ TEST_CASE("game data: the monsters placed on the overworld stand on its ground, 
             for (const auto& item : its_items.items) {
                 ++lying;
                 CHECK(item.radius > 0.0F);
-                const float over = over_the_ground(item.position);
+                const float over = cover_view(item.position);
                 lowest_item = std::min(lowest_item, over);
                 highest_item = std::max(highest_item, over);
             }
@@ -2981,7 +2985,7 @@ TEST_CASE("game data: the monsters placed on the overworld stand on its ground, 
 }
 
 TEST_CASE("game data: what the monsters of the levels and of the overworld wear has a bone of their bodies "
-          "and a model, and what they show on their bodies a texture") {
+          "and a model, and each of their texture swaps a texture") {
     using odl::data::AttachmentTable;
     using odl::data::BodyTable;
     using odl::data::BodyTextureTable;
@@ -3048,8 +3052,8 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
             }
             return found->second;
         };
-        // Whether the model of an item can be had, as a thing held or as what a body wears on its
-        // own skeleton: that one has to move as the body does when it stands.
+        // Whether the model of an item can be had, attached to a socket or worn on its own
+        // skeleton: the latter has to bind to the body's animation number 0.
         std::map<std::pair<std::size_t, std::optional<std::size_t>>, bool> pieces_had;
         const auto can_be_had = [&](std::size_t model, std::optional<std::size_t> worn_by) {
             const auto [found, is_new] = pieces_had.try_emplace({model, worn_by}, false);
@@ -3095,17 +3099,17 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
         textures_of_the_other_release = textures;
         const odl::level::GearTables gear{items, item_models, attachments, textures};
 
-        // Whether each texture that a monster shows on its body takes the place of a texture of
-        // the body: the game shows none that is not of the texture's size.
+        // Whether each texture swap of a monster replaces a texture of its body: the game applies
+        // none whose dimensions differ from the texture's.
         const auto rules =
             odl::data::TextureRules::parse(read_file(imported / odl::data::TextureRules::file_name));
         const auto cache_dir = find_file_ignoring_case(root, "CacheTex");
         REQUIRE(cache_dir);
-        const auto cached = [&](std::string_view name) -> std::optional<Picture> {
+        const auto cached = [&](std::string_view name) -> std::optional<Image> {
             const auto path = find_file_ignoring_case(*cache_dir, name);
-            return path ? std::optional(read_picture(read_file(*path))) : std::nullopt;
+            return path ? std::optional(read_image(read_file(*path))) : std::nullopt;
         };
-        const auto substitute_of = [&](const TextureSwap& swap) -> std::optional<Picture> {
+        const auto substitute_of = [&](const TextureSwap& swap) -> std::optional<Image> {
             auto directory = std::optional(root);
             for (std::size_t start = 0; directory && start < swap.folder.size();) {
                 const auto end = swap.folder.find('/', start);
@@ -3128,11 +3132,11 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
                 found->second = drawable.swap_textures(swaps, substitute_of) == swaps.size();
                 for (std::size_t i = 0; i < before.size(); ++i) {
                     CHECK(drawable.textures[i].traits == before[i].traits);
-                    CHECK(drawable.textures[i].picture.width == before[i].picture.width);
-                    CHECK(drawable.textures[i].picture.height == before[i].picture.height);
-                    // No swap is of a masked texture: the colour key shows nowhere.
-                    const bool swapped = drawable.textures[i].picture != before[i].picture;
-                    CHECK_FALSE((swapped && before[i].traits.has(odl::data::TextureTraits::Masked)));
+                    CHECK(drawable.textures[i].image.width == before[i].image.width);
+                    CHECK(drawable.textures[i].image.height == before[i].image.height);
+                    // No swap is of an alpha-tested texture: the colour key shows nowhere.
+                    const bool swapped = drawable.textures[i].image != before[i].image;
+                    CHECK_FALSE((swapped && before[i].traits.has(odl::data::TextureTraits::AlphaTested)));
                 }
             }
             return found->second;
@@ -3166,8 +3170,8 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
                 const auto& creature = placed.creatures[i];
                 CHECK(creature.number >= odl::level::first_placed_creature);
                 CHECK(creature.position == bare.creatures[i].position);
-                CHECK(creature.placement == (creature.mirrored ? odl::model::mirrored(bare.creatures[i].placement)
-                                                               : bare.creatures[i].placement));
+                CHECK(creature.transform == (creature.mirrored ? odl::model::mirrored(bare.creatures[i].transform)
+                                                               : bare.creatures[i].transform));
                 CHECK(bare.creatures[i].gear.empty());
                 CHECK(bare.creatures[i].swaps.empty());
                 if (creature.unseen) {
@@ -3212,15 +3216,16 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
         REQUIRE(directory);
         const TerrainFiles terrain(*directory);
         const auto placements = terrain.placements();
-        std::map<std::size_t, std::vector<Vec3>> measured;
+        std::map<std::size_t, std::vector<Vec3>> bounds_vertices;
         const odl::terrain::MonsterTables tables{
             monsters,
             bodies,
             [&](std::size_t body) -> const std::vector<Vec3>* {
-                auto found = measured.find(body);
-                if (found == measured.end()) {
+                auto found = bounds_vertices.find(body);
+                if (found == bounds_vertices.end()) {
                     const auto& drawable = body_of(body);
-                    found = measured.emplace(body, odl::level::measured_vertices(drawable, drawable.first_posture()))
+                    found = bounds_vertices.emplace(body,
+                                                    odl::level::bounds_vertices(drawable, drawable.initial_pose()))
                                 .first;
                 }
                 return &found->second;
@@ -3246,16 +3251,16 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
             const auto there = odl::terrain::placed_monsters_of(
                 placements, block, terrain.grid(block), tables,
                 [](std::int32_t, std::int32_t) { return std::optional<std::uint8_t>(255); });
-            left_out += there.pieces_left_out;
+            left_out += there.pieces_skipped;
             on_the_overworld.creatures += there.monsters.size();
             const auto handedness = [](const odl::model::Matrix& axes) {
                 return axes[0] * (axes[5] * axes[10] - axes[6] * axes[9]) -
                        axes[1] * (axes[4] * axes[10] - axes[6] * axes[8]) +
                        axes[2] * (axes[4] * axes[9] - axes[5] * axes[8]);
             };
-            const bool as_stored = handedness(odl::model::placement({}, {}, 1.0F)) < 0.0F;
+            const bool as_stored = handedness(odl::model::world_transform({}, {}, 1.0F)) < 0.0F;
             for (const auto& monster : there.monsters) {
-                on_the_overworld.mirrored += (handedness(monster.placement) < 0.0F) != as_stored;
+                on_the_overworld.mirrored += (handedness(monster.transform) < 0.0F) != as_stored;
             }
             std::set<std::size_t> wearing;
             for (const auto& piece : there.pieces) {
@@ -3263,7 +3268,7 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
                 wearing.insert(piece.monster);
                 ++on_the_overworld.pieces;
                 on_the_overworld.on_their_own_skeleton += !piece.bone;
-                CHECK(piece.against_the_body > 0.0F);
+                CHECK(piece.scale_relative_to_body > 0.0F);
             }
             on_the_overworld.dressed += wearing.size();
             for (const auto& look : there.dressed) {
@@ -3286,7 +3291,7 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
     }
 }
 
-TEST_CASE("game data: the lights of a level and of its props reach most of the props that stand in it, and its walls") {
+TEST_CASE("game data: the lights of a level and of its props reach most of the props placed in it, and its walls") {
     using odl::data::ModelTable;
     using odl::data::PropLightTable;
     using odl::model::Drawable;
@@ -3299,10 +3304,10 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
         const auto folder = find_file_ignoring_case(root, "grn_model");
         REQUIRE(folder);
 
-        // The meshes of each model as it starts, without its textures.
+        // Each model in its initial pose, without its textures.
         struct Shape {
             Drawable drawable;
-            odl::model::Posture posture;
+            odl::model::Pose pose;
         };
         std::map<std::size_t, std::optional<Shape>> shapes;
         const auto shape_of = [&](std::size_t model) -> const std::optional<Shape>& {
@@ -3312,8 +3317,8 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
                 const auto name = ModelTable::opened_file(table.models[model].file);
                 if (const auto file = find_file_ignoring_case(*folder, name)) {
                     auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
-                    auto posture = drawable.first_posture();
-                    shape = Shape{std::move(drawable), std::move(posture)};
+                    auto pose = drawable.initial_pose();
+                    shape = Shape{std::move(drawable), std::move(pose)};
                 }
                 found = shapes.emplace(model, std::move(shape)).first;
             }
@@ -3321,7 +3326,7 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
         };
 
         std::size_t levels = 0;
-        std::array<std::size_t, odl::level::lights_on_a_thing + 1> props_by_lights{};
+        std::array<std::size_t, odl::level::max_lights_per_object + 1> props_by_lights{};
         std::size_t lit_at_their_edge_alone = 0;
         std::size_t fire_logs_in_two_lights = 0;
         std::size_t carried = 0;
@@ -3355,12 +3360,12 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
             for (const auto& prop : placed.props) {
                 const auto& shape = shape_of(prop.model);
                 const auto kind = PropRecord::parse(kinds.record(prop.kind));
-                const auto bone_place = [&](std::string_view bone) {
-                    return shape ? odl::level::bone_in_the_world(shape->drawable, shape->posture, prop.placement, bone)
+                const auto bone_position = [&](std::string_view bone) {
+                    return shape ? odl::level::bone_world_position(shape->drawable, shape->pose, prop.transform, bone)
                                  : std::nullopt;
                 };
-                const auto its_lights = odl::level::carried_lights(prop_lights, prop, kind, bone_place);
-                const auto its_wall_lights = odl::level::wall_lights(prop_lights, prop, kind, bone_place);
+                const auto its_lights = odl::level::carried_lights(prop_lights, prop, kind, bone_position);
+                const auto its_wall_lights = odl::level::wall_lights(prop_lights, prop, kind, bone_position);
                 on_walls.insert(on_walls.end(), its_wall_lights.begin(), its_wall_lights.end());
                 const auto of_its_kind = prop_lights.of(prop.kind, kind.emitter > 0);
                 left_out += static_cast<std::size_t>(std::ranges::count_if(
@@ -3372,14 +3377,14 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
                         continue;
                     }
                     const auto bone =
-                        odl::level::bone_in_the_world(shape->drawable, shape->posture, prop.placement, light.bone);
-                    const auto ball = odl::level::ball_of(shape->drawable, shape->posture, prop.placement);
+                        odl::level::bone_world_position(shape->drawable, shape->pose, prop.transform, light.bone);
+                    const auto sphere = odl::level::bounding_sphere_of(shape->drawable, shape->pose, prop.transform);
                     REQUIRE(bone);
-                    REQUIRE(ball);
+                    REQUIRE(sphere);
                     ++lights_at_a_bone;
-                    const auto away = std::hypot(bone->x / 16.0F - ball->centre.x, bone->y / 16.0F - ball->centre.y,
-                                                 bone->z / 16.0F - ball->centre.z);
-                    bones_outside_their_prop += away > ball->radius;
+                    const auto away = std::hypot(bone->x / 16.0F - sphere->centre.x, bone->y / 16.0F - sphere->centre.y,
+                                                 bone->z / 16.0F - sphere->centre.z);
+                    bones_outside_their_prop += away > sphere->radius;
                 }
             }
             carried += lights.size() - lights_of_the_level;
@@ -3391,7 +3396,7 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
             const auto lightmaps = LevelLightmaps::parse(read_companion(path, "lf"), read_companion(path, "ls"));
             auto mesh = odl::level::LevelMesh::build(bsp, sizes, &lightmaps);
             const auto unpainted = mesh.lightmap.rgba;
-            // The tree that the game paints by, from its first node, is that of the level's first model.
+            // The BSP tree that the game paints by, from node 0, is that of the level's first model.
             REQUIRE(!bsp.models.empty());
             CHECK(bsp.models.front().head_nodes[0] == 0);
             std::size_t raised_here = 0;
@@ -3427,18 +3432,18 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
                 if (prop.hidden || !shape) {
                     continue;
                 }
-                const auto ball = odl::level::ball_of(shape->drawable, shape->posture, prop.placement);
-                REQUIRE(ball);
+                const auto sphere = odl::level::bounding_sphere_of(shape->drawable, shape->pose, prop.transform);
+                REQUIRE(sphere);
                 const auto factors = prop_lights.factors_of(prop.kind, table.models[prop.model]);
                 lit_by_their_models += std::ranges::binary_search(prop_lights.lit_by_their_models, prop.kind);
-                const auto lighting = odl::level::lighting_of(lights, bsp, ball->centre, ball->radius, factors);
-                REQUIRE(lighting.lights.size() <= odl::level::lights_on_a_thing);
+                const auto lighting = odl::level::lighting_of(lights, bsp, sphere->centre, sphere->radius, factors);
+                REQUIRE(lighting.lights.size() <= odl::level::max_lights_per_object);
                 ++props_by_lights[lighting.lights.size()];
                 bool by_a_prop = false;
                 for (const auto& light : lighting.lights) {
                     REQUIRE(light.source < lights.size());
                     if (light.source < lights_of_the_level) {
-                        CHECK(odl::level::sees(bsp, lights[light.source].position, ball->centre));
+                        CHECK(odl::level::has_line_of_sight(bsp, lights[light.source].position, sphere->centre));
                     } else {
                         by_a_prop = true;
                     }
@@ -3512,7 +3517,7 @@ TEST_CASE("game data: the imported prop lights are of kinds the game has, at bon
             const auto& light = table.lights[i];
             CAPTURE(light.kind);
             if (light.on_walls) {
-                // A light is painted where the kind has just been given one to carry, as far as that one reaches.
+                // A light is painted where the kind has just been given one to carry, with that one's range.
                 REQUIRE(i > 0);
                 auto carried = table.lights[i - 1];
                 painted_in_the_colour_carried += carried.colour == light.colour;
@@ -3543,7 +3548,7 @@ TEST_CASE("game data: the imported prop lights are of kinds the game has, at bon
             const auto file = find_file_ignoring_case(*folder, name);
             REQUIRE(file);
             const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
-            without_their_bone += !drawable.bone_place(drawable.first_posture(), light.bone);
+            without_their_bone += !drawable.bone_position(drawable.initial_pose(), light.bone);
         }
         CHECK(kinds_with_lights.size() == (steam ? 65 : 64));
         CHECK(with_emitter == (steam ? 34 : 33));
@@ -3562,7 +3567,7 @@ TEST_CASE("game data: the imported prop lights are of kinds the game has, at bon
         // The Steam release has everything take more of the ambient light.
         CHECK(table.usual == odl::data::LightFactors{1.33F, 0.5F, steam ? 0.65F : 0.5F});
         CHECK(table.lit_by_their_models.size() == 46);
-        CHECK(table.without_highlight.size() == 11);
+        CHECK(table.without_specular.size() == 11);
         std::size_t kinds_of_bush = 0;
         for (const auto listed : table.lit_by_their_models) {
             CAPTURE(listed);
@@ -3570,8 +3575,8 @@ TEST_CASE("game data: the imported prop lights are of kinds the game has, at bon
             const auto kind = PropRecord::parse(kinds.record(listed));
             REQUIRE(kind.model > 0);
             const auto& light = models.model(static_cast<std::size_t>(kind.model)).light;
-            // None is a model with the numbers that most have.
-            CHECK(light.lit >= 0.6F);
+            // None is a model with the light factors that most have.
+            CHECK(light.diffuse >= 0.6F);
             kinds_of_bush += light == odl::data::LightFactors{0.6F, 0.0F, 1.9F};
         }
         CHECK(kinds_of_bush == 15);
@@ -3665,18 +3670,18 @@ TEST_CASE("game data: the models that the table gives leaves have bones for them
     }
 }
 
-TEST_CASE("game data: the leaves of the table's models are where their bones are, with pictures of the sprites") {
+TEST_CASE("game data: the leaves of the table's models are at their bones, textured with the sprites' images") {
     using odl::data::ModelTable;
     using odl::data::SpriteKindTable;
     using odl::data::TextureRules;
     using odl::model::Drawable;
     constexpr std::uint8_t drawn_from = 40;
-    const auto cover_of = [](const Picture& picture) {
+    const auto cover_of = [](const Image& image) {
         std::size_t drawn = 0;
-        for (std::size_t i = 3; i < picture.rgba.size(); i += 4) {
-            drawn += std::to_integer<unsigned>(picture.rgba[i]) >= drawn_from;
+        for (std::size_t i = 3; i < image.rgba.size(); i += 4) {
+            drawn += std::to_integer<unsigned>(image.rgba[i]) >= drawn_from;
         }
-        return static_cast<double>(drawn) / static_cast<double>(picture.rgba.size() / 4);
+        return static_cast<double>(drawn) / static_cast<double>(image.rgba.size() / 4);
     };
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
@@ -3688,15 +3693,15 @@ TEST_CASE("game data: the leaves of the table's models are where their bones are
         const auto sprite_folder = find_file_ignoring_case(root, "sprites");
         REQUIRE(folder);
         REQUIRE(sprite_folder);
-        std::map<std::string, Picture, std::less<>> pictures;
-        const Drawable::PictureSource sprites = [&](std::string_view name) -> std::optional<Picture> {
+        std::map<std::string, Image, std::less<>> images;
+        const Drawable::ImageSource sprites = [&](std::string_view name) -> std::optional<Image> {
             const auto path = find_file_ignoring_case(*sprite_folder, name);
             if (!path) {
                 return std::nullopt;
             }
-            auto picture = AlTexture::parse(read_file(*path)).frame_as_picture(0);
-            pictures.insert_or_assign(std::string(name), picture);
-            return picture;
+            auto image = AlTexture::parse(read_file(*path)).frame_as_image(0);
+            images.insert_or_assign(std::string(name), image);
+            return image;
         };
 
         std::size_t models = 0;
@@ -3724,22 +3729,22 @@ TEST_CASE("game data: the leaves of the table's models are where their bones are
             REQUIRE(drawable.textures.size() == own_textures + (model.second_leaves ? 2 : 1));
             CHECK(drawable.textures[own_textures].name == kinds.kind(*model.leaves).file);
 
-            // The game puts a leaf where its bone is in the pose; a posture's skin matrix takes
-            // the place the bone is stored at there.
-            const auto posture = drawable.first_posture();
-            const auto places = drawable.leaf_places(posture);
+            // The game puts a leaf at its bone's position in the pose; a pose's skinning matrix
+            // maps the bone's bind position there.
+            const auto pose = drawable.initial_pose();
+            const auto places = drawable.leaf_positions(pose);
             REQUIRE(places.size() == drawable.leaves.size());
             float farthest = 0.0F;
             for (std::size_t i = 0; i < places.size(); ++i) {
                 const auto& leaf = drawable.leaves[i];
-                CHECK(leaf.side == doctest::Approx(kinds.kind(leaf.texture == own_textures ? *model.leaves
+                CHECK(leaf.size == doctest::Approx(kinds.kind(leaf.texture == own_textures ? *model.leaves
                                                                                            : *model.second_leaves)
-                                                       .size /
-                                                   model.scale));
+                                                   .size /
+                                               model.scale));
                 if (leaf.model != 0) {
                     continue;
                 }
-                const auto& bone = posture.bones.at(leaf.bone);
+                const auto& bone = pose.bones.at(leaf.bone);
                 const float size = 1.0F + std::abs(bone[12]) + std::abs(bone[13]) + std::abs(bone[14]);
                 farthest = std::max({farthest, std::abs(places[i].x - bone[12]) / size,
                                      std::abs(places[i].y - bone[13]) / size, std::abs(places[i].z - bone[14]) / size});
@@ -3752,15 +3757,15 @@ TEST_CASE("game data: the leaves of the table's models are where their bones are
         CHECK(models == (steam ? 27 : 15));
         CHECK(leaves == (steam ? 1605 : 914));
 
-        // A picture of leaves is square, and its smaller levels are drawn as much as it is.
-        CHECK(pictures.size() == (steam ? 16 : 9));
-        for (const auto& [name, picture] : pictures) {
+        // A leaf texture is square, and its mip levels keep its alpha-test coverage.
+        CHECK(images.size() == (steam ? 16 : 9));
+        for (const auto& [name, image] : images) {
             CAPTURE(name);
-            CHECK(picture.width == picture.height);
-            const double cover = cover_of(picture);
+            CHECK(image.width == image.height);
+            const double cover = cover_of(image);
             CHECK(cover > 0.2);
             CHECK(cover < 0.9);
-            for (const auto& level : cutout_levels(picture, drawn_from)) {
+            for (const auto& level : alpha_tested_mip_levels(image, drawn_from)) {
                 if (level.width >= 16) {
                     CAPTURE(level.width);
                     CHECK(std::abs(cover_of(level) - cover) < 0.01);
@@ -3770,23 +3775,26 @@ TEST_CASE("game data: the leaves of the table's models are where their bones are
     }
 }
 
-TEST_CASE("game data: sections that two Granny files pack differently unpack to the same bytes") {
-    using Packing = Gr2File::Packing;
+TEST_CASE("game data: sections that two Granny files compress differently decompress to the same bytes") {
+    using Compression = Gr2File::Compression;
     struct Twin {
         std::string_view file;
-        Packing packing;
+        Compression compression;
         std::string_view other_file;
-        Packing other_packing;
+        Compression other_compression;
         std::size_t section;
         std::size_t size;
     };
     const Twin twins[] = {
-        {"Souldevourer_talk_UTP_talk_1.GR2", Packing::None, "Souldevourer_talk_UTP_talk_2.GR2", Packing::Oodle0, 1, 1024},
-        {"Souldevourer_Attack_Thrash.GR2", Packing::None, "Souldevourer_attack_combo1_A.GR2", Packing::Oodle0, 1, 256},
-        {"armor_helm_draedothG_PCZM.GR2", Packing::Oodle0, "armor_helm_draedothG_PCWM.GR2", Packing::Oodle1, 2, 6528},
-        {"armor_helm_hornedB_attach_PCZM.GR2", Packing::Oodle0, "armor_helm_hornedB_attach_PCWM.GR2", Packing::Oodle1, 2,
-         5688},
-        {"armor_SA_R_SpikeA_PCDM.GR2", Packing::Oodle0, "armor_SA_R_SpikeA_PCDT.GR2", Packing::Oodle1, 2, 3936},
+        {"Souldevourer_talk_UTP_talk_1.GR2", Compression::None, "Souldevourer_talk_UTP_talk_2.GR2", Compression::Oodle0,
+         1, 1024},
+        {"Souldevourer_Attack_Thrash.GR2", Compression::None, "Souldevourer_attack_combo1_A.GR2", Compression::Oodle0,
+         1, 256},
+        {"armor_helm_draedothG_PCZM.GR2", Compression::Oodle0, "armor_helm_draedothG_PCWM.GR2", Compression::Oodle1, 2,
+         6528},
+        {"armor_helm_hornedB_attach_PCZM.GR2", Compression::Oodle0, "armor_helm_hornedB_attach_PCWM.GR2",
+         Compression::Oodle1, 2, 5688},
+        {"armor_SA_R_SpikeA_PCDM.GR2", Compression::Oodle0, "armor_SA_R_SpikeA_PCDT.GR2", Compression::Oodle1, 2, 3936},
     };
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
@@ -3800,15 +3808,15 @@ TEST_CASE("game data: sections that two Granny files pack differently unpack to 
             REQUIRE(other_path);
             const auto section = Gr2File::parse(read_file(*path)).sections.at(twin.section);
             const auto other_section = Gr2File::parse(read_file(*other_path)).sections.at(twin.section);
-            CHECK(section.packing == twin.packing);
-            CHECK(other_section.packing == twin.other_packing);
+            CHECK(section.compression == twin.compression);
+            CHECK(other_section.compression == twin.other_compression);
             CHECK(section.data.size() == twin.size);
             CHECK(section.data == other_section.data);
         }
     }
 }
 
-TEST_CASE("game data: the loose pictures of the texture cache read as pictures") {
+TEST_CASE("game data: the image files of the texture cache read as images") {
     for (const auto& root : install_dirs()) {
         CAPTURE(root.string());
         const auto cache = find_file_ignoring_case(root, "CacheTex");
@@ -3823,17 +3831,17 @@ TEST_CASE("game data: the loose pictures of the texture cache read as pictures")
                 continue;
             }
             CAPTURE(entry.path().string());
-            const auto picture = read_picture(read_file(entry.path()));
-            CHECK(picture.width <= 1024);
-            CHECK(picture.height <= 1024);
-            REQUIRE(picture.rgba.size() == std::size_t{picture.width} * picture.height * 4);
-            // The pictures with alpha are the TGA files.
-            CHECK(picture.has_alpha == (extension == ".tga"));
-            (picture.has_alpha ? with_alpha : without) += 1;
-            if (!picture.has_alpha) {
+            const auto image = read_image(read_file(entry.path()));
+            CHECK(image.width <= 1024);
+            CHECK(image.height <= 1024);
+            REQUIRE(image.rgba.size() == std::size_t{image.width} * image.height * 4);
+            // The images with alpha are the TGA files.
+            CHECK(image.has_alpha == (extension == ".tga"));
+            (image.has_alpha ? with_alpha : without) += 1;
+            if (!image.has_alpha) {
                 bool opaque = true;
-                for (std::size_t i = 3; i < picture.rgba.size(); i += 4) {
-                    opaque = opaque && picture.rgba[i] == std::byte{255};
+                for (std::size_t i = 3; i < image.rgba.size(); i += 4) {
+                    opaque = opaque && image.rgba[i] == std::byte{255};
                 }
                 CHECK(opaque);
             }
@@ -3843,7 +3851,7 @@ TEST_CASE("game data: the loose pictures of the texture cache read as pictures")
     }
 }
 
-TEST_CASE("game data: the models build into what the viewer draws") {
+TEST_CASE("game data: the models build into drawables") {
     using odl::data::TextureRules;
     using odl::model::Drawable;
     using Source = odl::model::Texture::Source;
@@ -3854,18 +3862,18 @@ TEST_CASE("game data: the models build into what the viewer draws") {
         const auto rules = TextureRules::parse(read_file(imported / TextureRules::file_name));
         const auto cache_dir = find_file_ignoring_case(root, "CacheTex");
         REQUIRE(cache_dir);
-        std::map<std::string, std::optional<Picture>, std::less<>> loose;
-        const auto cache = [&](std::string_view name) -> std::optional<Picture> {
+        std::map<std::string, std::optional<Image>, std::less<>> loose;
+        const auto cache = [&](std::string_view name) -> std::optional<Image> {
             auto known = loose.find(name);
             if (known == loose.end()) {
-                std::optional<Picture> picture;
+                std::optional<Image> image;
                 if (const auto path = find_file_ignoring_case(*cache_dir, name)) {
                     try {
-                        picture = read_picture(read_file(*path));
+                        image = read_image(read_file(*path));
                     } catch (const FormatError&) {
                     }
                 }
-                known = loose.emplace(std::string(name), std::move(picture)).first;
+                known = loose.emplace(std::string(name), std::move(image)).first;
             }
             return known->second;
         };
@@ -3874,15 +3882,15 @@ TEST_CASE("game data: the models build into what the viewer draws") {
             REQUIRE(path);
             return Gr2Scene::parse(read_file(*path));
         };
-        // How far apart two postures have a vertex at most, in parts of its mesh's size; with one
-        // posture, how far that one has it from where the file stores it.
-        const auto apart = [](const Drawable& drawable, const odl::model::Posture& posture,
-                              const odl::model::Posture* other = nullptr) {
+        // The largest distance between a vertex's skinned positions in two poses, as a fraction of
+        // its mesh's extent; with one pose, between its skinned and its bind-pose position.
+        const auto apart = [](const Drawable& drawable, const odl::model::Pose& pose,
+                              const odl::model::Pose* other = nullptr) {
             float most = 0;
             for (std::size_t mesh = 0; mesh < drawable.meshes.size(); ++mesh) {
                 const auto& stored = drawable.meshes[mesh].vertices;
-                const auto there = drawable.posed(posture, mesh);
-                const auto here = other != nullptr ? drawable.posed(*other, mesh) : stored;
+                const auto there = drawable.skinned_vertices(pose, mesh);
+                const auto here = other != nullptr ? drawable.skinned_vertices(*other, mesh) : stored;
                 float size = 1e-6F;
                 for (const auto& vertex : stored) {
                     size = std::max({size, std::abs(vertex.position.x), std::abs(vertex.position.y),
@@ -3898,15 +3906,15 @@ TEST_CASE("game data: the models build into what the viewer draws") {
             return most;
         };
 
-        SUBCASE("a building whose bones rest apart is whole as its animation starts") {
+        SUBCASE("a building whose rest pose differs from its bind pose is in bind pose as its animation starts") {
             const auto drawable = Drawable::build(model_file("AD_building_Inn.GR2"), rules, cache);
             REQUIRE(drawable.animation);
-            CHECK(apart(drawable, drawable.first_posture()) < 1e-3F);
-            CHECK(apart(drawable, drawable.posture(nullptr, 0.0F)) > 0.05F);
+            CHECK(apart(drawable, drawable.initial_pose()) < 1e-3F);
+            CHECK(apart(drawable, drawable.pose(nullptr, 0.0F)) > 0.05F);
         }
-        SUBCASE("a skull is turned the way its animation holds it, not the way its mesh was made") {
+        SUBCASE("a skull is oriented as its animation poses it, not as in its bind pose") {
             const auto drawable = Drawable::build(model_file("Bone_SkullD.GR2"), rules, cache);
-            CHECK(apart(drawable, drawable.first_posture()) > 0.5F);
+            CHECK(apart(drawable, drawable.initial_pose()) > 0.5F);
         }
         SUBCASE("a chest opens with the animation of another file, and a ghost strikes with one") {
             for (const auto& [model, animation] : {std::pair{"chest.gr2", "ChestOpening.gr2"},
@@ -3917,12 +3925,12 @@ TEST_CASE("game data: the models build into what the viewer draws") {
                 const auto playing = odl::model::Animation::bind(model_file(animation), 0, drawable.models.front());
                 REQUIRE(playing);
                 CHECK(playing->duration > 0.3F);
-                const auto start = drawable.posture(&*playing, 0.0F);
-                const auto middle = drawable.posture(&*playing, playing->duration * 0.5F);
-                const auto end = drawable.posture(&*playing, playing->duration);
-                CHECK(apart(drawable, middle, &start) > 0.05F);
-                CHECK(apart(drawable, middle, &start) < 3.0F);
-                // Going round, an animation ends where it started.
+                const auto start = drawable.pose(&*playing, 0.0F);
+                const auto centre = drawable.pose(&*playing, playing->duration * 0.5F);
+                const auto end = drawable.pose(&*playing, playing->duration);
+                CHECK(apart(drawable, centre, &start) > 0.05F);
+                CHECK(apart(drawable, centre, &start) < 3.0F);
+                // Looping, an animation ends in the pose it started in.
                 CHECK(apart(drawable, end, &start) < 1e-3F);
             }
         }
@@ -3934,17 +3942,17 @@ TEST_CASE("game data: the models build into what the viewer draws") {
             REQUIRE(opening);
             REQUIRE(shut);
             REQUIRE(open);
-            const auto start = drawable.posture(&*opening, 0.0F, 1);
-            const auto end = drawable.posture(&*opening, opening->duration, 1);
-            const auto later = drawable.posture(&*opening, opening->duration + 5.0F, 1);
+            const auto start = drawable.pose(&*opening, 0.0F, 1);
+            const auto end = drawable.pose(&*opening, opening->duration, 1);
+            const auto later = drawable.pose(&*opening, opening->duration + 5.0F, 1);
             CHECK(apart(drawable, end, &start) > 0.2F);
             CHECK(apart(drawable, later, &end) == 0.0F);
-            const auto resting_shut = drawable.posture(&*shut, 0.0F);
-            const auto resting_open = drawable.posture(&*open, 0.0F);
+            const auto resting_shut = drawable.pose(&*shut, 0.0F);
+            const auto resting_open = drawable.pose(&*open, 0.0F);
             CHECK(apart(drawable, start, &resting_shut) < 0.01F);
             CHECK(apart(drawable, end, &resting_open) < 0.01F);
-            // Going round, the opening starts a little open already.
-            const auto round = drawable.posture(&*opening, 0.0F);
+            // Looping, the opening starts a little open already.
+            const auto round = drawable.pose(&*opening, 0.0F);
             CHECK(apart(drawable, round, &resting_shut) > 0.01F);
         }
         SUBCASE("a file that is only an animation holds nothing to draw") {
@@ -3953,21 +3961,21 @@ TEST_CASE("game data: the models build into what the viewer draws") {
             CHECK(drawable.models.empty());
             CHECK(!drawable.animation);
         }
-        SUBCASE("a character's textures come from its file, the cape two-sided by the executable's list") {
+        SUBCASE("a character's textures come from its file, the cape double-sided by the executable's list") {
             const auto drawable = Drawable::build(model_file("ELFArindale_basemodel.GR2"), rules, cache);
             REQUIRE(drawable.textures.size() == 8);
             CHECK(drawable.textures[0].source == Source::File);
-            CHECK(drawable.textures[0].traits == odl::data::TextureTraits{odl::data::TextureTraits::TwoSided, 0, 0});
+            CHECK(drawable.textures[0].traits == odl::data::TextureTraits{odl::data::TextureTraits::DoubleSided, 0, 0});
         }
-        SUBCASE("a tree takes its textures from the loose pictures") {
+        SUBCASE("a tree takes its textures from the cache's image files") {
             const auto drawable = Drawable::build(model_file("TreeT2D.GR2"), rules, cache);
             REQUIRE(drawable.textures.size() == 5);
             for (const auto& texture : drawable.textures) {
                 CAPTURE(texture.name);
                 CHECK(texture.source == Source::Cache);
             }
-            CHECK(drawable.textures[1].traits.has(odl::data::TextureTraits::Masked));
-            CHECK(drawable.textures[1].picture.has_alpha);
+            CHECK(drawable.textures[1].traits.has(odl::data::TextureTraits::AlphaTested));
+            CHECK(drawable.textures[1].image.has_alpha);
         }
         SUBCASE("one model file in sixteen") {
             auto files = files_matching(root / "grn_model", R"(.*\.gr2)");
@@ -3987,17 +3995,17 @@ TEST_CASE("game data: the models build into what the viewer draws") {
                 const auto scene = Gr2Scene::parse(read_file(files[i]));
                 const auto drawable = Drawable::build(scene, rules, cache);
                 ++built;
-                const auto start = drawable.first_posture();
+                const auto start = drawable.initial_pose();
                 in_place += apart(drawable, start) < 0.01F;
                 if (drawable.animation && !drawable.meshes.empty()) {
                     ++animated;
                     const float duration = drawable.animation->duration;
-                    const auto end = drawable.posture(&*drawable.animation, duration);
+                    const auto end = drawable.pose(&*drawable.animation, duration);
                     CHECK(apart(drawable, end, &start) < 1e-3F);
                     bool moves = false;
                     for (const float part : {0.21F, 0.5F, 0.83F}) {
-                        const auto posture = drawable.posture(&*drawable.animation, duration * part);
-                        const float far = apart(drawable, posture, &start);
+                        const auto pose = drawable.pose(&*drawable.animation, duration * part);
+                        const float far = apart(drawable, pose, &start);
                         CHECK(std::isfinite(far));
                         CHECK(far < 100.0F);
                         moves = moves || far > 0.01F;
@@ -4008,10 +4016,10 @@ TEST_CASE("game data: the models build into what the viewer draws") {
                     ++sources[texture.source];
                     undefined_alpha += texture.alpha_is_undefined();
                     if (texture.source == Source::Missing) {
-                        CHECK(texture.picture.rgba.empty());
+                        CHECK(texture.image.rgba.empty());
                         CHECK(texture.traits == odl::data::TextureTraits{});
                     } else {
-                        CHECK(texture.picture.rgba.size() == std::size_t{texture.picture.width} * texture.picture.height * 4);
+                        CHECK(texture.image.rgba.size() == std::size_t{texture.image.width} * texture.image.height * 4);
                     }
                 }
                 const std::size_t first_mesh = meshes;
@@ -4020,7 +4028,7 @@ TEST_CASE("game data: the models build into what the viewer draws") {
                     CAPTURE(mesh.name);
                     CHECK(mesh.model < scene.models.size());
                     bool sound = true;
-                    for (const auto& vertex : drawable.posed(start, meshes - 1 - first_mesh)) {
+                    for (const auto& vertex : drawable.skinned_vertices(start, meshes - 1 - first_mesh)) {
                         for (const float number : {vertex.position.x, vertex.position.y, vertex.position.z, vertex.normal.x,
                                                    vertex.normal.y, vertex.normal.z, vertex.texture_coordinates[0],
                                                    vertex.texture_coordinates[1]}) {
@@ -4042,7 +4050,7 @@ TEST_CASE("game data: the models build into what the viewer draws") {
             MESSAGE(built << " files: " << meshes << " meshes, " << batches << " batches, " << untextured
                           << " without a texture; textures: " << sources[Source::File] << " in files, "
                           << sources[Source::Cache] << " loose, " << sources[Source::Missing] << " missing, "
-                          << undefined_alpha << " of undefined alpha; " << in_place << " files posed where stored; "
+                          << undefined_alpha << " of undefined alpha; " << in_place << " files in bind pose; "
                           << animated << " models with an animation of their own, " << moving << " that it moves");
             CHECK(built > 300);
             CHECK(meshes > 400);
@@ -4050,7 +4058,7 @@ TEST_CASE("game data: the models build into what the viewer draws") {
             CHECK(sources[Source::Cache] > 20);
             CHECK(sources[Source::Missing] * 10 < sources[Source::File]);
             CHECK(untextured * 4 < batches);
-            // Most models start their animation in the pose their meshes were made in.
+            // Most models start their animation in their bind pose.
             CHECK(in_place * 10 > built * 8);
             CHECK(animated > 100);
             CHECK(moving > 10);

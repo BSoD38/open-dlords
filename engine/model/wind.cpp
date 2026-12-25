@@ -22,8 +22,8 @@ Wind wind_at(const WindPace& pace, double seconds) {
         wind.phase = static_cast<float>(std::fmod(sway_pace * seconds / pace.calm, turn));
         return wind;
     }
-    // The sway's pace is 256 / (calm - quickening sin(angle)), summed over the angle: an arc
-    // tangent of the half angle's tangent, which starts anew at half a turn.
+    // The sway's rate is 256 / (calm - quickening sin(angle)), integrated over the angle: an arc
+    // tangent of the half angle's tangent, which changes branch at half a turn.
     const double root = std::sqrt(pace.calm * pace.calm - pace.quickening * pace.quickening);
     const auto summed = [&](double to) {
         const double branch = to > std::numbers::pi ? std::numbers::pi : 0.0;

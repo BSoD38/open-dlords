@@ -56,13 +56,12 @@ std::optional<std::string> text_at(const X86Machine& machine, std::uint32_t addr
     }
 }
 
-// Runs a routine as the game's model loader and notes what it hands to the routines it
-// calls: the model's file and its animations to one, the sprite kinds of its leaves to
-// another.
+// Runs a routine as the game's model loader and records what it passes to its callees: the
+// model's file and its animations to one, the sprite kinds of its leaves to another.
 class Loader {
 public:
     struct Load {
-        // Whether the routine handed on a file for the model.
+        // Whether the routine passed on a file for the model.
         bool happened = false;
         bool out_of_room = false;
         Model model;
@@ -150,7 +149,7 @@ private:
     std::unordered_map<std::uint32_t, std::uint32_t> stack_releases_;
 };
 
-// `what` starts what a failure says.
+// `what` prefixes the error message.
 std::vector<Model> models_loaded_by(Loader& loader, const std::string& what) {
     std::vector<Model> models;
     for (std::uint32_t number = 0;; ++number) {
@@ -165,7 +164,7 @@ std::vector<Model> models_loaded_by(Loader& loader, const std::string& what) {
     }
 }
 
-// Whether a routine that calls the loader compares a number with `count` shortly before.
+// Whether a caller of the loader compares a number with `count` shortly before the call.
 bool callers_stop_at(const PeImage& image, std::uint32_t loader, std::size_t count) {
     for (const auto& section : image.sections()) {
         if (!section.executable) {
@@ -203,8 +202,8 @@ bool names_lie_at(const X86Machine& memory, std::uint32_t table, std::uint32_t s
     }
 }
 
-// The loader copies a name before it hands it on, so the names it hands on do not say
-// where the table lies.
+// The loader copies a name before it passes it on, so the names it passes on do not give
+// the table's address.
 std::uint32_t table_holding(const PeImage& image, std::uint32_t size_of_record, const std::vector<Model>& models,
                             const std::string& what) {
     const X86Machine memory(image);
@@ -234,8 +233,8 @@ void read_numbers(const PeImage& image, std::vector<Model>& models) {
         ByteReader reader(record);
         reader.seek(scale_offset);
         models[number].scale = reader.read<float>();
-        models[number].light.lit = reader.read<float>();
-        models[number].light.highlight = reader.read<float>();
+        models[number].light.diffuse = reader.read<float>();
+        models[number].light.specular = reader.read<float>();
         models[number].light.ambient = reader.read<float>();
         if (!ModelTable::valid_model(models[number])) {
             throw FormatError("models: a model the importer cannot make sense of");
@@ -253,7 +252,7 @@ ModelTable table_loaded_by(const PeImage& image, Loader& loader) {
     return table;
 }
 
-// The routine that says `said` close to where it starts and hands on a file for number 1.
+// The routine that references `said` close to its entry and passes on a file for number 1.
 std::optional<Loader> loader_saying(const PeImage& image, std::string_view said) {
     for (const auto message : find_text(image, said)) {
         for (const auto& section : image.sections()) {
@@ -294,7 +293,7 @@ data::ItemModelTable extract_item_models(const PeImage& image) {
     if (!callers_stop_at(image, loader->entry(), loaded.size())) {
         throw FormatError("item models: the table ends where the game does not stop taking model numbers");
     }
-    // The loader is handed a model's scale, which its callers read from the table by the field's
+    // The loader is passed a model's scale, which its callers read from the table by the field's
     // address in record 0 and the model's offset.
     const auto table = table_holding(image, item_record_size, loaded, "item models");
     if (!code_mentions(image, table + scale_offset)) {

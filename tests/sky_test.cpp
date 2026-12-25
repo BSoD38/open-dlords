@@ -26,17 +26,17 @@ float length_of(const formats::Vec3& v) {
     return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
-constexpr std::array<sky::CloudPicture, 2> cloud_pictures{{{512, 512}, {256, 256}}};
+constexpr std::array<sky::CloudTexture, 2> cloud_textures{{{512, 512}, {256, 256}}};
 
 // What `Random(12345)` gives the 24 clouds: the first four, and the heights and kinds of all.
 constexpr std::array<std::array<float, 3>, 4> first_clouds{
     {{-1240.0F, 1951.0F, 2036.0F}, {-515.0F, 1115.0F, -26.0F}, {-899.0F, 1456.0F, -2837.0F}, {-962.0F, 1599.0F, 862.0F}}};
 constexpr std::array<std::size_t, 24> cloud_kinds{1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0, 0, 1, 0};
-// Clouds 2 and 18 are as high as each other, and so are 17 and 19.
+// Clouds 2 and 18 are at the same height, and so are 17 and 19.
 constexpr std::array<std::size_t, 24> drawing_order{12, 15, 5,  0,  13, 22, 10, 21, 16, 20, 9, 3,
                                                     18, 2,  14, 19, 17, 23, 11, 4,  1,  7,  6, 8};
 
-// `order` is of all the clouds, of which a frame draws those that are near enough to show.
+// `order` is of all the clouds, of which a frame draws those near enough to be visible.
 void check_drawn_in(const Clouds& clouds, std::span<const std::size_t> order) {
     const auto all = clouds.all();
     const auto quads = clouds.quads();
@@ -50,7 +50,7 @@ void check_drawn_in(const Clouds& clouds, std::span<const std::size_t> order) {
     for (std::size_t i = 0; i < quads.size(); ++i) {
         CHECK(quads[i].corners[0].x == all[shown[i]].x);
         CHECK(quads[i].corners[1].z == all[shown[i]].z);
-        CHECK(quads[i].picture == all[shown[i]].picture);
+        CHECK(quads[i].texture == all[shown[i]].texture);
     }
 }
 
@@ -72,7 +72,7 @@ data::SegmentTable segments_with_skies() {
 
 } // namespace
 
-TEST_CASE("the game's random numbers come by one multiplication, and are cut to the limit asked for") {
+TEST_CASE("the game's random numbers come from one multiplication and are scaled to the limit requested") {
     Random random(1);
     CHECK(random.below(65536) == 479);
     CHECK(random.below(65536) == 5939);
@@ -96,7 +96,7 @@ TEST_CASE("the stars are scattered by two angles, each with a brightness of its 
     REQUIRE(stars.size() == 1024);
     CHECK(sky::star_count == 1024);
 
-    SUBCASE("the first angle lifts a star towards north or south, the second turns it about that axis") {
+    SUBCASE("the first angle is a star's elevation towards north or south, the second its rotation about that axis") {
         const float first = 305.0F / 1024.0F * turn;
         const float second = 851.0F / 1024.0F * turn;
         CHECK(stars[0].direction.x == doctest::Approx(std::cos(first) * std::cos(second)).epsilon(1e-5));
@@ -108,7 +108,7 @@ TEST_CASE("the stars are scattered by two angles, each with a brightness of its 
         CHECK(stars[1].direction.z == doctest::Approx(std::sin(next_first)).epsilon(1e-5));
         CHECK(stars[1].brightness == 126);
     }
-    SUBCASE("the brightness goes from none to all of it") {
+    SUBCASE("the brightness spans the whole range of a byte") {
         const auto with = [&](std::uint8_t brightness) {
             return std::count_if(stars.begin(), stars.end(),
                                  [&](const sky::Star& star) { return star.brightness == brightness; });
@@ -121,12 +121,12 @@ TEST_CASE("the stars are scattered by two angles, each with a brightness of its 
         }
         CHECK(sum == 130769);
     }
-    SUBCASE("every star is one unit from the eye") {
+    SUBCASE("every star's direction is a unit vector") {
         for (const auto& star : stars) {
             CHECK(length_of(star.direction) == doctest::Approx(1.0F).epsilon(1e-5));
         }
     }
-    SUBCASE("they crowd towards north and south, and as many are under the horizon as over it") {
+    SUBCASE("they cluster towards north and south, and as many are below the horizon as above it") {
         const auto count = [&](auto&& which) { return std::count_if(stars.begin(), stars.end(), which); };
         const auto north_or_south = count([](const sky::Star& star) { return std::abs(star.direction.z) > 0.9F; });
         const auto east_or_west = count([](const sky::Star& star) { return std::abs(star.direction.x) > 0.9F; });
@@ -137,13 +137,13 @@ TEST_CASE("the stars are scattered by two angles, each with a brightness of its 
         CHECK(above > 400);
         CHECK(above < 624);
     }
-    SUBCASE("the same numbers give the same stars, and others give others") {
+    SUBCASE("the same seed gives the same stars, and another gives others") {
         Random again(12345);
         CHECK(sky::stars(again) == stars);
         Random another(54321);
         CHECK(sky::stars(another) != stars);
     }
-    SUBCASE("each star takes three numbers") {
+    SUBCASE("each star consumes three random numbers") {
         Random counted(12345);
         for (std::size_t i = 0; i < sky::star_count * 3; ++i) {
             counted.below(2);
@@ -152,18 +152,18 @@ TEST_CASE("the stars are scattered by two angles, each with a brightness of its 
     }
 }
 
-TEST_CASE("the daylight takes the stars away, all of them from four fifths of it on") {
-    CHECK(sky::star_strength(0.0F) == doctest::Approx(0.8F));
-    CHECK(sky::star_strength(0.25F) == doctest::Approx(0.55F));
-    CHECK(sky::star_strength(0.75F) == doctest::Approx(0.05F));
-    CHECK(sky::star_strength(0.8F) == 0.0F);
-    CHECK(sky::star_strength(1.0F) == 0.0F);
+TEST_CASE("daylight dims the stars, to nothing from four fifths of it on") {
+    CHECK(sky::star_intensity(0.0F) == doctest::Approx(0.8F));
+    CHECK(sky::star_intensity(0.25F) == doctest::Approx(0.55F));
+    CHECK(sky::star_intensity(0.75F) == doctest::Approx(0.05F));
+    CHECK(sky::star_intensity(0.8F) == 0.0F);
+    CHECK(sky::star_intensity(1.0F) == 0.0F);
 }
 
-TEST_CASE("a star is a grey of its brightness, mixed with the colour of the fog") {
+TEST_CASE("a star is a grey of its brightness, blended with the fog colour") {
     const std::array<std::uint8_t, 3> night{11, 15, 24};
 
-    SUBCASE("by how strongly the stars show, cut to whole numbers") {
+    SUBCASE("by the intensity of the stars, truncated to integers") {
         CHECK(sky::star_colour(200, 0, night, 0.8F) == std::array<std::uint8_t, 3>{162, 163, 164});
         CHECK(sky::star_colour(200, 0, night, 0.5F) == std::array<std::uint8_t, 3>{105, 107, 112});
         CHECK(sky::star_colour(200, 0, night, 0.0F) == night);
@@ -172,7 +172,7 @@ TEST_CASE("a star is a grey of its brightness, mixed with the colour of the fog"
     SUBCASE("a star darker than the fog is darker than the fog") {
         CHECK(sky::star_colour(0, 0, {48, 108, 120}, 0.5F) == std::array<std::uint8_t, 3>{24, 54, 60});
     }
-    SUBCASE("a twinkle changes the brightness, which stays within a byte") {
+    SUBCASE("a twinkle offsets the brightness, which is clamped to a byte") {
         CHECK(sky::star_colour(200, 26, night, 1.0F) == std::array<std::uint8_t, 3>{226, 226, 226});
         CHECK(sky::star_colour(200, -16, night, 1.0F) == std::array<std::uint8_t, 3>{184, 184, 184});
         CHECK(sky::star_colour(250, 26, night, 1.0F) == std::array<std::uint8_t, 3>{255, 255, 255});
@@ -190,7 +190,7 @@ TEST_CASE("a star twinkles by one of eight steps, six apart, more of them up tha
     CHECK(sky::star_twinkle(7) == 26);
 }
 
-TEST_CASE("which way a star twinkles goes by the star and the clock") {
+TEST_CASE("which way a star twinkles is determined by the star and the clock") {
     CHECK(sky::scrambled(0) == 0);
     CHECK(sky::scrambled(1) == 0x688990C0);
     CHECK(sky::scrambled(2) == 0xD1132181);
@@ -202,7 +202,7 @@ TEST_CASE("which way a star twinkles goes by the star and the clock") {
             CHECK(sky::star_chance(star, 0) == at_the_start[star]);
         }
     }
-    SUBCASE("a star keeps its chance for 256 parts of the clock, from a moment of its own") {
+    SUBCASE("a star keeps its chance for 256 parts of the clock, from an offset of its own") {
         // Star 5 is 62 parts ahead of the clock and star 6 is 187.
         for (std::uint32_t clock = 0; clock < 256 - 62; ++clock) {
             CHECK(sky::star_chance(5, clock) == 6);
@@ -214,7 +214,7 @@ TEST_CASE("which way a star twinkles goes by the star and the clock") {
         CHECK(sky::star_chance(6, 256 - 187 - 1) == sky::star_chance(6, 0));
         CHECK(sky::star_chance(6, 256 - 187) == sky::star_chance(6, 256));
     }
-    SUBCASE("every chance comes up about as often as the others") {
+    SUBCASE("the chances are about uniformly distributed") {
         std::array<int, 8> seen{};
         for (std::uint32_t star = 0; star < sky::star_count; ++star) {
             for (std::uint32_t twinkle = 0; twinkle < 16; ++twinkle) {
@@ -233,23 +233,23 @@ TEST_CASE("which way a star twinkles goes by the star and the clock") {
 TEST_CASE("the moon goes over the sky from east to west in the night") {
     const auto at = [](float hour) { return sky::moon_direction(hour); };
 
-    SUBCASE("it is overhead at midnight") {
+    SUBCASE("it is at the zenith at midnight") {
         CHECK(at(0.0F).x == doctest::Approx(0.0F).epsilon(1e-5));
         CHECK(at(0.0F).y == doctest::Approx(1.0F));
         CHECK(at(24.0F).y == doctest::Approx(1.0F));
     }
-    SUBCASE("it never leaves the plane that stands east to west") {
+    SUBCASE("it never leaves the vertical east-west plane") {
         for (float hour = 0.0F; hour < 24.0F; hour += 0.37F) {
             CHECK(at(hour).z == 0.0F);
             CHECK(length_of(at(hour)) == doctest::Approx(1.0F).epsilon(1e-5));
         }
     }
-    SUBCASE("it turns by two thirds of an angle unit a minute, and rises at 17:36 and sets at 6:24") {
+    SUBCASE("it rotates by two thirds of an angle unit a minute, and rises at 17:36 and sets at 6:24") {
         CHECK(at(17.6F).x == doctest::Approx(1.0F));
         CHECK(at(17.6F).y == doctest::Approx(0.0F).epsilon(1e-4));
         CHECK(at(6.4F).x == doctest::Approx(-1.0F));
         CHECK(at(6.4F).y == doctest::Approx(0.0F).epsilon(1e-4));
-        // At six in the evening it has turned by 16 angle units.
+        // At six in the evening it has rotated by 16 angle units.
         CHECK(at(18.0F).x == doctest::Approx(std::cos(16.0F / 1024.0F * turn)));
         CHECK(at(18.0F).y == doctest::Approx(std::sin(16.0F / 1024.0F * turn)));
         CHECK(at(21.0F).x > 0.0F);
@@ -257,17 +257,17 @@ TEST_CASE("the moon goes over the sky from east to west in the night") {
         CHECK(at(3.0F).x == doctest::Approx(-at(21.0F).x));
         CHECK(at(3.0F).y == doctest::Approx(at(21.0F).y));
     }
-    SUBCASE("by day it is under the horizon, lowest a little after noon") {
+    SUBCASE("by day it is below the horizon, lowest a little after noon") {
         CHECK(at(12.0F).y < -0.9F);
         CHECK(at(9.0F).y < 0.0F);
         CHECK(at(15.0F).y < 0.0F);
-        // The turn of a day is 960 angle units and not the full 1024: the moon jumps at noon.
+        // A day's rotation is 960 angle units and not the full 1024: the moon jumps at noon.
         CHECK(at(11.99F).x == doctest::Approx(std::cos(736.0F / 1024.0F * turn)).epsilon(0.01));
         CHECK(at(12.0F).x == doctest::Approx(std::cos(-224.0F / 1024.0F * turn)).epsilon(0.01));
     }
 }
 
-TEST_CASE("the moon's picture faces the camera's plane, the other way round from left to right") {
+TEST_CASE("the moon's quad is parallel to the camera plane, its texture mirrored left to right") {
     const formats::Vec3 ahead{0.0F, 0.0F, 1.0F};
     const formats::Vec3 right{1.0F, 0.0F, 0.0F};
     const formats::Vec3 up{0.0F, 1.0F, 0.0F};
@@ -278,13 +278,13 @@ TEST_CASE("the moon's picture faces the camera's plane, the other way round from
     CHECK(corners[1] == formats::Vec3{768.0F, 384.0F, 16384.0F});
     CHECK(corners[2] == formats::Vec3{768.0F, -384.0F, 16384.0F});
     CHECK(corners[3] == formats::Vec3{-768.0F, -384.0F, 16384.0F});
-    // The corner on the camera's left at the top shows the picture's right at the top.
-    CHECK(sky::picture_corners[0] == std::array<float, 2>{1.0F, 0.0F});
-    CHECK(sky::picture_corners[1] == std::array<float, 2>{0.0F, 0.0F});
-    CHECK(sky::picture_corners[2] == std::array<float, 2>{0.0F, 1.0F});
-    CHECK(sky::picture_corners[3] == std::array<float, 2>{1.0F, 1.0F});
+    // The camera's top-left corner maps to the texture's top-right.
+    CHECK(sky::quad_texture_coordinates[0] == std::array<float, 2>{1.0F, 0.0F});
+    CHECK(sky::quad_texture_coordinates[1] == std::array<float, 2>{0.0F, 0.0F});
+    CHECK(sky::quad_texture_coordinates[2] == std::array<float, 2>{0.0F, 1.0F});
+    CHECK(sky::quad_texture_coordinates[3] == std::array<float, 2>{1.0F, 1.0F});
 
-    SUBCASE("it stands by the camera's axes wherever it is in the sky") {
+    SUBCASE("it is aligned to the camera's axes wherever it is in the sky") {
         const formats::Vec3 east{1.0F, 0.0F, 0.0F};
         const formats::Vec3 south{0.0F, 0.0F, -1.0F};
         const auto in_the_east = sky::moon_corners(east, south, up, 128, 128);
@@ -293,7 +293,7 @@ TEST_CASE("the moon's picture faces the camera's plane, the other way round from
     }
 }
 
-TEST_CASE("the red sky takes the moon and the stars away, in the Collector's Edition on every level too") {
+TEST_CASE("the red sky hides the moon and the stars, in the Collector's Edition on every level too") {
     const double inside_x = red_sky_east - 1.0;
     const double inside_z = red_sky_north - 1.0;
 
@@ -320,7 +320,7 @@ TEST_CASE("the red sky takes the moon and the stars away, in the Collector's Edi
     }
 }
 
-TEST_CASE("a level is under the sky in the segments whose fog goes by the day") {
+TEST_CASE("a level has a sky in the segments whose fog goes by the day") {
     const auto segments = segments_with_skies();
 
     CHECK(sky::over_level(segments, 15, 1));
@@ -341,20 +341,20 @@ TEST_CASE("a level is under the sky in the segments whose fog goes by the day") 
     }
 }
 
-TEST_CASE("the clouds are scattered over a field round the eye") {
-    const Clouds clouds(Random(12345), cloud_pictures);
+TEST_CASE("the clouds are scattered over a field around the camera") {
+    const Clouds clouds(Random(12345), cloud_textures);
     const auto all = clouds.all();
     REQUIRE(all.size() == Clouds::count);
     REQUIRE(Clouds::count == 24);
 
-    SUBCASE("each by four numbers: east, north, height and picture") {
+    SUBCASE("each by four random numbers: east, north, height and texture") {
         for (std::size_t i = 0; i < first_clouds.size(); ++i) {
             CHECK(all[i].x == first_clouds[i][0]);
             CHECK(all[i].y == first_clouds[i][1]);
             CHECK(all[i].z == first_clouds[i][2]);
         }
         for (std::size_t i = 0; i < all.size(); ++i) {
-            CHECK(all[i].picture == cloud_kinds[i]);
+            CHECK(all[i].texture == cloud_kinds[i]);
         }
     }
     SUBCASE("within 3,072 units east and north, and from 1,024 to 2,047 high") {
@@ -367,21 +367,21 @@ TEST_CASE("the clouds are scattered over a field round the eye") {
             CHECK(cloud.y < 2048.0F);
         }
     }
-    SUBCASE("eight units to a pixel of its picture") {
+    SUBCASE("eight units to a pixel of its texture") {
         for (const auto& cloud : all) {
-            CHECK(cloud.width == (cloud.picture == 0 ? 4096.0F : 2048.0F));
+            CHECK(cloud.width == (cloud.texture == 0 ? 4096.0F : 2048.0F));
             CHECK(cloud.depth == cloud.width);
         }
         const Clouds others(Random(12345), {{{100, 50}, {30, 20}}});
         for (const auto& cloud : others.all()) {
-            CHECK(cloud.width == (cloud.picture == 0 ? 800.0F : 240.0F));
-            CHECK(cloud.depth == (cloud.picture == 0 ? 400.0F : 160.0F));
+            CHECK(cloud.width == (cloud.texture == 0 ? 800.0F : 240.0F));
+            CHECK(cloud.depth == (cloud.texture == 0 ? 400.0F : 160.0F));
         }
     }
 }
 
-TEST_CASE("the clouds drift north, and one that has gone comes anew in the south") {
-    Clouds clouds(Random(12345), cloud_pictures);
+TEST_CASE("the clouds drift north, and one that has left the field respawns in the south") {
+    Clouds clouds(Random(12345), cloud_textures);
     const std::vector<sky::Cloud> before(clouds.all().begin(), clouds.all().end());
 
     SUBCASE("by 16 units a second") {
@@ -390,10 +390,10 @@ TEST_CASE("the clouds drift north, and one that has gone comes anew in the south
             CHECK(clouds.all()[i].z == doctest::Approx(before[i].z + 40.0F));
             CHECK(clouds.all()[i].x == before[i].x);
             CHECK(clouds.all()[i].y == before[i].y);
-            CHECK(clouds.all()[i].picture == before[i].picture);
+            CHECK(clouds.all()[i].texture == before[i].texture);
         }
     }
-    SUBCASE("at 3,072 units north it is placed anew, its far edge where the field begins") {
+    SUBCASE("at 3,072 units north it respawns, its far edge where the field begins") {
         // Cloud 17 is the farthest north, at 2,916: 156 units short. A sixteenth of a second
         // is one unit, to the last bit.
         for (int unit = 0; unit < 155; ++unit) {
@@ -406,10 +406,10 @@ TEST_CASE("the clouds drift north, and one that has gone comes anew in the south
         // The next three numbers after those of the 24 clouds.
         CHECK(anew.x == 2427.0F);
         CHECK(anew.y == 1336.0F);
-        CHECK(anew.picture == 0);
+        CHECK(anew.texture == 0);
         CHECK(anew.width == 4096.0F);
         CHECK(anew.z == -3072.0F - 4096.0F);
-        // No other has gone.
+        // No other has respawned.
         for (std::size_t i = 0; i < before.size(); ++i) {
             if (i != 17) {
                 CHECK(clouds.all()[i].x == before[i].x);
@@ -426,7 +426,7 @@ TEST_CASE("the clouds drift north, and one that has gone comes anew in the south
             CHECK(cloud.z >= -Clouds::field - cloud.depth);
         }
     }
-    SUBCASE("a long time passes in steps of a tenth of a second, so that the clouds do not come anew together") {
+    SUBCASE("a long time advances in steps of a tenth of a second, so that the clouds do not respawn together") {
         // Long enough for every cloud to cross the field.
         clouds.advance(1000.0F);
         std::set<long> places;
@@ -437,7 +437,7 @@ TEST_CASE("the clouds drift north, and one that has gone comes anew in the south
         }
         CHECK(places.size() > Clouds::count / 2);
 
-        Clouds stepped(Random(12345), cloud_pictures);
+        Clouds stepped(Random(12345), cloud_textures);
         for (int i = 0; i < 10000; ++i) {
             stepped.advance(0.1F);
         }
@@ -446,7 +446,7 @@ TEST_CASE("the clouds drift north, and one that has gone comes anew in the south
             CHECK(stepped.all()[i].z == doctest::Approx(clouds.all()[i].z).epsilon(0.01));
         }
     }
-    SUBCASE("no time and time that goes back change nothing") {
+    SUBCASE("a zero or negative time step changes nothing") {
         clouds.advance(0.0F);
         clouds.advance(-3.0F);
         for (std::size_t i = 0; i < before.size(); ++i) {
@@ -455,11 +455,11 @@ TEST_CASE("the clouds drift north, and one that has gone comes anew in the south
     }
 }
 
-TEST_CASE("a frame draws the clouds from the highest down") {
-    Clouds clouds(Random(12345), cloud_pictures);
+TEST_CASE("a frame draws the clouds sorted by height, the highest first") {
+    Clouds clouds(Random(12345), cloud_textures);
     const auto quads = clouds.quads();
 
-    SUBCASE("those of one height in the order the game's sorting leaves them in") {
+    SUBCASE("those of equal height in the order the game's sort leaves them in") {
         check_drawn_in(clouds, drawing_order);
         for (std::size_t i = 1; i < quads.size(); ++i) {
             const auto height = [](const sky::CloudQuad& quad) {
@@ -468,15 +468,15 @@ TEST_CASE("a frame draws the clouds from the highest down") {
             CHECK(height(quads[i - 1]) >= height(quads[i]));
         }
     }
-    SUBCASE("the sorting changes two clouds about for a higher one alone, not for one as high") {
-        // What `Random(11)` gives, of which clouds 4 and 15 are as high as each other.
+    SUBCASE("the sort swaps two clouds only for a higher one, not for one of equal height") {
+        // What `Random(11)` gives, of which clouds 4 and 15 are at the same height.
         constexpr std::array<std::size_t, 24> order{10, 1,  12, 9, 8,  18, 17, 4, 15, 7,  5,  11,
                                                     23, 3,  21, 14, 6, 0,  20, 22, 13, 19, 2,  16};
-        const Clouds others(Random(11), cloud_pictures);
+        const Clouds others(Random(11), cloud_textures);
         CHECK(others.all()[4].y == others.all()[15].y);
         check_drawn_in(others, order);
     }
-    SUBCASE("and again after the clouds have come anew at other heights and drifted into sight") {
+    SUBCASE("and again after the clouds have respawned at other heights and drifted into view") {
         const std::vector<sky::Cloud> before(clouds.all().begin(), clouds.all().end());
         clouds.advance(400.0F);
         for (std::size_t i = 0; i < before.size(); ++i) {
@@ -496,9 +496,9 @@ TEST_CASE("a frame draws the clouds from the highest down") {
     }
 }
 
-TEST_CASE("a cloud lies level, its edge that is farther from the eye hanging lower") {
-    // One cloud alone decides what the others are: a field of pictures of one size.
-    const std::array<sky::CloudPicture, 2> same{{{512, 512}, {512, 512}}};
+TEST_CASE("a cloud lies horizontal, its edge that is farther from the camera hanging lower") {
+    // One cloud alone decides what the others are: a field of textures of one size.
+    const std::array<sky::CloudTexture, 2> same{{{512, 512}, {512, 512}}};
     const Clouds clouds(Random(12345), same);
     const auto all = clouds.all();
 
@@ -513,7 +513,7 @@ TEST_CASE("a cloud lies level, its edge that is farther from the eye hanging low
         return sky::CloudQuad{};
     };
 
-    SUBCASE("its corners go round from the south-west by the south-east") {
+    SUBCASE("its corners wind from the south-west through the south-east") {
         const auto quad = quad_of(3);
         CHECK(quad.corners[0].x == -962.0F);
         CHECK(quad.corners[1].x == -962.0F + 4096.0F);
@@ -524,7 +524,7 @@ TEST_CASE("a cloud lies level, its edge that is farther from the eye hanging low
         CHECK(quad.corners[2].z == 862.0F + 4096.0F);
         CHECK(quad.corners[3].z == 862.0F + 4096.0F);
     }
-    SUBCASE("north of the eye its north edge hangs, by half a pixel's worth of its picture at the field's end") {
+    SUBCASE("north of the camera its north edge hangs, by half a unit per pixel of its texture at the field's end") {
         const auto quad = quad_of(3);
         CHECK(quad.corners[0].y == 1599.0F);
         CHECK(quad.corners[1].y == 1599.0F);
@@ -533,7 +533,7 @@ TEST_CASE("a cloud lies level, its edge that is farther from the eye hanging low
         CHECK(quad.corners[2].y == doctest::Approx(hanging));
         CHECK(quad.corners[3].y == doctest::Approx(hanging));
     }
-    SUBCASE("south of the eye its south edge hangs") {
+    SUBCASE("south of the camera its south edge hangs") {
         const auto quad = quad_of(4);
         const float hanging = 1144.0F - 2190.0F / 3072.0F * 256.0F;
         CHECK(quad.corners[0].y == doctest::Approx(hanging));
@@ -541,7 +541,7 @@ TEST_CASE("a cloud lies level, its edge that is farther from the eye hanging low
         CHECK(quad.corners[2].y == 1144.0F);
         CHECK(quad.corners[3].y == 1144.0F);
     }
-    SUBCASE("a smaller picture hangs less") {
+    SUBCASE("a smaller texture hangs less") {
         const Clouds small(Random(12345), {{{512, 128}, {512, 128}}});
         for (const auto& quad : small.quads()) {
             if (quad.corners[0].z == 862.0F) {
@@ -552,7 +552,7 @@ TEST_CASE("a cloud lies level, its edge that is farther from the eye hanging low
 }
 
 TEST_CASE("a cloud is drawn faintly, and fades out over the far half of the field") {
-    const Clouds clouds(Random(12345), cloud_pictures);
+    const Clouds clouds(Random(12345), cloud_textures);
     const auto all = clouds.all();
     const auto opacity_of = [&](std::size_t number) -> int {
         for (const auto& quad : clouds.quads()) {
@@ -570,7 +570,7 @@ TEST_CASE("a cloud is drawn faintly, and fades out over the far half of the fiel
         CHECK(opacity_of(9) == 48);  // 1,443 south
         CHECK(opacity_of(12) == 48); // 1,231 north
     }
-    SUBCASE("one less for every 32 units beyond, cut to a whole number") {
+    SUBCASE("one less for every 32 units beyond, truncated to an integer") {
         CHECK(opacity_of(6) == 45);  // 1,618 north: 82 beyond
         CHECK(opacity_of(0) == 32);  // 2,036 north: 500 beyond
         CHECK(opacity_of(4) == 27);  // 2,190 south: 654 beyond
@@ -579,7 +579,7 @@ TEST_CASE("a cloud is drawn faintly, and fades out over the far half of the fiel
         CHECK(opacity_of(17) == 4);  // 2,916 north
     }
     SUBCASE("and not at all from where it would be 0") {
-        Clouds drifting(Random(12345), cloud_pictures);
+        Clouds drifting(Random(12345), cloud_textures);
         // Cloud 17 comes to 3,040 units north, 1,504 beyond: 1 of 255. One unit on it is less.
         for (int unit = 0; unit < 124; ++unit) {
             drifting.advance(1.0F / 16.0F);

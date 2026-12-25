@@ -26,15 +26,15 @@ using namespace odl::formats;
 
 namespace {
 
-using Place = Gr2File::Place;
+using Location = Gr2File::Location;
 
-std::string_view name_of(Gr2File::Packing packing) {
-    switch (packing) {
-    case Gr2File::Packing::None:
+std::string_view name_of(Gr2File::Compression compression) {
+    switch (compression) {
+    case Gr2File::Compression::None:
         return "plain";
-    case Gr2File::Packing::Oodle0:
+    case Gr2File::Compression::Oodle0:
         return "Oodle0";
-    case Gr2File::Packing::Oodle1:
+    case Gr2File::Compression::Oodle1:
         return "Oodle1";
     }
     return "?";
@@ -43,7 +43,7 @@ std::string_view name_of(Gr2File::Packing packing) {
 struct Dump {
     std::size_t depth_limit = 12;
     std::size_t item_limit = 4;
-    std::set<Place> shown;
+    std::set<Location> shown;
 
     static std::string indent(std::size_t depth) { return std::string(depth * 2, ' '); }
 
@@ -103,7 +103,7 @@ struct Dump {
             case Gr2Kind::Transform: {
                 const auto t = object.transform(member.name);
                 std::cout << " = flags " << t.flags << ", at " << t.position[0] << ' ' << t.position[1] << ' '
-                          << t.position[2] << ", turned " << t.orientation[0] << ' ' << t.orientation[1] << ' '
+                          << t.position[2] << ", orientation " << t.orientation[0] << ' ' << t.orientation[1] << ' '
                           << t.orientation[2] << ' ' << t.orientation[3] << ", scale";
                 for (const float value : t.scale_shear) {
                     std::cout << ' ' << value;
@@ -123,11 +123,12 @@ struct Dump {
                 const auto target = described ? object.target(member.name) : std::nullopt;
                 if (!target) {
                     std::cout << " -> nothing\n";
-                } else if (!shown.insert(target->place()).second) {
-                    std::cout << " -> section " << target->place().section << " at " << target->place().offset
+                } else if (!shown.insert(target->location()).second) {
+                    std::cout << " -> section " << target->location().section << " at " << target->location().offset
                               << " (shown above)\n";
                 } else {
-                    std::cout << " -> section " << target->place().section << " at " << target->place().offset << '\n';
+                    std::cout << " -> section " << target->location().section << " at " << target->location().offset
+                              << '\n';
                     this->object(*target, depth + 1);
                 }
                 break;
@@ -162,10 +163,10 @@ struct Dump {
 
 // Reads every structure that the file's own structure leads to.
 struct Walk {
-    std::set<std::pair<Place, Place>> seen;
+    std::set<std::pair<Location, Location>> seen;
     std::size_t objects = 0;
 
-    void array(const Gr2Array& items, std::optional<Place> type) {
+    void array(const Gr2Array& items, std::optional<Location> type) {
         if (items.empty()) {
             return;
         }
@@ -178,7 +179,7 @@ struct Walk {
         }
         for (std::size_t i = 0; i < items.size(); ++i) {
             const auto item = items[i];
-            if (items.contiguous() || !type || seen.insert({*type, item.place()}).second) {
+            if (items.contiguous() || !type || seen.insert({*type, item.location()}).second) {
                 object(item);
             }
         }
@@ -202,7 +203,7 @@ struct Walk {
             case Gr2Kind::Reference:
                 if (member.type) {
                     if (const auto target = object.target(member.name);
-                        target && seen.insert({*member.type, target->place()}).second) {
+                        target && seen.insert({*member.type, target->location()}).second) {
                         this->object(*target);
                     }
                 }
@@ -243,7 +244,7 @@ void print_sections(const Gr2File& file, std::span<const std::byte> bytes) {
                 Gr2File::checksum(bytes) == Gr2File::stored_checksum(bytes) ? "holds" : "does not hold");
     for (std::size_t i = 0; i < file.sections.size(); ++i) {
         const auto& section = file.sections[i];
-        std::cout << "section " << i << ": " << section.data.size() << " bytes, " << name_of(section.packing)
+        std::cout << "section " << i << ": " << section.data.size() << " bytes, " << name_of(section.compression)
                   << ", aligned to " << section.alignment << '\n';
     }
 }
@@ -396,7 +397,7 @@ int cmd_gr2check(std::span<const std::string> args) {
     std::size_t failed = 0;
     std::size_t wrong_checksums = 0;
     std::size_t objects = 0;
-    std::size_t unpacked = 0;
+    std::size_t decompressed = 0;
     std::size_t meshes = 0;
     std::size_t vertices = 0;
     std::size_t triangles = 0;
@@ -439,7 +440,7 @@ int cmd_gr2check(std::span<const std::string> args) {
                 }
             }
             for (const auto& section : file.sections) {
-                unpacked += section.data.size();
+                decompressed += section.data.size();
             }
             ++tags[file.tag];
         } catch (const std::exception& error) {
@@ -450,10 +451,10 @@ int cmd_gr2check(std::span<const std::string> args) {
     const std::chrono::duration<double> taken = std::chrono::steady_clock::now() - started;
     std::cout << files.size() << " files, " << failed << " that cannot be read, " << wrong_checksums
               << " with a wrong checksum\n"
-              << objects << " structures in " << unpacked << " bytes of data, read in " << taken.count() << " s\n"
+              << objects << " structures in " << decompressed << " bytes of data, read in " << taken.count() << " s\n"
               << meshes << " meshes with " << vertices << " vertices and " << triangles << " triangles, " << bones
               << " bones, " << tracks << " animation tracks, " << unread_curves << " curves not read\n"
-              << textures << " textures unpacked to " << texture_pixels << " pixels\n";
+              << textures << " textures decompressed to " << texture_pixels << " pixels\n";
     for (const auto& [tag, count] : tags) {
         std::printf("tag %08X: %zu files\n", tag, count);
     }

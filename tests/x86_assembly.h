@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-// Machine code with named places, for routines that call, jump and hold jump tables.
+// Machine code with labels, for routines that call, jump and hold jump tables.
 class Assembler {
 public:
     explicit Assembler(std::uint32_t address) : address_(address) {}
@@ -32,9 +32,9 @@ public:
         code_.u32(value);
         return *this;
     }
-    // Four bytes that hold the address of a label once the code is built.
+    // A 32-bit absolute address of a label, filled in when the code is built.
     Assembler& absolute(const std::string& target, std::uint32_t offset = 0) { return reference(target, offset, false); }
-    // Four bytes that hold the distance to a label from the end of the field.
+    // A 32-bit displacement to a label, relative to the end of the field (rel32).
     Assembler& relative(const std::string& target, std::uint32_t offset = 0) { return reference(target, offset, true); }
     Assembler& call(const std::string& target, std::uint32_t offset = 0) { return u8(0xE8).relative(target, offset); }
     Assembler& jump(const std::string& target) { return u8(0xE9).relative(target); }

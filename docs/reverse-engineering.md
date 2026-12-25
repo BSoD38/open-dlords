@@ -6,7 +6,8 @@
   behaves. Write that down in `docs/` in your own words, then implement from the notes.
 - Never paste decompiler output, disassembly or original data into the repository. Scratch
   output belongs in `local/`, which is git-ignored.
-- Record addresses with the executable they belong to (`1.5C` or `steam`), since the two differ.
+- Record addresses with the executable they belong to (`1.5C` or `steam`), since the two
+  differ.
 
 ## The executables
 
@@ -25,7 +26,7 @@ One library that comes with the game was studied too, under the same rules:
 
 | Name | File | Notes |
 |---|---|---|
-| `granny` | `granny2.dll` of the Collector's Edition, version 2.4.0.11 | For the textures packed in the [Granny files](formats/gr2.md#packed-textures). Loads at `50000000` |
+| `granny` | `granny2.dll` of the Collector's Edition, version 2.4.0.11 | For the textures compressed in the [Granny files](formats/gr2.md#compressed-textures). Loads at `50000000` |
 
 ## Setup
 
@@ -39,7 +40,7 @@ One library that comes with the game was studied too, under the same rules:
    ```
 
    This takes a few minutes. The project can also be opened in the Ghidra GUI.
-3. Only for work on the packed textures, import the Granny library the same way:
+3. Only for work on the compressed textures, import the Granny library the same way:
 
    ```sh
    "$GHIDRA_HOME/support/analyzeHeadless" local/ghidra dlords \
@@ -61,7 +62,7 @@ seconds. Only one call can use the project at a time: a second one prints nothin
 | `Emulate` | function, start address, length, output file | Runs the function in Ghidra's emulator and saves that memory range, for local use only |
 | `TableRefs` | start address, length | For a table the game indexes with a register: each function that addresses record 0, with the offsets it uses |
 | `CallTree` | function, depth | The functions it calls and those they call, each once with its size |
-| `DecodeTexture` | width, height, flags, packed file, output file | `granny` only: runs the library's own routine on the bytes of a packed texture in Ghidra's emulator and saves the pixels, for comparing with the reader's. For local use only |
+| `DecodeTexture` | width, height, flags, compressed file, output file | `granny` only: runs the library's own routine on the bytes of a compressed texture in Ghidra's emulator and saves the pixels, for comparing with the reader's. For local use only |
 | `EmulateCalls` | function, address of a block, file of the block, file of calls, output file | Puts the block in memory and calls the function once for each line of the calls file, which holds the words the function finds on its stack, in hexadecimal. Saves the block afterwards. For comparing code of our own with a routine of the game on inputs of our making; the results are for local use only |
 
 ```sh
@@ -94,15 +95,15 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   and the Steam executable has a number right up against `LOAD SEGMENT: %d TERRAIN BEGIN`.
   Strings start on four-byte boundaries, which is the other way to tell a whole string
   from the end of a longer one.
-- A routine without text cannot be told by the size of the numbers it is given: the Steam
+- A routine without strings cannot be told by the size of the numbers it is given: the Steam
   loader passes 1024 to the routine that reads the model of the sky, a number as good as a
-  view distance. Tell it by something it has to do, such as the routines it calls; see
-  step 7 in [formats/segment-table.md](formats/segment-table.md#getting-the-table).
-- A routine that works from the game's objects can still be run without them. Point what
-  it loads at addresses where no memory is: the address of the read that fails tells which
-  object it wanted and which field. Put the value there and run it again. To learn which
-  global a result goes to, feed in numbers that cannot be mistaken for each other. The
-  importer finds where the party arrives this way; see steps 8 to 12 in
+  view distance. Tell it by something it has to do, such as the routines it calls; see step
+  7 in [formats/segment-table.md](formats/segment-table.md#getting-the-table).
+- A routine that works from the game's objects can still be run without them. Point what it
+  loads at unmapped addresses: the address of the read that fails tells which object it
+  wanted and which field. Put the value there and run it again. To learn which global a
+  result goes to, feed in numbers that cannot be mistaken for each other. The importer finds
+  where the party arrives this way; see steps 8 to 12 in
   [formats/segment-table.md](formats/segment-table.md#getting-the-table).
 - What a routine hands to Direct3D can be read without a device. Leave the device's pointer
   at zero and map the first page of memory: the pointers the routine follows all read as
@@ -111,9 +112,9 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   off itself. The importer reads the colour of the fog this way; see steps 13 to 16 in
   [formats/segment-table.md](formats/segment-table.md#getting-the-table).
 - An executable has no list of where its routines start. To find the routine around an
-  instruction, take the places below it that some `CALL` names and run from each: the first
-  of them from which a run arrives at the instruction is the entry. A place inside the
-  routine also arrives there, so do not take the nearest. The importer finds the frame
+  instruction, take the addresses below it that some `CALL` targets and run from each: the
+  first of them from which a run arrives at the instruction is the entry. An address inside
+  the routine also arrives there, so do not take the nearest. The importer finds the frame
   routine this way from its call of the colour routine; see step 17 in
   [formats/segment-table.md](formats/segment-table.md#getting-the-table).
 - Text from `D6STRING.DAT` does not show up as strings in the code. The loader (1.5C

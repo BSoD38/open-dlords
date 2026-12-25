@@ -19,8 +19,8 @@ struct RecordBuilder {
     bool steam;
     std::vector<std::byte> bytes = std::vector<std::byte>(steam ? steam_item_record_size : collectors_item_record_size);
 
-    // `offset` is that of the Collector's Edition record, moved the way the Steam layout
-    // moves the fields behind 0x5A.
+    // `offset` is that of the Collector's Edition record, shifted the way the Steam layout
+    // shifts the fields after 0x5A.
     RecordBuilder& put(std::size_t offset, std::uint32_t value, std::size_t width) {
         return put_at(offset + (steam && offset > 0x5A ? 6 : 0), value, width);
     }
@@ -132,7 +132,7 @@ TEST_CASE("decode_item_record") {
         CHECK(item.quality == 0);
         CHECK(item.mana_cost == 0);
     }
-    SUBCASE("decodes a Steam record, whose fields behind 0x5A sit six bytes further") {
+    SUBCASE("decodes a Steam record, whose fields after 0x5A are shifted by six bytes") {
         auto record = bow_record(true);
         record.put_at(0x5A, 70000, 4).put_at(0x5E, 1'800'000, 4).put_at(0xCE, ItemRecord::rolled_quality, 2);
         record.put_at(0xD0, 3, 2).put_at(0xE6, 45, 2).put_at(0xE8, 2, 2).put_at(0xEA, as_u16(-1), 2);

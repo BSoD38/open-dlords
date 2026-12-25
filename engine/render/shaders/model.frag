@@ -6,37 +6,37 @@
 #include "model_sun.glsl"
 #include "model_lighting.glsl"
 
-layout(set = 0, binding = 1) uniform sampler2D picture;
+layout(set = 0, binding = 1) uniform sampler2D image;
 
 layout(location = 0) in vec2 coordinates;
 layout(location = 1) in vec3 position;
-layout(location = 2) in vec3 outward;
-// Of a copy in the sun.
+layout(location = 2) in vec3 interpolated_normal;
+// Of an instance in the sun.
 layout(location = 3) flat in Sun sun;
 
 layout(location = 0) out vec4 colour;
 
 vec3 lit(vec3 surface) {
-    vec3 facing_out = pointing(outward);
+    vec3 normal = normalized_or_zero(interpolated_normal);
     Lit by;
-    if (in_the_sun) {
-        by = lit_by_the_sun(sun, position, facing_out);
+    if (sunlit) {
+        by = lit_by_the_sun(sun, position, normal);
     } else {
-        by = lit_by(batch.lighting, position, facing_out);
+        by = lit_by(batch.lighting, position, normal);
     }
-    return by.share * surface + by.glint;
+    return by.diffuse * surface + by.specular;
 }
 
 void main() {
-    vec4 texel = texture(picture, coordinates);
+    vec4 texel = texture(image, coordinates);
     float alpha = batch.keeps_alpha != 0.0 ? texel.a : 1.0;
-    // Direct3D tests the alpha as a whole number of 255.
+    // Direct3D's alpha test compares the alpha as an integer out of 255.
     if (floor(alpha * 255.0 + 0.5) < batch.alpha_reference) {
         discard;
     }
     colour = vec4(batch.lit != 0.0 ? lit(texel.rgb) : texel.rgb, alpha);
     if (frame.fog_colour.a != 0.0) {
-        float away = distance(frame.eye.xyz, position);
-        colour.rgb = mix(frame.fog_colour.rgb, colour.rgb, fog_left(frame.fog.x, frame.fog.y, away));
+        float distance_to_camera = distance(frame.camera_position.xyz, position);
+        colour.rgb = mix(frame.fog_colour.rgb, colour.rgb, fog_factor(frame.fog.x, frame.fog.y, distance_to_camera));
     }
 }

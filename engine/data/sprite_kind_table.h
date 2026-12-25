@@ -10,12 +10,12 @@
 
 namespace odl::data {
 
-// A picture that the game draws upright and turned to the camera: the ground cover of the
-// overworld, and trees.
+// A billboard sprite, which the game draws vertical and facing the camera: the ground cover
+// of the overworld, and trees.
 struct SpriteKind {
     // A file of the game's sprites folder, in the letter case of the executable.
     std::string file;
-    // Width in world units of a sprite of scale 1. The picture's proportions give the height.
+    // Width in world units of a sprite of scale 1. The image's aspect ratio gives the height.
     float size = 0;
     // How much of the wind's sway the top of the sprite takes.
     float sway = 0;

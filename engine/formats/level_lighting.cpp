@@ -9,7 +9,7 @@ namespace odl::formats {
 namespace {
 
 constexpr std::size_t face_record_size = 24;
-constexpr std::int32_t max_side = 0x7FFF;
+constexpr std::int32_t max_dimension = 0x7FFF;
 
 constexpr std::size_t position_record_size = 16;
 constexpr std::size_t colour_record_size = 4;
@@ -46,7 +46,7 @@ LevelLightmaps LevelLightmaps::parse(std::span<const std::byte> faces_file, std:
         face.height = reader.read<std::int32_t>();
         const auto sample_count = reader.read<std::uint32_t>();
         const auto byte_offset = reader.read<std::int32_t>();
-        if (face.width < 0 || face.height < 0 || face.width > max_side || face.height > max_side ||
+        if (face.width < 0 || face.height < 0 || face.width > max_dimension || face.height > max_dimension ||
             face.sample_count() != sample_count) {
             throw FormatError("level lightmaps: sample count does not match the rectangle");
         }

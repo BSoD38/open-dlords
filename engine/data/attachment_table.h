@@ -14,7 +14,7 @@
 namespace odl::data {
 
 // What the game's code has about what a creature wears and holds, by the creature's body: the
-// bones a thing is attached to, the models that take the place of an item's own, and which
+// bones an item is attached to, the models that take the place of an item's own, and which
 // bodies are drawn mirrored. The importer takes it from the game executable.
 struct AttachmentTable {
     static constexpr std::string_view file_name = "attachments.odl";

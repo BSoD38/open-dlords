@@ -58,7 +58,7 @@ struct LevelBsp {
 
     struct Face {
         std::uint32_t plane = 0;
-        std::uint16_t side = 0; // 1: the face looks against the plane's normal
+        std::uint16_t side = 0; // 1: the face's normal is opposite to the plane's
         std::uint32_t first_edge = 0;
         std::uint32_t edge_count = 0;
         std::uint32_t texture_info = 0;
@@ -123,7 +123,7 @@ struct LevelBsp {
 
     std::vector<Vec3> face_vertices(const Face& face) const;
 
-    // Element i tells whether leaf i can be seen from the given leaf.
+    // The potentially visible set of a leaf: element i tells whether leaf i is visible from it.
     std::vector<bool> visible_leaves(std::size_t leaf) const;
 };
 

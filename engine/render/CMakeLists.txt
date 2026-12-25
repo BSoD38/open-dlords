@@ -7,7 +7,7 @@ odl_module(render
         level_renderer.cpp
         model_renderer.cpp
         scenery_renderer.cpp
-        sight.cpp
+        culling.cpp
         sky_renderer.cpp
         targets.cpp
         terrain_renderer.cpp
@@ -29,7 +29,7 @@ set(shader_parts
 foreach(shader
     model.vert model_skinned.vert model_leaf.vert model.frag model_leaf.frag level.vert level.frag water.vert
     water.frag terrain.vert terrain.frag terrain_water.vert terrain_water.frag cover.vert cover.frag
-    sky_stars.vert sky_stars.frag sky_pictures.vert sky_pictures.frag
+    sky_stars.vert sky_stars.frag sky_quad.vert sky_quad.frag
 )
     add_custom_command(
         OUTPUT ${shader_dir}/${shader}.inc

@@ -12,11 +12,11 @@
 
 namespace odl::data {
 
-// How much a thing takes of the light on it, as docs/systems/model-drawing.md sums it.
+// How much an object takes of the light on it, as docs/systems/model-drawing.md sums it.
 struct LightFactors {
-    // Of the light that falls on a face.
-    float lit = 0;
-    float highlight = 0;
+    // Of the diffuse light on a face.
+    float diffuse = 0;
+    float specular = 0;
     float ambient = 0;
 
     bool operator==(const LightFactors&) const = default;

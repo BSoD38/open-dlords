@@ -9,18 +9,18 @@ layout(push_constant) uniform Block {
 
 layout(location = 0) in float height;
 layout(location = 1) in uvec4 noise_and_shade;
-// Of the tile that this point is the middle of: texture (two bytes), road, laying.
+// Of the tile that this point is the centre of: texture (two bytes), road, laying.
 layout(location = 2) in uvec4 tile;
 
-// How far along x and z the point lies in a tile, from 0 to 1: in xy for a tile of an even
-// number along that axis, in zw for one of an odd number. A point between two tiles is at 1 in
-// the one and at 0 in the other, and numbers this small lose nothing between the points.
+// The point's position within a tile along x and z, from 0 to 1: in xy for a tile of even index
+// along that axis, in zw for one of odd index. A point between two tiles is at 1 in the one and
+// at 0 in the other, and values this small interpolate between the points without loss.
 layout(location = 0) out vec4 out_within;
 layout(location = 1) out vec3 out_light;
-// A triangle takes these from the first point it names, the middle of its tile.
-// 1 along an axis where the tile's number is odd.
+// A triangle takes these from its provoking vertex, the centre of its tile.
+// 1 along an axis where the tile's index is odd.
 layout(location = 2) flat out vec2 out_odd_tile;
-layout(location = 3) flat out uvec2 out_pictures;
+layout(location = 3) flat out uvec2 out_textures;
 layout(location = 4) flat out mat2 out_laid;
 layout(location = 6) flat out vec2 out_laid_from;
 layout(location = 7) flat out mat2 out_road_laid;
@@ -31,12 +31,12 @@ const int points_per_side = 129;
 const float cell_size = 1024.0;
 const float cells_per_tile = 2.0;
 
-// The numbers of the game's vertex routine (1.5C 00536760).
+// The constants of the game's vertex routine (1.5C 00536760).
 const float noise_strength = 0.140625;
-const float noise_middle = 18.0;
+const float noise_centre = 18.0;
 
 // odl::terrain::laid_on_tile, before the inset.
-vec2 laid_on_tile(vec2 within, uint laying) {
+vec2 tile_texture_coordinates(vec2 within, uint laying) {
     bool mirrored = (laying & 4u) != 0u;
     vec2 at = vec2(mirrored ? 1.0 - within.x : within.x, 1.0 - within.y);
     for (uint turn = 0u; turn < (laying & 3u); ++turn) {
@@ -45,12 +45,13 @@ vec2 laid_on_tile(vec2 within, uint laying) {
     return at;
 }
 
-// A picture's coordinates are `from` + `laid` * (the place within the tile, from 0 to 1 along x
-// and z), with the picture cut short of its edges by the frame's inset.
-void lay(uint laying, out mat2 laid, out vec2 from) {
+// A texture's coordinates are `from` + `laid` * (the position within the tile, from 0 to 1 along
+// x and z), with the texture inset from its edges by the frame's inset.
+void lay(uint laying, out mat2 uv_transform, out vec2 from) {
     float kept = 1.0 - 2.0 * frame.shown.z;
-    vec2 corner = laid_on_tile(vec2(0.0), laying);
-    laid = mat2(laid_on_tile(vec2(1.0, 0.0), laying) - corner, laid_on_tile(vec2(0.0, 1.0), laying) - corner) * kept;
+    vec2 corner = tile_texture_coordinates(vec2(0.0), laying);
+    uv_transform = mat2(tile_texture_coordinates(vec2(1.0, 0.0), laying) - corner,
+                        tile_texture_coordinates(vec2(0.0, 1.0), laying) - corner) * kept;
     from = frame.shown.z + corner * kept;
 }
 
@@ -58,11 +59,11 @@ void main() {
     ivec2 point = ivec2(gl_VertexIndex % points_per_side, gl_VertexIndex / points_per_side);
     gl_Position = block.to_clip * vec4(float(point.x) * cell_size, height, float(point.y) * cell_size, 1.0);
     out_within = vec4(point % 4, (point + 2) % 4) / cells_per_tile;
-    vec3 own = clamp(float(noise_and_shade.a) + vec3(noise_and_shade.rgb) * noise_strength - noise_middle, 0.0, 255.0);
+    vec3 own = clamp(float(noise_and_shade.a) + vec3(noise_and_shade.rgb) * noise_strength - noise_centre, 0.0, 255.0);
     out_light = in_daylight(own, frame.day.rgb);
 
     out_odd_tile = vec2(((point - 1) / 2) & 1);
-    out_pictures = uvec2(tile.x | tile.y << 8, tile.z);
+    out_textures = uvec2(tile.x | tile.y << 8, tile.z);
     lay(tile.w, out_laid, out_laid_from);
     lay(tile.w >> 3, out_road_laid, out_road_laid_from);
 }

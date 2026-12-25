@@ -36,7 +36,7 @@ enum class SceneRepeat : std::uint8_t {
     OncePerPartyMember = 2,
 };
 
-// D6BOUNnn.DAT: boxes that report who stands in them.
+// D6BOUNnn.DAT: axis-aligned boxes that report who is inside them.
 struct SceneBounds {
     static constexpr std::size_t record_size = 38;
     static constexpr std::size_t max_areas = 279;

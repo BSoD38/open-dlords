@@ -12,7 +12,7 @@ struct TestTextureName {
     std::string_view name;
     // What the routine adds to its word of flags for the name, apart from the surface.
     std::uint8_t flags = 0;
-    // 1 for a masked surface, 2 for a blended one.
+    // 1 for an alpha-tested surface, 2 for an alpha-blended one.
     std::uint8_t surface = 0;
 };
 
@@ -21,7 +21,7 @@ struct TestTextureCode {
     std::string_view extra_tag = {};
     // What the routine adds to its word of flags for a name that starts with MASK.
     std::uint8_t mask_tag_flags = 0;
-    // The letter in front of a scroll amount that turns it around.
+    // The letter in front of a scroll amount that negates it.
     char backwards = 'N';
     std::uint32_t format_with_alpha = 0;
     std::uint32_t format_without_alpha = 2;
@@ -33,10 +33,10 @@ inline std::vector<TestTextureName> test_texture_names() {
 }
 
 // A caller, a routine shaped like the game's that reads a texture's traits from its name,
-// the four helpers it leaves the work on the name to, and behind them the tags and the
-// names. The routine takes the name in ECX, where the flags go in EDX, and on the stack
-// where the pixel format and the two scroll amounts go. It keeps the name in EDI, the
-// flags' place in ESI, the surface in EBX and the place of the last dot in EBP.
+// the four helpers it leaves the work on the name to, and after them the tags and the
+// names. The routine takes the name in ECX, a pointer to the flags in EDX, and on the stack
+// pointers to the pixel format and the two scroll amounts. It keeps the name in EDI, the
+// flags pointer in ESI, the surface in EBX and a pointer to the last dot in EBP.
 inline std::vector<std::byte> build_texture_name_code(std::uint32_t address,
                                                       const std::vector<TestTextureName>& names,
                                                       const TestTextureCode& shape = {}) {
@@ -82,8 +82,8 @@ inline std::vector<std::byte> build_texture_name_code(std::uint32_t address,
     const auto capital_at = [&code](std::uint8_t index) {
         code.hex("0F BE 47").u8(index).hex("50").call("capital").hex("83 C4 04");
     };
-    // Stores the digit at `index` where the stack slot says, and turns it around when the
-    // letter in front of it says so.
+    // Stores the digit at `index` through the pointer in the stack slot, and negates it when
+    // the letter in front of it says so.
     const auto scroll_amount = [&](std::uint8_t index, std::uint8_t slot) {
         const auto past = new_label();
         code.hex("0F BE 47").u8(index).hex("83 E8 30  8B 4C 24").u8(slot).hex("89 01");
@@ -99,7 +99,7 @@ inline std::vector<std::byte> build_texture_name_code(std::uint32_t address,
     code.hex("6A 2E  57").call("last_dot").hex("83 C4 08  8B E8");
     when_tagged("SCR", [&] {
         capital_at(3);
-        // G is unlit and blended, A is blended.
+        // G is unlit and alpha-blended, A is alpha-blended.
         code.hex("83 F8 47  75 03  80 0E 40");
         code.hex("83 F8 41  74 05  83 F8 47  75 03  83 CB 02");
         scroll_amount(5, 0x18);

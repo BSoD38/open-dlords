@@ -62,8 +62,8 @@ odl::render::DeviceOptions for_window(odl::render::DeviceOptions options, const 
 }
 
 int finish(const odl::render::Device& device) {
-    if (device.complaints() != 0) {
-        std::cerr << "dlview: Vulkan's validation layer found fault " << device.complaints() << " times\n";
+    if (device.validation_messages() != 0) {
+        std::cerr << "dlview: Vulkan's validation layer found fault " << device.validation_messages() << " times\n";
         return 3;
     }
     return 0;

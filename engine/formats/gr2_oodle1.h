@@ -7,17 +7,17 @@
 
 namespace odl::formats::gr2 {
 
-// How often each value has come up so far in one of the streams of an Oodle1 run. Entry 0 stands for the
+// The adaptive frequency table of one of the streams of an Oodle1 run. Entry 0 is the escape for the
 // values without a share of the scale: those that have no entry yet, and those that got one after the
-// shares were last worked out.
+// shares were last recomputed.
 class Oodle1Table {
 public:
     static constexpr std::uint32_t scale = 0x4000;
-    static constexpr std::uint32_t most_entries = 0x10000;
+    static constexpr std::uint32_t max_entries = 0x10000;
 
     Oodle1Table(std::uint32_t largest_value, std::uint32_t distinct_values);
 
-    // Works the shares out again when enough values have gone by since the last time.
+    // Recomputes the shares when enough values have been decoded since the last time.
     void settle_if_due();
     std::uint32_t entry_at(std::uint32_t point) const;
     std::uint32_t start(std::uint32_t index) const { return starts_[index]; }
@@ -56,7 +56,7 @@ public:
     std::uint32_t point(std::uint32_t scale);
     // To follow `point` with the same scale.
     void take(std::uint32_t start, std::uint32_t share, std::uint32_t scale);
-    // A value below `limit` that is coded with the same share as every other.
+    // A value below `limit`, coded with a uniform distribution.
     std::uint32_t plain(std::uint32_t limit);
 
 private:

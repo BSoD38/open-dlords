@@ -10,14 +10,14 @@
 #include "engine/data/segment_table.h"
 #include "engine/formats/data_tables.h"
 #include "engine/formats/io.h"
-#include "engine/formats/picture.h"
+#include "engine/formats/image.h"
 #include "engine/level/fog.h"
 #include "engine/level/lighting.h"
 #include "engine/level/moving_light.h"
 #include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/model/drawable.h"
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 #include "engine/render/level_renderer.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
@@ -41,13 +41,13 @@ using namespace odl;
 namespace {
 
 // Waypoints float 64 level units over the floor, about a third of a door's height.
-constexpr float eyes_over_waypoint = 80.0F;
+constexpr float camera_height_over_waypoint = 80.0F;
 // The speed that most of the game's triggers give a door.
 constexpr float door_speed = 4.0F;
 // The camera carries the light of a member of the party whose feet are this far under it, which
-// has the light at the height of a waypoint when the camera stands at one.
-constexpr float eyes_over_feet = 64.0F + eyes_over_waypoint;
-// The game takes a new strength for the party's light with every frame it draws.
+// puts the light at the height of a waypoint when the camera is at one.
+constexpr float camera_height_over_feet = 64.0F + camera_height_over_waypoint;
+// The game picks a new intensity for the party's light with every frame it draws.
 constexpr double flickers_per_second = 60.0;
 
 float aspect(VkExtent2D size) {
@@ -57,7 +57,7 @@ float aspect(VkExtent2D size) {
 // The level on show and the camera in it.
 class Stage {
 public:
-    // `models` is nothing when the props are not wanted.
+    // `models` is null when the props are not wanted.
     Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, SkyView& sky,
           const LevelLibrary& library, const ModelLibrary* models, const LevelOptions& options)
         : monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
@@ -82,9 +82,9 @@ public:
     void show(std::size_t index, bool where_the_options_say) {
         level_ = library_.load(index);
         index_ = index;
-        door_places_.clear();
+        door_positions_.clear();
         for (const auto& door : level_.doors) {
-            door_places_.push_back(door.turns_without_end() ? 0.0F : door.open_at * options_.doors);
+            door_positions_.push_back(door.rotates_endlessly() ? 0.0F : door.open_at * options_.doors);
         }
         doors_open_ = options_.doors >= 1.0F;
         doors_moving_ = false;
@@ -100,7 +100,7 @@ public:
         if (where_the_options_say && options_.waypoint && *options_.waypoint >= level_.waypoints.size()) {
             throw std::runtime_error(level_.name + " has " + std::to_string(level_.waypoints.size()) + " waypoints");
         }
-        stand_at(where_the_options_say && options_.waypoint ? *options_.waypoint : first_linked_waypoint());
+        move_camera_to(where_the_options_say && options_.waypoint ? *options_.waypoint : first_linked_waypoint());
         if (where_the_options_say) {
             camera.position = options_.position.value_or(camera.position);
             camera.yaw = options_.yaw.value_or(camera.yaw);
@@ -111,7 +111,7 @@ public:
 
     void back_to_start() { camera = start_; }
 
-    // Walls with their light, then their textures alone, then their light alone.
+    // Cycles the walls: textured and lit, then textures alone, then lighting alone.
     void show_next_part() {
         if (renderer_.textured && renderer_.lit) {
             renderer_.lit = false;
@@ -123,17 +123,17 @@ public:
         }
     }
 
-    // What the frame is cleared to: the game clears to the colour of the fog.
-    render::Colour backdrop() const {
+    // The clear colour: the game clears to the colour of the fog.
+    render::Colour clear_colour() const {
         return fog_shown && fog_ ? render::Colour{fog_->colour[0], fog_->colour[1], fog_->colour[2], 1.0F} : background;
     }
 
     void draw(VkCommandBuffer commands, VkExtent2D extent) {
         const auto to_clip = camera.to_clip(lens_, aspect(extent));
-        const formats::Vec3 feet{camera.position.x, camera.position.y - eyes_over_feet, camera.position.z};
+        const formats::Vec3 feet{camera.position.x, camera.position.y - camera_height_over_feet, camera.position.z};
         if (sky_shown && under_the_sky_) {
             const auto& home = *level_.home;
-            sky_.draw(commands, extent, camera.eye_to_clip(lens_, aspect(extent)),
+            sky_.draw(commands, extent, camera.view_projection(lens_, aspect(extent)),
                       {home.segment, home.x + double{camera.position.x} * level::world_units_per_level_unit,
                        home.z + double{camera.position.z} * level::world_units_per_level_unit, hour(), daylight(),
                        fog_colour()});
@@ -143,43 +143,43 @@ public:
         if (party_light_shown) {
             renderer_.lights.push_back(party_light_.on_walls(level_.solids, feet, camera.yaw, flicker_, placements_));
         }
-        renderer_.draw(commands, extent, to_clip, model_places_);
+        renderer_.draw(commands, extent, to_clip, model_transforms_);
         if ((props_shown && first_monster_ != 0) || (monsters_shown && first_item_ != first_monster_) ||
             (items_shown && props_.size() != first_item_)) {
             render::View view;
             view.world = glm::scale(glm::mat4(1.0F), glm::vec3(1.0F / level::world_units_per_level_unit)) *
-                         render::ModelRenderer::upright();
+                         render::ModelRenderer::axis_conversion();
             view.projection = to_clip;
-            view.eye = camera.position;
+            view.camera_position = camera.position;
             view.leaves = model::leaf_sway_at(seconds_);
             view.light_direction = {0.4F, 1.0F, 0.3F};
             if (renderer_.fog) {
                 view.fog = render::Fog{glm::make_vec3(fog_->colour.data()), fog_->start, fog_->end};
             }
-            auto in_sight = prop_renderer_.in_sight(view, props_);
-            props_in_sight_ = static_cast<std::size_t>(
-                std::count(in_sight.begin(), in_sight.begin() + static_cast<std::ptrdiff_t>(first_monster_), true));
+            auto visible = prop_renderer_.visible(view, props_);
+            visible_props_ = static_cast<std::size_t>(
+                std::count(visible.begin(), visible.begin() + static_cast<std::ptrdiff_t>(first_monster_), true));
             const bool dressed = monsters_shown && gear_shown;
             if (dressed) {
-                // What a creature holds can be in sight when its body is not, and is lit as the body.
+                // What a creature holds can be visible when its body is culled, and is lit as the body.
                 held_.clear();
                 for (const auto& piece : pieces_) {
                     held_.push_back(worn_by(props_[piece.monster], piece));
                 }
-                const auto held_in_sight = prop_renderer_.in_sight(view, held_);
+                const auto held_visible = prop_renderer_.visible(view, held_);
                 for (std::size_t i = 0; i < pieces_.size(); ++i) {
-                    if (held_in_sight[i]) {
-                        in_sight[pieces_[i].monster] = true;
+                    if (held_visible[i]) {
+                        visible[pieces_[i].monster] = true;
                     }
                 }
             }
             if (renderer_.lit) {
-                light_props(party_light_shown ? std::optional(party_light_.on_things(
+                light_props(party_light_shown ? std::optional(party_light_.on_objects(
                                                     level_.solids, feet,
                                                     {camera.position.x, camera.position.y, camera.position.z},
                                                     placements_))
                                               : std::nullopt,
-                            in_sight);
+                            visible);
             }
             const auto& all = renderer_.lit ? props_ : props_in_the_viewers_light_;
             shown_.clear();
@@ -199,7 +199,7 @@ public:
             }
             take(first_item_, all.size(), items_shown);
             for (const auto& piece : pieces_) {
-                if (dressed && in_sight[piece.monster]) {
+                if (dressed && visible[piece.monster]) {
                     shown_.push_back(worn_by(all[piece.monster], piece));
                 }
             }
@@ -220,11 +220,11 @@ public:
         if (monsters_shown) {
             for (const auto body : moving_) {
                 const auto& drawable = prop_renderer_.drawable(body);
-                prop_renderer_.pose(drawable.posture(&*drawable.animation, static_cast<float>(seconds_)), body);
+                prop_renderer_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), body);
             }
         }
         sky_.advance(seconds);
-        const bool turning_on = doors_open_ && std::ranges::any_of(level_.doors, &level::Door::turns_without_end);
+        const bool turning_on = doors_open_ && std::ranges::any_of(level_.doors, &level::Door::rotates_endlessly);
         if (seconds <= 0.0F || !(doors_moving_ || turning_on)) {
             return;
         }
@@ -232,14 +232,14 @@ public:
         doors_moving_ = false;
         for (std::size_t i = 0; i < level_.doors.size(); ++i) {
             const auto& door = level_.doors[i];
-            if (door.turns_without_end()) {
-                door_places_[i] = doors_open_ ? door.nearer_open(door_places_[i], amount) : door_places_[i];
+            if (door.rotates_endlessly()) {
+                door_positions_[i] = doors_open_ ? door.nearer_open(door_positions_[i], amount) : door_positions_[i];
                 continue;
             }
-            const float place = doors_open_ ? door.nearer_open(door_places_[i], amount)
-                                            : door.nearer_shut(door_places_[i], amount);
-            doors_moving_ = doors_moving_ || place != door_places_[i];
-            door_places_[i] = place;
+            const float position = doors_open_ ? door.nearer_open(door_positions_[i], amount)
+                                               : door.nearer_shut(door_positions_[i], amount);
+            doors_moving_ = doors_moving_ || position != door_positions_[i];
+            door_positions_[i] = position;
         }
         place_models();
         choose_lights_of_props();
@@ -251,11 +251,11 @@ public:
     }
 
     void move_lightmaps() {
-        renderer_.lightmap_shift = renderer_.lightmap_shift == 0.0F ? level::lightmap_correction : 0.0F;
+        renderer_.lightmap_offset = renderer_.lightmap_offset == 0.0F ? level::lightmap_correction : 0.0F;
     }
 
-    // Stands at a waypoint, looking along its first link; in the middle of a level without any.
-    void stand_at(std::size_t waypoint) {
+    // Places the camera at a waypoint, looking along its first link; at the centre of a level without any.
+    void move_camera_to(std::size_t waypoint) {
         camera = {};
         if (level_.waypoints.empty()) {
             camera.position = level_.centre;
@@ -264,7 +264,7 @@ public:
         }
         waypoint_ = waypoint % level_.waypoints.size();
         const auto& here = level_.waypoints[waypoint_];
-        camera.position = here.position + glm::vec3(0.0F, eyes_over_waypoint, 0.0F);
+        camera.position = here.position + glm::vec3(0.0F, camera_height_over_waypoint, 0.0F);
         if (!here.links.empty()) {
             const auto next = level_.waypoints[here.links.front()].position;
             camera.face({next.x, camera.position.y, next.z});
@@ -274,7 +274,7 @@ public:
     void step_waypoint(bool forwards) {
         const auto count = level_.waypoints.size();
         if (count != 0) {
-            stand_at((waypoint_ + (forwards ? 1 : count - 1)) % count);
+            move_camera_to((waypoint_ + (forwards ? 1 : count - 1)) % count);
         }
     }
 
@@ -289,12 +289,12 @@ public:
         } else if (!renderer_.textured) {
             shown += ", light alone";
         }
-        if (renderer_.lit && renderer_.lightmap_shift != 0.0F) {
+        if (renderer_.lit && renderer_.lightmap_offset != 0.0F) {
             shown += ", light where its samples were taken";
         }
         if (models_ != nullptr) {
             const auto count = std::to_string(first_monster_);
-            shown += ", " + (props_shown ? std::to_string(props_in_sight_) + " of " + count + " props in sight"
+            shown += ", " + (props_shown ? std::to_string(visible_props_) + " of " + count + " props visible"
                                          : count + " props hidden");
             const auto said = [&](std::size_t number, const char* one, const char* many, bool is_shown) {
                 if (number != 0) {
@@ -341,17 +341,17 @@ private:
     }
 
     struct Loaded {
-        // What the renderer takes, until it has it.
+        // The whole drawable, until the renderer takes it.
         model::Drawable whole;
         std::optional<std::size_t> number;
-        // The meshes without their textures, as the model starts: what is measured.
+        // The meshes without their textures, in the model's initial pose: what the bounds are computed from.
         model::Drawable shape;
-        model::Posture posture;
+        model::Pose pose;
     };
     using LoadedModels = std::unordered_map<std::size_t, std::optional<Loaded>>;
 
     // `load` reads the model of a number, or gives nothing where the game has no file for it. A
-    // model loaded once serves everything made of it.
+    // model loaded once is shared by every instance of it.
     template <typename Load>
     static Loaded* loaded(LoadedModels& models, std::size_t number, const char* what, Load&& load) {
         auto found = models.find(number);
@@ -364,7 +364,7 @@ private:
                     model->shape.meshes = model->whole.meshes;
                     model->shape.models = model->whole.models;
                     model->shape.animation = model->whole.animation;
-                    model->posture = model->shape.first_posture();
+                    model->pose = model->shape.initial_pose();
                 }
             } catch (const std::exception& error) {
                 std::cerr << "dlview: " << what << ' ' << number << ": " << error.what() << '\n';
@@ -375,8 +375,8 @@ private:
         return found->second ? &*found->second : nullptr;
     }
 
-    // The renderer's number of a model. `moves` is for one whose animation the game plays on: a
-    // monster's, and that of what it wears on its own bones.
+    // The renderer's index of a model. `moves` is for one whose animation the game keeps playing:
+    // a monster's, and that of what it wears on its own skeleton.
     std::size_t number_of(Loaded& model, bool moves) {
         if (!model.number) {
             model.number = prop_renderer_.add(std::move(model.whole));
@@ -387,15 +387,15 @@ private:
         return *model.number;
     }
 
-    // Stands one more thing in the level.
-    void stand(Loaded& model, const model::Matrix& placement, const data::LightFactors& factors, bool moves) {
-        props_in_the_viewers_light_.push_back({number_of(model, moves), glm::make_mat4(placement.data())});
-        lit_props_.push_back({level::ball_of(model.shape, model.posture, placement), factors});
+    // Adds one more instance to the level.
+    void stand(Loaded& model, const model::Matrix& transform, const data::LightFactors& factors, bool moves) {
+        props_in_the_viewers_light_.push_back({number_of(model, moves), glm::make_mat4(transform.data())});
+        lit_props_.push_back({level::bounding_sphere_of(model.shape, model.pose, transform), factors});
     }
 
-    // The props the game draws, each with the model of its kind, in the light of the level and
-    // of what the props carry, and on the level's walls the light that props paint there; then
-    // the monsters the game draws, each as its body stands, and the items.
+    // The props the game draws, each with the model of its kind, lit by the lights of the level
+    // and of what the props carry, and on the level's walls the light that props paint there;
+    // then the monsters the game draws, each in its body's standing animation, and the items.
     void load_props() {
         props_.clear();
         props_in_the_viewers_light_.clear();
@@ -421,13 +421,13 @@ private:
         for (const auto& prop : level_.props.props) {
             const auto* model = model_of(prop);
             const auto kind = formats::PropRecord::parse(library_.prop_kinds()->record(prop.kind));
-            const auto bone_place = [&](std::string_view bone) {
-                return model != nullptr ? level::bone_in_the_world(model->shape, model->posture, prop.placement, bone)
+            const auto bone_position = [&](std::string_view bone) {
+                return model != nullptr ? level::bone_world_position(model->shape, model->pose, prop.transform, bone)
                                         : std::nullopt;
             };
-            const auto carried = level::carried_lights(models_->prop_lights(), prop, kind, bone_place);
+            const auto carried = level::carried_lights(models_->prop_lights(), prop, kind, bone_position);
             lights_.insert(lights_.end(), carried.begin(), carried.end());
-            for (const auto& light : level::wall_lights(models_->prop_lights(), prop, kind, bone_place)) {
+            for (const auto& light : level::wall_lights(models_->prop_lights(), prop, kind, bone_position)) {
                 level::paint(level_.mesh, level_.solids, light);
             }
         }
@@ -442,7 +442,7 @@ private:
                 ++left_out;
                 continue;
             }
-            stand(*model, prop.placement,
+            stand(*model, prop.transform,
                   models_->prop_lights().factors_of(prop.kind, models_->models().model(prop.model)), false);
         }
         first_monster_ = props_in_the_viewers_light_.size();
@@ -453,7 +453,7 @@ private:
 
         const auto& usual = models_->prop_lights().usual;
         LoadedModels bodies;
-        // By the body and the textures it shows in place of its own.
+        // By the body and its texture swaps.
         std::map<std::pair<std::size_t, std::vector<data::TextureSwap>>, LoadedModels> dressed_bodies;
         LoadedModels item_models;
         // By the item's model and the body that wears it.
@@ -463,7 +463,7 @@ private:
                           [&](std::size_t model) { return models_->load_item_model(model); });
         };
         left_out = 0;
-        std::size_t pieces_left_out = 0;
+        std::size_t pieces_skipped = 0;
         for (const auto& creature : level_.creatures.creatures) {
             if (creature.unseen) {
                 continue;
@@ -479,7 +479,7 @@ private:
                 ++left_out;
                 continue;
             }
-            stand(*body, creature.placement, usual, true);
+            stand(*body, creature.transform, usual, true);
             const std::size_t monster = props_in_the_viewers_light_.size() - 1;
             if (!creature.swaps.empty()) {
                 if (auto* bare = loaded(bodies, creature.body, "body",
@@ -495,14 +495,14 @@ private:
                     if (worn != nullptr) {
                         pieces_.push_back({monster, number_of(*worn, true), std::nullopt, 1.0F});
                     } else {
-                        ++pieces_left_out;
+                        ++pieces_skipped;
                     }
                     continue;
                 }
                 const auto bone = body->shape.bone_of(models_->attachments().sockets[*attachment.socket]);
                 auto* model = bone ? item_model(attachment.model) : nullptr;
                 if (model == nullptr) {
-                    ++pieces_left_out;
+                    ++pieces_skipped;
                     continue;
                 }
                 const float scale = models_->item_models().find(attachment.model)->scale;
@@ -515,8 +515,8 @@ private:
             std::cerr << "dlview: " << level_.name << ": " << left_out
                       << " monsters left out, their bodies cannot be shown\n";
         }
-        if (pieces_left_out != 0) {
-            std::cerr << "dlview: " << level_.name << ": " << pieces_left_out
+        if (pieces_skipped != 0) {
+            std::cerr << "dlview: " << level_.name << ": " << pieces_skipped
                       << " pieces of what the monsters wear left out: a body without the bone, or a model that"
                          " cannot be shown\n";
         }
@@ -528,7 +528,7 @@ private:
                 ++left_out;
                 continue;
             }
-            stand(*model, item.placement, usual, false);
+            stand(*model, item.transform, usual, false);
         }
         if (left_out != 0) {
             std::cerr << "dlview: " << level_.name << ": " << left_out
@@ -565,21 +565,21 @@ private:
                              library_.steam_release() ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance);
     }
 
-    // The game chooses the lights of a thing anew whenever it draws the thing, so what a door
-    // hides changes as the door moves. The lights of the level are chosen here, and the party's
-    // light, which the game keeps besides, joins them as the frame is drawn.
+    // The game chooses the lights of an object anew whenever it draws the object, so what a door
+    // occludes changes as the door moves. The lights of the level are chosen here, and the
+    // party's light, which the game keeps besides, joins them as the frame is drawn.
     void choose_lights_of_props() {
         lightings_.clear();
         lightings_.reserve(lit_props_.size());
         for (const auto& prop : lit_props_) {
-            lightings_.push_back(prop.ball ? level::lighting_of(lights_, level_.solids, prop.ball->centre,
-                                                                prop.ball->radius, prop.factors, placements_)
-                                           : level::ObjectLighting{});
+            lightings_.push_back(prop.sphere ? level::lighting_of(lights_, level_.solids, prop.sphere->centre,
+                                                                  prop.sphere->radius, prop.factors, placements_)
+                                             : level::ObjectLighting{});
         }
     }
 
-    // Those out of sight are not drawn, and are left without light.
-    void light_props(const std::optional<level::PointLight>& carried, const std::vector<bool>& in_sight) {
+    // Those culled are not drawn, and are left unlit.
+    void light_props(const std::optional<level::PointLight>& carried, const std::vector<bool>& visible) {
         const auto as_drawn = [](const level::PointLight& light, const level::ObjectLighting::Light& chosen) {
             return render::Light{{light.position.x, light.position.y, light.position.z}, chosen.range,
                                  glm::make_vec3(chosen.colour.data())};
@@ -588,28 +588,28 @@ private:
         struct Lit {
             std::size_t light_count = 0;
             level::Colour ambient{};
-            level::Colour highlight{};
+            level::Colour specular{};
         };
         std::vector<Lit> lit;
         lit.reserve(lit_props_.size());
         for (std::size_t i = 0; i < lit_props_.size(); ++i) {
-            if (!in_sight[i]) {
+            if (!visible[i]) {
                 lit.push_back({});
                 continue;
             }
             const auto& prop = lit_props_[i];
             const auto& chosen = lightings_[i];
-            Lit found{chosen.lights.size(), chosen.ambient, chosen.highlight};
-            if (carried && prop.ball) {
-                const auto under_it = level::lighting_of(std::span(&*carried, 1), level_.solids, prop.ball->centre,
-                                                         prop.ball->radius, prop.factors, placements_);
+            Lit found{chosen.lights.size(), chosen.ambient, chosen.specular};
+            if (carried && prop.sphere) {
+                const auto under_it = level::lighting_of(std::span(&*carried, 1), level_.solids, prop.sphere->centre,
+                                                         prop.sphere->radius, prop.factors, placements_);
                 if (!under_it.lights.empty()) {
                     prop_lights_.push_back(as_drawn(*carried, under_it.lights.front()));
                     found.light_count += 1;
                     for (std::size_t channel = 0; channel < 3; ++channel) {
                         found.ambient[channel] += under_it.ambient[channel];
                     }
-                    found.highlight = under_it.highlight;
+                    found.specular = under_it.specular;
                 }
             }
             for (const auto& light : chosen.lights) {
@@ -621,24 +621,25 @@ private:
         for (std::size_t i = 0; i < props_.size(); ++i) {
             props_[i].lighting = render::Lighting{std::span(prop_lights_).subspan(first_light, lit[i].light_count),
                                                   glm::make_vec3(lit[i].ambient.data()),
-                                                  glm::make_vec3(lit[i].highlight.data())};
+                                                  glm::make_vec3(lit[i].specular.data())};
             first_light += lit[i].light_count;
         }
     }
 
     void place_models() {
         placements_.clear();
-        model_places_.clear();
+        model_transforms_.clear();
         if (level_.doors.empty()) {
             return;
         }
-        placements_ = level::placements(level_.solids, level_.doors, door_places_);
+        placements_ = level::placements(level_.solids, level_.doors, door_positions_);
         for (const auto& placement : placements_) {
-            const auto& turn = placement.turn;
-            model_places_.emplace_back(glm::vec4(turn[0], turn[3], turn[6], 0.0F),
-                                       glm::vec4(turn[1], turn[4], turn[7], 0.0F),
-                                       glm::vec4(turn[2], turn[5], turn[8], 0.0F),
-                                       glm::vec4(placement.shift.x, placement.shift.y, placement.shift.z, 1.0F));
+            const auto& turn = placement.rotation;
+            model_transforms_.emplace_back(glm::vec4(turn[0], turn[3], turn[6], 0.0F),
+                                           glm::vec4(turn[1], turn[4], turn[7], 0.0F),
+                                           glm::vec4(turn[2], turn[5], turn[8], 0.0F),
+                                           glm::vec4(placement.translation.x, placement.translation.y,
+                                                     placement.translation.z, 1.0F));
         }
     }
 
@@ -651,30 +652,30 @@ private:
     Lens lens_;
     Level level_;
     // The props, from `first_monster_` on the monsters, and from `first_item_` on the items.
-    std::vector<render::ModelRenderer::Placed> props_;
-    std::vector<render::ModelRenderer::Placed> props_in_the_viewers_light_;
+    std::vector<render::ModelRenderer::Instance> props_;
+    std::vector<render::ModelRenderer::Instance> props_in_the_viewers_light_;
     std::size_t first_monster_ = 0;
     std::size_t first_item_ = 0;
-    // Those of them that the frame shows.
-    std::vector<render::ModelRenderer::Placed> shown_;
-    std::size_t props_in_sight_ = 0;
-    // The renderer's numbers of the bodies that move as they stand.
+    // Those of them that the frame draws.
+    std::vector<render::ModelRenderer::Instance> shown_;
+    std::size_t visible_props_ = 0;
+    // The renderer's indices of the bodies whose standing animation plays.
     std::vector<std::size_t> moving_;
-    // A thing that a monster wears or holds.
+    // An object that a monster wears or holds.
     struct Piece {
-        // The place in `props_` of the monster.
+        // The index in `props_` of the monster.
         std::size_t monster = 0;
-        // The renderer's number of its model.
+        // The renderer's index of its model.
         std::size_t model = 0;
-        // The bone of the body's first model it is held at. Without one it is on bones of its own
-        // and stands as the body does.
+        // The bone of the body's first model it is attached to. Without one it has a skeleton of
+        // its own and shares the body's world transform.
         std::optional<std::size_t> bone;
-        float against_the_body = 1.0F;
+        float scale_relative_to_body = 1.0F;
     };
 
-    render::ModelRenderer::Placed worn_by(const render::ModelRenderer::Placed& body, const Piece& piece) const {
+    render::ModelRenderer::Instance worn_by(const render::ModelRenderer::Instance& body, const Piece& piece) const {
         if (piece.bone) {
-            return prop_renderer_.held(body, piece.model, *piece.bone, piece.against_the_body);
+            return prop_renderer_.attached(body, piece.model, *piece.bone, piece.scale_relative_to_body);
         }
         auto copy = body;
         copy.model = piece.model;
@@ -682,32 +683,32 @@ private:
     }
 
     std::vector<Piece> pieces_;
-    // The monsters whose bodies show other textures by what they wear: the place of each in
-    // `props_`, and the renderer's number of its body as it is.
+    // The monsters whose bodies get texture swaps from what they wear: the index of each in
+    // `props_`, and the renderer's index of its body without the swaps.
     struct BareBody {
         std::size_t monster = 0;
         std::size_t model = 0;
     };
     std::vector<BareBody> bare_bodies_;
-    std::vector<render::ModelRenderer::Placed> held_;
+    std::vector<render::ModelRenderer::Instance> held_;
     std::vector<render::Light> prop_lights_;
     // Every light of the level and of what its props carry.
     std::vector<level::PointLight> lights_;
     // What each of `props_` has of those lights.
     std::vector<level::ObjectLighting> lightings_;
     struct LitProp {
-        std::optional<level::Ball> ball;
+        std::optional<level::BoundingSphere> sphere;
         data::LightFactors factors;
     };
     // One for each of `props_`.
     std::vector<LitProp> lit_props_;
     // One for each of the level's doors.
-    std::vector<float> door_places_;
+    std::vector<float> door_positions_;
     bool doors_open_ = false;
     bool doors_moving_ = false;
     // One for each of the level's models, or none in a level without doors.
     std::vector<level::ModelPlacement> placements_;
-    std::vector<glm::mat4> model_places_;
+    std::vector<glm::mat4> model_transforms_;
     bool has_water_ = false;
     double seconds_ = 0.0;
     level::PartyLight party_light_;
@@ -723,7 +724,7 @@ private:
 void apply(const LevelOptions& options, render::LevelRenderer& renderer) {
     renderer.textured = options.textured;
     renderer.lit = options.lit;
-    renderer.lightmap_shift = options.lightmaps_where_taken ? level::lightmap_correction : 0.0F;
+    renderer.lightmap_offset = options.lightmaps_where_taken ? level::lightmap_correction : 0.0F;
 }
 
 std::optional<ModelLibrary> models_for(const LevelOptions& options) {
@@ -759,7 +760,7 @@ int shoot_level(const LevelOptions& options) {
     const LevelLibrary library(options.game_dir, tables_of(models), segments ? &*segments : nullptr);
     const auto index = first_level(library, options);
     const render::Device device(options.device);
-    render::PictureTarget target(device, options.size);
+    render::OffscreenTarget target(device, options.size);
     render::LevelRenderer renderer(device, target.render_pass());
     render::ModelRenderer prop_renderer(device, target.render_pass());
     apply(options, renderer);
@@ -767,22 +768,22 @@ int shoot_level(const LevelOptions& options) {
     Stage stage(renderer, prop_renderer, sky, library, models ? &*models : nullptr, options);
     stage.show(index, true);
     stage.advance(options.seconds);
-    const auto picture = target.render(
-        [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
-    formats::write_file(*options.shot, formats::encode_png(picture));
+    const auto image = target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.clear_colour());
+    formats::write_file(*options.shot, formats::encode_png(image));
     std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
     if (options.frames) {
         std::cout << "drawing " << stage.title() << '\n';
         time_frames(
             target, *options.frames, [&](float seconds) { stage.advance(seconds); },
-            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
+            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.clear_colour());
     }
     return finish(device);
 }
 
 int show_level(const LevelOptions& options) {
     constexpr float turn_per_pixel = 0.004F;
-    constexpr float turn_per_second = 1.6F;
+    constexpr float rotation_per_second = 1.6F;
     constexpr float speed_per_notch = 1.25F;
     constexpr float hurry = 4.0F;
 
@@ -891,7 +892,7 @@ int show_level(const LevelOptions& options) {
         const Uint64 now = SDL_GetTicksNS();
         const float passed = static_cast<float>(now - last) * 1e-9F;
         last = now;
-        // By where the keys are, so that the four under the left hand move on any keyboard.
+        // By scancode, so that the four keys under the left hand move on any keyboard layout.
         const bool* keys = SDL_GetKeyboardState(nullptr);
         const auto held = [keys](SDL_Scancode forwards, SDL_Scancode backwards) {
             return static_cast<float>(keys[forwards]) - static_cast<float>(keys[backwards]);
@@ -899,8 +900,8 @@ int show_level(const LevelOptions& options) {
         const float distance = speed * passed * (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT] ? hurry : 1.0F);
         stage.camera.move(glm::vec3(held(SDL_SCANCODE_D, SDL_SCANCODE_A), held(SDL_SCANCODE_E, SDL_SCANCODE_Q),
                                     held(SDL_SCANCODE_W, SDL_SCANCODE_S)) * distance);
-        stage.camera.turn(held(SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT) * turn_per_second * passed,
-                          held(SDL_SCANCODE_UP, SDL_SCANCODE_DOWN) * turn_per_second * passed);
+        stage.camera.turn(held(SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT) * rotation_per_second * passed,
+                          held(SDL_SCANCODE_UP, SDL_SCANCODE_DOWN) * rotation_per_second * passed);
 
         if (auto current = stage.title(); current != title) {
             title = std::move(current);
@@ -908,7 +909,7 @@ int show_level(const LevelOptions& options) {
         }
         stage.advance(passed);
         const bool drawn = target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.backdrop());
+            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.clear_colour());
         if (!drawn) {
             SDL_Delay(20);
         }

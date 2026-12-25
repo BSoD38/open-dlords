@@ -1,7 +1,7 @@
 #include "byte_builder.h"
 
 #include "engine/level/props.h"
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 
 #include <doctest/doctest.h>
 
@@ -67,10 +67,10 @@ TEST_CASE("placed_props gives each prop of an object file the model of its kind,
     CHECK(placed.without_model == 0);
     REQUIRE(placed.props.size() == 3);
     CHECK(placed.props[0] == level::PlacedProp{1, 2, {160, 32, -48}, {0, 256, 0},
-                                               model::placement({160, 32, -48}, {0, 256, 0}, 5.0F), false});
+                                               model::world_transform({160, 32, -48}, {0, 256, 0}, 5.0F), false});
     CHECK(placed.props[1] == level::PlacedProp{2, 1, {16, 0, 0}, {10, 20, 30},
-                                               model::placement({16, 0, 0}, {10, 20, 30}, 3.0F), false});
-    CHECK(placed.props[2] == level::PlacedProp{2, 1, {}, {}, model::placement({0, 0, 0}, {}, 3.0F), true});
+                                               model::world_transform({16, 0, 0}, {10, 20, 30}, 3.0F), false});
+    CHECK(placed.props[2] == level::PlacedProp{2, 1, {}, {}, model::world_transform({0, 0, 0}, {}, 3.0F), true});
 }
 
 TEST_CASE("placed_props hides a prop of a kind that starts switched off, whatever its record says") {
@@ -97,7 +97,7 @@ TEST_CASE("placed_props hides a prop of a kind that starts switched off, whateve
 
 namespace {
 
-// A model of one mesh for each list of places, none of them following a bone.
+// A model of one mesh for each list of positions, none of them bound to a bone.
 model::Drawable shape_of(std::initializer_list<std::vector<formats::Vec3>> meshes) {
     model::Drawable drawable;
     drawable.models.push_back({"table", {}});
@@ -112,50 +112,50 @@ model::Drawable shape_of(std::initializer_list<std::vector<formats::Vec3>> meshe
     return drawable;
 }
 
-model::Posture at_rest(const model::Drawable& drawable) {
-    return drawable.first_posture();
+model::Pose at_rest(const model::Drawable& drawable) {
+    return drawable.initial_pose();
 }
 
-// Gives the model one bone, which the mesh follows.
-void follow_a_bone(model::Drawable& drawable, std::size_t mesh) {
+// Gives the model one bone, which the mesh is bound to.
+void bind_to_bone(model::Drawable& drawable, std::size_t mesh) {
     drawable.models[0].bones = {{"bone", std::nullopt, {}, model::identity}};
     drawable.meshes[mesh].bones = {0};
 }
 
 } // namespace
 
-TEST_CASE("ball_of puts a ball around the box of a model's vertices where the model stands") {
-    // The file's Z is upright: 32 wide, 64 deep and 96 high, from the place the model stands at.
+TEST_CASE("bounding_sphere_of circumscribes the world-space bounding box of a model's vertices") {
+    // Model-space Z is up: 32 wide, 64 deep and 96 high, from the model's origin.
     const auto drawable = shape_of({{{0, 0, 0}, {32, 0, 0}, {0, 64, 0}, {32, 64, 0}},
                                     {{0, 0, 96}, {32, 0, 96}, {0, 64, 96}, {32, 64, 96}}});
-    const auto posture = at_rest(drawable);
+    const auto pose = at_rest(drawable);
 
-    // Twice the size at 160, 32, -48 of the world, whose Y is upright: the box goes from there
+    // Scaled by 2 at 160, 32, -48 in world space, whose Y is up: the box extends from there
     // 64 along X, 192 up and 128 back along Z. Level units are a sixteenth of the world's.
-    const auto ball = level::ball_of(drawable, posture, model::placement({160, 32, -48}, {}, 2.0F));
-    REQUIRE(ball);
-    CHECK(ball->centre.x == doctest::Approx(12.0F));
-    CHECK(ball->centre.y == doctest::Approx(8.0F));
-    CHECK(ball->centre.z == doctest::Approx(-7.0F));
-    CHECK(ball->radius == doctest::Approx(2.0F * std::sqrt(14.0F)));
+    const auto sphere = level::bounding_sphere_of(drawable, pose, model::world_transform({160, 32, -48}, {}, 2.0F));
+    REQUIRE(sphere);
+    CHECK(sphere->centre.x == doctest::Approx(12.0F));
+    CHECK(sphere->centre.y == doctest::Approx(8.0F));
+    CHECK(sphere->centre.z == doctest::Approx(-7.0F));
+    CHECK(sphere->radius == doctest::Approx(2.0F * std::sqrt(14.0F)));
 
-    SUBCASE("the box is taken along the axes of the world, not turned with the model") {
-        // An eighth of a turn about the upright: the box around it is 192 by 192 on the ground.
-        const auto placement = model::placement({0, 0, 0}, {0, 128, 0}, 2.0F);
-        const auto turned = level::ball_of(drawable, posture, placement);
+    SUBCASE("the box is axis-aligned in world space, not rotated with the model") {
+        // A 45-degree rotation about the up axis: the box around it is 192 by 192 on the ground.
+        const auto placement = model::world_transform({0, 0, 0}, {0, 128, 0}, 2.0F);
+        const auto turned = level::bounding_sphere_of(drawable, pose, placement);
         REQUIRE(turned);
         CHECK(turned->radius == doctest::Approx(6.0F * std::sqrt(2.0F)));
-        const auto middle = model::moved(placement, {16, 32, 48});
-        CHECK(turned->centre.x == doctest::Approx(middle.x / 16.0F));
-        CHECK(turned->centre.y == doctest::Approx(middle.z / 16.0F));
-        CHECK(turned->centre.z == doctest::Approx(-middle.y / 16.0F));
+        const auto centre = model::transform_point(placement, {16, 32, 48});
+        CHECK(turned->centre.x == doctest::Approx(centre.x / 16.0F));
+        CHECK(turned->centre.y == doctest::Approx(centre.z / 16.0F));
+        CHECK(turned->centre.z == doctest::Approx(-centre.y / 16.0F));
     }
-    SUBCASE("a mesh is measured where the posture has it") {
+    SUBCASE("a mesh's bounds are computed from its skinned positions in the pose") {
         auto standing = drawable;
-        follow_a_bone(standing, 1);
+        bind_to_bone(standing, 1);
         auto moving = at_rest(standing);
-        moving.skin_matrices.at(1) = model::placement({0, 0, 0}, {}, 3.0F);
-        const auto stretched = level::ball_of(standing, moving, model::identity);
+        moving.skin_matrices.at(1) = model::world_transform({0, 0, 0}, {}, 3.0F);
+        const auto stretched = level::bounding_sphere_of(standing, moving, model::identity);
         REQUIRE(stretched);
         // The top is now 96 wide and 192 deep, 288 up.
         CHECK(stretched->centre.x == doctest::Approx(3.0F));
@@ -163,53 +163,53 @@ TEST_CASE("ball_of puts a ball around the box of a model's vertices where the mo
         CHECK(stretched->centre.z == doctest::Approx(-6.0F));
 
         auto skinned = shape_of({{{0, 0, 0}, {32, 0, 0}}});
-        follow_a_bone(skinned, 0);
+        bind_to_bone(skinned, 0);
         skinned.meshes[0].rigid = false;
         skinned.meshes[0].weights_per_vertex = 1;
         skinned.meshes[0].bone_weights = {255, 255};
         skinned.meshes[0].bone_indices = {0, 0};
         auto raised = at_rest(skinned);
-        // Stands what lies along X upright, twice as long.
+        // Maps X onto the up axis, twice as long.
         raised.skin_matrices.at(1) = {0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-        const auto upright = level::ball_of(skinned, raised, model::identity);
+        const auto upright = level::bounding_sphere_of(skinned, raised, model::identity);
         REQUIRE(upright);
         CHECK(upright->centre == formats::Vec3{0.0F, 2.0F, -0.0F});
         CHECK(upright->radius == doctest::Approx(2.0F));
     }
 }
 
-TEST_CASE("bone_in_the_world gives where a model's placement puts a bone, along the axes of the world") {
+TEST_CASE("bone_world_position gives the world-space position of a bone under a model's world transform") {
     auto drawable = shape_of({{{0, 0, 0}}});
     drawable.models.front().bones.push_back({"Flame", {}, {}, {}});
-    auto posture = at_rest(drawable);
-    posture.bones = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 8, 16, 24, 1}};
+    auto pose = at_rest(drawable);
+    pose.bones = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 8, 16, 24, 1}};
 
-    // Twice the size at 160, 32, -48 of the world: 16 along X, 48 up and 32 back along Z from there.
-    const auto placement = model::placement({160, 32, -48}, {}, 2.0F);
-    const auto place = level::bone_in_the_world(drawable, posture, placement, "Flame");
+    // Scaled by 2 at 160, 32, -48 in world space: 16 along X, 48 up and 32 back along Z from there.
+    const auto placement = model::world_transform({160, 32, -48}, {}, 2.0F);
+    const auto place = level::bone_world_position(drawable, pose, placement, "Flame");
     REQUIRE(place);
     CHECK(place->x == doctest::Approx(176.0F));
     CHECK(place->y == doctest::Approx(80.0F));
     CHECK(place->z == doctest::Approx(-80.0F));
-    CHECK(!level::bone_in_the_world(drawable, posture, placement, "flame"));
+    CHECK(!level::bone_world_position(drawable, pose, placement, "flame"));
 }
 
-TEST_CASE("ball_of leaves out what is named NOCOLL_, and a model with nothing else has no ball") {
+TEST_CASE("bounding_sphere_of excludes what is named NOCOLL_, and a model with nothing else has no sphere") {
     auto drawable = shape_of({{{0, 0, 0}, {16, 16, 16}}, {{4096, 0, 0}}, {{0, 0, -4096}}});
     drawable.meshes[1].name = "NOCOLL_glow";
     drawable.models.push_back({"NOCOLL_far", {}});
     drawable.meshes[2].model = 1;
-    const auto posture = at_rest(drawable);
+    const auto pose = at_rest(drawable);
 
-    const auto ball = level::ball_of(drawable, posture, model::identity);
-    REQUIRE(ball);
-    CHECK(ball->centre == formats::Vec3{0.5F, 0.5F, -0.5F});
-    CHECK(ball->radius == doctest::Approx(std::sqrt(3.0F) / 2.0F));
+    const auto sphere = level::bounding_sphere_of(drawable, pose, model::identity);
+    REQUIRE(sphere);
+    CHECK(sphere->centre == formats::Vec3{0.5F, 0.5F, -0.5F});
+    CHECK(sphere->radius == doctest::Approx(std::sqrt(3.0F) / 2.0F));
 
-    // Only the start of the name counts, in capitals.
+    // Only a prefix of the name counts, in upper case.
     drawable.meshes[1].name = "glow_NOCOLL_";
     drawable.models[1].name = "nocoll_far";
-    const auto wide = level::ball_of(drawable, posture, model::identity);
+    const auto wide = level::bounding_sphere_of(drawable, pose, model::identity);
     REQUIRE(wide);
     CHECK(wide->centre.x == doctest::Approx(128.0F));
     CHECK(wide->centre.y == doctest::Approx(-127.5F));
@@ -217,32 +217,33 @@ TEST_CASE("ball_of leaves out what is named NOCOLL_, and a model with nothing el
     drawable.meshes.erase(drawable.meshes.begin());
     drawable.meshes[0].name = "NOCOLL_glow";
     drawable.models[1].name = "NOCOLL_far";
-    CHECK_FALSE(level::ball_of(drawable, at_rest(drawable), model::identity));
-    CHECK_FALSE(level::ball_of(model::Drawable{}, model::Posture{}, model::identity));
+    CHECK_FALSE(level::bounding_sphere_of(drawable, at_rest(drawable), model::identity));
+    CHECK_FALSE(level::bounding_sphere_of(model::Drawable{}, model::Pose{}, model::identity));
 }
 
-TEST_CASE("the vertices a model is measured by are those of its meshes where the posture has them") {
+TEST_CASE("the vertices a model's bounds are computed from are the skinned positions of its meshes in the pose") {
     auto drawable = shape_of({{{0, 0, 0}, {16, 16, 16}}, {{4096, 0, 0}}, {{1, 2, 3}}});
     drawable.meshes[1].name = "NOCOLL_glow";
-    follow_a_bone(drawable, 2);
-    auto posture = at_rest(drawable);
-    posture.skin_matrices.at(1) = model::placement({0, 0, 0}, {}, 3.0F);
+    bind_to_bone(drawable, 2);
+    auto pose = at_rest(drawable);
+    pose.skin_matrices.at(1) = model::world_transform({0, 0, 0}, {}, 3.0F);
 
-    const auto measured = level::measured_vertices(drawable, posture);
-    CHECK(measured == std::vector<formats::Vec3>{{0, 0, 0}, {16, 16, 16}, {3, 6, 9}});
+    const auto bounds_vertices = level::bounds_vertices(drawable, pose);
+    CHECK(bounds_vertices == std::vector<formats::Vec3>{{0, 0, 0}, {16, 16, 16}, {3, 6, 9}});
 
-    // The ball of the model is the ball of these.
-    const auto placement = model::placement({160, 32, -48}, {0, 100, 0}, 2.0F);
-    CHECK(level::ball_of(measured, placement) == level::ball_of(drawable, posture, placement));
+    // The bounding sphere of the model is that of these.
+    const auto placement = model::world_transform({160, 32, -48}, {0, 100, 0}, 2.0F);
+    CHECK(level::bounding_sphere_of(bounds_vertices, placement) ==
+          level::bounding_sphere_of(drawable, pose, placement));
     const std::vector<formats::Vec3> two{{0, 0, 0}, {32, 0, 0}};
-    const auto ball = level::ball_of(two, model::identity);
-    REQUIRE(ball);
-    CHECK(ball->centre == formats::Vec3{1.0F, 0.0F, -0.0F});
-    CHECK(ball->radius == 1.0F);
-    CHECK_FALSE(level::ball_of(std::vector<formats::Vec3>{}, placement));
+    const auto sphere = level::bounding_sphere_of(two, model::identity);
+    REQUIRE(sphere);
+    CHECK(sphere->centre == formats::Vec3{1.0F, 0.0F, -0.0F});
+    CHECK(sphere->radius == 1.0F);
+    CHECK_FALSE(level::bounding_sphere_of(std::vector<formats::Vec3>{}, placement));
 }
 
-TEST_CASE("placed_props leaves out the props the game cannot make or has nothing to draw for") {
+TEST_CASE("placed_props skips the props the game cannot make or has nothing to draw for") {
     const auto kinds = kinds_with_models({1, 0, -1, 2, 3});
     const auto models = models_with_scales({{"", 8.0F}, {"chair.grn", 3.0F}, {"", 4.0F}});
     LevelObjects objects;

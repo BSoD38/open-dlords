@@ -101,8 +101,8 @@ struct MonsterRecord {
     };
 
     enum Flag : std::uint32_t {
-        // Made unseen: the game does not draw it until something shows it.
-        Unseen = 0x40,
+        // Starts hidden: the game does not draw it until something shows it.
+        Hidden = 0x40,
         // Can wait under the ground where a record that places it asks for that.
         HidesInTheGround = 0x80000,
     };
@@ -118,9 +118,9 @@ struct MonsterRecord {
     std::uint32_t experience = 0;
     // D6TREAS.DAT records, 0 for none.
     std::array<std::int16_t, 2> treasures{};
-    // The ball the game takes it for until its body is measured, in world units: its radius where
-    // that is not 0, with twice the half of `height` as its height where that is above 0. A
-    // radius below 0 stands for none.
+    // The bounding sphere the game uses until bounds are computed from its body's vertices, in
+    // world units: its radius where that is not 0, with twice the half of `height` as its height
+    // where that is above 0. A radius below 0 stands for none.
     std::int16_t height = 0;
     std::int32_t radius = 0;
     // What it is drawn as: a number in the table of bodies that the game builds in code.
@@ -158,8 +158,8 @@ struct PropRecord {
         Sized = 0x02,
         // Set down on the ground when it is put in the open.
         Grounded = 0x20,
-        // Made switched off: the game does not draw the prop, nor run what streams from it,
-        // until something switches it on.
+        // Starts switched off: the game does not draw the prop, nor run its emitter, until
+        // something switches it on.
         StartsOff = 0x40000,
     };
 
@@ -171,7 +171,7 @@ struct PropRecord {
     // In world units.
     float radius = 0;
     float height = 0;
-    // Above 0, what streams from the prop: a number of the game's table of emitters.
+    // Above 0, the prop's emitter: a number of the game's table of emitters.
     std::int16_t emitter = 0;
 
     static PropRecord parse(std::span<const std::byte> record);

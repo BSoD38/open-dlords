@@ -1,7 +1,7 @@
 #include "byte_builder.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/mip_levels.h"
-#include "engine/formats/picture.h"
+#include "engine/formats/image.h"
 #include "engine/formats/rgb565.h"
 
 #include <doctest/doctest.h>
@@ -23,7 +23,7 @@ std::vector<std::byte> pixels(std::initializer_list<std::uint8_t> values) {
     return bytes;
 }
 
-// `rows` are as the file holds them, each padded to four bytes for a BMP of 24 bits.
+// `rows` are as the file stores them, each padded to four bytes for a 24-bit BMP.
 std::vector<std::byte> bmp(std::int32_t width, std::int32_t height, int bits, std::initializer_list<std::uint8_t> rows,
                            std::uint32_t compression = 0, std::uint32_t header_size = 40,
                            std::uint32_t palette_colours = 0) {
@@ -72,7 +72,7 @@ struct Chunk {
     std::vector<std::byte> body;
 };
 
-// Takes a PNG apart, checking the sum of every chunk.
+// Splits a PNG into its chunks, checking the CRC of each.
 std::vector<Chunk> chunks_of(std::span<const std::byte> png) {
     const auto signature = pixels({0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
     REQUIRE(png.size() >= signature.size());
@@ -96,7 +96,7 @@ std::vector<Chunk> chunks_of(std::span<const std::byte> png) {
     return chunks;
 }
 
-// Unpacks a zlib stream of blocks that are stored as they are, checking its sum.
+// Unpacks a zlib stream of stored (uncompressed) blocks, checking its Adler-32 checksum.
 std::vector<std::byte> stored(std::span<const std::byte> stream) {
     REQUIRE(stream.size() >= 6);
     const auto header = std::to_integer<unsigned>(stream[0]) << 8 | std::to_integer<unsigned>(stream[1]);
@@ -131,43 +131,43 @@ std::vector<std::byte> stored(std::span<const std::byte> stream) {
 } // namespace
 
 TEST_CASE("read_bmp gives the rows from the top, red first") {
-    SUBCASE("24 bits, rows from the bottom, padded to four bytes") {
-        const auto picture = read_bmp(bmp(3, 2, 24, {// lower row: blue, green, red
+    SUBCASE("24 bits, bottom-up rows, padded to four bytes") {
+        const auto image = read_bmp(bmp(3, 2, 24, {// lower row: blue, green, red
                                                       1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0,
                                                       // upper row
                                                       11, 12, 13, 14, 15, 16, 17, 18, 19, 0, 0, 0}));
-        CHECK(picture.width == 3);
-        CHECK(picture.height == 2);
-        CHECK(!picture.has_alpha);
-        CHECK(picture.rgba == pixels({13, 12, 11, 255, 16, 15, 14, 255, 19, 18, 17, 255,
-                                      3,  2,  1,  255, 6,  5,  4,  255, 9,  8,  7,  255}));
+        CHECK(image.width == 3);
+        CHECK(image.height == 2);
+        CHECK(!image.has_alpha);
+        CHECK(image.rgba == pixels({13, 12, 11, 255, 16, 15, 14, 255, 19, 18, 17, 255,
+                                    3,  2,  1,  255, 6,  5,  4,  255, 9,  8,  7,  255}));
     }
     SUBCASE("a negative height puts the first row at the top") {
-        const auto picture = read_bmp(bmp(1, -2, 24, {1, 2, 3, 0, 4, 5, 6, 0}));
-        CHECK(picture.height == 2);
-        CHECK(picture.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
+        const auto image = read_bmp(bmp(1, -2, 24, {1, 2, 3, 0, 4, 5, 6, 0}));
+        CHECK(image.height == 2);
+        CHECK(image.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
     }
     SUBCASE("the fourth byte of 32 bits is not an alpha") {
-        const auto picture = read_bmp(bmp(2, 1, 32, {1, 2, 3, 0, 4, 5, 6, 77}));
-        CHECK(!picture.has_alpha);
-        CHECK(picture.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
+        const auto image = read_bmp(bmp(2, 1, 32, {1, 2, 3, 0, 4, 5, 6, 77}));
+        CHECK(!image.has_alpha);
+        CHECK(image.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
     }
     SUBCASE("a longer header") {
-        const auto picture = read_bmp(bmp(1, 1, 24, {1, 2, 3, 0}, 0, 124));
-        CHECK(picture.rgba == pixels({3, 2, 1, 255}));
+        const auto image = read_bmp(bmp(1, 1, 24, {1, 2, 3, 0}, 0, 124));
+        CHECK(image.rgba == pixels({3, 2, 1, 255}));
     }
 }
 
 TEST_CASE("read_bmp_with_alpha takes the fourth byte for alpha unless no pixel has any") {
     SUBCASE("one pixel with alpha gives every pixel its own") {
-        const auto picture = read_bmp_with_alpha(bmp(2, 2, 32, {1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 77, 10, 11, 12, 0}));
-        CHECK(picture.has_alpha);
-        CHECK(picture.rgba == pixels({9, 8, 7, 77, 12, 11, 10, 0, 3, 2, 1, 0, 6, 5, 4, 0}));
+        const auto image = read_bmp_with_alpha(bmp(2, 2, 32, {1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 77, 10, 11, 12, 0}));
+        CHECK(image.has_alpha);
+        CHECK(image.rgba == pixels({9, 8, 7, 77, 12, 11, 10, 0, 3, 2, 1, 0, 6, 5, 4, 0}));
     }
-    SUBCASE("no pixel with alpha leaves the picture without") {
-        const auto picture = read_bmp_with_alpha(bmp(2, 1, 32, {1, 2, 3, 0, 4, 5, 6, 0}));
-        CHECK(!picture.has_alpha);
-        CHECK(picture.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
+    SUBCASE("no pixel with alpha leaves the image without") {
+        const auto image = read_bmp_with_alpha(bmp(2, 1, 32, {1, 2, 3, 0, 4, 5, 6, 0}));
+        CHECK(!image.has_alpha);
+        CHECK(image.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
     }
     SUBCASE("24 bits have none") {
         const auto file = bmp(1, 1, 24, {1, 2, 3, 0});
@@ -177,16 +177,16 @@ TEST_CASE("read_bmp_with_alpha takes the fourth byte for alpha unless no pixel h
                          FormatError);
 }
 
-TEST_CASE("read_indexed_bmp gives the numbers of the pixels by rows from the top, without the palette") {
-    SUBCASE("rows from the bottom, padded to four bytes, after a palette") {
-        const auto picture = read_indexed_bmp(bmp(3, 2, 8, {1, 2, 3, 0, 4, 5, 6, 0}, 0, 40, 256));
-        CHECK(picture.width == 3);
-        CHECK(picture.height == 2);
-        CHECK(picture.indices == std::vector<std::uint8_t>{4, 5, 6, 1, 2, 3});
+TEST_CASE("read_indexed_bmp gives the palette indices of the pixels by rows from the top, without the palette") {
+    SUBCASE("bottom-up rows, padded to four bytes, after a palette") {
+        const auto image = read_indexed_bmp(bmp(3, 2, 8, {1, 2, 3, 0, 4, 5, 6, 0}, 0, 40, 256));
+        CHECK(image.width == 3);
+        CHECK(image.height == 2);
+        CHECK(image.indices == std::vector<std::uint8_t>{4, 5, 6, 1, 2, 3});
     }
     SUBCASE("a negative height puts the first row at the top") {
-        const auto picture = read_indexed_bmp(bmp(1, -2, 8, {200, 0, 0, 0, 7, 0, 0, 0}));
-        CHECK(picture.indices == std::vector<std::uint8_t>{200, 7});
+        const auto image = read_indexed_bmp(bmp(1, -2, 8, {200, 0, 0, 0, 7, 0, 0, 0}));
+        CHECK(image.indices == std::vector<std::uint8_t>{200, 7});
     }
     SUBCASE("only the padding after the last row can be missing") {
         const auto good = bmp(1, 2, 8, {1, 0, 0, 0, 2, 0, 0, 0}, 0, 40, 2);
@@ -221,31 +221,31 @@ TEST_CASE("read_bmp refuses what it cannot read") {
     CHECK_THROWS_WITH_AS(read_bmp(bmp(0, 1, 24, {})), "bmp: implausible dimensions", FormatError);
     CHECK_THROWS_WITH_AS(read_bmp(bmp(1, 0, 24, {})), "bmp: implausible dimensions", FormatError);
     CHECK_THROWS_WITH_AS(read_bmp(bmp(-1, 1, 24, {})), "bmp: implausible dimensions", FormatError);
-    CHECK_THROWS_WITH_AS(read_bmp(bmp(static_cast<std::int32_t>(Picture::max_side) + 1, 1, 24, {})),
+    CHECK_THROWS_WITH_AS(read_bmp(bmp(static_cast<std::int32_t>(Image::max_dimension) + 1, 1, 24, {})),
                          "bmp: implausible dimensions", FormatError);
 }
 
 TEST_CASE("read_tga gives the rows from the top, red first") {
-    SUBCASE("32 bits with alpha, rows from the bottom") {
-        const auto picture = read_tga(tga(2, 2, 32, 8, {1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18}));
-        CHECK(picture.width == 2);
-        CHECK(picture.height == 2);
-        CHECK(picture.has_alpha);
-        CHECK(picture.rgba == pixels({13, 12, 11, 14, 17, 16, 15, 18, 3, 2, 1, 4, 7, 6, 5, 8}));
+    SUBCASE("32 bits with alpha, bottom-up rows") {
+        const auto image = read_tga(tga(2, 2, 32, 8, {1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18}));
+        CHECK(image.width == 2);
+        CHECK(image.height == 2);
+        CHECK(image.has_alpha);
+        CHECK(image.rgba == pixels({13, 12, 11, 14, 17, 16, 15, 18, 3, 2, 1, 4, 7, 6, 5, 8}));
     }
-    SUBCASE("rows from the top") {
-        const auto picture = read_tga(tga(1, 2, 32, 0x28, {1, 2, 3, 4, 5, 6, 7, 8}));
-        CHECK(picture.rgba == pixels({3, 2, 1, 4, 7, 6, 5, 8}));
+    SUBCASE("top-down rows") {
+        const auto image = read_tga(tga(1, 2, 32, 0x28, {1, 2, 3, 4, 5, 6, 7, 8}));
+        CHECK(image.rgba == pixels({3, 2, 1, 4, 7, 6, 5, 8}));
     }
     SUBCASE("32 bits that the file says hold no alpha") {
-        const auto picture = read_tga(tga(1, 1, 32, 0, {1, 2, 3, 4}));
-        CHECK(!picture.has_alpha);
-        CHECK(picture.rgba == pixels({3, 2, 1, 255}));
+        const auto image = read_tga(tga(1, 1, 32, 0, {1, 2, 3, 4}));
+        CHECK(!image.has_alpha);
+        CHECK(image.rgba == pixels({3, 2, 1, 255}));
     }
-    SUBCASE("24 bits, after a note the file carries") {
-        const auto picture = read_tga(tga(2, 1, 24, 0, {1, 2, 3, 4, 5, 6}, 2, 5));
-        CHECK(!picture.has_alpha);
-        CHECK(picture.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
+    SUBCASE("24 bits, after the file's image ID field") {
+        const auto image = read_tga(tga(2, 1, 24, 0, {1, 2, 3, 4, 5, 6}, 2, 5));
+        CHECK(!image.has_alpha);
+        CHECK(image.rgba == pixels({3, 2, 1, 255, 6, 5, 4, 255}));
     }
 }
 
@@ -261,19 +261,20 @@ TEST_CASE("read_tga refuses what it cannot read") {
     CHECK_THROWS_WITH_AS(read_tga(tga(1, 1, 24, 0x10, {1, 2, 3})), "tga: a kind the reader does not know", FormatError);
     CHECK_THROWS_WITH_AS(read_tga(tga(0, 1, 24, 0, {})), "tga: implausible dimensions", FormatError);
     CHECK_THROWS_WITH_AS(read_tga(tga(1, 0, 24, 0, {})), "tga: implausible dimensions", FormatError);
-    CHECK_THROWS_WITH_AS(read_tga(tga(Picture::max_side + 1, 1, 24, 0, {})), "tga: implausible dimensions", FormatError);
+    CHECK_THROWS_WITH_AS(read_tga(tga(Image::max_dimension + 1, 1, 24, 0, {})), "tga: implausible dimensions",
+                         FormatError);
 }
 
-TEST_CASE("read_picture tells a BMP from a TGA") {
-    CHECK(read_picture(bmp(1, 1, 24, {1, 2, 3, 0})).rgba == pixels({3, 2, 1, 255}));
-    CHECK(read_picture(tga(1, 1, 24, 0, {4, 5, 6})).rgba == pixels({6, 5, 4, 255}));
-    CHECK_THROWS_AS(read_picture({}), FormatError);
+TEST_CASE("read_image tells a BMP from a TGA") {
+    CHECK(read_image(bmp(1, 1, 24, {1, 2, 3, 0})).rgba == pixels({3, 2, 1, 255}));
+    CHECK(read_image(tga(1, 1, 24, 0, {4, 5, 6})).rgba == pixels({6, 5, 4, 255}));
+    CHECK_THROWS_AS(read_image({}), FormatError);
 }
 
-TEST_CASE("encode_png writes a picture that any reader takes") {
+TEST_CASE("encode_png writes an image that any decoder accepts") {
     SUBCASE("with alpha") {
-        const Picture picture{2, 2, true, pixels({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16})};
-        const auto chunks = chunks_of(encode_png(picture));
+        const Image image{2, 2, true, pixels({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16})};
+        const auto chunks = chunks_of(encode_png(image));
         REQUIRE(chunks.size() == 3);
         CHECK(chunks[0].kind == "IHDR");
         CHECK(chunks[0].body == pixels({0, 0, 0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 0}));
@@ -283,18 +284,18 @@ TEST_CASE("encode_png writes a picture that any reader takes") {
         CHECK(chunks[2].body.empty());
     }
     SUBCASE("without alpha") {
-        const Picture picture{1, 2, false, pixels({1, 2, 3, 255, 5, 6, 7, 255})};
-        const auto chunks = chunks_of(encode_png(picture));
+        const Image image{1, 2, false, pixels({1, 2, 3, 255, 5, 6, 7, 255})};
+        const auto chunks = chunks_of(encode_png(image));
         REQUIRE(chunks.size() == 3);
         CHECK(chunks[0].body == pixels({0, 0, 0, 1, 0, 0, 0, 2, 8, 2, 0, 0, 0}));
         CHECK(stored(chunks[1].body) == pixels({0, 1, 2, 3, 0, 5, 6, 7}));
     }
     SUBCASE("more bytes than one stored block holds") {
-        Picture picture{200, 100, true, {}};
+        Image image{200, 100, true, {}};
         for (std::size_t i = 0; i < 200 * 100 * 4; ++i) {
-            picture.rgba.push_back(static_cast<std::byte>(i * 7 % 251));
+            image.rgba.push_back(static_cast<std::byte>(i * 7 % 251));
         }
-        const auto chunks = chunks_of(encode_png(picture));
+        const auto chunks = chunks_of(encode_png(image));
         REQUIRE(chunks.size() == 3);
         const auto rows = stored(chunks[1].body);
         REQUIRE(rows.size() == 100 * (1 + 200 * 4));
@@ -302,41 +303,41 @@ TEST_CASE("encode_png writes a picture that any reader takes") {
             CAPTURE(y);
             const auto row = std::span(rows).subspan(y * 801, 801);
             CHECK(row[0] == std::byte{0});
-            CHECK(std::equal(row.begin() + 1, row.end(), picture.rgba.begin() + static_cast<std::ptrdiff_t>(y * 800)));
+            CHECK(std::equal(row.begin() + 1, row.end(), image.rgba.begin() + static_cast<std::ptrdiff_t>(y * 800)));
         }
     }
-    SUBCASE("a picture whose pixels do not fit its size is refused") {
-        CHECK_THROWS_WITH_AS(encode_png(Picture{2, 2, true, pixels({1, 2, 3, 4})}),
-                             "png: a picture whose size and pixels do not fit", FormatError);
-        CHECK_THROWS_AS(encode_png(Picture{}), FormatError);
+    SUBCASE("an image whose pixels do not match its dimensions is refused") {
+        CHECK_THROWS_WITH_AS(encode_png(Image{2, 2, true, pixels({1, 2, 3, 4})}),
+                             "png: an image whose size and pixels do not fit", FormatError);
+        CHECK_THROWS_AS(encode_png(Image{}), FormatError);
     }
 }
 
-TEST_CASE("mip_levels halves a picture down to one pixel") {
-    const auto picture = [](std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
-        return Picture{width, height, true, pixels(rgba)};
+TEST_CASE("mip_levels builds the mip chain of an image down to one pixel") {
+    const auto image = [](std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
+        return Image{width, height, true, pixels(rgba)};
     };
-    const auto levels = mip_levels(picture(4, 2, {0,   0,  0, 255, 100, 10, 0, 255, 40, 0, 0, 0,   40, 0, 0, 0,
-                                                  200, 20, 1, 255, 100, 10, 2, 255, 40, 0, 0, 255, 41, 0, 0, 255}));
+    const auto levels = mip_levels(image(4, 2, {0,   0,  0, 255, 100, 10, 0, 255, 40, 0, 0, 0,   40, 0, 0, 0,
+                                                200, 20, 1, 255, 100, 10, 2, 255, 40, 0, 0, 255, 41, 0, 0, 255}));
     REQUIRE(levels.size() == 3);
     CHECK(levels[0].width == 4);
-    CHECK(levels[1] == picture(2, 1, {100, 10, 1, 255, 40, 0, 0, 128}));
-    CHECK(levels[2] == picture(1, 1, {70, 5, 1, 192}));
+    CHECK(levels[1] == image(2, 1, {100, 10, 1, 255, 40, 0, 0, 128}));
+    CHECK(levels[2] == image(1, 1, {70, 5, 1, 192}));
 
-    const auto uneven = mip_levels(picture(1, 3, {10, 0, 0, 255, 20, 0, 0, 255, 90, 0, 0, 255}));
+    const auto uneven = mip_levels(image(1, 3, {10, 0, 0, 255, 20, 0, 0, 255, 90, 0, 0, 255}));
     REQUIRE(uneven.size() == 2);
     CHECK(uneven[1].width == 1);
     CHECK(uneven[1].height == 1);
-    CHECK(mip_levels(picture(1, 1, {1, 2, 3, 4})).size() == 1);
+    CHECK(mip_levels(image(1, 1, {1, 2, 3, 4})).size() == 1);
 }
 
-TEST_CASE("cutout_levels keeps as much of a picture drawn in its smaller levels") {
-    const auto picture = [](std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
-        return Picture{width, height, true, pixels(rgba)};
+TEST_CASE("alpha_tested_mip_levels preserves the alpha-test coverage of an image in its smaller mip levels") {
+    const auto image = [](std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
+        return Image{width, height, true, pixels(rgba)};
     };
     // One colour, with these alphas in a row.
     const auto row = [](std::initializer_list<std::uint8_t> alphas) {
-        Picture made{static_cast<std::uint32_t>(alphas.size()), 1, true, {}};
+        Image made{static_cast<std::uint32_t>(alphas.size()), 1, true, {}};
         for (const auto alpha : alphas) {
             for (const std::uint8_t part : {std::uint8_t{10}, std::uint8_t{20}, std::uint8_t{30}, alpha}) {
                 made.rgba.push_back(std::byte{part});
@@ -344,7 +345,7 @@ TEST_CASE("cutout_levels keeps as much of a picture drawn in its smaller levels"
         }
         return made;
     };
-    const auto alphas_of = [](const Picture& level) {
+    const auto alphas_of = [](const Image& level) {
         std::vector<int> alphas;
         for (std::size_t pixel = 0; pixel < level.rgba.size() / 4; ++pixel) {
             alphas.push_back(std::to_integer<int>(level.rgba[pixel * 4 + 3]));
@@ -352,18 +353,18 @@ TEST_CASE("cutout_levels keeps as much of a picture drawn in its smaller levels"
         return alphas;
     };
 
-    SUBCASE("a level has the colour of what shows, and is clear once less than half a pixel would be drawn") {
-        const auto levels = cutout_levels(picture(4, 2, {255, 0, 0, 255, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0,
-                                                         255, 0, 0, 255, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0}),
-                                          40);
+    SUBCASE("a level's colour is weighted by alpha, and it is transparent once less than half a pixel would be drawn") {
+        const auto base = image(4, 2, {255, 0, 0, 255, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0,
+                                       255, 0, 0, 255, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0});
+        const auto levels = alpha_tested_mip_levels(base, 40);
         REQUIRE(levels.size() == 3);
         CHECK(levels[0].width == 4);
-        CHECK(levels[1] == picture(2, 1, {255, 0, 0, 128, 0, 255, 0, 0}));
-        CHECK(levels[2] == picture(1, 1, {255, 0, 0, 0}));
+        CHECK(levels[1] == image(2, 1, {255, 0, 0, 128, 0, 255, 0, 0}));
+        CHECK(levels[2] == image(1, 1, {255, 0, 0, 0}));
     }
-    SUBCASE("a level that would be drawn too much has less alpha, half way to drawing too little") {
-        // Of the 4 pixels below, 128 and 45 would both be drawn, and a quarter of the picture is.
-        const auto levels = cutout_levels(row({255, 0, 90, 0, 0, 0, 0, 0}), 40);
+    SUBCASE("a level with too much coverage has its alpha scaled down, half way to too little coverage") {
+        // Of the 4 pixels below, 128 and 45 would both pass the alpha test, and a quarter of the image does.
+        const auto levels = alpha_tested_mip_levels(row({255, 0, 90, 0, 0, 0, 0, 0}), 40);
         REQUIRE(levels.size() == 4);
         CHECK(alphas_of(levels[1]) == std::vector<int>{76, 27, 0, 0});
         CHECK(alphas_of(levels[2]) == std::vector<int>{87, 0});
@@ -371,26 +372,26 @@ TEST_CASE("cutout_levels keeps as much of a picture drawn in its smaller levels"
         CHECK(levels[1].rgba[0] == std::byte{10});
         CHECK(levels[1].rgba[13] == std::byte{20});
     }
-    SUBCASE("a level that would not be drawn enough has more, twice what draws it when nothing else can be") {
-        const auto levels = cutout_levels(row({60, 0, 0, 0}), 40);
+    SUBCASE("a level with too little coverage has more alpha, twice what draws it when no other pixel can be drawn") {
+        const auto levels = alpha_tested_mip_levels(row({60, 0, 0, 0}), 40);
         REQUIRE(levels.size() == 3);
         CHECK(alphas_of(levels[1]) == std::vector<int>{79, 0});
         CHECK(alphas_of(levels[2]) == std::vector<int>{0});
     }
-    SUBCASE("a pixel is drawn from the reference up") {
-        CHECK(alphas_of(cutout_levels(row({40, 39}), 40).at(1)) == std::vector<int>{40});
-        CHECK(alphas_of(cutout_levels(row({40, 39}), 41).at(1)) == std::vector<int>{0});
+    SUBCASE("a pixel passes the alpha test from the reference up") {
+        CHECK(alphas_of(alpha_tested_mip_levels(row({40, 39}), 40).at(1)) == std::vector<int>{40});
+        CHECK(alphas_of(alpha_tested_mip_levels(row({40, 39}), 41).at(1)) == std::vector<int>{0});
     }
-    SUBCASE("a picture that is drawn everywhere has the plain levels, and one drawn nowhere clear ones") {
-        const auto whole = picture(2, 2, {10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255, 41, 0, 0, 255});
-        CHECK(cutout_levels(whole, 40) == mip_levels(whole));
-        CHECK(alphas_of(cutout_levels(row({39, 39, 39, 39}), 40).at(1)) == std::vector<int>{0, 0});
-        CHECK(cutout_levels(picture(1, 1, {1, 2, 3, 4}), 40).size() == 1);
-        CHECK(cutout_levels(Picture{}, 40) == std::vector<Picture>{Picture{}});
+    SUBCASE("an image drawn everywhere has the plain mip levels, and one drawn nowhere transparent ones") {
+        const auto whole = image(2, 2, {10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255, 41, 0, 0, 255});
+        CHECK(alpha_tested_mip_levels(whole, 40) == mip_levels(whole));
+        CHECK(alphas_of(alpha_tested_mip_levels(row({39, 39, 39, 39}), 40).at(1)) == std::vector<int>{0, 0});
+        CHECK(alpha_tested_mip_levels(image(1, 1, {1, 2, 3, 4}), 40).size() == 1);
+        CHECK(alpha_tested_mip_levels(Image{}, 40) == std::vector<Image>{Image{}});
     }
 }
 
-TEST_CASE("rgb888_to_rgb565 is the nearest 16-bit colour, and gives back what was spread out") {
+TEST_CASE("rgb888_to_rgb565 is the nearest 16-bit colour, and round-trips what rgb565_to_rgb888 expanded") {
     CHECK(rgb888_to_rgb565(255, 255, 255) == 0xFFFF);
     CHECK(rgb888_to_rgb565(0, 0, 0) == 0x0000);
     CHECK(rgb888_to_rgb565(255, 0, 0) == 0xF800);

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/formats/gr2_bink.h"
-#include "gr2_packer.h"
+#include "gr2_compressor.h"
 
 #include <algorithm>
 #include <array>
@@ -13,9 +13,9 @@
 #include <stdexcept>
 #include <vector>
 
-// A packer for Granny's packed textures, for making test pictures. It shares the library's tables of
+// A compressor for Granny's compressed textures, for making test textures. It shares the library's tables of
 // weights and its list of a plane's bands, and does the rest itself.
-namespace gr2_packer {
+namespace gr2_compressor {
 
 class BitWriter {
 public:
@@ -42,14 +42,14 @@ private:
     unsigned filled_ = 0;
 };
 
-struct ArithmeticPacking {
+struct ArithmeticCoding {
     using Table = Oodle0Table;
     using Writer = ArithmeticWriter;
     static constexpr BinkCoder coder = BinkCoder::Arithmetic;
     static Table table(std::uint32_t largest) { return Table(largest + 1); }
 };
 
-struct RangePacking {
+struct RangeCoding {
     using Table = Oodle1Table;
     using Writer = RangeWriter;
     static constexpr BinkCoder coder = BinkCoder::Range;
@@ -62,14 +62,14 @@ inline void append_u32(std::vector<std::byte>& bytes, std::size_t value) {
     }
 }
 
-// Packs the coefficients of a plane. Those of the bands of differences have to be multiples of `scale`.
-template <class Packing>
-class PlanePacker {
+// Compresses the coefficients of a plane. Those of the bands of differences have to be multiples of `scale`.
+template <class Coding>
+class PlaneCompressor {
 public:
-    PlanePacker(const BinkPlane& plane, std::uint32_t scale)
+    PlaneCompressor(const BinkPlane& plane, std::uint32_t scale)
         : plane_(plane), scale_(static_cast<std::int32_t>(scale)) {}
 
-    std::vector<std::byte> pack() {
+    std::vector<std::byte> compress() {
         averages(plane_.band(0));
         for (std::size_t index = 1; index < BinkPlane::band_count; ++index) {
             differences(plane_.band(index));
@@ -77,16 +77,16 @@ public:
         rows_with_detail();
 
         const auto codes = writer_.finish();
-        std::vector<std::byte> packed;
-        append_u32(packed, codes.size());
-        append_u32(packed, bits_.bytes().size());
-        packed.insert(packed.end(), codes.begin(), codes.end());
-        packed.insert(packed.end(), bits_.bytes().begin(), bits_.bytes().end());
-        return packed;
+        std::vector<std::byte> compressed;
+        append_u32(compressed, codes.size());
+        append_u32(compressed, bits_.bytes().size());
+        compressed.insert(compressed.end(), codes.begin(), codes.end());
+        compressed.insert(compressed.end(), bits_.bytes().begin(), bits_.bytes().end());
+        return compressed;
     }
 
 private:
-    using Table = typename Packing::Table;
+    using Table = typename Coding::Table;
     using Band = BinkPlane::Band;
 
     static std::uint32_t size_of(std::int32_t value) { return static_cast<std::uint32_t>(std::abs(value)); }
@@ -119,8 +119,8 @@ private:
             bits_.bits(static_cast<std::uint16_t>(at(band, 0, 0)), 16);
             return;
         }
-        // Each average is told by what it differs by from the one before it in the first row, from the
-        // one above it in the first column, and elsewhere from the mean of the two.
+        // Each average is coded as its difference from a prediction: the one before it in the first row,
+        // the one above it in the first column, and elsewhere the mean of the two.
         std::vector<std::int32_t> changes;
         for (std::uint32_t y = 0; y < band.height; ++y) {
             for (std::uint32_t x = y == 0 ? 1 : 0; x < band.width; ++x) {
@@ -136,15 +136,15 @@ private:
         }
         bits_.bits(largest, 16);
         bits_.bits(static_cast<std::uint16_t>(at(band, 0, 0)), 16);
-        Table table = Packing::table(largest);
+        Table table = Coding::table(largest);
         for (const std::int32_t change : changes) {
             put(table, writer_, size_of(change), largest + 1);
             sign_of(change);
         }
     }
 
-    // How large the values already told around one are picks the table that tells it. The first row has
-    // none above it and takes the row itself for that, two places behind.
+    // The magnitudes of the already coded neighbours of a value pick the table that codes it. The first
+    // row has none above it and takes the row itself for that, two samples back.
     std::uint32_t context(const Band& band, std::uint32_t x, std::uint32_t y) const {
         const auto above = [&](std::uint32_t column) {
             return y != 0 ? at(band, column, y - 1) : at(band, column < 2 ? 0 : column - 2, 0);
@@ -225,10 +225,10 @@ private:
         const std::uint32_t largest_sample = largest * static_cast<std::uint32_t>(scale_);
         const std::uint32_t contexts = std::min(15, std::bit_width(largest_sample)) + 1;
         for (std::uint32_t i = 0; i < contexts; ++i) {
-            tables.push_back(Packing::table(largest));
+            tables.push_back(Coding::table(largest));
         }
-        Table value_runs = Packing::table(63);
-        Table zero_runs = Packing::table(255);
+        Table value_runs = Coding::table(63);
+        Table zero_runs = Coding::table(255);
 
         writer_.plain(size_of(value(0)), largest + 1);
         sign_of(value(0));
@@ -267,17 +267,17 @@ private:
 
     const BinkPlane& plane_;
     std::int32_t scale_;
-    typename Packing::Writer writer_;
+    typename Coding::Writer writer_;
     BitWriter bits_;
 };
 
-template <class Packing>
-std::vector<std::byte> pack_bink_plane(const BinkPlane& plane, std::uint32_t scale) {
-    return PlanePacker<Packing>(plane, scale).pack();
+template <class Coding>
+std::vector<std::byte> compress_bink_plane(const BinkPlane& plane, std::uint32_t scale) {
+    return PlaneCompressor<Coding>(plane, scale).compress();
 }
 
-// A row or column taken apart into its averages, which come first, and its differences: the wavelet of
-// nine and seven taps in steps, or sums and differences alone where the row or column is too short.
+// A row or column split into its averages, which come first, and its differences: the 9/7 wavelet in
+// lifting steps, or sums and differences alone where the row or column is too short.
 inline void split(std::vector<double>& samples, std::size_t shortest_filtered) {
     const std::size_t half = samples.size() / 2;
     std::vector<double> averages(half);
@@ -361,17 +361,17 @@ inline BinkPlane coefficients_of(std::span<const double> samples, std::uint32_t 
     return plane;
 }
 
-// Packs a picture of four bytes a pixel, red, green, blue and alpha, the way `flags` says.
-inline std::vector<std::byte> pack_bink_picture(std::span<const std::byte> rgba, std::uint32_t width,
-                                                std::uint32_t height, std::uint32_t flags, std::uint32_t scale = 1) {
+// Compresses an image of four bytes a pixel (RGBA) the way `flags` says.
+inline std::vector<std::byte> compress_bink_image(std::span<const std::byte> rgba, std::uint32_t width,
+                                                  std::uint32_t height, std::uint32_t flags, std::uint32_t scale = 1) {
     const bool has_alpha = (flags & bink_flags::alpha) != 0;
-    std::vector<std::byte> packed;
-    if (width * height <= bink_unpacked_area) {
+    std::vector<std::byte> compressed;
+    if (width * height <= bink_decompressed_area) {
         for (std::size_t i = 0; i < rgba.size(); i += 4) {
-            packed.insert(packed.end(), rgba.begin() + static_cast<std::ptrdiff_t>(i),
-                          rgba.begin() + static_cast<std::ptrdiff_t>(i + (has_alpha ? 4 : 3)));
+            compressed.insert(compressed.end(), rgba.begin() + static_cast<std::ptrdiff_t>(i),
+                              rgba.begin() + static_cast<std::ptrdiff_t>(i + (has_alpha ? 4 : 3)));
         }
-        return packed;
+        return compressed;
     }
 
     const std::uint32_t plane_width = (width + 15) / 16 * 16;
@@ -382,7 +382,7 @@ inline std::vector<std::byte> pack_bink_picture(std::span<const std::byte> rgba,
     }
     for (std::uint32_t y = 0; y < plane_height; ++y) {
         for (std::uint32_t x = 0; x < plane_width; ++x) {
-            // Past the picture's edges its last column and row go on.
+            // Past the image's edges its last column and row are repeated.
             const std::size_t pixel = (std::size_t{std::min(y, height - 1)} * width + std::min(x, width - 1)) * 4;
             const auto colour = [&](std::size_t i) { return std::to_integer<int>(rgba[pixel + i]); };
             const std::size_t at = std::size_t{y} * plane_width + x;
@@ -401,14 +401,14 @@ inline std::vector<std::byte> pack_bink_picture(std::span<const std::byte> rgba,
         }
     }
 
-    append_u32(packed, 0);
+    append_u32(compressed, 0);
     for (std::size_t i = 0; i < (has_alpha ? 4u : 3u); ++i) {
         const auto plane = coefficients_of(planes[i], plane_width, plane_height, scale);
-        const auto bytes = (flags & bink_flags::range_coder) != 0 ? pack_bink_plane<RangePacking>(plane, scale)
-                                                                  : pack_bink_plane<ArithmeticPacking>(plane, scale);
-        packed.insert(packed.end(), bytes.begin(), bytes.end());
+        const auto bytes = (flags & bink_flags::range_coder) != 0 ? compress_bink_plane<RangeCoding>(plane, scale)
+                                                                  : compress_bink_plane<ArithmeticCoding>(plane, scale);
+        compressed.insert(compressed.end(), bytes.begin(), bytes.end());
     }
-    return packed;
+    return compressed;
 }
 
-} // namespace gr2_packer
+} // namespace gr2_compressor

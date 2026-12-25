@@ -16,7 +16,7 @@ the Steam executable and behave the same there.
 | Pick one entry of a creature's first treasure | `0053e270` | |
 | Stock of a shop | `004cfbc0` | |
 
-"Random below `n`" means a whole number from 0 to `n − 1`, each equally likely.
+"Random below `n`" means an integer from 0 to `n − 1`, each equally likely.
 
 ## Rolling a treasure record
 

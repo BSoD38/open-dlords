@@ -4,7 +4,7 @@
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/gr2_scene.h"
 #include "engine/formats/io.h"
-#include "engine/formats/picture.h"
+#include "engine/formats/image.h"
 #include "engine/importer/import.h"
 
 #include <algorithm>
@@ -36,9 +36,9 @@ std::string traits_text(const data::TextureTraits& traits) {
             text += word;
         }
     };
-    add(TextureTraits::Masked, "masked");
-    add(TextureTraits::Blended, "blended");
-    add(TextureTraits::TwoSided, "two-sided");
+    add(TextureTraits::AlphaTested, "masked");
+    add(TextureTraits::AlphaBlended, "blended");
+    add(TextureTraits::DoubleSided, "two-sided");
     add(TextureTraits::Unlit, "unlit");
     add(TextureTraits::Sorted, "sorted");
     add(TextureTraits::Foliage, "foliage");
@@ -102,13 +102,14 @@ std::size_t ModelLibrary::find(std::string_view name) const {
 
 model::Drawable ModelLibrary::load(const fs::path& file) const {
     const auto scene = formats::Gr2Scene::parse(formats::read_file(file));
-    return model::Drawable::build(scene, rules_, [this](std::string_view name) -> std::optional<formats::Picture> {
-        const auto picture = fs::is_directory(cache_dir_) ? formats::find_file_ignoring_case(cache_dir_, name) : std::nullopt;
-        if (!picture) {
+    return model::Drawable::build(scene, rules_, [this](std::string_view name) -> std::optional<formats::Image> {
+        const auto image = fs::is_directory(cache_dir_) ? formats::find_file_ignoring_case(cache_dir_, name)
+                                                        : std::nullopt;
+        if (!image) {
             return std::nullopt;
         }
         try {
-            return formats::read_picture(formats::read_file(*picture));
+            return formats::read_image(formats::read_file(*image));
         } catch (const formats::FormatError&) {
             return std::nullopt;
         }
@@ -139,7 +140,7 @@ std::optional<model::Drawable> ModelLibrary::load_body(std::size_t body) const {
     }
     auto drawable = load(files_[*file]);
     add_leaves(drawable, entry.model);
-    stand_as(drawable, entry);
+    bind_standing_animation(drawable, entry);
     return drawable;
 }
 
@@ -149,7 +150,7 @@ std::optional<model::Drawable> ModelLibrary::load_dressed_body(std::size_t body,
     if (!drawable || swaps.empty()) {
         return drawable;
     }
-    drawable->swap_textures(swaps, [this](const data::TextureSwap& swap) -> std::optional<formats::Picture> {
+    drawable->swap_textures(swaps, [this](const data::TextureSwap& swap) -> std::optional<formats::Image> {
         // The table's folders end in a slash, and the game's files are found whatever their case.
         auto folder = std::optional(game_dir_);
         for (std::size_t start = 0; folder && start < swap.folder.size();) {
@@ -172,7 +173,7 @@ std::optional<model::Drawable> ModelLibrary::load_dressed_body(std::size_t body,
     return drawable;
 }
 
-void ModelLibrary::stand_as(model::Drawable& drawable, const data::Body& body) const {
+void ModelLibrary::bind_standing_animation(model::Drawable& drawable, const data::Body& body) const {
     if (drawable.models.empty()) {
         return;
     }
@@ -191,22 +192,22 @@ void ModelLibrary::stand_as(model::Drawable& drawable, const data::Body& body) c
 std::optional<model::Drawable> ModelLibrary::load_worn(std::size_t item_model, std::size_t body) const {
     auto drawable = load_item_model(item_model);
     if (drawable) {
-        stand_as(*drawable, bodies_.body(body));
+        bind_standing_animation(*drawable, bodies_.body(body));
     }
     return drawable;
 }
 
-formats::Picture ModelLibrary::sprite(std::string_view name) const {
+formats::Image ModelLibrary::sprite(std::string_view name) const {
     const auto file =
         fs::is_directory(sprite_dir_) ? formats::find_file_ignoring_case(sprite_dir_, name) : std::nullopt;
     if (!file) {
         throw std::runtime_error("the game has no such file");
     }
-    return formats::AlTexture::parse(formats::read_file(*file)).frame_as_picture(0);
+    return formats::AlTexture::parse(formats::read_file(*file)).frame_as_image(0);
 }
 
 void ModelLibrary::add_leaves(model::Drawable& drawable, const data::Model& entry) const {
-    drawable.add_leaves_of(entry, sprites_, [this](std::string_view name) -> std::optional<formats::Picture> {
+    drawable.add_leaves_of(entry, sprites_, [this](std::string_view name) -> std::optional<formats::Image> {
         try {
             return sprite(name);
         } catch (const std::exception& error) {
@@ -319,7 +320,7 @@ std::string describe(const model::Drawable& drawable) {
     out << drawable.meshes.size() << " meshes, " << vertices << " vertices, " << triangles << " triangles, "
         << drawable.textures.size() << " textures\n";
     if (!drawable.leaves.empty()) {
-        out << "  " << drawable.leaves.size() << " leaves, each a picture that faces the eye\n";
+        out << "  " << drawable.leaves.size() << " leaves, each a camera-facing billboard\n";
     }
     if (drawable.meshes.empty()) {
         out << "  nothing to draw: a file of this kind holds an animation for another file's model\n";
@@ -332,16 +333,16 @@ std::string describe(const model::Drawable& drawable) {
         using Source = model::Texture::Source;
         out << "  " << texture.name << ": ";
         if (texture.source == Source::Missing) {
-            out << "no picture, drawn without a texture\n";
+            out << "no image, drawn without a texture\n";
             continue;
         }
-        out << texture.picture.width << " x " << texture.picture.height
+        out << texture.image.width << " x " << texture.image.height
             << (texture.source == Source::File     ? ", from the model's file, "
                 : texture.source == Source::Sprite ? ", from the sprites, "
                                                    : ", from the texture cache, ")
             << traits_text(texture.traits);
         if (texture.alpha_is_undefined()) {
-            out << " (no alpha in the picture: what the game shows is not defined)";
+            out << " (no alpha in the image: what the game shows is not defined)";
         }
         out << '\n';
     }

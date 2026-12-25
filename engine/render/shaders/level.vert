@@ -5,7 +5,7 @@
 
 layout(push_constant) uniform Model {
     mat4 to_clip;
-    mat4 place; // of the model in the level
+    mat4 transform; // the model's transform in the level
 } model;
 
 layout(location = 0) in vec3 position;
@@ -22,13 +22,13 @@ layout(location = 4) flat out vec3 out_along_s;
 layout(location = 5) flat out vec3 out_along_t;
 
 void main() {
-    vec4 placed = model.place * vec4(position, 1.0);
-    mat3 turn = mat3(model.place);
-    gl_Position = model.to_clip * placed;
+    vec4 world_position = model.transform * vec4(position, 1.0);
+    mat3 rotation = mat3(model.transform);
+    gl_Position = model.to_clip * world_position;
     out_coordinates = texture_coordinates;
-    out_lightmap_coordinates = (lightmap_coordinates + frame.lightmap_shift) * frame.lightmap_texel;
-    out_position = placed.xyz;
-    out_normal = turn * normal;
-    out_along_s = turn * axis(lightmap_axes.x);
-    out_along_t = turn * axis(lightmap_axes.y);
+    out_lightmap_coordinates = (lightmap_coordinates + frame.lightmap_offset) * frame.lightmap_texel;
+    out_position = world_position.xyz;
+    out_normal = rotation * normal;
+    out_along_s = rotation * axis(lightmap_axes.x);
+    out_along_t = rotation * axis(lightmap_axes.y);
 }

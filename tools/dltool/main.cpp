@@ -469,7 +469,7 @@ int cmd_models(std::span<const std::string> args) {
     for (std::size_t number = 0; number < table.models.size(); ++number) {
         const auto& model = table.models[number];
         std::cout << number << '\t' << (model.file.empty() ? "-" : model.file) << "\tscale " << model.scale
-                  << "\tlight " << model.light.lit << ' ' << model.light.highlight << ' ' << model.light.ambient;
+                  << "\tlight " << model.light.diffuse << ' ' << model.light.specular << ' ' << model.light.ambient;
         if (model.leaves) {
             std::cout << "\tleaves " << *model.leaves;
         }
@@ -593,7 +593,7 @@ int cmd_proplights(std::span<const std::string> args) {
         }
         std::cout << '\n';
     }
-    std::cout << "usual light factors\t" << table.usual.lit << ' ' << table.usual.highlight << ' '
+    std::cout << "usual light factors\t" << table.usual.diffuse << ' ' << table.usual.specular << ' '
               << table.usual.ambient << '\n';
     const auto list = [](std::string_view what, const std::vector<std::uint16_t>& kinds) {
         std::cout << what;
@@ -603,7 +603,7 @@ int cmd_proplights(std::span<const std::string> args) {
         std::cout << '\n';
     };
     list("lit by their models\t", table.lit_by_their_models);
-    list("without highlight\t", table.without_highlight);
+    list("without highlight\t", table.without_specular);
     list("outdoors, lit by their models\t", table.outdoors_lit_by_their_models);
     list("outdoors, without highlight\t", table.outdoors_without_highlight);
     return 0;
@@ -612,7 +612,8 @@ int cmd_proplights(std::span<const std::string> args) {
 std::string traits_text(const odl::data::TextureTraits& traits) {
     using odl::data::TextureTraits;
     constexpr std::pair<TextureTraits::Flag, std::string_view> words[] = {
-        {TextureTraits::Masked, "masked"}, {TextureTraits::Blended, "blended"}, {TextureTraits::TwoSided, "two-sided"},
+        {TextureTraits::AlphaTested, "masked"}, {TextureTraits::AlphaBlended, "blended"},
+        {TextureTraits::DoubleSided, "two-sided"},
         {TextureTraits::Unlit, "unlit"},   {TextureTraits::Sorted, "sorted"},   {TextureTraits::Foliage, "foliage"},
     };
     std::string text;
@@ -712,7 +713,8 @@ constexpr Command commands[] = {
     {"gr2", "<file.gr2> [bones|tracks]", "Summarise the models and animations of a Granny file", cmd_gr2},
     {"gr2tree", "<file.gr2> [depth] [elements]", "Show every structure of a Granny file by its members' names",
      cmd_gr2tree},
-    {"gr2texture", "<file.gr2> <texture> <out.tga>", "Unpack a texture of a Granny file into a picture", cmd_gr2texture},
+    {"gr2texture", "<file.gr2> <texture> <out.tga>", "Decompress a texture of a Granny file into an image",
+     cmd_gr2texture},
     {"gr2check", "<folder>", "Read every Granny file under a folder and say which cannot be read", cmd_gr2check},
     {"terrain", "<game-dir>", "Summarise the overworld's terrain and list what is placed on it", cmd_terrain},
     {"terrainmap", "<game-dir> <out.tga>", "Draw the overworld from above, one pixel for each tile of ground", cmd_terrainmap},

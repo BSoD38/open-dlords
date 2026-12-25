@@ -61,7 +61,7 @@ std::string ModelTable::opened_file(std::string_view name) {
 bool ModelTable::valid_model(const Model& model) {
     const bool exists = !model.file.empty();
     const bool has_parts = !model.animations.empty() || model.leaves || model.second_leaves;
-    const auto factors = {model.light.lit, model.light.highlight, model.light.ambient};
+    const auto factors = {model.light.diffuse, model.light.specular, model.light.ambient};
     return (exists ? valid_file(model.file) : !has_parts) && std::isfinite(model.scale) && model.scale > 0.0F &&
            std::all_of(factors.begin(), factors.end(),
                        [](float factor) { return std::isfinite(factor) && factor >= 0.0F; }) &&
@@ -81,8 +81,8 @@ ModelTable ModelTable::parse(std::span<const std::byte> file) {
     table.models.resize(count);
     for (auto& model : table.models) {
         model = read_model(reader, "model table");
-        model.light.lit = reader.read<float>();
-        model.light.highlight = reader.read<float>();
+        model.light.diffuse = reader.read<float>();
+        model.light.specular = reader.read<float>();
         model.light.ambient = reader.read<float>();
     }
     if (!reader.at_end()) {
@@ -98,7 +98,7 @@ std::vector<std::byte> ModelTable::serialize() const {
     append(file, models.size(), 4);
     for (const auto& model : models) {
         append_model(file, model);
-        for (const float factor : {model.light.lit, model.light.highlight, model.light.ambient}) {
+        for (const float factor : {model.light.diffuse, model.light.specular, model.light.ambient}) {
             append(file, std::bit_cast<std::uint32_t>(factor), 4);
         }
     }

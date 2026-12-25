@@ -1,12 +1,11 @@
 # Segment table
 
 A *segment* is what the game loads at one time: a piece of the overworld, or a group of
-levels that stand side by side in one world. Which levels belong to a segment, where each
-one stands, how far the view reaches, how the fog lies and where the party arrives is not
-in any data file. The segment loader of each executable holds it as code: one case per
-segment number that calls the level reader with a name and ten numbers, and other routines
-with the settings. A routine it calls holds the arrivals the same way, and another makes
-the colour of the fog.
+levels placed side by side in one world. Which levels belong to a segment, where each one is
+placed, the view distance, the fog and where the party arrives is not in any data file. The
+segment loader of each executable holds it as code: one case per segment number that calls
+the level reader with a name and ten numbers, and other routines with the settings. A
+routine it calls holds the arrivals the same way, and another makes the colour of the fog.
 
 | | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
@@ -25,7 +24,7 @@ the colour of the fog.
 | Entry number | `006a33d0` | `007dab38` |
 | Levels loaded, over all segments | 54 | 54 |
 
-Both loaders give the same levels the same places in every segment. They differ in the
+Both loaders give the same levels the same positions in every segment. They differ in the
 [settings](#settings-of-a-segment) of a segment, in the
 [colours of the fog](#the-colour-of-the-fog) and in two of the
 [arrivals](#where-the-party-arrives).
@@ -33,9 +32,9 @@ Both loaders give the same levels the same places in every segment. They differ 
 ## What the loader does
 
 1. Logs `LOAD SEGMENT: %d START` and clears the lists of the previous segment.
-2. Segments 0 to 3 are the overworld: the loader logs `LOAD SEGMENT: %d TERRAIN BEGIN`,
-   sets the settings, calls the arrival routine, builds terrain around the place that
-   routine gave and reads no level.
+2. Segments 0 to 3 are the overworld: the loader logs `LOAD SEGMENT: %d TERRAIN BEGIN`, sets
+   the settings, calls the arrival routine, builds terrain around the position that routine
+   gave and reads no level.
 3. Segments 4 to 50 go through a switch. A case sets the settings and a few globals, fills
    level 0 with a placeholder named `BSPNULL.$$$` (1.5C `0052df30`) and calls the level
    reader once per level. A segment number without a case sets nothing and reads no level.
@@ -58,19 +57,19 @@ so a segment holds at most 15 levels.
 
 ## Arguments of the level reader
 
-The name is in EDX and the numbers are on the stack. Places count *cells* of 1024 world
+The name is in EDX and the numbers are on the stack. Positions are in *cells* of 1024 world
 units.
 
 | Argument | Meaning |
 |---|---|
-| 1, 2 | x and z of the cell where the level's origin stands |
+| 1, 2 | x and z of the cell of the level's origin |
 | 3, 4 | Width and depth of the level's footprint |
 | 5, 6, 7 | Subtracted from x, the height and z of the origin. Always 0 |
-| 8, 9 | x and z of the footprint's lowest corner, counted from the origin |
-| 10 | Non-zero registers the level in the container passed in ECX and leaves out the last step of loading. Always 0 |
+| 8, 9 | x and z of the footprint's lowest corner, relative to the origin |
+| 10 | Non-zero registers the level in the container passed in ECX and skips the last step of loading. Always 0 |
 
 The origin of the level in the world is `(x × 1024, 0, z × 1024)`. Everything in the level's
-files is measured from it: see [level.md](level.md#units-and-axes).
+files is relative to it: see [level.md](level.md#units-and-axes).
 
 The footprint is the rectangle from `(x + min x, z + min z)` to that corner plus width and
 depth. The game finds the level at a position with it (1.5C `00417510`): it takes the first
@@ -127,8 +126,8 @@ Things the table shows:
 - One level can serve several segments with different objects: `INTERIOR_MANOR66` is the
   level of segments 14, 16 and 42, and `DLTOWNMANORA30` of segments 15 and 36.
 - Segment 45 places the same level twelve times, 200 cells apart, each with its own objects.
-- The levels of a segment stand apart: no two footprints overlap, and the closest pair
-  leaves 23 cells between them.
+- The levels of a segment lie apart: no two footprints overlap, and the closest pair leaves
+  23 cells between them.
 - Segment 39 has a case that sets the settings and then stops the game with
   `SCENE #39 DOES NOT EXIST`. Segments 13, 17 to 33 and 51 to 63 have no case. The scene
   tables of segments 32 and 39 are still shipped and name levels that are never loaded.
@@ -148,8 +147,8 @@ Distances are in world units.
 
 | Setting | Passed | Meaning |
 |---|---|---|
-| Water texture | A number in ECX | Which file of the `waterart` folder [the water mirrors](../systems/level-drawing.md#water): the routine picks the name from a table of four (1.5C `00604a38`). A segment that does not call it keeps the texture of the segment before |
-| View distance | One number | Where the far side of the view lies (1.5C `00612824`, the far plane built by `00460b90`) |
+| Water texture | A number in ECX | Which file of the `waterart` folder is the [environment map of the water](../systems/level-drawing.md#water): the routine picks the name from a table of four (1.5C `00604a38`). A segment that does not call it keeps the texture of the segment before |
+| View distance | One number | The distance of the far plane (1.5C `00612824`, the far plane built by `00460b90`) |
 | Fog | A colour rule in ECX, an opacity in EDX, five numbers | See below |
 
 The five numbers of the fog are two ranges and a number that is 1 in every call. The
@@ -170,7 +169,7 @@ opacity is 255 in every call.
   takes `end × view distance ÷ 71680`. The Steam release uses the end as given (`00445cc0`).
 - Numbers 3 and 4 become Direct3D's fog start and fog end (render states 36 and 37), for
   what Direct3D transforms.
-- 255 less the opacity is added to the factor of every vertex (1.5C `00699ab4`).
+- 255 minus the opacity is added to the factor of every vertex (1.5C `00699ab4`).
 
 ### The settings in each release
 
@@ -219,8 +218,8 @@ A rule has a colour for the night and one for the day. Each of red, green and bl
 
     night + (day − night) × daylight
 
-kept between 0 and 255. The Collector's Edition cuts the fraction off and the Steam release
-rounds to the nearest whole number.
+clamped to the range 0 to 255. The Collector's Edition truncates the fraction and the Steam
+release rounds to the nearest integer.
 
 | Rule | Night, 1.5C | Day, 1.5C | Night, Steam | Day, Steam | Set by |
 |---|---|---|---|---|---|
@@ -235,8 +234,8 @@ A number without a rule gives black: 6 and up in the Collector's Edition, 6 and 
 the Steam release. Nothing was found that sets rule 8.
 
 The daylight (1.5C `004390b0`, Steam `00445500`) comes from a table of one number per hour
-(1.5C `00604d00`), taken evenly between the hour and the next by the minutes and seconds,
-the last hour running on into the first:
+(1.5C `00604d00`), interpolated linearly between the hour and the next by the minutes and
+seconds, the last hour wrapping round to the first:
 
 | Hour | 0 to 4 | 5 | 6 | 7 | 8 | 9 to 17 | 18 | 19 | 20 | 21 | 22, 23 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -245,10 +244,10 @@ the last hour running on into the first:
 
 Two more routines of the Collector's Edition ask for the daylight: `0051ac40`, which makes
 [the light of the day on the terrain](../systems/terrain-drawing.md#the-light-of-the-day),
-and the part of the fog routine that passes 0.8 less the daylight, and no less than 0, on
-to `0052cf60`: it is how strongly [the stars](../systems/sky-drawing.md#the-stars) show.
+and the part of the fog routine that passes 0.8 minus the daylight, and no less than 0, on
+to `0052cf60`: it is the intensity of [the stars](../systems/sky-drawing.md#the-stars).
 
-The colours are 16-bit numbers in the data of the executable, from `00604b64` in the
+The colours are 16-bit integers in the data of the executable, from `00604b64` in the
 Collector's Edition and `00754a9c` in the Steam release, and the rules are the cases of a
 switch. The importer takes both from the colour routine itself: see
 [Getting the table](#getting-the-table).
@@ -260,14 +259,14 @@ The Steam release adds two things to the routine, neither of which is imported:
   `00533680` draws anew at random when the hour changes, one time in twelve. A routine that
   makes a colour for a light (`004a4800`) turns grey with it as well. It looks like a kind
   of weather and has not been read further.
-- Rules 7 and 8 mix their colour with that of rule 0 by a share from 0 to 255
-  (`007dadac`). The fog routine sets the share to 255 for these two rules and a countdown
+- Rules 7 and 8 blend their colour with that of rule 0 by a weight from 0 to 255
+  (`007dadac`). The fog routine sets the weight to 255 for these two rules and a countdown
   to 10000 (`00754a98`), which the colour routine lowers by the time of a frame
-  (`007f0580`). Each time it runs out it starts again at 39 and the share moves by 1: up
+  (`007f0580`). Each time it runs out it starts again at 39 and the weight moves by 1: up
   while `008c09b0` is set, down while it is not, and at 0 the rule becomes 1. The frame
   routine sets `008c09b0` in three parts of segment 1. If the time of a frame is in
-  milliseconds, this is a mist that lies in those parts and lifts within 10 seconds
-  outside them, 10 seconds after the segment was loaded at the earliest.
+  milliseconds, this is a mist that lies in those parts and lifts within 10 seconds outside
+  them, 10 seconds after the segment was loaded at the earliest.
 
 The loader sets up the sky (1.5C `0051b650`, Steam `0053f120`) for exactly the segments it
 gives rule 1, in both releases: 15, 36, 37, 39, 40, 41, 43 and 46. The terrain sets up its
@@ -276,8 +275,8 @@ own. The colour routine treats rules 0 and 1 alike. What the sky is made of is i
 
 ### Changes while a segment runs
 
-The frame routine (1.5C `00442b90`, Steam `00451a40`) looks up the level the party stands
-on (1.5C `00417510`), or its place on the terrain, and changes the settings with it. It
+The frame routine (1.5C `00442b90`, Steam `00451a40`) looks up the level the party is on
+(1.5C `00417510`), or its position on the terrain, and changes the settings with it. It
 stores the colour rule itself and calls the parts of the view distance routine and of the
 fog routine that take the numbers alone.
 
@@ -292,13 +291,13 @@ fog routine that take the numbers alone.
 | 0 to 3 | While the flag below is set | Colour rule 4, fog 0 to 640, Direct3D fog −7072 to 7072 | Colour rule 4, fog 0 to 1728, Direct3D fog 0 to half the loader's end |
 
 The flag is `006b01e4` in the Collector's Edition and `007f0f2c` in the Steam release. The
-camera routine sets it from a height and a flag of the place it looks at (1.5C
+camera routine sets it from a height and a flag of the position it looks at (1.5C
 `0051c39a`). The colour of rule 4 suggests the camera being under water; this has not been
 read further.
 
 The rows of segments 45, 47 and 50 are imported, as settings of the levels they hold for:
 levels 2 to 13 of segment 45 and level 2 of segments 47 and 50. `dltool segments` lists
-them. The other rows are not imported: they go by the party's place or by a flag that the
+them. The other rows are not imported: they go by the party's position or by a flag that the
 importer has no way to find, or they set flags of the sky. Nor is the flag that the routine
 sets on level 2 of segments 47 and 50 (1.5C `006a3514`, Steam `007dac8c`), which
 [has the screen cleared to black](#settings-that-are-not-imported).
@@ -307,8 +306,8 @@ The routine notes that it has changed the settings (1.5C `006a3608`) and puts th
 back once, when the party is on level 1 again: the fog from where the fog routine kept the
 loader's numbers (1.5C `00604ce8` and on), the view distance from a number of its own. In
 the Steam release that number is 53248 for segment 45, whose loader sets 65536, so level 1
-is seen less far after a visit to another level than before. The imported table leaves
-this out: level 1 has the segment's settings.
+has a shorter view distance after a visit to another level than before. The imported table
+leaves this out: level 1 has the segment's settings.
 
 ### Settings that are not imported
 
@@ -316,7 +315,7 @@ The zoom is the same for every segment: 1.6 in the Collector's Edition (`0040cbf
 1.3 in the Steam release (`0040f8b0`). The size of the screen is divided by it in
 [the game's perspective](../systems/camera.md#the-perspective).
 
-The rest the loader stores straight into globals, with no routine or text to find them by
+The rest the loader stores straight into globals, with no routine or string to find them by
 in another build of the game:
 
 - A flag at `006b0180` (1.5C) and four numbers from `00614628`. `004653f0` works from
@@ -331,8 +330,8 @@ in another build of the game:
 
 ## Where the party arrives
 
-The arrival routine (1.5C `004400f0`, Steam `00448660`) writes a place in world units and a
-heading for the segment that is being loaded:
+The arrival routine (1.5C `004400f0`, Steam `00448660`) writes a position in world units and
+a heading for the segment that is being loaded:
 
 | | 1.5C | Steam |
 |---|---|---|
@@ -342,16 +341,16 @@ heading for the segment that is being loaded:
 The heading counts 1024 to a full turn, as the
 [angles of a level's objects](level.md#units-and-axes) do.
 
-- **Segment 0** goes by the entry number (1.5C `006a33d0`): 44 places with a heading, for
-  the numbers 0 to 44 without 5, all at height 0. Any other number leaves the place as it
+- **Segment 0** goes by the entry number (1.5C `006a33d0`): 44 positions with a heading, for
+  the numbers 0 to 44 without 5, all at height 0. Any other number leaves the position as it
   was.
-- **Segments 1 to 3** have one place each, whatever the entry number.
-- **A segment with levels** has three numbers and a heading. The routine adds the numbers
-  to the origin of one of the segment's levels (1.5C `0053e460`) and cuts each sum off
-  towards zero. The level reader keeps that origin in the level as three floats, at
-  `+0x1b52c` in the Collector's Edition: `(x × 1024, 0, z × 1024)` of its arguments. The
-  level is the first of the segment, except in segment 40, which counts from its second
-  level, `DLTOWNMAIN72`.
+- **Segments 1 to 3** have one position each, whatever the entry number.
+- **A segment with levels** has three numbers and a heading. The routine adds the numbers to
+  the origin of one of the segment's levels (1.5C `0053e460`) and truncates each sum towards
+  zero. The level reader keeps that origin in the level as three floats, at `+0x1b52c` in
+  the Collector's Edition: `(x × 1024, 0, z × 1024)` of its arguments. The level is the
+  first of the segment, except in segment 40, which counts from its second level,
+  `DLTOWNMAIN72`.
 - A segment number without a case sets nothing.
 
 `dltool segments` lists the arrivals. The releases agree on all of them but two: entry 0 of
@@ -361,8 +360,8 @@ segment 0 is (1084928, 0, 1497600) with heading 768 in the Collector's Edition a
 (1966592, 0, 131584) in the Steam release.
 
 Every arrival of a segment with levels lies inside the footprint of the level it is counted
-from. It also lies inside the box around the geometry of one of the segment's levels, in
-all three directions: in all 28 such segments of the Steam release and in the 27 of the
+from. It also lies inside the bounding box of the geometry of one of the segment's levels,
+on all three axes: in all 28 such segments of the Steam release and in the 27 of the
 Collector's Edition whose level files it ships.
 
 The Steam routine also has a case for segment 20, which the loader reads no level for. It
@@ -372,10 +371,11 @@ counts from a pointer (`03350ba0`) that no other instruction touches.
 
 The routine that changes segment (1.5C `004442f0`) runs the loader and then:
 
-1. If a place came with the change (`006a33e4` set, place at `0315e550`), that place stands
-   in for the arrival. The routine that asks for the change takes a segment, a level and a
-   place (`0045f830`), and the place counts from the origin of that level (`006a33d8`).
-2. Each member of the party is put at the place or near it and turned to the heading
+1. If a position came with the change (`006a33e4` set, position at `0315e550`), that
+   position replaces the arrival. The routine that asks for the change takes a segment, a
+   level and a position (`0045f830`), and the position is relative to the origin of that
+   level (`006a33d8`).
+2. Each member of the party is put at the position or near it and rotated to the heading
    (`00440d80`).
 3. The entry number goes back to 0.
 
@@ -399,8 +399,8 @@ dltool segments <out-dir>/segments.odl    # every segment, the fog colours and t
 
 The importer does not look for the table in the loader's code. It runs the loader:
 
-1. It finds the loader as the routine that pushes the text `LOAD SEGMENT: %d START`, and the
-   segment number as the last global that routine loads before pushing it.
+1. It finds the loader as the routine that pushes the string `LOAD SEGMENT: %d START`, and
+   the segment number as the last global that routine loads before pushing it.
 2. For each segment number from 0 to 63 it writes the number into that global and runs the
    loader in the importer's x86 interpreter with every call replaced: the routine that was
    called does not run, the interpreter takes its arguments off the stack as that routine
@@ -408,7 +408,7 @@ The importer does not look for the table in the loader's code. It runs the loade
    and a segment without saved objects.
 3. A call to the routine that pushes `%s.bsp` is a level being read, and one to the routine
    that pushes `%s.BOL` an object file. The importer notes their arguments.
-4. A call that passes the text `LOAD SEGMENT: %d TERRAIN BEGIN` makes the segment terrain.
+4. A call that passes the string `LOAD SEGMENT: %d TERRAIN BEGIN` makes the segment terrain.
 5. A call to the routine that pushes `waterart/%s` sets the water texture. The names are in
    the table that this routine picks from with a register, which is the address in its one
    instruction of the form `[register × 4 + address]`.
@@ -429,14 +429,14 @@ replaced:
    its first `RET`, loads the segment number and jumps through a table. The entry number is
    the other global it loads there.
 9. The level reader files every level it reads in a table, which is the address in its one
-   instruction of the form `[register × 4 + address]`. The importer points the entry of
-   each level at an address of its own where no memory is.
+   instruction of the form `[register × 4 + address]`. The importer points the entry of each
+   level at an unmapped address of its own.
 10. For each segment with terrain or levels, the importer runs the routine with the entry
-    numbers 0 to 255. When the routine reads where no memory is, the address tells which
-    level it reads and where in a level the origin lies. The importer puts the origin of
-    that level of the segment there, from the level reader's arguments, and starts again.
-    The sums are turned into integers by the C runtime's own routine, which the
-    interpreter runs like any other: it keeps the control word that says how to round.
+    numbers 0 to 255. When the routine reads unmapped memory, the address tells which level
+    it reads and the offset of the origin in a level. The importer puts the origin of that
+    level of the segment there, from the level reader's arguments, and starts again. The
+    sums are turned into integers by the C runtime's own routine, which the interpreter runs
+    like any other: it keeps the control word that says how to round.
 11. Which global holds what shows in a run with three numbers far apart for an origin: the
     three globals that come out near them are x, y and z, in that order. The heading is the
     one other global that any run sets to something other than 0.
@@ -467,20 +467,20 @@ The settings of single levels come from a fourth pass, which runs the frame rout
 17. The frame routine calls the colour routine. So do the loader and a part of the fog
     routine. The importer leaves out the calls that lie between the loader's entry and the
     last call the loader made in any run. Around each call that is left it looks for the
-    routine it belongs to: of the places up to 8192 bytes before it that some instruction
+    routine it belongs to: of the addresses up to 8192 bytes before it that some instruction
     calls, and from which the segment number is loaded before a `RET`, the first from which
     a run arrives at that call. There has to be exactly one such routine.
 18. A run has every call replaced, as for the loader, and each answers the level number,
     which is what the routine that looks up the level under the party would answer. The
-    first page of memory is mapped, as the routine looks at the party's place through a
+    first page of memory is mapped, as the routine looks at the party's position through a
     pointer that nothing has set. The run ends at the call of the colour routine.
 19. The importer runs the routine for each level of each segment. A call of the view
     distance routine, or of a routine that it calls with one number, sets the view
     distance. A call of a routine that the fog routine hands its five numbers on to sets
     the fog, and a store to the global of the colour rule sets the rule. A call of the fog
     routine itself sets both, as it does for the loader.
-20. What a run sets takes the place of the segment's own settings on that level. A level
-    whose settings come out as the segment's has none of its own.
+20. What a run sets replaces the segment's own settings on that level. A level whose
+    settings come out as the segment's has none of its own.
 
 The importer refuses:
 
@@ -490,11 +490,11 @@ The importer refuses:
   texture more than once, a fog whose opacity is not 255 or whose fifth number is not 1,
   and a range that does not start at 0 or more and end past its start;
 - a segment with levels and no settings;
-- a loader in which the arrival routine, the entry number, the three globals of the place
+- a loader in which the arrival routine, the entry number, the three globals of the position
   or the one of the heading cannot be told in the way above;
-- a segment whose arrival reads something that is not there and is not the origin of one of
-  its own levels, sets a part of the place and the heading only, or sets a heading of 1024
-  or more;
+- a segment whose arrival reads unmapped memory that is not the origin of one of its own
+  levels, sets a part of the position and the heading only, or sets a heading of 1024 or
+  more;
 - a loader in which the global of the colour rule or the colour routine cannot be told in
   the way above, and a segment that goes by rule 255;
 - a colour routine that sets another render state than the fog colour or none at all, that
@@ -511,7 +511,7 @@ The importer refuses:
 | `engine/data` (`odl::data`) | Reads the imported file: `SegmentTable`, `Segment`, `SegmentSettings`, `SegmentLevel`, `SegmentArrival`, `SegmentEntry`, `FogColour` |
 
 `Segment::settings_on` gives the settings for the level the party is on. `FogColour::at`
-gives the colour of a rule for a daylight, rounded to the nearest whole number as the Steam
+gives the colour of a rule for a daylight, rounded to the nearest integer as the Steam
 release does, and `SegmentTable::daylight_at` the daylight for an hour and a part of it.
 
 ### The imported file
@@ -546,13 +546,13 @@ settings, and a terrain segment has no levels.
 | u8, chars | Length and text of the level name: letters, digits and `_`, 1 to 31 of them |
 | u8, chars | The same for the name of the object file |
 | i32 × 2 | x and z of the origin, in cells |
-| i32 × 2 | x and z of the footprint's lowest corner, counted from the origin |
+| i32 × 2 | x and z of the footprint's lowest corner, relative to the origin |
 | i32 × 2 | Width and depth of the footprint, above 0 |
 | u8 | 1 when the level has settings of its own, else 0 |
 | f32, u8, f32 × 4 | Only then: the view distance, the colour rule and the two ranges of the fog, as in the segment's settings. The water texture is the segment's |
 
 After the levels comes the segment's own arrival, when the flags say it has one. A segment
-with settings then has a u8 count of entries and the entries, in rising order of their
+with settings then has a u8 count of entries and the entries, in ascending order of their
 number; each is a u8 entry number and an arrival.
 
 | Type | Meaning |
@@ -576,8 +576,8 @@ original data: it belongs in the user's data folder and never in the repository.
 
 ## Open points
 
-- The settings the frame routine changes by the party's place on the terrain and while its
-  flag is set, the sky it takes away in segment 46, and the settings the loader stores
+- The settings the frame routine changes by the party's position on the terrain and while
+  its flag is set, the sky it takes away in segment 46, and the settings the loader stores
   straight into globals, above. None is imported.
 - The opacity that the frame routine stores beside the colour rule is not read. It is 255
   wherever the imported settings come from.

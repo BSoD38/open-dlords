@@ -13,7 +13,7 @@ using namespace odl;
 using formats::LevelBsp;
 using level::lighting_of;
 using level::PointLight;
-using level::sees;
+using level::has_line_of_sight;
 
 namespace {
 
@@ -23,7 +23,7 @@ std::int32_t leaf(std::int32_t number) {
     return -(number + 1);
 }
 
-// A slab of rock from x = -10 to x = 0, as high and as long as the level, with air on both
+// A solid slab from x = -10 to x = 0, as high and as long as the level, with empty space on both
 // sides.
 LevelBsp level_with_a_wall() {
     LevelBsp bsp;
@@ -69,34 +69,34 @@ TEST_CASE("point_lights gives a level's lights their range in level units and th
     CHECK(lights[1].range == 0.0F);
 }
 
-TEST_CASE("sees follows a stretch through the level's tree and stops at solid rock") {
+TEST_CASE("sees traces a segment through the level's BSP tree and stops at a solid leaf") {
     const auto bsp = level_with_a_wall();
 
     SUBCASE("two points on one side of a wall see each other, two on either side do not") {
-        CHECK(sees(bsp, {5, 0, 0}, {50, 3, 9}));
-        CHECK(sees(bsp, {-20, 0, 0}, {-30, 40, -7}));
-        CHECK_FALSE(sees(bsp, {5, 0, 0}, {-20, 0, 0}));
-        CHECK_FALSE(sees(bsp, {-20, 0, 0}, {5, 0, 0}));
-        CHECK_FALSE(sees(bsp, {5, 100, -100}, {-11, -100, 100}));
+        CHECK(has_line_of_sight(bsp, {5, 0, 0}, {50, 3, 9}));
+        CHECK(has_line_of_sight(bsp, {-20, 0, 0}, {-30, 40, -7}));
+        CHECK_FALSE(has_line_of_sight(bsp, {5, 0, 0}, {-20, 0, 0}));
+        CHECK_FALSE(has_line_of_sight(bsp, {-20, 0, 0}, {5, 0, 0}));
+        CHECK_FALSE(has_line_of_sight(bsp, {5, 100, -100}, {-11, -100, 100}));
     }
-    SUBCASE("a point inside the rock sees nothing") {
-        CHECK_FALSE(sees(bsp, {-5, 0, 0}, {5, 0, 0}));
-        CHECK_FALSE(sees(bsp, {-5, 0, 0}, {-5, 9, 0}));
+    SUBCASE("a point inside a solid leaf sees nothing") {
+        CHECK_FALSE(has_line_of_sight(bsp, {-5, 0, 0}, {5, 0, 0}));
+        CHECK_FALSE(has_line_of_sight(bsp, {-5, 0, 0}, {-5, 9, 0}));
     }
     SUBCASE("a point on a plane counts for the side the other point is on") {
-        CHECK(sees(bsp, {0, 0, 0}, {5, 0, 0}));
-        CHECK_FALSE(sees(bsp, {0, 0, 0}, {-5, 0, 0}));
+        CHECK(has_line_of_sight(bsp, {0, 0, 0}, {5, 0, 0}));
+        CHECK_FALSE(has_line_of_sight(bsp, {0, 0, 0}, {-5, 0, 0}));
     }
-    SUBCASE("a stretch that lies in a plane is followed on the plane's front") {
-        CHECK(sees(bsp, {0.0005F, 0, 0}, {-0.0005F, 100, 0}));
-        CHECK_FALSE(sees(bsp, {-0.002F, 0, 0}, {-0.002F, 100, 0}));
+    SUBCASE("a segment that lies in a plane is traced on the plane's front side") {
+        CHECK(has_line_of_sight(bsp, {0.0005F, 0, 0}, {-0.0005F, 100, 0}));
+        CHECK_FALSE(has_line_of_sight(bsp, {-0.002F, 0, 0}, {-0.002F, 100, 0}));
     }
-    SUBCASE("a level without models hides nothing") {
-        CHECK(sees(LevelBsp{}, {5, 0, 0}, {-20, 0, 0}));
+    SUBCASE("a level without models occludes nothing") {
+        CHECK(has_line_of_sight(LevelBsp{}, {5, 0, 0}, {-20, 0, 0}));
     }
 }
 
-TEST_CASE("sees tries every model whose box the stretch comes near, each from where the model stands") {
+TEST_CASE("sees tests every model whose bounding box the segment comes near, each relative to the model's position") {
     auto bsp = level_with_a_wall();
     // A door at x = 200: solid behind the plane through its own origin, 20 wide and high.
     bsp.planes.push_back({{1, 0, 0}, 0.0F, 0});
@@ -111,13 +111,13 @@ TEST_CASE("sees tries every model whose box the stretch comes near, each from wh
     door.kind = LevelBsp::Model::SlidingDoor;
     bsp.models.push_back(door);
 
-    CHECK(sees(bsp, {205, 0, 0}, {209, 0, 0}));
-    CHECK_FALSE(sees(bsp, {205, 0, 0}, {195, 0, 0}));
-    // The door's tree is asked up to 8 units outside its box and no farther.
-    CHECK_FALSE(sees(bsp, {195, 17, 0}, {185, 17, 0}));
-    CHECK(sees(bsp, {195, 19, 0}, {185, 19, 0}));
-    CHECK(sees(bsp, {150, 0, 0}, {181, 0, 0}));
-    CHECK_FALSE(sees(bsp, {150, 0, 0}, {183, 0, 0}));
+    CHECK(has_line_of_sight(bsp, {205, 0, 0}, {209, 0, 0}));
+    CHECK_FALSE(has_line_of_sight(bsp, {205, 0, 0}, {195, 0, 0}));
+    // The door's tree is tested up to 8 units outside its bounding box and no farther.
+    CHECK_FALSE(has_line_of_sight(bsp, {195, 17, 0}, {185, 17, 0}));
+    CHECK(has_line_of_sight(bsp, {195, 19, 0}, {185, 19, 0}));
+    CHECK(has_line_of_sight(bsp, {150, 0, 0}, {181, 0, 0}));
+    CHECK_FALSE(has_line_of_sight(bsp, {150, 0, 0}, {183, 0, 0}));
 }
 
 // The level with the wall and a door in the open: a slab from x = 100 to x = 110, 100 high and
@@ -140,40 +140,40 @@ LevelBsp level_with_a_door() {
     return bsp;
 }
 
-TEST_CASE("sees asks a model that has moved from where the model stands") {
+TEST_CASE("sees tests a model that has moved at its current placement") {
     const auto bsp = level_with_a_door();
     const formats::Vec3 before{50, 0, 30};
     const formats::Vec3 behind{150, 0, 30};
-    CHECK_FALSE(sees(bsp, before, behind));
+    CHECK_FALSE(has_line_of_sight(bsp, before, behind));
 
-    SUBCASE("a door that has slid aside hides what is where it went") {
+    SUBCASE("a door that has slid aside occludes what is behind its new position") {
         const level::Door door{1, 0, level::Door::Kind::Sliding, 2, 200.0F, {}};
         const auto open = level::placements(bsp, std::span(&door, 1), std::vector<float>{200.0F});
-        CHECK(sees(bsp, before, behind, open));
-        CHECK_FALSE(sees(bsp, {50, 0, 230}, {150, 0, 230}, open));
-        CHECK(sees(bsp, {50, 0, 230}, {150, 0, 230}));
+        CHECK(has_line_of_sight(bsp, before, behind, open));
+        CHECK_FALSE(has_line_of_sight(bsp, {50, 0, 230}, {150, 0, 230}, open));
+        CHECK(has_line_of_sight(bsp, {50, 0, 230}, {150, 0, 230}));
 
         const auto ajar = level::placements(bsp, std::span(&door, 1), std::vector<float>{20.0F});
-        CHECK_FALSE(sees(bsp, before, behind, ajar));
-        CHECK(sees(bsp, {50, 0, -15}, {150, 0, -15}, ajar));
+        CHECK_FALSE(has_line_of_sight(bsp, before, behind, ajar));
+        CHECK(has_line_of_sight(bsp, {50, 0, -15}, {150, 0, -15}, ajar));
     }
-    SUBCASE("a door that has turned on its hinge lies along another line") {
-        const level::Door door{1, 0, level::Door::Kind::Turning, 1, 256.0F, {100, 0, 0}};
+    SUBCASE("a door that has rotated about its hinge lies along another line") {
+        const level::Door door{1, 0, level::Door::Kind::Rotating, 1, 256.0F, {100, 0, 0}};
         const auto open = level::placements(bsp, std::span(&door, 1), std::vector<float>{256.0F});
-        // It now reaches from x = 100 to x = 160, between z = -10 and z = 0.
-        CHECK(sees(bsp, before, behind, open));
-        CHECK_FALSE(sees(bsp, {130, 0, -30}, {130, 0, 30}, open));
-        CHECK(sees(bsp, {130, 0, -30}, {130, 0, 30}));
-        CHECK(sees(bsp, {130, 0, 5}, {130, 0, 30}, open));
+        // It now extends from x = 100 to x = 160, between z = -10 and z = 0.
+        CHECK(has_line_of_sight(bsp, before, behind, open));
+        CHECK_FALSE(has_line_of_sight(bsp, {130, 0, -30}, {130, 0, 30}, open));
+        CHECK(has_line_of_sight(bsp, {130, 0, -30}, {130, 0, 30}));
+        CHECK(has_line_of_sight(bsp, {130, 0, 5}, {130, 0, 30}, open));
     }
-    SUBCASE("the level itself and a model without a place stand as the file has them") {
+    SUBCASE("the level itself and a model without a placement stay as the file has them") {
         const std::vector<level::ModelPlacement> world_alone(1);
-        CHECK_FALSE(sees(bsp, before, behind, world_alone));
-        CHECK_FALSE(sees(bsp, {5, 0, 0}, {-20, 0, 0}, world_alone));
+        CHECK_FALSE(has_line_of_sight(bsp, before, behind, world_alone));
+        CHECK_FALSE(has_line_of_sight(bsp, {5, 0, 0}, {-20, 0, 0}, world_alone));
     }
 }
 
-TEST_CASE("lighting_of lets through an open door the light that the door hides when shut") {
+TEST_CASE("lighting_of lets through an open door the light that the door occludes when shut") {
     const auto bsp = level_with_a_door();
     const std::vector<PointLight> lights{{{150, 0, 30}, 500.0F, grey(1.0F)}};
     const level::Door door{1, 0, level::Door::Kind::Sliding, 2, 200.0F, {}};
@@ -183,28 +183,28 @@ TEST_CASE("lighting_of lets through an open door the light that the door hides w
     CHECK(lighting_of(lights, bsp, {50, 0, 30}, 30.0F, usual, open).lights.size() == 1);
 }
 
-TEST_CASE("sees comes to an end in a file whose tree is not one") {
+TEST_CASE("sees terminates on a file whose tree is malformed") {
     auto bsp = level_with_a_wall();
-    SUBCASE("nodes that lead back to themselves") {
+    SUBCASE("nodes that form a cycle") {
         bsp.nodes[1].children = {0, 0};
-        CHECK(sees(bsp, {5, 0, 0}, {-20, 0, 0}));
+        CHECK(has_line_of_sight(bsp, {5, 0, 0}, {-20, 0, 0}));
     }
-    SUBCASE("children and planes that do not exist") {
+    SUBCASE("children and planes out of range") {
         bsp.nodes[0].children = {7, leaf(9)};
-        CHECK(sees(bsp, {5, 0, 0}, {-20, 0, 0}));
+        CHECK(has_line_of_sight(bsp, {5, 0, 0}, {-20, 0, 0}));
         bsp.nodes[0].plane = 5;
-        CHECK(sees(bsp, {5, 0, 0}, {-20, 0, 0}));
+        CHECK(has_line_of_sight(bsp, {5, 0, 0}, {-20, 0, 0}));
         bsp.models[0].head_nodes[0] = -40;
-        CHECK(sees(bsp, {5, 0, 0}, {-20, 0, 0}));
+        CHECK(has_line_of_sight(bsp, {5, 0, 0}, {-20, 0, 0}));
     }
 }
 
-TEST_CASE("lighting_of keeps the two lights that are strongest at the middle of a thing, the strongest first") {
+TEST_CASE("lighting_of keeps the two most intense lights at the centre of an object, the most intense first") {
     const LevelBsp open;
     const std::vector<PointLight> lights{
-        {{100, 0, 0}, 200.0F, grey(1.0F)},       // half its strength left: 0.5 in each colour
+        {{100, 0, 0}, 200.0F, grey(1.0F)},       // attenuated to half its intensity: 0.5 in each channel
         {{0, 50, 0}, 200.0F, grey(0.5F)},        // three quarters of half as much
-        {{0, 0, -10}, 400.0F, {1.0F, 0.0F, 0.0F}}, // nearly all of one colour, which outweighs the first
+        {{0, 0, -10}, 400.0F, {1.0F, 0.0F, 0.0F}}, // nearly all of one channel, which outweighs the first
     };
 
     const auto lighting = lighting_of(lights, open, {0, 0, 0}, 0.0F, usual);
@@ -216,18 +216,18 @@ TEST_CASE("lighting_of keeps the two lights that are strongest at the middle of 
     CHECK(lighting.lights[1].source == 0);
     CHECK(lighting.lights[1].range == 200.0F);
     CHECK(lighting.lights[1].colour == level::Colour{1.33F, 1.33F, 1.33F});
-    // A third of what the main light has left at the middle, times the ambient factor of a half.
+    // A third of the main light's attenuated intensity at the centre, times the ambient factor of a half.
     CHECK(lighting.ambient[0] == doctest::Approx(0.975F * 0.33F * 0.5F));
     CHECK(lighting.ambient[1] == 0.0F);
     CHECK(lighting.ambient[2] == 0.0F);
 
-    SUBCASE("a thing takes of its lights what its factors say") {
+    SUBCASE("an object takes of its lights what its factors say") {
         const auto dim = lighting_of(lights, open, {0, 0, 0}, 0.0F, {0.6F, 0.0F, 1.9F});
         CHECK(dim.lights[0].colour[0] == doctest::Approx(0.6F));
         CHECK(dim.lights[1].colour[2] == doctest::Approx(0.6F));
         CHECK(dim.ambient[0] == doctest::Approx(0.975F * 0.33F * 1.9F));
     }
-    SUBCASE("of two lights of one strength the earlier comes first") {
+    SUBCASE("of two lights of equal intensity the earlier comes first") {
         const std::vector<PointLight> twins{
             {{0, 0, 30}, 60.0F, grey(1.0F)}, {{0, 30, 0}, 60.0F, grey(1.0F)}, {{30, 0, 0}, 60.0F, grey(1.0F)}};
         const auto chosen = lighting_of(twins, open, {0, 0, 0}, 0.0F, usual);
@@ -240,7 +240,7 @@ TEST_CASE("lighting_of keeps the two lights that are strongest at the middle of 
     }
 }
 
-TEST_CASE("lighting_of takes a light that reaches the ball of a thing, even one too far to light its middle") {
+TEST_CASE("lighting_of takes a light that reaches an object's bounding sphere, even one too far to light its centre") {
     const LevelBsp open;
     const std::vector<PointLight> lights{{{300, 0, 0}, 200.0F, grey(1.0F)}};
 
@@ -254,7 +254,7 @@ TEST_CASE("lighting_of takes a light that reaches the ball of a thing, even one 
     CHECK(lighting.lights[0] == level::ObjectLighting::Light{0, 200.0F, {1.33F, 1.33F, 1.33F}});
     CHECK(lighting.ambient == level::Colour{});
 
-    SUBCASE("such a light comes after any that lights the middle") {
+    SUBCASE("such a light comes after any that lights the centre") {
         const std::vector<PointLight> both{{{300, 0, 0}, 200.0F, grey(1.0F)}, {{0, 190, 0}, 200.0F, grey(0.1F)}};
         const auto chosen = lighting_of(both, open, {0, 0, 0}, 150.0F, usual);
         REQUIRE(chosen.lights.size() == 2);
@@ -263,7 +263,7 @@ TEST_CASE("lighting_of takes a light that reaches the ball of a thing, even one 
     }
 }
 
-TEST_CASE("lighting_of sums a light that reaches less than a world unit as reaching one") {
+TEST_CASE("lighting_of sums a light with a range of less than a world unit as having a range of one") {
     const LevelBsp open;
     const std::vector<PointLight> lights{{{0, 0, 0}, 0.0F, grey(0.8F)}};
 
@@ -274,7 +274,7 @@ TEST_CASE("lighting_of sums a light that reaches less than a world unit as reach
     CHECK(lighting.ambient[0] == doctest::Approx(0.8F * 0.33F * 0.5F));
 }
 
-TEST_CASE("lighting_of leaves out the lights that do not see the middle of a thing") {
+TEST_CASE("lighting_of skips the lights with no line of sight to the centre of an object") {
     const auto bsp = level_with_a_wall();
     const std::vector<PointLight> lights{
         {{-30, 0, 0}, 500.0F, grey(1.0F)}, // behind the wall
@@ -286,7 +286,7 @@ TEST_CASE("lighting_of leaves out the lights that do not see the middle of a thi
     REQUIRE(lighting.lights.size() == 1);
     CHECK(lighting.lights[0].source == 1);
 
-    // A thing whose middle is in the rock has no light at all.
+    // An object whose centre is in a solid leaf has no light at all.
     CHECK(lighting_of(lights, bsp, {-5, 10, 0}, 30.0F, usual).lights.empty());
 }
 
@@ -306,7 +306,7 @@ TEST_CASE("lighting_of takes a light that a prop carries through a wall") {
     CHECK(lighting_of(lights, bsp, {-5, 10, 0}, 30.0F, usual).lights.size() == 1);
 }
 
-TEST_CASE("carried_lights makes the lights of a prop's kind where the game puts them") {
+TEST_CASE("carried_lights creates the lights of a prop's kind at the positions the game gives them") {
     data::PropLightTable table;
     table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 51, 0}, 1024},
                     {3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 180, 80}, 1024, true},
@@ -320,26 +320,26 @@ TEST_CASE("carried_lights makes the lights of a prop's kind where the game puts 
     formats::PropRecord kind;
     kind.flags = formats::PropRecord::Sized;
     kind.height = 64.0F;
-    const level::BonePlace no_bones = [](std::string_view) { return std::optional<formats::Vec3>(); };
+    const level::BonePosition no_bones = [](std::string_view) { return std::optional<formats::Vec3>(); };
     const auto wick_at = [](const formats::Vec3& place) {
-        return level::BonePlace([place](std::string_view bone) {
+        return level::BonePosition([place](std::string_view bone) {
             return bone == "Wick" ? std::optional(place) : std::nullopt;
         });
     };
-    const auto check_place = [](const PointLight& light, const formats::Vec3& place) {
+    const auto check_position = [](const PointLight& light, const formats::Vec3& place) {
         CHECK(light.position.x == doctest::Approx(place.x));
         CHECK(light.position.y == doctest::Approx(place.y));
         CHECK(light.position.z == doctest::Approx(place.z));
     };
 
-    SUBCASE("over the prop by the height of its kind, in level units and colours from 0 to 1") {
+    SUBCASE("above the prop by the height of its kind, in level units and colours from 0 to 1") {
         const auto lights = level::carried_lights(table, prop, kind, no_bones);
         REQUIRE(lights.size() == 1);
-        // 96 and twice 64 over 320, a sixteenth of it in level units.
+        // 96 and twice 64 above 320, a sixteenth of it in level units.
         CHECK(lights[0].position == formats::Vec3{100, 34, -30});
         CHECK(lights[0].range == 64.0F);
         CHECK(lights[0].colour == level::Colour{1.0F, 0.2F, 0.0F});
-        CHECK(!lights[0].hidden_by_walls);
+        CHECK(!lights[0].occluded_by_walls);
     }
     SUBCASE("a kind without a size of its own counts as 512 high") {
         kind.flags = 0;
@@ -358,22 +358,22 @@ TEST_CASE("carried_lights makes the lights of a prop's kind where the game puts 
         kind.emitter = -1;
         CHECK(level::carried_lights(table, prop, kind, wick_at({1616, 400, -448})).size() == 1);
     }
-    SUBCASE("a light at a bone that the model lacks is left out") {
+    SUBCASE("a light at a bone that the model lacks is skipped") {
         kind.emitter = 2;
         CHECK(level::carried_lights(table, prop, kind, no_bones).size() == 1);
     }
-    SUBCASE("ahead and aside turn with the prop") {
+    SUBCASE("the ahead and aside offsets rotate with the prop") {
         prop.kind = 4;
         auto lights = level::carried_lights(table, prop, kind, no_bones);
         REQUIRE(lights.size() == 1);
-        check_place(lights[0], {102, 20, -20});
+        check_position(lights[0], {102, 20, -20});
 
         prop.angles = {100, 256, 300};
         lights = level::carried_lights(table, prop, kind, no_bones);
         REQUIRE(lights.size() == 1);
-        check_place(lights[0], {110, 20, -32});
+        check_position(lights[0], {110, 20, -32});
     }
-    SUBCASE("a light may stand between a bone and the prop") {
+    SUBCASE("a light may be positioned between a bone and the prop") {
         prop.kind = 5;
         const auto lights = level::carried_lights(table, prop, kind, wick_at({1680, 480, -400}));
         REQUIRE(lights.size() == 1);
@@ -385,7 +385,7 @@ TEST_CASE("carried_lights makes the lights of a prop's kind where the game puts 
     }
 }
 
-TEST_CASE("wall_lights makes the lights that a prop's kind paints on walls, apart from those it carries") {
+TEST_CASE("wall_lights makes the lights that a prop's kind bakes into the lightmap, apart from those it carries") {
     data::PropLightTable table;
     table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 51, 0}, 1024},
                     {3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 180, 80}, 1024, true},
@@ -396,8 +396,8 @@ TEST_CASE("wall_lights makes the lights that a prop's kind paints on walls, apar
     formats::PropRecord kind;
     kind.flags = formats::PropRecord::Sized;
     kind.height = 64.0F;
-    const level::BonePlace no_bones = [](std::string_view) { return std::optional<formats::Vec3>(); };
-    const level::BonePlace wick = [](std::string_view bone) {
+    const level::BonePosition no_bones = [](std::string_view) { return std::optional<formats::Vec3>(); };
+    const level::BonePosition wick = [](std::string_view bone) {
         return bone == "Wick" ? std::optional(formats::Vec3{1616, 400, -448}) : std::nullopt;
     };
 
@@ -407,7 +407,7 @@ TEST_CASE("wall_lights makes the lights that a prop's kind paints on walls, apar
         CHECK(lights[0] == level::WallLight{{100, 34, -30}, 64, {255, 180, 80}});
         CHECK(level::carried_lights(table, prop, kind, no_bones).size() == 1);
     }
-    SUBCASE("a kind with an emitter paints the lights that come with one, each where its bone is") {
+    SUBCASE("a kind with an emitter bakes the lights that come with one, each at its bone's position") {
         kind.emitter = 2;
         const auto lights = level::wall_lights(table, prop, kind, wick);
         REQUIRE(lights.size() == 2);

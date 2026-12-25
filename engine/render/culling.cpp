@@ -1,4 +1,4 @@
-#include "engine/render/sight.h"
+#include "engine/render/culling.h"
 
 #include <algorithm>
 #include <array>
@@ -6,7 +6,7 @@
 
 namespace odl::render {
 
-bool out_of_sight(const glm::mat4& to_clip, const Box& box) {
+bool outside_frustum(const glm::mat4& to_clip, const BoundingBox& box) {
     std::array<glm::vec4, 8> corners;
     for (std::size_t corner = 0; corner < corners.size(); ++corner) {
         corners[corner] = to_clip * glm::vec4((corner & 1U) != 0 ? box.high.x : box.low.x,
@@ -48,7 +48,7 @@ DepthSlices::DepthSlices(std::span<const float> depths) {
         return;
     }
     const auto [nearest, farthest] = std::minmax_element(depths.begin(), depths.end());
-    // What is nearer than this share of the farthest is all in the first slice.
+    // Anything nearer than this fraction of the farthest depth falls in the first slice.
     constexpr float least_share = 1.0F / 4096.0F;
     nearest_ = std::max(*nearest, *farthest * least_share);
     if (nearest_ > 0.0F && *farthest > nearest_) {

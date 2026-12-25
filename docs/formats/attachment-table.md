@@ -1,9 +1,9 @@
 # The attachment table
 
-What a creature wears and holds is drawn as models of their own, each hung on a bone of the
-creature's body. Which bone a thing goes to, which model is shown for it, and whether the
-creature is drawn mirrored are not in a data file. They are rules of the game's code and a
-few small tables in the executable.
+What a creature wears and holds is drawn as models of their own, each attached to a bone of
+the creature's body. Which bone an item goes to, which model is shown for it, and whether
+the creature is drawn mirrored are not in a data file. They are rules of the game's code and
+a few small tables in the executable.
 
 | | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
@@ -28,10 +28,10 @@ models. How the game uses them is in
 
 ## Sockets
 
-The code names a place on a body by a number, a socket. The table of sockets holds 28
-pointers to the names of bones, and the routine that attaches an item finds the bone of
-that name in the body's model with Granny's `GrannyFindBoneByName`: the name has to match
-letter for letter. The routine does not check the number against the table.
+The code names an attachment point on a body by a number, a socket. The table of sockets
+holds 28 pointers to the names of bones, and the routine that attaches an item finds the
+bone of that name in the body's model with Granny's `GrannyFindBoneByName`: the name has to
+match letter for letter. The routine does not check the number against the table.
 
 The routine that dresses a creature names six sockets itself, and the one that gives a
 creature the hair of its body a seventh:
@@ -54,7 +54,7 @@ the game uses those was not read.
 
 A body is a number of the [body table](body-table.md).
 
-- **Mirrored.** The routine that makes a creature's object marks the object of a monster
+- **Mirrored.** The routine that makes a creature's object flags the object of a monster
   whose creature number is odd as mirrored, unless its body is one of a list that the
   routine holds: 51 of the 162 bodies. A body past the table is mirrored.
 - **The shield.** One routine gives the socket of a creature's shield by its body. 78
@@ -99,29 +99,29 @@ dltool attachments <out-dir>/attachments.odl    # the sockets, each body's rules
 
 The importer (`extract_attachments`) works without fixed addresses:
 
-1. It looks for the text `HandRBase` and for a table of pointers in the data that starts
-   with it. The game never checks a socket's number, so the table is taken to be as long
-   as names of bones follow one another.
-2. It looks for the text `DAK: INVALID ATTACHITEM RECORD FOR OBJECT: %d`, which the
-   routine that attaches an item reports when it is handed none. The routine that dresses
-   a creature is the one that calls it in the most places, four at the least.
+1. It looks for the string `HandRBase` and for a table of pointers in the data that starts
+   with it. The game never checks a socket's number, so the table is taken to be as long as
+   names of bones follow one another.
+2. It looks for the string `DAK: INVALID ATTACHITEM RECORD FOR OBJECT: %d`, which the
+   routine that attaches an item reports when it is handed none. The routine that dresses a
+   creature is the one that calls it in the most places, four at the least.
 3. It runs each routine that the dresser calls in the importer's x86 interpreter, for
    every body of the body table and for one number past them. The one that picks the
    shoulders takes a body and a side and has to give a socket of the table for each. The
    one that picks the shield takes a creature: what it reads first of the game's memory
    is the creature's body, and the importer hands it one body after another there. One
    routine and no more has to fit each of the two.
-4. The routine that picks the hair is not called by the dresser itself but by one that
-   the dresser calls. Among those the importer looks for the ones that take 12 bytes off
-   the stack, and runs each for every body and every kind of helm from 0 to 5 with three
-   zeros on the stack. The one that gives numbers of 16 bits, not the same for all
-   bodies, and none for a body past the table is the routine.
-5. The routine that makes a creature's object is one that calls the set-up of a body,
-   which the import of the [body table](body-table.md#getting-the-table) has found, in two
-   places or more. The importer runs it for an odd creature and an even one of each body,
-   with every routine it calls stood in for by one that hands back the same empty block
-   of memory. The one byte of that block that is 1 for the odd creature and 0 for the even
-   one is the mark, and a body whose odd creature lacks it is never mirrored.
+4. The routine that picks the hair is not called by the dresser itself but by one that the
+   dresser calls. Among those the importer looks for the ones that take 12 bytes off the
+   stack, and runs each for every body and every kind of helm from 0 to 5 with three zeros
+   on the stack. The one that gives 16-bit numbers, not the same for all bodies, and none
+   for a body past the table is the routine.
+5. The routine that makes a creature's object is one that calls the set-up of a body, which
+   the import of the [body table](body-table.md#getting-the-table) has found, in two places
+   or more. The importer runs it for an odd creature and an even one of each body, with
+   every routine it calls replaced by a stub that hands back the same empty block of memory.
+   The one byte of that block that is 1 for the odd creature and 0 for the even one is the
+   flag, and a body whose odd creature lacks it is never mirrored.
 6. Among the routines that the attaching routine calls it looks for those that take a body
    and a model and give the model back unchanged for numbers that no table holds. It runs
    each with the body and the model of every record that the routine reads, and notes

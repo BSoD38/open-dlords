@@ -11,9 +11,9 @@
 
 namespace odl::formats {
 
-// The overworld: a square of blocks, each a square of cells. Block b lies at column b % 16
-// along x and row b / 16 along z. Every TERRDATA file keeps its data by block, so that one
-// block can be read without the others.
+// The overworld: a square grid of blocks, each a square grid of cells. Block b lies at column
+// b % 16 along x and row b / 16 along z. Every TERRDATA file keeps its data by block, so that
+// one block can be read without the others.
 struct Terrain {
     static constexpr std::size_t blocks_per_side = 16;
     static constexpr std::size_t block_count = blocks_per_side * blocks_per_side;
@@ -24,7 +24,7 @@ struct Terrain {
     static constexpr float angle_units_per_turn = 1024.0F;
 };
 
-// TERRDATA.GRD: the height of the ground at every corner of a cell.
+// TERRDATA.GRD: the heightmap, the height of the ground at every corner of a cell.
 struct TerrainGridHeader {
     static constexpr std::size_t size = 24;
     static constexpr std::size_t block_bytes = Terrain::points_per_side * Terrain::points_per_side * 10;
@@ -57,8 +57,8 @@ struct TerrainGrid {
     const Point& at(std::size_t x, std::size_t z) const { return points[z * Terrain::points_per_side + x]; }
 };
 
-// TERRDATA.QAD: over each block a quadtree, whose smallest nodes are the tiles of 2 x 2
-// cells that carry the ground's texture.
+// TERRDATA.QAD: over each block a quadtree, whose leaf nodes are the tiles of 2 x 2 cells
+// that carry the ground's texture.
 struct TerrainQuadHeader {
     static constexpr std::size_t size = 20;
 
@@ -79,7 +79,7 @@ struct TerrainQuadtree {
     struct Node {
         // The larger, the farther away the game still draws the node's four children.
         float roughness = 0;
-        // Among the node's corners, the middles of its sides and its centre.
+        // Among the node's corners, the midpoints of its edges and its centre.
         float highest = 0;
 
         bool operator==(const Node&) const = default;
@@ -88,7 +88,7 @@ struct TerrainQuadtree {
     // A frame of roadway/roadway.al8 drawn over the tile.
     struct Road {
         std::uint8_t piece = 0;
-        std::uint8_t turns = 0;
+        std::uint8_t quarter_turns = 0;
         bool flipped = false;
 
         bool operator==(const Road&) const = default;
@@ -99,7 +99,7 @@ struct TerrainQuadtree {
         // Neighbouring tiles agree on the kind of ground at a corner, not on its number.
         std::array<std::uint8_t, 4> ground{};
         std::uint16_t texture = 0; // into TERRDATA.TEX
-        std::uint8_t turns = 0;    // of the texture
+        std::uint8_t quarter_turns = 0;    // 90-degree rotations of the texture
         bool flipped = false;
         bool water = false;
         std::optional<Road> road;
@@ -111,7 +111,7 @@ struct TerrainQuadtree {
         bool operator==(const Tile&) const = default;
     };
 
-    // levels[0] holds the tiles' nodes, levels[6] the one node that spans the block. Each
+    // levels[0] holds the tiles' nodes, levels[6] the root node that spans the block. Each
     // is rows along x.
     std::array<std::vector<Node>, level_count> levels;
     std::vector<Tile> tiles;
@@ -131,12 +131,13 @@ struct TerrainQuadtree {
 struct TerrainTextureIndex {
     static constexpr std::size_t size = 0x5004;
     static constexpr std::size_t capacity = 2560;
-    static constexpr std::size_t side = 256;
-    static constexpr std::size_t small_side = 128;
-    static constexpr std::size_t texture_bytes = (side * side + small_side * small_side) * 2;
+    static constexpr std::size_t texture_size = 256;
+    static constexpr std::size_t small_texture_size = 128;
+    static constexpr std::size_t texture_bytes =
+        (texture_size * texture_size + small_texture_size * small_texture_size) * 2;
 
     struct Entry {
-        // The ground at the picture's bottom left, bottom right, top right and top left.
+        // The ground at the texture's bottom left, bottom right, top right and top left.
         std::array<std::uint8_t, 4> ground{};
         std::uint32_t offset = 0;
     };
@@ -148,7 +149,7 @@ struct TerrainTextureIndex {
 
 struct TerrainTexture {
     std::vector<std::uint16_t> pixels;       // RGB565, 256 x 256, rows top to bottom
-    std::vector<std::uint16_t> small_pixels; // the same picture at 128 x 128
+    std::vector<std::uint16_t> small_pixels; // the same texture at 128 x 128
 
     static TerrainTexture parse(std::span<const std::byte> texture);
 };
@@ -177,7 +178,7 @@ struct TerrainObject {
 
     Kind kind = Kind::Prop;
     std::int16_t number = 0;
-    // In world units. A height of 0 stands for the ground at that place.
+    // In world units. A height of 0 stands for the ground at that position.
     Vec3 position;
     Vec3 angles;
     float scale = 1;
@@ -205,7 +206,7 @@ struct TerrainPlacement {
     // The game makes the object only when Present is set and Gone is not. The bits 0x02,
     // 0x04, 0x08 and 0x20 each set a flag of a monster.
     std::uint16_t flags = 0;
-    // What the game hands to the routine that makes a monster.
+    // What the game passes to the routine that makes a monster.
     std::uint16_t spawn_option = 0;
     std::int32_t spawn_flags = 0;
     Vec3 position; // in world units

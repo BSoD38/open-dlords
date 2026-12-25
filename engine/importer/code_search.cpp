@@ -22,8 +22,8 @@ std::vector<std::uint32_t> find_text(const PeImage& image, std::string_view text
     for (const auto& section : image.sections()) {
         const auto data = image.file_data(section);
         for (std::size_t i = 0; i + text.size() < data.size(); ++i) {
-            // A constant can lie right up against a string, which the compiler starts on
-            // a four-byte boundary.
+            // A constant can lie right up against a string, which the compiler aligns
+            // to four bytes.
             const bool starts_a_string = i == 0 || data[i - 1] == std::byte{0} || (section.address + i) % 4 == 0;
             const bool matches = std::equal(text.begin(), text.end(), data.begin() + static_cast<std::ptrdiff_t>(i),
                                             [](char c, std::byte b) { return static_cast<std::byte>(c) == b; });

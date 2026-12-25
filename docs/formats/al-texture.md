@@ -1,8 +1,8 @@
 # AL8 and AL4 textures
 
 Used in `efxgfx/`, `sprites/`, `sky/` and `roadway/` for effects, billboards and the moon.
-One file holds a stack of equally sized frames: animation frames for effects, phases for the
-moon.
+One file holds an array of equally sized frames: animation frames for effects, phases for
+the moon.
 
 | Offset | Type | Meaning |
 |---|---|---|

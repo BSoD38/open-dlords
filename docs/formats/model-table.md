@@ -1,10 +1,10 @@
 # Model table
 
 A prop is drawn with a model, and which one is a number in the prop's
-[`D6PROP.DAT`](data-tables.md#d6propdat) record. The number leads into a table that is not
-in a data file: each executable holds it as initialised data. It names the Granny file of
-each model, the scale the model is drawn at, the animation files that belong to it, and for
-a tree or a bush the sprites that are its leaves.
+[`D6PROP.DAT`](data-tables.md#d6propdat) record. The number is an index into a table that is
+not in a data file: each executable holds it as initialised data. It names the Granny file
+of each model, the scale the model is drawn at, the animation files that belong to it, and
+for a tree or a bush the sprites that are its leaves.
 
 | | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
@@ -84,7 +84,7 @@ talking and twitching of the head on a chest. A model has seven animations at mo
 ### Leaves
 
 A model with a sprite kind at 0x62 has leaves that are [sprites](sprite-kinds.md), not part
-of its meshes. The loader fetches the picture and the size of that kind. For model 18 alone
+of its meshes. The loader fetches the texture and the size of that kind. For model 18 alone
 it also fetches the kind after it, as a second kind of leaves.
 
 After the game has drawn the meshes of such a model it goes through the bones of the
@@ -99,36 +99,36 @@ The [Granny files](gr2.md) of all models with leaves have such bones: from 22 to
 second model of that file, model 14, with one kind of leaves only, so the `BLeafBase…`
 bones of that one carry none.
 
-A leaf is a square that faces the eye, with the bone at its centre. Its side is
+A leaf is a camera-facing quad, a billboard, with the bone at its centre. Its size is
 
 ```
 scale of the object / scale of the model × size of the sprite kind
 ```
 
-which for a prop of the overworld's scenery is the scale in the prop's record times the
-size of the kind. The sway of the kind plays no part. How the square is stood up, lit and
-drawn is in [model-drawing.md](../systems/model-drawing.md#leaves).
+which for a prop of the overworld's scenery is the scale in the prop's record times the size
+of the kind. The sway of the kind plays no part. How the quad is oriented, lit and drawn is
+in [model-drawing.md](../systems/model-drawing.md#leaves).
 
-Leaves move with a wind that is the same for all of them. It is two numbers, a strength
-and a phase, both in units of 1/1024 of a turn. Once a frame (`0052b9b0`, Steam
-`005508a0`) the game
+Leaves move with a wind that is the same for all of them. It is two numbers, an amplitude
+and a phase, both in units of 1/1024 of a turn. Once a frame (`0052b9b0`, Steam `005508a0`)
+the game
 
-1. advances a gust angle by `(r + 64) × t / 6`, `r` being a random whole number from 0 to
-   191 and `t` the time of the frame in seconds, and takes its sine `s`,
-2. sets the strength to `32 × s`,
+1. advances a gust angle by `(r + 64) × t / 6`, `r` being a random integer from 0 to 191 and
+   `t` the time of the frame in seconds, and takes its sine `s`,
+2. sets the amplitude to `32 × s`,
 3. advances the phase by `256 × t / (1.8 − s)`, so the leaves sway quicker while the gust
    is up.
 
 `t` is the mean of the last seven frames, each counted for a tenth of a second at most.
 
-Leaf `i` of a skeleton of `n` bones, `i` being the number of its bone, is
+Leaf `i` of a skeleton of `n` bones, `i` being the index of its bone, is
 
 ```
 w = sin(96 × i + 512 × i / n + phase)
 ```
 
-through its sway. It is rolled about the line of sight by `strength × w`, to the left for
-a positive angle, and slid by `0.05 × w` of its side to its right and by `0.033 × w` of it
+through its sway. It is rolled about the view direction by `amplitude × w`, to the left for
+a positive angle, and offset by `0.05 × w` of its size to its right and by `0.033 × w` of it
 to its top. So the leaves of a tree do not move in step.
 
 The tree and bush models have leaves: twelve models that the overworld's scenery uses,
@@ -142,22 +142,22 @@ overworld and not the object files of the levels.
 
 One creature has leaves as well. The routine that sets up the
 [bodies](body-table.md#what-the-set-up-does) of creatures gives one of them the sprite kind
-29, whose picture is `TREANTA.AL8`, with the scale 10.
+29, whose texture is `TREANTA.AL8`, with the scale 10.
 
 ### Light
 
 Each prop takes the three numbers at 0x54 from its model. They are the factors of
-[the light on a model](../systems/model-drawing.md#the-sums): the first is for the light
-that falls on a face, the second for the highlight, the third for the ambient light. Where
-there is no terrain the game uses a model's numbers only for props of 46 kinds that its code
-lists (`0048d480`), and its usual factors for every other object
+[the light on a model](../systems/model-drawing.md#the-sums): the first is for the diffuse
+light, the second for the specular highlight, the third for the ambient light. Where there
+is no terrain the game uses a model's numbers only for props of 46 kinds that its code lists
+(`0048d480`), and its usual factors for every other object
 ([prop-lights.md](prop-lights.md#the-light-factors-of-a-kind)).
 
-Most models have 0, 1 and 0.5: with them a model would take no light on its faces. No kind
-that the code lists has such a model. The trees have 0, 1 and 0.33, some forty doors, gates
-and switches have 1.33, 0 and 0.5, and fifteen bushes and tufts of grass have 0.6, 0 and
-1.9. The two islands of the shadow realm have 1, 0.5 and 1. Of the 3,650 props placed in
-the Collector's Edition, 665 are of a listed kind, 429 of them bushes.
+Most models have 0, 1 and 0.5: with them a model would take no diffuse light. No kind that
+the code lists has such a model. The trees have 0, 1 and 0.33, some forty doors, gates and
+switches have 1.33, 0 and 0.5, and fifteen bushes and tufts of grass have 0.6, 0 and 1.9.
+The two islands of the shadow realm have 1, 0.5 and 1. Of the 3,650 props placed in the
+Collector's Edition, 665 are of a listed kind, 429 of them bushes.
 
 ## Getting the table
 
@@ -171,17 +171,18 @@ dltool models <out-dir>/models.odl     # every model: file, scale, light, leaves
 
 The importer (`extract_models`) finds the models without fixed addresses:
 
-1. It looks for the text `DAKGRANNY_MAX_PROPMODELS EXCEEDED`, which the loader reports when
-   a number is past the room it has, and for a routine that starts shortly before a place
-   in the code that names the text.
+1. It looks for the string `DAKGRANNY_MAX_PROPMODELS EXCEEDED`, which the loader reports
+   when a number is past the room it has, and for a routine that starts shortly before a
+   place in the code that references the string.
 2. It runs that routine in the importer's x86 interpreter with a model number in ECX, and
    notes what the routine hands to the routines it calls. Calls that take nothing from the
    stack come first and are passed over; the Steam loader clears the model's memory with
    one. The first call that takes one argument from the stack has to hand over the model's
-   own file: the number 0 and a name at the start of the memory the model is kept in. Further calls to the same routine are
-   the animations, each with a number and a name. A call that takes two arguments is the
-   one that sets up leaves, with a sprite kind and a second one or 0. The run ends at the
-   next call, where the loader goes on to make an object.
+   own file: the number 0 and a name at the start of the memory the model is kept in.
+   Further calls to the same routine are the animations, each with a number and a name. A
+   call that takes two arguments is the one that sets up leaves, with a sprite kind and a
+   second one or 0. The run ends at the next call, where the loader goes on to make an
+   object.
 3. It does so for one number after another. The first number after 0 whose file name is
    empty ends the table; so does the loader's report that it is out of room.
 4. A routine that calls the loader has to compare a number with the number of models found
@@ -193,8 +194,8 @@ The importer (`extract_models`) finds the models without fixed addresses:
    of record 0 there, which is how the game reads the scale of any model, and likewise the
    address of each of the three light factors.
 6. Each model has to have a plain file name, a scale above 0, light factors that are not
-   below 0 and animations with plain file names. The leaves have to be kinds of the [sprite table](sprite-kinds.md), which is
-   imported in the same step.
+   below 0 and animations with plain file names. The leaves have to be kinds of the
+   [sprite table](sprite-kinds.md), which is imported in the same step.
 
 Running the loader rather than reading its table gives the second kind of leaves of model
 18 without the importer knowing that rule.
@@ -226,7 +227,7 @@ A model:
 | u16 | Sprite kind of the second leaves, if any |
 | u8 | Number of animations |
 | animations | For each: u8 number, u8 length of the file name, file name |
-| f32 × 3 | Light factors: for the light on a face, the highlight, the ambient light |
+| f32 × 3 | Light factors: for the diffuse light, the specular highlight, the ambient light |
 
 Imported files are original data and stay out of the repository.
 

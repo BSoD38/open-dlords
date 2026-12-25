@@ -27,8 +27,8 @@ constexpr std::uint32_t water_fragment_code[] = {
 
 static_assert(sizeof(level::Vertex) == 44);
 
-constexpr std::uint32_t wall_pictures = 2;
-constexpr std::uint32_t water_pictures = 3;
+constexpr std::uint32_t wall_textures = 2;
+constexpr std::uint32_t water_textures = 3;
 
 struct LightData {
     glm::vec4 place;
@@ -40,16 +40,16 @@ struct FrameData {
     glm::vec4 fog_colour{0.0F};
     glm::vec4 fog{0.0F};
     glm::vec2 lightmap_texel{0.0F};
-    float lightmap_shift = 0;
+    float lightmap_offset = 0;
     float textured = 0;
     float lit = 0;
     std::uint32_t light_count = 0;
     std::array<std::uint32_t, 2> unused{};
-    std::array<LightData, level::most_moving_lights> lights{};
+    std::array<LightData, level::max_moving_lights> lights{};
 };
 
 static_assert(offsetof(FrameData, lights) == 64);
-static_assert(sizeof(FrameData) == 64 + 32 * level::most_moving_lights);
+static_assert(sizeof(FrameData) == 64 + 32 * level::max_moving_lights);
 
 struct ModelData {
     glm::mat4 to_clip;
@@ -58,7 +58,7 @@ struct ModelData {
 
 struct WaterData {
     glm::mat4 to_clip;
-    glm::vec4 eye;
+    glm::vec4 camera_position;
     glm::vec2 slide;
     glm::vec2 turn;
 };
@@ -76,13 +76,13 @@ bool in_the_mesh(const level::LevelMesh& mesh, std::uint32_t first_index, std::u
            index_count <= mesh.indices.size() - first_index;
 }
 
-bool nothing_to_draw(const level::LevelMesh& mesh, const level::WaterPictures* water) {
+bool nothing_to_draw(const level::LevelMesh& mesh, const level::WaterTextures* water) {
     const bool no_water = water == nullptr || mesh.water_index_count == 0;
     return mesh.indices.empty() || (mesh.batches.empty() && no_water);
 }
 
-bool fits_together(const level::LevelMesh& mesh, std::span<const std::vector<formats::Picture>> textures,
-                   const level::WaterPictures* water) {
+bool fits_together(const level::LevelMesh& mesh, std::span<const std::vector<formats::Image>> textures,
+                   const level::WaterTextures* water) {
     const auto vertex_count = mesh.vertices.size();
     if (std::any_of(mesh.indices.begin(), mesh.indices.end(),
                     [vertex_count](std::uint32_t index) { return index >= vertex_count; })) {
@@ -95,11 +95,12 @@ bool fits_together(const level::LevelMesh& mesh, std::span<const std::vector<for
         return false;
     }
     if (water != nullptr && mesh.water_index_count != 0) {
-        const auto& waves = water->waves;
-        const bool sound_waves = waves.width != 0 && waves.height != 0 && waves.width <= formats::Picture::max_side &&
-                                 waves.height <= formats::Picture::max_side &&
+        const auto& waves = water->bump_map;
+        const bool sound_waves = waves.width != 0 && waves.height != 0 &&
+            waves.width <= formats::Image::max_dimension &&
+                                 waves.height <= formats::Image::max_dimension &&
                                  waves.slopes.size() == std::size_t{waves.width} * waves.height * 2;
-        if (!sound_waves || !can_upload(std::span(&water->mirrored, 1))) {
+        if (!sound_waves || !can_upload(std::span(&water->reflection, 1))) {
             return false;
         }
     }
@@ -166,22 +167,23 @@ void LevelRenderer::make_layouts() {
     frame_sets.bindingCount = 1;
     frame_sets.pBindings = &frame_data;
     check(vkCreateDescriptorSetLayout(device_.handle(), &frame_sets, nullptr, &frame_layout_),
-          "lay out the shaders' data");
+          "create the descriptor set layout");
 
-    const auto lay_out = [this](std::uint32_t picture_count, std::uint32_t pushed_size,
+    const auto lay_out = [this](std::uint32_t texture_count, std::uint32_t pushed_size,
                                 VkDescriptorSetLayout& set_layout, VkPipelineLayout& layout) {
-        std::vector<VkDescriptorSetLayoutBinding> pictures(picture_count);
-        for (std::uint32_t binding = 0; binding < pictures.size(); ++binding) {
-            pictures[binding].binding = binding;
-            pictures[binding].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            pictures[binding].descriptorCount = 1;
-            pictures[binding].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        std::vector<VkDescriptorSetLayoutBinding> images(texture_count);
+        for (std::uint32_t binding = 0; binding < images.size(); ++binding) {
+            images[binding].binding = binding;
+            images[binding].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            images[binding].descriptorCount = 1;
+            images[binding].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         }
         VkDescriptorSetLayoutCreateInfo sets{};
         sets.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        sets.bindingCount = picture_count;
-        sets.pBindings = pictures.data();
-        check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout), "lay out the shaders' data");
+        sets.bindingCount = texture_count;
+        sets.pBindings = images.data();
+        check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout),
+              "create the descriptor set layout");
 
         VkPushConstantRange pushed{};
         pushed.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -193,10 +195,10 @@ void LevelRenderer::make_layouts() {
         info.pSetLayouts = set_layouts.data();
         info.pushConstantRangeCount = 1;
         info.pPushConstantRanges = &pushed;
-        check(vkCreatePipelineLayout(device_.handle(), &info, nullptr, &layout), "lay out the pipelines");
+        check(vkCreatePipelineLayout(device_.handle(), &info, nullptr, &layout), "create the pipeline layouts");
     };
-    lay_out(wall_pictures, sizeof(ModelData), set_layout_, layout_);
-    lay_out(water_pictures, sizeof(WaterData), water_set_layout_, water_layout_);
+    lay_out(wall_textures, sizeof(ModelData), set_layout_, layout_);
+    lay_out(water_textures, sizeof(WaterData), water_set_layout_, water_layout_);
 }
 
 void LevelRenderer::make_frame_data() {
@@ -207,13 +209,13 @@ void LevelRenderer::make_frame_data() {
     pool.maxSets = 1;
     pool.poolSizeCount = 1;
     pool.pPoolSizes = &size;
-    check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &frame_pool_), "make room for shader data");
+    check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &frame_pool_), "create the descriptor pool");
     VkDescriptorSetAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocate.descriptorPool = frame_pool_;
     allocate.descriptorSetCount = 1;
     allocate.pSetLayouts = &frame_layout_;
-    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &frame_set_), "make a set of shader data");
+    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &frame_set_), "allocate a descriptor set");
     const VkDescriptorBufferInfo buffer{frame_data_.handle(), 0, sizeof(FrameData)};
     VkWriteDescriptorSet write{};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -224,7 +226,7 @@ void LevelRenderer::make_frame_data() {
     vkUpdateDescriptorSets(device_.handle(), 1, &write, 0, nullptr);
 }
 
-// The walls and the water of a frame are drawn by the same data.
+// The walls and the water of a frame share one uniform buffer.
 void LevelRenderer::write_frame_data() {
     FrameData frame;
     if (fog) {
@@ -233,10 +235,10 @@ void LevelRenderer::write_frame_data() {
     }
     const auto size = lightmap_.extent();
     frame.lightmap_texel = {1.0F / static_cast<float>(size.width), 1.0F / static_cast<float>(size.height)};
-    frame.lightmap_shift = lightmap_shift;
+    frame.lightmap_offset = lightmap_offset;
     frame.textured = textured ? 1.0F : 0.0F;
     frame.lit = lit ? 1.0F : 0.0F;
-    frame.light_count = static_cast<std::uint32_t>(std::min(lights.size(), level::most_moving_lights));
+    frame.light_count = static_cast<std::uint32_t>(std::min(lights.size(), level::max_moving_lights));
     for (std::size_t i = 0; i < frame.light_count; ++i) {
         const auto& light = lights[i];
         frame.lights[i] = {{light.position.x, light.position.y, light.position.z, light.radius},
@@ -246,7 +248,7 @@ void LevelRenderer::write_frame_data() {
 }
 
 void LevelRenderer::make_pipelines(VkRenderPass render_pass) {
-    // Water is seen from both sides and through, and hides what is drawn after it.
+    // Water is double-sided and alpha-blended, and it writes depth.
     const auto make = [&](std::span<const std::uint32_t> vertex_shader, std::span<const std::uint32_t> fragment_shader,
                           VkPipelineLayout layout, bool water, VkPipeline& pipeline) {
         const auto vertex = make_shader(device_, vertex_shader);
@@ -367,7 +369,7 @@ void LevelRenderer::make_samplers() {
     info.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     info.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     info.maxLod = VK_LOD_CLAMP_NONE;
-    // The game asks Direct3D for the most its device can do, whenever the device can do any.
+    // The game asks Direct3D for the device's maximum anisotropy, whenever it supports any.
     info.anisotropyEnable = device_.max_anisotropy() > 1.0F ? VK_TRUE : VK_FALSE;
     info.maxAnisotropy = device_.max_anisotropy();
     check(vkCreateSampler(device_.handle(), &info, nullptr, &sampler_), "make a sampler");
@@ -400,29 +402,29 @@ void LevelRenderer::unload() {
     }
 }
 
-VkDescriptorSet LevelRenderer::make_set(VkDescriptorSetLayout layout, std::span<const VkDescriptorImageInfo> pictures) {
+VkDescriptorSet LevelRenderer::make_set(VkDescriptorSetLayout layout, std::span<const VkDescriptorImageInfo> images) {
     VkDescriptorSetAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocate.descriptorPool = pool_;
     allocate.descriptorSetCount = 1;
     allocate.pSetLayouts = &layout;
     VkDescriptorSet set = VK_NULL_HANDLE;
-    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &set), "make a set of shader data");
-    std::vector<VkWriteDescriptorSet> writes(pictures.size());
+    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &set), "allocate a descriptor set");
+    std::vector<VkWriteDescriptorSet> writes(images.size());
     for (std::uint32_t binding = 0; binding < writes.size(); ++binding) {
         writes[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[binding].dstSet = set;
         writes[binding].dstBinding = binding;
         writes[binding].descriptorCount = 1;
         writes[binding].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[binding].pImageInfo = &pictures[binding];
+        writes[binding].pImageInfo = &images[binding];
     }
     vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
     return set;
 }
 
-void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vector<formats::Picture>> textures,
-                         const level::WaterPictures* water) {
+void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vector<formats::Image>> textures,
+                         const level::WaterTextures* water) {
     if (!fits_together(mesh, textures, water)) {
         throw RenderError("a level whose parts do not fit together");
     }
@@ -433,20 +435,20 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
     }
     const bool with_water = water != nullptr && mesh.water_index_count != 0;
     try {
-        // Only the textures that a batch is drawn with are kept.
+        // Only the textures that a batch uses are uploaded.
         std::vector<bool> used(textures.size(), false);
         for (const auto& batch : mesh.batches) {
             used[batch.texture] = true;
         }
         const auto wall_sets = static_cast<std::uint32_t>(std::count(used.begin(), used.end(), true));
         const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                        wall_pictures * wall_sets + water_pictures};
+                                        wall_textures * wall_sets + water_textures};
         VkDescriptorPoolCreateInfo pool{};
         pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         pool.maxSets = wall_sets + 1;
         pool.poolSizeCount = 1;
         pool.pPoolSizes = &size;
-        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &pool_), "make room for shader data");
+        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &pool_), "create the descriptor pool");
 
         lightmap_ = upload_texture(device_, std::span(&mesh.lightmap, 1));
         const VkDescriptorImageInfo light{lightmap_sampler_, lightmap_.view(),
@@ -457,13 +459,13 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
                 continue;
             }
             textures_[i].image = upload_texture(device_, textures[i]);
-            const VkDescriptorImageInfo picture{sampler_, textures_[i].image.view(),
-                                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            textures_[i].set = make_set(set_layout_, std::array{picture, light});
+            const VkDescriptorImageInfo image{sampler_, textures_[i].image.view(),
+                                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            textures_[i].set = make_set(set_layout_, std::array{image, light});
         }
         if (with_water) {
-            waves_ = upload_signed_pairs(device_, {water->waves.width, water->waves.height}, water->waves.slopes);
-            mirrored_ = upload_texture(device_, formats::mip_levels(water->mirrored));
+            waves_ = upload_rg8_snorm(device_, {water->bump_map.width, water->bump_map.height}, water->bump_map.slopes);
+            mirrored_ = upload_texture(device_, formats::mip_levels(water->reflection));
             const VkDescriptorImageInfo waves{sampler_, waves_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             const VkDescriptorImageInfo mirrored{sampler_, mirrored_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             water_set_ = make_set(water_set_layout_, std::array{waves, mirrored, light});
@@ -471,8 +473,10 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
             water_index_count_ = mesh.water_index_count;
         }
 
-        vertices_ = on_device(device_, std::as_bytes(std::span(mesh.vertices)), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-        indices_ = on_device(device_, std::as_bytes(std::span(mesh.indices)), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        vertices_ = device_local_buffer(device_, std::as_bytes(std::span(mesh.vertices)),
+                                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        indices_ = device_local_buffer(device_, std::as_bytes(std::span(mesh.indices)),
+                                       VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
         batches_ = mesh.batches;
     } catch (...) {
         unload();
@@ -481,7 +485,7 @@ void LevelRenderer::load(const level::LevelMesh& mesh, std::span<const std::vect
 }
 
 void LevelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip,
-                         std::span<const glm::mat4> model_places) {
+                         std::span<const glm::mat4> model_transforms) {
     if (batches_.empty()) {
         return;
     }
@@ -496,7 +500,8 @@ void LevelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm:
     const glm::mat4 as_in_the_file(1.0F);
     const glm::mat4* placed = nullptr;
     for (const auto& batch : batches_) {
-        const glm::mat4* place = batch.model < model_places.size() ? &model_places[batch.model] : &as_in_the_file;
+        const glm::mat4* place = batch.model < model_transforms.size() ? &model_transforms[batch.model]
+                                                                       : &as_in_the_file;
         if (place != placed) {
             const ModelData model{to_clip, *place};
             vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
@@ -510,7 +515,7 @@ void LevelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const glm:
 }
 
 void LevelRenderer::draw_water(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip,
-                               const glm::vec3& eye, const level::WaterMotion& motion) {
+                               const glm::vec3& camera_position, const level::WaterMotion& motion) {
     if (water_set_ == VK_NULL_HANDLE) {
         return;
     }
@@ -518,9 +523,9 @@ void LevelRenderer::draw_water(VkCommandBuffer commands, VkExtent2D extent, cons
     draw_on_all_of(commands, extent);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, water_pipeline_);
     const WaterData water{to_clip,
-                          glm::vec4(eye, 1.0F),
-                          {motion.slide[0], motion.slide[1]},
-                          {motion.turn[0], motion.turn[1]}};
+                          glm::vec4(camera_position, 1.0F),
+                          {motion.scroll[0], motion.scroll[1]},
+                          {motion.rotation[0], motion.rotation[1]}};
     vkCmdPushConstants(commands, water_layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                        sizeof(water), &water);
     const VkBuffer vertex_buffer = vertices_.handle();

@@ -9,13 +9,13 @@ struct Orbit {
     float zoom = 1.0F;  // above 1 the model is nearer
     bool lit = true;
 
-    // The view of a frame that is `aspect` times as wide as it is high.
+    // The view for a frame of aspect ratio `aspect`.
     odl::render::View view(float aspect) const;
-    // Circles the model that `drawable` holds, where `posture` has it.
-    void frame(const odl::model::Drawable& drawable, const odl::model::Posture& posture);
-    // Circles that much more around the same middle.
+    // Orbits the bounding sphere of the model that `drawable` holds, in `pose`.
+    void frame(const odl::model::Drawable& drawable, const odl::model::Pose& pose);
+    // Orbits a sphere `times` as large about the same centre.
     void widen(float times) { radius_ *= times; }
-    // Of the ball that is circled.
+    // Of the bounding sphere that is orbited.
     float radius() const { return radius_; }
 
 private:

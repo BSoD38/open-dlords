@@ -78,14 +78,14 @@ constexpr std::uint32_t fog_stack_bytes = 4 * FogArgumentCount;
 constexpr std::uint32_t full_opacity = 255;
 
 // The entry numbers the arrival routine is run with. The last stands for every number
-// that has no place of its own.
+// that has no position of its own.
 constexpr std::uint32_t entry_numbers = 256;
-// Where the levels are made out to be, so that a read of one shows which it is.
+// The fake addresses given to the levels, so that a load from one shows which it is.
 constexpr std::uint32_t level_objects = 0x90000000;
 constexpr std::uint32_t level_object_size = 0x01000000;
 
 using Origin = std::array<float, 3>;
-// Far apart and far from every place of the game, to tell the three axes by.
+// Far apart and far from every position in the game, to tell the three axes by.
 constexpr Origin axis_markers{0x1p24F, 0x1p25F, 0x1p26F};
 constexpr std::int64_t marker_reach = 1 << 23;
 
@@ -178,7 +178,7 @@ public:
 
     LoaderRun run(std::uint32_t segment) {
         X86Machine machine(image_);
-        // The terrain segments store the party's place through a pointer that nothing has set.
+        // The terrain segments store the party's position through a pointer that nothing has set.
         machine.map(0, page_size);
         machine.write_u32(segment_variable_, segment);
 
@@ -336,8 +336,8 @@ private:
     };
 
     // The loader stores the number of the colour rule in a global of the game before it
-    // hands the same number to the fog routine. `stored` is what the loader has stored so
-    // far, and `colour` what it hands over.
+    // passes the same number to the fog routine. `stored` is what the loader has stored so
+    // far, and `colour` what it passes.
     void narrow_colour_variables(const Stored& stored, std::uint32_t colour) {
         if (!colour_variables_) {
             colour_variables_.emplace();
@@ -428,7 +428,7 @@ private:
             Routine routine{Routine::Other, code};
             if (pushes(level_pattern_)) {
                 routine.kind = Routine::LevelReader;
-                // The level reader files each level under its number.
+                // The level reader stores each level in a table indexed by its number.
                 if (code.indexed_tables.size() == 1) {
                     level_table_ = code.indexed_tables.front();
                 }
@@ -462,7 +462,7 @@ private:
     std::optional<std::vector<std::uint32_t>> colour_variables_;
     std::optional<std::uint32_t> fog_routine_;
     std::optional<std::uint32_t> view_distance_routine_;
-    // Where the last of the calls lies that the loader has made so far.
+    // The call site of the last call the loader has made so far.
     std::uint32_t last_call_ = 0;
     std::unordered_map<std::uint32_t, Routine> routines_;
     std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> calls_;
@@ -543,9 +543,9 @@ std::uint32_t level_object(std::uint32_t level) {
     return level_objects + level * level_object_size;
 }
 
-// The routine adds the origin of a level to the place it holds for a segment. No level is
-// there at first, so the read of an origin shows which level and where in it, and the
-// routine is run again with that origin in place.
+// The routine adds the origin of a level to the position it holds for a segment. No level is
+// mapped at first, so the faulting load of an origin shows which level and at which offset,
+// and the routine is run again with that origin mapped.
 ArrivalRuns run_arrival(const PeImage& image, const ArrivalCode& code, std::uint32_t segment,
                         std::span<const Origin> origins) {
     std::map<std::uint32_t, std::uint32_t> origin_address_by_level;
@@ -602,7 +602,7 @@ std::optional<SegmentArrival> arrival_from(const Stored& stored, const ArrivalGl
         return std::nullopt;
     }
     if (set != 4) {
-        throw FormatError("it sets a part of the place and the heading only");
+        throw FormatError("it sets a part of the position and the heading only");
     }
     if (stored.at(globals.heading) >= SegmentArrival::heading_units_per_turn) {
         throw FormatError("it sets a heading of more than a full turn");
@@ -613,7 +613,7 @@ std::optional<SegmentArrival> arrival_from(const Stored& stored, const ArrivalGl
                           static_cast<std::uint16_t>(stored.at(globals.heading))};
 }
 
-// The three globals that move with the origin of a level are the party's place, in the
+// The three globals that move with the origin of a level are the party's position, in the
 // order of the origin's axes. The heading is the other global that is ever set to anything.
 ArrivalGlobals find_arrival_globals(const Stored& with_markers, const std::vector<ArrivalRuns>& runs) {
     ArrivalGlobals globals;
@@ -698,7 +698,7 @@ void add_arrivals(const PeImage& image, const ArrivalCode& code, SegmentTable& t
                     continue;
                 }
                 if (!arrival) {
-                    throw FormatError("it sets no place for one entry number, yet one for a number no entry has");
+                    throw FormatError("it sets no position for one entry number, yet one for a number no entry has");
                 }
                 segment.entries.push_back({static_cast<std::uint8_t>(entry), *arrival});
             }

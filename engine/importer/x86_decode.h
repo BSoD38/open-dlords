@@ -10,14 +10,14 @@ namespace odl::importer {
 
 std::size_t x86_instruction_length(const PeImage& image, std::uint32_t address);
 
-// What reading on from a function's entry to its first RET shows.
+// What a linear sweep from a function's entry to its first RET finds.
 struct X86Routine {
-    // Bytes of arguments the RET takes off the stack.
+    // Bytes of arguments the RET pops off the stack.
     std::uint32_t stack_release = 0;
     std::vector<std::uint32_t> pushed_constants;
-    // Tables of four-byte entries that an instruction picks from with a register.
+    // Tables of four-byte entries that an instruction indexes with a register.
     std::vector<std::uint32_t> indexed_tables;
-    // Those of them that hold the places a JMP goes to.
+    // Those of them that hold the targets of an indirect JMP.
     std::vector<std::uint32_t> jump_tables;
     std::vector<std::uint32_t> call_targets;
     // Addresses that a MOV loads a 32-bit register from.
@@ -26,26 +26,26 @@ struct X86Routine {
 
 X86Routine x86_read_routine(const PeImage& image, std::uint32_t entry);
 
-// What following every jump from a function's entry shows, as far as each RET.
+// What a control-flow traversal from a function's entry finds, as far as each RET.
 struct X86Flow {
-    // False when a way through the routine could not be followed to a RET: it leaves by a
-    // register or memory, calls through one, or holds what cannot be decoded.
+    // False when a path through the routine could not be followed to a RET: it leaves by an
+    // indirect JMP, makes an indirect CALL, or holds what cannot be decoded.
     bool whole = true;
     std::size_t instructions = 0;
-    // Bytes of arguments that the RET met last takes off the stack.
+    // Bytes of arguments that the RET met last pops off the stack.
     std::uint32_t stack_release = 0;
     std::vector<std::uint32_t> call_targets;
-    // Where the CALL to each of `call_targets` lies.
+    // The address of the CALL to each of `call_targets`.
     std::vector<std::uint32_t> call_sites;
-    // Tables of four-byte entries that an instruction picks from with a register, once for
+    // Tables of four-byte entries that an instruction indexes with a register, once for
     // each instruction that does.
     std::vector<std::uint32_t> indexed_tables;
-    // Numbers that a CMP holds something against.
+    // Immediates that a CMP compares something with.
     std::vector<std::uint32_t> compared_numbers;
-    // Addresses whose content a MOV loads into a 32-bit register or a CMP holds against a
-    // number: what the routine may go one way or another by.
+    // Addresses whose content a MOV loads into a 32-bit register or a CMP compares with an
+    // immediate: what the routine may branch on.
     std::vector<std::uint32_t> consulted_globals;
-    // Whether it holds the processor's own instruction for each.
+    // Whether it holds the x87 instruction for each.
     bool sine = false;
     bool cosine = false;
     bool square_root = false;

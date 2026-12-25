@@ -21,7 +21,7 @@ namespace odl::level {
 enum SpawnFlag : std::uint32_t {
     Dead = 0x02,
     // Stays where the record has it. Any other monster is set down on the ground.
-    KeepsItsPlace = 0x08,
+    KeepsPosition = 0x08,
     // Waits unseen under the ground, if its kind can: where there is terrain, and elsewhere
     // with HidesIndoors as well.
     Hides = 0x10,
@@ -35,20 +35,20 @@ struct Creature {
     std::size_t body = 0;
     // In world units.
     formats::Vec3 position;
-    // The way it faces, in the game's units of angle: the one turn the game takes from the record.
+    // Its heading, in the game's units of angle: the one rotation the game takes from the record.
     float heading = 0;
-    // From the axes of the body's file to where it stands: see `model::placement`.
-    model::Matrix placement = model::identity;
+    // The world transform (model-to-world matrix) of its body: see `model::world_transform`.
+    model::Matrix transform = model::identity;
     // The game makes it and does not draw it: of a kind that is never seen, or one that hides.
     bool unseen = false;
     bool dead = false;
     // Its number among the creatures.
     std::uint32_t number = first_placed_creature;
-    // Drawn with its left and its right swapped, which `placement` then does.
+    // Drawn mirrored, its left and its right swapped, which `transform` then includes.
     bool mirrored = false;
-    // What it shows of what it wears and holds.
+    // The attachments drawn for what it wears and holds.
     std::vector<Attachment> gear;
-    // The textures it shows in place of its body's own: see `texture_swaps_of`.
+    // The texture swaps applied to its body: see `texture_swaps_of`.
     std::vector<data::TextureSwap> swaps;
 
     bool operator==(const Creature&) const = default;
@@ -63,15 +63,16 @@ struct Spawn {
     std::uint32_t number = first_placed_creature;
 };
 
-// Where a thing that the game sets down at a place comes to rest, in world units. Nothing where
-// the game leaves the thing as it is.
-using RestingPlace = std::function<std::optional<formats::Vec3>(const formats::Vec3& place)>;
+// The position at which an object that the game sets down at a point comes to rest, in world
+// units. Nothing where the game leaves the object as it is.
+using RestingPosition = std::function<std::optional<formats::Vec3>(const formats::Vec3& place)>;
 
 // Nothing for a monster that the table does not have. With `gear` the creature is mirrored as
 // the game has it and wears what its record gives it, by rolls of its own that are the same
 // each time: the game rolls with the one generator it has for everything.
 std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& monsters,
-                                const data::BodyTable& bodies, bool with_terrain, const RestingPlace& resting_place,
+                                const data::BodyTable& bodies, bool with_terrain,
+                                const RestingPosition& resting_position,
                                 const GearTables* gear = nullptr);
 
 struct PlacedCreatures {
@@ -80,18 +81,17 @@ struct PlacedCreatures {
     std::size_t refused = 0;
 };
 
-// The monsters of a level's object file, in world units from the level's origin, set down on the
-// floors of `bsp`. `with_terrain` says whether the level is of a segment that has terrain. The
-// game numbers the monsters of a segment as it loads them, one level after another:
-// `first_number` is that of the level's first.
+// The monsters of a level's object file, in world units relative to the level's origin, set
+// down on the floors of `bsp`. `with_terrain` says whether the level is of a segment that has
+// terrain. The game numbers the monsters of a segment as it loads them, one level after
+// another: `first_number` is that of the level's first.
 PlacedCreatures placed_creatures(const formats::LevelObjects& objects, const formats::RecordTable& monsters,
                                  const data::BodyTable& bodies, const formats::LevelBsp& bsp, bool with_terrain,
                                  const GearTables* gear = nullptr,
                                  std::uint32_t first_number = first_placed_creature);
 
-// For the things of a level, on its floors: see `resting_place`. It reads the level whenever it
-// is asked.
-RestingPlace resting_place_in(const formats::LevelBsp& bsp);
-RestingPlace resting_place_in(formats::LevelBsp&&) = delete;
+// For the objects of a level, on its floors: see `resting_position`. It reads `bsp` on every call.
+RestingPosition resting_position_in(const formats::LevelBsp& bsp);
+RestingPosition resting_position_in(formats::LevelBsp&&) = delete;
 
 } // namespace odl::level

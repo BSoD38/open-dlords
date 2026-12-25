@@ -179,7 +179,7 @@ TEST_CASE("SpriteKindTable file") {
         endless[26] = std::byte{1};
         CHECK_THROWS_WITH_AS(SpriteKindTable::parse(endless), "sprite kinds: too many kinds", FormatError);
     }
-    SUBCASE("holds only kinds that name a picture and have a size") {
+    SUBCASE("holds only kinds that name an image and have a size") {
         const auto refused = [&table](const SpriteKind& kind) {
             CAPTURE(kind.file);
             CHECK(!SpriteKindTable::valid_kind(kind));
@@ -220,7 +220,7 @@ TEST_CASE("PropLightTable file") {
                     {7, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xF0, 0xA0, 0x20}, 640}};
     table.usual = {1.25F, 0.5F, 0.75F};
     table.lit_by_their_models = {4, 6, 300};
-    table.without_highlight = {2, 7};
+    table.without_specular = {2, 7};
     table.outdoors_lit_by_their_models = {5, 6};
     table.outdoors_without_highlight = {3, 4, 9, 300};
     const auto file = table.serialize();
@@ -235,17 +235,17 @@ TEST_CASE("PropLightTable file") {
         CHECK(loaded.lights == table.lights);
         CHECK(loaded.usual == table.usual);
         CHECK(loaded.lit_by_their_models == table.lit_by_their_models);
-        CHECK(loaded.without_highlight == table.without_highlight);
+        CHECK(loaded.without_specular == table.without_specular);
         CHECK(loaded.outdoors_lit_by_their_models == table.outdoors_lit_by_their_models);
         CHECK(loaded.outdoors_without_highlight == table.outdoors_without_highlight);
         const auto empty = PropLightTable::parse(PropLightTable{}.serialize());
         CHECK(empty.lights.empty());
         CHECK(empty.lit_by_their_models.empty());
-        CHECK(empty.without_highlight.empty());
+        CHECK(empty.without_specular.empty());
         CHECK(empty.outdoors_lit_by_their_models.empty());
         CHECK(empty.outdoors_without_highlight.empty());
     }
-    SUBCASE("gives a prop the usual light factors, those of its model, or the usual ones without the highlight") {
+    SUBCASE("gives a prop the usual light factors, its model's, or the usual ones without the specular highlight") {
         Model bush;
         bush.light = {0.6F, 0.0F, 1.9F};
         CHECK(table.factors_of(5, bush) == LightFactors{1.25F, 0.5F, 0.75F});
@@ -347,12 +347,12 @@ TEST_CASE("PropLightTable file") {
         negative[lights_end + 3] = std::byte{0xBF};
         CHECK_THROWS_WITH_AS(PropLightTable::parse(negative), senseless, FormatError);
 
-        const char* out_of_order = "prop lights: the kinds are not in rising order";
+        const char* out_of_order = "prop lights: the kinds are not in ascending order";
         auto falling = table;
         falling.lit_by_their_models = {6, 4};
         CHECK_THROWS_WITH_AS(falling.serialize(), out_of_order, FormatError);
         auto twice = table;
-        twice.without_highlight = {2, 2};
+        twice.without_specular = {2, 2};
         CHECK_THROWS_WITH_AS(twice.serialize(), out_of_order, FormatError);
         auto falling_outdoors = table;
         falling_outdoors.outdoors_lit_by_their_models = {6, 5};
@@ -366,7 +366,7 @@ TEST_CASE("PropLightTable file") {
 
         const char* two_ways = "prop lights: a kind that is lit in two ways";
         auto in_both = table;
-        in_both.without_highlight = {2, 6};
+        in_both.without_specular = {2, 6};
         CHECK_THROWS_WITH_AS(in_both.serialize(), two_ways, FormatError);
         auto in_both_outdoors = table;
         in_both_outdoors.outdoors_without_highlight = {3, 5};
@@ -386,7 +386,7 @@ TEST_CASE("PropLightTable file") {
         endless[lights_end + 12 + 2] = std::byte{1};
         CHECK_THROWS_WITH_AS(PropLightTable::parse(endless), "prop lights: too many kinds", FormatError);
         auto too_many = table;
-        too_many.without_highlight.clear();
+        too_many.without_specular.clear();
         too_many.lit_by_their_models.resize(PropLightTable::max_kinds + 1);
         std::iota(too_many.lit_by_their_models.begin(), too_many.lit_by_their_models.end(), std::uint16_t{0});
         CHECK_THROWS_WITH_AS(too_many.serialize(), "prop lights: too many kinds", FormatError);
@@ -910,13 +910,14 @@ TEST_CASE("BodyTable file") {
 }
 
 TEST_CASE("TextureRules reads a texture's traits from its name") {
-    constexpr std::uint8_t masked = TextureTraits::Masked;
-    constexpr std::uint8_t blended = TextureTraits::Blended;
-    constexpr std::uint8_t two_sided = TextureTraits::TwoSided;
+    constexpr std::uint8_t masked = TextureTraits::AlphaTested;
+    constexpr std::uint8_t blended = TextureTraits::AlphaBlended;
+    constexpr std::uint8_t double_sided = TextureTraits::DoubleSided;
     constexpr std::uint8_t unlit = TextureTraits::Unlit;
     constexpr std::uint8_t sorted = TextureTraits::Sorted;
     TextureRules rules;
-    rules.names = {{"FenceWire", masked | two_sided}, {"SMOKEPUFF", blended}, {"REEDTOPS", masked | TextureTraits::Foliage}};
+    rules.names = {{"FenceWire", masked | double_sided}, {"SMOKEPUFF", blended},
+                   {"REEDTOPS", masked | TextureTraits::Foliage}};
 
     SUBCASE("a name without a tag that is not listed is plain") {
         CHECK(rules.traits_of("stonewall.tga") == TextureTraits{});
@@ -926,14 +927,14 @@ TEST_CASE("TextureRules reads a texture's traits from its name") {
     SUBCASE("a tag at the start of a name gives it its traits, whatever the letter case") {
         const std::pair<std::string_view, std::uint8_t> tags[] = {
             {"ALPH", blended},
-            {"ALPD", blended | two_sided},
+            {"ALPD", blended | double_sided},
             {"SORT", blended | sorted},
-            {"SORD", blended | sorted | two_sided},
+            {"SORD", blended | sorted | double_sided},
             {"GLOW", blended | unlit},
             {"GSRT", blended | sorted | unlit},
             {"LITE", unlit},
             {"MASK", masked},
-            {"MASD", masked | two_sided},
+            {"MASD", masked | double_sided},
         };
         for (const auto& [tag, flags] : tags) {
             CAPTURE(tag);
@@ -949,12 +950,12 @@ TEST_CASE("TextureRules reads a texture's traits from its name") {
         }
         CHECK(TextureRules::tags().size() == 10);
     }
-    SUBCASE("only masked and blended textures keep their alpha") {
+    SUBCASE("only alpha-tested and alpha-blended textures keep their alpha") {
         CHECK(rules.traits_of("MASK_grate.tga").keeps_alpha());
         CHECK(rules.traits_of("ALPH_veil.tga").keeps_alpha());
         CHECK(!rules.traits_of("LITE_lamp.tga").keeps_alpha());
         CHECK(rules.traits_of("GLOW_lamp.tga").has(TextureTraits::Unlit));
-        CHECK(!rules.traits_of("GLOW_lamp.tga").has(TextureTraits::Masked));
+        CHECK(!rules.traits_of("GLOW_lamp.tga").has(TextureTraits::AlphaTested));
     }
     SUBCASE("a name that starts with SCR holds a surface and two scroll amounts") {
         CHECK(rules.traits_of("SCRAP1N2_brook.tga") == TextureTraits{blended, 1, -2});
@@ -973,24 +974,24 @@ TEST_CASE("TextureRules reads a texture's traits from its name") {
         CHECK(rules.traits_of("scrap5") == TextureTraits{blended, 5, -'0'});
     }
     SUBCASE("a listed name counts without its extension and whatever the letter case") {
-        CHECK(rules.traits_of("fencewire.TGA") == TextureTraits{masked | two_sided, 0, 0});
-        CHECK(rules.traits_of("FENCEWIRE") == TextureTraits{masked | two_sided, 0, 0});
+        CHECK(rules.traits_of("fencewire.TGA") == TextureTraits{masked | double_sided, 0, 0});
+        CHECK(rules.traits_of("FENCEWIRE") == TextureTraits{masked | double_sided, 0, 0});
         CHECK(rules.traits_of("SmokePuff.bmp") == TextureTraits{blended, 0, 0});
         CHECK(rules.traits_of("reedtops.tif").has(TextureTraits::Foliage));
         CHECK(rules.traits_of("fencewire2.tga") == TextureTraits{});
         CHECK(rules.traits_of("fencewir.tga") == TextureTraits{});
         CHECK(rules.traits_of("fencewire.old.tga") == TextureTraits{});
-        CHECK(rules.traits_of("fencewire.") == TextureTraits{masked | two_sided, 0, 0});
+        CHECK(rules.traits_of("fencewire.") == TextureTraits{masked | double_sided, 0, 0});
     }
     SUBCASE("a tag that settles the surface keeps a name from being looked up") {
-        rules.names = {{"MASKEDGATE", two_sided}, {"ALPHABET", masked}};
+        rules.names = {{"MASKEDGATE", double_sided}, {"ALPHABET", masked}};
         CHECK(rules.traits_of("maskedgate.tga") == TextureTraits{masked, 0, 0});
         CHECK(rules.traits_of("alphabet.tga") == TextureTraits{blended, 0, 0});
     }
-    SUBCASE("a name that starts with LITE or SCR is still looked up, and blending wins over the mask") {
-        rules.names = {{"LITEFUNGUS", masked}, {"SCRAP1P0_MIST", masked | two_sided}, {"SCRLP1P0_MIST", masked}};
+    SUBCASE("a name that starts with LITE or SCR is still looked up, and alpha blending wins over the alpha test") {
+        rules.names = {{"LITEFUNGUS", masked}, {"SCRAP1P0_MIST", masked | double_sided}, {"SCRLP1P0_MIST", masked}};
         CHECK(rules.traits_of("litefungus.tga") == TextureTraits{unlit | masked, 0, 0});
-        CHECK(rules.traits_of("scrap1p0_mist.tga") == TextureTraits{blended | two_sided, 1, 0});
+        CHECK(rules.traits_of("scrap1p0_mist.tga") == TextureTraits{blended | double_sided, 1, 0});
         CHECK(rules.traits_of("scrlp1p0_mist.tga") == TextureTraits{masked, 1, 0});
     }
 }
@@ -998,9 +999,9 @@ TEST_CASE("TextureRules reads a texture's traits from its name") {
 TEST_CASE("TextureRules file") {
     TextureRules rules;
     rules.source = {4321, 0x8877665544332211ULL};
-    rules.names = {{"FenceWire", TextureTraits::Masked | TextureTraits::TwoSided},
-                   {"SMOKEPUFF", TextureTraits::Blended},
-                   {"1REED.TOPS", TextureTraits::Masked | TextureTraits::Foliage}};
+    rules.names = {{"FenceWire", TextureTraits::AlphaTested | TextureTraits::DoubleSided},
+                   {"SMOKEPUFF", TextureTraits::AlphaBlended},
+                   {"1REED.TOPS", TextureTraits::AlphaTested | TextureTraits::Foliage}};
     const auto file = rules.serialize();
 
     SUBCASE("survives a round trip") {
@@ -1041,21 +1042,22 @@ TEST_CASE("TextureRules file") {
             rules.names.back() = named;
             CHECK_THROWS_WITH_AS(rules.serialize(), "texture rules: a name that makes no sense", FormatError);
         };
-        refused({"", TextureTraits::Masked});
-        refused({"SIGN BOARD", TextureTraits::Masked});
-        refused({"SIGN\tBOARD", TextureTraits::Masked});
-        refused({"SIGN\xE9", TextureTraits::Masked});
-        refused({std::string(63, 'W'), TextureTraits::Masked});
+        refused({"", TextureTraits::AlphaTested});
+        refused({"SIGN BOARD", TextureTraits::AlphaTested});
+        refused({"SIGN\tBOARD", TextureTraits::AlphaTested});
+        refused({"SIGN\xE9", TextureTraits::AlphaTested});
+        refused({std::string(63, 'W'), TextureTraits::AlphaTested});
         refused({"SIGNBOARD", 0});
         refused({"SIGNBOARD", TextureTraits::Unlit});
-        refused({"SIGNBOARD", TextureTraits::Masked | TextureTraits::Sorted});
+        refused({"SIGNBOARD", TextureTraits::AlphaTested | TextureTraits::Sorted});
         refused({"SIGNBOARD", 0x40});
-        refused({"SIGNBOARD", TextureTraits::Masked | TextureTraits::Blended});
-        CHECK(TextureRules::valid_name({std::string(62, 'W'), TextureTraits::TwoSided}));
-        CHECK(TextureRules::valid_name({"SIGNBOARD", TextureTraits::Blended | TextureTraits::TwoSided | TextureTraits::Foliage}));
+        refused({"SIGNBOARD", TextureTraits::AlphaTested | TextureTraits::AlphaBlended});
+        CHECK(TextureRules::valid_name({std::string(62, 'W'), TextureTraits::DoubleSided}));
+        CHECK(TextureRules::valid_name({"SIGNBOARD", TextureTraits::AlphaBlended | TextureTraits::DoubleSided |
+                                        TextureTraits::Foliage}));
     }
     SUBCASE("refuses a name listed twice, whatever the letter case") {
-        rules.names.push_back({"fencewire", TextureTraits::Blended});
+        rules.names.push_back({"fencewire", TextureTraits::AlphaBlended});
         CHECK_THROWS_WITH_AS(rules.serialize(), "texture rules: a name listed twice", FormatError);
         auto twice = file;
         const std::string_view second = "FENCEWIRE";
@@ -1065,7 +1067,7 @@ TEST_CASE("TextureRules file") {
     SUBCASE("refuses more names than a file may hold") {
         rules.names.clear();
         for (std::size_t i = 0; i <= TextureRules::max_names; ++i) {
-            rules.names.push_back({"WALL" + std::to_string(i), TextureTraits::Masked});
+            rules.names.push_back({"WALL" + std::to_string(i), TextureTraits::AlphaTested});
         }
         CHECK_THROWS_WITH_AS(rules.serialize(), "texture rules: too many names", FormatError);
     }

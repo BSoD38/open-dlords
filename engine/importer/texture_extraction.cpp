@@ -24,8 +24,8 @@ constexpr std::uint32_t farthest_tag_from_entry = 0x200;
 constexpr std::uint64_t step_limit = 100'000;
 constexpr std::size_t longest_text = 0x100;
 
-// The routine takes a name and where to put a word of flags, the number of a pixel format
-// and two scroll amounts.
+// The routine takes a name and output pointers for a word of flags, the number of a pixel
+// format and two scroll amounts.
 constexpr std::uint32_t scratch = 0x60000000;
 constexpr std::uint32_t scratch_size = 0x1000;
 constexpr std::uint32_t name_at = scratch;
@@ -42,7 +42,7 @@ struct GameFlag {
 };
 
 constexpr GameFlag game_flags[] = {
-    {0x01, TextureTraits::Masked},  {0x02, TextureTraits::TwoSided}, {0x08, TextureTraits::Blended},
+    {0x01, TextureTraits::AlphaTested},  {0x02, TextureTraits::DoubleSided}, {0x08, TextureTraits::AlphaBlended},
     {0x10, TextureTraits::Foliage}, {0x20, TextureTraits::Sorted},   {0x40, TextureTraits::Unlit},
 };
 // Of the three pixel formats the game makes textures in.
@@ -96,9 +96,9 @@ void add_once(std::vector<std::string>& texts, const std::string& text) {
 }
 
 // Runs a routine as the game's reader of texture names. The routine leaves the work on the
-// name to four routines of the C library, which this stands in for: the search for the last
-// dot, the capital of a letter, and two comparisons that ignore letter case, one of them
-// over a given number of characters.
+// name to four routines of the C library, which this emulates: the search for the last dot,
+// the upper-casing of a letter, and two case-insensitive comparisons, one of them over a
+// given number of characters.
 class NameRoutine {
 public:
     NameRoutine(const PeImage& image, std::uint32_t entry) : image_(image), entry_(entry) {}
@@ -118,7 +118,7 @@ public:
                 comparers.push_back(comparison.routine);
             }
         }
-        // The one that counts characters is handed the length of every tag.
+        // The one that counts characters is passed the length of every tag.
         const auto counts = [&](std::uint32_t comparer) {
             return std::all_of(run->comparisons.begin(), run->comparisons.end(), [&](const Comparison& comparison) {
                 return comparison.routine != comparer || comparison.count == comparison.text.size();
@@ -165,7 +165,7 @@ private:
     struct Comparison {
         std::uint32_t routine = 0;
         std::string text;
-        // What lies where the comparison over a number of characters takes that number.
+        // The argument in the slot where the length-limited comparison takes its count.
         std::uint32_t count = 0;
     };
 
@@ -199,7 +199,7 @@ private:
                     return true;
                 };
                 if (first != name_at) {
-                    // A character, widened with its sign, that the routine wants as a capital.
+                    // A sign-extended character that the routine wants upper-cased.
                     const auto character = static_cast<std::int32_t>(first);
                     if (character < -128 || character > 255) {
                         return lost();

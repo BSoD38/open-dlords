@@ -2,7 +2,7 @@
 
 #include "engine/level/creatures.h"
 #include "engine/level/gear.h"
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 
 #include <doctest/doctest.h>
 
@@ -153,7 +153,7 @@ TEST_CASE("a monster starts with the pieces of its record's gear that its rolls 
             gear.push_back({placement, 100, static_cast<std::uint16_t>(20 + placement)});
         }
         const auto worn = level::rolled_gear(record_with(gear), rolls(std::vector<std::uint32_t>(12, 0)));
-        REQUIRE(worn.size() == level::most_worn);
+        REQUIRE(worn.size() == level::max_worn);
         CHECK(worn.front() == 21);
         CHECK(worn.back() == 30);
     }
@@ -227,11 +227,11 @@ TEST_CASE("a creature shows what it wears where the game attaches it") {
         fewer.attachments.sockets.resize(level::Helm);
         CHECK(shown(fewer, {Helmet, Sword, Pauldrons}) == std::vector<Attachment>{{Sword, 1, level::RightHand}});
     }
-    SUBCASE("of ten items at the most, in sixteen places at the most") {
+    SUBCASE("of ten items at the most, as sixteen attachments at the most") {
         std::vector<std::uint16_t> worn(12, Sword);
-        CHECK(shown(made, worn).size() == level::most_worn);
+        CHECK(shown(made, worn).size() == level::max_worn);
         worn.assign(12, Pauldrons);
-        CHECK(shown(made, worn).size() == level::most_attachments);
+        CHECK(shown(made, worn).size() == level::max_attachments);
     }
 }
 
@@ -379,7 +379,7 @@ TEST_CASE("a monster of a body that the game dresses as the party has the hair o
     }
 }
 
-TEST_CASE("a monster shows other textures on its body by what it wears") {
+TEST_CASE("a monster swaps textures on its body by what it wears") {
     using data::TextureSwap;
     using Swaps = std::vector<TextureSwap>;
     const auto made = wardrobe();
@@ -394,7 +394,7 @@ TEST_CASE("a monster shows other textures on its body by what it wears") {
         CHECK(swaps(made, {Jerkin}, 82) == Swaps{{"mTorso", "armour/m/", "m3Torso"}});
         CHECK(swaps(made, {}, 78).empty());
     }
-    SUBCASE("of two things on one part, the later") {
+    SUBCASE("of two items on one part, the later") {
         CHECK(swaps(made, {Jerkin, Hauberk}, 81) == Swaps{{"mTorso", "armour/m/", "m5Torso"}});
         CHECK(swaps(made, {Hauberk, Jerkin}, 81) == Swaps{{"mTorso", "armour/m/", "m3Torso"}});
     }
@@ -453,7 +453,7 @@ TEST_CASE("a monster shows other textures on its body by what it wears") {
     }
 }
 
-TEST_CASE("a monster of an odd number is drawn mirrored unless its body is left as it is") {
+TEST_CASE("a monster of an odd number is drawn mirrored unless its body is never mirrored") {
     const auto made = tables();
     CHECK(level::mirrored(9, 0, made.attachments));
     CHECK(!level::mirrored(10, 0, made.attachments));
@@ -471,7 +471,7 @@ TEST_CASE("a monster is made with its number, mirrored and dressed where the gea
     const auto monsters =
         monsters_of({{0, 0, 0, 0, {{1, 100, Sword}, {4, 100, Buckler}}}, {1, 0, 0, 0, {{1, 100, Sword}}}});
     const auto bodies = bodies_of({2.0F, 3.0F});
-    const level::RestingPlace nowhere = [](const formats::Vec3&) { return std::optional<formats::Vec3>(); };
+    const level::RestingPosition nowhere = [](const formats::Vec3&) { return std::optional<formats::Vec3>(); };
     const formats::Vec3 place{100.0F, 20.0F, -40.0F};
     const formats::Vec3 turned{0.0F, 300.0F, 0.0F};
 
@@ -480,18 +480,18 @@ TEST_CASE("a monster is made with its number, mirrored and dressed where the gea
         REQUIRE(creature);
         CHECK(creature->number == 12);
         CHECK(!creature->mirrored);
-        CHECK(creature->placement == model::placement(place, turned, 2.0F));
+        CHECK(creature->transform == model::world_transform(place, turned, 2.0F));
         CHECK(creature->gear ==
               std::vector<Attachment>{{Sword, 1, level::RightHand}, {Buckler, 2, std::uint8_t{3}}});
     }
-    SUBCASE("an odd one with its first axis turned round") {
+    SUBCASE("an odd one with its X axis negated") {
         const auto creature = level::spawned({1, place, turned, 0, 13}, monsters, bodies, false, nowhere, &gear);
         REQUIRE(creature);
         CHECK(creature->mirrored);
-        CHECK(creature->placement == model::mirrored(model::placement(place, turned, 2.0F)));
+        CHECK(creature->transform == model::mirrored(model::world_transform(place, turned, 2.0F)));
         const auto left_as_it_is = level::spawned({2, place, turned, 0, 13}, monsters, bodies, false, nowhere, &gear);
         CHECK(!left_as_it_is->mirrored);
-        CHECK(left_as_it_is->placement == model::placement(place, turned, 3.0F));
+        CHECK(left_as_it_is->transform == model::world_transform(place, turned, 3.0F));
         CHECK(left_as_it_is->gear == std::vector<Attachment>{{Sword, 11, level::RightHand}});
     }
     SUBCASE("dressed the same each time it is made") {
@@ -511,9 +511,9 @@ TEST_CASE("a monster is made with its number, mirrored and dressed where the gea
         CHECK(creature->number == 13);
         CHECK(!creature->mirrored);
         CHECK(creature->gear.empty());
-        CHECK(creature->placement == model::placement(place, turned, 2.0F));
+        CHECK(creature->transform == model::world_transform(place, turned, 2.0F));
     }
-    SUBCASE("with the textures its body shows by what its rolls bring it, the record's number being its kind") {
+    SUBCASE("with the texture swaps of its body by what its rolls bring it, the record's number being its kind") {
         const auto clothes = wardrobe();
         const auto dressing = clothes.gear();
         auto many_bodies = bodies;
@@ -547,12 +547,12 @@ TEST_CASE("the monsters of a level are numbered in the order of its file, the on
     const auto bodies = bodies_of({1.0F});
     formats::LevelBsp bsp;
     LevelObjects objects;
-    objects.objects = {{Kind::Monster, 1, {}, {}, {level::KeepsItsPlace, 0, 0, 0}},
+    objects.objects = {{Kind::Monster, 1, {}, {}, {level::KeepsPosition, 0, 0, 0}},
                        {Kind::Prop, 1, {}, {}, {}},
-                       {Kind::Monster, 7, {}, {}, {level::KeepsItsPlace, 0, 0, 0}},
+                       {Kind::Monster, 7, {}, {}, {level::KeepsPosition, 0, 0, 0}},
                        {Kind::Item, 1, {}, {}, {}},
-                       {Kind::Monster, 1, {}, {}, {level::KeepsItsPlace, 0, 0, 0}},
-                       {Kind::Monster, 1, {}, {}, {level::KeepsItsPlace, 0, 0, 0}}};
+                       {Kind::Monster, 1, {}, {}, {level::KeepsPosition, 0, 0, 0}},
+                       {Kind::Monster, 1, {}, {}, {level::KeepsPosition, 0, 0, 0}}};
 
     const auto placed = level::placed_creatures(objects, monsters, bodies, bsp, false, &gear);
     CHECK(placed.refused == 1);

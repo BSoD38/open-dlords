@@ -4,7 +4,7 @@ odl_module(model
         animation.cpp
         drawable.cpp
         draw_rules.cpp
-        placement.cpp
+        world_transform.cpp
         pose.cpp
         wind.cpp
 )

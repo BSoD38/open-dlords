@@ -28,8 +28,8 @@ std::int32_t leaf(std::int32_t number) {
 }
 
 // A wall on z = 0 and a floor on y = 0, each from 64 to 448 one way and to 320 the other, a wall
-// far off on x = 4096, and behind the first wall another piece of floor. The tree forks at the
-// wall: before it at the floor and then at the far wall, behind it at the other piece of floor.
+// far off on x = 4096, and behind the first wall another piece of floor. The tree splits at the
+// wall: in front of it at the floor and then at the far wall, behind it at the other piece of floor.
 struct Room {
     static constexpr std::uint32_t wall = 0;
     static constexpr std::uint32_t floor = 1;
@@ -86,8 +86,8 @@ std::size_t samples_changed(const LevelMesh& before, const LevelMesh& after, std
     return changed;
 }
 
-// 100 before the wall and 150 over the floor. Its reach is a power of two, so that what it gives
-// a sample is worked out without rounding.
+// 100 in front of the wall and 150 above the floor. Its range is a power of two, so that what it gives
+// a sample is computed without rounding.
 constexpr WallLight lamp{{200, 150, 100}, 256, {255, 180, 80}};
 
 } // namespace
@@ -100,7 +100,7 @@ TEST_CASE("paint raises the samples around the foot of a light on each wall, les
 
     CHECK(level::paint(mesh, room.bsp, lamp) == 15);
 
-    // On the wall the light reaches 156 past it, around its foot at 200 along and 150 up. The
+    // On the wall the light has a range of 156 left, around its foot at 200 along and 150 up. The
     // sample at 192 and 128 is 22 one way and 8 the other from the foot, which counts as 26.
     CHECK(sample(mesh, Room::wall, 3, 2) == Rgb{132, 89, 41});
     // At 256 and 192: 56 and 42, which counts as 77. Its blue stays what it was.
@@ -112,7 +112,7 @@ TEST_CASE("paint raises the samples around the foot of a light on each wall, les
     CHECK(sample(mesh, Room::wall, 1, 1) == dark);
     CHECK(samples_changed(unlit, mesh, Room::wall) == 11);
 
-    // The floor is 150 from the light, which reaches 106 past it. At 192 and 128: 8 and 28,
+    // The floor is 150 from the light, which has a range of 106 left on it. At 192 and 128: 8 and 28,
     // which counts as 32.
     CHECK(sample(mesh, Room::floor, 3, 2) == Rgb{74, 52, 24});
     CHECK(samples_changed(unlit, mesh, Room::floor) == 4);
@@ -127,7 +127,7 @@ TEST_CASE("paint raises the samples around the foot of a light on each wall, les
     }
 }
 
-TEST_CASE("paint leaves a sample what is brighter in it than the light") {
+TEST_CASE("paint keeps each channel of a sample that is brighter than the light") {
     Room room;
     room.lightmaps.samples[2 * 9 + 3] = 0xFFFF;
     room.lightmaps.samples[3 * 9 + 4] = 31 << 11;
@@ -139,7 +139,7 @@ TEST_CASE("paint leaves a sample what is brighter in it than the light") {
     CHECK(sample(mesh, Room::wall, 4, 3) == Rgb{255, 52, 24});
 }
 
-TEST_CASE("paint lights a wall from behind as from before it") {
+TEST_CASE("paint lights a wall from behind as from in front of it") {
     const Room room;
     auto from_before = room.mesh();
     auto from_behind = from_before;
@@ -156,13 +156,13 @@ TEST_CASE("paint lights a wall from behind as from before it") {
     }
 }
 
-TEST_CASE("paint goes down the level's tree, and leaves the branch behind a plane the light does not reach") {
+TEST_CASE("paint descends the level's BSP tree, and skips the subtree behind a plane the light does not reach") {
     Room room;
-    // The piece of floor behind the wall is said to have its samples before it, where the light is.
+    // The piece of floor behind the wall is said to have its samples in front of it, where the light is.
     room.lightmaps.faces[Room::floor_behind].t_min = 0;
     const auto unlit = room.mesh();
     auto mesh = unlit;
-    // 300 before the wall is past the light's reach of it, and so of the branch behind it.
+    // 300 in front of the wall is out of the light's range of it, and so of the subtree behind it.
     auto far_from_the_wall = lamp;
     far_from_the_wall.position.z = 300;
 
@@ -181,7 +181,7 @@ TEST_CASE("paint goes down the level's tree, and leaves the branch behind a plan
     }
 }
 
-TEST_CASE("paint does nothing with a light that reaches no wall, or less than a unit past one") {
+TEST_CASE("paint does nothing with a light that reaches no wall, or reaches one by less than a unit") {
     const Room room;
     const auto unlit = room.mesh();
     auto mesh = unlit;
@@ -197,31 +197,31 @@ TEST_CASE("paint does nothing with a light that reaches no wall, or less than a 
     CHECK(mesh.lightmap.rgba == unlit.lightmap.rgba);
 }
 
-TEST_CASE("paint takes a light that reaches less than a unit as reaching one") {
+TEST_CASE("paint takes a light with a range of less than a unit as having a range of one") {
     const Room room;
     auto mesh = room.mesh();
     WallLight spark{{192, 128, 0}, 0.5F, {255, 180, 80}};
 
     CHECK(level::paint(mesh, room.bsp, spark) == 1);
 
-    // The whole of the light, as the game's samples hold a colour.
+    // The light's full colour, quantised as the game's samples hold a colour.
     CHECK(sample(mesh, Room::wall, 3, 2) == Rgb{255, 182, 82});
 
-    SUBCASE("and looks for walls no further than the light reaches") {
+    SUBCASE("and searches for walls no further than the light's range") {
         spark.position = {256, 128, 0.75F};
         CHECK(level::paint(mesh, room.bsp, spark) == 0);
     }
 }
 
-TEST_CASE("paint comes to an end in a file whose tree is not one, and passes over what the file lacks") {
+TEST_CASE("paint terminates on a file whose tree is malformed, and skips what the file lacks") {
     Room room;
     auto mesh = room.mesh();
 
-    SUBCASE("nodes that lead back to themselves") {
+    SUBCASE("nodes that form a cycle") {
         room.bsp.nodes[0].children = {0, 0};
         CHECK(level::paint(mesh, room.bsp, lamp) == 11);
     }
-    SUBCASE("a node of a plane that the level does not have ends its branch") {
+    SUBCASE("a node whose plane the level does not have ends its subtree") {
         room.bsp.nodes[1].plane = 7;
         CHECK(level::paint(mesh, room.bsp, lamp) == 11);
     }
@@ -229,7 +229,7 @@ TEST_CASE("paint comes to an end in a file whose tree is not one, and passes ove
         room.bsp.nodes[0].face_count = 900;
         CHECK(level::paint(mesh, room.bsp, lamp) == 15);
     }
-    SUBCASE("a level without a tree, or drawn without lightmaps") {
+    SUBCASE("a level without a tree, or built without lightmaps") {
         room.bsp.nodes.clear();
         CHECK(level::paint(mesh, room.bsp, lamp) == 0);
         const Room whole;

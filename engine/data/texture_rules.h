@@ -11,28 +11,28 @@
 
 namespace odl::data {
 
-// How the game draws the triangles of a model that carry a texture.
+// How the game draws the triangles of a model that use a texture.
 struct TextureTraits {
     enum Flag : std::uint8_t {
-        Masked = 0x01,   // pixels of little alpha are left out
-        Blended = 0x02,  // blended by alpha in a later pass, the farthest first
-        TwoSided = 0x04, // seen from behind as well
-        Unlit = 0x08,    // at its own brightness, whatever the lights are
-        Sorted = 0x10,   // marks the mesh; the game is not known to read the mark
+        AlphaTested = 0x01,   // alpha-tested
+        AlphaBlended = 0x02,  // alpha-blended in a later pass, sorted back to front
+        DoubleSided = 0x04, // double-sided: no back-face culling
+        Unlit = 0x08,    // ignores lighting: drawn at its own brightness
+        Sorted = 0x10,   // flags the mesh; the game is not known to read the flag
         Foliage = 0x20,  // the game notes it while it draws and does nothing with it
     };
 
-    // A texture coordinate grows by this much a second for each unit of scroll.
+    // A texture coordinate scrolls by this much a second for each unit of scroll.
     static constexpr float scroll_rate = 0.2F;
 
     std::uint8_t flags = 0;
-    // Only the meshes without bones move their textures.
+    // Only rigid (unskinned) meshes scroll their texture coordinates.
     int scroll_u = 0;
     int scroll_v = 0;
 
     bool has(Flag flag) const { return (flags & flag) != 0; }
     // The game keeps the alpha of these textures and drops that of the others.
-    bool keeps_alpha() const { return (flags & (Masked | Blended)) != 0; }
+    bool keeps_alpha() const { return (flags & (AlphaTested | AlphaBlended)) != 0; }
     bool operator==(const TextureTraits&) const = default;
 };
 
@@ -43,7 +43,7 @@ struct TextureRules {
     struct Named {
         // Without an extension, in the letter case of the executable.
         std::string name;
-        // Masked or Blended, TwoSided and Foliage: what the executable gives a listed name.
+        // AlphaTested or AlphaBlended, DoubleSided and Foliage: what the executable gives a listed name.
         std::uint8_t flags = 0;
 
         bool operator==(const Named&) const = default;
@@ -56,7 +56,7 @@ struct TextureRules {
     SourceId source;
     std::vector<Named> names;
 
-    // `file` is a texture's file name without its folders. Letter case does not count.
+    // `file` is a texture's file name without its folders. Case-insensitive.
     TextureTraits traits_of(std::string_view file) const;
 
     // Every tag that traits_of looks for at the start of a name.

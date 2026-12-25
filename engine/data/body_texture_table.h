@@ -14,9 +14,9 @@
 
 namespace odl::data {
 
-// A texture that the game shows in place of a texture of a body.
+// A texture that the game substitutes for a texture of a body.
 struct TextureSwap {
-    // The textures whose names start with this, whatever the case of the letters.
+    // The textures whose names start with this, case-insensitively.
     std::string original;
     // The folder of the substitute in the game's, with the slash it ends in, and the name of
     // its file without the extension.
@@ -26,8 +26,8 @@ struct TextureSwap {
     auto operator<=>(const TextureSwap&) const = default;
 };
 
-// The textures that the game's code shows on a body in place of the body's own, by what
-// a creature of the body wears. The importer takes them from the game executable.
+// The texture swaps that the game's code applies to a body, by what a creature of the body
+// wears. The importer takes them from the game executable.
 struct BodyTextureTable {
     static constexpr std::string_view file_name = "body_textures.odl";
     // What a piece of armour covers.

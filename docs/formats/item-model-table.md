@@ -35,8 +35,8 @@ dltool itemmodels <out-dir>/item_models.odl     # every model: its number, file 
 The importer (`extract_item_models`) finds the table as it finds the
 [model table](model-table.md#getting-the-table), without fixed addresses:
 
-1. It looks for the text `DAKGRANNY_MAX_ITEMMODELS EXCEEDED`, which the loader reports when
-   a number is past the room it has, and for the routine that names it.
+1. It looks for the string `DAKGRANNY_MAX_ITEMMODELS EXCEEDED`, which the loader reports
+   when a number is past the room it has, and for the routine that references it.
 2. It runs that routine in the importer's x86 interpreter for one number after another and
    notes the file name each is loaded by. The first number after 0 without a name ends the
    table; so does the loader's report that it is out of room.

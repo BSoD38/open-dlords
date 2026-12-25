@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-// The Vulkan Memory Allocator's, whose header is kept out of this one.
+// The Vulkan Memory Allocator's handles, whose header is kept out of this one.
 VK_DEFINE_HANDLE(VmaAllocator)
 VK_DEFINE_HANDLE(VmaAllocation)
 
@@ -27,22 +27,22 @@ void check(VkResult result, const char* what);
 
 struct DeviceOptions {
     std::vector<const char*> instance_extensions;
-    // Makes the surface of the window to draw to. Without it the device draws to pictures only.
+    // Creates the window surface to present to. Without it the device renders offscreen only.
     std::function<VkSurfaceKHR(VkInstance)> make_surface;
-    // Has the validation layer watch every call, if the layer is installed.
+    // Enables the validation layer, if it is installed.
     bool validate = false;
-    // Part of the name of the graphics device to use. Empty: a real one before a software one.
+    // Substring of the name of the GPU to use. Empty: a hardware GPU before a software one.
     std::string device_name;
 };
 
-// How the memory of the device is handed out: in parts of large blocks.
+// How device memory is allocated: as sub-allocations of large blocks.
 struct MemoryUse {
-    // The blocks taken from the device, and their bytes.
+    // The blocks allocated from the device, and their bytes.
     std::uint32_t blocks = 0;
-    VkDeviceSize taken = 0;
-    // The buffers and images that have a part of a block, and their bytes.
-    std::uint32_t parts = 0;
-    VkDeviceSize used = 0;
+    VkDeviceSize block_bytes = 0;
+    // The buffers and images sub-allocated from those blocks, and their bytes.
+    std::uint32_t allocation_count = 0;
+    VkDeviceSize allocation_bytes = 0;
 };
 
 class Device {
@@ -59,36 +59,36 @@ public:
     VkQueue queue() const { return queue_; }
     std::uint32_t queue_family() const { return queue_family_; }
     VkCommandPool command_pool() const { return command_pool_; }
-    // Hands out the memory of buffers and images. Any thread may ask it.
+    // Allocates the memory of buffers and images. Thread-safe.
     VmaAllocator allocator() const { return allocator_; }
     MemoryUse memory_use() const;
     const std::string& name() const { return name_; }
 
     bool validating() const { return messenger_ != VK_NULL_HANDLE; }
-    // How often the validation layer has found fault.
-    std::uint32_t complaints() const { return complaints_; }
+    // The number of messages the validation layer has reported.
+    std::uint32_t validation_messages() const { return validation_messages_; }
 
     VkFormat depth_format() const;
-    // The most a sampler may be told to filter along the slope of a face; 1 when it cannot.
+    // The maximum anisotropy of a sampler; 1 when anisotropic filtering is unsupported.
     float max_anisotropy() const { return max_anisotropy_; }
-    // The nanoseconds from one of the queue's time stamps to a later one. Nothing when the queue
-    // has no time stamps.
+    // The nanoseconds from one of the queue's GPU timestamps to a later one. Nothing when the
+    // queue does not support timestamps.
     std::optional<double> nanoseconds_between(std::uint64_t earlier, std::uint64_t later) const;
-    // What follows is for the thread that draws the frames.
+    // What follows is for the render thread only.
 
-    // Records commands that go to the device ahead of the next frame, in the order they were
-    // recorded. Nothing waits for them. Commands that throw are left out.
+    // Records commands that are submitted ahead of the next frame, in recording order, without
+    // waiting for them. Commands that throw are dropped.
     void record(const std::function<void(VkCommandBuffer)>& commands) const;
-    // Submits a frame's commands behind what was recorded. One frame is in flight at a time.
+    // Submits a frame's commands after what was recorded. One frame is in flight at a time.
     void submit_frame(const VkSubmitInfo& frame) const;
     void await_frame() const;
-    // Runs commands at once, behind what was recorded, and waits until the device is idle.
+    // Submits commands immediately, after what was recorded, and waits until the GPU is idle.
     void run(const std::function<void(VkCommandBuffer)>& commands) const;
     void wait_idle() const;
 
-    // Destroys a buffer or an image when the device has completed all that may use it: what
-    // was recorded or submitted before, and the frame in flight. At once when there is none
-    // of that. `Buffer` and `Image` do this for what they hold.
+    // Destroys a buffer or an image once the GPU has completed all that may use it: what was
+    // recorded or submitted before, and the frame in flight. Immediately when there is none
+    // of that. `Buffer` and `Image` do this for what they own.
     void defer_destroy(VkBuffer buffer, VmaAllocation allocation, VkDeviceSize bytes) const;
     void defer_destroy(VkImage image, VkImageView view, VmaAllocation allocation) const;
 
@@ -101,7 +101,7 @@ private:
         VkImageView view = VK_NULL_HANDLE;
         VmaAllocation allocation = VK_NULL_HANDLE;
     };
-    // Commands submitted together, and what was to be destroyed while they were recorded.
+    // Command buffers submitted together, and the destructions deferred while they were recorded.
     struct Batch {
         std::vector<VkCommandBuffer> commands;
         std::vector<Deferred> deferred;
@@ -138,10 +138,10 @@ private:
     float nanoseconds_per_tick_ = 0.0F;
     std::uint32_t timestamp_bits_ = 0;
     std::string name_;
-    std::atomic<std::uint32_t> complaints_{0};
+    std::atomic<std::uint32_t> validation_messages_{0};
 
     mutable Batch pending_;
-    // In the order they were submitted; one is released only after those before it.
+    // In submission order; one is released only after those before it.
     mutable std::deque<Batch> submitted_;
     mutable std::vector<VkFence> spare_fences_;
     VkFence frame_done_ = VK_NULL_HANDLE;

@@ -49,7 +49,7 @@ SegmentTable small_table() {
     return table;
 }
 
-// Where the files of two tables first differ.
+// The offset at which the files of two tables first differ.
 std::size_t first_difference(const SegmentTable& a, const SegmentTable& b) {
     const auto file_a = a.serialize();
     const auto file_b = b.serialize();
@@ -186,7 +186,7 @@ TEST_CASE("SegmentTable") {
         CHECK(table.daylight_at(6, -3.0F) == 0.25F);
         CHECK_THROWS_AS(table.daylight_at(24, 0.0F), FormatError);
 
-        // The last hour runs on into the first.
+        // The last hour interpolates towards the first.
         auto bright_midnight = small_table();
         bright_midnight.daylight[0] = 1.0F;
         CHECK(bright_midnight.daylight_at(23, 0.25F) == 0.25F);
@@ -359,7 +359,7 @@ TEST_CASE("extract_segment_table") {
         }
         // 2560.5 before and 1024.25 past the origin at 150 cells, which is 153600.
         CHECK(table.segments[4].arrival == SegmentArrival{151039, 512, 154624, 256});
-        // From the second level, at 50 cells. Parts of a unit are cut off towards zero.
+        // From the second level, at 50 cells. Fractions are truncated towards zero.
         CHECK(table.segments[5].arrival == SegmentArrival{52700, -64, 50499, 0});
         CHECK(table.segments[5].entries.empty());
         // Settings, yet neither terrain nor levels.
@@ -510,7 +510,7 @@ TEST_CASE("extract_segment_table") {
                                  " places the party in a way the importer does not know (" + reason + ")";
             CHECK_THROWS_WITH_AS(extract_segment_table(image_with_loader(segments)), message.c_str(), FormatError);
         };
-        // The first segment has one level, and the levels stand 0x01000000 apart from 0x90000000.
+        // The first segment has one level, and the levels are mapped 0x01000000 apart from 0x90000000.
         fails_with(0, {{0.0F, 0.0F, 0.0F}, 2, 0}, "x86: read of memory that is not there, at 92002ff8");
         fails_with(1, {{0.0F, 0.0F, 0.0F}, 3, 0}, "x86: read of memory that is not there, at 93002ff8");
         fails_with(1, {{0.0F, 0.0F, 0.0F}, 2, 1024}, "it sets a heading of more than a full turn");

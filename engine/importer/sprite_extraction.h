@@ -6,7 +6,7 @@
 namespace odl::importer {
 
 // Finds the game's table of sprite kinds through the routine that builds the path of a
-// kind's picture, and reads the table up to its first record without a name. The source is
+// kind's texture, and reads the table up to its first record without a name. The source is
 // left unset.
 data::SpriteKindTable extract_sprite_kinds(const PeImage& image);
 

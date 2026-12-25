@@ -8,25 +8,25 @@ release does the same with another number: [the two releases](#the-two-releases)
 ## The perspective
 
 The game projects a point by its own arithmetic (`0040cb70`). A point that is `x` to the
-right of the camera, `y` over it and `z` ahead of it lies on the screen at
+right of the camera, `y` above it and `z` in front of it is projected to the screen at
 
 ```
 centre x + x / z × s        centre y − y / z × s        s = max(width, height) / zoom
 ```
 
-with the width and the height of the view in pixels. `s` is how far the screen lies from
-the eye, counted in pixels. `00460ab0` works it out whenever the zoom is set: it divides
-both sides by the zoom and keeps the larger.
+with the width and the height of the view in pixels. `s` is the focal length in pixels, the
+distance of the screen from the camera. `00460ab0` computes it whenever the zoom is set: it
+divides both dimensions by the zoom and keeps the larger.
 
-So the view is as wide as the zoom says and no wider, whatever the shape of the screen:
+So the horizontal field of view, the width of the view, is fixed by the zoom, whatever the
+aspect ratio of the screen:
 
 ```
 width of the view  = 2 × atan(zoom / 2)
 height of the view = 2 × atan(zoom / 2 × height / width)
 ```
 
-on a screen that is wider than high. On one that is higher than wide the two change
-places.
+on a screen that is wider than high. On one that is higher than wide the two are swapped.
 
 ## The zoom
 
@@ -39,7 +39,7 @@ keys that change settings of the view by steps, and while a flag is set (`006a34
 them take a tenth off the zoom, no lower than a tenth, or add one. What sets the flag has
 not been read.
 
-| Screen | Width of the view | Height of the view |
+| Aspect ratio | Horizontal field of view | Vertical field of view |
 |---|---|---|
 | 4 to 3 | 77.3° | 61.9° |
 | 5 to 4 | 77.3° | 65.2° |
@@ -52,7 +52,7 @@ The Steam release has the same arithmetic (`00476e40`) and a zoom of 1.3. Its lo
 passes the kept copy (`00786474`), not a number of its own, so a zoom changed by the keys
 (`004b4aa0`) stays over a load.
 
-| Screen | Width of the view | Height of the view |
+| Aspect ratio | Horizontal field of view | Vertical field of view |
 |---|---|---|
 | 4 to 3 | 66.0° | 52.0° |
 | 5 to 4 | 66.0° | 54.9° |
@@ -65,14 +65,15 @@ world from top to bottom than on one of 4 to 3, and no more from side to side.
 
 ## What the code here does
 
-`odl::camera::vertical_field_of_view` gives the height of the view for a zoom and the shape
-of a picture, and `collectors_zoom` and `steam_zoom` are the two numbers.
+`odl::camera::vertical_field_of_view` gives the vertical field of view for a zoom and the
+aspect ratio of a frame, and `collectors_zoom` and `steam_zoom` are the two numbers.
 
-Nothing here widens the view on a wide screen. A setting that keeps the height of a screen
-of 4 to 3 and shows more at the sides is for [later](../roadmap.md#phase-4-beyond-parity).
+Nothing here widens the field of view on a wide screen. A setting that keeps the vertical
+field of view of a 4 to 3 screen and shows more at the sides is for
+[later](../roadmap.md#phase-4-beyond-parity).
 
 ## Open points
 
-- Where the camera stands and looks while the party walks: how far behind and above, how
-  it turns, and what it does at a wall.
+- Where the camera is and where it looks while the party walks: how far behind and above, how
+  it rotates, and what it does at a wall.
 - What sets the flag for the keys that change the zoom.

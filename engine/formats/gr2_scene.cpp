@@ -12,10 +12,10 @@ namespace odl::formats {
 
 namespace {
 
-using Place = Gr2File::Place;
+using Location = Gr2File::Location;
 
 // The objects of one kind, first those of the file's own list in its order, then any that only another
-// object leads to.
+// object references.
 class Catalogue {
 public:
     void add_all(const Gr2Object& root, std::string_view list) {
@@ -29,7 +29,7 @@ public:
     }
 
     std::size_t index_of(const Gr2Object& object) {
-        const auto [found, added] = indices_.try_emplace(object.place(), objects_.size());
+        const auto [found, added] = indices_.try_emplace(object.location(), objects_.size());
         if (added) {
             objects_.push_back(object);
         }
@@ -45,7 +45,7 @@ public:
     Gr2Object operator[](std::size_t index) const { return objects_[index]; }
 
 private:
-    std::map<Place, std::size_t> indices_;
+    std::map<Location, std::size_t> indices_;
     std::vector<Gr2Object> objects_;
 };
 
@@ -61,7 +61,7 @@ T load(const std::byte* at) {
     return value;
 }
 
-// One member of every element of an array whose elements lie one after another.
+// One member of every element of a contiguous array.
 class Column {
 public:
     Column(const Gr2Array& items, std::string_view name) : member_(items.type().find(name)), size_(items.size()) {
@@ -72,7 +72,7 @@ public:
             throw FormatError("gr2: numbers that do not lie one after another");
         }
         stride_ = items.type().size;
-        first_ = items.file().bytes(*items.place(), size_ * stride_).data() + member_->offset;
+        first_ = items.file().bytes(*items.location(), size_ * stride_).data() + member_->offset;
     }
 
     bool present() const { return first_ != nullptr; }
@@ -213,7 +213,7 @@ Gr2Scene::Texture read_texture(const Gr2Object& object) {
             if (!pixels.contiguous() || pixels.type().size != 1) {
                 unknown_layout("Pixels");
             }
-            const auto data = object.file().bytes(*pixels.place(), pixels.size());
+            const auto data = object.file().bytes(*pixels.location(), pixels.size());
             level.pixels.assign(data.begin(), data.end());
         }
     }
@@ -299,7 +299,7 @@ std::vector<std::uint32_t> read_indices(const Gr2Object& topology, std::size_t v
         const std::uint32_t index = is_wide ? static_cast<std::uint32_t>(column.at<std::int32_t>(i, 0))
                                             : std::uint32_t{column.at<std::uint16_t>(i, 0)};
         if (index >= vertex_count) {
-            throw FormatError("gr2: a triangle with a corner that is no vertex of its mesh");
+            throw FormatError("gr2: a triangle with an index that is no vertex of its mesh");
         }
         indices.push_back(index);
     }
@@ -323,7 +323,7 @@ Gr2Scene::Mesh read_mesh(const Gr2Object& object, Catalogue& materials) {
     }
     if (std::any_of(mesh.bone_indices.begin(), mesh.bone_indices.end(),
                     [&](std::uint8_t bone) { return bone >= mesh.bones.size(); })) {
-        throw FormatError("gr2: a vertex that follows a bone its mesh does not name");
+        throw FormatError("gr2: a vertex weighted to a bone its mesh does not name");
     }
 
     if (const auto topology = object.target("PrimaryTopology")) {
@@ -351,7 +351,7 @@ std::optional<Gr2Scene::Curve> read_curve(const Gr2Object& object) {
     Gr2Scene::Curve curve;
     curve.degree = static_cast<std::int32_t>(object.integer("Degree"));
     curve.knots = reals(object.array("Knots"));
-    curve.controls = reals(object.array("Controls"));
+    curve.control_points = reals(object.array("Controls"));
     return curve;
 }
 
@@ -372,7 +372,7 @@ Gr2Scene::TrackGroup read_track_group(const Gr2Object& object) {
     return group;
 }
 
-// The uses that Granny takes for the colour of a surface, after the art tools it knows.
+// The map usages that Granny takes for diffuse colour, after the art tools it knows.
 constexpr std::string_view diffuse_uses[] = {"Diffuse Color", "color", "BaseColor"};
 
 bool is_diffuse_use(std::string_view usage) {

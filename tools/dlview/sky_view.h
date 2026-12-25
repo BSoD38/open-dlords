@@ -15,7 +15,7 @@
 // The stars, the moon and the clouds over a view of an install.
 class SkyView {
 public:
-    // A picture of the sky that the install lacks is told of and left out.
+    // A sky texture that the install lacks is reported and skipped.
     SkyView(const odl::render::Device& device, VkRenderPass render_pass, const std::filesystem::path& game_dir,
             bool steam_release);
 
@@ -31,16 +31,16 @@ public:
         float hour = 12.0F;
         // As the segment table has it for the hour.
         float daylight = 1.0F;
-        // Of 255.
+        // Out of 255.
         std::array<std::uint8_t, 3> fog{};
     };
-    // To be called inside the render pass before anything else is drawn. `eye_to_clip` takes
-    // places counted from the eye.
-    void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& eye_to_clip, const Moment& moment);
+    // To be called inside the render pass before anything else is drawn. `view_projection` takes
+    // camera-relative positions to clip space.
+    void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& view_projection, const Moment& moment);
 
 private:
     SkyView(const odl::render::Device& device, VkRenderPass render_pass, bool steam_release,
-            const odl::render::SkyRenderer::Pictures& pictures);
+            const odl::render::SkyRenderer::Textures& images);
 
     odl::render::SkyRenderer renderer_;
     odl::sky::Rules rules_;

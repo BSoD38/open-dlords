@@ -16,7 +16,7 @@
 
 namespace odl::level {
 
-// A level's walls are measured in level units, what stands in it in the world's.
+// A level's walls are in level units, the objects placed in it in world units.
 inline constexpr float world_units_per_level_unit = 16.0F;
 
 // A prop of a level's object file as the game makes it.
@@ -24,13 +24,13 @@ struct PlacedProp {
     // Its record of D6PROP.DAT and the number of its model in the model table.
     std::uint16_t kind = 0;
     std::size_t model = 0;
-    // Where the level's file stands it and how it turns it, in the world's units and the game's
+    // Its position and rotation as the level's file has them, in world units and the game's
     // units of angle.
     formats::Vec3 position;
     formats::Vec3 angles;
-    // From the axes of the model's file to where the prop stands, in the world's units from the
-    // level's origin: see `model::placement`.
-    model::Matrix placement = model::identity;
+    // The world transform (model-to-world matrix), in world units relative to the level's
+    // origin: see `model::world_transform`.
+    model::Matrix transform = model::identity;
     // The game makes such a prop and does not draw it: one that its record hides, or of a kind
     // that starts switched off.
     bool hidden = false;
@@ -49,29 +49,30 @@ struct PlacedProps {
 PlacedProps placed_props(const formats::LevelObjects& objects, const formats::RecordTable& kinds,
                          const data::ModelTable& models);
 
-// The ball the game takes an object for when it asks what the object is near or whether it is in
-// view, in level units.
-struct Ball {
+// The bounding sphere the game uses for an object when it tests what the object is near or
+// whether it is visible, in level units.
+struct BoundingSphere {
     formats::Vec3 centre;
     float radius = 0;
 
-    bool operator==(const Ball&) const = default;
+    bool operator==(const BoundingSphere&) const = default;
 };
 
-// Where the vertices that the game measures a model by are in `posture`, in the axes of the
-// model's file. A mesh named NOCOLL_, or of a model so named, is left out.
-std::vector<formats::Vec3> measured_vertices(const model::Drawable& drawable, const model::Posture& posture);
+// The skinned positions in `pose` of the vertices that the game computes a model's bounds
+// from, in model space. A mesh named NOCOLL_, or of a model so named, is excluded.
+std::vector<formats::Vec3> bounds_vertices(const model::Drawable& drawable, const model::Pose& pose);
 
-// The ball of a model that stands at `placement`, as the game measures it when it places the
-// object (`004691e0`): around the box of its measured vertices in the world. A model with
-// nothing to measure has no ball.
-std::optional<Ball> ball_of(std::span<const formats::Vec3> measured, const model::Matrix& placement);
-std::optional<Ball> ball_of(const model::Drawable& drawable, const model::Posture& posture,
-                            const model::Matrix& placement);
+// The bounding sphere of a model with world transform `transform`, as the game computes it when
+// it places the object (`004691e0`): around the bounding box of its measured vertices in world
+// space. A model with no such vertices has no sphere.
+std::optional<BoundingSphere> bounding_sphere_of(std::span<const formats::Vec3> bounds_vertices,
+                                                 const model::Matrix& transform);
+std::optional<BoundingSphere> bounding_sphere_of(const model::Drawable& drawable, const model::Pose& pose,
+                                                 const model::Matrix& transform);
 
-// Where a bone of a model that stands at `placement` in `posture` is in the world, in the world's
-// units (`00473340`). Nothing when the file's first model has no bone of that name.
-std::optional<formats::Vec3> bone_in_the_world(const model::Drawable& drawable, const model::Posture& posture,
-                                               const model::Matrix& placement, std::string_view bone);
+// The world-space position of a bone of a model in `pose` with world transform `transform`, in
+// world units (`00473340`). Nothing when the file's first model has no bone of that name.
+std::optional<formats::Vec3> bone_world_position(const model::Drawable& drawable, const model::Pose& pose,
+                                                 const model::Matrix& transform, std::string_view bone);
 
 } // namespace odl::level

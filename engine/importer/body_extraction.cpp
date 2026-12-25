@@ -31,8 +31,8 @@ constexpr std::uint32_t animation_numbers = 0x100;
 // Both routines take a slot and a body in registers and two more arguments on the stack.
 constexpr std::uint32_t stack_bytes = 8;
 constexpr std::uint32_t slot = 0x200;
-// Where a slot's record holds the scale, the same in both releases. The file name is at
-// its start.
+// The offset of the scale in a slot's record, the same in both releases. The file name is
+// at its start.
 constexpr std::uint32_t scale_offset = 0x4200;
 // The game sets up every number it has no body for as body 0.
 constexpr std::size_t bodies_like_body_0_that_end_the_table = 64;
@@ -67,9 +67,8 @@ std::vector<Model::Animation> in_order(const Animations& animations) {
     return list;
 }
 
-// Runs the game's routines for a slot that holds nothing yet and notes what they hand to
-// the routines they call: each animation's file to one, the sprite kind of the leaves to
-// another.
+// Runs the game's routines for a slot that holds nothing yet and records what they pass to
+// their callees: each animation's file to one, the sprite kind of the leaves to another.
 class Routines {
 public:
     struct SetUp {
@@ -235,7 +234,7 @@ private:
     }
 
     // The file routine takes the slot's record, an animation's number and its file name.
-    // It is the first routine the set-up hands a file name to in that way.
+    // It is the first routine the set-up passes a file name to in that way.
     bool keeps_a_file(const X86Machine& m, std::uint32_t target, std::uint32_t release, bool for_the_slot) {
         if (file_routine_) {
             return target == *file_routine_;
@@ -280,7 +279,7 @@ private:
     std::unordered_map<std::uint32_t, bool> callers_of_the_style_routine_;
 };
 
-// The routines that name the message, nearest entry first for each place that names it.
+// The routines that reference the message, nearest entry first for each reference.
 std::vector<std::uint32_t> routines_that_complain(const PeImage& image) {
     std::vector<std::uint32_t> entries;
     for (const auto message : find_text(image, out_of_room_message)) {
@@ -338,7 +337,7 @@ void read_styles(Routines& routines, BodyTable& table) {
     }
 }
 
-// Leaves `routines` with the routine that sets up a body's model, and gives where it starts.
+// Leaves `routines` with the routine that sets up a body's model, and returns its entry address.
 std::uint32_t take_set_up(Routines& routines, const std::vector<std::uint32_t>& candidates) {
     const auto set_up = std::find_if(candidates.begin(), candidates.end(),
                                      [&](std::uint32_t entry) { return routines.take_set_up(entry); });

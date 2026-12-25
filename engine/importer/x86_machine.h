@@ -22,7 +22,7 @@ public:
     std::uint32_t address;
 };
 
-// Interprets the part of 32-bit x86 that the game's table-building routines are made of.
+// Emulates the subset of 32-bit x86 that the game's table-building routines are made of.
 // Anything else stops with a FormatError that names the instruction.
 class X86Machine {
 public:
@@ -44,19 +44,17 @@ public:
     // Runs the function at `entry`, without arguments, until it returns. A machine can run
     // one function after another.
     void call(std::uint32_t entry, std::uint64_t step_limit);
-    // For a hook: ends the run after the instruction that is running. The function is left
-    // where it stood.
+    // For a hook: ends the run after the current instruction. The function is left where it was.
     void stop() { stopped_ = true; }
-    // Where the instruction that is running lies.
+    // The address of the current instruction.
     std::uint32_t instruction() const { return instruction_; }
 
-    // Every CALL then runs `hook`, which can stand in for the routine the CALL names. It
-    // then leaves the registers and the stack as that routine would have.
+    // Every CALL then runs `hook`, which can stand in for the callee. It then leaves the
+    // registers and the stack as the callee would have.
     void replace_calls(CallHook hook) { call_hook_ = std::move(hook); }
     // Runs `hook` after every four-byte store that an instruction makes outside the stack.
     void watch_stores(StoreHook hook) { store_hook_ = std::move(hook); }
-    // Runs `hook` before every load from outside the stack that the operand of an instruction
-    // names.
+    // Runs `hook` before every load from outside the stack through a memory operand.
     void watch_loads(LoadHook hook) { load_hook_ = std::move(hook); }
     // Makes the pages that hold a range readable and writable, zero-filled.
     void map(std::uint32_t address, std::uint32_t size);
@@ -68,7 +66,7 @@ public:
     void write_u32(std::uint32_t address, std::uint32_t value);
     // Every REP STOS that ran, in order.
     const std::vector<Fill>& fills() const { return fills_; }
-    // The floating-point stack, on which a routine returns a number.
+    // The x87 register stack, on which a routine returns a floating-point value.
     void float_push(double value);
     double float_pop();
     std::size_t float_depth() const { return float_stack_.size(); }

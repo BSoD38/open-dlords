@@ -32,8 +32,8 @@ enum ObjectFlag : std::uint16_t {
     Marked = 0x04,
 };
 
-// Both files start with their own size of header, the blocks along x and z and the cells
-// along a block's side. The game takes the last three for granted.
+// Both files start with their own header size, the block counts along x and z and the cell
+// count along a block's edge. The game takes the last three for granted.
 std::uint32_t read_shape(ByteReader& reader, std::size_t header_size, const char* file) {
     const auto first_block = reader.read<std::uint32_t>();
     const auto blocks_x = reader.read<std::uint32_t>();
@@ -137,7 +137,7 @@ TerrainQuadtree TerrainQuadtree::parse(std::span<const std::byte> block) {
                 Tile tile;
                 tile.ground = ground;
                 tile.texture = texture;
-                tile.turns = static_cast<std::uint8_t>(texture_flags & TextureTurns);
+                tile.quarter_turns = static_cast<std::uint8_t>(texture_flags & TextureTurns);
                 tile.flipped = (texture_flags & TextureFlipped) != 0;
                 tile.water = (flags & Water) != 0;
                 if (has_road) {
@@ -162,7 +162,7 @@ TerrainQuadtree TerrainQuadtree::parse(std::span<const std::byte> block) {
 std::array<std::uint8_t, 4> TerrainQuadtree::Tile::ground_of_texture() const {
     std::array<std::uint8_t, 4> of_texture{};
     for (std::size_t corner = 0; corner < of_texture.size(); ++corner) {
-        const std::size_t from = flipped ? corner + turns + 2 : 3 + turns - corner;
+        const std::size_t from = flipped ? corner + quarter_turns + 2 : 3 + quarter_turns - corner;
         of_texture[corner] = ground[from & 3];
     }
     return of_texture;
@@ -196,8 +196,8 @@ TerrainTexture TerrainTexture::parse(std::span<const std::byte> texture) {
     }
     ByteReader reader(texture);
     TerrainTexture result;
-    result.pixels.resize(TerrainTextureIndex::side * TerrainTextureIndex::side);
-    result.small_pixels.resize(TerrainTextureIndex::small_side * TerrainTextureIndex::small_side);
+    result.pixels.resize(TerrainTextureIndex::texture_size * TerrainTextureIndex::texture_size);
+    result.small_pixels.resize(TerrainTextureIndex::small_texture_size * TerrainTextureIndex::small_texture_size);
     for (auto* pixels : {&result.pixels, &result.small_pixels}) {
         for (auto& pixel : *pixels) {
             pixel = reader.read<std::uint16_t>();

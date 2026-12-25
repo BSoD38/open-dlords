@@ -1,4 +1,4 @@
-#include "engine/formats/gr2_packing.h"
+#include "engine/formats/gr2_compression.h"
 
 #include "engine/formats/byte_reader.h"
 
@@ -29,26 +29,26 @@ std::size_t SectionRuns::end_of(std::size_t run) const {
     return std::min(ends[run], size);
 }
 
-std::array<RunSettings, run_count> read_run_settings(std::span<const std::byte> packed) {
-    if (packed.size() < run_count * RunSettings::packed_size) {
-        throw FormatError("gr2: a packed section that is too short");
+std::array<RunSettings, run_count> read_run_settings(std::span<const std::byte> compressed) {
+    if (compressed.size() < run_count * RunSettings::serialized_size) {
+        throw FormatError("gr2: a compressed section that is too short");
     }
-    ByteReader reader(packed);
+    ByteReader reader(compressed);
     std::array<RunSettings, run_count> settings;
     for (auto& run : settings) {
         const auto limits = reader.read<std::uint32_t>();
         const auto distinct = reader.read<std::uint32_t>();
         run.literal_limit = limits & 0x1FF;
-        run.reach = limits >> 9;
+        run.max_distance = limits >> 9;
         run.distinct_literals = distinct & 0x1FF;
-        run.distinct_reaches = distinct >> 9;
+        run.distinct_distances = distinct >> 9;
         run.distinct_lengths = reader.read<std::uint32_t>();
     }
     return settings;
 }
 
-std::span<const std::byte> packed_stream(std::span<const std::byte> packed) {
-    return packed.subspan(run_count * RunSettings::packed_size);
+std::span<const std::byte> compressed_stream(std::span<const std::byte> compressed) {
+    return compressed.subspan(run_count * RunSettings::serialized_size);
 }
 
 } // namespace odl::formats::gr2

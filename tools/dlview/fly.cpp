@@ -33,7 +33,7 @@ glm::mat4 Fly::to_clip(const Lens& lens, float aspect) const {
            glm::lookAtLH(position, position + ahead(), up);
 }
 
-glm::mat4 Fly::eye_to_clip(const Lens& lens, float aspect) const {
+glm::mat4 Fly::view_projection(const Lens& lens, float aspect) const {
     return odl::render::ModelRenderer::perspective(lens.vertical_field_of_view(aspect), aspect, nearest, farthest) *
            glm::lookAtLH(glm::vec3(0.0F), ahead(), up);
 }

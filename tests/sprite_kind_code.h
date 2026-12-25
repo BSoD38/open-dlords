@@ -12,7 +12,7 @@ struct TestSpriteKind {
     std::string_view file;
     float size = 0;
     float sway = 0;
-    // Bytes that follow the name's end inside the name's field.
+    // Bytes after the name's terminator inside the name's field.
     std::string_view after_name = {};
 };
 
@@ -29,8 +29,8 @@ inline std::vector<TestSpriteKind> test_sprite_kinds() {
 }
 
 // A caller, a routine shaped like the game's that puts the file name of the kind in ECX
-// into a path, a routine that reads the size and the sway of a kind, and behind them the
-// pattern of the path and the table of kinds, which a record without a name ends.
+// into a path, a routine that reads the size and the sway of a kind, and after them the
+// format string of the path and the table of kinds, which a record without a name ends.
 inline std::vector<std::byte> build_sprite_code(std::uint32_t address, const std::vector<TestSpriteKind>& kinds,
                                                 const TestSpriteCode& shape = {}) {
     constexpr std::size_t record_size = 0x60;

@@ -17,7 +17,7 @@ inline odl::formats::LevelBsp::TextureInfo texture_info(std::array<float, 4> s_a
     return info;
 }
 
-// Adds a face with the given corners, each with an edge of its own that every second corner
+// Adds a face with the given vertices, each with an edge of its own that every second vertex
 // reads backwards. Edge 0 cannot be read backwards, so it stays unused.
 inline void add_face(odl::formats::LevelBsp& bsp, std::initializer_list<odl::formats::Vec3> corners,
                      std::uint32_t info) {

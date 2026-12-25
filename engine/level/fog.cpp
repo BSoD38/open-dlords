@@ -8,15 +8,15 @@ namespace odl::level {
 
 namespace {
 
-// The numbers for the walls count ten world units each (`00551c30`).
+// The fog distances of the walls are in units of ten world units (`00551c30`).
 constexpr float world_units_per_wall_fog_unit = 10.0F;
-// The view distance at which the Collector's Edition ends the walls' fog where the settings say
-// (`00439460`).
+// The view distance at which the Collector's Edition leaves the walls' fog end as the settings
+// give it (`00439460`).
 constexpr float full_view_distance = 71680.0F;
 
 } // namespace
 
-float Fog::left(float start, float end, float along) {
+float Fog::factor(float start, float end, float along) {
     if (!(along > start) || end < start) {
         return 1.0F;
     }

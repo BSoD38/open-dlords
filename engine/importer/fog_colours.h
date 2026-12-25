@@ -10,7 +10,7 @@
 namespace odl::importer {
 
 struct FogColourCode {
-    // The routine that works out the colour of the fog and hands it to Direct3D.
+    // The routine that computes the colour of the fog and passes it to Direct3D.
     std::uint32_t routine = 0;
     // The global that holds the number of the colour rule.
     std::uint32_t rule_variable = 0;

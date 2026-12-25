@@ -8,15 +8,15 @@
 
 namespace odl::render {
 
-// Memory that the graphics device reads. It is a part of a block that the device's allocator
-// shares among many buffers. A buffer that is let go lives until the device has done with it.
+// A GPU buffer, sub-allocated from a memory block that the device's allocator shares among many
+// buffers. Its destruction is deferred until the GPU has finished with it.
 class Buffer {
 public:
-    // `mapped` memory is the program's to write for as long as the buffer lives, and slow to
-    // read: what the device writes for the program goes `mapped_to_read`. A card of its own
-    // reads mapped memory across the bus each time it draws from it, so what is written once
-    // and drawn from in every frame goes `on_the_device`, by `on_device`.
-    enum class Memory { mapped, mapped_to_read, on_the_device };
+    // `mapped` memory stays mapped for the CPU to write for the buffer's lifetime, and is slow
+    // to read back: what the GPU writes for the CPU goes `mapped_readback`. A discrete GPU reads
+    // host-visible memory across the bus each time it draws from it, so static data that is
+    // drawn from in every frame goes `device_local` (device-local), by `device_local_buffer`.
+    enum class Memory { mapped, mapped_readback, device_local };
 
     Buffer() = default;
     Buffer(const Device& device, VkDeviceSize size, VkBufferUsageFlags usage, Memory memory = Memory::mapped);
@@ -25,7 +25,7 @@ public:
     Buffer& operator=(Buffer&& other) noexcept;
 
     VkBuffer handle() const { return buffer_; }
-    // Null for memory on the device.
+    // Null for device-local memory.
     std::byte* data() const { return static_cast<std::byte*>(mapped_); }
     VkDeviceSize size() const { return size_; }
 
@@ -39,17 +39,17 @@ private:
     VkDeviceSize size_ = 0;
 };
 
-// A buffer on the device that holds `bytes` from the next frame on. Nothing waits for the
-// device to have them: they go to it with what it is sent next.
-Buffer on_device(const Device& device, std::span<const std::byte> bytes, VkBufferUsageFlags usage);
+// A device-local buffer that holds `bytes` from the next frame on. The upload is not waited
+// for: its copy is submitted with the next commands.
+Buffer device_local_buffer(const Device& device, std::span<const std::byte> bytes, VkBufferUsageFlags usage);
 
 class Image {
 public:
     Image() = default;
-    // `stacked` is how many pictures of that size the image holds for a shader to pick from by
-    // number; 0 makes a single picture.
+    // `array_layers` is the layer count of a 2D array image, which a shader indexes by layer;
+    // 0 makes a plain 2D image.
     Image(const Device& device, VkExtent2D extent, VkFormat format, VkImageUsageFlags usage, VkImageAspectFlags aspect,
-          std::uint32_t mip_levels = 1, std::uint32_t stacked = 0);
+          std::uint32_t mip_levels = 1, std::uint32_t array_layers = 0);
     ~Image();
     Image(Image&& other) noexcept;
     Image& operator=(Image&& other) noexcept;

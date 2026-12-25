@@ -21,7 +21,7 @@ inline void append(std::vector<std::byte>& bytes, std::uint64_t value, std::size
     }
 }
 
-// A text of up to 255 characters, behind its length.
+// A string of up to 255 characters, length-prefixed.
 inline void append_text(std::vector<std::byte>& file, std::string_view text) {
     append(file, text.size(), 1);
     for (const char c : text) {
@@ -36,8 +36,8 @@ inline std::string read_text(formats::ByteReader& reader) {
     return text;
 }
 
-// Every imported file starts with what it is, the version of its layout and the
-// executable it was taken from.
+// The header of every imported file: its magic, the version of its layout and the id of
+// the executable it was taken from.
 inline std::vector<std::byte> start_imported_file(const FileMagic& magic, std::uint32_t version, const SourceId& source) {
     std::vector<std::byte> file(magic.begin(), magic.end());
     append(file, version, 4);

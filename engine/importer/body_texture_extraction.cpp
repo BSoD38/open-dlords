@@ -30,7 +30,7 @@ constexpr std::uint32_t longest_routine = 0x4000;
 constexpr std::uint64_t step_limit = 100'000;
 // A body that none of the game's tables holds.
 constexpr std::uint32_t other_body = 0x7FF0;
-// The routine that names a substitute takes two numbers and three places for a text on the stack.
+// The routine that names a substitute takes two numbers and three text buffer pointers on the stack.
 constexpr std::uint32_t naming_stack_bytes = 20;
 constexpr std::uint32_t texts_at = 0x60000000;
 constexpr std::uint32_t text_room = 0x100;
@@ -49,7 +49,7 @@ std::optional<std::string> text_at(const X86Machine& machine, std::uint32_t addr
 
 // What the routine at `entry` names for a kind of armour and a part of a body, for a creature
 // that is not of the party: nothing when it is not one that names the texture, the folder and
-// the substitute. A routine of the Steam release calls the check of its stack as it leaves.
+// the substitute. A routine of the Steam release calls its stack check as it returns.
 std::optional<TextureSwap> named_by(const PeImage& image, std::uint32_t entry, std::uint32_t body,
                                     std::uint32_t kind, std::uint32_t part) {
     try {
@@ -187,9 +187,9 @@ bool mentioned_by(const PeImage& image, std::uint32_t routine, std::string_view 
     return false;
 }
 
-// The routine that dresses a creature picks a variant's texture from a table of names with a
-// register, and goes through the table of one body until it comes to the table's end: the
-// table holds those of one body after another, each slot's texture before its substitutes.
+// The routine that dresses a creature indexes a table of names with a register for a variant's
+// texture, and walks the table of one body until it reaches the table's end: the table holds
+// those of one body after another, each slot's texture before its substitutes.
 void read_variants(const PeImage& image, std::uint32_t routine, const X86Flow& dresser, BodyTextureTable& table) {
     if (!mentioned_by(image, routine, variant_folder)) {
         throw FormatError("body textures: the routine that dresses a creature names no folder of variants");

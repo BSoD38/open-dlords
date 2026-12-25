@@ -1,5 +1,5 @@
-// What a point keeps of its own colour in a fog that it is `along` into.
-float fog_left(float start, float end, float along) {
+// The fraction of its own colour that a point keeps when it is `along` into a fog.
+float fog_factor(float start, float end, float along) {
     if (along <= start || end < start) {
         return 1.0;
     }

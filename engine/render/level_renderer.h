@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/formats/picture.h"
+#include "engine/formats/image.h"
 #include "engine/level/fog.h"
 #include "engine/level/level_mesh.h"
 #include "engine/level/moving_light.h"
@@ -16,10 +16,9 @@
 
 namespace odl::render {
 
-// Draws the walls of a level, each batch with its texture times the level's lightmap, and its
-// water, in the light of what moves through the level and in its fog. The world is the game's:
-// left-handed with Y up. Of the walls only the triangles that turn clockwise on the screen are
-// drawn.
+// Draws the walls of a level, each batch with its texture modulated by the level's lightmap,
+// and its water, lit by the level's moving lights and in its fog. World space is the game's:
+// left-handed with Y up. The walls are back-face culled, with clockwise front faces.
 class LevelRenderer {
 public:
     LevelRenderer(const Device& device, VkRenderPass render_pass);
@@ -27,33 +26,33 @@ public:
     LevelRenderer(const LevelRenderer&) = delete;
     LevelRenderer& operator=(const LevelRenderer&) = delete;
 
-    // Takes the place of the level loaded before. `textures[i]` holds the levels of detail of
-    // texture i, largest first; one that no batch is drawn with may be empty. Throws a
-    // RenderError, and keeps the level it has, when the parts do not fit together. Without
-    // `water` the level's water is not drawn.
-    void load(const level::LevelMesh& mesh, std::span<const std::vector<formats::Picture>> textures,
-              const level::WaterPictures* water = nullptr);
+    // Replaces the level loaded before. `textures[i]` holds the mip levels of texture i, largest
+    // first; one that no batch uses may be empty. Throws a RenderError, and keeps the level it
+    // has, when the parts do not fit together. Without `water` the level's water is not drawn.
+    void load(const level::LevelMesh& mesh, std::span<const std::vector<formats::Image>> textures,
+              const level::WaterTextures* water = nullptr);
 
-    // To be called inside the render pass, once for a frame. `to_clip` takes a place in the
-    // level to Vulkan's screen, and leaves in w how deep into the view the place lies.
-    // `model_places[i]` takes model i of the level from where the file has it to where it
-    // stands; a model without one stands as the file has it.
+    // To be called inside the render pass, once per frame. `to_clip` transforms level space
+    // to Vulkan's clip space, and leaves the view depth in w. `model_transforms[i]` moves
+    // model i of the level from its position in the file to its current one; a model without
+    // one stays as the file has it.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip,
-              std::span<const glm::mat4> model_places = {});
+              std::span<const glm::mat4> model_transforms = {});
 
     // To be called inside the render pass, after everything that is to be seen through the
-    // water. `eye` is where the level is looked at from.
-    void draw_water(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip, const glm::vec3& eye,
+    // water. `camera_position` is the camera position.
+    void draw_water(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& to_clip,
+                    const glm::vec3& camera_position,
                     const level::WaterMotion& motion = {});
 
     // Without the one the walls are white, without the other at full brightness.
     bool textured = true;
     bool lit = true;
-    // How far the lightmap is moved from where the game lays it, in samples, along both of a
-    // face's lightmap axes. `level::lightmap_correction` puts the samples where they were taken.
-    float lightmap_shift = 0.0F;
-    // Each is shown wherever it gives more than the lightmap does. Those past
-    // `level::most_moving_lights` are left out.
+    // The offset of the lightmap from where the game maps it, in texels, along both of a face's
+    // lightmap axes. `level::lightmap_correction` puts the samples where they were taken.
+    float lightmap_offset = 0.0F;
+    // Each applies wherever it is brighter than the lightmap. Those past
+    // `level::max_moving_lights` are ignored.
     std::vector<level::MovingLight> lights;
     std::optional<level::Fog> fog;
 
@@ -68,7 +67,7 @@ private:
     void make_samplers();
     void make_frame_data();
     void write_frame_data();
-    VkDescriptorSet make_set(VkDescriptorSetLayout layout, std::span<const VkDescriptorImageInfo> pictures);
+    VkDescriptorSet make_set(VkDescriptorSetLayout layout, std::span<const VkDescriptorImageInfo> images);
     void unload();
     void destroy();
 

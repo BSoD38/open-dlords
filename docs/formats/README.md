@@ -32,8 +32,8 @@ installs under test.
 | `TERRDATA.TEX` | Overworld ground textures | [terrain.md](terrain.md#textures-terrdatatex) | `TerrainTextureIndex`, `TerrainTexture` |
 | `TERRDATA.OBJ`, `TERRDATA.LST` | Overworld scenery and placed props, items and monsters | [terrain.md](terrain.md#scenery-terrdataobj) | `TerrainObject`, `TerrainPlacement` |
 | `roadway/roadway.al8`, `terrmap/RGBBUMPMAP.BMP` | Overworld: the pieces of road, and the grain of colour on the ground | [terrain-drawing.md](../systems/terrain-drawing.md) | `AlTexture`, `read_indexed_bmp` |
-| `*.gr2` | Models and animations: meshes, skeletons, materials, curves and the textures packed inside | [gr2.md](gr2.md) | `Gr2File`, `Gr2Object`, `Gr2Scene` |
-| `CacheTex/*.bmp`, `CacheTex/*.tga` | The textures of models that do not carry their own: BMP of 24 bits, TGA of 32 bits with alpha, neither compressed | [model-drawing.md](../systems/model-drawing.md#the-texture-of-a-group) | `read_picture` |
+| `*.gr2` | Models and animations: meshes, skeletons, materials, animation curves and the compressed textures inside | [gr2.md](gr2.md) | `Gr2File`, `Gr2Object`, `Gr2Scene` |
+| `CacheTex/*.bmp`, `CacheTex/*.tga` | The textures of models that do not carry their own: 24-bit BMP, 32-bit TGA with alpha, neither compressed | [model-drawing.md](../systems/model-drawing.md#the-texture-of-a-group) | `read_image` |
 
 Decoded in part:
 
@@ -41,13 +41,13 @@ Decoded in part:
 |---|---|
 | Item table, built inside the executables | [item-table.md](item-table.md); imported with `odl::importer::import_game`, read with `odl::data::ItemTable` and `ItemRecord` |
 | Segment table, held as code inside the executables: the levels, settings and arrivals of each segment, the settings of single levels, the colours of the fog and the daylight | [segment-table.md](segment-table.md); imported with `odl::importer::import_game`, read with `odl::data::SegmentTable` |
-| Sprite kinds, a table inside the executables: the picture, size and sway of each kind of sprite | [sprite-kinds.md](sprite-kinds.md); imported with `odl::importer::import_game`, read with `odl::data::SpriteKindTable` |
+| Sprite kinds, a table inside the executables: the texture, size and sway of each kind of sprite | [sprite-kinds.md](sprite-kinds.md); imported with `odl::importer::import_game`, read with `odl::data::SpriteKindTable` |
 | Model table, inside the executables: the file, scale, light factors, animations and leaves of each model that props are drawn with | [model-table.md](model-table.md); imported with `odl::importer::import_game`, read with `odl::data::ModelTable` |
 | Item-model table, inside the executables: the file and the scale of each model that an item lies in the world as | [item-model-table.md](item-model-table.md); imported with `odl::importer::import_game`, read with `odl::data::ItemModelTable` |
 | Body table, held as code inside the executables: the model, scale and animations of each body that a creature or a character is drawn as, and the animations of each way to hold a weapon | [body-table.md](body-table.md); imported with `odl::importer::import_game`, read with `odl::data::BodyTable` |
 | Texture rules, inside the executables: how a model's texture is drawn, which the game reads from the texture's name | [texture-rules.md](texture-rules.md); the listed names are imported with `odl::importer::import_game`, a name is read with `odl::data::TextureRules` |
-| Prop lights, held as code inside the executables: the place, colour and range of the light that a prop of some kinds carries, and of the one it paints on the walls; how much a prop takes of the light on it | [prop-lights.md](prop-lights.md); imported with `odl::importer::import_game`, read with `odl::data::PropLightTable` |
-| Attachment table, held as code and small tables inside the executables: the bones that things are hung on a body at, the bones of each body's shield and shoulders, the hair of a body, the bodies that are never mirrored, and the models a body shows in place of an item's | [attachment-table.md](attachment-table.md); imported with `odl::importer::import_game`, read with `odl::data::AttachmentTable` |
+| Prop lights, held as code inside the executables: the position, colour and range of the light that a prop of some kinds carries, and of the one it paints on the walls; how much a prop takes of the light on it | [prop-lights.md](prop-lights.md); imported with `odl::importer::import_game`, read with `odl::data::PropLightTable` |
+| Attachment table, held as code and small tables inside the executables: the bones that items are attached to on a body, the bones of each body's shield and shoulders, the hair of a body, the bodies that are never mirrored, and the models a body shows in place of an item's | [attachment-table.md](attachment-table.md); imported with `odl::importer::import_game`, read with `odl::data::AttachmentTable` |
 | Body-texture table, held as code and tables of names inside the executables: the textures that replace a body's own by the armour and the hair a creature wears | [body-texture-table.md](body-texture-table.md); imported with `odl::importer::import_game`, read with `odl::data::BodyTextureTable` |
 | `grn_texture/*/*.bmp` | The substitute textures of a body, 24-bit BMP: [body-texture-table.md](body-texture-table.md#a-swap); read with `read_bmp` |
 | `D6PROP.DAT`, `MONSOUND.DAT` | [data-tables.md](data-tables.md) |

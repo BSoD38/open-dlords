@@ -6,7 +6,7 @@
 #include "window.h"
 
 #include "engine/formats/io.h"
-#include "engine/formats/picture.h"
+#include "engine/formats/image.h"
 #include "engine/render/device.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
@@ -46,10 +46,10 @@ struct Options {
     std::optional<std::string> level;
     bool overworld = false;
     std::optional<std::uint8_t> arrival;
-    std::optional<float> reach;
+    std::optional<float> view_distance;
     bool no_roads = false;
     bool no_vsync = false;
-    std::optional<glm::vec3> place;
+    std::optional<glm::vec3> position;
     std::optional<std::size_t> waypoint;
     std::optional<float> yaw;
     std::optional<float> pitch;
@@ -78,7 +78,7 @@ struct Options {
     std::optional<std::size_t> crowd;
     render::DeviceOptions device;
     bool once = false;
-    bool farthest_first = false;
+    bool back_to_front = false;
     bool clear_undefined_alpha = false;
     bool list_devices = false;
 };
@@ -93,9 +93,9 @@ int usage() {
                  "with --overworld the ground and the water of the land between the levels.\n\n"
                  "  --level <name>        Show the level of that name, as in Inn21.bsp, with or\n"
                  "                        without .bsp\n"
-                 "  --waypoint <number>   Stand at that waypoint of the level; if not given, at the\n"
+                 "  --waypoint <number>   Start at that waypoint of the level; if not given, at the\n"
                  "                        first that leads to another\n"
-                 "  --at <x>,<y>,<z>      Stand at that place of the level, in the level's units, or\n"
+                 "  --at <x>,<y>,<z>      Start at that position of the level, in the level's units, or\n"
                  "                        of the overworld, in world units\n"
                  "  --unlit               Show a level's walls without their lightmaps, or the\n"
                  "                        overworld without its shade and the light of the day\n"
@@ -125,47 +125,48 @@ int usage() {
                  "                        stars, the moon and the clouds\n"
                  "  --hour <0-24>         The hour that a level under the sky colours its fog by, and\n"
                  "                        that lights the overworld, 12 if not given\n"
-                 "  --fov <degrees>       How much a level or the overworld shows from the bottom of\n"
-                 "                        the picture to its top; if not given, what the game shows\n"
+                 "  --fov <degrees>       The vertical field of view of a level or the overworld; if\n"
+                 "                        not given, the game's\n"
                  "  --overworld           Show the overworld\n"
-                 "  --arrival <number>    Stand where the party arrives in the overworld by that\n"
+                 "  --arrival <number>    Start where the party arrives in the overworld by that\n"
                  "                        entry; if not given, by the first\n"
-                 "  --reach <cells>       How far the overworld's ground is drawn, in its cells of\n"
+                 "  --view-distance <cells>\n"
+                 "                        How far the overworld's ground is drawn, in its cells of\n"
                  "                        1024 world units; if not given, as far as the game's view.\n"
-                 "                        The fog starts and ends as many times as far as the game's\n"
+                 "                        The fog's start and end are scaled with it\n"
                  "  --no-roads            Show the overworld without its roads\n"
                  "  --no-vsync            Show the overworld's frames as fast as they are drawn, not at\n"
-                 "                        the display's rate, and say on leaving how many a second\n"
+                 "                        the display's rate, and report the frame rate on leaving\n"
                  "  --body <number>       Show the model of a creature's body, by its number in the\n"
                  "                        game's table, with the animations the game plays on it\n"
                  "  --style <0-6>         Give a body the animations of a way of holding a weapon\n"
-                 "  --shot <out.png>      Draw one picture, write it and leave, without a window\n"
-                 "  --size <W>x<H>        Size of the window or the picture, 1280x720 if not given\n"
-                 "  --yaw <degrees>       Where the camera stands around the model; in a level, the\n"
-                 "                        way it looks, from the level's Z towards its X\n"
-                 "  --pitch <degrees>     How far above the horizon it stands; in a level, how far\n"
-                 "                        above the horizon it looks\n"
+                 "  --shot <out.png>      Render one frame to that file and leave, without a window\n"
+                 "  --size <W>x<H>        Size of the window or the image, 1280x720 if not given\n"
+                 "  --yaw <degrees>       The camera's angle around the model; in a level, its\n"
+                 "                        heading, from the level's Z towards its X\n"
+                 "  --pitch <degrees>     Its elevation above the horizon; in a level, how far above\n"
+                 "                        the horizon it looks\n"
                  "  --zoom <factor>       Above 1 the camera is nearer\n"
                  "  --animation <file>    Play the animation of another file of grn_model on the model\n"
-                 "  --once                Play the animation once and hold its end, not round and round\n"
+                 "  --once                Play the animation once and hold its last frame, without looping\n"
                  "  --seconds <s>         With --shot: how long the animation and the scrolling\n"
                  "                        textures have run, and a level's water and props\n"
-                 "  --farthest-first      Order blended triangles for blending, not as the game does\n"
+                 "  --back-to-front       Sort alpha-blended triangles back to front, not as the game does\n"
                  "  --clear-undefined     Leave out textures whose alpha the game reads from memory\n"
                  "                        that nothing wrote, as it does when that memory is fresh\n"
                  "  --import-dir <dir>    Where the data imported from the game's executable is kept\n"
-                 "  --device <name>       Part of the name of the graphics device to use\n"
-                 "  --devices             List the graphics devices and leave\n"
+                 "  --device <name>       Part of the name of the GPU to use\n"
+                 "  --devices             List the GPUs and leave\n"
                  "  --validate            Have Vulkan's validation layer check every call\n"
                  "  --frames <n>          Leave after showing n frames; with --shot, go on to draw n\n"
                  "                        frames and say how long one takes\n"
-                 "  --crowd <n>           Show the model n times, each at a moment of the animation of\n"
-                 "                        its own, to see how drawing many creatures performs\n\n"
-                 "In the window: drag to turn, wheel to zoom, Left and Right for the model before and\n"
+                 "  --crowd <n>           Draw n instances of the model, each at its own time in the\n"
+                 "                        animation, to see how drawing many creatures performs\n\n"
+                 "In the window: drag to rotate, wheel to zoom, Left and Right for the model before and\n"
                  "after, Page Up and Page Down to go by 25, Up and Down for the animations that go\n"
                  "with the model, O to play them once at a time, B for the next body made of the\n"
                  "model, S for the next way of holding a weapon, Space to stop time, R to reset the\n"
-                 "view, L for lighting, T for the order of blended triangles, U for textures of\n"
+                 "view, L for lighting, T for the sorting of alpha-blended triangles, U for textures of\n"
                  "undefined alpha, Escape to leave.\n\n"
                  "In a level: the four keys where W, A, S and D are on a QWERTY keyboard to move, those\n"
                  "of Q and E to sink and rise, Shift to hurry, wheel for the speed, drag or the arrows\n"
@@ -177,8 +178,8 @@ int usage() {
                  "Over the overworld: the same keys to move and to look around, N and P for the next\n"
                  "and the previous arrival, Page Up and Page Down for the hour before and after, R to\n"
                  "go back to the start, L for the ground lit, unlit and as light alone, K for the\n"
-                 "roads, H for the water, G for the fog, Y for the sky, V and C to draw the ground a\n"
-                 "quarter farther and as much less far, Escape to leave.\n";
+                 "roads, H for the water, G for the fog, Y for the sky, V and C to raise and to lower the\n"
+                 "view distance by a quarter, Escape to leave.\n";
     return 2;
 }
 
@@ -203,15 +204,15 @@ std::optional<float> field_of_view(const Options& options) {
     return static_cast<float>(*options.field_of_view_degrees * std::numbers::pi / 180.0);
 }
 
-glm::vec3 place(std::string_view text) {
+glm::vec3 parse_position(std::string_view text) {
     const auto first = text.find(',');
     const auto second = first == std::string_view::npos ? first : text.find(',', first + 1);
     if (second == std::string_view::npos) {
-        throw std::runtime_error("a place is written like 100,64,-250");
+        throw std::runtime_error("a position is written like 100,64,-250");
     }
-    return {number<float>(text.substr(0, first), "a place"),
-            number<float>(text.substr(first + 1, second - first - 1), "a place"),
-            number<float>(text.substr(second + 1), "a place")};
+    return {number<float>(text.substr(0, first), "a position"),
+            number<float>(text.substr(first + 1, second - first - 1), "a position"),
+            number<float>(text.substr(second + 1), "a position")};
 }
 
 fs::path default_import_dir() {
@@ -245,8 +246,9 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             }
             options.size = {number<std::uint32_t>(size.substr(0, x), "a width"),
                             number<std::uint32_t>(size.substr(x + 1), "a height")};
-            if (options.size.width == 0 || options.size.height == 0 || options.size.width > formats::Picture::max_side ||
-                options.size.height > formats::Picture::max_side) {
+            if (options.size.width == 0 || options.size.height == 0 ||
+                options.size.width > formats::Image::max_dimension ||
+                options.size.height > formats::Image::max_dimension) {
                 throw std::runtime_error("a size the viewer cannot draw");
             }
         } else if (arg == "--yaw") {
@@ -259,8 +261,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.overworld = true;
         } else if (arg == "--arrival") {
             options.arrival = number<std::uint8_t>(value(), "an arrival's number");
-        } else if (arg == "--reach") {
-            options.reach = number<float>(value(), "a number of cells");
+        } else if (arg == "--view-distance") {
+            options.view_distance = number<float>(value(), "a number of cells");
         } else if (arg == "--no-vsync") {
             options.no_vsync = true;
         } else if (arg == "--no-roads") {
@@ -268,7 +270,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         } else if (arg == "--waypoint") {
             options.waypoint = number<std::size_t>(value(), "a waypoint's number");
         } else if (arg == "--at") {
-            options.place = place(value());
+            options.position = parse_position(value());
         } else if (arg == "--unlit") {
             options.unlit = true;
         } else if (arg == "--light-alone") {
@@ -313,8 +315,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.seconds = number<float>(value(), "a time");
         } else if (arg == "--once") {
             options.once = true;
-        } else if (arg == "--farthest-first") {
-            options.farthest_first = true;
+        } else if (arg == "--back-to-front") {
+            options.back_to_front = true;
         } else if (arg == "--clear-undefined") {
             options.clear_undefined_alpha = true;
         } else if (arg == "--import-dir") {
@@ -344,9 +346,9 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool for_a_level_only =
         options.waypoint || options.lightmaps_where_taken || options.doors || options.no_party_light;
     const bool for_the_overworld_only =
-        options.arrival || options.reach || options.no_roads || options.no_vsync || options.no_cover ||
+        options.arrival || options.view_distance || options.no_roads || options.no_vsync || options.no_cover ||
         options.no_placed;
-    const bool for_a_flight_only = options.place || options.unlit || options.light_alone || options.no_water ||
+    const bool for_a_flight_only = options.position || options.unlit || options.light_alone || options.no_water ||
                                    options.no_fog || options.no_sky || options.hour || options.no_props ||
                                    options.no_monsters || options.no_gear || options.no_items ||
                                    options.field_of_view_degrees;
@@ -354,8 +356,9 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
                                        (!options.level && for_a_level_only) ||
                                        (!options.overworld && for_the_overworld_only) ||
                                        (!flying && for_a_flight_only) || (flying && options.crowd) ||
-                                       (options.arrival && options.place) || (options.no_vsync && options.shot);
-    const bool no_such_reach = options.reach && !(*options.reach > 0.0F && *options.reach <= 4096.0F);
+                                       (options.arrival && options.position) || (options.no_vsync && options.shot);
+    const bool bad_view_distance = options.view_distance &&
+        !(*options.view_distance > 0.0F && *options.view_distance <= 4096.0F);
     const bool doors_too_far = options.doors && !(*options.doors >= 0.0F && *options.doors <= 1.0F);
     const bool no_such_hour = options.hour && !(*options.hour >= 0.0F && *options.hour <= 24.0F);
     const bool no_such_field_of_view =
@@ -365,7 +368,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count) ||
         not_for_what_is_shown || (options.unlit && options.light_alone) || doors_too_far || no_such_hour ||
         no_such_field_of_view ||
-        no_such_reach || (options.crowd && (*options.crowd == 0 || *options.crowd > largest_crowd))) {
+        bad_view_distance || (options.crowd && (*options.crowd == 0 || *options.crowd > largest_crowd))) {
         return std::nullopt;
     }
     options.game_dir = fs::path(names[0]);
@@ -379,16 +382,16 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
 // The model on show and the animation that plays on it.
 class Stage {
 public:
-    // Shows every model `crowd` times.
+    // Draws `crowd` instances of every model.
     Stage(render::ModelRenderer& renderer, Orbit& orbit, const ModelLibrary& library, std::size_t crowd)
-        : renderer_(renderer), orbit_(orbit), library_(library), crowd_(crowd), postures_(crowd > 1 ? crowd : 0) {}
+        : renderer_(renderer), orbit_(orbit), library_(library), crowd_(crowd), poses_(crowd > 1 ? crowd : 0) {}
 
     std::size_t index() const { return index_; }
     float seconds = 0;
     // The wind in the leaves goes on while an animation starts anew.
     double wind_seconds = 0;
-    // Played once at a time, an animation holds its ends; otherwise it goes round without end,
-    // as the game has the animation of a model it has just made do.
+    // Played once at a time, an animation holds its ends; otherwise it loops forever, as the
+    // game has the animation of a model it has just made do.
     bool once = false;
 
     // Loads a model and says what it holds; a file that cannot be read shows nothing. With a
@@ -419,10 +422,10 @@ public:
                   << "): " << report;
         renderer_.load(std::move(drawable));
         bodies_ = library_.bodies_of(index_);
-        const auto place = body ? std::find(bodies_.begin(), bodies_.end(), *body) : bodies_.begin();
-        take_body(place == bodies_.end() ? 0 : static_cast<std::size_t>(place - bodies_.begin()));
-        orbit_.frame(renderer_.drawable(), posture(0));
-        stand_in_rows();
+        const auto found = body ? std::find(bodies_.begin(), bodies_.end(), *body) : bodies_.begin();
+        take_body(found == bodies_.end() ? 0 : static_cast<std::size_t>(found - bodies_.begin()));
+        orbit_.frame(renderer_.drawable(), pose(0));
+        place_in_grid();
     }
 
     void next_body() {
@@ -446,12 +449,12 @@ public:
     }
 
     void play_file(const fs::path& file) {
-        auto place = std::find_if(others_.entries.begin(), others_.entries.end(),
+        auto found = std::find_if(others_.entries.begin(), others_.entries.end(),
                                   [&](const ModelLibrary::Animations::Entry& entry) { return entry.file == file; });
-        if (place == others_.entries.end()) {
-            place = others_.entries.insert(others_.entries.begin(), {file, std::nullopt});
+        if (found == others_.entries.end()) {
+            found = others_.entries.insert(others_.entries.begin(), {file, std::nullopt});
         }
-        play(static_cast<std::size_t>(place - others_.entries.begin()) + 1);
+        play(static_cast<std::size_t>(found - others_.entries.begin()) + 1);
     }
 
     void play_next(bool forwards) {
@@ -459,12 +462,12 @@ public:
         play((playing_ + (forwards ? 1 : choices - 1)) % choices);
     }
 
-    void pose() {
-        if (postures_.empty()) {
-            renderer_.pose(posture(0));
+    void update_poses() {
+        if (poses_.empty()) {
+            renderer_.set_pose(pose(0));
         }
-        for (std::size_t i = 0; i < postures_.size(); ++i) {
-            postures_[i] = posture(i);
+        for (std::size_t i = 0; i < poses_.size(); ++i) {
+            poses_[i] = pose(i);
         }
     }
 
@@ -473,7 +476,7 @@ public:
             extent.height == 0 ? 1.0F : static_cast<float>(extent.width) / static_cast<float>(extent.height);
         auto view = orbit_.view(aspect);
         view.leaves = model::leaf_sway_at(wind_seconds);
-        renderer_.draw(commands, extent, view, places_);
+        renderer_.draw(commands, extent, view, instances_);
     }
 
     void advance(float passed) {
@@ -483,7 +486,7 @@ public:
         if (once && playing != nullptr && seconds > playing->duration + rest_at_end) {
             seconds = 0;
         }
-        pose();
+        update_poses();
     }
 
     std::string title() const {
@@ -512,9 +515,9 @@ private:
         return (entry.number ? std::to_string(*entry.number) + " " : "") + entry.file.filename().string();
     }
 
-    void take_body(std::size_t place) {
-        body_ = place;
-        style_ = bodies_.empty() ? std::nullopt : library_.bodies().body(bodies_[place]).style;
+    void take_body(std::size_t index) {
+        body_ = index;
+        style_ = bodies_.empty() ? std::nullopt : library_.bodies().body(bodies_[index]).style;
         list_animations(0);
     }
 
@@ -539,25 +542,25 @@ private:
         play(start == others_.entries.end() ? 0 : static_cast<std::size_t>(start - others_.entries.begin()) + 1);
     }
 
-    // A square about the middle, in the axes of the file, whose Z is up.
-    void stand_in_rows() {
+    // A square grid about the centre, in model space, whose Z is up.
+    void place_in_grid() {
         const auto side = static_cast<std::size_t>(std::ceil(std::sqrt(static_cast<double>(crowd_))));
         const float apart = orbit_.radius() * 1.2F;
-        const float middle = static_cast<float>(side - 1) / 2.0F;
-        places_.clear();
+        const float centre = static_cast<float>(side - 1) / 2.0F;
+        instances_.clear();
         for (std::size_t i = 0; i < crowd_; ++i) {
-            const float across = static_cast<float>(i % side) - middle;
-            const float back = static_cast<float>(i / side) - middle;
-            const auto place = glm::translate(glm::mat4(1.0F), glm::vec3(across, back, 0.0F) * apart);
-            places_.push_back({0, place, std::nullopt, postures_.empty() ? nullptr : &postures_[i]});
+            const float across = static_cast<float>(i % side) - centre;
+            const float back = static_cast<float>(i / side) - centre;
+            const auto transform = glm::translate(glm::mat4(1.0F), glm::vec3(across, back, 0.0F) * apart);
+            instances_.push_back({0, transform, std::nullopt, poses_.empty() ? nullptr : &poses_[i]});
         }
-        orbit_.widen(1.0F + 1.2F * std::numbers::sqrt2_v<float> * middle);
+        orbit_.widen(1.0F + 1.2F * std::numbers::sqrt2_v<float> * centre);
     }
 
-    model::Posture posture(std::size_t one_of_the_crowd) const {
+    model::Pose pose(std::size_t one_of_the_crowd) const {
         constexpr float seconds_apart = 0.137F;
         const float moment = seconds + static_cast<float>(one_of_the_crowd) * seconds_apart;
-        return renderer_.drawable().posture(animation(), moment, once ? 1 : 0);
+        return renderer_.drawable().pose(animation(), moment, once ? 1 : 0);
     }
 
     const model::Animation* animation() const {
@@ -565,7 +568,7 @@ private:
         return playing ? &*playing : nullptr;
     }
 
-    // 0 for the model's own animation, else one more than a place in `others_.entries`.
+    // 0 for the model's own animation, else one more than an index into `others_.entries`.
     void play(std::size_t choice) {
         playing_ = choice;
         other_.reset();
@@ -582,18 +585,18 @@ private:
         } else if (!others_.entries.empty()) {
             std::cout << "  playing its own animation\n";
         }
-        pose();
+        update_poses();
     }
 
     render::ModelRenderer& renderer_;
     Orbit& orbit_;
     const ModelLibrary& library_;
     std::size_t crowd_;
-    // Of each one of a crowd; one model alone stands in the renderer's.
-    std::vector<model::Posture> postures_;
-    std::vector<render::ModelRenderer::Placed> places_;
+    // Of each instance of a crowd; a single instance uses the renderer's pose.
+    std::vector<model::Pose> poses_;
+    std::vector<render::ModelRenderer::Instance> instances_;
     std::size_t index_ = 0;
-    // The bodies made of the model, and the place among them of the one on show.
+    // The bodies made of the model, and the index among them of the one on show.
     std::vector<std::size_t> bodies_;
     std::size_t body_ = 0;
     std::optional<std::uint8_t> style_;
@@ -604,7 +607,8 @@ private:
 
 void apply(const Options& options, render::ModelRenderer& renderer) {
     using Renderer = render::ModelRenderer;
-    renderer.triangle_order = options.farthest_first ? Renderer::TriangleOrder::FarthestFirst : Renderer::TriangleOrder::Game;
+    renderer.triangle_order = options.back_to_front ? Renderer::TriangleOrder::BackToFront
+                                                    : Renderer::TriangleOrder::Game;
     renderer.undefined_alpha =
         options.clear_undefined_alpha ? Renderer::UndefinedAlpha::Clear : Renderer::UndefinedAlpha::Opaque;
 }
@@ -624,7 +628,7 @@ void open(Stage& stage, const Options& options, const ModelLibrary& library, std
 int shoot(const Options& options, const ModelLibrary& library, std::size_t index,
           std::optional<std::size_t> animation) {
     const render::Device device(options.device);
-    render::PictureTarget target(device, options.size);
+    render::OffscreenTarget target(device, options.size);
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
     Orbit orbit = options.orbit;
@@ -632,13 +636,13 @@ int shoot(const Options& options, const ModelLibrary& library, std::size_t index
     open(stage, options, library, index, animation);
     stage.seconds = options.seconds;
     stage.wind_seconds = options.seconds;
-    stage.pose();
+    stage.update_poses();
     for (float done = 0; done + still_frame <= options.seconds; done += still_frame) {
         renderer.advance(still_frame);
     }
     const auto draw = [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); };
-    const auto picture = target.render(draw, background);
-    formats::write_file(*options.shot, formats::encode_png(picture));
+    const auto image = target.render(draw, background);
+    formats::write_file(*options.shot, formats::encode_png(image));
     std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
     if (options.frames) {
         const auto advance = [&](float seconds) {
@@ -726,7 +730,7 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
                 case SDLK_O:
                     stage.once = !stage.once;
                     stage.seconds = 0;
-                    stage.pose();
+                    stage.update_poses();
                     name_window();
                     break;
                 case SDLK_B:
@@ -747,7 +751,7 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
                     break;
                 case SDLK_T:
                     renderer.triangle_order = renderer.triangle_order == render::ModelRenderer::TriangleOrder::Game
-                                                  ? render::ModelRenderer::TriangleOrder::FarthestFirst
+                                                  ? render::ModelRenderer::TriangleOrder::BackToFront
                                                   : render::ModelRenderer::TriangleOrder::Game;
                     break;
                 case SDLK_U:
@@ -814,7 +818,7 @@ int main(int argc, char** argv) {
             level.level = *options->level;
             level.shot = options->shot;
             level.size = options->size;
-            level.position = options->place;
+            level.position = options->position;
             level.waypoint = options->waypoint;
             level.yaw = options->yaw;
             level.pitch = options->pitch;
@@ -843,8 +847,8 @@ int main(int argc, char** argv) {
             terrain.game_dir = options->game_dir;
             terrain.shot = options->shot;
             terrain.size = options->size;
-            if (options->place) {
-                terrain.position = glm::dvec3(*options->place);
+            if (options->position) {
+                terrain.position = glm::dvec3(*options->position);
             }
             terrain.arrival = options->arrival;
             terrain.yaw = options->yaw;
@@ -864,10 +868,10 @@ int main(int argc, char** argv) {
             terrain.sky = !options->no_sky;
             terrain.hour = options->hour.value_or(terrain.hour);
             terrain.seconds = options->seconds;
-            terrain.reach = options->reach;
+            terrain.view_distance = options->view_distance;
             terrain.import_dir = options->import_dir;
             terrain.frames = options->frames;
-            terrain.wait_for_display = !options->no_vsync;
+            terrain.vsync = !options->no_vsync;
             terrain.device = options->device;
             return options->shot ? shoot_terrain(terrain) : show_terrain(terrain);
         }

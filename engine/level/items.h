@@ -37,8 +37,8 @@ struct LyingItem {
     // In world units, and in the game's units of angle.
     formats::Vec3 position;
     formats::Vec3 angles;
-    // From the axes of the model's file to where the item lies: see `model::placement`.
-    model::Matrix placement = model::identity;
+    // The world transform (model-to-world matrix): see `model::world_transform`.
+    model::Matrix transform = model::identity;
 
     bool operator==(const LyingItem&) const = default;
 };
@@ -54,14 +54,14 @@ struct Lying {
     Refused refused = Refused::NoSuchItem;
 };
 
-// The item of a number at the place where the game has it once it is set down.
+// The item of a number at the position where the game has it once it is set down.
 Lying lying(std::int32_t item, const formats::Vec3& position, const formats::Vec3& angles,
             const data::ItemTable& items, const data::ItemModelTable& models);
 
-// Where the game has an item of a level that a record with `flags` places at `position`: one
-// that is set down rests one world unit over where a thing comes to rest there.
+// The position of an item of a level that a record with `flags` places at `position`: one that
+// is set down rests one world unit above where an object comes to rest there.
 formats::Vec3 set_down_in_a_level(const formats::Vec3& position, std::uint32_t flags,
-                                  const RestingPlace& resting_place);
+                                  const RestingPosition& resting_position);
 
 struct PlacedItems {
     std::vector<LyingItem> items;
@@ -69,7 +69,7 @@ struct PlacedItems {
     std::size_t without_model = 0;
 };
 
-// The items of a level's object file, in world units from the level's origin.
+// The items of a level's object file, in world units relative to the level's origin.
 PlacedItems placed_items(const formats::LevelObjects& objects, const data::ItemTable& items,
                          const data::ItemModelTable& models, const formats::LevelBsp& bsp);
 

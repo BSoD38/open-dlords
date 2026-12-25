@@ -147,7 +147,7 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x402004) == 0x1234);
         CHECK(u32_at(machine, 0x402008) == 0x8034);
     }
-    SUBCASE("adding one and taking one away leave the carry as it was") {
+    SUBCASE("INC and DEC leave the carry flag as it was") {
         // mov eax,0xffffffff; add eax,1; inc eax; adc eax,0; mov [0x402000],eax
         // mov ecx,1; dec ecx; jnz not_zero; mov dword [0x402004],1
         // not_zero: dec cx; mov [0x402008],ecx; inc byte [0x40200c]; inc byte [0x40200c]
@@ -165,7 +165,7 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x402010) == 0xFFFFFFFF);
         CHECK(u32_at(machine, 0x402014) == 1);
     }
-    SUBCASE("multiplies into two registers, and one register by what memory holds") {
+    SUBCASE("multiplies into EDX:EAX, and a register by a memory operand") {
         // mov eax,0x10000; mov ecx,0x10000; mul ecx; mov [0x402000],eax; mov [0x402004],edx
         // mov eax,-3; mov ecx,5; imul ecx; mov [0x402008],eax; mov [0x40200c],edx
         // mov dword [0x402010],6; mov eax,7; imul eax,[0x402010]; mov [0x402014],eax; ret
@@ -181,7 +181,7 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x40200C) == 0xFFFFFFFF);
         CHECK(u32_at(machine, 0x402014) == 42);
     }
-    SUBCASE("takes roots, sines and cosines, and stores doubles and whole numbers") {
+    SUBCASE("takes square roots, sines and cosines, and stores doubles and integers") {
         // fld dword [0x402100]; fsqrt; fst qword [0x402000]; fistp dword [0x402008]
         // fldz; fcos; fchs; fabs; fstp qword [0x402010]; fldz; fsin; fstp dword [0x402018]
         // fld1; fldz; fucom st1; fnstsw ax; mov [0x40201c],eax; fucomp st1; fstp st0; ret
@@ -290,7 +290,7 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x402004) == 0);
         CHECK(machine.reg(X86Machine::ESP) == stack);
     }
-    SUBCASE("a hook can let a call go ahead, also one through a register or through memory") {
+    SUBCASE("a hook can let a call go ahead, also an indirect one through a register or through memory") {
         // mov eax,f; call eax; mov edx,[0x402100]; call [edx+4]; ret
         // f, at 0x401020: mov dword [0x402000],1; ret
         // g: mov dword [0x402004],2; ret
@@ -316,7 +316,7 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x402004) == 0);
         CHECK(machine.reg(X86Machine::ESP) == stack);
     }
-    SUBCASE("a hook can end the run and tell where the call was made") {
+    SUBCASE("a hook can end the run and tell the call site") {
         // call f; mov dword [0x402000],1; call f; mov dword [0x402004],2; ret; f: ret
         const auto image = image_with("e8 1a 00 00 00 c7 05 00 20 40 00 01 00 00 00 e8 0b 00 00 00 "
                                       "c7 05 04 20 40 00 02 00 00 00 c3 c3");
@@ -334,15 +334,15 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x402000) == 1);
         CHECK(u32_at(machine, 0x402004) == 0);
     }
-    SUBCASE("comparisons of numbers set what the game's jumps go by") {
-        // The number at 0x402100, kept between 0 and 255:
+    SUBCASE("floating-point comparisons set the condition codes the game's jumps test") {
+        // The value at 0x402100, clamped to 0..255:
         // fld dword [0x402100]; fcom dword [0x402104]; fnstsw ax; test ah,1; je not_below; fstp st(0); fldz
         // jmp kept; not_below: fcom qword [0x402108]; fnstsw ax; test ah,0x41; jne kept; fstp st(0)
         // fld dword [0x402110]; kept: fstp dword [0x402000]
-        // 2 where 1 is less than the number, else 1:
+        // 2 where 1 is less than the value, else 1:
         // fld dword [0x402100]; fld1; fcomp st(1); fnstsw ax; fstp st(0); mov dword [0x402004],1; test ah,5
         // jp done; mov dword [0x402004],2
-        // What comparing 0 with the number leaves in the status word:
+        // What comparing 0 with the value leaves in the status word:
         // done: fld dword [0x402100]; fldz; fcompp; fnstsw ax; mov [0x402008],eax; ret
         const auto image = image_with(
             "d9 05 00 21 40 00 d8 15 04 21 40 00 df e0 f6 c4 01 74 06 dd d8 d9 ee eb 15 dc 15 08 21 40 00 df e0 f6 c4 41 "
@@ -370,13 +370,13 @@ TEST_CASE("X86Machine") {
         CHECK(float_at(machine, 0x402000) == 0.0F);
         CHECK(u32_at(machine, 0x402004) == 1);
         CHECK(u32_at(machine, 0x402008) == 0x4000);
-        // What is not a number compares as below, equal and unordered at once.
+        // A NaN compares as below, equal and unordered at once.
         run_with(std::numeric_limits<float>::quiet_NaN());
         CHECK(float_at(machine, 0x402000) == 0.0F);
         CHECK(u32_at(machine, 0x402004) == 1);
         CHECK(u32_at(machine, 0x402008) == 0x4500);
     }
-    SUBCASE("arithmetic between the registers of the floating-point stack") {
+    SUBCASE("arithmetic between the registers of the x87 stack") {
         // fld dword [0x402100]; fld dword [0x402104]; fld st(1); fsub st,st(1); fdiv st(1),st; fxch st(1)
         // fadd st,st(2); fmul st(2),st; fsubrp st(1),st; fdivp st(1),st
         // fldz; fld1; fstp st(1); fmulp st(1),st; fstp dword [0x402000]; ret
@@ -388,7 +388,7 @@ TEST_CASE("X86Machine") {
         // 6 - 2 is 4, 2 / 4 is 0.5, plus 6 is 6.5, 6 * 6.5 is 39, 6.5 - 4 is 2.5, and 39 / 2.5 is 15.6.
         CHECK(float_at(machine, 0x402000) == 15.6F);
     }
-    SUBCASE("a routine hands back a number on the floating-point stack") {
+    SUBCASE("a routine returns a value on the x87 stack") {
         // fld1; ret; fstp dword [0x402000]; ret
         const auto image = image_with("d9 e8 c3 d9 1d 00 20 40 00 c3");
         X86Machine machine(image);
@@ -399,7 +399,7 @@ TEST_CASE("X86Machine") {
         machine.call(code_address + 3, step_limit);
         CHECK(float_at(machine, 0x402000) == 2.5F);
     }
-    SUBCASE("division, with and without a sign") {
+    SUBCASE("signed and unsigned division") {
         // mov eax,-7; cdq; mov ecx,2; idiv ecx; mov [0x402000],eax; mov [0x402004],edx
         // mov eax,7; xor edx,edx; div ecx; mov [0x402008],eax; mov [0x40200c],edx; xor ecx,ecx; div ecx; ret
         const auto image = image_with("b8 f9 ff ff ff 99 b9 02 00 00 00 f7 f9 a3 00 20 40 00 89 15 04 20 40 00 b8 07 00 00 00 "
@@ -421,7 +421,7 @@ TEST_CASE("X86Machine") {
         CHECK_THROWS_AS(machine.read_u32(0x1000), FormatError);
         CHECK_THROWS_AS(machine.write_u32(0x1000, 1), FormatError);
     }
-    SUBCASE("numbers are rounded the way the control word says") {
+    SUBCASE("floating-point values are rounded in the control word's rounding mode") {
         // fld dword [0x402100]; call chop; mov [0x402000],eax; fld dword [0x402104]; call chop; mov [0x402004],eax
         // fld dword [0x402100]; call near; mov [0x402008],eax; fld dword [0x402104]; call near; mov [0x40200c],eax
         // fld dword [0x402108]; call near; mov [0x402010],eax; ret
@@ -442,7 +442,7 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x402004) == static_cast<std::uint32_t>(-2));
         CHECK(u32_at(machine, 0x402008) == 3);
         CHECK(u32_at(machine, 0x40200C) == static_cast<std::uint32_t>(-3));
-        // Halfway goes to the even neighbour, and what the rounding took away is left.
+        // Ties round to even, and the remainder is left.
         CHECK(u32_at(machine, 0x402010) == 2);
         CHECK(float_at(machine, 0x402020) == 0.5F);
 
@@ -541,7 +541,7 @@ TEST_CASE("x86 decoding") {
             CAPTURE(code);
             CHECK(x86_instruction_length(image_with(code), code_address) == length);
         }
-        // An address-size prefix, and a place past the last section.
+        // An address-size prefix, and an address past the last section.
         CHECK_THROWS_AS(x86_instruction_length(image_with("67 8b 07"), code_address), FormatError);
         CHECK_THROWS_AS(x86_instruction_length(image_with("90"), data_address + 0x1000), FormatError);
     }
@@ -581,15 +581,15 @@ TEST_CASE("x86 decoding") {
         CHECK(alone.stack_release == 0);
         CHECK(alone.call_targets.empty());
 
-        // What cannot be decoded ends the way to it: here an address-size prefix after a jump, and
-        // a place past the last section.
+        // What cannot be decoded ends the path to it: here an address-size prefix after a jump, and
+        // an address past the last section.
         const auto cut_short = x86_follow_routine(image_with("75 03 67 8b 07 d9 ff c3"), code_address);
         CHECK(!cut_short.whole);
         CHECK(cut_short.instructions == 3);
         CHECK(cut_short.cosine);
         CHECK(!x86_follow_routine(image, data_address + 0x1000).whole);
     }
-    SUBCASE("notes the routines called and the tables picked from") {
+    SUBCASE("notes the call targets and the tables indexed") {
         // call +3; mov eax,[ecx*4+0x402100]; jmp [eax*4+0x402200]; mov eax,[ecx*8+0x402300];
         // mov eax,[ebx+ecx*4+0x10]; mov eax,[0x402400]; call -34; ret
         const auto image = image_with("e8 03 00 00 00 8b 04 8d 00 21 40 00 ff 24 85 00 22 40 00 8b 04 cd 00 23 40 00 "
@@ -604,7 +604,7 @@ TEST_CASE("x86 decoding") {
         CHECK(loads.loaded_globals == std::vector<std::uint32_t>{0x402500});
         CHECK(loads.jump_tables.empty());
     }
-    SUBCASE("notes the addresses whose content a routine loads whole or holds against a number") {
+    SUBCASE("notes the globals a routine loads as a dword or compares with an immediate") {
         // mov eax,[0x402400]; cmp dword [0x402500],0; jne there; cmp byte [0x402600],3; ret
         // there: mov ecx,[0x402700]; and dword [0x402800],1; mov [0x402900],eax; mov ax,[0x402a00];
         // cmp dword [0x402b00],0x100; cmp eax,[0x402c00]; ret
@@ -872,7 +872,7 @@ TEST_CASE("extract_item_table") {
 }
 
 TEST_CASE("extract_sprite_kinds") {
-    SUBCASE("finds the table through the routine that names a kind's picture and reads it to its end") {
+    SUBCASE("finds the table through the routine that names a kind's image and reads it to its end") {
         const auto table = extract_sprite_kinds(image_with_sprites(test_sprite_kinds()));
         REQUIRE(table.kinds.size() == 3);
         CHECK(table.kinds[0] == SpriteKind{"REED_A.AL8", 900.0F, 0.5F});
@@ -882,7 +882,7 @@ TEST_CASE("extract_sprite_kinds") {
     }
     SUBCASE("fails when no routine puts a kind's name into the path first") {
         CHECK_THROWS_WITH_AS(extract_sprite_kinds(image_with_code(from_hex("C3"))),
-                             "sprite kinds: no routine in the executable builds the path of a sprite's picture",
+                             "sprite kinds: no routine in the executable builds the path of a sprite's texture",
                              FormatError);
         TestSpriteCode other_call_first;
         other_call_first.formats_first = false;
@@ -932,13 +932,13 @@ TEST_CASE("extract_prop_lights") {
               PropLight{6, false, "Wick02", 0.5F, 0.5F, {10, 0, 0}, 0, 0, 0, {0x00, 0x80, 0xFF}, 2048});
         CHECK(table.usual == LightFactors{1.25F, 0.5F, 0.75F});
         CHECK(table.lit_by_their_models == std::vector<std::uint16_t>{4, 6});
-        CHECK(table.without_highlight == std::vector<std::uint16_t>{2});
+        CHECK(table.without_specular == std::vector<std::uint16_t>{2});
         CHECK(table.outdoors_lit_by_their_models == std::vector<std::uint16_t>{5, 6});
         CHECK(table.outdoors_without_highlight == std::vector<std::uint16_t>{3});
         CHECK(table.source == odl::data::SourceId{});
     };
 
-    SUBCASE("runs the routine for every kind and notes how the place of each light is made, and what it falls on") {
+    SUBCASE("runs the routine for every kind and notes how the position of each light is made, and what it falls on") {
         check_the_lights(extract_prop_lights(image_with_props()));
     }
     SUBCASE("takes the usual light factors as the code starts with them") {
@@ -982,12 +982,12 @@ TEST_CASE("extract_prop_lights") {
         with_a_library.library_functions = true;
         check_the_lights(extract_prop_lights(image_with_props(with_a_library)));
     }
-    SUBCASE("finds the way the routine goes where there is terrain by whichever number it asks") {
+    SUBCASE("finds the branch the routine takes where there is terrain by whichever global it tests") {
         TestPropCode compared;
         compared.compares_for_terrain = true;
         check_the_lights(extract_prop_lights(image_with_props(compared)));
     }
-    SUBCASE("fails when the routine goes no other way, or more than one") {
+    SUBCASE("fails when the routine takes no other branch, or more than one") {
         TestPropCode indoors_alone;
         indoors_alone.lights_outdoors = false;
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(indoors_alone)),
@@ -998,21 +998,21 @@ TEST_CASE("extract_prop_lights") {
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(three_ways)),
                              "prop lights: the game lights a prop in more ways than the importer knows", FormatError);
     }
-    SUBCASE("fails when no routine makes a prop and hands a light to a routine that keeps it") {
+    SUBCASE("fails when no routine makes a prop and passes a light to a routine that stores it") {
         const char* none = "prop lights: no routine in the executable makes a prop and gives it a light";
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_code(from_hex("C3"))), none, FormatError);
         TestPropCode keeps_nothing;
         keeps_nothing.keeps_lights = false;
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(keeps_nothing)), none, FormatError);
     }
-    SUBCASE("fails when the routine calls none that hands five numbers on to paint a light on walls") {
+    SUBCASE("fails when the routine calls none that passes five arguments on to paint a light on walls") {
         TestPropCode paints_nothing;
         paints_nothing.paints_walls = false;
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(paints_nothing)),
                              "prop lights: the routine that makes a prop calls none that paints a light on walls",
                              FormatError);
     }
-    SUBCASE("fails when the routine hands over a light in a case that no run comes to") {
+    SUBCASE("fails when the routine passes on a light in a case that no run reaches") {
         const char* unreached = "prop lights: the game makes a light in a case the importer does not reach";
         TestPropCode behind_a_setting;
         behind_a_setting.light_behind_a_setting = true;
@@ -1021,7 +1021,7 @@ TEST_CASE("extract_prop_lights") {
         painted_behind_a_setting.paint_behind_a_setting = true;
         CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(painted_behind_a_setting)), unreached, FormatError);
     }
-    SUBCASE("fails on a painted light with the number the game leaves at 0, or with a colour that is no whole number") {
+    SUBCASE("fails on a painted light with the argument the game leaves at 0, or with a colour that is no integer") {
         const char* unknown =
             "prop lights: the game gives a prop of kind 5 a light in a way the importer does not know";
         TestPropCode with_the_number;
@@ -1179,7 +1179,7 @@ TEST_CASE("extract_item_models") {
 }
 
 TEST_CASE("extract_bodies") {
-    SUBCASE("tells where the routine that sets up the model of a body is") {
+    SUBCASE("tells the address of the routine that sets up the model of a body") {
         CHECK(body_set_up_routine(image_with_bodies(test_bodies())) == code_address + body_set_up_at);
         CHECK_THROWS_AS(body_set_up_routine(image_with_code(from_hex("C3"))), FormatError);
     }
@@ -1195,7 +1195,7 @@ TEST_CASE("extract_bodies") {
               Model{"oak_walker.GR2", 10.0F, {{0, "oak_idle.grn"}, {131, "oak_wake.grn"}}, 2, {}, {}});
         CHECK(table.source == odl::data::SourceId{});
     }
-    SUBCASE("takes a name as the routine hands it on, in the order of the numbers") {
+    SUBCASE("takes a name as the routine passes it on, in the order of the numbers") {
         const auto table = extract_bodies(image_with_bodies(test_bodies()));
         const Animations man{{0, "MANA_idle.grn"}, {1, "MANA_walk.grn"}, {70, "MANA_look.grn"}};
         CHECK(table.bodies[1].model == Model{"MANA_base.gr2", 7.2F, man, {}, {}, {}});
@@ -1280,7 +1280,7 @@ TEST_CASE("extract_attachments") {
         CHECK(table.rules(4) == AttachmentTable::BodyRules{true, std::uint8_t{3}, 8, 7, {32, 0, 0, 33, 0, 0}});
         CHECK(table.rules(6) == AttachmentTable::BodyRules{true, std::nullopt, 6, 5, {}});
         CHECK(table.other_bodies == AttachmentTable::BodyRules{true, std::uint8_t{2}, 6, 5, {}});
-        // The record that another of its body and model stands before is never come to.
+        // The record that follows another of the same body and model is never reached.
         CHECK(table.replacements.size() == 3);
         CHECK(table.shown_as(1, 40) == 41);
         CHECK(table.shoulder_pairs[1] == AttachmentTable::ShoulderPair{3, 20, 23, 24});
@@ -1306,7 +1306,7 @@ TEST_CASE("extract_attachments") {
         auto without = attachments;
         without.sockets.front() = "HandBase";
         CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(without), body_count),
-                             "attachments: no table in the executable names the bones that things are attached to",
+                             "attachments: no table in the executable names the bones that objects are attached to",
                              FormatError);
     }
     SUBCASE("fails where no routine attaches and none dresses as the game's do") {
@@ -1486,11 +1486,11 @@ TEST_CASE("extract_texture_rules") {
     SUBCASE("takes the names the routine lists with what it gives each, but for those it gives nothing") {
         const auto rules = extract_texture_rules(image_with_textures(test_texture_names()));
         REQUIRE(rules.names.size() == 5);
-        CHECK(rules.names[0] == Named{"FENCEWIRE", TextureTraits::Masked | TextureTraits::TwoSided});
-        CHECK(rules.names[1] == Named{"OakLeaves", TextureTraits::Masked});
-        CHECK(rules.names[2] == Named{"BANNERSILK", TextureTraits::TwoSided});
-        CHECK(rules.names[3] == Named{"SMOKEPUFF", TextureTraits::Blended});
-        CHECK(rules.names[4] == Named{"REEDTOPS", TextureTraits::Masked | TextureTraits::Foliage});
+        CHECK(rules.names[0] == Named{"FENCEWIRE", TextureTraits::AlphaTested | TextureTraits::DoubleSided});
+        CHECK(rules.names[1] == Named{"OakLeaves", TextureTraits::AlphaTested});
+        CHECK(rules.names[2] == Named{"BANNERSILK", TextureTraits::DoubleSided});
+        CHECK(rules.names[3] == Named{"SMOKEPUFF", TextureTraits::AlphaBlended});
+        CHECK(rules.names[4] == Named{"REEDTOPS", TextureTraits::AlphaTested | TextureTraits::Foliage});
         CHECK(rules.source == odl::data::SourceId{});
     }
     SUBCASE("fails when no routine reads a texture's traits from its name") {
@@ -1591,7 +1591,7 @@ TEST_CASE("import") {
         const auto textures = TextureRules::parse(odl::formats::read_file(imported.path / TextureRules::file_name));
         CHECK(textures.source == odl::data::SourceId::of(executable));
         REQUIRE(textures.names.size() == 5);
-        CHECK(textures.traits_of("oakleaves.tga").flags == TextureTraits::Masked);
+        CHECK(textures.traits_of("oakleaves.tga").flags == TextureTraits::AlphaTested);
 
         const auto bodies = BodyTable::parse(odl::formats::read_file(imported.path / BodyTable::file_name));
         CHECK(bodies.source == odl::data::SourceId::of(executable));

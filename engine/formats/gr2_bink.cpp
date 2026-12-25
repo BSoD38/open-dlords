@@ -12,8 +12,8 @@ namespace odl::formats::gr2 {
 
 namespace {
 
-// Four times the largest side Granny's exporters gave the game's textures; keeps a damaged size from
-// asking for all the memory there is.
+// Four times the largest dimension Granny's exporters gave the game's textures; keeps a corrupt size from
+// allocating all the memory there is.
 constexpr std::uint32_t largest_side = 4096;
 
 constexpr unsigned value_run_bits = 6;
@@ -24,7 +24,7 @@ constexpr unsigned zero_run_bits = 8;
 constexpr std::uint32_t zero_run_symbols = 1u << zero_run_bits;
 constexpr std::uint32_t first_long_zero_run = 252;
 constexpr std::array<std::uint32_t, 4> long_zero_runs{512, 1024, 2048, 3072};
-// One or two zeros are told as values, so the shortest run of zeros is of three and has the number 1.
+// One or two zeros are coded as values, so the shortest zero run has length three and symbol 1.
 constexpr std::uint32_t zero_run_base = 2;
 
 struct ArithmeticCoding {
@@ -44,7 +44,7 @@ std::uint32_t magnitude(std::int32_t value) {
     return value < 0 ? 0u - bits : bits;
 }
 
-// Which table codes a value depends on how large the values around it are.
+// The context, the table that codes a value, is selected by the magnitude of its neighbours.
 std::uint32_t context_of(std::uint32_t neighbours) {
     return std::min<std::uint32_t>(15, static_cast<std::uint32_t>(std::bit_width(neighbours)));
 }
@@ -83,7 +83,7 @@ private:
         return bits_.bit() != 0 ? -static_cast<std::int32_t>(size) : static_cast<std::int32_t>(size);
     }
 
-    // Each average is coded as what it differs by from the ones before it.
+    // Each low-pass coefficient is coded as its delta from the ones before it.
     void read_averages(const Band& band) {
         if (bits_.bit() != 0) {
             fill(band, static_cast<std::int16_t>(bits_.bits(16)));
@@ -111,7 +111,7 @@ private:
         }
     }
 
-    // The differences come as runs of values and runs of zeros in turn, row after row.
+    // The high-pass coefficients come as alternating runs of values and of zeros, in raster order.
     void read_differences(const Band& band) {
         const std::uint32_t scale = bits_.bits(16);
         if (bits_.bit() != 0) {
@@ -134,7 +134,7 @@ private:
         const auto value_after = [&](std::uint32_t neighbours) {
             const std::uint32_t context = context_of(neighbours >> 2);
             if (context >= tables.size()) {
-                throw FormatError("gr2: a packed texture with values larger than its band says");
+                throw FormatError("gr2: a compressed texture with values larger than its band says");
             }
             return scaled(next_value(tables[context], decoder_, largest + 1));
         };
@@ -142,8 +142,8 @@ private:
         const std::int32_t first = scaled(decoder_.plain(largest + 1));
         at(band.first) = static_cast<std::int16_t>(first);
 
-        // The values around the one to come: above it, above it to the left, and to its left. In the first
-        // row the row itself stands for the one above, two samples back.
+        // The neighbours of the next value: above, above left and left. In the first row the row itself
+        // stands in for the one above, two samples back.
         std::int32_t above = first;
         std::int32_t above_left = first;
         std::int32_t left = first;
@@ -179,7 +179,7 @@ private:
                 zeros += zero_run_base;
             }
             if (values == 0 && zeros == 0 && ++empty_turns > std::size_t{band.width} * band.height) {
-                throw FormatError("gr2: a packed texture whose runs do not fill its band");
+                throw FormatError("gr2: a compressed texture whose runs do not fill its band");
             }
 
             for (; values != 0; --values) {
@@ -239,8 +239,8 @@ private:
     BinkPlane& plane_;
 };
 
-// The 9/7 wavelet's two filters, in 65536ths. A row or column is too short for them below a length that
-// differs between the two directions; a shorter one is put together from sums and differences alone.
+// The 9/7 wavelet's two filters, in 16.16 fixed point. A row or column is too short for them below a length
+// that differs between the two directions; a shorter one is reconstructed from sums and differences alone.
 constexpr std::uint32_t shortest_filtered_row = 12;
 constexpr std::uint32_t shortest_filtered_column = 10;
 
@@ -254,7 +254,7 @@ constexpr std::int32_t difference_0 = -0xDA4A;
 constexpr std::int32_t difference_1 = 0x1C52;
 constexpr std::int32_t difference_2 = -0x09AF;
 
-// Rounds to the nearest whole, in the two steps Granny takes, which differ from one where a sum wraps.
+// Rounds to the nearest integer, in the two steps Granny takes, which differ from one where a sum wraps.
 std::int16_t in_65536ths(std::uint32_t sum) {
     const auto sign_of = [](std::uint32_t value) { return static_cast<std::int32_t>(value) >> 31; };
     const std::uint32_t nudged = sum + static_cast<std::uint32_t>(sign_of(sum) ^ 0x7FFF);
@@ -266,8 +266,8 @@ std::int16_t halved(std::int32_t sum) {
     return static_cast<std::int16_t>((sum + ((sum >> 31) ^ 1)) / 2);
 }
 
-// Puts a row or column together from its averages and its differences, which are empty when it has none.
-// Past either end both are mirrored the way the samples themselves would be.
+// Reconstructs a row or column from its low-pass and its high-pass coefficients; the latter are empty when
+// it has none. Past either end both are mirrored the way the samples themselves would be.
 void merge(std::span<const std::int16_t> averages, std::span<const std::int16_t> differences,
            std::span<std::int16_t> out, std::uint32_t shortest_filtered) {
     const auto count = static_cast<std::ptrdiff_t>(averages.size());
@@ -324,14 +324,14 @@ BinkPlane::BinkPlane(std::uint32_t plane_width, std::uint32_t plane_height)
     : width(plane_width), height(plane_height), samples(std::size_t{plane_width} * plane_height),
       rows_with_detail(plane_height, 1) {
     if (width == 0 || height == 0 || width % size_step != 0 || height % size_step != 0) {
-        throw FormatError("gr2: a plane of a packed texture with a size that it cannot have");
+        throw FormatError("gr2: a plane of a compressed texture with a size that it cannot have");
     }
 }
 
 BinkPlane::Band BinkPlane::band(std::size_t index) const {
-    // A level's averages and its differences along a row share the rows that are a multiple of its step:
-    // the averages on the left, the differences on the right. The rows halfway between hold the
-    // differences from row to row, and on the right those of both directions.
+    // A level's low-pass band and its horizontal high-pass band share the rows that are a multiple of its
+    // step: low-pass on the left, high-pass on the right. The rows halfway between hold the vertical
+    // high-pass band, and on the right the diagonal one.
     const std::uint32_t level = index == 0 ? levels : levels - static_cast<std::uint32_t>(index - 1) / 3;
     const std::size_t kind = index == 0 ? 0 : (index - 1) % 3 + 1;
     Band band;
@@ -342,8 +342,8 @@ BinkPlane::Band BinkPlane::band(std::size_t index) const {
     return band;
 }
 
-std::size_t read_bink_plane(std::span<const std::byte> packed, BinkCoder coder, BinkPlane& plane) {
-    ByteReader reader(packed);
+std::size_t read_bink_plane(std::span<const std::byte> compressed, BinkCoder coder, BinkPlane& plane) {
+    ByteReader reader(compressed);
     const std::size_t code_size = reader.read<std::uint32_t>();
     const std::size_t bit_size = reader.read<std::uint32_t>();
     const auto codes = reader.read_bytes(code_size);
@@ -356,7 +356,7 @@ std::size_t read_bink_plane(std::span<const std::byte> packed, BinkCoder coder, 
     return reader.position();
 }
 
-void undo_bink_wavelet(BinkPlane& plane) {
+void inverse_bink_wavelet(BinkPlane& plane) {
     std::vector<std::int16_t> rows;
     std::vector<std::int16_t> column;
     std::vector<std::int16_t> merged;
@@ -377,7 +377,7 @@ void undo_bink_wavelet(BinkPlane& plane) {
         column.resize(height);
         merged.resize(height);
         for (std::uint32_t x = 0; x < width; ++x) {
-            // The averages are the even rows, the differences the odd ones.
+            // The low-pass coefficients are the even rows, the high-pass the odd ones.
             for (std::uint32_t y = 0; y < height; ++y) {
                 column[y / 2 + (y % 2) * (height / 2)] = rows[std::size_t{y} * width + x];
             }
@@ -390,28 +390,28 @@ void undo_bink_wavelet(BinkPlane& plane) {
     }
 }
 
-std::vector<std::byte> unpack_bink_picture(std::span<const std::byte> packed, std::uint32_t width,
-                                           std::uint32_t height, std::uint32_t flags) {
+std::vector<std::byte> decompress_bink_image(std::span<const std::byte> compressed, std::uint32_t width,
+                                             std::uint32_t height, std::uint32_t flags) {
     if (width == 0 || height == 0 || width > largest_side || height > largest_side) {
-        throw FormatError("gr2: a packed texture with a size that it cannot have");
+        throw FormatError("gr2: a compressed texture with a size that it cannot have");
     }
     const bool has_alpha = (flags & bink_flags::alpha) != 0;
     const std::size_t pixels = std::size_t{width} * height;
-    std::vector<std::byte> picture(pixels * 4);
+    std::vector<std::byte> image(pixels * 4);
 
-    if (pixels <= bink_unpacked_area) {
+    if (pixels <= bink_decompressed_area) {
         const std::size_t stored = has_alpha ? 4 : 3;
-        if (packed.size() < pixels * stored) {
+        if (compressed.size() < pixels * stored) {
             throw FormatError("gr2: a small texture with too few bytes for its pixels");
         }
         for (std::size_t i = 0; i < pixels; ++i) {
-            std::copy_n(packed.begin() + static_cast<std::ptrdiff_t>(i * stored), stored,
-                        picture.begin() + static_cast<std::ptrdiff_t>(i * 4));
+            std::copy_n(compressed.begin() + static_cast<std::ptrdiff_t>(i * stored), stored,
+                        image.begin() + static_cast<std::ptrdiff_t>(i * 4));
             if (!has_alpha) {
-                picture[i * 4 + 3] = std::byte{0xFF};
+                image[i * 4 + 3] = std::byte{0xFF};
             }
         }
-        return picture;
+        return image;
     }
 
     const BinkCoder coder = (flags & bink_flags::range_coder) != 0 ? BinkCoder::Range : BinkCoder::Arithmetic;
@@ -419,17 +419,17 @@ std::vector<std::byte> unpack_bink_picture(std::span<const std::byte> packed, st
     const std::uint32_t plane_height = rounded_up(height);
     const std::size_t plane_count = has_alpha ? 4 : 3;
 
-    // The stream starts with how much room Granny's own decoder needs to work in.
+    // The stream starts with the size of the scratch buffer Granny's own decoder needs.
     std::size_t offset = 4;
     std::vector<BinkPlane> planes;
     planes.reserve(plane_count);
     for (std::size_t i = 0; i < plane_count; ++i) {
-        if (offset > packed.size()) {
-            throw FormatError("gr2: a packed texture that ends before its planes do");
+        if (offset > compressed.size()) {
+            throw FormatError("gr2: a compressed texture that ends before its planes do");
         }
         BinkPlane& plane = planes.emplace_back(plane_width, plane_height);
-        offset += read_bink_plane(packed.subspan(offset), coder, plane);
-        undo_bink_wavelet(plane);
+        offset += read_bink_plane(compressed.subspan(offset), coder, plane);
+        inverse_bink_wavelet(plane);
     }
 
     const bool plain_colours = (flags & bink_flags::plain_colours) != 0;
@@ -444,17 +444,17 @@ std::vector<std::byte> unpack_bink_picture(std::span<const std::byte> packed, st
             if (plain_colours) {
                 colour = {first >> 2, second >> 2, third >> 2, has_alpha ? fourth >> 2 : fourth};
             } else {
-                // The first plane is a mean of the colours, the others are red and blue less green.
+                // The first plane is luma (a mean of the colours), the others are red and blue minus green.
                 const std::int32_t green = first - (second + third) / 4;
                 colour = {second + green, green, third + green, fourth};
             }
             const std::size_t pixel = (std::size_t{y} * width + x) * 4;
             for (std::size_t i = 0; i < 4; ++i) {
-                picture[pixel + i] = static_cast<std::byte>(as_byte(colour[i]));
+                image[pixel + i] = static_cast<std::byte>(as_byte(colour[i]));
             }
         }
     }
-    return picture;
+    return image;
 }
 
 } // namespace odl::formats::gr2

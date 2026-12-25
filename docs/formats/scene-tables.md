@@ -12,7 +12,7 @@ to 16, 32 and 34 to 50). How the game uses the tables is in
 
 | File | Record | Most records | Contents | Reader |
 |---|---|---|---|---|
-| `D6BOUNnn.DAT` | 38 bytes | 279 | Areas: boxes that report who stands in them | `SceneBounds` |
+| `D6BOUNnn.DAT` | 38 bytes | 279 | Areas: boxes that report who is inside them | `SceneBounds` |
 | `D6SPECnn.DAT` | 26 bytes | 127 | Specials: conditions tested every frame | `SceneSpecials` |
 | `D6SWITnn.DAT` | 21 bytes | 254 | Switches: props the player turns on and off | `SceneSwitches` |
 | `D6TRAPnn.DAT` | 36 bytes | 255 | Trap and treasure of props that open | `SceneTraps` |
@@ -27,8 +27,8 @@ switch, trigger or area.
 
 ## Common layout
 
-Each table is a row of fixed-size records. Record 0 holds the record count in its first four
-bytes; record `n` starts at `n × size`. The game reads the count and then seeks to each
+Each table is an array of fixed-size records. Record 0 holds the record count in its first
+four bytes; record `n` starts at `n × size`. The game reads the count and then seeks to each
 record, so two things are harmless and occur in the shipped files:
 
 - An empty table is often cut to its four count bytes.

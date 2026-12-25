@@ -12,59 +12,59 @@
 
 struct TestPropCode {
     // The sine, the cosine and the square root come from routines shaped like a C library's
-    // rather than from the processor's own instructions.
+    // rather than from x87 instructions.
     bool library_functions = false;
     // Kind 6's light is given the number that sets a light apart from the others.
     bool special_light = false;
-    // The routine that is handed the lights stores nothing.
+    // The routine that is passed the lights stores nothing.
     bool keeps_lights = true;
-    // The way to kind 5's light holds an instruction that the importer does not run.
+    // The code path to kind 5's light holds an instruction that the importer does not support.
     bool unknown_instruction = false;
-    // Kind 6 gets one more light when a number is set that is 0 as the importer runs the code.
+    // Kind 6 gets one more light when a global is set that is 0 as the importer runs the code.
     bool light_behind_a_setting = false;
     // Likewise one more light painted on walls.
     bool paint_behind_a_setting = false;
     // Kind 5's light is painted on walls too. Without it the code has no routine that paints.
     bool paints_walls = true;
-    // The second number that the routine that paints is handed, and the green of the light.
+    // The second argument that the routine that paints is passed, and the green of the light.
     float painted_extra = 0.0F;
     float painted_green = 180.0F;
     // The routine that makes a prop notes the prop's kind by its slot.
     bool notes_kinds = true;
     // The code has the routine that sets the light factors of a prop.
     bool sets_factors = true;
-    // That routine gives kind 6 its second and third numbers the other way round.
+    // That routine gives kind 6 its second and third factors swapped.
     bool factors_out_of_order = false;
-    // Its way to kind 6's numbers holds an instruction that the importer does not run.
+    // Its code path to kind 6's factors holds an instruction that the importer does not support.
     bool unknown_factor_instruction = false;
-    // It takes from kind 2 the light on its faces, not the highlight.
+    // It zeroes the diffuse factor of kind 2, not the specular one.
     bool takes_light_off = false;
-    // It goes another way where there is terrain, and asks whether there is by holding the
-    // number against 0 where it stands, not by loading it.
+    // It takes another branch where there is terrain, and tests for terrain by comparing the
+    // global with 0 in memory, not by loading it.
     bool lights_outdoors = true;
     bool compares_for_terrain = false;
-    // A third way, by one more number, on which every prop has numbers of its own.
+    // A third branch, on one more global, in which every prop has factors of its own.
     bool lights_a_third_way = false;
     // The third of the factors the code starts with.
     float usual_ambient = 0.75F;
 };
 
-// A routine shaped like the game's that makes a prop, with the routines it calls, its texts and
-// its numbers behind it. `data` is the address of 0x800 zeroed bytes that the code may write.
+// A routine shaped like the game's that makes a prop, with the routines it calls, its strings and
+// its constants after it. `data` is the address of 0x800 zeroed bytes that the code may write.
 //
-// Kind 3 gets a light 96 over where the prop stands, twice its height higher and 40 ahead of it,
+// Kind 3 gets a light 96 above the prop's position, twice its height higher and 40 ahead of it,
 // and with an emitter one more 12 to its side. Kind 5 gets one 24 under the bone Wick, with an
 // emitter only, and paints it on the walls 40 level units around in a colour of its own. Kind 6
 // gets one half-way between the bone Wick02 and the prop, 10 along X.
 //
-// Another routine, shaped like the game's that sets the light factors of a thing before it is
-// drawn, gives a prop of kind 4 or 6 three numbers of its own for the three the code starts with,
-// 1.25, 0.5 and 0.75, and sets the second to 0 for kind 2. Where there is terrain, which a number
+// Another routine, shaped like the game's that sets the light factors of an object before it is
+// drawn, gives a prop of kind 4 or 6 three factors of its own for the three the code starts with,
+// 1.25, 0.5 and 0.75, and sets the second to 0 for kind 2. Where there is terrain, which a global
 // at `data` + 0x7E0 says, it does so for kinds 5 and 6 and for kind 3, and for kind 6 it goes on
-// by a length that a routine works out. With a number at `data` + 0x7E4 it does none of it. It
-// also asks for a number that changes nothing, at `data` + 0x7EC, and for a setting that is 2 in
-// the code and would give every prop numbers of its own at 1, and for kind 4 it calls a routine
-// that keeps a note at `data` + 0x7D0.
+// by a length that a routine works out. With a global at `data` + 0x7E4 set it does none of it.
+// It also tests a global that changes nothing, at `data` + 0x7EC, and a setting that is 2 in the
+// code and would give every prop factors of its own at 1, and for kind 4 it calls a routine that
+// keeps a note at `data` + 0x7D0.
 inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32_t data,
                                               const TestPropCode& shape = {}) {
     const std::uint32_t records = data;
@@ -204,7 +204,7 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     // pop edi; pop esi; mov esp,ebp; pop ebp; ret 0xC
     code.label("done").hex("5F  5E  8B E5  5D  C2 0C 00").hex("CC CC");
 
-    // Each calls through memory, which no reader of the code can follow.
+    // Each makes an indirect call through memory, which no reader of the code can follow.
     code.label("load_record").hex("FF 15").u32(outside).hex("C3");
     code.label("complain").hex("FF 15").u32(outside).hex("C3");
     code.label("find_bone").hex("FF 15").u32(outside).hex("C2 08 00");
@@ -213,7 +213,7 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     if (shape.keeps_lights) {
         // push ecx; push edx; mov eax,[light_count]; imul eax,eax,0x1C; add eax,lights
         code.hex("51  52  A1").u32(light_count).hex("6B C0 1C  05").u32(lights);
-        // the place, then the range from [esp+0xC]
+        // the position, then the range from [esp+0xC]
         code.hex("8B 11  89 10  8B 51 04  89 50 04  8B 51 08  89 50 08  8B 54 24 0C  89 50 0C");
         // each byte of the colour: movzx edx,byte [esp+n]; mov [esp+4],edx; fild [esp+4]; fstp [eax+m]
         code.hex("0F B6 54 24 02  89 54 24 04  DB 44 24 04  D9 58 10");

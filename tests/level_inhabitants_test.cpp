@@ -3,7 +3,7 @@
 #include "engine/level/creatures.h"
 #include "engine/level/floor.h"
 #include "engine/level/items.h"
-#include "engine/model/placement.h"
+#include "engine/model/world_transform.h"
 
 #include <doctest/doctest.h>
 
@@ -22,7 +22,7 @@ namespace {
 constexpr float units = formats::world_units_per_level_unit;
 constexpr float rest = level::rest_before_a_plane;
 
-// A level whose hull for what falls has its floor at a height, in level units.
+// A level whose clip hull for falling objects has its floor at a height, in level units.
 LevelBsp level_with_floor_at(float height) {
     LevelBsp bsp;
     bsp.planes.push_back({{0.0F, 1.0F, 0.0F}, height, 0});
@@ -35,12 +35,12 @@ LevelBsp level_with_floor_at(float height) {
     return bsp;
 }
 
-// At a height, and as far along x from where the thing is stored.
-level::RestingPlace rests_at(float height, float along_x = 0.0F) {
+// At a height, and as far along x from the object's stored position.
+level::RestingPosition rests_at(float height, float along_x = 0.0F) {
     return [=](const formats::Vec3& place) { return std::optional(formats::Vec3{place.x + along_x, height, place.z}); };
 }
 
-const level::RestingPlace nowhere = [](const formats::Vec3&) { return std::optional<formats::Vec3>(); };
+const level::RestingPosition nowhere = [](const formats::Vec3&) { return std::optional<formats::Vec3>(); };
 
 } // namespace
 
@@ -54,7 +54,7 @@ TEST_CASE("a monster is made as its record of the monster table has it") {
         CHECK(creature->kind == 2);
         CHECK(creature->body == 1);
         CHECK(creature->position == formats::Vec3{100.0F, 500.0F, -40.0F});
-        CHECK(creature->placement == model::placement({100.0F, 500.0F, -40.0F}, {}, 7.5F));
+        CHECK(creature->transform == model::world_transform({100.0F, 500.0F, -40.0F}, {}, 7.5F));
         CHECK(!creature->unseen);
         CHECK(!creature->dead);
         CHECK(level::spawned({1, {}, {}, 0}, monsters, bodies, false, nowhere)->body == 2);
@@ -63,20 +63,20 @@ TEST_CASE("a monster is made as its record of the monster table has it") {
         const auto as_the_first = level::spawned({1, {}, {}, 0}, bodiless, bodies_of({4.0F, 7.5F}), false, nowhere);
         REQUIRE(as_the_first);
         CHECK(as_the_first->body == 0);
-        CHECK(as_the_first->placement == model::placement({}, {}, 4.0F));
+        CHECK(as_the_first->transform == model::world_transform({}, {}, 4.0F));
     }
     SUBCASE("of the first body when its kind names one that the table of bodies lacks") {
         const auto creature = level::spawned({3, {}, {}, 0}, monsters, bodies, false, nowhere);
         REQUIRE(creature);
         CHECK(creature->body == 40);
-        CHECK(creature->placement == model::placement({}, {}, 1.0F));
+        CHECK(creature->transform == model::world_transform({}, {}, 1.0F));
     }
-    SUBCASE("turned the way the record faces alone, whatever else the record turns") {
+    SUBCASE("rotated by the record's heading alone, whatever its other angles") {
         const auto creature =
             level::spawned({2, {8.0F, 0.0F, 8.0F}, {100.0F, 300.0F, -50.0F}, 0}, monsters, bodies, false, nowhere);
         REQUIRE(creature);
         CHECK(creature->heading == 300.0F);
-        CHECK(creature->placement == model::placement({8.0F, 0.0F, 8.0F}, {0.0F, 300.0F, 0.0F}, 7.5F));
+        CHECK(creature->transform == model::world_transform({8.0F, 0.0F, 8.0F}, {0.0F, 300.0F, 0.0F}, 7.5F));
     }
     SUBCASE("and not at all for a number that the table does not have") {
         CHECK(!level::spawned({0, {}, {}, 0}, monsters, bodies, false, nowhere));
@@ -85,16 +85,16 @@ TEST_CASE("a monster is made as its record of the monster table has it") {
     }
 }
 
-TEST_CASE("a monster is set down where a thing comes to rest under it") {
+TEST_CASE("a monster is set down where an object comes to rest under it") {
     const auto monsters = monsters_of({{1}});
     const auto bodies = bodies_of({1.0F, 2.0F});
 
     const auto set_down = level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0}, monsters, bodies, false, rests_at(120.0F));
     REQUIRE(set_down);
     CHECK(set_down->position == formats::Vec3{30.0F, 120.0F, 60.0F});
-    CHECK(set_down->placement == model::placement({30.0F, 120.0F, 60.0F}, {}, 2.0F));
+    CHECK(set_down->transform == model::world_transform({30.0F, 120.0F, 60.0F}, {}, 2.0F));
 
-    SUBCASE("from the place the record has, and to the side if that is where it comes to rest") {
+    SUBCASE("from the position the record has, and to the side if that is where it comes to rest") {
         formats::Vec3 asked;
         level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0}, monsters, bodies, false, [&](const formats::Vec3& place) {
             asked = place;
@@ -104,7 +104,7 @@ TEST_CASE("a monster is set down where a thing comes to rest under it") {
         const auto aside =
             level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0}, monsters, bodies, false, rests_at(120.0F, 25.0F));
         CHECK(aside->position == formats::Vec3{55.0F, 120.0F, 60.0F});
-        CHECK(aside->placement == model::placement({55.0F, 120.0F, 60.0F}, {}, 2.0F));
+        CHECK(aside->transform == model::world_transform({55.0F, 120.0F, 60.0F}, {}, 2.0F));
     }
     SUBCASE("even higher than the record has it") {
         const auto raised =
@@ -112,7 +112,7 @@ TEST_CASE("a monster is set down where a thing comes to rest under it") {
         CHECK(raised->position.y == 120.0F);
     }
     SUBCASE("unless the record keeps its height, or nothing is under it") {
-        const auto kept = level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, level::KeepsItsPlace}, monsters, bodies,
+        const auto kept = level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, level::KeepsPosition}, monsters, bodies,
                                          false, rests_at(120.0F, 25.0F));
         CHECK(kept->position == formats::Vec3{30.0F, 900.0F, 60.0F});
         const auto with_other_flags = level::spawned({1, {30.0F, 900.0F, 60.0F}, {}, 0x01 | 0x04 | 0x20}, monsters,
@@ -124,7 +124,7 @@ TEST_CASE("a monster is set down where a thing comes to rest under it") {
 }
 
 TEST_CASE("a monster of a kind that is not seen, or one that hides, is made and not drawn") {
-    const auto monsters = monsters_of({{1}, {1, MonsterRecord::Unseen}, {1, MonsterRecord::HidesInTheGround},
+    const auto monsters = monsters_of({{1}, {1, MonsterRecord::Hidden}, {1, MonsterRecord::HidesInTheGround},
                                        {1, 0x20 | 0x80 | 0x400000}});
     const auto bodies = bodies_of({1.0F, 2.0F});
     const auto unseen = [&](std::uint16_t monster, std::uint32_t flags, bool with_terrain) {
@@ -132,7 +132,7 @@ TEST_CASE("a monster of a kind that is not seen, or one that hides, is made and 
     };
     CHECK(!unseen(1, 0, false));
     CHECK(unseen(2, 0, false));
-    CHECK(unseen(2, level::KeepsItsPlace, true));
+    CHECK(unseen(2, level::KeepsPosition, true));
     CHECK(!unseen(4, 0, false));
 
     SUBCASE("it hides where there is terrain, and elsewhere when the record asks for that as well") {
@@ -155,12 +155,12 @@ TEST_CASE("a monster of a kind that is not seen, or one that hides, is made and 
 
 TEST_CASE("the monsters of a level stand on the floors of its hull") {
     const auto bsp = level_with_floor_at(12.0F);
-    const auto monsters = monsters_of({{1}, {0, MonsterRecord::Unseen}});
+    const auto monsters = monsters_of({{1}, {0, MonsterRecord::Hidden}});
     const auto bodies = bodies_of({1.0F, 2.0F});
     LevelObjects objects;
     objects.objects = {{Kind::Monster, 1, {320.0F, 800.0F, -160.0F}, {0.0F, 256.0F, 0.0F}, {0, 3, 0, 0}},
                        {Kind::Prop, 1, {0.0F, 800.0F, 0.0F}, {}, {}},
-                       {Kind::Monster, 1, {0.0F, 800.0F, 0.0F}, {}, {level::KeepsItsPlace, 0, 0, 0}},
+                       {Kind::Monster, 1, {0.0F, 800.0F, 0.0F}, {}, {level::KeepsPosition, 0, 0, 0}},
                        {Kind::Item, 1, {0.0F, 800.0F, 0.0F}, {}, {}},
                        {Kind::Monster, 9, {0.0F, 800.0F, 0.0F}, {}, {}},
                        {Kind::Monster, 2, {0.0F, 100.0F, 0.0F}, {}, {}},
@@ -174,8 +174,8 @@ TEST_CASE("the monsters of a level stand on the floors of its hull") {
     CHECK(placed.creatures[0].position.y == doctest::Approx(floor));
     CHECK(placed.creatures[0].position.z == -160.0F);
     CHECK(placed.creatures[0].heading == 256.0F);
-    CHECK(placed.creatures[0].placement ==
-          model::placement(placed.creatures[0].position, {0.0F, 256.0F, 0.0F}, 2.0F));
+    CHECK(placed.creatures[0].transform ==
+          model::world_transform(placed.creatures[0].position, {0.0F, 256.0F, 0.0F}, 2.0F));
     CHECK(placed.creatures[1].position.y == 800.0F);
     CHECK(placed.creatures[2].unseen);
     CHECK(placed.creatures[2].body == 0);
@@ -197,9 +197,9 @@ TEST_CASE("the monsters of a level stand on the floors of its hull") {
     }
 }
 
-TEST_CASE("where a thing rests in a level is where `resting_place` has it, in world units") {
+TEST_CASE("where an object rests in a level is where `resting_position` has it, in world units") {
     const auto bsp = level_with_floor_at(12.0F);
-    const auto resting = level::resting_place_in(bsp);
+    const auto resting = level::resting_position_in(bsp);
     const auto rested = resting({160.0F, 1600.0F, -80.0F});
     REQUIRE(rested);
     CHECK(rested->x == 160.0F);
@@ -210,7 +210,7 @@ TEST_CASE("where a thing rests in a level is where `resting_place` has it, in wo
     open.models.emplace_back();
     open.models[0].head_nodes = {LevelBsp::ClipNode::empty, LevelBsp::ClipNode::empty, LevelBsp::ClipNode::empty,
                                  LevelBsp::ClipNode::empty};
-    CHECK(level::resting_place_in(open)({160.0F, 1600.0F, -80.0F}) == std::nullopt);
+    CHECK(level::resting_position_in(open)({160.0F, 1600.0F, -80.0F}) == std::nullopt);
 }
 
 TEST_CASE("an item lies in the world as the model its record names") {
@@ -223,7 +223,7 @@ TEST_CASE("an item lies in the world as the model its record names") {
     CHECK(made.item->model == 2);
     CHECK(made.item->position == formats::Vec3{10.0F, 20.0F, 30.0F});
     CHECK(made.item->angles == formats::Vec3{64.0F, 128.0F, 256.0F});
-    CHECK(made.item->placement == model::placement({10.0F, 20.0F, 30.0F}, {64.0F, 128.0F, 256.0F}, 6.0F));
+    CHECK(made.item->transform == model::world_transform({10.0F, 20.0F, 30.0F}, {64.0F, 128.0F, 256.0F}, 6.0F));
     CHECK(level::lying(3, {}, {}, items, models).item->model == 1);
 
     SUBCASE("there is none of a number that the item table does not have") {
@@ -252,7 +252,7 @@ TEST_CASE("an item of a level stays where its record has it unless the record se
     CHECK(level::set_down_in_a_level(stored, 0, rests_at(100.0F)) == stored);
     CHECK(level::set_down_in_a_level(stored, level::MayRise, rests_at(100.0F)) == stored);
 
-    SUBCASE("set down, it rests one world unit over where a thing comes to rest there") {
+    SUBCASE("set down, it rests one world unit over where an object comes to rest there") {
         CHECK(level::set_down_in_a_level(stored, level::SetDown, rests_at(100.0F)) ==
               formats::Vec3{50.0F, 101.0F, 70.0F});
         CHECK(level::set_down_in_a_level(stored, level::SetDown, rests_at(100.0F, 8.0F)) ==
@@ -290,7 +290,7 @@ TEST_CASE("the items of a level lie where its object file has them") {
     CHECK(placed.refused == 2);
     REQUIRE(placed.items.size() == 3);
     CHECK(placed.items[0].position == formats::Vec3{320.0F, 800.0F, -160.0F});
-    CHECK(placed.items[0].placement == model::placement({320.0F, 800.0F, -160.0F}, {0.0F, 256.0F, 32.0F}, 5.5F));
+    CHECK(placed.items[0].transform == model::world_transform({320.0F, 800.0F, -160.0F}, {0.0F, 256.0F, 32.0F}, 5.5F));
     CHECK(placed.items[1].position.y == doctest::Approx((12.0F + rest) * units + 1.0F));
     CHECK(placed.items[2].position.y == 800.0F);
 }

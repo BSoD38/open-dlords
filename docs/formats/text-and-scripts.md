@@ -35,9 +35,9 @@ yet confirmed against the original code:
 `NPCDATA.PAK` and its language variants hold every NPC conversation script: bytecode,
 the script's message strings and its conversation keywords.
 
-The Steam release carries two sets: `NPCDATA.PAK` with `npccode/`, revised for that
-release, and `DLCEV15_NPCDATA.PAK` with `DLCEV15_npccode/`, which is the Collector's Edition set with small
-fixes (78 bytes of the pak and two listings differ).
+The Steam release carries two sets: `NPCDATA.PAK` with `npccode/`, revised for that release,
+and `DLCEV15_NPCDATA.PAK` with `DLCEV15_npccode/`, which is the Collector's Edition set with
+small fixes (78 bytes of the pak and two listings differ).
 
 The file starts with a table of { u32 offset, u32 size } slots. There is no count; the first
 slot's offset equals the size of the table, so the slot count is that offset divided by 8.

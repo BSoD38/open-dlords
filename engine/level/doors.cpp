@@ -67,66 +67,69 @@ float& along(Vec3& vector, std::uint8_t axis) {
     return axis == 0 ? vector.x : axis == 1 ? vector.y : vector.z;
 }
 
-Vec3 times(const std::array<float, 9>& rows, const Vec3& v) {
+Vec3 multiply(const std::array<float, 9>& rows, const Vec3& v) {
     return {rows[0] * v.x + rows[1] * v.y + rows[2] * v.z, rows[3] * v.x + rows[4] * v.y + rows[5] * v.z,
             rows[6] * v.x + rows[7] * v.y + rows[8] * v.z};
 }
 
 } // namespace
 
-Vec3 ModelPlacement::placed(const Vec3& in_the_file) const {
-    const auto turned = times(turn, in_the_file);
-    return {turned.x + shift.x, turned.y + shift.y, turned.z + shift.z};
+Vec3 ModelPlacement::to_world(const Vec3& in_model_space) const {
+    const auto rotated = multiply(rotation, in_model_space);
+    return {rotated.x + translation.x, rotated.y + translation.y, rotated.z + translation.z};
 }
 
-Vec3 ModelPlacement::in_the_file(const Vec3& placed) const {
-    const Vec3 unshifted{placed.x - shift.x, placed.y - shift.y, placed.z - shift.z};
-    return times({turn[0], turn[3], turn[6], turn[1], turn[4], turn[7], turn[2], turn[5], turn[8]}, unshifted);
+Vec3 ModelPlacement::to_model(const Vec3& in_world_space) const {
+    const Vec3 untranslated{in_world_space.x - translation.x, in_world_space.y - translation.y,
+                            in_world_space.z - translation.z};
+    const std::array<float, 9> transposed{rotation[0], rotation[3], rotation[6], rotation[1], rotation[4],
+                                          rotation[7], rotation[2], rotation[5], rotation[8]};
+    return multiply(transposed, untranslated);
 }
 
-bool Door::turns_without_end() const {
-    return kind == Kind::Turning && std::abs(open_at) == door_places_per_turn;
+bool Door::rotates_endlessly() const {
+    return kind == Kind::Rotating && std::abs(open_at) == door_units_per_turn;
 }
 
-float Door::nearer_open(float place, float amount) const {
-    if (turns_without_end()) {
-        const float turned = std::fmod(place + std::copysign(amount, open_at), door_places_per_turn);
-        return turned < 0.0F ? turned + door_places_per_turn : turned;
+float Door::nearer_open(float position, float amount) const {
+    if (rotates_endlessly()) {
+        const float turned = std::fmod(position + std::copysign(amount, open_at), door_units_per_turn);
+        return turned < 0.0F ? turned + door_units_per_turn : turned;
     }
-    return open_at < 0.0F ? std::max(place - amount, open_at) : std::min(place + amount, open_at);
+    return open_at < 0.0F ? std::max(position - amount, open_at) : std::min(position + amount, open_at);
 }
 
-float Door::nearer_shut(float place, float amount) const {
-    if (turns_without_end()) {
-        return nearer_open(place, amount);
+float Door::nearer_shut(float position, float amount) const {
+    if (rotates_endlessly()) {
+        return nearer_open(position, amount);
     }
-    return open_at < 0.0F ? std::min(place + amount, 0.0F) : std::max(place - amount, 0.0F);
+    return open_at < 0.0F ? std::min(position + amount, 0.0F) : std::max(position - amount, 0.0F);
 }
 
-ModelPlacement Door::placement(float place) const {
+ModelPlacement Door::placement(float position) const {
     ModelPlacement placement;
     if (kind == Kind::Sliding) {
-        along(placement.shift, axis) = place;
+        along(placement.translation, axis) = position;
         return placement;
     }
-    // The game's own turns (`0053e6a0`, `0053e6f0`, `0053e740`), which it applies to a point
-    // written as a row.
-    const float angle = place / door_places_per_turn * 2.0F * std::numbers::pi_v<float>;
+    // The game's own rotation matrices (`0053e6a0`, `0053e6f0`, `0053e740`), which it applies to
+    // a row vector.
+    const float angle = position / door_units_per_turn * 2.0F * std::numbers::pi_v<float>;
     const float c = std::cos(angle);
     const float s = std::sin(angle);
     switch (axis) {
     case 0:
-        placement.turn = {1, 0, 0, 0, c, -s, 0, s, c};
+        placement.rotation = {1, 0, 0, 0, c, -s, 0, s, c};
         break;
     case 1:
-        placement.turn = {c, 0, s, 0, 1, 0, -s, 0, c};
+        placement.rotation = {c, 0, s, 0, 1, 0, -s, 0, c};
         break;
     default:
-        placement.turn = {c, -s, 0, s, c, 0, 0, 0, 1};
+        placement.rotation = {c, -s, 0, s, c, 0, 0, 0, 1};
         break;
     }
-    const auto turned = times(placement.turn, hinge);
-    placement.shift = {hinge.x - turned.x, hinge.y - turned.y, hinge.z - turned.z};
+    const auto turned = multiply(placement.rotation, hinge);
+    placement.translation = {hinge.x - turned.x, hinge.y - turned.y, hinge.z - turned.z};
     return placement;
 }
 
@@ -168,13 +171,13 @@ std::vector<Door> doors_of(const LevelBsp& bsp) {
 }
 
 std::vector<ModelPlacement> placements(const LevelBsp& bsp, std::span<const Door> doors,
-                                       std::span<const float> places) {
-    if (doors.size() != places.size()) {
-        throw std::invalid_argument("level doors: as many places as doors are needed");
+                                       std::span<const float> positions) {
+    if (doors.size() != positions.size()) {
+        throw std::invalid_argument("level doors: as many positions as doors are needed");
     }
     std::vector<ModelPlacement> made(bsp.models.size());
     for (std::size_t i = 0; i < doors.size(); ++i) {
-        made.at(doors[i].model) = doors[i].placement(places[i]);
+        made.at(doors[i].model) = doors[i].placement(positions[i]);
     }
     return made;
 }

@@ -32,7 +32,7 @@ ByteBuilder grid_header(std::uint32_t first_block = 24, const Shape& shape = {})
     return header;
 }
 
-// The height tells the block and the place of each point.
+// The height encodes the block and the grid coordinates of each point.
 ByteBuilder grid_block(float base) {
     ByteBuilder block;
     for (std::size_t z = 0; z < points; ++z) {
@@ -58,7 +58,7 @@ struct TestNode {
     std::uint16_t flags = 0;
 };
 
-// Every node's roughness is its number in the file.
+// Every node's roughness is its index in the file.
 std::vector<TestNode> quad_nodes() {
     std::vector<TestNode> nodes(TerrainQuadtree::node_count);
     for (std::size_t i = 0; i < nodes.size(); ++i) {
@@ -96,10 +96,11 @@ ByteBuilder texture_index(std::uint32_t count) {
 
 ByteBuilder texture(std::uint16_t first_pixel) {
     ByteBuilder bytes;
-    for (std::size_t i = 0; i < TerrainTextureIndex::side * TerrainTextureIndex::side; ++i) {
+    for (std::size_t i = 0; i < TerrainTextureIndex::texture_size * TerrainTextureIndex::texture_size; ++i) {
         bytes.u16(static_cast<std::uint16_t>(first_pixel + i));
     }
-    for (std::size_t i = 0; i < TerrainTextureIndex::small_side * TerrainTextureIndex::small_side; ++i) {
+    const std::size_t small_pixels = TerrainTextureIndex::small_texture_size * TerrainTextureIndex::small_texture_size;
+    for (std::size_t i = 0; i < small_pixels; ++i) {
         bytes.u16(static_cast<std::uint16_t>(first_pixel + 7 * i));
     }
     return bytes;
@@ -206,12 +207,12 @@ TEST_CASE("terrain quadtree") {
         const auto& tile = tree.tile(3, 2);
         CHECK(tile.ground == std::array<std::uint8_t, 4>{9, 10, 11, 12});
         CHECK(tile.texture == 300);
-        CHECK(tile.turns == 2);
+        CHECK(tile.quarter_turns == 2);
         CHECK(tile.flipped);
         CHECK(tile.water);
         CHECK(!tile.road);
 
-        CHECK(tree.tile(5, 0).turns == 3);
+        CHECK(tree.tile(5, 0).quarter_turns == 3);
         CHECK(!tree.tile(5, 0).flipped);
         CHECK(!tree.tile(5, 0).water);
         CHECK(tree.tile(5, 0).road == TerrainQuadtree::Road{13, 1, true});
@@ -223,11 +224,11 @@ TEST_CASE("terrain quadtree") {
         CHECK(!tree.always_tiles[32]);
     }
     SUBCASE("says which corner of its texture each ground of a tile lies at") {
-        // Unturned, the picture's top is the tile's higher z.
+        // Unrotated, the texture's top is the tile's higher z.
         TerrainQuadtree::Tile tile;
         tile.ground = {1, 2, 3, 4};
         const auto with = [&tile](std::uint8_t turns, bool flipped) {
-            tile.turns = turns;
+            tile.quarter_turns = turns;
             tile.flipped = flipped;
             return tile.ground_of_texture();
         };
@@ -266,7 +267,7 @@ TEST_CASE("terrain quadtree") {
 }
 
 TEST_CASE("terrain textures") {
-    SUBCASE("the index gives the grounds and the place of each texture") {
+    SUBCASE("the index gives the grounds and the file offset of each texture") {
         const auto index = TerrainTextureIndex::parse(texture_index(3).bytes);
         REQUIRE(index.textures.size() == 3);
         CHECK(index.textures[0].ground == std::array<std::uint8_t, 4>{0, 1, 2, 3});
@@ -287,7 +288,7 @@ TEST_CASE("terrain textures") {
         cut.pop_back();
         CHECK_THROWS_AS(TerrainTextureIndex::parse(cut), FormatError);
     }
-    SUBCASE("a texture is a picture and the same picture at half the size") {
+    SUBCASE("a texture is an image and its mip level at half the size") {
         const auto parsed = TerrainTexture::parse(texture(100).bytes);
         REQUIRE(parsed.pixels.size() == 65536);
         REQUIRE(parsed.small_pixels.size() == 16384);
@@ -412,7 +413,7 @@ TEST_CASE("terrain files are read a block at a time") {
         const TemporaryDirectory empty;
         CHECK(!TerrainFiles::find(empty.path));
     }
-    SUBCASE("reads the heads at once and each block when asked") {
+    SUBCASE("reads the headers up front and each block on demand") {
         const TerrainFiles files(spoke);
         CHECK(files.grid_header().highest == 4096.25F);
         CHECK(files.textures().textures.size() == 2);
@@ -437,7 +438,7 @@ TEST_CASE("terrain files are read a block at a time") {
         fs::remove(spoke / "TERRDATA.LST");
         CHECK_THROWS_AS(TerrainFiles{spoke}, std::runtime_error);
     }
-    SUBCASE("a part of a file") {
+    SUBCASE("a byte range of a file") {
         const auto part = read_file_part(spoke / "terrdata.grd", 4, 8);
         REQUIRE(part.size() == 8);
         CHECK(part[0] == std::byte{16});

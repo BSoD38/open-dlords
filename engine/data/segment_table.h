@@ -15,15 +15,15 @@ namespace odl::data {
 
 // What the loader sets before it reads a segment's levels. Distances are in world units.
 struct SegmentSettings {
-    // The overworld's terrain stands where other segments have levels.
+    // The overworld has terrain where other segments have levels.
     bool terrain = false;
     // A file of the waterart folder. Empty when the segment keeps the texture in use.
     std::string water_texture;
     float view_distance = 0.0F;
     // The game's number for the rule that colours the fog: one of the table's `fog_colours`.
     std::uint8_t fog_colour = 0;
-    // For what the game transforms itself. Outside the terrain the Collector's Edition
-    // scales the end by the view distance over 71680.
+    // For the geometry the game transforms itself. Outside the terrain the Collector's
+    // Edition scales the end by the view distance over 71680.
     float fog_start = 0.0F;
     float fog_end = 0.0F;
     // Direct3D's fog start and end.
@@ -33,28 +33,28 @@ struct SegmentSettings {
     bool operator==(const SegmentSettings&) const = default;
 };
 
-// One level of a segment. Places count cells of 1024 world units.
+// One level of a segment. Positions are in cells of 1024 world units.
 struct SegmentLevel {
     static constexpr float cell_size = 1024.0F;
 
     std::string name;    // of the level's files
     std::string objects; // of its object file, which need not be the level's name
-    std::int32_t x = 0;  // where the level's origin stands
+    std::int32_t x = 0;  // the position of the level's origin
     std::int32_t z = 0;
-    // The footprint, counted from the origin. The game takes the first level whose
+    // The footprint, relative to the origin. The game takes the first level whose
     // footprint holds a position as the level at that position.
     std::int32_t min_x = 0;
     std::int32_t min_z = 0;
     std::int32_t width = 0;
     std::int32_t depth = 0;
-    // What stands in for the segment's settings while the party is on this level. The
-    // terrain and the water texture stay the segment's.
+    // Overrides the segment's settings while the party is on this level. The terrain and
+    // the water texture stay the segment's.
     std::optional<SegmentSettings> settings;
 
     bool operator==(const SegmentLevel&) const = default;
 };
 
-// Where the loader puts the party, in world units, and the way it faces.
+// The position the loader puts the party at, in world units, and its heading.
 struct SegmentArrival {
     static constexpr std::uint16_t heading_units_per_turn = 1024;
 
@@ -79,9 +79,9 @@ struct Segment {
     // None for a segment number the loader does nothing for.
     std::optional<SegmentSettings> settings;
     // Where the party arrives unless something else places it. None where the loader
-    // leaves the party's place as it was.
+    // leaves the party's position as it was.
     std::optional<SegmentArrival> arrival;
-    // Arrivals that go by the entry number the game holds, in rising order of number.
+    // Arrivals that go by the entry number the game holds, in ascending order of number.
     std::vector<SegmentEntry> entries;
 
     // The arrival for an entry number: its own, or else the segment's.
@@ -101,7 +101,7 @@ struct FogColour {
     Rgb night{};
     Rgb day{};
 
-    // In between, each part goes evenly from one to the other.
+    // In between, each channel is interpolated linearly.
     Rgb at(float daylight) const;
 
     bool operator==(const FogColour&) const = default;
@@ -124,7 +124,7 @@ struct SegmentTable {
     std::array<float, hours_per_day> daylight{};
 
     const Segment& segment(std::size_t number) const;
-    // Between two full hours the daylight goes evenly from one to the other.
+    // Between two full hours the daylight is interpolated linearly.
     float daylight_at(std::size_t hour, float part_of_hour) const;
 
     static bool valid_name(std::string_view name);

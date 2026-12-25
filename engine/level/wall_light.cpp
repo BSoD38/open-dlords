@@ -15,7 +15,7 @@ namespace {
 using formats::LevelBsp;
 using formats::Vec3;
 
-constexpr float least_reach = 1.0F;
+constexpr float min_range = 1.0F;
 constexpr auto sample_step = static_cast<float>(formats::LevelLightmaps::luxel_size);
 
 float dot(const Vec3& a, const Vec3& b) {
@@ -26,7 +26,7 @@ float component(const Vec3& point, int axis) {
     return axis == 0 ? point.x : axis == 1 ? point.y : point.z;
 }
 
-// The game counts in whole numbers, dropping what is past the point.
+// The game computes in integers, truncating the fraction.
 std::int64_t whole(float number) {
     constexpr float farthest = 1.0e9F;
     return static_cast<std::int64_t>(std::clamp(number, -farthest, farthest));
@@ -38,10 +38,10 @@ std::size_t paint_face(LevelMesh& mesh, const LevelBsp& bsp, const LightmapPatch
         return 0;
     }
     const auto& plane = bsp.planes[plane_number];
-    const float full_reach = std::max(light.reach, least_reach);
+    const float full_range = std::max(light.range, min_range);
     const float from_plane = dot(plane.normal, light.position) - plane.distance;
-    // The spot is as wide as the light reaches past the wall.
-    const auto radius = whole(static_cast<float>(whole(full_reach)) - std::abs(from_plane));
+    // The spot's radius is the light's range less its distance from the wall's plane.
+    const auto radius = whole(static_cast<float>(whole(full_range)) - std::abs(from_plane));
     if (radius < 1) {
         return 0;
     }
@@ -52,7 +52,7 @@ std::size_t paint_face(LevelMesh& mesh, const LevelBsp& bsp, const LightmapPatch
     const float foot_t = component(foot, axes.t) - static_cast<float>(patch.t_min);
     std::array<float, 3> per_unit{};
     for (std::size_t channel = 0; channel < 3; ++channel) {
-        per_unit[channel] = static_cast<float>(light.colour[channel]) / full_reach;
+        per_unit[channel] = static_cast<float>(light.colour[channel]) / full_range;
     }
 
     std::size_t raised = 0;
@@ -61,7 +61,7 @@ std::size_t paint_face(LevelMesh& mesh, const LevelBsp& bsp, const LightmapPatch
         auto* texel = &mesh.lightmap.rgba[(std::size_t{patch.y + row} * mesh.lightmap.width + patch.x) * 4];
         for (std::uint32_t column = 0; column < patch.width; ++column, texel += 4) {
             const auto along_s = std::abs(whole(foot_s - static_cast<float>(column) * sample_step));
-            // The game's measure of how far a sample is from the foot of the light.
+            // The game's distance metric between a sample and the foot of the light.
             const auto from_foot = std::max(along_s, along_t) + (std::min(along_s, along_t) >> 1);
             if (from_foot >= radius) {
                 continue;
@@ -70,7 +70,7 @@ std::size_t paint_face(LevelMesh& mesh, const LevelBsp& bsp, const LightmapPatch
             const auto red = whole(left * per_unit[0]);
             const auto green = whole(left * per_unit[1]);
             const auto blue = whole(left * per_unit[2]);
-            // The game's samples have five bits of red and blue and six of green.
+            // The game's samples are RGB565.
             const auto given =
                 formats::rgb565_to_rgb888(static_cast<std::uint16_t>((red >> 3) << 11 | (green >> 2) << 5 | blue >> 3));
             bool brighter = false;
@@ -90,7 +90,7 @@ std::size_t paint_face(LevelMesh& mesh, const LevelBsp& bsp, const LightmapPatch
 
 std::size_t paint(LevelMesh& mesh, const LevelBsp& bsp, const WallLight& light) {
     const bool sound = std::isfinite(light.position.x) && std::isfinite(light.position.y) &&
-                       std::isfinite(light.position.z) && std::isfinite(light.reach);
+                       std::isfinite(light.position.z) && std::isfinite(light.range);
     if (!sound || bsp.nodes.empty()) {
         return 0;
     }
@@ -102,8 +102,8 @@ std::size_t paint(LevelMesh& mesh, const LevelBsp& bsp, const WallLight& light) 
     };
 
     std::size_t raised = 0;
-    // A tree has no more forks to visit than nodes, which stops a file whose nodes lead back to
-    // themselves.
+    // A traversal visits at most as many nodes as the tree has, which stops a file whose nodes
+    // form a cycle.
     std::size_t visits = 0;
     std::vector<std::int32_t> waiting{0};
     while (!waiting.empty()) {
@@ -117,9 +117,9 @@ std::size_t paint(LevelMesh& mesh, const LevelBsp& bsp, const WallLight& light) 
             }
             const auto& plane = bsp.planes[static_cast<std::size_t>(fork.plane)];
             const float from_plane = dot(plane.normal, light.position) - plane.distance;
-            if (from_plane > light.reach) {
+            if (from_plane > light.range) {
                 node = fork.children[0];
-            } else if (from_plane < -light.reach) {
+            } else if (from_plane < -light.range) {
                 node = fork.children[1];
             } else {
                 for (std::size_t i = 0; i < fork.face_count; ++i) {

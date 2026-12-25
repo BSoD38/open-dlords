@@ -20,14 +20,14 @@ struct FrameCode {
     // The routine that sets the view distance and those it has do so, each given the one
     // number.
     std::vector<std::uint32_t> view_distance_routines;
-    // The fog routine, which takes the colour rule in ECX, and those it hands its five
+    // The fog routine, which takes the colour rule in ECX, and those it passes its five
     // numbers on to.
     std::uint32_t fog_routine = 0;
     std::vector<std::uint32_t> fog_number_routines;
 };
 
 // Finds the routine that calls the colour routine every frame and runs it for every level
-// of every segment, as if the party stood on that level. A level on which it changes the
+// of every segment, as if the party were on that level. A level on which it changes the
 // view distance or the fog gets settings of its own.
 void add_level_settings(const PeImage& image, const FrameCode& code, data::SegmentTable& table);
 

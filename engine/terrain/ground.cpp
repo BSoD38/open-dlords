@@ -28,18 +28,18 @@ static_assert(GroundMesh::points_per_side * GroundMesh::points_per_side <= 0x100
 static_assert(sizeof(GroundPoint) == 12);
 
 constexpr float noise_strength = 0.140625F;
-constexpr float noise_middle = 18.0F;
+constexpr float noise_centre = 18.0F;
 constexpr unsigned water_red = 108;
 constexpr unsigned water_green = 162;
 constexpr unsigned water_blue = 135;
 
 } // namespace
 
-std::array<std::uint8_t, 3> noise_at(const formats::IndexedPicture& noise, std::size_t x, std::size_t z) {
+std::array<std::uint8_t, 3> noise_at(const formats::IndexedImage& noise, std::size_t x, std::size_t z) {
     const std::size_t width = noise.width;
     const std::size_t height = noise.height;
     if (width == 0 || height == 0 || noise.indices.size() != width * height) {
-        throw FormatError("terrain: a noise picture without its pixels");
+        throw FormatError("terrain: a noise image without its pixels");
     }
     const std::size_t past_the_last_row = (height - z % height + 1) * width - x % width;
     return {noise.indices[(z % height) * width + x % width], noise.indices[(x % height) * width + z % width],
@@ -48,7 +48,7 @@ std::array<std::uint8_t, 3> noise_at(const formats::IndexedPicture& noise, std::
 
 std::array<float, 3> colour_of(std::uint8_t shade, const std::array<std::uint8_t, 3>& noise) {
     const auto part = [shade](std::uint8_t number) {
-        return std::clamp(static_cast<float>(shade) + static_cast<float>(number) * noise_strength - noise_middle,
+        return std::clamp(static_cast<float>(shade) + static_cast<float>(number) * noise_strength - noise_centre,
                           0.0F, 255.0F);
     };
     return {part(noise[0]), part(noise[1]), part(noise[2])};
@@ -59,7 +59,7 @@ std::array<std::uint8_t, 3> water_colour(std::uint8_t shade) {
     return {part(water_red), part(water_green), part(water_blue)};
 }
 
-std::array<float, 2> laid_on_tile(float across, float up, std::uint8_t turns, bool flipped, float inset) {
+std::array<float, 2> tile_texture_coordinates(float across, float up, std::uint8_t turns, bool flipped, float inset) {
     float u = flipped ? 1.0F - across : across;
     float v = 1.0F - up;
     for (unsigned turn = 0; turn < (turns & 3U); ++turn) {
@@ -82,7 +82,7 @@ std::vector<std::uint16_t> GroundMesh::indices() {
                                                   tile_x * cells_per_tile + cells[0]);
             };
             for (std::size_t point = 0; point < round_a_tile.size(); ++point) {
-                indices.push_back(static_cast<std::uint16_t>(middle_of(tile_x, tile_z)));
+                indices.push_back(static_cast<std::uint16_t>(centre_of(tile_x, tile_z)));
                 indices.push_back(round(point + 1));
                 indices.push_back(round(point));
             }
@@ -104,7 +104,7 @@ float height_at(const formats::TerrainGrid& grid, float x, float z) {
     const float along_x = grid.at(cell_x + 1, cell_z).height;
     const float along_z = grid.at(cell_x, cell_z + 1).height;
     const float high = grid.at(cell_x + 1, cell_z + 1).height;
-    // The middle of a tile has odd numbers, and each cell is cut in two towards it.
+    // The centre of a tile has odd coordinates, and each cell is split along the diagonal towards it.
     if (cell_x % 2 == cell_z % 2) {
         return across > up ? low + (along_x - low) * across + (high - along_x) * up
                            : low + (high - along_z) * across + (along_z - low) * up;
@@ -115,9 +115,9 @@ float height_at(const formats::TerrainGrid& grid, float x, float z) {
 
 std::vector<std::uint16_t> GroundMesh::water_indices() {
     std::vector<std::uint16_t> indices;
-    indices.reserve(tiles_per_block * indices_per_sheet);
+    indices.reserve(tiles_per_block * indices_per_water_quad);
     for (std::size_t sheet = 0; sheet < tiles_per_block; ++sheet) {
-        const std::size_t first = sheet * vertices_per_sheet;
+        const std::size_t first = sheet * vertices_per_water_quad;
         for (const std::size_t corner : {0, 1, 2, 1, 2, 3}) {
             indices.push_back(static_cast<std::uint16_t>(first + corner));
         }
@@ -125,7 +125,7 @@ std::vector<std::uint16_t> GroundMesh::water_indices() {
     return indices;
 }
 
-std::vector<std::vector<std::uint16_t>> texture_levels(std::span<const std::uint16_t> pixels) {
+std::vector<std::vector<std::uint16_t>> ground_mip_levels(std::span<const std::uint16_t> pixels) {
     std::uint32_t side = 0;
     while (std::size_t{side} * side < pixels.size()) {
         ++side;
@@ -133,16 +133,16 @@ std::vector<std::vector<std::uint16_t>> texture_levels(std::span<const std::uint
     if (side == 0 || std::size_t{side} * side != pixels.size()) {
         throw formats::FormatError("a ground texture that is not a square");
     }
-    formats::Picture whole{side, side, false, {}};
+    formats::Image whole{side, side, false, {}};
     whole.rgba.reserve(pixels.size() * 4);
     for (const auto pixel : pixels) {
         const auto rgb = formats::rgb565_to_rgb888(pixel);
         whole.rgba.insert(whole.rgba.end(), {std::byte{rgb[0]}, std::byte{rgb[1]}, std::byte{rgb[2]}, std::byte{255}});
     }
-    const auto pictures = formats::mip_levels(whole);
+    const auto images = formats::mip_levels(whole);
     std::vector<std::vector<std::uint16_t>> levels{{pixels.begin(), pixels.end()}};
-    for (std::size_t level = 1; level < pictures.size(); ++level) {
-        const auto& rgba = pictures[level].rgba;
+    for (std::size_t level = 1; level < images.size(); ++level) {
+        const auto& rgba = images[level].rgba;
         auto& smaller = levels.emplace_back();
         smaller.reserve(rgba.size() / 4);
         for (std::size_t at = 0; at + 3 < rgba.size(); at += 4) {
@@ -155,7 +155,7 @@ std::vector<std::vector<std::uint16_t>> texture_levels(std::span<const std::uint
 }
 
 GroundMesh build_ground(const formats::TerrainGrid& grid, const formats::TerrainQuadtree& quadtree,
-                        const formats::IndexedPicture& noise) {
+                        const formats::IndexedImage& noise) {
     if (grid.points.size() != Terrain::points_per_side * Terrain::points_per_side ||
         quadtree.tiles.size() != tiles_per_block) {
         throw FormatError("terrain: not the grid and the tiles of a block");
@@ -175,13 +175,13 @@ GroundMesh build_ground(const formats::TerrainGrid& grid, const formats::Terrain
     for (std::size_t tile_z = 0; tile_z < Quadtree::tiles_per_side; ++tile_z) {
         for (std::size_t tile_x = 0; tile_x < Quadtree::tiles_per_side; ++tile_x) {
             const auto& tile = quadtree.tile(tile_x, tile_z);
-            auto& middle = mesh.points[GroundMesh::middle_of(tile_x, tile_z)];
-            middle.texture = tile.texture;
-            middle.laying = GroundPoint::laying_of(tile.turns, tile.flipped);
+            auto& centre = mesh.points[GroundMesh::centre_of(tile_x, tile_z)];
+            centre.texture = tile.texture;
+            centre.orientation = GroundPoint::orientation_of(tile.quarter_turns, tile.flipped);
             if (tile.road && tile.road->piece < Quadtree::road_pieces) {
-                middle.road = tile.road->piece;
-                const auto of_road = GroundPoint::laying_of(tile.road->turns, tile.road->flipped);
-                middle.laying |= static_cast<std::uint8_t>(of_road << GroundPoint::road_shift);
+                centre.road = tile.road->piece;
+                const auto of_road = GroundPoint::orientation_of(tile.road->quarter_turns, tile.road->flipped);
+                centre.orientation |= static_cast<std::uint8_t>(of_road << GroundPoint::road_shift);
                 ++mesh.road_tiles;
             }
             if (!tile.water) {

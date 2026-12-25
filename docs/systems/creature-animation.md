@@ -8,30 +8,30 @@ Edition (1.5C). The Steam release was not read for it.
 | | 1.5C |
 |---|---|
 | Plays an animation as the one the whole body is in | `0046f6a0` |
-| Lines one up to follow it | `00470770` |
+| Queues one to follow it | `00470770` |
 | Plays one over it, once | `004701e0` |
 | Plays one over it and holds it | `004704e0` |
 | Puts a creature in a state | `00449fb0` |
-| Has a creature do one thing | `00449550` |
-| The animation a creature stands in | `00449330` |
+| Has a creature do a single action | `00449550` |
+| Picks the idle animation of a creature | `00449330` |
 | Gives the same to what the creature wears | `00449040` |
 
 ## Four ways to play
 
-An object of a model has eight places for animations that play at once, and Granny mixes
-them by their weights. The four routines each take an animation's number, how often to
-play it (0 for without end) and a time to ease in over.
+An object of a model has eight slots for animations that play at once, and Granny blends them
+by their weights. The four routines each take an animation's number, a loop count (0 for
+looping without end) and an ease-in time.
 
 - **The whole body** (`0046f6a0`). The animation that was the body's fades out over the
   time and ends; the new one fades in at weight 1. Played a number of times, it fades out
   again over the same time before its end.
-- **What follows** (`00470770`). Lines an animation up to start as the body's one ends,
-  fading in over its last moments, also at weight 1. The game uses it right after starting
-  an animation that is played once.
+- **What follows** (`00470770`). Queues an animation to start as the body's one ends, fading
+  in over its last moments, also at weight 1. The game uses it right after starting an
+  animation that is played once.
 - **Over it, once** (`004701e0`). Weight 100, so that the bones it has curves for follow
   it and not the body's animation. The files for it have `UTP` in their names and have
   curves for the upper body alone, and so a creature can strike while it walks.
-- **Over it, held** (`004704e0`). Weight 50, without end, until something stops it.
+- **Over it, held** (`004704e0`). Weight 50, looping without end, until something stops it.
 
 All of them play at the speed the object has.
 
@@ -46,15 +46,15 @@ each action belongs to one of the two routines.
 
 These put the whole body into something that lasts, or that leads back to standing.
 
-- **Round and round**: standing, walking, running, stepping sideways and back, jumping,
-  falling, blocking, flying, swimming, wading, climbing a ladder, kneeling, lying on the
-  ground, sleeping. The animation becomes the body's, without end, eased in over 0.3
+- **Looping**: standing, walking, running, stepping sideways and back, jumping, falling,
+  blocking, flying, swimming, wading, climbing a ladder, kneeling, lying on the ground,
+  sleeping. The animation becomes the body's, looping without end, eased in over 0.3
   seconds as a rule.
-- **Once, then on**: the animation is played once as the body's and another is lined up to
-  follow. After a landing, the end of a block, a hit, a dodge or a roll, a turn on the
-  spot or getting up, what follows is the animation the creature stands in. A fall to the
-  knees is followed by kneeling, a fall on the back by lying, and a death by lying dead:
-  the game picks one of the two deaths at random, and each has its own way of lying.
+- **Once, then on**: the animation is played once as the body's and another is queued to
+  follow. After a landing, the end of a block, a hit, a dodge or a roll, a turn on the spot
+  or getting up, what follows is the creature's idle animation. A fall to the knees is
+  followed by kneeling, a fall on the back by lying, and a death by lying dead: the game
+  picks one of the two deaths at random, and each has its own way of lying.
 
 ### Single actions (`00449550`)
 
@@ -72,7 +72,7 @@ Some bodies have no animations for the upper body alone. For lists of bodies in 
 the monsters that attack in a row among them, the actions that are played over the body
 for everyone else are played with the whole body.
 
-### The animation a creature stands in
+### The idle animation
 
 Wherever an action leads back to standing, and for the action of standing itself, the game
 asks a routine which animation that is:
@@ -97,18 +97,18 @@ mirrored, but for those of some bodies
 ### What a creature wears
 
 A creature has up to sixteen objects attached. Each time one of the two routines plays
-something on the creature, the same call is made for every attached object that has one
-flag set: the same animation number, played the same way. So such an object has animations
-of its own under the body's numbers, which fits a piece of clothing or armour that is a
-model on the body's skeleton. Those are the head pieces worn in place of the body's hair
-([monsters-and-items.md](monsters-and-items.md#where-a-piece-is-drawn)). The viewer plays
-on such a piece the animation that its body stands in.
+something on the creature, the same call is made for every attached object that has one flag
+set: the same animation number, played the same way. So such an object has animations of its
+own under the body's numbers, which fits a piece of clothing or armour that is a model on the
+body's skeleton. Those are the head pieces worn in place of the body's hair
+([monsters-and-items.md](monsters-and-items.md#where-a-piece-is-drawn)). The viewer plays on
+such a piece the animation that its body is in.
 
 ## What the code here does
 
-The [imported table](../formats/body-table.md#getting-the-table) gives each body's
-animations by number and the styles. The [viewer](../viewer.md#bodies) plays them one at a
-time on the whole body. Nothing here knows the actions yet, nor mixes animations.
+The [imported table](../formats/body-table.md#getting-the-table) gives each body's animations
+by number and the styles. The [viewer](../viewer.md#bodies) plays them one at a time on the
+whole body. Nothing here knows the actions yet, nor blends animations.
 
 ## Open points
 

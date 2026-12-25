@@ -7,7 +7,7 @@
 #include "engine/data/segment_table.h"
 #include "engine/formats/data_tables.h"
 #include "engine/formats/level_bsp.h"
-#include "engine/formats/picture.h"
+#include "engine/formats/image.h"
 #include "engine/level/creatures.h"
 #include "engine/level/doors.h"
 #include "engine/level/items.h"
@@ -35,7 +35,7 @@ struct Level {
     std::string name;
     odl::level::LevelMesh mesh;
     bool has_lightmaps = false;
-    std::vector<std::vector<odl::formats::Picture>> textures;
+    std::vector<std::vector<odl::formats::Image>> textures;
     std::vector<Waypoint> waypoints;
     // Those of the level's object file; none in a library made without the game's models.
     odl::level::PlacedProps props;
@@ -43,17 +43,17 @@ struct Level {
     odl::level::PlacedCreatures creatures;
     odl::level::PlacedItems items;
     std::vector<odl::level::PointLight> lights;
-    // What hides a light from a prop.
+    // What occludes a light from a prop.
     odl::formats::LevelBsp solids;
     std::vector<odl::level::Door> doors;
-    // Of a level with water, when the install has the pictures.
-    std::optional<odl::level::WaterPictures> water;
+    // Of a level with water, when the install has the textures.
+    std::optional<odl::level::WaterTextures> water;
     // Where the first segment with the level has it.
     struct Home {
         std::size_t segment = 0;
         // Among the segment's levels, counted from 1.
         std::size_t number = 0;
-        // Where the level's origin stands in the world, in world units.
+        // The position of the level's origin in the world, in world units.
         double x = 0;
         double z = 0;
     };
@@ -64,7 +64,7 @@ struct Level {
     glm::vec3 centre{0.0F};
 };
 
-// The tables of the game that what stands in a level is made by.
+// The tables of the game that the objects placed in a level are made by.
 struct LevelTables {
     // Its props. Without it the levels have none.
     const odl::data::ModelTable* models = nullptr;
@@ -75,17 +75,17 @@ struct LevelTables {
     // What its monsters wear, and which of them are mirrored. Without it they are bare and as
     // their bodies are.
     const odl::data::AttachmentTable* attachments = nullptr;
-    // The textures their bodies show by what they wear. Without it, or without what they wear,
-    // they are bare.
+    // The texture swaps their bodies get from what they wear. Without it, or without what they
+    // wear, they are bare.
     const odl::data::BodyTextureTable* body_textures = nullptr;
 };
 
 // The levels of an install, by the names of its .bsp files.
 class LevelLibrary {
 public:
-    // `segments` tells which picture the water of a level mirrors and how its fog lies; without
-    // it, and on a level of no segment that names one, the water mirrors the picture the game
-    // starts with.
+    // `segments` tells which environment map the water of a level reflects and how its fog is
+    // set; without it, and on a level of no segment that names one, the water reflects the
+    // environment map the game starts with.
     explicit LevelLibrary(std::filesystem::path game_dir, LevelTables tables = {},
                           const odl::data::SegmentTable* segments = nullptr);
 
@@ -100,7 +100,7 @@ public:
     bool steam_release() const { return steam_release_; }
 
 private:
-    std::optional<odl::level::WaterPictures> water_of(const std::string& level) const;
+    std::optional<odl::level::WaterTextures> water_of(const std::string& level) const;
 
     std::filesystem::path game_dir_;
     LevelTables tables_;
