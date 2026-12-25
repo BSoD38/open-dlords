@@ -662,8 +662,8 @@ struct Inhabitants {
     }
 
     // Monster 1 is of body 25 and wears a wig, under which the head of that body shows another
-    // picture; monster 3 is of the same body and bare.
-    terrain::ScenerySource::Inhabitants with_other_pictures() {
+    // texture; monster 3 is of the same body and bare.
+    terrain::ScenerySource::Inhabitants with_other_textures() {
         using odl::data::BodyTextureTable;
         auto inhabitants = dressed();
         inhabitants.monsters = monsters_of({{25, 0, 0, 0, {{7, 100, 4}}}, {2}, {25}});
@@ -672,7 +672,7 @@ struct Inhabitants {
         BodyTextureTable::Variants variants;
         variants.body = 25;
         variants.slots[BodyTextureTable::Head] = {"ogrehead", {"ogreheadhair"}};
-        inhabitants.body_textures.variant_folder = "pictures/";
+        inhabitants.body_textures.variant_folder = "textures/";
         inhabitants.body_textures.variants = {variants};
         inhabitants.dressed = [this](std::size_t body, const std::vector<odl::data::TextureSwap>& swaps) {
             const std::lock_guard lock(mutex);
@@ -849,7 +849,7 @@ TEST_CASE("a loader dresses the monsters of a block, and brings what they wear w
     CHECK(inhabitants.worn_asked() == std::vector<std::pair<std::size_t, std::size_t>>{{1, 1}});
 }
 
-TEST_CASE("a loader brings the body of a monster that shows other pictures as it shows them, once") {
+TEST_CASE("a loader brings the body of a monster that shows other textures as it shows them, once") {
     using Kind = formats::TerrainPlacement::Kind;
     Reads reads;
     reads.placements = {placed_in(Kind::Monster, 3, 1, 3000.0F, 950.0F, 2000.0F),
@@ -857,12 +857,12 @@ TEST_CASE("a loader brings the body of a monster that shows other pictures as it
                         placed_in(Kind::Monster, 4, 1, 100.0F, 0.0F, 200.0F)};
     Models models;
     Inhabitants inhabitants;
-    const std::vector<data::TextureSwap> hair{{"ogrehead", "pictures/", "ogreheadhair"}};
+    const std::vector<data::TextureSwap> hair{{"ogrehead", "textures/", "ogreheadhair"}};
     const std::vector<std::uint32_t> wanted{3, 4};
 
     SUBCASE("with the first block that has it") {
         auto scenery = models.source();
-        scenery.inhabitants = inhabitants.with_other_pictures();
+        scenery.inhabitants = inhabitants.with_other_textures();
         terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
         loader.request(wanted);
         const auto blocks = all_of(loader);
@@ -890,7 +890,7 @@ TEST_CASE("a loader brings the body of a monster that shows other pictures as it
     SUBCASE("once for the monsters of one block that show the same") {
         reads.placements.push_back(placed_in(Kind::Monster, 3, 1, 2500.0F, 950.0F, 1500.0F));
         auto scenery = models.source();
-        scenery.inhabitants = inhabitants.with_other_pictures();
+        scenery.inhabitants = inhabitants.with_other_textures();
         terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
         loader.request(wanted);
         const auto blocks = all_of(loader);
@@ -902,7 +902,7 @@ TEST_CASE("a loader brings the body of a monster that shows other pictures as it
     SUBCASE("and leaves the monster as its body is when it cannot be had so") {
         inhabitants.looks_can_be_had = false;
         auto scenery = models.source();
-        scenery.inhabitants = inhabitants.with_other_pictures();
+        scenery.inhabitants = inhabitants.with_other_textures();
         terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
         loader.request(wanted);
         const auto blocks = all_of(loader);
@@ -916,7 +916,7 @@ TEST_CASE("a loader brings the body of a monster that shows other pictures as it
     }
     SUBCASE("or when the source reads no such bodies") {
         auto scenery = models.source();
-        scenery.inhabitants = inhabitants.with_other_pictures();
+        scenery.inhabitants = inhabitants.with_other_textures();
         scenery.inhabitants->dressed = nullptr;
         terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
         loader.request(wanted);
@@ -928,7 +928,7 @@ TEST_CASE("a loader brings the body of a monster that shows other pictures as it
     }
 }
 
-TEST_CASE("the body that a monster of a failed block shows other pictures on comes with the next block that has it") {
+TEST_CASE("the body that a monster of a failed block shows other textures on comes with the next block that has it") {
     using Kind = formats::TerrainPlacement::Kind;
     Reads reads;
     reads.unreadable = 16;
@@ -940,7 +940,7 @@ TEST_CASE("the body that a monster of a failed block shows other pictures on com
     Models models;
     Inhabitants inhabitants;
     auto scenery = models.source();
-    scenery.inhabitants = inhabitants.with_other_pictures();
+    scenery.inhabitants = inhabitants.with_other_textures();
     terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
     const std::vector<std::uint32_t> wanted{17, 20};
     loader.request(wanted);

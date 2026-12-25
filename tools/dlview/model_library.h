@@ -83,11 +83,11 @@ public:
     // The model keeps its file's own where the body has no such animation that Granny plays on
     // it. Nothing when the game has no file for the body.
     std::optional<odl::model::Drawable> load_body(std::size_t body) const;
-    // The body with the pictures that a monster shows in place of its textures, which the game
+    // The body with the textures that a monster shows in place of its own, which the game
     // reads from the folders the swaps name.
     std::optional<odl::model::Drawable> load_dressed_body(std::size_t body,
                                                           std::span<const odl::data::TextureSwap> swaps) const;
-    // The pictures that the game's code shows on a body by what a creature wears.
+    // The textures that the game's code shows on a body by what a creature wears.
     const odl::data::BodyTextureTable& body_textures() const { return body_textures_; }
     // What the game's code has about what a creature wears.
     const odl::data::AttachmentTable& attachments() const { return attachments_; }

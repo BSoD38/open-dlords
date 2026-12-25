@@ -158,7 +158,7 @@ std::optional<model::Drawable> ModelLibrary::load_dressed_body(std::size_t body,
             start = end + 1;
         }
         const auto file = folder && fs::is_directory(*folder)
-                              ? formats::find_file_ignoring_case(*folder, swap.picture + ".bmp")
+                              ? formats::find_file_ignoring_case(*folder, swap.substitute + ".bmp")
                               : std::nullopt;
         if (!file) {
             return std::nullopt;

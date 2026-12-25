@@ -695,7 +695,7 @@ TEST_CASE("BodyTextureTable file") {
     table.armour_sets[1][3][BodyTextureTable::Waist] = {};
     table.armour_set_of = {0, 1, 0};
     table.armour_set_of_other_bodies = 1;
-    table.variant_folder = "pictures/monster/";
+    table.variant_folder = "textures/monster/";
     BodyTextureTable::Variants bear;
     bear.body = 25;
     bear.slots[BodyTextureTable::Head] = {"bearhead", {"bearheadscar", "", "bearheadold"}};
@@ -713,7 +713,7 @@ TEST_CASE("BodyTextureTable file") {
         CHECK(loaded.variants == table.variants);
         CHECK(BodyTextureTable::parse(BodyTextureTable{}.serialize()).armour_sets.empty());
     }
-    SUBCASE("gives the picture of a kind of armour on a part of a body") {
+    SUBCASE("gives the texture of a kind of armour on a part of a body") {
         CHECK(*table.armour(0, 1, BodyTextureTable::Torso) == TextureSwap{"mTorso", "armour/man/", "m1Torso"});
         CHECK(*table.armour(1, 18, BodyTextureTable::Feet) == TextureSwap{"eFeet", "armour/elf/", "e18Feet"});
         CHECK(*table.armour(2, 4, BodyTextureTable::Waist) == TextureSwap{"mWaist", "armour/man/", "m4Waist"});
@@ -726,13 +726,13 @@ TEST_CASE("BodyTextureTable file") {
         CHECK(table.armour(0, 1, static_cast<BodyTextureTable::ArmourPart>(5)) == nullptr);
         CHECK(BodyTextureTable{}.armour(0, 1, BodyTextureTable::Torso) == nullptr);
     }
-    SUBCASE("gives the picture of a variant of a body that has them") {
+    SUBCASE("gives the texture of a variant of a body that has them") {
         CHECK(*table.variant(25, BodyTextureTable::Head, 1) ==
-              TextureSwap{"bearhead", "pictures/monster/", "bearheadscar"});
+              TextureSwap{"bearhead", "textures/monster/", "bearheadscar"});
         CHECK(*table.variant(25, BodyTextureTable::Head, 3) ==
-              TextureSwap{"bearhead", "pictures/monster/", "bearheadold"});
+              TextureSwap{"bearhead", "textures/monster/", "bearheadold"});
         CHECK(*table.variant(25, BodyTextureTable::Eyes, 8) ==
-              TextureSwap{"beareyes", "pictures/monster/", "beareyesshut"});
+              TextureSwap{"beareyes", "textures/monster/", "beareyesshut"});
         CHECK(!table.variant(25, BodyTextureTable::Head, 2));
         CHECK(!table.variant(25, BodyTextureTable::Head, 0));
         CHECK(!table.variant(25, BodyTextureTable::Head, 9));
@@ -770,18 +770,18 @@ TEST_CASE("BodyTextureTable file") {
         refused(no_armour, [](BodyTextureTable& changed) { changed.armour_set_of[1] = 2; });
         refused(no_armour, [](BodyTextureTable& changed) { changed.armour_set_of_other_bodies = 2; });
         refused(no_armour, [](BodyTextureTable& changed) { changed.armour_sets.clear(); });
-        const char* unnamed = "body texture table: a picture of armour without the names it takes";
+        const char* unnamed = "body texture table: a texture of armour without the names it takes";
         refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[0][0][0].original.clear(); });
         refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[0][17][4].folder.clear(); });
         refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[1][5][2].folder = "../elf/"; });
         refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[1][5][2].folder = "armour/elf"; });
-        refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[1][5][2].picture = "elf/hands"; });
+        refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[1][5][2].substitute = "elf/hands"; });
         refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[1][5][2].original = "e\\Hands"; });
         refused("body texture table: variants without a folder",
                 [](BodyTextureTable& changed) { changed.variant_folder.clear(); });
         const char* no_variant = "body texture table: a variant without the names it takes";
         refused(no_variant, [](BodyTextureTable& changed) { changed.variants[0].slots[0].original.clear(); });
-        refused(no_variant, [](BodyTextureTable& changed) { changed.variants[0].slots[7].pictures[7] = ".."; });
+        refused(no_variant, [](BodyTextureTable& changed) { changed.variants[0].slots[7].substitutes[7] = ".."; });
         refused("body texture table: more than the table takes", [](BodyTextureTable& changed) {
             changed.armour_set_of.assign(BodyTextureTable::max_bodies + 1, 0);
         });
@@ -802,13 +802,13 @@ TEST_CASE("BodyTextureTable file") {
         CHECK(!BodyTextureTable::valid_name("c:head"));
         CHECK(!BodyTextureTable::valid_name("head\n"));
         CHECK(BodyTextureTable::valid_folder("grn_texture/monster/"));
-        CHECK(BodyTextureTable::valid_folder("pictures/"));
+        CHECK(BodyTextureTable::valid_folder("textures/"));
         CHECK(!BodyTextureTable::valid_folder(""));
-        CHECK(!BodyTextureTable::valid_folder("pictures"));
-        CHECK(!BodyTextureTable::valid_folder("/pictures/"));
-        CHECK(!BodyTextureTable::valid_folder("pictures//monster/"));
-        CHECK(!BodyTextureTable::valid_folder("pictures/../"));
-        CHECK(!BodyTextureTable::valid_folder("c:/pictures/"));
+        CHECK(!BodyTextureTable::valid_folder("textures"));
+        CHECK(!BodyTextureTable::valid_folder("/textures/"));
+        CHECK(!BodyTextureTable::valid_folder("textures//monster/"));
+        CHECK(!BodyTextureTable::valid_folder("textures/../"));
+        CHECK(!BodyTextureTable::valid_folder("c:/textures/"));
     }
 }
 

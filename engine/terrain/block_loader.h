@@ -75,10 +75,10 @@ struct ScenerySource {
         // Reads the model of an item for a body that wears it on its own skeleton, with the
         // animation a monster of the body stands in. A loader calls it once for the two.
         std::function<std::optional<model::Drawable>(std::size_t model, std::size_t body)> worn{};
-        // The pictures that a body shows by what a monster wears.
+        // The textures that a body shows by what a monster wears.
         data::BodyTextureTable body_textures{};
-        // Reads the model of a body as `body` does, with those pictures in place of its
-        // textures. A loader calls it once for a body and its pictures.
+        // Reads the model of a body as `body` does, with those textures in place of its
+        // own. A loader calls it once for a body and its swaps.
         std::function<std::optional<model::Drawable>(std::size_t body, const std::vector<data::TextureSwap>& swaps)>
             dressed{};
     };
@@ -138,7 +138,7 @@ struct LoadedBlock {
     std::vector<SceneryModel> item_models;
     // Of what the monsters wear on their own skeletons.
     std::vector<WornModel> worn;
-    // The bodies of the monsters that show other pictures, as they show them.
+    // The bodies of the monsters that show other textures, as they show them.
     std::vector<DressedBody> dressed;
     Cover cover;
     // The pictures of its ground cover, which come once as well.
@@ -193,7 +193,7 @@ private:
     // numbers of the model and of the body.
     using Worn = std::map<std::pair<std::size_t, std::size_t>, bool>;
     Worn worn_;
-    // Whether each body with other pictures that was met so far can be had.
+    // Whether each body with other textures that was met so far can be had.
     using Dressed = std::map<std::pair<std::size_t, std::vector<data::TextureSwap>>, bool>;
     Dressed dressed_;
     // How many times as high as wide the picture of each kind of sprite met so far is; none for

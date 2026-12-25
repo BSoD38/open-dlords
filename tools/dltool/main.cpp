@@ -544,7 +544,7 @@ int cmd_bodytextures(std::span<const std::string> args) {
             for (std::size_t part = 0; part < table.armour_sets[set][kind].size(); ++part) {
                 const auto& swap = table.armour_sets[set][kind][part];
                 std::cout << "  kind " << kind + 1 << "\tpart " << part << '\t' << swap.original << "\t" << swap.folder
-                          << swap.picture << '\n';
+                          << swap.substitute << '\n';
             }
         }
     }
@@ -552,9 +552,9 @@ int cmd_bodytextures(std::span<const std::string> args) {
         for (std::size_t slot = 0; slot < variants.slots.size(); ++slot) {
             std::cout << "variants of body " << variants.body << "\tslot " << slot << '\t'
                       << (variants.slots[slot].original.empty() ? "-" : variants.slots[slot].original);
-            for (const auto& picture : variants.slots[slot].pictures) {
-                if (!picture.empty()) {
-                    std::cout << '\t' << table.variant_folder << picture;
+            for (const auto& substitute : variants.slots[slot].substitutes) {
+                if (!substitute.empty()) {
+                    std::cout << '\t' << table.variant_folder << substitute;
                 }
             }
             std::cout << '\n';
@@ -689,7 +689,7 @@ constexpr Command commands[] = {
      "of each body, and the models shown in place of an item's",
      cmd_attachments},
     {"bodytextures", "<body_textures.odl>",
-     "List an imported table of body textures: the pictures of each kind of armour by the bodies that show "
+     "List an imported table of body textures: the textures of each kind of armour by the bodies that show "
      "them, and the variants of the bodies that have their own",
      cmd_bodytextures},
     {"proplights", "<prop_lights.odl>",

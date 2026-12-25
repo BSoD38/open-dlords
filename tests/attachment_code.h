@@ -29,7 +29,7 @@ struct TestHair {
     std::array<std::uint32_t, 6> items{};
 };
 
-// A body whose pictures of armour are named with a letter of its own and lie in a folder of
+// A body whose textures of armour are named with a letter of its own and lie in a folder of
 // its own.
 struct TestArmourBody {
     std::uint32_t body = 0;
@@ -39,7 +39,7 @@ struct TestArmourBody {
 
 struct TestVariantSlot {
     std::string_view texture;
-    std::vector<std::string_view> pictures;
+    std::vector<std::string_view> substitutes;
 };
 
 inline constexpr std::array<std::string_view, 5> test_armour_parts = {"Torso", "Legs", "Hands", "Feet", "Waist"};
@@ -48,9 +48,9 @@ inline constexpr std::size_t test_variant_slots = 8;
 inline constexpr std::size_t test_variants_of_a_slot = 8;
 inline constexpr std::uint32_t first_body_with_variants = 24;
 
-// The picture of a kind of armour on a part of a body, before a body's letter takes the place
+// The texture of a kind of armour on a part of a body, before a body's letter takes the place
 // of its first.
-inline std::string test_armour_picture(std::size_t kind, std::size_t part) {
+inline std::string test_armour_substitute(std::size_t kind, std::size_t part) {
     return "?K" + std::to_string(kind / 10) + std::to_string(kind % 10) + std::string(test_armour_parts[part]);
 }
 
@@ -79,7 +79,7 @@ struct TestAttachments {
     std::string_view armour_folder = "armour/man/";
     std::vector<TestArmourBody> armour_bodies = {{3, 'e', "armour/elf/"}, {5, 'w', "armour/woman/"},
                                                  {6, 'e', "armour/elf/"}};
-    // Of the bodies from `first_body_with_variants` on, the slots that have pictures.
+    // Of the bodies from `first_body_with_variants` on, the slots that have substitutes.
     std::vector<std::map<std::size_t, TestVariantSlot>> variants = {
         {{0, {"wolfhead", {"wolfheadgrey"}}}},
         {{0, {"bearhead", {"bearheadscar", "bearheadold"}}}, {3, {"bearfeet", {"", "bearfeetmud"}}}},
@@ -96,7 +96,7 @@ struct TestAttachmentCode {
     bool looks_up_left_shoulders = true;
     bool dresser_picks_hair = true;
     bool dresser_names_armour = true;
-    // The dresser calls a second routine that names the pictures as the first does.
+    // The dresser calls a second routine that names the textures as the first does.
     bool armour_named_twice = false;
     bool dresser_reads_variants = true;
     std::string_view variant_folder = "grn_texture/monster/";
@@ -111,11 +111,11 @@ inline constexpr std::uint32_t attachment_hair_at = 0x300;
 inline constexpr std::uint32_t attachment_hair_size = 4 * 6;
 inline constexpr std::uint32_t variant_folder_at = 0x360;
 // The names of the textures of the parts, the folders and the letters of the sets of armour,
-// and the names of the pictures by kind and part.
+// and the names of the substitutes by kind and part.
 inline constexpr std::uint32_t armour_textures_at = 0x380;
 inline constexpr std::uint32_t armour_folders_at = 0x3A0;
 inline constexpr std::uint32_t armour_letters_at = 0x3C0;
-inline constexpr std::uint32_t armour_pictures_at = 0x3D0;
+inline constexpr std::uint32_t armour_substitutes_at = 0x3D0;
 inline constexpr std::uint32_t variant_bodies_room = 4;
 inline constexpr std::uint32_t variants_at = 0x540;
 inline constexpr std::uint32_t variants_of_a_body_size = 4 * (1 + 8) * 8;
@@ -128,7 +128,7 @@ inline constexpr std::uint32_t mirrored_mark_at = 0x64;
 
 // What `build_attachment_code` reads: the table of the bones that things are attached to, the
 // two tables of the models shown in place of an item's, the message of the routine that
-// attaches, the names of the bones, the hair of the bodies, and the names of the pictures that
+// attaches, the names of the bones, the hair of the bodies, and the names of the textures that
 // a body shows by what its creature wears.
 inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const TestAttachments& attachments,
                                                     const TestAttachmentCode& shape = {}) {
@@ -194,10 +194,10 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
     for (const auto& body : attachments.armour_bodies) {
         data.u8(static_cast<std::uint8_t>(body.letter));
     }
-    pad_to(armour_pictures_at);
+    pad_to(armour_substitutes_at);
     for (std::size_t kind = 1; kind <= test_armour_kinds; ++kind) {
         for (std::size_t part = 0; part < test_armour_parts.size(); ++part) {
-            name(test_armour_picture(kind, part));
+            name(test_armour_substitute(kind, part));
         }
     }
     pad_to(variants_at);
@@ -206,8 +206,9 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
             const auto found = body.find(slot);
             name(found != body.end() ? found->second.texture : std::string_view());
             for (std::size_t variant = 0; variant < test_variants_of_a_slot; ++variant) {
-                name(found != body.end() && variant < found->second.pictures.size() ? found->second.pictures[variant]
-                                                                                     : std::string_view());
+                name(found != body.end() && variant < found->second.substitutes.size()
+                         ? found->second.substitutes[variant]
+                         : std::string_view());
             }
         }
     }
@@ -222,7 +223,7 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
 // A routine that makes the object of a creature, one that dresses a creature and one that
 // attaches an item to it, each shaped like the game's, with the routines they call: those that
 // pick the sockets of a body's shoulders and of its shield, those that look up the model shown
-// in place of an item's, the one that picks a body's hair and the one that names the picture
+// in place of an item's, the one that picks a body's hair and the one that names the texture
 // of a kind of armour. `data` is where `build_attachment_data` lies, `set_up` the
 // routine that sets up the model of a body, and `creatures` the memory of the creatures.
 inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::uint32_t data, std::uint32_t set_up,
@@ -322,7 +323,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     }
 
     // ECX = body, EDX = skin, and on the stack the kind of armour, the part of the body and
-    // where to write the names of the texture, of the folder and of the picture. EAX = the set
+    // where to write the names of the texture, of the folder and of the substitute. EAX = the set
     // of the body, which for a skin other than 0 is the last one whatever the body.
     const auto name_armour = [&](const std::string& label) {
         code.label(label).hex("53 56 57  33 C0");
@@ -342,8 +343,8 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         code.hex("8B 34 85").u32(data + armour_folders_at).hex("8B 7C 24 1C").call("copy_name");
         // MOV ECX, [ESP + 0x10] / DEC ECX / LEA ECX, [ECX + ECX * 4] / ADD ECX, EDX
         code.hex("8B 4C 24 10  49  8D 0C 89  03 CA");
-        // MOV ESI, [ECX * 4 + pictures] / MOV EDI, [ESP + 0x20]
-        code.hex("8B 34 8D").u32(data + armour_pictures_at).hex("8B 7C 24 20").call("copy_name");
+        // MOV ESI, [ECX * 4 + substitutes] / MOV EDI, [ESP + 0x20]
+        code.hex("8B 34 8D").u32(data + armour_substitutes_at).hex("8B 7C 24 20").call("copy_name");
         code.hex("8B 7C 24 20");
         write_the_letter();
         code.hex("5F 5E 5B  C2 14 00");

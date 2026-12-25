@@ -256,7 +256,7 @@ enum Garment : std::uint16_t {
     Mark = 936,
 };
 
-// Bodies 78 and 81 have hair of their own; body 80 has pictures of armour of its own, and body
+// Bodies 78 and 81 have hair of their own; body 80 has textures of armour of its own, and body
 // 25 has variants.
 Tables wardrobe() {
     Tables made;
@@ -308,7 +308,7 @@ Tables wardrobe() {
     made.textures.armour_sets = {armour("m"), armour("w")};
     made.textures.armour_set_of.assign(83, 0);
     made.textures.armour_set_of[80] = 1;
-    made.textures.variant_folder = "pictures/monster/";
+    made.textures.variant_folder = "textures/monster/";
     data::BodyTextureTable::Variants ogre;
     ogre.body = 25;
     ogre.slots[data::BodyTextureTable::Head] = {"ogrehead", {"ogreheadhair"}};
@@ -379,7 +379,7 @@ TEST_CASE("a monster of a body that the game dresses as the party has the hair o
     }
 }
 
-TEST_CASE("a monster shows other pictures on its body by what it wears") {
+TEST_CASE("a monster shows other textures on its body by what it wears") {
     using data::TextureSwap;
     using Swaps = std::vector<TextureSwap>;
     const auto made = wardrobe();
@@ -406,11 +406,11 @@ TEST_CASE("a monster shows other pictures on its body by what it wears") {
         CHECK(swaps(made, {Ring, OpenHelm, Mane}, 78).empty());
     }
     SUBCASE("the variants of the one body that has them, by its hair and what it wears") {
-        CHECK(swaps(made, {Mane}, 25) == Swaps{{"ogrehead", "pictures/monster/", "ogreheadhair"}});
-        CHECK(swaps(made, {Sash, Jerkin, Mane}, 25) == Swaps{{"ogrehead", "pictures/monster/", "ogreheadhair"},
-                                                             {"ogrechest", "pictures/monster/", "ogrechestfur"},
-                                                             {"ogrebelt", "pictures/monster/", "ogrebeltrope"}});
-        // A variant without a picture, and a part without variants.
+        CHECK(swaps(made, {Mane}, 25) == Swaps{{"ogrehead", "textures/monster/", "ogreheadhair"}});
+        CHECK(swaps(made, {Sash, Jerkin, Mane}, 25) == Swaps{{"ogrehead", "textures/monster/", "ogreheadhair"},
+                                                             {"ogrechest", "textures/monster/", "ogrechestfur"},
+                                                             {"ogrebelt", "textures/monster/", "ogrebeltrope"}});
+        // A variant without a substitute, and a part without variants.
         CHECK(swaps(made, {Hauberk, Breeches}, 25).empty());
         CHECK(swaps(made, {}, 25).empty());
     }
@@ -423,15 +423,15 @@ TEST_CASE("a monster shows other pictures on its body by what it wears") {
         CHECK(swaps(with_others, {Mane}, 25).empty());
     }
     SUBCASE("those of its mark before the others, by whom it talks as or by its record") {
-        const Swaps scarred{{"PCEM_Emindor_Face", "pictures/monster/", "PCEM_Emindor_FaceScarred"},
-                            {"PCEM_Emindor_Eyes_O", "pictures/monster/", "PCEM_Emindor_Eyes_Scarred"}};
+        const Swaps scarred{{"PCEM_Emindor_Face", "textures/monster/", "PCEM_Emindor_FaceScarred"},
+                            {"PCEM_Emindor_Eyes_O", "textures/monster/", "PCEM_Emindor_Eyes_Scarred"}};
         CHECK(swaps(made, {Mark}, 60, 607, 99) == scarred);
         CHECK(swaps(made, {Mark}, 60, 607, 50) == scarred);
-        const TextureSwap brane{"PCWM_DEFAULT_TORSO", "pictures/monster/", "PCWM_Maloke_Torso"};
+        const TextureSwap brane{"PCWM_DEFAULT_TORSO", "textures/monster/", "PCWM_Maloke_Torso"};
         CHECK(swaps(made, {Mark}, 81, 811, 155) == Swaps{brane});
         CHECK(swaps(made, {Mark}, 81, 814) == Swaps{brane});
         CHECK(swaps(made, {Mark}, 82, 813) ==
-              Swaps{{"PCZM_DEFAULT_TORSO", "pictures/monster/", "PCZM_DarkLeather_Torso"}});
+              Swaps{{"PCZM_DEFAULT_TORSO", "textures/monster/", "PCZM_DarkLeather_Torso"}});
         CHECK(swaps(made, {Jerkin, Mark}, 81, 814) == Swaps{brane, {"mTorso", "armour/m/", "m3Torso"}});
         // The one it talks as counts before its record.
         CHECK(swaps(made, {Mark}, 82, 813, 99) == scarred);
@@ -513,7 +513,7 @@ TEST_CASE("a monster is made with its number, mirrored and dressed where the gea
         CHECK(creature->gear.empty());
         CHECK(creature->placement == model::placement(place, turned, 2.0F));
     }
-    SUBCASE("with the pictures its body shows by what its rolls bring it, the record's number being its kind") {
+    SUBCASE("with the textures its body shows by what its rolls bring it, the record's number being its kind") {
         const auto clothes = wardrobe();
         const auto dressing = clothes.gear();
         auto many_bodies = bodies;
@@ -524,14 +524,14 @@ TEST_CASE("a monster is made with its number, mirrored and dressed where the gea
         const auto kinds = monsters_of(records);
         const auto ogre = level::spawned({1, place, turned, 0, 12}, kinds, many_bodies, false, nowhere, &dressing);
         REQUIRE(ogre);
-        CHECK(ogre->swaps == std::vector<data::TextureSwap>{{"ogrehead", "pictures/monster/", "ogreheadhair"}});
+        CHECK(ogre->swaps == std::vector<data::TextureSwap>{{"ogrehead", "textures/monster/", "ogreheadhair"}});
         CHECK(ogre->gear == std::vector<Attachment>{{Mane, 4, std::nullopt}});
         const auto thrall = level::spawned({2, place, turned, 0, 12}, kinds, many_bodies, false, nowhere, &dressing);
         CHECK(thrall->swaps.empty());
         CHECK(thrall->gear == std::vector<Attachment>{{Locks, 5, level::Hair}});
         const auto marked = level::spawned({814, place, turned, 0, 12}, kinds, many_bodies, false, nowhere, &dressing);
         CHECK(marked->swaps ==
-              std::vector<data::TextureSwap>{{"PCWM_DEFAULT_TORSO", "pictures/monster/", "PCWM_Maloke_Torso"},
+              std::vector<data::TextureSwap>{{"PCWM_DEFAULT_TORSO", "textures/monster/", "PCWM_Maloke_Torso"},
                                              {"mTorso", "armour/m/", "m3Torso"}});
         const auto unmarked =
             level::spawned({812, place, turned, 0, 12}, kinds, many_bodies, false, nowhere, &dressing);

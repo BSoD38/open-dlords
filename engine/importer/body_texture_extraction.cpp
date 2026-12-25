@@ -20,7 +20,7 @@ using formats::FormatError;
 
 namespace {
 
-// The folder that the routine which dresses a creature takes the pictures of its variants from.
+// The folder that the routine which dresses a creature takes the textures of its variants from.
 constexpr std::string_view variant_folder = "grn_texture/monster/";
 // The first body of the table of variants.
 constexpr std::int32_t first_body_with_variants = 24;
@@ -30,7 +30,7 @@ constexpr std::uint32_t longest_routine = 0x4000;
 constexpr std::uint64_t step_limit = 100'000;
 // A body that none of the game's tables holds.
 constexpr std::uint32_t other_body = 0x7FF0;
-// The routine that names a picture takes two numbers and three places for a text on the stack.
+// The routine that names a substitute takes two numbers and three places for a text on the stack.
 constexpr std::uint32_t naming_stack_bytes = 20;
 constexpr std::uint32_t texts_at = 0x60000000;
 constexpr std::uint32_t text_room = 0x100;
@@ -49,7 +49,7 @@ std::optional<std::string> text_at(const X86Machine& machine, std::uint32_t addr
 
 // What the routine at `entry` names for a kind of armour and a part of a body, for a creature
 // that is not of the party: nothing when it is not one that names the texture, the folder and
-// the picture. A routine of the Steam release calls the check of its stack as it leaves.
+// the substitute. A routine of the Steam release calls the check of its stack as it leaves.
 std::optional<TextureSwap> named_by(const PeImage& image, std::uint32_t entry, std::uint32_t body,
                                     std::uint32_t kind, std::uint32_t part) {
     try {
@@ -67,13 +67,13 @@ std::optional<TextureSwap> named_by(const PeImage& image, std::uint32_t entry, s
         machine.call(entry, step_limit);
         const auto original = text_at(machine, texts_at);
         const auto folder = text_at(machine, texts_at + text_room);
-        const auto picture = text_at(machine, texts_at + 2 * text_room);
-        if (!original || !folder || !picture || original->empty() || picture->empty() ||
-            !BodyTextureTable::valid_name(*original) || !BodyTextureTable::valid_name(*picture) ||
+        const auto substitute = text_at(machine, texts_at + 2 * text_room);
+        if (!original || !folder || !substitute || original->empty() || substitute->empty() ||
+            !BodyTextureTable::valid_name(*original) || !BodyTextureTable::valid_name(*substitute) ||
             !BodyTextureTable::valid_folder(*folder)) {
             return std::nullopt;
         }
-        return TextureSwap{*original, *folder, *picture};
+        return TextureSwap{*original, *folder, *substitute};
     } catch (const FormatError&) {
         return std::nullopt;
     }
@@ -111,17 +111,17 @@ void read_armour(const PeImage& image, const X86Flow& dresser, std::size_t body_
             continue;
         }
         if (naming) {
-            throw FormatError("body textures: more than one routine names the pictures of a kind of armour");
+            throw FormatError("body textures: more than one routine names the textures of a kind of armour");
         }
         naming = entry;
     }
     if (!naming) {
-        throw FormatError("body textures: no routine in the executable names the pictures of a kind of armour");
+        throw FormatError("body textures: no routine in the executable names the textures of a kind of armour");
     }
     const auto set_of = [&](std::uint32_t body) {
         const auto set = armour_named_by(image, *naming, body);
         if (!set) {
-            throw FormatError("body textures: a body without pictures of armour");
+            throw FormatError("body textures: a body without textures of armour");
         }
         const auto found = std::find(table.armour_sets.begin(), table.armour_sets.end(), *set);
         if (found == table.armour_sets.end() && table.armour_sets.size() == BodyTextureTable::max_armour_sets) {
@@ -187,9 +187,9 @@ bool mentioned_by(const PeImage& image, std::uint32_t routine, std::string_view 
     return false;
 }
 
-// The routine that dresses a creature picks a variant's picture from a table of names with a
+// The routine that dresses a creature picks a variant's texture from a table of names with a
 // register, and goes through the table of one body until it comes to the table's end: the
-// table holds those of one body after another, each slot's texture before its pictures.
+// table holds those of one body after another, each slot's texture before its substitutes.
 void read_variants(const PeImage& image, std::uint32_t routine, const X86Flow& dresser, BodyTextureTable& table) {
     if (!mentioned_by(image, routine, variant_folder)) {
         throw FormatError("body textures: the routine that dresses a creature names no folder of variants");
@@ -222,11 +222,11 @@ void read_variants(const PeImage& image, std::uint32_t routine, const X86Flow& d
                 }
                 variants.slots[slot].original = *original;
                 for (std::uint32_t variant = 0; variant < BodyTextureTable::variants_of_a_slot; ++variant) {
-                    const auto picture = name_at(image, names + 4 * (1 + variant));
-                    if (!picture) {
-                        throw FormatError("body textures: a variant without a picture's name");
+                    const auto substitute = name_at(image, names + 4 * (1 + variant));
+                    if (!substitute) {
+                        throw FormatError("body textures: a variant without a substitute's name");
                     }
-                    variants.slots[slot].pictures[variant] = *picture;
+                    variants.slots[slot].substitutes[variant] = *substitute;
                 }
             }
             table.variants.push_back(std::move(variants));

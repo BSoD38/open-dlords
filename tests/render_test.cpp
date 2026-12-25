@@ -4878,14 +4878,14 @@ TEST_CASE("a scenery renderer refuses a monster of a body and an item of a model
     check_colour(drawn, -0.5F, -0.5F, background);
 }
 
-TEST_CASE("a monster of the scenery that shows other pictures is drawn as the body given with those pictures") {
+TEST_CASE("a monster of the scenery that shows other textures is drawn as the body given with those textures") {
     const auto* graphics = device();
     if (graphics == nullptr) {
         return;
     }
     using Swaps = std::vector<data::TextureSwap>;
-    const Swaps hair{{"head", "pictures/", "headhair"}};
-    const Swaps scar{{"face", "pictures/", "facescar"}, {"head", "pictures/", "headhair"}};
+    const Swaps hair{{"head", "textures/", "headhair"}};
+    const Swaps scar{{"face", "textures/", "facescar"}, {"head", "textures/", "headhair"}};
     SceneryScene scene(*graphics);
     scene.renderer.set_body(7, sheet(1.0F, 1.0F, red));
     scene.renderer.set_dressed_body(7, hair, sheet(1.0F, 1.0F, green));
@@ -4893,10 +4893,10 @@ TEST_CASE("a monster of the scenery that shows other pictures is drawn as the bo
     CHECK(scene.renderer.has_dressed_body(7, hair));
     CHECK(scene.renderer.has_dressed_body(7, scar));
     CHECK_FALSE(scene.renderer.has_dressed_body(7, {}));
-    CHECK_FALSE(scene.renderer.has_dressed_body(7, Swaps{{"head", "pictures/", "headbald"}}));
+    CHECK_FALSE(scene.renderer.has_dressed_body(7, Swaps{{"head", "textures/", "headbald"}}));
     CHECK_FALSE(scene.renderer.has_dressed_body(8, hair));
     CHECK_THROWS_WITH_AS(scene.renderer.set_dressed_body(7, hair, sheet(2.0F, 2.0F)),
-                         "the scenery has body 7 with those pictures already", render::RenderError);
+                         "the scenery has body 7 with those textures already", render::RenderError);
 
     const std::vector<terrain::SceneryProp> monsters{prop_at(7, from_far(-500.0F, 0.0F, 400.0F), 200.0F),
                                                      prop_at(7, from_far(300.0F, 0.0F, -200.0F), 200.0F),
@@ -4919,13 +4919,13 @@ TEST_CASE("a monster of the scenery that shows other pictures is drawn as the bo
         check(red, red, red);
     }
     SUBCASE("a look that the scenery was not given is refused, and the block keeps its monsters") {
-        const std::vector<terrain::DressedMonster> bald{{0, Swaps{{"head", "pictures/", "headbald"}}}};
+        const std::vector<terrain::DressedMonster> bald{{0, Swaps{{"head", "textures/", "headbald"}}}};
         CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, {}, bald),
-                             "block 40 has a monster that wears pictures on body 7 that the scenery was not given",
+                             "block 40 has a monster that wears textures on body 7 that the scenery was not given",
                              render::RenderError);
         const std::vector<terrain::DressedMonster> of_another{{3, hair}};
         CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, {}, of_another),
-                             "block 40 has a monster that wears other pictures and is not of the block",
+                             "block 40 has a monster that wears other textures and is not of the block",
                              render::RenderError);
         check(red, green, paint);
     }

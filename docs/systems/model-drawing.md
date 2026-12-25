@@ -571,28 +571,31 @@ the picture of that name from `CacheTex/` with D3DX and has it make every smalle
 (`0040c6b0`). The loose pictures are BMP files of 24 bits and TGA files of 32 bits with
 alpha.
 
-## A picture in place of a texture
+## Texture swaps
 
-The game can show a loose picture in place of a texture of one object
-([monsters-and-items.md](monsters-and-items.md#the-pictures-on-a-body)). It keeps a list
-of swaps for the object: the start of a texture's name, and a texture made of the picture
+The game can replace a texture of one object by a texture from a loose file
+([monsters-and-items.md](monsters-and-items.md#texture-swaps-on-a-body)). It keeps a
+list of swaps for the object: the start of a texture's name, and the substitute texture
 (`004741d0`, `00474000`).
 
-- The picture is a BMP of 24 bits, `<folder><picture>.bmp` in the game's folder.
-- The game looks for a texture it has loaded whose name starts with the swap's, whatever
-  the case of the letters (`00472ee0`), and makes a new texture of that one's size and
-  kind (`00472e10`). So the picture is drawn with the traits of the texture it stands
-  for.
-- It copies the picture into the new texture in 16 bits (`00472990`), and refuses one of
-  another size. In a texture that is masked, a pixel that is black in 16 bits is left
-  out.
-- As it draws each group of the object, it goes through the object's swaps and takes the
+- The substitute is a 24-bit BMP, `<folder><name>.bmp` in the game's folder.
+- The game looks for a texture it has loaded whose name starts with the swap's,
+  case-insensitively (`00472ee0`), and creates a new texture with that one's dimensions
+  and format (`00472e10`). So the substitute is drawn with the traits of the texture it
+  replaces.
+- It copies the image into the new texture in 16-bit colour (`00472990`), and refuses
+  one of other dimensions. In a masked texture, black is the colour key: a pixel that is
+  black in 16-bit colour becomes transparent.
+- As it draws each group of the object, it goes through the object's swaps and binds the
   texture of the first whose name the group's texture starts with (`00472900`).
 
 `Drawable::swap_textures` does this to the textures of a model that has been built: a
-texture shows the picture of the first swap that names it and keeps its traits, and one
-whose picture is missing or of another size stays as it is. The picture keeps the colours
-of its file. The viewer loads a body with its swaps as a model of its own.
+texture is replaced by the substitute of the first swap that names it and keeps its
+traits, and one whose substitute is missing or of other dimensions stays as it is. The
+conversion to 16-bit colour is left out on purpose: the substitute keeps the full colour
+of its file, and the colour key of a masked texture is exact black. No swap of a placed
+monster replaces a masked texture, so the key shows nowhere yet. The viewer loads a body
+with its swaps as a model of its own.
 
 ## Textures drawn by an alpha they do not have
 

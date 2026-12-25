@@ -53,8 +53,8 @@ public:
     bool has_worn_model(std::size_t item_model, std::size_t body) const {
         return worn_by_number_.contains({item_model, body});
     }
-    // A body as a monster shows it with other pictures in place of its textures, by the body's
-    // number and those pictures.
+    // A body as a monster shows it with some of its textures replaced, by the body's number
+    // and those swaps.
     void set_dressed_body(std::size_t body, std::vector<data::TextureSwap> swaps, model::Drawable drawable);
     bool has_dressed_body(std::size_t body, const std::vector<data::TextureSwap>& swaps) const {
         return dressed_by_number_.contains({body, swaps});
@@ -109,7 +109,7 @@ public:
     bool props_shown = true;
     bool placed_shown = true;
     bool monsters_shown = true;
-    // What the monsters wear and hold, and the pictures that their bodies show by it.
+    // What the monsters wear and hold, and the textures that their bodies show by it.
     bool gear_shown = true;
     bool items_shown = true;
     bool cover_shown = true;

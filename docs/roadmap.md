@@ -158,9 +158,9 @@
       mirroring of every second monster
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds),
       [formats/attachment-table.md](formats/attachment-table.md))
-- [x] Standalone viewer: the pictures that a monster's body shows in place of its textures
-      by what it wears, and the hair of a body that the game dresses as the party
-      ([systems/monsters-and-items.md](systems/monsters-and-items.md#the-pictures-on-a-body),
+- [x] Standalone viewer: the texture swaps on a monster's body by what it wears, and the
+      hair of a body that the game dresses as the party
+      ([systems/monsters-and-items.md](systems/monsters-and-items.md#texture-swaps-on-a-body),
       [formats/body-texture-table.md](formats/body-texture-table.md))
 - [ ] The skins, the faces and the hair that the player picks for a member of the party
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and

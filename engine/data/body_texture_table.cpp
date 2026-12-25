@@ -16,17 +16,17 @@ constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::b
 constexpr std::uint32_t format_version = 1;
 
 bool whole(const TextureSwap& swap) {
-    const bool named = BodyTextureTable::valid_name(swap.original) && BodyTextureTable::valid_name(swap.picture) &&
+    const bool named = BodyTextureTable::valid_name(swap.original) && BodyTextureTable::valid_name(swap.substitute) &&
                        (swap.folder.empty() || BodyTextureTable::valid_folder(swap.folder));
-    return named && (swap.picture.empty() || (!swap.original.empty() && !swap.folder.empty()));
+    return named && (swap.substitute.empty() || (!swap.original.empty() && !swap.folder.empty()));
 }
 
 bool whole(const BodyTextureTable::Variants::Slot& slot) {
     const bool named = BodyTextureTable::valid_name(slot.original) &&
-                       std::all_of(slot.pictures.begin(), slot.pictures.end(), BodyTextureTable::valid_name);
-    const bool has_pictures = std::any_of(slot.pictures.begin(), slot.pictures.end(),
-                                          [](const std::string& picture) { return !picture.empty(); });
-    return named && (!slot.original.empty() || !has_pictures);
+                       std::all_of(slot.substitutes.begin(), slot.substitutes.end(), BodyTextureTable::valid_name);
+    const bool replaces = std::any_of(slot.substitutes.begin(), slot.substitutes.end(),
+                                      [](const std::string& substitute) { return !substitute.empty(); });
+    return named && (!slot.original.empty() || !replaces);
 }
 
 void require_whole(const BodyTextureTable& table) {
@@ -45,7 +45,7 @@ void require_whole(const BodyTextureTable& table) {
     for (const auto& set : table.armour_sets) {
         for (const auto& kind : set) {
             if (!std::all_of(kind.begin(), kind.end(), [](const TextureSwap& swap) { return whole(swap); })) {
-                throw FormatError("body texture table: a picture of armour without the names it takes");
+                throw FormatError("body texture table: a texture of armour without the names it takes");
             }
         }
     }
@@ -81,7 +81,7 @@ const TextureSwap* BodyTextureTable::armour(std::int32_t body, std::size_t kind,
         return nullptr;
     }
     const auto& swap = armour_sets[set][kind - 1][part];
-    return swap.picture.empty() ? nullptr : &swap;
+    return swap.substitute.empty() ? nullptr : &swap;
 }
 
 std::optional<TextureSwap> BodyTextureTable::variant(std::int32_t body, VariantSlot slot, std::size_t variant) const {
@@ -91,11 +91,11 @@ std::optional<TextureSwap> BodyTextureTable::variant(std::int32_t body, VariantS
         return std::nullopt;
     }
     const auto& names = found->slots[slot];
-    const auto& picture = names.pictures[variant - 1];
-    if (picture.empty()) {
+    const auto& substitute = names.substitutes[variant - 1];
+    if (substitute.empty()) {
         return std::nullopt;
     }
-    return TextureSwap{names.original, variant_folder, picture};
+    return TextureSwap{names.original, variant_folder, substitute};
 }
 
 bool BodyTextureTable::valid_name(std::string_view name) {
@@ -129,7 +129,7 @@ BodyTextureTable BodyTextureTable::parse(std::span<const std::byte> file) {
             for (auto& swap : kind) {
                 swap.original = read_text(reader);
                 swap.folder = read_text(reader);
-                swap.picture = read_text(reader);
+                swap.substitute = read_text(reader);
             }
         }
     }
@@ -144,8 +144,8 @@ BodyTextureTable BodyTextureTable::parse(std::span<const std::byte> file) {
         variants.body = reader.read<std::int32_t>();
         for (auto& slot : variants.slots) {
             slot.original = read_text(reader);
-            for (auto& picture : slot.pictures) {
-                picture = read_text(reader);
+            for (auto& substitute : slot.substitutes) {
+                substitute = read_text(reader);
             }
         }
     }
@@ -165,7 +165,7 @@ std::vector<std::byte> BodyTextureTable::serialize() const {
             for (const auto& swap : kind) {
                 append_text(file, swap.original);
                 append_text(file, swap.folder);
-                append_text(file, swap.picture);
+                append_text(file, swap.substitute);
             }
         }
     }
@@ -180,8 +180,8 @@ std::vector<std::byte> BodyTextureTable::serialize() const {
         append(file, static_cast<std::uint32_t>(of_a_body.body), 4);
         for (const auto& slot : of_a_body.slots) {
             append_text(file, slot.original);
-            for (const auto& picture : slot.pictures) {
-                append_text(file, picture);
+            for (const auto& substitute : slot.substitutes) {
+                append_text(file, substitute);
             }
         }
     }

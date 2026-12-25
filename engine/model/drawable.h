@@ -135,14 +135,14 @@ struct Drawable {
 
     static Drawable build(const formats::Gr2Scene& scene, const data::TextureRules& rules, const PictureSource& cache);
 
-    // Gives the picture of a swap, as the game reads it from its folder. Nothing when the game
-    // has none.
+    // Gives the substitute of a swap, as the game reads it from its folder. Nothing when the
+    // game has none.
     using SwapSource = std::function<std::optional<formats::Picture>(const data::TextureSwap& swap)>;
-    // Shows on each texture the picture of the first of `swaps` that names it (1.5C `00472900`).
-    // The texture keeps its traits, and one that is masked leaves out the picture's black pixels
-    // (1.5C `00472990`). It stays as it is when the picture is missing or not of its size. Gives
-    // how many textures show another picture.
-    std::size_t swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& pictures);
+    // Replaces each texture by that of the first of `swaps` that names it (1.5C `00472900`). The
+    // texture keeps its traits, and black is the colour key of the substitute of a masked one
+    // (1.5C `00472990`). It stays as it is when the substitute is missing or not of its size.
+    // Gives how many textures were replaced.
+    std::size_t swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& substitutes);
 
     // Gives every model its leaves as the game draws them: one of `first` at each bone whose name
     // starts with LeafBase and, where there is a `second`, one of it at each whose name starts with

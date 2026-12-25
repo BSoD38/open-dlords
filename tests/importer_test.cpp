@@ -793,9 +793,9 @@ BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, s
         BodyTextureTable::ArmourSet set;
         for (std::size_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
             for (std::size_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
-                auto picture = test_armour_picture(kind, part);
-                picture.front() = letter;
-                set[kind - 1][part] = {letter + std::string(test_armour_parts[part]), std::string(folder), picture};
+                auto substitute = test_armour_substitute(kind, part);
+                substitute.front() = letter;
+                set[kind - 1][part] = {letter + std::string(test_armour_parts[part]), std::string(folder), substitute};
             }
         }
         return set;
@@ -823,7 +823,7 @@ BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, s
         variants.body = static_cast<std::int32_t>(first_body_with_variants + i);
         for (const auto& [slot, named] : attachments.variants[i]) {
             variants.slots[slot].original = named.texture;
-            std::copy(named.pictures.begin(), named.pictures.end(), variants.slots[slot].pictures.begin());
+            std::copy(named.substitutes.begin(), named.substitutes.end(), variants.slots[slot].substitutes.begin());
         }
         table.variants.push_back(std::move(variants));
     }
@@ -1386,7 +1386,7 @@ TEST_CASE("extract_body_textures") {
     const TestAttachments attachments;
     const std::size_t body_count = 7;
 
-    SUBCASE("reads the pictures of each body's armour and keeps each set of them once") {
+    SUBCASE("reads the textures of each body's armour and keeps each set of them once") {
         const auto table = extract_body_textures(image_with_attachments(attachments), body_count);
         const auto expected = body_textures_as_imported(attachments, body_count);
         CHECK(table.armour_sets == expected.armour_sets);
@@ -1432,29 +1432,29 @@ TEST_CASE("extract_body_textures") {
             extract_body_textures(image_with_attachments(attachments), BodyTextureTable::max_bodies + 1),
             "body textures: more bodies than the importer takes", FormatError);
     }
-    SUBCASE("fails where the dresser calls no routine that names the pictures of armour") {
+    SUBCASE("fails where the dresser calls no routine that names the textures of armour") {
         TestAttachmentCode shape;
         shape.dresser_names_armour = false;
         CHECK_THROWS_WITH_AS(
             extract_body_textures(image_with_attachments(attachments, shape), body_count),
-            "body textures: no routine in the executable names the pictures of a kind of armour", FormatError);
+            "body textures: no routine in the executable names the textures of a kind of armour", FormatError);
         // A folder that leads out of the game's is no folder.
         auto elsewhere = attachments;
         elsewhere.armour_folder = "../armour/";
         CHECK_THROWS_WITH_AS(
             extract_body_textures(image_with_attachments(elsewhere), body_count),
-            "body textures: no routine in the executable names the pictures of a kind of armour", FormatError);
+            "body textures: no routine in the executable names the textures of a kind of armour", FormatError);
         auto one_elsewhere = attachments;
         one_elsewhere.armour_bodies[1].folder = "armour\\woman/";
         CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(one_elsewhere), body_count),
-                             "body textures: a body without pictures of armour", FormatError);
+                             "body textures: a body without textures of armour", FormatError);
     }
-    SUBCASE("fails where the dresser calls two routines that name the pictures of armour") {
+    SUBCASE("fails where the dresser calls two routines that name the textures of armour") {
         TestAttachmentCode shape;
         shape.armour_named_twice = true;
         CHECK_THROWS_WITH_AS(
             extract_body_textures(image_with_attachments(attachments, shape), body_count),
-            "body textures: more than one routine names the pictures of a kind of armour", FormatError);
+            "body textures: more than one routine names the textures of a kind of armour", FormatError);
     }
     SUBCASE("fails where the dresser does not read its variants as the game's does") {
         TestAttachmentCode shape;
@@ -1474,9 +1474,9 @@ TEST_CASE("extract_body_textures") {
             extract_body_textures(image_with_attachments(nameless), body_count),
             "body textures: the routine that dresses a creature reads no table of variants", FormatError);
         auto no_name = attachments;
-        no_name.variants.back()[3].pictures[1] = "bear/feet";
+        no_name.variants.back()[3].substitutes[1] = "bear/feet";
         CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_name), body_count),
-                             "body textures: a variant without a picture's name", FormatError);
+                             "body textures: a variant without a substitute's name", FormatError);
     }
 }
 
@@ -1620,7 +1620,7 @@ TEST_CASE("import") {
         CHECK(body_textures.source == odl::data::SourceId::of(executable));
         CHECK(body_textures.armour_sets.size() == 3);
         REQUIRE(body_textures.armour_set_of.size() == 7);
-        CHECK(body_textures.armour(5, 2, BodyTextureTable::Legs)->picture == "wK02Legs");
+        CHECK(body_textures.armour(5, 2, BodyTextureTable::Legs)->substitute == "wK02Legs");
         CHECK(body_textures.variants.size() == 2);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {

@@ -99,7 +99,7 @@ struct WornPiece {
     bool operator==(const WornPiece&) const = default;
 };
 
-// A monster that shows other pictures in place of textures of its body.
+// A monster that shows other textures in place of some of its body's.
 struct DressedMonster {
     // Which of `Monsters::monsters` it is.
     std::size_t monster = 0;
@@ -115,7 +115,7 @@ struct Monsters {
     std::vector<SceneryProp> monsters;
     // What they wear and hold, in the order of the monsters.
     std::vector<WornPiece> pieces;
-    // Those whose bodies show other pictures by what they wear, in the order of the monsters.
+    // Those whose bodies show other textures by what they wear, in the order of the monsters.
     std::vector<DressedMonster> dressed;
     // Monsters that the game's table does not have.
     std::size_t refused = 0;
@@ -142,7 +142,7 @@ struct MonsterTables {
     // Whether the model of an item can be had: as a thing held, or with `worn_by` as what a body
     // of that number wears on its own skeleton.
     std::function<bool(std::size_t item_model, std::optional<std::size_t> worn_by)> piece_can_be_had{};
-    // Whether a body can be had with other pictures in place of its textures. Without it no
+    // Whether a body can be had with other textures in place of its own. Without it no
     // monster is dressed so.
     std::function<bool(std::size_t body, const std::vector<data::TextureSwap>& swaps)> dressed_can_be_had{};
 };

@@ -604,16 +604,16 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         missing_model = 2;
         CHECK(terrain::placed_monsters_of(placements, block, grid, tables, everywhere_40).pieces.size() == 2);
     }
-    SUBCASE("those whose bodies show other pictures are listed with them, where such bodies can be had") {
-        data::BodyTextureTable pictures;
-        pictures.variant_folder = "pictures/";
+    SUBCASE("those whose bodies show other textures are listed with them, where such bodies can be had") {
+        data::BodyTextureTable with_variants;
+        with_variants.variant_folder = "textures/";
         data::BodyTextureTable::Variants ogre;
         ogre.body = 25;
         ogre.slots[data::BodyTextureTable::Head] = {"ogrehead", {"ogreheadhair"}};
-        pictures.variants = {ogre};
+        with_variants.variants = {ogre};
         auto with_hair = items;
         with_hair.items[2].body_variant = 1;
-        const level::GearTables dressing{with_hair, models, attachments, pictures};
+        const level::GearTables dressing{with_hair, models, attachments, with_variants};
         auto many_bodies = bodies;
         many_bodies.bodies.resize(26, bodies.bodies[1]);
         const auto kinds = monsters_of({{25, 0, 0, 0, {{8, 100, 3}}}, {1, 0, 0, 0, {{8, 100, 3}}}});
@@ -635,7 +635,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         const std::vector<TerrainPlacement> ogres{placed_monster(1, {1536, 700, 2560}),
                                                   placed_monster(2, {512, 700, 512}),
                                                   placed_monster(1, {600, 700, 600})};
-        const std::vector<data::TextureSwap> hair{{"ogrehead", "pictures/", "ogreheadhair"}};
+        const std::vector<data::TextureSwap> hair{{"ogrehead", "textures/", "ogreheadhair"}};
 
         const auto dressed = terrain::placed_monsters_of(ogres, block, grid, tables_with(true), everywhere_40);
         REQUIRE(dressed.monsters.size() == 3);

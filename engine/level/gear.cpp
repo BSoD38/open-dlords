@@ -30,7 +30,7 @@ constexpr std::uint16_t on_the_upper_arms = 6;
 constexpr std::uint16_t gem = 1;
 // The kind of jewellery that is a belt.
 constexpr std::uint16_t belt = 2;
-// A special item that is not shown: a creature that has it shows other pictures.
+// A special item that is not shown: a creature that has it shows other textures.
 constexpr std::uint16_t mark = 936;
 constexpr std::array<std::int32_t, 4> party_like_bodies{78, 80, 81, 82};
 constexpr std::int32_t body_with_variants = 25;
@@ -39,7 +39,7 @@ struct MarkedLook {
     // A creature that talks as one of these, or is of one of these records, has the look.
     std::array<std::uint16_t, 2> npcs;
     std::uint16_t record;
-    std::array<std::array<std::string_view, 2>, 2> pictures;
+    std::array<std::array<std::string_view, 2>, 2> substitutes;
 };
 // The first that fits counts.
 constexpr std::array<MarkedLook, 3> marked_looks{{
@@ -256,9 +256,10 @@ std::vector<data::TextureSwap> texture_swaps_of(const MonsterRecord& record, std
             return talks_as_one || (candidate.record != 0 && candidate.record == kind);
         });
         if (look != marked_looks.end()) {
-            for (const auto& [original, picture] : look->pictures) {
+            for (const auto& [original, substitute] : look->substitutes) {
                 if (!original.empty()) {
-                    swaps.push_back({std::string(original), tables.textures.variant_folder, std::string(picture)});
+                    swaps.push_back(
+                        {std::string(original), tables.textures.variant_folder, std::string(substitute)});
                 }
             }
         }

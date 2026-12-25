@@ -223,16 +223,14 @@ bool starts_with_ignoring_case(std::string_view text, std::string_view start) {
            std::equal(start.begin(), start.end(), text.begin(), [](char a, char b) { return lower(a) == lower(b); });
 }
 
-// The game holds the pixels of a swapped picture in 16 bits, five of them red, six green and
-// five blue, and leaves out of a masked texture those that are 0.
-bool black_in_16_bits(const std::byte* pixel) {
-    return std::to_integer<unsigned>(pixel[0]) < 8 && std::to_integer<unsigned>(pixel[1]) < 4 &&
-           std::to_integer<unsigned>(pixel[2]) < 8;
+// Black is the colour key of the substitute of a masked texture.
+bool is_colour_key(const std::byte* pixel) {
+    return pixel[0] == std::byte{0} && pixel[1] == std::byte{0} && pixel[2] == std::byte{0};
 }
 
 } // namespace
 
-std::size_t Drawable::swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& pictures) {
+std::size_t Drawable::swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& substitutes) {
     std::size_t swapped = 0;
     for (auto& texture : textures) {
         const auto swap = std::find_if(swaps.begin(), swaps.end(), [&](const data::TextureSwap& candidate) {
@@ -241,16 +239,17 @@ std::size_t Drawable::swap_textures(std::span<const data::TextureSwap> swaps, co
         if (swap == swaps.end() || texture.source == Texture::Source::Missing) {
             continue;
         }
-        auto picture = pictures(*swap);
-        if (!picture || picture->width != texture.picture.width || picture->height != texture.picture.height) {
+        auto substitute = substitutes(*swap);
+        if (!substitute || substitute->width != texture.picture.width ||
+            substitute->height != texture.picture.height) {
             continue;
         }
-        picture->has_alpha = texture.traits.has(data::TextureTraits::Masked);
-        for (std::size_t at = 0; at + 3 < picture->rgba.size(); at += 4) {
-            const bool left_out = picture->has_alpha && black_in_16_bits(&picture->rgba[at]);
-            picture->rgba[at + 3] = std::byte{left_out ? std::uint8_t{0} : std::uint8_t{255}};
+        substitute->has_alpha = texture.traits.has(data::TextureTraits::Masked);
+        for (std::size_t at = 0; at + 3 < substitute->rgba.size(); at += 4) {
+            const bool transparent = substitute->has_alpha && is_colour_key(&substitute->rgba[at]);
+            substitute->rgba[at + 3] = std::byte{transparent ? std::uint8_t{0} : std::uint8_t{255}};
         }
-        texture.picture = std::move(*picture);
+        texture.picture = std::move(*substitute);
         ++swapped;
     }
     return swapped;

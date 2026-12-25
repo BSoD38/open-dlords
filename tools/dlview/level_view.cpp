@@ -453,7 +453,7 @@ private:
 
         const auto& usual = models_->prop_lights().usual;
         LoadedModels bodies;
-        // By the body and the pictures it shows in place of its textures.
+        // By the body and the textures it shows in place of its own.
         std::map<std::pair<std::size_t, std::vector<data::TextureSwap>>, LoadedModels> dressed_bodies;
         LoadedModels item_models;
         // By the item's model and the body that wears it.
@@ -682,7 +682,7 @@ private:
     }
 
     std::vector<Piece> pieces_;
-    // The monsters whose bodies show other pictures by what they wear: the place of each in
+    // The monsters whose bodies show other textures by what they wear: the place of each in
     // `props_`, and the renderer's number of its body as it is.
     struct BareBody {
         std::size_t monster = 0;

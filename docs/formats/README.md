@@ -48,8 +48,8 @@ Decoded in part:
 | Texture rules, inside the executables: how a model's texture is drawn, which the game reads from the texture's name | [texture-rules.md](texture-rules.md); the listed names are imported with `odl::importer::import_game`, a name is read with `odl::data::TextureRules` |
 | Prop lights, held as code inside the executables: the place, colour and range of the light that a prop of some kinds carries, and of the one it paints on the walls; how much a prop takes of the light on it | [prop-lights.md](prop-lights.md); imported with `odl::importer::import_game`, read with `odl::data::PropLightTable` |
 | Attachment table, held as code and small tables inside the executables: the bones that things are hung on a body at, the bones of each body's shield and shoulders, the hair of a body, the bodies that are never mirrored, and the models a body shows in place of an item's | [attachment-table.md](attachment-table.md); imported with `odl::importer::import_game`, read with `odl::data::AttachmentTable` |
-| Body-texture table, held as code and tables of names inside the executables: the pictures that a body shows in place of its textures by the armour and the hair a creature wears | [body-texture-table.md](body-texture-table.md); imported with `odl::importer::import_game`, read with `odl::data::BodyTextureTable` |
-| `grn_texture/*/*.bmp` | The pictures that take the place of a body's textures, BMP of 24 bits: [body-texture-table.md](body-texture-table.md#a-swap); read with `read_bmp` |
+| Body-texture table, held as code and tables of names inside the executables: the textures that replace a body's own by the armour and the hair a creature wears | [body-texture-table.md](body-texture-table.md); imported with `odl::importer::import_game`, read with `odl::data::BodyTextureTable` |
+| `grn_texture/*/*.bmp` | The substitute textures of a body, 24-bit BMP: [body-texture-table.md](body-texture-table.md#a-swap); read with `read_bmp` |
 | `D6PROP.DAT`, `MONSOUND.DAT` | [data-tables.md](data-tables.md) |
 
 Language variants carry a one-letter prefix, for example `fnpcdata.pak` or `gd6string.dat`.

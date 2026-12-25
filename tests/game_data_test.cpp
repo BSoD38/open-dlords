@@ -3095,7 +3095,7 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
         textures_of_the_other_release = textures;
         const odl::level::GearTables gear{items, item_models, attachments, textures};
 
-        // Whether each picture that a monster shows on its body takes the place of a texture of
+        // Whether each texture that a monster shows on its body takes the place of a texture of
         // the body: the game shows none that is not of the texture's size.
         const auto rules =
             odl::data::TextureRules::parse(read_file(imported / odl::data::TextureRules::file_name));
@@ -3105,14 +3105,15 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
             const auto path = find_file_ignoring_case(*cache_dir, name);
             return path ? std::optional(read_picture(read_file(*path))) : std::nullopt;
         };
-        const auto picture_of = [&](const TextureSwap& swap) -> std::optional<Picture> {
-            auto pictures = std::optional(root);
-            for (std::size_t start = 0; pictures && start < swap.folder.size();) {
+        const auto substitute_of = [&](const TextureSwap& swap) -> std::optional<Picture> {
+            auto directory = std::optional(root);
+            for (std::size_t start = 0; directory && start < swap.folder.size();) {
                 const auto end = swap.folder.find('/', start);
-                pictures = find_file_ignoring_case(*pictures, swap.folder.substr(start, end - start));
+                directory = find_file_ignoring_case(*directory, swap.folder.substr(start, end - start));
                 start = end + 1;
             }
-            const auto path = pictures ? find_file_ignoring_case(*pictures, swap.picture + ".bmp") : std::nullopt;
+            const auto path =
+                directory ? find_file_ignoring_case(*directory, swap.substitute + ".bmp") : std::nullopt;
             return path ? std::optional(read_bmp(read_file(*path))) : std::nullopt;
         };
         std::map<std::pair<std::size_t, std::vector<TextureSwap>>, bool> looks;
@@ -3124,11 +3125,14 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
                 REQUIRE(file);
                 auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), rules, cached);
                 const auto before = drawable.textures;
-                found->second = drawable.swap_textures(swaps, picture_of) == swaps.size();
+                found->second = drawable.swap_textures(swaps, substitute_of) == swaps.size();
                 for (std::size_t i = 0; i < before.size(); ++i) {
                     CHECK(drawable.textures[i].traits == before[i].traits);
                     CHECK(drawable.textures[i].picture.width == before[i].picture.width);
                     CHECK(drawable.textures[i].picture.height == before[i].picture.height);
+                    // No swap is of a masked texture: the colour key shows nowhere.
+                    const bool swapped = drawable.textures[i].picture != before[i].picture;
+                    CHECK_FALSE((swapped && before[i].traits.has(odl::data::TextureTraits::Masked)));
                 }
             }
             return found->second;
@@ -3140,7 +3144,7 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
             std::size_t dressed = 0;
             std::size_t pieces = 0;
             std::size_t on_their_own_skeleton = 0;
-            std::size_t with_other_pictures = 0;
+            std::size_t with_other_textures = 0;
             std::set<std::string> bones;
         };
         Dressed in_the_levels;
@@ -3170,7 +3174,7 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
                     continue;
                 }
                 if (!creature.swaps.empty()) {
-                    ++in_the_levels.with_other_pictures;
+                    ++in_the_levels.with_other_textures;
                     without_a_texture += !can_be_dressed(creature.body, creature.swaps);
                 }
                 ++in_the_levels.creatures;
@@ -3202,7 +3206,7 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
         CHECK(in_the_levels.bones.size() == 10);
         CHECK(in_the_levels.bones.contains(attachments.sockets.at(odl::level::Hair)));
         // Two trolls with hair on their heads, and a man with a scar.
-        CHECK(in_the_levels.with_other_pictures == 3);
+        CHECK(in_the_levels.with_other_textures == 3);
 
         const auto directory = TerrainFiles::find(root);
         REQUIRE(directory);
@@ -3265,7 +3269,7 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
             for (const auto& look : there.dressed) {
                 REQUIRE(look.monster < there.monsters.size());
                 CHECK(!look.swaps.empty());
-                ++on_the_overworld.with_other_pictures;
+                ++on_the_overworld.with_other_textures;
             }
         }
         CHECK(left_out == 0);
@@ -3276,7 +3280,7 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
         CHECK(on_the_overworld.pieces == 92);
         CHECK(on_the_overworld.on_their_own_skeleton == 0);
         // Those in armour among the ones that the game dresses as the party.
-        CHECK(on_the_overworld.with_other_pictures == 6);
+        CHECK(on_the_overworld.with_other_textures == 6);
         CHECK(std::all_of(looks.begin(), looks.end(), [](const auto& look) { return look.second; }));
         CHECK(looks.size() == 8);
     }

@@ -71,10 +71,10 @@ std::vector<Attachment> attachments_of(const formats::MonsterRecord& record, std
                                        const GearTables& tables);
 
 // The bodies of the monsters that the game dresses as it dresses the party: their armour is
-// pictures on the body, and they have hair of their own.
+// textures on the body, and they have hair of their own.
 bool dressed_as_the_party(std::int32_t body);
 
-// The pictures a monster shows in place of its body's textures (1.5C `0047e580`), in the order
+// The textures a monster shows in place of its body's own (1.5C `0047e580`), in the order
 // in which the game takes them: of two for one texture, the first counts. `kind` is the number
 // of its record.
 std::vector<data::TextureSwap> texture_swaps_of(const formats::MonsterRecord& record, std::uint16_t kind,

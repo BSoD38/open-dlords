@@ -14,19 +14,19 @@
 
 namespace odl::data {
 
-// A picture that the game shows in place of a texture of a body.
+// A texture that the game shows in place of a texture of a body.
 struct TextureSwap {
     // The textures whose names start with this, whatever the case of the letters.
     std::string original;
-    // The folder of the picture in the game's, with the slash it ends in, and the name of the
-    // picture's file without its extension.
+    // The folder of the substitute in the game's, with the slash it ends in, and the name of
+    // its file without the extension.
     std::string folder;
-    std::string picture;
+    std::string substitute;
 
     auto operator<=>(const TextureSwap&) const = default;
 };
 
-// The pictures that the game's code shows on a body in place of the body's textures, by what
+// The textures that the game's code shows on a body in place of the body's own, by what
 // a creature of the body wears. The importer takes them from the game executable.
 struct BodyTextureTable {
     static constexpr std::string_view file_name = "body_textures.odl";
@@ -49,8 +49,8 @@ struct BodyTextureTable {
     struct Variants {
         struct Slot {
             std::string original;
-            // From variant 1. A variant without a picture has no name.
-            std::array<std::string, variants_of_a_slot> pictures;
+            // From variant 1. A variant without a substitute has no name.
+            std::array<std::string, variants_of_a_slot> substitutes;
 
             bool operator==(const Slot&) const = default;
         };
@@ -67,13 +67,13 @@ struct BodyTextureTable {
     std::vector<std::uint16_t> armour_set_of;
     // That of a body past those.
     std::uint16_t armour_set_of_other_bodies = 0;
-    // The folder of the pictures of every body's variants.
+    // The folder of the substitutes of every body's variants.
     std::string variant_folder;
     std::vector<Variants> variants;
 
-    // Nothing for a kind of armour that the table does not have, or one without a picture.
+    // Nothing for a kind of armour that the table does not have, or one without a substitute.
     const TextureSwap* armour(std::int32_t body, std::size_t kind, ArmourPart part) const;
-    // Nothing for a body without variants, or for a variant that has no picture.
+    // Nothing for a body without variants, or for a variant that has no substitute.
     std::optional<TextureSwap> variant(std::int32_t body, VariantSlot slot, std::size_t variant) const;
 
     // The name of a file without its folders, or no name at all.

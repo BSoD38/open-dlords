@@ -59,7 +59,7 @@ void SceneryRenderer::set_worn_model(std::size_t item_model, std::size_t body, m
 void SceneryRenderer::set_dressed_body(std::size_t body, std::vector<data::TextureSwap> swaps,
                                        model::Drawable drawable) {
     if (has_dressed_body(body, swaps)) {
-        throw RenderError("the scenery has body " + std::to_string(body) + " with those pictures already");
+        throw RenderError("the scenery has body " + std::to_string(body) + " with those textures already");
     }
     dressed_by_number_.emplace(std::pair(body, std::move(swaps)), models_.add(std::move(drawable)));
 }
@@ -125,12 +125,12 @@ void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terra
     std::vector<BareBody> bare_bodies;
     for (const auto& look : dressed) {
         if (look.monster >= monsters.size()) {
-            refuse("other pictures and is not of the block");
+            refuse("other textures and is not of the block");
         }
         const auto body = monsters[look.monster].model;
         const auto found = dressed_by_number_.find({body, look.swaps});
         if (found == dressed_by_number_.end()) {
-            refuse("pictures on body " + std::to_string(body) + " that the scenery was not given");
+            refuse("textures on body " + std::to_string(body) + " that the scenery was not given");
         }
         auto& model = made.props[look.monster].model;
         bare_bodies.push_back({static_cast<std::uint32_t>(look.monster), model});
