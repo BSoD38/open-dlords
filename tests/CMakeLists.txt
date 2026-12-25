@@ -5,6 +5,11 @@ FetchContent_Declare(doctest
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(doctest)
+if(doctest_SOURCE_DIR)
+    include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
+else()
+    include(doctest)
+endif()
 
 add_executable(odl_tests
     main.cpp
@@ -44,7 +49,29 @@ target_link_libraries(odl_tests
             doctest::doctest odl_warnings
 )
 
-add_test(NAME odl_tests COMMAND odl_tests)
+# One test per test case, so that ctest -j runs them side by side.
+doctest_discover_tests(odl_tests)
+
+# The game-data tests of one ctest run read the same import of each install.
+set(imports ${CMAKE_CURRENT_BINARY_DIR}/imported)
+foreach(variable DLORDS_COLLECTORS_DIR DLORDS_STEAM_DIR)
+    add_test(NAME odl_import_${variable}
+        COMMAND ${CMAKE_COMMAND} -DDLTOOL=$<TARGET_FILE:dltool> -DINSTALL_VARIABLE=${variable}
+                -DOUT=${imports}/${variable} -P ${PROJECT_SOURCE_DIR}/cmake/import_for_tests.cmake
+    )
+    set_tests_properties(odl_import_${variable} PROPERTIES FIXTURES_SETUP odl_imports)
+endforeach()
+add_test(NAME odl_remove_imports COMMAND ${CMAKE_COMMAND} -E rm -rf ${imports})
+set_tests_properties(odl_remove_imports PROPERTIES FIXTURES_CLEANUP odl_imports)
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/game_data_tests.cmake
+    "foreach(test IN LISTS odl_tests_TESTS)\n"
+    "  if(test MATCHES \"^game data: \")\n"
+    "    set_tests_properties(\"\${test}\" PROPERTIES\n"
+    "      FIXTURES_REQUIRED odl_imports ENVIRONMENT \"ODL_TEST_IMPORTS=${imports}\")\n"
+    "  endif()\n"
+    "endforeach()\n"
+)
+set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES ${CMAKE_CURRENT_BINARY_DIR}/game_data_tests.cmake)
 
 get_property(modules GLOBAL PROPERTY ODL_MODULES)
 set(layers "")

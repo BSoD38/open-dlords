@@ -80,9 +80,17 @@ using namespace odl::formats;
 
 namespace {
 
-std::vector<fs::path> install_dirs() {
+struct CollectorsEdition {
+    static constexpr const char* variable = "DLORDS_COLLECTORS_DIR";
+};
+
+struct SteamEdition {
+    static constexpr const char* variable = "DLORDS_STEAM_DIR";
+};
+
+std::vector<fs::path> install_dirs(std::initializer_list<const char*> variables) {
     std::vector<fs::path> dirs;
-    for (const char* variable : {"DLORDS_COLLECTORS_DIR", "DLORDS_STEAM_DIR"}) {
+    for (const char* variable : variables) {
         if (const char* value = std::getenv(variable); value != nullptr && fs::is_directory(value)) {
             dirs.emplace_back(value);
         }
@@ -90,8 +98,27 @@ std::vector<fs::path> install_dirs() {
     return dirs;
 }
 
-// Imports an install once for all the tests that read what the importer writes.
+std::vector<fs::path> install_dirs() {
+    return install_dirs({CollectorsEdition::variable, SteamEdition::variable});
+}
+
+// The install of one release, or nothing.
+template <typename Release>
+std::vector<fs::path> install_dirs() {
+    return install_dirs({Release::variable});
+}
+
+// What the importer writes from an install: the import that ctest made for the tests of its run, or else one made
+// here, once for all the tests of the process.
 const fs::path& imported_from(const fs::path& install) {
+    if (const char* shared = std::getenv("ODL_TEST_IMPORTS"); shared != nullptr) {
+        static std::map<fs::path, fs::path> shared_imports;
+        for (const char* variable : {CollectorsEdition::variable, SteamEdition::variable}) {
+            if (const char* value = std::getenv(variable); value != nullptr && fs::path(value) == install) {
+                return shared_imports.try_emplace(install, fs::path(shared) / variable).first->second;
+            }
+        }
+    }
     static std::map<fs::path, TemporaryDirectory> imports;
     const auto [place, added] = imports.try_emplace(install);
     if (added) {
@@ -432,6 +459,13 @@ struct SegmentObjects {
 
 } // namespace
 
+TYPE_TO_STRING_AS("Collector's Edition", CollectorsEdition);
+TYPE_TO_STRING_AS("Steam Edition", SteamEdition);
+
+// A test case of its own for each release, so that the two run side by side: it walks
+// `install_dirs<Release>()`.
+#define RELEASE_TEST_CASE(name) TEST_CASE_TEMPLATE(name, Release, CollectorsEdition, SteamEdition)
+
 // These read the user's own installs and do nothing when the variables are unset.
 TEST_CASE("game data: string tables parse and have ascending ids") {
     for_each_game_file(R"(([a-z]?d6string|[a-z]?[imp]name)\.dat)", 4, [](const auto& data) {
@@ -459,8 +493,8 @@ TEST_CASE("game data: npc paks parse and their slots cover the file") {
     });
 }
 
-TEST_CASE("game data: each code file fits inside the bytecode of the script with its number") {
-    for (const auto& root : install_dirs()) {
+RELEASE_TEST_CASE("game data: each code file fits inside the bytecode of the script with its number") {
+    for (const auto& root : install_dirs<Release>()) {
         if (!fs::exists(root / "NPCDATA.PAK") || !fs::is_directory(root / "npccode")) {
             continue;
         }
@@ -512,8 +546,8 @@ TEST_CASE("game data: every script disassembles with valid jump targets and stri
     });
 }
 
-TEST_CASE("game data: every listing line starts on an instruction boundary") {
-    for (const auto& root : install_dirs()) {
+RELEASE_TEST_CASE("game data: every listing line starts on an instruction boundary") {
+    for (const auto& root : install_dirs<Release>()) {
         for (const auto& [pak_name, listing_dir] : {std::pair{"NPCDATA.PAK", "npccode"},
                                                      std::pair{"DLCEV15_NPCDATA.PAK", "DLCEV15_npccode"}}) {
             if (!fs::exists(root / pak_name) || !fs::is_directory(root / listing_dir)) {
@@ -555,8 +589,8 @@ TEST_CASE("game data: al textures parse") {
     });
 }
 
-TEST_CASE("game data: data tables parse and their references stay inside the tables they point to") {
-    for (const auto& root : install_dirs()) {
+RELEASE_TEST_CASE("game data: data tables parse and their references stay inside the tables they point to") {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto npcs = load_table(root, R"(d6npc\.dat)", NpcRecord::size);
         const auto lists = load_table(root, R"(d6trlist\.dat)", TreasureListRecord::size);
@@ -601,10 +635,10 @@ TEST_CASE("game data: data tables parse and their references stay inside the tab
     }
 }
 
-TEST_CASE("game data: the imported item table covers every item the data refers to") {
+RELEASE_TEST_CASE("game data: the imported item table covers every item the data refers to") {
     using odl::data::ItemRecord;
     using odl::data::ItemTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const TemporaryDirectory imported;
         CHECK(odl::importer::import_needed(root, imported.path));
@@ -713,8 +747,8 @@ TEST_CASE("game data: the imported item table covers every item the data refers 
     }
 }
 
-TEST_CASE("game data: the files of every level parse and agree with each other") {
-    for (const auto& root : install_dirs()) {
+RELEASE_TEST_CASE("game data: the files of every level parse and agree with each other") {
+    for (const auto& root : install_dirs<Release>()) {
         const auto prop_count = load_table(root, R"(d6prop\.dat)", 64).count();
         const auto monster_count = load_table(root, R"(d6mons\.dat)", MonsterRecord::size).count();
         const auto item_count = StringTable::parse(read_file(game_file(root, R"(iname\.dat)"))).entries.size();
@@ -782,8 +816,9 @@ TEST_CASE("game data: the files of every level parse and agree with each other")
     }
 }
 
-TEST_CASE("game data: the doors of every level are those of its models, and rotate so that they stay out of rock") {
-    for (const auto& root : install_dirs()) {
+RELEASE_TEST_CASE("game data: the doors of every level are those of its models, and rotate so that they stay out of "
+                  "rock") {
+    for (const auto& root : install_dirs<Release>()) {
         std::size_t sliding = 0;
         std::size_t turning = 0;
         std::size_t without_end = 0;
@@ -840,10 +875,10 @@ TEST_CASE("game data: the doors of every level are those of its models, and rota
     }
 }
 
-TEST_CASE("game data: the walls of every level make a mesh, textured and lit as the game draws them") {
+RELEASE_TEST_CASE("game data: the walls of every level make a mesh, textured and lit as the game draws them") {
     constexpr float close = 0.02F;
     const auto whole = [](float number) { return std::abs(number - std::round(number)) < close; };
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         std::size_t drawn = 0;
         std::size_t liquid = 0;
@@ -948,10 +983,11 @@ TEST_CASE("game data: the walls of every level make a mesh, textured and lit as 
     }
 }
 
-TEST_CASE("game data: every level lies in a fog that its segments set, and the party's light finds room in it") {
+RELEASE_TEST_CASE("game data: every level lies in a fog that its segments set, and the party's light finds room in "
+                  "it") {
     using odl::data::SegmentTable;
     using odl::formats::Vec3;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto table = SegmentTable::parse(read_file(imported_from(root) / SegmentTable::file_name));
@@ -1032,10 +1068,11 @@ TEST_CASE("game data: every level lies in a fog that its segments set, and the p
     }
 }
 
-TEST_CASE("game data: every level's water is half its liquid faces, lit, with a reflection texture its segment names") {
+RELEASE_TEST_CASE("game data: every level's water is half its liquid faces, lit, with a reflection texture its segment "
+                  "names") {
     using odl::data::SegmentTable;
     using odl::level::WaveBumpMap;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto table = SegmentTable::parse(read_file(imported_from(root) / SegmentTable::file_name));
         const auto water_directory = find_file_ignoring_case(root, "waterart");
@@ -1142,9 +1179,9 @@ TEST_CASE("game data: every level's water is half its liquid faces, lit, with a 
     }
 }
 
-TEST_CASE("game data: the scene tables of every segment parse and their references stay inside the segment") {
+RELEASE_TEST_CASE("game data: the scene tables of every segment parse and their references stay inside the segment") {
     constexpr int slot_count = 64;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto declarations = game_file(root, R"(events\.dcl)");
         const auto code = find_file_ignoring_case(declarations.parent_path(), "EVENTS.COD");
@@ -1165,9 +1202,9 @@ TEST_CASE("game data: the scene tables of every segment parse and their referenc
     }
 }
 
-TEST_CASE("game data: the imported segment table gives the levels that the scene tables count on") {
+RELEASE_TEST_CASE("game data: the imported segment table gives the levels that the scene tables count on") {
     using odl::data::SegmentTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
         const auto table = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
@@ -1249,9 +1286,9 @@ TEST_CASE("game data: the imported segment table gives the levels that the scene
     }
 }
 
-TEST_CASE("game data: the imported segment settings fit the segments and the files of the game") {
+RELEASE_TEST_CASE("game data: the imported segment settings fit the segments and the files of the game") {
     using odl::data::SegmentTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto& imported = imported_from(root);
@@ -1303,10 +1340,10 @@ TEST_CASE("game data: the imported segment settings fit the segments and the fil
     }
 }
 
-TEST_CASE("game data: the imported settings of single levels are those the frame routine sets") {
+RELEASE_TEST_CASE("game data: the imported settings of single levels are those the frame routine sets") {
     using odl::data::SegmentSettings;
     using odl::data::SegmentTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto& imported = imported_from(root);
@@ -1349,10 +1386,10 @@ TEST_CASE("game data: the imported settings of single levels are those the frame
     }
 }
 
-TEST_CASE("game data: the imported fog colours follow the daylight the way the game's rules do") {
+RELEASE_TEST_CASE("game data: the imported fog colours follow the daylight the way the game's rules do") {
     using odl::data::FogColour;
     using odl::data::SegmentTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto& imported = imported_from(root);
@@ -1399,10 +1436,10 @@ TEST_CASE("game data: the imported fog colours follow the daylight the way the g
     }
 }
 
-TEST_CASE("game data: the imported arrivals lie in the terrain and inside the levels of their segments") {
+RELEASE_TEST_CASE("game data: the imported arrivals lie in the terrain and inside the levels of their segments") {
     using odl::data::SegmentArrival;
     using odl::data::SegmentTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto& imported = imported_from(root);
@@ -1450,11 +1487,11 @@ TEST_CASE("game data: the imported arrivals lie in the terrain and inside the le
     }
 }
 
-TEST_CASE("game data: the sky has its textures, and the levels of eight segments lie under it") {
+RELEASE_TEST_CASE("game data: the sky has its textures, and the levels of eight segments lie under it") {
     using odl::data::SegmentLevel;
     using odl::data::SegmentTable;
     namespace sky = odl::sky;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto images = [&](const std::string& name) {
             return AlTexture::parse(read_file(game_file(root, name)));
@@ -1511,9 +1548,9 @@ TEST_CASE("game data: the sky has its textures, and the levels of eight segments
     }
 }
 
-TEST_CASE("game data: the terrain files parse and agree with each other") {
+RELEASE_TEST_CASE("game data: the terrain files parse and agree with each other") {
     using odl::data::SegmentTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto directory = TerrainFiles::find(root);
@@ -1704,7 +1741,8 @@ TEST_CASE("game data: the terrain files parse and agree with each other") {
     }
 }
 
-TEST_CASE("game data: every block of the overworld builds a ground mesh, with the game's roads, water and noise") {
+RELEASE_TEST_CASE("game data: every block of the overworld builds a ground mesh, with the game's roads, water and "
+                  "noise") {
     using odl::terrain::GroundMesh;
     using odl::terrain::GroundPoint;
     const auto in_folder = [](const fs::path& root, std::string_view folder, std::string_view name) {
@@ -1714,7 +1752,7 @@ TEST_CASE("game data: every block of the overworld builds a ground mesh, with th
         REQUIRE(file);
         return read_file(*file);
     };
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
 
@@ -1830,13 +1868,13 @@ TEST_CASE("game data: the imported sprite kinds name image files of the game and
     }
 }
 
-TEST_CASE("game data: the imported models name files of the game and give the overworld's trees their leaves") {
+RELEASE_TEST_CASE("game data: the imported models name files of the game and give the overworld's trees their leaves") {
     using odl::data::Model;
     using odl::data::ModelTable;
     using odl::data::SpriteKindTable;
     constexpr std::size_t prop_record_size = 64;
     constexpr std::size_t prop_model_offset = 0x16;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto& imported = imported_from(root);
@@ -1943,10 +1981,11 @@ TEST_CASE("game data: the imported models name files of the game and give the ov
     }
 }
 
-TEST_CASE("game data: the overworld's ground cover is made of every sprite of its blocks, placed on the ground") {
+RELEASE_TEST_CASE("game data: the overworld's ground cover is made of every sprite of its blocks, placed on the "
+                  "ground") {
     using odl::data::SpriteKindTable;
     using odl::terrain::Cover;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto& rules = steam ? odl::terrain::steam_rules : odl::terrain::collectors_rules;
@@ -2044,14 +2083,14 @@ TEST_CASE("game data: the overworld's ground cover is made of every sprite of it
     }
 }
 
-TEST_CASE("game data: every prop of the overworld's scenery is made, placed on the ground or sunk into it") {
+RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, placed on the ground or sunk into it") {
     using odl::data::ModelTable;
     using odl::model::Drawable;
     using odl::terrain::ShadeAt;
     constexpr std::size_t large_bush = 17;
     constexpr std::size_t cells = Terrain::blocks_per_side * Terrain::cells_per_block;
     constexpr std::array<float, 3> white{255.0F, 255.0F, 255.0F};
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto models = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
@@ -2150,13 +2189,14 @@ TEST_CASE("game data: every prop of the overworld's scenery is made, placed on t
     }
 }
 
-TEST_CASE("game data: the props placed on the overworld are made in the blocks containing them, at their own height") {
+RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the blocks containing them, at their own "
+                  "height") {
     using odl::data::ModelTable;
     using odl::data::PropLightTable;
     using odl::formats::TerrainPlacement;
     using odl::model::Drawable;
     using odl::terrain::ShadeAt;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto models = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
@@ -2264,13 +2304,13 @@ TEST_CASE("game data: the props placed on the overworld are made in the blocks c
     }
 }
 
-TEST_CASE("game data: the imported bodies name files of the game and cover the bodies of its monsters") {
+RELEASE_TEST_CASE("game data: the imported bodies name files of the game and cover the bodies of its monsters") {
     using odl::data::Body;
     using odl::data::BodyTable;
     using odl::data::ModelTable;
     // The records before it are not of this game, and their bodies are those of another table.
     constexpr std::size_t first_monster_of_the_game = 385;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
         const auto table = BodyTable::parse(read_file(imported / BodyTable::file_name));
@@ -2350,10 +2390,10 @@ TEST_CASE("game data: the imported bodies name files of the game and cover the b
     }
 }
 
-TEST_CASE("game data: the bodies' animations bind to the models they are played on") {
+RELEASE_TEST_CASE("game data: the bodies' animations bind to the models they are played on") {
     using odl::data::BodyTable;
     using odl::data::ModelTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
         const auto table = BodyTable::parse(read_file(imported / BodyTable::file_name));
@@ -2390,8 +2430,8 @@ TEST_CASE("game data: the bodies' animations bind to the models they are played 
     }
 }
 
-TEST_CASE("game data: the Granny files decompress to meshes, skeletons and curves that make sense") {
-    for (const auto& root : install_dirs()) {
+RELEASE_TEST_CASE("game data: the Granny files decompress to meshes, skeletons and curves that make sense") {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         auto files = files_matching(root, R"(.*\.gr2)");
         std::sort(files.begin(), files.end());
@@ -2475,7 +2515,7 @@ TEST_CASE("game data: the Granny files decompress to meshes, skeletons and curve
     }
 }
 
-TEST_CASE("game data: the textures of the Granny files decompress to images") {
+RELEASE_TEST_CASE("game data: the textures of the Granny files decompress to images") {
     // Granny's own library decompresses these to the same pixels.
     struct Known {
         const char* file;
@@ -2503,7 +2543,7 @@ TEST_CASE("game data: the textures of the Granny files decompress to images") {
         return hash;
     };
 
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         for (const auto& image : known) {
             CAPTURE(image.file);
@@ -2561,7 +2601,7 @@ TEST_CASE("game data: the textures of the Granny files decompress to images") {
     }
 }
 
-TEST_CASE("game data: the imported texture rules read the names of the textures in the Granny files") {
+RELEASE_TEST_CASE("game data: the imported texture rules read the names of the textures in the Granny files") {
     using odl::data::TextureRules;
     using odl::data::TextureTraits;
     constexpr std::uint8_t masked = TextureTraits::AlphaTested;
@@ -2584,7 +2624,7 @@ TEST_CASE("game data: the imported texture rules read the names of the textures 
         {"PineC.gr2", 0, {masked | double_sided, 0, 0}},
     }};
 
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
         const auto rules = TextureRules::parse(read_file(imported / TextureRules::file_name));
@@ -2629,9 +2669,9 @@ TEST_CASE("game data: the imported texture rules read the names of the textures 
     }
 }
 
-TEST_CASE("game data: the props of every level are made of models the game has") {
+RELEASE_TEST_CASE("game data: the props of every level are made of models the game has") {
     using odl::data::ModelTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto table = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
@@ -2682,11 +2722,11 @@ TEST_CASE("game data: the props of every level are made of models the game has")
     }
 }
 
-TEST_CASE("game data: the imported item models name files of the game and cover the models of its items") {
+RELEASE_TEST_CASE("game data: the imported item models name files of the game and cover the models of its items") {
     using odl::data::ItemModelTable;
     using odl::data::ItemTable;
     using odl::data::ModelTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
         const auto table = ItemModelTable::parse(read_file(imported / ItemModelTable::file_name));
@@ -2733,12 +2773,13 @@ TEST_CASE("game data: the imported item models name files of the game and cover 
     }
 }
 
-TEST_CASE("game data: every level's monsters are placed where the game sets them down, and its items lie as stored") {
+RELEASE_TEST_CASE("game data: every level's monsters are placed where the game sets them down, and its items lie as "
+                  "stored") {
     using odl::data::BodyTable;
     using odl::data::ItemModelTable;
     using odl::data::ItemTable;
     using odl::data::ModelTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto& imported = imported_from(root);
@@ -2856,7 +2897,8 @@ TEST_CASE("game data: every level's monsters are placed where the game sets them
     }
 }
 
-TEST_CASE("game data: the monsters placed on the overworld stand on its ground, the items at a height of their own") {
+RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its ground, the items at a height of their "
+                  "own") {
     using odl::data::BodyTable;
     using odl::data::ItemModelTable;
     using odl::data::ItemTable;
@@ -2864,7 +2906,7 @@ TEST_CASE("game data: the monsters placed on the overworld stand on its ground, 
     using odl::formats::TerrainPlacement;
     using odl::model::Drawable;
     using odl::terrain::ShadeAt;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto& imported = imported_from(root);
@@ -2984,8 +3026,8 @@ TEST_CASE("game data: the monsters placed on the overworld stand on its ground, 
     }
 }
 
-TEST_CASE("game data: what the monsters of the levels and of the overworld wear has a bone of their bodies "
-          "and a model, and each of their texture swaps a texture") {
+RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overworld wear has a bone of their bodies and "
+                  "a model, and each of their texture swaps a texture") {
     using odl::data::AttachmentTable;
     using odl::data::BodyTable;
     using odl::data::BodyTextureTable;
@@ -2995,9 +3037,7 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
     using odl::data::TextureSwap;
     using odl::formats::TerrainPlacement;
     using odl::model::Drawable;
-    std::optional<AttachmentTable> of_the_other_release;
-    std::optional<BodyTextureTable> textures_of_the_other_release;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto& imported = imported_from(root);
@@ -3027,15 +3067,6 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
                                      items.item(item).kind == 6)));
             }
         }
-        // The two releases dress their creatures alike.
-        if (of_the_other_release) {
-            CHECK(attachments.sockets == of_the_other_release->sockets);
-            CHECK(attachments.bodies == of_the_other_release->bodies);
-            CHECK(attachments.other_bodies == of_the_other_release->other_bodies);
-            CHECK(attachments.replacements == of_the_other_release->replacements);
-            CHECK(attachments.shoulder_pairs == of_the_other_release->shoulder_pairs);
-        }
-        of_the_other_release = attachments;
 
         const auto built = [&](const std::string& name) -> std::optional<Drawable> {
             const auto file = name.empty() ? std::nullopt
@@ -3089,14 +3120,6 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
         REQUIRE(textures.variants.size() == 2);
         CHECK(textures.variants[0].body == 24);
         CHECK(textures.variants[1].body == 25);
-        if (textures_of_the_other_release) {
-            CHECK(textures.armour_sets == textures_of_the_other_release->armour_sets);
-            CHECK(textures.armour_set_of == textures_of_the_other_release->armour_set_of);
-            CHECK(textures.armour_set_of_other_bodies == textures_of_the_other_release->armour_set_of_other_bodies);
-            CHECK(textures.variant_folder == textures_of_the_other_release->variant_folder);
-            CHECK(textures.variants == textures_of_the_other_release->variants);
-        }
-        textures_of_the_other_release = textures;
         const odl::level::GearTables gear{items, item_models, attachments, textures};
 
         // Whether each texture swap of a monster replaces a texture of its body: the game applies
@@ -3291,11 +3314,39 @@ TEST_CASE("game data: what the monsters of the levels and of the overworld wear 
     }
 }
 
-TEST_CASE("game data: the lights of a level and of its props reach most of the props placed in it, and its walls") {
+TEST_CASE("game data: the two releases dress their creatures alike") {
+    using odl::data::AttachmentTable;
+    using odl::data::BodyTextureTable;
+    const auto installs = install_dirs();
+    if (installs.size() != 2) {
+        return;
+    }
+    const auto& imported = imported_from(installs[0]);
+    const auto& other = imported_from(installs[1]);
+
+    const auto attachments = AttachmentTable::parse(read_file(imported / AttachmentTable::file_name));
+    const auto other_attachments = AttachmentTable::parse(read_file(other / AttachmentTable::file_name));
+    CHECK(attachments.sockets == other_attachments.sockets);
+    CHECK(attachments.bodies == other_attachments.bodies);
+    CHECK(attachments.other_bodies == other_attachments.other_bodies);
+    CHECK(attachments.replacements == other_attachments.replacements);
+    CHECK(attachments.shoulder_pairs == other_attachments.shoulder_pairs);
+
+    const auto textures = BodyTextureTable::parse(read_file(imported / BodyTextureTable::file_name));
+    const auto other_textures = BodyTextureTable::parse(read_file(other / BodyTextureTable::file_name));
+    CHECK(textures.armour_sets == other_textures.armour_sets);
+    CHECK(textures.armour_set_of == other_textures.armour_set_of);
+    CHECK(textures.armour_set_of_other_bodies == other_textures.armour_set_of_other_bodies);
+    CHECK(textures.variant_folder == other_textures.variant_folder);
+    CHECK(textures.variants == other_textures.variants);
+}
+
+RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most of the props placed in it, and its "
+                  "walls") {
     using odl::data::ModelTable;
     using odl::data::PropLightTable;
     using odl::model::Drawable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto table = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
@@ -3489,11 +3540,11 @@ TEST_CASE("game data: the lights of a level and of its props reach most of the p
     }
 }
 
-TEST_CASE("game data: the imported prop lights are of kinds the game has, at bones their models have") {
+RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has, at bones their models have") {
     using odl::data::ModelTable;
     using odl::data::PropLightTable;
     using odl::model::Drawable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
         const auto models = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
@@ -3627,9 +3678,9 @@ TEST_CASE("game data: the imported prop lights are of kinds the game has, at bon
     }
 }
 
-TEST_CASE("game data: the models that the table gives leaves have bones for them") {
+RELEASE_TEST_CASE("game data: the models that the table gives leaves have bones for them") {
     using odl::data::ModelTable;
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
         const auto table = ModelTable::parse(read_file(imported / ModelTable::file_name));
@@ -3670,7 +3721,7 @@ TEST_CASE("game data: the models that the table gives leaves have bones for them
     }
 }
 
-TEST_CASE("game data: the leaves of the table's models are at their bones, textured with the sprites' images") {
+RELEASE_TEST_CASE("game data: the leaves of the table's models are at their bones, textured with the sprites' images") {
     using odl::data::ModelTable;
     using odl::data::SpriteKindTable;
     using odl::data::TextureRules;
@@ -3683,7 +3734,7 @@ TEST_CASE("game data: the leaves of the table's models are at their bones, textu
         }
         return static_cast<double>(drawn) / static_cast<double>(image.rgba.size() / 4);
     };
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
         const auto table = ModelTable::parse(read_file(imported / ModelTable::file_name));
@@ -3775,7 +3826,7 @@ TEST_CASE("game data: the leaves of the table's models are at their bones, textu
     }
 }
 
-TEST_CASE("game data: sections that two Granny files compress differently decompress to the same bytes") {
+RELEASE_TEST_CASE("game data: sections that two Granny files compress differently decompress to the same bytes") {
     using Compression = Gr2File::Compression;
     struct Twin {
         std::string_view file;
@@ -3796,7 +3847,7 @@ TEST_CASE("game data: sections that two Granny files compress differently decomp
          Compression::Oodle1, 2, 5688},
         {"armor_SA_R_SpikeA_PCDM.GR2", Compression::Oodle0, "armor_SA_R_SpikeA_PCDT.GR2", Compression::Oodle1, 2, 3936},
     };
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto folder = find_file_ignoring_case(root, "grn_model");
         REQUIRE(folder);
@@ -3816,8 +3867,8 @@ TEST_CASE("game data: sections that two Granny files compress differently decomp
     }
 }
 
-TEST_CASE("game data: the image files of the texture cache read as images") {
-    for (const auto& root : install_dirs()) {
+RELEASE_TEST_CASE("game data: the image files of the texture cache read as images") {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto cache = find_file_ignoring_case(root, "CacheTex");
         REQUIRE(cache);
@@ -3851,12 +3902,12 @@ TEST_CASE("game data: the image files of the texture cache read as images") {
     }
 }
 
-TEST_CASE("game data: the models build into drawables") {
+RELEASE_TEST_CASE("game data: the models build into drawables") {
     using odl::data::TextureRules;
     using odl::model::Drawable;
     using Source = odl::model::Texture::Source;
 
-    for (const auto& root : install_dirs()) {
+    for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
         const auto rules = TextureRules::parse(read_file(imported / TextureRules::file_name));

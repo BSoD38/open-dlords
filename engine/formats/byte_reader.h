@@ -38,8 +38,7 @@ public:
         requires std::integral<T> || std::floating_point<T>
     T read() {
         std::byte raw[sizeof(T)];
-        const auto bytes = read_bytes(sizeof(T));
-        std::copy(bytes.begin(), bytes.end(), raw);
+        std::memcpy(raw, read_bytes(sizeof(T)).data(), sizeof(T));
         if constexpr (std::endian::native == std::endian::big) {
             std::reverse(std::begin(raw), std::end(raw));
         }

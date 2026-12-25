@@ -28,7 +28,10 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
-The `debug` preset builds with AddressSanitizer and UBSan.
+Each test case is a test of its own to ctest, which runs one per core with CMake 3.29 or
+newer; with an older CMake, pass `-j` and the number of tests to run at a time.
+
+The `debug` preset builds with AddressSanitizer and UBSan, lightly optimised.
 
 Tests that read real game data run only when these variables point at your installs:
 
@@ -36,6 +39,9 @@ Tests that read real game data run only when these variables point at your insta
 export DLORDS_COLLECTORS_DIR="/path/to/Dungeon Lords"   # Collector's Edition
 export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 ```
+
+ctest imports each install once for those tests, into the build directory, and removes the
+import when they are done.
 
 ## Layout
 

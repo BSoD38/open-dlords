@@ -265,14 +265,20 @@ TEST_CASE("a loader pauses while eight blocks wait to be taken") {
 TEST_CASE("a loader destroyed with blocks left to load stops after the one in progress") {
     Reads reads;
     reads.held_block = 0;
+    std::thread release;
     {
         terrain::BlockLoader loader(reads.source(), noise());
         const std::vector<std::uint32_t> wanted{0, 1, 2};
         loader.request(wanted);
         reads.wait_until_inside();
-        reads.let_out();
+        // Nothing outside the loader shows that its destructor is waiting, so the block is let out after a delay.
+        release = std::thread([&reads] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            reads.let_out();
+        });
     }
-    CHECK(reads.grids_read().size() <= 2);
+    release.join();
+    CHECK(reads.grids_read() == std::vector<std::size_t>{0});
 }
 
 namespace {
