@@ -5,6 +5,7 @@ odl_module(level
         doors.cpp
         floor.cpp
         fog.cpp
+        gear.cpp
         items.cpp
         level_mesh.cpp
         lighting.cpp

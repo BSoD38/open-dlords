@@ -1,3 +1,4 @@
+#include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
@@ -33,13 +34,16 @@
 #include "engine/level/doors.h"
 #include "engine/level/floor.h"
 #include "engine/level/fog.h"
+#include "engine/level/gear.h"
 #include "engine/level/items.h"
 #include "engine/level/level_mesh.h"
 #include "engine/level/lighting.h"
 #include "engine/level/moving_light.h"
 #include "engine/level/props.h"
 #include "engine/level/water.h"
+#include "engine/model/animation.h"
 #include "engine/model/drawable.h"
+#include "engine/model/placement.h"
 #include "engine/sky/sky.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/cover.h"
@@ -2973,6 +2977,218 @@ TEST_CASE("game data: the monsters placed on the overworld stand on its ground, 
         // On what is built there, whose ground is not the same in the two releases.
         CHECK(lowest_item == doctest::Approx(steam ? 297.104F : 266.85F).epsilon(0.001));
         CHECK(highest_item == doctest::Approx(steam ? 2157.02F : 2191.39F).epsilon(0.001));
+    }
+}
+
+TEST_CASE("game data: what the monsters of the levels and of the overworld wear has a bone of their bodies "
+          "and a model") {
+    using odl::data::AttachmentTable;
+    using odl::data::BodyTable;
+    using odl::data::ItemModelTable;
+    using odl::data::ItemTable;
+    using odl::data::ModelTable;
+    using odl::formats::TerrainPlacement;
+    using odl::model::Drawable;
+    std::optional<AttachmentTable> of_the_other_release;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto& imported = imported_from(root);
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        const auto item_models = ItemModelTable::parse(read_file(imported / ItemModelTable::file_name));
+        const auto attachments = AttachmentTable::parse(read_file(imported / AttachmentTable::file_name));
+        const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+
+        CHECK(attachments.sockets.size() == 28);
+        CHECK(attachments.bodies.size() == bodies.bodies.size());
+        CHECK(attachments.replacements.size() == 15);
+        CHECK(attachments.shoulder_pairs.size() == 7);
+        CHECK(attachments.other_bodies.mirrored_when_odd);
+        CHECK(std::count_if(attachments.bodies.begin(), attachments.bodies.end(),
+                            [](const auto& rules) { return !rules.mirrored_when_odd; }) == 51);
+        // The two releases dress their creatures alike.
+        if (of_the_other_release) {
+            CHECK(attachments.sockets == of_the_other_release->sockets);
+            CHECK(attachments.bodies == of_the_other_release->bodies);
+            CHECK(attachments.other_bodies == of_the_other_release->other_bodies);
+            CHECK(attachments.replacements == of_the_other_release->replacements);
+            CHECK(attachments.shoulder_pairs == of_the_other_release->shoulder_pairs);
+        }
+        of_the_other_release = attachments;
+
+        const auto built = [&](const std::string& name) -> std::optional<Drawable> {
+            const auto file = name.empty() ? std::nullopt
+                                           : find_file_ignoring_case(*folder, ModelTable::opened_file(name));
+            return file ? std::optional(Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr)) : std::nullopt;
+        };
+        std::map<std::size_t, Drawable> bodies_built;
+        const auto body_of = [&](std::size_t body) -> const Drawable& {
+            auto found = bodies_built.find(body);
+            if (found == bodies_built.end()) {
+                auto drawable = built(bodies.body(body).model.file);
+                REQUIRE(drawable);
+                found = bodies_built.emplace(body, std::move(*drawable)).first;
+            }
+            return found->second;
+        };
+        // Whether the model of an item can be had, as a thing held or as what a body wears on its
+        // own skeleton: that one has to move as the body does when it stands.
+        std::map<std::pair<std::size_t, std::optional<std::size_t>>, bool> pieces_had;
+        const auto can_be_had = [&](std::size_t model, std::optional<std::size_t> worn_by) {
+            const auto [found, is_new] = pieces_had.try_emplace({model, worn_by}, false);
+            if (!is_new) {
+                return found->second;
+            }
+            const auto* entry = item_models.find(model);
+            const auto drawable = entry != nullptr ? built(entry->file) : std::nullopt;
+            if (!drawable || (worn_by && drawable->models.empty())) {
+                return false;
+            }
+            found->second = true;
+            if (worn_by) {
+                const auto& body = bodies.body(*worn_by);
+                found->second = false;
+                for (const auto& animation : bodies.animations(body, body.style)) {
+                    const auto file = animation.number == 0
+                                          ? find_file_ignoring_case(*folder, ModelTable::opened_file(animation.file))
+                                          : std::nullopt;
+                    if (file) {
+                        found->second = odl::model::Animation::bind(Gr2Scene::parse(read_file(*file)), 0,
+                                                                    drawable->models.front())
+                                            .has_value();
+                        break;
+                    }
+                }
+            }
+            return found->second;
+        };
+        const odl::level::GearTables gear{items, item_models, attachments};
+
+        struct Dressed {
+            std::size_t creatures = 0;
+            std::size_t mirrored = 0;
+            std::size_t dressed = 0;
+            std::size_t pieces = 0;
+            std::size_t on_their_own_skeleton = 0;
+            std::set<std::string> bones;
+        };
+        Dressed in_the_levels;
+        std::size_t without_a_bone = 0;
+        std::size_t without_a_model = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto objects_path = find_file_ignoring_case(path.parent_path(), path.stem().string() + ".bol");
+            if (!objects_path) {
+                continue;
+            }
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto objects = LevelObjects::parse(read_file(*objects_path));
+            const auto bare = odl::level::placed_creatures(objects, monsters, bodies, bsp, false);
+            const auto placed = odl::level::placed_creatures(objects, monsters, bodies, bsp, false, &gear);
+            REQUIRE(placed.creatures.size() == bare.creatures.size());
+            for (std::size_t i = 0; i < placed.creatures.size(); ++i) {
+                const auto& creature = placed.creatures[i];
+                CHECK(creature.number >= odl::level::first_placed_creature);
+                CHECK(creature.position == bare.creatures[i].position);
+                CHECK(creature.placement == (creature.mirrored ? odl::model::mirrored(bare.creatures[i].placement)
+                                                               : bare.creatures[i].placement));
+                CHECK(bare.creatures[i].gear.empty());
+                if (creature.unseen) {
+                    continue;
+                }
+                ++in_the_levels.creatures;
+                in_the_levels.mirrored += creature.mirrored;
+                in_the_levels.dressed += !creature.gear.empty();
+                for (const auto& piece : creature.gear) {
+                    ++in_the_levels.pieces;
+                    if (piece.socket) {
+                        const auto& bone = attachments.sockets.at(*piece.socket);
+                        in_the_levels.bones.insert(bone);
+                        without_a_bone += !body_of(creature.body).bone_of(bone);
+                        without_a_model += !can_be_had(piece.model, std::nullopt);
+                    } else {
+                        ++in_the_levels.on_their_own_skeleton;
+                        without_a_model += !can_be_had(piece.model, creature.body);
+                    }
+                }
+            }
+        }
+        CHECK(without_a_bone == 0);
+        CHECK(without_a_model == 0);
+        CHECK(in_the_levels.creatures == (steam ? 248 : 246));
+        CHECK(in_the_levels.mirrored == (steam ? 95 : 94));
+        CHECK(in_the_levels.dressed == (steam ? 124 : 123));
+        CHECK(in_the_levels.pieces == (steam ? 247 : 244));
+        CHECK(in_the_levels.on_their_own_skeleton == 3);
+        CHECK(in_the_levels.bones.size() == 10);
+
+        const auto directory = TerrainFiles::find(root);
+        REQUIRE(directory);
+        const TerrainFiles terrain(*directory);
+        const auto placements = terrain.placements();
+        std::map<std::size_t, std::vector<Vec3>> measured;
+        const odl::terrain::MonsterTables tables{
+            monsters,
+            bodies,
+            [&](std::size_t body) -> const std::vector<Vec3>* {
+                auto found = measured.find(body);
+                if (found == measured.end()) {
+                    const auto& drawable = body_of(body);
+                    found = measured.emplace(body, odl::level::measured_vertices(drawable, drawable.first_posture()))
+                                .first;
+                }
+                return &found->second;
+            },
+            &gear,
+            [&](std::size_t body, std::string_view bone) { return body_of(body).bone_of(bone); },
+            can_be_had};
+        std::set<std::size_t> blocks;
+        for (const auto& placement : placements) {
+            if (placement.kind == TerrainPlacement::Kind::Monster) {
+                const auto along = [](float distance) {
+                    return static_cast<std::size_t>(std::clamp(distance / Terrain::block_size, 0.0F,
+                                                               static_cast<float>(Terrain::blocks_per_side - 1)));
+                };
+                blocks.insert(along(placement.position.z) * Terrain::blocks_per_side + along(placement.position.x));
+            }
+        }
+        Dressed on_the_overworld;
+        std::size_t left_out = 0;
+        for (const auto block : blocks) {
+            CAPTURE(block);
+            const auto there = odl::terrain::placed_monsters_of(
+                placements, block, terrain.grid(block), tables,
+                [](std::int32_t, std::int32_t) { return std::optional<std::uint8_t>(255); });
+            left_out += there.pieces_left_out;
+            on_the_overworld.creatures += there.monsters.size();
+            const auto handedness = [](const odl::model::Matrix& axes) {
+                return axes[0] * (axes[5] * axes[10] - axes[6] * axes[9]) -
+                       axes[1] * (axes[4] * axes[10] - axes[6] * axes[8]) +
+                       axes[2] * (axes[4] * axes[9] - axes[5] * axes[8]);
+            };
+            const bool as_stored = handedness(odl::model::placement({}, {}, 1.0F)) < 0.0F;
+            for (const auto& monster : there.monsters) {
+                on_the_overworld.mirrored += (handedness(monster.placement) < 0.0F) != as_stored;
+            }
+            std::set<std::size_t> wearing;
+            for (const auto& piece : there.pieces) {
+                REQUIRE(piece.monster < there.monsters.size());
+                wearing.insert(piece.monster);
+                ++on_the_overworld.pieces;
+                on_the_overworld.on_their_own_skeleton += !piece.bone;
+                CHECK(piece.against_the_body > 0.0F);
+            }
+            on_the_overworld.dressed += wearing.size();
+        }
+        CHECK(left_out == 0);
+        CHECK(on_the_overworld.creatures == 92);
+        CHECK(on_the_overworld.mirrored == 25);
+        CHECK(on_the_overworld.dressed == 44);
+        CHECK(on_the_overworld.pieces == 84);
+        CHECK(on_the_overworld.on_their_own_skeleton == 0);
     }
 }
 

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <string_view>
 #include <utility>
 
 namespace odl::terrain {
@@ -146,6 +147,9 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         std::vector<SceneryModel>& brought;
         Measured met{};
 
+        // Of the first model of each that is read, where they are wanted.
+        Bones* bones = nullptr;
+
         const std::vector<formats::Vec3>* measured(std::size_t model) {
             auto found = known.find(model);
             if (found == known.end()) {
@@ -155,6 +159,12 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
                     found = met.emplace(model, std::nullopt).first;
                     if (drawable) {
                         found->second = level::measured_vertices(*drawable, drawable->first_posture());
+                        if (bones != nullptr && !drawable->models.empty()) {
+                            auto& names = (*bones)[model];
+                            for (const auto& bone : drawable->models.front().bones) {
+                                names.push_back(bone.name);
+                            }
+                        }
                         brought.push_back({model, std::move(*drawable)});
                     }
                 }
@@ -207,11 +217,49 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         block.cover = cover_of(objects, block.number, grid, {scenery_->sprites, tall}, shade_at, scenery_->rules);
     }
     if (const auto& inhabitants = scenery_->inhabitants) {
-        Meeting bodies{measured_bodies_, inhabitants->body, block.bodies};
+        Bones bones_met;
+        Worn worn_met;
+        Meeting bodies{measured_bodies_, inhabitants->body, block.bodies, {}, &bones_met};
         Meeting item_models{measured_item_models_, inhabitants->item_model, block.item_models};
+        const auto gear = inhabitants->attachments
+                              ? std::optional(level::GearTables{inhabitants->items, inhabitants->item_models,
+                                                                *inhabitants->attachments})
+                              : std::nullopt;
+        const auto bone_of = [&](std::size_t body, std::string_view bone) -> std::optional<std::size_t> {
+            auto names = bones_of_bodies_.find(body);
+            if (names == bones_of_bodies_.end()) {
+                names = bones_met.find(body);
+                if (names == bones_met.end()) {
+                    return std::nullopt;
+                }
+            }
+            const auto found = std::find(names->second.begin(), names->second.end(), bone);
+            return found != names->second.end()
+                       ? std::optional(static_cast<std::size_t>(found - names->second.begin()))
+                       : std::nullopt;
+        };
+        const auto piece_can_be_had = [&](std::size_t model, std::optional<std::size_t> worn_by) {
+            if (!worn_by) {
+                return item_models.measured(model) != nullptr;
+            }
+            const std::pair wearing(model, *worn_by);
+            auto found = worn_.find(wearing);
+            if (found == worn_.end()) {
+                found = worn_met.find(wearing);
+                if (found == worn_met.end()) {
+                    auto drawable = inhabitants->worn ? inhabitants->worn(model, *worn_by) : std::nullopt;
+                    found = worn_met.emplace(wearing, drawable.has_value()).first;
+                    if (drawable) {
+                        block.worn.push_back({model, *worn_by, std::move(*drawable)});
+                    }
+                }
+            }
+            return found->second;
+        };
         block.monsters = placed_monsters_of(
             source_.placements, block.number, grid,
-            {inhabitants->monsters, inhabitants->bodies, [&](std::size_t body) { return bodies.measured(body); }},
+            {inhabitants->monsters, inhabitants->bodies, [&](std::size_t body) { return bodies.measured(body); },
+             gear ? &*gear : nullptr, bone_of, piece_can_be_had},
             shade_at);
         block.items = placed_items_of(source_.placements, block.number, grid,
                                       {inhabitants->items, inhabitants->item_models,
@@ -219,6 +267,8 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
                                       shade_at);
         measured_bodies_.merge(bodies.met);
         measured_item_models_.merge(item_models.met);
+        bones_of_bodies_.merge(bones_met);
+        worn_.merge(worn_met);
     }
     measured_.merge(models.met);
     tall_.merge(seen);

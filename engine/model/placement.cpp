@@ -47,4 +47,17 @@ Matrix placement(const formats::Vec3& position, const formats::Vec3& angles, flo
     return placed;
 }
 
+Matrix mirrored(const Matrix& placement) {
+    Matrix turned_round = placement;
+    for (std::size_t i = 0; i < 3; ++i) {
+        turned_round[i] = -turned_round[i];
+    }
+    return turned_round;
+}
+
+float size_against_body(float scale, float body_scale) {
+    // The game leaves a thing as large as the body makes it where the body has no size.
+    return body_scale != 0.0F ? scale / body_scale : 1.0F;
+}
+
 } // namespace odl::model

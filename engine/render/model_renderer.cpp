@@ -329,7 +329,8 @@ void ModelRenderer::destroy() {
     std::vector<VkPipeline> pipelines(leaf_pipelines_.begin(), leaf_pipelines_.end());
     for (const auto& kind : pipelines_) {
         for (const auto& lit : kind) {
-            pipelines.insert(pipelines.end(), {lit.one_sided, lit.two_sided, lit.blended});
+            pipelines.insert(pipelines.end(), {lit.one_sided, lit.two_sided, lit.blended, lit.one_sided_mirrored,
+                                               lit.blended_mirrored});
         }
     }
     for (const auto pipeline : pipelines) {
@@ -409,18 +410,21 @@ void ModelRenderer::make_pipelines(VkRenderPass render_pass) {
         for (std::size_t kind = 0; kind < pipelines_.size(); ++kind) {
             const Shape shape = kind != 0 ? Shape::Skinned : Shape::Rigid;
             for (const bool sunlit : {false, true}) {
-                const auto make = [&](bool two_sided, bool blended) {
-                    return make_pipeline(render_pass, vertex[kind], fragment, shape, sunlit, two_sided, blended);
+                const auto make = [&](bool two_sided, bool blended, bool mirrored) {
+                    return make_pipeline(render_pass, vertex[kind], fragment, shape, sunlit, two_sided, blended,
+                                         mirrored);
                 };
                 Pipelines& made = pipelines_[kind][sunlit ? 1 : 0];
-                made.one_sided = make(false, false);
-                made.two_sided = make(true, false);
-                made.blended = make(false, true);
+                made.one_sided = make(false, false, false);
+                made.two_sided = make(true, false, false);
+                made.blended = make(false, true, false);
+                made.one_sided_mirrored = make(false, false, true);
+                made.blended_mirrored = make(false, true, true);
             }
         }
         for (const bool sunlit : {false, true}) {
             leaf_pipelines_[sunlit ? 1 : 0] =
-                make_pipeline(render_pass, vertex[2], leaf_fragment, Shape::Leaves, sunlit, true, false);
+                make_pipeline(render_pass, vertex[2], leaf_fragment, Shape::Leaves, sunlit, true, false, false);
         }
     } catch (...) {
         let_go();
@@ -430,7 +434,7 @@ void ModelRenderer::make_pipelines(VkRenderPass render_pass) {
 }
 
 VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment,
-                                        Shape shape, bool in_the_sun, bool two_sided, bool blended) {
+                                        Shape shape, bool in_the_sun, bool two_sided, bool blended, bool mirrored) {
     const bool skinned = shape == Shape::Skinned;
     // The shaders' constant of that name.
     const VkBool32 sunlit = in_the_sun ? VK_TRUE : VK_FALSE;
@@ -513,7 +517,7 @@ VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule
     raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     raster.polygonMode = VK_POLYGON_MODE_FILL;
     raster.cullMode = two_sided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
-    raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
+    raster.frontFace = mirrored ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;
     raster.lineWidth = 1.0F;
 
     VkPipelineMultisampleStateCreateInfo samples{};
@@ -939,6 +943,26 @@ void ModelRenderer::pose(Loaded& loaded, model::Posture posture) {
     loaded.bound = sphere_round(lowest_of_all, highest_of_all);
 }
 
+const model::Posture& ModelRenderer::posture(std::size_t model) const {
+    if (model >= loaded_.size()) {
+        throw RenderError("a model that is not loaded");
+    }
+    return loaded_[model]->posture;
+}
+
+ModelRenderer::Placed ModelRenderer::held(const Placed& body, std::size_t model, std::size_t bone,
+                                          float against_the_body) const {
+    const auto& bones = (body.posture != nullptr ? *body.posture : posture(body.model)).bones;
+    if (bone >= bones.size()) {
+        throw RenderError("a bone that the body does not have");
+    }
+    Placed copy = body;
+    copy.model = model;
+    copy.posture = nullptr;
+    copy.placement = glm::scale(body.placement * as_glm(bones[bone]), glm::vec3(against_the_body));
+    return copy;
+}
+
 void ModelRenderer::advance(float seconds) {
     const float frame = std::min(seconds, model::longest_frame);
     for (auto& loaded : loaded_) {
@@ -1010,6 +1034,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     constexpr auto none = std::numeric_limits<std::uint32_t>::max();
     std::vector<std::uint32_t> in_placed_order;
     std::vector<float> view_depths;
+    std::vector<bool> mirrored(placed.size());
     const Frustum frustum(to_clip);
     const glm::vec4 depth_of(to_clip[0][3], to_clip[1][3], to_clip[2][3], to_clip[3][3]);
     for (std::uint32_t i = 0; i < placed.size(); ++i) {
@@ -1017,6 +1042,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             continue;
         }
         in_placed_order.push_back(i);
+        mirrored[i] = glm::determinant(glm::mat3(placed[i].placement)) < 0.0F;
         view_depths.push_back(
             glm::dot(depth_of, placed[i].placement * glm::vec4(loaded_[placed[i].model]->bound.centre, 1.0F)));
     }
@@ -1026,15 +1052,16 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     drawn_ = in_placed_order.size();
     const DepthSlices slices(view_depths);
     constexpr auto kinds = static_cast<std::size_t>(Together::kinds);
-    const std::size_t cells_in_a_slice = loaded_.size() * kinds;
+    const std::size_t cells_in_a_slice = loaded_.size() * kinds * 2;
     std::vector<std::uint32_t> cell_of(in_placed_order.size());
     std::vector<std::uint32_t> group_of(DepthSlices::count * cells_in_a_slice, none);
     std::vector<Group> groups;
     for (std::size_t i = 0; i < in_placed_order.size(); ++i) {
         const Placed& copy = placed[in_placed_order[i]];
         const Together together = drawn_together(view, copy);
-        cell_of[i] = static_cast<std::uint32_t>(slices.of(view_depths[i]) * cells_in_a_slice + copy.model * kinds +
-                                                static_cast<std::size_t>(together));
+        cell_of[i] = static_cast<std::uint32_t>(
+            slices.of(view_depths[i]) * cells_in_a_slice +
+            (copy.model * kinds + static_cast<std::size_t>(together)) * 2 + (mirrored[in_placed_order[i]] ? 1 : 0));
         if (group_of[cell_of[i]] == none) {
             group_of[cell_of[i]] = 0;
             groups.push_back({copy.model, together, cell_of[i], 0});
@@ -1123,9 +1150,11 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         const bool skinned = !drawable.meshes[mesh].rigid;
         const bool sunlit = lighting[first_instance] == in_the_sun;
         const Pipelines& kind = pipelines_[skinned ? 1 : 0][sunlit ? 1 : 0];
+        const bool turned_round = mirrored[drawn[first_instance]];
         // The pass of the blended batches culls by the model alone.
-        const VkPipeline pipeline = in_blended_pass                        ? kind.blended
+        const VkPipeline pipeline = in_blended_pass ? (turned_round ? kind.blended_mirrored : kind.blended)
                                     : traits.has(TextureTraits::TwoSided) ? kind.two_sided
+                                    : turned_round                        ? kind.one_sided_mirrored
                                                                           : kind.one_sided;
         if (pipeline != bound) {
             vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);

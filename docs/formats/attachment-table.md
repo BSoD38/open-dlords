@@ -1,0 +1,147 @@
+# The attachment table
+
+What a creature wears and holds is drawn as models of their own, each hung on a bone of the
+creature's body. Which bone a thing goes to, which model is shown for it, and whether the
+creature is drawn mirrored are not in a data file. They are rules of the game's code and a
+few small tables in the executable.
+
+| | Collector's Edition (1.5C) | Steam Edition |
+|---|---|---|
+| Makes a creature's object | `0047dff0` | `00495510` |
+| Dresses a creature | `0047e580` | `004994a0` |
+| Attaches an item to a creature | `00510920` | `00532620` |
+| Picks the sockets of a body's shoulders | `0047e4c0` | `00495950` |
+| Picks the socket of a body's shield | `00425f00` | `00425a70` |
+| Table of sockets | `00610748` | `007557c0` |
+| Sockets | 28 | 28 |
+| Bodies | 162 | 162 |
+| Bodies that are never mirrored | 51 | 51 |
+| Models shown in place of an item's | 15 | 15 |
+| Pairs of shoulder pieces | 7 | 7 |
+
+Both releases have the same sockets, the same rules for every body and the same tables of
+models. How the game uses them is in
+[monsters-and-items.md](../systems/monsters-and-items.md#what-a-monster-wears-and-holds).
+
+## Sockets
+
+The code names a place on a body by a number, a socket. The table of sockets holds 28
+pointers to the names of bones, and the routine that attaches an item finds the bone of
+that name in the body's model with Granny's `GrannyFindBoneByName`: the name has to match
+letter for letter. The routine does not check the number against the table.
+
+The routine that dresses a creature names six sockets itself:
+
+| Socket | Bone | For |
+|---|---|---|
+| 0 | `HandRBase` | A weapon in the right hand |
+| 1 | `HandLBase` | A weapon in the left hand, a key, a light |
+| 10 | `HelmBase` | A helm, and hair that is not worn in place of the body's own |
+| 18 | `UARBase` | The right piece of a pair worn on the upper arms |
+| 19 | `UALBase` | The left one |
+| 20 | `GemBase` | A gem |
+
+It asks two other routines for the sockets of a shield and of shoulder pieces, which go by
+the body. The names of the other sockets speak of sheaths, breath, nostrils and eyes. Where
+the game uses those was not read.
+
+## The rules of a body
+
+A body is a number of the [body table](body-table.md).
+
+- **Mirrored.** The routine that makes a creature's object marks the object of a monster
+  whose creature number is odd as mirrored, unless its body is one of a list that the
+  routine holds: 51 of the 162 bodies. A body past the table is mirrored.
+- **The shield.** One routine gives the socket of a creature's shield by its body. 78
+  bodies carry it on `ShieldLBase`, socket 15, and 34 on `ShieldBase01`, socket 3, which
+  a body past the table gets too. One has socket 2. For 49 bodies the routine gives -1,
+  and such a creature shows no shield.
+- **The shoulders.** Another routine gives the socket of the left shoulder and that of the
+  right one. 94 bodies have `ShoulderLeftBase` and `ShoulderRightBase`, sockets 12 and 11,
+  as a body past the table does, and 68 have `ShoulderLBase` and `ShoulderRBase`, sockets
+  17 and 16.
+
+## Models shown in place of an item's
+
+An item names the model it lies in the world as, a number of the
+[item-model table](item-model-table.md). The routine that attaches an item to a creature
+looks that model up for the creature's body before it loads it.
+
+- A table of 15 records of 12 bytes: a body, a model, and the model to show in its place.
+  The first record that has both the body and the model counts. Nine bodies have such
+  records, one of them five.
+- A table of 7 records of 16 bytes: a body, the model of a pair of shoulder pieces, and
+  the models of its right and its left piece. Two routines read it, one for each side.
+  The item of a pair names one model for both pieces, and a body that is not in the table
+  shows that one on both shoulders.
+
+## Getting the table
+
+The running engine never opens the executable. The import step that writes the
+[item table](item-table.md#getting-the-table) also writes these rules, to `attachments.odl`.
+
+```sh
+dltool import <game-dir> <out-dir>              # writes <out-dir>/attachments.odl among others
+dltool attachments <out-dir>/attachments.odl    # the sockets, each body's rules, the models
+```
+
+The importer (`extract_attachments`) works without fixed addresses:
+
+1. It looks for the text `HandRBase` and for a table of pointers in the data that starts
+   with it. The game never checks a socket's number, so the table is taken to be as long
+   as names of bones follow one another.
+2. It looks for the text `DAK: INVALID ATTACHITEM RECORD FOR OBJECT: %d`, which the
+   routine that attaches an item reports when it is handed none. The routine that dresses
+   a creature is the one that calls it in the most places, four at the least.
+3. It runs each routine that the dresser calls in the importer's x86 interpreter, for
+   every body of the body table and for one number past them. The one that picks the
+   shoulders takes a body and a side and has to give a socket of the table for each. The
+   one that picks the shield takes a creature: what it reads first of the game's memory
+   is the creature's body, and the importer hands it one body after another there. One
+   routine and no more has to fit each of the two.
+4. The routine that makes a creature's object is one that calls the set-up of a body,
+   which the import of the [body table](body-table.md#getting-the-table) has found, in two
+   places or more. The importer runs it for an odd creature and an even one of each body,
+   with every routine it calls stood in for by one that hands back the same empty block
+   of memory. The one byte of that block that is 1 for the odd creature and 0 for the even
+   one is the mark, and a body whose odd creature lacks it is never mirrored.
+5. Among the routines that the attaching routine calls it looks for those that take a body
+   and a model and give the model back unchanged for numbers that no table holds. It runs
+   each with the body and the model of every record that the routine reads, and notes
+   where the routine reads the body, the model and what it gives. One table has to be read
+   by a single routine and one by two, which is the table of the pairs.
+
+`odl::data::AttachmentTable` reads the imported file.
+
+### The imported file
+
+`attachments.odl` is little-endian: a 24-byte header, then the four parts.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | char[4] | `ODLA` |
+| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x08 | u64 | Size of the executable the table came from |
+| 0x10 | u64 | 64-bit FNV-1a hash of that executable |
+
+| Part | Layout |
+|---|---|
+| Sockets | u32 count, then for each a u8 length and the name of its bone |
+| Rules of a body past the table | 4 bytes, as below |
+| Rules of the bodies | u32 count, then 4 bytes for each body in order of its number |
+| Models shown in place of an item's | u32 count, then three i32 each: body, model, model shown |
+| Pairs of shoulder pieces | u32 count, then four i32 each: body, model, right piece, left piece |
+
+The rules of a body:
+
+| Type | Meaning |
+|---|---|
+| u8 | 1 when an odd creature of the body is mirrored, 0 when none is |
+| u8 | Socket of the shield, 0xFF for none |
+| u8 | Socket of the left shoulder |
+| u8 | Socket of the right shoulder |
+
+A file holds at most 64 sockets, 1,024 bodies and 1,024 records of either table of models,
+and a socket of a body has to be one of the file's.
+
+Imported files are original data and stay out of the repository.

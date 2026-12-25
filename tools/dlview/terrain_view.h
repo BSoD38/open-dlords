@@ -34,6 +34,8 @@ struct TerrainOptions {
     bool placed = true;
     // The monsters and the items among what is placed on it by hand. None without the props.
     bool monsters = true;
+    // What the monsters wear and hold.
+    bool gear = true;
     bool items = true;
     bool fog = true;
     // The stars, the moon and the clouds.

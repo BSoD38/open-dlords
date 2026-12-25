@@ -1,0 +1,76 @@
+#pragma once
+
+#include "engine/data/source_id.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace odl::data {
+
+// What the game's code has about what a creature wears and holds, by the creature's body: the
+// bones a thing is attached to, the models that take the place of an item's own, and which
+// bodies are drawn mirrored. The importer takes it from the game executable.
+struct AttachmentTable {
+    static constexpr std::string_view file_name = "attachments.odl";
+    static constexpr std::size_t max_sockets = 64;
+    static constexpr std::size_t max_bodies = 1024;
+    static constexpr std::size_t max_replacements = 1024;
+    static constexpr std::size_t max_socket_name = 63;
+
+    struct BodyRules {
+        // Every creature of the body whose number is odd is drawn mirrored.
+        bool mirrored_when_odd = true;
+        // Sockets, by their numbers. The code has none for the shield of some bodies.
+        std::optional<std::uint8_t> shield;
+        std::uint8_t left_shoulder = 0;
+        std::uint8_t right_shoulder = 0;
+
+        bool operator==(const BodyRules&) const = default;
+    };
+
+    // The model a creature of a body shows in place of the one that an item names.
+    struct Replacement {
+        std::int32_t body = 0;
+        std::int32_t model = 0;
+        std::int32_t shown_as = 0;
+
+        bool operator==(const Replacement&) const = default;
+    };
+
+    // The models of the two sides of a pair of shoulder pieces, in place of the one model that
+    // the item names.
+    struct ShoulderPair {
+        std::int32_t body = 0;
+        std::int32_t model = 0;
+        std::int32_t right = 0;
+        std::int32_t left = 0;
+
+        bool operator==(const ShoulderPair&) const = default;
+    };
+
+    SourceId source;
+    // The name of the bone that each socket is, by the socket's number.
+    std::vector<std::string> sockets;
+    // By the number of the body.
+    std::vector<BodyRules> bodies;
+    // What the code has for a body past those.
+    BodyRules other_bodies;
+    std::vector<Replacement> replacements;
+    std::vector<ShoulderPair> shoulder_pairs;
+
+    const BodyRules& rules(std::int32_t body) const;
+    // The model itself where the code has none in its place. The first that fits counts.
+    std::int32_t shown_as(std::int32_t body, std::int32_t model) const;
+    const ShoulderPair* shoulder_pair(std::int32_t body, std::int32_t model) const;
+
+    static bool valid_socket(std::string_view name);
+    static AttachmentTable parse(std::span<const std::byte> file);
+    std::vector<std::byte> serialize() const;
+};
+
+} // namespace odl::data

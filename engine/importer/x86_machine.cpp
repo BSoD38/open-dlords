@@ -232,8 +232,13 @@ void X86Machine::set_reg(int index, std::uint32_t value, int bytes) {
 }
 
 std::uint32_t X86Machine::load(const Operand& operand, int bytes) const {
-    return operand.is_register ? get_reg(static_cast<int>(operand.location), bytes)
-                               : read_value(operand.location, bytes);
+    if (operand.is_register) {
+        return get_reg(static_cast<int>(operand.location), bytes);
+    }
+    if (load_hook_ && !in_stack(operand.location)) {
+        load_hook_(operand.location);
+    }
+    return read_value(operand.location, bytes);
 }
 
 void X86Machine::store(const Operand& operand, std::uint32_t value, int bytes) {

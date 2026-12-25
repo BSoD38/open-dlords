@@ -172,9 +172,10 @@ struct Drawable {
     // for a mesh or a vertex that is not there.
     std::vector<formats::Vec3> posed_positions(const Posture& posture, std::size_t mesh,
                                                std::span<const std::uint32_t> vertices) const;
-    // Where the first bone of that name of the first model is in `posture`, in the axes of the
-    // file. Nothing when the model has no such bone. The case of the letters counts, as it does to
-    // Granny's FindBoneByName.
+    // The number of the first bone of that name in the first model. Nothing when the model has no
+    // such bone. The case of the letters counts, as it does to Granny's FindBoneByName.
+    std::optional<std::size_t> bone_of(std::string_view name) const;
+    // Where that bone is in `posture`, in the axes of the file.
     std::optional<formats::Vec3> bone_place(const Posture& posture, std::string_view name) const;
 };
 

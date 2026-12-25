@@ -1,5 +1,6 @@
 #include "byte_builder.h"
 
+#include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
@@ -16,6 +17,7 @@
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -547,6 +549,125 @@ TEST_CASE("ItemModelTable file") {
         CHECK_THROWS_WITH_AS(table.serialize(), "item model table: too many models", FormatError);
         table.models.pop_back();
         CHECK(ItemModelTable::parse(table.serialize()).models.size() == ItemModelTable::max_models);
+    }
+}
+
+TEST_CASE("AttachmentTable file") {
+    AttachmentTable table;
+    table.source = {977, 0x1020304050607080ULL};
+    table.sockets = {"HandRBase", "HandLBase", "Bip01 Spine2", "CrownTop"};
+    table.bodies = {{true, std::uint8_t{2}, 3, 1}, {false, std::nullopt, 1, 0}};
+    table.other_bodies = {true, std::uint8_t{3}, 2, 1};
+    table.replacements = {{1, 40, 41}, {3, -1, 43}, {1, 40, 99}};
+    table.shoulder_pairs = {{0, 20, 21, 22}, {0, 20, 77, 78}};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip") {
+        CHECK(file.size() == 24 + 4 + (1 + 9) + (1 + 9) + (1 + 12) + (1 + 8) + 4 + 4 + 2 * 4 + 4 + 3 * 12 + 4 + 2 * 16);
+        const auto loaded = AttachmentTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.sockets == table.sockets);
+        CHECK(loaded.bodies == table.bodies);
+        CHECK(loaded.other_bodies == table.other_bodies);
+        CHECK(loaded.replacements == table.replacements);
+        CHECK(loaded.shoulder_pairs == table.shoulder_pairs);
+    }
+    SUBCASE("has for a body past its list what the code has for any other") {
+        CHECK(table.rules(1) == table.bodies[1]);
+        CHECK(table.rules(2) == table.other_bodies);
+        CHECK(table.rules(-1) == table.other_bodies);
+    }
+    SUBCASE("gives the model shown in place of an item's, the first that fits, or the item's own") {
+        CHECK(table.shown_as(1, 40) == 41);
+        CHECK(table.shown_as(3, -1) == 43);
+        CHECK(table.shown_as(3, 40) == 40);
+        CHECK(table.shown_as(2, 40) == 40);
+        REQUIRE(table.shoulder_pair(0, 20) != nullptr);
+        CHECK(*table.shoulder_pair(0, 20) == AttachmentTable::ShoulderPair{0, 20, 21, 22});
+        CHECK(table.shoulder_pair(1, 20) == nullptr);
+        CHECK(table.shoulder_pair(0, 21) == nullptr);
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(AttachmentTable::parse(wrong_magic), FormatError);
+        CHECK_THROWS_AS(AttachmentTable::parse(ItemModelTable{}.serialize()), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(AttachmentTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(AttachmentTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(AttachmentTable::parse(longer), "attachment table: more data than the table takes",
+                             FormatError);
+        auto endless = file;
+        endless[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(AttachmentTable::parse(endless), "attachment table: more than the table takes",
+                             FormatError);
+    }
+    SUBCASE("rejects a body that is neither mirrored nor not, and one with a socket it does not have") {
+        const std::size_t other_bodies = 24 + 4 + (1 + 9) + (1 + 9) + (1 + 12) + (1 + 8);
+        auto neither = file;
+        neither[other_bodies] = std::byte{2};
+        CHECK_THROWS_WITH_AS(AttachmentTable::parse(neither),
+                             "attachment table: a body that is neither mirrored nor not", FormatError);
+        for (const std::size_t field : {1U, 2U, 3U}) {
+            auto past_the_sockets = file;
+            past_the_sockets[other_bodies + field] = std::byte{4};
+            CHECK_THROWS_WITH_AS(AttachmentTable::parse(past_the_sockets),
+                                 "attachment table: a body with a socket that the table does not have", FormatError);
+        }
+        auto without_shield = file;
+        without_shield[other_bodies + 1] = std::byte{0xFF};
+        CHECK(!AttachmentTable::parse(without_shield).other_bodies.shield);
+    }
+    SUBCASE("holds only what makes sense") {
+        const std::string unfit = "attachment table: a body with a socket that the table does not have";
+        auto changed = table;
+        changed.bodies[0].shield = 4;
+        CHECK_THROWS_WITH_AS(changed.serialize(), unfit.c_str(), FormatError);
+        changed = table;
+        changed.bodies[1].left_shoulder = 4;
+        CHECK_THROWS_WITH_AS(changed.serialize(), unfit.c_str(), FormatError);
+        changed = table;
+        changed.other_bodies.right_shoulder = 200;
+        CHECK_THROWS_WITH_AS(changed.serialize(), unfit.c_str(), FormatError);
+
+        changed = table;
+        changed.sockets.clear();
+        CHECK_THROWS_WITH_AS(changed.serialize(), "attachment table: no sockets", FormatError);
+        for (const auto& name : {std::string(), std::string("Hand\tBase"), std::string(64, 'B')}) {
+            changed = table;
+            changed.sockets[1] = name;
+            CHECK(!AttachmentTable::valid_socket(name));
+            CHECK_THROWS_WITH_AS(changed.serialize(), "attachment table: a socket without a bone's name",
+                                 FormatError);
+        }
+        CHECK(AttachmentTable::valid_socket(std::string(63, 'B')));
+        CHECK(AttachmentTable::valid_socket("Bip01 R Hand"));
+    }
+    SUBCASE("refuses more than a file may hold") {
+        const std::string too_many = "attachment table: more than the table takes";
+        auto changed = table;
+        changed.sockets.assign(AttachmentTable::max_sockets + 1, "Base");
+        CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
+        changed.sockets.pop_back();
+        changed.bodies.assign(AttachmentTable::max_bodies, table.bodies[1]);
+        changed.replacements.assign(AttachmentTable::max_replacements, {1, 2, 3});
+        changed.shoulder_pairs.assign(AttachmentTable::max_replacements, {1, 2, 3, 4});
+        const auto loaded = AttachmentTable::parse(changed.serialize());
+        CHECK(loaded.sockets.size() == AttachmentTable::max_sockets);
+        CHECK(loaded.bodies.size() == AttachmentTable::max_bodies);
+        changed.bodies.push_back(table.bodies[1]);
+        CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
+        changed.bodies.pop_back();
+        changed.replacements.push_back({1, 2, 3});
+        CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
+        changed.replacements.pop_back();
+        changed.shoulder_pairs.push_back({1, 2, 3, 4});
+        CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
     }
 }
 

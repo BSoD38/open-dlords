@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/attachment_table.h"
 #include "engine/formats/picture.h"
 #include "engine/formats/terrain.h"
 #include "engine/formats/terrain_files.h"
@@ -15,11 +16,14 @@
 #include <deque>
 #include <exception>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <span>
+#include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace odl::terrain {
@@ -64,6 +68,12 @@ struct ScenerySource {
         // Reads the model of a body with the animation a monster of it stands in as its own.
         std::function<std::optional<model::Drawable>(std::size_t body)> body;
         std::function<std::optional<model::Drawable>(std::size_t model)> item_model;
+        // What the monsters wear, and which of them are mirrored. Without it they are bare and
+        // as their bodies are.
+        std::optional<data::AttachmentTable> attachments{};
+        // Reads the model of an item for a body that wears it on its own skeleton, with the
+        // animation a monster of the body stands in. A loader calls it once for the two.
+        std::function<std::optional<model::Drawable>(std::size_t model, std::size_t body)> worn{};
     };
     std::optional<Inhabitants> inhabitants{};
 };
@@ -77,6 +87,13 @@ struct GroundTexture {
 struct SceneryModel {
     // In the game's table of models, of bodies or of item models.
     std::size_t number = 0;
+    model::Drawable drawable;
+};
+
+struct WornModel {
+    // In the game's tables of item models and of bodies.
+    std::size_t item_model = 0;
+    std::size_t body = 0;
     model::Drawable drawable;
 };
 
@@ -103,7 +120,10 @@ struct LoadedBlock {
     Monsters monsters;
     Items items;
     std::vector<SceneryModel> bodies;
+    // Of the items and of what the monsters hold.
     std::vector<SceneryModel> item_models;
+    // Of what the monsters wear on their own skeletons.
+    std::vector<WornModel> worn;
     Cover cover;
     // The pictures of its ground cover, which come once as well.
     std::vector<CoverPicture> pictures;
@@ -150,6 +170,13 @@ private:
     Measured measured_;
     Measured measured_bodies_;
     Measured measured_item_models_;
+    // The names of the bones of the first model of each body met so far.
+    using Bones = std::unordered_map<std::size_t, std::vector<std::string>>;
+    Bones bones_of_bodies_;
+    // Whether each model worn on a body's skeleton that was met so far can be had, by the
+    // numbers of the model and of the body.
+    using Worn = std::map<std::pair<std::size_t, std::size_t>, bool>;
+    Worn worn_;
     // How many times as high as wide the picture of each kind of sprite met so far is; none for
     // a kind whose picture cannot be had.
     std::unordered_map<std::size_t, std::optional<std::uint32_t>> tall_;

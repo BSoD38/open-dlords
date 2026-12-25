@@ -37,6 +37,7 @@ public:
     // False lets the call go ahead.
     using CallHook = std::function<bool(X86Machine&, std::uint32_t target)>;
     using StoreHook = std::function<void(std::uint32_t address, std::uint32_t value)>;
+    using LoadHook = std::function<void(std::uint32_t address)>;
 
     explicit X86Machine(const PeImage& image);
 
@@ -54,6 +55,9 @@ public:
     void replace_calls(CallHook hook) { call_hook_ = std::move(hook); }
     // Runs `hook` after every four-byte store that an instruction makes outside the stack.
     void watch_stores(StoreHook hook) { store_hook_ = std::move(hook); }
+    // Runs `hook` before every load from outside the stack that the operand of an instruction
+    // names.
+    void watch_loads(LoadHook hook) { load_hook_ = std::move(hook); }
     // Makes the pages that hold a range readable and writable, zero-filled.
     void map(std::uint32_t address, std::uint32_t size);
 
@@ -117,6 +121,7 @@ private:
     std::unordered_set<std::uint32_t> mapped_pages_;
     CallHook call_hook_;
     StoreHook store_hook_;
+    LoadHook load_hook_;
     std::array<std::uint32_t, 8> regs_{};
     std::uint32_t eip_ = 0;
     std::uint32_t instruction_ = 0;

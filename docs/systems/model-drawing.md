@@ -175,7 +175,21 @@ A creature's model is placed by the same routine: at the creature's position, by
 angles, of which a placed monster has only its heading, and at the scale of its body
 ([monsters-and-items.md](monsters-and-items.md#a-monster)).
 
-`odl::model::placement` makes the matrix of these steps.
+`odl::model::placement` makes the matrix of these steps, and `odl::model::mirrored` turns
+its first axis round.
+
+### Where a thing is that an object holds
+
+An object can have others attached, each at a bone of its model
+([monsters-and-items.md](monsters-and-items.md#where-a-piece-is-drawn)). The game takes
+the bone's place in the object's pose and brings it through the object's placement, with
+the first axis turned round for a mirrored object (`0048dad0`, `00472fa0`). The attached
+object keeps the bone's axes at its own scale: the game divides them by the scale of the
+object that holds it and multiplies them by the scale of its own model. The division is
+left out for a scale of 0.
+
+`odl::render::ModelRenderer::held` gives the copy of a model as a placed body holds it at
+a bone, from the body's placement, its posture and `odl::model::size_against_body`.
 
 ## The light
 
@@ -413,6 +427,8 @@ object as they come:
 - A copy that stands as its model was posed is left out when the sphere around all the
   model's vertices lies beyond one side of the frustum (`odl::render::Frustum`). A copy in
   a posture of its own is always drawn: where its vertices are is not measured.
+- A copy whose placement mirrors its model is drawn with pipelines of its own, which cull
+  the clockwise faces. Such copies are sorted and instanced apart from the others.
 - The copies left are sorted into 32 slices of the view's depth, each as many times as
   deep as the one before it (`odl::render::DepthSlices`), and drawn from the nearest slice
   to the farthest, so that the depth test spares the card most of what is hidden.
@@ -588,8 +604,8 @@ none with such a name.
   `AccumulationFlags`.
 - Several animations at once. The game plays one over another on a creature and eases
   them in and out ([creature-animation.md](creature-animation.md)).
-- Mirrored objects, fading, shadows, and the pictures of `grn_texture/` that take the place
-  of a character's textures.
+- Fading, shadows, and the pictures of `grn_texture/` that take the place of a
+  character's textures.
 - Leaving out a copy in a posture of its own that is out of sight: an animation has no
   bounds yet.
 

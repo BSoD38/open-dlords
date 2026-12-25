@@ -1,0 +1,159 @@
+#include "engine/data/attachment_table.h"
+
+#include "engine/data/imported_file.h"
+
+#include <algorithm>
+
+namespace odl::data {
+
+using formats::ByteReader;
+using formats::FormatError;
+
+namespace {
+
+constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'A'}};
+// Raise whenever the layout or the meaning of a field changes.
+constexpr std::uint32_t format_version = 1;
+constexpr std::uint8_t no_socket = 0xFF;
+
+bool within(const AttachmentTable& table, const AttachmentTable::BodyRules& rules) {
+    const auto count = table.sockets.size();
+    return rules.shield.value_or(0) < count && rules.left_shoulder < count && rules.right_shoulder < count;
+}
+
+void require_whole(const AttachmentTable& table) {
+    if (table.sockets.empty()) {
+        throw FormatError("attachment table: no sockets");
+    }
+    if (table.sockets.size() > AttachmentTable::max_sockets || table.bodies.size() > AttachmentTable::max_bodies ||
+        table.replacements.size() > AttachmentTable::max_replacements ||
+        table.shoulder_pairs.size() > AttachmentTable::max_replacements) {
+        throw FormatError("attachment table: more than the table takes");
+    }
+    if (!std::all_of(table.sockets.begin(), table.sockets.end(), AttachmentTable::valid_socket)) {
+        throw FormatError("attachment table: a socket without a bone's name");
+    }
+    const auto fits = [&table](const AttachmentTable::BodyRules& rules) { return within(table, rules); };
+    if (!fits(table.other_bodies) || !std::all_of(table.bodies.begin(), table.bodies.end(), fits)) {
+        throw FormatError("attachment table: a body with a socket that the table does not have");
+    }
+}
+
+void append_rules(std::vector<std::byte>& file, const AttachmentTable::BodyRules& rules) {
+    append(file, rules.mirrored_when_odd ? 1 : 0, 1);
+    append(file, rules.shield.value_or(no_socket), 1);
+    append(file, rules.left_shoulder, 1);
+    append(file, rules.right_shoulder, 1);
+}
+
+AttachmentTable::BodyRules read_rules(ByteReader& reader) {
+    AttachmentTable::BodyRules rules;
+    const auto mirrored = reader.read<std::uint8_t>();
+    if (mirrored > 1) {
+        throw FormatError("attachment table: a body that is neither mirrored nor not");
+    }
+    rules.mirrored_when_odd = mirrored == 1;
+    if (const auto shield = reader.read<std::uint8_t>(); shield != no_socket) {
+        rules.shield = shield;
+    }
+    rules.left_shoulder = reader.read<std::uint8_t>();
+    rules.right_shoulder = reader.read<std::uint8_t>();
+    return rules;
+}
+
+std::uint32_t read_count(ByteReader& reader, std::size_t most) {
+    const auto count = reader.read<std::uint32_t>();
+    if (count > most) {
+        throw FormatError("attachment table: more than the table takes");
+    }
+    return count;
+}
+
+} // namespace
+
+const AttachmentTable::BodyRules& AttachmentTable::rules(std::int32_t body) const {
+    return body >= 0 && static_cast<std::size_t>(body) < bodies.size() ? bodies[static_cast<std::size_t>(body)]
+                                                                         : other_bodies;
+}
+
+std::int32_t AttachmentTable::shown_as(std::int32_t body, std::int32_t model) const {
+    const auto found = std::find_if(replacements.begin(), replacements.end(), [&](const Replacement& replacement) {
+        return replacement.body == body && replacement.model == model;
+    });
+    return found != replacements.end() ? found->shown_as : model;
+}
+
+const AttachmentTable::ShoulderPair* AttachmentTable::shoulder_pair(std::int32_t body, std::int32_t model) const {
+    const auto found = std::find_if(shoulder_pairs.begin(), shoulder_pairs.end(),
+                                    [&](const ShoulderPair& pair) { return pair.body == body && pair.model == model; });
+    return found != shoulder_pairs.end() ? &*found : nullptr;
+}
+
+bool AttachmentTable::valid_socket(std::string_view name) {
+    return !name.empty() && name.size() <= max_socket_name &&
+           std::all_of(name.begin(), name.end(), [](char c) { return c >= ' ' && c <= '~'; });
+}
+
+AttachmentTable AttachmentTable::parse(std::span<const std::byte> file) {
+    ByteReader reader(file);
+    AttachmentTable table;
+    table.source = read_imported_file_start(reader, magic, format_version, "attachment table");
+    table.sockets.resize(read_count(reader, max_sockets));
+    for (auto& socket : table.sockets) {
+        socket = read_text(reader);
+    }
+    table.other_bodies = read_rules(reader);
+    table.bodies.resize(read_count(reader, max_bodies));
+    for (auto& rules : table.bodies) {
+        rules = read_rules(reader);
+    }
+    table.replacements.resize(read_count(reader, max_replacements));
+    for (auto& replacement : table.replacements) {
+        replacement.body = reader.read<std::int32_t>();
+        replacement.model = reader.read<std::int32_t>();
+        replacement.shown_as = reader.read<std::int32_t>();
+    }
+    table.shoulder_pairs.resize(read_count(reader, max_replacements));
+    for (auto& pair : table.shoulder_pairs) {
+        pair.body = reader.read<std::int32_t>();
+        pair.model = reader.read<std::int32_t>();
+        pair.right = reader.read<std::int32_t>();
+        pair.left = reader.read<std::int32_t>();
+    }
+    if (!reader.at_end()) {
+        throw FormatError("attachment table: more data than the table takes");
+    }
+    require_whole(table);
+    return table;
+}
+
+std::vector<std::byte> AttachmentTable::serialize() const {
+    require_whole(*this);
+    const auto number = [](std::int32_t value) { return static_cast<std::uint32_t>(value); };
+    auto file = start_imported_file(magic, format_version, source);
+    append(file, sockets.size(), 4);
+    for (const auto& socket : sockets) {
+        append_text(file, socket);
+    }
+    append_rules(file, other_bodies);
+    append(file, bodies.size(), 4);
+    for (const auto& rules : bodies) {
+        append_rules(file, rules);
+    }
+    append(file, replacements.size(), 4);
+    for (const auto& replacement : replacements) {
+        append(file, number(replacement.body), 4);
+        append(file, number(replacement.model), 4);
+        append(file, number(replacement.shown_as), 4);
+    }
+    append(file, shoulder_pairs.size(), 4);
+    for (const auto& pair : shoulder_pairs) {
+        append(file, number(pair.body), 4);
+        append(file, number(pair.model), 4);
+        append(file, number(pair.right), 4);
+        append(file, number(pair.left), 4);
+    }
+    return file;
+}
+
+} // namespace odl::data

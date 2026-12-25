@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
@@ -80,6 +81,12 @@ public:
     // The model keeps its file's own where the body has no such animation that Granny plays on
     // it. Nothing when the game has no file for the body.
     std::optional<odl::model::Drawable> load_body(std::size_t body) const;
+    // What the game's code has about what a creature wears.
+    const odl::data::AttachmentTable& attachments() const { return attachments_; }
+    // The model of an item as a body wears it in place of hair: on bones of its own, which the
+    // animation that a monster of the body stands in moves as it moves the body's. Nothing as
+    // for `load_item_model`.
+    std::optional<odl::model::Drawable> load_worn(std::size_t item_model, std::size_t body) const;
     // The bodies of the game's table that are made of the model of `files()[index]`.
     std::vector<std::size_t> bodies_of(std::size_t index) const;
     // The place in `files` of a body's model. Throws when the game has no file for the body.
@@ -93,6 +100,9 @@ public:
 private:
     // The place in `files_` of the file the game opens for a name of one of its tables.
     std::optional<std::size_t> opened(std::string_view name) const;
+    // Gives `drawable` the animation that a monster of a body stands in, where the game has the
+    // file and Granny plays it on the drawable's first model.
+    void stand_as(odl::model::Drawable& drawable, const odl::data::Body& body) const;
 
     std::filesystem::path cache_dir_;
     std::filesystem::path sprite_dir_;
@@ -102,6 +112,7 @@ private:
     odl::data::BodyTable bodies_;
     odl::data::ItemTable items_;
     odl::data::ItemModelTable item_models_;
+    odl::data::AttachmentTable attachments_;
     odl::data::PropLightTable prop_lights_;
     std::vector<std::filesystem::path> files_;
     // By file name in lower case.

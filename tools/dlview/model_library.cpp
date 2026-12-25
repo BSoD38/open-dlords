@@ -64,6 +64,7 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
     bodies_ = data::BodyTable::parse(formats::read_file(import_dir / data::BodyTable::file_name));
     items_ = data::ItemTable::parse(formats::read_file(import_dir / data::ItemTable::file_name));
     item_models_ = data::ItemModelTable::parse(formats::read_file(import_dir / data::ItemModelTable::file_name));
+    attachments_ = data::AttachmentTable::parse(formats::read_file(import_dir / data::AttachmentTable::file_name));
     prop_lights_ = data::PropLightTable::parse(formats::read_file(import_dir / data::PropLightTable::file_name));
     sprites_ = data::SpriteKindTable::parse(formats::read_file(import_dir / data::SpriteKindTable::file_name));
 
@@ -136,10 +137,15 @@ std::optional<model::Drawable> ModelLibrary::load_body(std::size_t body) const {
     }
     auto drawable = load(files_[*file]);
     add_leaves(drawable, entry.model);
+    stand_as(drawable, entry);
+    return drawable;
+}
+
+void ModelLibrary::stand_as(model::Drawable& drawable, const data::Body& body) const {
     if (drawable.models.empty()) {
-        return drawable;
+        return;
     }
-    for (const auto& animation : bodies_.animations(entry, entry.style)) {
+    for (const auto& animation : bodies_.animations(body, body.style)) {
         const auto standing = animation.number == 0 ? opened(animation.file) : std::nullopt;
         if (!standing) {
             continue;
@@ -148,6 +154,13 @@ std::optional<model::Drawable> ModelLibrary::load_body(std::size_t body) const {
             drawable.animation = std::move(played);
         }
         break;
+    }
+}
+
+std::optional<model::Drawable> ModelLibrary::load_worn(std::size_t item_model, std::size_t body) const {
+    auto drawable = load_item_model(item_model);
+    if (drawable) {
+        stand_as(*drawable, bodies_.body(body));
     }
     return drawable;
 }

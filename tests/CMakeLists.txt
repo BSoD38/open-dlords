@@ -18,6 +18,7 @@ add_executable(odl_tests
     gr2_texture_test.cpp
     level_doors_test.cpp
     level_floor_test.cpp
+    level_gear_test.cpp
     level_inhabitants_test.cpp
     level_mesh_test.cpp
     level_lighting_test.cpp

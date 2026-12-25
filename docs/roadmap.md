@@ -154,7 +154,12 @@
 - [x] Standalone viewer: the monsters and the items placed in the levels and on the
       overworld, each where the game puts it
       ([systems/monsters-and-items.md](systems/monsters-and-items.md))
-- [ ] Standalone viewer: what a monster wears and holds, and mirrored creatures
+- [x] Standalone viewer: what a monster wears and holds, each piece at its bone, and the
+      mirroring of every second monster
+      ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds),
+      [formats/attachment-table.md](formats/attachment-table.md))
+- [ ] Standalone viewer: the textures and the parts of a body that change with what a
+      creature wears
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in the card's own memory, where those of the terrain and of a level's walls are,
       and each placed copy of a model stands in a posture of its own

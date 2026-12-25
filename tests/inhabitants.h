@@ -18,6 +18,7 @@ struct MonsterOf {
     std::uint32_t flags = 0;
     std::int32_t radius = 0;
     std::int16_t height = 0;
+    std::vector<odl::formats::MonsterRecord::Gear> gear = {};
 };
 
 // A table of monsters numbered from 1.
@@ -28,7 +29,11 @@ inline odl::formats::RecordTable monsters_of(const std::vector<MonsterOf>& monst
     for (const auto& monster : monsters) {
         ByteBuilder record;
         record.fixed_text("monster", 22).pad_to(0x26).i16(monster.height).pad_to(0x98).i32(monster.radius);
-        record.pad_to(0xB0).i16(monster.body).pad_to(0x130).u32(monster.flags);
+        record.pad_to(0xB0).i16(monster.body).pad_to(0xBC);
+        for (const auto& piece : monster.gear) {
+            record.u8(piece.placement).u8(piece.chance).u16(piece.item);
+        }
+        record.pad_to(0x130).u32(monster.flags);
         table.append(record.pad_to(MonsterRecord::size));
     }
     return odl::formats::RecordTable::parse(table.bytes, MonsterRecord::size);

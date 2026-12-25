@@ -1,6 +1,7 @@
 odl_module(importer
     USES data formats
     SOURCES
+        attachment_extraction.cpp
         body_extraction.cpp
         code_search.cpp
         fog_colours.cpp

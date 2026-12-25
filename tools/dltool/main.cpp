@@ -1,3 +1,4 @@
+#include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
@@ -251,7 +252,8 @@ int cmd_import(std::span<const std::string> args) {
     for (const auto name : {odl::data::ItemTable::file_name, odl::data::SegmentTable::file_name,
                             odl::data::SpriteKindTable::file_name, odl::data::ModelTable::file_name,
                             odl::data::ItemModelTable::file_name, odl::data::TextureRules::file_name,
-                            odl::data::BodyTable::file_name, odl::data::PropLightTable::file_name}) {
+                            odl::data::BodyTable::file_name, odl::data::PropLightTable::file_name,
+                            odl::data::AttachmentTable::file_name}) {
         std::cout << "wrote " << (fs::path(args[1]) / name).string() << '\n';
     }
     return 0;
@@ -491,6 +493,36 @@ int cmd_itemmodels(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_attachments(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <attachments.odl>");
+    }
+    const auto table = odl::data::AttachmentTable::parse(read_file(args[0]));
+    for (std::size_t number = 0; number < table.sockets.size(); ++number) {
+        std::cout << "socket " << number << '\t' << table.sockets[number] << '\n';
+    }
+    const auto print = [](const odl::data::AttachmentTable::BodyRules& rules) {
+        std::cout << "\tshield " << (rules.shield ? std::to_string(*rules.shield) : "-") << "\tshoulders "
+                  << int{rules.left_shoulder} << ' ' << int{rules.right_shoulder}
+                  << (rules.mirrored_when_odd ? "\tmirrored when odd" : "") << '\n';
+    };
+    for (std::size_t number = 0; number < table.bodies.size(); ++number) {
+        std::cout << "body " << number;
+        print(table.bodies[number]);
+    }
+    std::cout << "other bodies";
+    print(table.other_bodies);
+    for (const auto& replacement : table.replacements) {
+        std::cout << "body " << replacement.body << "\tmodel " << replacement.model << "\tshown as "
+                  << replacement.shown_as << '\n';
+    }
+    for (const auto& pair : table.shoulder_pairs) {
+        std::cout << "body " << pair.body << "\tpair " << pair.model << "\tright " << pair.right << "\tleft "
+                  << pair.left << '\n';
+    }
+    return 0;
+}
+
 int cmd_proplights(std::span<const std::string> args) {
     if (args.size() != 1) {
         throw std::runtime_error("expected <prop_lights.odl>");
@@ -612,6 +644,10 @@ constexpr Command commands[] = {
      "List the models of an imported model table with their light factors, animations and leaves", cmd_models},
     {"itemmodels", "<item_models.odl>",
      "List the models of items of an imported table, with the scale each is drawn at", cmd_itemmodels},
+    {"attachments", "<attachments.odl>",
+     "List an imported table of attachments: the bone of each socket, the sockets and the mirroring of each "
+     "body, and the models shown in place of an item's",
+     cmd_attachments},
     {"proplights", "<prop_lights.odl>",
      "List the lights of an imported table of prop lights: the kind of prop, what a light falls on, its colour, "
      "range and place; then the usual light factors and the kinds of prop that are lit another way",

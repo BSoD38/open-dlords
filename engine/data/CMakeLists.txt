@@ -1,6 +1,7 @@
 odl_module(data
     USES formats
     SOURCES
+        attachment_table.cpp
         body_table.cpp
         item_model_table.cpp
         item_table.cpp

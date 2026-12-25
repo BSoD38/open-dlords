@@ -9,7 +9,8 @@ namespace odl::level {
 using formats::MonsterRecord;
 
 std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& monsters,
-                                const data::BodyTable& bodies, bool with_terrain, const RestingPlace& resting_place) {
+                                const data::BodyTable& bodies, bool with_terrain, const RestingPlace& resting_place,
+                                const GearTables* gear) {
     if (spawn.monster == 0 || spawn.monster > monsters.count()) {
         return std::nullopt;
     }
@@ -24,6 +25,15 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
     }
     creature.placement = model::placement(creature.position, {0.0F, creature.heading, 0.0F},
                                           bodies.body(creature.body).model.scale);
+    creature.number = spawn.number;
+    if (gear != nullptr) {
+        creature.mirrored = mirrored(spawn.number, kind.body, gear->attachments);
+        if (creature.mirrored) {
+            creature.placement = model::mirrored(creature.placement);
+        }
+        const auto roll = seeded_roll(spawn.number * 0x10001U + spawn.monster);
+        creature.gear = attachments_of(kind, rolled_gear(kind, roll), *gear);
+    }
     const bool hides = (spawn.flags & Hides) != 0 && ((spawn.flags & HidesIndoors) != 0 || with_terrain) &&
                        (kind.flags & MonsterRecord::HidesInTheGround) != 0;
     creature.unseen = hides || (kind.flags & MonsterRecord::Unseen) != 0;
@@ -40,15 +50,17 @@ RestingPlace resting_place_in(const formats::LevelBsp& bsp) {
 }
 
 PlacedCreatures placed_creatures(const formats::LevelObjects& objects, const formats::RecordTable& monsters,
-                                 const data::BodyTable& bodies, const formats::LevelBsp& bsp, bool with_terrain) {
+                                 const data::BodyTable& bodies, const formats::LevelBsp& bsp, bool with_terrain,
+                                 const GearTables* gear, std::uint32_t first_number) {
     const auto resting_place = resting_place_in(bsp);
     PlacedCreatures placed;
+    std::uint32_t number = first_number;
     for (const auto& object : objects.objects) {
         if (object.kind != formats::LevelObjects::Kind::Monster) {
             continue;
         }
-        if (const auto creature = spawned({object.number, object.position, object.angles, object.options[0]},
-                                          monsters, bodies, with_terrain, resting_place)) {
+        const Spawn spawn{object.number, object.position, object.angles, object.options[0], number++};
+        if (const auto creature = spawned(spawn, monsters, bodies, with_terrain, resting_place, gear)) {
             placed.creatures.push_back(*creature);
         } else {
             ++placed.refused;

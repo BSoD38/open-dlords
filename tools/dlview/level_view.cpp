@@ -17,6 +17,7 @@
 #include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/model/drawable.h"
+#include "engine/model/placement.h"
 #include "engine/render/level_renderer.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
@@ -28,10 +29,12 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <map>
 #include <random>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 using namespace odl;
 
@@ -57,7 +60,8 @@ public:
     // `models` is nothing when the props are not wanted.
     Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, SkyView& sky,
           const LevelLibrary& library, const ModelLibrary* models, const LevelOptions& options)
-        : monsters_shown(options.monsters), items_shown(options.items), water_shown(options.water),
+        : monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
+          water_shown(options.water),
           party_light_shown(options.party_light), fog_shown(options.fog), sky_shown(options.sky),
           renderer_(renderer), prop_renderer_(prop_renderer), sky_(sky), library_(library), models_(models),
           options_(options), lens_(library.steam_release(), options.field_of_view),
@@ -66,6 +70,7 @@ public:
     Fly camera;
     bool props_shown = true;
     bool monsters_shown = true;
+    bool gear_shown = true;
     bool items_shown = true;
     bool water_shown = true;
     bool party_light_shown = true;
@@ -151,7 +156,23 @@ public:
             if (renderer_.fog) {
                 view.fog = render::Fog{glm::make_vec3(fog_->colour.data()), fog_->start, fog_->end};
             }
-            const auto in_sight = prop_renderer_.in_sight(view, props_);
+            auto in_sight = prop_renderer_.in_sight(view, props_);
+            props_in_sight_ = static_cast<std::size_t>(
+                std::count(in_sight.begin(), in_sight.begin() + static_cast<std::ptrdiff_t>(first_monster_), true));
+            const bool dressed = monsters_shown && gear_shown;
+            if (dressed) {
+                // What a creature holds can be in sight when its body is not, and is lit as the body.
+                held_.clear();
+                for (const auto& piece : pieces_) {
+                    held_.push_back(worn_by(props_[piece.monster], piece));
+                }
+                const auto held_in_sight = prop_renderer_.in_sight(view, held_);
+                for (std::size_t i = 0; i < pieces_.size(); ++i) {
+                    if (held_in_sight[i]) {
+                        in_sight[pieces_[i].monster] = true;
+                    }
+                }
+            }
             if (renderer_.lit) {
                 light_props(party_light_shown ? std::optional(party_light_.on_things(
                                                     level_.solids, feet,
@@ -162,7 +183,6 @@ public:
             }
             const auto& all = renderer_.lit ? props_ : props_in_the_viewers_light_;
             shown_.clear();
-            props_in_sight_ = 0;
             const auto take = [&](std::size_t from, std::size_t to, bool wanted) {
                 if (wanted) {
                     shown_.insert(shown_.end(), all.begin() + static_cast<std::ptrdiff_t>(from),
@@ -172,8 +192,11 @@ public:
             take(0, first_monster_, props_shown);
             take(first_monster_, first_item_, monsters_shown);
             take(first_item_, all.size(), items_shown);
-            props_in_sight_ = static_cast<std::size_t>(
-                std::count(in_sight.begin(), in_sight.begin() + static_cast<std::ptrdiff_t>(first_monster_), true));
+            for (const auto& piece : pieces_) {
+                if (dressed && in_sight[piece.monster]) {
+                    shown_.push_back(worn_by(all[piece.monster], piece));
+                }
+            }
             prop_renderer_.draw(commands, extent, view, shown_);
         }
         if (water_shown) {
@@ -274,6 +297,9 @@ public:
                 }
             };
             said(first_item_ - first_monster_, "monster", "monsters", monsters_shown);
+            if (monsters_shown && !gear_shown && !pieces_.empty()) {
+                shown += " without their gear";
+            }
             said(props_.size() - first_item_, "item", "items", items_shown);
         }
         if (!level_.doors.empty()) {
@@ -343,16 +369,21 @@ private:
         return found->second ? &*found->second : nullptr;
     }
 
-    // Stands one more thing in the level. `moves` is for one whose animation the game plays on:
-    // a monster's.
-    void stand(Loaded& model, const model::Matrix& placement, const data::LightFactors& factors, bool moves) {
+    // The renderer's number of a model. `moves` is for one whose animation the game plays on: a
+    // monster's, and that of what it wears on its own bones.
+    std::size_t number_of(Loaded& model, bool moves) {
         if (!model.number) {
             model.number = prop_renderer_.add(std::move(model.whole));
             if (moves && model.shape.animation) {
                 moving_.push_back(*model.number);
             }
         }
-        props_in_the_viewers_light_.push_back({*model.number, glm::make_mat4(placement.data())});
+        return *model.number;
+    }
+
+    // Stands one more thing in the level.
+    void stand(Loaded& model, const model::Matrix& placement, const data::LightFactors& factors, bool moves) {
+        props_in_the_viewers_light_.push_back({number_of(model, moves), glm::make_mat4(placement.data())});
         lit_props_.push_back({level::ball_of(model.shape, model.posture, placement), factors});
     }
 
@@ -366,6 +397,7 @@ private:
         lights_.clear();
         prop_lights_.clear();
         moving_.clear();
+        pieces_.clear();
         prop_renderer_.clear();
         first_monster_ = 0;
         first_item_ = 0;
@@ -414,7 +446,15 @@ private:
 
         const auto& usual = models_->prop_lights().usual;
         LoadedModels bodies;
+        LoadedModels item_models;
+        // By the item's model and the body that wears it.
+        std::map<std::pair<std::size_t, std::size_t>, LoadedModels> worn_models;
+        const auto item_model = [&](std::size_t number) {
+            return loaded(item_models, number, "item model",
+                          [&](std::size_t model) { return models_->load_item_model(model); });
+        };
         left_out = 0;
+        std::size_t pieces_left_out = 0;
         for (const auto& creature : level_.creatures.creatures) {
             if (creature.unseen) {
                 continue;
@@ -426,18 +466,44 @@ private:
                 continue;
             }
             stand(*body, creature.placement, usual, true);
+            const std::size_t monster = props_in_the_viewers_light_.size() - 1;
+            const float body_scale = models_->bodies().body(creature.body).model.scale;
+            for (const auto& attachment : creature.gear) {
+                if (!attachment.socket) {
+                    auto* worn = loaded(worn_models[{attachment.model, creature.body}], attachment.model, "item model",
+                                        [&](std::size_t model) { return models_->load_worn(model, creature.body); });
+                    if (worn != nullptr) {
+                        pieces_.push_back({monster, number_of(*worn, true), std::nullopt, 1.0F});
+                    } else {
+                        ++pieces_left_out;
+                    }
+                    continue;
+                }
+                const auto bone = body->shape.bone_of(models_->attachments().sockets[*attachment.socket]);
+                auto* model = bone ? item_model(attachment.model) : nullptr;
+                if (model == nullptr) {
+                    ++pieces_left_out;
+                    continue;
+                }
+                const float scale = models_->item_models().find(attachment.model)->scale;
+                pieces_.push_back(
+                    {monster, number_of(*model, false), bone, model::size_against_body(scale, body_scale)});
+            }
         }
         first_item_ = props_in_the_viewers_light_.size();
         if (left_out != 0) {
             std::cerr << "dlview: " << level_.name << ": " << left_out
                       << " monsters left out, their bodies cannot be shown\n";
         }
+        if (pieces_left_out != 0) {
+            std::cerr << "dlview: " << level_.name << ": " << pieces_left_out
+                      << " pieces of what the monsters wear left out: a body without the bone, or a model that"
+                         " cannot be shown\n";
+        }
 
-        LoadedModels item_models;
         left_out = 0;
         for (const auto& item : level_.items.items) {
-            auto* model = loaded(item_models, item.model, "item model",
-                                 [&](std::size_t number) { return models_->load_item_model(number); });
+            auto* model = item_model(item.model);
             if (model == nullptr) {
                 ++left_out;
                 continue;
@@ -574,6 +640,29 @@ private:
     std::size_t props_in_sight_ = 0;
     // The renderer's numbers of the bodies that move as they stand.
     std::vector<std::size_t> moving_;
+    // A thing that a monster wears or holds.
+    struct Piece {
+        // The place in `props_` of the monster.
+        std::size_t monster = 0;
+        // The renderer's number of its model.
+        std::size_t model = 0;
+        // The bone of the body's first model it is held at. Without one it is on bones of its own
+        // and stands as the body does.
+        std::optional<std::size_t> bone;
+        float against_the_body = 1.0F;
+    };
+
+    render::ModelRenderer::Placed worn_by(const render::ModelRenderer::Placed& body, const Piece& piece) const {
+        if (piece.bone) {
+            return prop_renderer_.held(body, piece.model, *piece.bone, piece.against_the_body);
+        }
+        auto copy = body;
+        copy.model = piece.model;
+        return copy;
+    }
+
+    std::vector<Piece> pieces_;
+    std::vector<render::ModelRenderer::Placed> held_;
     std::vector<render::Light> prop_lights_;
     // Every light of the level and of what its props carry.
     std::vector<level::PointLight> lights_;
@@ -623,7 +712,8 @@ std::optional<data::SegmentTable> segments_for(const LevelOptions& options) {
 }
 
 LevelTables tables_of(const std::optional<ModelLibrary>& models) {
-    return models ? LevelTables{&models->models(), &models->bodies(), &models->items(), &models->item_models()}
+    return models ? LevelTables{&models->models(), &models->bodies(), &models->items(), &models->item_models(),
+                                &models->attachments()}
                   : LevelTables{};
 }
 
@@ -743,6 +833,9 @@ int show_level(const LevelOptions& options) {
                     break;
                 case SDLK_I:
                     stage.items_shown = !stage.items_shown;
+                    break;
+                case SDLK_J:
+                    stage.gear_shown = !stage.gear_shown;
                     break;
                 case SDLK_F:
                     stage.open_or_shut_doors();

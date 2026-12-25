@@ -16,7 +16,9 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace odl;
@@ -596,6 +598,7 @@ struct Inhabitants {
     std::mutex mutex;
     std::vector<std::size_t> bodies;
     std::vector<std::size_t> item_models;
+    std::vector<std::pair<std::size_t, std::size_t>> worn;
 
     terrain::ScenerySource::Inhabitants source() {
         const auto reading = [this](std::vector<std::size_t>& asked) {
@@ -611,6 +614,53 @@ struct Inhabitants {
                 item_models_of({{"", 0.0F}, {"cup.gr2", 4.0F}, {"gone.gr2", 1.0F}}),
                 reading(bodies),
                 reading(item_models)};
+    }
+
+    // Monster 1 has a sword, a wig that it wears in place of its hair, a helm and a shield. A
+    // body has a bone for the sword and the shield and none for the helm. The sword and the wig
+    // are of the item model 1, the shield of the item model 2.
+    terrain::ScenerySource::Inhabitants dressed() {
+        using odl::data::ItemRecord;
+        auto inhabitants = source();
+        inhabitants.monsters = monsters_of({{1, 0, 0, 0, {{1, 100, 3}, {7, 100, 4}, {8, 100, 5}, {4, 100, 6}}}, {2}});
+        const auto shown = [](ItemRecord::Category category, std::uint16_t kind, std::uint16_t world_model,
+                              std::uint32_t more = 0) {
+            ItemRecord item;
+            item.category = category;
+            item.kind = kind;
+            item.world_model = world_model;
+            item.flags = ItemRecord::ShownOnCharacter | more;
+            return item;
+        };
+        inhabitants.items.items.push_back(shown(ItemRecord::Weapon, 0, 1));
+        inhabitants.items.items.push_back(shown(ItemRecord::Armour, 6, 1, ItemRecord::WornInPlaceOfHair));
+        inhabitants.items.items.push_back(shown(ItemRecord::Armour, 5, 1));
+        inhabitants.items.items.push_back(shown(ItemRecord::Shield, 0, 2));
+        odl::data::AttachmentTable attachments;
+        attachments.sockets = {"Grip", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "CrownTop"};
+        attachments.other_bodies = {true, std::uint8_t{0}, 2, 1};
+        inhabitants.attachments = attachments;
+        inhabitants.body = [this](std::size_t number) -> std::optional<model::Drawable> {
+            const std::lock_guard lock(mutex);
+            bodies.push_back(number);
+            if (number == 2) {
+                return std::nullopt;
+            }
+            auto body = a_stick();
+            body.models.front().bones = {{"Root", {}, {}, {}}, {"Grip", 0, {}, {}}};
+            return body;
+        };
+        inhabitants.worn = [this](std::size_t model, std::size_t body) {
+            const std::lock_guard lock(mutex);
+            worn.emplace_back(model, body);
+            return std::optional(a_stick());
+        };
+        return inhabitants;
+    }
+
+    std::vector<std::pair<std::size_t, std::size_t>> worn_asked() {
+        const std::lock_guard lock(mutex);
+        return worn;
     }
 
     std::vector<std::size_t> bodies_asked() {
@@ -722,6 +772,88 @@ TEST_CASE("a loader gives each block the monsters and the items placed on it, an
         }
         CHECK(bare_blocks[0].placed.props.size() == 1);
     }
+}
+
+TEST_CASE("a loader dresses the monsters of a block, and brings what they wear with the first block that has it") {
+    using Kind = formats::TerrainPlacement::Kind;
+    Reads reads;
+    reads.placements = {placed_in(Kind::Monster, 3, 1, 3000.0F, 950.0F, 2000.0F),
+                        placed_in(Kind::Monster, 4, 1, 100.0F, 0.0F, 200.0F)};
+    Models models;
+    Inhabitants inhabitants;
+    auto scenery = models.source();
+    scenery.inhabitants = inhabitants.dressed();
+    terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
+    const std::vector<std::uint32_t> wanted{3, 4};
+    loader.request(wanted);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+
+    // The sword at the bone of its socket, twice as large on a body of half its scale, and the
+    // wig on the body's own skeleton. The body has no bone for the helm, and the shield no model.
+    const std::vector<terrain::WornPiece> pieces{{0, 1, std::size_t{1}, 2.0F}, {0, 1, std::nullopt, 1.0F}};
+    const auto& third = blocks[0];
+    REQUIRE(third.monsters.monsters.size() == 1);
+    CHECK(third.monsters.monsters[0].placement ==
+          model::placement(third.monsters.monsters[0].position, {0, 256, 0}, 2.0F));
+    CHECK(third.monsters.pieces == pieces);
+    CHECK(third.monsters.pieces_left_out == 2);
+    REQUIRE(third.item_models.size() == 1);
+    CHECK(third.item_models[0].number == 1);
+    REQUIRE(third.worn.size() == 1);
+    CHECK(third.worn[0].item_model == 1);
+    CHECK(third.worn[0].body == 1);
+    CHECK(third.worn[0].drawable.meshes.size() == 1);
+
+    // The second monster of the list is the odd one.
+    const auto& fourth = blocks[1];
+    REQUIRE(fourth.monsters.monsters.size() == 1);
+    CHECK(fourth.monsters.monsters[0].placement ==
+          model::mirrored(model::placement(fourth.monsters.monsters[0].position, {0, 256, 0}, 2.0F)));
+    CHECK(fourth.monsters.pieces == pieces);
+    CHECK(fourth.bodies.empty());
+    CHECK(fourth.item_models.empty());
+    CHECK(fourth.worn.empty());
+
+    CHECK(inhabitants.bodies_asked() == std::vector<std::size_t>{1});
+    CHECK(inhabitants.item_models_asked() == std::vector<std::size_t>{1, 2});
+    CHECK(inhabitants.worn_asked() == std::vector<std::pair<std::size_t, std::size_t>>{{1, 1}});
+}
+
+TEST_CASE("what the monsters of a failed block wear comes with the next block that has it") {
+    using Kind = formats::TerrainPlacement::Kind;
+    Reads reads;
+    reads.unreadable = 16;
+    reads.placements = {placed_in(Kind::Monster, 20, 1, 5000.0F, 0.0F, 6000.0F),
+                        placed_in(Kind::Monster, 17, 1, 500.0F, 0.0F, 6000.0F),
+                        placed_in(Kind::Monster, 20, 1, 5000.0F, 0.0F, 7000.0F)};
+    Models models;
+    Inhabitants inhabitants;
+    auto scenery = models.source();
+    scenery.inhabitants = inhabitants.dressed();
+    terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
+    const std::vector<std::uint32_t> wanted{17, 20};
+    loader.request(wanted);
+
+    std::vector<terrain::LoadedBlock> blocks;
+    std::size_t failures = 0;
+    while (loader.wait()) {
+        try {
+            for (auto& block : loader.take(8)) {
+                blocks.push_back(std::move(block));
+            }
+        } catch (const formats::FormatError&) {
+            ++failures;
+        }
+    }
+    CHECK(failures == 1);
+    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
+    CHECK(blocks[0].monsters.monsters.size() == 2);
+    CHECK(blocks[0].monsters.pieces.size() == 4);
+    CHECK(blocks[0].monsters.pieces[0].bone == std::size_t{1});
+    CHECK(blocks[0].bodies.size() == 1);
+    CHECK(blocks[0].item_models.size() == 1);
+    CHECK(blocks[0].worn.size() == 1);
 }
 
 TEST_CASE("a body and a model of an item that a failed block read come with the next block that has them") {

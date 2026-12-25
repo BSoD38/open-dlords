@@ -1,0 +1,16 @@
+#pragma once
+
+#include "engine/data/attachment_table.h"
+#include "engine/importer/pe_image.h"
+
+#include <cstddef>
+
+namespace odl::importer {
+
+// Reads the table of the bones that things are attached to and runs the game's own routines
+// for each of `body_count` bodies and for one past them: the routine that makes a creature's
+// object, those that pick a body's sockets, and those that give the model shown in place of an
+// item's. The source is left unset.
+data::AttachmentTable extract_attachments(const PeImage& image, std::size_t body_count);
+
+} // namespace odl::importer

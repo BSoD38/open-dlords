@@ -359,18 +359,23 @@ Posture Drawable::posture(const Animation* playing, float seconds, std::uint32_t
     return posture;
 }
 
-std::optional<formats::Vec3> Drawable::bone_place(const Posture& posture, std::string_view name) const {
+std::optional<std::size_t> Drawable::bone_of(std::string_view name) const {
     if (models.empty()) {
         return std::nullopt;
     }
     const auto& bones = models.front().bones;
-    for (std::size_t i = 0; i < bones.size() && i < posture.bones.size(); ++i) {
-        if (bones[i].name == name) {
-            const auto& matrix = posture.bones[i];
-            return formats::Vec3{matrix[12], matrix[13], matrix[14]};
-        }
+    const auto found =
+        std::find_if(bones.begin(), bones.end(), [&](const auto& bone) { return bone.name == name; });
+    return found != bones.end() ? std::optional(static_cast<std::size_t>(found - bones.begin())) : std::nullopt;
+}
+
+std::optional<formats::Vec3> Drawable::bone_place(const Posture& posture, std::string_view name) const {
+    const auto bone = bone_of(name);
+    if (!bone || *bone >= posture.bones.size()) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    const auto& matrix = posture.bones[*bone];
+    return formats::Vec3{matrix[12], matrix[13], matrix[14]};
 }
 
 std::vector<Vertex> Drawable::posed(const Posture& posture, std::size_t mesh) const {

@@ -15,6 +15,8 @@
 #include <initializer_list>
 #include <map>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -507,6 +509,107 @@ TEST_CASE("the monsters placed on a block stand on its ground, each as its kind'
                                         shades({{{128 + 3, 128 + 8}, 40}, {{128 + 4, 128 + 8}, 200}}, 40));
         REQUIRE(under_the_ball.monsters.size() == 1);
         CHECK(under_the_ball.monsters[0].shade == 120);
+    }
+}
+
+TEST_CASE("the monsters placed on the overworld are numbered in the order of its list, mirrored and dressed") {
+    using data::ItemRecord;
+    using formats::TerrainPlacement;
+    const auto shown_item = [](ItemRecord::Category category, std::uint16_t kind, std::uint16_t world_model,
+                               std::uint32_t more = 0) {
+        ItemRecord item;
+        item.category = category;
+        item.kind = kind;
+        item.world_model = world_model;
+        item.flags = ItemRecord::ShownOnCharacter | more;
+        return item;
+    };
+    data::ItemTable items;
+    items.items = {shown_item(ItemRecord::Weapon, 0, 1), shown_item(ItemRecord::Armour, 5, 3),
+                   shown_item(ItemRecord::Armour, 6, 2, ItemRecord::WornInPlaceOfHair)};
+    const auto models = item_models_of({{"", 0.0F}, {"sword.gr2", 3.0F}, {"wig.gr2", 1.0F}, {"helm.gr2", 5.0F}});
+    data::AttachmentTable attachments;
+    for (std::size_t socket = 0; socket <= level::Helm; ++socket) {
+        attachments.sockets.push_back("Socket" + std::to_string(socket));
+    }
+    const level::GearTables gear{items, models, attachments};
+
+    const auto monsters = monsters_of({{1, 0, 0, 0, {{1, 100, 1}, {7, 100, 2}, {8, 100, 3}}}});
+    const auto bodies = bodies_of({1.0F, 2.0F});
+    const std::vector<formats::Vec3> stick{{0, 0, 0}, {2, 0, 0}};
+    std::vector<std::pair<std::size_t, std::string>> bones_asked;
+    std::vector<std::pair<std::size_t, std::optional<std::size_t>>> pieces_asked;
+    std::optional<std::size_t> missing_model;
+    const terrain::MonsterTables tables{
+        monsters,
+        bodies,
+        [&](std::size_t) { return &stick; },
+        &gear,
+        [&](std::size_t body, std::string_view bone) -> std::optional<std::size_t> {
+            bones_asked.emplace_back(body, bone);
+            return bone == "Socket0" ? std::optional<std::size_t>(4) : std::nullopt;
+        },
+        [&](std::size_t model, std::optional<std::size_t> worn_by) {
+            pieces_asked.emplace_back(model, worn_by);
+            return model != missing_model;
+        }};
+    const auto grid = sloping_ground();
+    const auto everywhere_40 = shades({}, 40);
+
+    auto an_item = placed(1, {600, 700, 600});
+    an_item.kind = TerrainPlacement::Kind::Item;
+    // Numbers 8 to 12: one of another block, one of this, two that the game does not make, one of this.
+    const std::vector<TerrainPlacement> placements{
+        placed_monster(1, {Terrain::block_size, 700, 1024}),
+        an_item,
+        placed_monster(1, {1536, 700, 2560}, {0, 200, 0}),
+        placed_monster(1, {200, 700, 200}, {}, 0, 0),
+        placed(1, {700, 700, 700}),
+        placed_monster(1, {300, 700, 300}, {}, 0, TerrainPlacement::Present | TerrainPlacement::Gone),
+        placed_monster(1, {512, 700, 512}),
+    };
+    const auto made = terrain::placed_monsters_of(placements, block, grid, tables, everywhere_40);
+    REQUIRE(made.monsters.size() == 2);
+    // The odd one has its first axis turned round.
+    CHECK(made.monsters[0].placement ==
+          model::mirrored(model::placement(made.monsters[0].position, {0, 200, 0}, 2.0F)));
+    CHECK(made.monsters[1].placement == model::placement(made.monsters[1].position, {}, 2.0F));
+    CHECK(made.monsters[0].radius == doctest::Approx(2.0).epsilon(fine));
+
+    // The sword at its bone, as large as its own scale makes it on a body of another; the wig on the
+    // body's own skeleton; and nothing of the helm, whose bone the body lacks.
+    CHECK(made.pieces == std::vector<terrain::WornPiece>{{0, 1, std::size_t{4}, 1.5F},
+                                                         {0, 2, std::nullopt, 1.0F},
+                                                         {1, 1, std::size_t{4}, 1.5F},
+                                                         {1, 2, std::nullopt, 1.0F}});
+    CHECK(made.pieces_left_out == 2);
+    CHECK(bones_asked == std::vector<std::pair<std::size_t, std::string>>{
+                             {1, "Socket0"}, {1, "Socket10"}, {1, "Socket0"}, {1, "Socket10"}});
+    CHECK(pieces_asked == std::vector<std::pair<std::size_t, std::optional<std::size_t>>>{
+                              {1, std::nullopt}, {2, std::size_t{1}}, {1, std::nullopt}, {2, std::size_t{1}}});
+
+    SUBCASE("a monster of another block has the number of its place in the list as well") {
+        const auto there = terrain::placed_monsters_of(placements, block + 1, grid, tables, everywhere_40);
+        REQUIRE(there.monsters.size() == 1);
+        CHECK(there.monsters[0].placement == model::placement(there.monsters[0].position, {}, 2.0F));
+        CHECK(there.pieces.size() == 2);
+    }
+    SUBCASE("a piece whose model cannot be had is left out") {
+        missing_model = 1;
+        const auto without_swords = terrain::placed_monsters_of(placements, block, grid, tables, everywhere_40);
+        CHECK(without_swords.pieces ==
+              std::vector<terrain::WornPiece>{{0, 2, std::nullopt, 1.0F}, {1, 2, std::nullopt, 1.0F}});
+        CHECK(without_swords.pieces_left_out == 4);
+        missing_model = 2;
+        CHECK(terrain::placed_monsters_of(placements, block, grid, tables, everywhere_40).pieces.size() == 2);
+    }
+    SUBCASE("without the tables of the gear they are bare and as their bodies are") {
+        const terrain::MonsterTables bare{monsters, bodies, [&](std::size_t) { return &stick; }};
+        const auto undressed = terrain::placed_monsters_of(placements, block, grid, bare, everywhere_40);
+        REQUIRE(undressed.monsters.size() == 2);
+        CHECK(undressed.monsters[0].placement == model::placement(undressed.monsters[0].position, {0, 200, 0}, 2.0F));
+        CHECK(undressed.pieces.empty());
+        CHECK(undressed.pieces_left_out == 0);
     }
 }
 

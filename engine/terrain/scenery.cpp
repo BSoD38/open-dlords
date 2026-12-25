@@ -170,17 +170,21 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
             formats::Vec3{place.x, height_at(grid, place.x - corner.x, place.z - corner.z), place.z});
     };
     Monsters monsters;
+    std::uint32_t next_number = level::first_placed_creature;
     for (const auto& placement : placements) {
-        if (placement.kind != formats::TerrainPlacement::Kind::Monster || !made(placement) ||
-            !inside(placement.position, corner)) {
+        if (placement.kind != formats::TerrainPlacement::Kind::Monster) {
+            continue;
+        }
+        const std::uint32_t number = next_number++;
+        if (!made(placement) || !inside(placement.position, corner)) {
             continue;
         }
         const auto creature =
             placement.number <= 0 || placement.number > 0xFFFF
                 ? std::nullopt
                 : level::spawned({static_cast<std::uint16_t>(placement.number), placement.position, placement.angles,
-                                  static_cast<std::uint32_t>(placement.spawn_flags)},
-                                 tables.monsters, tables.bodies, true, on_the_ground);
+                                  static_cast<std::uint32_t>(placement.spawn_flags), number},
+                                 tables.monsters, tables.bodies, true, on_the_ground, tables.gear);
         if (!creature) {
             ++monsters.refused;
             continue;
@@ -202,6 +206,23 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
         const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature->kind));
         measure(monster, *measured, static_cast<float>(std::max(kind.radius, 0)), shade_at);
         monsters.monsters.push_back(monster);
+        for (const auto& attachment : creature->gear) {
+            WornPiece piece{monsters.monsters.size() - 1, attachment.model, std::nullopt, 1.0F};
+            if (attachment.socket) {
+                piece.bone = tables.bone_of(creature->body, tables.gear->attachments.sockets[*attachment.socket]);
+                piece.against_the_body =
+                    model::size_against_body(tables.gear->models.find(attachment.model)->scale,
+                                             tables.bodies.body(creature->body).model.scale);
+            }
+            const bool worn_on_the_body = !attachment.socket;
+            if ((worn_on_the_body || piece.bone) &&
+                tables.piece_can_be_had(attachment.model,
+                                        worn_on_the_body ? std::optional(creature->body) : std::nullopt)) {
+                monsters.pieces.push_back(piece);
+            } else {
+                ++monsters.pieces_left_out;
+            }
+        }
     }
     return monsters;
 }

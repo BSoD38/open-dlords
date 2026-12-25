@@ -90,8 +90,9 @@ One kind of creature has two more, by what the single creature is.
 ### Left and right
 
 An object can be mirrored. The states that have a left and a right then swap their two
-animations: the sidesteps, the dodges and the rolls to the side. A creature whose number is
-odd is drawn mirrored, unless its body is one of a list that the code holds (`00471930`).
+animations: the sidesteps, the dodges and the rolls to the side. Every second monster is
+mirrored, but for those of some bodies
+([monsters-and-items.md](monsters-and-items.md#mirrored-monsters)).
 
 ### What a creature wears
 
@@ -99,7 +100,9 @@ A creature has up to sixteen objects attached. Each time one of the two routines
 something on the creature, the same call is made for every attached object that has one
 flag set: the same animation number, played the same way. So such an object has animations
 of its own under the body's numbers, which fits a piece of clothing or armour that is a
-model on the body's skeleton. Which objects those are was not read.
+model on the body's skeleton. Those are the head pieces worn in place of the body's hair
+([monsters-and-items.md](monsters-and-items.md#where-a-piece-is-drawn)). The viewer plays
+on such a piece the animation that its body stands in.
 
 ## What the code here does
 

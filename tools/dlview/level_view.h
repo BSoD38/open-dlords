@@ -28,6 +28,8 @@ struct LevelOptions {
     // executable, and `import_dir` is not used.
     bool props = true;
     bool monsters = true;
+    // What the monsters wear and hold.
+    bool gear = true;
     bool items = true;
     // How far open the doors stand at first, from 0 for shut to 1 for open.
     float doors = 0.0F;

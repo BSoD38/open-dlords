@@ -1,3 +1,4 @@
+#include "attachment_code.h"
 #include "body_code.h"
 #include "byte_builder.h"
 #include "item_model_code.h"
@@ -9,6 +10,7 @@
 #include "temporary_directory.h"
 #include "texture_name_code.h"
 
+#include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
@@ -19,6 +21,7 @@
 #include "engine/data/texture_rules.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/io.h"
+#include "engine/importer/attachment_extraction.h"
 #include "engine/importer/body_extraction.h"
 #include "engine/importer/import.h"
 #include "engine/importer/item_decoding.h"
@@ -33,6 +36,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <bit>
 #include <filesystem>
 #include <limits>
@@ -42,6 +46,7 @@
 #include <vector>
 
 using namespace odl::importer;
+using odl::data::AttachmentTable;
 using odl::data::Body;
 using odl::data::BodyTable;
 using odl::data::ItemModel;
@@ -457,6 +462,16 @@ TEST_CASE("X86Machine") {
         CHECK(stores == std::vector<std::pair<std::uint32_t, std::uint32_t>>{{0x402000, 7}, {0x402000, 41}});
         CHECK(machine.reg(X86Machine::EAX) == 40);
     }
+    SUBCASE("loads from outside the stack can be watched") {
+        // push 5; mov eax,[esp]; mov ecx,[0x402100]; movzx edx,word ptr [ecx*2+0x402104]; pop eax; ret
+        const auto image = image_with("6a 05 8b 04 24 8b 0d 00 21 40 00 0f b7 14 4d 04 21 40 00 58 c3",
+                                      ByteBuilder().u32(3).bytes);
+        X86Machine machine(image);
+        std::vector<std::uint32_t> loads;
+        machine.watch_loads([&loads](std::uint32_t address) { loads.push_back(address); });
+        machine.call(code_address, step_limit);
+        CHECK(loads == std::vector<std::uint32_t>{0x402100, 0x40210A});
+    }
     SUBCASE("tells which memory a routine could not read") {
         // mov eax,[0x90001234]; ret
         const auto image = image_with("a1 34 12 00 90 c3");
@@ -660,6 +675,8 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
     const auto body_code = build_body_code(0x41A000, 0x41C000, bodies, test_styles());
     const auto prop_code = build_prop_code(0x421000, 0x422000);
     const auto item_model_code = build_item_model_code(0x423000, 0x424000, test_item_models());
+    const auto attachment_code =
+        build_attachment_code(0x425000, 0x426000, 0x41A000 + body_set_up_at, 0x427000, TestAttachments{});
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(third_items_model), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
@@ -673,7 +690,11 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".text7", 0x21000, 0x1000, prop_code, true},
                                  {".bss3", 0x22000, 0x1000, {}, false},
                                  {".text8", 0x23000, 0x1000, item_model_code, true},
-                                 {".bss4", 0x24000, 0x1000, {}, false}});
+                                 {".bss4", 0x24000, 0x1000, {}, false},
+                                 {".text9", 0x25000, 0x1000, attachment_code, true},
+                                 {".rdata2", 0x26000, 0x1000, build_attachment_data(0x426000, TestAttachments{}),
+                                  false},
+                                 {".bss5", 0x27000, 0x1000, {}, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -705,6 +726,58 @@ PeImage image_with_bodies(const std::vector<TestBody>& bodies, const TestStyles&
     const auto code = build_body_code(code_address, 0x403000, bodies, styles, shape);
     return PeImage::parse(build_pe(image_base, {{".text", 0x1000, 0x2000, code, true},
                                                 {".bss", 0x3000, body_memory_size, {}, false}}));
+}
+
+constexpr std::uint32_t attachment_code_address = 0x408000;
+constexpr std::uint32_t attachment_data_address = 0x409000;
+constexpr std::uint32_t creatures_in_the_image = 0x40A000;
+
+// With the bodies' code, whose set-up routine the maker of a creature's object calls.
+PeImage image_with_attachments(const TestAttachments& attachments, const TestAttachmentCode& shape = {},
+                               std::uint32_t creatures = creatures_in_the_image) {
+    const auto body_code = build_body_code(code_address, 0x403000, test_bodies(), test_styles());
+    const auto code = build_attachment_code(attachment_code_address, attachment_data_address,
+                                            code_address + body_set_up_at, creatures, attachments, shape);
+    return PeImage::parse(
+        build_pe(image_base, {{".text", 0x1000, 0x2000, body_code, true},
+                              {".bss", 0x3000, body_memory_size, {}, false},
+                              {".text2", 0x8000, 0x1000, code, true},
+                              {".rdata", 0x9000, 0x1000,
+                               build_attachment_data(attachment_data_address, attachments, shape), false},
+                              {".bss2", 0xA000, 0x1000, {}, false}}));
+}
+
+AttachmentTable attachments_as_imported(const TestAttachments& attachments, std::size_t body_count) {
+    const auto listed = [](const std::vector<std::uint32_t>& bodies, std::size_t body) {
+        return std::find(bodies.begin(), bodies.end(), body) != bodies.end();
+    };
+    const auto rules_of = [&](std::size_t body) {
+        AttachmentTable::BodyRules rules;
+        rules.mirrored_when_odd = !listed(attachments.never_mirrored, body);
+        if (!listed(attachments.without_shield, body)) {
+            rules.shield =
+                listed(attachments.with_the_other_shield, body) ? attachments.other_shield : attachments.shield;
+        }
+        rules.left_shoulder =
+            listed(attachments.with_low_shoulders, body) ? attachments.low_left_shoulder : attachments.left_shoulder;
+        rules.right_shoulder = static_cast<std::uint8_t>(rules.left_shoulder - 1);
+        return rules;
+    };
+    AttachmentTable table;
+    table.sockets.assign(attachments.sockets.begin(), attachments.sockets.end());
+    for (std::size_t body = 0; body < body_count; ++body) {
+        table.bodies.push_back(rules_of(body));
+    }
+    table.other_bodies = rules_of(body_count);
+    for (const auto& replacement : attachments.replacements) {
+        if (table.shown_as(replacement.body, replacement.model) == replacement.model) {
+            table.replacements.push_back({replacement.body, replacement.model, replacement.shown_as});
+        }
+    }
+    for (const auto& pair : attachments.pairs) {
+        table.shoulder_pairs.push_back({pair.body, pair.model, pair.right, pair.left});
+    }
+    return table;
 }
 
 PeImage image_with_code(const std::vector<std::byte>& code) {
@@ -1056,6 +1129,10 @@ TEST_CASE("extract_item_models") {
 }
 
 TEST_CASE("extract_bodies") {
+    SUBCASE("tells where the routine that sets up the model of a body is") {
+        CHECK(body_set_up_routine(image_with_bodies(test_bodies())) == code_address + body_set_up_at);
+        CHECK_THROWS_AS(body_set_up_routine(image_with_code(from_hex("C3"))), FormatError);
+    }
     using Animations = std::vector<Model::Animation>;
 
     SUBCASE("runs the set-up for each number up to the last that is not set up as body 0") {
@@ -1132,6 +1209,106 @@ TEST_CASE("extract_bodies") {
         fails_with({"oak.gr2", 0.0F, {{0, "oak_idle.grn"}}});
         fails_with({"oak.gr2", 10.0F, {{0, "oak_idle.grn"}, {1, "oak idle.grn"}}});
         fails_with({"oak.gr2", 10.0F, {{0, "oak_idle.grn"}}, 7});
+    }
+}
+
+TEST_CASE("extract_attachments") {
+    const TestAttachments attachments;
+    const std::size_t body_count = 7;
+
+    SUBCASE("reads the sockets, what each body has of them, the mirroring and the models shown in place") {
+        const auto table = extract_attachments(image_with_attachments(attachments), body_count);
+        const auto expected = attachments_as_imported(attachments, body_count);
+        CHECK(table.sockets == expected.sockets);
+        CHECK(table.bodies == expected.bodies);
+        CHECK(table.other_bodies == expected.other_bodies);
+        CHECK(table.replacements == expected.replacements);
+        CHECK(table.shoulder_pairs == expected.shoulder_pairs);
+
+        CHECK(table.rules(1) == AttachmentTable::BodyRules{true, std::uint8_t{3}, 6, 5});
+        CHECK(table.rules(2) == AttachmentTable::BodyRules{false, std::uint8_t{2}, 6, 5});
+        CHECK(table.rules(4) == AttachmentTable::BodyRules{true, std::uint8_t{3}, 8, 7});
+        CHECK(table.rules(6) == AttachmentTable::BodyRules{true, std::nullopt, 6, 5});
+        CHECK(table.other_bodies == AttachmentTable::BodyRules{true, std::uint8_t{2}, 6, 5});
+        // The record that another of its body and model stands before is never come to.
+        CHECK(table.replacements.size() == 3);
+        CHECK(table.shown_as(1, 40) == 41);
+        CHECK(table.shoulder_pairs[1] == AttachmentTable::ShoulderPair{3, 20, 23, 24});
+    }
+    SUBCASE("finds a creature's body in memory that the image does not hold") {
+        const auto table =
+            extract_attachments(image_with_attachments(attachments, {}, 0x70000000), body_count);
+        CHECK(table.bodies == attachments_as_imported(attachments, body_count).bodies);
+    }
+    SUBCASE("reads as many rules as it is asked bodies for") {
+        CHECK(extract_attachments(image_with_attachments(attachments), 3).bodies ==
+              attachments_as_imported(attachments, 3).bodies);
+        CHECK_THROWS_WITH_AS(
+            extract_attachments(image_with_attachments(attachments), AttachmentTable::max_bodies + 1),
+            "attachments: more bodies than the importer takes", FormatError);
+    }
+    SUBCASE("takes the table of sockets to be as long as names follow one another") {
+        auto fewer = attachments;
+        fewer.sockets.resize(7);
+        fewer.low_left_shoulder = 4;
+        CHECK(extract_attachments(image_with_attachments(fewer), body_count).sockets.size() == 7);
+
+        auto without = attachments;
+        without.sockets.front() = "HandBase";
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(without), body_count),
+                             "attachments: no table in the executable names the bones that things are attached to",
+                             FormatError);
+    }
+    SUBCASE("fails where no routine attaches and none dresses as the game's do") {
+        TestAttachmentCode shape;
+        shape.message = "NOTHING TO ATTACH";
+        const std::string no_dresser = "attachments: no routine in the executable dresses a creature";
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_count),
+                             no_dresser.c_str(), FormatError);
+        shape = {};
+        shape.other_attachments = 0;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_count),
+                             no_dresser.c_str(), FormatError);
+    }
+    SUBCASE("fails where a socket that a body is given is not of the table") {
+        auto past_the_table = attachments;
+        past_the_table.low_left_shoulder = 9;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_table), body_count),
+                             "attachments: no routine in the executable picks the sockets of a body's shoulders",
+                             FormatError);
+        past_the_table = attachments;
+        past_the_table.other_shield = 9;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_table), body_count),
+                             "attachments: no routine in the executable picks the socket of a body's shield",
+                             FormatError);
+    }
+    SUBCASE("fails where every body has the same socket for its shield") {
+        auto alike = attachments;
+        alike.with_the_other_shield.clear();
+        alike.without_shield.clear();
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(alike), body_count),
+                             "attachments: no routine in the executable picks the socket of a body's shield",
+                             FormatError);
+    }
+    SUBCASE("fails where the maker of a creature's object marks none as mirrored") {
+        TestAttachmentCode shape;
+        shape.maker_marks_the_mirrored = false;
+        CHECK_THROWS_WITH_AS(
+            extract_attachments(image_with_attachments(attachments, shape), body_count),
+            "attachments: no routine in the executable makes a creature's object as the importer knows it",
+            FormatError);
+    }
+    SUBCASE("fails where the tables of the models shown in place are not read as the game reads them") {
+        TestAttachmentCode shape;
+        shape.looks_up_left_shoulders = false;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_count),
+                             "attachments: more tables of models than the importer knows what to do with",
+                             FormatError);
+        auto none = attachments;
+        none.replacements.clear();
+        CHECK_THROWS_WITH_AS(
+            extract_attachments(image_with_attachments(none), body_count),
+            "attachments: no routines in the executable give the model shown in place of an item's", FormatError);
     }
 }
 
@@ -1259,6 +1436,15 @@ TEST_CASE("import") {
         CHECK(prop_lights.source == odl::data::SourceId::of(executable));
         REQUIRE(prop_lights.lights.size() == 5);
         CHECK(prop_lights.lights[2].bone == "Wick");
+
+        const auto attachments =
+            AttachmentTable::parse(odl::formats::read_file(imported.path / AttachmentTable::file_name));
+        CHECK(attachments.source == odl::data::SourceId::of(executable));
+        CHECK(attachments.sockets.size() == 9);
+        // A rule for each body of the table of bodies.
+        REQUIRE(attachments.bodies.size() == 7);
+        CHECK(!attachments.rules(5).mirrored_when_odd);
+        CHECK(attachments.shoulder_pairs.size() == 2);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);
@@ -1310,6 +1496,11 @@ TEST_CASE("import") {
         import_game(game.path, imported.path);
         CHECK(!import_needed(game.path, imported.path));
         odl::formats::write_file(imported.path / ItemModelTable::file_name, from_hex("00 01 02"));
+        CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        std::filesystem::remove(imported.path / AttachmentTable::file_name);
         CHECK(import_needed(game.path, imported.path));
     }
     SUBCASE("fails when an item lies in the world as a model that the table of item models lacks") {

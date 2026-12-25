@@ -24,7 +24,7 @@ That routine
 3. clears the angles about X and Z. A monster keeps its heading and nothing else;
 4. sets the monster down on the ground under it, unless its spawn flags say otherwise:
    [below](#setting-a-thing-down);
-5. dresses it by the gear of its record (`00492700`, `00492790`, `0047e580`);
+5. dresses it by the gear of its record: [below](#what-a-monster-wears-and-holds);
 6. goes by the spawn flags, the first option byte.
 
 | Spawn flag | Meaning |
@@ -49,14 +49,88 @@ A monster is drawn by the routine that places the model of any object (`0052e880
 position, turned by its heading, at the scale of its body, and lower by how far it hides.
 The game measures its ball anew each time, in the pose it has at that moment, and lights it
 as it lights an object that has no light factors of its own
-([model-drawing.md](model-drawing.md#the-light)). A creature whose number is odd is drawn
-mirrored, unless its body is one of a list that the code holds (`00471930`). On the
-overworld a monster fades out and is gone with distance as a prop is, by the same routine
-(`0048df40`).
+([model-drawing.md](model-drawing.md#the-light)). Every second monster is drawn
+[mirrored](#mirrored-monsters). On the overworld a monster fades out and is gone with
+distance as a prop is, by the same routine (`0048df40`).
 
 A monster that has just been made stands in animation 0 of its body
 ([creature-animation.md](creature-animation.md#the-animation-a-creature-stands-in)), in the way to hold a weapon
 that the body is set up with.
+
+## What a monster wears and holds
+
+### The roll
+
+A monster's record has sixteen pieces of gear: a placement, a chance in percent and an item
+([data-tables.md](../formats/data-tables.md#d6monsdat)). The routines that copy the
+record's numbers into a new creature (`00492700`, `00492790`) go through the pieces in
+order. A piece with placement 0 is skipped. For every other piece the game rolls a number
+from 0 to 99, and the creature gets the item when the roll is below the chance, which the
+game reads as a signed byte. A creature has one item for a placement: of two pieces of one
+placement that both come up, it keeps the later. It has ten items at the most.
+
+### Dressing
+
+The routine that dresses a creature (`0047e580`; Steam `004994a0`) goes through the items
+the creature has and attaches each that has the flag `0x200` of the
+[item table](../formats/item-table.md#flags), by the item's category and kind. A place on
+the body is a socket, a number that stands for a bone
+([attachment-table.md](../formats/attachment-table.md#sockets)).
+
+| Item | Where |
+|---|---|
+| A weapon | Socket 0, the right hand, or socket 1, the left. The first piece of the record's gear that is this item says which: placement 1 the right hand, 2 the left, and 6 that the weapon is not shown. With no such piece it is the right hand |
+| A shield | The socket of the body's shield. A body without one shows none |
+| Armour of kind 5, a helm | Socket 10 |
+| Armour of kind 6, hair | Socket 10. One with the item flag `0x80000` is worn in the place of the body's own hair instead: [below](#where-a-piece-is-drawn) |
+| Armour of kind 7, a pair of shoulder pieces | The body's two shoulder sockets, the left first. A pair whose record names variant 6 of the body goes to sockets 18 and 19 on the upper arms |
+| Armour of kind 8 or 9 | The body's right or left shoulder socket |
+| A key or a special item | Socket 20 when its kind is 1, a gem. Socket 1 otherwise |
+| A light | Socket 1 |
+
+The routine that attaches a piece (`00510920`; Steam `00532620`) takes the model that the
+item lies in the world as and looks it up for the creature's body: a body can show another
+model for it. Of a pair of shoulder pieces it shows the right piece at sockets 11, 16 and
+18 and the left one at sockets 12, 17 and 19, where the game has the two as models of
+their own for that body. It then makes an object of that model and finds the bone of the
+socket in the body's model by its name. A creature has sixteen such objects at the most.
+
+Which socket a body's shield and shoulders have, and which models it shows in place of
+others, is in the [attachment table](../formats/attachment-table.md).
+
+### Where a piece is drawn
+
+The game draws a piece where its bone is (`0048dad0`, `00472fa0`): in the pose the body has
+at that moment, through the body's placement. The piece's axes are the bone's, divided by
+the scale of the body and multiplied by the scale that the
+[item-model table](../formats/item-model-table.md) gives the piece's model. So a sword is
+as long in the hand of a small body as in that of a large one.
+
+A piece worn in place of hair has no bone. Its model has the body's skeleton, and the game
+draws it with the body's own matrix and plays on it every animation that it plays on the
+body ([creature-animation.md](creature-animation.md#what-a-creature-wears)).
+
+### Mirrored monsters
+
+The routine that makes a creature's object (`0047dff0`; Steam `00495510`) marks the object
+of a monster as mirrored when the monster's creature number is odd, unless its body is one
+of a list that the routine holds: 51 bodies
+([attachment-table.md](../formats/attachment-table.md#the-rules-of-a-body)). The numbers
+below 8 are the party's, and a member of the party is mirrored by a mark of its own
+character instead.
+
+A mirrored object has its first axis turned round when its matrix is built (`004735d0`),
+and its faces are culled the other way (`00471930`). What it holds goes with the bones, so
+a mirrored monster holds in its other hand what its twin holds. The states that have a
+left and a right swap their animations for it
+([creature-animation.md](creature-animation.md#left-and-right)).
+
+The models are made with the right hand on the side that the game's world matrix shows as
+the left: the matrix takes a file's axes into a left-handed world without turning one
+round ([model-drawing.md](model-drawing.md#the-placement)). So a monster that is not
+mirrored holds the weapon of socket 0 in the hand that looks like its left, and a mirrored
+one in the hand that looks like its right. This follows from the code and the files and
+was not compared with the game on the screen.
 
 ## Setting a thing down
 
@@ -123,22 +197,47 @@ their own, on tables and floors of what is built there.
 
 - `spawned` makes a creature of a record's numbers: its body, where it stands, its heading
   and whether it is unseen or dead. `placed_creatures` does so for the monsters of a level.
+  Given the tables of the gear, both also say whether the creature is mirrored and what it
+  shows of what it wears.
+- `rolled_gear` rolls the items of a record, `attachments_of` is the rule of the dressing,
+  and `mirrored` that of the mirroring. The game rolls with its own random numbers. Here
+  the rolls of a monster come from a seed made of its creature number and its kind, so a
+  place looks the same each time it is loaded.
 - `resting_place` is where a thing comes to rest in a level, by the three steps above.
 - `lying` makes an item of its number, and `set_down_in_a_level` is the rule of its flags.
   `placed_items` does both for the items of a level.
 
 `odl::terrain::placed_monsters_of` and `placed_items_of` do the same for the part of the
 overworld's list that lies on a block, with the height of the ground for the monsters that
-are set down.
+are set down. The first also gives each piece that a monster wears: its model, the bone of
+the body it is held at, and how large it is against the body.
+
+The monsters of a level are numbered from 8 in the order of the level's records, and those
+of the overworld from 8 in the order of its list. The game counts on through the levels of
+a segment, and numbers the monsters of the overworld as it makes them.
 
 The [viewer](../viewer.md#levels) draws the monsters and the items of a level and of the
 overworld. A monster stands in animation 0 of its body and moves as that has it, all those
-of one body alike. Both are lit as a prop without light factors of its own is.
+of one body alike. Both are lit as a prop without light factors of its own is. A piece
+that a monster holds is drawn at its bone in the body's posture, lit as the body is, and
+is in or out of sight on its own. `ModelRenderer` draws a copy whose placement mirrors its
+model with the faces culled the other way.
+
+With the rolls of the code here, 123 of the 246 monsters that the levels of the
+Collector's Edition show wear something, 244 pieces in all, and 94 are mirrored. Three
+pieces are worn in place of hair. Every bone that a piece goes to is one that the body
+has, and every model is one that the game ships. Of the 92 monsters that the overworld
+shows, 44 wear 84 pieces and 25 are mirrored.
 
 ## Open points
 
-- What a monster wears and holds: the gear of its record, and where each piece is attached.
-- Mirrored creatures, and the list of bodies that are never mirrored.
+- The textures that a body changes by what it wears (`004741d0`), and the variant of a
+  part of the body that a piece of armour calls for.
+- Two flags that the attaching routine sets on some pieces, `0x10000` and `0x80000` of the
+  object, and the light or the glow that some items carry.
+- Whether the game lights a piece as it lights the body.
+- The way a monster holds its weapon goes by its body here, not by the weapon it has.
+- Whether a monster that is not mirrored looks left-handed in the game, as it does here.
 - Monsters that hide or are not shown are left out here; how one comes out of the ground,
   and what state 13 does, was not read. Nor was how a dead one lies.
 - Whether the game draws a creature as far over the floor as it is set down. The feet of
@@ -150,6 +249,8 @@ of one body alike. Both are lit as a prop without light factors of its own is.
 - An emitter that an item's kind may carry.
 - A monster of a level that stands outside the level on its segment's terrain. The code
   here sets every monster of a level down in the level.
-- The order in which the monsters of the overworld are numbered as creatures.
+- The creature numbers that the game gives: counted on through the levels of a segment,
+  and on the overworld in the order in which it makes the monsters as the party moves.
+  Which monster is mirrored goes by them.
 - Whether the Steam release differs in any of this. Its three routines named above were
   found; the others were not looked for.

@@ -20,6 +20,7 @@
 #include <optional>
 #include <span>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace odl::render {
@@ -30,7 +31,8 @@ namespace odl::render {
 // A prop is left out from where the game has let it fade to nothing; the fading itself is not
 // drawn. A prop with light factors of its own has its light of the sun worked out for itself.
 // The monsters and the items that are placed on a block are drawn as its props are; a monster
-// moves as its body's animation has it, all those of one body alike.
+// moves as its body's animation has it, all those of one body alike, and what it wears and holds
+// moves with it.
 class SceneryRenderer {
 public:
     SceneryRenderer(const Device& device, VkRenderPass render_pass);
@@ -45,6 +47,12 @@ public:
     bool has_body(std::size_t number) const { return bodies_by_number_.contains(number); }
     void set_item_model(std::size_t number, model::Drawable drawable);
     bool has_item_model(std::size_t number) const { return item_models_by_number_.contains(number); }
+    // The model of an item as a body wears it on its own skeleton, by the numbers of the two:
+    // its animation is the one a monster of the body stands in.
+    void set_worn_model(std::size_t item_model, std::size_t body, model::Drawable drawable);
+    bool has_worn_model(std::size_t item_model, std::size_t body) const {
+        return worn_by_number_.contains({item_model, body});
+    }
     // Takes the place of the props of a block of the same number. Throws a RenderError, and
     // keeps what the block has, for a prop of a model not given.
     void set_block(std::uint32_t number, const std::vector<terrain::SceneryProp>& props);
@@ -53,7 +61,9 @@ public:
     void set_placed(std::uint32_t number, const std::vector<terrain::SceneryProp>& props);
     // The monsters and the items that are placed on a block: see `terrain::Monsters` and
     // `terrain::Items`. Both throw as `set_block` does, for a body or a model not given.
-    void set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters);
+    // `pieces` is what the monsters wear and hold.
+    void set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters,
+                      std::span<const terrain::WornPiece> pieces = {});
     void set_items(std::uint32_t number, const std::vector<terrain::SceneryProp>& items);
     // The ground cover of a block, by the kinds of sprite it is of: see `CoverRenderer`.
     void set_sprite_kind(std::size_t number, const formats::Picture& picture, float sway);
@@ -74,10 +84,14 @@ public:
     // To be called inside the render pass, once for a frame, with what `TerrainRenderer::draw`
     // takes.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& eye_to_clip, const glm::dvec3& eye);
-    // How many props the last `draw` did not leave out, how many monsters and items, and how
-    // many sprites of the ground cover the blocks hold that it did not.
-    std::size_t props_in_sight() const { return models_.drawn() - monsters_in_sight_ - items_in_sight_; }
+    // How many props the last `draw` did not leave out, how many monsters and items, how many
+    // things that the monsters wear, and how many sprites of the ground cover the blocks hold
+    // that it did not.
+    std::size_t props_in_sight() const {
+        return models_.drawn() - monsters_in_sight_ - items_in_sight_ - pieces_in_sight_;
+    }
     std::size_t monsters_in_sight() const { return monsters_in_sight_; }
+    std::size_t pieces_in_sight() const { return pieces_in_sight_; }
     std::size_t items_in_sight() const { return items_in_sight_; }
     std::size_t sprites_in_sight() const { return cover_.sprites_in_sight(); }
 
@@ -87,6 +101,8 @@ public:
     bool props_shown = true;
     bool placed_shown = true;
     bool monsters_shown = true;
+    // What the monsters wear and hold.
+    bool gear_shown = true;
     bool items_shown = true;
     bool cover_shown = true;
     terrain::Rules rules = terrain::collectors_rules;
@@ -128,10 +144,20 @@ private:
         glm::dvec3 low{0.0};
         glm::dvec3 high{0.0};
     };
+    struct Piece {
+        // Which of the block's monsters has it.
+        std::uint32_t monster = 0;
+        // Its number in `models_`.
+        std::uint32_t model = 0;
+        // See `terrain::WornPiece`.
+        std::optional<std::size_t> bone;
+        float against_the_body = 1.0F;
+    };
     struct Block {
         Props scenery;
         Props placed;
         Props monsters;
+        std::vector<Piece> pieces;
         Props items;
     };
     // By a number in one of the game's tables, a model's number in `models_`.
@@ -140,16 +166,26 @@ private:
     void add(ModelNumbers& numbers, std::size_t number, model::Drawable drawable, const char* what);
     Props made_of(std::uint32_t block, const std::vector<terrain::SceneryProp>& props, const ModelNumbers& numbers,
                   const char* what) const;
-    // Stands the bodies of the monsters in sight among `placed_` from `first` to `last` as they
-    // are at this moment, and gives how many monsters those are.
+    // Widens the box of `props` to hold what is drawn of a model that stands at `place`, turned
+    // and scaled by `turned`, and `slack` world units around that.
+    static void take_in(Props& props, const glm::dvec3& place, const glm::mat4& turned,
+                        const ModelRenderer::Sphere& drawn, double slack = 0.0);
+    // Stands the bodies of the monsters in sight among `placed_` from `first` to `last`, and of
+    // those of `worn_`, as they are at this moment, and gives how many monsters are in sight.
     std::size_t pose_in_sight(const View& view, std::size_t first, std::size_t last);
-    void place(const Props& props, const glm::mat4& eye_to_clip, const glm::dvec3& eye, double gone_at);
+    // Adds to `placed_` what the monsters of `worn_` wear and hold, and gives how many of those
+    // things are in sight: one can be when its monster's body is not.
+    std::size_t place_pieces(const View& view);
+    // With `copies`, says for each of the props which of `placed_` it is, or `not_placed`.
+    void place(const Props& props, const glm::mat4& eye_to_clip, const glm::dvec3& eye, double gone_at,
+               std::vector<std::size_t>* copies = nullptr);
 
     ModelRenderer models_;
     CoverRenderer cover_;
     ModelNumbers models_by_number_;
     ModelNumbers bodies_by_number_;
     ModelNumbers item_models_by_number_;
+    std::map<std::pair<std::size_t, std::size_t>, std::size_t> worn_by_number_;
     std::map<std::uint32_t, Block> blocks_;
     struct LitOnItsOwn {
         // In `placed_`.
@@ -163,7 +199,16 @@ private:
     std::vector<LitOnItsOwn> lit_on_their_own_;
     std::vector<Light> own_suns_;
     std::vector<std::size_t> bodies_in_sight_;
+    static constexpr std::size_t not_placed = static_cast<std::size_t>(-1);
+    std::vector<std::size_t> copies_;
+    struct Worn {
+        // In `placed_`, the monster that has it.
+        std::size_t copy = 0;
+        const Piece* piece = nullptr;
+    };
+    std::vector<Worn> worn_;
     std::size_t monsters_in_sight_ = 0;
+    std::size_t pieces_in_sight_ = 0;
     std::size_t items_in_sight_ = 0;
     double seconds_ = 0.0;
 };

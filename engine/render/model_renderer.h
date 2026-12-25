@@ -105,6 +105,8 @@ public:
     };
 
     // One of the models loaded, standing somewhere: `placement` goes before the world of the view.
+    // A placement that mirrors the model has its faces culled the other way round, as the game
+    // culls those of an object it draws mirrored.
     struct Placed {
         std::size_t model = 0;
         glm::mat4 placement{1.0F};
@@ -139,6 +141,13 @@ public:
     // blended pass orders the model is the one around its vertices in this posture. Throws a
     // RenderError when the posture is that of another model.
     void pose(model::Posture posture, std::size_t model = 0);
+    // The posture a loaded model stands in. Throws a RenderError when there is no such model.
+    const model::Posture& posture(std::size_t model = 0) const;
+    // A copy of `model` as a placed body holds it at the bone of that number of the body's first
+    // model: where the bone is in the body's posture, lit as the body is, and `against_the_body`
+    // times as large as the body's placement would make it (`model::size_against_body`). Throws
+    // a RenderError for a body that is not loaded or has no such bone.
+    Placed held(const Placed& body, std::size_t model, std::size_t bone, float against_the_body) const;
     // Moves the scrolling textures on by one frame.
     void advance(float seconds);
     // To be called inside the render pass, once for a frame: either the first model where the
@@ -212,7 +221,7 @@ private:
     void make_pipelines(VkRenderPass render_pass);
     enum class Shape { Rigid, Skinned, Leaves };
     VkPipeline make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment, Shape shape,
-                             bool in_the_sun, bool two_sided, bool blended);
+                             bool in_the_sun, bool two_sided, bool blended, bool mirrored);
     void make_sampler();
     void make_lighting_set();
     void check_placed(std::span<const Placed> placed) const;
@@ -242,6 +251,9 @@ private:
         VkPipeline one_sided = VK_NULL_HANDLE;
         VkPipeline two_sided = VK_NULL_HANDLE;
         VkPipeline blended = VK_NULL_HANDLE;
+        // For copies that are placed mirrored.
+        VkPipeline one_sided_mirrored = VK_NULL_HANDLE;
+        VkPipeline blended_mirrored = VK_NULL_HANDLE;
     };
     // For rigid meshes, then for skinned ones: of copies in a lighting, then of copies in the sun.
     std::array<std::array<Pipelines, 2>, 2> pipelines_;

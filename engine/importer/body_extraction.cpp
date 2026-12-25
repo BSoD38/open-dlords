@@ -338,16 +338,27 @@ void read_styles(Routines& routines, BodyTable& table) {
     }
 }
 
-} // namespace
-
-BodyTable extract_bodies(const PeImage& image) {
-    const auto candidates = routines_that_complain(image);
-    Routines routines(image);
+// Leaves `routines` with the routine that sets up a body's model, and gives where it starts.
+std::uint32_t take_set_up(Routines& routines, const std::vector<std::uint32_t>& candidates) {
     const auto set_up = std::find_if(candidates.begin(), candidates.end(),
                                      [&](std::uint32_t entry) { return routines.take_set_up(entry); });
     if (set_up == candidates.end()) {
         throw FormatError("bodies: no routine in the executable sets up a body's model");
     }
+    return *set_up;
+}
+
+} // namespace
+
+std::uint32_t body_set_up_routine(const PeImage& image) {
+    Routines routines(image);
+    return take_set_up(routines, routines_that_complain(image));
+}
+
+BodyTable extract_bodies(const PeImage& image) {
+    const auto candidates = routines_that_complain(image);
+    Routines routines(image);
+    take_set_up(routines, candidates);
     if (std::none_of(candidates.begin(), candidates.end(),
                      [&](std::uint32_t entry) { return routines.take_style_routine(entry); })) {
         throw FormatError("bodies: no routine in the executable gives a body the animations of a style");

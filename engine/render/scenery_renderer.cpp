@@ -48,6 +48,14 @@ void SceneryRenderer::set_item_model(std::size_t number, model::Drawable drawabl
     add(item_models_by_number_, number, std::move(drawable), "item model");
 }
 
+void SceneryRenderer::set_worn_model(std::size_t item_model, std::size_t body, model::Drawable drawable) {
+    if (has_worn_model(item_model, body)) {
+        throw RenderError("the scenery has item model " + std::to_string(item_model) + " as body " +
+                          std::to_string(body) + " wears it already");
+    }
+    worn_by_number_.emplace(std::pair(item_model, body), models_.add(std::move(drawable)));
+}
+
 SceneryRenderer::Props SceneryRenderer::made_of(std::uint32_t block, const std::vector<terrain::SceneryProp>& props,
                                                 const ModelNumbers& numbers, const char* what) const {
     constexpr float full_light = 255.0F;
@@ -75,14 +83,18 @@ SceneryRenderer::Props SceneryRenderer::made_of(std::uint32_t block, const std::
         made.low = glm::min(made.low, glm::min(centre - double{prop.radius}, place));
         made.high = glm::max(made.high, glm::max(centre + double{prop.radius}, place));
         // The leaves of a tree reach out of the ball the game takes it for.
-        const auto drawn = models_.bound(model->second);
-        const auto from_its_place = ModelRenderer::upright() * turned * glm::vec4(drawn.centre, 1.0F);
-        const auto middle = place + glm::dvec3(glm::vec3(from_its_place));
-        const double reach = double{drawn.radius} * glm::length(glm::vec3(turned[0]));
-        made.low = glm::min(made.low, middle - reach);
-        made.high = glm::max(made.high, middle + reach);
+        take_in(made, place, turned, models_.bound(model->second));
     }
     return made;
+}
+
+void SceneryRenderer::take_in(Props& props, const glm::dvec3& place, const glm::mat4& turned,
+                              const ModelRenderer::Sphere& drawn, double slack) {
+    const auto from_its_place = ModelRenderer::upright() * turned * glm::vec4(drawn.centre, 1.0F);
+    const auto middle = place + glm::dvec3(glm::vec3(from_its_place));
+    const double reach = double{drawn.radius} * glm::length(glm::vec3(turned[0])) + slack;
+    props.low = glm::min(props.low, middle - reach);
+    props.high = glm::max(props.high, middle + reach);
 }
 
 void SceneryRenderer::set_block(std::uint32_t number, const std::vector<terrain::SceneryProp>& props) {
@@ -95,9 +107,54 @@ void SceneryRenderer::set_placed(std::uint32_t number, const std::vector<terrain
     blocks_[number].placed = std::move(made);
 }
 
-void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters) {
+void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters,
+                                   std::span<const terrain::WornPiece> pieces) {
     auto made = made_of(number, monsters, bodies_by_number_, "body");
-    blocks_[number].monsters = std::move(made);
+    const auto refuse = [&](const std::string& why) {
+        throw RenderError("block " + std::to_string(number) + " has a monster that wears " + why);
+    };
+    std::vector<Piece> worn;
+    worn.reserve(pieces.size());
+    for (const auto& piece : pieces) {
+        if (piece.monster >= monsters.size()) {
+            refuse("something and is not of the block");
+        }
+        const auto body = monsters[piece.monster].model;
+        std::size_t model = 0;
+        if (piece.bone) {
+            const auto found = item_models_by_number_.find(piece.model);
+            if (found == item_models_by_number_.end()) {
+                refuse("item model " + std::to_string(piece.model) + ", which the scenery was not given");
+            }
+            if (*piece.bone >= models_.posture(bodies_by_number_.at(body)).bones.size()) {
+                refuse("something at a bone that body " + std::to_string(body) + " does not have");
+            }
+            model = found->second;
+        } else {
+            const auto found = worn_by_number_.find({piece.model, body});
+            if (found == worn_by_number_.end()) {
+                refuse("item model " + std::to_string(piece.model) + " as body " + std::to_string(body) +
+                       " wears it, which the scenery was not given");
+            }
+            model = found->second;
+        }
+        worn.push_back({static_cast<std::uint32_t>(piece.monster), static_cast<std::uint32_t>(model), piece.bone,
+                        piece.against_the_body});
+    }
+    for (const auto& piece : worn) {
+        // Where the body stands now. An animation is taken to move a bone by no more than the
+        // body's ball is wide.
+        const auto& monster = made.props[piece.monster];
+        auto turned = monster.turned;
+        if (piece.bone) {
+            turned = glm::scale(turned * glm::make_mat4(models_.posture(monster.model).bones[*piece.bone].data()),
+                                glm::vec3(piece.against_the_body));
+        }
+        take_in(made, monster.position, turned, models_.bound(piece.model), 2.0 * double{monster.radius});
+    }
+    auto& block = blocks_[number];
+    block.monsters = std::move(made);
+    block.pieces = std::move(worn);
 }
 
 void SceneryRenderer::set_items(std::uint32_t number, const std::vector<terrain::SceneryProp>& items) {
@@ -153,6 +210,9 @@ std::size_t SceneryRenderer::pose_in_sight(const View& view, std::size_t first, 
         }
     }
     const auto in_sight = bodies_in_sight_.size();
+    for (const auto& worn : worn_) {
+        bodies_in_sight_.push_back(placed_[worn.copy].model);
+    }
     std::sort(bodies_in_sight_.begin(), bodies_in_sight_.end());
     bodies_in_sight_.erase(std::unique(bodies_in_sight_.begin(), bodies_in_sight_.end()), bodies_in_sight_.end());
     for (const auto body : bodies_in_sight_) {
@@ -164,13 +224,44 @@ std::size_t SceneryRenderer::pose_in_sight(const View& view, std::size_t first, 
     return in_sight;
 }
 
+std::size_t SceneryRenderer::place_pieces(const View& view) {
+    const auto first_piece = placed_.size();
+    // Their models, where they move as the bodies do.
+    bodies_in_sight_.clear();
+    for (const auto& worn : worn_) {
+        const auto& piece = *worn.piece;
+        if (piece.bone) {
+            auto copy = models_.held(placed_[worn.copy], piece.model, *piece.bone, piece.against_the_body);
+            placed_.push_back(copy);
+        } else {
+            auto copy = placed_[worn.copy];
+            copy.model = piece.model;
+            placed_.push_back(copy);
+            bodies_in_sight_.push_back(piece.model);
+        }
+    }
+    std::sort(bodies_in_sight_.begin(), bodies_in_sight_.end());
+    bodies_in_sight_.erase(std::unique(bodies_in_sight_.begin(), bodies_in_sight_.end()), bodies_in_sight_.end());
+    for (const auto model : bodies_in_sight_) {
+        const auto& drawable = models_.drawable(model);
+        if (drawable.animation) {
+            models_.pose(drawable.posture(&*drawable.animation, static_cast<float>(seconds_)), model);
+        }
+    }
+    const auto seen = models_.in_sight(view, std::span<const ModelRenderer::Placed>(placed_).subspan(first_piece));
+    return static_cast<std::size_t>(std::count(seen.begin(), seen.end(), true));
+}
+
 void SceneryRenderer::advance(float seconds) {
     models_.advance(seconds);
     seconds_ += std::max(seconds, 0.0F);
 }
 
 void SceneryRenderer::place(const Props& props, const glm::mat4& eye_to_clip, const glm::dvec3& eye,
-                            double gone_at) {
+                            double gone_at, std::vector<std::size_t>* copies) {
+    if (copies != nullptr) {
+        copies->assign(props.props.size(), not_placed);
+    }
     if (props.props.empty() || out_of_sight(eye_to_clip, {glm::vec3(props.low - eye), glm::vec3(props.high - eye)})) {
         return;
     }
@@ -178,6 +269,9 @@ void SceneryRenderer::place(const Props& props, const glm::mat4& eye_to_clip, co
         const glm::dvec3 from_eye = prop.position - eye;
         if (glm::dot(from_eye, from_eye) > gone_at * gone_at) {
             continue;
+        }
+        if (copies != nullptr) {
+            (*copies)[static_cast<std::size_t>(&prop - props.props.data())] = placed_.size();
         }
         auto& copy = placed_.emplace_back();
         copy.model = prop.model;
@@ -209,9 +303,15 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
         }
     }
     const auto first_monster = placed_.size();
+    worn_.clear();
     if (gone_at >= 0.0 && monsters_shown) {
         for (const auto& held : blocks_) {
-            place(held.second.monsters, eye_to_clip, eye, gone_at);
+            place(held.second.monsters, eye_to_clip, eye, gone_at, &copies_);
+            for (const auto& piece : held.second.pieces) {
+                if (gear_shown && copies_[piece.monster] != not_placed) {
+                    worn_.push_back({copies_[piece.monster], &piece});
+                }
+            }
         }
     }
     const auto first_item = placed_.size();
@@ -244,6 +344,7 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
     monsters_in_sight_ = pose_in_sight(view, first_monster, first_item);
     const auto items_seen = models_.in_sight(view, std::span<const ModelRenderer::Placed>(placed_).subspan(first_item));
     items_in_sight_ = static_cast<std::size_t>(std::count(items_seen.begin(), items_seen.end(), true));
+    pieces_in_sight_ = place_pieces(view);
     models_.draw(commands, extent, view, placed_);
 
     if (cover_shown) {

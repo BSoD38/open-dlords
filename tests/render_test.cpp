@@ -1425,6 +1425,167 @@ TEST_CASE("several models are drawn, each wherever it is placed and as often as 
     }
 }
 
+TEST_CASE("a copy whose placement mirrors its model shows the faces that the model shows, the other way round") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    const std::array<float, 2> in_red{0.25F, 0.5F};
+    const Rgb glass_over_the_background{128, 0, 127};
+    for (const bool skinned : {false, true}) {
+        CAPTURE(skinned);
+        // From the top down: a face that is drawn, one that turns the other way, and the same two blended.
+        model::Mesh mesh;
+        add_rectangle(mesh, 0.2F, 0.5F, 0.8F, 0.9F, 0.0F, 0);
+        add_rectangle(mesh, 0.2F, 0.05F, 0.8F, 0.4F, 0.0F, 0, false);
+        add_rectangle(mesh, 0.2F, -0.4F, 0.8F, -0.05F, 0.0F, 1, true, in_red, in_red);
+        add_rectangle(mesh, 0.2F, -0.9F, 0.8F, -0.5F, 0.0F, 1, false, in_red, in_red);
+        auto drawable = one_mesh({texture("red", 0, picture(1, 1, {255, 0, 0, 255})),
+                                  texture("glass", TextureTraits::Blended,
+                                          picture(2, 1, {255, 0, 0, 128, 0, 255, 0, 128}))}, mesh);
+        with_bones(drawable, 1, skinned);
+        Scene scene(*graphics);
+        scene.renderer.load(std::move(drawable));
+        const auto draw = [&scene](const std::vector<ModelRenderer::Placed>& placed) {
+            return scene.target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) {
+                    scene.renderer.draw(commands, extent, flat_view(), placed);
+                },
+                blue);
+        };
+        const auto check_side = [&](const formats::Picture& drawn, float x, bool there) {
+            check_colour(drawn, x, 0.7F, there ? red : background);
+            check_colour(drawn, x, 0.22F, background);
+            check_colour(drawn, x, -0.22F, there ? glass_over_the_background : background);
+            check_colour(drawn, x, -0.7F, background);
+        };
+        const ModelRenderer::Placed as_stored{0, glm::mat4(1.0F)};
+        const ModelRenderer::Placed turned_round{0, glm::scale(glm::mat4(1.0F), {-1.0F, 1.0F, 1.0F})};
+
+        auto drawn = draw({as_stored});
+        check_side(drawn, 0.5F, true);
+        check_side(drawn, -0.5F, false);
+        drawn = draw({turned_round});
+        check_side(drawn, 0.5F, false);
+        check_side(drawn, -0.5F, true);
+        // Copies of both kinds in one frame, in either order.
+        drawn = draw({as_stored, turned_round});
+        check_side(drawn, 0.5F, true);
+        check_side(drawn, -0.5F, true);
+        drawn = draw({turned_round, as_stored});
+        check_side(drawn, 0.5F, true);
+        check_side(drawn, -0.5F, true);
+    }
+}
+
+TEST_CASE("a thing that a body holds is drawn at the body's bone, as the body is placed and as it stands") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    const auto square = [](std::uint8_t r, std::uint8_t g) {
+        model::Mesh mesh;
+        add_rectangle(mesh, -0.1F, -0.1F, 0.1F, 0.1F, 0.0F, 0);
+        return one_mesh({texture("paint", 0, picture(1, 1, {r, g, 0, 255}))}, mesh);
+    };
+    // A red body whose hand is right of it and above, comes down in a second and goes back in the next.
+    auto body = square(255, 0);
+    formats::Gr2Transform beside;
+    beside.flags = 1;
+    beside.position = {0.5F, 0.25F, 0.0F};
+    body.meshes[0].bones = {0};
+    body.models = {{"body", {{"root", std::nullopt, {}, model::identity}, {"hand", 0, beside, model::identity}}}};
+    model::Animation lowering;
+    lowering.duration = 2.0F;
+    lowering.tracks = {std::nullopt,
+                       formats::Gr2Scene::TransformTrack{
+                           "hand",
+                           formats::Gr2Scene::Curve{
+                               1, {0.0F, 1.0F, 2.0F}, {0.5F, 0.25F, 0, 0.5F, -0.25F, 0, 0.5F, 0.25F, 0}},
+                           {},
+                           {}}};
+
+    Scene scene(*graphics);
+    CHECK(scene.renderer.add(body) == 0);
+    CHECK(scene.renderer.add(square(0, 255)) == 1);
+    const auto draw = [&scene](const std::vector<ModelRenderer::Placed>& placed) {
+        return scene.target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                scene.renderer.draw(commands, extent, flat_view(), placed);
+            },
+            blue);
+    };
+    CHECK(scene.renderer.posture(0).bones.size() == 2);
+    CHECK(scene.renderer.posture(1).bones.empty());
+
+    ModelRenderer::Placed standing{0, glm::mat4(1.0F)};
+    SUBCASE("where the bone is in the body's posture") {
+        const auto held = scene.renderer.held(standing, 1, 1, 1.0F);
+        CHECK(held.model == 1);
+        CHECK(held.posture == nullptr);
+        CHECK(held.placement == glm::translate(glm::mat4(1.0F), {0.5F, 0.25F, 0.0F}));
+        auto drawn = draw({standing, held});
+        check_colour(drawn, 0.0F, 0.0F, red);
+        check_colour(drawn, 0.5F, 0.25F, green);
+        check_colour(drawn, 0.5F, -0.25F, background);
+        CHECK(scene.renderer.held(standing, 1, 0, 1.0F).placement == glm::mat4(1.0F));
+
+        scene.renderer.pose(body.posture(&lowering, 1.0F));
+        drawn = draw({standing, scene.renderer.held(standing, 1, 1, 1.0F)});
+        check_colour(drawn, 0.5F, 0.25F, background);
+        check_colour(drawn, 0.5F, -0.25F, green);
+    }
+    SUBCASE("or in the posture that the copy of the body has of its own") {
+        const auto lowered = body.posture(&lowering, 1.0F);
+        standing.posture = &lowered;
+        const auto held = scene.renderer.held(standing, 1, 1, 1.0F);
+        CHECK(held.posture == nullptr);
+        const auto drawn = draw({standing, held});
+        check_colour(drawn, 0.5F, 0.25F, background);
+        check_colour(drawn, 0.5F, -0.25F, green);
+    }
+    SUBCASE("through the body's placement, and as large against the body as it is said to be") {
+        const ModelRenderer::Placed placed{
+            0, glm::scale(glm::translate(glm::mat4(1.0F), {-0.3F, 0.1F, 0.0F}), glm::vec3(2.0F))};
+        auto drawn = draw({placed, scene.renderer.held(placed, 1, 1, 0.5F)});
+        check_colour(drawn, -0.3F, 0.1F, red);
+        check_colour(drawn, 0.7F, 0.6F, green);
+        check_colour(drawn, 0.85F, 0.6F, background);
+        check_colour(drawn, 0.7F, 0.75F, background);
+        drawn = draw({placed, scene.renderer.held(placed, 1, 1, 1.0F)});
+        check_colour(drawn, 0.85F, 0.6F, green);
+        check_colour(drawn, 0.7F, 0.75F, green);
+    }
+    SUBCASE("on the other side of a body that is mirrored, with the faces it shows") {
+        const ModelRenderer::Placed turned_round{0, glm::scale(glm::mat4(1.0F), {-1.0F, 1.0F, 1.0F})};
+        const auto held = scene.renderer.held(turned_round, 1, 1, 1.0F);
+        CHECK(glm::determinant(glm::mat3(held.placement)) < 0.0F);
+        const auto drawn = draw({turned_round, held});
+        check_colour(drawn, 0.0F, 0.0F, red);
+        check_colour(drawn, -0.5F, 0.25F, green);
+        check_colour(drawn, 0.5F, 0.25F, background);
+    }
+    SUBCASE("in the body's lighting") {
+        render::Lighting dim;
+        dim.ambient = glm::vec3(0.5F);
+        standing.lighting = dim;
+        const auto held = scene.renderer.held(standing, 1, 1, 1.0F);
+        REQUIRE(held.lighting.has_value());
+        const auto drawn = draw({standing, held});
+        check_colour(drawn, 0.0F, 0.0F, {128, 0, 0});
+        check_colour(drawn, 0.5F, 0.25F, {0, 128, 0});
+    }
+    SUBCASE("and not at a bone that the body does not have, nor on a body that is not loaded") {
+        CHECK_THROWS_WITH_AS(scene.renderer.held(standing, 1, 2, 1.0F), "a bone that the body does not have",
+                             render::RenderError);
+        CHECK_THROWS_WITH_AS(scene.renderer.held({1, glm::mat4(1.0F)}, 0, 0, 1.0F),
+                             "a bone that the body does not have", render::RenderError);
+        CHECK_THROWS_WITH_AS(scene.renderer.held({2, glm::mat4(1.0F)}, 1, 0, 1.0F), "a model that is not loaded",
+                             render::RenderError);
+        CHECK_THROWS_WITH_AS(scene.renderer.posture(2), "a model that is not loaded", render::RenderError);
+    }
+}
+
 TEST_CASE("the blended batches of the farther of two placed models go first, whichever is listed first") {
     const auto* graphics = device();
     if (graphics == nullptr) {
@@ -4451,6 +4612,172 @@ TEST_CASE("a monster of the scenery moves as its body's animation has it, and al
         scene.renderer.advance(1.0F);
         scene.renderer.advance(-0.5F);
         check_slid_by(0.3F);
+    }
+}
+
+namespace {
+
+// A sliding sheet with a hand, a sheet and a half along the file's x from its middle.
+model::Drawable body_with_a_hand(const Rgb& colour) {
+    auto body = sliding_sheet(colour);
+    formats::Gr2Transform beside;
+    beside.flags = 1;
+    beside.position = {1.5F, 0.0F, 0.0F};
+    body.models[0].bones.push_back({"hand", 0, beside, model::identity});
+    return body;
+}
+
+// A sliding sheet that lies a sheet and a half up the picture from where it is placed.
+model::Drawable hat(const Rgb& colour) {
+    auto drawable = sliding_sheet(colour);
+    for (auto& vertex : drawable.meshes[0].vertices) {
+        vertex.position.y -= 1.5F;
+    }
+    return drawable;
+}
+
+} // namespace
+
+TEST_CASE("what a monster of the scenery holds is drawn at its bone, and what it wears on its skeleton") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(7, sheet(1.0F, 1.0F));
+    scene.renderer.set_body(7, body_with_a_hand(red));
+    scene.renderer.set_item_model(7, sheet(1.0F, 1.0F, green));
+    scene.renderer.set_worn_model(8, 7, hat(white));
+    CHECK(scene.renderer.has_worn_model(8, 7));
+    CHECK_FALSE(scene.renderer.has_worn_model(7, 7));
+    CHECK_FALSE(scene.renderer.has_worn_model(8, 8));
+    CHECK_FALSE(scene.renderer.has_item_model(8));
+
+    const std::vector<terrain::SceneryProp> monsters{prop_at(7, from_far(-500.0F, 0.0F, 400.0F), 200.0F)};
+    // A sword half as large as the body would make it, and a hat.
+    const std::vector<terrain::WornPiece> pieces{{0, 7, std::size_t{1}, 0.5F}, {0, 8, std::nullopt, 1.0F}};
+    scene.renderer.set_block(40, {prop_at(7, from_far(300.0F, 50.0F, -200.0F), 400.0F)});
+    scene.renderer.set_monsters(40, monsters, pieces);
+    scene.renderer.set_items(40, {prop_at(7, from_far(700.0F, 20.0F, 700.0F), 200.0F)});
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+    CHECK(scene.renderer.monster_count() == 1);
+    CHECK(scene.renderer.item_count() == 1);
+
+    // Where the monster stands, as far to the right as it has slid; the hand is on the side `hand`.
+    const auto check = [&](float monster_x, float slid, float hand, bool dressed) {
+        CAPTURE(monster_x);
+        CAPTURE(slid);
+        const auto drawn = scene.draw();
+        const float x = monster_x + slid;
+        check_colour(drawn, x, 0.4F, red);
+        check_colour(drawn, x + hand * 0.3F, 0.4F, dressed ? green : background);
+        check_colour(drawn, x + hand * 0.38F, 0.4F, background);
+        check_colour(drawn, x + hand * 0.22F, 0.4F, background);
+        check_colour(drawn, x - hand * 0.3F, 0.4F, background);
+        check_colour(drawn, x, 0.7F, dressed ? white : background);
+        check_colour(drawn, 0.3F, -0.2F, paint);
+        check_colour(drawn, 0.7F, 0.7F, green);
+    };
+    const auto check_counts = [&](std::size_t monsters_seen, std::size_t pieces_seen) {
+        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.monsters_in_sight() == monsters_seen);
+        CHECK(scene.renderer.pieces_in_sight() == pieces_seen);
+        CHECK(scene.renderer.items_in_sight() == 1);
+    };
+    check(-0.5F, 0.0F, 1.0F, true);
+    check_counts(1, 2);
+
+    SUBCASE("and goes with the monster as its animation moves it") {
+        scene.renderer.advance(1.0F);
+        check(-0.5F, 0.2F, 1.0F, true);
+        scene.renderer.advance(0.5F);
+        check(-0.5F, 0.1F, 1.0F, true);
+        check_counts(1, 2);
+    }
+    SUBCASE("on the other side of a monster that is mirrored") {
+        auto turned_round = monsters;
+        turned_round[0].placement = model::mirrored(turned_round[0].placement);
+        scene.renderer.set_monsters(40, turned_round, pieces);
+        check(-0.5F, 0.0F, -1.0F, true);
+        check_counts(1, 2);
+        scene.renderer.advance(1.0F);
+        check(-0.5F, -0.2F, -1.0F, true);
+    }
+    SUBCASE("each monster of a block has its own") {
+        auto two = monsters;
+        two.push_back(prop_at(7, from_far(-500.0F, 0.0F, -500.0F), 200.0F));
+        scene.renderer.set_monsters(40, two, std::vector<terrain::WornPiece>{{1, 7, std::size_t{1}, 0.5F}});
+        const auto drawn = scene.draw();
+        check_colour(drawn, -0.5F, 0.4F, red);
+        check_colour(drawn, -0.2F, 0.4F, background);
+        check_colour(drawn, -0.5F, 0.7F, background);
+        check_colour(drawn, -0.5F, -0.5F, red);
+        check_colour(drawn, -0.2F, -0.5F, green);
+        check_counts(2, 1);
+    }
+    SUBCASE("it can be hidden, and is hidden with the monsters") {
+        scene.renderer.gear_shown = false;
+        check(-0.5F, 0.0F, 1.0F, false);
+        check_counts(1, 0);
+        scene.renderer.gear_shown = true;
+        scene.renderer.monsters_shown = false;
+        const auto drawn = scene.draw();
+        check_colour(drawn, -0.5F, 0.4F, background);
+        check_colour(drawn, -0.2F, 0.4F, background);
+        check_colour(drawn, -0.5F, 0.7F, background);
+        check_counts(0, 0);
+    }
+    SUBCASE("that of a monster out of sight is not drawn, nor counted") {
+        scene.look_straight_at(far_east + 300.0, far_north - 200.0, 150.0F);
+        check_colour(scene.draw(), 0.0F, 0.0F, paint);
+        CHECK(scene.renderer.props_in_sight() == 1);
+        CHECK(scene.renderer.monsters_in_sight() == 0);
+        CHECK(scene.renderer.pieces_in_sight() == 0);
+        // The hand alone in the picture: what it holds is in sight on its own.
+        scene.look_straight_at(far_east - 200.0, far_north + 400.0, 60.0F);
+        check_colour(scene.draw(), 0.0F, 0.0F, green);
+        CHECK(scene.renderer.monsters_in_sight() == 0);
+        CHECK(scene.renderer.pieces_in_sight() == 1);
+        scene.renderer.advance(1.0F);
+        check_colour(scene.draw(), 0.0F, 0.0F, background);
+        scene.look_straight_at(far_east, far_north + 400.0, 60.0F);
+        check_colour(scene.draw(), 0.0F, 0.0F, green);
+    }
+    SUBCASE("given again without it, the monsters are bare, and it goes with the block") {
+        scene.renderer.set_monsters(40, monsters);
+        check(-0.5F, 0.0F, 1.0F, false);
+        check_counts(1, 0);
+        scene.renderer.set_monsters(40, monsters, pieces);
+        check(-0.5F, 0.0F, 1.0F, true);
+        scene.renderer.drop_block(40);
+        const auto drawn = scene.draw();
+        check_colour(drawn, -0.5F, 0.4F, background);
+        check_colour(drawn, -0.2F, 0.4F, background);
+        check_colour(drawn, -0.5F, 0.7F, background);
+        CHECK(scene.renderer.pieces_in_sight() == 0);
+    }
+    SUBCASE("a renderer refuses what does not fit the block and keeps what the block had") {
+        using Pieces = std::vector<terrain::WornPiece>;
+        CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, Pieces{{1, 7, std::size_t{1}, 0.5F}}),
+                             "block 40 has a monster that wears something and is not of the block",
+                             render::RenderError);
+        CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, Pieces{{0, 8, std::size_t{1}, 0.5F}}),
+                             "block 40 has a monster that wears item model 8, which the scenery was not given",
+                             render::RenderError);
+        CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, Pieces{{0, 7, std::size_t{2}, 0.5F}}),
+                             "block 40 has a monster that wears something at a bone that body 7 does not have",
+                             render::RenderError);
+        CHECK_THROWS_WITH_AS(
+            scene.renderer.set_monsters(40, monsters, Pieces{{0, 7, std::nullopt, 1.0F}}),
+            "block 40 has a monster that wears item model 7 as body 7 wears it, which the scenery was not given",
+            render::RenderError);
+        CHECK_THROWS_AS(scene.renderer.set_monsters(41, monsters, Pieces{{0, 9, std::size_t{0}, 1.0F}}),
+                        render::RenderError);
+        CHECK_FALSE(scene.renderer.has_block(41));
+        CHECK_THROWS_WITH_AS(scene.renderer.set_worn_model(8, 7, hat(white)),
+                             "the scenery has item model 8 as body 7 wears it already", render::RenderError);
+        check(-0.5F, 0.0F, 1.0F, true);
+        check_counts(1, 2);
     }
 }
 

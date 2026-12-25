@@ -10,6 +10,7 @@
 #include "engine/data/texture_rules.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/io.h"
+#include "engine/importer/attachment_extraction.h"
 #include "engine/importer/body_extraction.h"
 #include "engine/importer/item_decoding.h"
 #include "engine/importer/item_extraction.h"
@@ -68,6 +69,8 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     bodies.source = source;
     auto prop_lights = extract_prop_lights(image);
     prop_lights.source = source;
+    auto attachments = extract_attachments(image, bodies.bodies.size());
+    attachments.source = source;
     const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
     const auto has_known_leaves = [&](const data::Model& model) {
         return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
@@ -87,6 +90,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     formats::write_file(output_dir / data::TextureRules::file_name, textures.serialize());
     formats::write_file(output_dir / data::BodyTable::file_name, bodies.serialize());
     formats::write_file(output_dir / data::PropLightTable::file_name, prop_lights.serialize());
+    formats::write_file(output_dir / data::AttachmentTable::file_name, attachments.serialize());
 }
 
 bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
@@ -98,9 +102,10 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
     const auto textures_path = output_dir / data::TextureRules::file_name;
     const auto bodies_path = output_dir / data::BodyTable::file_name;
     const auto prop_lights_path = output_dir / data::PropLightTable::file_name;
+    const auto attachments_path = output_dir / data::AttachmentTable::file_name;
     if (!fs::exists(items_path) || !fs::exists(segments_path) || !fs::exists(sprites_path) ||
         !fs::exists(models_path) || !fs::exists(item_models_path) || !fs::exists(textures_path) ||
-        !fs::exists(bodies_path) || !fs::exists(prop_lights_path)) {
+        !fs::exists(bodies_path) || !fs::exists(prop_lights_path) || !fs::exists(attachments_path)) {
         return true;
     }
     const auto source = data::SourceId::of(formats::read_file(find_game_executable(game_dir)));
@@ -112,7 +117,8 @@ bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
                data::ItemModelTable::parse(formats::read_file(item_models_path)).source != source ||
                data::TextureRules::parse(formats::read_file(textures_path)).source != source ||
                data::BodyTable::parse(formats::read_file(bodies_path)).source != source ||
-               data::PropLightTable::parse(formats::read_file(prop_lights_path)).source != source;
+               data::PropLightTable::parse(formats::read_file(prop_lights_path)).source != source ||
+               data::AttachmentTable::parse(formats::read_file(attachments_path)).source != source;
     } catch (const FormatError&) {
         return true;
     }

@@ -865,6 +865,13 @@ TEST_CASE("Drawable::bone_place gives where a bone of the first model is in a po
         check_near(drawable.bone_place(drawable.first_posture(), "Tip").value(), {0, 7, 0});
         check_near(drawable.bone_place(drawable.posture(&*drawable.animation, 1.0F), "Tip").value(), {0, 8, 0});
     }
+    SUBCASE("a bone has a number in the first model, which is its place in a posture's bones") {
+        CHECK(drawable.bone_of("root") == 0);
+        CHECK(drawable.bone_of("Tip") == 1);
+        CHECK(!drawable.bone_of("tip"));
+        CHECK(!drawable.bone_of("Far"));
+        CHECK(!model::Drawable{}.bone_of("Tip"));
+    }
     SUBCASE("a name in other letters, or of a bone of another model, finds nothing") {
         const auto resting = drawable.posture(nullptr, 0.0F);
         CHECK(!drawable.bone_place(resting, "tip"));
@@ -1310,6 +1317,23 @@ TEST_CASE("placement stands a model where its object is, turned by the object's 
             check_near(moved(placement(nowhere, {0, angle, 0}, 1.0F), x), y);
         }
     }
+}
+
+TEST_CASE("mirrored turns the first axis of a placement round and leaves where it stands") {
+    const auto placed = model::placement({10, 20, 30}, {0, 256, 0}, 2.0F);
+    const auto turned_round = model::mirrored(placed);
+    check_near(model::moved(turned_round, {0, 0, 0}), {10, -30, 20});
+    check_near(model::moved(turned_round, {1, 0, 0}), {10, -32, 20});
+    check_near(model::moved(placed, {1, 0, 0}), {10, -28, 20});
+    check_near(model::moved(turned_round, {0, 1, 3}), model::moved(placed, {0, 1, 3}));
+    CHECK(model::mirrored(turned_round) == placed);
+}
+
+TEST_CASE("a thing that a body holds is as large as its own scale makes it") {
+    CHECK(model::size_against_body(5.5F, 7.5F) == 5.5F / 7.5F);
+    CHECK(model::size_against_body(8.0F, 2.0F) == 4.0F);
+    // A body without a size leaves the thing as the body's placement has it.
+    CHECK(model::size_against_body(8.0F, 0.0F) == 1.0F);
 }
 
 TEST_CASE("order_blended puts the batches of the farthest model first") {

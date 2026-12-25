@@ -5,6 +5,7 @@
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_objects.h"
 #include "engine/formats/vec3.h"
+#include "engine/level/gear.h"
 #include "engine/model/pose.h"
 
 #include <cstddef>
@@ -41,6 +42,12 @@ struct Creature {
     // The game makes it and does not draw it: of a kind that is never seen, or one that hides.
     bool unseen = false;
     bool dead = false;
+    // Its number among the creatures.
+    std::uint32_t number = first_placed_creature;
+    // Drawn with its left and its right swapped, which `placement` then does.
+    bool mirrored = false;
+    // What it shows of what it wears and holds.
+    std::vector<Attachment> gear;
 
     bool operator==(const Creature&) const = default;
 };
@@ -51,15 +58,19 @@ struct Spawn {
     formats::Vec3 position;
     formats::Vec3 angles;
     std::uint32_t flags = 0;
+    std::uint32_t number = first_placed_creature;
 };
 
 // Where a thing that the game sets down at a place comes to rest, in world units. Nothing where
 // the game leaves the thing as it is.
 using RestingPlace = std::function<std::optional<formats::Vec3>(const formats::Vec3& place)>;
 
-// Nothing for a monster that the table does not have.
+// Nothing for a monster that the table does not have. With `gear` the creature is mirrored as
+// the game has it and wears what its record gives it, by rolls of its own that are the same
+// each time: the game rolls with the one generator it has for everything.
 std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& monsters,
-                                const data::BodyTable& bodies, bool with_terrain, const RestingPlace& resting_place);
+                                const data::BodyTable& bodies, bool with_terrain, const RestingPlace& resting_place,
+                                const GearTables* gear = nullptr);
 
 struct PlacedCreatures {
     std::vector<Creature> creatures;
@@ -68,9 +79,13 @@ struct PlacedCreatures {
 };
 
 // The monsters of a level's object file, in world units from the level's origin, set down on the
-// floors of `bsp`. `with_terrain` says whether the level is of a segment that has terrain.
+// floors of `bsp`. `with_terrain` says whether the level is of a segment that has terrain. The
+// game numbers the monsters of a segment as it loads them, one level after another:
+// `first_number` is that of the level's first.
 PlacedCreatures placed_creatures(const formats::LevelObjects& objects, const formats::RecordTable& monsters,
-                                 const data::BodyTable& bodies, const formats::LevelBsp& bsp, bool with_terrain);
+                                 const data::BodyTable& bodies, const formats::LevelBsp& bsp, bool with_terrain,
+                                 const GearTables* gear = nullptr,
+                                 std::uint32_t first_number = first_placed_creature);
 
 // For the things of a level, on its floors: see `resting_place`. It reads the level whenever it
 // is asked.

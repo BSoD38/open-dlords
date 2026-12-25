@@ -7,6 +7,7 @@
 #include "engine/formats/data_tables.h"
 #include "engine/formats/terrain.h"
 #include "engine/formats/vec3.h"
+#include "engine/level/gear.h"
 #include "engine/model/pose.h"
 
 #include <cstddef>
@@ -14,6 +15,7 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace odl::terrain {
@@ -81,17 +83,37 @@ Scenery scenery_of(std::span<const formats::TerrainObject> objects, std::size_t 
 Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                           const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at);
 
+// A thing that a monster wears or holds, as it is drawn.
+struct WornPiece {
+    // Which of `Monsters::monsters` has it.
+    std::size_t monster = 0;
+    // The number of its model in the table of item models.
+    std::size_t model = 0;
+    // The bone of the body's first model that it is held at. Without one it has the body's
+    // skeleton for its own and stands as the body does.
+    std::optional<std::size_t> bone;
+    // See `model::size_against_body`.
+    float against_the_body = 1.0F;
+
+    bool operator==(const WornPiece&) const = default;
+};
+
 // The monsters among what is placed on the overworld by hand that the game draws in a block, as
 // it makes them when it loads the block: `kind` is a monster's record of D6MONS.DAT and `model`
 // its body, a number of the table of bodies. See `level::spawned`.
 struct Monsters {
     std::vector<SceneryProp> monsters;
+    // What they wear and hold, in the order of the monsters.
+    std::vector<WornPiece> pieces;
     // Monsters that the game's table does not have.
     std::size_t refused = 0;
     // Monsters whose bodies cannot be had.
     std::size_t without_model = 0;
     // Monsters the game makes and does not draw: see `level::Creature::unseen`.
     std::size_t unseen = 0;
+    // Things worn that cannot be drawn: on a body without the bone, or of a model that cannot
+    // be had.
+    std::size_t pieces_left_out = 0;
 };
 
 struct MonsterTables {
@@ -100,8 +122,19 @@ struct MonsterTables {
     // For a body the vertices it is measured by as a monster of it starts to stand, null when
     // the body cannot be had.
     std::function<const std::vector<formats::Vec3>*(std::size_t body)> measured;
+    // What the monsters wear, and which of them are mirrored. Without it they are bare and as
+    // their bodies are, and the two that follow are not called.
+    const level::GearTables* gear = nullptr;
+    // The number of a bone of a body's first model, nothing for a body without it.
+    std::function<std::optional<std::size_t>(std::size_t body, std::string_view bone)> bone_of{};
+    // Whether the model of an item can be had: as a thing held, or with `worn_by` as what a body
+    // of that number wears on its own skeleton.
+    std::function<bool(std::size_t item_model, std::optional<std::size_t> worn_by)> piece_can_be_had{};
 };
 
+// The game numbers the monsters of the overworld as it makes them, by what the party has met.
+// Here the monsters among `placements` are numbered in their order, from the first the game
+// gives a placed monster.
 Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                             const formats::TerrainGrid& grid, const MonsterTables& tables, const ShadeAt& shade_at);
 

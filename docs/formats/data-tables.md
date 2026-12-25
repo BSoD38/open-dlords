@@ -89,7 +89,10 @@ a new creature is `1.5C` `00492b60`.
 
 Gear placements, judged by the items found in each: 1 main weapon, 4 shield, 5 hair or
 headgear, 6 ranged weapon, 7 to 9 shoulder pieces, 11 body armour, 12 leg armour, 13 belt,
-14 gloves, 15 boots. Placements 2, 3 and 10 hold a mix.
+14 gloves, 15 boots. Placements 2, 3 and 10 hold a mix. The code that dresses a creature
+reads three of them: a weapon of placement 1 is held in the right hand, one of placement 2
+in the left, and one of placement 6 is not shown
+([monsters-and-items.md](../systems/monsters-and-items.md#what-a-monster-wears-and-holds)).
 
 The bytes not listed are not decoded, and most of them are in use.
 

@@ -59,6 +59,9 @@ inline TestStyles test_styles() {
     return styles;
 }
 
+// Where `build_body_code` has the routine that sets up the model of a body.
+inline constexpr std::uint32_t body_set_up_at = 16;
+
 // A routine that sets up the model of a body, one that gives a body the animations of a
 // style or takes them away and one that swaps a style for another, each called once from a
 // routine before them, and behind them the routines they call and their texts. A slot's
