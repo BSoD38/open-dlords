@@ -3,6 +3,7 @@ odl_module(importer
     SOURCES
         attachment_extraction.cpp
         body_extraction.cpp
+        body_texture_extraction.cpp
         code_search.cpp
         fog_colours.cpp
         import.cpp

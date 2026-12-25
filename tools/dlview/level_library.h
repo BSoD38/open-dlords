@@ -75,6 +75,9 @@ struct LevelTables {
     // What its monsters wear, and which of them are mirrored. Without it they are bare and as
     // their bodies are.
     const odl::data::AttachmentTable* attachments = nullptr;
+    // The pictures their bodies show by what they wear. Without it, or without what they wear,
+    // they are bare.
+    const odl::data::BodyTextureTable* body_textures = nullptr;
 };
 
 // The levels of an install, by the names of its .bsp files.

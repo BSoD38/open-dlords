@@ -53,6 +53,12 @@ public:
     bool has_worn_model(std::size_t item_model, std::size_t body) const {
         return worn_by_number_.contains({item_model, body});
     }
+    // A body as a monster shows it with other pictures in place of its textures, by the body's
+    // number and those pictures.
+    void set_dressed_body(std::size_t body, std::vector<data::TextureSwap> swaps, model::Drawable drawable);
+    bool has_dressed_body(std::size_t body, const std::vector<data::TextureSwap>& swaps) const {
+        return dressed_by_number_.contains({body, swaps});
+    }
     // Takes the place of the props of a block of the same number. Throws a RenderError, and
     // keeps what the block has, for a prop of a model not given.
     void set_block(std::uint32_t number, const std::vector<terrain::SceneryProp>& props);
@@ -61,9 +67,11 @@ public:
     void set_placed(std::uint32_t number, const std::vector<terrain::SceneryProp>& props);
     // The monsters and the items that are placed on a block: see `terrain::Monsters` and
     // `terrain::Items`. Both throw as `set_block` does, for a body or a model not given.
-    // `pieces` is what the monsters wear and hold.
+    // `pieces` is what the monsters wear and hold, and `dressed` says which of them show a
+    // dressed body.
     void set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters,
-                      std::span<const terrain::WornPiece> pieces = {});
+                      std::span<const terrain::WornPiece> pieces = {},
+                      std::span<const terrain::DressedMonster> dressed = {});
     void set_items(std::uint32_t number, const std::vector<terrain::SceneryProp>& items);
     // The ground cover of a block, by the kinds of sprite it is of: see `CoverRenderer`.
     void set_sprite_kind(std::size_t number, const formats::Picture& picture, float sway);
@@ -101,7 +109,7 @@ public:
     bool props_shown = true;
     bool placed_shown = true;
     bool monsters_shown = true;
-    // What the monsters wear and hold.
+    // What the monsters wear and hold, and the pictures that their bodies show by it.
     bool gear_shown = true;
     bool items_shown = true;
     bool cover_shown = true;
@@ -153,11 +161,17 @@ private:
         std::optional<std::size_t> bone;
         float against_the_body = 1.0F;
     };
+    // A monster that shows a dressed body, and its body as it is, by its number in `models_`.
+    struct BareBody {
+        std::uint32_t monster = 0;
+        std::uint32_t model = 0;
+    };
     struct Block {
         Props scenery;
         Props placed;
         Props monsters;
         std::vector<Piece> pieces;
+        std::vector<BareBody> bare_bodies;
         Props items;
     };
     // By a number in one of the game's tables, a model's number in `models_`.
@@ -186,6 +200,7 @@ private:
     ModelNumbers bodies_by_number_;
     ModelNumbers item_models_by_number_;
     std::map<std::pair<std::size_t, std::size_t>, std::size_t> worn_by_number_;
+    std::map<std::pair<std::size_t, std::vector<data::TextureSwap>>, std::size_t> dressed_by_number_;
     std::map<std::uint32_t, Block> blocks_;
     struct LitOnItsOwn {
         // In `placed_`.

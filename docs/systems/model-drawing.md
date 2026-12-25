@@ -571,6 +571,29 @@ the picture of that name from `CacheTex/` with D3DX and has it make every smalle
 (`0040c6b0`). The loose pictures are BMP files of 24 bits and TGA files of 32 bits with
 alpha.
 
+## A picture in place of a texture
+
+The game can show a loose picture in place of a texture of one object
+([monsters-and-items.md](monsters-and-items.md#the-pictures-on-a-body)). It keeps a list
+of swaps for the object: the start of a texture's name, and a texture made of the picture
+(`004741d0`, `00474000`).
+
+- The picture is a BMP of 24 bits, `<folder><picture>.bmp` in the game's folder.
+- The game looks for a texture it has loaded whose name starts with the swap's, whatever
+  the case of the letters (`00472ee0`), and makes a new texture of that one's size and
+  kind (`00472e10`). So the picture is drawn with the traits of the texture it stands
+  for.
+- It copies the picture into the new texture in 16 bits (`00472990`), and refuses one of
+  another size. In a texture that is masked, a pixel that is black in 16 bits is left
+  out.
+- As it draws each group of the object, it goes through the object's swaps and takes the
+  texture of the first whose name the group's texture starts with (`00472900`).
+
+`Drawable::swap_textures` does this to the textures of a model that has been built: a
+texture shows the picture of the first swap that names it and keeps its traits, and one
+whose picture is missing or of another size stays as it is. The picture keeps the colours
+of its file. The viewer loads a body with its swaps as a model of its own.
+
 ## Textures drawn by an alpha they do not have
 
 29 textures in the files of 1.5C have a name that makes them masked or blended, and no
@@ -604,8 +627,7 @@ none with such a name.
   `AccumulationFlags`.
 - Several animations at once. The game plays one over another on a creature and eases
   them in and out ([creature-animation.md](creature-animation.md)).
-- Fading, shadows, and the pictures of `grn_texture/` that take the place of a
-  character's textures.
+- Fading and shadows.
 - Leaving out a copy in a posture of its own that is out of sight: an animation has no
   bounds yet.
 

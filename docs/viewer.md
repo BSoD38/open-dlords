@@ -200,10 +200,13 @@ light factors of its own is. A monster that the game makes unseen is left out.
 A monster has what it wears and holds
 ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds)):
 the pieces that the gear of its record gives it, each at the bone of its body that the game
-hangs it on, and a head piece worn in place of hair on the body's own skeleton. Every
-second monster is drawn mirrored, as the game draws it. The game rolls for each piece of
-gear; the viewer's rolls are its own and the same each time, so a monster may wear another
-of the things its record allows than it does in a given game.
+hangs it on, and a head piece worn in place of hair on the body's own skeleton. A body
+that the game dresses as the party has the hair of its body, and shows the pictures of the
+armour it wears in place of its own textures; a troll in hair has a head with hair, and a
+marked man his scar. Every second monster is drawn mirrored, as the game draws it. The
+game rolls for each piece of gear; the viewer's rolls are its own and the same each time,
+so a monster may wear another of the things its record allows than it does in a given
+game.
 
 | Option | Does |
 |---|---|
@@ -216,7 +219,7 @@ of the things its record allows than it does in a given game.
 | `--light-where-taken` | Moves the light a quarter of a sample, to where the level compiler worked it out ([systems/level-drawing.md](systems/level-drawing.md#coordinates)). The game draws it without that |
 | `--no-props` | Shows the walls alone, and imports nothing |
 | `--no-monsters`, `--no-items` | Shows every level without its monsters, without its items |
-| `--no-gear` | Shows the monsters without what they wear and hold |
+| `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
 | `--doors <0-1>` | Shows every level with its doors that far open: 0 for shut, 1 for open |
 | `--no-water` | Shows every level without its water |
 | `--no-party-light` | Shows every level without the light the party carries |
@@ -241,7 +244,7 @@ of the things its record allows than it does in a given game.
 | M | Moves the light to where it was worked out, and back |
 | O | The props, shown and hidden |
 | X | The monsters, shown and hidden |
-| J | What the monsters wear and hold, shown and hidden |
+| J | What the monsters wear and hold, with the pictures on their bodies, shown and hidden |
 | I | The items, shown and hidden |
 | F | Opens the level's doors, or shuts them |
 | H | The water, hidden and shown |
@@ -270,8 +273,7 @@ What is not there yet:
 - The sprites and flames that go with a prop, such as a torch's flame and the fire on the
   logs of a fireplace, which are dark here but for the glow of the light at their heart.
   The leaves of a tree in a pot are drawn.
-- The textures and the parts of a body that change with what a monster wears. Monsters
-  that hide, and what the game has a monster do.
+- Monsters that hide, and what the game has a monster do.
 - Props set down on the ground as the monsters are.
 
 Props the game makes without drawing them, or switched off, are left out. A prop whose
@@ -360,7 +362,7 @@ game's red sky. The fog, the hours and the places of arrival come from
 | `--no-cover` | Leaves the ground cover out |
 | `--no-placed` | Leaves out the props that are placed by hand |
 | `--no-monsters`, `--no-items` | Leaves out the monsters, the items |
-| `--no-gear` | Shows the monsters without what they wear and hold |
+| `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
 | `--no-sky` | Leaves out the stars, the moon and the clouds |
 | `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown and the clouds have drifted |
@@ -384,7 +386,7 @@ game's red sky. The fog, the hours and the places of arrival come from
 | U | The ground cover, hidden and shown |
 | B | The placed props, hidden and shown |
 | X | The monsters, hidden and shown |
-| J | What the monsters wear and hold, hidden and shown |
+| J | What the monsters wear and hold, with the pictures on their bodies, hidden and shown |
 | I | The items, hidden and shown |
 | G | The fog, off and on |
 | Y | The sky, hidden and shown |
@@ -467,7 +469,8 @@ that props carry and paint, and how much a prop takes of the light on it
 ([formats/prop-lights.md](formats/prop-lights.md)), and for the items the table of items
 and that of their models ([formats/item-model-table.md](formats/item-model-table.md)), and
 for what the monsters wear the bones and the rules of
-[formats/attachment-table.md](formats/attachment-table.md). Before it shows the first model
+[formats/attachment-table.md](formats/attachment-table.md) and the pictures of
+[formats/body-texture-table.md](formats/body-texture-table.md). Before it shows the first model
 or level, or the overworld, which needs the segments' settings
 ([formats/segment-table.md](formats/segment-table.md)), it has the importer write them, with the rest of what the importer takes out of
 the executable. Without `--import-dir` the imported files go
@@ -502,7 +505,8 @@ are written again only when the executable is another one or the formats have ch
 | `odl::terrain::BlockLoader`, `texture_levels` | Reads and builds the blocks wanted on a thread of its own, with the levels of detail of the textures they bring, and hands them over when they are ready |
 | `odl::terrain::day_colours`, `under_red_sky`, `fog_of` | The light of the day on the overworld by the release's numbers, where the red sky lies, and the overworld's fog |
 | `odl::terrain::scenery_of`, `placed_scenery_of`, `height_at`, `shade_under` | The props of a block's scenery and those placed on it by hand: where each stands, on the ground or at a height of its own, its ball and the shade under it |
-| `odl::level::rolled_gear`, `attachments_of`, `mirrored` | The items a monster's record gives it, what it shows of them and at which bones, and whether the game draws it mirrored |
+| `odl::level::rolled_gear`, `attachments_of`, `texture_swaps_of`, `mirrored` | The items a monster's record gives it, what it shows of them and at which bones, the pictures its body shows by them, and whether the game draws it mirrored |
+| `odl::model::Drawable::swap_textures` | Shows a picture in place of each texture of a model that a swap names |
 | `odl::terrain::placed_monsters_of`, `placed_items_of` | The monsters and the items placed on a block, likewise, and what the monsters wear and hold |
 | `odl::terrain::sun_of`, `sunlight` | The light of the day outdoors: what of it is the same for every thing, and the light one thing has of it by its ball and its shade |
 | `odl::terrain::cover_of`, `cover_reach`, `cover_sway_at` | The ground cover of a block: its sprites as the game makes them, how far they are drawn, and the wind in them at a time |

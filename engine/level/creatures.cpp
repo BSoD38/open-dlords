@@ -32,7 +32,9 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
             creature.placement = model::mirrored(creature.placement);
         }
         const auto roll = seeded_roll(spawn.number * 0x10001U + spawn.monster);
-        creature.gear = attachments_of(kind, rolled_gear(kind, roll), *gear);
+        const auto worn = rolled_gear(kind, roll);
+        creature.gear = attachments_of(kind, worn, *gear);
+        creature.swaps = texture_swaps_of(kind, spawn.monster, worn, *gear);
     }
     const bool hides = (spawn.flags & Hides) != 0 && ((spawn.flags & HidesIndoors) != 0 || with_terrain) &&
                        (kind.flags & MonsterRecord::HidesInTheGround) != 0;

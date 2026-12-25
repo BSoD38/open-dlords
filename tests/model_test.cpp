@@ -327,6 +327,105 @@ TEST_CASE("Drawable knows a texture by its name, as the game does") {
     }
 }
 
+TEST_CASE("Drawable::swap_textures shows a picture in place of each texture that a swap names") {
+    using data::TextureSwap;
+    const auto pixels = [](std::initializer_list<int> values) {
+        std::vector<std::byte> bytes;
+        for (const int value : values) {
+            bytes.push_back(static_cast<std::byte>(value));
+        }
+        return bytes;
+    };
+    const auto texture = [&](std::string name, Source source, std::uint8_t flags, std::uint32_t width) {
+        model::Texture made;
+        made.name = std::move(name);
+        made.source = source;
+        made.traits.flags = flags;
+        made.picture.width = width;
+        made.picture.height = 1;
+        made.picture.rgba.assign(4U * width, std::byte{50});
+        return made;
+    };
+    Drawable drawable;
+    drawable.textures = {texture("Ogre_Head_01.tga", Source::File, 0, 2),
+                         texture("ogre_body.tga", Source::Cache, TextureTraits::TwoSided, 2),
+                         texture("ogre_hair.tga", Source::File, TextureTraits::Masked, 2),
+                         texture("ogre_club.tga", Source::Missing, 0, 0)};
+    const auto before = drawable.textures;
+    const formats::Picture grey{2, 1, true, pixels({90, 91, 92, 7, 93, 94, 95, 8})};
+    std::vector<std::string> asked;
+    const Drawable::SwapSource pictures = [&](const TextureSwap& swap) -> std::optional<formats::Picture> {
+        asked.push_back(swap.folder + swap.picture);
+        if (swap.picture == "none") {
+            return std::nullopt;
+        }
+        if (swap.picture == "wide") {
+            return formats::Picture{3, 1, false, std::vector<std::byte>(12, std::byte{1})};
+        }
+        if (swap.picture == "tall") {
+            return formats::Picture{2, 2, false, std::vector<std::byte>(16, std::byte{1})};
+        }
+        if (swap.picture == "dark") {
+            return formats::Picture{2, 1, false, pixels({7, 3, 7, 255, 8, 0, 0, 255})};
+        }
+        if (swap.picture == "dim") {
+            return formats::Picture{2, 1, false, pixels({7, 4, 7, 255, 0, 0, 8, 255})};
+        }
+        return grey;
+    };
+
+    SUBCASE("a texture whose name starts with the swap's, whatever the case of the letters") {
+        const std::vector<TextureSwap> swaps{{"OGRE_head", "pictures/", "grey"}};
+        CHECK(drawable.swap_textures(swaps, pictures) == 1);
+        CHECK(drawable.textures[0].picture ==
+              formats::Picture{2, 1, false, pixels({90, 91, 92, 255, 93, 94, 95, 255})});
+        CHECK(drawable.textures[0].name == "Ogre_Head_01.tga");
+        CHECK(drawable.textures[0].source == Source::File);
+        CHECK(drawable.textures[1] == before[1]);
+        CHECK(drawable.textures[2] == before[2]);
+        CHECK(asked == std::vector<std::string>{"pictures/grey"});
+    }
+    SUBCASE("every texture that a swap names, each with the first swap that names it") {
+        const std::vector<TextureSwap> swaps{
+            {"ogre_b", "a/", "dark"}, {"ogre_", "b/", "grey"}, {"ogre_hair", "c/", "dark"}};
+        CHECK(drawable.swap_textures(swaps, pictures) == 3);
+        CHECK(drawable.textures[0].picture.rgba == pixels({90, 91, 92, 255, 93, 94, 95, 255}));
+        CHECK(drawable.textures[1].picture.rgba == pixels({7, 3, 7, 255, 8, 0, 0, 255}));
+        CHECK(drawable.textures[2].picture.rgba == pixels({90, 91, 92, 255, 93, 94, 95, 255}));
+        CHECK(asked == std::vector<std::string>{"b/grey", "a/dark", "b/grey"});
+    }
+    SUBCASE("keeps the texture's traits, and leaves out of a masked one the pixels that are black in 16 bits") {
+        const std::vector<TextureSwap> swaps{{"ogre_body", "a/", "dark"}, {"ogre_hair", "a/", "dark"}};
+        CHECK(drawable.swap_textures(swaps, pictures) == 2);
+        CHECK(drawable.textures[1].traits == before[1].traits);
+        CHECK(drawable.textures[1].source == Source::Cache);
+        CHECK(drawable.textures[1].picture == formats::Picture{2, 1, false, pixels({7, 3, 7, 255, 8, 0, 0, 255})});
+        CHECK(drawable.textures[2].traits == before[2].traits);
+        CHECK(drawable.textures[2].picture == formats::Picture{2, 1, true, pixels({7, 3, 7, 0, 8, 0, 0, 255})});
+        CHECK(!drawable.textures[2].alpha_is_undefined());
+
+        // Green has six of the 16 bits, and blue five as red has.
+        const std::vector<TextureSwap> dim{{"ogre_hair", "a/", "dim"}};
+        CHECK(drawable.swap_textures(dim, pictures) == 1);
+        CHECK(drawable.textures[2].picture == formats::Picture{2, 1, true, pixels({7, 4, 7, 255, 0, 0, 8, 255})});
+    }
+    SUBCASE("leaves a texture as it is when the game has no such picture or one of another size") {
+        const std::vector<TextureSwap> swaps{{"ogre_head", "a/", "none"}, {"ogre_body", "a/", "wide"},
+                                             {"ogre_hair", "a/", "tall"}, {"ogre_head", "a/", "grey"}};
+        CHECK(drawable.swap_textures(swaps, pictures) == 0);
+        CHECK(drawable.textures == before);
+        CHECK(asked.size() == 3);
+    }
+    SUBCASE("leaves a texture without a picture as it is, and one that no swap names") {
+        const std::vector<TextureSwap> swaps{{"ogre_club", "a/", "grey"}, {"head", "a/", "grey"}, {"", "a/", "grey"},
+                                             {"ogre_head_01.tga.bak", "a/", "grey"}};
+        CHECK(drawable.swap_textures(swaps, pictures) == 0);
+        CHECK(drawable.swap_textures({}, pictures) == 0);
+        CHECK(drawable.textures == before);
+        CHECK(asked.empty());
+    }
+}
+
 TEST_CASE("Drawable gives the meshes of every model with their vertices and batches") {
     auto first = strip({0, 0}, {});
     first.groups = {{0, 0, 0}, {0, 0, 2}, {0, 2, 0}};

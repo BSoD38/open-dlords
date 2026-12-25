@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/data/attachment_table.h"
+#include "engine/data/body_texture_table.h"
 #include "engine/formats/picture.h"
 #include "engine/formats/terrain.h"
 #include "engine/formats/terrain_files.h"
@@ -74,6 +75,12 @@ struct ScenerySource {
         // Reads the model of an item for a body that wears it on its own skeleton, with the
         // animation a monster of the body stands in. A loader calls it once for the two.
         std::function<std::optional<model::Drawable>(std::size_t model, std::size_t body)> worn{};
+        // The pictures that a body shows by what a monster wears.
+        data::BodyTextureTable body_textures{};
+        // Reads the model of a body as `body` does, with those pictures in place of its
+        // textures. A loader calls it once for a body and its pictures.
+        std::function<std::optional<model::Drawable>(std::size_t body, const std::vector<data::TextureSwap>& swaps)>
+            dressed{};
     };
     std::optional<Inhabitants> inhabitants{};
 };
@@ -94,6 +101,13 @@ struct WornModel {
     // In the game's tables of item models and of bodies.
     std::size_t item_model = 0;
     std::size_t body = 0;
+    model::Drawable drawable;
+};
+
+struct DressedBody {
+    // In the game's table of bodies.
+    std::size_t body = 0;
+    std::vector<data::TextureSwap> swaps;
     model::Drawable drawable;
 };
 
@@ -124,6 +138,8 @@ struct LoadedBlock {
     std::vector<SceneryModel> item_models;
     // Of what the monsters wear on their own skeletons.
     std::vector<WornModel> worn;
+    // The bodies of the monsters that show other pictures, as they show them.
+    std::vector<DressedBody> dressed;
     Cover cover;
     // The pictures of its ground cover, which come once as well.
     std::vector<CoverPicture> pictures;
@@ -177,6 +193,9 @@ private:
     // numbers of the model and of the body.
     using Worn = std::map<std::pair<std::size_t, std::size_t>, bool>;
     Worn worn_;
+    // Whether each body with other pictures that was met so far can be had.
+    using Dressed = std::map<std::pair<std::size_t, std::vector<data::TextureSwap>>, bool>;
+    Dressed dressed_;
     // How many times as high as wide the picture of each kind of sprite met so far is; none for
     // a kind whose picture cannot be had.
     std::unordered_map<std::size_t, std::optional<std::uint32_t>> tall_;

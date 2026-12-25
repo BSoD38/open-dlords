@@ -56,6 +56,14 @@ void SceneryRenderer::set_worn_model(std::size_t item_model, std::size_t body, m
     worn_by_number_.emplace(std::pair(item_model, body), models_.add(std::move(drawable)));
 }
 
+void SceneryRenderer::set_dressed_body(std::size_t body, std::vector<data::TextureSwap> swaps,
+                                       model::Drawable drawable) {
+    if (has_dressed_body(body, swaps)) {
+        throw RenderError("the scenery has body " + std::to_string(body) + " with those pictures already");
+    }
+    dressed_by_number_.emplace(std::pair(body, std::move(swaps)), models_.add(std::move(drawable)));
+}
+
 SceneryRenderer::Props SceneryRenderer::made_of(std::uint32_t block, const std::vector<terrain::SceneryProp>& props,
                                                 const ModelNumbers& numbers, const char* what) const {
     constexpr float full_light = 255.0F;
@@ -108,11 +116,26 @@ void SceneryRenderer::set_placed(std::uint32_t number, const std::vector<terrain
 }
 
 void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters,
-                                   std::span<const terrain::WornPiece> pieces) {
+                                   std::span<const terrain::WornPiece> pieces,
+                                   std::span<const terrain::DressedMonster> dressed) {
     auto made = made_of(number, monsters, bodies_by_number_, "body");
     const auto refuse = [&](const std::string& why) {
         throw RenderError("block " + std::to_string(number) + " has a monster that wears " + why);
     };
+    std::vector<BareBody> bare_bodies;
+    for (const auto& look : dressed) {
+        if (look.monster >= monsters.size()) {
+            refuse("other pictures and is not of the block");
+        }
+        const auto body = monsters[look.monster].model;
+        const auto found = dressed_by_number_.find({body, look.swaps});
+        if (found == dressed_by_number_.end()) {
+            refuse("pictures on body " + std::to_string(body) + " that the scenery was not given");
+        }
+        auto& model = made.props[look.monster].model;
+        bare_bodies.push_back({static_cast<std::uint32_t>(look.monster), model});
+        model = static_cast<std::uint32_t>(found->second);
+    }
     std::vector<Piece> worn;
     worn.reserve(pieces.size());
     for (const auto& piece : pieces) {
@@ -155,6 +178,7 @@ void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terra
     auto& block = blocks_[number];
     block.monsters = std::move(made);
     block.pieces = std::move(worn);
+    block.bare_bodies = std::move(bare_bodies);
 }
 
 void SceneryRenderer::set_items(std::uint32_t number, const std::vector<terrain::SceneryProp>& items) {
@@ -307,6 +331,11 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
     if (gone_at >= 0.0 && monsters_shown) {
         for (const auto& held : blocks_) {
             place(held.second.monsters, eye_to_clip, eye, gone_at, &copies_);
+            for (const auto& bare : held.second.bare_bodies) {
+                if (!gear_shown && copies_[bare.monster] != not_placed) {
+                    placed_[copies_[bare.monster]].model = bare.model;
+                }
+            }
             for (const auto& piece : held.second.pieces) {
                 if (gear_shown && copies_[piece.monster] != not_placed) {
                     worn_.push_back({copies_[piece.monster], &piece});

@@ -190,7 +190,13 @@ public:
                 }
             };
             take(0, first_monster_, props_shown);
+            const auto first_shown_monster = shown_.size();
             take(first_monster_, first_item_, monsters_shown);
+            if (monsters_shown && !gear_shown) {
+                for (const auto& bare : bare_bodies_) {
+                    shown_[first_shown_monster + bare.monster - first_monster_].model = bare.model;
+                }
+            }
             take(first_item_, all.size(), items_shown);
             for (const auto& piece : pieces_) {
                 if (dressed && in_sight[piece.monster]) {
@@ -297,7 +303,7 @@ public:
                 }
             };
             said(first_item_ - first_monster_, "monster", "monsters", monsters_shown);
-            if (monsters_shown && !gear_shown && !pieces_.empty()) {
+            if (monsters_shown && !gear_shown && !(pieces_.empty() && bare_bodies_.empty())) {
                 shown += " without their gear";
             }
             said(props_.size() - first_item_, "item", "items", items_shown);
@@ -398,6 +404,7 @@ private:
         prop_lights_.clear();
         moving_.clear();
         pieces_.clear();
+        bare_bodies_.clear();
         prop_renderer_.clear();
         first_monster_ = 0;
         first_item_ = 0;
@@ -446,6 +453,8 @@ private:
 
         const auto& usual = models_->prop_lights().usual;
         LoadedModels bodies;
+        // By the body and the pictures it shows in place of its textures.
+        std::map<std::pair<std::size_t, std::vector<data::TextureSwap>>, LoadedModels> dressed_bodies;
         LoadedModels item_models;
         // By the item's model and the body that wears it.
         std::map<std::pair<std::size_t, std::size_t>, LoadedModels> worn_models;
@@ -459,14 +468,25 @@ private:
             if (creature.unseen) {
                 continue;
             }
-            auto* body = loaded(bodies, creature.body, "body",
-                                [&](std::size_t number) { return models_->load_body(number); });
+            auto* body = creature.swaps.empty()
+                             ? loaded(bodies, creature.body, "body",
+                                      [&](std::size_t number) { return models_->load_body(number); })
+                             : loaded(dressed_bodies[{creature.body, creature.swaps}], creature.body, "body",
+                                      [&](std::size_t number) {
+                                          return models_->load_dressed_body(number, creature.swaps);
+                                      });
             if (body == nullptr) {
                 ++left_out;
                 continue;
             }
             stand(*body, creature.placement, usual, true);
             const std::size_t monster = props_in_the_viewers_light_.size() - 1;
+            if (!creature.swaps.empty()) {
+                if (auto* bare = loaded(bodies, creature.body, "body",
+                                        [&](std::size_t number) { return models_->load_body(number); })) {
+                    bare_bodies_.push_back({monster, number_of(*bare, true)});
+                }
+            }
             const float body_scale = models_->bodies().body(creature.body).model.scale;
             for (const auto& attachment : creature.gear) {
                 if (!attachment.socket) {
@@ -662,6 +682,13 @@ private:
     }
 
     std::vector<Piece> pieces_;
+    // The monsters whose bodies show other pictures by what they wear: the place of each in
+    // `props_`, and the renderer's number of its body as it is.
+    struct BareBody {
+        std::size_t monster = 0;
+        std::size_t model = 0;
+    };
+    std::vector<BareBody> bare_bodies_;
     std::vector<render::ModelRenderer::Placed> held_;
     std::vector<render::Light> prop_lights_;
     // Every light of the level and of what its props carry.
@@ -713,7 +740,7 @@ std::optional<data::SegmentTable> segments_for(const LevelOptions& options) {
 
 LevelTables tables_of(const std::optional<ModelLibrary>& models) {
     return models ? LevelTables{&models->models(), &models->bodies(), &models->items(), &models->item_models(),
-                                &models->attachments()}
+                                &models->attachments(), &models->body_textures()}
                   : LevelTables{};
 }
 

@@ -2,6 +2,7 @@
 
 #include "engine/data/source_id.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -21,6 +22,8 @@ struct AttachmentTable {
     static constexpr std::size_t max_bodies = 1024;
     static constexpr std::size_t max_replacements = 1024;
     static constexpr std::size_t max_socket_name = 63;
+    // What a helm leaves of the hair: a number that the helm's item holds, below this.
+    static constexpr std::size_t helm_kinds = 6;
 
     struct BodyRules {
         // Every creature of the body whose number is odd is drawn mirrored.
@@ -29,6 +32,9 @@ struct AttachmentTable {
         std::optional<std::uint8_t> shield;
         std::uint8_t left_shoulder = 0;
         std::uint8_t right_shoulder = 0;
+        // The item that is the hair of a creature which has not picked its hair, by the kind of
+        // the helm it wears: 0 for none. The first is for a bare head.
+        std::array<std::uint16_t, helm_kinds> hair{};
 
         bool operator==(const BodyRules&) const = default;
     };

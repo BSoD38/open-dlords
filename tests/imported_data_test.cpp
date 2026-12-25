@@ -2,6 +2,7 @@
 
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
+#include "engine/data/body_texture_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -14,6 +15,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <numeric>
@@ -556,15 +558,17 @@ TEST_CASE("AttachmentTable file") {
     AttachmentTable table;
     table.source = {977, 0x1020304050607080ULL};
     table.sockets = {"HandRBase", "HandLBase", "Bip01 Spine2", "CrownTop"};
-    table.bodies = {{true, std::uint8_t{2}, 3, 1}, {false, std::nullopt, 1, 0}};
-    table.other_bodies = {true, std::uint8_t{3}, 2, 1};
+    table.bodies = {{true, std::uint8_t{2}, 3, 1, {317, 318, 0, 317, 0, 65535}}, {false, std::nullopt, 1, 0, {}}};
+    table.other_bodies = {true, std::uint8_t{3}, 2, 1, {}};
     table.replacements = {{1, 40, 41}, {3, -1, 43}, {1, 40, 99}};
     table.shoulder_pairs = {{0, 20, 21, 22}, {0, 20, 77, 78}};
     const auto file = table.serialize();
 
     SUBCASE("survives a round trip") {
-        CHECK(file.size() == 24 + 4 + (1 + 9) + (1 + 9) + (1 + 12) + (1 + 8) + 4 + 4 + 2 * 4 + 4 + 3 * 12 + 4 + 2 * 16);
+        CHECK(file.size() ==
+              24 + 4 + (1 + 9) + (1 + 9) + (1 + 12) + (1 + 8) + 16 + 4 + 2 * 16 + 4 + 3 * 12 + 4 + 2 * 16);
         const auto loaded = AttachmentTable::parse(file);
+        CHECK(loaded.bodies[0].hair == std::array<std::uint16_t, 6>{317, 318, 0, 317, 0, 65535});
         CHECK(loaded.source == table.source);
         CHECK(loaded.sockets == table.sockets);
         CHECK(loaded.bodies == table.bodies);
@@ -668,6 +672,143 @@ TEST_CASE("AttachmentTable file") {
         changed.replacements.pop_back();
         changed.shoulder_pairs.push_back({1, 2, 3, 4});
         CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
+    }
+}
+
+BodyTextureTable::ArmourSet armour_set(const std::string& letter, const std::string& folder) {
+    constexpr std::array<const char*, BodyTextureTable::armour_parts> parts = {"Torso", "Legs", "Hands", "Feet",
+                                                                               "Waist"};
+    BodyTextureTable::ArmourSet set;
+    for (std::size_t kind = 0; kind < set.size(); ++kind) {
+        for (std::size_t part = 0; part < parts.size(); ++part) {
+            set[kind][part] = {letter + parts[part], folder, letter + std::to_string(kind + 1) + parts[part]};
+        }
+    }
+    return set;
+}
+
+TEST_CASE("BodyTextureTable file") {
+    using odl::data::TextureSwap;
+    BodyTextureTable table;
+    table.source = {4242, 0x8070605040302010ULL};
+    table.armour_sets = {armour_set("m", "armour/man/"), armour_set("e", "armour/elf/")};
+    table.armour_sets[1][3][BodyTextureTable::Waist] = {};
+    table.armour_set_of = {0, 1, 0};
+    table.armour_set_of_other_bodies = 1;
+    table.variant_folder = "pictures/monster/";
+    BodyTextureTable::Variants bear;
+    bear.body = 25;
+    bear.slots[BodyTextureTable::Head] = {"bearhead", {"bearheadscar", "", "bearheadold"}};
+    bear.slots[BodyTextureTable::Eyes] = {"beareyes", {"", "", "", "", "", "", "", "beareyesshut"}};
+    table.variants = {bear};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip") {
+        const auto loaded = BodyTextureTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.armour_sets == table.armour_sets);
+        CHECK(loaded.armour_set_of == table.armour_set_of);
+        CHECK(loaded.armour_set_of_other_bodies == 1);
+        CHECK(loaded.variant_folder == table.variant_folder);
+        CHECK(loaded.variants == table.variants);
+        CHECK(BodyTextureTable::parse(BodyTextureTable{}.serialize()).armour_sets.empty());
+    }
+    SUBCASE("gives the picture of a kind of armour on a part of a body") {
+        CHECK(*table.armour(0, 1, BodyTextureTable::Torso) == TextureSwap{"mTorso", "armour/man/", "m1Torso"});
+        CHECK(*table.armour(1, 18, BodyTextureTable::Feet) == TextureSwap{"eFeet", "armour/elf/", "e18Feet"});
+        CHECK(*table.armour(2, 4, BodyTextureTable::Waist) == TextureSwap{"mWaist", "armour/man/", "m4Waist"});
+        // A body past the table's and one that is none have what the other bodies have.
+        CHECK(*table.armour(3, 2, BodyTextureTable::Legs) == TextureSwap{"eLegs", "armour/elf/", "e2Legs"});
+        CHECK(*table.armour(-1, 2, BodyTextureTable::Legs) == TextureSwap{"eLegs", "armour/elf/", "e2Legs"});
+        CHECK(table.armour(1, 4, BodyTextureTable::Waist) == nullptr);
+        CHECK(table.armour(0, 0, BodyTextureTable::Torso) == nullptr);
+        CHECK(table.armour(0, 19, BodyTextureTable::Torso) == nullptr);
+        CHECK(table.armour(0, 1, static_cast<BodyTextureTable::ArmourPart>(5)) == nullptr);
+        CHECK(BodyTextureTable{}.armour(0, 1, BodyTextureTable::Torso) == nullptr);
+    }
+    SUBCASE("gives the picture of a variant of a body that has them") {
+        CHECK(*table.variant(25, BodyTextureTable::Head, 1) ==
+              TextureSwap{"bearhead", "pictures/monster/", "bearheadscar"});
+        CHECK(*table.variant(25, BodyTextureTable::Head, 3) ==
+              TextureSwap{"bearhead", "pictures/monster/", "bearheadold"});
+        CHECK(*table.variant(25, BodyTextureTable::Eyes, 8) ==
+              TextureSwap{"beareyes", "pictures/monster/", "beareyesshut"});
+        CHECK(!table.variant(25, BodyTextureTable::Head, 2));
+        CHECK(!table.variant(25, BodyTextureTable::Head, 0));
+        CHECK(!table.variant(25, BodyTextureTable::Head, 9));
+        CHECK(!table.variant(25, BodyTextureTable::Chest, 1));
+        CHECK(!table.variant(25, static_cast<BodyTextureTable::VariantSlot>(8), 1));
+        CHECK(!table.variant(24, BodyTextureTable::Head, 1));
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'A'};
+        CHECK_THROWS_AS(BodyTextureTable::parse(wrong_magic), FormatError);
+        CHECK_THROWS_AS(BodyTextureTable::parse(AttachmentTable{}.serialize()), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(BodyTextureTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(BodyTextureTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(BodyTextureTable::parse(longer), "body texture table: more data than the table takes",
+                             FormatError);
+        auto endless = file;
+        endless[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(BodyTextureTable::parse(endless), "body texture table: more than the table takes",
+                             FormatError);
+    }
+    SUBCASE("holds only what makes sense") {
+        const auto refused = [&](const char* why, const auto& change) {
+            auto changed = table;
+            change(changed);
+            CHECK_THROWS_WITH_AS(changed.serialize(), why, FormatError);
+        };
+        const char* no_armour = "body texture table: a body with armour that the table does not have";
+        refused(no_armour, [](BodyTextureTable& changed) { changed.armour_set_of[1] = 2; });
+        refused(no_armour, [](BodyTextureTable& changed) { changed.armour_set_of_other_bodies = 2; });
+        refused(no_armour, [](BodyTextureTable& changed) { changed.armour_sets.clear(); });
+        const char* unnamed = "body texture table: a picture of armour without the names it takes";
+        refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[0][0][0].original.clear(); });
+        refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[0][17][4].folder.clear(); });
+        refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[1][5][2].folder = "../elf/"; });
+        refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[1][5][2].folder = "armour/elf"; });
+        refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[1][5][2].picture = "elf/hands"; });
+        refused(unnamed, [](BodyTextureTable& changed) { changed.armour_sets[1][5][2].original = "e\\Hands"; });
+        refused("body texture table: variants without a folder",
+                [](BodyTextureTable& changed) { changed.variant_folder.clear(); });
+        const char* no_variant = "body texture table: a variant without the names it takes";
+        refused(no_variant, [](BodyTextureTable& changed) { changed.variants[0].slots[0].original.clear(); });
+        refused(no_variant, [](BodyTextureTable& changed) { changed.variants[0].slots[7].pictures[7] = ".."; });
+        refused("body texture table: more than the table takes", [](BodyTextureTable& changed) {
+            changed.armour_set_of.assign(BodyTextureTable::max_bodies + 1, 0);
+        });
+
+        auto without_variants = table;
+        without_variants.variants.clear();
+        without_variants.variant_folder.clear();
+        CHECK(BodyTextureTable::parse(without_variants.serialize()).variants.empty());
+    }
+    SUBCASE("takes for a name what is one file's, and for a folder what stays in the game's") {
+        CHECK(BodyTextureTable::valid_name("PCHM_B&G_TORSO"));
+        CHECK(BodyTextureTable::valid_name(""));
+        CHECK(BodyTextureTable::valid_name(std::string(BodyTextureTable::max_name, 'n')));
+        CHECK(!BodyTextureTable::valid_name(std::string(BodyTextureTable::max_name + 1, 'n')));
+        CHECK(!BodyTextureTable::valid_name("."));
+        CHECK(!BodyTextureTable::valid_name(".."));
+        CHECK(!BodyTextureTable::valid_name("a/b"));
+        CHECK(!BodyTextureTable::valid_name("c:head"));
+        CHECK(!BodyTextureTable::valid_name("head\n"));
+        CHECK(BodyTextureTable::valid_folder("grn_texture/monster/"));
+        CHECK(BodyTextureTable::valid_folder("pictures/"));
+        CHECK(!BodyTextureTable::valid_folder(""));
+        CHECK(!BodyTextureTable::valid_folder("pictures"));
+        CHECK(!BodyTextureTable::valid_folder("/pictures/"));
+        CHECK(!BodyTextureTable::valid_folder("pictures//monster/"));
+        CHECK(!BodyTextureTable::valid_folder("pictures/../"));
+        CHECK(!BodyTextureTable::valid_folder("c:/pictures/"));
     }
 }
 

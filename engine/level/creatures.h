@@ -48,6 +48,8 @@ struct Creature {
     bool mirrored = false;
     // What it shows of what it wears and holds.
     std::vector<Attachment> gear;
+    // The pictures it shows in place of its body's textures: see `texture_swaps_of`.
+    std::vector<data::TextureSwap> swaps;
 
     bool operator==(const Creature&) const = default;
 };

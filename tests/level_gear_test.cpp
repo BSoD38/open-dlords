@@ -77,8 +77,9 @@ struct Tables {
     data::ItemTable items;
     data::ItemModelTable models;
     AttachmentTable attachments;
+    data::BodyTextureTable textures;
 
-    level::GearTables gear() const { return {items, models, attachments}; }
+    level::GearTables gear() const { return {items, models, attachments, textures}; }
 };
 
 // Body 0 has a shield and its shoulders high; body 1 has no shield, its shoulders low, a sword
@@ -234,6 +235,224 @@ TEST_CASE("a creature shows what it wears where the game attaches it") {
     }
 }
 
+namespace {
+
+enum Garment : std::uint16_t {
+    Jerkin = 1,
+    Breeches,
+    Gauntlets,
+    Clogs,
+    Sash,
+    Mane,
+    OpenHelm,
+    FullHelm,
+    Hauberk,
+    StowedHelm,
+    Locks,
+    Braids,
+    Ring,
+    OddHelm,
+    HiddenJerkin,
+    Mark = 936,
+};
+
+// Bodies 78 and 81 have hair of their own; body 80 has pictures of armour of its own, and body
+// 25 has variants.
+Tables wardrobe() {
+    Tables made;
+    made.items.items.resize(Mark);
+    const auto set = [&](Garment number, ItemRecord record, std::uint16_t stance = 0) {
+        record.stance = stance;
+        made.items.items[number - 1U] = record;
+    };
+    set(Jerkin, item(ItemRecord::Armour, 0, 0, ItemRecord::ShownOnCharacter, 3));
+    set(Breeches, item(ItemRecord::Armour, 1, 0, ItemRecord::ShownOnCharacter, 8));
+    set(Gauntlets, item(ItemRecord::Armour, 3, 0, ItemRecord::ShownOnCharacter, 18));
+    set(Clogs, item(ItemRecord::Armour, 4, 0, ItemRecord::ShownOnCharacter, 19));
+    set(Sash, item(ItemRecord::Jewellery, 2, 0, ItemRecord::ShownOnCharacter, 2));
+    set(Mane, item(ItemRecord::Armour, 6, 4, ItemRecord::ShownOnCharacter | ItemRecord::WornInPlaceOfHair, 1));
+    set(OpenHelm, item(ItemRecord::Armour, 5, 3), 1);
+    set(FullHelm, item(ItemRecord::Armour, 5, 3), 2);
+    set(Hauberk, item(ItemRecord::Armour, 0, 0, ItemRecord::ShownOnCharacter, 5));
+    set(StowedHelm, item(ItemRecord::Armour, 5, 3, 0), 1);
+    set(Locks, item(ItemRecord::Armour, 6, 5, 0));
+    set(Braids, item(ItemRecord::Armour, 6, 4, ItemRecord::WornInPlaceOfHair));
+    set(Ring, item(ItemRecord::Jewellery, 0, 0, ItemRecord::ShownOnCharacter, 7));
+    set(OddHelm, item(ItemRecord::Armour, 5, 3), 6);
+    set(HiddenJerkin, item(ItemRecord::Armour, 0, 0, 0, 2));
+    set(Mark, item(ItemRecord::Special, 0, 0, 0));
+    for (std::size_t i = 0; i < 8; ++i) {
+        made.models.models.push_back({"piece" + std::to_string(i) + ".gr2", 1.0F});
+    }
+    for (std::size_t i = 0; i <= level::Hair; ++i) {
+        made.attachments.sockets.push_back("Socket" + std::to_string(i));
+    }
+    made.attachments.bodies.assign(83, {true, std::uint8_t{2}, 12, 11, {}});
+    made.attachments.bodies[78].hair = {Locks, Braids, 0, Locks, 0, Locks};
+    made.attachments.bodies[81].hair = {Braids, 0, 0, 0, 0, 0};
+    // Of a body that the game does not dress as the party.
+    made.attachments.bodies[0].hair = {Locks, Locks, Locks, Locks, Locks, Locks};
+    made.attachments.other_bodies = {true, std::uint8_t{2}, 12, 11, {}};
+
+    const auto armour = [](const std::string& letter) {
+        constexpr std::array<const char*, 5> parts = {"Torso", "Legs", "Hands", "Feet", "Waist"};
+        data::BodyTextureTable::ArmourSet armour_set;
+        for (std::size_t kind = 0; kind < armour_set.size(); ++kind) {
+            for (std::size_t part = 0; part < parts.size(); ++part) {
+                armour_set[kind][part] = {letter + parts[part], "armour/" + letter + "/",
+                                          letter + std::to_string(kind + 1) + parts[part]};
+            }
+        }
+        return armour_set;
+    };
+    made.textures.armour_sets = {armour("m"), armour("w")};
+    made.textures.armour_set_of.assign(83, 0);
+    made.textures.armour_set_of[80] = 1;
+    made.textures.variant_folder = "pictures/monster/";
+    data::BodyTextureTable::Variants ogre;
+    ogre.body = 25;
+    ogre.slots[data::BodyTextureTable::Head] = {"ogrehead", {"ogreheadhair"}};
+    ogre.slots[data::BodyTextureTable::Chest] = {"ogrechest", {"", "", "ogrechestfur"}};
+    ogre.slots[data::BodyTextureTable::Belt] = {"ogrebelt", {"", "ogrebeltrope"}};
+    ogre.slots[data::BodyTextureTable::Face] = {"ogreface", {"ogrefacescar", "ogrefaceold", "ogrefacewart"}};
+    made.textures.variants = {ogre};
+    return made;
+}
+
+std::vector<data::TextureSwap> swaps(const Tables& tables, std::vector<std::uint16_t> worn, std::int16_t body,
+                                     std::uint16_t kind = 400, std::uint16_t npc = 0) {
+    auto record = record_with({}, body);
+    record.npc = npc;
+    return level::texture_swaps_of(record, kind, worn, tables.gear());
+}
+
+} // namespace
+
+TEST_CASE("a monster of a body that the game dresses as the party has the hair of its body") {
+    const auto made = wardrobe();
+    using Shown = std::vector<Attachment>;
+    const Attachment helm{OpenHelm, 3, level::Helm};
+
+    SUBCASE("on a bare head, at the socket of the hair") {
+        CHECK(shown(made, {}, 78) == Shown{{Locks, 5, level::Hair}});
+        CHECK(level::Hair == 23);
+    }
+    SUBCASE("by what the helm it shows leaves of the hair, after everything else") {
+        CHECK(shown(made, {OpenHelm}, 78) == Shown{helm, {Braids, 4, std::nullopt}});
+        CHECK(shown(made, {FullHelm}, 78) == Shown{{FullHelm, 3, level::Helm}});
+        // A helm that is not shown leaves the head bare, and so does one of no kind of helm.
+        CHECK(shown(made, {StowedHelm}, 78) == Shown{{Locks, 5, level::Hair}});
+        CHECK(shown(made, {OddHelm}, 78) == Shown{{OddHelm, 3, level::Helm}});
+        CHECK(shown(made, {FullHelm, OpenHelm}, 78) ==
+              Shown{{FullHelm, 3, level::Helm}, helm, {Braids, 4, std::nullopt}});
+    }
+    SUBCASE("in place of its hair when the item is worn so") {
+        CHECK(shown(made, {}, 81) == Shown{{Braids, 4, std::nullopt}});
+        CHECK(shown(made, {OpenHelm}, 81) == Shown{helm});
+    }
+    SUBCASE("beside the hair it wears") {
+        CHECK(shown(made, {Mane}, 78) == Shown{{Mane, 4, std::nullopt}, {Locks, 5, level::Hair}});
+    }
+    SUBCASE("none where its body has none, and none on a body that is not dressed so") {
+        CHECK(shown(made, {}, 80).empty());
+        CHECK(shown(made, {}, 82).empty());
+        CHECK(shown(made, {}, 0).empty());
+        CHECK(shown(made, {}, 25).empty());
+        CHECK(level::dressed_as_the_party(78));
+        CHECK(level::dressed_as_the_party(80));
+        CHECK(level::dressed_as_the_party(81));
+        CHECK(level::dressed_as_the_party(82));
+        CHECK(!level::dressed_as_the_party(79));
+        CHECK(!level::dressed_as_the_party(25));
+    }
+    SUBCASE("none that is no item, has no model or has no socket in the table") {
+        auto changed = made;
+        changed.attachments.bodies[78].hair[0] = Mark + 1;
+        CHECK(shown(changed, {}, 78).empty());
+        changed = made;
+        changed.items.items[Locks - 1U].world_model = 0;
+        CHECK(shown(changed, {}, 78).empty());
+        changed = made;
+        changed.attachments.sockets.pop_back();
+        CHECK(shown(changed, {}, 78).empty());
+        CHECK(shown(changed, {OpenHelm}, 78) == Shown{helm, {Braids, 4, std::nullopt}});
+    }
+}
+
+TEST_CASE("a monster shows other pictures on its body by what it wears") {
+    using data::TextureSwap;
+    using Swaps = std::vector<TextureSwap>;
+    const auto made = wardrobe();
+
+    SUBCASE("those of its armour on a body that the game dresses as the party, part after part") {
+        CHECK(swaps(made, {Sash, Gauntlets, Breeches, Jerkin}, 78) ==
+              Swaps{{"mTorso", "armour/m/", "m3Torso"},
+                    {"mLegs", "armour/m/", "m8Legs"},
+                    {"mHands", "armour/m/", "m18Hands"},
+                    {"mWaist", "armour/m/", "m2Waist"}});
+        CHECK(swaps(made, {Jerkin}, 80) == Swaps{{"wTorso", "armour/w/", "w3Torso"}});
+        CHECK(swaps(made, {Jerkin}, 82) == Swaps{{"mTorso", "armour/m/", "m3Torso"}});
+        CHECK(swaps(made, {}, 78).empty());
+    }
+    SUBCASE("of two things on one part, the later") {
+        CHECK(swaps(made, {Jerkin, Hauberk}, 81) == Swaps{{"mTorso", "armour/m/", "m5Torso"}});
+        CHECK(swaps(made, {Hauberk, Jerkin}, 81) == Swaps{{"mTorso", "armour/m/", "m3Torso"}});
+    }
+    SUBCASE("of what is not shown on a creature too") {
+        CHECK(swaps(made, {HiddenJerkin}, 78) == Swaps{{"mTorso", "armour/m/", "m2Torso"}});
+    }
+    SUBCASE("none for a kind of armour past those the game has, nor for what covers no part") {
+        CHECK(swaps(made, {Clogs}, 78).empty());
+        CHECK(swaps(made, {Ring, OpenHelm, Mane}, 78).empty());
+    }
+    SUBCASE("the variants of the one body that has them, by its hair and what it wears") {
+        CHECK(swaps(made, {Mane}, 25) == Swaps{{"ogrehead", "pictures/monster/", "ogreheadhair"}});
+        CHECK(swaps(made, {Sash, Jerkin, Mane}, 25) == Swaps{{"ogrehead", "pictures/monster/", "ogreheadhair"},
+                                                             {"ogrechest", "pictures/monster/", "ogrechestfur"},
+                                                             {"ogrebelt", "pictures/monster/", "ogrebeltrope"}});
+        // A variant without a picture, and a part without variants.
+        CHECK(swaps(made, {Hauberk, Breeches}, 25).empty());
+        CHECK(swaps(made, {}, 25).empty());
+    }
+    SUBCASE("none on any other body") {
+        CHECK(swaps(made, {Mane, Jerkin, Sash}, 24).empty());
+        CHECK(swaps(made, {Mane, Jerkin, Sash}, 0).empty());
+        auto with_others = made;
+        with_others.textures.variants.front().body = 26;
+        CHECK(swaps(with_others, {Mane}, 26).empty());
+        CHECK(swaps(with_others, {Mane}, 25).empty());
+    }
+    SUBCASE("those of its mark before the others, by whom it talks as or by its record") {
+        const Swaps scarred{{"PCEM_Emindor_Face", "pictures/monster/", "PCEM_Emindor_FaceScarred"},
+                            {"PCEM_Emindor_Eyes_O", "pictures/monster/", "PCEM_Emindor_Eyes_Scarred"}};
+        CHECK(swaps(made, {Mark}, 60, 607, 99) == scarred);
+        CHECK(swaps(made, {Mark}, 60, 607, 50) == scarred);
+        const TextureSwap brane{"PCWM_DEFAULT_TORSO", "pictures/monster/", "PCWM_Maloke_Torso"};
+        CHECK(swaps(made, {Mark}, 81, 811, 155) == Swaps{brane});
+        CHECK(swaps(made, {Mark}, 81, 814) == Swaps{brane});
+        CHECK(swaps(made, {Mark}, 82, 813) ==
+              Swaps{{"PCZM_DEFAULT_TORSO", "pictures/monster/", "PCZM_DarkLeather_Torso"}});
+        CHECK(swaps(made, {Jerkin, Mark}, 81, 814) == Swaps{brane, {"mTorso", "armour/m/", "m3Torso"}});
+        // The one it talks as counts before its record.
+        CHECK(swaps(made, {Mark}, 82, 813, 99) == scarred);
+    }
+    SUBCASE("none of its mark without the mark, for another creature, or when the mark is shown") {
+        CHECK(swaps(made, {}, 60, 607, 99).empty());
+        CHECK(swaps(made, {Mark}, 60, 607, 98).empty());
+        CHECK(swaps(made, {Mark}, 81, 812).empty());
+        CHECK(swaps(made, {Mark - 1}, 60, 607, 99).empty());
+        auto shown_mark = made;
+        shown_mark.items.items[Mark - 1U].flags = ItemRecord::ShownOnCharacter;
+        CHECK(swaps(shown_mark, {Mark}, 60, 607, 99).empty());
+        auto another_thing = made;
+        another_thing.items.items[Mark - 1U].category = ItemRecord::Food;
+        CHECK(swaps(another_thing, {Mark}, 60, 607, 99).empty());
+        auto a_key = made;
+        a_key.items.items[Mark - 1U].category = ItemRecord::Key;
+        CHECK(swaps(a_key, {Mark}, 60, 607, 99).size() == 2);
+    }
+}
+
 TEST_CASE("a monster of an odd number is drawn mirrored unless its body is left as it is") {
     const auto made = tables();
     CHECK(level::mirrored(9, 0, made.attachments));
@@ -293,6 +512,31 @@ TEST_CASE("a monster is made with its number, mirrored and dressed where the gea
         CHECK(!creature->mirrored);
         CHECK(creature->gear.empty());
         CHECK(creature->placement == model::placement(place, turned, 2.0F));
+    }
+    SUBCASE("with the pictures its body shows by what its rolls bring it, the record's number being its kind") {
+        const auto clothes = wardrobe();
+        const auto dressing = clothes.gear();
+        auto many_bodies = bodies;
+        many_bodies.bodies.resize(83, bodies.bodies.front());
+        std::vector<MonsterOf> records(814, MonsterOf{81, 0, 0, 0, {{7, 100, Jerkin}, {8, 100, Mark}}});
+        records[0] = {25, 0, 0, 0, {{7, 100, Mane}, {8, 0, Jerkin}}};
+        records[1] = {78, 0, 0, 0, {}};
+        const auto kinds = monsters_of(records);
+        const auto ogre = level::spawned({1, place, turned, 0, 12}, kinds, many_bodies, false, nowhere, &dressing);
+        REQUIRE(ogre);
+        CHECK(ogre->swaps == std::vector<data::TextureSwap>{{"ogrehead", "pictures/monster/", "ogreheadhair"}});
+        CHECK(ogre->gear == std::vector<Attachment>{{Mane, 4, std::nullopt}});
+        const auto thrall = level::spawned({2, place, turned, 0, 12}, kinds, many_bodies, false, nowhere, &dressing);
+        CHECK(thrall->swaps.empty());
+        CHECK(thrall->gear == std::vector<Attachment>{{Locks, 5, level::Hair}});
+        const auto marked = level::spawned({814, place, turned, 0, 12}, kinds, many_bodies, false, nowhere, &dressing);
+        CHECK(marked->swaps ==
+              std::vector<data::TextureSwap>{{"PCWM_DEFAULT_TORSO", "pictures/monster/", "PCWM_Maloke_Torso"},
+                                             {"mTorso", "armour/m/", "m3Torso"}});
+        const auto unmarked =
+            level::spawned({812, place, turned, 0, 12}, kinds, many_bodies, false, nowhere, &dressing);
+        CHECK(unmarked->swaps == std::vector<data::TextureSwap>{{"mTorso", "armour/m/", "m3Torso"}});
+        CHECK(level::spawned({1, place, turned, 0, 12}, kinds, many_bodies, false, nowhere)->swaps.empty());
     }
 }
 

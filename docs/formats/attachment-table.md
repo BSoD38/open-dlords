@@ -12,10 +12,13 @@ few small tables in the executable.
 | Attaches an item to a creature | `00510920` | `00532620` |
 | Picks the sockets of a body's shoulders | `0047e4c0` | `00495950` |
 | Picks the socket of a body's shield | `00425f00` | `00425a70` |
+| Gives a creature the hair of its body | `00482500` | `00498f30` |
+| Picks the hair of a body | `00482050` | `00498ab0` |
 | Table of sockets | `00610748` | `007557c0` |
 | Sockets | 28 | 28 |
 | Bodies | 162 | 162 |
 | Bodies that are never mirrored | 51 | 51 |
+| Bodies with hair of their own | 7 | 7 |
 | Models shown in place of an item's | 15 | 15 |
 | Pairs of shoulder pieces | 7 | 7 |
 
@@ -30,7 +33,8 @@ pointers to the names of bones, and the routine that attaches an item finds the 
 that name in the body's model with Granny's `GrannyFindBoneByName`: the name has to match
 letter for letter. The routine does not check the number against the table.
 
-The routine that dresses a creature names six sockets itself:
+The routine that dresses a creature names six sockets itself, and the one that gives a
+creature the hair of its body a seventh:
 
 | Socket | Bone | For |
 |---|---|---|
@@ -40,6 +44,7 @@ The routine that dresses a creature names six sockets itself:
 | 18 | `UARBase` | The right piece of a pair worn on the upper arms |
 | 19 | `UALBase` | The left one |
 | 20 | `GemBase` | A gem |
+| 23 | `HelmBase` | The hair of a body, for a creature that has picked none |
 
 It asks two other routines for the sockets of a shield and of shoulder pieces, which go by
 the body. The names of the other sockets speak of sheaths, breath, nostrils and eyes. Where
@@ -60,6 +65,13 @@ A body is a number of the [body table](body-table.md).
   right one. 94 bodies have `ShoulderLeftBase` and `ShoulderRightBase`, sockets 12 and 11,
   as a body past the table does, and 68 have `ShoulderLBase` and `ShoulderRBase`, sockets
   17 and 16.
+- **The hair.** A fourth routine gives the item that is the hair of a creature, by its
+  body and by what its helm leaves of the hair: a number from 0 to 5 that the helm's item
+  keeps in its field `stance`, 0 for a bare head. It takes three more numbers, what a
+  member of the party picked for its hair, which are 0 for any other creature. With
+  those at 0, seven bodies have hair: an item for a bare head, most of them another
+  under a helm of kind 1, and none under a helm of kind 4. The game gives this hair to
+  the creatures that it [dresses as the party](../systems/monsters-and-items.md#the-hair-of-a-body).
 
 ## Models shown in place of an item's
 
@@ -99,13 +111,18 @@ The importer (`extract_attachments`) works without fixed addresses:
    one that picks the shield takes a creature: what it reads first of the game's memory
    is the creature's body, and the importer hands it one body after another there. One
    routine and no more has to fit each of the two.
-4. The routine that makes a creature's object is one that calls the set-up of a body,
+4. The routine that picks the hair is not called by the dresser itself but by one that
+   the dresser calls. Among those the importer looks for the ones that take 12 bytes off
+   the stack, and runs each for every body and every kind of helm from 0 to 5 with three
+   zeros on the stack. The one that gives numbers of 16 bits, not the same for all
+   bodies, and none for a body past the table is the routine.
+5. The routine that makes a creature's object is one that calls the set-up of a body,
    which the import of the [body table](body-table.md#getting-the-table) has found, in two
    places or more. The importer runs it for an odd creature and an even one of each body,
    with every routine it calls stood in for by one that hands back the same empty block
    of memory. The one byte of that block that is 1 for the odd creature and 0 for the even
    one is the mark, and a body whose odd creature lacks it is never mirrored.
-5. Among the routines that the attaching routine calls it looks for those that take a body
+6. Among the routines that the attaching routine calls it looks for those that take a body
    and a model and give the model back unchanged for numbers that no table holds. It runs
    each with the body and the model of every record that the routine reads, and notes
    where the routine reads the body, the model and what it gives. One table has to be read
@@ -120,15 +137,15 @@ The importer (`extract_attachments`) works without fixed addresses:
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLA` |
-| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x04 | u32 | Format version, 2. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 
 | Part | Layout |
 |---|---|
 | Sockets | u32 count, then for each a u8 length and the name of its bone |
-| Rules of a body past the table | 4 bytes, as below |
-| Rules of the bodies | u32 count, then 4 bytes for each body in order of its number |
+| Rules of a body past the table | 16 bytes, as below |
+| Rules of the bodies | u32 count, then 16 bytes for each body in order of its number |
 | Models shown in place of an item's | u32 count, then three i32 each: body, model, model shown |
 | Pairs of shoulder pieces | u32 count, then four i32 each: body, model, right piece, left piece |
 
@@ -140,8 +157,10 @@ The rules of a body:
 | u8 | Socket of the shield, 0xFF for none |
 | u8 | Socket of the left shoulder |
 | u8 | Socket of the right shoulder |
+| 6 × u16 | The item that is the body's hair, by the kind of helm from 0 to 5; 0 for none |
 
 A file holds at most 64 sockets, 1,024 bodies and 1,024 records of either table of models,
-and a socket of a body has to be one of the file's.
+and a socket of a body has to be one of the file's. The import refuses hair that is no
+item of the [item table](item-table.md).
 
 Imported files are original data and stay out of the repository.

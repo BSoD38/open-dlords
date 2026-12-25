@@ -4878,6 +4878,71 @@ TEST_CASE("a scenery renderer refuses a monster of a body and an item of a model
     check_colour(drawn, -0.5F, -0.5F, background);
 }
 
+TEST_CASE("a monster of the scenery that shows other pictures is drawn as the body given with those pictures") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    using Swaps = std::vector<data::TextureSwap>;
+    const Swaps hair{{"head", "pictures/", "headhair"}};
+    const Swaps scar{{"face", "pictures/", "facescar"}, {"head", "pictures/", "headhair"}};
+    SceneryScene scene(*graphics);
+    scene.renderer.set_body(7, sheet(1.0F, 1.0F, red));
+    scene.renderer.set_dressed_body(7, hair, sheet(1.0F, 1.0F, green));
+    scene.renderer.set_dressed_body(7, scar, sheet(1.0F, 1.0F));
+    CHECK(scene.renderer.has_dressed_body(7, hair));
+    CHECK(scene.renderer.has_dressed_body(7, scar));
+    CHECK_FALSE(scene.renderer.has_dressed_body(7, {}));
+    CHECK_FALSE(scene.renderer.has_dressed_body(7, Swaps{{"head", "pictures/", "headbald"}}));
+    CHECK_FALSE(scene.renderer.has_dressed_body(8, hair));
+    CHECK_THROWS_WITH_AS(scene.renderer.set_dressed_body(7, hair, sheet(2.0F, 2.0F)),
+                         "the scenery has body 7 with those pictures already", render::RenderError);
+
+    const std::vector<terrain::SceneryProp> monsters{prop_at(7, from_far(-500.0F, 0.0F, 400.0F), 200.0F),
+                                                     prop_at(7, from_far(300.0F, 0.0F, -200.0F), 200.0F),
+                                                     prop_at(7, from_far(600.0F, 0.0F, 600.0F), 200.0F)};
+    const std::vector<terrain::DressedMonster> dressed{{1, hair}, {2, scar}};
+    scene.renderer.set_monsters(40, monsters, {}, dressed);
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+    const auto check = [&](const Rgb& first, const Rgb& second, const Rgb& third) {
+        const auto drawn = scene.draw();
+        check_colour(drawn, -0.5F, 0.4F, first);
+        check_colour(drawn, 0.3F, -0.2F, second);
+        check_colour(drawn, 0.6F, 0.6F, third);
+    };
+    check(red, green, paint);
+    CHECK(scene.renderer.monster_count() == 3);
+    CHECK(scene.renderer.monsters_in_sight() == 3);
+
+    SUBCASE("and as its body is when it is given without them") {
+        scene.renderer.set_monsters(40, monsters);
+        check(red, red, red);
+    }
+    SUBCASE("a look that the scenery was not given is refused, and the block keeps its monsters") {
+        const std::vector<terrain::DressedMonster> bald{{0, Swaps{{"head", "pictures/", "headbald"}}}};
+        CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, {}, bald),
+                             "block 40 has a monster that wears pictures on body 7 that the scenery was not given",
+                             render::RenderError);
+        const std::vector<terrain::DressedMonster> of_another{{3, hair}};
+        CHECK_THROWS_WITH_AS(scene.renderer.set_monsters(40, monsters, {}, of_another),
+                             "block 40 has a monster that wears other pictures and is not of the block",
+                             render::RenderError);
+        check(red, green, paint);
+    }
+    SUBCASE("as its body is while what the monsters wear is hidden") {
+        scene.renderer.gear_shown = false;
+        check(red, red, red);
+        scene.renderer.gear_shown = true;
+        check(red, green, paint);
+    }
+    SUBCASE("hidden with the monsters") {
+        scene.renderer.monsters_shown = false;
+        check(background, background, background);
+        scene.renderer.gear_shown = false;
+        check(background, background, background);
+    }
+}
+
 TEST_CASE("a prop of the scenery is left out from where the game has let it fade to nothing") {
     const auto* graphics = device();
     if (graphics == nullptr) {

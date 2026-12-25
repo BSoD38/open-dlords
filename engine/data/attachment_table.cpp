@@ -13,7 +13,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'A'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t format_version = 2;
 constexpr std::uint8_t no_socket = 0xFF;
 
 bool within(const AttachmentTable& table, const AttachmentTable::BodyRules& rules) {
@@ -44,6 +44,9 @@ void append_rules(std::vector<std::byte>& file, const AttachmentTable::BodyRules
     append(file, rules.shield.value_or(no_socket), 1);
     append(file, rules.left_shoulder, 1);
     append(file, rules.right_shoulder, 1);
+    for (const auto item : rules.hair) {
+        append(file, item, 2);
+    }
 }
 
 AttachmentTable::BodyRules read_rules(ByteReader& reader) {
@@ -58,6 +61,9 @@ AttachmentTable::BodyRules read_rules(ByteReader& reader) {
     }
     rules.left_shoulder = reader.read<std::uint8_t>();
     rules.right_shoulder = reader.read<std::uint8_t>();
+    for (auto& item : rules.hair) {
+        item = reader.read<std::uint16_t>();
+    }
     return rules;
 }
 

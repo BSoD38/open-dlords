@@ -1,5 +1,6 @@
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
+#include "engine/data/body_texture_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -253,7 +254,7 @@ int cmd_import(std::span<const std::string> args) {
                             odl::data::SpriteKindTable::file_name, odl::data::ModelTable::file_name,
                             odl::data::ItemModelTable::file_name, odl::data::TextureRules::file_name,
                             odl::data::BodyTable::file_name, odl::data::PropLightTable::file_name,
-                            odl::data::AttachmentTable::file_name}) {
+                            odl::data::AttachmentTable::file_name, odl::data::BodyTextureTable::file_name}) {
         std::cout << "wrote " << (fs::path(args[1]) / name).string() << '\n';
     }
     return 0;
@@ -503,8 +504,11 @@ int cmd_attachments(std::span<const std::string> args) {
     }
     const auto print = [](const odl::data::AttachmentTable::BodyRules& rules) {
         std::cout << "\tshield " << (rules.shield ? std::to_string(*rules.shield) : "-") << "\tshoulders "
-                  << int{rules.left_shoulder} << ' ' << int{rules.right_shoulder}
-                  << (rules.mirrored_when_odd ? "\tmirrored when odd" : "") << '\n';
+                  << int{rules.left_shoulder} << ' ' << int{rules.right_shoulder} << "\thair";
+        for (const auto item : rules.hair) {
+            std::cout << ' ' << item;
+        }
+        std::cout << (rules.mirrored_when_odd ? "\tmirrored when odd" : "") << '\n';
     };
     for (std::size_t number = 0; number < table.bodies.size(); ++number) {
         std::cout << "body " << number;
@@ -519,6 +523,42 @@ int cmd_attachments(std::span<const std::string> args) {
     for (const auto& pair : table.shoulder_pairs) {
         std::cout << "body " << pair.body << "\tpair " << pair.model << "\tright " << pair.right << "\tleft "
                   << pair.left << '\n';
+    }
+    return 0;
+}
+
+int cmd_bodytextures(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <body_textures.odl>");
+    }
+    const auto table = odl::data::BodyTextureTable::parse(read_file(args[0]));
+    for (std::size_t set = 0; set < table.armour_sets.size(); ++set) {
+        std::cout << "armour " << set << "\tbodies";
+        for (std::size_t body = 0; body < table.armour_set_of.size(); ++body) {
+            if (table.armour_set_of[body] == set) {
+                std::cout << ' ' << body;
+            }
+        }
+        std::cout << (table.armour_set_of_other_bodies == set ? " and the others" : "") << '\n';
+        for (std::size_t kind = 0; kind < table.armour_sets[set].size(); ++kind) {
+            for (std::size_t part = 0; part < table.armour_sets[set][kind].size(); ++part) {
+                const auto& swap = table.armour_sets[set][kind][part];
+                std::cout << "  kind " << kind + 1 << "\tpart " << part << '\t' << swap.original << "\t" << swap.folder
+                          << swap.picture << '\n';
+            }
+        }
+    }
+    for (const auto& variants : table.variants) {
+        for (std::size_t slot = 0; slot < variants.slots.size(); ++slot) {
+            std::cout << "variants of body " << variants.body << "\tslot " << slot << '\t'
+                      << (variants.slots[slot].original.empty() ? "-" : variants.slots[slot].original);
+            for (const auto& picture : variants.slots[slot].pictures) {
+                if (!picture.empty()) {
+                    std::cout << '\t' << table.variant_folder << picture;
+                }
+            }
+            std::cout << '\n';
+        }
     }
     return 0;
 }
@@ -645,9 +685,13 @@ constexpr Command commands[] = {
     {"itemmodels", "<item_models.odl>",
      "List the models of items of an imported table, with the scale each is drawn at", cmd_itemmodels},
     {"attachments", "<attachments.odl>",
-     "List an imported table of attachments: the bone of each socket, the sockets and the mirroring of each "
-     "body, and the models shown in place of an item's",
+     "List an imported table of attachments: the bone of each socket, the sockets, the hair and the mirroring "
+     "of each body, and the models shown in place of an item's",
      cmd_attachments},
+    {"bodytextures", "<body_textures.odl>",
+     "List an imported table of body textures: the pictures of each kind of armour by the bodies that show "
+     "them, and the variants of the bodies that have their own",
+     cmd_bodytextures},
     {"proplights", "<prop_lights.odl>",
      "List the lights of an imported table of prop lights: the kind of prop, what a light falls on, its colour, "
      "range and place; then the usual light factors and the kinds of prop that are lit another way",

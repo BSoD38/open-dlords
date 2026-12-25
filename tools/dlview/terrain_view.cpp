@@ -162,6 +162,16 @@ std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& optio
                                   << '\n';
                         return std::nullopt;
                     }
+                },
+                models->body_textures(),
+                [models](std::size_t body, const std::vector<data::TextureSwap>& swaps)
+                    -> std::optional<model::Drawable> {
+                    try {
+                        return models->load_dressed_body(body, swaps);
+                    } catch (const std::exception& error) {
+                        std::cerr << "dlview: body " << body << " as a monster is dressed: " << error.what() << '\n';
+                        return std::nullopt;
+                    }
                 }};
         }
         return terrain::ScenerySource{
@@ -378,6 +388,9 @@ public:
             for (auto& worn : block.worn) {
                 scenery_.set_worn_model(worn.item_model, worn.body, std::move(worn.drawable));
             }
+            for (auto& dressed : block.dressed) {
+                scenery_.set_dressed_body(dressed.body, std::move(dressed.swaps), std::move(dressed.drawable));
+            }
             for (const auto& picture : block.pictures) {
                 const float sway = models_->sprite_kinds().kind(picture.kind).sway;
                 scenery_.set_sprite_kind(picture.kind, picture.picture, sway);
@@ -387,7 +400,8 @@ public:
                 renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
                 scenery_.set_block(block.number, block.scenery.props);
                 scenery_.set_placed(block.number, block.placed.props);
-                scenery_.set_monsters(block.number, block.monsters.monsters, block.monsters.pieces);
+                scenery_.set_monsters(block.number, block.monsters.monsters, block.monsters.pieces,
+                                      block.monsters.dressed);
                 scenery_.set_items(block.number, block.items.items);
                 scenery_.set_cover(block.number, block.cover.sprites);
             }

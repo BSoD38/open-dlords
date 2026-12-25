@@ -12,6 +12,7 @@
 
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
+#include "engine/data/body_texture_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -23,6 +24,7 @@
 #include "engine/formats/io.h"
 #include "engine/importer/attachment_extraction.h"
 #include "engine/importer/body_extraction.h"
+#include "engine/importer/body_texture_extraction.h"
 #include "engine/importer/import.h"
 #include "engine/importer/item_decoding.h"
 #include "engine/importer/item_extraction.h"
@@ -49,6 +51,7 @@ using namespace odl::importer;
 using odl::data::AttachmentTable;
 using odl::data::Body;
 using odl::data::BodyTable;
+using odl::data::BodyTextureTable;
 using odl::data::ItemModel;
 using odl::data::ItemModelTable;
 using odl::data::ItemTable;
@@ -668,7 +671,8 @@ constexpr std::uint32_t body_memory_size = 0x5000;
 
 std::vector<std::byte> game_executable(const std::vector<TestModel>& models = test_models(),
                                        const std::vector<TestBody>& bodies = test_bodies(),
-                                       std::uint32_t third_items_model = model_of_the_third_item) {
+                                       std::uint32_t third_items_model = model_of_the_third_item,
+                                       const TestAttachments& attachments = {}) {
     const auto loader = build_segment_loader(0x414000, 0x415000, test_segments());
     const auto model_code = build_model_code(0x417000, model_memory_address, models, test_animations());
     const auto texture_code = build_texture_name_code(0x419000, test_texture_names());
@@ -676,7 +680,7 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
     const auto prop_code = build_prop_code(0x421000, 0x422000);
     const auto item_model_code = build_item_model_code(0x423000, 0x424000, test_item_models());
     const auto attachment_code =
-        build_attachment_code(0x425000, 0x426000, 0x41A000 + body_set_up_at, 0x427000, TestAttachments{});
+        build_attachment_code(0x425000, 0x426000, 0x41A000 + body_set_up_at, 0x427000, attachments);
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(third_items_model), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
@@ -692,8 +696,7 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".text8", 0x23000, 0x1000, item_model_code, true},
                                  {".bss4", 0x24000, 0x1000, {}, false},
                                  {".text9", 0x25000, 0x1000, attachment_code, true},
-                                 {".rdata2", 0x26000, 0x1000, build_attachment_data(0x426000, TestAttachments{}),
-                                  false},
+                                 {".rdata2", 0x26000, 0x1000, build_attachment_data(0x426000, attachments), false},
                                  {".bss5", 0x27000, 0x1000, {}, false}});
 }
 
@@ -761,6 +764,11 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
         rules.left_shoulder =
             listed(attachments.with_low_shoulders, body) ? attachments.low_left_shoulder : attachments.left_shoulder;
         rules.right_shoulder = static_cast<std::uint8_t>(rules.left_shoulder - 1);
+        for (const auto& hair : attachments.hair) {
+            if (hair.body == body) {
+                std::copy(hair.items.begin(), hair.items.end(), rules.hair.begin());
+            }
+        }
         return rules;
     };
     AttachmentTable table;
@@ -776,6 +784,48 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
     }
     for (const auto& pair : attachments.pairs) {
         table.shoulder_pairs.push_back({pair.body, pair.model, pair.right, pair.left});
+    }
+    return table;
+}
+
+BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, std::size_t body_count) {
+    const auto set_named = [](char letter, std::string_view folder) {
+        BodyTextureTable::ArmourSet set;
+        for (std::size_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
+            for (std::size_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
+                auto picture = test_armour_picture(kind, part);
+                picture.front() = letter;
+                set[kind - 1][part] = {letter + std::string(test_armour_parts[part]), std::string(folder), picture};
+            }
+        }
+        return set;
+    };
+    BodyTextureTable table;
+    const auto number_of = [&](const BodyTextureTable::ArmourSet& set) {
+        const auto found = std::find(table.armour_sets.begin(), table.armour_sets.end(), set);
+        const auto number = static_cast<std::uint16_t>(found - table.armour_sets.begin());
+        if (found == table.armour_sets.end()) {
+            table.armour_sets.push_back(set);
+        }
+        return number;
+    };
+    table.armour_set_of_other_bodies = number_of(set_named(attachments.armour_letter, attachments.armour_folder));
+    for (std::size_t body = 0; body < body_count; ++body) {
+        const auto own = std::find_if(attachments.armour_bodies.begin(), attachments.armour_bodies.end(),
+                                      [&](const TestArmourBody& listed) { return listed.body == body; });
+        table.armour_set_of.push_back(number_of(own != attachments.armour_bodies.end()
+                                                    ? set_named(own->letter, own->folder)
+                                                    : set_named(attachments.armour_letter, attachments.armour_folder)));
+    }
+    table.variant_folder = "grn_texture/monster/";
+    for (std::size_t i = 0; i < attachments.variants.size(); ++i) {
+        BodyTextureTable::Variants variants;
+        variants.body = static_cast<std::int32_t>(first_body_with_variants + i);
+        for (const auto& [slot, named] : attachments.variants[i]) {
+            variants.slots[slot].original = named.texture;
+            std::copy(named.pictures.begin(), named.pictures.end(), variants.slots[slot].pictures.begin());
+        }
+        table.variants.push_back(std::move(variants));
     }
     return table;
 }
@@ -1225,11 +1275,11 @@ TEST_CASE("extract_attachments") {
         CHECK(table.replacements == expected.replacements);
         CHECK(table.shoulder_pairs == expected.shoulder_pairs);
 
-        CHECK(table.rules(1) == AttachmentTable::BodyRules{true, std::uint8_t{3}, 6, 5});
-        CHECK(table.rules(2) == AttachmentTable::BodyRules{false, std::uint8_t{2}, 6, 5});
-        CHECK(table.rules(4) == AttachmentTable::BodyRules{true, std::uint8_t{3}, 8, 7});
-        CHECK(table.rules(6) == AttachmentTable::BodyRules{true, std::nullopt, 6, 5});
-        CHECK(table.other_bodies == AttachmentTable::BodyRules{true, std::uint8_t{2}, 6, 5});
+        CHECK(table.rules(1) == AttachmentTable::BodyRules{true, std::uint8_t{3}, 6, 5, {30, 31, 0, 30, 0, 30}});
+        CHECK(table.rules(2) == AttachmentTable::BodyRules{false, std::uint8_t{2}, 6, 5, {}});
+        CHECK(table.rules(4) == AttachmentTable::BodyRules{true, std::uint8_t{3}, 8, 7, {32, 0, 0, 33, 0, 0}});
+        CHECK(table.rules(6) == AttachmentTable::BodyRules{true, std::nullopt, 6, 5, {}});
+        CHECK(table.other_bodies == AttachmentTable::BodyRules{true, std::uint8_t{2}, 6, 5, {}});
         // The record that another of its body and model stands before is never come to.
         CHECK(table.replacements.size() == 3);
         CHECK(table.shown_as(1, 40) == 41);
@@ -1298,6 +1348,25 @@ TEST_CASE("extract_attachments") {
             "attachments: no routine in the executable makes a creature's object as the importer knows it",
             FormatError);
     }
+    SUBCASE("fails where no routine picks the hair of a creature that has picked none") {
+        const char* none = "attachments: no routine in the executable picks a body's hair";
+        TestAttachmentCode shape;
+        shape.dresser_picks_hair = false;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(attachments, shape), body_count), none,
+                             FormatError);
+        // A routine that gives every body the same hair, or hair to a body the game does not
+        // have, is not the one.
+        auto bald = attachments;
+        bald.hair.clear();
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(bald), body_count), none, FormatError);
+        auto past_the_bodies = attachments;
+        past_the_bodies.hair.push_back({0x7FF0, {30, 0, 0, 0, 0, 0}});
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(past_the_bodies), body_count), none,
+                             FormatError);
+        auto no_item = attachments;
+        no_item.hair.front().items[1] = 0x10000;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(no_item), body_count), none, FormatError);
+    }
     SUBCASE("fails where the tables of the models shown in place are not read as the game reads them") {
         TestAttachmentCode shape;
         shape.looks_up_left_shoulders = false;
@@ -1309,6 +1378,105 @@ TEST_CASE("extract_attachments") {
         CHECK_THROWS_WITH_AS(
             extract_attachments(image_with_attachments(none), body_count),
             "attachments: no routines in the executable give the model shown in place of an item's", FormatError);
+    }
+}
+
+TEST_CASE("extract_body_textures") {
+    using odl::data::TextureSwap;
+    const TestAttachments attachments;
+    const std::size_t body_count = 7;
+
+    SUBCASE("reads the pictures of each body's armour and keeps each set of them once") {
+        const auto table = extract_body_textures(image_with_attachments(attachments), body_count);
+        const auto expected = body_textures_as_imported(attachments, body_count);
+        CHECK(table.armour_sets == expected.armour_sets);
+        CHECK(table.armour_set_of == expected.armour_set_of);
+        CHECK(table.armour_set_of_other_bodies == expected.armour_set_of_other_bodies);
+
+        // That of the other bodies, of the elves and of the women.
+        REQUIRE(table.armour_sets.size() == 3);
+        CHECK(table.armour_set_of == std::vector<std::uint16_t>{0, 0, 0, 1, 0, 2, 1});
+        CHECK(*table.armour(0, 1, BodyTextureTable::Torso) == TextureSwap{"mTorso", "armour/man/", "mK01Torso"});
+        CHECK(*table.armour(3, 18, BodyTextureTable::Waist) == TextureSwap{"eWaist", "armour/elf/", "eK18Waist"});
+        CHECK(*table.armour(5, 7, BodyTextureTable::Hands) == TextureSwap{"wHands", "armour/woman/", "wK07Hands"});
+        CHECK(*table.armour(6, 7, BodyTextureTable::Feet) == *table.armour(3, 7, BodyTextureTable::Feet));
+        CHECK(*table.armour(900, 2, BodyTextureTable::Legs) == TextureSwap{"mLegs", "armour/man/", "mK02Legs"});
+    }
+    SUBCASE("reads the variants of the bodies that have them, from the table's start to the end the code names") {
+        const auto table = extract_body_textures(image_with_attachments(attachments), body_count);
+        const auto expected = body_textures_as_imported(attachments, body_count);
+        CHECK(table.variant_folder == "grn_texture/monster/");
+        CHECK(table.variants == expected.variants);
+
+        REQUIRE(table.variants.size() == 2);
+        CHECK(table.variants[1].body == 25);
+        CHECK(*table.variant(25, BodyTextureTable::Head, 2) ==
+              TextureSwap{"bearhead", "grn_texture/monster/", "bearheadold"});
+        CHECK(*table.variant(25, BodyTextureTable::Boots, 2) ==
+              TextureSwap{"bearfeet", "grn_texture/monster/", "bearfeetmud"});
+        CHECK(!table.variant(25, BodyTextureTable::Boots, 1));
+        CHECK(!table.variant(25, BodyTextureTable::Head, 3));
+        CHECK(!table.variant(26, BodyTextureTable::Head, 1));
+
+        auto three = attachments;
+        three.variants.push_back({{7, {"owleyes", {"owleyesshut"}}}});
+        const auto longer = extract_body_textures(image_with_attachments(three), body_count);
+        REQUIRE(longer.variants.size() == 3);
+        CHECK(*longer.variant(26, BodyTextureTable::Eyes, 1) ==
+              TextureSwap{"owleyes", "grn_texture/monster/", "owleyesshut"});
+    }
+    SUBCASE("reads as many bodies as it is asked for") {
+        CHECK(extract_body_textures(image_with_attachments(attachments), 4).armour_set_of ==
+              std::vector<std::uint16_t>{0, 0, 0, 1});
+        CHECK_THROWS_WITH_AS(
+            extract_body_textures(image_with_attachments(attachments), BodyTextureTable::max_bodies + 1),
+            "body textures: more bodies than the importer takes", FormatError);
+    }
+    SUBCASE("fails where the dresser calls no routine that names the pictures of armour") {
+        TestAttachmentCode shape;
+        shape.dresser_names_armour = false;
+        CHECK_THROWS_WITH_AS(
+            extract_body_textures(image_with_attachments(attachments, shape), body_count),
+            "body textures: no routine in the executable names the pictures of a kind of armour", FormatError);
+        // A folder that leads out of the game's is no folder.
+        auto elsewhere = attachments;
+        elsewhere.armour_folder = "../armour/";
+        CHECK_THROWS_WITH_AS(
+            extract_body_textures(image_with_attachments(elsewhere), body_count),
+            "body textures: no routine in the executable names the pictures of a kind of armour", FormatError);
+        auto one_elsewhere = attachments;
+        one_elsewhere.armour_bodies[1].folder = "armour\\woman/";
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(one_elsewhere), body_count),
+                             "body textures: a body without pictures of armour", FormatError);
+    }
+    SUBCASE("fails where the dresser calls two routines that name the pictures of armour") {
+        TestAttachmentCode shape;
+        shape.armour_named_twice = true;
+        CHECK_THROWS_WITH_AS(
+            extract_body_textures(image_with_attachments(attachments, shape), body_count),
+            "body textures: more than one routine names the pictures of a kind of armour", FormatError);
+    }
+    SUBCASE("fails where the dresser does not read its variants as the game's does") {
+        TestAttachmentCode shape;
+        shape.variant_folder = "grn_texture/creature/";
+        CHECK_THROWS_WITH_AS(
+            extract_body_textures(image_with_attachments(attachments, shape), body_count),
+            "body textures: the routine that dresses a creature names no folder of variants", FormatError);
+        shape = {};
+        shape.dresser_reads_variants = false;
+        CHECK_THROWS_WITH_AS(
+            extract_body_textures(image_with_attachments(attachments, shape), body_count),
+            "body textures: the routine that dresses a creature reads no table of variants", FormatError);
+        // The first name of the table is that of a texture.
+        auto nameless = attachments;
+        nameless.variants.front().clear();
+        CHECK_THROWS_WITH_AS(
+            extract_body_textures(image_with_attachments(nameless), body_count),
+            "body textures: the routine that dresses a creature reads no table of variants", FormatError);
+        auto no_name = attachments;
+        no_name.variants.back()[3].pictures[1] = "bear/feet";
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_name), body_count),
+                             "body textures: a variant without a picture's name", FormatError);
     }
 }
 
@@ -1445,6 +1613,15 @@ TEST_CASE("import") {
         REQUIRE(attachments.bodies.size() == 7);
         CHECK(!attachments.rules(5).mirrored_when_odd);
         CHECK(attachments.shoulder_pairs.size() == 2);
+        CHECK(attachments.rules(4).hair[3] == 33);
+
+        const auto body_textures =
+            BodyTextureTable::parse(odl::formats::read_file(imported.path / BodyTextureTable::file_name));
+        CHECK(body_textures.source == odl::data::SourceId::of(executable));
+        CHECK(body_textures.armour_sets.size() == 3);
+        REQUIRE(body_textures.armour_set_of.size() == 7);
+        CHECK(body_textures.armour(5, 2, BodyTextureTable::Legs)->picture == "wK02Legs");
+        CHECK(body_textures.variants.size() == 2);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);
@@ -1502,6 +1679,25 @@ TEST_CASE("import") {
         CHECK(!import_needed(game.path, imported.path));
         std::filesystem::remove(imported.path / AttachmentTable::file_name);
         CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        std::filesystem::remove(imported.path / BodyTextureTable::file_name);
+        CHECK(import_needed(game.path, imported.path));
+
+        import_game(game.path, imported.path);
+        CHECK(!import_needed(game.path, imported.path));
+        odl::formats::write_file(imported.path / BodyTextureTable::file_name, from_hex("00 01 02"));
+        CHECK(import_needed(game.path, imported.path));
+    }
+    SUBCASE("fails when a body has hair that is no item of the table") {
+        TestAttachments attachments;
+        attachments.hair.back().items[0] = item_count + 1;
+        odl::formats::write_file(game.path / "DLords.EXE",
+                                 game_executable(test_models(), test_bodies(), model_of_the_third_item, attachments));
+        CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
+                             "import: a body has hair that the game does not have", FormatError);
+        CHECK(!std::filesystem::exists(imported.path / AttachmentTable::file_name));
     }
     SUBCASE("fails when an item lies in the world as a model that the table of item models lacks") {
         odl::formats::write_file(game.path / "DLords.EXE", game_executable(test_models(), test_bodies(), 4));

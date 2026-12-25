@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/data/attachment_table.h"
+#include "engine/data/body_texture_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/formats/data_tables.h"
@@ -22,6 +23,7 @@ enum Socket : std::uint8_t {
     RightUpperArm = 18,
     LeftUpperArm = 19,
     Gem = 20,
+    Hair = 23,
 };
 
 // The game numbers the monsters it places from here, after the party.
@@ -47,6 +49,7 @@ struct GearTables {
     const data::ItemTable& items;
     const data::ItemModelTable& models;
     const data::AttachmentTable& attachments;
+    const data::BodyTextureTable& textures;
 };
 
 // A number from 0 to 99.
@@ -62,9 +65,20 @@ std::vector<std::uint16_t> rolled_gear(const formats::MonsterRecord& record, con
 
 // What a monster of a record shows of the items it wears (1.5C `0047e580`, `00510920`): each
 // with the model the game attaches for a creature of its body. A piece the game has no model
-// or no socket for is left out.
+// or no socket for is left out. A monster that the game dresses as it dresses the party has
+// the hair of its body besides (1.5C `00482500`), as the helm it wears leaves it.
 std::vector<Attachment> attachments_of(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
                                        const GearTables& tables);
+
+// The bodies of the monsters that the game dresses as it dresses the party: their armour is
+// pictures on the body, and they have hair of their own.
+bool dressed_as_the_party(std::int32_t body);
+
+// The pictures a monster shows in place of its body's textures (1.5C `0047e580`), in the order
+// in which the game takes them: of two for one texture, the first counts. `kind` is the number
+// of its record.
+std::vector<data::TextureSwap> texture_swaps_of(const formats::MonsterRecord& record, std::uint16_t kind,
+                                                std::span<const std::uint16_t> worn, const GearTables& tables);
 
 // Whether the game draws a monster mirrored (1.5C `0047dff0`): one of an odd number, unless
 // its body is one that the code leaves as it is. A member of the party, whose number is below

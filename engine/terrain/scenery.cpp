@@ -206,6 +206,10 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
         const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature->kind));
         measure(monster, *measured, static_cast<float>(std::max(kind.radius, 0)), shade_at);
         monsters.monsters.push_back(monster);
+        if (!creature->swaps.empty() && tables.dressed_can_be_had &&
+            tables.dressed_can_be_had(creature->body, creature->swaps)) {
+            monsters.dressed.push_back({monsters.monsters.size() - 1, creature->swaps});
+        }
         for (const auto& attachment : creature->gear) {
             WornPiece piece{monsters.monsters.size() - 1, attachment.model, std::nullopt, 1.0F};
             if (attachment.socket) {

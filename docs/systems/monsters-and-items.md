@@ -98,6 +98,42 @@ socket in the body's model by its name. A creature has sixteen such objects at t
 Which socket a body's shield and shoulders have, and which models it shows in place of
 others, is in the [attachment table](../formats/attachment-table.md).
 
+### The pictures on a body
+
+Body armour, leg armour, gloves, boots and a belt are not hung on the body. Each names a
+variant in its [item record](../formats/item-table.md#record-layout-in-the-executable),
+and the routine that dresses a creature notes the variant of each part as it goes through
+the items, whether the item has the flag `0x200` or not. Of two items for one part the
+later counts. It then has the body show other pictures in place of some of its textures
+([body-texture-table.md](../formats/body-texture-table.md)):
+
+- **A body that the game dresses as the party**: bodies 78, 80, 81 and 82, each of which
+  has the pictures of one of the party's bodies. For each of the five parts whose
+  variant is from 1 to 18, a kind of armour, the body shows the picture of that kind.
+- **Body 25**, an ogre. The body shows the picture of the variant of its head, which the
+  hair it wears names, and of its torso, legs, feet, hands and waist. The table has a
+  single picture for this body, a head with hair, which the hair that some of its
+  monsters wear calls for.
+- **A marked creature.** A key or a special item without the flag `0x200` whose number
+  is 936 marks its creature. A marked creature that talks as NPC 50 or 99 shows a
+  scarred face and other eyes. One that talks as NPC 155 or is of record 814 shows
+  another torso, and so does one of record 813. These pictures come before the others,
+  and of two pictures for one texture the game shows the first.
+
+Any other body shows its textures as they are. The game holds 64 such pictures at a
+time, for all creatures together (`00474000`), and shows none whose size is not that of
+the texture it stands for.
+
+### The hair of a body
+
+A body that the game dresses as the party has no hair of its own in its model. Once the
+items are attached, the dresser has another routine (`00482500`; Steam `00498f30`) give
+the creature the hair of its body, by what the helm it shows leaves of the hair
+([attachment-table.md](../formats/attachment-table.md#the-rules-of-a-body)). The hair
+is an item, and the game attaches it as it attaches any other: at socket 23, or in the
+place of the body's own hair when the item has the flag `0x80000`. Two of those four
+bodies have hair.
+
 ### Where a piece is drawn
 
 The game draws a piece where its bone is (`0048dad0`, `00472fa0`): in the pose the body has
@@ -199,9 +235,10 @@ their own, on tables and floors of what is built there.
   and whether it is unseen or dead. `placed_creatures` does so for the monsters of a level.
   Given the tables of the gear, both also say whether the creature is mirrored and what it
   shows of what it wears.
-- `rolled_gear` rolls the items of a record, `attachments_of` is the rule of the dressing,
-  and `mirrored` that of the mirroring. The game rolls with its own random numbers. Here
-  the rolls of a monster come from a seed made of its creature number and its kind, so a
+- `rolled_gear` rolls the items of a record, `attachments_of` is the rule of the dressing
+  with the hair of a body, `texture_swaps_of` that of the pictures on a body, and
+  `mirrored` that of the mirroring. The game rolls with its own random numbers. Here the
+  rolls of a monster come from a seed made of its creature number and its kind, so a
   place looks the same each time it is loaded.
 - `resting_place` is where a thing comes to rest in a level, by the three steps above.
 - `lying` makes an item of its number, and `set_down_in_a_level` is the rule of its flags.
@@ -210,7 +247,8 @@ their own, on tables and floors of what is built there.
 `odl::terrain::placed_monsters_of` and `placed_items_of` do the same for the part of the
 overworld's list that lies on a block, with the height of the ground for the monsters that
 are set down. The first also gives each piece that a monster wears: its model, the bone of
-the body it is held at, and how large it is against the body.
+the body it is held at, and how large it is against the body. It lists the monsters whose
+bodies show other pictures, with those pictures.
 
 The monsters of a level are numbered from 8 in the order of the level's records, and those
 of the overworld from 8 in the order of its list. The game counts on through the levels of
@@ -221,18 +259,31 @@ overworld. A monster stands in animation 0 of its body and moves as that has it,
 of one body alike. Both are lit as a prop without light factors of its own is. A piece
 that a monster holds is drawn at its bone in the body's posture, lit as the body is, and
 is in or out of sight on its own. `ModelRenderer` draws a copy whose placement mirrors its
-model with the faces culled the other way.
+model with the faces culled the other way. A body that shows other pictures is a model of
+its own, loaded once for the body and its pictures
+([model-drawing.md](model-drawing.md#a-picture-in-place-of-a-texture)), and there is no
+limit of 64.
 
 With the rolls of the code here, 123 of the 246 monsters that the levels of the
-Collector's Edition show wear something, 244 pieces in all, and 94 are mirrored. Three
-pieces are worn in place of hair. Every bone that a piece goes to is one that the body
-has, and every model is one that the game ships. Of the 92 monsters that the overworld
-shows, 44 wear 84 pieces and 25 are mirrored.
+Collector's Edition show wear something, 248 pieces in all, and 94 are mirrored. Three
+pieces are worn in place of hair, and four are the hair of a body. Every bone that a
+piece goes to is one that the body has, and every model is one that the game ships. Of
+the 92 monsters that the overworld shows, 48 wear 92 pieces, eight of them the hair of
+a body, and 25 are mirrored. Three
+monsters of the levels and six of the overworld show other pictures on their bodies, in
+eight different ways. Each of those pictures is a file that the game ships, and it has
+the size of the one texture of the body that it stands for.
 
 ## Open points
 
-- The textures that a body changes by what it wears (`004741d0`), and the variant of a
-  part of the body that a piece of armour calls for.
+- The pictures on the body of a member of the party, which go by the skin the player
+  picked, and the hair the player picked.
+- The face and the eyes of body 25, which the game takes from the monster's record. No
+  record of that body has them.
+- The game copies a picture into its texture in 16 bits. Here the picture is shown as
+  its file has it.
+- Which of the monsters go without their pictures when more than 64 are wanted at a
+  time.
 - Two flags that the attaching routine sets on some pieces, `0x10000` and `0x80000` of the
   object, and the light or the glow that some items carry.
 - Whether the game lights a piece as it lights the body.
@@ -252,5 +303,6 @@ shows, 44 wear 84 pieces and 25 are mirrored.
 - The creature numbers that the game gives: counted on through the levels of a segment,
   and on the overworld in the order in which it makes the monsters as the party moves.
   Which monster is mirrored goes by them.
-- Whether the Steam release differs in any of this. Its three routines named above were
-  found; the others were not looked for.
+- Whether the Steam release differs in any of this. Its routines named above were found,
+  and its tables of sockets, hair and pictures are those of the Collector's Edition; the
+  other routines were not looked for.

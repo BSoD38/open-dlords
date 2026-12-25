@@ -77,6 +77,8 @@ names for records 385 and up; the lower records have only the name stored here.
 | 0xA2 | 2 × i16 | Treasure records in `D6TREAS.DAT`, 0 for none | code |
 | 0xA8 | 2 × u32 | 0 in the file; pointers to the loaded treasure records at run time | code |
 | 0xB0 | i16 | Body: what the creature is drawn as, a number of the [body table](body-table.md) | code |
+| 0xB2 | i16 | Faces of a body with [variants](body-texture-table.md#the-variants-of-a-body): the tens are the first variant, and the units how many variants from that one on the game picks among at random. 0 in every record of such a body | code |
+| 0xB4 | i16 | When not 0, the eyes of such a body get the variant of its face. 0 in every record of one | code |
 | 0xBC | 16 × 4 bytes | Gear: u8 placement, u8 chance in percent, u16 item number | values |
 | 0x128 | u32 | Scaled with the difficulty setting; up to 6000 | code |
 | 0x130 | u32 | Flags. `0x40`: the creature is made and not shown. `0x80000`: it can [hide in the ground](../systems/monsters-and-items.md#a-monster). `0x100000` exempts the creature from difficulty scaling | code |

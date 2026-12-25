@@ -181,12 +181,12 @@ best witness, because it prints most fields next to a label.
 | 0x00 | char[32] | Name, replaced from `iname.dat`. Not reliable as extracted; see [Limits](#limits) | code |
 | 0x20 | u16 | [Category](#categories) | code |
 | 0x22 | u16 | [Kind](#kinds) within the category | code |
-| 0x24 | u16 | Stance: the animation set a character uses with this weapon in hand. Also passed along when a helmet's model is attached | code |
+| 0x24 | u16 | Stance: the animation set a character uses with this weapon in hand. For a helm, what it leaves of the hair, 0 to 5: the game picks the [hair of a body](attachment-table.md#the-rules-of-a-body) by it | code |
 | 0x26 | u16 | Small icon, used in the quick slots. 0 to 153 | code |
 | 0x28 | u16 | Inventory icon. 0 to 670 | code |
 | 0x2A | u16 | Icon shown instead while the item is worn, when not 0 | code |
 | 0x2C | u16 | Model of the item as an object in the world, a number of the [item-model table](item-model-table.md). An item with 0 cannot be dropped, and shops skip it. Not 0 for every item that exists | code |
-| 0x2E | u16 | Which variant of the body part the character shows while wearing this armour or belt | code |
+| 0x2E | u16 | Which variant of the body part the character shows while wearing this armour or belt: a kind of armour of the [body-texture table](body-texture-table.md), or for hair a variant of the head | code |
 | 0x30 | float | Weight of one unit. The game adds these up, but every item of both releases has 0 | code |
 | 0x34 | u32 | [Use effect](#use-effects): what using the item does | code |
 | 0x38 | u16 | Parameter of that effect: the spell number, the amount to restore, or what to cure | code |
@@ -305,7 +305,7 @@ that tests the field.
 | 0x10000 | Has the strike effect at 0x5C |
 | 0x20000 | A magic weapon that also works as a melee weapon |
 | 0x40000 | Bound to its owner: cannot be dropped, and is not dropped when the owner dies. Set on hair and other body parts |
-| 0x80000 | Head piece attached in the hair's place rather than as a helmet. Set on all hair and two helms |
+| 0x80000 | Head piece attached in the hair's place rather than as a helmet. Set on 187 of the 195 hair items and on two helms |
 | 0x100000 | Picking it up plays an effect and a sound instead of taking it. Set on one item |
 | 0x200000 | Exempt from the [duplicate check](#item-instances). Set on keys and quest stones of which several are needed |
 | 0x400000 | Never wears out |

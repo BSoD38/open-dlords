@@ -7,6 +7,7 @@
 #include "engine/importer/x86_machine.h"
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <map>
 #include <optional>
@@ -40,6 +41,8 @@ constexpr std::uint32_t other_body = 0x7FF0;
 constexpr std::uint32_t no_model = 0x7FF1;
 constexpr std::uint32_t untouched = 0x7FF2;
 constexpr std::uint32_t none = 0xFFFFFFFF;
+// The routine that picks a body's hair takes three more numbers on the stack.
+constexpr std::uint32_t hair_stack_bytes = 12;
 // Where the stand-in for every routine that the maker of a creature calls says its object is.
 constexpr std::uint32_t made_at = 0x60000000;
 constexpr std::uint32_t made_size = 0x4000;
@@ -282,6 +285,36 @@ std::optional<std::vector<std::optional<std::uint8_t>>> shields_picked_by(const 
     }
     const bool all_alike = std::adjacent_find(picked.begin(), picked.end(), std::not_equal_to<>()) == picked.end();
     return all_alike ? std::nullopt : std::optional(picked);
+}
+
+using Hair = std::array<std::uint16_t, AttachmentTable::helm_kinds>;
+
+// What a routine that picks the hair of a creature gives for each body and each kind of helm,
+// for a creature that has picked nothing: an item, and none for a body that the game does not
+// know. Its three numbers on the stack are what a creature of the party has picked.
+std::optional<std::vector<Hair>> hair_picked_by(const PeImage& image, std::uint32_t entry,
+                                                const std::vector<std::uint32_t>& bodies) {
+    const auto nothing_picked = [](X86Machine& machine) {
+        const auto stack = machine.reg(X86Machine::ESP) - hair_stack_bytes;
+        machine.set_reg(X86Machine::ESP, stack);
+        for (std::uint32_t at = 0; at < hair_stack_bytes; at += 4) {
+            machine.write_u32(stack + at, 0);
+        }
+    };
+    std::vector<Hair> picked;
+    for (const auto body : bodies) {
+        Hair hair{};
+        for (std::uint32_t helm = 0; helm < hair.size(); ++helm) {
+            const auto item = run_in_the_image(image, entry, body, helm, nothing_picked);
+            if (!item || item->result > 0xFFFF) {
+                return std::nullopt;
+            }
+            hair[helm] = static_cast<std::uint16_t>(item->result);
+        }
+        picked.push_back(hair);
+    }
+    const bool all_alike = std::adjacent_find(picked.begin(), picked.end(), std::not_equal_to<>()) == picked.end();
+    return all_alike || picked.back() != Hair{} ? std::nullopt : std::optional(picked);
 }
 
 // The one among `candidates` that `picked_by` takes for what is sought.
@@ -529,6 +562,25 @@ Dressing dressing_routines(Code& code) {
     throw FormatError("attachments: no routine in the executable dresses a creature");
 }
 
+// The routines that those which the dresser calls call themselves, of those that take what
+// the picker of a body's hair takes.
+std::vector<std::uint32_t> hair_pickers(Code& code, const std::vector<std::uint32_t>& called_by_the_dresser) {
+    std::vector<std::uint32_t> pickers;
+    for (const auto routine : called_by_the_dresser) {
+        try {
+            for (const auto entry : code.routines_called_by(routine)) {
+                if (code.stack_release_of(entry) == hair_stack_bytes) {
+                    pickers.push_back(entry);
+                }
+            }
+        } catch (const FormatError&) {
+        }
+    }
+    std::sort(pickers.begin(), pickers.end());
+    pickers.erase(std::unique(pickers.begin(), pickers.end()), pickers.end());
+    return pickers;
+}
+
 std::vector<bool> mirrored_bodies(Code& code, const std::vector<std::uint32_t>& bodies) {
     const auto set_up = body_set_up_routine(code.image());
     for (const auto& [maker, calls] : code.callers_of(set_up)) {
@@ -561,9 +613,12 @@ AttachmentTable extract_attachments(const PeImage& image, std::size_t body_count
     const auto shields = picked_by_one_of<std::vector<std::optional<std::uint8_t>>>(
         pickers, [&](std::uint32_t entry) { return shields_picked_by(image, entry, bodies, table.sockets.size()); },
         "picks the socket of a body's shield");
+    const auto hair = picked_by_one_of<std::vector<Hair>>(
+        hair_pickers(code, pickers), [&](std::uint32_t entry) { return hair_picked_by(image, entry, bodies); },
+        "picks a body's hair");
     const auto mirrored = mirrored_bodies(code, bodies);
     const auto rules_of = [&](std::size_t i) {
-        return AttachmentTable::BodyRules{mirrored[i], shields[i], shoulders[i].left, shoulders[i].right};
+        return AttachmentTable::BodyRules{mirrored[i], shields[i], shoulders[i].left, shoulders[i].right, hair[i]};
     };
     for (std::size_t i = 0; i < body_count; ++i) {
         table.bodies.push_back(rules_of(i));
@@ -571,6 +626,11 @@ AttachmentTable extract_attachments(const PeImage& image, std::size_t body_count
     table.other_bodies = rules_of(body_count);
     read_replacements(image, code.routines_called_by(dressing.attach), table);
     return table;
+}
+
+std::uint32_t dress_routine(const PeImage& image) {
+    Code code(image);
+    return dressing_routines(code).dresser;
 }
 
 } // namespace odl::importer

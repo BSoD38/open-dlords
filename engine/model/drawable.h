@@ -2,6 +2,7 @@
 
 #include "engine/data/model_table.h"
 #include "engine/data/sprite_kind_table.h"
+#include "engine/data/body_texture_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/formats/gr2_scene.h"
 #include "engine/formats/picture.h"
@@ -46,6 +47,7 @@ struct Texture {
     // The game draws such a texture by an alpha that Granny never writes: the unpacker fills the
     // planes a picture has and hands over a fourth it only made room for.
     bool alpha_is_undefined() const { return source == Source::File && traits.keeps_alpha() && !picture.has_alpha; }
+    bool operator==(const Texture&) const = default;
 };
 
 // A run of a mesh's triangles that are drawn with one texture.
@@ -132,6 +134,15 @@ struct Drawable {
     std::optional<Animation> animation;
 
     static Drawable build(const formats::Gr2Scene& scene, const data::TextureRules& rules, const PictureSource& cache);
+
+    // Gives the picture of a swap, as the game reads it from its folder. Nothing when the game
+    // has none.
+    using SwapSource = std::function<std::optional<formats::Picture>(const data::TextureSwap& swap)>;
+    // Shows on each texture the picture of the first of `swaps` that names it (1.5C `00472900`).
+    // The texture keeps its traits, and one that is masked leaves out the picture's black pixels
+    // (1.5C `00472990`). It stays as it is when the picture is missing or not of its size. Gives
+    // how many textures show another picture.
+    std::size_t swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& pictures);
 
     // Gives every model its leaves as the game draws them: one of `first` at each bone whose name
     // starts with LeafBase and, where there is a `second`, one of it at each whose name starts with

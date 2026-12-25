@@ -532,7 +532,8 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
     for (std::size_t socket = 0; socket <= level::Helm; ++socket) {
         attachments.sockets.push_back("Socket" + std::to_string(socket));
     }
-    const level::GearTables gear{items, models, attachments};
+    const data::BodyTextureTable textures;
+    const level::GearTables gear{items, models, attachments, textures};
 
     const auto monsters = monsters_of({{1, 0, 0, 0, {{1, 100, 1}, {7, 100, 2}, {8, 100, 3}}}});
     const auto bodies = bodies_of({1.0F, 2.0F});
@@ -602,6 +603,52 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         CHECK(without_swords.pieces_left_out == 4);
         missing_model = 2;
         CHECK(terrain::placed_monsters_of(placements, block, grid, tables, everywhere_40).pieces.size() == 2);
+    }
+    SUBCASE("those whose bodies show other pictures are listed with them, where such bodies can be had") {
+        data::BodyTextureTable pictures;
+        pictures.variant_folder = "pictures/";
+        data::BodyTextureTable::Variants ogre;
+        ogre.body = 25;
+        ogre.slots[data::BodyTextureTable::Head] = {"ogrehead", {"ogreheadhair"}};
+        pictures.variants = {ogre};
+        auto with_hair = items;
+        with_hair.items[2].body_variant = 1;
+        const level::GearTables dressing{with_hair, models, attachments, pictures};
+        auto many_bodies = bodies;
+        many_bodies.bodies.resize(26, bodies.bodies[1]);
+        const auto kinds = monsters_of({{25, 0, 0, 0, {{8, 100, 3}}}, {1, 0, 0, 0, {{8, 100, 3}}}});
+        std::vector<std::pair<std::size_t, std::vector<data::TextureSwap>>> asked;
+        bool to_be_had = true;
+        const auto tables_with = [&](bool asks) {
+            return terrain::MonsterTables{
+                kinds,
+                many_bodies,
+                [&](std::size_t) { return &stick; },
+                &dressing,
+                [](std::size_t, std::string_view) { return std::optional<std::size_t>(); },
+                [](std::size_t, std::optional<std::size_t>) { return true; },
+                asks ? [&](std::size_t body, const std::vector<data::TextureSwap>& swaps) {
+                    asked.emplace_back(body, swaps);
+                    return to_be_had;
+                } : std::function<bool(std::size_t, const std::vector<data::TextureSwap>&)>()};
+        };
+        const std::vector<TerrainPlacement> ogres{placed_monster(1, {1536, 700, 2560}),
+                                                  placed_monster(2, {512, 700, 512}),
+                                                  placed_monster(1, {600, 700, 600})};
+        const std::vector<data::TextureSwap> hair{{"ogrehead", "pictures/", "ogreheadhair"}};
+
+        const auto dressed = terrain::placed_monsters_of(ogres, block, grid, tables_with(true), everywhere_40);
+        REQUIRE(dressed.monsters.size() == 3);
+        CHECK(dressed.dressed == std::vector<terrain::DressedMonster>{{0, hair}, {2, hair}});
+        CHECK(asked == std::vector<std::pair<std::size_t, std::vector<data::TextureSwap>>>{{25, hair}, {25, hair}});
+        CHECK(dressed.pieces.size() == 3);
+
+        to_be_had = false;
+        const auto as_they_are = terrain::placed_monsters_of(ogres, block, grid, tables_with(true), everywhere_40);
+        CHECK(as_they_are.monsters == dressed.monsters);
+        CHECK(as_they_are.dressed.empty());
+        CHECK(terrain::placed_monsters_of(ogres, block, grid, tables_with(false), everywhere_40).dressed.empty());
+        CHECK(asked.size() == 4);
     }
     SUBCASE("without the tables of the gear they are bare and as their bodies are") {
         const terrain::MonsterTables bare{monsters, bodies, [&](std::size_t) { return &stick; }};

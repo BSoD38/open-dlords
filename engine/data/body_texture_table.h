@@ -1,0 +1,86 @@
+#pragma once
+
+#include "engine/data/source_id.h"
+
+#include <array>
+#include <compare>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace odl::data {
+
+// A picture that the game shows in place of a texture of a body.
+struct TextureSwap {
+    // The textures whose names start with this, whatever the case of the letters.
+    std::string original;
+    // The folder of the picture in the game's, with the slash it ends in, and the name of the
+    // picture's file without its extension.
+    std::string folder;
+    std::string picture;
+
+    auto operator<=>(const TextureSwap&) const = default;
+};
+
+// The pictures that the game's code shows on a body in place of the body's textures, by what
+// a creature of the body wears. The importer takes them from the game executable.
+struct BodyTextureTable {
+    static constexpr std::string_view file_name = "body_textures.odl";
+    // What a piece of armour covers.
+    enum ArmourPart : std::uint8_t { Torso, Legs, Hands, Feet, Waist };
+    static constexpr std::size_t armour_parts = 5;
+    // An item's `body_variant` names a kind of armour from 1 to this.
+    static constexpr std::size_t armour_kinds = 18;
+    // What a body with variants of its own shows them on.
+    enum VariantSlot : std::uint8_t { Head, Chest, Trousers, Boots, Gloves, Belt, Face, Eyes };
+    static constexpr std::size_t variant_slots = 8;
+    static constexpr std::size_t variants_of_a_slot = 8;
+    static constexpr std::size_t max_bodies = 1024;
+    static constexpr std::size_t max_armour_sets = 256;
+    static constexpr std::size_t max_name = 62;
+
+    // By the kind of armour, from 1, and the part.
+    using ArmourSet = std::array<std::array<TextureSwap, armour_parts>, armour_kinds>;
+
+    struct Variants {
+        struct Slot {
+            std::string original;
+            // From variant 1. A variant without a picture has no name.
+            std::array<std::string, variants_of_a_slot> pictures;
+
+            bool operator==(const Slot&) const = default;
+        };
+
+        std::int32_t body = 0;
+        std::array<Slot, variant_slots> slots;
+
+        bool operator==(const Variants&) const = default;
+    };
+
+    SourceId source;
+    std::vector<ArmourSet> armour_sets;
+    // Which of them a body has, by the number of the body.
+    std::vector<std::uint16_t> armour_set_of;
+    // That of a body past those.
+    std::uint16_t armour_set_of_other_bodies = 0;
+    // The folder of the pictures of every body's variants.
+    std::string variant_folder;
+    std::vector<Variants> variants;
+
+    // Nothing for a kind of armour that the table does not have, or one without a picture.
+    const TextureSwap* armour(std::int32_t body, std::size_t kind, ArmourPart part) const;
+    // Nothing for a body without variants, or for a variant that has no picture.
+    std::optional<TextureSwap> variant(std::int32_t body, VariantSlot slot, std::size_t variant) const;
+
+    // The name of a file without its folders, or no name at all.
+    static bool valid_name(std::string_view name);
+    static bool valid_folder(std::string_view folder);
+    static BodyTextureTable parse(std::span<const std::byte> file);
+    std::vector<std::byte> serialize() const;
+};
+
+} // namespace odl::data

@@ -599,6 +599,9 @@ struct Inhabitants {
     std::vector<std::size_t> bodies;
     std::vector<std::size_t> item_models;
     std::vector<std::pair<std::size_t, std::size_t>> worn;
+    using Look = std::pair<std::size_t, std::vector<odl::data::TextureSwap>>;
+    std::vector<Look> looks;
+    bool looks_can_be_had = true;
 
     terrain::ScenerySource::Inhabitants source() {
         const auto reading = [this](std::vector<std::size_t>& asked) {
@@ -658,9 +661,35 @@ struct Inhabitants {
         return inhabitants;
     }
 
+    // Monster 1 is of body 25 and wears a wig, under which the head of that body shows another
+    // picture; monster 3 is of the same body and bare.
+    terrain::ScenerySource::Inhabitants with_other_pictures() {
+        using odl::data::BodyTextureTable;
+        auto inhabitants = dressed();
+        inhabitants.monsters = monsters_of({{25, 0, 0, 0, {{7, 100, 4}}}, {2}, {25}});
+        inhabitants.bodies.bodies.resize(26, inhabitants.bodies.bodies[1]);
+        inhabitants.items.items[3].body_variant = 1;
+        BodyTextureTable::Variants variants;
+        variants.body = 25;
+        variants.slots[BodyTextureTable::Head] = {"ogrehead", {"ogreheadhair"}};
+        inhabitants.body_textures.variant_folder = "pictures/";
+        inhabitants.body_textures.variants = {variants};
+        inhabitants.dressed = [this](std::size_t body, const std::vector<odl::data::TextureSwap>& swaps) {
+            const std::lock_guard lock(mutex);
+            looks.emplace_back(body, swaps);
+            return looks_can_be_had ? std::optional(a_stick()) : std::nullopt;
+        };
+        return inhabitants;
+    }
+
     std::vector<std::pair<std::size_t, std::size_t>> worn_asked() {
         const std::lock_guard lock(mutex);
         return worn;
+    }
+
+    std::vector<Look> looks_asked() {
+        const std::lock_guard lock(mutex);
+        return looks;
     }
 
     std::vector<std::size_t> bodies_asked() {
@@ -818,6 +847,120 @@ TEST_CASE("a loader dresses the monsters of a block, and brings what they wear w
     CHECK(inhabitants.bodies_asked() == std::vector<std::size_t>{1});
     CHECK(inhabitants.item_models_asked() == std::vector<std::size_t>{1, 2});
     CHECK(inhabitants.worn_asked() == std::vector<std::pair<std::size_t, std::size_t>>{{1, 1}});
+}
+
+TEST_CASE("a loader brings the body of a monster that shows other pictures as it shows them, once") {
+    using Kind = formats::TerrainPlacement::Kind;
+    Reads reads;
+    reads.placements = {placed_in(Kind::Monster, 3, 1, 3000.0F, 950.0F, 2000.0F),
+                        placed_in(Kind::Monster, 4, 3, 150.0F, 0.0F, 250.0F),
+                        placed_in(Kind::Monster, 4, 1, 100.0F, 0.0F, 200.0F)};
+    Models models;
+    Inhabitants inhabitants;
+    const std::vector<data::TextureSwap> hair{{"ogrehead", "pictures/", "ogreheadhair"}};
+    const std::vector<std::uint32_t> wanted{3, 4};
+
+    SUBCASE("with the first block that has it") {
+        auto scenery = models.source();
+        scenery.inhabitants = inhabitants.with_other_pictures();
+        terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
+        loader.request(wanted);
+        const auto blocks = all_of(loader);
+        REQUIRE(numbers_of(blocks) == wanted);
+
+        const auto& third = blocks[0];
+        REQUIRE(third.monsters.monsters.size() == 1);
+        CHECK(third.monsters.dressed == std::vector<terrain::DressedMonster>{{0, hair}});
+        REQUIRE(third.dressed.size() == 1);
+        CHECK(third.dressed[0].body == 25);
+        CHECK(third.dressed[0].swaps == hair);
+        CHECK(third.dressed[0].drawable.meshes.size() == 1);
+        // The body as it is comes too: the monster is measured by it.
+        REQUIRE(third.bodies.size() == 1);
+        CHECK(third.bodies[0].number == 25);
+
+        // The bare one first, then the one in a wig.
+        const auto& fourth = blocks[1];
+        REQUIRE(fourth.monsters.monsters.size() == 2);
+        CHECK(fourth.monsters.dressed == std::vector<terrain::DressedMonster>{{1, hair}});
+        CHECK(fourth.dressed.empty());
+        CHECK(fourth.bodies.empty());
+        CHECK(inhabitants.looks_asked() == std::vector<Inhabitants::Look>{{25, hair}});
+    }
+    SUBCASE("once for the monsters of one block that show the same") {
+        reads.placements.push_back(placed_in(Kind::Monster, 3, 1, 2500.0F, 950.0F, 1500.0F));
+        auto scenery = models.source();
+        scenery.inhabitants = inhabitants.with_other_pictures();
+        terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
+        loader.request(wanted);
+        const auto blocks = all_of(loader);
+        REQUIRE(numbers_of(blocks) == wanted);
+        CHECK(blocks[0].monsters.dressed == std::vector<terrain::DressedMonster>{{0, hair}, {1, hair}});
+        CHECK(blocks[0].dressed.size() == 1);
+        CHECK(inhabitants.looks_asked().size() == 1);
+    }
+    SUBCASE("and leaves the monster as its body is when it cannot be had so") {
+        inhabitants.looks_can_be_had = false;
+        auto scenery = models.source();
+        scenery.inhabitants = inhabitants.with_other_pictures();
+        terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
+        loader.request(wanted);
+        const auto blocks = all_of(loader);
+        REQUIRE(numbers_of(blocks) == wanted);
+        CHECK(blocks[0].monsters.monsters.size() == 1);
+        CHECK(blocks[0].monsters.dressed.empty());
+        CHECK(blocks[0].dressed.empty());
+        CHECK(blocks[1].monsters.monsters.size() == 2);
+        CHECK(blocks[1].monsters.dressed.empty());
+        CHECK(inhabitants.looks_asked().size() == 1);
+    }
+    SUBCASE("or when the source reads no such bodies") {
+        auto scenery = models.source();
+        scenery.inhabitants = inhabitants.with_other_pictures();
+        scenery.inhabitants->dressed = nullptr;
+        terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
+        loader.request(wanted);
+        const auto blocks = all_of(loader);
+        REQUIRE(numbers_of(blocks) == wanted);
+        CHECK(blocks[0].monsters.dressed.empty());
+        CHECK(blocks[0].dressed.empty());
+        CHECK(blocks[0].monsters.pieces.size() == 1);
+    }
+}
+
+TEST_CASE("the body that a monster of a failed block shows other pictures on comes with the next block that has it") {
+    using Kind = formats::TerrainPlacement::Kind;
+    Reads reads;
+    reads.unreadable = 16;
+    // The first monster of block 17 stands clear of the block that cannot be read, the second
+    // in its shade.
+    reads.placements = {placed_in(Kind::Monster, 20, 1, 5000.0F, 0.0F, 6000.0F),
+                        placed_in(Kind::Monster, 17, 1, 5000.0F, 0.0F, 6000.0F),
+                        placed_in(Kind::Monster, 17, 1, 500.0F, 0.0F, 6000.0F)};
+    Models models;
+    Inhabitants inhabitants;
+    auto scenery = models.source();
+    scenery.inhabitants = inhabitants.with_other_pictures();
+    terrain::BlockLoader loader(reads.source(), noise(), std::move(scenery));
+    const std::vector<std::uint32_t> wanted{17, 20};
+    loader.request(wanted);
+
+    std::vector<terrain::LoadedBlock> blocks;
+    std::size_t failures = 0;
+    while (loader.wait()) {
+        try {
+            for (auto& block : loader.take(8)) {
+                blocks.push_back(std::move(block));
+            }
+        } catch (const formats::FormatError&) {
+            ++failures;
+        }
+    }
+    CHECK(failures == 1);
+    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
+    CHECK(blocks[0].monsters.dressed.size() == 1);
+    CHECK(blocks[0].dressed.size() == 1);
+    CHECK(inhabitants.looks_asked().size() == 2);
 }
 
 TEST_CASE("what the monsters of a failed block wear comes with the next block that has it") {

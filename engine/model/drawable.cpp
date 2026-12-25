@@ -214,7 +214,47 @@ private:
     bool stored_;
 };
 
+char lower(char c) {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+bool starts_with_ignoring_case(std::string_view text, std::string_view start) {
+    return text.size() >= start.size() &&
+           std::equal(start.begin(), start.end(), text.begin(), [](char a, char b) { return lower(a) == lower(b); });
+}
+
+// The game holds the pixels of a swapped picture in 16 bits, five of them red, six green and
+// five blue, and leaves out of a masked texture those that are 0.
+bool black_in_16_bits(const std::byte* pixel) {
+    return std::to_integer<unsigned>(pixel[0]) < 8 && std::to_integer<unsigned>(pixel[1]) < 4 &&
+           std::to_integer<unsigned>(pixel[2]) < 8;
+}
+
 } // namespace
+
+std::size_t Drawable::swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& pictures) {
+    std::size_t swapped = 0;
+    for (auto& texture : textures) {
+        const auto swap = std::find_if(swaps.begin(), swaps.end(), [&](const data::TextureSwap& candidate) {
+            return !candidate.original.empty() && starts_with_ignoring_case(texture.name, candidate.original);
+        });
+        if (swap == swaps.end() || texture.source == Texture::Source::Missing) {
+            continue;
+        }
+        auto picture = pictures(*swap);
+        if (!picture || picture->width != texture.picture.width || picture->height != texture.picture.height) {
+            continue;
+        }
+        picture->has_alpha = texture.traits.has(data::TextureTraits::Masked);
+        for (std::size_t at = 0; at + 3 < picture->rgba.size(); at += 4) {
+            const bool left_out = picture->has_alpha && black_in_16_bits(&picture->rgba[at]);
+            picture->rgba[at + 3] = std::byte{left_out ? std::uint8_t{0} : std::uint8_t{255}};
+        }
+        texture.picture = std::move(*picture);
+        ++swapped;
+    }
+    return swapped;
+}
 
 Drawable Drawable::build(const Gr2Scene& scene, const data::TextureRules& rules, const PictureSource& cache) {
     Drawable drawable;

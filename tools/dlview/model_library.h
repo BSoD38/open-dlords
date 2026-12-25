@@ -2,6 +2,7 @@
 
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
+#include "engine/data/body_texture_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -81,6 +83,12 @@ public:
     // The model keeps its file's own where the body has no such animation that Granny plays on
     // it. Nothing when the game has no file for the body.
     std::optional<odl::model::Drawable> load_body(std::size_t body) const;
+    // The body with the pictures that a monster shows in place of its textures, which the game
+    // reads from the folders the swaps name.
+    std::optional<odl::model::Drawable> load_dressed_body(std::size_t body,
+                                                          std::span<const odl::data::TextureSwap> swaps) const;
+    // The pictures that the game's code shows on a body by what a creature wears.
+    const odl::data::BodyTextureTable& body_textures() const { return body_textures_; }
     // What the game's code has about what a creature wears.
     const odl::data::AttachmentTable& attachments() const { return attachments_; }
     // The model of an item as a body wears it in place of hair: on bones of its own, which the
@@ -104,6 +112,7 @@ private:
     // file and Granny plays it on the drawable's first model.
     void stand_as(odl::model::Drawable& drawable, const odl::data::Body& body) const;
 
+    std::filesystem::path game_dir_;
     std::filesystem::path cache_dir_;
     std::filesystem::path sprite_dir_;
     odl::data::SpriteKindTable sprites_;
@@ -113,6 +122,7 @@ private:
     odl::data::ItemTable items_;
     odl::data::ItemModelTable item_models_;
     odl::data::AttachmentTable attachments_;
+    odl::data::BodyTextureTable body_textures_;
     odl::data::PropLightTable prop_lights_;
     std::vector<std::filesystem::path> files_;
     // By file name in lower case.

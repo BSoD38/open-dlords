@@ -65,6 +65,8 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
     items_ = data::ItemTable::parse(formats::read_file(import_dir / data::ItemTable::file_name));
     item_models_ = data::ItemModelTable::parse(formats::read_file(import_dir / data::ItemModelTable::file_name));
     attachments_ = data::AttachmentTable::parse(formats::read_file(import_dir / data::AttachmentTable::file_name));
+    body_textures_ = data::BodyTextureTable::parse(formats::read_file(import_dir / data::BodyTextureTable::file_name));
+    game_dir_ = game_dir;
     prop_lights_ = data::PropLightTable::parse(formats::read_file(import_dir / data::PropLightTable::file_name));
     sprites_ = data::SpriteKindTable::parse(formats::read_file(import_dir / data::SpriteKindTable::file_name));
 
@@ -138,6 +140,35 @@ std::optional<model::Drawable> ModelLibrary::load_body(std::size_t body) const {
     auto drawable = load(files_[*file]);
     add_leaves(drawable, entry.model);
     stand_as(drawable, entry);
+    return drawable;
+}
+
+std::optional<model::Drawable> ModelLibrary::load_dressed_body(std::size_t body,
+                                                               std::span<const data::TextureSwap> swaps) const {
+    auto drawable = load_body(body);
+    if (!drawable || swaps.empty()) {
+        return drawable;
+    }
+    drawable->swap_textures(swaps, [this](const data::TextureSwap& swap) -> std::optional<formats::Picture> {
+        // The table's folders end in a slash, and the game's files are found whatever their case.
+        auto folder = std::optional(game_dir_);
+        for (std::size_t start = 0; folder && start < swap.folder.size();) {
+            const auto end = std::min(swap.folder.find('/', start), swap.folder.size());
+            folder = formats::find_file_ignoring_case(*folder, swap.folder.substr(start, end - start));
+            start = end + 1;
+        }
+        const auto file = folder && fs::is_directory(*folder)
+                              ? formats::find_file_ignoring_case(*folder, swap.picture + ".bmp")
+                              : std::nullopt;
+        if (!file) {
+            return std::nullopt;
+        }
+        try {
+            return formats::read_bmp(formats::read_file(*file));
+        } catch (const formats::FormatError&) {
+            return std::nullopt;
+        }
+    });
     return drawable;
 }
 

@@ -180,9 +180,9 @@ Level LevelLibrary::load(std::size_t index) const {
                 level.home ? &segments_->segments[level.home->segment].settings : nullptr;
             const bool with_terrain = settings != nullptr && *settings && (*settings)->terrain;
             const auto gear = tables_.items != nullptr && tables_.item_models != nullptr &&
-                                      tables_.attachments != nullptr
+                                      tables_.attachments != nullptr && tables_.body_textures != nullptr
                                   ? std::optional(level::GearTables{*tables_.items, *tables_.item_models,
-                                                                    *tables_.attachments})
+                                                                    *tables_.attachments, *tables_.body_textures})
                                   : std::nullopt;
             level.creatures = level::placed_creatures(objects, *monsters_, *tables_.bodies, bsp, with_terrain,
                                                       gear ? &*gear : nullptr);
