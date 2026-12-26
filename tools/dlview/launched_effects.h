@@ -5,6 +5,7 @@
 #include "engine/effects/billboard.h"
 #include "engine/effects/effect_system.h"
 #include "engine/effects/light.h"
+#include "engine/effects/lightning.h"
 #include "engine/effects/effect_lives.h"
 #include "engine/formats/vec3.h"
 #include "engine/level/lighting.h"
@@ -76,6 +77,7 @@ public:
 private:
     void light_the_frame(bool flicker_anew);
     void show_the_frame(const odl::formats::Vec3& camera, const odl::effects::LightingAt& lighting_at);
+    void load_texture(std::uint16_t number);
     odl::formats::Vec3 staying(const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
                                const odl::effects::Obstacle& obstacle) const;
 
@@ -83,6 +85,7 @@ private:
     odl::effects::EffectSystem effects_;
     odl::render::BillboardRenderer& renderer_;
     std::vector<odl::effects::Billboard> billboards_;
+    std::vector<odl::effects::Lightning> lightning_;
     std::set<std::uint16_t> unreadable_;
     std::minstd_rand flickering_;
     std::vector<odl::effects::Flicker> flickers_;

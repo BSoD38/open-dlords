@@ -95,7 +95,8 @@
       ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect))
 - [x] The kinds of effect that are streams and clouds of sprites
       ([systems/effect-drawing.md](systems/effect-drawing.md#streams-and-clouds))
-- [ ] Lightning
+- [x] The kinds of effect that are lightning
+      ([systems/effect-drawing.md](systems/effect-drawing.md#lightning))
 - [x] What launches each kind of effect: read and written down, not run
       ([systems/effect-launching.md](systems/effect-launching.md))
 - [ ] Level files: what the game does with the liquid leaves and the waypoint fields listed

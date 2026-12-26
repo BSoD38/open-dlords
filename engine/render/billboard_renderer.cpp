@@ -18,8 +18,16 @@ constexpr std::uint32_t vertex_code[] = {
 constexpr std::uint32_t fragment_code[] = {
 #include "billboard.frag.inc"
 };
+constexpr std::uint32_t lightning_vertex_code[] = {
+#include "lightning.vert.inc"
+};
+constexpr std::uint32_t lightning_fragment_code[] = {
+#include "lightning.frag.inc"
+};
 
 constexpr std::size_t fewest_instances = 1024;
+// Two for each of the 24 points of its curve, and its two tips.
+constexpr std::uint32_t lightning_vertices = 50;
 
 // billboard.vert
 struct FrameData {
@@ -30,6 +38,21 @@ struct FrameData {
 struct BatchData {
     glm::vec2 uv_extent;
 };
+
+// lightning.vert
+struct LightningData {
+    glm::vec3 start;
+    float opacity;
+    glm::vec3 end;
+    float texture_start;
+    glm::vec3 start_tangent;
+    float texture_length;
+    glm::vec3 end_tangent;
+    float world_unit;
+    alignas(16) glm::vec3 colour;
+    alignas(16) glm::vec3 end_colour;
+};
+static_assert(sizeof(LightningData) <= 128, "Vulkan guarantees no more push constants");
 
 struct InstanceData {
     glm::vec3 centre;
@@ -80,6 +103,8 @@ BillboardRenderer::BillboardRenderer(const Device& device, VkRenderPass render_p
         sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         sampler.maxLod = VK_LOD_CLAMP_NONE;
         check(vkCreateSampler(device_.handle(), &sampler, nullptr, &sampler_), "make a sampler");
+        sampler.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        check(vkCreateSampler(device_.handle(), &sampler, nullptr, &repeating_sampler_), "make a sampler");
         frame_data_ = Buffer(device, sizeof(FrameData), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         instances_ = Buffer(device, fewest_instances * sizeof(InstanceData), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         set_texture(0, std::vector{formats::Image{1, 1, false, std::vector<std::byte>(4, std::byte{255})}});
@@ -100,10 +125,12 @@ void BillboardRenderer::destroy() {
     for (const auto pool : pool_.pools) {
         vkDestroyDescriptorPool(device, pool, nullptr);
     }
-    if (sampler_ != VK_NULL_HANDLE) {
-        vkDestroySampler(device, sampler_, nullptr);
+    for (const auto sampler : {sampler_, repeating_sampler_}) {
+        if (sampler != VK_NULL_HANDLE) {
+            vkDestroySampler(device, sampler, nullptr);
+        }
     }
-    for (const auto pipeline : pipelines_) {
+    for (const auto pipeline : {pipelines_[0], pipelines_[1], pipelines_[2], lightning_pipeline_}) {
         if (pipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(device, pipeline, nullptr);
         }
@@ -118,7 +145,7 @@ void BillboardRenderer::destroy() {
 
 void BillboardRenderer::make_pipelines(VkRenderPass render_pass) {
     set_layout_ = make_set_layout(device_, VK_SHADER_STAGE_VERTEX_BIT, 1);
-    layout_ = make_pipeline_layout(device_, {set_layout_}, VK_SHADER_STAGE_VERTEX_BIT, sizeof(BatchData));
+    layout_ = make_pipeline_layout(device_, {set_layout_}, VK_SHADER_STAGE_VERTEX_BIT, sizeof(LightningData));
     // One instance per billboard: the vertex shader generates its four corners.
     const VkVertexInputBindingDescription binding{0, sizeof(InstanceData), VK_VERTEX_INPUT_RATE_INSTANCE};
     const std::array<VkVertexInputAttributeDescription, 5> attributes{{
@@ -140,6 +167,14 @@ void BillboardRenderer::make_pipelines(VkRenderPass render_pass) {
                                                 .layout = layout_,
                                                 .render_pass = render_pass});
     }
+    lightning_pipeline_ = make_pipeline(device_, {.vertex_shader = lightning_vertex_code,
+                                                  .fragment_shader = lightning_fragment_code,
+                                                  .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
+                                                  .cull_mode = VK_CULL_MODE_NONE,
+                                                  .depth_write = false,
+                                                  .blend = blending(effects::Blend::Additive),
+                                                  .layout = layout_,
+                                                  .render_pass = render_pass});
 }
 
 void BillboardRenderer::set_texture(std::uint16_t number, std::span<const formats::Image> frames) {
@@ -148,7 +183,8 @@ void BillboardRenderer::set_texture(std::uint16_t number, std::span<const format
     }
     Texture texture;
     texture.frames = upload_texture_array(device_, frames);
-    texture.set = make_set(device_, pool_, set_layout_, frame_data_.handle(), sampled(sampler_, texture.frames));
+    const auto sampler = number == effects::lightning_texture ? repeating_sampler_ : sampler_;
+    texture.set = make_set(device_, pool_, set_layout_, frame_data_.handle(), sampled(sampler, texture.frames));
     texture.count = static_cast<std::uint32_t>(frames.size());
     // The game's corners are at the first and the last texel of the texture, not past the last.
     const auto width = static_cast<float>(frames.front().width);
@@ -157,10 +193,37 @@ void BillboardRenderer::set_texture(std::uint16_t number, std::span<const format
     textures_.emplace(number, std::move(texture));
 }
 
+void BillboardRenderer::draw_lightning(VkCommandBuffer commands, const View& view,
+                                       std::span<const effects::Lightning> lightning) {
+    const auto texture = textures_.find(effects::lightning_texture);
+    if (lightning.empty() || texture == textures_.end()) {
+        return;
+    }
+    const auto scaled = [&](const formats::Vec3& v) { return glm::dvec3(v.x, v.y, v.z) * double{view.world_unit}; };
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, lightning_pipeline_);
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &texture->second.set, 0,
+                            nullptr);
+    for (const auto& bolt : lightning) {
+        const LightningData constants{scaled(bolt.start) - view.camera_position,
+                                      bolt.opacity,
+                                      scaled(bolt.end) - view.camera_position,
+                                      bolt.texture_start,
+                                      scaled(bolt.start_tangent),
+                                      bolt.texture_length * view.world_unit,
+                                      scaled(bolt.end_tangent),
+                                      view.world_unit,
+                                      {bolt.colour[0], bolt.colour[1], bolt.colour[2]},
+                                      {bolt.end_colour[0], bolt.end_colour[1], bolt.end_colour[2]}};
+        vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(constants), &constants);
+        vkCmdDraw(commands, lightning_vertices, 1, 0, 0);
+    }
+}
+
 void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View& view,
-                             std::span<const effects::Billboard> billboards) {
+                             std::span<const effects::Billboard> billboards,
+                             std::span<const effects::Lightning> lightning) {
     drawn_ = 0;
-    if (billboards.empty()) {
+    if (billboards.empty() && lightning.empty()) {
         return;
     }
     const auto& to_clip = view.view_projection;
@@ -200,12 +263,6 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
                              along_its_axes ? 1.0F : 0.0F,
                              {billboard.colour[0], billboard.colour[1], billboard.colour[2]}, across, up});
     }
-    if (instances.empty()) {
-        return;
-    }
-    const auto bytes = std::as_bytes(std::span(instances));
-    make_room(device_, instances_, bytes.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-    std::memcpy(instances_.data(), bytes.data(), bytes.size());
 
     FrameData frame{};
     frame.view_projection = to_clip;
@@ -216,6 +273,13 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
     std::memcpy(frame_data_.data(), &frame, sizeof(frame));
 
     set_viewport(commands, extent);
+    draw_lightning(commands, view, lightning);
+    if (instances.empty()) {
+        return;
+    }
+    const auto bytes = std::as_bytes(std::span(instances));
+    make_room(device_, instances_, bytes.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    std::memcpy(instances_.data(), bytes.data(), bytes.size());
     const VkBuffer buffer = instances_.handle();
     const VkDeviceSize from_the_start = 0;
     vkCmdBindVertexBuffers(commands, 0, 1, &buffer, &from_the_start);

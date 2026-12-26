@@ -495,10 +495,10 @@ Edition's is.
 ## Effects
 
 In a level and over the overworld the viewer launches the game's effects from its camera:
-five by a key or a name, and any of [the 58 kinds that the code
+five by a key or a name, and any of [the 61 kinds that the code
 runs](systems/effect-drawing.md#every-kind-of-effect) by the game's number, as
 `--launch 98`. It draws their sprites, their glows, their trails, their rings, their beams,
-their streams and the particles of their
+their lightning, their streams and the particles of their
 emitters ([systems/effect-drawing.md](systems/effect-drawing.md)), and the light that they
 give the walls, the ground and the models around them
 ([systems/effect-lights.md](systems/effect-lights.md)).
@@ -537,10 +537,10 @@ would show is left out.
 What flies goes the way the camera looks, until a solid of the level stops it, its doors
 where they stand, or the ground of the overworld. A kind that stays, as the swirl does, is
 put 2,048 world units ahead of the camera, or where something stops the way there. The
-rings of kinds 27 to 29 lie around what launched them, which is the camera. A beam starts
-256 units under the camera, which would see nothing of one that it looked straight along,
-and is aimed at the point 16,384 units ahead. The beam of kind 104 has no end of its own
-and stays for as long as the level or the overworld is shown. A
+rings of kinds 27 to 29 lie around what launched them, which is the camera. A beam, or a
+bolt of lightning, starts 256 units under the camera, which would see nothing of one that
+it looked straight along, and is aimed at the point 16,384 units ahead. The beam of kind
+104 has no end of its own and stays for as long as the level or the overworld is shown. A
 [stream or a cloud](systems/effect-drawing.md#streams-and-clouds) starts under the camera
 as a beam does and is aimed at the point 4,096 units ahead. Kind 135 sends its sprites
 straight up from there, which a camera that looks level does not see. Any
@@ -556,7 +556,7 @@ by night, `--hour 0`. Both show it best with the party's light off.
 
 What is not there yet:
 
-- The kinds of effect that need creatures, models or lightning
+- The kinds of effect that need creatures or models
   ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect)).
 - The emitter of a prop being stopped and started as an event hides and shows the prop,
   and the emitters of items and creatures.

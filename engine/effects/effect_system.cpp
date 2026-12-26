@@ -54,6 +54,11 @@ struct Beam {
     Blend blend = Blend::Additive;
 };
 
+struct LightningColours {
+    std::array<float, 3> start{};
+    std::array<float, 3> end{};
+};
+
 struct Trail {
     std::uint16_t texture = 0;
     Blend blend = Blend::Alpha;
@@ -108,8 +113,9 @@ struct Follower {
 
 // What the game draws of a kind of effect (1.5C `00522600`, `00523100`, `00523580`, `00521cc0`,
 // `00523b60`, `00521a90`, `005246c0`, `00524210`), the emitters it makes for it (`00521e30`,
-// `00522c20`, `00523c50`, `00522a50`, `00523990`, `00523a40`, `00523f90`, `00521c00`, `00524450`)
-// and its stream (`00526410`, `00527480`, `00526dd0`, `00527a80`, `00525970`).
+// `00522c20`, `00523c50`, `00522a50`, `00523990`, `00523a40`, `00523f90`, `00521c00`, `00524450`),
+// its stream (`00526410`, `00527480`, `00526dd0`, `00527a80`, `00525970`) and its lightning
+// (`00528000`, `005ab830`).
 struct Look {
     std::optional<Glow> glow;
     std::optional<Sprite> sprite;
@@ -117,9 +123,12 @@ struct Look {
     // The texture of flat rings that widen around the effect, one above another.
     std::uint16_t rings = 0;
     std::optional<Beam> beam;
+    std::optional<LightningColours> lightning;
     std::optional<Trail> trail;
     std::optional<Stream> stream;
     std::array<std::optional<Follower>, 2> in_flight;
+    // How long after the effect starts those are made.
+    float in_flight_after = 0;
     std::array<std::optional<Follower>, 2> where_it_ends;
     // Out of 255: the opacity that the glow reaches over its first second, and the sprite
     // twice that. Nothing when the kind is drawn in full from the start.
@@ -153,6 +162,20 @@ constexpr float beam_opacity = 145.0F / whole;
 // A beam is cut into quads this many times as long as its half width.
 constexpr float beam_quad_lengths = 128.0F;
 constexpr std::uint16_t beam_texture = 101;
+
+constexpr Vec3 over_its_start{0.0F, 32.0F, 0.0F};
+constexpr float lightning_growing_seconds = 0.3F;
+constexpr float lightning_fading_seconds = 0.1F;
+// The share of its way that a bolt covers from the start.
+constexpr float lightning_first_reach = 0.2F;
+// The tangents change this often, each by up to this share of the way on every axis.
+constexpr float seconds_between_tangents = 0.19F;
+constexpr float tangent_spread = 0.2F;
+constexpr float end_tangent_length = 0.9F;
+constexpr float shortest_texture_length = 1.61217F;
+constexpr float texture_length_per_unit = 0.43953F;
+constexpr float scrolling = 49.2921F;
+constexpr float scrolling_exponent = 0.5169F;
 
 constexpr float stream_frames_per_second = 18.0F;
 // A stream sways from side to side of its target.
@@ -195,12 +218,26 @@ Look faint_missile_of(std::uint16_t glow, std::uint16_t sprite, std::uint16_t pa
     return look;
 }
 
+std::array<float, 3> out_of_whole(const std::array<float, 3>& colour) {
+    return {colour[0] / whole, colour[1] / whole, colour[2] / whole};
+}
+
 // A coloured beam for 2.4 seconds, with two emitters where it ends.
 Look beam_of(float half_width, std::array<float, 3> colour, std::uint16_t particles, std::uint16_t other) {
     Look look;
-    look.beam = {beam_texture, half_width, {colour[0] / whole, colour[1] / whole, colour[2] / whole}};
+    look.beam = {beam_texture, half_width, out_of_whole(colour)};
     look.in_flight = {Follower{80, {particles, particles, other}, 0.5F},
                       Follower{81, {particles, particles, particles}, 1.25F}};
+    return look;
+}
+
+// Lightning for as long, with two larger emitters once it has reached where it ends.
+Look lightning_of(std::array<float, 3> start, std::array<float, 3> end, std::uint16_t particles) {
+    Look look;
+    look.lightning = {out_of_whole(start), out_of_whole(end)};
+    look.in_flight = {Follower{80, {particles, particles, particles}, 2.0F},
+                      Follower{81, {particles, particles, particles}, 3.0F}};
+    look.in_flight_after = 0.35F;
     return look;
 }
 
@@ -352,6 +389,12 @@ Look look_of(EffectKind kind) {
     case 104:
         look.beam = {0, 16.0F, {1.0F, 64.0F / whole, 0.0F}, Blend::Alpha};
         break;
+    case 92:
+        return lightning_of({32.0F, 0.0F, 160.0F}, {16.0F, 0.0F, 96.0F}, 126);
+    case 93:
+        return lightning_of({160.0F, 120.0F, 0.0F}, {96.0F, 80.0F, 0.0F}, 115);
+    case 137:
+        return lightning_of({0.0F, 24.0F, 160.0F}, {0.0F, 24.0F, 96.0F}, 95);
     case 22:
         return cloud_of(128);
     case 33:
@@ -536,6 +579,9 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
             first.kind = effect.kind;
             first.last_position = effect.position;
             first.turned = effect.kind == LitKind::Orb ? static_cast<float>(random_.below(1024)) : 0.0F;
+            if (look_of(effect.kind).lightning) {
+                first.seconds_turning = static_cast<float>(random_.below(1024)) / 1024.0F * seconds_between_tangents;
+            }
             shown_.push_back(std::move(first));
             shown = shown_.end() - 1;
         }
@@ -696,7 +742,19 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
         }
     }
 
-    if (!shown.stopped) {
+    if (look.lightning) {
+        shown.seconds_turning += seconds;
+        if (shown.seconds_turning >= seconds_between_tangents) {
+            shown.seconds_turning -= seconds_between_tangents;
+            const Vec3 way = effect.end - (effect.position + over_its_start);
+            const float farthest = length(way) * tangent_spread;
+            const auto spread = [&] { return static_cast<float>(random_.below(2049) - 1024) / 1024.0F * farthest; };
+            shown.start_tangents = {shown.start_tangents[1], way + Vec3{spread(), spread(), spread()}};
+            shown.end_tangent = way * end_tangent_length + Vec3{spread(), spread(), spread()};
+        }
+    }
+
+    if (!shown.stopped && shown.seconds >= look.in_flight_after) {
         const Vec3 round = along_the_ground(shown.turned);
         for (std::size_t i = 0; i < look.in_flight.size(); ++i) {
             const auto& follower = look.in_flight[i];
@@ -756,6 +814,33 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
         }
     }
     shown.last_position = effect.position;
+}
+
+void EffectSystem::lightning(std::vector<Lightning>& to) const {
+    for (const auto& shown : shown_) {
+        const auto colours = look_of(shown.kind).lightning;
+        if (!colours || frames_of(lightning_texture) == 0) {
+            continue;
+        }
+        const Vec3 start = shown.position + over_its_start;
+        const float grown = std::min(shown.seconds / lightning_growing_seconds, 1.0F);
+        const Vec3 way = (shown.end - start) * std::lerp(lightning_first_reach, 1.0F, grown * grown);
+        // The start turns only once the bolt has grown.
+        const float turned_to = grown < 1.0F ? 0.0F : shown.seconds_turning / seconds_between_tangents;
+        const auto& [tangent, next_tangent] = shown.start_tangents;
+        const float texture_length = shortest_texture_length + length(way) * texture_length_per_unit;
+        const float left = lives_.life_of(shown.kind).seconds.value_or(0.0F) - shown.seconds;
+        to.push_back({.start = start,
+                      .end = start + way,
+                      .start_tangent = tangent + (next_tangent - tangent) * turned_to,
+                      .end_tangent = shown.end_tangent,
+                      .texture_length = texture_length,
+                      .texture_start =
+                          -scrolling * std::pow(length(way), scrolling_exponent) / texture_length * shown.seconds,
+                      .opacity = std::clamp(left / lightning_fading_seconds, 0.0F, 1.0F),
+                      .colour = colours->start,
+                      .end_colour = colours->end});
+    }
 }
 
 void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, const LightingAt& lighting_at) const {

@@ -4,6 +4,7 @@
 #include "engine/effects/billboard.h"
 #include "engine/effects/emitters.h"
 #include "engine/effects/effect_lives.h"
+#include "engine/effects/lightning.h"
 #include "engine/effects/random.h"
 #include "engine/formats/vec3.h"
 
@@ -70,6 +71,8 @@ public:
     // be once the time gone by since the emitters' last step is over. `camera` and `lighting_at`
     // as `Emitters::billboards` takes them.
     void billboards(std::vector<Billboard>& to, const formats::Vec3& camera, const LightingAt& lighting_at = {}) const;
+    // Appends the bolts of lightning, to draw before the billboards.
+    void lightning(std::vector<Lightning>& to) const;
 
 private:
     // What is drawn of one effect.
@@ -92,6 +95,11 @@ private:
         formats::Vec3 last_position;
         std::vector<TrailPuff> trail;
         std::vector<StreamPart> parts;
+        // The start of a bolt of lightning turns from the first tangent to the second, and then
+        // to a new one.
+        std::array<formats::Vec3, 2> start_tangents{};
+        formats::Vec3 end_tangent;
+        float seconds_turning = 0;
     };
 
     void live(float seconds, const Obstacle& obstacle, const formats::Vec3& camera);

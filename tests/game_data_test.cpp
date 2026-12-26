@@ -4805,15 +4805,17 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             const odl::effects::EffectKind kind{static_cast<std::uint8_t>(number)};
             launched += every.launch(kind, {0.0F, 500.0F, 0.0F}, {0.0F, 500.0F, 3000.0F}) ? 1 : 0;
         }
-        CHECK(launched == 58);
+        CHECK(launched == 61);
         textures_drawn.clear();
         kinds_made.clear();
         // Beside the line they are launched along: a beam is not drawn for a camera on it.
         const Vec3 beside{300.0F, 800.0F, 0.0F};
+        std::vector<odl::effects::Lightning> lightning;
         for (int frame = 0; frame < 60 * 5; ++frame) {
             every.advance(1.0F / 60.0F, wall, beside);
             billboards.clear();
             every.billboards(billboards, beside);
+            every.lightning(lightning);
             for (const auto& billboard : billboards) {
                 REQUIRE(billboard.texture < frames_of_texture.size());
                 // Texture 0 is no texture: a plain colour.
@@ -4830,6 +4832,10 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         // None of the textures and of the kinds of emitter that the code names is missing.
         CHECK(kinds_made.size() == 26);
         CHECK(textures_drawn.size() == 46);
+        // Three bolts for 2.4 seconds.
+        CHECK(lightning.size() >= 3 * 143);
+        CHECK(lightning.size() <= 3 * 144);
+        CHECK(frames_of_texture[odl::effects::lightning_texture] == 1);
     }
 }
 

@@ -7198,9 +7198,12 @@ struct BillboardScene {
                                glm::lookAtLH(glm::vec3(0.0F), ahead, glm::vec3(0.0F, 1.0F, 0.0F));
     }
 
-    formats::Image draw(const std::vector<effects::Billboard>& billboards, const render::Colour& over = blue) {
+    formats::Image draw(const std::vector<effects::Billboard>& billboards, const render::Colour& over = blue,
+                        const std::vector<effects::Lightning>& lightning = {}) {
         return target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, view, billboards); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                renderer.draw(commands, extent, view, billboards, lightning);
+            },
             over);
     }
 
@@ -7418,6 +7421,146 @@ TEST_CASE("a billboard is drawn between 256 and 49,152 world units ahead, and a 
         check_colour(scene.draw({ahead(255.0F)}), 0.0F, 0.0F, background);
         check_colour(scene.draw({ahead(300.0F)}), 0.0F, 0.0F, white);
         check_colour(scene.draw({ahead(49300.0F)}), 0.0F, 0.0F, background);
+    }
+}
+
+namespace {
+
+// The texture of lightning, each half of one alpha, and nothing over the right half when it has a gap.
+formats::Image lightning_halves(std::uint8_t core, std::uint8_t glow, bool gap = false) {
+    constexpr int side = 64;
+    formats::Image made{side, side, true, {}};
+    for (int y = 0; y < side; ++y) {
+        for (int x = 0; x < side; ++x) {
+            const auto alpha = gap && x >= side / 2 ? std::uint8_t{0} : y < side / 2 ? core : glow;
+            made.rgba.insert(made.rgba.end(), {std::byte{255}, std::byte{255}, std::byte{255}, std::byte{alpha}});
+        }
+    }
+    return made;
+}
+
+// Straight across the view from 0.8 to the left of its centre to 0.8 to the right, red at its
+// start and with a glow that is blue at its end. The texture covers it once.
+effects::Lightning straight_bolt() {
+    const formats::Vec3 way{1600.0F, 0.0F, 0.0F};
+    return {{-800.0F, 0.0F, 1000.0F}, {800.0F, 0.0F, 1000.0F}, way, way, 1600.0F, 0.0F, 1.0F, {1.0F, 0.0F, 0.0F},
+            {0.0F, 0.0F, 1.0F}};
+}
+
+constexpr render::Colour unlit{0.0F, 0.0F, 0.0F, 1.0F};
+
+} // namespace
+
+TEST_CASE("lightning is a strip along its curve that adds the core and the glow of its texture to what is there") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    BillboardScene scene(*graphics);
+    auto bolt = straight_bolt();
+
+    SUBCASE("its glow goes from one colour to the other and to half its opacity, and its width varies") {
+        scene.renderer.set_texture(effects::lightning_texture, std::vector{lightning_halves(0, 255)});
+        // The same in level units.
+        for (const float unit : {1.0F, 1.0F / 16.0F}) {
+            CAPTURE(unit);
+            scene.view.world_unit = unit;
+            const auto drawn = scene.draw({}, unlit, {bolt});
+            // At a fifth of its length, half a pixel past its middle and at four fifths.
+            check_colour(drawn, -0.48F, 0.0F, {184, 0, 46});
+            check_colour(drawn, 0.0F, 0.0F, {93, 0, 97});
+            check_colour(drawn, 0.48F, 0.0F, {31, 0, 123});
+            for (const float side : {-1.0F, 1.0F}) {
+                check_colour(drawn, -0.48F, side * 0.2F, {184, 0, 46});
+                check_colour(drawn, -0.48F, side * 0.32F, black);
+                check_colour(drawn, 0.0F, side * 0.14F, {93, 0, 97});
+                check_colour(drawn, 0.0F, side * 0.25F, black);
+                check_colour(drawn, 0.48F, side * 0.45F, {31, 0, 123});
+                check_colour(drawn, 0.48F, side * 0.65F, black);
+            }
+            check_colour(drawn, -0.85F, 0.0F, black);
+            check_colour(drawn, 0.85F, 0.0F, black);
+        }
+        CHECK(scene.renderer.drawn() == 0);
+        // Added to what is there, by its opacity.
+        bolt.opacity = 0.5F;
+        check_colour(scene.draw({}, {0.0F, 1.0F, 0.0F, 1.0F}, {bolt}), 0.0F, 0.0F, {48, 255, 48});
+        // The billboards are drawn over it.
+        scene.renderer.set_texture(7, std::vector{plain(4, 200, 100, 50)});
+        check_colour(scene.draw({billboard({0.0F, 0.0F, 2000.0F}, 100.0F, 100.0F, 7)}, unlit, {bolt}), 0.0F, 0.0F,
+                     paint);
+    }
+    SUBCASE("its core is as white as its texture is opaque, and one colour from end to end") {
+        scene.renderer.set_texture(effects::lightning_texture, std::vector{lightning_halves(128, 0)});
+        const auto drawn = scene.draw({}, unlit, {bolt});
+        check_colour(drawn, -0.48F, 0.0F, {128, 64, 64});
+        check_colour(drawn, 0.48F, 0.0F, {128, 64, 64});
+    }
+    SUBCASE("a pixel of an alpha below 25 of 255 is left out") {
+        scene.renderer.set_texture(effects::lightning_texture, std::vector{lightning_halves(40, 0)});
+        check_colour(scene.draw({}, unlit, {bolt}), 0.0F, 0.0F, {40, 6, 6});
+        bolt.opacity = 0.5F;
+        check_colour(scene.draw({}, unlit, {bolt}), 0.0F, 0.0F, black);
+    }
+    SUBCASE("its texture repeats along it, from where it is said to start") {
+        scene.renderer.set_texture(effects::lightning_texture, std::vector{lightning_halves(255, 0, true)});
+        bolt.texture_length = 800.0F;
+        auto drawn = scene.draw({}, unlit, {bolt});
+        const auto check_quarters = [&](const std::array<Rgb, 4>& expected) {
+            for (std::size_t i = 0; i < expected.size(); ++i) {
+                check_colour(drawn, -0.6F + 0.4F * static_cast<float>(i), 0.0F, expected[i]);
+            }
+        };
+        check_quarters({white, black, white, black});
+        // The same in level units.
+        scene.view.world_unit = 1.0F / 16.0F;
+        bolt.texture_start = -2.5F;
+        drawn = scene.draw({}, unlit, {bolt});
+        check_quarters({black, white, black, white});
+    }
+    SUBCASE("the top of its texture is up when it runs from left to right, and down when it runs back") {
+        auto texture = lightning_halves(255, 0);
+        // Nothing in the lower half of the core.
+        for (std::size_t texel = 64 * 16; texel < 64 * 32; ++texel) {
+            texture.rgba[texel * 4 + 3] = std::byte{0};
+        }
+        scene.renderer.set_texture(effects::lightning_texture, std::vector{texture});
+        auto drawn = scene.draw({}, unlit, {bolt});
+        check_colour(drawn, 0.0F, 0.1F, white);
+        check_colour(drawn, 0.0F, -0.1F, black);
+        std::swap(bolt.start, bolt.end);
+        bolt.start_tangent.x = bolt.end_tangent.x = -1600.0F;
+        drawn = scene.draw({}, unlit, {bolt});
+        check_colour(drawn, 0.0F, 0.1F, black);
+        check_colour(drawn, 0.0F, -0.1F, white);
+    }
+    SUBCASE("it bends along its tangents") {
+        scene.renderer.set_texture(effects::lightning_texture, std::vector{lightning_halves(255, 0)});
+        bolt.start_tangent.y = 4000.0F;
+        auto drawn = scene.draw({}, unlit, {bolt});
+        check_colour(drawn, -0.48F, 0.5F, white);
+        check_colour(drawn, -0.48F, 0.0F, black);
+        bolt.start_tangent.y = 0.0F;
+        bolt.end_tangent.y = 4000.0F;
+        drawn = scene.draw({}, unlit, {bolt});
+        check_colour(drawn, 0.48F, -0.5F, white);
+        check_colour(drawn, 0.48F, 0.3F, black);
+    }
+    SUBCASE("without its texture nothing is drawn, nor of one that is a point or runs straight at the camera") {
+        check_colour(scene.draw({}, unlit, {bolt}), 0.0F, 0.0F, black);
+        scene.renderer.set_texture(effects::lightning_texture, std::vector{lightning_halves(255, 255)});
+        auto point = bolt;
+        point.end = point.start;
+        point.start_tangent = {};
+        point.end_tangent = {};
+        auto ahead = bolt;
+        ahead.start = {0.0F, 0.0F, 1000.0F};
+        ahead.end = {0.0F, 0.0F, 3000.0F};
+        ahead.start_tangent = {0.0F, 0.0F, 2000.0F};
+        ahead.end_tangent = ahead.start_tangent;
+        const auto drawn = scene.draw({}, unlit, {point, ahead});
+        check_colour(drawn, 0.0F, 0.0F, black);
+        check_colour(drawn, -0.8F, 0.0F, black);
     }
 }
 

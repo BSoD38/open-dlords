@@ -70,6 +70,12 @@ std::vector<Billboard> billboards_of(const EffectSystem& effects) {
     return billboards;
 }
 
+std::vector<effects::Lightning> lightning_of(const EffectSystem& effects) {
+    std::vector<effects::Lightning> lightning;
+    effects.lightning(lightning);
+    return lightning;
+}
+
 const effects::Emitter* emitter_of_kind(const EffectSystem& effects, int kind) {
     const auto& alive = effects.emitters().alive();
     const auto found =
@@ -721,6 +727,134 @@ TEST_CASE("a beam is a strip to where it ends, turned about itself to face the c
         lasting.end(*id);
         lasting.advance(step, {}, eye);
         CHECK(beams_of(lasting, eye).empty());
+    }
+}
+
+TEST_CASE("lightning grows from over its start to where it ends in 0.3 s, bends anew all the time and fades out") {
+    const Vec3 start{0.0F, 32.0F, 1000.0F};
+    const Vec3 way{0.0F, -32.0F, 8000.0F};
+    EffectSystem effects(table(), frames());
+    CHECK(lightning_of(effects).empty());
+    REQUIRE(effects.launch(EffectKind{92}, {0.0F, 0.0F, 1000.0F}, {0.0F, 0.0F, 9000.0F}));
+    effects.advance(0.15F, {}, camera);
+    CHECK(billboards_of(effects).empty());
+    CHECK(effects.emitters().alive().empty());
+    auto drawn = lightning_of(effects);
+    REQUIRE(drawn.size() == 1);
+    CHECK(drawn[0].start == start);
+    // A fifth of the way at first, and the rest by the square of the time.
+    CHECK(drawn[0].end.z == doctest::Approx(1000.0F + 8000.0F * 0.4F));
+    CHECK(drawn[0].end.y == doctest::Approx(32.0F - 32.0F * 0.4F));
+    CHECK(drawn[0].opacity == 1.0F);
+    CHECK(drawn[0].colour == std::array<float, 3>{32.0F / 255.0F, 0.0F, 160.0F / 255.0F});
+    CHECK(drawn[0].end_colour == std::array<float, 3>{16.0F / 255.0F, 0.0F, 96.0F / 255.0F});
+    const float reached = length(drawn[0].end - drawn[0].start);
+    CHECK(drawn[0].texture_length == doctest::Approx(1.61217F + 0.43953F * reached));
+    CHECK(drawn[0].texture_start ==
+          doctest::Approx(-49.2921F * std::pow(reached, 0.5169F) / drawn[0].texture_length * 0.15F));
+
+    SUBCASE("its tangents change every 0.19 s, the one at its start little by little") {
+        effects.advance(0.25F, {}, camera);
+        auto before = lightning_of(effects).at(0);
+        const float spread = 0.2F * length(way);
+        // What the tangent turns by in a step, from one end of its spread to the other in 0.19 s.
+        const float most_turned = 2.0F * spread * step / 0.19F * 1.01F;
+        int changes = 0;
+        float widest = 0.0F;
+        for (int i = 0; i < 114; ++i) {
+            effects.advance(step, {}, camera);
+            const auto bolt = lightning_of(effects).at(0);
+            CHECK(bolt.end.z == doctest::Approx(9000.0F));
+            const Vec3 at_start = bolt.start_tangent - way;
+            const Vec3 at_end = bolt.end_tangent - way * 0.9F;
+            const Vec3 turned = bolt.start_tangent - before.start_tangent;
+            for (const auto axis : {&Vec3::x, &Vec3::y, &Vec3::z}) {
+                CHECK(std::abs(at_start.*axis) <= spread * 1.001F);
+                CHECK(std::abs(at_end.*axis) <= spread * 1.001F);
+                CHECK(std::abs(turned.*axis) <= most_turned);
+                widest = std::max(widest, std::abs(at_end.*axis));
+            }
+            changes += bolt.end_tangent == before.end_tangent ? 0 : 1;
+            before = bolt;
+        }
+        CHECK(changes == 10);
+        CHECK(widest > spread * 0.5F);
+    }
+    SUBCASE("until it has grown its start keeps its tangent, which is none at first, from one change to the next") {
+        EffectSystem growing(table(), frames());
+        for (int i = 0; i < 8; ++i) {
+            REQUIRE(growing.launch(EffectKind{92}, {}, {0.0F, 0.0F, 8000.0F}));
+        }
+        growing.advance(step, {}, camera);
+        auto before = lightning_of(growing);
+        for (int i = 0; i < 16; ++i) {
+            growing.advance(step, {}, camera);
+            const auto bolts = lightning_of(growing);
+            REQUIRE(bolts.size() == 8);
+            for (std::size_t bolt = 0; bolt < bolts.size(); ++bolt) {
+                CHECK((bolts[bolt].start_tangent == before[bolt].start_tangent ||
+                       bolts[bolt].end_tangent != before[bolt].end_tangent));
+            }
+            before = bolts;
+            if (i == 5) {
+                // Each bends first at a time of its own.
+                const auto bent = std::count_if(bolts.begin(), bolts.end(), [](const effects::Lightning& bolt) {
+                    return bolt.end_tangent != Vec3{};
+                });
+                CHECK(bent > 0);
+                CHECK(bent < 8);
+                CHECK(std::all_of(bolts.begin(), bolts.end(),
+                                  [](const effects::Lightning& bolt) { return bolt.start_tangent == Vec3{}; }));
+            }
+        }
+    }
+    SUBCASE("its emitters are where it ends, aimed back along it, from 0.35 s until its 2.4 seconds are over") {
+        effects.advance(0.18F, wall_at(5000.0F), camera);
+        CHECK(effects.emitters().alive().empty());
+        effects.advance(0.1F, wall_at(5000.0F), camera);
+        CHECK(lightning_of(effects).at(0).end.z == doctest::Approx(5000.0F));
+        for (const int kind : {80, 81}) {
+            CAPTURE(kind);
+            const auto* emitter = emitter_of_kind(effects, kind);
+            REQUIRE(emitter);
+            CHECK(emitter->position.z == doctest::Approx(5000.0F));
+            CHECK(emitter->direction.z == doctest::Approx(-1.0F));
+            CHECK(emitter->textures == std::vector<std::uint16_t>(3, 126));
+            CHECK(emitter->size == (kind == 80 ? 20 : 30));
+        }
+        effects.advance(1.92F, {}, camera);
+        CHECK(lightning_of(effects).at(0).opacity == doctest::Approx(0.5F).epsilon(0.001));
+        effects.advance(0.06F, {}, camera);
+        CHECK(effects.alive().empty());
+        CHECK(lightning_of(effects).empty());
+        REQUIRE(emitter_of_kind(effects, 80));
+        CHECK(emitter_of_kind(effects, 80)->seconds_left <= 0.0F);
+    }
+    SUBCASE("the two other kinds have their own colours and textures") {
+        effects.launch(EffectKind{93}, {}, {0.0F, 0.0F, 5000.0F});
+        effects.launch(EffectKind{137}, {}, {0.0F, 0.0F, 5000.0F});
+        effects.advance(0.5F, {}, camera);
+        drawn = lightning_of(effects);
+        REQUIRE(drawn.size() == 3);
+        CHECK(drawn[1].colour == std::array<float, 3>{160.0F / 255.0F, 120.0F / 255.0F, 0.0F});
+        CHECK(drawn[1].end_colour == std::array<float, 3>{96.0F / 255.0F, 80.0F / 255.0F, 0.0F});
+        CHECK(drawn[2].colour == std::array<float, 3>{0.0F, 24.0F / 255.0F, 160.0F / 255.0F});
+        CHECK(drawn[2].end_colour == std::array<float, 3>{0.0F, 24.0F / 255.0F, 96.0F / 255.0F});
+        for (const auto texture : std::array<std::uint16_t, 3>{126, 115, 95}) {
+            CAPTURE(texture);
+            const auto& alive = effects.emitters().alive();
+            CHECK(std::count_if(alive.begin(), alive.end(), [&](const effects::Emitter& emitter) {
+                      return emitter.textures == std::vector<std::uint16_t>(3, texture);
+                  }) == 2);
+        }
+    }
+    SUBCASE("without its texture there is none") {
+        auto counts = frames();
+        counts[effects::lightning_texture] = 0;
+        EffectSystem without(table(), counts);
+        REQUIRE(without.launch(EffectKind{92}, {}, {0.0F, 0.0F, 5000.0F}));
+        without.advance(0.1F, {}, camera);
+        CHECK(lightning_of(without).empty());
     }
 }
 

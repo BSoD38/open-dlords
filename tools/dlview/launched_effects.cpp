@@ -93,27 +93,37 @@ void LaunchedEffects::clear() {
     flickers_.clear();
     lights_.clear();
     billboards_.clear();
+    lightning_.clear();
+}
+
+void LaunchedEffects::load_texture(std::uint16_t number) {
+    if (renderer_.has_texture(number) || unreadable_.contains(number)) {
+        return;
+    }
+    try {
+        renderer_.set_texture(number, library_.load(number));
+    } catch (const std::exception& error) {
+        unreadable_.insert(number);
+        std::cerr << "dlview: effect texture " << number << ": " << error.what() << '\n';
+    }
 }
 
 void LaunchedEffects::show_the_frame(const formats::Vec3& camera, const effects::LightingAt& lighting_at) {
     billboards_.clear();
     effects_.billboards(billboards_, camera, lighting_at);
     for (const auto& billboard : billboards_) {
-        if (renderer_.has_texture(billboard.texture) || unreadable_.contains(billboard.texture)) {
-            continue;
-        }
-        try {
-            renderer_.set_texture(billboard.texture, library_.load(billboard.texture));
-        } catch (const std::exception& error) {
-            unreadable_.insert(billboard.texture);
-            std::cerr << "dlview: effect texture " << billboard.texture << ": " << error.what() << '\n';
-        }
+        load_texture(billboard.texture);
+    }
+    lightning_.clear();
+    effects_.lightning(lightning_);
+    if (!lightning_.empty()) {
+        load_texture(effects::lightning_texture);
     }
 }
 
 void LaunchedEffects::draw(VkCommandBuffer commands, VkExtent2D extent,
                            const render::BillboardRenderer::View& view) {
-    renderer_.draw(commands, extent, view, billboards_);
+    renderer_.draw(commands, extent, view, billboards_, lightning_);
 }
 
 void LaunchedEffects::light_the_frame(bool flicker_anew) {

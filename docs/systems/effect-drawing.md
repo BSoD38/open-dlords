@@ -5,8 +5,8 @@ them](effect-lights.md), and that page has how long and where they live. This pa
 what is seen of them and of [the kinds that give no light](#the-kinds-that-are-not-lit): a
 sprite that faces the camera, a glow behind it, a trail of puffs, the particles of the
 emitters that follow an effect or are left where it ends, the quads that do not face
-the camera, of rings that lie flat and of beams, and the sprites of [streams and
-clouds](#streams-and-clouds). [Every kind of effect](#every-kind-of-effect) lists what the
+the camera, of rings that lie flat and of beams, bolts of [lightning](#lightning), and the
+sprites of [streams and clouds](#streams-and-clouds). [Every kind of effect](#every-kind-of-effect) lists what the
 game has besides, and [another page](effect-launching.md) has what launches each kind.
 
 It was read from the Collector's Edition (1.5C). Of the Steam release only the lists were
@@ -29,6 +29,8 @@ read that the [effect table](../formats/effect-table.md) is imported from.
 | Runs and draws the rings | `00521940`, `00521a90` |
 | Runs and draws a beam, and draws one quad of it | `00524450`, `005246c0`, `00524320` |
 | Runs and draws the beam that lasts, and draws its quad | `00524130`, `00524210`, `00524030` |
+| Runs and draws lightning | `00528000`, `00528550` |
+| Sets up a bolt, gives it its shape for a frame, and hands out its triangles | `005ab260`, `005ab830`, `005ad1e0` |
 | Makes a stream, and a cloud | `00526270`, `00526b90` |
 | Places a stream or a cloud by who made it and who it is for | `0051e740` |
 | Runs the streams and the clouds | `00527e20` |
@@ -264,6 +266,54 @@ it reaches 49,152 units the way it was aimed, or to where the world stops it, or
 past where a creature is within 128 units of it. It has no emitters and no end of its own,
 and [nothing in the game launches it](effect-launching.md#the-kinds-that-nothing-launches).
 
+### Lightning
+
+**Kinds 92, 93 and 137** are a bolt from 32 units above where they were launched to their
+target, for 2,400 ms. Every frame it is cut as a beam is, by the world and by a creature
+within 128 units, which it hits from 350 ms on.
+
+| Kind | Colour of the core, and of the glow at the start | Of the glow at the end | Textures of the emitters |
+|---|---|---|---|
+| 92 | 32, 0, 160 | 16, 0, 96 | 126 |
+| 93 | 160, 120, 0 | 96, 80, 0 | 115 |
+| 137 | 0, 24, 160 | 0, 24, 96 | 95 |
+
+**Its shape** is a cubic Hermite curve from the one place to the other, cut into 23 equal
+steps of its parameter. The bolt is a strip along those 24 points: each point is widened to
+both sides along the cross product of the way from the point before and the line from the
+camera, with the top of the texture above a bolt that runs to the right. Its half width goes
+in straight lines through these values, and at both ends a transparent tip reaches 0.25% of
+the bolt's length farther:
+
+| Share of the points | 0 | 0.2 | 0.5 | 0.8 | 1 |
+|---|---|---|---|---|---|
+| Half width | 61.44 | 307.2 | 204.8 | 614.4 | 122.88 |
+
+**It bends** by its two tangents. They are zero when the bolt is made, picked anew within
+the first 190 ms and every 190 ms from then on. The new tangent at the start is the way from
+the start to the end, and the one at the end 0.9 of it, each with up to a fifth of the way's
+length added or taken off on every axis at random. The start turns from its last tangent to
+the new one over the 190 ms, and the end jumps to it.
+
+**It grows** over its first 300 ms: it reaches a fifth of the way at once and the rest by the
+square of the share of that time. Until it has grown its start keeps its last tangent. Over
+its last 100 ms it fades out.
+
+**It is drawn** with texture 12, twice over the same strip. Both times it is added to what is
+behind it, multiplied by its alpha, and only where that alpha is 25 of 255 or more:
+
+- **The core** is the upper half of the texture. Its colour goes from the kind's, where the
+  texture is transparent, to the texture's own, which is white, where it is opaque.
+- **The glow** is the lower half, multiplied by a colour that goes from the one of the start
+  to the one of the end, while its opacity goes from 255 to 128 of 255.
+
+The texture repeats along the bolt, once every 0.43953 × length + 1.61217 units, and runs
+towards the bolt's end by 49.2921 × length^0.5169 units a second. The length is that of the
+straight way as far as the bolt has grown.
+
+After 350 ms the bolt gets two emitters, of kinds 80 and 81 at 2 and 3 times their size.
+They are moved, aimed and stopped as those of a beam are.
+
 ### Streams and clouds
 
 **Sixteen kinds** are not effects as the others are. The game keeps them as up to 32
@@ -351,6 +401,7 @@ code here would need for those that it does not run.
 | 103, 120 | [A burst and a wide sprite](#a-second-burst-and-a-wide-sprite) | Run |
 | 26 to 29 | [Rings](#rings) | Run |
 | 88, 89, 104, 105 | [Beams](#beams) | Run |
+| 92, 93, 137 | [Lightning](#lightning) | Run |
 | 22, 24, 25, 31, 33, 35, 41, 67, 69, 90, 91, 94, 124, 134 to 136 | [Streams and clouds](#streams-and-clouds) | Run |
 | 1 to 18, 37 to 40, 44 to 49, 70 to 78 | A model on a creature for as long as the creature has a status, which fades out over its last two seconds (`005205e0`, `005209c0`) | Needs creatures with their statuses, and the models of the effects |
 | 30, 60 to 65 | A model on a creature, for a status or for two seconds (`00520b30`, `00520d70`) | The same |
@@ -361,7 +412,6 @@ code here would need for those that it does not run.
 | 34 | Two emitters that fly 1,024 units a second above the ground, for thirty seconds (`005211c0`) | Needs creatures: it is there to hurt them |
 | 107, 108, 112 | Two emitters that spray back the way a hit came and follow the creature that was hit. It writes a new direction, speed and time into one kind of emitter each time (`00523640`) | Needs creatures |
 | 133 | An emitter that turns at the creature that made it, for 3.5 seconds (`005231d0`) | Needs creatures |
-| 92, 93, 137 | Lightning between two places, of a system of its own, with two emitters at its end (`00528000`, `00528550`) | Not read |
 | 19, 20, 56 to 59, 66, 79 to 87, 119 | No such kind | |
 
 ## Emitters and particles
@@ -468,13 +518,14 @@ where is on the page of the [prop lights](../formats/prop-lights.md#the-emitter-
 `odl::effects::Emitters` holds the emitters and their particles, and
 `odl::effects::EffectSystem` the effects with what they show: it launches an effect of an
 `EffectKind`, which is the game's number, runs it with the emitters that follow it, makes
-those of its end, and gives the billboards of a frame in the order to draw them. It
-launches the 58 kinds of [the table above](#every-kind-of-effect) that say so and refuses
+those of its end, and gives the billboards of a frame in the order to draw them, and its
+bolts of lightning. It launches the 61 kinds of [the table above](#every-kind-of-effect) that say so and refuses
 the others, and it ends the one kind that has no end of its own when it is told to. A
 stream or a cloud it ends itself, with the last of its sprites. A `Billboard` with two axes
 is a flat quad or a quad of a beam.
-`odl::render::BillboardRenderer` draws billboards, and
-[the viewer](../viewer.md#effects) launches any of those kinds from its camera. An emitter made
+`odl::render::BillboardRenderer` draws billboards. It draws a `Lightning` from the two ends
+and the two tangents of its curve: the vertex shader places the strip, and the pixel shader
+adds the core and the glow in one draw. [The viewer](../viewer.md#effects) launches any of those kinds from its camera. An emitter made
 with `EmitterSetup::lasting` is a prop's, `odl::level::carried_emitter` says which one a prop
 has and where, and the viewer makes those of the props of a level and of the overworld.
 `odl::effects::ParticleLighting` is what lights the particles of a lit kind, which the
@@ -503,9 +554,10 @@ This is what differs from the game:
 - **Textures at their full size.** The two that the game makes at a quarter of their size
   are not made smaller.
 - **Drawn last.** The billboards are drawn after everything else of the frame, water
-  included, effect by effect in the order they were launched: the glow, the sprite, then
-  the puffs of the trail. The sprites of the streams and the clouds come next and the
-  particles of all the emitters last, which is the game's order of the three.
+  included, and after the lightning, which the game draws among them, effect by effect in
+  the order they were launched: the glow, the sprite, then the puffs of the trail. The
+  sprites of the streams and the clouds come next and the particles of all the emitters
+  last, which is the game's order of the three.
 - **Which way a surface faces** is worked out from where it stops two more lines beside the
   particle's path, since what stops a flying effect here only says where.
 - **A blend mode is a blend state**, and the added mode is an addition outright. The alpha
@@ -516,8 +568,8 @@ This is what differs from the game:
   steps add up to at any frame rate, 512 + 10,922.7 × (1 − e^(−3 × seconds)).
 - **The beam of a set reach is cut into quads as the other beams are**, where the game
   draws it as one. It is of one colour, so that shows the same.
-- **A quad that does not face the view plane is clipped by the view's frustum**, where the
-  game clips it at 256 and at 49,152 units ahead as well.
+- **A quad that does not face the view plane is clipped by the view's frustum**, and so is
+  lightning, where the game clips the quad at 256 and at 49,152 units ahead as well.
 - **The lights of a lit emitter** are picked as an object's are and the first two kept. That
   is the game's pick unless two special lights reach one emitter, of which the game leaves
   out the dimmer and this ranks it with the others.
@@ -531,14 +583,15 @@ This is what differs from the game:
 What is not done:
 
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
-- [The kinds of effect](#every-kind-of-effect) that need creatures, the models of the
-  effects or lightning, and the two trails that go with some of them.
-- A beam is cut by what stops an effect here, the world. Creatures do not cut it and are
-  not hit.
+- [The kinds of effect](#every-kind-of-effect) that need creatures or the models of the
+  effects, and the two trails that go with some of them.
+- A beam and a bolt of lightning are cut by what stops an effect here, the world. Creatures
+  do not cut them and are not hit.
 - The sprite of a stream lands where the world stops it. Creatures do not stop it, are not
   hit and send nothing back, and a cloud gives no spell.
-- Kind 21 and the beams are put where they are launched. The game first places them by
-  the creature that made them and the one they are for (`0051e480`), which was not read.
+- Kind 21, the beams and lightning are put where they are launched. The game first places
+  them by the creature that made them and the one they are for (`0051e480`), which was not
+  read.
 - A stream and a cloud keep the two places they were launched with, where the game follows
   the creature that made them and the one they are for.
 - The emitter that one kind of prop gets one time in two, and the emitters of anything

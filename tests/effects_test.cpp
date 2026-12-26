@@ -190,7 +190,7 @@ TEST_CASE("the lives of the kinds of effect that are not lit, by the game's numb
     CHECK(life(103)->fading_seconds == 0.0F);
 
     SUBCASE("there is none for a kind that the code does not run, and such a kind is not launched") {
-        for (const int number : {0, 1, 30, 43, 50, 92, 106, 137, 200}) {
+        for (const int number : {0, 1, 30, 43, 50, 106, 133, 138, 200}) {
             CHECK_FALSE(life(number));
         }
         EffectLives effects(burst_frames);
@@ -231,7 +231,7 @@ TEST_CASE("a beam runs from where it was launched to its target, or to where som
     const auto life = [](int number) {
         return effects::life_of(EffectKind{static_cast<std::uint8_t>(number)}, burst_frames);
     };
-    for (const int number : {88, 89, 105}) {
+    for (const int number : {88, 89, 105, 92, 93, 137}) {
         CHECK(life(number) == Life{.seconds = 2.4F, .beam = true});
     }
     CHECK(life(104) == Life{.beam = true, .beam_reach = 49152.0F});

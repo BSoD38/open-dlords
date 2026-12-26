@@ -101,6 +101,9 @@ std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned oth
     case 88:
     case 89:
     case 105:
+    case 92:
+    case 93:
+    case 137:
         return Life{.seconds = beam_seconds, .beam = true};
     case 104:
         return Life{.beam = true, .beam_reach = lasting_beam_reach};

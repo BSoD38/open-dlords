@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/effects/billboard.h"
+#include "engine/effects/lightning.h"
 #include "engine/formats/image.h"
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
@@ -21,7 +22,8 @@ namespace odl::render {
 // given, each with a frame of an effect texture, blended over what is drawn already, tested
 // against the depth buffer without writing to it and out of the fog
 // (docs/systems/effect-drawing.md#billboards). A run of billboards of one texture and one blend
-// mode is one instanced draw call, and the GPU expands each into its quad.
+// mode is one instanced draw call, and the GPU expands each into its quad. A bolt of lightning is
+// a draw call of its own, whose vertices the GPU places along its curve.
 class BillboardRenderer {
 public:
     BillboardRenderer(const Device& device, VkRenderPass render_pass);
@@ -43,11 +45,11 @@ public:
         float world_unit = 1.0F;
     };
     // To be called inside the render pass, once per frame, after what the billboards are drawn
-    // over. They are drawn in the order given. One of a texture not set, of a frame its texture
+    // over. They are drawn in the order given, after the lightning. One of a texture not set, of a frame its texture
     // lacks, or that faces the view plane nearer or farther than the game draws an effect is
-    // left out.
+    // left out, and so is lightning while its texture is not set.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const View& view,
-              std::span<const effects::Billboard> billboards);
+              std::span<const effects::Billboard> billboards, std::span<const effects::Lightning> lightning = {});
     // How many billboards the last `draw` drew.
     std::size_t drawn() const { return drawn_; }
 
@@ -67,13 +69,17 @@ private:
 
     void destroy();
     void make_pipelines(VkRenderPass render_pass);
+    void draw_lightning(VkCommandBuffer commands, const View& view, std::span<const effects::Lightning> lightning);
 
     const Device& device_;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     // By `effects::Blend`.
     std::array<VkPipeline, 3> pipelines_{};
+    VkPipeline lightning_pipeline_ = VK_NULL_HANDLE;
     VkSampler sampler_ = VK_NULL_HANDLE;
+    // Along its width.
+    VkSampler repeating_sampler_ = VK_NULL_HANDLE;
     GrowingDescriptorPool pool_;
     Buffer frame_data_;
     Buffer instances_;
