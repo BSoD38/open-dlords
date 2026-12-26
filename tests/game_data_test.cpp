@@ -4797,6 +4797,36 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         CHECK(textures_drawn.size() >= 12);
         CHECK(most_particles > 200);
         CHECK(most_particles < 4096);
+
+        // Every kind of effect that the code runs, flown into the wall and drawn for five seconds.
+        EffectSystem every(table, frames_of_texture);
+        std::size_t launched = 0;
+        for (unsigned number = 0; number < 256; ++number) {
+            const odl::effects::EffectKind kind{static_cast<std::uint8_t>(number)};
+            launched += every.launch(kind, {0.0F, 500.0F, 0.0F}, {0.0F, 500.0F, 3000.0F}) ? 1 : 0;
+        }
+        CHECK(launched == 34);
+        textures_drawn.clear();
+        kinds_made.clear();
+        for (int frame = 0; frame < 60 * 5; ++frame) {
+            every.advance(1.0F / 60.0F, wall, {0.0F, 500.0F, 0.0F});
+            billboards.clear();
+            every.billboards(billboards, {0.0F, 500.0F, 0.0F});
+            for (const auto& billboard : billboards) {
+                REQUIRE(billboard.texture < frames_of_texture.size());
+                REQUIRE(billboard.frame < frames_of_texture[billboard.texture]);
+                REQUIRE(billboard.opacity >= 0.0F);
+                REQUIRE(billboard.opacity <= 1.0F);
+                REQUIRE(billboard.half_width > 0.0F);
+                textures_drawn.insert(billboard.texture);
+            }
+            for (const auto& emitter : every.emitters().alive()) {
+                kinds_made.insert(emitter.kind);
+            }
+        }
+        // None of the textures and of the kinds of emitter that the code names is missing.
+        CHECK(kinds_made.size() == 24);
+        CHECK(textures_drawn.size() == 34);
     }
 }
 

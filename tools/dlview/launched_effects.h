@@ -5,7 +5,7 @@
 #include "engine/effects/billboard.h"
 #include "engine/effects/effect_system.h"
 #include "engine/effects/light.h"
-#include "engine/effects/lit_effects.h"
+#include "engine/effects/effect_lives.h"
 #include "engine/formats/vec3.h"
 #include "engine/level/lighting.h"
 #include "engine/render/billboard_renderer.h"
@@ -33,7 +33,8 @@ inline constexpr std::array<Launch, 5> launches{{{"fire", odl::effects::LitKind:
                                                  {"orb", odl::effects::LitKind::Orb},
                                                  {"swirl", odl::effects::LitKind::Swirl}}};
 
-std::optional<odl::effects::LitKind> launch_named(std::string_view name);
+// One of those names, or the game's number of a kind of effect that the code runs.
+std::optional<odl::effects::EffectKind> launch_named(std::string_view name);
 
 // The effects launched and what they have left, with the light of each for a frame and what is
 // drawn of them, and the emitters that props carry. Positions are in world units.
@@ -51,7 +52,7 @@ public:
 
     // `ahead` is a unit vector. A kind that flies starts at the camera; one that stays is put
     // ahead of it, no farther than `obstacle` lets it.
-    void launch(odl::effects::LitKind kind, const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
+    void launch(odl::effects::EffectKind kind, const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
                 const odl::effects::Obstacle& obstacle);
     // `lighting_at` says what lights the particles of a lit kind.
     void advance(float seconds, const odl::effects::Obstacle& obstacle, const odl::formats::Vec3& camera,

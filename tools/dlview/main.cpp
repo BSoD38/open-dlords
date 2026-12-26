@@ -68,7 +68,7 @@ struct Options {
     bool no_placed = false;
     std::optional<float> doors;
     bool props_on = false;
-    std::optional<effects::LitKind> launch;
+    std::optional<effects::EffectKind> launch;
     std::optional<std::size_t> emit;
     bool no_water = false;
     bool no_party_light = false;
@@ -126,9 +126,9 @@ int usage() {
                  "  --doors <0-1>         How far open a level's doors stand: 0 for shut, 1 for open\n"
                  "  --props-on            Turn on the props of a level that can be: chests open,\n"
                  "                        levers go down and crates break as the level is shown\n"
-                 "  --launch <effect>     Launch an effect that lights what it passes from the camera\n"
-                 "                        as a level or the overworld is shown: fire, bolt, shadow,\n"
-                 "                        orb or swirl. With --seconds, it has lived that long. Not\n"
+                 "  --launch <effect>     Launch an effect from the camera as a level or the overworld\n"
+                 "                        is shown: fire, bolt, shadow, orb or swirl, or the game's\n"
+                 "                        number of a kind. With --seconds, it has lived that long. Not\n"
                  "                        with --no-props in a level\n"
                  "  --emit <kind>         Make a particle emitter of a kind of the effect table ahead\n"
                  "                        of the camera as a level or the overworld is shown. Not\n"

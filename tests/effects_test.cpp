@@ -1,5 +1,5 @@
 #include "engine/effects/light.h"
-#include "engine/effects/lit_effects.h"
+#include "engine/effects/effect_lives.h"
 
 #include <doctest/doctest.h>
 
@@ -10,8 +10,10 @@
 #include <vector>
 
 using namespace odl;
+using effects::EffectKind;
+using effects::EffectLives;
 using effects::Flicker;
-using effects::LitEffects;
+using effects::Life;
 using effects::LitKind;
 using formats::Vec3;
 
@@ -152,17 +154,98 @@ TEST_CASE("the lives of the lit kinds of effect") {
 
     SUBCASE("a burst lasts as long as the frames of its texture, 62 ms each, and fades over the second half") {
         const auto life = effects::life_of(LitKind::Burst, burst_frames);
-        REQUIRE(life.seconds);
-        CHECK(*life.seconds == doctest::Approx(0.62F));
-        CHECK(life.fading_seconds == doctest::Approx(0.31F));
-        CHECK(life.speed == 0.0F);
-        CHECK_FALSE(life.then);
-        CHECK(*effects::life_of(LitKind::Burst, 18).seconds == doctest::Approx(1.116F));
+        REQUIRE(life);
+        REQUIRE(life->seconds);
+        CHECK(*life->seconds == doctest::Approx(0.62F));
+        CHECK(life->fading_seconds == doctest::Approx(0.31F));
+        CHECK(life->speed == 0.0F);
+        CHECK_FALSE(life->then);
+        CHECK(*effects::life_of(LitKind::Burst, 18)->seconds == doctest::Approx(1.116F));
+    }
+}
+
+TEST_CASE("the lives of the kinds of effect that are not lit, by the game's numbers") {
+    const auto life = [](int number) {
+        return effects::life_of(EffectKind{static_cast<std::uint8_t>(number)}, burst_frames, 7);
+    };
+    CHECK(life(23) == Life{8192.0F, std::nullopt, 0.0F, std::nullopt});
+    CHECK(life(36) == Life{6144.0F, std::nullopt, 0.0F, std::nullopt});
+    for (const int number : {98, 99, 100}) {
+        CHECK(life(number) == Life{8192.0F, std::nullopt, 0.0F, LitKind::Burst});
+    }
+    for (const int number : {128, 129, 130, 131}) {
+        CHECK(life(number) == Life{4096.0F, std::nullopt, 0.0F, std::nullopt});
+    }
+    // What these leave is put where they stop.
+    CHECK(life(97) == Life{16384.0F, std::nullopt, 0.0F, LitKind::Burst, true});
+    CHECK(life(101) == life(97));
+    CHECK(life(120) == Life{0.0F, 32.0F, 2.0F, std::nullopt});
+    CHECK(life(123) == Life{0.0F, 3.0F, 0.0F, std::nullopt});
+    for (const int number : {21, 68, 95, 96, 109, 110, 113, 114, 118, 122, 125, 132}) {
+        CHECK(life(number) == Life{0.0F, 0.0F, 0.0F, std::nullopt});
+    }
+    // The other burst lasts as long as its own texture has frames.
+    REQUIRE(life(103));
+    CHECK(*life(103)->seconds == doctest::Approx(7.0F * 0.062F));
+    CHECK(life(103)->fading_seconds == 0.0F);
+
+    SUBCASE("there is none for a kind that the code does not run, and such a kind is not launched") {
+        for (const int number : {0, 1, 26, 43, 88, 92, 104, 137, 200}) {
+            CHECK_FALSE(life(number));
+        }
+        EffectLives effects(burst_frames);
+        CHECK_FALSE(effects.launch(EffectKind{26}, {}, {0.0F, 0.0F, 1.0F}));
+        CHECK(effects.alive().empty());
+        CHECK(effects.launch(EffectKind{98}, {}, {0.0F, 0.0F, 1.0F}));
+        CHECK(effects.alive().size() == 1);
+    }
+}
+
+TEST_CASE("a kind that is only its emitters is over with the first step, where it was put") {
+    EffectLives effects(burst_frames);
+    const Vec3 at{10.0F, 20.0F, 30.0F};
+    REQUIRE(effects.launch(EffectKind{96}, {}, at));
+    REQUIRE(effects.alive().size() == 1);
+    CHECK(effects.alive()[0].position == at);
+    effects.advance(0.01F, {}, {});
+    CHECK(effects.alive().empty());
+    REQUIRE(effects.endings().size() == 1);
+    CHECK(effects.endings()[0] == effects::Ending{EffectKind{96}, 1, at});
+}
+
+TEST_CASE("only what a missile leaves is put nearer the camera, and not what a row of sprites leaves") {
+    const Vec3 camera{0.0F, 0.0F, -1000.0F};
+    const Vec3 hit{0.0F, 0.0F, 1024.0F};
+    const auto ended = [&](std::uint8_t number) {
+        EffectLives effects(burst_frames);
+        REQUIRE(effects.launch(EffectKind{number}, {}, {0.0F, 0.0F, 1.0F}));
+        effects.advance(0.5F, wall_at(hit.z), camera);
+        REQUIRE(effects.endings().size() == 1);
+        return std::pair(effects.endings()[0].at, effects.alive());
+    };
+    SUBCASE("a missile that leaves nothing ends where it is stopped") {
+        const auto [at, alive] = ended(23);
+        check_position(at, hit);
+        CHECK(alive.empty());
+    }
+    SUBCASE("one that leaves a burst ends with it 256 units nearer the camera") {
+        const auto [at, alive] = ended(99);
+        check_position(at, {0.0F, 0.0F, hit.z - 256.0F});
+        REQUIRE(alive.size() == 1);
+        CHECK(alive[0].kind == LitKind::Burst);
+        check_position(alive[0].position, at);
+    }
+    SUBCASE("a row of sprites leaves its burst where it is stopped") {
+        const auto [at, alive] = ended(97);
+        check_position(at, hit);
+        REQUIRE(alive.size() == 1);
+        CHECK(alive[0].kind == LitKind::Burst);
+        check_position(alive[0].position, hit);
     }
 }
 
 TEST_CASE("a flare is at its brightest for 0.35 s and fades over the second after") {
-    LitEffects effects(burst_frames);
+    EffectLives effects(burst_frames);
     effects.launch(LitKind::Flare, {1.0F, 2.0F, 3.0F}, {10.0F, 20.0F, 30.0F});
     REQUIRE(effects.alive().size() == 1);
     CHECK(effects.alive()[0].position == Vec3{10.0F, 20.0F, 30.0F});
@@ -194,7 +277,7 @@ TEST_CASE("a flare is at its brightest for 0.35 s and fades over the second afte
 }
 
 TEST_CASE("a missile flies straight at its speed and leaves what it ends in where something stops it") {
-    LitEffects effects(burst_frames);
+    EffectLives effects(burst_frames);
     const Vec3 camera{0.0F, 0.0F, -1000.0F};
     effects.launch(LitKind::Bolt, {0.0F, 100.0F, 0.0F}, {0.0F, 100.0F, 5.0F});
     REQUIRE(effects.alive().size() == 1);
@@ -220,7 +303,7 @@ TEST_CASE("a missile flies straight at its speed and leaves what it ends in wher
         check_position(effects.alive()[0].position, {0.0F, 100.0F * share, camera.z + (hit.z - camera.z) * share});
     }
     SUBCASE("each kind of missile ends in its own") {
-        LitEffects others(burst_frames);
+        EffectLives others(burst_frames);
         others.launch(LitKind::FireMissile, {}, {0.0F, 0.0F, 1.0F});
         others.launch(LitKind::ShadowMissile, {}, {0.0F, 0.0F, 1.0F});
         others.advance(0.135F, wall_at(1024.0F), camera);
@@ -232,8 +315,8 @@ TEST_CASE("a missile flies straight at its speed and leaves what it ends in wher
         CHECK(others.alive()[1].seconds_left == doctest::Approx(1.315F));
     }
     SUBCASE("in one long step as in many short ones") {
-        LitEffects at_once(burst_frames);
-        LitEffects by_steps(burst_frames);
+        EffectLives at_once(burst_frames);
+        EffectLives by_steps(burst_frames);
         for (auto* set : {&at_once, &by_steps}) {
             set->launch(LitKind::Bolt, {0.0F, 100.0F, 0.0F}, {0.0F, 100.0F, 5.0F});
         }
@@ -248,22 +331,22 @@ TEST_CASE("a missile flies straight at its speed and leaves what it ends in wher
         CHECK(at_once.alive()[0].seconds_left == doctest::Approx(by_steps.alive()[0].seconds_left).epsilon(0.001));
     }
     SUBCASE("one that nothing stops is dropped in the end") {
-        LitEffects lost(burst_frames);
+        EffectLives lost(burst_frames);
         lost.launch(LitKind::Bolt, {}, {0.0F, 1.0F, 0.0F});
-        lost.advance(LitEffects::max_seconds_flown * 0.5F, {}, camera);
+        lost.advance(EffectLives::max_seconds_flown * 0.5F, {}, camera);
         REQUIRE(lost.alive().size() == 1);
-        lost.advance(LitEffects::max_seconds_flown * 0.5F, {}, camera);
+        lost.advance(EffectLives::max_seconds_flown * 0.5F, {}, camera);
         CHECK(lost.alive().empty());
     }
     SUBCASE("and one launched at no distance is not made") {
-        LitEffects none(burst_frames);
+        EffectLives none(burst_frames);
         none.launch(LitKind::Bolt, {1.0F, 2.0F, 3.0F}, {1.0F, 2.0F, 3.0F});
         CHECK(none.alive().empty());
     }
 }
 
 TEST_CASE("an orb flies for five seconds and leaves a flare where it ends") {
-    LitEffects effects(burst_frames);
+    EffectLives effects(burst_frames);
     const Vec3 camera{0.0F, 0.0F, -100000.0F};
     effects.launch(LitKind::Orb, {}, {0.0F, 0.0F, 1.0F});
     effects.advance(4.0F, {}, camera);
@@ -278,7 +361,7 @@ TEST_CASE("an orb flies for five seconds and leaves a flare where it ends") {
     check_position(effects.alive()[0].position, {0.0F, 0.0F, 12680.0F - 256.0F});
 
     SUBCASE("one that something stops stays lit there for 0.4 s beside its flare") {
-        LitEffects stopped(burst_frames);
+        EffectLives stopped(burst_frames);
         stopped.launch(LitKind::Orb, {}, {0.0F, 0.0F, 1.0F});
         stopped.advance(1.1F, wall_at(2536.0F), camera);
         REQUIRE(stopped.alive().size() == 2);
@@ -295,7 +378,7 @@ TEST_CASE("an orb flies for five seconds and leaves a flare where it ends") {
         CHECK(stopped.alive()[0].kind == LitKind::Flare);
     }
     SUBCASE("or for what it had left to fly, where that is less") {
-        LitEffects late(burst_frames);
+        EffectLives late(burst_frames);
         late.launch(LitKind::Orb, {}, {0.0F, 0.0F, 1.0F});
         late.advance(4.9F, wall_at(2536.0F * 4.8F), camera);
         REQUIRE(late.alive().size() == 2);
@@ -305,7 +388,7 @@ TEST_CASE("an orb flies for five seconds and leaves a flare where it ends") {
 }
 
 TEST_CASE("a swirl stays where it is for three seconds and leaves a flare 2,048 units above") {
-    LitEffects effects(burst_frames);
+    EffectLives effects(burst_frames);
     effects.launch(LitKind::Swirl, {}, {100.0F, 200.0F, 300.0F});
     effects.advance(2.5F, wall_at(0.0F), {});
     REQUIRE(effects.alive().size() == 1);
@@ -325,7 +408,7 @@ TEST_CASE("a swirl stays where it is for three seconds and leaves a flare 2,048 
 
 TEST_CASE("every effect has a number of its own, and one that ends is recorded with where it ended") {
     const Vec3 camera{0.0F, 0.0F, 0.0F};
-    LitEffects effects(burst_frames);
+    EffectLives effects(burst_frames);
     effects.launch(LitKind::FireMissile, {0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F});
     effects.launch(LitKind::Swirl, {}, {500.0F, 0.0F, 0.0F});
     REQUIRE(effects.alive().size() == 2);

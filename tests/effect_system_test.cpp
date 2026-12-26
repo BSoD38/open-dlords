@@ -12,6 +12,7 @@ using namespace odl;
 using data::EmitterKind;
 using effects::Billboard;
 using effects::Blend;
+using effects::EffectKind;
 using effects::EffectSystem;
 using effects::Emitters;
 using effects::LitKind;
@@ -21,8 +22,8 @@ namespace {
 
 constexpr float step = Emitters::step_seconds;
 constexpr Vec3 camera{0.0F, 0.0F, 0.0F};
-constexpr std::size_t kind_count = 64;
-constexpr std::size_t texture_count = 129;
+constexpr std::size_t kind_count = 90;
+constexpr std::size_t texture_count = 138;
 
 // A table with every kind of emitter that the effects make: each emits a particle every hundredth
 // of a second for as long as it is let, straight along its direction, and its particles last a
@@ -44,10 +45,11 @@ data::EffectTable table() {
     return made;
 }
 
-// Four frames for every texture but the burst's, which has ten.
+// Four frames for every texture but those of the two bursts, which have ten and six.
 std::vector<std::uint16_t> frames() {
     std::vector<std::uint16_t> counts(texture_count, 4);
     counts[99] = 10;
+    counts[100] = 6;
     return counts;
 }
 
@@ -327,6 +329,219 @@ TEST_CASE("a swirl is two emitters carried round a circle, one high above the ot
     CHECK(wider->textures == std::vector<std::uint16_t>{95, 95, 95});
     CHECK(!(emitter_of_kind(effects, 36)->seconds_left > 0.0F));
     CHECK(!(emitter_of_kind(effects, 37)->seconds_left > 0.0F));
+}
+
+TEST_CASE("the kinds that are only emitters make them where they are put, with their textures and scale") {
+    struct Made {
+        std::uint8_t kind;
+        int emitter;
+        std::vector<std::uint16_t> textures;
+        float scale;
+    };
+    const std::vector<Made> expected{
+        {21, 43, {95}, 0.75F},      {21, 45, {95}, 0.75F},      {114, 43, {95}, 0.75F},   {95, 45, {30}, 0.75F},
+        {96, 43, {115}, 0.75F},     {118, 45, {116}, 0.75F},    {122, 43, {110}, 0.75F},  {125, 45, {126}, 0.75F},
+        {68, 77, {11, 10}, 0.75F},  {68, 78, {9, 10}, 0.75F},   {109, 39, {108}, 1.0F},   {109, 44, {109}, 1.0F},
+        {110, 40, {107}, 1.0F},     {113, 49, {109}, 2.5F},     {132, 72, {137}, 2.5F},
+    };
+    const Vec3 at{100.0F, 200.0F, 300.0F};
+    for (const auto& made : expected) {
+        CAPTURE(int{made.kind});
+        CAPTURE(made.emitter);
+        EffectSystem effects(table(), frames());
+        REQUIRE(effects.launch(EffectKind{made.kind}, {}, at));
+        effects.advance(step, {}, camera);
+        CHECK(effects.alive().empty());
+        const auto* emitter = emitter_of_kind(effects, made.emitter);
+        REQUIRE(emitter);
+        CHECK(emitter->position == at);
+        CHECK(emitter->textures == made.textures);
+        // The size of the table's kinds is 10.
+        CHECK(emitter->size == static_cast<int>(10.0F * made.scale));
+    }
+
+    SUBCASE("one stays for three seconds with its emitter, which then emits no more") {
+        EffectSystem effects(table(), frames());
+        REQUIRE(effects.launch(EffectKind{123}, {}, at));
+        effects.advance(2.9F, {}, camera);
+        REQUIRE(effects.alive().size() == 1);
+        const auto* emitter = emitter_of_kind(effects, 66);
+        REQUIRE(emitter);
+        CHECK(emitter->position == at);
+        CHECK(emitter->textures == std::vector<std::uint16_t>{128});
+        CHECK(emitter->direction == Vec3{0.0F, 1.0F, 0.0F});
+        CHECK(emitter->seconds_left > 0.0F);
+        effects.advance(0.2F, {}, camera);
+        CHECK(effects.alive().empty());
+        REQUIRE(emitter_of_kind(effects, 66));
+        CHECK(emitter_of_kind(effects, 66)->seconds_left <= 0.0F);
+    }
+}
+
+TEST_CASE("the missiles that are not lit have their own sprites, emitters and ends") {
+    const Vec3 from{0.0F, 100.0F, 0.0F};
+    const auto flown = [&](std::uint8_t kind, float seconds) {
+        EffectSystem effects(table(), frames());
+        REQUIRE(effects.launch(EffectKind{kind}, from, {0.0F, 100.0F, 1.0F}));
+        effects.advance(seconds, {}, camera);
+        return effects;
+    };
+    SUBCASE("one is a sprite by alpha in a glow, with two emitters, and leaves two more where it stops") {
+        auto effects = flown(23, 0.25F);
+        const Vec3 at = effects.alive()[0].position;
+        CHECK(at.z == doctest::Approx(2048.0F));
+        const auto drawn = billboards_of(effects);
+        REQUIRE(drawn.size() > 2);
+        CHECK(drawn[0] == Billboard{at, 420.0F, 420.0F, 10, drawn[0].frame, 1.0F, Blend::Alpha, false});
+        CHECK(drawn[1] == Billboard{at, 256.0F, 256.0F, 9, 7 % 4, 1.0F, Blend::Alpha, false});
+        REQUIRE(emitter_of_kind(effects, 75));
+        CHECK(emitter_of_kind(effects, 75)->textures == std::vector<std::uint16_t>{11, 10});
+        CHECK(emitter_of_kind(effects, 75)->direction.z == doctest::Approx(-1.0F));
+        REQUIRE(emitter_of_kind(effects, 76));
+        CHECK(emitter_of_kind(effects, 76)->textures == std::vector<std::uint16_t>{10});
+
+        effects.advance(0.25F, wall_at(3000.0F), camera);
+        CHECK(effects.alive().empty());
+        REQUIRE(emitter_of_kind(effects, 77));
+        CHECK(emitter_of_kind(effects, 77)->position.z == doctest::Approx(3000.0F));
+        CHECK(emitter_of_kind(effects, 77)->textures == std::vector<std::uint16_t>{11, 10});
+        REQUIRE(emitter_of_kind(effects, 78));
+        CHECK(emitter_of_kind(effects, 78)->textures == std::vector<std::uint16_t>{9, 10});
+    }
+    SUBCASE("a small one has a smaller sprite and smaller emitters") {
+        auto effects = flown(36, 0.25F);
+        const Vec3 at = effects.alive()[0].position;
+        CHECK(at.z == doctest::Approx(1536.0F));
+        const auto drawn = billboards_of(effects);
+        REQUIRE(!drawn.empty());
+        CHECK(drawn[0] == Billboard{at, 160.0F, 160.0F, 30, 7 % 4, 1.0F, Blend::Additive, false});
+        REQUIRE(emitter_of_kind(effects, 42));
+        CHECK(emitter_of_kind(effects, 42)->size == 6);
+        effects.advance(0.25F, wall_at(2000.0F), camera);
+        REQUIRE(emitter_of_kind(effects, 52));
+        CHECK(emitter_of_kind(effects, 52)->size == 6);
+        CHECK(emitter_of_kind(effects, 53));
+    }
+    SUBCASE("three are a sprite alone, one of them with a trail of faint puffs, and leave a burst") {
+        const std::array<std::uint16_t, 3> textures{95, 96, 97};
+        for (std::uint8_t kind = 98; kind <= 100; ++kind) {
+            CAPTURE(int{kind});
+            auto effects = flown(kind, 0.25F);
+            const Vec3 at = effects.alive()[0].position;
+            const auto drawn = billboards_of(effects);
+            REQUIRE(!drawn.empty());
+            CHECK(drawn[0] ==
+                  Billboard{at, 256.0F, 256.0F, textures[kind - 98U], 7 % 4, 1.0F, Blend::Additive, false});
+            CHECK(effects.emitters().alive().empty());
+            if (kind == 98) {
+                // A puff every 15 ms that lasts a tenth of a second, at 0.35 of its opacity.
+                REQUIRE(drawn.size() >= 6);
+                CHECK(drawn.size() <= 9);
+                CHECK(drawn[1].texture == 95);
+                CHECK(drawn[1].blend == Blend::Alpha);
+                CHECK(drawn[1].half_width <= 256.0F);
+                CHECK(drawn[1].half_width >= 128.0F);
+                CHECK(drawn[1].opacity <= 0.35F);
+            } else {
+                CHECK(drawn.size() == 1);
+            }
+            effects.advance(0.25F, wall_at(3000.0F), camera);
+            REQUIRE(effects.alive().size() == 1);
+            CHECK(effects.alive()[0].kind == LitKind::Burst);
+        }
+    }
+    SUBCASE("four are a wide glow and a sprite that fade in over a second, 1,024 units behind") {
+        struct Faint {
+            std::uint8_t kind;
+            std::uint16_t glow;
+            std::uint16_t sprite;
+            std::uint16_t particles;
+        };
+        for (const auto& faint : {Faint{128, 114, 128, 131}, Faint{129, 118, 134, 108}, Faint{130, 106, 133, 120},
+                                  Faint{131, 135, 127, 132}}) {
+            CAPTURE(int{faint.kind});
+            // Not drawn before its opacity is 1 of 255, a thirty-second of a second in.
+            CHECK(billboards_of(flown(faint.kind, 0.02F)).empty());
+            auto effects = flown(faint.kind, 0.5F);
+            const Vec3 at = effects.alive()[0].position;
+            CHECK(at.z == doctest::Approx(2048.0F));
+            const Vec3 behind{at.x, at.y, at.z - 1024.0F};
+            const auto drawn = billboards_of(effects);
+            REQUIRE(drawn.size() > 2);
+            CHECK(drawn[0] ==
+                  Billboard{behind, 3072.0F, 3072.0F, faint.glow, drawn[0].frame, 16.0F / 255.0F, Blend::Alpha, false});
+            // A frame every third of a second.
+            CHECK(drawn[1] ==
+                  Billboard{behind, 768.0F, 768.0F, faint.sprite, 1, 32.0F / 255.0F, Blend::Additive, false});
+            REQUIRE(emitter_of_kind(effects, 71));
+            CHECK(emitter_of_kind(effects, 71)->textures == std::vector<std::uint16_t>{faint.particles});
+            effects.advance(1.0F, {}, camera);
+            const auto later = billboards_of(effects);
+            CHECK(later[0].opacity == doctest::Approx(32.0F / 255.0F));
+            CHECK(later[1].opacity == doctest::Approx(64.0F / 255.0F));
+        }
+    }
+    SUBCASE("two are twelve sprites in a row behind them, on frames picked anew, and leave a burst and an emitter") {
+        const std::array<std::uint16_t, 2> textures{94, 98};
+        for (const int number : {97, 101}) {
+            CAPTURE(number);
+            const auto kind = static_cast<std::uint8_t>(number);
+            const std::uint16_t texture = textures[kind == 97 ? 0 : 1];
+            auto effects = flown(kind, 0.125F);
+            const Vec3 at = effects.alive()[0].position;
+            CHECK(at.z == doctest::Approx(2048.0F));
+            const auto drawn = billboards_of(effects);
+            REQUIRE(drawn.size() == 12);
+            for (std::size_t place = 0; place < 12; ++place) {
+                const Vec3 centre{at.x, at.y, at.z - 28.0F * static_cast<float>(place)};
+                CHECK(drawn[place] ==
+                      Billboard{centre, 64.0F, 64.0F, texture, drawn[place].frame, 1.0F, Blend::Additive, false});
+                CHECK(drawn[place].frame < 4);
+            }
+            effects.advance(0.125F, wall_at(3000.0F), camera);
+            REQUIRE(effects.alive().size() == 1);
+            CHECK(effects.alive()[0].kind == LitKind::Burst);
+            CHECK(effects.alive()[0].position.z == doctest::Approx(3000.0F));
+            REQUIRE(emitter_of_kind(effects, 32));
+            CHECK(emitter_of_kind(effects, 32)->position.z == doctest::Approx(3000.0F));
+            CHECK(emitter_of_kind(effects, 32)->textures == std::vector<std::uint16_t>{texture});
+        }
+    }
+}
+
+TEST_CASE("the other burst shows its own texture, and one kind is a wide sprite that fades out at its end") {
+    const Vec3 at{0.0F, 0.0F, 5000.0F};
+    SUBCASE("the other burst, for as long as its six frames take") {
+        EffectSystem effects(table(), frames());
+        REQUIRE(effects.launch(EffectKind{103}, {}, at));
+        effects.advance(0.2F, {}, camera);
+        const auto drawn = billboards_of(effects);
+        REQUIRE(drawn.size() == 1);
+        CHECK(drawn[0] == Billboard{at, 1536.0F, 1536.0F, 100, 3, 1.0F, Blend::Alpha, false});
+        effects.advance(0.2F, {}, camera);
+        CHECK(effects.alive().empty());
+    }
+    SUBCASE("the wide sprite goes through its frames in an order of its own, 16 steps a second") {
+        EffectSystem effects(table(), frames());
+        REQUIRE(effects.launch(EffectKind{120}, {}, at));
+        const std::array<std::uint16_t, 7> order{0, 1, 0, 2, 3, 2, 0};
+        for (std::size_t step_of_it = 0; step_of_it < order.size(); ++step_of_it) {
+            CAPTURE(step_of_it);
+            effects.advance(step_of_it == 0 ? 0.03F : 0.0625F, {}, camera);
+            const auto drawn = billboards_of(effects);
+            REQUIRE(drawn.size() == 1);
+            CHECK(drawn[0] == Billboard{at, 1024.0F, 512.0F, 125, order[step_of_it], 1.0F, Blend::Alpha, false});
+        }
+        // Thirty seconds in full, then two over which it fades.
+        effects.advance(30.5F, {}, camera);
+        REQUIRE(effects.alive().size() == 1);
+        const auto fading = billboards_of(effects);
+        REQUIRE(fading.size() == 1);
+        CHECK(fading[0].opacity < 0.6F);
+        CHECK(fading[0].opacity > 0.4F);
+        effects.advance(1.2F, {}, camera);
+        CHECK(effects.alive().empty());
+    }
 }
 
 TEST_CASE("the emitters take a step for each sixtieth of a second that goes by, however the time comes") {

@@ -28,6 +28,17 @@ enum class LitKind : std::uint8_t {
 
 std::optional<LitKind> lit_kind(unsigned number);
 
+// A kind of effect, by the game's number.
+struct EffectKind {
+    std::uint8_t number = 0;
+
+    constexpr EffectKind() = default;
+    constexpr explicit EffectKind(std::uint8_t of) : number(of) {}
+    constexpr EffectKind(LitKind lit) : number(static_cast<std::uint8_t>(lit)) {}
+
+    bool operator==(const EffectKind&) const = default;
+};
+
 // What the game draws anew for the light of an effect in every frame: each from 0 to below 1.
 struct Flicker {
     float tint = 0;
@@ -62,7 +73,7 @@ struct Light {
     bool operator==(const Light&) const = default;
 };
 
-// `brightness` goes from 0 to 1: `LitEffect::brightness`. None at 0.
+// `brightness` goes from 0 to 1: `Effect::brightness`. None at 0.
 std::optional<Light> light_of(LitKind kind, float brightness, const Flicker& flicker);
 
 } // namespace odl::effects

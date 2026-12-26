@@ -234,7 +234,7 @@ another of the items its record allows than it does in a given game.
 | `--props-on` | Shows every level with the props that can be turned on turned on as it is shown: chests open, levers go down, crates break |
 | `--no-water` | Shows every level without its water |
 | `--no-party-light` | Shows every level without the light the party carries |
-| `--launch <effect>` | Launches an [effect](#effects) from the camera as the level is shown: `fire`, `bolt`, `shadow`, `orb` or `swirl`. Not with `--no-props`: an effect needs [the import](#the-import) |
+| `--launch <effect>` | Launches an [effect](#effects) from the camera as the level is shown: `fire`, `bolt`, `shadow`, `orb` or `swirl`, or the game's number of a kind. Not with `--no-props`: an effect needs [the import](#the-import) |
 | `--emit <kind>` | Makes a [particle emitter](#effects) of a kind of the effect table ahead of the camera as the level is shown. Not with `--no-props` |
 | `--no-fog` | Shows every level without its fog, on the viewer's own background |
 | `--no-sky` | Shows a level under the sky without its sky |
@@ -398,7 +398,7 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | `--no-monsters`, `--no-items` | Leaves out the monsters, the items |
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
 | `--no-party-light` | Shows the overworld without the light the party carries |
-| `--launch <effect>` | Launches an [effect](#effects) from the camera: `fire`, `bolt`, `shadow`, `orb` or `swirl` |
+| `--launch <effect>` | Launches an [effect](#effects) from the camera: `fire`, `bolt`, `shadow`, `orb` or `swirl`, or the game's number of a kind |
 | `--emit <kind>` | Makes a [particle emitter](#effects) of a kind of the effect table ahead of the camera |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
 | `--no-sky` | Leaves out the sky |
@@ -494,8 +494,10 @@ Edition's is.
 
 ## Effects
 
-In a level and over the overworld the viewer launches five of the game's effects from its
-camera. It draws their sprites, their glows, their trails and the particles of their
+In a level and over the overworld the viewer launches the game's effects from its camera:
+five by a key or a name, and any of [the 34 kinds that the code
+runs](systems/effect-drawing.md#every-kind-of-effect) by the game's number, as
+`--launch 98`. It draws their sprites, their glows, their trails and the particles of their
 emitters ([systems/effect-drawing.md](systems/effect-drawing.md)), and the light that they
 give the walls, the ground and the models around them
 ([systems/effect-lights.md](systems/effect-lights.md)).
@@ -532,8 +534,9 @@ shows it. One that the install lacks or that cannot be read is reported once, an
 would show is left out.
 
 What flies goes the way the camera looks, until a solid of the level stops it, its doors
-where they stand, or the ground of the overworld. A swirl is put 2,048 world units ahead of
-the camera, or where something stops the way there. Any number can be alight at once: the
+where they stand, or the ground of the overworld. A kind that stays, as the swirl does, is
+put 2,048 world units ahead of the camera, or where something stops the way there. Any
+number can be alight at once: the
 title counts them, and the particles. The flicker of a light is drawn anew 60 times a
 second and the particles take 60 steps a second, both from the same sequence of random
 numbers in every run, so `--shot` with `--launch` and `--seconds` gives the same image each
@@ -545,8 +548,8 @@ by night, `--hour 0`. Both show it best with the party's light off.
 
 What is not there yet:
 
-- The other kinds of effect
-  ([systems/effect-drawing.md](systems/effect-drawing.md#what-the-code-here-does)).
+- The kinds of effect that need creatures, models, flat quads, beams or lightning
+  ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect)).
 - The emitter of a prop being stopped and started as an event hides and shows the prop,
   and the emitters of items and creatures.
 - Props and creatures stopping what flies, which goes through them.
@@ -630,7 +633,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::sky::stars`, `star_colour`, `moon_direction`, `Clouds` | The sky as the game makes it: the directions of its stars and the colour of each, the direction of the moon at an hour, and its clouds as they drift and fade |
 | `odl::sky::under_red_sky`, `over_level` | Where each release leaves out the moon and the stars, and which levels have a sky |
 | `odl::render::SkyRenderer` | Draws the stars as pixels, then the moon and the clouds, camera-relative and without depth, before the rest of a frame |
-| `odl::effects::light_of`, `LitEffects` | The light of an effect that is lit, and the effects alive: how each flies, ends and what it leaves |
+| `odl::effects::light_of`, `EffectLives` | The light of an effect that is lit, and the effects alive: how each flies, ends and what it leaves |
 | `odl::effects::Emitters`, `EffectSystem` | The particle emitters and their particles as the game runs them, and the effects with what they show: the billboards of a frame in the order to draw them |
 | `odl::render::BillboardRenderer` | Draws billboards on the view plane with a frame of a texture array each, blended by alpha, added or multiplied, depth-tested without writing depth |
 | `odl::camera::vertical_field_of_view` | The vertical field of view of the game's camera, by the zoom of a release and the frame's aspect ratio |

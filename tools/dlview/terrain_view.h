@@ -42,7 +42,7 @@ struct TerrainOptions {
     // The light that a member of the party carries, which the camera carries here.
     bool party_light = true;
     // An effect to launch from the camera as the overworld is shown.
-    std::optional<odl::effects::LitKind> launch;
+    std::optional<odl::effects::EffectKind> launch;
     // A kind of particle emitter to make ahead of the camera as the overworld is shown.
     std::optional<std::size_t> emit;
     // The stars, the moon and the clouds.

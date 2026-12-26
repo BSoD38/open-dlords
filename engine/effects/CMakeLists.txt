@@ -4,5 +4,5 @@ odl_module(effects
         effect_system.cpp
         emitters.cpp
         light.cpp
-        lit_effects.cpp
+        effect_lives.cpp
 )

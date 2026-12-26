@@ -266,7 +266,7 @@ public:
         }
     }
 
-    void launch(effects::LitKind kind) {
+    void launch(effects::EffectKind kind) {
         const auto ahead = look.ahead();
         effects_.launch(kind, camera_in_world_units(), {ahead.x, ahead.y, ahead.z}, ground_in_the_way());
     }

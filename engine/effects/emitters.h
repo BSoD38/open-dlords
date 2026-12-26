@@ -2,7 +2,7 @@
 
 #include "engine/data/effect_table.h"
 #include "engine/effects/billboard.h"
-#include "engine/effects/lit_effects.h"
+#include "engine/effects/effect_lives.h"
 #include "engine/effects/random.h"
 #include "engine/formats/vec3.h"
 

@@ -3,7 +3,7 @@
 #include "engine/data/effect_table.h"
 #include "engine/effects/billboard.h"
 #include "engine/effects/emitters.h"
-#include "engine/effects/lit_effects.h"
+#include "engine/effects/effect_lives.h"
 #include "engine/effects/random.h"
 #include "engine/formats/vec3.h"
 
@@ -25,24 +25,24 @@ struct TrailPuff {
     std::uint16_t frame = 0;
 };
 
-// The effects that light what is around them, with what the game draws of each: its sprite and
-// its glow, the trail of a missile, the emitters that follow it and those it leaves where it
-// ends (docs/systems/effect-drawing.md).
+// The effects, with what the game draws of each: its sprite and its glow, the trail of a
+// missile, the emitters that follow it and those it leaves where it ends
+// (docs/systems/effect-drawing.md).
 class EffectSystem {
 public:
     // `frames_of_texture` as `Emitters` takes it.
     EffectSystem(const data::EffectTable& table, std::vector<std::uint16_t> frames_of_texture,
                  std::uint32_t seed = 1);
 
-    // As `LitEffects` has them.
-    void launch(LitKind kind, const formats::Vec3& from, const formats::Vec3& to);
+    // As `EffectLives` has them.
+    bool launch(EffectKind kind, const formats::Vec3& from, const formats::Vec3& to);
     // The effects move by the time given, in slices no longer than `Emitters::step_seconds`; the
     // emitters take a step for each `Emitters::step_seconds` that has gone by.
     void advance(float seconds, const Obstacle& obstacle, const formats::Vec3& camera);
     void clear();
 
-    const std::vector<LitEffect>& alive() const { return lit_.alive(); }
-    unsigned burst_frames() const { return lit_.burst_frames(); }
+    const std::vector<Effect>& alive() const { return lives_.alive(); }
+    unsigned burst_frames() const { return lives_.burst_frames(); }
     const Emitters& emitters() const { return emitters_; }
     Emitters& emitters() { return emitters_; }
     // Appends what there is to draw, in the order to draw it in. A particle is where it will
@@ -54,12 +54,15 @@ private:
     // What is drawn of one effect.
     struct Shown {
         std::uint32_t id = 0;
-        LitKind kind{};
+        EffectKind kind;
         formats::Vec3 position;
+        formats::Vec3 direction;
         float seconds = 0;
         bool stopped = false;
         std::uint16_t sprite_frame = 0;
+        float sprite_opacity = 1.0F;
         std::uint16_t glow_frame = 0;
+        std::array<std::uint16_t, 12> row_frames{};
         std::array<std::optional<Emitters::Id>, 2> followers;
         // In 1,024ths of a turn.
         float turned = 0;
@@ -69,12 +72,12 @@ private:
     };
 
     void live(float seconds, const Obstacle& obstacle, const formats::Vec3& camera);
-    void follow(Shown& shown, const LitEffect& effect, float seconds, unsigned texture_frames);
+    void follow(Shown& shown, const Effect& effect, float seconds, unsigned texture_frames);
     void stop_followers(const Shown& shown);
     std::uint16_t frames_of(std::uint16_t texture) const;
 
     std::vector<std::uint16_t> frames_of_texture_;
-    LitEffects lit_;
+    EffectLives lives_;
     Emitters emitters_;
     Random random_;
     std::vector<Shown> shown_;

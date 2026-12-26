@@ -154,7 +154,7 @@ public:
         throw std::runtime_error("no level can be shown");
     }
 
-    void launch(effects::LitKind kind) {
+    void launch(effects::EffectKind kind) {
         if (effects_) {
             const auto ahead = camera.ahead();
             effects_->launch(kind, in_world_units(camera.position), {ahead.x, ahead.y, ahead.z}, solids_in_the_way());

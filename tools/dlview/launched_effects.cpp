@@ -1,7 +1,9 @@
 #include "launched_effects.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
+#include <system_error>
 #include <exception>
 #include <iostream>
 
@@ -16,10 +18,17 @@ constexpr float staying_ahead = 2048.0F;
 
 } // namespace
 
-std::optional<effects::LitKind> launch_named(std::string_view name) {
+std::optional<effects::EffectKind> launch_named(std::string_view name) {
     const auto found = std::find_if(launches.begin(), launches.end(),
                                     [&](const Launch& launch) { return launch.name == name; });
-    return found == launches.end() ? std::nullopt : std::optional(found->kind);
+    if (found != launches.end()) {
+        return found->kind;
+    }
+    std::uint8_t number = 0;
+    const auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), number);
+    const effects::EffectKind kind{number};
+    const bool a_number = error == std::errc{} && end == name.data() + name.size();
+    return a_number && effects::life_of(kind, 1) ? std::optional(kind) : std::nullopt;
 }
 
 LaunchedEffects::LaunchedEffects(const std::filesystem::path& game_dir, const std::filesystem::path& import_dir,
@@ -32,9 +41,9 @@ formats::Vec3 LaunchedEffects::staying(const formats::Vec3& camera, const format
     return obstacle ? obstacle(camera, to).value_or(to) : to;
 }
 
-void LaunchedEffects::launch(effects::LitKind kind, const formats::Vec3& camera, const formats::Vec3& ahead,
+void LaunchedEffects::launch(effects::EffectKind kind, const formats::Vec3& camera, const formats::Vec3& ahead,
                              const effects::Obstacle& obstacle) {
-    const bool flies = effects::life_of(kind, effects_.burst_frames()).speed > 0.0F;
+    const bool flies = effects::life_of(kind, effects_.burst_frames()).value_or(effects::Life{}).speed > 0.0F;
     effects_.launch(kind, camera, flies ? camera + ahead : staying(camera, ahead, obstacle));
     light_the_frame(false);
 }
@@ -109,8 +118,10 @@ void LaunchedEffects::light_the_frame(bool flicker_anew) {
     }
     lights_.clear();
     for (std::size_t i = 0; i < alive.size(); ++i) {
+        const auto lit = effects::lit_kind(alive[i].kind.number);
         if (const auto light =
-                effects::light_of(alive[i].kind, alive[i].brightness(effects_.burst_frames()), flickers_[i])) {
+                lit ? effects::light_of(*lit, alive[i].brightness(effects_.burst_frames()), flickers_[i])
+                    : std::nullopt) {
             lights_.push_back({alive[i].position, *light});
         }
     }

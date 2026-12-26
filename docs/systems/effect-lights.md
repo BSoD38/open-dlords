@@ -40,7 +40,9 @@ The names are this page's, for what each kind does.
 | 126 | Shadow missile | Violet | Flies 10,240 units a second until something stops it | A shadow flare |
 | 127 | Shadow flare | Violet | Stays, for 1,350 ms | |
 
-Three more kinds of missile, 98 to 100, leave a burst as well and have no light themselves.
+Five more kinds of missile, 97 to 101, leave a burst as well and have no light themselves.
+They are among [the kinds that are not lit](effect-drawing.md#the-kinds-that-are-not-lit),
+which live as the lit ones do.
 
 ## The light
 
@@ -128,13 +130,14 @@ its brightest for the first half, fading for the second.
 `odl::effects` has the eight kinds as `LitKind`. `light_of` gives the light of a kind at a
 brightness, from the four numbers of a `Flicker`, and a `Light` gives what it puts on the
 walls, on the objects of a level, on the ground and on the objects of the overworld.
-`life_of` has the table of the lives, and `LitEffects` keeps the effects that are alive: it
-launches one, moves and ends them as time passes, and leaves what each leaves.
+`life_of` has the table of the lives, of the lit kinds and of the others that the code
+runs, by `EffectKind`, and `EffectLives` keeps the effects that are alive: it launches one,
+moves and ends them as time passes, and leaves what each leaves.
 
 - Nothing limits the lights to four, and a light is not dropped when its effect leaves the
   frame: a wall in view stays lit by a flare beside the camera. The renderers take 31 moving
   lights in a level and 16 lights on the ground.
-- `LitEffects` holds as many effects as are launched, not 32.
+- `EffectLives` holds as many effects as are launched, not 32.
 - What stops a flying effect is what its caller says. Creatures do not, and nothing is sent
   back.
 - A long step gives what many short ones give: an effect that is stopped halfway through a
@@ -144,11 +147,10 @@ launches one, moves and ends them as time passes, and leaves what each leaves.
 - `level::lighting_with` ranks the lights of a frame with those that an object has of its
   level, and `terrain::lights_beside_the_sun` does the same outdoors.
 
-`EffectSystem` runs the effects that `LitEffects` keeps together with [what they
+`EffectSystem` runs the effects that `EffectLives` keeps together with [what they
 show](effect-drawing.md#what-the-code-here-does). [The viewer](../viewer.md#effects)
-launches the five kinds that start a chain from its camera, in a level and over the
-overworld, stops them at the level's solids or at the ground, and draws a new flicker 60
-times a second.
+launches them from its camera, in a level and over the overworld, stops them at the level's
+solids or at the ground, and draws a new flicker 60 times a second.
 
 ## Open points
 
