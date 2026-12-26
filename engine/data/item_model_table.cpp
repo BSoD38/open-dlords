@@ -4,7 +4,6 @@
 #include "engine/data/model_table.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 
 namespace odl::data {
@@ -64,7 +63,7 @@ std::vector<std::byte> ItemModelTable::serialize() const {
     append(file, models.size(), 4);
     for (const auto& model : models) {
         append_text(file, model.file);
-        append(file, std::bit_cast<std::uint32_t>(model.scale), 4);
+        append_float(file, model.scale);
     }
     return file;
 }

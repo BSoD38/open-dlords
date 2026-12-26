@@ -37,6 +37,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_map>
@@ -60,10 +61,6 @@ constexpr float reach = 640.0F;
 // The game runs the emitter of a prop it has just made for this long (1.5C `0050bd00`).
 constexpr float prop_emitter_warm_up_seconds = 3.0F;
 
-float aspect(VkExtent2D size) {
-    return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
-}
-
 // The level on show and the camera in it.
 class Stage {
 public:
@@ -77,9 +74,9 @@ public:
           weather(library.steam_release() ? std::min(options.weather, sky::weather_count - 1) : sky::fair_weather),
           renderer_(renderer), prop_renderer_(prop_renderer), sky_(sky), library_(library), models_(models),
           options_(options), lens_(library.steam_release(), options.field_of_view),
-          party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light),
-          effects_(options.game_dir, options.import_dir, billboards) {
+          party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light) {
         if (models_ != nullptr) {
+            effects_.emplace(options.game_dir, options.import_dir, billboards);
             sky_.load_models(*models_);
         }
     }
@@ -95,8 +92,6 @@ public:
     bool sky_shown = true;
     std::size_t weather = sky::fair_weather;
 
-    std::size_t index() const { return index_; }
-
     void show(std::size_t index, bool where_the_options_say) {
         level_ = library_.load(index);
         index_ = index;
@@ -106,10 +101,14 @@ public:
         }
         doors_open_ = options_.doors >= 1.0F;
         doors_moving_ = false;
-        effects_.clear();
+        if (effects_) {
+            effects_->clear();
+        }
         place_models();
         load_props();
-        effects_.advance(prop_emitter_warm_up_seconds, solids_in_the_way(), in_world_units(camera.position));
+        if (effects_) {
+            effects_->advance(prop_emitter_warm_up_seconds, solids_in_the_way(), in_world_units(camera.position));
+        }
         if (options_.props_on) {
             operate_every_prop();
         }
@@ -135,24 +134,30 @@ public:
         }
     }
 
+    // Goes on past the levels that cannot be shown.
+    void show_next(bool forwards) {
+        const auto& names = library_.names();
+        auto wanted = index_;
+        for (std::size_t tried = 0; tried < names.size(); ++tried) {
+            wanted = (wanted + (forwards ? 1 : names.size() - 1)) % names.size();
+            try {
+                show(wanted, false);
+                return;
+            } catch (const std::exception& error) {
+                std::cerr << "dlview: " << names[wanted] << " cannot be shown: " << error.what() << '\n';
+            }
+        }
+        throw std::runtime_error("no level can be shown");
+    }
+
     void launch(effects::LitKind kind) {
-        const auto ahead = camera.ahead();
-        effects_.launch(kind, in_world_units(camera.position), {ahead.x, ahead.y, ahead.z}, solids_in_the_way());
+        if (effects_) {
+            const auto ahead = camera.ahead();
+            effects_->launch(kind, in_world_units(camera.position), {ahead.x, ahead.y, ahead.z}, solids_in_the_way());
+        }
     }
 
     void back_to_start() { camera = start_; }
-
-    // Cycles the walls: textured and lit, then textures alone, then lighting alone.
-    void show_next_part() {
-        if (renderer_.textured && renderer_.lit) {
-            renderer_.lit = false;
-        } else if (renderer_.textured) {
-            renderer_.textured = false;
-            renderer_.lit = true;
-        } else {
-            renderer_.textured = true;
-        }
-    }
 
     // The clear colour: the game clears to the colour of the fog.
     render::Colour clear_colour() const {
@@ -169,12 +174,14 @@ public:
                        home.z + double{camera.position.z} * level::world_units_per_level_unit, hour(), daylight(),
                        weather, fog_colour()});
         }
+        const auto lit_effects =
+            effects_ ? std::span(effects_->lights()) : std::span<const LaunchedEffects::Lit>{};
         renderer_.fog = fog_shown ? fog_ : std::nullopt;
         renderer_.lights.clear();
         if (party_light_shown) {
             renderer_.lights.push_back(party_light_.on_walls(level_.solids, feet, camera.yaw, flicker_, placements_));
         }
-        for (const auto& lit : effects_.lights()) {
+        for (const auto& lit : lit_effects) {
             renderer_.lights.push_back(lit.light.on_walls(lit.position));
         }
         renderer_.draw(commands, extent, to_clip, model_transforms_);
@@ -213,7 +220,7 @@ public:
                     lights_of_the_frame_.push_back(party_light_.on_objects(
                         level_.solids, feet, {camera.position.x, camera.position.y, camera.position.z}, placements_));
                 }
-                for (const auto& lit : effects_.lights()) {
+                for (const auto& lit : lit_effects) {
                     lights_of_the_frame_.push_back(lit.light.on_level_objects(lit.position));
                 }
                 light_props(visible);
@@ -245,9 +252,11 @@ public:
         if (water_shown) {
             renderer_.draw_water(commands, extent, to_clip, camera.position, level::WaterMotion::at(seconds_));
         }
-        effects_.draw(commands, extent,
-                      {camera.view_projection(lens_, aspect(extent)), glm::dvec3(camera.position),
-                       1.0F / level::world_units_per_level_unit});
+        if (effects_) {
+            effects_->draw(commands, extent,
+                           {camera.view_projection(lens_, aspect(extent)), glm::dvec3(camera.position),
+                            1.0F / level::world_units_per_level_unit});
+        }
     }
 
     void advance(float seconds) {
@@ -256,7 +265,9 @@ public:
         if (static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before) {
             flicker_ = static_cast<unsigned>(flickering_() % level::PartyLight::flickers);
         }
-        effects_.advance(seconds, solids_in_the_way(), in_world_units(camera.position));
+        if (effects_) {
+            effects_->advance(seconds, solids_in_the_way(), in_world_units(camera.position));
+        }
         prop_renderer_.advance(seconds);
         const auto play = [&](const std::vector<std::size_t>& models) {
             for (const auto model : models) {
@@ -413,10 +424,10 @@ public:
         if (!party_light_shown) {
             shown += ", no party light";
         }
-        if (const auto alive = effects_.alive(); alive != 0) {
+        if (const auto alive = effects_ ? effects_->alive() : 0; alive != 0) {
             shown += ", " + std::to_string(alive) + (alive == 1 ? " effect" : " effects") + " alight";
         }
-        if (const auto particles = effects_.particles(); particles != 0) {
+        if (const auto particles = effects_ ? effects_->particles() : 0; particles != 0) {
             shown += ", " + std::to_string(particles) + (particles == 1 ? " particle" : " particles");
         }
         if (fog_ && !fog_shown) {
@@ -560,11 +571,16 @@ private:
                 level::paint(level_.mesh, level_.solids, light);
             }
             if (const auto emitter = level::carried_emitter(models_->prop_lights(), prop, kind, bone_position)) {
-                effects_.add_emitter(*emitter);
+                effects_->add_emitter(*emitter);
             }
         }
 
-        std::size_t left_out = 0;
+        const auto report = [&](std::size_t number, const char* what) {
+            if (number != 0) {
+                std::cerr << "dlview: " << level_.name << ": " << number << ' ' << what << '\n';
+            }
+        };
+        std::size_t left_out = level_.props.refused + level_.props.without_model;
         for (const auto& prop : level_.props.props) {
             if (prop.hidden) {
                 continue;
@@ -593,10 +609,7 @@ private:
             }
         }
         first_monster_ = props_in_the_viewers_light_.size();
-        if (left_out != 0) {
-            std::cerr << "dlview: " << level_.name << ": " << left_out
-                      << " props left out, their models cannot be shown\n";
-        }
+        report(left_out, "props left out, they cannot be made or their models shown");
 
         const auto& usual = models_->prop_lights().usual;
         LoadedModels bodies;
@@ -609,7 +622,7 @@ private:
             return loaded(item_models, number, "item model",
                           [&](std::size_t model) { return models_->load_item_model(model); });
         };
-        left_out = 0;
+        left_out = level_.creatures.refused;
         std::size_t pieces_skipped = 0;
         for (const auto& creature : level_.creatures.creatures) {
             if (creature.unseen) {
@@ -658,17 +671,11 @@ private:
             }
         }
         first_item_ = props_in_the_viewers_light_.size();
-        if (left_out != 0) {
-            std::cerr << "dlview: " << level_.name << ": " << left_out
-                      << " monsters left out, their bodies cannot be shown\n";
-        }
-        if (pieces_skipped != 0) {
-            std::cerr << "dlview: " << level_.name << ": " << pieces_skipped
-                      << " pieces of what the monsters wear left out: a body without the bone, or a model that"
-                         " cannot be shown\n";
-        }
+        report(left_out, "monsters left out, they cannot be made or their bodies shown");
+        report(pieces_skipped, "pieces of what the monsters wear left out: a body without the bone, or a model that"
+                               " cannot be shown");
 
-        left_out = 0;
+        left_out = level_.items.refused + level_.items.without_model;
         for (const auto& item : level_.items.items) {
             auto* model = item_model(item.model);
             if (model == nullptr) {
@@ -677,10 +684,7 @@ private:
             }
             stand(*model, item.transform, usual, nullptr);
         }
-        if (left_out != 0) {
-            std::cerr << "dlview: " << level_.name << ": " << left_out
-                      << " items left out, their models cannot be shown\n";
-        }
+        report(left_out, "items left out, they cannot be made or their models shown");
         props_ = props_in_the_viewers_light_;
         choose_lights_of_props();
     }
@@ -702,10 +706,7 @@ private:
         if (library_.segments() == nullptr || !level_.settings) {
             return std::nullopt;
         }
-        const auto rgb = fog_colour();
-        const level::Colour colour{static_cast<float>(rgb[0]) / 255.0F, static_cast<float>(rgb[1]) / 255.0F,
-                                   static_cast<float>(rgb[2]) / 255.0F};
-        return level::fog_of(*level_.settings, colour,
+        return level::fog_of(*level_.settings, as_colour(fog_colour()),
                              library_.steam_release() ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance);
     }
 
@@ -977,7 +978,8 @@ private:
     bool has_water_ = false;
     double seconds_ = 0.0;
     level::PartyLight party_light_;
-    LaunchedEffects effects_;
+    // None without the props: their table comes from the import too.
+    std::optional<LaunchedEffects> effects_;
     std::minstd_rand flickering_;
     unsigned flicker_ = 0;
     std::optional<level::Fog> fog_;
@@ -1013,7 +1015,7 @@ LevelTables tables_of(const std::optional<ModelLibrary>& models) {
 
 std::size_t first_level(const LevelLibrary& library, const LevelOptions& options) {
     if (library.names().empty()) {
-        throw std::runtime_error("no levels in " + options.game_dir.string());
+        throw std::runtime_error("no levels in " + formats::text_of(options.game_dir));
     }
     return options.level.empty() ? 0 : library.find(options.level);
 }
@@ -1038,7 +1040,7 @@ int shoot_level(const LevelOptions& options) {
     const auto image = target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.clear_colour());
     formats::write_file(*options.shot, formats::encode_png(image));
-    std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
+    std::cout << "wrote " << formats::text_of(*options.shot) << " with " << device.name() << '\n';
     if (options.frames) {
         std::cout << "drawing " << stage.title() << '\n';
         time_frames(
@@ -1049,11 +1051,6 @@ int shoot_level(const LevelOptions& options) {
 }
 
 int show_level(const LevelOptions& options) {
-    constexpr float turn_per_pixel = 0.004F;
-    constexpr float rotation_per_second = 1.6F;
-    constexpr float speed_per_notch = 1.25F;
-    constexpr float hurry = 4.0F;
-
     const auto models = models_for(options);
     const auto segments = segments_for(options);
     const LevelLibrary library(options.game_dir, tables_of(models), segments ? &*segments : nullptr);
@@ -1071,14 +1068,14 @@ int show_level(const LevelOptions& options) {
     Stage stage(renderer, prop_renderer, sky, billboards, library, models ? &*models : nullptr, options);
     stage.show(index, true);
 
-    const std::size_t count = library.names().size();
-    float speed = 400.0F; // level units a second
+    FlyingInput input(400.0F);
     std::string title;
     std::uint64_t shown = 0;
     Uint64 last = SDL_GetTicksNS();
     for (bool running = true; running;) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
+            input.handle(event, stage.camera);
             switch (event.type) {
             case SDL_EVENT_QUIT:
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -1087,24 +1084,19 @@ int show_level(const LevelOptions& options) {
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 target.resize(window.pixels());
                 break;
-            case SDL_EVENT_MOUSE_MOTION:
-                if ((event.motion.state & SDL_BUTTON_LMASK) != 0) {
-                    stage.camera.turn(event.motion.xrel * turn_per_pixel, -event.motion.yrel * turn_per_pixel);
-                }
-                break;
-            case SDL_EVENT_MOUSE_WHEEL:
-                speed *= event.wheel.y > 0 ? speed_per_notch : 1.0F / speed_per_notch;
-                break;
             case SDL_EVENT_KEY_DOWN:
+                if (is_unwanted_repeat(event.key)) {
+                    break;
+                }
                 switch (event.key.key) {
                 case SDLK_ESCAPE:
                     running = false;
                     break;
                 case SDLK_PAGEDOWN:
-                    stage.show((stage.index() + 1) % count, false);
+                    stage.show_next(true);
                     break;
                 case SDLK_PAGEUP:
-                    stage.show((stage.index() + count - 1) % count, false);
+                    stage.show_next(false);
                     break;
                 case SDLK_N:
                     stage.step_waypoint(true);
@@ -1116,7 +1108,7 @@ int show_level(const LevelOptions& options) {
                     stage.back_to_start();
                     break;
                 case SDLK_L:
-                    stage.show_next_part();
+                    show_next_part(renderer);
                     break;
                 case SDLK_M:
                     stage.move_lightmaps();
@@ -1179,16 +1171,7 @@ int show_level(const LevelOptions& options) {
         const Uint64 now = SDL_GetTicksNS();
         const float passed = static_cast<float>(now - last) * 1e-9F;
         last = now;
-        // By scancode, so that the four keys under the left hand move on any keyboard layout.
-        const bool* keys = SDL_GetKeyboardState(nullptr);
-        const auto held = [keys](SDL_Scancode forwards, SDL_Scancode backwards) {
-            return static_cast<float>(keys[forwards]) - static_cast<float>(keys[backwards]);
-        };
-        const float distance = speed * passed * (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT] ? hurry : 1.0F);
-        stage.camera.move(glm::vec3(held(SDL_SCANCODE_D, SDL_SCANCODE_A), held(SDL_SCANCODE_E, SDL_SCANCODE_Q),
-                                    held(SDL_SCANCODE_W, SDL_SCANCODE_S)) * distance);
-        stage.camera.turn(held(SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT) * rotation_per_second * passed,
-                          held(SDL_SCANCODE_UP, SDL_SCANCODE_DOWN) * rotation_per_second * passed);
+        stage.camera.move(input.hold(passed, stage.camera));
 
         if (auto current = stage.title(); current != title) {
             title = std::move(current);

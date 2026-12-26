@@ -10,7 +10,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace odl::importer {
 
@@ -35,18 +34,6 @@ constexpr std::uint32_t naming_stack_bytes = 20;
 constexpr std::uint32_t texts_at = 0x60000000;
 constexpr std::uint32_t text_room = 0x100;
 
-std::optional<std::string> text_at(const X86Machine& machine, std::uint32_t address) {
-    std::string text;
-    for (; text.size() <= BodyTextureTable::max_name; ++address) {
-        const auto c = static_cast<char>(machine.read(address, 1).front());
-        if (c == '\0') {
-            return text;
-        }
-        text.push_back(c);
-    }
-    return std::nullopt;
-}
-
 // What the routine at `entry` names for a kind of armour and a part of a body, for a creature
 // that is not of the party: nothing when it is not one that names the texture, the folder and
 // the substitute. A routine of the Steam release calls its stack check as it returns.
@@ -65,9 +52,9 @@ std::optional<TextureSwap> named_by(const PeImage& image, std::uint32_t entry, s
             machine.write_u32(stack + 8 + 4 * text, texts_at + text * text_room);
         }
         machine.call(entry, step_limit);
-        const auto original = text_at(machine, texts_at);
-        const auto folder = text_at(machine, texts_at + text_room);
-        const auto substitute = text_at(machine, texts_at + 2 * text_room);
+        const auto original = machine.text(texts_at, BodyTextureTable::max_name);
+        const auto folder = machine.text(texts_at + text_room, BodyTextureTable::max_name);
+        const auto substitute = machine.text(texts_at + 2 * text_room, BodyTextureTable::max_name);
         if (!original || !folder || !substitute || original->empty() || substitute->empty() ||
             !BodyTextureTable::valid_name(*original) || !BodyTextureTable::valid_name(*substitute) ||
             !BodyTextureTable::valid_folder(*folder)) {
@@ -139,35 +126,10 @@ void read_armour(const PeImage& image, const X86Flow& dresser, std::size_t body_
     }
 }
 
-std::optional<std::uint32_t> number_at(const PeImage& image, std::uint32_t address) {
-    if (image.section_at(address) == nullptr || image.section_at(address + 3) == nullptr) {
-        return std::nullopt;
-    }
-    std::uint32_t number = 0;
-    for (std::uint32_t i = 0; i < 4; ++i) {
-        number |= std::uint32_t{image.byte_at(address + i)} << (8 * i);
-    }
-    return number;
-}
-
 // The name that an entry of a table points to, which can be no name at all.
-std::optional<std::string> name_at(const PeImage& image, std::uint32_t entry) {
-    const auto pointer = number_at(image, entry);
-    if (!pointer) {
-        return std::nullopt;
-    }
-    std::string name;
-    for (auto address = *pointer; name.size() <= BodyTextureTable::max_name; ++address) {
-        if (image.section_at(address) == nullptr) {
-            return std::nullopt;
-        }
-        const auto c = static_cast<char>(image.byte_at(address));
-        if (c == '\0') {
-            return BodyTextureTable::valid_name(name) ? std::optional(name) : std::nullopt;
-        }
-        name.push_back(c);
-    }
-    return std::nullopt;
+std::optional<std::string> name_at(const X86Machine& memory, std::uint32_t entry) {
+    const auto name = memory.pointed_text(entry, BodyTextureTable::max_name);
+    return name && BodyTextureTable::valid_name(*name) ? name : std::nullopt;
 }
 
 bool mentioned_by(const PeImage& image, std::uint32_t routine, std::string_view text) {
@@ -195,9 +157,10 @@ void read_variants(const PeImage& image, std::uint32_t routine, const X86Flow& d
         throw FormatError("body textures: the routine that dresses a creature names no folder of variants");
     }
     table.variant_folder = variant_folder;
+    const X86Machine memory(image);
     for (const auto start : dresser.indexed_tables) {
         const auto* section = image.section_at(start);
-        const auto first = name_at(image, start);
+        const auto first = name_at(memory, start);
         if (section == nullptr || section->executable || !first || first->empty()) {
             continue;
         }
@@ -216,13 +179,13 @@ void read_variants(const PeImage& image, std::uint32_t routine, const X86Flow& d
             variants.body = first_body_with_variants + static_cast<std::int32_t>((at - start) / variant_table_size);
             for (std::uint32_t slot = 0; slot < BodyTextureTable::variant_slots; ++slot) {
                 const auto names = at + 4 * names_of_a_slot * slot;
-                const auto original = name_at(image, names);
+                const auto original = name_at(memory, names);
                 if (!original) {
                     throw FormatError("body textures: a variant without a texture's name");
                 }
                 variants.slots[slot].original = *original;
                 for (std::uint32_t variant = 0; variant < BodyTextureTable::variants_of_a_slot; ++variant) {
-                    const auto substitute = name_at(image, names + 4 * (1 + variant));
+                    const auto substitute = name_at(memory, names + 4 * (1 + variant));
                     if (!substitute) {
                         throw FormatError("body textures: a variant without a substitute's name");
                     }

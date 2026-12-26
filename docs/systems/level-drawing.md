@@ -245,7 +245,7 @@ for sample k, l of the face, at s0 + 64 k and t0 + 64 l on its lightmap axes:
 
 So a wall takes the full colour only where the light touches it, and the spot shrinks and
 dims linearly with the distance of the wall: at half the range it is half as wide and half as
-bright at its centre. `away` is never less than the true distance and up to 12% more, which
+bright at its centre. `distance` is never less than the true distance and up to 12% more, which
 makes the spot an octagon. A sample is only ever raised, each of its three channels by
 itself, and the result is truncated to the five, six and five bits of a sample.
 
@@ -437,6 +437,7 @@ a surface and the camera position.
 ### What a pixel shows
 
 The clock is the game's count of seconds (`00b324e0`), which wraps to zero at 3,600.
+`odl::level::WaterMotion` takes a clock that does not wrap.
 With t its value:
 
 - the bump-map coordinates scroll by the fractional parts of 0.024 t and 0.03 t;
@@ -622,7 +623,7 @@ from the game in this:
 - A trace stops exactly where it hits a wall.
 
 `odl::level::fog_of` makes the fog of a level from its segment's settings and a colour, with
-the end of the walls' range as either release has it, and `Fog::left` is the sum above.
+the end of the walls' range as either release has it, and `Fog::factor` is the sum above.
 `LevelRenderer::fog` and the `fog` of a `ModelRenderer` view take it. All of it is computed
 per pixel: the walls by their view-space depth, the water and the models by their distance
 from the camera. A wall that crosses the start of the fog is clear up to there; the game's

@@ -36,7 +36,7 @@ const float cells_per_tile = 2.0;
 const float noise_strength = 0.140625;
 const float noise_centre = 18.0;
 
-// odl::terrain::laid_on_tile, before the inset.
+// odl::terrain::tile_texture_coordinates, before the inset.
 vec2 tile_texture_coordinates(vec2 within, uint laying) {
     bool mirrored = (laying & 4u) != 0u;
     vec2 at = vec2(mirrored ? 1.0 - within.x : within.x, 1.0 - within.y);

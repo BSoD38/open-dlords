@@ -673,8 +673,6 @@ It does not yet draw:
   has one. A placed prop loops the animation it starts in, all props of a model in one
   pose, and nothing turns one on.
 - The dimming of one gate's sun by the player's position.
-- The Steam release's weather, which greys the fog, and its
-  [sky of models](sky-drawing.md#the-steam-releases-sky-of-models).
 
 ## Open points
 

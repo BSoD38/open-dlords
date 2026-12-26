@@ -19,6 +19,11 @@ struct EmitterKind {
     enum class Blend : std::uint8_t { Additive, Alpha, Multiply };
 
     static constexpr std::size_t max_textures = 3;
+    // Wide enough for the game's kinds, and narrow enough to compute with without overflow.
+    static constexpr std::uint32_t most_particles = 16384;
+    static constexpr float shortest_interval = 0.0002F;
+    static constexpr float longest_interval = 60.0F;
+    static constexpr std::int32_t largest_number = 65536;
 
     std::uint32_t flags = 0;
     std::uint32_t max_particles = 0;
@@ -52,6 +57,7 @@ struct EffectTable {
     static constexpr std::string_view file_name = "effects.odl";
     static constexpr std::size_t max_textures = 1024;
     static constexpr std::size_t max_emitters = 1024;
+    static constexpr std::size_t max_path = 255;
 
     SourceId source;
     // Paths below the game's folder, with forward slashes; empty for a number without a texture.

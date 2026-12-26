@@ -77,6 +77,18 @@ bool has_line_of_sight(const formats::LevelBsp& bsp, const formats::Vec3& from, 
 formats::Vec3 trace(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
                     std::span<const ModelPlacement> placements = {});
 
+// What a light with linear attenuation gives at the centre of an object it reaches.
+struct LightAtCentre {
+    // At least the shortest range that a light is summed with.
+    float range = 0;
+    Colour colour{};
+    // The length of the colour, by which the game picks an object's lights.
+    float strength = 0;
+};
+
+std::optional<LightAtCentre> light_at(const formats::Vec3& position, float range, const Colour& colour,
+                                      const formats::Vec3& centre, float radius, float min_range);
+
 // The lighting of one object in a level, to be summed as docs/systems/model-drawing.md has it.
 struct ObjectLighting {
     struct Light {

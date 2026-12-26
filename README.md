@@ -33,7 +33,8 @@ newer; with an older CMake, pass `-j` and the number of tests to run at a time.
 
 The `debug` preset builds with AddressSanitizer and UBSan, lightly optimised.
 
-Tests that read real game data run only when these variables point at your installs:
+Tests that read real game data run only when these variables point at your installs, and count
+as skipped otherwise. So do the tests that draw, on a machine without a GPU:
 
 ```sh
 export DLORDS_COLLECTORS_DIR="/path/to/Dungeon Lords"   # Collector's Edition

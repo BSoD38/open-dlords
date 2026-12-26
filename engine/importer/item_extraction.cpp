@@ -11,7 +11,6 @@
 
 namespace odl::importer {
 
-using formats::ByteReader;
 using formats::FormatError;
 
 namespace {
@@ -20,10 +19,6 @@ constexpr std::size_t minimum_constant_stores = 256;
 constexpr std::uint64_t step_limit = 4'000'000;
 constexpr std::uint32_t maximum_items = 0xFFFF;
 
-std::uint32_t read_u32(std::span<const std::byte> bytes, std::size_t offset) {
-    return ByteReader(bytes.subspan(offset, 4)).read<std::uint32_t>();
-}
-
 // Addresses of `MOV word ptr [address], imm16` instructions. The builder is made of
 // thousands of them, and hardly any other code uses the form.
 std::vector<std::uint32_t> constant_stores(const PeImage& image, const PeImage::Section& section) {
@@ -31,7 +26,7 @@ std::vector<std::uint32_t> constant_stores(const PeImage& image, const PeImage::
     std::vector<std::uint32_t> found;
     for (std::size_t i = 0; i + 9 <= code.size(); ++i) {
         if (code[i] == std::byte{0x66} && code[i + 1] == std::byte{0xC7} && code[i + 2] == std::byte{0x05} &&
-            image.section_at(read_u32(code, i + 3)) != nullptr) {
+            image.section_at(image.number_at(section.address + static_cast<std::uint32_t>(i) + 3)) != nullptr) {
             found.push_back(section.address + static_cast<std::uint32_t>(i));
         }
     }

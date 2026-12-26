@@ -5,6 +5,7 @@
 #include "engine/formats/code_file.h"
 #include "engine/formats/npc_pak.h"
 #include "engine/formats/string_table.h"
+#include "engine/formats/text.h"
 #include "engine/formats/text_pak.h"
 
 #include <doctest/doctest.h>
@@ -23,6 +24,29 @@ TEST_CASE("ByteReader reads little-endian values and rejects overruns") {
     CHECK_THROWS_AS(reader.read<std::uint8_t>(), FormatError);
     CHECK_THROWS_AS(reader.slice(4, 3), FormatError);
     CHECK_THROWS_AS(reader.seek(7), FormatError);
+}
+
+TEST_CASE("number_from takes a number only when it is the whole text") {
+    CHECK(number_from<std::uint32_t>("42") == 42U);
+    CHECK(number_from<std::int32_t>("-7") == -7);
+    CHECK(number_from<float>("-1.5e2") == -150.0F);
+    CHECK(number_from<float>("384") == 384.0F);
+    for (const auto* text : {"", " 4", "4 ", "4x", "x", "-", "nan", "inf", "1e99"}) {
+        CAPTURE(text);
+        CHECK_FALSE(number_from<std::uint32_t>(text).has_value());
+        CHECK_FALSE(number_from<float>(text).has_value());
+    }
+    CHECK_FALSE(number_from<std::uint32_t>("-1").has_value());
+    CHECK_FALSE(number_from<std::uint8_t>("256").has_value());
+}
+
+TEST_CASE("case is ignored in the letters A to Z alone") {
+    CHECK(lower("Inn21.BSP") == "inn21.bsp");
+    CHECK(same_ignoring_case("INN", "inn"));
+    CHECK_FALSE(same_ignoring_case("inn", "inn2"));
+    CHECK_FALSE(same_ignoring_case("[", "{"));
+    CHECK(starts_with_ignoring_case("Inn21", "INN"));
+    CHECK_FALSE(starts_with_ignoring_case("In", "INN"));
 }
 
 TEST_CASE("StringTable") {

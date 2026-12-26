@@ -3,7 +3,6 @@
 #include "engine/data/imported_file.h"
 #include "engine/data/model_table.h"
 
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -35,7 +34,7 @@ inline std::vector<Model::Animation> read_animations(formats::ByteReader& reader
 
 inline void append_model(std::vector<std::byte>& file, const Model& model) {
     append_text(file, model.file);
-    append(file, std::bit_cast<std::uint32_t>(model.scale), 4);
+    append_float(file, model.scale);
     append(file, (model.leaves ? HasLeaves : 0) | (model.second_leaves ? HasSecondLeaves : 0), 1);
     if (model.leaves) {
         append(file, *model.leaves, 2);

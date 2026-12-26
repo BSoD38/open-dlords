@@ -17,8 +17,7 @@ constexpr float full = 255.0F;
 
 // How much of a light reaches a point: all of it at the light, none from its radius on.
 float reaching(const GroundLight& light, const Vec3& point) {
-    const Vec3 away{point.x - light.position.x, point.y - light.position.y, point.z - light.position.z};
-    const float distance = std::sqrt(away.x * away.x + away.y * away.y + away.z * away.z);
+    const float distance = length(point - light.position);
     return light.radius > 0.0F && distance <= light.radius ? 1.0F - distance / light.radius : 0.0F;
 }
 

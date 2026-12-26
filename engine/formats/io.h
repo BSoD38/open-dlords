@@ -5,10 +5,16 @@
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
 namespace odl::formats {
+
+// UTF-8 on every system. The narrow strings of std::filesystem are in the code page on Windows,
+// where a name outside it cannot be converted.
+std::string text_of(const std::filesystem::path& path);
+std::filesystem::path path_of(std::string_view utf8);
 
 std::vector<std::byte> read_file(const std::filesystem::path& path);
 // `size` bytes from `offset` on. A file that ends before that is an error.

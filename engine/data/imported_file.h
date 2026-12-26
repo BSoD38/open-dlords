@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -19,6 +20,10 @@ inline void append(std::vector<std::byte>& bytes, std::uint64_t value, std::size
     for (std::size_t i = 0; i < width; ++i) {
         bytes.push_back(static_cast<std::byte>(value >> (8 * i)));
     }
+}
+
+inline void append_float(std::vector<std::byte>& bytes, float value) {
+    append(bytes, std::bit_cast<std::uint32_t>(value), 4);
 }
 
 // A string of up to 255 characters, length-prefixed.

@@ -1,6 +1,7 @@
 #include "engine/formats/gr2.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/crc32.h"
 #include "engine/formats/gr2_compression.h"
 
 #include <algorithm>
@@ -67,18 +68,6 @@ FileInfo read_file_info(std::span<const std::byte> file) {
     info.tag = reader.read<std::uint32_t>();
     return info;
 }
-
-constexpr std::array<std::uint32_t, 256> crc32_table = [] {
-    std::array<std::uint32_t, 256> table{};
-    for (std::uint32_t i = 0; i < 256; ++i) {
-        std::uint32_t value = i;
-        for (int bit = 0; bit < 8; ++bit) {
-            value = (value >> 1) ^ ((value & 1) != 0 ? 0xEDB88320u : 0);
-        }
-        table[i] = value;
-    }
-    return table;
-}();
 
 std::uint32_t size_of(Gr2Kind kind) {
     switch (kind) {
@@ -198,11 +187,7 @@ std::uint32_t Gr2File::checksum(std::span<const std::byte> file) {
     if (start > file.size()) {
         throw FormatError("gr2: no sections in the file");
     }
-    std::uint32_t crc = 0xFFFFFFFF;
-    for (const std::byte byte : file.subspan(start)) {
-        crc = (crc >> 8) ^ crc32_table[(crc ^ std::to_integer<std::uint32_t>(byte)) & 0xFF];
-    }
-    return ~crc;
+    return crc32(file.subspan(start));
 }
 
 Gr2File Gr2File::parse(std::span<const std::byte> file) {

@@ -3,7 +3,6 @@
 #include "engine/data/imported_file.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <functional>
 
@@ -83,18 +82,6 @@ void require_whole(const PropLightTable& table) {
     }
 }
 
-LightFactors factors_by(const PropLightTable& table, const std::vector<std::uint16_t>& by_their_models,
-                        const std::vector<std::uint16_t>& unlit_highlight, std::uint16_t kind, const Model& model) {
-    if (holds(by_their_models, kind)) {
-        return model.light;
-    }
-    LightFactors factors = table.usual;
-    if (holds(unlit_highlight, kind)) {
-        factors.specular = 0.0F;
-    }
-    return factors;
-}
-
 std::vector<std::uint16_t> read_kinds(ByteReader& reader) {
     const auto count = reader.read<std::uint32_t>();
     if (count > PropLightTable::max_kinds) {
@@ -122,10 +109,6 @@ bool read_flag(ByteReader& reader) {
     return flag == 1;
 }
 
-void append_number(std::vector<std::byte>& file, float number) {
-    append(file, std::bit_cast<std::uint32_t>(number), 4);
-}
-
 PropAnchor read_anchor(ByteReader& reader) {
     PropAnchor anchor;
     anchor.kind = reader.read<std::uint16_t>();
@@ -146,7 +129,7 @@ void append_anchor(std::vector<std::byte>& file, const PropAnchor& anchor) {
     append_text(file, anchor.bone);
     for (const float number : {anchor.of_bone, anchor.of_prop, anchor.offset.x, anchor.offset.y, anchor.offset.z,
                                anchor.rise_by_height, anchor.ahead, anchor.aside}) {
-        append_number(file, number);
+        append_float(file, number);
     }
 }
 
@@ -163,11 +146,14 @@ std::vector<PropLight> PropLightTable::of(std::uint16_t kind, bool has_emitter) 
 }
 
 LightFactors PropLightTable::factors_of(std::uint16_t kind, const Model& model) const {
-    return factors_by(*this, lit_by_their_models, without_specular, kind, model);
-}
-
-LightFactors PropLightTable::outdoor_factors_of(std::uint16_t kind, const Model& model) const {
-    return factors_by(*this, outdoors_lit_by_their_models, outdoors_without_highlight, kind, model);
+    if (holds(lit_by_their_models, kind)) {
+        return model.light;
+    }
+    LightFactors factors = usual;
+    if (holds(without_specular, kind)) {
+        factors.specular = 0.0F;
+    }
+    return factors;
 }
 
 PropAnchor PropLightTable::emitter_anchor(std::uint16_t kind) const {
@@ -262,12 +248,12 @@ std::vector<std::byte> PropLightTable::serialize() const {
         for (const auto channel : light.colour) {
             append(file, channel, 1);
         }
-        append_number(file, light.range);
+        append_float(file, light.range);
         append(file, light.on_walls ? 1 : 0, 1);
     }
-    append_number(file, usual.diffuse);
-    append_number(file, usual.specular);
-    append_number(file, usual.ambient);
+    append_float(file, usual.diffuse);
+    append_float(file, usual.specular);
+    append_float(file, usual.ambient);
     append_kinds(file, lit_by_their_models);
     append_kinds(file, without_specular);
     append_kinds(file, outdoors_lit_by_their_models);
@@ -279,7 +265,7 @@ std::vector<std::byte> PropLightTable::serialize() const {
     append(file, emitter_setups.size(), 4);
     for (const auto& setup : emitter_setups) {
         append(file, setup.kind, 2);
-        append_number(file, setup.scale);
+        append_float(file, setup.scale);
         for (const auto& texture : setup.textures) {
             append(file, texture.value_or(no_texture), 2);
         }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <SDL3/SDL.h>
 #include <glm/glm.hpp>
 
 #include <optional>
@@ -32,3 +33,32 @@ struct Fly {
     void turn(float right, float up);
     void face(glm::vec3 target);
 };
+
+// The mouse and the keys that move a camera.
+class FlyingInput {
+public:
+    // In the camera's units a second.
+    explicit FlyingInput(float speed) : speed_(speed) {}
+
+    // Turns the camera as it is dragged, and changes the speed by the wheel.
+    void handle(const SDL_Event& event, Fly& camera);
+    // Turns the camera by the arrows held for `seconds`, and returns how far the other keys held
+    // move it to the right, up and ahead.
+    glm::vec3 hold(float seconds, Fly& camera) const;
+
+private:
+    float speed_;
+};
+
+// Cycles what a renderer shows: textured and lit, then textures alone, then lighting alone.
+template <typename Renderer>
+void show_next_part(Renderer& renderer) {
+    if (renderer.textured && renderer.lit) {
+        renderer.lit = false;
+    } else if (renderer.textured) {
+        renderer.textured = false;
+        renderer.lit = true;
+    } else {
+        renderer.textured = true;
+    }
+}

@@ -1,15 +1,16 @@
 #include "level_library.h"
 
+#include "game_files.h"
+
 #include "engine/formats/io.h"
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_lighting.h"
 #include "engine/formats/level_navigation.h"
 #include "engine/formats/level_objects.h"
 #include "engine/formats/level_textures.h"
+#include "engine/formats/text.h"
 
 #include <algorithm>
-#include <cctype>
-#include <iostream>
 #include <optional>
 #include <stdexcept>
 
@@ -18,42 +19,32 @@ using namespace odl;
 
 namespace {
 
-constexpr std::string_view water_folder = "waterart";
-constexpr std::string_view wave_height_map = "WaterbumpB01.bmp";
-constexpr std::string_view default_reflection = "skywrapE.bmp";
-constexpr std::string_view steam_executable = "DLSteamEdition.exe";
+using formats::same_ignoring_case;
 
-std::string lower(std::string_view text) {
-    std::string result(text);
-    std::transform(result.begin(), result.end(), result.begin(),
-                   [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
-    return result;
-}
-
-// The environment map that the first segment with the level has its water reflect.
+// The environment map that the first segment with the level has its water reflect; empty where
+// none names one.
 std::string reflection_of(const data::SegmentTable* segments, const std::string& level) {
     if (segments != nullptr) {
-        const auto wanted = lower(level);
         for (const auto& segment : segments->segments) {
             const bool holds_it = std::ranges::any_of(
-                segment.levels, [&](const data::SegmentLevel& candidate) { return lower(candidate.name) == wanted; });
+                segment.levels,
+                [&](const data::SegmentLevel& candidate) { return same_ignoring_case(candidate.name, level); });
             if (holds_it && segment.settings && !segment.settings->water_texture.empty()) {
                 return segment.settings->water_texture;
             }
         }
     }
-    return std::string(default_reflection);
+    return {};
 }
 
 // The first segment with the level that sets something while the party is on it.
 std::optional<Level::Home> home_of(const data::SegmentTable* segments, const std::string& level) {
     if (segments != nullptr) {
-        const auto wanted = lower(level);
         for (std::size_t number = 0; number < segments->segments.size(); ++number) {
             const auto& segment = segments->segments[number];
             for (std::size_t i = 0; i < segment.levels.size(); ++i) {
                 const auto& candidate = segment.levels[i];
-                if (lower(candidate.name) == wanted && (candidate.settings || segment.settings)) {
+                if (same_ignoring_case(candidate.name, level) && (candidate.settings || segment.settings)) {
                     return Level::Home{number, i + 1, double{data::SegmentLevel::cell_size} * candidate.x,
                                        double{data::SegmentLevel::cell_size} * candidate.z};
                 }
@@ -67,7 +58,7 @@ std::optional<Level::Home> home_of(const data::SegmentTable* segments, const std
 
 LevelLibrary::LevelLibrary(fs::path game_dir, LevelTables tables, const data::SegmentTable* segments)
     : game_dir_(std::move(game_dir)), tables_(tables), segments_(segments),
-      steam_release_(formats::find_file_ignoring_case(game_dir_, steam_executable).has_value()) {
+      steam_release_(is_steam_release(game_dir_)) {
     if (const auto kinds = formats::find_file_ignoring_case(game_dir_, "D6PROP.DAT");
         tables_.models != nullptr && kinds) {
         prop_kinds_ = formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size);
@@ -77,45 +68,26 @@ LevelLibrary::LevelLibrary(fs::path game_dir, LevelTables tables, const data::Se
         monsters_ = formats::RecordTable::parse(formats::read_file(*monsters), formats::MonsterRecord::size);
     }
     for (const auto& entry : fs::directory_iterator(game_dir_)) {
-        if (entry.is_regular_file() && lower(entry.path().extension().string()) == ".bsp") {
-            names_.push_back(entry.path().stem().string());
+        if (entry.is_regular_file() && same_ignoring_case(formats::text_of(entry.path().extension()), ".bsp")) {
+            names_.push_back(formats::text_of(entry.path().stem()));
         }
     }
     std::sort(names_.begin(), names_.end(),
-              [](const std::string& a, const std::string& b) { return lower(a) < lower(b); });
+              [](const std::string& a, const std::string& b) { return formats::lower(a) < formats::lower(b); });
 }
 
 std::size_t LevelLibrary::find(std::string_view name) const {
-    auto wanted = lower(name);
+    auto wanted = formats::lower(name);
     if (wanted.ends_with(".bsp")) {
         wanted.resize(wanted.size() - 4);
     }
-    const auto found = std::find_if(names_.begin(), names_.end(),
-                                    [&wanted](const std::string& candidate) { return lower(candidate) == wanted; });
+    const auto found = std::find_if(names_.begin(), names_.end(), [&wanted](const std::string& candidate) {
+        return same_ignoring_case(candidate, wanted);
+    });
     if (found == names_.end()) {
-        throw std::runtime_error("no level named " + std::string(name) + " in " + game_dir_.string());
+        throw std::runtime_error("no level named " + std::string(name) + " in " + formats::text_of(game_dir_));
     }
     return static_cast<std::size_t>(found - names_.begin());
-}
-
-std::optional<level::WaterTextures> LevelLibrary::water_of(const std::string& level) const {
-    const auto mirrored = reflection_of(segments_, level);
-    try {
-        const auto folder = formats::find_file_ignoring_case(game_dir_, water_folder);
-        const auto image = [&](std::string_view name) {
-            const auto path = folder ? formats::find_file_ignoring_case(*folder, name) : std::nullopt;
-            if (!path) {
-                throw std::runtime_error("no " + std::string(water_folder) + "/" + std::string(name));
-            }
-            return formats::read_file(*path);
-        };
-        return level::WaterTextures{
-            formats::read_bmp_with_alpha(image(mirrored)),
-            level::WaveBumpMap::from_heights(formats::read_indexed_bmp(image(wave_height_map)))};
-    } catch (const std::exception& error) {
-        std::cerr << "dlview: " << level << ": no water, " << error.what() << '\n';
-        return std::nullopt;
-    }
 }
 
 Level LevelLibrary::load(std::size_t index) const {
@@ -124,7 +96,7 @@ Level LevelLibrary::load(std::size_t index) const {
     const auto needed = [&](const char* extension) {
         const auto path = file(extension);
         if (!path) {
-            throw std::runtime_error("no " + name + extension + " in " + game_dir_.string());
+            throw std::runtime_error("no " + name + extension + " in " + formats::text_of(game_dir_));
         }
         return formats::read_file(*path);
     };
@@ -198,7 +170,7 @@ Level LevelLibrary::load(std::size_t index) const {
     }
     level.doors = level::doors_of(bsp);
     if (level.mesh.water_faces != 0) {
-        level.water = water_of(name);
+        level.water = water_textures(game_dir_, reflection_of(segments_, name));
     }
     if (level.home) {
         level.settings = segments_->segments[level.home->segment].settings_on(level.home->number);

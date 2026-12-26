@@ -130,14 +130,6 @@ struct Decoded {
     throw FormatError(text);
 }
 
-std::uint32_t little_endian(const PeImage& image, std::uint32_t address, std::uint32_t bytes) {
-    std::uint32_t value = 0;
-    for (std::uint32_t i = 0; i < bytes; ++i) {
-        value |= std::uint32_t{image.byte_at(address + i)} << (8 * i);
-    }
-    return value;
-}
-
 Decoded decode(const PeImage& image, std::uint32_t address) {
     std::uint32_t at = address;
     int operand_bytes = 4;
@@ -174,18 +166,18 @@ Decoded decode(const PeImage& image, std::uint32_t address) {
             if (mode == 0 && (sib & 7) == 5) {
                 const bool index_times_four = (sib >> 6) == 2 && ((sib >> 3) & 7) != 4;
                 if (index_times_four) {
-                    decoded.indexed_table = little_endian(image, at, 4);
+                    decoded.indexed_table = image.number_at(at);
                     decoded.jumps_through_table = !decoded.two_byte_opcode && opcode == 0xFF && ((modrm >> 3) & 7) == 4;
                 }
                 at += 4;
             }
         } else if (mode == 0 && rm == 5) {
             if (opcode == 0x8B && !decoded.two_byte_opcode && operand_bytes == 4) {
-                decoded.loaded_global = little_endian(image, at, 4);
+                decoded.loaded_global = image.number_at(at);
             }
             const bool with_a_number = opcode == 0x80 || opcode == 0x81 || opcode == 0x83;
             if (with_a_number && !decoded.two_byte_opcode && ((modrm >> 3) & 7) == 7) {
-                decoded.compared_global = little_endian(image, at, 4);
+                decoded.compared_global = image.number_at(at);
             }
             at += 4;
         }
@@ -201,7 +193,7 @@ Decoded decode(const PeImage& image, std::uint32_t address) {
     immediate_bytes += (shape & Imm16) != 0 ? 2 : 0;
     immediate_bytes += (shape & ImmOperand) != 0 ? static_cast<std::uint32_t>(operand_bytes) : 0;
     immediate_bytes += (shape & ImmAddress) != 0 ? 4 : 0;
-    decoded.immediate = little_endian(image, at, std::min<std::uint32_t>(immediate_bytes, 4));
+    decoded.immediate = image.number_at(at, std::min<std::uint32_t>(immediate_bytes, 4));
     if (opcode == 0xA1 && !decoded.two_byte_opcode && operand_bytes == 4) {
         decoded.loaded_global = decoded.immediate;
     }
@@ -248,6 +240,14 @@ X86Routine x86_read_routine(const PeImage& image, std::uint32_t entry) {
         address += static_cast<std::uint32_t>(instruction.length);
     }
     throw FormatError("x86: no return found after a function entry");
+}
+
+std::uint32_t StackReleases::of(std::uint32_t routine) {
+    auto found = known_.find(routine);
+    if (found == known_.end()) {
+        found = known_.emplace(routine, x86_read_routine(image_, routine).stack_release).first;
+    }
+    return found->second;
 }
 
 X86Flow x86_follow_routine(const PeImage& image, std::uint32_t entry) {

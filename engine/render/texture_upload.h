@@ -10,8 +10,6 @@
 
 namespace odl::render {
 
-VkShaderModule make_shader(const Device& device, std::span<const std::uint32_t> code);
-
 // What follows uploads images with the next commands submitted and waits for nothing: a shader
 // samples them from the next frame on.
 
@@ -38,7 +36,7 @@ void fill_rgb565(const Device& device, const Image& texture_array, std::uint32_t
                  std::span<const std::vector<std::uint16_t>> levels);
 
 // A texture array of images of one size, each with a full mip chain down to one pixel. Throws a
-// RenderError for none, or for images that differ in size.
+// RenderError for none, for images that differ in size, or for more than the device supports.
 Image upload_texture_array(const Device& device, std::span<const formats::Image> images);
 
 } // namespace odl::render

@@ -1,6 +1,7 @@
 #include "engine/importer/texture_extraction.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/text.h"
 #include "engine/importer/code_search.h"
 #include "engine/importer/x86_machine.h"
 
@@ -15,6 +16,8 @@ namespace odl::importer {
 using data::TextureRules;
 using data::TextureTraits;
 using formats::FormatError;
+using formats::lower;
+using formats::same_ignoring_case;
 
 namespace {
 
@@ -48,36 +51,6 @@ constexpr GameFlag game_flags[] = {
 // Of the three pixel formats the game makes textures in.
 constexpr std::uint32_t format_with_alpha = 0;
 constexpr std::uint32_t format_without_alpha = 2;
-
-constexpr char upper(char c) {
-    return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
-}
-
-bool same_ignoring_case(std::string_view a, std::string_view b) {
-    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) { return upper(x) == upper(y); });
-}
-
-std::string lower(std::string_view text) {
-    std::string result(text);
-    std::transform(result.begin(), result.end(), result.begin(),
-                   [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
-    return result;
-}
-
-std::optional<std::string> text_at(const X86Machine& machine, std::uint32_t address) {
-    std::string text;
-    try {
-        for (; text.size() <= longest_text; ++address) {
-            const auto c = static_cast<char>(machine.read(address, 1).front());
-            if (c == '\0') {
-                return text;
-            }
-            text.push_back(c);
-        }
-    } catch (const FormatError&) {
-    }
-    return std::nullopt;
-}
 
 void write_text(X86Machine& machine, std::uint32_t address, std::string_view text) {
     for (std::size_t start = 0; start < text.size(); start += 4) {
@@ -207,7 +180,7 @@ private:
                     m.set_reg(X86Machine::EAX, character >= 'a' && character <= 'z' ? first - ('a' - 'A') : first);
                     return true;
                 }
-                const auto current = text_at(m, name_at);
+                const auto current = m.text(name_at, longest_text);
                 const auto second = m.read_u32(stack + 4);
                 if (!current) {
                     return lost();
@@ -218,7 +191,7 @@ private:
                               dot == std::string::npos ? 0 : name_at + static_cast<std::uint32_t>(dot));
                     return true;
                 }
-                const auto text = text_at(m, second);
+                const auto text = m.text(second, longest_text);
                 if (!text || text->empty()) {
                     return lost();
                 }
@@ -323,22 +296,10 @@ TextureRules rules_read_by(const NameRoutine& routine) {
 } // namespace
 
 TextureRules extract_texture_rules(const PeImage& image) {
-    for (const auto tag : find_text(image, sought_tag)) {
-        for (const auto& section : image.sections()) {
-            if (!section.executable) {
-                continue;
-            }
-            for (const auto push : pushes_of(image, section, tag)) {
-                for (const auto entry : call_targets_up_to(image, section, push)) {
-                    if (push - entry > farthest_tag_from_entry) {
-                        break;
-                    }
-                    NameRoutine routine(image, entry);
-                    if (routine.learn()) {
-                        return rules_read_by(routine);
-                    }
-                }
-            }
+    for (const auto& mention : routines_mentioning(image, find_text(image, sought_tag), farthest_tag_from_entry)) {
+        NameRoutine routine(image, mention.entry);
+        if (routine.learn()) {
+            return rules_read_by(routine);
         }
     }
     throw FormatError("textures: no routine in the executable reads a texture's traits from its name");

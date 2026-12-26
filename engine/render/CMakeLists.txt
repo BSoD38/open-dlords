@@ -8,6 +8,7 @@ odl_module(render
         ground_lights.cpp
         level_renderer.cpp
         model_renderer.cpp
+        pipeline.cpp
         scenery_renderer.cpp
         culling.cpp
         sky_renderer.cpp

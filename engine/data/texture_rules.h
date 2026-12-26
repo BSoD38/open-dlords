@@ -36,6 +36,9 @@ struct TextureTraits {
     bool operator==(const TextureTraits&) const = default;
 };
 
+// In words, as the tools show them.
+std::string description_of(const TextureTraits& traits);
+
 // The rules by which the game reads a texture's traits from its file name: tags at the
 // start of a name, the same in every release, and the names that the executable lists,
 // which the importer takes from it.

@@ -8,6 +8,7 @@
 
 #include "engine/formats/io.h"
 #include "engine/formats/image.h"
+#include "engine/formats/text.h"
 #include "engine/render/device.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
@@ -18,7 +19,6 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -38,6 +38,7 @@ namespace {
 
 constexpr float still_frame = 1.0F / 60.0F;
 constexpr std::size_t largest_crowd = 10000;
+constexpr float longest_seconds = 3600.0F;
 
 struct Options {
     fs::path game_dir;
@@ -126,7 +127,8 @@ int usage() {
                  "                        levers go down and crates break as the level is shown\n"
                  "  --launch <effect>     Launch an effect that lights what it passes from the camera\n"
                  "                        as a level or the overworld is shown: fire, bolt, shadow,\n"
-                 "                        orb or swirl. With --seconds, it has lived that long\n"
+                 "                        orb or swirl. With --seconds, it has lived that long. Not\n"
+                 "                        with --no-props in a level\n"
                  "  --no-water            Show a level or the overworld without its water\n"
                  "  --no-party-light      Show a level or the overworld without the light that a\n"
                  "                        member of the party carries, which the camera carries here\n"
@@ -162,7 +164,8 @@ int usage() {
                  "  --animation <file>    Play the animation of another file of grn_model on the model\n"
                  "  --once                Play the animation once and hold its last frame, without looping\n"
                  "  --seconds <s>         With --shot: how long the animation and the scrolling\n"
-                 "                        textures have run, and a level's water and props\n"
+                 "                        textures have run, and a level's water and props, 3600 at\n"
+                 "                        most\n"
                  "  --back-to-front       Sort alpha-blended triangles back to front, not as the game does\n"
                  "  --clear-undefined     Leave out textures whose alpha the game reads from memory\n"
                  "                        that nothing wrote, as it does when that memory is fresh\n"
@@ -185,27 +188,29 @@ int usage() {
                  "to look around, N and P for the next and the previous waypoint, Page Up and Page\n"
                  "Down for the level before and after, R to go back to the start, L for the walls lit,\n"
                  "unlit and as light alone, M to move the lightmaps where their samples were taken and\n"
-                 "back, O for the props, F to open and to shut the doors, U to turn the prop ahead on\n"
-                 "and off, K for every prop that can be, H to hide and to show the water, T for the\n"
-                 "party's light, G for the fog, Y for the sky, Home and End for the weather before\n"
+                 "back, O for the props, X for the monsters, J for their gear, I for the items, F to\n"
+                 "open and to shut the doors, U to turn the prop ahead on and off, K for every prop\n"
+                 "that can be, H to hide and to show the water, T for the party's light, 1 to 5 to\n"
+                 "launch an effect, G for the fog, Y for the sky, Home and End for the weather before\n"
                  "and after, Escape to leave.\n\n"
                  "Over the overworld: the same keys to move and to look around, N and P for the next\n"
                  "and the previous arrival, Page Up and Page Down for the hour before and after, R to\n"
                  "go back to the start, L for the ground lit, unlit and as light alone, K for the\n"
-                 "roads, H for the water, T for the party's light, G for the fog, Y for the sky, Home\n"
-                 "and End for the weather before and after, V and C to raise and to lower the view\n"
+                 "roads, H for the water, O for the scenery's props, U for the ground cover, B for the\n"
+                 "placed props, X for the monsters, J for their gear, I for the items, T for the\n"
+                 "party's light, 1 to 5 to launch an effect, G for the fog, Y for the sky, Home and\n"
+                 "End for the weather before and after, V and C to raise and to lower the view\n"
                  "distance by a quarter, Escape to leave.\n";
     return 2;
 }
 
 template <typename Number>
 Number number(std::string_view text, const char* what) {
-    Number value{};
-    const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
+    const auto value = formats::number_from<Number>(text);
+    if (!value) {
         throw std::runtime_error(std::string("not ") + what + ": " + std::string(text));
     }
-    return value;
+    return *value;
 }
 
 float radians(std::string_view degrees) {
@@ -235,7 +240,7 @@ fs::path default_import_dir() {
     if (folder == nullptr) {
         throw std::runtime_error("no folder for the imported data; give one with --import-dir");
     }
-    const fs::path path = fs::path(folder) / "imported";
+    const fs::path path = formats::path_of(folder) / "imported";
     SDL_free(folder);
     return path;
 }
@@ -393,11 +398,15 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         options.field_of_view_degrees &&
         !(*options.field_of_view_degrees >= 1.0 && *options.field_of_view_degrees <= 179.0);
     if (names.empty() || names.size() > 2 || names_a_model_twice || options.orbit.zoom <= 0.0F ||
-        options.seconds < 0.0F || (options.style && *options.style >= data::BodyTable::style_count) ||
+        !(options.seconds >= 0.0F && options.seconds <= longest_seconds) ||
+        (options.style && *options.style >= data::BodyTable::style_count) ||
         not_for_what_is_shown || (options.unlit && options.light_alone) || doors_too_far || no_such_hour ||
         no_such_field_of_view ||
         bad_view_distance || (options.crowd && (*options.crowd == 0 || *options.crowd > largest_crowd))) {
         return std::nullopt;
+    }
+    if (options.level && options.no_props && options.launch) {
+        throw std::runtime_error("--launch needs the import, which a level shown with --no-props does without");
     }
     options.game_dir = fs::path(names[0]);
     options.model = names.size() == 2 ? std::string(names[1]) : std::string();
@@ -446,7 +455,7 @@ public:
             wanted = (wanted + (direction > 0 ? 1 : count - 1)) % count;
         }
         index_ = wanted;
-        std::cout << library_.files()[index_].filename().string() << " (" << index_ + 1 << " of " << count
+        std::cout << formats::text_of(library_.files()[index_].filename()) << " (" << index_ + 1 << " of " << count
                   << "): " << report;
         renderer_.load(std::move(drawable));
         bodies_ = library_.bodies_of(index_);
@@ -500,9 +509,7 @@ public:
     }
 
     void draw(VkCommandBuffer commands, VkExtent2D extent) const {
-        const float aspect =
-            extent.height == 0 ? 1.0F : static_cast<float>(extent.width) / static_cast<float>(extent.height);
-        auto view = orbit_.view(aspect);
+        auto view = orbit_.view(aspect(extent));
         view.leaves = model::leaf_sway_at(wind_seconds);
         renderer_.draw(commands, extent, view, instances_);
     }
@@ -518,8 +525,8 @@ public:
     }
 
     std::string title() const {
-        auto title = library_.files()[index_].filename().string() + " (" + std::to_string(index_ + 1) + " of " +
-                     std::to_string(library_.files().size()) + ")";
+        auto title = formats::text_of(library_.files()[index_].filename()) + " (" + std::to_string(index_ + 1) +
+                     " of " + std::to_string(library_.files().size()) + ")";
         if (!bodies_.empty()) {
             title += ", body " + std::to_string(bodies_[body_]);
             title += style_ ? " in style " + std::to_string(*style_) : "";
@@ -540,7 +547,7 @@ private:
     static constexpr std::uint8_t armed_stance = 9;
 
     static std::string name(const ModelLibrary::Animations::Entry& entry) {
-        return (entry.number ? std::to_string(*entry.number) + " " : "") + entry.file.filename().string();
+        return (entry.number ? std::to_string(*entry.number) + " " : "") + formats::text_of(entry.file.filename());
     }
 
     void take_body(std::size_t index) {
@@ -671,7 +678,7 @@ int shoot(const Options& options, const ModelLibrary& library, std::size_t index
     const auto draw = [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); };
     const auto image = target.render(draw, background);
     formats::write_file(*options.shot, formats::encode_png(image));
-    std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
+    std::cout << "wrote " << formats::text_of(*options.shot) << " with " << device.name() << '\n';
     if (options.frames) {
         const auto advance = [&](float seconds) {
             renderer.advance(seconds);
@@ -728,9 +735,12 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
                 }
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
-                orbit.zoom *= event.wheel.y > 0 ? zoom_per_notch : 1.0F / zoom_per_notch;
+                orbit.zoom *= std::pow(zoom_per_notch, event.wheel.y);
                 break;
             case SDL_EVENT_KEY_DOWN:
+                if (is_unwanted_repeat(event.key)) {
+                    break;
+                }
                 switch (event.key.key) {
                 case SDLK_ESCAPE:
                     running = false;
@@ -911,7 +921,7 @@ int main(int argc, char** argv) {
         }
         const ModelLibrary library(options->game_dir, options->import_dir);
         if (library.files().empty()) {
-            throw std::runtime_error("no models in " + options->game_dir.string());
+            throw std::runtime_error("no models in " + formats::text_of(options->game_dir));
         }
         const auto index = options->body            ? library.file_of_body(*options->body)
                            : options->model.empty() ? 0

@@ -28,10 +28,10 @@ using namespace odl::formats;
 namespace {
 
 std::vector<std::byte> read_companion(const fs::path& bsp, const std::string& extension) {
-    const auto name = bsp.stem().string() + "." + extension;
+    const auto name = text_of(bsp.stem()) + "." + extension;
     const auto path = find_file_ignoring_case(bsp.parent_path().empty() ? fs::path(".") : bsp.parent_path(), name);
     if (!path) {
-        throw std::runtime_error("no " + name + " beside " + bsp.string());
+        throw std::runtime_error("no " + name + " beside " + text_of(bsp));
     }
     return read_file(*path);
 }
@@ -175,7 +175,7 @@ int cmd_levelobj(std::span<const std::string> args) {
     const fs::path out_dir(args[1]);
     const auto bsp = LevelBsp::parse(read_file(bsp_path));
     const auto textures = LevelTextures::parse(read_companion(bsp_path, "twd")).textures;
-    const auto stem = bsp_path.stem().string();
+    const auto stem = text_of(bsp_path.stem());
     fs::create_directories(out_dir / "textures");
 
     std::ofstream materials(out_dir / (stem + ".mtl"));
@@ -220,8 +220,10 @@ int cmd_levelobj(std::span<const std::string> args) {
             obj << '\n';
         }
     }
+    obj.close();
+    materials.close();
     if (!obj || !materials) {
-        throw std::runtime_error("cannot write to " + out_dir.string());
+        throw std::runtime_error("cannot write to " + text_of(out_dir));
     }
     std::cout << bsp.faces.size() << " faces, " << textures.size() << " textures\n";
     return 0;

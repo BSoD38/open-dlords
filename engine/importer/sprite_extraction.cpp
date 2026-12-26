@@ -18,7 +18,7 @@ using formats::FormatError;
 namespace {
 
 constexpr std::string_view path_pattern = "sprites/%s";
-constexpr std::uint32_t farthest_push_from_entry = 0x100;
+constexpr std::uint32_t farthest_pattern_from_entry = 0x100;
 constexpr std::uint64_t step_limit = 1'000;
 
 // The one layout of a record that the importer knows, the same in both releases.
@@ -110,22 +110,10 @@ SpriteKindTable table_at(const PeImage& image, std::uint32_t address) {
 } // namespace
 
 SpriteKindTable extract_sprite_kinds(const PeImage& image) {
-    const auto patterns = find_text(image, path_pattern);
-    for (const auto& section : image.sections()) {
-        if (!section.executable) {
-            continue;
-        }
-        for (const auto pattern : patterns) {
-            for (const auto push : pushes_of(image, section, pattern)) {
-                for (const auto entry : call_targets_up_to(image, section, push)) {
-                    if (push - entry > farthest_push_from_entry) {
-                        break;
-                    }
-                    if (const auto table = table_named_by(image, entry, pattern)) {
-                        return table_at(image, *table);
-                    }
-                }
-            }
+    for (const auto& mention :
+         routines_mentioning(image, find_text(image, path_pattern), farthest_pattern_from_entry)) {
+        if (const auto table = table_named_by(image, mention.entry, mention.value)) {
+            return table_at(image, *table);
         }
     }
     throw FormatError("sprite kinds: no routine in the executable builds the path of a sprite's texture");

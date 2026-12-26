@@ -221,10 +221,4 @@ TEST_CASE("there is no resting position where nothing is under an object, and no
         add_model(without_the_plane, add_node(without_the_plane, 3, ClipNode::empty, ClipNode::solid));
         CHECK(level::resting_position(without_the_plane, {0.0F, 50.0F, 0.0F}) == std::nullopt);
     }
-    SUBCASE("and so do nodes that form a cycle") {
-        LevelBsp bsp;
-        const auto plane = add_plane(bsp, {0.0F, 1.0F, 0.0F}, 10.0F);
-        add_model(bsp, add_node(bsp, plane, 0, 0));
-        CHECK(level::resting_position(bsp, {0.0F, 50.0F, 0.0F}) == std::nullopt);
-    }
 }

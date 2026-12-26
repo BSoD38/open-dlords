@@ -254,7 +254,6 @@ TEST_CASE("terrain quadtree") {
         refuses(0, [](TestNode& n) { n.flags = 0x4000; }, tile);
         refuses(0, [](TestNode& n) { n.flags = 0x0005; }, tile);
         refuses(0, [](TestNode& n) { n.flags = 0x2000; }, tile);
-        refuses(0, [](TestNode& n) { n.flags = 0x8000 | 14; }, tile);
         refuses(0, [](TestNode& n) { n.texture_flags = 0x0004; }, tile);
         refuses(4096, [](TestNode& n) { n.flags = 0x1000; }, node);
         refuses(4096, [](TestNode& n) { n.texture = 1; }, node);

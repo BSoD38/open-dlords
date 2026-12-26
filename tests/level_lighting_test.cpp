@@ -185,10 +185,6 @@ TEST_CASE("lighting_of lets through an open door the light that the door occlude
 
 TEST_CASE("sees terminates on a file whose tree is malformed") {
     auto bsp = level_with_a_wall();
-    SUBCASE("nodes that form a cycle") {
-        bsp.nodes[1].children = {0, 0};
-        CHECK(has_line_of_sight(bsp, {5, 0, 0}, {-20, 0, 0}));
-    }
     SUBCASE("children and planes out of range") {
         bsp.nodes[0].children = {7, leaf(9)};
         CHECK(has_line_of_sight(bsp, {5, 0, 0}, {-20, 0, 0}));

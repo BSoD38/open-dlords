@@ -1,5 +1,7 @@
 #include "effect_library.h"
 
+#include "game_files.h"
+
 #include "engine/formats/al_texture.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/io.h"
@@ -27,8 +29,7 @@ EffectLibrary::EffectLibrary(const fs::path& game_dir, const fs::path& import_di
             continue;
         }
         const auto slash = path.find('/');
-        const auto folder = formats::find_file_ignoring_case(game_dir, path.substr(0, slash));
-        const auto file = folder ? formats::find_file_ignoring_case(*folder, path.substr(slash + 1)) : std::nullopt;
+        const auto file = find_in(game_dir, path.substr(0, slash), path.substr(slash + 1));
         if (!file) {
             continue;
         }
@@ -48,11 +49,5 @@ std::vector<formats::Image> EffectLibrary::load(std::size_t number) const {
     if (number >= files_.size() || !files_[number]) {
         throw std::runtime_error("the game has no effect texture " + std::to_string(number));
     }
-    const auto texture = formats::AlTexture::parse(formats::read_file(*files_[number]));
-    std::vector<formats::Image> frames;
-    frames.reserve(texture.frames.size());
-    for (std::size_t frame = 0; frame < texture.frames.size(); ++frame) {
-        frames.push_back(texture.frame_as_image(frame));
-    }
-    return frames;
+    return frames_of(formats::read_file(*files_[number]));
 }

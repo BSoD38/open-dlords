@@ -47,6 +47,7 @@
 #include <algorithm>
 #include <bit>
 #include <filesystem>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -501,6 +502,17 @@ TEST_CASE("X86Machine") {
         again.call(code_address, step_limit);
         CHECK(again.reg(X86Machine::EAX) == 9);
     }
+    SUBCASE("reads a text that ends in time, and the text that a pointer points to") {
+        const auto image = image_with("c3", from_hex("41 78 65 00 00 21 40 00 00 00 00 7f"));
+        const X86Machine machine(image);
+        CHECK(machine.text(constants_address, 3) == "Axe");
+        CHECK(machine.text(constants_address + 3, 0) == "");
+        CHECK(!machine.text(constants_address, 2));
+        CHECK(!machine.text(0x7F000000, 3));
+        CHECK(machine.pointed_text(constants_address + 4, 3) == "Axe");
+        CHECK(!machine.pointed_text(constants_address + 8, 3));
+        CHECK(!machine.pointed_text(0x7F000000, 3));
+    }
     SUBCASE("stops on what it cannot run") {
         const auto run = [](std::string_view code_hex) {
             const auto image = image_with(code_hex);
@@ -508,6 +520,12 @@ TEST_CASE("X86Machine") {
             machine.call(code_address, step_limit);
         };
         CHECK_THROWS_WITH_AS(run("f4"), "x86: unsupported instruction at 00401000 (first byte f4)", FormatError);
+        // push word 0x1234; push word 1; push ax; cwd; push word [eax]
+        for (const auto* sixteen_bits : {"66 68 34 12", "66 6a 01", "66 50", "66 99", "66 ff 30"}) {
+            CAPTURE(sixteen_bits);
+            CHECK_THROWS_WITH_AS(run(sixteen_bits), "x86: unsupported instruction at 00401000 (first byte 66)",
+                                 FormatError);
+        }
         // spin: jmp spin
         CHECK_THROWS_AS(run("eb fe"), FormatError);
         // mov eax,[0x10]; ret
@@ -1793,69 +1811,18 @@ TEST_CASE("import") {
         CHECK(import_needed(game.path, imported.path));
 
         import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        odl::formats::write_file(imported.path / ItemTable::file_name, from_hex("00 01 02"));
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        std::filesystem::remove(imported.path / SegmentTable::file_name);
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        std::filesystem::remove(imported.path / SpriteKindTable::file_name);
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        std::filesystem::remove(imported.path / ModelTable::file_name);
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        std::filesystem::remove(imported.path / TextureRules::file_name);
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        std::filesystem::remove(imported.path / BodyTable::file_name);
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        std::filesystem::remove(imported.path / PropLightTable::file_name);
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        std::filesystem::remove(imported.path / ItemModelTable::file_name);
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        odl::formats::write_file(imported.path / ItemModelTable::file_name, from_hex("00 01 02"));
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        std::filesystem::remove(imported.path / AttachmentTable::file_name);
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        std::filesystem::remove(imported.path / BodyTextureTable::file_name);
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        odl::formats::write_file(imported.path / BodyTextureTable::file_name, from_hex("00 01 02"));
-        CHECK(import_needed(game.path, imported.path));
-
-        import_game(game.path, imported.path);
-        CHECK(!import_needed(game.path, imported.path));
-        std::filesystem::remove(imported.path / SkyModelTable::file_name);
-        CHECK(import_needed(game.path, imported.path));
+        for (const auto name : imported_files()) {
+            CAPTURE(name);
+            const auto file = odl::formats::read_file(imported.path / name);
+            odl::formats::write_file(imported.path / name, from_hex("00 01 02"));
+            CHECK(import_needed(game.path, imported.path));
+            std::filesystem::remove(imported.path / name);
+            CHECK(import_needed(game.path, imported.path));
+            odl::formats::write_file(imported.path / name, file);
+            CHECK(!import_needed(game.path, imported.path));
+        }
+        const std::filesystem::directory_iterator written(imported.path);
+        CHECK(std::distance(begin(written), end(written)) == std::ssize(imported_files()));
     }
     SUBCASE("fails when a body has hair that is no item of the table") {
         TestAttachments attachments;

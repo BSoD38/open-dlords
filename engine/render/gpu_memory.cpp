@@ -76,14 +76,35 @@ Buffer device_local_buffer(const Device& device, std::span<const std::byte> byte
         device.record([&](VkCommandBuffer commands) {
             const VkBufferCopy all{0, 0, bytes.size()};
             vkCmdCopyBuffer(commands, written.handle(), kept.handle(), 1, &all);
+            VkMemoryBarrier barrier{};
+            barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+            vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1,
+                                 &barrier, 0, nullptr, 0, nullptr);
         });
     }
     return kept;
 }
 
+bool make_room(const Device& device, Buffer& buffer, VkDeviceSize bytes, VkBufferUsageFlags usage) {
+    if (buffer.size() >= bytes) {
+        return false;
+    }
+    device.wait_idle();
+    buffer = Buffer(device, std::max(bytes, buffer.size() * 2), usage);
+    return true;
+}
+
 Image::Image(const Device& device, VkExtent2D extent, VkFormat format, VkImageUsageFlags usage, VkImageAspectFlags aspect,
              std::uint32_t mip_levels, std::uint32_t array_layers)
     : device_(&device), extent_(extent), mip_levels_(mip_levels), layers_(std::max(array_layers, 1U)) {
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(device.physical(), &properties);
+    const auto& limits = properties.limits;
+    if (std::max(extent.width, extent.height) > limits.maxImageDimension2D || layers_ > limits.maxImageArrayLayers) {
+        throw RenderError("an image larger than the graphics device supports");
+    }
     try {
         VkImageCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;

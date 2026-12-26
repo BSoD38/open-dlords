@@ -165,22 +165,10 @@ void write_place(X86Machine& machine, std::uint32_t address, const Vec3& place) 
 }
 
 std::optional<std::string> bone_name_at(const X86Machine& machine, std::uint32_t address) {
-    std::string name;
-    try {
-        for (;; ++address) {
-            const auto c = static_cast<char>(machine.read(address, 1).front());
-            if (c == '\0') {
-                break;
-            }
-            if (c <= ' ' || c > '~' || name.size() == PropLightTable::max_bone_length) {
-                return std::nullopt;
-            }
-            name.push_back(c);
-        }
-    } catch (const FormatError&) {
-        return std::nullopt;
-    }
-    return name.empty() ? std::nullopt : std::optional(name);
+    const auto name = machine.text(address, PropLightTable::max_bone_length);
+    const bool usable = name && !name->empty() &&
+                        std::all_of(name->begin(), name->end(), [](char c) { return c > ' ' && c <= '~'; });
+    return usable ? name : std::nullopt;
 }
 
 // The callees that a run of the game's code reaches, classified by how a CALL of each
@@ -939,20 +927,10 @@ void add_factors(const PeImage& image, PropMaker& maker, PropLightTable& table) 
     FactorSetter setter(image, maker.kinds());
     std::set<std::uint32_t> tried;
     for (const auto kinds_by_slot : maker.notes_of_the_kind()) {
-        for (const auto& section : image.sections()) {
-            if (!section.executable) {
-                continue;
-            }
-            for (const auto mention : mentions_of(image, section, kinds_by_slot)) {
-                for (const auto entry : call_targets_up_to(image, section, mention)) {
-                    if (mention - entry > farthest_kind_from_entry) {
-                        break;
-                    }
-                    if (tried.insert(entry).second && setter.take(entry, kinds_by_slot)) {
-                        setter.fill(table);
-                        return;
-                    }
-                }
+        for (const auto& mention : routines_mentioning(image, {kinds_by_slot}, farthest_kind_from_entry)) {
+            if (tried.insert(mention.entry).second && setter.take(mention.entry, kinds_by_slot)) {
+                setter.fill(table);
+                return;
             }
         }
     }
@@ -963,23 +941,12 @@ void add_factors(const PeImage& image, PropMaker& maker, PropLightTable& table) 
 
 PropLightTable extract_prop_lights(const PeImage& image) {
     PropMaker maker(image);
-    for (const auto message : find_text(image, failure_message)) {
-        for (const auto& section : image.sections()) {
-            if (!section.executable) {
-                continue;
-            }
-            for (const auto push : pushes_of(image, section, message)) {
-                for (const auto entry : call_targets_up_to(image, section, push)) {
-                    if (push - entry > farthest_message_from_entry) {
-                        break;
-                    }
-                    if (maker.take(entry)) {
-                        auto table = maker.table();
-                        add_factors(image, maker, table);
-                        return table;
-                    }
-                }
-            }
+    for (const auto& mention :
+         routines_mentioning(image, find_text(image, failure_message), farthest_message_from_entry)) {
+        if (maker.take(mention.entry)) {
+            auto table = maker.table();
+            add_factors(image, maker, table);
+            return table;
         }
     }
     throw FormatError("prop lights: no routine in the executable makes a prop and gives it a light");

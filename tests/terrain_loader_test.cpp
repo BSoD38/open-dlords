@@ -219,33 +219,25 @@ TEST_CASE("a block that waits to be taken is not loaded again") {
     CHECK(reads.grids_read() == std::vector<std::size_t>{4});
 }
 
-TEST_CASE("a block that fails to load throws where it would have been taken, and the others still come") {
+TEST_CASE("a block that fails to load comes with the reason, once, and the others still come") {
     Reads reads;
     reads.unreadable = 2;
     terrain::BlockLoader loader(reads.source(), noise());
     const std::vector<std::uint32_t> wanted{1, 2, 3};
     loader.request(wanted);
-    REQUIRE(reads.wait_for_grids(3));
-
-    std::vector<terrain::LoadedBlock> blocks;
-    std::size_t failures = 0;
-    std::vector<std::size_t> taken_before_the_failure;
-    while (loader.wait()) {
-        try {
-            for (auto& block : loader.take(8)) {
-                blocks.push_back(std::move(block));
-            }
-        } catch (const formats::FormatError&) {
-            ++failures;
-            taken_before_the_failure.push_back(blocks.size());
-        }
-    }
-    CHECK(failures == 1);
-    CHECK(taken_before_the_failure == std::vector<std::size_t>{1});
-    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{1, 3});
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+    CHECK_FALSE(blocks[0].failure);
+    CHECK(blocks[1].failure == "a block that cannot be read");
+    CHECK_FALSE(blocks[2].failure);
     // The texture that the unreadable block read comes with the next block that has it.
     CHECK(textures_of(blocks[0]) == std::vector<std::uint32_t>{1, 2});
-    CHECK(textures_of(blocks[1]) == std::vector<std::uint32_t>{3, 4});
+    CHECK(textures_of(blocks[1]).empty());
+    CHECK(textures_of(blocks[2]) == std::vector<std::uint32_t>{3, 4});
+
+    loader.request(wanted);
+    CHECK(numbers_of(all_of(loader)) == std::vector<std::uint32_t>{1, 3});
+    CHECK(reads.grids_read() == std::vector<std::size_t>{1, 2, 3, 1, 3});
 }
 
 TEST_CASE("a loader pauses while eight blocks wait to be taken") {
@@ -990,21 +982,12 @@ TEST_CASE("the texture-swapped body of a monster of a failed block comes with th
     const std::vector<std::uint32_t> wanted{17, 20};
     loader.request(wanted);
 
-    std::vector<terrain::LoadedBlock> blocks;
-    std::size_t failures = 0;
-    while (loader.wait()) {
-        try {
-            for (auto& block : loader.take(8)) {
-                blocks.push_back(std::move(block));
-            }
-        } catch (const formats::FormatError&) {
-            ++failures;
-        }
-    }
-    CHECK(failures == 1);
-    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
-    CHECK(blocks[0].monsters.dressed.size() == 1);
-    CHECK(blocks[0].dressed.size() == 1);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+    CHECK(blocks[0].failure);
+    const auto& next = blocks[1];
+    CHECK(next.monsters.dressed.size() == 1);
+    CHECK(next.dressed.size() == 1);
     CHECK(inhabitants.looks_asked().size() == 2);
 }
 
@@ -1023,25 +1006,16 @@ TEST_CASE("what the monsters of a failed block wear comes with the next block th
     const std::vector<std::uint32_t> wanted{17, 20};
     loader.request(wanted);
 
-    std::vector<terrain::LoadedBlock> blocks;
-    std::size_t failures = 0;
-    while (loader.wait()) {
-        try {
-            for (auto& block : loader.take(8)) {
-                blocks.push_back(std::move(block));
-            }
-        } catch (const formats::FormatError&) {
-            ++failures;
-        }
-    }
-    CHECK(failures == 1);
-    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
-    CHECK(blocks[0].monsters.monsters.size() == 2);
-    CHECK(blocks[0].monsters.pieces.size() == 4);
-    CHECK(blocks[0].monsters.pieces[0].bone == std::size_t{1});
-    CHECK(blocks[0].bodies.size() == 1);
-    CHECK(blocks[0].item_models.size() == 1);
-    CHECK(blocks[0].worn.size() == 1);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+    CHECK(blocks[0].failure);
+    const auto& next = blocks[1];
+    CHECK(next.monsters.monsters.size() == 2);
+    CHECK(next.monsters.pieces.size() == 4);
+    CHECK(next.monsters.pieces[0].bone == std::size_t{1});
+    CHECK(next.bodies.size() == 1);
+    CHECK(next.item_models.size() == 1);
+    CHECK(next.worn.size() == 1);
 }
 
 TEST_CASE("a body and a model of an item that a failed block read come with the next block that has them") {
@@ -1061,25 +1035,16 @@ TEST_CASE("a body and a model of an item that a failed block read come with the 
     const std::vector<std::uint32_t> wanted{17, 20};
     loader.request(wanted);
 
-    std::vector<terrain::LoadedBlock> blocks;
-    std::size_t failures = 0;
-    while (loader.wait()) {
-        try {
-            for (auto& block : loader.take(8)) {
-                blocks.push_back(std::move(block));
-            }
-        } catch (const formats::FormatError&) {
-            ++failures;
-        }
-    }
-    CHECK(failures == 1);
-    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
-    REQUIRE(blocks[0].bodies.size() == 1);
-    CHECK(blocks[0].bodies[0].number == 1);
-    CHECK(blocks[0].monsters.monsters.size() == 1);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+    CHECK(blocks[0].failure);
+    const auto& next = blocks[1];
+    REQUIRE(next.bodies.size() == 1);
+    CHECK(next.bodies[0].number == 1);
+    CHECK(next.monsters.monsters.size() == 1);
     CHECK(inhabitants.bodies_asked() == std::vector<std::size_t>{1, 1});
-    REQUIRE(blocks[0].item_models.size() == 1);
-    CHECK(blocks[0].items.items.size() == 1);
+    REQUIRE(next.item_models.size() == 1);
+    CHECK(next.items.items.size() == 1);
 }
 
 TEST_CASE("a model that a failed block read comes with the next block that has it") {
@@ -1092,22 +1057,13 @@ TEST_CASE("a model that a failed block read comes with the next block that has i
     const std::vector<std::uint32_t> wanted{17, 20};
     loader.request(wanted);
 
-    std::vector<terrain::LoadedBlock> blocks;
-    std::size_t failures = 0;
-    while (loader.wait()) {
-        try {
-            for (auto& block : loader.take(8)) {
-                blocks.push_back(std::move(block));
-            }
-        } catch (const formats::FormatError&) {
-            ++failures;
-        }
-    }
-    CHECK(failures == 1);
-    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
-    REQUIRE(blocks[0].models.size() == 1);
-    CHECK(blocks[0].models[0].number == 1);
-    CHECK(blocks[0].scenery.props.size() == 1);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+    CHECK(blocks[0].failure);
+    const auto& next = blocks[1];
+    REQUIRE(next.models.size() == 1);
+    CHECK(next.models[0].number == 1);
+    CHECK(next.scenery.props.size() == 1);
     CHECK(models.models_asked() == std::vector<std::size_t>{1, 1});
 }
 
@@ -1124,21 +1080,12 @@ TEST_CASE("the image of a sprite that a failed block read comes with the next bl
     const std::vector<std::uint32_t> wanted{17, 20};
     loader.request(wanted);
 
-    std::vector<terrain::LoadedBlock> blocks;
-    std::size_t failures = 0;
-    while (loader.wait()) {
-        try {
-            for (auto& block : loader.take(8)) {
-                blocks.push_back(std::move(block));
-            }
-        } catch (const formats::FormatError&) {
-            ++failures;
-        }
-    }
-    CHECK(failures == 1);
-    REQUIRE(numbers_of(blocks) == std::vector<std::uint32_t>{20});
-    REQUIRE(blocks[0].images.size() == 1);
-    CHECK(blocks[0].images[0].kind == 1);
-    CHECK(blocks[0].cover.sprites.size() == 1);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+    CHECK(blocks[0].failure);
+    const auto& next = blocks[1];
+    REQUIRE(next.images.size() == 1);
+    CHECK(next.images[0].kind == 1);
+    CHECK(next.cover.sprites.size() == 1);
     CHECK(sprites.kinds_asked() == std::vector<std::size_t>{1, 1});
 }

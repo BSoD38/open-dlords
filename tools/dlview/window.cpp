@@ -3,6 +3,7 @@
 #include <SDL3/SDL_vulkan.h>
 
 #include <algorithm>
+#include <array>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -42,6 +43,17 @@ VkExtent2D Window::pixels() const {
     int height = 0;
     SDL_GetWindowSizeInPixels(handle, &width, &height);
     return {static_cast<std::uint32_t>(std::max(width, 0)), static_cast<std::uint32_t>(std::max(height, 0))};
+}
+
+float aspect(VkExtent2D size) {
+    return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
+}
+
+bool is_unwanted_repeat(const SDL_KeyboardEvent& key) {
+    constexpr std::array repeating{SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_PAGEUP, SDLK_PAGEDOWN,
+                                   SDLK_HOME, SDLK_END, SDLK_N, SDLK_P, SDLK_V, SDLK_C,
+                                   SDLK_1, SDLK_2, SDLK_3, SDLK_4, SDLK_5};
+    return key.repeat && std::ranges::find(repeating, key.key) == repeating.end();
 }
 
 odl::render::DeviceOptions for_window(odl::render::DeviceOptions options, const Window& window) {

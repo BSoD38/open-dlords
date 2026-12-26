@@ -1,5 +1,7 @@
 #include "scene_commands.h"
 
+#include "arguments.h"
+
 #include "engine/formats/event_scripts.h"
 #include "engine/formats/io.h"
 #include "engine/formats/scene_tables.h"
@@ -18,7 +20,7 @@ namespace {
 std::vector<std::byte> read_named(const fs::path& directory, const std::string& name) {
     const auto path = find_file_ignoring_case(directory, name);
     if (!path) {
-        throw std::runtime_error("no " + name + " in " + directory.string());
+        throw std::runtime_error("no " + name + " in " + text_of(directory));
     }
     return read_file(*path);
 }
@@ -27,7 +29,7 @@ EventScripts load_events(const fs::path& directory) {
     return EventScripts::parse(read_named(directory, "EVENTS.DCL"), read_named(directory, "EVENTS.COD"));
 }
 
-std::vector<std::byte> read_scene_table(const fs::path& directory, const std::string& kind, unsigned long slot) {
+std::vector<std::byte> read_scene_table(const fs::path& directory, const std::string& kind, std::size_t slot) {
     return read_named(directory, "D6" + kind + (slot < 10 ? "0" : "") + std::to_string(slot) + ".DAT");
 }
 
@@ -223,7 +225,7 @@ int cmd_scene(std::span<const std::string> args) {
         throw std::runtime_error("scene needs a folder and a segment number");
     }
     const fs::path directory = args[0];
-    const auto slot = std::stoul(args[1]);
+    const auto slot = number_argument(args[1], "the segment");
     if (slot > 99) {
         throw std::runtime_error("segment numbers have two digits");
     }

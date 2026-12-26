@@ -107,7 +107,6 @@ private:
     void make_frame_data();
     void make_indices();
     void write_frame_data(const glm::dvec3& camera_position);
-    VkDescriptorSet make_set(VkDescriptorSetLayout layout, std::span<const VkDescriptorImageInfo> images);
     void unload();
     void destroy();
 

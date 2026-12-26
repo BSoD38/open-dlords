@@ -11,6 +11,12 @@
 
 namespace odl::level {
 
+// The point `distance` away from another along (sin heading, 0, cos heading).
+formats::Vec3 towards(const formats::Vec3& from, float heading, float distance);
+// Where the light of a party member is for the objects around, when nothing is in its way: a step
+// to the side of the direction from the head to the camera.
+formats::Vec3 beside_the_head(const formats::Vec3& head, const formats::Vec3& camera, float distance);
+
 // A light that the game applies to the walls around it for one frame (`0044e500`), in level units.
 struct MovingLight {
     formats::Vec3 position;

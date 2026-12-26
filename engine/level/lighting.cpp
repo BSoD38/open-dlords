@@ -31,22 +31,6 @@ constexpr float box_margin = 8.0F;
 // A point this near a plane is on neither side of it.
 constexpr float plane_epsilon = 0.001F;
 
-Vec3 operator-(const Vec3& a, const Vec3& b) {
-    return {a.x - b.x, a.y - b.y, a.z - b.z};
-}
-
-Vec3 operator+(const Vec3& a, const Vec3& b) {
-    return {a.x + b.x, a.y + b.y, a.z + b.z};
-}
-
-Vec3 operator*(const Vec3& a, float scale) {
-    return {a.x * scale, a.y * scale, a.z * scale};
-}
-
-float dot(const Vec3& a, const Vec3& b) {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
 struct Stretch {
     Vec3 from;
     Vec3 to;
@@ -63,17 +47,16 @@ bool bounding_boxes_overlap(const LevelBsp::Model& model, const Stretch& stretch
 
 // Traces the line segment down the BSP tree, split wherever it crosses a node's plane, the part
 // it starts with first. Gives the fraction of the whole that lies before the first solid leaf,
-// with `starts` and `ends` the fractions of the whole at which this piece starts and ends. A
-// tree is no deeper than it has nodes, which stops a file whose nodes form a cycle.
+// with `starts` and `ends` the fractions of the whole at which this piece starts and ends.
 std::optional<float> first_solid(const LevelBsp& bsp, std::int32_t node, const Stretch& stretch, float starts,
-                                 float ends, std::size_t depth) {
+                                 float ends) {
     if (node < 0) {
         const auto leaf = static_cast<std::size_t>(-(static_cast<std::int64_t>(node) + 1));
         const bool solid = leaf < bsp.leaves.size() && bsp.leaves[leaf].contents == LevelBsp::ClipNode::solid;
         return solid ? std::optional(starts) : std::nullopt;
     }
     const auto index = static_cast<std::size_t>(node);
-    if (index >= bsp.nodes.size() || depth > bsp.nodes.size()) {
+    if (index >= bsp.nodes.size()) {
         return std::nullopt;
     }
     const auto& split = bsp.nodes[index];
@@ -86,20 +69,20 @@ std::optional<float> first_solid(const LevelBsp& bsp, std::int32_t node, const S
     const int in_front = (from > plane_epsilon ? 1 : 0) + (to > plane_epsilon ? 1 : 0);
     const int behind = (from < -plane_epsilon ? 1 : 0) + (to < -plane_epsilon ? 1 : 0);
     if (behind == 0) {
-        return first_solid(bsp, split.children[0], stretch, starts, ends, depth + 1);
+        return first_solid(bsp, split.children[0], stretch, starts, ends);
     }
     if (in_front == 0) {
-        return first_solid(bsp, split.children[1], stretch, starts, ends, depth + 1);
+        return first_solid(bsp, split.children[1], stretch, starts, ends);
     }
     const float share = from / (from - to);
     const Vec3 crossing = stretch.from + (stretch.to - stretch.from) * share;
     const float crosses = starts + (ends - starts) * share;
     const bool starts_behind = from < -plane_epsilon;
     if (const auto found = first_solid(bsp, split.children[starts_behind ? 1 : 0], {stretch.from, crossing}, starts,
-                                       crosses, depth + 1)) {
+                                       crosses)) {
         return found;
     }
-    return first_solid(bsp, split.children[starts_behind ? 0 : 1], {crossing, stretch.to}, crosses, ends, depth + 1);
+    return first_solid(bsp, split.children[starts_behind ? 0 : 1], {crossing, stretch.to}, crosses, ends);
 }
 
 // The same of every model of the level. A model that has moved is traced with the two points
@@ -116,7 +99,7 @@ std::optional<float> first_solid(const LevelBsp& bsp, const Vec3& from, const Ve
             continue;
         }
         const auto found = first_solid(bsp, model.head_nodes[0],
-                                       {stretch.from - model.origin, stretch.to - model.origin}, 0.0F, 1.0F, 0);
+                                       {stretch.from - model.origin, stretch.to - model.origin}, 0.0F, 1.0F);
         if (found && (!first || *found < *first)) {
             first = found;
         }
@@ -219,35 +202,40 @@ Vec3 trace(const formats::LevelBsp& bsp, const Vec3& from, const Vec3& to,
     return stopped ? from + (to - from) * *stopped : to;
 }
 
+std::optional<LightAtCentre> light_at(const Vec3& position, float range, const Colour& colour, const Vec3& centre,
+                                      float radius, float min_range) {
+    const float distance = formats::length(position - centre);
+    if (!(distance - radius < range)) {
+        return std::nullopt;
+    }
+    LightAtCentre light{std::max(range, min_range), {}, 0.0F};
+    const float left = std::max(light.range - distance, 0.0F);
+    float squares = 0.0F;
+    for (std::size_t channel = 0; channel < 3; ++channel) {
+        light.colour[channel] = left * colour[channel] / light.range;
+        squares += light.colour[channel] * light.colour[channel];
+    }
+    light.strength = std::sqrt(squares);
+    return light;
+}
+
 ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp, const Vec3& centre,
                            float radius, const data::LightFactors& factors,
                            std::span<const ModelPlacement> placements) {
     struct InRange {
         std::size_t source = 0;
-        float range = 0;
-        Colour at_centre{};
-        float strength = 0;
+        LightAtCentre light;
     };
     std::vector<InRange> in_range;
     for (std::size_t i = 0; i < lights.size(); ++i) {
         const auto& light = lights[i];
-        const Vec3 away = light.position - centre;
-        const float distance = std::sqrt(dot(away, away));
-        const bool within_range = distance - radius < light.range;
-        if (!within_range || (light.occluded_by_walls && !has_line_of_sight(bsp, light.position, centre, placements))) {
-            continue;
+        const auto found = light_at(light.position, light.range, light.colour, centre, radius, min_range);
+        if (found && (!light.occluded_by_walls || has_line_of_sight(bsp, light.position, centre, placements))) {
+            in_range.push_back({i, *found});
         }
-        InRange found{i, std::max(light.range, min_range), {}, 0};
-        const float left = std::max(found.range - distance, 0.0F);
-        for (std::size_t channel = 0; channel < 3; ++channel) {
-            found.at_centre[channel] = left * light.colour[channel] / found.range;
-        }
-        found.strength = std::sqrt(found.at_centre[0] * found.at_centre[0] + found.at_centre[1] * found.at_centre[1] +
-                                   found.at_centre[2] * found.at_centre[2]);
-        in_range.push_back(found);
     }
     std::stable_sort(in_range.begin(), in_range.end(),
-                     [](const InRange& a, const InRange& b) { return a.strength > b.strength; });
+                     [](const InRange& a, const InRange& b) { return a.light.strength > b.light.strength; });
     const auto special = std::find_if(in_range.begin(), in_range.end(),
                                       [&](const InRange& found) { return lights[found.source].special; });
     const bool special_main = special != in_range.end();
@@ -260,7 +248,7 @@ ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::Le
     for (const auto& found : in_range) {
         const auto& colour = lights[found.source].colour;
         lighting.lights.push_back(
-            {found.source, found.range,
+            {found.source, found.light.range,
              {colour[0] * factors.diffuse, colour[1] * factors.diffuse, colour[2] * factors.diffuse}});
     }
     // The most intense of the lights that are not special gives its share of ambient light, and
@@ -272,12 +260,12 @@ ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::Le
         }
     };
     if (special_main) {
-        const auto& main = in_range.front().at_centre;
+        const auto& main = in_range.front().light.colour;
         add_ambient(main, share * ambient_under_a_special_light);
         lighting.specular = {main[0] * factors.specular, main[1] * factors.specular, main[2] * factors.specular};
     }
     if (in_range.size() > (special_main ? 1U : 0U)) {
-        add_ambient(in_range[special_main ? 1 : 0].at_centre, share);
+        add_ambient(in_range[special_main ? 1 : 0].light.colour, share);
     }
     return lighting;
 }

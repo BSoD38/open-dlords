@@ -91,4 +91,12 @@ std::uint8_t PeImage::byte_at(std::uint32_t address) const {
     return offset < section->file_size ? static_cast<std::uint8_t>(file_[section->file_offset + offset]) : 0;
 }
 
+std::uint32_t PeImage::number_at(std::uint32_t address, std::uint32_t bytes) const {
+    std::uint32_t value = 0;
+    for (std::uint32_t i = 0; i < bytes; ++i) {
+        value |= std::uint32_t{byte_at(address + i)} << (8 * i);
+    }
+    return value;
+}
+
 } // namespace odl::importer

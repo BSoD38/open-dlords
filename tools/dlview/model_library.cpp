@@ -5,6 +5,7 @@
 #include "engine/formats/gr2_scene.h"
 #include "engine/formats/io.h"
 #include "engine/formats/image.h"
+#include "engine/formats/text.h"
 #include "engine/importer/import.h"
 
 #include <algorithm>
@@ -21,39 +22,15 @@ constexpr std::string_view model_dir = "grn_model";
 constexpr std::string_view cache_dir = "CacheTex";
 constexpr std::string_view sprite_dir = "sprites";
 
-std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
-    return text;
-}
-
-std::string traits_text(const data::TextureTraits& traits) {
-    using data::TextureTraits;
-    std::string text;
-    const auto add = [&](TextureTraits::Flag flag, const char* word) {
-        if (traits.has(flag)) {
-            text += text.empty() ? "" : " ";
-            text += word;
-        }
-    };
-    add(TextureTraits::AlphaTested, "masked");
-    add(TextureTraits::AlphaBlended, "blended");
-    add(TextureTraits::DoubleSided, "two-sided");
-    add(TextureTraits::Unlit, "unlit");
-    add(TextureTraits::Sorted, "sorted");
-    add(TextureTraits::Foliage, "foliage");
-    if (traits.scroll_u != 0 || traits.scroll_v != 0) {
-        text += (text.empty() ? "" : " ") + std::string("scroll ") + std::to_string(traits.scroll_u) + " " +
-                std::to_string(traits.scroll_v);
-    }
-    return text.empty() ? "plain" : text;
+std::string lower_name(const fs::path& file) {
+    return formats::lower(formats::text_of(file.filename()));
 }
 
 } // namespace
 
 ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir) {
     if (!fs::is_directory(game_dir)) {
-        throw std::runtime_error("no folder of a game at " + game_dir.string());
+        throw std::runtime_error("no folder of a game at " + formats::text_of(game_dir));
     }
     if (importer::import_needed(game_dir, import_dir)) {
         fs::create_directories(import_dir);
@@ -73,27 +50,26 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
 
     const auto models = formats::find_file_ignoring_case(game_dir, model_dir);
     if (!models) {
-        throw std::runtime_error("no " + std::string(model_dir) + " folder in " + game_dir.string());
+        throw std::runtime_error("no " + std::string(model_dir) + " folder in " + formats::text_of(game_dir));
     }
     for (const auto& entry : fs::directory_iterator(*models)) {
-        if (entry.is_regular_file() && lower(entry.path().extension().string()) == ".gr2") {
+        if (entry.is_regular_file() && lower_name(entry.path()).ends_with(".gr2")) {
             files_.push_back(entry.path());
         }
     }
-    std::sort(files_.begin(), files_.end(), [](const fs::path& a, const fs::path& b) {
-        return lower(a.filename().string()) < lower(b.filename().string());
-    });
+    std::sort(files_.begin(), files_.end(),
+              [](const fs::path& a, const fs::path& b) { return lower_name(a) < lower_name(b); });
     for (std::size_t index = 0; index < files_.size(); ++index) {
-        places_.emplace(lower(files_[index].filename().string()), index);
+        places_.emplace(lower_name(files_[index]), index);
     }
     cache_dir_ = formats::find_file_ignoring_case(game_dir, cache_dir).value_or(game_dir / cache_dir);
     sprite_dir_ = formats::find_file_ignoring_case(game_dir, sprite_dir).value_or(game_dir / sprite_dir);
 }
 
 std::size_t ModelLibrary::find(std::string_view name) const {
-    const auto wanted = lower(std::string(name));
     const auto found = std::find_if(files_.begin(), files_.end(), [&](const fs::path& file) {
-        return lower(file.filename().string()) == wanted || lower(file.stem().string()) == wanted;
+        return formats::same_ignoring_case(formats::text_of(file.filename()), name) ||
+               formats::same_ignoring_case(formats::text_of(file.stem()), name);
     });
     if (found == files_.end()) {
         throw std::runtime_error("grn_model has no file named " + std::string(name));
@@ -248,7 +224,7 @@ const data::Model* ModelLibrary::leafy_model_of(std::size_t index) const {
 }
 
 std::optional<std::size_t> ModelLibrary::opened(std::string_view name) const {
-    const auto found = places_.find(lower(data::ModelTable::opened_file(name)));
+    const auto found = places_.find(formats::lower(data::ModelTable::opened_file(name)));
     return found == places_.end() ? std::nullopt : std::optional(found->second);
 }
 
@@ -298,9 +274,9 @@ ModelLibrary::Animations ModelLibrary::animations_of_body(std::size_t body, std:
 ModelLibrary::Animations ModelLibrary::animations_of(std::size_t index) const {
     constexpr std::string_view base = "_basemodel";
     Animations animations;
-    const auto name = lower(files_.at(index).filename().string());
+    const auto name = lower_name(files_.at(index));
     for (const auto& model : table_.models) {
-        if (model.animations.empty() || lower(data::ModelTable::opened_file(model.file)) != name) {
+        if (model.animations.empty() || formats::lower(data::ModelTable::opened_file(model.file)) != name) {
             continue;
         }
         animations.listed = true;
@@ -311,11 +287,11 @@ ModelLibrary::Animations ModelLibrary::animations_of(std::size_t index) const {
         }
         return animations;
     }
-    const auto stem = lower(files_[index].stem().string());
+    const auto stem = lower_name(files_[index].stem());
     if (const auto end = stem.find(base); end != std::string::npos) {
         const auto start = stem.substr(0, end) + "_";
         for (const auto& file : files_) {
-            const auto other = lower(file.stem().string());
+            const auto other = lower_name(file.stem());
             if (other.starts_with(start) && other.find(base) == std::string::npos) {
                 animations.entries.push_back({file, std::nullopt});
             }
@@ -359,7 +335,7 @@ std::string describe(const model::Drawable& drawable) {
             << (texture.source == Source::File     ? ", from the model's file, "
                 : texture.source == Source::Sprite ? ", from the sprites, "
                                                    : ", from the texture cache, ")
-            << traits_text(texture.traits);
+            << data::description_of(texture.traits);
         if (texture.alpha_is_undefined()) {
             out << " (no alpha in the image: what the game shows is not defined)";
         }

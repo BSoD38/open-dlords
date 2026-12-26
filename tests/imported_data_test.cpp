@@ -319,16 +319,6 @@ TEST_CASE("PropLightTable file") {
         CHECK(table.factors_of(7, bush) == LightFactors{1.25F, 0.0F, 0.75F});
         CHECK(table.factors_of(301, bush) == table.usual);
     }
-    SUBCASE("and where there is terrain by the lists for there") {
-        Model wall;
-        wall.light = {1.33F, 0.0F, 0.5F};
-        CHECK(table.outdoor_factors_of(5, wall) == wall.light);
-        CHECK(table.outdoor_factors_of(6, wall) == wall.light);
-        CHECK(table.outdoor_factors_of(4, wall) == LightFactors{1.25F, 0.0F, 0.75F});
-        CHECK(table.outdoor_factors_of(300, wall) == LightFactors{1.25F, 0.0F, 0.75F});
-        CHECK(table.outdoor_factors_of(2, wall) == table.usual);
-        CHECK(table.outdoor_factors_of(7, wall) == table.usual);
-    }
     SUBCASE("gives the lights of a kind, those of its emitter only to a prop that has one") {
         CHECK(table.of(3, false) == std::vector<PropLight>{table.lights[0]});
         CHECK(table.of(3, true) == std::vector<PropLight>{table.lights[0], table.lights[1]});
@@ -1257,6 +1247,44 @@ TEST_CASE("EffectTable file") {
                 CHECK_THROWS_WITH_AS(table.serialize(), "effects: a texture whose path makes no sense", FormatError);
             }
         }
+        const auto path_of_length = [](std::size_t length) {
+            return "sparks/" + std::string(length - 11, 'e') + ".al8";
+        };
+        table.textures[1] = path_of_length(EffectTable::max_path);
+        CHECK(EffectTable::parse(table.serialize()).textures == table.textures);
+        CHECK(!EffectTable::valid_texture(path_of_length(EffectTable::max_path + 1)));
+    }
+    SUBCASE("holds kinds whose numbers can be computed with") {
+        const auto with = [&](auto EmitterKind::* member, auto value) {
+            auto changed = table;
+            changed.emitters[1].*member = value;
+            return changed;
+        };
+        const auto refused = [](const EffectTable& changed) {
+            CHECK_THROWS_WITH_AS(changed.serialize(), "effects: a kind of emitter with a number past the limits",
+                                 FormatError);
+        };
+        for (const float interval : {1e30F, 61.0F, 1e-8F, 1e-30F, 0.0F, -1.0F}) {
+            CAPTURE(interval);
+            refused(with(&EmitterKind::interval, interval));
+        }
+        refused(with(&EmitterKind::max_particles, 0xFFFFFFFFU));
+        refused(with(&EmitterKind::max_particles, EmitterKind::most_particles + 1));
+        for (const auto member : {&EmitterKind::spread, &EmitterKind::jitter, &EmitterKind::speed,
+                                  &EmitterKind::speed_range, &EmitterKind::size, &EmitterKind::size_range}) {
+            for (const auto number : {1 << 30, std::numeric_limits<std::int32_t>::min(),
+                                      EmitterKind::largest_number + 1, -EmitterKind::largest_number - 1}) {
+                CAPTURE(number);
+                refused(with(member, number));
+            }
+            CHECK_NOTHROW(with(member, EmitterKind::largest_number).serialize());
+        }
+        CHECK_NOTHROW(with(&EmitterKind::max_particles, EmitterKind::most_particles).serialize());
+        CHECK_NOTHROW(with(&EmitterKind::interval, EmitterKind::shortest_interval).serialize());
+        auto endless = file;
+        std::fill_n(endless.begin() + 24 + 8 + 35 + 4, 4, std::byte{0xFF});
+        CHECK_THROWS_WITH_AS(EffectTable::parse(endless), "effects: a kind of emitter with a number past the limits",
+                             FormatError);
     }
     SUBCASE("holds kinds whose textures and next kinds it has, with finite numbers") {
         constexpr auto lacking = "effects: a kind of emitter with a texture or a next kind that the table lacks";

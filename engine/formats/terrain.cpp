@@ -1,6 +1,7 @@
 #include "engine/formats/terrain.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/level_reading.h"
 
 #include <string>
 
@@ -9,7 +10,6 @@ namespace odl::formats {
 namespace {
 
 constexpr std::size_t grid_point_bytes = 10;
-constexpr std::size_t node_bytes = 20;
 constexpr std::size_t placement_bytes = 52;
 
 enum TileFlag : std::uint16_t {
@@ -47,14 +47,6 @@ std::uint32_t read_shape(ByteReader& reader, std::size_t header_size, const char
         throw FormatError(std::string(file) + ": not 16 x 16 blocks of 128 x 128 cells");
     }
     return first_block;
-}
-
-Vec3 read_vec3(ByteReader& reader) {
-    Vec3 value;
-    value.x = reader.read<float>();
-    value.y = reader.read<float>();
-    value.z = reader.read<float>();
-    return value;
 }
 
 std::array<std::uint8_t, 4> read_ground(ByteReader& reader) {
@@ -130,8 +122,7 @@ TerrainQuadtree TerrainQuadtree::parse(std::span<const std::byte> block) {
             if (level == 0) {
                 const bool has_road = (flags & HasRoad) != 0;
                 const std::uint16_t known = Water | (has_road ? HasRoad | RoadPiece | RoadTurns | RoadFlipped : 0);
-                if ((flags & ~known) != 0 || (texture_flags & ~(TextureTurns | TextureFlipped)) != 0 ||
-                    (has_road && (flags & RoadPiece) >= road_pieces)) {
+                if ((flags & ~known) != 0 || (texture_flags & ~(TextureTurns | TextureFlipped)) != 0) {
                     throw FormatError("terrain quadtree: a tile with flags that are not known");
                 }
                 Tile tile;

@@ -13,6 +13,8 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <initializer_list>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -238,6 +240,30 @@ TEST_CASE("LevelBsp") {
         auto plane_type = quad_level();
         plane_type.lumps[Planes].f32(1).f32(0).f32(0).f32(0).i32(6);
         CHECK_THROWS_AS(LevelBsp::parse(plane_type.bytes()), FormatError);
+    }
+    SUBCASE("rejects nodes that do not form a tree") {
+        // Each node is a plane, two children and, in the drawn tree, 20 bytes more.
+        const auto parses = [](Lump lump, std::initializer_list<std::array<std::int32_t, 2>> nodes) {
+            auto file = quad_level();
+            file.lumps[lump] = {};
+            for (const auto& children : nodes) {
+                file.lumps[lump].i32(0).i32(children[0]).i32(children[1]).fill(lump == Nodes ? 20 : 0, 0);
+            }
+            try {
+                LevelBsp::parse(file.bytes());
+                return true;
+            } catch (const FormatError&) {
+                return false;
+            }
+        };
+        for (const auto lump : {Nodes, ClipNodes}) {
+            CAPTURE(lump);
+            CHECK(parses(lump, {{1, 2}, {-1, -2}, {-1, -2}}));
+            CHECK_FALSE(parses(lump, {{0, -1}}));
+            CHECK_FALSE(parses(lump, {{1, -1}, {0, -1}}));
+            CHECK_FALSE(parses(lump, {{1, 1}, {-1, -2}}));
+            CHECK_FALSE(parses(lump, {{1, 2}, {2, -1}, {-1, -2}}));
+        }
     }
     SUBCASE("rejects malformed entity text") {
         CHECK_THROWS_AS(LevelBsp::parse_entities("{ \"classname\" \"light\""), FormatError);
@@ -484,6 +510,12 @@ TEST_CASE("LevelObjects") {
         CHECK_THROWS_AS(LevelObjects::parse(object_file(2, {object_record("P1x0", {})}).bytes), FormatError);
     }
 }
+
+#ifdef __linux__
+TEST_CASE("write_file reports a full disk, however little it writes") {
+    CHECK_THROWS_AS(write_file("/dev/full", std::vector<std::byte>(1)), std::runtime_error);
+}
+#endif
 
 TEST_CASE("find_file_ignoring_case") {
     TemporaryDirectory directory;

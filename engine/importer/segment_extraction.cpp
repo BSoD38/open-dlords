@@ -140,24 +140,12 @@ std::uint32_t only_text(const PeImage& image, std::string_view text) {
     return found.front();
 }
 
-std::string text_at(const X86Machine& machine, std::uint32_t address) {
-    std::string text;
-    for (std::uint32_t i = 0; i <= SegmentTable::max_name_length; ++i) {
-        const auto c = static_cast<char>(machine.read(address + i, 1).front());
-        if (c == '\0') {
-            break;
-        }
-        text.push_back(c);
-    }
-    return text;
-}
-
 std::string name_at(const X86Machine& machine, std::uint32_t address) {
-    auto name = text_at(machine, address);
-    if (!SegmentTable::valid_name(name)) {
+    const auto name = machine.text(address, SegmentTable::max_name_length);
+    if (!name || !SegmentTable::valid_name(*name)) {
         throw FormatError("segment table: the loader names a file in a way the importer does not know");
     }
-    return name;
+    return *name;
 }
 
 float float_at(const X86Machine& machine, std::uint32_t address) {
@@ -359,11 +347,11 @@ private:
         if (entry > std::numeric_limits<std::uint32_t>::max()) {
             throw FormatError("segment table: the loader picks a water texture that cannot exist");
         }
-        auto name = text_at(machine, machine.read_u32(static_cast<std::uint32_t>(entry)));
-        if (!SegmentTable::valid_texture_name(name)) {
+        const auto name = machine.pointed_text(static_cast<std::uint32_t>(entry), SegmentTable::max_name_length);
+        if (!name || !SegmentTable::valid_texture_name(*name)) {
             throw FormatError("segment table: the loader names a water texture in a way the importer does not know");
         }
-        return name;
+        return *name;
     }
 
     // The loader logs its segment number first, so that number is the last global it
@@ -373,9 +361,7 @@ private:
         std::uint32_t address = entry_;
         while (address < message_push) {
             if (image_.byte_at(address) == 0xA1) {
-                variable = std::uint32_t{image_.byte_at(address + 1)} | std::uint32_t{image_.byte_at(address + 2)} << 8 |
-                           std::uint32_t{image_.byte_at(address + 3)} << 16 |
-                           std::uint32_t{image_.byte_at(address + 4)} << 24;
+                variable = image_.number_at(address + 1);
             }
             address += static_cast<std::uint32_t>(x86_instruction_length(image_, address));
         }
@@ -765,22 +751,11 @@ std::optional<SegmentTable> table_from(const PeImage& image, std::uint32_t entry
 } // namespace
 
 SegmentTable extract_segment_table(const PeImage& image) {
-    const auto messages = find_text(image, loader_message);
-    for (const auto& section : image.sections()) {
-        if (!section.executable) {
-            continue;
-        }
-        for (const auto message : messages) {
-            for (const auto message_push : pushes_of(image, section, message)) {
-                for (const auto entry : call_targets_up_to(image, section, message_push)) {
-                    if (message_push - entry > farthest_message_from_entry) {
-                        break;
-                    }
-                    if (auto table = table_from(image, entry, message_push)) {
-                        return std::move(*table);
-                    }
-                }
-            }
+    for (const auto& mention :
+         routines_mentioning(image, find_text(image, loader_message), farthest_message_from_entry)) {
+        // The address follows the first byte of the PUSH.
+        if (auto table = table_from(image, mention.entry, mention.address - 1)) {
+            return std::move(*table);
         }
     }
     throw FormatError("segment table: no routine in the executable loads the segments");

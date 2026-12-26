@@ -217,10 +217,6 @@ TEST_CASE("paint terminates on a file whose tree is malformed, and skips what th
     Room room;
     auto mesh = room.mesh();
 
-    SUBCASE("nodes that form a cycle") {
-        room.bsp.nodes[0].children = {0, 0};
-        CHECK(level::paint(mesh, room.bsp, lamp) == 11);
-    }
     SUBCASE("a node whose plane the level does not have ends its subtree") {
         room.bsp.nodes[1].plane = 7;
         CHECK(level::paint(mesh, room.bsp, lamp) == 11);

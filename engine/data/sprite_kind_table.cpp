@@ -3,7 +3,6 @@
 #include "engine/data/imported_file.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <cstdint>
 
@@ -63,9 +62,7 @@ SpriteKindTable SpriteKindTable::parse(std::span<const std::byte> file) {
     }
     table.kinds.resize(count);
     for (auto& kind : table.kinds) {
-        const auto name = reader.read_bytes(reader.read<std::uint8_t>());
-        kind.file.resize(name.size());
-        std::transform(name.begin(), name.end(), kind.file.begin(), [](std::byte b) { return static_cast<char>(b); });
+        kind.file = read_text(reader);
         kind.size = reader.read<float>();
         kind.sway = reader.read<float>();
     }
@@ -81,12 +78,9 @@ std::vector<std::byte> SpriteKindTable::serialize() const {
     auto file = start_imported_file(magic, format_version, source);
     append(file, kinds.size(), 4);
     for (const auto& kind : kinds) {
-        append(file, kind.file.size(), 1);
-        for (const char c : kind.file) {
-            file.push_back(static_cast<std::byte>(c));
-        }
-        append(file, std::bit_cast<std::uint32_t>(kind.size), 4);
-        append(file, std::bit_cast<std::uint32_t>(kind.sway), 4);
+        append_text(file, kind.file);
+        append_float(file, kind.size);
+        append_float(file, kind.sway);
     }
     return file;
 }

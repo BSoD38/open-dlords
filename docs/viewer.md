@@ -45,13 +45,13 @@ names a model by a creature's body instead.
 | `--style <0-6>` | Gives the body the animations of a way to hold a weapon |
 | `--animation <file>` | Plays the animation of another file of `grn_model` on the model |
 | `--once` | Plays the animation once and holds its last pose, instead of looping |
-| `--seconds <s>` | With `--shot`: how long the animation and the scrolling textures have run |
+| `--seconds <s>` | With `--shot`: how long the animation and the scrolling textures have run, 3,600 at most |
 | `--back-to-front` | Sorts alpha-blended triangles back to front, as blending needs, not the way the game does |
 | `--clear-undefined` | Skips the textures whose alpha the game reads from uninitialised memory |
 | `--import-dir <dir>` | Where the data imported from the game's executable is kept |
 | `--device <name>` | Part of the name of the GPU to use. Without it, of those that can present to the window, a discrete GPU before an integrated one. The viewer says which it draws with when the window opens |
 | `--devices` | Lists the GPUs and exits |
-| `--validate` | Has Vulkan's validation layer check every call; the viewer ends with status 3 if it finds fault |
+| `--validate` | Has Vulkan's validation layer check every call and the synchronization between them; the viewer ends with status 3 if it finds fault |
 | `--frames <n>` | Exits after showing n frames. With `--shot`, [times](#timing) n frames once the screenshot is written |
 | `--crowd <n>` | Shows n instances of the model, in rows, each at its own time in the animation |
 
@@ -234,12 +234,12 @@ another of the items its record allows than it does in a given game.
 | `--props-on` | Shows every level with the props that can be turned on turned on as it is shown: chests open, levers go down, crates break |
 | `--no-water` | Shows every level without its water |
 | `--no-party-light` | Shows every level without the light the party carries |
-| `--launch <effect>` | Launches an [effect](#effects) from the camera as the level is shown: `fire`, `bolt`, `shadow`, `orb` or `swirl` |
+| `--launch <effect>` | Launches an [effect](#effects) from the camera as the level is shown: `fire`, `bolt`, `shadow`, `orb` or `swirl`. Not with `--no-props`: an effect needs [the import](#the-import) |
 | `--no-fog` | Shows every level without its fog, on the viewer's own background |
 | `--no-sky` | Shows a level under the sky without its sky |
 | `--hour <0-24>` | The hour that a level under the sky colours its fog by, and that its sky goes by. Noon without it |
 | `--weather <0-3>` | The weather of the Steam release's [sky](#the-sky), from fair to overcast. Fair without it |
-| `--seconds <s>` | With `--shot`: how long the level has run, for its water, the animations and the scrolling textures of its props, the clouds over it, an effect of `--launch` and, with `--doors`, a door that rotates without end |
+| `--seconds <s>` | With `--shot`: how long the level has run, for its water, the animations and the scrolling textures of its props, the clouds over it, an effect of `--launch` and, with `--doors`, a door that rotates without end. 3,600 at most |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -251,7 +251,7 @@ another of the items its record allows than it does in a given game.
 | Wheel | Faster, slower |
 | Drag with the left button, the arrows | Looks around |
 | N, P | Moves the camera to the next waypoint, the one before |
-| Page Up, Page Down | The level before, the level after |
+| Page Up, Page Down | The level before, the level after, past those that cannot be shown |
 | R | Back to where the level was entered |
 | L | The walls with their light, without it, the light alone. Without it the props are lit by one distant light of the viewer's own |
 | M | Offsets the lightmap to where it was computed, and back |
@@ -300,6 +300,9 @@ emitter of one that is switched off. A prop whose model the install has no file 
 skipped too, and the viewer says how many: the Steam release has such props in its level
 `BSP_BLANK`.
 
+The monsters and the items that the viewer cannot make or draw are left out and counted the
+same way.
+
 ## The overworld
 
 ```sh
@@ -347,8 +350,8 @@ distance: the viewer does not simplify far ground as the game does. Blocks of te
 streamed as the camera comes near them, read and built on a worker thread, so that no frame
 waits for the disk. A frame takes those that are ready, four at most, and releases those the
 camera has left behind. A block shows when it is ready, so that flying fast the far ground
-can pop in a moment late, and its props with it. A screenshot of the overworld waits for
-every block of its view.
+can pop in a moment late, and its props with it. A block that cannot be read is left out,
+and the viewer says why. A screenshot of the overworld waits for every block of its view.
 
 The view distance can be longer than the game's, which is the viewer's own and not the game's
 look: `--view-distance`, and V and C in the window, set how far the ground is drawn. The
@@ -397,7 +400,7 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | `--launch <effect>` | Launches an [effect](#effects) from the camera: `fire`, `bolt`, `shadow`, `orb` or `swirl` |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
 | `--no-sky` | Leaves out the sky |
-| `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown, the clouds have drifted and an effect of `--launch` has lived |
+| `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown, the clouds have drifted and an effect of `--launch` has lived, 3,600 at most |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 

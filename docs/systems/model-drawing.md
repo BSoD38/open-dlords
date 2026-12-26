@@ -199,7 +199,7 @@ object keeps the bone's axes at its own scale: the game divides them by the scal
 object it is attached to and multiplies them by the scale of its own model. The division is
 skipped for a scale of 0.
 
-`odl::render::ModelRenderer::held` gives the instance of a model attached to a bone of a
+`odl::render::ModelRenderer::attached` gives the instance of a model attached to a bone of a
 body's instance, from the body's world transform, its pose and
 `odl::model::size_against_body`.
 
@@ -391,8 +391,8 @@ placed prop from the imported table
 ([prop-lights.md](../formats/prop-lights.md#getting-the-table)), with
 `odl::level::bone_world_position` for the world-space position of a bone.
 `PropLightTable::factors_of` of that table gives the factors of a prop, by its kind and its
-model, as the game has them where there is no terrain, and `outdoor_factors_of` as it has
-them where there is. `odl::render::ModelRenderer` takes a list of lights, an ambient colour
+model, as the game has them where there is no terrain.
+`odl::render::ModelRenderer` takes a list of lights, an ambient colour
 and a specular highlight for each instance and sums them as above, the first light of the
 list being the main one, and applies fog by distance from the camera. A view can have a sun,
 and an instance drawn in it carries only its bounding sphere and its shade: the vertex shader

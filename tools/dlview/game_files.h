@@ -1,0 +1,29 @@
+#pragma once
+
+#include "engine/formats/image.h"
+#include "engine/level/water.h"
+
+#include <cstddef>
+#include <filesystem>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Which release an install is of, by the name of its executable.
+bool is_steam_release(const std::filesystem::path& game_dir);
+
+// A file in a folder of the install, both named without regard to case.
+std::optional<std::filesystem::path> find_in(const std::filesystem::path& game_dir, std::string_view folder,
+                                             std::string_view name);
+// Throws where the install has no such file.
+std::vector<std::byte> read_in(const std::filesystem::path& game_dir, std::string_view folder, std::string_view name);
+
+// The frames of an .al4 or .al8 file.
+std::vector<odl::formats::Image> frames_of(std::span<const std::byte> file);
+
+// Water that reflects the environment map of that name, or the one the game starts with where
+// the name is empty. None, with a word on why, when a texture cannot be read.
+std::optional<odl::level::WaterTextures> water_textures(const std::filesystem::path& game_dir,
+                                                        const std::string& reflection);

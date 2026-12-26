@@ -41,24 +41,6 @@ using Animations = std::map<std::uint8_t, std::string>;
 
 struct NotAsExpected {};
 
-std::optional<std::string> text_at(const X86Machine& machine, std::uint32_t address) {
-    std::string text;
-    try {
-        for (;; ++address) {
-            const auto c = static_cast<char>(machine.read(address, 1).front());
-            if (c == '\0') {
-                return text;
-            }
-            if (text.size() == ModelTable::max_file_length) {
-                return std::nullopt;
-            }
-            text.push_back(c);
-        }
-    } catch (const FormatError&) {
-        return std::nullopt;
-    }
-}
-
 std::vector<Model::Animation> in_order(const Animations& animations) {
     std::vector<Model::Animation> list;
     for (const auto& [number, file] : animations) {
@@ -118,7 +100,7 @@ public:
             X86Machine machine(image_);
             machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
                 const auto stack = m.reg(X86Machine::ESP);
-                const auto release = stack_release_of(target);
+                const auto release = stack_releases_.of(target);
                 const bool for_the_slot = m.reg(X86Machine::ECX) == slot;
                 const auto done = [&] {
                     m.set_reg(X86Machine::ESP, stack + release);
@@ -135,7 +117,7 @@ public:
                     return done();
                 }
                 if (keeps_a_file(m, target, release, for_the_slot)) {
-                    const auto name = text_at(m, m.read_u32(stack));
+                    const auto name = m.text(m.read_u32(stack), ModelTable::max_file_length);
                     const auto number = m.reg(X86Machine::EDX);
                     if (!name || number >= animation_numbers || (record && *record != m.reg(X86Machine::ECX))) {
                         throw NotAsExpected{};
@@ -165,7 +147,7 @@ public:
                 return false;
             });
             run(machine, set_up_, body_number, 0, 0);
-            const auto file = record ? text_at(machine, *record) : std::string();
+            const auto file = record ? machine.text(*record, ModelTable::max_file_length) : std::string();
             if (!file) {
                 return {};
             }
@@ -215,7 +197,7 @@ private:
                     return false;
                 }
                 const auto stack = m.reg(X86Machine::ESP);
-                const auto name = text_at(m, m.read_u32(stack));
+                const auto name = m.text(m.read_u32(stack), ModelTable::max_file_length);
                 const auto number = m.reg(X86Machine::EDX);
                 if (!name || number >= animation_numbers) {
                     throw NotAsExpected{};
@@ -242,7 +224,7 @@ private:
         if (release != 4 || for_the_slot || m.reg(X86Machine::EDX) >= animation_numbers) {
             return false;
         }
-        const auto name = text_at(m, m.read_u32(m.reg(X86Machine::ESP)));
+        const auto name = m.text(m.read_u32(m.reg(X86Machine::ESP)), ModelTable::max_file_length);
         if (!name || !ModelTable::valid_file(*name)) {
             return false;
         }
@@ -263,43 +245,16 @@ private:
         return found->second;
     }
 
-    std::uint32_t stack_release_of(std::uint32_t target) {
-        auto found = stack_releases_.find(target);
-        if (found == stack_releases_.end()) {
-            found = stack_releases_.emplace(target, x86_read_routine(image_, target).stack_release).first;
-        }
-        return found->second;
-    }
-
     const PeImage& image_;
     std::uint32_t set_up_ = 0;
     std::optional<std::uint32_t> file_routine_;
     std::optional<std::uint32_t> style_routine_;
-    std::unordered_map<std::uint32_t, std::uint32_t> stack_releases_;
+    StackReleases stack_releases_{image_};
     std::unordered_map<std::uint32_t, bool> callers_of_the_style_routine_;
 };
 
-// The routines that reference the message, nearest entry first for each reference.
-std::vector<std::uint32_t> routines_that_complain(const PeImage& image) {
-    std::vector<std::uint32_t> entries;
-    for (const auto message : find_text(image, out_of_room_message)) {
-        for (const auto& section : image.sections()) {
-            if (!section.executable) {
-                continue;
-            }
-            for (const auto mention : mentions_of(image, section, message)) {
-                for (const auto entry : call_targets_up_to(image, section, mention)) {
-                    if (mention - entry > farthest_message_from_entry) {
-                        break;
-                    }
-                    if (std::find(entries.begin(), entries.end(), entry) == entries.end()) {
-                        entries.push_back(entry);
-                    }
-                }
-            }
-        }
-    }
-    return entries;
+std::vector<Mention> routines_that_complain(const PeImage& image) {
+    return routines_mentioning(image, find_text(image, out_of_room_message), farthest_message_from_entry);
 }
 
 std::vector<Body> bodies_set_up_by(Routines& routines) {
@@ -338,13 +293,13 @@ void read_styles(Routines& routines, BodyTable& table) {
 }
 
 // Leaves `routines` with the routine that sets up a body's model, and returns its entry address.
-std::uint32_t take_set_up(Routines& routines, const std::vector<std::uint32_t>& candidates) {
+std::uint32_t take_set_up(Routines& routines, const std::vector<Mention>& candidates) {
     const auto set_up = std::find_if(candidates.begin(), candidates.end(),
-                                     [&](std::uint32_t entry) { return routines.take_set_up(entry); });
+                                     [&](const Mention& mention) { return routines.take_set_up(mention.entry); });
     if (set_up == candidates.end()) {
         throw FormatError("bodies: no routine in the executable sets up a body's model");
     }
-    return *set_up;
+    return set_up->entry;
 }
 
 } // namespace
@@ -359,7 +314,7 @@ BodyTable extract_bodies(const PeImage& image) {
     Routines routines(image);
     take_set_up(routines, candidates);
     if (std::none_of(candidates.begin(), candidates.end(),
-                     [&](std::uint32_t entry) { return routines.take_style_routine(entry); })) {
+                     [&](const Mention& mention) { return routines.take_style_routine(mention.entry); })) {
         throw FormatError("bodies: no routine in the executable gives a body the animations of a style");
     }
     BodyTable table;

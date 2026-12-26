@@ -18,14 +18,6 @@ using formats::Vec3;
 constexpr float min_range = 1.0F;
 constexpr auto sample_step = static_cast<float>(formats::LevelLightmaps::luxel_size);
 
-float dot(const Vec3& a, const Vec3& b) {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
-float component(const Vec3& point, int axis) {
-    return axis == 0 ? point.x : axis == 1 ? point.y : point.z;
-}
-
 // The game computes in integers, truncating the fraction.
 std::int64_t whole(float number) {
     constexpr float farthest = 1.0e9F;
@@ -45,8 +37,7 @@ std::size_t paint_face(LevelMesh& mesh, const LevelBsp& bsp, const LightmapPatch
     if (radius < 1) {
         return 0;
     }
-    const Vec3 foot{light.position.x - from_plane * plane.normal.x, light.position.y - from_plane * plane.normal.y,
-                    light.position.z - from_plane * plane.normal.z};
+    const Vec3 foot = light.position - plane.normal * from_plane;
     const auto axes = formats::lightmap_axes(plane);
     const float foot_s = component(foot, axes.s) - static_cast<float>(patch.s_min);
     const float foot_t = component(foot, axes.t) - static_cast<float>(patch.t_min);
@@ -102,15 +93,11 @@ std::size_t paint(LevelMesh& mesh, const LevelBsp& bsp, const WallLight& light) 
     };
 
     std::size_t raised = 0;
-    // A traversal visits at most as many nodes as the tree has, which stops a file whose nodes
-    // form a cycle.
-    std::size_t visits = 0;
     std::vector<std::int32_t> waiting{0};
     while (!waiting.empty()) {
         auto node = waiting.back();
         waiting.pop_back();
-        while (node >= 0 && static_cast<std::size_t>(node) < bsp.nodes.size() && visits < bsp.nodes.size()) {
-            ++visits;
+        while (node >= 0 && static_cast<std::size_t>(node) < bsp.nodes.size()) {
             const auto& fork = bsp.nodes[static_cast<std::size_t>(node)];
             if (fork.plane < 0 || static_cast<std::size_t>(fork.plane) >= bsp.planes.size()) {
                 break;

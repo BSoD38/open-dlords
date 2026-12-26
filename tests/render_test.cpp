@@ -12,6 +12,7 @@
 #include "engine/render/sky_renderer.h"
 #include "engine/render/targets.h"
 #include "engine/render/terrain_renderer.h"
+#include "engine/render/texture_upload.h"
 #include "engine/sky/sky.h"
 #include "engine/sky/sky_models.h"
 #include "engine/terrain/day.h"
@@ -28,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <iostream>
 #include <limits>
 #include <memory>
 #include <numbers>
@@ -57,27 +59,47 @@ constexpr int slack = 2;
 
 using Rgb = std::array<int, 3>;
 
+std::unique_ptr<render::Device> shared_device;
+
+// The validation layer crashes when a device outlives main.
+struct DeviceOwner : doctest::IReporter {
+    explicit DeviceOwner(const doctest::ContextOptions&) {}
+    void test_run_end(const doctest::TestRunStats&) override { shared_device.reset(); }
+    void report_query(const doctest::QueryData&) override {}
+    void test_run_start() override {}
+    void test_case_start(const doctest::TestCaseData&) override {}
+    void test_case_reenter(const doctest::TestCaseData&) override {}
+    void test_case_end(const doctest::CurrentTestCaseStats&) override {}
+    void test_case_exception(const doctest::TestCaseException&) override {}
+    void subcase_start(const doctest::SubcaseSignature&) override {}
+    void subcase_end() override {}
+    void log_assert(const doctest::AssertData&) override {}
+    void log_message(const doctest::MessageData&) override {}
+    void test_case_skipped(const doctest::TestCaseData&) override {}
+};
+REGISTER_LISTENER("device owner", 1, DeviceOwner);
+
 // The GPU named by ODL_RENDER_TEST_DEVICE, or the one the renderer would choose. Null on a
 // machine without Vulkan, where these tests have nothing to check.
 const render::Device* device() {
-    static const std::unique_ptr<render::Device> made = [] {
+    static bool tried = false;
+    if (!std::exchange(tried, true)) {
         render::DeviceOptions options;
         options.validate = true;
         if (const char* name = std::getenv("ODL_RENDER_TEST_DEVICE"); name != nullptr) {
             options.device_name = name;
         }
         try {
-            auto graphics = std::make_unique<render::Device>(options);
-            if (!graphics->validating()) {
+            shared_device = std::make_unique<render::Device>(options);
+            if (!shared_device->validating()) {
                 MESSAGE("no validation layer, so the calls to Vulkan go unchecked");
             }
-            return graphics;
         } catch (const render::RenderError& error) {
             MESSAGE("no GPU, so nothing is drawn: " << error.what());
-            return std::unique_ptr<render::Device>();
+            std::cout << "odl: skipped, no graphics device\n";
         }
-    }();
-    return made.get();
+    }
+    return shared_device.get();
 }
 
 formats::Image image(std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
@@ -225,6 +247,7 @@ render::View flat_view() {
 }
 
 Rgb colour_at(const formats::Image& drawn, float x, float y) {
+    REQUIRE(std::max(std::abs(x), std::abs(y)) < 1.0F);
     const auto column = static_cast<std::size_t>((x + 1.0F) / 2.0F * static_cast<float>(drawn.width));
     const auto row = static_cast<std::size_t>((1.0F - y) / 2.0F * static_cast<float>(drawn.height));
     const std::size_t at = (row * drawn.width + column) * 4;
@@ -509,16 +532,8 @@ TEST_CASE("recorded commands are submitted ahead of what is run next, and keep t
     const std::array<std::uint32_t, 3> numbers{0x01234567, 0x89ABCDEF, 0x0F1E2D3C};
     const VkBufferCopy all{0, 0, sizeof(numbers)};
     {
-        const render::Buffer kept(*graphics, sizeof(numbers),
-                                  VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                                  render::Buffer::Memory::device_local);
-        {
-            const render::Buffer staged(*graphics, sizeof(numbers), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-            std::memcpy(staged.data(), numbers.data(), sizeof(numbers));
-            graphics->record([&](VkCommandBuffer commands) {
-                vkCmdCopyBuffer(commands, staged.handle(), kept.handle(), 1, &all);
-            });
-        }
+        const auto kept = render::device_local_buffer(*graphics, std::as_bytes(std::span(numbers)),
+                                                      VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         CHECK(graphics->memory_use().allocation_count == before.allocation_count + 2);
 
         CHECK_THROWS_AS(graphics->record([](VkCommandBuffer) { throw std::runtime_error("nothing to record"); }),
@@ -633,6 +648,28 @@ TEST_CASE("buffers and images are suballocated from a few blocks of device memor
     const auto after = graphics->memory_use();
     CHECK(after.allocation_count == before.allocation_count);
     CHECK(after.allocation_bytes == before.allocation_bytes);
+    CHECK(graphics->validation_messages() == 0);
+}
+
+TEST_CASE("an image larger than the device supports is refused") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(graphics->physical(), &properties);
+    std::vector<formats::Image> layers(properties.limits.maxImageArrayLayers + 1, image(1, 1, {255, 0, 0, 255}));
+    CHECK_THROWS_AS(render::upload_texture_array(*graphics, layers), render::RenderError);
+    layers.pop_back();
+    CHECK(render::upload_texture_array(*graphics, layers).layers() == layers.size());
+
+    const auto too_wide = properties.limits.maxImageDimension2D + 1;
+    CHECK_THROWS_AS(render::Image(*graphics, {too_wide, 1}, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT,
+                                  VK_IMAGE_ASPECT_COLOR_BIT),
+                    render::RenderError);
+    CHECK_THROWS_AS(render::Image(*graphics, {1, too_wide}, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT,
+                                  VK_IMAGE_ASPECT_COLOR_BIT),
+                    render::RenderError);
     CHECK(graphics->validation_messages() == 0);
 }
 
@@ -5160,6 +5197,17 @@ TEST_CASE("a scenery monster is posed by its body's animation, and all monsters 
         check_slid_by(0.3F);
         CHECK(scene.renderer.visible_monsters() == 3);
     }
+    SUBCASE("and is drawn again when the animation brings it back into view") {
+        scene.renderer.set_monsters(40, {prop_at(3, from_far(-600.0F, 0.0F, 0.0F), 300.0F)});
+        // The view starts 50 world units to the right of the monster's bounding sphere.
+        scene.look_straight_at(far_east + 750.0, far_north, 1000.0F);
+        for (const bool in_view : {false, true, false, true}) {
+            check_colour(scene.draw(), -0.95F, 0.0F, in_view ? red : background);
+            CHECK(scene.renderer.visible_monsters() == (in_view ? 1 : 0));
+            CHECK(scene.renderer.visible_props() == 0);
+            scene.renderer.advance(1.0F);
+        }
+    }
     SUBCASE("and time does not go back") {
         scene.renderer.advance(1.0F);
         scene.renderer.advance(-0.5F);
@@ -5298,8 +5346,8 @@ TEST_CASE("what a scenery monster holds is drawn at its bone, and what it wears 
         scene.renderer.set_monsters(40, turned_round, pieces);
         check(-0.5F, 0.0F, -1.0F, true);
         check_counts(1, 2);
-        scene.renderer.advance(1.0F);
-        check(-0.5F, -0.2F, -1.0F, true);
+        scene.renderer.advance(0.5F);
+        check(-0.5F, -0.1F, -1.0F, true);
     }
     SUBCASE("each monster of a block has its own") {
         auto two = monsters;

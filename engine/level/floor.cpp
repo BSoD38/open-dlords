@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 
 namespace odl::level {
@@ -21,12 +22,8 @@ constexpr float first_step_out_of_the_solid = 0.1F;
 // The game doubles the step for as long as it takes; a way out of a level is no longer than this.
 constexpr float last_step_out_of_the_solid = 65536.0F;
 
-float dot(const Vec3& a, const Vec3& b) {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
 Vec3 between(const Vec3& from, const Vec3& to, float share) {
-    return {from.x + (to.x - from.x) * share, from.y + (to.y - from.y) * share, from.z + (to.z - from.z) * share};
+    return from + (to - from) * share;
 }
 
 const LevelBsp::Plane* plane_of(const LevelBsp& bsp, const LevelBsp::ClipNode& node) {
@@ -35,27 +32,28 @@ const LevelBsp::Plane* plane_of(const LevelBsp& bsp, const LevelBsp::ClipNode& n
                : &bsp.planes[static_cast<std::size_t>(node.plane)];
 }
 
-// Whether a point is in the solid of the hull rooted at `node`. A tree is no deeper than it has
-// nodes, which stops a file whose nodes form a cycle.
-bool in_the_solid(const LevelBsp& bsp, std::int32_t node, const Vec3& point) {
-    for (std::size_t depth = 0; node >= 0 && depth <= bsp.clip_nodes.size(); ++depth) {
+// The contents of the hull rooted at `node` where a point is. `in_front` compares the point's
+// distance from a plane with 0.
+template <typename Compare>
+std::optional<std::int32_t> contents_at(const LevelBsp& bsp, std::int32_t node, const Vec3& point, Compare in_front) {
+    while (node >= 0) {
         if (static_cast<std::size_t>(node) >= bsp.clip_nodes.size()) {
-            return false;
+            return std::nullopt;
         }
         const auto& split = bsp.clip_nodes[static_cast<std::size_t>(node)];
         const auto* plane = plane_of(bsp, split);
         if (plane == nullptr) {
-            return false;
+            return std::nullopt;
         }
-        node = split.children[dot(point, plane->normal) - plane->distance >= 0.0F ? 0 : 1];
+        node = split.children[in_front(dot(point, plane->normal) - plane->distance, 0.0F) ? 0 : 1];
     }
-    return node == LevelBsp::ClipNode::solid;
+    return node;
 }
 
 bool in_the_solid(const LevelBsp& bsp, const Vec3& point) {
     return std::any_of(bsp.models.begin(), bsp.models.end(), [&](const LevelBsp::Model& model) {
-        return in_the_solid(bsp, model.head_nodes[object_clip_hull],
-                            {point.x - model.origin.x, point.y - model.origin.y, point.z - model.origin.z});
+        return contents_at(bsp, model.head_nodes[object_clip_hull], point - model.origin, std::greater_equal<>{}) ==
+               LevelBsp::ClipNode::solid;
     });
 }
 
@@ -72,11 +70,11 @@ struct Met {
 // Traces a line segment down the hull's tree, the part it starts with first, and gives the
 // plane it crossed last before it entered the solid.
 std::optional<Met> first_solid(const LevelBsp& bsp, std::int32_t node, const Vec3& from, const Vec3& to,
-                               std::optional<Crossed> crossed, std::size_t depth) {
+                               std::optional<Crossed> crossed) {
     if (node < 0) {
         return node == LevelBsp::ClipNode::solid ? std::optional(Met{crossed}) : std::nullopt;
     }
-    if (static_cast<std::size_t>(node) >= bsp.clip_nodes.size() || depth > bsp.clip_nodes.size()) {
+    if (static_cast<std::size_t>(node) >= bsp.clip_nodes.size()) {
         return std::nullopt;
     }
     const auto& split = bsp.clip_nodes[static_cast<std::size_t>(node)];
@@ -87,18 +85,17 @@ std::optional<Met> first_solid(const LevelBsp& bsp, std::int32_t node, const Vec
     const float at_start = dot(from, plane->normal) - plane->distance;
     const float at_end = dot(to, plane->normal) - plane->distance;
     if (at_start >= 0.0F && at_end >= 0.0F) {
-        return first_solid(bsp, split.children[0], from, to, crossed, depth + 1);
+        return first_solid(bsp, split.children[0], from, to, crossed);
     }
     if (at_start < 0.0F && at_end < 0.0F) {
-        return first_solid(bsp, split.children[1], from, to, crossed, depth + 1);
+        return first_solid(bsp, split.children[1], from, to, crossed);
     }
     const Vec3 crossing = between(from, to, at_start / (at_start - at_end));
     const bool from_the_front = at_start >= 0.0F;
-    if (const auto met = first_solid(bsp, split.children[from_the_front ? 0 : 1], from, crossing, crossed, depth + 1)) {
+    if (const auto met = first_solid(bsp, split.children[from_the_front ? 0 : 1], from, crossing, crossed)) {
         return met;
     }
-    return first_solid(bsp, split.children[from_the_front ? 1 : 0], crossing, to, Crossed{plane, from_the_front},
-                       depth + 1);
+    return first_solid(bsp, split.children[from_the_front ? 1 : 0], crossing, to, Crossed{plane, from_the_front});
 }
 
 // Where a trace through open space ends: where it hits the solid of a model, or at its end.
@@ -111,9 +108,9 @@ Way trace_through(const LevelBsp& bsp, const Vec3& from, const Vec3& to) {
     float share = 1.0F;
     bool hit_solid = false;
     for (const auto& model : bsp.models) {
-        const Vec3 start{from.x - model.origin.x, from.y - model.origin.y, from.z - model.origin.z};
-        const Vec3 end{to.x - model.origin.x, to.y - model.origin.y, to.z - model.origin.z};
-        const auto met = first_solid(bsp, model.head_nodes[object_clip_hull], start, end, std::nullopt, 0);
+        const Vec3 start = from - model.origin;
+        const Vec3 end = to - model.origin;
+        const auto met = first_solid(bsp, model.head_nodes[object_clip_hull], start, end, std::nullopt);
         if (!met || !met->plane) {
             continue;
         }
@@ -150,22 +147,9 @@ std::optional<Vec3> out_of_the_solid(const LevelBsp& bsp, const Vec3& position) 
 } // namespace
 
 bool in_open_space(const LevelBsp& bsp, const Vec3& point) {
-    if (bsp.models.empty()) {
-        return false;
-    }
-    std::int32_t node = bsp.models.front().head_nodes[object_clip_hull];
-    for (std::size_t depth = 0; node >= 0 && depth <= bsp.clip_nodes.size(); ++depth) {
-        if (static_cast<std::size_t>(node) >= bsp.clip_nodes.size()) {
-            return false;
-        }
-        const auto& split = bsp.clip_nodes[static_cast<std::size_t>(node)];
-        const auto* plane = plane_of(bsp, split);
-        if (plane == nullptr) {
-            return false;
-        }
-        node = split.children[dot(point, plane->normal) - plane->distance > 0.0F ? 0 : 1];
-    }
-    return node == LevelBsp::ClipNode::empty;
+    return !bsp.models.empty() &&
+           contents_at(bsp, bsp.models.front().head_nodes[object_clip_hull], point, std::greater<>{}) ==
+               LevelBsp::ClipNode::empty;
 }
 
 std::optional<Vec3> resting_position(const LevelBsp& bsp, const Vec3& position) {

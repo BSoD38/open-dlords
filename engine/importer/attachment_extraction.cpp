@@ -52,35 +52,10 @@ constexpr std::uint32_t widest_record = 64;
 
 struct NotAsExpected {};
 
-std::optional<std::uint32_t> number_at(const PeImage& image, std::uint32_t address) {
-    std::uint32_t value = 0;
-    for (std::uint32_t i = 0; i < 4; ++i) {
-        if (image.section_at(address + i) == nullptr) {
-            return std::nullopt;
-        }
-        value |= std::uint32_t{image.byte_at(address + i)} << (8 * i);
-    }
-    return value;
-}
-
-std::optional<std::string> socket_at(const PeImage& image, std::uint32_t address) {
-    std::string name;
-    for (; image.section_at(address) != nullptr; ++address) {
-        const auto c = static_cast<char>(image.byte_at(address));
-        if (c == '\0') {
-            return AttachmentTable::valid_socket(name) ? std::optional(name) : std::nullopt;
-        }
-        if (name.size() == AttachmentTable::max_socket_name) {
-            break;
-        }
-        name.push_back(c);
-    }
-    return std::nullopt;
-}
-
 // The game indexes a table of names for a socket's bone without a bounds check, so the
 // table is as long as names follow one another.
 std::vector<std::string> sockets_of(const PeImage& image) {
+    const X86Machine memory(image);
     std::vector<std::string> longest;
     for (const auto name : find_text(image, first_socket)) {
         for (const auto& section : image.sections()) {
@@ -90,9 +65,8 @@ std::vector<std::string> sockets_of(const PeImage& image) {
             for (const auto first : mentions_of(image, section, name)) {
                 std::vector<std::string> sockets;
                 for (std::uint32_t entry = first; sockets.size() < AttachmentTable::max_sockets; entry += 4) {
-                    const auto pointer = number_at(image, entry);
-                    const auto socket = pointer ? socket_at(image, *pointer) : std::nullopt;
-                    if (!socket) {
+                    const auto socket = memory.pointed_text(entry, AttachmentTable::max_socket_name);
+                    if (!socket || !AttachmentTable::valid_socket(*socket)) {
                         break;
                     }
                     sockets.push_back(*socket);
@@ -154,22 +128,17 @@ public:
     }
 
     std::uint32_t stack_release_of(std::uint32_t target) {
-        auto found = stack_releases_.find(target);
-        if (found == stack_releases_.end()) {
-            std::uint32_t release = 0;
-            try {
-                release = x86_read_routine(image_, target).stack_release;
-            } catch (const FormatError&) {
-            }
-            found = stack_releases_.emplace(target, release).first;
+        try {
+            return stack_releases_.of(target);
+        } catch (const FormatError&) {
+            return 0;
         }
-        return found->second;
     }
 
 private:
     const PeImage& image_;
     std::unordered_map<std::uint32_t, X86Flow> flows_;
-    std::unordered_map<std::uint32_t, std::uint32_t> stack_releases_;
+    StackReleases stack_releases_{image_};
 };
 
 struct Run {
@@ -454,22 +423,19 @@ std::vector<Found> records_of(const PeImage& image, const Lookup& lookup) {
     };
     std::vector<Found> found;
     for (const auto record : lookup.records) {
-        const auto body = number_at(image, record);
-        if (!body) {
-            throw unknown;
-        }
+        const auto body = image.number_at(record);
         std::set<std::uint32_t> known(lookup.records.begin(), lookup.records.end());
-        const auto with_the_body = run_in_the_image(image, lookup.entry, *body, no_model);
+        const auto with_the_body = run_in_the_image(image, lookup.entry, body, no_model);
         if (!with_the_body || with_the_body->result != no_model) {
             throw unknown;
         }
         const auto model_at = next_read(record, with_the_body->loads, known);
-        const auto model = model_at ? number_at(image, *model_at) : std::nullopt;
-        if (!model) {
+        if (!model_at) {
             throw unknown;
         }
+        const auto model = image.number_at(*model_at);
         known.insert(with_the_body->loads.begin(), with_the_body->loads.end());
-        const auto with_both = run_in_the_image(image, lookup.entry, *body, *model);
+        const auto with_both = run_in_the_image(image, lookup.entry, body, model);
         if (!with_both) {
             throw unknown;
         }
@@ -478,10 +444,10 @@ std::vector<Found> records_of(const PeImage& image, const Lookup& lookup) {
         if (!given_at) {
             continue;
         }
-        if (number_at(image, *given_at) != with_both->result) {
+        if (image.number_at(*given_at) != with_both->result) {
             throw unknown;
         }
-        found.push_back({static_cast<std::int32_t>(*body), static_cast<std::int32_t>(*model), *given_at,
+        found.push_back({static_cast<std::int32_t>(body), static_cast<std::int32_t>(model), *given_at,
                          static_cast<std::int32_t>(with_both->result)});
     }
     return found;
@@ -538,24 +504,12 @@ struct Dressing {
 // routine that dresses a creature calls it for one place after another.
 Dressing dressing_routines(Code& code) {
     const auto& image = code.image();
-    for (const auto message : find_text(image, attach_message)) {
-        for (const auto& section : image.sections()) {
-            if (!section.executable) {
-                continue;
-            }
-            for (const auto mention : mentions_of(image, section, message)) {
-                for (const auto entry : call_targets_up_to(image, section, mention)) {
-                    if (mention - entry > longest_routine) {
-                        break;
-                    }
-                    const auto callers = code.callers_of(entry);
-                    const auto busiest = std::max_element(
-                        callers.begin(), callers.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
-                    if (busiest != callers.end() && busiest->second >= fewest_attachments_of_the_dresser) {
-                        return {entry, busiest->first};
-                    }
-                }
-            }
+    for (const auto& mention : routines_mentioning(image, find_text(image, attach_message), longest_routine)) {
+        const auto callers = code.callers_of(mention.entry);
+        const auto busiest = std::max_element(callers.begin(), callers.end(),
+                                              [](const auto& a, const auto& b) { return a.second < b.second; });
+        if (busiest != callers.end() && busiest->second >= fewest_attachments_of_the_dresser) {
+            return {mention.entry, busiest->first};
         }
     }
     throw FormatError("attachments: no routine in the executable dresses a creature");

@@ -66,7 +66,9 @@ foreach(variable DLORDS_COLLECTORS_DIR DLORDS_STEAM_DIR)
         COMMAND ${CMAKE_COMMAND} -DDLTOOL=$<TARGET_FILE:dltool> -DINSTALL_VARIABLE=${variable}
                 -DOUT=${imports}/${variable} -P ${PROJECT_SOURCE_DIR}/cmake/import_for_tests.cmake
     )
-    set_tests_properties(odl_import_${variable} PROPERTIES FIXTURES_SETUP odl_imports)
+    set_tests_properties(odl_import_${variable} PROPERTIES
+        FIXTURES_SETUP odl_imports SKIP_REGULAR_EXPRESSION "odl: skipped"
+    )
 endforeach()
 add_test(NAME odl_remove_imports COMMAND ${CMAKE_COMMAND} -E rm -rf ${imports})
 set_tests_properties(odl_remove_imports PROPERTIES FIXTURES_CLEANUP odl_imports)
@@ -74,7 +76,8 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/game_data_tests.cmake
     "foreach(test IN LISTS odl_tests_TESTS)\n"
     "  if(test MATCHES \"^game data: \")\n"
     "    set_tests_properties(\"\${test}\" PROPERTIES\n"
-    "      FIXTURES_REQUIRED odl_imports ENVIRONMENT \"ODL_TEST_IMPORTS=${imports}\")\n"
+    "      FIXTURES_REQUIRED odl_imports ENVIRONMENT \"ODL_TEST_IMPORTS=${imports}\"\n"
+    "      SKIP_REGULAR_EXPRESSION \"odl: skipped\")\n"
     "  endif()\n"
     "endforeach()\n"
 )
@@ -101,4 +104,22 @@ if(TARGET odl_render)
     )
     target_link_libraries(odl_render_tests PRIVATE odl::render doctest::doctest odl_warnings)
     add_test(NAME odl_render_tests COMMAND odl_render_tests)
+    set_tests_properties(odl_render_tests PROPERTIES SKIP_REGULAR_EXPRESSION "odl: skipped")
+
+    # Draws the game's own data to an image, without a window.
+    set(level_shot --level Inn21 --no-props)
+    set(overworld_shot --overworld --launch fire --seconds 1 --import-dir ${imports}/DLORDS_COLLECTORS_DIR)
+    foreach(shot level overworld)
+        list(JOIN ${shot}_shot "\t" arguments)
+        add_test(NAME odl_view_${shot}
+            COMMAND ${CMAKE_COMMAND} -DDLVIEW=$<TARGET_FILE:dlview> -DINSTALL_VARIABLE=DLORDS_COLLECTORS_DIR
+                    -DARGUMENTS=${arguments} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${shot}.png
+                    -P ${PROJECT_SOURCE_DIR}/cmake/view_for_tests.cmake
+        )
+        set_tests_properties(odl_view_${shot} PROPERTIES
+            FIXTURES_REQUIRED odl_imports SKIP_REGULAR_EXPRESSION "odl: skipped"
+            # A run never touches the import of the person who builds.
+            ENVIRONMENT "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}"
+        )
+    endforeach()
 endif()

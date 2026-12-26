@@ -1,6 +1,7 @@
 #include "engine/render/model_renderer.h"
 
 #include "engine/formats/mip_levels.h"
+#include "engine/render/pipeline.h"
 #include "engine/render/texture_upload.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -189,17 +190,6 @@ InstancingGroup instancing_group_of(const View& view, const ModelRenderer::Insta
     return sunlit ? InstancingGroup::AllSunlit : InstancingGroup::All;
 }
 
-// Reallocates a buffer that is too small, without keeping its contents.
-bool make_room(const Device& device, Buffer& buffer, std::size_t bytes,
-               VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) {
-    if (buffer.size() >= bytes) {
-        return false;
-    }
-    device.wait_idle();
-    buffer = Buffer(device, std::max<VkDeviceSize>(bytes, buffer.size() * 2), usage);
-    return true;
-}
-
 void append_skinned(std::vector<SkinnedVertex>& vertices, const model::Drawable& drawable, const model::Mesh& mesh) {
     std::array<std::uint16_t, 256> skin_matrix_of{};
     for (std::size_t place = 0; place < skin_matrix_of.size(); ++place) {
@@ -359,21 +349,8 @@ void ModelRenderer::destroy() {
 }
 
 void ModelRenderer::make_layouts() {
-    std::array<VkDescriptorSetLayoutBinding, 2> bindings{};
-    bindings[0].binding = 0;
-    bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    bindings[0].descriptorCount = 1;
-    bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    bindings[1].binding = 1;
-    bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    bindings[1].descriptorCount = 1;
-    bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    VkDescriptorSetLayoutCreateInfo sets{};
-    sets.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    sets.bindingCount = static_cast<std::uint32_t>(bindings.size());
-    sets.pBindings = bindings.data();
-    check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout_),
-          "create the descriptor set layout");
+    constexpr VkShaderStageFlags both_stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    set_layout_ = make_set_layout(device_, both_stages, 1);
 
     // The lightings, the lights and the skinning matrices of the poses.
     std::array<VkDescriptorSetLayoutBinding, 3> lighting{};
@@ -383,109 +360,75 @@ void ModelRenderer::make_layouts() {
         lighting[i].descriptorCount = 1;
         lighting[i].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | (i == 2 ? 0 : VK_SHADER_STAGE_FRAGMENT_BIT);
     }
+    VkDescriptorSetLayoutCreateInfo sets{};
+    sets.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     sets.bindingCount = static_cast<std::uint32_t>(lighting.size());
     sets.pBindings = lighting.data();
     check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &lighting_layout_),
           "create the lighting's descriptor set layout");
 
-    VkPushConstantRange batch{};
-    batch.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    batch.size = sizeof(BatchData);
-    const std::array<VkDescriptorSetLayout, 2> layouts{set_layout_, lighting_layout_};
-    VkPipelineLayoutCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    info.setLayoutCount = static_cast<std::uint32_t>(layouts.size());
-    info.pSetLayouts = layouts.data();
-    info.pushConstantRangeCount = 1;
-    info.pPushConstantRanges = &batch;
-    check(vkCreatePipelineLayout(device_.handle(), &info, nullptr, &layout_), "create the pipeline layouts");
+    layout_ = make_pipeline_layout(device_, {set_layout_, lighting_layout_}, both_stages, sizeof(BatchData));
 }
 
 void ModelRenderer::make_pipelines(VkRenderPass render_pass) {
-    std::array<VkShaderModule, 3> vertex{};
-    VkShaderModule fragment = VK_NULL_HANDLE;
-    VkShaderModule leaf_fragment = VK_NULL_HANDLE;
-    const auto let_go = [&]() {
-        for (const auto shader : {vertex[0], vertex[1], vertex[2], fragment, leaf_fragment}) {
-            vkDestroyShaderModule(device_.handle(), shader, nullptr);
+    for (const bool sunlit : {false, true}) {
+        for (const auto shape : {Shape::Rigid, Shape::Skinned}) {
+            const auto make = [&](bool double_sided, bool blended, bool mirrored) {
+                return make_pipeline(render_pass, shape, sunlit, double_sided, blended, mirrored);
+            };
+            Pipelines& made = pipelines_[shape == Shape::Skinned ? 1 : 0][sunlit ? 1 : 0];
+            made.single_sided = make(false, false, false);
+            made.double_sided = make(true, false, false);
+            made.blended = make(false, true, false);
+            made.single_sided_mirrored = make(false, false, true);
+            made.blended_mirrored = make(false, true, true);
         }
-    };
-    try {
-        vertex[0] = make_shader(device_, vertex_code);
-        vertex[1] = make_shader(device_, skinned_vertex_code);
-        vertex[2] = make_shader(device_, leaf_vertex_code);
-        fragment = make_shader(device_, fragment_code);
-        leaf_fragment = make_shader(device_, leaf_fragment_code);
-        for (std::size_t kind = 0; kind < pipelines_.size(); ++kind) {
-            const Shape shape = kind != 0 ? Shape::Skinned : Shape::Rigid;
-            for (const bool sunlit : {false, true}) {
-                const auto make = [&](bool double_sided, bool blended, bool mirrored) {
-                    return make_pipeline(render_pass, vertex[kind], fragment, shape, sunlit, double_sided, blended,
-                                         mirrored);
-                };
-                Pipelines& made = pipelines_[kind][sunlit ? 1 : 0];
-                made.single_sided = make(false, false, false);
-                made.double_sided = make(true, false, false);
-                made.blended = make(false, true, false);
-                made.single_sided_mirrored = make(false, false, true);
-                made.blended_mirrored = make(false, true, true);
-            }
-        }
-        for (const bool sunlit : {false, true}) {
-            leaf_pipelines_[sunlit ? 1 : 0] =
-                make_pipeline(render_pass, vertex[2], leaf_fragment, Shape::Leaves, sunlit, true, false, false);
-        }
-    } catch (...) {
-        let_go();
-        throw;
+        leaf_pipelines_[sunlit ? 1 : 0] = make_pipeline(render_pass, Shape::Leaves, sunlit, true, false, false);
     }
-    let_go();
 }
 
-VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment,
-                                        Shape shape, bool sunlit, bool double_sided, bool blended, bool mirrored) {
-    const bool skinned = shape == Shape::Skinned;
+VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, Shape shape, bool sunlit, bool double_sided,
+                                        bool blended, bool mirrored) {
     // The shaders' specialisation constant of that name.
     const VkBool32 sunlit_constant = sunlit ? VK_TRUE : VK_FALSE;
     const VkSpecializationMapEntry entry{0, 0, sizeof(sunlit_constant)};
     const VkSpecializationInfo constants{1, &entry, sizeof(sunlit_constant), &sunlit_constant};
-    std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
-    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    stages[0].module = vertex;
-    stages[0].pName = "main";
-    stages[0].pSpecializationInfo = &constants;
-    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[1].module = fragment;
-    stages[1].pName = "main";
-    stages[1].pSpecializationInfo = &constants;
+    PipelineInfo info{.vertex_shader = vertex_code,
+                      .fragment_shader = fragment_code,
+                      .constants = &constants,
+                      .cull_mode = double_sided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT,
+                      .front_face = mirrored ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE,
+                      .depth_write = !blended,
+                      .layout = layout_,
+                      .render_pass = render_pass};
+    if (blended) {
+        info.blend = alpha_blended();
+    }
 
-    // A skinned vertex starts with the vertex as it is stored. A rigid mesh reads its instance
-    // from a per-instance vertex binding, a skinned one from the push constants of its draw call.
-    const std::uint32_t stride = skinned                   ? sizeof(SkinnedVertex)
-                                 : shape == Shape::Leaves ? sizeof(LeafCorner)
-                                                          : sizeof(model::Vertex);
-    const std::array<VkVertexInputBindingDescription, 2> bindings{{
-        {0, stride, VK_VERTEX_INPUT_RATE_VERTEX},
-        {1, sizeof(InstanceData), VK_VERTEX_INPUT_RATE_INSTANCE},
-    }};
-    const std::uint32_t matrices = offsetof(SkinnedVertex, skin_matrices);
-    const std::uint32_t weights = offsetof(SkinnedVertex, weights);
-    const std::uint32_t column = sizeof(glm::vec4);
+    std::vector<VkVertexInputBindingDescription> bindings{{0, sizeof(model::Vertex), VK_VERTEX_INPUT_RATE_VERTEX}};
     std::vector<VkVertexInputAttributeDescription> attributes{
         {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(model::Vertex, position)},
         {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(model::Vertex, normal)},
         {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(model::Vertex, texture_coordinates)},
     };
     if (shape == Shape::Leaves) {
+        info.vertex_shader = leaf_vertex_code;
+        info.fragment_shader = leaf_fragment_code;
+        bindings[0].stride = sizeof(LeafCorner);
         attributes = {
             {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(LeafCorner, rest)},
             {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LeafCorner, corner)},
             {2, 0, VK_FORMAT_R32_UINT, offsetof(LeafCorner, skin_matrix)},
         };
     }
-    if (skinned) {
+    // A rigid mesh reads its instance from a per-instance vertex binding, a skinned one from the
+    // push constants of its draw call.
+    if (shape == Shape::Skinned) {
+        info.vertex_shader = skinned_vertex_code;
+        // It starts with the vertex as it is stored.
+        bindings[0].stride = sizeof(SkinnedVertex);
+        const std::uint32_t matrices = offsetof(SkinnedVertex, skin_matrices);
+        const std::uint32_t weights = offsetof(SkinnedVertex, weights);
         attributes.insert(attributes.end(),
                           {
                               {3, 0, VK_FORMAT_R16G16B16A16_UINT, matrices},
@@ -494,7 +437,9 @@ VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule
                               {6, 0, VK_FORMAT_R8G8B8A8_UNORM, weights + 4},
                           });
     } else {
+        bindings.push_back({1, sizeof(InstanceData), VK_VERTEX_INPUT_RATE_INSTANCE});
         // A mat4 attribute takes one location per column.
+        const std::uint32_t column = sizeof(glm::vec4);
         attributes.insert(attributes.end(),
                           {
                               {3, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, transform)},
@@ -506,77 +451,9 @@ VkPipeline ModelRenderer::make_pipeline(VkRenderPass render_pass, VkShaderModule
                               {9, 1, VK_FORMAT_R32_SFLOAT, offsetof(InstanceData, shade)},
                           });
     }
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    input.vertexBindingDescriptionCount = skinned ? 1 : 2;
-    input.pVertexBindingDescriptions = bindings.data();
-    input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size());
-    input.pVertexAttributeDescriptions = attributes.data();
-
-    VkPipelineInputAssemblyStateCreateInfo assembly{};
-    assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-
-    VkPipelineViewportStateCreateInfo viewport{};
-    viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport.viewportCount = 1;
-    viewport.scissorCount = 1;
-
-    VkPipelineRasterizationStateCreateInfo raster{};
-    raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    raster.polygonMode = VK_POLYGON_MODE_FILL;
-    raster.cullMode = double_sided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
-    raster.frontFace = mirrored ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;
-    raster.lineWidth = 1.0F;
-
-    VkPipelineMultisampleStateCreateInfo samples{};
-    samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-
-    VkPipelineDepthStencilStateCreateInfo depth{};
-    depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth.depthTestEnable = VK_TRUE;
-    depth.depthWriteEnable = blended ? VK_FALSE : VK_TRUE;
-    depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-
-    VkPipelineColorBlendAttachmentState attachment{};
-    attachment.blendEnable = blended ? VK_TRUE : VK_FALSE;
-    attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-    attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    attachment.colorBlendOp = VK_BLEND_OP_ADD;
-    attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    attachment.alphaBlendOp = VK_BLEND_OP_ADD;
-    attachment.colorWriteMask =
-        VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    VkPipelineColorBlendStateCreateInfo blend{};
-    blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    blend.attachmentCount = 1;
-    blend.pAttachments = &attachment;
-
-    const std::array<VkDynamicState, 2> dynamic_states{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-    VkPipelineDynamicStateCreateInfo dynamic{};
-    dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamic_states.size());
-    dynamic.pDynamicStates = dynamic_states.data();
-
-    VkGraphicsPipelineCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    info.stageCount = static_cast<std::uint32_t>(stages.size());
-    info.pStages = stages.data();
-    info.pVertexInputState = &input;
-    info.pInputAssemblyState = &assembly;
-    info.pViewportState = &viewport;
-    info.pRasterizationState = &raster;
-    info.pMultisampleState = &samples;
-    info.pDepthStencilState = &depth;
-    info.pColorBlendState = &blend;
-    info.pDynamicState = &dynamic;
-    info.layout = layout_;
-    info.renderPass = render_pass;
-    VkPipeline pipeline = VK_NULL_HANDLE;
-    check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &info, nullptr, &pipeline), "make a pipeline");
-    return pipeline;
+    info.bindings = bindings;
+    info.attributes = attributes;
+    return render::make_pipeline(device_, info);
 }
 
 void ModelRenderer::make_sampler() {
@@ -594,14 +471,7 @@ void ModelRenderer::make_sampler() {
 
 void ModelRenderer::make_lighting_set() {
     if (lighting_pool_ == VK_NULL_HANDLE) {
-        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3};
-        VkDescriptorPoolCreateInfo pool{};
-        pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        pool.maxSets = 1;
-        pool.poolSizeCount = 1;
-        pool.pPoolSizes = &size;
-        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &lighting_pool_),
-              "create the lighting's descriptor pool");
+        lighting_pool_ = make_descriptor_pool(device_, 1, {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3}});
         VkDescriptorSetAllocateInfo allocate{};
         allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
         allocate.descriptorPool = lighting_pool_;
@@ -664,8 +534,9 @@ std::vector<ModelRenderer::InstanceLighting> ModelRenderer::write_lighting(const
             numbers[i].index = *of_the_view;
         }
     }
-    const bool moved = make_room(device_, lightings_, lightings.size() * sizeof(LightingData));
-    if (make_room(device_, lights_, lights.size() * sizeof(LightData)) || moved) {
+    const bool moved = make_room(device_, lightings_, lightings.size() * sizeof(LightingData),
+                                 VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+    if (make_room(device_, lights_, lights.size() * sizeof(LightData), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) || moved) {
         make_lighting_set();
     }
     if (!lightings.empty()) {
@@ -706,7 +577,7 @@ std::vector<std::uint32_t> ModelRenderer::write_skin_matrices(std::span<const In
             first[i] = found->second;
         }
     }
-    if (make_room(device_, skin_matrices_, count * sizeof(model::Matrix))) {
+    if (make_room(device_, skin_matrices_, count * sizeof(model::Matrix), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)) {
         make_lighting_set();
     }
     const auto write = [this](const model::Pose& pose, std::uint32_t at) {
@@ -737,34 +608,6 @@ Image ModelRenderer::upload(const model::Texture& texture) {
         return upload_texture(device_, formats::mip_levels(texture.image));
     }
     return upload_texture(device_, std::span(&texture.image, 1));
-}
-
-VkDescriptorSet ModelRenderer::make_set(VkDescriptorPool pool, VkImageView view) {
-    VkDescriptorSetAllocateInfo allocate{};
-    allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    allocate.descriptorPool = pool;
-    allocate.descriptorSetCount = 1;
-    allocate.pSetLayouts = &set_layout_;
-    VkDescriptorSet set = VK_NULL_HANDLE;
-    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &set), "allocate a descriptor set");
-
-    const VkDescriptorBufferInfo frame{frame_data_.handle(), 0, sizeof(FrameData)};
-    const VkDescriptorImageInfo image{sampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    std::array<VkWriteDescriptorSet, 2> writes{};
-    writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[0].dstSet = set;
-    writes[0].dstBinding = 0;
-    writes[0].descriptorCount = 1;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    writes[0].pBufferInfo = &frame;
-    writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[1].dstSet = set;
-    writes[1].dstBinding = 1;
-    writes[1].descriptorCount = 1;
-    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    writes[1].pImageInfo = &image;
-    vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
-    return set;
 }
 
 void ModelRenderer::release(Loaded& loaded) {
@@ -809,24 +652,21 @@ std::unique_ptr<ModelRenderer::Loaded> ModelRenderer::make(model::Drawable drawa
     auto loaded = std::make_unique<Loaded>();
     try {
         const auto sets = static_cast<std::uint32_t>(drawable.textures.size() + 1);
-        const std::array<VkDescriptorPoolSize, 2> sizes{{
-            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, sets},
-            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets},
-        }};
-        VkDescriptorPoolCreateInfo pool{};
-        pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        pool.maxSets = sets;
-        pool.poolSizeCount = static_cast<std::uint32_t>(sizes.size());
-        pool.pPoolSizes = sizes.data();
-        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &loaded->pool), "create the descriptor pool");
-        loaded->white_set = make_set(loaded->pool, white_.view());
+        loaded->pool = make_descriptor_pool(
+            device_, sets,
+            {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, sets}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets}});
+        const auto set_of = [&](const Image& image) {
+            return make_set(device_, loaded->pool, set_layout_, frame_data_.handle(),
+                            std::array{sampled(sampler_, image)});
+        };
+        loaded->white_set = set_of(white_);
 
         for (auto& texture : drawable.textures) {
             LoadedTexture made;
             made.set = loaded->white_set;
             if (!texture.image.rgba.empty()) {
                 made.image = upload(texture);
-                made.set = make_set(loaded->pool, made.image.view());
+                made.set = set_of(made.image);
                 texture.image.rgba = {};
             }
             loaded->textures.push_back(std::move(made));
@@ -1144,10 +984,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         return as_glm(pose_of(object).skin_matrices[loaded_[object.model]->meshes[mesh].skin_matrix]);
     };
 
-    const VkViewport viewport{0.0F, 0.0F, static_cast<float>(extent.width), static_cast<float>(extent.height), 0.0F, 1.0F};
-    const VkRect2D scissor{{0, 0}, extent};
-    vkCmdSetViewport(commands, 0, 1, &viewport);
-    vkCmdSetScissor(commands, 0, 1, &scissor);
+    set_viewport(commands, extent);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 1, 1, &lighting_set_, 0, nullptr);
     const VkBuffer instance_buffer = instance_data_.handle();
     const VkDeviceSize from_the_start = 0;
@@ -1308,11 +1145,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         return;
     }
 
-    if (blended_indices > ordered_capacity_) {
-        device_.wait_idle();
-        ordered_indices_ = Buffer(device_, blended_indices * sizeof(std::uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-        ordered_capacity_ = blended_indices;
-    }
+    make_room(device_, ordered_indices_, blended_indices * sizeof(std::uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
     model::order_blended(queue);
     vkCmdBindIndexBuffer(commands, ordered_indices_.handle(), 0, VK_INDEX_TYPE_UINT32);
     std::map<std::pair<std::size_t, std::size_t>, std::vector<float>> depths;

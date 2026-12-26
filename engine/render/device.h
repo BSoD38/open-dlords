@@ -29,7 +29,7 @@ struct DeviceOptions {
     std::vector<const char*> instance_extensions;
     // Creates the window surface to present to. Without it the device renders offscreen only.
     std::function<VkSurfaceKHR(VkInstance)> make_surface;
-    // Enables the validation layer, if it is installed.
+    // Enables the validation layer, with synchronization validation, if it is installed.
     bool validate = false;
     // Substring of the name of the GPU to use. Empty: a hardware GPU before a software one.
     std::string device_name;
@@ -52,12 +52,10 @@ public:
     Device(const Device&) = delete;
     Device& operator=(const Device&) = delete;
 
-    VkInstance instance() const { return instance_; }
     VkPhysicalDevice physical() const { return physical_; }
     VkDevice handle() const { return device_; }
     VkSurfaceKHR surface() const { return surface_; }
     VkQueue queue() const { return queue_; }
-    std::uint32_t queue_family() const { return queue_family_; }
     VkCommandPool command_pool() const { return command_pool_; }
     // Allocates the memory of buffers and images. Thread-safe.
     VmaAllocator allocator() const { return allocator_; }

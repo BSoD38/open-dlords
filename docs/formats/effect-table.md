@@ -160,5 +160,6 @@ A kind of emitter, 72 bytes and two more for each texture:
 | 0x48 | u16[] | The numbers of the textures |
 
 A file whose kinds name a texture number or a next kind past the end of its lists, or hold
-a number that is not finite, is not read. Imported files are original data and stay out of
+a number that is not finite or past the limits of `odl::data::EmitterKind`, is not read, and
+neither is one with a path of more than 255 characters. Imported files are original data and stay out of
 the repository.

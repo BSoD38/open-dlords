@@ -23,13 +23,8 @@ constexpr std::array<float, 3> overcast_fog_of_blue = {0.48F * 0.8F, 0.63F * 0.8
 constexpr float overcast_light = 102.0F;
 constexpr float range_per_radius = 32.0F;
 
-// Granny's axes, Z up, to the world's.
-formats::Vec3 to_world_axes(const formats::Vec3& v) {
-    return {v.x, v.z, -v.y};
-}
-
 formats::Vec3 unit(const formats::Vec3& v) {
-    const float length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    const float length = formats::length(v);
     return length > 0.0F ? formats::Vec3{v.x / length, v.y / length, v.z / length} : v;
 }
 
@@ -125,8 +120,7 @@ Dome dome_of(const model::Drawable& drawable) {
         }
     }
     if (!dome.vertices.empty()) {
-        const formats::Vec3 across{greatest.x - least.x, greatest.y - least.y, greatest.z - least.z};
-        dome.radius = std::sqrt(across.x * across.x + across.y * across.y + across.z * across.z) / 2.0F;
+        dome.radius = length(greatest - least) / 2.0F;
     }
     return dome;
 }

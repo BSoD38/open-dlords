@@ -25,6 +25,13 @@ struct Window {
     SDL_Window* handle;
 };
 
+// Width over height.
+float aspect(VkExtent2D size);
+
+// Whether a key that is held down is to do its work only once: any but those that step through
+// something or launch an effect.
+bool is_unwanted_repeat(const SDL_KeyboardEvent& key);
+
 // `options` with what a device needs to draw to the window, which must outlive the device.
 odl::render::DeviceOptions for_window(odl::render::DeviceOptions options, const Window& window);
 

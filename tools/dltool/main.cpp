@@ -22,6 +22,7 @@
 #include "engine/importer/item_extraction.h"
 #include "engine/importer/pe_image.h"
 
+#include "arguments.h"
 #include "gr2_commands.h"
 #include "level_commands.h"
 #include "scene_commands.h"
@@ -40,7 +41,6 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -84,7 +84,7 @@ int cmd_npcscript(std::span<const std::string> args) {
     }
     const auto data = read_file(args[0]);
     const auto pak = NpcPak::parse(data);
-    const auto script = static_cast<std::size_t>(std::stoul(args[1]));
+    const auto script = number_argument(args[1], "the script");
     if (script < 1 || script > pak.script_capacity()) {
         throw std::runtime_error("script number out of range");
     }
@@ -109,7 +109,7 @@ int cmd_npcdis(std::span<const std::string> args) {
     }
     const auto data = read_file(args[0]);
     const auto pak = NpcPak::parse(data);
-    const auto script = static_cast<std::size_t>(std::stoul(args[1]));
+    const auto script = number_argument(args[1], "the script");
     if (script < 1 || script > pak.script_capacity()) {
         throw std::runtime_error("script number out of range");
     }
@@ -146,7 +146,7 @@ int cmd_altex(std::span<const std::string> args) {
               << texture.bytes_per_pixel() * 8 << " bits per pixel\n";
     if (args.size() > 1) {
         fs::create_directories(args[1]);
-        const auto stem = fs::path(args[0]).stem().string();
+        const auto stem = text_of(fs::path(args[0]).stem());
         for (std::size_t i = 0; i < texture.frames.size(); ++i) {
             char suffix[32];
             std::snprintf(suffix, sizeof suffix, "_%03zu.tga", i);
@@ -252,13 +252,8 @@ int cmd_import(std::span<const std::string> args) {
         return 0;
     }
     odl::importer::import_game(args[0], args[1]);
-    for (const auto name : {odl::data::ItemTable::file_name, odl::data::SegmentTable::file_name,
-                            odl::data::SpriteKindTable::file_name, odl::data::ModelTable::file_name,
-                            odl::data::ItemModelTable::file_name, odl::data::TextureRules::file_name,
-                            odl::data::BodyTable::file_name, odl::data::PropLightTable::file_name,
-                            odl::data::AttachmentTable::file_name, odl::data::BodyTextureTable::file_name,
-                            odl::data::SkyModelTable::file_name, odl::data::EffectTable::file_name}) {
-        std::cout << "wrote " << (fs::path(args[1]) / name).string() << '\n';
+    for (const auto name : odl::importer::imported_files()) {
+        std::cout << "wrote " << text_of(fs::path(args[1]) / name) << '\n';
     }
     return 0;
 }
@@ -289,7 +284,7 @@ int cmd_item(std::span<const std::string> args) {
         throw std::runtime_error("expected <items.odl> <number>");
     }
     const auto table = odl::data::ItemTable::parse(read_file(args[0]));
-    const auto& item = table.item(std::stoul(args[1]));
+    const auto& item = table.item(number_argument(args[1], "the item"));
     if (!item.exists()) {
         std::cout << "the game leaves this item number undefined\n";
         return 0;
@@ -677,26 +672,6 @@ int cmd_proplights(std::span<const std::string> args) {
     return 0;
 }
 
-std::string traits_text(const odl::data::TextureTraits& traits) {
-    using odl::data::TextureTraits;
-    constexpr std::pair<TextureTraits::Flag, std::string_view> words[] = {
-        {TextureTraits::AlphaTested, "masked"}, {TextureTraits::AlphaBlended, "blended"},
-        {TextureTraits::DoubleSided, "two-sided"},
-        {TextureTraits::Unlit, "unlit"},   {TextureTraits::Sorted, "sorted"},   {TextureTraits::Foliage, "foliage"},
-    };
-    std::string text;
-    for (const auto& [flag, word] : words) {
-        if (traits.has(flag)) {
-            text += (text.empty() ? "" : " ") + std::string(word);
-        }
-    }
-    if (traits.scroll_u != 0 || traits.scroll_v != 0) {
-        text += (text.empty() ? "" : " ") + std::string("scroll ") + std::to_string(traits.scroll_u) + ' ' +
-                std::to_string(traits.scroll_v);
-    }
-    return text.empty() ? "plain" : text;
-}
-
 int cmd_textures(std::span<const std::string> args) {
     if (args.empty()) {
         throw std::runtime_error("expected <textures.odl> [file-name...]");
@@ -704,11 +679,11 @@ int cmd_textures(std::span<const std::string> args) {
     const auto rules = odl::data::TextureRules::parse(read_file(args[0]));
     if (args.size() == 1) {
         for (const auto& named : rules.names) {
-            std::cout << named.name << '\t' << traits_text(rules.traits_of(named.name)) << '\n';
+            std::cout << named.name << '\t' << description_of(rules.traits_of(named.name)) << '\n';
         }
     }
     for (const auto& file : args.subspan(1)) {
-        std::cout << file << '\t' << traits_text(rules.traits_of(file)) << '\n';
+        std::cout << file << '\t' << description_of(rules.traits_of(file)) << '\n';
     }
     return 0;
 }

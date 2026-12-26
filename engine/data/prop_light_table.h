@@ -93,9 +93,8 @@ struct PropLightTable {
 
     // The lights of a kind, those it has only with an emitter among them when `has_emitter`.
     std::vector<PropLight> of(std::uint16_t kind, bool has_emitter) const;
-    // The light factors of a prop where there is no terrain, and where there is.
+    // The light factors of a prop where there is no terrain.
     LightFactors factors_of(std::uint16_t kind, const Model& model) const;
-    LightFactors outdoor_factors_of(std::uint16_t kind, const Model& model) const;
     PropAnchor emitter_anchor(std::uint16_t kind) const;
     // Nothing for a number that names no emitter.
     std::optional<PropEmitterSetup> emitter_setup(int number) const;

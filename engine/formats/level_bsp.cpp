@@ -146,6 +146,23 @@ bool is_clip_node_or_contents(std::int32_t child, const LevelBsp& bsp) {
     return child < 0 || is_index(child, bsp.clip_nodes.size());
 }
 
+// Every node comes after its parent and has only one, so that a walk down a tree ends and meets no
+// node twice.
+template <typename Node>
+void check_trees(const std::vector<Node>& nodes, const char* message) {
+    std::vector<bool> has_parent(nodes.size());
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        for (const auto child : nodes[i].children) {
+            if (child < 0) {
+                continue;
+            }
+            const auto index = static_cast<std::size_t>(child);
+            require(index > i && !has_parent[index], message);
+            has_parent[index] = true;
+        }
+    }
+}
+
 void check_references(const LevelBsp& bsp) {
     for (const auto& plane : bsp.planes) {
         require(plane.type >= 0 && plane.type <= 5, "level bsp: unknown plane type");
@@ -166,6 +183,8 @@ void check_references(const LevelBsp& bsp) {
         require(is_clip_node_or_contents(node.children[0], bsp) && is_clip_node_or_contents(node.children[1], bsp),
                 "level bsp: clip node child out of range");
     }
+    check_trees(bsp.nodes, "level bsp: the nodes are not a tree");
+    check_trees(bsp.clip_nodes, "level bsp: the clip nodes are not a tree");
     for (const auto& leaf : bsp.leaves) {
         require(within(leaf.first_mark_surface, leaf.mark_surface_count, bsp.mark_surfaces.size()),
                 "level bsp: leaf surfaces out of range");

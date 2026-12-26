@@ -53,10 +53,6 @@ const effects::Particle& only_particle(const Emitters& emitters) {
     return emitters.alive()[0].particles[0];
 }
 
-float length(const Vec3& v) {
-    return std::hypot(v.x, v.y, v.z);
-}
-
 // Everything at or above a height stops what comes from below.
 effects::Obstacle ceiling_at(float height) {
     return [height](const Vec3& from, const Vec3& to) -> std::optional<Vec3> {
@@ -219,7 +215,7 @@ TEST_CASE("an emitter is its kind at a scale, with the direction and the texture
         CHECK(particle.size >= 85.0F);
         CHECK(particle.size <= 115.0F);
         // No farther from the emitter than its jitter.
-        CHECK(length({particle.position.x - 1.0F, particle.position.y - 2.0F, particle.position.z - 3.0F}) <= 25.0F);
+        CHECK(odl::formats::length({particle.position.x - 1.0F, particle.position.y - 2.0F, particle.position.z - 3.0F}) <= 25.0F);
     }
 }
 

@@ -2,7 +2,6 @@
 
 #include "engine/data/imported_file.h"
 
-#include <bit>
 #include <concepts>
 
 namespace odl::data {
@@ -96,7 +95,7 @@ struct FieldWriter {
     std::vector<std::byte>& bytes;
 
     void operator()(std::integral auto value) const { append(bytes, static_cast<std::uint64_t>(value), sizeof(value)); }
-    void operator()(float value) const { append(bytes, std::bit_cast<std::uint32_t>(value), sizeof(value)); }
+    void operator()(float value) const { append_float(bytes, value); }
 };
 
 struct FieldReader {

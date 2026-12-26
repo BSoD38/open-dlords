@@ -11,10 +11,6 @@ namespace odl::importer {
 // Addresses of the zero-terminated `text` where it is a whole string of the image.
 std::vector<std::uint32_t> find_text(const PeImage& image, std::string_view text);
 
-// Addresses of the `PUSH value` instructions in a section. A scan of raw bytes can also
-// yield addresses that are not instructions.
-std::vector<std::uint32_t> pushes_of(const PeImage& image, const PeImage::Section& section, std::uint32_t value);
-
 // Addresses of the `CALL target` instructions in a section. A scan of raw bytes can also
 // yield addresses that are not instructions.
 std::vector<std::uint32_t> calls_to(const PeImage& image, const PeImage::Section& section, std::uint32_t target);
@@ -34,5 +30,18 @@ std::vector<std::uint32_t> call_targets_up_to(const PeImage& image, const PeImag
 // Targets in a section of every CALL instruction it holds, lowest first. A scan of raw bytes
 // also yields spurious targets, so each one still has to be verified.
 std::vector<std::uint32_t> call_targets_in(const PeImage& image, const PeImage::Section& section);
+
+// One of the values looked for, where code holds it, and the entry of a routine that may be the
+// one that does.
+struct Mention {
+    std::uint32_t value = 0;
+    std::uint32_t address = 0;
+    std::uint32_t entry = 0;
+};
+
+// Every mention of `values` in the executable sections with each CALL target from which it is at
+// most `farthest` bytes away, nearest first.
+std::vector<Mention> routines_mentioning(const PeImage& image, const std::vector<std::uint32_t>& values,
+                                         std::uint32_t farthest);
 
 } // namespace odl::importer

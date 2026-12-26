@@ -2,6 +2,7 @@ add_executable(dlview
     main.cpp
     effect_library.cpp
     fly.cpp
+    game_files.cpp
     launched_effects.cpp
     level_library.cpp
     level_view.cpp

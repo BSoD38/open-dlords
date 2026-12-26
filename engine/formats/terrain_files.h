@@ -20,7 +20,6 @@ public:
 
     const TerrainGridHeader& grid_header() const { return grid_header_; }
     const TerrainTextureIndex& textures() const { return textures_; }
-    const TerrainObjectIndex& objects_index() const { return objects_; }
 
     TerrainGrid grid(std::size_t block) const;
     TerrainQuadtree quadtree(std::size_t block) const;

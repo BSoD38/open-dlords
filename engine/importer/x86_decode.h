@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 namespace odl::importer {
@@ -25,6 +26,18 @@ struct X86Routine {
 };
 
 X86Routine x86_read_routine(const PeImage& image, std::uint32_t entry);
+
+// The `stack_release` of each routine asked for, which is read once.
+class StackReleases {
+public:
+    explicit StackReleases(const PeImage& image) : image_(image) {}
+
+    std::uint32_t of(std::uint32_t routine);
+
+private:
+    const PeImage& image_;
+    std::unordered_map<std::uint32_t, std::uint32_t> known_;
+};
 
 // What a control-flow traversal from a function's entry finds, as far as each RET.
 struct X86Flow {

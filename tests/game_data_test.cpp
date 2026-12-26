@@ -67,6 +67,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <limits>
@@ -76,6 +77,7 @@
 #include <regex>
 #include <set>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -95,12 +97,32 @@ struct SteamEdition {
     static constexpr const char* variable = "DLORDS_STEAM_DIR";
 };
 
+// ctest runs each test in a process of its own, and takes this line for a skipped test.
+struct SkippedWithoutInstalls {
+    bool asked = false;
+    bool found = false;
+
+    ~SkippedWithoutInstalls() {
+        if (asked && !found) {
+            std::puts("odl: skipped, no install of the game");
+        }
+    }
+};
+
 std::vector<fs::path> install_dirs(std::initializer_list<const char*> variables) {
+    static SkippedWithoutInstalls skipped;
+    skipped.asked = true;
     std::vector<fs::path> dirs;
     for (const char* variable : variables) {
-        if (const char* value = std::getenv(variable); value != nullptr && fs::is_directory(value)) {
-            dirs.emplace_back(value);
+        const char* value = std::getenv(variable);
+        if (value == nullptr || *value == '\0') {
+            continue;
         }
+        if (!fs::is_directory(value)) {
+            throw std::runtime_error(std::string(variable) + " is not a folder: " + value);
+        }
+        dirs.emplace_back(value);
+        skipped.found = true;
     }
     return dirs;
 }

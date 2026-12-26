@@ -111,14 +111,10 @@ formats::Image lightmap_image(std::vector<Rectangle>& rectangles, const std::vec
     return image;
 }
 
-float component(Vec3 point, int axis) {
-    return axis == 0 ? point.x : axis == 1 ? point.y : point.z;
-}
-
 } // namespace
 
 std::array<float, 2> texture_coordinates(const LevelBsp::TextureInfo& info, Vec3 point, std::uint32_t texture_size) {
-    const Vec3 from_anchor{point.x - info.anchor.x, point.y - info.anchor.y, point.z - info.anchor.z};
+    const Vec3 from_anchor = point - info.anchor;
     const bool stretched = (info.texture_flags() & stretched_flag) != 0;
     const auto size = static_cast<float>(texture_size);
     return {along(info.s_axis, from_anchor, stretched) / size, along(info.t_axis, from_anchor, stretched) / size};

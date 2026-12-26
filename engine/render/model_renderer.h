@@ -228,8 +228,8 @@ private:
     void make_layouts();
     void make_pipelines(VkRenderPass render_pass);
     enum class Shape { Rigid, Skinned, Leaves };
-    VkPipeline make_pipeline(VkRenderPass render_pass, VkShaderModule vertex, VkShaderModule fragment, Shape shape,
-                             bool sunlit, bool double_sided, bool blended, bool mirrored);
+    VkPipeline make_pipeline(VkRenderPass render_pass, Shape shape, bool sunlit, bool double_sided, bool blended,
+                             bool mirrored);
     void make_sampler();
     void make_lighting_set();
     void check_instances(std::span<const Instance> instances) const;
@@ -250,7 +250,6 @@ private:
     std::unique_ptr<Loaded> make(model::Drawable drawable);
     void release(Loaded& loaded);
     static void set_pose(Loaded& loaded, model::Pose pose);
-    VkDescriptorSet make_set(VkDescriptorPool pool, VkImageView view);
     Image upload(const model::Texture& texture);
     void destroy();
 
@@ -282,7 +281,6 @@ private:
 
     std::vector<std::unique_ptr<Loaded>> loaded_;
     Buffer ordered_indices_;
-    std::size_t ordered_capacity_ = 0;
     std::size_t drawn_ = 0;
 };
 

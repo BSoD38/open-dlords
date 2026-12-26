@@ -1,6 +1,7 @@
 #include "engine/model/drawable.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/text.h"
 
 #include <algorithm>
 #include <array>
@@ -215,15 +216,6 @@ private:
     bool stored_;
 };
 
-char lower(char c) {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-bool starts_with_ignoring_case(std::string_view text, std::string_view start) {
-    return text.size() >= start.size() &&
-           std::equal(start.begin(), start.end(), text.begin(), [](char a, char b) { return lower(a) == lower(b); });
-}
-
 // Black is the colour key of the substitute of an alpha-tested texture.
 bool is_colour_key(const std::byte* pixel) {
     return pixel[0] == std::byte{0} && pixel[1] == std::byte{0} && pixel[2] == std::byte{0};
@@ -235,7 +227,7 @@ std::size_t Drawable::swap_textures(std::span<const data::TextureSwap> swaps, co
     std::size_t swapped = 0;
     for (auto& texture : textures) {
         const auto swap = std::find_if(swaps.begin(), swaps.end(), [&](const data::TextureSwap& candidate) {
-            return !candidate.original.empty() && starts_with_ignoring_case(texture.name, candidate.original);
+            return !candidate.original.empty() && formats::starts_with_ignoring_case(texture.name, candidate.original);
         });
         if (swap == swaps.end() || texture.source == Texture::Source::Missing) {
             continue;

@@ -199,6 +199,7 @@ private:
     using ModelNumbers = std::unordered_map<std::size_t, std::size_t>;
 
     void add(ModelNumbers& numbers, std::size_t number, model::Drawable drawable, const char* what);
+    void add_animated(ModelNumbers& numbers, std::size_t number, model::Drawable drawable, const char* what);
     Props make_props(std::uint32_t block, const std::vector<terrain::SceneryProp>& props, const ModelNumbers& numbers,
                      const char* what, std::span<const terrain::ObjectLight> lights = {}) const;
     // What lights an object besides the sun, relative to the camera.
@@ -219,9 +220,10 @@ private:
     // `position`, rotated and scaled by `rotation_scale`, and `margin` world units around that.
     static void extend_bounds(Props& props, const glm::dvec3& position, const glm::mat4& rotation_scale,
                               const ModelRenderer::BoundingSphere& drawn, double margin = 0.0);
-    // Poses the bodies of the visible monsters among `instances_` from `first` to `last`, and of
-    // those of `worn_`, at the current time, and returns how many monsters are visible.
-    std::size_t pose_visible(const View& view, std::size_t first, std::size_t last);
+    // Poses the models by their animations at the current time.
+    void pose(std::vector<std::uint32_t>& models);
+    // Among `instances_` from `first` to `last`, in their current poses.
+    std::size_t count_visible(const View& view, std::size_t first, std::size_t last) const;
     // Appends to `instances_` what the monsters of `worn_` wear and hold, and returns how many
     // of those are visible: one can be when its monster's body is not.
     std::size_t add_worn_instances(const View& view);
@@ -258,9 +260,8 @@ private:
     std::vector<terrain::GroundLight> ground_lights_in_reach_;
     std::deque<Beside> beside_;
     std::deque<Lighting> lighting_beside_;
-    std::vector<std::size_t> visible_bodies_;
-    // The indices in `models_` of the models of props that their animation moves, and those of
-    // them in the blocks that the frame draws props of.
+    // The indices in `models_` of the models of props and monsters that their animation moves, and
+    // those of them in the blocks that the frame draws.
     std::unordered_set<std::uint32_t> moving_models_;
     std::vector<std::uint32_t> visible_moving_;
     static constexpr std::size_t no_instance = static_cast<std::size_t>(-1);

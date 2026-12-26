@@ -2,6 +2,7 @@
 
 #include "engine/formats/mip_levels.h"
 #include "engine/render/culling.h"
+#include "engine/render/pipeline.h"
 #include "engine/render/texture_upload.h"
 
 #include <glm/gtc/type_ptr.hpp>
@@ -25,7 +26,6 @@ constexpr std::uint32_t fragment_code[] = {
 
 // Out of 255: the alpha-test reference from which the game draws a pixel of a sprite.
 constexpr std::uint8_t drawn_from = 40;
-constexpr std::uint32_t kinds_a_pool = 32;
 // The farthest the top of a sprite moves for each unit the wind sways it: along the view
 // direction, when it is not displaced sideways.
 constexpr double swayed_by = 1.5;
@@ -72,7 +72,6 @@ glm::vec3 normalized_or(const glm::vec3& way, const glm::vec3& otherwise) {
 
 CoverRenderer::CoverRenderer(const Device& device, VkRenderPass render_pass) : device_(device) {
     try {
-        make_layouts();
         make_pipeline(render_pass);
         VkSamplerCreateInfo sampler{};
         sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -100,10 +99,9 @@ void CoverRenderer::destroy() {
     const auto device = device_.handle();
     kinds_.clear();
     blocks_.clear();
-    for (const auto pool : pools_) {
+    for (const auto pool : pool_.pools) {
         vkDestroyDescriptorPool(device, pool, nullptr);
     }
-    pools_.clear();
     if (sampler_ != VK_NULL_HANDLE) {
         vkDestroySampler(device, sampler_, nullptr);
     }
@@ -118,180 +116,26 @@ void CoverRenderer::destroy() {
     }
 }
 
-void CoverRenderer::make_layouts() {
-    std::array<VkDescriptorSetLayoutBinding, 2> bindings{};
-    bindings[0].binding = 0;
-    bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    bindings[0].descriptorCount = 1;
-    bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    bindings[1].binding = 1;
-    bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    bindings[1].descriptorCount = 1;
-    bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    VkDescriptorSetLayoutCreateInfo sets{};
-    sets.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    sets.bindingCount = static_cast<std::uint32_t>(bindings.size());
-    sets.pBindings = bindings.data();
-    check(vkCreateDescriptorSetLayout(device_.handle(), &sets, nullptr, &set_layout_),
-          "create the descriptor set layout");
-
-    VkPushConstantRange batch{};
-    batch.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    batch.size = sizeof(BatchData);
-    VkPipelineLayoutCreateInfo layout{};
-    layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layout.setLayoutCount = 1;
-    layout.pSetLayouts = &set_layout_;
-    layout.pushConstantRangeCount = 1;
-    layout.pPushConstantRanges = &batch;
-    check(vkCreatePipelineLayout(device_.handle(), &layout, nullptr, &layout_), "create the pipeline layout");
-}
-
 void CoverRenderer::make_pipeline(VkRenderPass render_pass) {
-    VkShaderModule vertex = VK_NULL_HANDLE;
-    VkShaderModule fragment = VK_NULL_HANDLE;
-    const auto let_go = [&]() {
-        vkDestroyShaderModule(device_.handle(), vertex, nullptr);
-        vkDestroyShaderModule(device_.handle(), fragment, nullptr);
-    };
-    try {
-        vertex = make_shader(device_, vertex_code);
-        fragment = make_shader(device_, fragment_code);
-        std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
-        stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-        stages[0].module = vertex;
-        stages[0].pName = "main";
-        stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[1].module = fragment;
-        stages[1].pName = "main";
-
-        // One instance per sprite: the vertex shader generates its four corners.
-        const VkVertexInputBindingDescription binding{0, sizeof(SpriteData), VK_VERTEX_INPUT_RATE_INSTANCE};
-        const std::array<VkVertexInputAttributeDescription, 2> attributes{{
-            {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(SpriteData, place)},
-            {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(SpriteData, half_width)},
-        }};
-        VkPipelineVertexInputStateCreateInfo input{};
-        input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-        input.vertexBindingDescriptionCount = 1;
-        input.pVertexBindingDescriptions = &binding;
-        input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size());
-        input.pVertexAttributeDescriptions = attributes.data();
-
-        VkPipelineInputAssemblyStateCreateInfo assembly{};
-        assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-        assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
-
-        VkPipelineViewportStateCreateInfo viewport{};
-        viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-        viewport.viewportCount = 1;
-        viewport.scissorCount = 1;
-
-        VkPipelineRasterizationStateCreateInfo raster{};
-        raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-        raster.polygonMode = VK_POLYGON_MODE_FILL;
-        raster.cullMode = VK_CULL_MODE_NONE;
-        raster.frontFace = VK_FRONT_FACE_CLOCKWISE;
-        raster.lineWidth = 1.0F;
-
-        VkPipelineMultisampleStateCreateInfo samples{};
-        samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-        samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-
-        VkPipelineDepthStencilStateCreateInfo depth{};
-        depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-        depth.depthTestEnable = VK_TRUE;
-        depth.depthWriteEnable = VK_TRUE;
-        depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-
-        // A sprite that does not fade outputs an alpha of 1, which blends as opaque.
-        VkPipelineColorBlendAttachmentState attachment{};
-        attachment.blendEnable = VK_TRUE;
-        attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-        attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-        attachment.colorBlendOp = VK_BLEND_OP_ADD;
-        attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-        attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-        attachment.alphaBlendOp = VK_BLEND_OP_ADD;
-        attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                                    VK_COLOR_COMPONENT_A_BIT;
-        VkPipelineColorBlendStateCreateInfo blend{};
-        blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-        blend.attachmentCount = 1;
-        blend.pAttachments = &attachment;
-
-        const std::array<VkDynamicState, 2> dynamic_states{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-        VkPipelineDynamicStateCreateInfo dynamic{};
-        dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-        dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamic_states.size());
-        dynamic.pDynamicStates = dynamic_states.data();
-
-        VkGraphicsPipelineCreateInfo info{};
-        info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-        info.stageCount = static_cast<std::uint32_t>(stages.size());
-        info.pStages = stages.data();
-        info.pVertexInputState = &input;
-        info.pInputAssemblyState = &assembly;
-        info.pViewportState = &viewport;
-        info.pRasterizationState = &raster;
-        info.pMultisampleState = &samples;
-        info.pDepthStencilState = &depth;
-        info.pColorBlendState = &blend;
-        info.pDynamicState = &dynamic;
-        info.layout = layout_;
-        info.renderPass = render_pass;
-        check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &info, nullptr, &pipeline_),
-              "make a pipeline");
-    } catch (...) {
-        let_go();
-        throw;
-    }
-    let_go();
-}
-
-VkDescriptorSet CoverRenderer::make_set(VkImageView view) {
-    if (sets_made_ == pools_.size() * kinds_a_pool) {
-        const std::array<VkDescriptorPoolSize, 2> sizes{{
-            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kinds_a_pool},
-            {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kinds_a_pool},
-        }};
-        VkDescriptorPoolCreateInfo pool{};
-        pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        pool.maxSets = kinds_a_pool;
-        pool.poolSizeCount = static_cast<std::uint32_t>(sizes.size());
-        pool.pPoolSizes = sizes.data();
-        VkDescriptorPool made = VK_NULL_HANDLE;
-        check(vkCreateDescriptorPool(device_.handle(), &pool, nullptr, &made), "create the descriptor pool");
-        pools_.push_back(made);
-    }
-    VkDescriptorSetAllocateInfo allocate{};
-    allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    allocate.descriptorPool = pools_.back();
-    allocate.descriptorSetCount = 1;
-    allocate.pSetLayouts = &set_layout_;
-    VkDescriptorSet set = VK_NULL_HANDLE;
-    check(vkAllocateDescriptorSets(device_.handle(), &allocate, &set), "allocate a descriptor set");
-    ++sets_made_;
-
-    const VkDescriptorBufferInfo frame{frame_data_.handle(), 0, sizeof(FrameData)};
-    const VkDescriptorImageInfo image{sampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    std::array<VkWriteDescriptorSet, 2> writes{};
-    writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[0].dstSet = set;
-    writes[0].dstBinding = 0;
-    writes[0].descriptorCount = 1;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    writes[0].pBufferInfo = &frame;
-    writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[1].dstSet = set;
-    writes[1].dstBinding = 1;
-    writes[1].descriptorCount = 1;
-    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    writes[1].pImageInfo = &image;
-    vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
-    return set;
+    constexpr VkShaderStageFlags both_stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    set_layout_ = make_set_layout(device_, both_stages, 1);
+    layout_ = make_pipeline_layout(device_, {set_layout_}, both_stages, sizeof(BatchData));
+    // One instance per sprite: the vertex shader generates its four corners.
+    const VkVertexInputBindingDescription binding{0, sizeof(SpriteData), VK_VERTEX_INPUT_RATE_INSTANCE};
+    const std::array<VkVertexInputAttributeDescription, 2> attributes{{
+        {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(SpriteData, place)},
+        {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(SpriteData, half_width)},
+    }};
+    // A sprite that does not fade outputs an alpha of 1, which blends as opaque.
+    pipeline_ = render::make_pipeline(device_, {.vertex_shader = vertex_code,
+                                                .fragment_shader = fragment_code,
+                                                .bindings = std::span(&binding, 1),
+                                                .attributes = attributes,
+                                                .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
+                                                .cull_mode = VK_CULL_MODE_NONE,
+                                                .blend = alpha_blended(),
+                                                .layout = layout_,
+                                                .render_pass = render_pass});
 }
 
 void CoverRenderer::set_kind(std::size_t number, const formats::Image& image, float sway) {
@@ -302,7 +146,7 @@ void CoverRenderer::set_kind(std::size_t number, const formats::Image& image, fl
     // The game gives a sprite's texture one mip level, which shimmers in the distance: see
     // docs/systems/model-drawing.md#leaves.
     kind.image = upload_texture(device_, formats::alpha_tested_mip_levels(image, drawn_from));
-    kind.set = make_set(kind.image.view());
+    kind.set = make_set(device_, pool_, set_layout_, frame_data_.handle(), sampled(sampler_, kind.image));
     kind.sway = sway;
     // The game's corners are at the first and the last texel of the texture, not past the last.
     const auto width = static_cast<float>(image.width);
@@ -417,11 +261,7 @@ void CoverRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
             continue;
         }
         if (!bound) {
-            const VkViewport viewport{
-                0.0F, 0.0F, static_cast<float>(extent.width), static_cast<float>(extent.height), 0.0F, 1.0F};
-            const VkRect2D scissor{{0, 0}, extent};
-            vkCmdSetViewport(commands, 0, 1, &viewport);
-            vkCmdSetScissor(commands, 0, 1, &scissor);
+            set_viewport(commands, extent);
             vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
             bound = true;
         }

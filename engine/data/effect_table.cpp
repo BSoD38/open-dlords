@@ -3,7 +3,6 @@
 #include "engine/data/imported_file.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 
 namespace odl::data {
@@ -26,6 +25,15 @@ bool is_name(std::string_view text) {
     return !text.empty() && std::all_of(text.begin(), text.end(), is_name_character);
 }
 
+bool within_limits(const EmitterKind& kind) {
+    const std::array numbers{kind.spread, kind.jitter, kind.speed, kind.speed_range, kind.size, kind.size_range};
+    return kind.max_particles <= EmitterKind::most_particles && kind.interval >= EmitterKind::shortest_interval &&
+           kind.interval <= EmitterKind::longest_interval &&
+           std::all_of(numbers.begin(), numbers.end(), [](std::int32_t number) {
+               return number >= -EmitterKind::largest_number && number <= EmitterKind::largest_number;
+           });
+}
+
 void require_whole(const EffectTable& table) {
     if (table.textures.size() > EffectTable::max_textures || table.emitters.size() > EffectTable::max_emitters) {
         throw FormatError("effects: too many textures or kinds of emitter");
@@ -42,6 +50,9 @@ void require_whole(const EffectTable& table) {
         if (!std::all_of(numbers.begin(), numbers.end(), [](float number) { return std::isfinite(number); })) {
             throw FormatError("effects: a kind of emitter with a number that is not finite");
         }
+        if (!within_limits(kind)) {
+            throw FormatError("effects: a kind of emitter with a number past the limits");
+        }
         if (kind.textures.size() > EmitterKind::max_textures ||
             std::any_of(kind.textures.begin(), kind.textures.end(),
                         [&](std::uint16_t texture) { return texture >= table.textures.size(); }) ||
@@ -51,19 +62,11 @@ void require_whole(const EffectTable& table) {
     }
 }
 
-void append_float(std::vector<std::byte>& file, float value) {
-    append(file, std::bit_cast<std::uint32_t>(value), 4);
-}
-
-float read_float(ByteReader& reader) {
-    return std::bit_cast<float>(reader.read<std::uint32_t>());
-}
-
 } // namespace
 
 bool EffectTable::valid_texture(std::string_view path) {
     const auto slash = path.find('/');
-    if (slash == std::string_view::npos || path.size() < slash + 6) {
+    if (slash == std::string_view::npos || path.size() < slash + 6 || path.size() > max_path) {
         return false;
     }
     const auto extension = path.substr(path.size() - 4);
@@ -89,15 +92,15 @@ EffectTable EffectTable::parse(std::span<const std::byte> file) {
         kind.flags = reader.read<std::uint32_t>();
         kind.max_particles = reader.read<std::uint32_t>();
         for (auto& number : kind.direction) {
-            number = read_float(reader);
+            number = reader.read<float>();
         }
         kind.spread = reader.read<std::int32_t>();
         kind.jitter = reader.read<std::int32_t>();
-        kind.seconds = read_float(reader);
-        kind.gravity = read_float(reader);
-        kind.interval = read_float(reader);
+        kind.seconds = reader.read<float>();
+        kind.gravity = reader.read<float>();
+        kind.interval = reader.read<float>();
         for (auto& seconds : kind.phase_seconds) {
-            seconds = read_float(reader);
+            seconds = reader.read<float>();
         }
         kind.speed = reader.read<std::int32_t>();
         kind.speed_range = reader.read<std::int32_t>();

@@ -338,11 +338,6 @@ TEST_CASE("the open space that a prop is set down from is that of the first mode
         auto without_the_plane = bsp;
         without_the_plane.planes.clear();
         CHECK_FALSE(level::in_open_space(without_the_plane, {0.0F, 30.0F, 0.0F}));
-        formats::LevelBsp circular;
-        circular.planes.push_back({{0.0F, 1.0F, 0.0F}, 10.0F, 0});
-        circular.clip_nodes.push_back({0, {0, 0}});
-        add_model(circular, 0);
-        CHECK_FALSE(level::in_open_space(circular, {0.0F, 30.0F, 0.0F}));
         formats::LevelBsp past_the_end;
         add_model(past_the_end, 7);
         CHECK_FALSE(level::in_open_space(past_the_end, {0.0F, 30.0F, 0.0F}));

@@ -1,6 +1,7 @@
 #include "terrain_view.h"
 
 #include "fly.h"
+#include "game_files.h"
 #include "launched_effects.h"
 #include "model_library.h"
 #include "sky_view.h"
@@ -8,7 +9,6 @@
 #include "window.h"
 
 #include "engine/data/segment_table.h"
-#include "engine/formats/al_texture.h"
 #include "engine/formats/io.h"
 #include "engine/formats/image.h"
 #include "engine/formats/terrain_files.h"
@@ -44,14 +44,10 @@ using formats::Terrain;
 
 namespace {
 
-constexpr std::string_view steam_executable = "DLSteamEdition.exe";
 constexpr std::string_view noise_folder = "terrmap";
 constexpr std::string_view noise_file = "RGBBUMPMAP.BMP";
 constexpr std::string_view road_folder = "roadway";
 constexpr std::string_view road_textures = "roadway.al8";
-constexpr std::string_view water_folder = "waterart";
-constexpr std::string_view wave_height_map = "WaterbumpB01.bmp";
-constexpr std::string_view default_reflection = "skywrapE.bmp";
 constexpr std::string_view prop_kinds = "D6PROP.DAT";
 constexpr std::string_view monster_kinds = "D6MONS.DAT";
 
@@ -67,36 +63,6 @@ constexpr std::size_t blocks_taken_a_frame = 4;
 constexpr double min_view_distance = 8.0 * Terrain::cell_size;
 constexpr double max_view_distance = 4096.0 * Terrain::cell_size;
 constexpr double block_size = Terrain::block_size;
-
-float aspect(VkExtent2D size) {
-    return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
-}
-
-bool steam_release(const fs::path& game_dir) {
-    return formats::find_file_ignoring_case(game_dir, steam_executable).has_value();
-}
-
-std::vector<std::byte> file_in(const fs::path& game_dir, std::string_view folder, std::string_view name) {
-    const auto in_folder = formats::find_file_ignoring_case(game_dir, folder);
-    const auto path = in_folder ? formats::find_file_ignoring_case(*in_folder, name) : std::nullopt;
-    if (!path) {
-        throw std::runtime_error("no " + std::string(folder) + "/" + std::string(name) + " in " + game_dir.string());
-    }
-    return formats::read_file(*path);
-}
-
-std::vector<formats::Image> road_pieces(const fs::path& game_dir) {
-    const auto frames = formats::AlTexture::parse(file_in(game_dir, road_folder, road_textures));
-    std::vector<formats::Image> pieces;
-    for (std::size_t frame = 0; frame < frames.frames.size(); ++frame) {
-        formats::Image piece{frames.width, frames.height, true, frames.frame_as_bgra8888(frame)};
-        for (std::size_t pixel = 0; pixel + 3 < piece.rgba.size(); pixel += 4) {
-            std::swap(piece.rgba[pixel], piece.rgba[pixel + 2]);
-        }
-        pieces.push_back(std::move(piece));
-    }
-    return pieces;
-}
 
 data::SegmentTable segments_of(const TerrainOptions& options) {
     if (importer::import_needed(options.game_dir, options.import_dir)) {
@@ -116,7 +82,7 @@ std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& optio
     try {
         const auto kinds = formats::find_file_ignoring_case(options.game_dir, prop_kinds);
         if (!kinds) {
-            throw std::runtime_error("no " + std::string(prop_kinds) + " in " + options.game_dir.string());
+            throw std::runtime_error("no " + std::string(prop_kinds) + " in " + formats::text_of(options.game_dir));
         }
         models = std::make_shared<const ModelLibrary>(options.game_dir, options.import_dir);
         std::function<std::optional<formats::Image>(std::size_t)> sprite;
@@ -149,7 +115,8 @@ std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& optio
         if (options.monsters || options.items) {
             const auto monsters = formats::find_file_ignoring_case(options.game_dir, monster_kinds);
             if (!monsters) {
-                throw std::runtime_error("no " + std::string(monster_kinds) + " in " + options.game_dir.string());
+                throw std::runtime_error("no " + std::string(monster_kinds) + " in " +
+                                         formats::text_of(options.game_dir));
             }
             inhabitants = terrain::ScenerySource::Inhabitants{
                 formats::RecordTable::parse(formats::read_file(*monsters), formats::MonsterRecord::size),
@@ -192,7 +159,7 @@ std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& optio
 fs::path terrain_folder(const fs::path& game_dir) {
     const auto folder = formats::TerrainFiles::find(game_dir);
     if (!folder) {
-        throw std::runtime_error("no overworld in " + game_dir.string());
+        throw std::runtime_error("no overworld in " + formats::text_of(game_dir));
     }
     return *folder;
 }
@@ -215,7 +182,7 @@ public:
           fog_shown(options.fog), party_light_shown(options.party_light),
           sky_shown(options.sky),
           hour(std::clamp(options.hour, 0.0F, 24.0F)),
-          steam_release_(steam_release(options.game_dir)),
+          steam_release_(is_steam_release(options.game_dir)),
           weather(steam_release_ ? std::min(options.weather, sky::weather_count - 1) : sky::fair_weather),
           renderer_(renderer), scenery_(scenery), sky_(sky), files_(terrain_folder(options.game_dir)),
           segments_(segments_of(options)),
@@ -223,7 +190,7 @@ public:
           party_light_(steam_release_ ? terrain::steam_party_light : terrain::collectors_party_light),
           lens_(steam_release_, options.field_of_view),
           loader_(block_source(files_, options),
-                  formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_file)),
+                  formats::read_indexed_bmp(read_in(options.game_dir, noise_folder, noise_file)),
                   scenery_source(options, rules_, models_)),
           effects_(options.game_dir, options.import_dir, billboards) {
         has_props_ = models_ != nullptr;
@@ -254,18 +221,8 @@ public:
             arrivals_.push_back(*segment.arrival);
         }
 
-        const auto roads = road_pieces(options.game_dir);
-        std::optional<level::WaterTextures> water;
-        try {
-            const auto mirrored =
-                settings_.water_texture.empty() ? std::string(default_reflection) : settings_.water_texture;
-            water = level::WaterTextures{
-                formats::read_bmp_with_alpha(file_in(options.game_dir, water_folder, mirrored)),
-                level::WaveBumpMap::from_heights(
-                    formats::read_indexed_bmp(file_in(options.game_dir, water_folder, wave_height_map)))};
-        } catch (const std::exception& error) {
-            std::cerr << "dlview: no water, " << error.what() << '\n';
-        }
+        const auto roads = frames_of(read_in(options.game_dir, road_folder, road_textures));
+        const auto water = water_textures(options.game_dir, settings_.water_texture);
         has_water_ = water.has_value();
         renderer_.load({static_cast<std::uint32_t>(files_.textures().textures.size()),
                         static_cast<std::uint32_t>(formats::TerrainTextureIndex::texture_size), roads,
@@ -367,18 +324,6 @@ public:
 
     void step_hour(float hours) { hour = std::fmod(hour + hours + 24.0F, 24.0F); }
 
-    // Cycles the ground: textured and lit, then textures alone, then lighting alone.
-    void show_next_part() {
-        if (renderer_.textured && renderer_.lit) {
-            renderer_.lit = false;
-        } else if (renderer_.textured) {
-            renderer_.textured = false;
-            renderer_.lit = true;
-        } else {
-            renderer_.textured = true;
-        }
-    }
-
     void show_or_hide_roads() { renderer_.roads = !renderer_.roads; }
 
     void step_weather(bool forwards) {
@@ -392,9 +337,8 @@ public:
     }
 
     // Requests the blocks within the view distance that are not loaded, the nearest first,
-    // unloads those out of range, and takes at most `most` of those that are ready. True when
-    // none is pending.
-    bool stream(std::size_t most) {
+    // unloads those out of range, and takes at most `most` of those that are ready.
+    void stream(std::size_t most) {
         const double far = view_distance();
         std::vector<std::pair<double, std::uint32_t>> missing;
         for (std::uint32_t block = 0; block < Terrain::block_count; ++block) {
@@ -419,6 +363,11 @@ public:
         }
         loader_.request(wanted);
         for (auto& block : loader_.take(most)) {
+            if (block.failure) {
+                std::cerr << "dlview: block " << block.number << " of the overworld is left out: " << *block.failure
+                          << '\n';
+                continue;
+            }
             for (const auto& texture : block.textures) {
                 renderer_.set_texture(texture.number, texture.levels);
             }
@@ -467,14 +416,12 @@ public:
             items_left_out_ += block.items.refused + block.items.without_model;
             sprites_left_out_ += block.cover.refused + block.cover.without_texture;
         }
-        return std::all_of(wanted.begin(), wanted.end(),
-                           [this](std::uint32_t block) { return renderer_.has_block(block); });
     }
 
     void load_whole_view() {
-        while (!stream(std::numeric_limits<std::size_t>::max())) {
-            loader_.wait();
-        }
+        do {
+            stream(std::numeric_limits<std::size_t>::max());
+        } while (loader_.wait());
     }
 
     // The clear colour: the game clears to the colour of the fog.
@@ -648,24 +595,15 @@ private:
         return std::hypot(camera_position.x - x, camera_position.z - z);
     }
 
-    // The height of the ground at a position, bilinearly interpolated between the grid's points round it.
     double ground_at(double x, double z) const {
         const double last = block_size * Terrain::blocks_per_side - 1.0;
         const double within_x = std::clamp(x, 0.0, last);
         const double within_z = std::clamp(z, 0.0, last);
-        const auto block_x = static_cast<std::size_t>(within_x / block_size);
-        const auto block_z = static_cast<std::size_t>(within_z / block_size);
-        const double cell_x = (within_x - static_cast<double>(block_x) * block_size) / Terrain::cell_size;
-        const double cell_z = (within_z - static_cast<double>(block_z) * block_size) / Terrain::cell_size;
-        const auto low_x = static_cast<std::size_t>(cell_x);
-        const auto low_z = static_cast<std::size_t>(cell_z);
-        const double part_x = cell_x - static_cast<double>(low_x);
-        const double part_z = cell_z - static_cast<double>(low_z);
-        const auto& grid = grid_of(block_z * Terrain::blocks_per_side + block_x);
-        const auto along_x = [&](std::size_t row) {
-            return std::lerp(double{grid.at(low_x, row).height}, double{grid.at(low_x + 1, row).height}, part_x);
-        };
-        return std::lerp(along_x(low_z), along_x(low_z + 1), part_z);
+        const auto block = static_cast<std::uint32_t>(within_z / block_size) * std::uint32_t{Terrain::blocks_per_side} +
+                           static_cast<std::uint32_t>(within_x / block_size);
+        const auto corner = corner_of(block);
+        return terrain::height_at(grid_of(block), static_cast<float>(within_x - corner.x),
+                                  static_cast<float>(within_z - corner.y));
     }
 
     const formats::TerrainGrid& grid_of(std::size_t block) const {
@@ -675,7 +613,14 @@ private:
         if (grids_.size() >= most_grids_held) {
             grids_.clear();
         }
-        return grids_.emplace(block, files_.grid(block)).first->second;
+        formats::TerrainGrid grid;
+        try {
+            grid = files_.grid(block);
+        } catch (const std::exception&) {
+            // The loader cannot read the block either, and reports it.
+            grid.points.resize(Terrain::points_per_side * Terrain::points_per_side);
+        }
+        return grids_.emplace(block, std::move(grid)).first->second;
     }
 
     formats::Vec3 camera_in_world_units() const {
@@ -728,10 +673,7 @@ private:
     }
 
     level::Fog fog_now() const {
-        const auto rgb = fog_colour_now();
-        const level::Colour colour{static_cast<float>(rgb[0]) / 255.0F, static_cast<float>(rgb[1]) / 255.0F,
-                                   static_cast<float>(rgb[2]) / 255.0F};
-        return terrain::stretched(terrain::fog_of(settings_now(), colour),
+        return terrain::stretched(terrain::fog_of(settings_now(), as_colour(fog_colour_now())),
                                   static_cast<float>(view_distance_ / game_view_distance()));
     }
 
@@ -782,7 +724,7 @@ int shoot_terrain(const TerrainOptions& options) {
     render::OffscreenTarget target(device, options.size);
     render::TerrainRenderer renderer(device, target.render_pass());
     render::SceneryRenderer scenery(device, target.render_pass());
-    SkyView sky(device, target.render_pass(), options.game_dir, steam_release(options.game_dir));
+    SkyView sky(device, target.render_pass(), options.game_dir, is_steam_release(options.game_dir));
     render::BillboardRenderer billboards(device, target.render_pass());
     Stage stage(renderer, scenery, sky, billboards, options);
     stage.load_whole_view();
@@ -807,7 +749,7 @@ int shoot_terrain(const TerrainOptions& options) {
     const auto image = target.render(
         [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, stage.clear_colour());
     formats::write_file(*options.shot, formats::encode_png(image));
-    std::cout << "wrote " << options.shot->string() << " with " << device.name() << '\n';
+    std::cout << "wrote " << formats::text_of(*options.shot) << " with " << device.name() << '\n';
     if (options.frames) {
         std::cout << "drawing " << stage.blocks_shown() << '\n';
         time_frames(
@@ -818,10 +760,6 @@ int shoot_terrain(const TerrainOptions& options) {
 }
 
 int show_terrain(const TerrainOptions& options) {
-    constexpr float turn_per_pixel = 0.004F;
-    constexpr float rotation_per_second = 1.6F;
-    constexpr float speed_per_notch = 1.25F;
-    constexpr float hurry = 4.0F;
     constexpr double view_distance_step = 1.25;
     constexpr double seconds_per_count = 0.5;
 
@@ -832,12 +770,12 @@ int show_terrain(const TerrainOptions& options) {
     render::WindowTarget target(device, window.pixels(), options.vsync);
     render::TerrainRenderer renderer(device, target.render_pass());
     render::SceneryRenderer scenery(device, target.render_pass());
-    SkyView sky(device, target.render_pass(), options.game_dir, steam_release(options.game_dir));
+    SkyView sky(device, target.render_pass(), options.game_dir, is_steam_release(options.game_dir));
     render::BillboardRenderer billboards(device, target.render_pass());
     Stage stage(renderer, scenery, sky, billboards, options);
     stage.load_whole_view();
 
-    float speed = 6400.0F; // world units a second
+    FlyingInput input(6400.0F);
     std::string title;
     std::uint64_t shown = 0;
     std::uint64_t counted_from_frame = 0;
@@ -847,6 +785,7 @@ int show_terrain(const TerrainOptions& options) {
     for (bool running = true; running;) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
+            input.handle(event, stage.look);
             switch (event.type) {
             case SDL_EVENT_QUIT:
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -855,15 +794,10 @@ int show_terrain(const TerrainOptions& options) {
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 target.resize(window.pixels());
                 break;
-            case SDL_EVENT_MOUSE_MOTION:
-                if ((event.motion.state & SDL_BUTTON_LMASK) != 0) {
-                    stage.look.turn(event.motion.xrel * turn_per_pixel, -event.motion.yrel * turn_per_pixel);
-                }
-                break;
-            case SDL_EVENT_MOUSE_WHEEL:
-                speed *= event.wheel.y > 0 ? speed_per_notch : 1.0F / speed_per_notch;
-                break;
             case SDL_EVENT_KEY_DOWN:
+                if (is_unwanted_repeat(event.key)) {
+                    break;
+                }
                 switch (event.key.key) {
                 case SDLK_ESCAPE:
                     running = false;
@@ -884,7 +818,7 @@ int show_terrain(const TerrainOptions& options) {
                     stage.back_to_start();
                     break;
                 case SDLK_L:
-                    stage.show_next_part();
+                    show_next_part(renderer);
                     break;
                 case SDLK_K:
                     stage.show_or_hide_roads();
@@ -955,16 +889,7 @@ int show_terrain(const TerrainOptions& options) {
             counted_from = now;
             counted_from_frame = shown;
         }
-        // By scancode, so that the four keys under the left hand move on any keyboard layout.
-        const bool* keys = SDL_GetKeyboardState(nullptr);
-        const auto held = [keys](SDL_Scancode forwards, SDL_Scancode backwards) {
-            return static_cast<float>(keys[forwards]) - static_cast<float>(keys[backwards]);
-        };
-        const float distance = speed * passed * (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT] ? hurry : 1.0F);
-        stage.move(glm::vec3(held(SDL_SCANCODE_D, SDL_SCANCODE_A), held(SDL_SCANCODE_E, SDL_SCANCODE_Q),
-                             held(SDL_SCANCODE_W, SDL_SCANCODE_S)) * distance);
-        stage.look.turn(held(SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT) * rotation_per_second * passed,
-                        held(SDL_SCANCODE_UP, SDL_SCANCODE_DOWN) * rotation_per_second * passed);
+        stage.move(input.hold(passed, stage.look));
 
         stage.stream(blocks_taken_a_frame);
         if (auto current = stage.title(); current != title) {

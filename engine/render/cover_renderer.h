@@ -5,6 +5,7 @@
 #include "engine/render/gpu_memory.h"
 #include "engine/render/ground_lights.h"
 #include "engine/render/model_renderer.h"
+#include "engine/render/pipeline.h"
 #include "engine/terrain/cover.h"
 
 #include <glm/glm.hpp>
@@ -90,18 +91,14 @@ private:
     };
 
     void destroy();
-    void make_layouts();
     void make_pipeline(VkRenderPass render_pass);
-    VkDescriptorSet make_set(VkImageView view);
 
     const Device& device_;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     VkSampler sampler_ = VK_NULL_HANDLE;
-    // Each has room for a number of kinds.
-    std::vector<VkDescriptorPool> pools_;
-    std::size_t sets_made_ = 0;
+    GrowingDescriptorPool pool_;
     Buffer frame_data_;
     std::map<std::size_t, Kind> kinds_;
     std::map<std::uint32_t, Block> blocks_;

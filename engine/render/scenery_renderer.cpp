@@ -38,16 +38,21 @@ void SceneryRenderer::add(ModelNumbers& numbers, std::size_t number, model::Draw
     numbers.emplace(number, models_.add(std::move(drawable)));
 }
 
-void SceneryRenderer::set_model(std::size_t number, model::Drawable drawable) {
+void SceneryRenderer::add_animated(ModelNumbers& numbers, std::size_t number, model::Drawable drawable,
+                                   const char* what) {
     const bool moves = drawable.animation && !drawable.animation->still();
-    add(models_by_number_, number, std::move(drawable), "model");
+    add(numbers, number, std::move(drawable), what);
     if (moves) {
-        moving_models_.insert(static_cast<std::uint32_t>(models_by_number_.at(number)));
+        moving_models_.insert(static_cast<std::uint32_t>(numbers.at(number)));
     }
 }
 
+void SceneryRenderer::set_model(std::size_t number, model::Drawable drawable) {
+    add_animated(models_by_number_, number, std::move(drawable), "model");
+}
+
 void SceneryRenderer::set_body(std::size_t number, model::Drawable drawable) {
-    add(bodies_by_number_, number, std::move(drawable), "body");
+    add_animated(bodies_by_number_, number, std::move(drawable), "body");
 }
 
 void SceneryRenderer::set_item_model(std::size_t number, model::Drawable drawable) {
@@ -150,7 +155,11 @@ void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terra
         }
         auto& model = made.props[look.monster].model;
         bare_bodies.push_back({static_cast<std::uint32_t>(look.monster), model});
+        const bool moves = moving_models_.contains(model);
         model = static_cast<std::uint32_t>(found->second);
+        if (moves) {
+            made.moving.push_back(model);
+        }
     }
     std::vector<Piece> worn;
     worn.reserve(pieces.size());
@@ -242,34 +251,27 @@ std::size_t SceneryRenderer::item_count() const {
     return count;
 }
 
-std::size_t SceneryRenderer::pose_visible(const View& view, std::size_t first, std::size_t last) {
-    const auto monsters = std::span<const ModelRenderer::Instance>(instances_).subspan(first, last - first);
-    const auto seen = models_.visible(view, monsters);
-    visible_bodies_.clear();
-    for (std::size_t monster = 0; monster < monsters.size(); ++monster) {
-        if (seen[monster]) {
-            visible_bodies_.push_back(monsters[monster].model);
-        }
-    }
-    const auto visible = visible_bodies_.size();
-    for (const auto& worn : worn_) {
-        visible_bodies_.push_back(instances_[worn.instance].model);
-    }
-    std::sort(visible_bodies_.begin(), visible_bodies_.end());
-    visible_bodies_.erase(std::unique(visible_bodies_.begin(), visible_bodies_.end()), visible_bodies_.end());
-    for (const auto body : visible_bodies_) {
-        const auto& drawable = models_.drawable(body);
+void SceneryRenderer::pose(std::vector<std::uint32_t>& models) {
+    std::sort(models.begin(), models.end());
+    models.erase(std::unique(models.begin(), models.end()), models.end());
+    for (const auto model : models) {
+        const auto& drawable = models_.drawable(model);
         if (drawable.animation) {
-            models_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), body);
+            models_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), model);
         }
     }
-    return visible;
+}
+
+std::size_t SceneryRenderer::count_visible(const View& view, std::size_t first, std::size_t last) const {
+    const auto seen =
+        models_.visible(view, std::span<const ModelRenderer::Instance>(instances_).subspan(first, last - first));
+    return static_cast<std::size_t>(std::count(seen.begin(), seen.end(), true));
 }
 
 std::size_t SceneryRenderer::add_worn_instances(const View& view) {
     const auto first_piece = instances_.size();
     // Their models, where they are animated as the bodies are.
-    visible_bodies_.clear();
+    std::vector<std::uint32_t> animated;
     for (const auto& worn : worn_) {
         const auto& piece = *worn.piece;
         if (piece.bone) {
@@ -280,19 +282,11 @@ std::size_t SceneryRenderer::add_worn_instances(const View& view) {
             auto instance = instances_[worn.instance];
             instance.model = piece.model;
             instances_.push_back(instance);
-            visible_bodies_.push_back(piece.model);
+            animated.push_back(piece.model);
         }
     }
-    std::sort(visible_bodies_.begin(), visible_bodies_.end());
-    visible_bodies_.erase(std::unique(visible_bodies_.begin(), visible_bodies_.end()), visible_bodies_.end());
-    for (const auto model : visible_bodies_) {
-        const auto& drawable = models_.drawable(model);
-        if (drawable.animation) {
-            models_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), model);
-        }
-    }
-    const auto seen = models_.visible(view, std::span<const ModelRenderer::Instance>(instances_).subspan(first_piece));
-    return static_cast<std::size_t>(std::count(seen.begin(), seen.end(), true));
+    pose(animated);
+    return count_visible(view, first_piece, instances_.size());
 }
 
 void SceneryRenderer::advance(float seconds) {
@@ -435,12 +429,6 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
             }
         }
     }
-    std::sort(visible_moving_.begin(), visible_moving_.end());
-    visible_moving_.erase(std::unique(visible_moving_.begin(), visible_moving_.end()), visible_moving_.end());
-    for (const auto model : visible_moving_) {
-        const auto& drawable = models_.drawable(model);
-        models_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), model);
-    }
     const auto first_monster = instances_.size();
     worn_.clear();
     if (fade_end >= 0.0 && monsters_shown) {
@@ -458,6 +446,7 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
             }
         }
     }
+    pose(visible_moving_);
     const auto first_item = instances_.size();
     if (fade_end >= 0.0 && items_shown) {
         for (const auto& held : blocks_) {
@@ -498,10 +487,8 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
     if (fog) {
         view.fog = Fog{glm::make_vec3(fog->colour.data()), fog->start, fog->end};
     }
-    visible_monsters_ = pose_visible(view, first_monster, first_item);
-    const auto items_seen = models_.visible(view,
-                                            std::span<const ModelRenderer::Instance>(instances_).subspan(first_item));
-    visible_items_ = static_cast<std::size_t>(std::count(items_seen.begin(), items_seen.end(), true));
+    visible_monsters_ = count_visible(view, first_monster, first_item);
+    visible_items_ = count_visible(view, first_item, instances_.size());
     visible_pieces_ = add_worn_instances(view);
     models_.draw(commands, extent, view, instances_);
 

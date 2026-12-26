@@ -1,6 +1,7 @@
 #include "engine/formats/gr2_scene.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/text.h"
 
 #include <algorithm>
 #include <array>
@@ -458,12 +459,8 @@ Gr2Scene::TrackGroup read_track_group(const Gr2Object& object) {
 constexpr std::string_view diffuse_uses[] = {"Diffuse Color", "color", "BaseColor"};
 
 bool is_diffuse_use(std::string_view usage) {
-    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
-    const auto same = [&](std::string_view name) {
-        return std::equal(usage.begin(), usage.end(), name.begin(), name.end(),
-                          [&](char a, char b) { return lower(a) == lower(b); });
-    };
-    return std::any_of(std::begin(diffuse_uses), std::end(diffuse_uses), same);
+    return std::any_of(std::begin(diffuse_uses), std::end(diffuse_uses),
+                       [&](std::string_view name) { return same_ignoring_case(usage, name); });
 }
 
 std::optional<std::size_t> first_texture(const Gr2Scene& scene, std::size_t material, std::size_t depth) {

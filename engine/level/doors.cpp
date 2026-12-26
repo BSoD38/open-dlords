@@ -1,9 +1,9 @@
 #include "engine/level/doors.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/text.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -23,23 +23,12 @@ using formats::Vec3;
 constexpr std::uint32_t id_count = 0x800;
 
 template <typename Number>
-std::optional<Number> number_from(std::string_view text) {
-    Number number{};
-    const auto* end = text.data() + text.size();
-    const auto [stop, error] = std::from_chars(text.data(), end, number);
-    if (error != std::errc{} || stop != end) {
-        return std::nullopt;
-    }
-    return number;
-}
-
-template <typename Number>
 Number number_of(const LevelBsp::Entity& entity, std::string_view key) {
     const auto text = entity.find(key);
     if (!text) {
         throw FormatError("level doors: a door without " + std::string(key));
     }
-    const auto number = number_from<Number>(*text);
+    const auto number = formats::number_from<Number>(*text);
     if (!number) {
         throw FormatError("level doors: " + std::string(key) + " is not a number: " + std::string(*text));
     }
@@ -56,7 +45,7 @@ float length_of(const LevelBsp::Entity& entity, std::string_view key) {
 
 std::uint32_t model_of(const LevelBsp::Entity& entity, std::size_t model_count) {
     const auto name = *entity.find("model");
-    const auto number = name.starts_with('*') ? number_from<std::uint32_t>(name.substr(1)) : std::nullopt;
+    const auto number = name.starts_with('*') ? formats::number_from<std::uint32_t>(name.substr(1)) : std::nullopt;
     if (!number || *number == 0 || *number >= model_count) {
         throw FormatError("level doors: a door of a model the level does not have: " + std::string(name));
     }

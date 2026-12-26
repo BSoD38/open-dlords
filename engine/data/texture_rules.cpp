@@ -1,15 +1,19 @@
 #include "engine/data/texture_rules.h"
 
 #include "engine/data/imported_file.h"
+#include "engine/formats/text.h"
 
 #include <algorithm>
 #include <array>
 #include <iterator>
+#include <utility>
 
 namespace odl::data {
 
 using formats::ByteReader;
 using formats::FormatError;
+using formats::same_ignoring_case;
+using formats::starts_with_ignoring_case;
 
 namespace {
 
@@ -50,19 +54,6 @@ constexpr auto tag_texts = [] {
     return texts;
 }();
 
-// As the C library of the game does it, which knows the letters A to Z only.
-constexpr char upper(char c) {
-    return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
-}
-
-bool same_ignoring_case(std::string_view a, std::string_view b) {
-    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) { return upper(x) == upper(y); });
-}
-
-bool starts_with(std::string_view file, std::string_view tag) {
-    return same_ignoring_case(file.substr(0, tag.size()), tag);
-}
-
 // The game reads past the end of a short name, into the zeros its name field is padded with.
 char at(std::string_view file, std::size_t index) {
     return index < file.size() ? file[index] : '\0';
@@ -71,7 +62,7 @@ char at(std::string_view file, std::size_t index) {
 // A sign letter, of which only N counts, and a digit. The game takes any character for a digit.
 int scroll_at(std::string_view file, std::size_t sign) {
     const int amount = static_cast<signed char>(at(file, sign + 1)) - '0';
-    return upper(at(file, sign)) == 'N' ? -amount : amount;
+    return formats::lower(at(file, sign)) == 'n' ? -amount : amount;
 }
 
 void require_whole(const TextureRules& rules) {
@@ -92,21 +83,39 @@ void require_whole(const TextureRules& rules) {
 
 } // namespace
 
+std::string description_of(const TextureTraits& traits) {
+    constexpr std::pair<TextureTraits::Flag, std::string_view> words[] = {
+        {AlphaTested, "masked"}, {AlphaBlended, "blended"}, {DoubleSided, "two-sided"},
+        {Unlit, "unlit"},        {Sorted, "sorted"},        {Foliage, "foliage"},
+    };
+    std::string text;
+    for (const auto& [flag, word] : words) {
+        if (traits.has(flag)) {
+            text += (text.empty() ? "" : " ") + std::string(word);
+        }
+    }
+    if (traits.scroll_u != 0 || traits.scroll_v != 0) {
+        text += (text.empty() ? "" : " ") + std::string("scroll ") + std::to_string(traits.scroll_u) + ' ' +
+                std::to_string(traits.scroll_v);
+    }
+    return text.empty() ? "plain" : text;
+}
+
 TextureTraits TextureRules::traits_of(std::string_view file) const {
     TextureTraits traits;
-    if (starts_with(file, scroll_tag)) {
-        const char surface = upper(at(file, scroll_surface));
-        if (surface == 'A' || surface == 'G') {
+    if (starts_with_ignoring_case(file, scroll_tag)) {
+        const char surface = formats::lower(at(file, scroll_surface));
+        if (surface == 'a' || surface == 'g') {
             traits.flags |= AlphaBlended;
         }
-        if (surface == 'G') {
+        if (surface == 'g') {
             traits.flags |= Unlit;
         }
         traits.scroll_u = scroll_at(file, scroll_u_sign);
         traits.scroll_v = scroll_at(file, scroll_v_sign);
     }
     for (const auto& tag : known_tags) {
-        if (starts_with(file, tag.text)) {
+        if (starts_with_ignoring_case(file, tag.text)) {
             traits.flags |= tag.flags;
             if (!tag.looked_up) {
                 return traits;

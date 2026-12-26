@@ -100,8 +100,6 @@ public:
     bool steam_release() const { return steam_release_; }
 
 private:
-    std::optional<odl::level::WaterTextures> water_of(const std::string& level) const;
-
     std::filesystem::path game_dir_;
     LevelTables tables_;
     const odl::data::SegmentTable* segments_ = nullptr;

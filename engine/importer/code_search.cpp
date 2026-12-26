@@ -35,17 +35,6 @@ std::vector<std::uint32_t> find_text(const PeImage& image, std::string_view text
     return found;
 }
 
-std::vector<std::uint32_t> pushes_of(const PeImage& image, const PeImage::Section& section, std::uint32_t value) {
-    const auto code = image.file_data(section);
-    std::vector<std::uint32_t> found;
-    for (std::size_t i = 0; i + 5 <= code.size(); ++i) {
-        if (code[i] == std::byte{0x68} && read_u32(code, i + 1) == value) {
-            found.push_back(section.address + static_cast<std::uint32_t>(i));
-        }
-    }
-    return found;
-}
-
 std::vector<std::uint32_t> calls_to(const PeImage& image, const PeImage::Section& section, std::uint32_t target) {
     const auto code = image.file_data(section);
     std::vector<std::uint32_t> found;
@@ -110,6 +99,26 @@ std::vector<std::uint32_t> call_targets_in(const PeImage& image, const PeImage::
     std::sort(targets.begin(), targets.end());
     targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
     return targets;
+}
+
+std::vector<Mention> routines_mentioning(const PeImage& image, const std::vector<std::uint32_t>& values,
+                                         std::uint32_t farthest) {
+    std::vector<Mention> found;
+    for (const auto& section : image.sections()) {
+        if (!section.executable) {
+            continue;
+        }
+        const auto entries = call_targets_in(image, section);
+        for (const auto value : values) {
+            for (const auto address : mentions_of(image, section, value)) {
+                auto entry = std::upper_bound(entries.begin(), entries.end(), address);
+                while (entry != entries.begin() && address - *--entry <= farthest) {
+                    found.push_back({value, address, *entry});
+                }
+            }
+        }
+    }
+    return found;
 }
 
 } // namespace odl::importer

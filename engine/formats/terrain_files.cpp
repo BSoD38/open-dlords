@@ -15,7 +15,7 @@ constexpr const char* grid_name = "TERRDATA.GRD";
 std::filesystem::path file_in(const std::filesystem::path& directory, const char* name) {
     const auto path = find_file_ignoring_case(directory, name);
     if (!path) {
-        throw std::runtime_error(std::string("no ") + name + " in " + directory.string());
+        throw std::runtime_error(std::string("no ") + name + " in " + text_of(directory));
     }
     return *path;
 }

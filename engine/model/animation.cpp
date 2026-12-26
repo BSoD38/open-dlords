@@ -1,5 +1,7 @@
 #include "engine/model/animation.h"
 
+#include "engine/formats/text.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -56,13 +58,13 @@ Window window(std::span<const float> knots, std::size_t degree, std::size_t span
     return window;
 }
 
-// The weight of each control of a curve at a time: the B-spline's basis functions.
 // How far `t` is along the way between two knots. Two equal knots have nothing of the curve
 // between them, and count for nothing.
 float along(float from, float to, float t) {
     return to != from ? (t - from) / (to - from) : 0.0F;
 }
 
+// The weight of each control of a curve at a time: the B-spline's basis functions.
 std::array<float, highest_degree + 1> weights(std::size_t degree, const std::array<float, 2 * highest_degree>& k, float t) {
     switch (degree) {
     case 1: {
@@ -104,14 +106,6 @@ void normalise(std::array<float, 4>& quaternion) {
             part /= length;
         }
     }
-}
-
-char lower(char letter) {
-    return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
-}
-
-bool same_ignoring_case(std::string_view a, std::string_view b) {
-    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) { return lower(x) == lower(y); });
 }
 
 // Granny orders names by their bytes as signed numbers.
@@ -211,7 +205,7 @@ std::optional<Animation> Animation::bind(const Gr2Scene& scene, std::size_t inde
     const auto& source = scene.animations[index];
     const Gr2Scene::TrackGroup* group = nullptr;
     for (const auto candidate : source.track_groups) {
-        if (candidate < scene.track_groups.size() && same_ignoring_case(scene.track_groups[candidate].name, model.name)) {
+        if (candidate < scene.track_groups.size() && formats::same_ignoring_case(scene.track_groups[candidate].name, model.name)) {
             group = &scene.track_groups[candidate];
             break;
         }

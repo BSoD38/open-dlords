@@ -3,7 +3,6 @@
 #include "engine/data/imported_file.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 
 namespace odl::data {
@@ -50,9 +49,9 @@ void each_distance(Settings& settings, Field&& field) {
 }
 
 void append_view(std::vector<std::byte>& file, const SegmentSettings& settings) {
-    append(file, std::bit_cast<std::uint32_t>(settings.view_distance), 4);
+    append_float(file, settings.view_distance);
     append(file, settings.fog_colour, 1);
-    each_distance(settings, [&file](float value) { append(file, std::bit_cast<std::uint32_t>(value), 4); });
+    each_distance(settings, [&file](float value) { append_float(file, value); });
 }
 
 void read_view(ByteReader& reader, SegmentSettings& settings) {
@@ -339,7 +338,7 @@ std::vector<std::byte> SegmentTable::serialize() const {
         }
     }
     for (const float share : daylight) {
-        append(file, std::bit_cast<std::uint32_t>(share), 4);
+        append_float(file, share);
     }
     return file;
 }

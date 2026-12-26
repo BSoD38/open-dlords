@@ -67,7 +67,6 @@ private:
     void make_samplers();
     void make_frame_data();
     void write_frame_data();
-    VkDescriptorSet make_set(VkDescriptorSetLayout layout, std::span<const VkDescriptorImageInfo> images);
     void unload();
     void destroy();
 

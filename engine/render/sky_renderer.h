@@ -103,7 +103,6 @@ private:
     void destroy();
     void make_layouts();
     void make_pipelines(VkRenderPass render_pass);
-    VkDescriptorSet make_set(const std::array<VkImageView, 3>& views);
     void draw_domes(VkCommandBuffer commands, const View& view);
 
     const Device& device_;

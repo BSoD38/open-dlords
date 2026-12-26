@@ -1,9 +1,9 @@
 #include "sky_view.h"
 
+#include "game_files.h"
 #include "model_library.h"
 
 #include "engine/formats/al_texture.h"
-#include "engine/formats/io.h"
 #include "engine/terrain/day.h"
 
 #include <algorithm>
@@ -31,12 +31,7 @@ constexpr std::uint32_t cloud_seed = 54321;
 // Image `index` of a file of the sky's folder, a zero-based index that wraps past the last.
 formats::Image image_of(const fs::path& game_dir, std::string_view name, std::size_t index = 0) {
     try {
-        const auto folder = formats::find_file_ignoring_case(game_dir, sky_folder);
-        const auto path = folder ? formats::find_file_ignoring_case(*folder, name) : std::nullopt;
-        if (!path) {
-            throw std::runtime_error("the install has none");
-        }
-        const auto images = formats::AlTexture::parse(formats::read_file(*path));
+        const auto images = formats::AlTexture::parse(read_in(game_dir, sky_folder, name));
         if (images.frames.empty()) {
             throw std::runtime_error("it holds no image");
         }
@@ -58,6 +53,11 @@ render::SkyRenderer::Textures textures_of(const fs::path& game_dir) {
 }
 
 } // namespace
+
+level::Colour as_colour(const data::FogColour::Rgb& rgb) {
+    return {static_cast<float>(rgb[0]) / 255.0F, static_cast<float>(rgb[1]) / 255.0F,
+            static_cast<float>(rgb[2]) / 255.0F};
+}
 
 SkyView::SkyView(const render::Device& device, VkRenderPass render_pass, const fs::path& game_dir,
                  bool steam_release)

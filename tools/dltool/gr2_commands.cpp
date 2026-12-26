@@ -1,13 +1,14 @@
 #include "gr2_commands.h"
 
+#include "arguments.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/gr2.h"
 #include "engine/formats/gr2_scene.h"
 #include "engine/formats/io.h"
+#include "engine/formats/text.h"
 #include "tga.h"
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <exception>
@@ -161,33 +162,46 @@ struct Dump {
     }
 };
 
-// Reads every structure that the file's own structure leads to.
-struct Walk {
-    std::set<std::pair<Location, Location>> seen;
-    std::size_t objects = 0;
-
-    void array(const Gr2Array& items, std::optional<Location> type) {
-        if (items.empty()) {
-            return;
+// Reads every structure that the file's own structure leads to, each once as each type it is
+// referenced as. The waiting list stands in for recursion, which a file could make as deep as it likes.
+class Walk {
+public:
+    explicit Walk(const Gr2File& file) {
+        visit(file.root_type, Gr2Object::root(file));
+        while (!waiting_.empty()) {
+            const auto object = std::move(waiting_.back());
+            waiting_.pop_back();
+            read(object);
         }
+    }
+
+    std::size_t objects() const { return objects_; }
+
+private:
+    void visit(std::optional<Location> type, const Gr2Object& object) {
+        if (type && seen_.insert({*type, object.location()}).second) {
+            waiting_.push_back(object);
+        }
+    }
+
+    void visit(std::optional<Location> type, const Gr2Array& items) {
         const auto& members = items.type().members;
         const bool plain =
             std::all_of(members.begin(), members.end(), [](const Gr2Member& m) { return is_number(m.kind); });
         if (plain && items.contiguous()) {
-            objects += items.size();
+            objects_ += items.size();
             return;
         }
         for (std::size_t i = 0; i < items.size(); ++i) {
-            const auto item = items[i];
-            if (items.contiguous() || !type || seen.insert({*type, item.location()}).second) {
-                object(item);
-            }
+            visit(type, items[i]);
         }
     }
 
-    void object(const Gr2Object& object) {
-        ++objects;
+    void read(const Gr2Object& object) {
+        ++objects_;
         for (const auto& member : object.type().members) {
+            // A variant member starts with a pointer to the type of what it points to.
+            const auto variant_type = [&] { return object.file().pointer(object.location() + member.offset); };
             switch (member.kind) {
             case Gr2Kind::String:
                 object.text(member.name);
@@ -197,41 +211,39 @@ struct Walk {
                 break;
             case Gr2Kind::Inline:
                 for (std::uint32_t i = 0; i < member.count; ++i) {
-                    this->object(object.part(member.name, i));
+                    read(object.part(member.name, i));
                 }
                 break;
             case Gr2Kind::Reference:
-                if (member.type) {
-                    if (const auto target = object.target(member.name);
-                        target && seen.insert({*member.type, target->location()}).second) {
-                        this->object(*target);
-                    }
+            case Gr2Kind::VariantReference: {
+                const auto type = member.kind == Gr2Kind::Reference ? member.type : variant_type();
+                if (const auto target = type ? object.target(member.name) : std::nullopt) {
+                    visit(type, *target);
                 }
                 break;
-            case Gr2Kind::VariantReference:
-                if (const auto target = object.target(member.name)) {
-                    this->object(*target);
-                }
-                break;
+            }
             case Gr2Kind::ReferenceToArray:
             case Gr2Kind::ArrayOfReferences:
+                visit(member.type, object.array(member.name));
+                break;
             case Gr2Kind::ReferenceToVariantArray:
-                array(object.array(member.name), member.type);
+                visit(variant_type(), object.array(member.name));
                 break;
             default:
                 break;
             }
         }
     }
+
+    std::set<std::pair<Location, Location>> seen_;
+    std::vector<Gr2Object> waiting_;
+    std::size_t objects_ = 0;
 };
 
 std::vector<fs::path> granny_files(const fs::path& folder) {
     std::vector<fs::path> files;
     for (const auto& entry : fs::recursive_directory_iterator(folder)) {
-        auto extension = entry.path().extension().string();
-        std::transform(extension.begin(), extension.end(), extension.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (entry.is_regular_file() && extension == ".gr2") {
+        if (entry.is_regular_file() && same_ignoring_case(text_of(entry.path().extension()), ".gr2")) {
             files.push_back(entry.path());
         }
     }
@@ -357,10 +369,10 @@ int cmd_gr2tree(std::span<const std::string> args) {
 
     Dump dump;
     if (args.size() > 1) {
-        dump.depth_limit = std::stoul(args[1]);
+        dump.depth_limit = number_argument(args[1], "the depth");
     }
     if (args.size() > 2) {
-        dump.item_limit = std::stoul(args[2]);
+        dump.item_limit = number_argument(args[2], "the number of elements");
     }
     dump.object(Gr2Object::root(file), 0);
     return 0;
@@ -372,7 +384,7 @@ int cmd_gr2texture(std::span<const std::string> args) {
     }
     const auto bytes = read_file(args[0]);
     const auto scene = Gr2Scene::read(Gr2File::parse(bytes));
-    const std::size_t index = std::stoul(args[1]);
+    const auto index = number_argument(args[1], "the texture");
     if (index >= scene.textures.size()) {
         std::cerr << "the file has " << numbered(scene.textures.size(), "texture", "textures") << '\n';
         return 1;
@@ -409,11 +421,9 @@ int cmd_gr2check(std::span<const std::string> args) {
             const auto file = Gr2File::parse(bytes);
             if (Gr2File::checksum(bytes) != Gr2File::stored_checksum(bytes)) {
                 ++wrong_checksums;
-                std::cout << path.string() << ": the checksum does not hold\n";
+                std::cout << text_of(path) << ": the checksum does not hold\n";
             }
-            Walk walk;
-            walk.object(Gr2Object::root(file));
-            objects += walk.objects;
+            objects += Walk(file).objects();
             const auto scene = Gr2Scene::read(file);
             meshes += scene.meshes.size();
             for (const auto& mesh : scene.meshes) {
@@ -438,7 +448,7 @@ int cmd_gr2check(std::span<const std::string> args) {
             ++tags[file.tag];
         } catch (const std::exception& error) {
             ++failed;
-            std::cout << path.string() << ": " << error.what() << '\n';
+            std::cout << text_of(path) << ": " << error.what() << '\n';
         }
     }
     const std::chrono::duration<double> taken = std::chrono::steady_clock::now() - started;

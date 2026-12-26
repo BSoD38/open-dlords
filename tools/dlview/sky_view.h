@@ -1,7 +1,9 @@
 #pragma once
 
 #include "engine/data/model_table.h"
+#include "engine/data/segment_table.h"
 #include "engine/data/sky_model_table.h"
+#include "engine/level/lighting.h"
 #include "engine/render/device.h"
 #include "engine/render/sky_renderer.h"
 #include "engine/sky/sky.h"
@@ -18,6 +20,9 @@
 #include <vector>
 
 class ModelLibrary;
+
+// Out of 1, where the game's table has it out of 255.
+odl::level::Colour as_colour(const odl::data::FogColour::Rgb& rgb);
 
 // The sky over a view of an install: the Steam release's models of it, the stars, the moon and
 // the clouds.

@@ -12,12 +12,15 @@ namespace {
 
 constexpr VkFormat texture_format = VK_FORMAT_R8G8B8A8_UNORM;
 
+// To be filled or to be sampled, once the commands that may use the layers have completed. From
+// `VK_IMAGE_LAYOUT_UNDEFINED` their contents are discarded.
 void change_layout(VkCommandBuffer commands, const Image& image, VkImageLayout from, VkImageLayout to,
-                   std::uint32_t first_layer = 0, std::uint32_t layer_count = 1) {
+                   std::uint32_t first_layer, std::uint32_t layer_count) {
+    const bool filled = from == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     const bool filling = to == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     VkImageMemoryBarrier barrier{};
     barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier.srcAccessMask = filling ? 0 : VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.srcAccessMask = filled ? VK_ACCESS_TRANSFER_WRITE_BIT : 0;
     barrier.dstAccessMask = filling ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_READ_BIT;
     barrier.oldLayout = from;
     barrier.newLayout = to;
@@ -25,18 +28,20 @@ void change_layout(VkCommandBuffer commands, const Image& image, VkImageLayout f
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.image = image.handle();
     barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, image.mip_levels(), first_layer, layer_count};
-    vkCmdPipelineBarrier(commands, filling ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT,
+    vkCmdPipelineBarrier(commands, filled ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                          filling ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr,
                          0, nullptr, 1, &barrier);
 }
 
 struct Level {
+    std::uint32_t layer;
+    std::uint32_t level;
     VkExtent2D extent;
     std::span<const std::byte> bytes;
 };
 
-// A texture with those mip levels, largest first.
-Image upload(const Device& device, VkFormat format, std::span<const Level> levels) {
+void fill_layers(const Device& device, const Image& image, std::uint32_t first_layer, std::uint32_t layer_count,
+                 std::span<const Level> levels) {
     VkDeviceSize size = 0;
     for (const auto& level : levels) {
         size += level.bytes.size();
@@ -44,77 +49,31 @@ Image upload(const Device& device, VkFormat format, std::span<const Level> level
     const Buffer staging(device, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
     std::vector<VkBufferImageCopy> regions;
     VkDeviceSize offset = 0;
-    for (std::uint32_t i = 0; i < levels.size(); ++i) {
-        std::memcpy(staging.data() + offset, levels[i].bytes.data(), levels[i].bytes.size());
+    for (const auto& level : levels) {
+        std::memcpy(staging.data() + offset, level.bytes.data(), level.bytes.size());
         VkBufferImageCopy region{};
         region.bufferOffset = offset;
-        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
-        region.imageExtent = {levels[i].extent.width, levels[i].extent.height, 1};
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level.level, level.layer, 1};
+        region.imageExtent = {level.extent.width, level.extent.height, 1};
         regions.push_back(region);
-        offset += levels[i].bytes.size();
+        offset += level.bytes.size();
     }
-    Image image(device, levels.front().extent, format, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT, static_cast<std::uint32_t>(levels.size()));
     device.record([&](VkCommandBuffer commands) {
-        change_layout(commands, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        change_layout(commands, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, first_layer,
+                      layer_count);
         vkCmdCopyBufferToImage(commands, staging.handle(), image.handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                                static_cast<std::uint32_t>(regions.size()), regions.data());
-        change_layout(commands, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    });
-    return image;
-}
-
-// Transitions layers of a texture array, discarding their contents, to be filled or to be
-// sampled. Waits for all earlier commands that may read them.
-void transition_layers(VkCommandBuffer commands, const Image& texture_array, std::uint32_t first_layer,
-                       std::uint32_t layer_count,
-                       VkImageLayout to) {
-    const bool filling = to == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    VkImageMemoryBarrier barrier{};
-    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier.dstAccessMask = filling ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_READ_BIT;
-    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    barrier.newLayout = to;
-    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.image = texture_array.handle();
-    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, texture_array.mip_levels(), first_layer, layer_count};
-    const VkPipelineStageFlags next = filling ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-    vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, next, 0, 0, nullptr, 0, nullptr, 1, &barrier);
-}
-
-struct LayerLevel {
-    std::uint32_t layer;
-    std::uint32_t level;
-    Level pixels;
-};
-
-void fill_layers(const Device& device, const Image& texture_array, std::uint32_t first_layer, std::uint32_t layer_count,
-                 std::span<const LayerLevel> parts) {
-    VkDeviceSize size = 0;
-    for (const auto& part : parts) {
-        size += part.pixels.bytes.size();
-    }
-    const Buffer staging(device, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-    std::vector<VkBufferImageCopy> regions;
-    VkDeviceSize offset = 0;
-    for (const auto& part : parts) {
-        std::memcpy(staging.data() + offset, part.pixels.bytes.data(), part.pixels.bytes.size());
-        VkBufferImageCopy region{};
-        region.bufferOffset = offset;
-        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, part.level, part.layer, 1};
-        region.imageExtent = {part.pixels.extent.width, part.pixels.extent.height, 1};
-        regions.push_back(region);
-        offset += part.pixels.bytes.size();
-    }
-    device.record([&](VkCommandBuffer commands) {
-        transition_layers(commands, texture_array, first_layer, layer_count, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        vkCmdCopyBufferToImage(commands, staging.handle(), texture_array.handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                               static_cast<std::uint32_t>(regions.size()), regions.data());
-        change_layout(commands, texture_array, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+        change_layout(commands, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                       first_layer, layer_count);
     });
+}
+
+// A texture with those mip levels, largest first.
+Image upload(const Device& device, VkFormat format, std::span<const Level> levels) {
+    Image image(device, levels.front().extent, format, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                VK_IMAGE_ASPECT_COLOR_BIT, static_cast<std::uint32_t>(levels.size()));
+    fill_layers(device, image, 0, 1, levels);
+    return image;
 }
 
 std::uint32_t full_mip_count(std::uint32_t size) {
@@ -126,16 +85,6 @@ std::uint32_t full_mip_count(std::uint32_t size) {
 }
 
 } // namespace
-
-VkShaderModule make_shader(const Device& device, std::span<const std::uint32_t> code) {
-    VkShaderModuleCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    info.codeSize = code.size_bytes();
-    info.pCode = code.data();
-    VkShaderModule shader = VK_NULL_HANDLE;
-    check(vkCreateShaderModule(device.handle(), &info, nullptr, &shader), "load a shader");
-    return shader;
-}
 
 bool can_upload(std::span<const formats::Image> levels) {
     if (levels.empty() || levels.front().width > formats::Image::max_dimension ||
@@ -161,8 +110,8 @@ Image upload_texture(const Device& device, std::span<const formats::Image> level
         throw RenderError("a texture whose images do not fit together");
     }
     std::vector<Level> parts;
-    for (const auto& level : levels) {
-        parts.push_back({{level.width, level.height}, std::as_bytes(std::span(level.rgba))});
+    for (std::uint32_t i = 0; i < levels.size(); ++i) {
+        parts.push_back({0, i, {levels[i].width, levels[i].height}, std::as_bytes(std::span(levels[i].rgba))});
     }
     return upload(device, texture_format, parts);
 }
@@ -173,7 +122,7 @@ Image upload_rg8_snorm(const Device& device, VkExtent2D extent, std::span<const 
             pairs.size() != std::size_t{extent.width} * extent.height * 2) {
         throw RenderError("a texture whose parts do not fit its size");
     }
-    const Level whole{extent, std::as_bytes(pairs)};
+    const Level whole{0, 0, extent, std::as_bytes(pairs)};
     return upload(device, VK_FORMAT_R8G8_SNORM, std::span(&whole, 1));
 }
 
@@ -185,7 +134,8 @@ Image make_rgb565_texture_array(const Device& device, std::uint32_t size, std::u
                         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
                         full_mip_count(size), count);
     device.record([&](VkCommandBuffer commands) {
-        transition_layers(commands, texture_array, 0, count, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        change_layout(commands, texture_array, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0,
+                      count);
     });
     return texture_array;
 }
@@ -193,11 +143,11 @@ Image make_rgb565_texture_array(const Device& device, std::uint32_t size, std::u
 void fill_rgb565(const Device& device, const Image& texture_array, std::uint32_t number,
                  std::span<const std::vector<std::uint16_t>> levels) {
     bool fits = number < texture_array.layers() && levels.size() == texture_array.mip_levels();
-    std::vector<LayerLevel> parts;
+    std::vector<Level> parts;
     for (std::uint32_t level = 0; fits && level < levels.size(); ++level) {
         const std::uint32_t size = std::max(texture_array.extent().width >> level, 1U);
         fits = levels[level].size() == std::size_t{size} * size;
-        parts.push_back({number, level, {{size, size}, std::as_bytes(std::span(levels[level]))}});
+        parts.push_back({number, level, {size, size}, std::as_bytes(std::span(levels[level]))});
     }
     if (!fits) {
         throw RenderError("a texture that does not fit its texture array");
@@ -222,11 +172,11 @@ Image upload_texture_array(const Device& device, std::span<const formats::Image>
     Image texture_array(device, {width, height}, texture_format,
                         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                         VK_IMAGE_ASPECT_COLOR_BIT, static_cast<std::uint32_t>(levels.front().size()), count);
-    std::vector<LayerLevel> parts;
+    std::vector<Level> parts;
     for (std::uint32_t layer = 0; layer < count; ++layer) {
         for (std::uint32_t level = 0; level < levels[layer].size(); ++level) {
             const auto& image = levels[layer][level];
-            parts.push_back({layer, level, {{image.width, image.height}, std::as_bytes(std::span(image.rgba))}});
+            parts.push_back({layer, level, {image.width, image.height}, std::as_bytes(std::span(image.rgba))});
         }
     }
     fill_layers(device, texture_array, 0, count, parts);

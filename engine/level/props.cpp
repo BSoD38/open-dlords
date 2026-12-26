@@ -14,11 +14,6 @@ namespace {
 
 constexpr std::string_view excluded_from_bounds = "NOCOLL_";
 
-// The file's Z is the world's up axis (Y) and its Y the world's -Z.
-formats::Vec3 to_world_axes(const formats::Vec3& in_the_file) {
-    return {in_the_file.x, in_the_file.z, -in_the_file.y};
-}
-
 std::optional<formats::Vec3> set_down(const formats::LevelBsp& bsp, const formats::Vec3& position) {
     constexpr float units = world_units_per_level_unit;
     const formats::Vec3 in_level_units{position.x / units, position.y / units, position.z / units};
@@ -103,13 +98,11 @@ std::optional<BoundingSphere> bounding_sphere_of(std::span<const formats::Vec3> 
         least = {std::min(least.x, at.x), std::min(least.y, at.y), std::min(least.z, at.z)};
         greatest = {std::max(greatest.x, at.x), std::max(greatest.y, at.y), std::max(greatest.z, at.z)};
     }
-    const formats::Vec3 across{greatest.x - least.x, greatest.y - least.y, greatest.z - least.z};
-    const auto centre = to_world_axes(
+    const auto centre = formats::to_world_axes(
         {(least.x + greatest.x) / 2.0F, (least.y + greatest.y) / 2.0F, (least.z + greatest.z) / 2.0F});
     return BoundingSphere{{centre.x / world_units_per_level_unit, centre.y / world_units_per_level_unit,
                            centre.z / world_units_per_level_unit},
-                          std::sqrt(across.x * across.x + across.y * across.y + across.z * across.z) / 2.0F /
-                              world_units_per_level_unit};
+                          length(greatest - least) / 2.0F / world_units_per_level_unit};
 }
 
 std::optional<formats::Vec3> bone_world_position(const model::Drawable& drawable, const model::Pose& pose,
@@ -119,7 +112,7 @@ std::optional<formats::Vec3> bone_world_position(const model::Drawable& drawable
 }
 
 formats::Vec3 world_position(const model::Matrix& transform, const formats::Vec3& in_model_space) {
-    return to_world_axes(model::transform_point(transform, in_model_space));
+    return formats::to_world_axes(model::transform_point(transform, in_model_space));
 }
 
 } // namespace odl::level

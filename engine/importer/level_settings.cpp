@@ -10,7 +10,6 @@
 #include <bit>
 #include <optional>
 #include <string>
-#include <unordered_map>
 
 namespace odl::importer {
 
@@ -126,7 +125,7 @@ private:
             } else if (holds(code_.view_distance_routines, target)) {
                 run.view_distances.push_back(number(0));
             }
-            m.set_reg(X86Machine::ESP, stack + stack_release_of(target));
+            m.set_reg(X86Machine::ESP, stack + stack_releases_.of(target));
             m.set_reg(X86Machine::EAX, level);
             return true;
         });
@@ -150,22 +149,11 @@ private:
         }
     }
 
-    std::uint32_t stack_release_of(std::uint32_t target) {
-        auto found = stack_releases_.find(target);
-        if (found == stack_releases_.end()) {
-            if (image_.section_at(target) == nullptr) {
-                throw FormatError("it calls outside the image");
-            }
-            found = stack_releases_.emplace(target, x86_read_routine(image_, target).stack_release).first;
-        }
-        return found->second;
-    }
-
     const PeImage& image_;
     const FrameCode& code_;
     std::uint32_t entry_ = 0;
     std::uint32_t site_ = 0;
-    std::unordered_map<std::uint32_t, std::uint32_t> stack_releases_;
+    StackReleases stack_releases_{image_};
 };
 
 // The settings of a level are the segment's own with what the run set in their place.

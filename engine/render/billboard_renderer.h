@@ -4,6 +4,7 @@
 #include "engine/formats/image.h"
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
+#include "engine/render/pipeline.h"
 
 #include <glm/glm.hpp>
 
@@ -64,9 +65,7 @@ private:
     };
 
     void destroy();
-    void make_layouts();
     void make_pipelines(VkRenderPass render_pass);
-    VkDescriptorSet make_set(VkImageView view);
 
     const Device& device_;
     VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
@@ -74,12 +73,9 @@ private:
     // By `effects::Blend`.
     std::array<VkPipeline, 3> pipelines_{};
     VkSampler sampler_ = VK_NULL_HANDLE;
-    // Each has room for a number of textures.
-    std::vector<VkDescriptorPool> pools_;
-    std::size_t sets_made_ = 0;
+    GrowingDescriptorPool pool_;
     Buffer frame_data_;
     Buffer instances_;
-    std::size_t instance_capacity_ = 0;
     std::map<std::uint16_t, Texture> textures_;
     std::size_t drawn_ = 0;
 };

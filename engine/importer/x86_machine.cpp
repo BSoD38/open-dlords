@@ -6,8 +6,6 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
-#include <optional>
-#include <string>
 #include <utility>
 
 namespace odl::importer {
@@ -106,6 +104,29 @@ std::vector<std::byte> X86Machine::read(std::uint32_t address, std::size_t size)
         bytes[i] = std::byte{read8(address + static_cast<std::uint32_t>(i))};
     }
     return bytes;
+}
+
+std::optional<std::string> X86Machine::text(std::uint32_t address, std::size_t most) const {
+    std::string found;
+    try {
+        while (const auto c = read8(address++)) {
+            if (found.size() == most) {
+                return std::nullopt;
+            }
+            found.push_back(static_cast<char>(c));
+        }
+    } catch (const X86MissingMemory&) {
+        return std::nullopt;
+    }
+    return found;
+}
+
+std::optional<std::string> X86Machine::pointed_text(std::uint32_t address, std::size_t most) const {
+    try {
+        return text(read_u32(address), most);
+    } catch (const X86MissingMemory&) {
+        return std::nullopt;
+    }
 }
 
 std::uint8_t X86Machine::read8(std::uint32_t address) const {
@@ -369,6 +390,10 @@ void X86Machine::step() {
         }
     }
     const int bytes = (opcode & 1) != 0 ? operand_bytes : 1;
+    const bool on_the_stack = (opcode >= 0x50 && opcode <= 0x5F) || opcode == 0x68 || opcode == 0x6A;
+    if (operand_bytes == 2 && (on_the_stack || opcode == 0x99)) {
+        unsupported();
+    }
 
     // 00-3F: eight arithmetic operations, each in six operand forms.
     if (opcode < 0x40 && (opcode & 7) < 6) {
@@ -586,7 +611,7 @@ void X86Machine::step() {
         const auto modrm = decode_modrm();
         if (modrm.reg == 0 || modrm.reg == 1) {
             store(modrm.rm, one_more_or_less(load(modrm.rm, bytes), modrm.reg == 1, bytes), bytes);
-        } else if (opcode == 0xFE) {
+        } else if (bytes != 4) {
             unsupported();
         } else if (modrm.reg == 2) {
             call_routine(load(modrm.rm, 4));

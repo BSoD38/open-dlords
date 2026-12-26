@@ -3,6 +3,7 @@
 #include "engine/level/props.h"
 
 #include <algorithm>
+#include <exception>
 #include <memory>
 #include <string_view>
 #include <utility>
@@ -64,8 +65,9 @@ void BlockLoader::request(std::span<const std::uint32_t> blocks) {
         requested_.clear();
         for (const auto block : blocks) {
             const bool there = block == loading_ || std::find(requested_.begin(), requested_.end(), block) != requested_.end() ||
+                               unreadable_.contains(block) ||
                                std::any_of(ready_.begin(), ready_.end(),
-                                           [block](const Ready& ready) { return ready.block.number == block; });
+                                           [block](const LoadedBlock& ready) { return ready.number == block; });
             if (!there) {
                 requested_.push_back(block);
             }
@@ -76,25 +78,14 @@ void BlockLoader::request(std::span<const std::uint32_t> blocks) {
 
 std::vector<LoadedBlock> BlockLoader::take(std::size_t most) {
     std::vector<LoadedBlock> taken;
-    std::exception_ptr failure;
     {
         const std::lock_guard lock(mutex_);
         while (taken.size() < most && !ready_.empty()) {
-            if (ready_.front().failure) {
-                if (taken.empty()) {
-                    failure = ready_.front().failure;
-                    ready_.pop_front();
-                }
-                break;
-            }
-            taken.push_back(std::move(ready_.front().block));
+            taken.push_back(std::move(ready_.front()));
             ready_.pop_front();
         }
     }
     changed_.notify_all();
-    if (failure) {
-        std::rethrow_exception(failure);
-    }
     return taken;
 }
 
@@ -117,15 +108,18 @@ void BlockLoader::work() {
             requested_.pop_front();
             loading_ = number;
         }
-        Ready ready;
+        LoadedBlock ready;
         try {
-            ready.block = load(number);
-        } catch (...) {
-            ready.block.number = number;
-            ready.failure = std::current_exception();
+            ready = load(number);
+        } catch (const std::exception& error) {
+            ready.number = number;
+            ready.failure = error.what();
         }
         {
             const std::lock_guard lock(mutex_);
+            if (ready.failure) {
+                unreadable_.insert(number);
+            }
             ready_.push_back(std::move(ready));
             loading_.reset();
         }

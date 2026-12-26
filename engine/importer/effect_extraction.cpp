@@ -67,13 +67,9 @@ std::optional<std::string> named_by(const PeImage& image, const Naming& naming, 
         machine.set_reg(naming.number, number);
         machine.set_reg(naming.text, text_at);
         machine.call(naming.entry, naming_step_limit);
-        std::string path;
-        for (std::uint32_t address = text_at; address < text_at + text_room; ++address) {
-            const auto c = static_cast<char>(machine.read(address, 1).front());
-            if (c == '\0') {
-                return EffectTable::valid_texture(path) ? std::optional(path) : std::nullopt;
-            }
-            path.push_back(c == '\\' ? '/' : c);
+        if (auto path = machine.text(text_at, text_room - 1)) {
+            std::replace(path->begin(), path->end(), '\\', '/');
+            return EffectTable::valid_texture(*path) ? path : std::nullopt;
         }
     } catch (const FormatError&) {
     }
@@ -95,28 +91,12 @@ std::optional<Naming> naming_at(const PeImage& image, std::uint32_t entry) {
 }
 
 std::optional<Naming> naming_routine(const PeImage& image) {
-    for (const auto message : find_text(image, unloaded_message)) {
-        for (const auto& section : image.sections()) {
-            if (!section.executable) {
-                continue;
-            }
-            for (const auto mention : mentions_of(image, section, message)) {
-                for (const auto keeper : call_targets_up_to(image, section, mention)) {
-                    if (mention - keeper > farthest_mention_from_entry) {
-                        break;
-                    }
-                    X86Flow flow;
-                    try {
-                        flow = x86_follow_routine(image, keeper);
-                    } catch (const FormatError&) {
-                        continue;
-                    }
-                    for (const auto called : flow.call_targets) {
-                        if (const auto naming = naming_at(image, called)) {
-                            return naming;
-                        }
-                    }
-                }
+    for (const auto& mention :
+         routines_mentioning(image, find_text(image, unloaded_message), farthest_mention_from_entry)) {
+        const auto keeper = x86_follow_routine(image, mention.entry);
+        for (const auto called : keeper.call_targets) {
+            if (const auto naming = naming_at(image, called)) {
+                return naming;
             }
         }
     }
@@ -225,12 +205,7 @@ std::vector<EmitterKind> emitter_kinds(const PeImage& image) {
             continue;
         }
         for (const auto entry : call_targets_in(image, section)) {
-            X86Flow flow;
-            try {
-                flow = x86_follow_routine(image, entry);
-            } catch (const FormatError&) {
-                continue;
-            }
+            const auto flow = x86_follow_routine(image, entry);
             if (!flow.whole || !flow.call_targets.empty() || !flow.compared_numbers.empty() ||
                 flow.instructions < fewest_instructions) {
                 continue;

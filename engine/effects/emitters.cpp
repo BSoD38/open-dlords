@@ -21,28 +21,12 @@ constexpr float half_opaque_share = 0.5F;
 // Between the lines traced to find which way a surface faces.
 constexpr float apart = 8.0F;
 
-Vec3 operator+(const Vec3& a, const Vec3& b) {
-    return {a.x + b.x, a.y + b.y, a.z + b.z};
-}
-
-Vec3 operator-(const Vec3& a, const Vec3& b) {
-    return {a.x - b.x, a.y - b.y, a.z - b.z};
-}
-
-Vec3 operator*(const Vec3& a, float scale) {
-    return {a.x * scale, a.y * scale, a.z * scale};
-}
-
-float dot(const Vec3& a, const Vec3& b) {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
 Vec3 cross(const Vec3& a, const Vec3& b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
 Vec3 normalized_or(const Vec3& vector, const Vec3& otherwise) {
-    const float length = std::sqrt(dot(vector, vector));
+    const float length = formats::length(vector);
     return length > 0.0F ? vector * (1.0F / length) : otherwise;
 }
 

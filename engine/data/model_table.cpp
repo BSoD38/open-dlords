@@ -2,9 +2,9 @@
 
 #include "engine/data/imported_file.h"
 #include "engine/data/model_file.h"
+#include "engine/formats/text.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 
 namespace odl::data {
@@ -48,10 +48,8 @@ bool ModelTable::valid_file(std::string_view name) {
 std::string ModelTable::opened_file(std::string_view name) {
     constexpr std::string_view extension = ".gr2";
     std::string opened(name);
-    const bool is_granny2 =
-        name.size() >= extension.size() &&
-        std::equal(extension.begin(), extension.end(), name.end() - static_cast<std::ptrdiff_t>(extension.size()),
-                   [](char wanted, char c) { return wanted == (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
+    const bool is_granny2 = name.size() >= extension.size() &&
+                            formats::same_ignoring_case(name.substr(name.size() - extension.size()), extension);
     if (!is_granny2 && !opened.empty()) {
         opened.back() = '2';
     }
@@ -99,7 +97,7 @@ std::vector<std::byte> ModelTable::serialize() const {
     for (const auto& model : models) {
         append_model(file, model);
         for (const float factor : {model.light.diffuse, model.light.specular, model.light.ambient}) {
-            append(file, std::bit_cast<std::uint32_t>(factor), 4);
+            append_float(file, factor);
         }
     }
     return file;

@@ -57,3 +57,28 @@ void Fly::face(glm::vec3 target) {
     yaw = level == 0.0F ? yaw : std::atan2(towards.x, towards.z);
     pitch = std::clamp(std::atan2(towards.y, level), -steepest, steepest);
 }
+
+void FlyingInput::handle(const SDL_Event& event, Fly& camera) {
+    constexpr float turn_per_pixel = 0.004F;
+    constexpr float speed_per_notch = 1.25F;
+    if (event.type == SDL_EVENT_MOUSE_MOTION && (event.motion.state & SDL_BUTTON_LMASK) != 0) {
+        camera.turn(event.motion.xrel * turn_per_pixel, -event.motion.yrel * turn_per_pixel);
+    } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+        speed_ *= std::pow(speed_per_notch, event.wheel.y);
+    }
+}
+
+glm::vec3 FlyingInput::hold(float seconds, Fly& camera) const {
+    constexpr float rotation_per_second = 1.6F;
+    constexpr float hurry = 4.0F;
+    // By scancode, so that the four keys under the left hand move on any keyboard layout.
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    const auto held = [keys](SDL_Scancode forwards, SDL_Scancode backwards) {
+        return static_cast<float>(keys[forwards]) - static_cast<float>(keys[backwards]);
+    };
+    camera.turn(held(SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT) * rotation_per_second * seconds,
+                held(SDL_SCANCODE_UP, SDL_SCANCODE_DOWN) * rotation_per_second * seconds);
+    const float distance = speed_ * seconds * (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT] ? hurry : 1.0F);
+    return glm::vec3(held(SDL_SCANCODE_D, SDL_SCANCODE_A), held(SDL_SCANCODE_E, SDL_SCANCODE_Q),
+                     held(SDL_SCANCODE_W, SDL_SCANCODE_S)) * distance;
+}

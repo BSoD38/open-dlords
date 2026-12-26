@@ -308,8 +308,9 @@ second step asks for, when no address of the sixth step changes the kinds, and w
 change them differently.
 
 `odl::data::PropLightTable` reads the imported file. `PropLightTable::factors_of` gives the
-factors of a prop of a kind and a model where there is no terrain, and `outdoor_factors_of`
-where there is. `emitter_anchor` gives where the emitter of a kind is and `emitter_setup` the
+factors of a prop of a kind and a model where there is no terrain; where there is, the two
+lists `outdoors_lit_by_their_models` and `outdoors_without_highlight` say which it has.
+`emitter_anchor` gives where the emitter of a kind is and `emitter_setup` the
 emitter that a number names, and `odl::level::carried_emitter` puts the two together for a
 prop.
 

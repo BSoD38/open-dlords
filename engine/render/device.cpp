@@ -160,6 +160,7 @@ void Device::make_instance(const DeviceOptions& options) {
         options.validate && validation_installed() && has_extension(available, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     if (validate) {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        extensions.push_back(VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME);
     }
 
     VkApplicationInfo application{};
@@ -168,6 +169,12 @@ void Device::make_instance(const DeviceOptions& options) {
     application.apiVersion = VK_API_VERSION_1_1;
 
     auto messenger = messenger_info(validation_messages_);
+    constexpr auto synchronization = VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT;
+    VkValidationFeaturesEXT features{};
+    features.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
+    features.pNext = &messenger;
+    features.enabledValidationFeatureCount = 1;
+    features.pEnabledValidationFeatures = &synchronization;
     VkInstanceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     info.flags = flags;
@@ -175,7 +182,7 @@ void Device::make_instance(const DeviceOptions& options) {
     info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
     info.ppEnabledExtensionNames = extensions.data();
     if (validate) {
-        info.pNext = &messenger;
+        info.pNext = &features;
         info.enabledLayerCount = 1;
         info.ppEnabledLayerNames = &validation_layer;
     }

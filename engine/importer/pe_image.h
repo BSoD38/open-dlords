@@ -27,6 +27,8 @@ public:
     const Section* section_at(std::uint32_t address) const;
     std::span<const std::byte> file_data(const Section& section) const;
     std::uint8_t byte_at(std::uint32_t address) const;
+    // A little-endian number of up to four bytes.
+    std::uint32_t number_at(std::uint32_t address, std::uint32_t bytes = 4) const;
 
 private:
     std::vector<std::byte> file_;

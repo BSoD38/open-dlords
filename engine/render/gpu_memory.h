@@ -43,11 +43,14 @@ private:
 // for: its copy is submitted with the next commands.
 Buffer device_local_buffer(const Device& device, std::span<const std::byte> bytes, VkBufferUsageFlags usage);
 
+// Reallocates a mapped buffer that is too small, without keeping its contents. Whether it did.
+bool make_room(const Device& device, Buffer& buffer, VkDeviceSize bytes, VkBufferUsageFlags usage);
+
 class Image {
 public:
     Image() = default;
     // `array_layers` is the layer count of a 2D array image, which a shader indexes by layer;
-    // 0 makes a plain 2D image.
+    // 0 makes a plain 2D image. Throws a RenderError for more than the device supports.
     Image(const Device& device, VkExtent2D extent, VkFormat format, VkImageUsageFlags usage, VkImageAspectFlags aspect,
           std::uint32_t mip_levels = 1, std::uint32_t array_layers = 0);
     ~Image();

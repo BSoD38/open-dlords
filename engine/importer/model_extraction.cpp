@@ -9,7 +9,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 
 namespace odl::importer {
 
@@ -38,24 +37,6 @@ constexpr std::size_t name_size = 0x50;
 constexpr std::size_t scale_offset = 0x50;
 constexpr std::uint32_t light_offset = 0x54;
 
-std::optional<std::string> text_at(const X86Machine& machine, std::uint32_t address) {
-    std::string text;
-    try {
-        for (;; ++address) {
-            const auto c = static_cast<char>(machine.read(address, 1).front());
-            if (c == '\0') {
-                return text;
-            }
-            if (text.size() == ModelTable::max_file_length) {
-                return std::nullopt;
-            }
-            text.push_back(c);
-        }
-    } catch (const FormatError&) {
-        return std::nullopt;
-    }
-}
-
 // Runs a routine as the game's model loader and records what it passes to its callees: the
 // model's file and its animations to one, the sprite kinds of its leaves to another.
 class Loader {
@@ -79,7 +60,7 @@ public:
             X86Machine machine(image_);
             machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
                 const auto stack = m.reg(X86Machine::ESP);
-                const auto release = stack_release_of(target);
+                const auto release = stack_releases_.of(target);
                 const auto done = [&] {
                     m.set_reg(X86Machine::ESP, stack + release);
                     return true;
@@ -88,7 +69,7 @@ public:
                     // The file routine takes what it keeps the model in, a number and a
                     // name: 0 and the name at the start of the model for the model's own
                     // file, then each animation's.
-                    const auto name = text_at(m, m.read_u32(stack));
+                    const auto name = m.text(m.read_u32(stack), ModelTable::max_file_length);
                     const auto animation = m.reg(X86Machine::EDX);
                     const bool own = !file_routine && animation == 0 && m.read_u32(stack) == m.reg(X86Machine::ECX);
                     if (name && own) {
@@ -135,18 +116,10 @@ public:
     }
 
 private:
-    std::uint32_t stack_release_of(std::uint32_t target) {
-        auto found = stack_releases_.find(target);
-        if (found == stack_releases_.end()) {
-            found = stack_releases_.emplace(target, x86_read_routine(image_, target).stack_release).first;
-        }
-        return found->second;
-    }
-
     const PeImage& image_;
     std::uint32_t entry_;
     std::uint32_t message_;
-    std::unordered_map<std::uint32_t, std::uint32_t> stack_releases_;
+    StackReleases stack_releases_{image_};
 };
 
 // `what` prefixes the error message.
@@ -254,22 +227,10 @@ ModelTable table_loaded_by(const PeImage& image, Loader& loader) {
 
 // The routine that references `said` close to its entry and passes on a file for number 1.
 std::optional<Loader> loader_saying(const PeImage& image, std::string_view said) {
-    for (const auto message : find_text(image, said)) {
-        for (const auto& section : image.sections()) {
-            if (!section.executable) {
-                continue;
-            }
-            for (const auto mention : mentions_of(image, section, message)) {
-                for (const auto entry : call_targets_up_to(image, section, mention)) {
-                    if (mention - entry > farthest_message_from_entry) {
-                        break;
-                    }
-                    Loader loader(image, entry, message);
-                    if (const auto first = loader.load(1); first.happened && !first.model.file.empty()) {
-                        return loader;
-                    }
-                }
-            }
+    for (const auto& mention : routines_mentioning(image, find_text(image, said), farthest_message_from_entry)) {
+        Loader loader(image, mention.entry, mention.value);
+        if (const auto first = loader.load(1); first.happened && !first.model.file.empty()) {
+            return loader;
         }
     }
     return std::nullopt;
