@@ -914,7 +914,8 @@ void EffectSystem::lightning(std::vector<Lightning>& to) const {
     }
 }
 
-void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, const LightingAt& lighting_at) const {
+void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, const LightingAt& lighting_at,
+                              const InView& in_view) const {
     for (const auto& shown : shown_) {
         const Look look = look_of(shown.kind);
         const Vec3 at = shown.position - shown.direction * look.behind;
@@ -1025,7 +1026,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
                              [&](const Billboard& a, const Billboard& b) { return apart(a) > apart(b); });
         }
     }
-    emitters_.billboards(to, camera, seconds_owed_, lighting_at);
+    emitters_.billboards(to, camera, seconds_owed_, lighting_at, in_view);
 }
 
 } // namespace odl::effects

@@ -658,9 +658,10 @@ device it should use.
 overworld, a sixtieth of a second apart, and prints the median and the 95th percentile
 of the time taken by:
 
-- update: animations with the skinning matrices of their bones, doors
+- update: animations with the skinning matrices of their bones, doors, the effects and every
+  particle
 - recording: culling, the lights of a level's props, the sorting of alpha-blended triangles,
-  and the command buffer
+  the particles of the emitters in view, and the command buffer
 - GPU: the GPU time, by its own timestamps
 - total: all of it, one after the other, which a game that lets the GPU work on one frame
   while it prepares the next does not wait for

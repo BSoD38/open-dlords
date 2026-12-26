@@ -2,8 +2,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -491,6 +493,60 @@ TEST_CASE("a particle of a lit kind has the colour of the brightest light on it,
         billboards.clear();
         emitters.billboards(billboards, {});
         CHECK(billboards[0].colour == std::array{1.0F, 1.0F, 1.0F});
+    }
+}
+
+TEST_CASE("an emitter is left out when the box around its sprites is out of view, and nothing is asked for it") {
+    namespace flag = effects::emitter_flag;
+    auto kind = jet();
+    kind.max_particles = 40;
+    kind.seconds = 10.0F;
+    kind.interval = 0.02F;
+    kind.phase_seconds = {0.1F, 0.5F, 0.3F};
+    kind.spread = 60;
+    kind.jitter = 30;
+    kind.size_range = 10;
+    for (const std::uint32_t flags : {std::uint32_t{flag::cone}, std::uint32_t{flag::ring}, std::uint32_t{flag::sphere},
+                                      flag::sphere | flag::funnel, flag::cone | flag::rings, flag::cone | flag::lit}) {
+        CAPTURE(flags);
+        kind.flags = flags;
+        auto emitters = emitters_of({kind});
+        REQUIRE(emitters.make(0, {1000.0F, 0.0F, 0.0F}));
+        REQUIRE(emitters.make(0, {9000.0F, 0.0F, 0.0F}));
+        take_steps(emitters, 40);
+        constexpr float ahead = 0.01F;
+        std::vector<Billboard> all;
+        emitters.billboards(all, {}, ahead);
+
+        std::vector<Billboard> shown;
+        std::size_t lit = 0;
+        const effects::LightingAt lighting = [&](const Vec3&) {
+            ++lit;
+            return effects::ParticleLighting{{255.0F, 255.0F, 255.0F}, {}};
+        };
+        Vec3 low{};
+        Vec3 high{};
+        emitters.billboards(shown, {}, ahead, lighting, [&](const Vec3& from, const Vec3& to) {
+            const bool first = to.x < 5000.0F;
+            if (first) {
+                low = from;
+                high = to;
+            }
+            return first;
+        });
+        REQUIRE(!shown.empty());
+        REQUIRE(shown.size() < all.size());
+        CHECK(std::equal(shown.begin(), shown.end(), all.begin()));
+        CHECK(lit == ((flags & flag::lit) != 0 ? 1 : 0));
+        for (const auto& sprite : shown) {
+            const float reach = sprite.half_width * std::numbers::sqrt2_v<float> - 0.01F;
+            REQUIRE(sprite.centre.x - reach >= low.x);
+            REQUIRE(sprite.centre.y - reach >= low.y);
+            REQUIRE(sprite.centre.z - reach >= low.z);
+            REQUIRE(sprite.centre.x + reach <= high.x);
+            REQUIRE(sprite.centre.y + reach <= high.y);
+            REQUIRE(sprite.centre.z + reach <= high.z);
+        }
     }
 }
 

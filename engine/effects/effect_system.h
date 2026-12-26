@@ -69,9 +69,10 @@ public:
     const Emitters& emitters() const { return emitters_; }
     Emitters& emitters() { return emitters_; }
     // Appends what there is to draw, in the order to draw it in. A particle is where it will
-    // be once the time gone by since the emitters' last step is over. `camera` and `lighting_at`
-    // as `Emitters::billboards` takes them.
-    void billboards(std::vector<Billboard>& to, const formats::Vec3& camera, const LightingAt& lighting_at = {}) const;
+    // be once the time gone by since the emitters' last step is over. The rest is as
+    // `Emitters::billboards` takes it, and `in_view` leaves out nothing but emitters.
+    void billboards(std::vector<Billboard>& to, const formats::Vec3& camera, const LightingAt& lighting_at = {},
+                    const InView& in_view = {}) const;
     // Appends the bolts of lightning, to draw before the billboards.
     void lightning(std::vector<Lightning>& to) const;
     void models(std::vector<EffectModel>& to, const formats::Vec3& camera) const;

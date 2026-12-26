@@ -81,9 +81,7 @@ public:
     // ahead of it, no farther than `obstacle` lets it.
     void launch(odl::effects::EffectKind kind, const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
                 const odl::effects::Obstacle& obstacle);
-    // `lighting_at` says what lights the particles of a lit kind.
-    void advance(float seconds, const odl::effects::Obstacle& obstacle, const odl::formats::Vec3& camera,
-                 const odl::effects::LightingAt& lighting_at = {});
+    void advance(float seconds, const odl::effects::Obstacle& obstacle, const odl::formats::Vec3& camera);
     // An emitter of a kind, put ahead of the camera as an effect that stays, which emits for as
     // long as its kind does. One drawn as rings sends them to the right of the camera.
     void emit(std::size_t kind, const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
@@ -99,11 +97,14 @@ public:
     std::size_t particles() const { return effects_.emitters().particle_count(); }
     // To be called inside the render pass, after what the effects are drawn over.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const odl::render::BillboardRenderer::View& view,
-              const std::optional<odl::level::Fog>& fog, const ModelLightingAt& lighting_at);
+              const std::optional<odl::level::Fog>& fog, const ModelLightingAt& lighting_at,
+              const odl::effects::LightingAt& lighting_of_particles);
 
 private:
     void light_the_frame(bool flicker_anew);
-    void show_the_frame(const odl::formats::Vec3& camera, const odl::effects::LightingAt& lighting_at);
+    void show_the_frame(const odl::formats::Vec3& camera);
+    void gather_billboards(const odl::render::BillboardRenderer::View& view,
+                           const odl::effects::LightingAt& lighting_at);
     void load_texture(std::uint16_t number);
     // The renderer's index of a model of the effect table.
     std::optional<std::size_t> load_model(std::uint16_t number);

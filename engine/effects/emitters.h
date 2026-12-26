@@ -117,6 +117,9 @@ struct ParticleLighting {
 // By the position of the emitter, in world units.
 using LightingAt = std::function<ParticleLighting(const formats::Vec3&)>;
 
+// Whether any of a box may be in view, by its corners in world units.
+using InView = std::function<bool(const formats::Vec3& low, const formats::Vec3& high)>;
+
 // The particle emitters of the game and their particles
 // (docs/systems/effect-drawing.md#emitters-and-particles).
 class Emitters {
@@ -150,9 +153,9 @@ public:
     // Appends the particles in the order the game draws them: emitter by emitter, the latest
     // particle of each first, or the farthest from `camera` first for a kind drawn by depth.
     // Each is where it flies to in `seconds_ahead`. Without `lighting_at` a lit kind is drawn
-    // in full light.
+    // in full light. An emitter none of whose particles is `in_view` is left out.
     void billboards(std::vector<Billboard>& to, const formats::Vec3& camera, float seconds_ahead = 0.0F,
-                    const LightingAt& lighting_at = {}) const;
+                    const LightingAt& lighting_at = {}, const InView& in_view = {}) const;
 
 private:
     Emitter* find(Id id);

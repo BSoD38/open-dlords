@@ -261,9 +261,11 @@ public:
             effects_->draw(commands, extent,
                            {camera.view_projection(lens_, aspect(extent)), glm::dvec3(camera.position),
                             1.0F / level::world_units_per_level_unit},
-                           renderer_.fog, [&](const formats::Vec3& centre, float radius) {
+                           renderer_.fog,
+                           [&](const formats::Vec3& centre, float radius) {
                                return lighting_of_an_effect(centre, radius);
-                           });
+                           },
+                           [&](const formats::Vec3& emitter) { return lighting_of_particles(emitter); });
         }
     }
 
@@ -274,8 +276,7 @@ public:
             flicker_ = static_cast<unsigned>(flickering_() % level::PartyLight::flickers);
         }
         if (effects_) {
-            effects_->advance(seconds, solids_in_the_way(), in_world_units(camera.position),
-                              [&](const formats::Vec3& emitter) { return lighting_of_particles(emitter); });
+            effects_->advance(seconds, solids_in_the_way(), in_world_units(camera.position));
         }
         prop_renderer_.advance(seconds);
         const auto play = [&](const std::vector<std::size_t>& models) {

@@ -86,6 +86,10 @@ Vec3 circling(const Emitter& emitter, std::uint32_t flags, const Particle& parti
     return emitter.position + out * radius;
 }
 
+float ring_radius(const Emitter& emitter, const Particle& particle) {
+    return std::max(static_cast<float>(emitter.jitter) * particle.age, 1.0F);
+}
+
 // The colour of a lit particle (1.5C `00412be0`).
 std::array<float, 3> lit(const ParticleLighting& lighting, const Vec3& position) {
     auto colour = lighting.least;
@@ -417,7 +421,7 @@ void Emitters::ring(std::vector<Billboard>& to, const Emitter& emitter, const da
     // Not of unit length: a ring is as narrow one way as its particle flies steeply.
     const Vec3 across{particle.direction.z, 0.0F, -particle.direction.x};
     const Vec3 upright = normalized_or(cross(particle.direction, across), {0.0F, 0.0F, 0.0F});
-    const float radius = std::max(static_cast<float>(emitter.jitter) * particle.age, 1.0F);
+    const float radius = ring_radius(emitter, particle);
     float angle = particle.spin * particle.age * ring_turn_rate;
     for (std::int32_t link = 0; link < kind.spread; ++link) {
         const float turned = std::trunc(angle) * (2.0F * std::numbers::pi_v<float> / angle_units_per_turn);
@@ -431,8 +435,12 @@ void Emitters::ring(std::vector<Billboard>& to, const Emitter& emitter, const da
 }
 
 void Emitters::billboards(std::vector<Billboard>& to, const Vec3& camera, float seconds_ahead,
-                          const LightingAt& lighting_at) const {
-    std::vector<const Particle*> shown;
+                          const LightingAt& lighting_at, const InView& in_view) const {
+    struct Shown {
+        const Particle* particle = nullptr;
+        Vec3 centre;
+    };
+    std::vector<Shown> shown;
     for (const auto& emitter : alive_) {
         if (emitter.textures.empty()) {
             continue;
@@ -442,26 +450,45 @@ void Emitters::billboards(std::vector<Billboard>& to, const Vec3& camera, float 
         shown.clear();
         for (auto particle = emitter.particles.rbegin(); particle != emitter.particles.rend(); ++particle) {
             if (particle->alpha != 0) {
-                shown.push_back(&*particle);
+                shown.push_back({&*particle, (kind.flags & circles) != 0
+                                                 ? circling(emitter, kind.flags, *particle,
+                                                            particle->angle + particle->speed * seconds_ahead)
+                                                 : particle->position +
+                                                       particle->direction * (particle->speed * seconds_ahead)});
+            }
+        }
+        if (shown.empty()) {
+            continue;
+        }
+        if (in_view) {
+            Vec3 low = shown.front().centre;
+            Vec3 high = low;
+            for (const auto& [particle, centre] : shown) {
+                // To the corners of its sprite, whichever way the view turns it.
+                const float reach = std::abs(particle->size) * std::numbers::sqrt2_v<float> +
+                                    (rings ? ring_radius(emitter, *particle) : 0.0F);
+                low = {std::min(low.x, centre.x - reach), std::min(low.y, centre.y - reach),
+                       std::min(low.z, centre.z - reach)};
+                high = {std::max(high.x, centre.x + reach), std::max(high.y, centre.y + reach),
+                        std::max(high.z, centre.z + reach)};
+            }
+            if (!in_view(low, high)) {
+                continue;
             }
         }
         if (!rings && (kind.flags & emitter_flag::by_depth) != 0) {
-            const auto away = [&](const Particle* particle) {
-                const Vec3 from_camera = particle->position - camera;
+            const auto away = [&](const Shown& one) {
+                const Vec3 from_camera = one.particle->position - camera;
                 return dot(from_camera, from_camera);
             };
             std::stable_sort(shown.begin(), shown.end(),
-                             [&](const Particle* a, const Particle* b) { return away(a) > away(b); });
+                             [&](const Shown& a, const Shown& b) { return away(a) > away(b); });
         }
         std::optional<ParticleLighting> lighting;
         if (!rings && (kind.flags & emitter_flag::lit) != 0 && lighting_at) {
             lighting = lighting_at(emitter.position);
         }
-        for (const Particle* particle : shown) {
-            const Vec3 centre =
-                (kind.flags & circles) != 0
-                    ? circling(emitter, kind.flags, *particle, particle->angle + particle->speed * seconds_ahead)
-                    : particle->position + particle->direction * (particle->speed * seconds_ahead);
+        for (const auto& [particle, centre] : shown) {
             if (rings) {
                 ring(to, emitter, kind, *particle, centre);
                 continue;

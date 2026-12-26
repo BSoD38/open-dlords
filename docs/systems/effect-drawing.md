@@ -619,7 +619,8 @@ This is what differs from the game:
   is the game's pick unless two special lights reach one emitter, of which the game leaves
   out the dimmer and this ranks it with the others.
 - **The emitters of props all run**, in view or not, where the game runs one only in a
-  frame that draws its prop.
+  frame that draws its prop. The particles of an emitter are left out of the frame when the
+  box around their sprites lies outside the view frustum.
 - **A level's emitters are run ahead in steps.** Where the game runs the emitter of a new
   prop once, for a frame of 3 seconds, the viewer has the emitters of a level take the 180
   steps of that time, those of the two kinds that the game leaves out too. On the overworld

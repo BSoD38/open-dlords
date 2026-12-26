@@ -488,16 +488,16 @@ public:
         if (water_shown) {
             renderer_.draw_water(commands, extent, view_projection, camera_position, level::WaterMotion::at(seconds_));
         }
+        // Where there is terrain the game lights a lit particle by the light of the day.
+        const effects::ParticleLighting by_day{terrain::day_colours(rules_, daylight(), under_red_sky()).ground, {}};
         effects_.draw(commands, extent, {view_projection, camera_position, 1.0F}, renderer_.fog,
-                      [&](const formats::Vec3& centre, float radius) { return lighting_of_an_effect(centre, radius); });
+                      [&](const formats::Vec3& centre, float radius) { return lighting_of_an_effect(centre, radius); },
+                      [&](const formats::Vec3&) { return by_day; });
     }
 
     void advance(float seconds) {
         seconds_ += std::max(seconds, 0.0F);
-        // Where there is terrain the game lights a lit particle by the light of the day.
-        const effects::ParticleLighting by_day{terrain::day_colours(rules_, daylight(), under_red_sky()).ground, {}};
-        effects_.advance(seconds, ground_in_the_way(), camera_in_world_units(),
-                         [&](const formats::Vec3&) { return by_day; });
+        effects_.advance(seconds, ground_in_the_way(), camera_in_world_units());
         scenery_.advance(seconds);
         sky_.advance(seconds);
     }

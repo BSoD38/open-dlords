@@ -1,6 +1,7 @@
 #include "launched_effects.h"
 
 #include "engine/model/world_transform.h"
+#include "engine/render/culling.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -76,14 +77,13 @@ void LaunchedEffects::launch(effects::EffectKind kind, const formats::Vec3& came
     light_the_frame(false);
 }
 
-void LaunchedEffects::advance(float seconds, const effects::Obstacle& obstacle, const formats::Vec3& camera,
-                              const effects::LightingAt& lighting_at) {
+void LaunchedEffects::advance(float seconds, const effects::Obstacle& obstacle, const formats::Vec3& camera) {
     const auto flickers_before = static_cast<std::uint64_t>(seconds_ * flickers_per_second);
     seconds_ += std::max(seconds, 0.0F);
     effects_.advance(seconds, obstacle, camera);
     model_renderer_.advance(seconds);
     light_the_frame(static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before);
-    show_the_frame(camera, lighting_at);
+    show_the_frame(camera);
 }
 
 void LaunchedEffects::emit(std::size_t kind, const formats::Vec3& camera, const formats::Vec3& ahead,
@@ -145,11 +145,28 @@ void LaunchedEffects::load_texture(std::uint16_t number) {
     }
 }
 
-void LaunchedEffects::show_the_frame(const formats::Vec3& camera, const effects::LightingAt& lighting_at) {
+void LaunchedEffects::gather_billboards(const render::BillboardRenderer::View& view,
+                                        const effects::LightingAt& lighting_at) {
+    const auto from_the_camera = [&](const formats::Vec3& at) {
+        return glm::vec3(glm::dvec3(at.x, at.y, at.z) * double{view.world_unit} - view.camera_position);
+    };
+    const effects::InView in_view = [&](const formats::Vec3& low, const formats::Vec3& high) {
+        return !render::outside_frustum(view.view_projection, {from_the_camera(low), from_the_camera(high)});
+    };
+    const glm::vec3 camera(view.camera_position / double{view.world_unit});
     billboards_.clear();
-    effects_.billboards(billboards_, camera, lighting_at);
+    effects_.billboards(billboards_, {camera.x, camera.y, camera.z}, lighting_at, in_view);
     for (const auto& billboard : billboards_) {
         load_texture(billboard.texture);
+    }
+}
+
+void LaunchedEffects::show_the_frame(const formats::Vec3& camera) {
+    // Those out of view too, so that turning to one waits for no file.
+    for (const auto& emitter : effects_.emitters().alive()) {
+        for (const auto texture : emitter.textures) {
+            load_texture(texture);
+        }
     }
     lightning_.clear();
     effects_.lightning(lightning_);
@@ -172,7 +189,9 @@ void LaunchedEffects::show_the_frame(const formats::Vec3& camera, const effects:
 
 void LaunchedEffects::draw(VkCommandBuffer commands, VkExtent2D extent,
                            const render::BillboardRenderer::View& view, const std::optional<level::Fog>& fog,
-                           const ModelLightingAt& lighting_at) {
+                           const ModelLightingAt& lighting_at,
+                           const effects::LightingAt& lighting_of_particles) {
+    gather_billboards(view, lighting_of_particles);
     draw_models(commands, extent, view, fog, lighting_at);
     renderer_.draw(commands, extent, view, billboards_, lightning_);
 }
