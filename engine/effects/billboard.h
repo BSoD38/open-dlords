@@ -3,6 +3,7 @@
 #include "engine/data/effect_table.h"
 #include "engine/formats/vec3.h"
 
+#include <array>
 #include <cstdint>
 
 namespace odl::effects {
@@ -23,6 +24,8 @@ struct Billboard {
     Blend blend = Blend::Additive;
     // A particle fades out over the last fifth of the distance that effects are drawn to.
     bool fades_far_away = false;
+    // What the colour of its texture is multiplied by: the light on a particle that is lit.
+    std::array<float, 3> colour{1.0F, 1.0F, 1.0F};
 
     bool operator==(const Billboard&) const = default;
 };

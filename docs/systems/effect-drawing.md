@@ -124,6 +124,10 @@ with a scale and up to three textures that take the place of its kind's. The sca
 multiplies the kind's size, speed, their ranges, the distance from the emitter and the
 gravity. The game holds 128 emitters and 4,096 particles.
 
+**Its direction.** Every routine that makes an emitter gives it a direction, and the game
+takes that only for a kind with flag 0x200 (`00485390`). Any other emitter has the direction
+of its kind, made of unit length, until something aims it.
+
 **Emitting.** An emitter emits for the seconds of its kind, or until it is stopped. It
 counts the time since its last particle, from a random part of an interval, and emits a
 particle for each interval gone by while it has fewer than its kind allows. A particle that
@@ -150,6 +154,44 @@ acceleration: what a particle falls depends on how many frames there are in a se
 flag 0x20000 it is put at once where it would be after fading in, and is then at full
 opacity.
 
+**Circling.** A particle of a kind with flag 0x40 or 0x80 does not fly. It circles its
+emitter (`00485130`): it starts at a random angle `a` and goes round by its speed, 1,024 to a
+turn, so that 512 is half a turn a second. The game has 3.14 for pi there. How far out it is
+is drawn at random up to the kind's number at 0x18 either way of the emitter, and the first
+number of the emitter's direction is added. As the direction is of unit length that is one
+unit at the most: the hundreds that these kinds have there do not count. The gravity takes
+the particle farther out as it takes a flying one down, by the square of its age times the
+gravity, the length of the frame and 100 in each frame.
+
+- With flag 0x40 it is on a ring. With `c` the cosine of a random share of 1.57, it is its
+  distance times `c` out, one unit at the least, and the distance times `1 − c` above or
+  below the emitter.
+- With flag 0x80 it is on a sphere, and `h` is a random share from −1 to 1 of the way up or
+  down. It is at its distance from the emitter along the unit vector of
+  `(sin a, ±0.25 sin(1.57 |h|), cos a)`: 14 degrees above or below at the most.
+- With flag 0x100 as well, `h` goes from 0 to 1, `4 h` is added to the height of that vector
+  and `1,024 h` to the distance: a funnel that widens as it rises.
+
+**Rings.** A particle of a kind with flag 0x200 is drawn as a ring of sprites around the way
+it flies (`00489cd0`): as many as the kind's number at 0x18, evenly round. The radius of
+the ring is the kind's number at 0x1C, at the emitter's scale, times the age of the
+particle, one unit at the least. The ring turns by 200 units a second for each unit of the
+kind's range of speed, one particle's one way and the next one's the other. The sprites take
+the emitter's textures in turn, each the frame after the one before, and do not fade out
+far away. Such a particle leaves at its kind's speed exactly and starts at the emitter.
+With `d` the direction of the particle, the ring is in the plane of `(d.z, 0, −d.x)`, which
+is not made of unit length, and of the unit vector across that and `d`: a circle about a
+level direction, which narrows to a line about a vertical one.
+
+**Lit.** A particle of a kind with flag 0x200000 has a colour that its texture is multiplied
+by. Where there is terrain that is [the light of the day](terrain-drawing.md#the-light-of-the-day).
+Elsewhere the game takes the lights around the emitter as it does [for an
+object](model-drawing.md#the-lights-of-an-object) of a radius of one unit (`0048a9c0`), and
+keeps two (`004129c0`): the two that are the most intense at the emitter, or a special light
+and the most intense of the others. A particle is then, channel by channel, as bright as the
+brightest of the two is where the particle is, its colour times `(range − distance) / range`,
+and no darker than 64 of 255 (`00412be0`).
+
 **What stops it.** A particle with flag 0x8 or 0x10 asks the world whether anything is in
 its way from where it was to where it is now, as [a flying effect
 does](effect-lights.md#how-the-lit-kinds-live). With flag 0x8 it bounces: it leaves the
@@ -157,14 +199,16 @@ surface the way a mirror would send it, at 0.8 of its speed, and its age starts 
 flag 0x10 it ends there.
 
 **The next kind.** Where a particle ends, an emitter of the kind that follows its own is
-made, if there is one. One that ended at a surface aims it the way the surface faces.
+made, if there is one. One that ended at a surface gives it the way the surface faces for
+[its direction](#emitters-and-particles), which only a kind drawn as rings takes.
 
 **Frames.** The texture of a particle goes one frame further 16 times a second, unless flag
 0x400 keeps it still.
 
 **Drawing.** The particles of an emitter are billboards of their size, blended as their
-kind says, drawn from the latest to the earliest. A particle is at full opacity up to 0.8 of
-the farthest depth, 39,322 units, and fades out from there to the farthest.
+kind says, drawn from the latest to the earliest, or with flag 0x8000000 from the farthest
+from the camera to the nearest (`00489be0`). A particle is at full opacity up to 0.8 of the
+farthest depth, 39,322 units, and fades out from there to the farthest.
 
 **The emitter of a prop.** A torch, a brazier or a fire is a prop that carries an emitter
 of one of these kinds, as its record says. That emitter lasts: its time does not run down,
@@ -181,6 +225,9 @@ frame in the order to draw them. `odl::render::BillboardRenderer` draws billboar
 [the viewer](../viewer.md#effects) shows the five effects that it can launch. An emitter made
 with `EmitterSetup::lasting` is a prop's, `odl::level::carried_emitter` says which one a prop
 has and where, and the viewer makes those of the props of a level and of the overworld.
+`odl::effects::ParticleLighting` is what lights the particles of a lit kind, which the
+viewer gives by the lights of its level or the hour over its overworld, and `--emit` makes an
+emitter of any kind in front of the camera.
 
 This is what differs from the game:
 
@@ -205,6 +252,9 @@ This is what differs from the game:
   test is done in the pixel shader, and the texture coordinates are scaled there to end on
   the last texel.
 - **Its own random numbers**, one sequence that starts the same in every run.
+- **The lights of a lit emitter** are picked as an object's are and the first two kept. That
+  is the game's pick unless two special lights reach one emitter, of which the game leaves
+  out the dimmer and this ranks it with the others.
 - **The emitters of props all run**, in view or not, where the game runs one only in a
   frame that draws its prop.
 - **A level's emitters are run ahead in steps.** Where the game runs the emitter of a new
@@ -214,10 +264,6 @@ This is what differs from the game:
 
 What is not done:
 
-- The kinds whose particles circle their emitter (flags 0x40 and 0x80) and the kind drawn as
-  a chain (0x200) are not simulated: no emitter is made of them. None of the five effects
-  that can be launched uses one. One kind of prop does, of which the overworld has one.
-- Particles are not lit like objects (0x200000) and not sorted by depth (0x8000000).
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
 - The other kinds of effect, which are most of them, and the three trails that go with
   some of them.
@@ -234,6 +280,9 @@ What is not done:
   ground.
 - The angle a swirl starts at. Here it starts at 0.
 - What flags 0x2 and 0x40000 are for.
+- Which of the game's two tables of 1,024 numbers is the sine and which the cosine where the
+  sprites of a ring are placed. A quarter turn puts the 16 sprites of the one such kind
+  where others of them were.
 - How fast the original ran on the machines of its day, which is what its particles were
   tuned at.
 - The Steam release's routines.

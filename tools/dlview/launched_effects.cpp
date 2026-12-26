@@ -26,30 +26,41 @@ LaunchedEffects::LaunchedEffects(const std::filesystem::path& game_dir, const st
                                  render::BillboardRenderer& renderer)
     : library_(game_dir, import_dir), effects_(library_.table(), library_.frames_of_texture()), renderer_(renderer) {}
 
+formats::Vec3 LaunchedEffects::staying(const formats::Vec3& camera, const formats::Vec3& ahead,
+                                       const effects::Obstacle& obstacle) const {
+    const formats::Vec3 to = camera + ahead * staying_ahead;
+    return obstacle ? obstacle(camera, to).value_or(to) : to;
+}
+
 void LaunchedEffects::launch(effects::LitKind kind, const formats::Vec3& camera, const formats::Vec3& ahead,
                              const effects::Obstacle& obstacle) {
     const bool flies = effects::life_of(kind, effects_.burst_frames()).speed > 0.0F;
-    const float distance = flies ? 1.0F : staying_ahead;
-    formats::Vec3 to{camera.x + ahead.x * distance, camera.y + ahead.y * distance, camera.z + ahead.z * distance};
-    if (!flies && obstacle) {
-        to = obstacle(camera, to).value_or(to);
-    }
-    effects_.launch(kind, camera, to);
+    effects_.launch(kind, camera, flies ? camera + ahead : staying(camera, ahead, obstacle));
     light_the_frame(false);
 }
 
-void LaunchedEffects::advance(float seconds, const effects::Obstacle& obstacle, const formats::Vec3& camera) {
+void LaunchedEffects::advance(float seconds, const effects::Obstacle& obstacle, const formats::Vec3& camera,
+                              const effects::LightingAt& lighting_at) {
     const auto flickers_before = static_cast<std::uint64_t>(seconds_ * flickers_per_second);
     seconds_ += std::max(seconds, 0.0F);
     effects_.advance(seconds, obstacle, camera);
     light_the_frame(static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before);
-    show_the_frame();
+    show_the_frame(camera, lighting_at);
+}
+
+void LaunchedEffects::emit(std::size_t kind, const formats::Vec3& camera, const formats::Vec3& ahead,
+                           const effects::Obstacle& obstacle) {
+    effects::EmitterSetup setup;
+    setup.direction = formats::Vec3{ahead.z, 0.0F, -ahead.x};
+    if (!effects_.emitters().make(kind, staying(camera, ahead, obstacle), setup)) {
+        std::cerr << "dlview: there is no kind of emitter " << kind << '\n';
+    }
 }
 
 std::optional<effects::Emitters::Id> LaunchedEffects::add_emitter(const level::CarriedEmitter& emitter) {
     // shortcut: every emitter takes every step, where the game runs one only while its prop is
     // drawn; skip those out of view if a level with hundreds of them costs too much.
-    // The game makes the emitter of a prop pointing up, whichever way its kind points.
+    // The game gives the emitter of a prop this direction.
     return effects_.emitters().make(
         emitter.setup.kind, emitter.position,
         {formats::Vec3{0.0F, 1.0F, 0.0F}, emitter.setup.textures, emitter.setup.scale, true});
@@ -66,9 +77,9 @@ void LaunchedEffects::clear() {
     billboards_.clear();
 }
 
-void LaunchedEffects::show_the_frame() {
+void LaunchedEffects::show_the_frame(const formats::Vec3& camera, const effects::LightingAt& lighting_at) {
     billboards_.clear();
-    effects_.billboards(billboards_);
+    effects_.billboards(billboards_, camera, lighting_at);
     for (const auto& billboard : billboards_) {
         if (renderer_.has_texture(billboard.texture) || unreadable_.contains(billboard.texture)) {
             continue;

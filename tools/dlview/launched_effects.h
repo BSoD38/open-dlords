@@ -53,9 +53,14 @@ public:
     // ahead of it, no farther than `obstacle` lets it.
     void launch(odl::effects::LitKind kind, const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
                 const odl::effects::Obstacle& obstacle);
-    void advance(float seconds, const odl::effects::Obstacle& obstacle, const odl::formats::Vec3& camera);
-    // The emitter of a prop, which emits until it is removed. Nothing for a kind of emitter that
-    // is not simulated.
+    // `lighting_at` says what lights the particles of a lit kind.
+    void advance(float seconds, const odl::effects::Obstacle& obstacle, const odl::formats::Vec3& camera,
+                 const odl::effects::LightingAt& lighting_at = {});
+    // An emitter of a kind, put ahead of the camera as an effect that stays, which emits for as
+    // long as its kind does. One drawn as rings sends them to the right of the camera.
+    void emit(std::size_t kind, const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
+              const odl::effects::Obstacle& obstacle);
+    // The emitter of a prop, which emits until it is removed.
     std::optional<odl::effects::Emitters::Id> add_emitter(const odl::level::CarriedEmitter& emitter);
     // Its particles stay until they end.
     void remove_emitter(odl::effects::Emitters::Id id);
@@ -69,7 +74,9 @@ public:
 
 private:
     void light_the_frame(bool flicker_anew);
-    void show_the_frame();
+    void show_the_frame(const odl::formats::Vec3& camera, const odl::effects::LightingAt& lighting_at);
+    odl::formats::Vec3 staying(const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
+                               const odl::effects::Obstacle& obstacle) const;
 
     EffectLibrary library_;
     odl::effects::EffectSystem effects_;

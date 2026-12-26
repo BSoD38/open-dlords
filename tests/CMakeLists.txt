@@ -108,7 +108,7 @@ if(TARGET odl_render)
 
     # Draws the game's own data to an image, without a window.
     set(level_shot --level Inn21 --no-props)
-    set(overworld_shot --overworld --launch fire --seconds 1 --import-dir ${imports}/DLORDS_COLLECTORS_DIR)
+    set(overworld_shot --overworld --launch fire --emit 86 --seconds 1 --import-dir ${imports}/DLORDS_COLLECTORS_DIR)
     foreach(shot level overworld)
         list(JOIN ${shot}_shot "\t" arguments)
         add_test(NAME odl_view_${shot}

@@ -4052,8 +4052,7 @@ RELEASE_TEST_CASE("game data: every kind of prop that names an emitter has one o
         CHECK(table.emitter_setups.size() == 16);
         // The Steam release has its camp fire burn at a bone.
         CHECK(table.emitter_anchors.size() == (steam ? 38 : 37));
-        const odl::effects::Emitters emitters(effects.emitters, {});
-        std::size_t not_simulated = 0;
+        std::size_t circling = 0;
         for (const auto& setup : table.emitter_setups) {
             REQUIRE(setup.kind < effects.emitters.size());
             CHECK(setup.scale >= 0.75F);
@@ -4061,10 +4060,11 @@ RELEASE_TEST_CASE("game data: every kind of prop that names an emitter has one o
             for (const auto& texture : setup.textures) {
                 CHECK((!texture || (*texture < effects.textures.size() && !effects.textures[*texture].empty())));
             }
-            not_simulated += !emitters.simulated(setup.kind);
+            namespace emitter_flag = odl::effects::emitter_flag;
+            circling += (effects.emitters[setup.kind].flags & (emitter_flag::ring | emitter_flag::sphere)) != 0;
         }
-        // One whose particles circle it, which no prop of a level or of the overworld has.
-        CHECK(not_simulated == 1);
+        // One whose particles circle it, which one prop of the overworld has and none of a level.
+        CHECK(circling == 1);
 
         std::set<std::int16_t> named;
         std::size_t kinds_with_one = 0;
@@ -4710,21 +4710,28 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         CHECK(with_one_frame < named);
 
         CHECK(table.emitters.size() == 90);
-        const odl::effects::Emitters emitters(table.emitters, frames_of_texture);
-        std::size_t simulated = 0;
+        odl::effects::Emitters emitters(table.emitters, frames_of_texture);
+        const auto having = [&](std::uint32_t flags) {
+            return std::count_if(table.emitters.begin(), table.emitters.end(),
+                                 [&](const auto& emitter) { return (emitter.flags & flags) != 0; });
+        };
+        CHECK(having(emitter_flag::ring | emitter_flag::sphere) == 6);
+        CHECK(having(emitter_flag::funnel) == 2);
+        CHECK(having(emitter_flag::rings) == 1);
+        CHECK(having(emitter_flag::by_depth) == 2);
+        CHECK(having(emitter_flag::lit) == (is_steam_edition(root) ? 7 : 5));
         std::size_t followed = 0;
         for (std::size_t kind = 0; kind < table.emitters.size(); ++kind) {
             CAPTURE(kind);
             const auto& emitter = table.emitters[kind];
-            simulated += emitters.simulated(kind) ? 1 : 0;
             followed += emitter.next ? 1 : 0;
             for (const auto texture : emitter.textures) {
                 CHECK(frames_of_texture[texture] > 0);
             }
             if (emitter.next) {
                 CHECK(*emitter.next != kind);
-                CHECK(emitters.simulated(*emitter.next));
             }
+            REQUIRE(emitters.make(kind, {0.0F, 500.0F, 0.0F}));
             CHECK(emitter.max_particles <= 4096);
             CHECK(emitter.interval >= 0.0F);
             CHECK(emitter.phase_seconds[0] + emitter.phase_seconds[1] + emitter.phase_seconds[2] > 0.0F);
@@ -4733,8 +4740,21 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             CHECK(std::popcount(emitter.flags & (emitter_flag::cone | emitter_flag::ring | emitter_flag::sphere)) <=
                   1);
         }
-        CHECK(simulated == 83);
         CHECK(followed == 4);
+
+        // An emitter of every kind, run for two seconds and drawn.
+        std::vector<odl::effects::Billboard> of_every_kind;
+        for (int step = 0; step < 120; ++step) {
+            emitters.step({});
+        }
+        emitters.billboards(of_every_kind, {0.0F, 500.0F, -4000.0F});
+        CHECK(of_every_kind.size() > 1000);
+        for (const auto& billboard : of_every_kind) {
+            REQUIRE(billboard.texture < frames_of_texture.size());
+            REQUIRE(billboard.frame < frames_of_texture[billboard.texture]);
+            REQUIRE(std::isfinite(billboard.centre.x + billboard.centre.y + billboard.centre.z));
+            REQUIRE(billboard.half_width > 0.0F);
+        }
 
         // Everything that can be launched, flown into a wall and left to end.
         EffectSystem effects(table, frames_of_texture);
@@ -4757,7 +4777,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         for (int frame = 0; frame < 60 * 12 && anything_left(); ++frame) {
             effects.advance(1.0F / 60.0F, wall, {0.0F, 500.0F, 0.0F});
             billboards.clear();
-            effects.billboards(billboards);
+            effects.billboards(billboards, {0.0F, 500.0F, 0.0F});
             for (const auto& billboard : billboards) {
                 REQUIRE(billboard.texture < frames_of_texture.size());
                 REQUIRE(billboard.frame < frames_of_texture[billboard.texture]);

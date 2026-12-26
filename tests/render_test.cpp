@@ -7320,6 +7320,11 @@ TEST_CASE("a billboard is blended over what is drawn already: by its alpha, adde
         check_colour(fainter, -0.5F, 0.0F, {127, 102, 89});
         check_colour(fainter, 0.0F, 0.0F, {152, 127, 115});
     }
+    SUBCASE("its colour multiplies the colour of its texture") {
+        auto lit = billboard(left, 200.0F, 200.0F, 1, Blend::Alpha);
+        lit.colour = {0.5F, 1.0F, 0.0F};
+        check_colour(scene.draw({lit}, grey), -0.5F, 0.0F, {101, 101, 51});
+    }
     SUBCASE("a pixel whose alpha rounds to nothing is not drawn at all") {
         // Multiplied in, it would double what is behind it.
         const auto unseen = scene.draw({billboard(middle, 200.0F, 200.0F, 2, Blend::Multiply),

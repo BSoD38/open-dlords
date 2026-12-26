@@ -235,6 +235,7 @@ another of the items its record allows than it does in a given game.
 | `--no-water` | Shows every level without its water |
 | `--no-party-light` | Shows every level without the light the party carries |
 | `--launch <effect>` | Launches an [effect](#effects) from the camera as the level is shown: `fire`, `bolt`, `shadow`, `orb` or `swirl`. Not with `--no-props`: an effect needs [the import](#the-import) |
+| `--emit <kind>` | Makes a [particle emitter](#effects) of a kind of the effect table ahead of the camera as the level is shown. Not with `--no-props` |
 | `--no-fog` | Shows every level without its fog, on the viewer's own background |
 | `--no-sky` | Shows a level under the sky without its sky |
 | `--hour <0-24>` | The hour that a level under the sky colours its fog by, and that its sky goes by. Noon without it |
@@ -398,6 +399,7 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
 | `--no-party-light` | Shows the overworld without the light the party carries |
 | `--launch <effect>` | Launches an [effect](#effects) from the camera: `fire`, `bolt`, `shadow`, `orb` or `swirl` |
+| `--emit <kind>` | Makes a [particle emitter](#effects) of a kind of the effect table ahead of the camera |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
 | `--no-sky` | Leaves out the sky |
 | `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown, the clouds have drifted and an effect of `--launch` has lived, 3,600 at most |
@@ -515,6 +517,15 @@ shows its emitter without its model, and one that its level's record hides has n
 emitters stay when the props are hidden with their key; `--no-props` leaves them out with
 the props.
 
+`--emit` with the number of a kind of the [effect table](formats/effect-table.md), 0 to 89,
+makes an emitter of that kind 2,048 world units ahead of the camera, or where something
+stops the way there, with the textures of its kind. It emits for as long as its kind says,
+and the key 6 makes it again where the camera then looks. It is there to look at the kinds
+that little or nothing in the viewer makes yet: those whose particles circle their emitter,
+the one drawn as rings, which sends its rings to the right of the camera, and those that are
+lit. A lit particle takes the lights of the level around its emitter, the party's among
+them, and over the overworld the light of the hour.
+
 The textures and the kinds of particle emitter are those of the imported
 [table](formats/effect-table.md); a texture is read from the install when an effect first
 shows it. One that the install lacks or that cannot be read is reported once, and what it
@@ -534,7 +545,7 @@ by night, `--hour 0`. Both show it best with the party's light off.
 
 What is not there yet:
 
-- The other kinds of effect, and the particles that the code does not simulate
+- The other kinds of effect
   ([systems/effect-drawing.md](systems/effect-drawing.md#what-the-code-here-does)).
 - The emitter of a prop being stopped and started as an event hides and shows the prop,
   and the emitters of items and creatures.

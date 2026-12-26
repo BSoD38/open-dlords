@@ -69,6 +69,7 @@ struct Options {
     std::optional<float> doors;
     bool props_on = false;
     std::optional<effects::LitKind> launch;
+    std::optional<std::size_t> emit;
     bool no_water = false;
     bool no_party_light = false;
     bool no_fog = false;
@@ -128,6 +129,9 @@ int usage() {
                  "  --launch <effect>     Launch an effect that lights what it passes from the camera\n"
                  "                        as a level or the overworld is shown: fire, bolt, shadow,\n"
                  "                        orb or swirl. With --seconds, it has lived that long. Not\n"
+                 "                        with --no-props in a level\n"
+                 "  --emit <kind>         Make a particle emitter of a kind of the effect table ahead\n"
+                 "                        of the camera as a level or the overworld is shown. Not\n"
                  "                        with --no-props in a level\n"
                  "  --no-water            Show a level or the overworld without its water\n"
                  "  --no-party-light      Show a level or the overworld without the light that a\n"
@@ -191,16 +195,16 @@ int usage() {
                  "back, O for the props, X for the monsters, J for their gear, I for the items, F to\n"
                  "open and to shut the doors, U to turn the prop ahead on and off, K for every prop\n"
                  "that can be, H to hide and to show the water, T for the party's light, 1 to 5 to\n"
-                 "launch an effect, G for the fog, Y for the sky, Home and End for the weather before\n"
-                 "and after, Escape to leave.\n\n"
+                 "launch an effect, 6 for the emitter of --emit again, G for the fog, Y for the sky,\n"
+                 "Home and End for the weather before and after, Escape to leave.\n\n"
                  "Over the overworld: the same keys to move and to look around, N and P for the next\n"
                  "and the previous arrival, Page Up and Page Down for the hour before and after, R to\n"
                  "go back to the start, L for the ground lit, unlit and as light alone, K for the\n"
                  "roads, H for the water, O for the scenery's props, U for the ground cover, B for the\n"
                  "placed props, X for the monsters, J for their gear, I for the items, T for the\n"
-                 "party's light, 1 to 5 to launch an effect, G for the fog, Y for the sky, Home and\n"
-                 "End for the weather before and after, V and C to raise and to lower the view\n"
-                 "distance by a quarter, Escape to leave.\n";
+                 "party's light, 1 to 5 to launch an effect, 6 for the emitter of --emit again, G for\n"
+                 "the fog, Y for the sky, Home and End for the weather before and after, V and C to\n"
+                 "raise and to lower the view distance by a quarter, Escape to leave.\n";
     return 2;
 }
 
@@ -319,6 +323,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             if (!options.launch) {
                 throw std::runtime_error("there is no effect to launch called " + std::string(name));
             }
+        } else if (arg == "--emit") {
+            options.emit = number<std::size_t>(value(), "a kind of emitter");
         } else if (arg == "--no-water") {
             options.no_water = true;
         } else if (arg == "--no-party-light") {
@@ -379,7 +385,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         options.arrival || options.view_distance || options.no_roads || options.no_vsync || options.no_cover ||
         options.no_placed;
     const bool for_a_flight_only = options.position || options.unlit || options.light_alone || options.no_water ||
-                                   options.no_party_light || options.launch ||
+                                   options.no_party_light || options.launch || options.emit ||
                                    options.no_fog || options.no_sky || options.hour || options.weather ||
                                    options.no_props ||
                                    options.no_monsters || options.no_gear || options.no_items ||
@@ -405,8 +411,9 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         bad_view_distance || (options.crowd && (*options.crowd == 0 || *options.crowd > largest_crowd))) {
         return std::nullopt;
     }
-    if (options.level && options.no_props && options.launch) {
-        throw std::runtime_error("--launch needs the import, which a level shown with --no-props does without");
+    if (options.level && options.no_props && (options.launch || options.emit)) {
+        throw std::runtime_error(
+            "--launch and --emit need the import, which a level shown with --no-props does without");
     }
     options.game_dir = fs::path(names[0]);
     options.model = names.size() == 2 ? std::string(names[1]) : std::string();
@@ -871,6 +878,7 @@ int main(int argc, char** argv) {
             level.doors = options->doors.value_or(0.0F);
             level.props_on = options->props_on;
             level.launch = options->launch;
+            level.emit = options->emit;
             level.water = !options->no_water;
             level.party_light = !options->no_party_light;
             level.fog = !options->no_fog;
@@ -908,6 +916,7 @@ int main(int argc, char** argv) {
             terrain.fog = !options->no_fog;
             terrain.party_light = !options->no_party_light;
             terrain.launch = options->launch;
+            terrain.emit = options->emit;
             terrain.sky = !options->no_sky;
             terrain.hour = options->hour.value_or(terrain.hour);
             terrain.weather = options->weather.value_or(terrain.weather);

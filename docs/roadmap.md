@@ -82,8 +82,9 @@
       ([formats/prop-lights.md](formats/prop-lights.md#the-emitter-of-a-kind))
 - [ ] The emitters that items and creatures carry, and the events that stop and start the
       emitter of a prop
-- [ ] The particles that circle their emitter, those drawn as a chain, and those that are
-      lit or sorted by depth
+- [x] The particles that circle their emitter, those drawn as rings of sprites, and those
+      that are lit or drawn in order of depth
+      ([systems/effect-drawing.md](systems/effect-drawing.md#emitters-and-particles))
 - [ ] The kinds of effect besides the eight that are lit
 - [ ] What launches each kind of effect
 - [ ] Level files: what the game does with the liquid leaves and the waypoint fields listed

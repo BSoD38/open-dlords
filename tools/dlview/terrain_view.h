@@ -43,6 +43,8 @@ struct TerrainOptions {
     bool party_light = true;
     // An effect to launch from the camera as the overworld is shown.
     std::optional<odl::effects::LitKind> launch;
+    // A kind of particle emitter to make ahead of the camera as the overworld is shown.
+    std::optional<std::size_t> emit;
     // The stars, the moon and the clouds.
     bool sky = true;
     // Of the day, from 0 to 24.

@@ -255,6 +255,15 @@ public:
         if (options.launch) {
             launch(*options.launch);
         }
+        emit_ = options.emit;
+        emit();
+    }
+
+    void emit() {
+        if (emit_) {
+            const auto ahead = look.ahead();
+            effects_.emit(*emit_, camera_in_world_units(), {ahead.x, ahead.y, ahead.z}, ground_in_the_way());
+        }
     }
 
     void launch(effects::LitKind kind) {
@@ -484,7 +493,10 @@ public:
 
     void advance(float seconds) {
         seconds_ += std::max(seconds, 0.0F);
-        effects_.advance(seconds, ground_in_the_way(), camera_in_world_units());
+        // Where there is terrain the game lights a lit particle by the light of the day.
+        const effects::ParticleLighting by_day{terrain::day_colours(rules_, daylight(), under_red_sky()).ground, {}};
+        effects_.advance(seconds, ground_in_the_way(), camera_in_world_units(),
+                         [&](const formats::Vec3&) { return by_day; });
         scenery_.advance(seconds);
         sky_.advance(seconds);
     }
@@ -715,6 +727,7 @@ private:
     LaunchedEffects effects_;
     // The emitters of the props of each block that has any.
     std::map<std::uint32_t, std::vector<effects::Emitters::Id>> block_emitters_;
+    std::optional<std::size_t> emit_;
 };
 
 } // namespace
@@ -835,6 +848,9 @@ int show_terrain(const TerrainOptions& options) {
                 case SDLK_4:
                 case SDLK_5:
                     stage.launch(launches[event.key.key - SDLK_1].kind);
+                    break;
+                case SDLK_6:
+                    stage.emit();
                     break;
                 case SDLK_O:
                     stage.props_shown = !stage.props_shown;

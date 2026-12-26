@@ -174,7 +174,7 @@ TEST_CASE("the particles of a cone leave within the spread of their kind, the ot
     CHECK(downwards > 5);
 }
 
-TEST_CASE("an emitter is its kind at a scale, with the direction and the textures it is given in place of its kind's") {
+TEST_CASE("an emitter is its kind at a scale, with the textures it is given in place of its kind's") {
     auto kind = jet();
     kind.gravity = 8.0F;
     kind.jitter = 10;
@@ -191,7 +191,7 @@ TEST_CASE("an emitter is its kind at a scale, with the direction and the texture
     const auto& emitter = emitters.alive()[0];
     CHECK(emitter.id == *id);
     CHECK(emitter.position == Vec3{1.0F, 2.0F, 3.0F});
-    CHECK(emitter.direction == Vec3{0.0F, 0.0F, -1.0F});
+    CHECK(emitter.direction == Vec3{0.0F, 1.0F, 0.0F});
     CHECK(emitter.gravity == 20.0F);
     CHECK(emitter.jitter == 25);
     CHECK(emitter.speed == 1500);
@@ -200,6 +200,12 @@ TEST_CASE("an emitter is its kind at a scale, with the direction and the texture
     CHECK(emitter.size_range == 15);
     CHECK(emitter.textures == std::vector<std::uint16_t>{1, 3, 3});
 
+    SUBCASE("a kind drawn as rings takes the direction it is given in place of its kind's") {
+        kind.flags |= effects::emitter_flag::rings;
+        auto other = emitters_of({kind});
+        REQUIRE(other.make(0, {}, setup));
+        CHECK(other.alive()[0].direction == Vec3{0.0F, 0.0F, -1.0F});
+    }
     SUBCASE("a texture given past those of the kind is one more, and the list ends at the first place without one") {
         auto bare = jet();
         bare.textures = {};
@@ -240,20 +246,252 @@ TEST_CASE("an emitter can be moved, aimed and stopped, and one that is gone is l
     CHECK(emitters.alive().empty());
 }
 
-TEST_CASE("kinds whose particles circle their emitter or make a chain are not simulated, nor are kinds there are not") {
-    auto ring = jet();
-    ring.flags = effects::emitter_flag::ring;
-    auto sphere = jet();
-    sphere.flags = effects::emitter_flag::sphere;
-    auto chain = jet();
-    chain.flags = effects::emitter_flag::chain;
-    auto emitters = emitters_of({jet(), ring, sphere, chain});
-    CHECK(emitters.simulated(0));
-    for (const std::size_t kind : {1, 2, 3, 4}) {
-        CHECK(!emitters.simulated(kind));
-        CHECK(!emitters.make(kind, {}));
-    }
+TEST_CASE("there is no emitter of a kind that the table lacks") {
+    auto emitters = emitters_of({jet()});
+    CHECK(!emitters.make(1, {}));
     CHECK(emitters.alive().empty());
+}
+
+namespace {
+
+// Up to four particles at once, which circle 100 to 140 units out and stay for a second.
+EmitterKind circling(std::uint32_t flags) {
+    auto kind = jet();
+    kind.flags = flags;
+    kind.max_particles = 4;
+    kind.direction = {7.0F, 0.0F, 0.0F};
+    kind.spread = 20;
+    kind.seconds = 1.0F;
+    kind.interval = 0.25F;
+    kind.phase_seconds = {0.1F, 1.0F, 0.1F};
+    kind.speed = 512;
+    return kind;
+}
+
+float level_distance(const Vec3& a, const Vec3& b) {
+    return std::hypot(a.x - b.x, a.z - b.z);
+}
+
+} // namespace
+
+TEST_CASE("a particle of a ring circles its emitter at its distance and its height, half a turn a second") {
+    auto emitters = emitters_of({circling(effects::emitter_flag::ring)});
+    const Vec3 centre{100.0F, 50.0F, -30.0F};
+    REQUIRE(emitters.make(0, centre));
+    take_steps(emitters, 45);
+    REQUIRE(emitters.alive()[0].particles.size() >= 2);
+    for (const auto& particle : emitters.alive()[0].particles) {
+        // One more than the spread of the kind at the most: the first number of its direction,
+        // of unit length, is added.
+        CHECK(particle.radius >= 1.0F);
+        CHECK(particle.radius <= 21.0F);
+        CHECK(std::abs(particle.height) <= 21.0F);
+        CHECK(level_distance(particle.position, centre) == doctest::Approx(particle.radius).epsilon(0.001));
+        CHECK(particle.position.y == doctest::Approx(centre.y + particle.height));
+    }
+    const auto before = emitters.alive()[0].particles[0];
+    take_steps(emitters, 1);
+    const auto& after = emitters.alive()[0].particles[0];
+    CHECK(after.angle == doctest::Approx(std::fmod(before.angle + 512.0F * step, 1024.0F)));
+    CHECK(after.radius == before.radius);
+    CHECK(after.height == before.height);
+    // The game's pi is 3.14.
+    const float turned = after.angle * 6.28F / 1024.0F;
+    CHECK(after.position.x == doctest::Approx(centre.x + std::sin(turned) * after.radius));
+    CHECK(after.position.z == doctest::Approx(centre.z + std::cos(turned) * after.radius));
+
+    SUBCASE("and is drawn where it circles to in the time ahead") {
+        std::vector<Billboard> now;
+        std::vector<Billboard> ahead;
+        emitters.billboards(now, {});
+        emitters.billboards(ahead, {}, 0.01F);
+        REQUIRE(now.size() == ahead.size());
+        REQUIRE(!now.empty());
+        CHECK(now[0].centre != ahead[0].centre);
+        CHECK(level_distance(ahead[0].centre, centre) == doctest::Approx(level_distance(now[0].centre, centre)));
+    }
+}
+
+TEST_CASE("the gravity of a kind whose particles circle takes them farther out, the more the longer they do") {
+    auto kind = circling(effects::emitter_flag::ring);
+    kind.gravity = 3.0F;
+    auto emitters = emitters_of({kind});
+    REQUIRE(emitters.make(0, {}));
+    take_steps(emitters, 30);
+    const auto before = emitters.alive()[0].particles[0];
+    take_steps(emitters, 1);
+    const auto& after = emitters.alive()[0].particles[0];
+    CHECK(after.radius == doctest::Approx(before.radius + after.age * after.age * 3.0F * step * 100.0F));
+}
+
+TEST_CASE("a particle of a sphere circles its emitter at its distance, a little above or below") {
+    auto emitters = emitters_of({circling(effects::emitter_flag::sphere)});
+    const Vec3 centre{100.0F, 50.0F, -30.0F};
+    REQUIRE(emitters.make(0, centre));
+    take_steps(emitters, 45);
+    int above = 0;
+    int below = 0;
+    for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+        auto others = emitters_of({circling(effects::emitter_flag::sphere)}, seed);
+        REQUIRE(others.make(0, centre));
+        take_steps(others, 45);
+        for (const auto& particle : others.alive()[0].particles) {
+            CHECK(std::abs(particle.height) < 1.0F);
+            CHECK(formats::length(particle.position - centre) == doctest::Approx(std::abs(particle.radius)));
+            // A quarter of the sine of its share of a quarter turn, before the length is put right.
+            const float up = std::sin(std::abs(particle.height) * 1.57F) * 0.25F;
+            const float expected = (particle.height < 0.0F ? -up : up) / std::sqrt(1.0F + up * up) * particle.radius;
+            CHECK(particle.position.y - centre.y == doctest::Approx(expected).epsilon(0.001));
+            above += particle.height > 0.0F ? 1 : 0;
+            below += particle.height < 0.0F ? 1 : 0;
+        }
+    }
+    CHECK(above > 5);
+    CHECK(below > 5);
+
+    SUBCASE("in a funnel that widens as it rises") {
+        auto funnel = emitters_of({circling(effects::emitter_flag::sphere | effects::emitter_flag::funnel)});
+        REQUIRE(funnel.make(0, centre));
+        take_steps(funnel, 45);
+        for (const auto& particle : funnel.alive()[0].particles) {
+            CHECK(particle.height >= 0.0F);
+            const float up = std::sin(particle.height * 1.57F) * 0.25F;
+            const float reach = particle.radius + particle.height * 1024.0F;
+            CHECK(level_distance(particle.position, centre) ==
+                  doctest::Approx(std::abs(reach) / std::sqrt(1.0F + up * up)).epsilon(0.001));
+            CHECK(particle.position.y - centre.y ==
+                  doctest::Approx((up / std::sqrt(1.0F + up * up) + particle.height * 4.0F) * reach).epsilon(0.001));
+        }
+    }
+}
+
+TEST_CASE("a particle of a kind drawn as rings is a ring of sprites around the way it flies, which widens and turns") {
+    auto kind = jet();
+    kind.flags = effects::emitter_flag::cone | effects::emitter_flag::rings;
+    kind.max_particles = 2;
+    // As many sprites to a ring, and next to no cone.
+    kind.spread = 4;
+    // How fast a ring widens.
+    kind.jitter = 100;
+    kind.speed_range = 3;
+    kind.seconds = 1.0F;
+    kind.interval = 0.1F;
+    kind.phase_seconds = {0.0F, 1.0F, 0.1F};
+    kind.textures = {1, 2};
+    auto emitters = emitters_of({kind});
+    effects::EmitterSetup setup;
+    setup.direction = Vec3{1.0F, 0.0F, 0.0F};
+    REQUIRE(emitters.make(0, {}, setup));
+    take_steps(emitters, 12);
+    const auto& particles = emitters.alive()[0].particles;
+    REQUIRE(particles.size() == 2);
+    // Each at its emitter's speed, and one turning the other way from the next.
+    CHECK(particles[0].speed == 600.0F);
+    CHECK(particles[1].speed == 600.0F);
+    CHECK(particles[0].spin == 3.0F);
+    CHECK(particles[1].spin == -3.0F);
+    std::vector<Billboard> billboards;
+    emitters.billboards(billboards, {});
+    REQUIRE(billboards.size() == 8);
+    // The latest particle first.
+    const auto& particle = particles[1];
+    const float radius = 100.0F * particle.age;
+    for (std::size_t link = 0; link < 4; ++link) {
+        CAPTURE(link);
+        const auto& sprite = billboards[link];
+        const Vec3 out = sprite.centre - particle.position;
+        CHECK(dot(out, particle.direction) == doctest::Approx(0.0F).epsilon(0.01));
+        CHECK(formats::length(out) == doctest::Approx(radius).epsilon(0.002));
+        CHECK(sprite.half_width == particle.size);
+        CHECK(sprite.texture == (link % 2 == 0 ? 1 : 2));
+        CHECK(sprite.frame == (link % 2 == 0 ? (particle.frame + link) % 5 : 0));
+        CHECK(!sprite.fades_far_away);
+    }
+    // A quarter of a turn from one sprite to the next.
+    const Vec3 across = billboards[0].centre + billboards[2].centre;
+    CHECK(formats::length(across - particle.position * 2.0F) == doctest::Approx(0.0F).epsilon(0.01));
+    CHECK(dot(billboards[0].centre - particle.position, billboards[1].centre - particle.position) ==
+          doctest::Approx(0.0F).epsilon(0.01));
+    // The earlier particle has the wider ring.
+    CHECK(formats::length(billboards[4].centre - particles[0].position) > radius);
+}
+
+TEST_CASE("the particles of a kind drawn by depth are drawn from the farthest from the camera to the nearest") {
+    auto kind = jet();
+    kind.max_particles = 2;
+    kind.phase_seconds = {0.01F, 1.0F, 0.1F};
+    kind.interval = 0.05F;
+    kind.seconds = 1.0F;
+    std::vector<Billboard> by_age;
+    std::vector<Billboard> from_below;
+    std::vector<Billboard> from_above;
+    for (const bool by_depth : {false, true}) {
+        kind.flags = effects::emitter_flag::cone | (by_depth ? effects::emitter_flag::by_depth : 0U);
+        auto emitters = emitters_of({kind});
+        REQUIRE(emitters.make(0, {}));
+        take_steps(emitters, 12);
+        REQUIRE(emitters.alive()[0].particles.size() == 2);
+        if (by_depth) {
+            emitters.billboards(from_below, {0.0F, -1000.0F, 0.0F});
+            emitters.billboards(from_above, {0.0F, 1000.0F, 0.0F});
+        } else {
+            emitters.billboards(by_age, {0.0F, -1000.0F, 0.0F});
+        }
+    }
+    REQUIRE(by_age.size() == 2);
+    REQUIRE(from_below.size() == 2);
+    REQUIRE(from_above.size() == 2);
+    // The latest is the lower one.
+    CHECK(by_age[0].centre.y < by_age[1].centre.y);
+    CHECK(from_below[0].centre.y > from_below[1].centre.y);
+    CHECK(from_above[0].centre.y < from_above[1].centre.y);
+}
+
+TEST_CASE("a particle of a lit kind has the colour of the brightest light on it, channel by channel, or of none") {
+    auto kind = jet();
+    kind.flags |= effects::emitter_flag::lit;
+    auto emitters = emitters_of({kind, jet()});
+    const Vec3 at{160.0F, 320.0F, 480.0F};
+    REQUIRE(emitters.make(0, at));
+    REQUIRE(emitters.make(1, at));
+    take_steps(emitters, 12);
+    const Vec3 lit_one = emitters.alive()[0].particles[0].position;
+    // In level units, of which a world unit is a sixteenth: a red one 400 world units off that
+    // reaches 800, and a faint white one that reaches the particle too.
+    const level::PointLight red{{(lit_one.x + 400.0F) / 16.0F, lit_one.y / 16.0F, lit_one.z / 16.0F},
+                                50.0F,
+                                {1.0F, 0.2F, 0.0F}};
+    const level::PointLight white{{lit_one.x / 16.0F, lit_one.y / 16.0F, lit_one.z / 16.0F}, 10.0F, {0.3F, 0.3F, 0.3F}};
+    std::vector<Vec3> asked_at;
+    const effects::LightingAt lighting = [&](const Vec3& emitter) {
+        asked_at.push_back(emitter);
+        return effects::ParticleLighting{{64.0F, 64.0F, 64.0F}, {red, white}};
+    };
+    std::vector<Billboard> billboards;
+    emitters.billboards(billboards, {}, 0.0F, lighting);
+    REQUIRE(billboards.size() == 2);
+    // Half of the red light's 255 and 51, truncated, against the white light's 76 and the 64
+    // of no light.
+    CHECK(billboards[0].colour[0] == doctest::Approx(127.0F / 255.0F));
+    CHECK(billboards[0].colour[1] == doctest::Approx(76.0F / 255.0F));
+    CHECK(billboards[0].colour[2] == doctest::Approx(76.0F / 255.0F));
+    // The kind that is not lit is in full light, and nothing is asked for it.
+    CHECK(billboards[1].colour == std::array{1.0F, 1.0F, 1.0F});
+    CHECK(asked_at == std::vector{at});
+
+    SUBCASE("out of reach of every light it has the colour of no light, which is the light of the day outdoors") {
+        const effects::LightingAt by_day = [](const Vec3&) {
+            return effects::ParticleLighting{{96.5F, 300.0F, 0.0F}, {}};
+        };
+        billboards.clear();
+        emitters.billboards(billboards, {}, 0.0F, by_day);
+        CHECK(billboards[0].colour == std::array{96.0F / 255.0F, 1.0F, 0.0F});
+    }
+    SUBCASE("and is in full light when nothing says what lights it") {
+        billboards.clear();
+        emitters.billboards(billboards, {});
+        CHECK(billboards[0].colour == std::array{1.0F, 1.0F, 1.0F});
+    }
 }
 
 TEST_CASE("a particle of a kind that ends on a hit ends where something stops it") {
@@ -270,14 +508,22 @@ TEST_CASE("a particle of a kind that ends on a hit ends where something stops it
     REQUIRE(emitters.alive()[0].particles.size() == 1);
     CHECK(emitters.alive()[0].particles[0].position == Vec3{7.0F, 25.0F, 9.0F});
     CHECK(emitters.alive()[0].particles[0].phase == 2);
-    // The next kind is made there, aimed the way the surface faces.
+    // The next kind is made there, aimed as its kind is.
     CHECK(emitters.alive()[1].kind == 1);
     CHECK(emitters.alive()[1].position == Vec3{7.0F, 25.0F, 9.0F});
-    CHECK(emitters.alive()[1].direction.y == doctest::Approx(-1.0F));
+    CHECK(emitters.alive()[1].direction == Vec3{0.0F, 1.0F, 0.0F});
     take_steps(emitters, 1, ceiling_at(25.0F));
     REQUIRE(emitters.alive().size() == 1);
     CHECK(emitters.alive()[0].kind == 1);
 
+    SUBCASE("and a next kind drawn as rings is aimed the way the surface faces") {
+        left.flags |= effects::emitter_flag::rings;
+        auto ringed = emitters_of({kind, left});
+        REQUIRE(ringed.make(0, {}));
+        take_steps(ringed, 4, ceiling_at(25.0F));
+        REQUIRE(ringed.alive().size() == 2);
+        CHECK(ringed.alive()[1].direction.y == doctest::Approx(-1.0F));
+    }
     SUBCASE("and flies on where nothing does") {
         auto free = emitters_of({kind, left});
         REQUIRE(free.make(0, {}));
@@ -289,10 +535,9 @@ TEST_CASE("a particle of a kind that ends on a hit ends where something stops it
 TEST_CASE("a particle of a kind that bounces flies back from what stops it, slower") {
     auto kind = jet();
     kind.flags |= effects::emitter_flag::bounces;
+    kind.direction = {3.0F, 4.0F, 0.0F};
     auto emitters = emitters_of({kind});
-    effects::EmitterSetup setup;
-    setup.direction = Vec3{3.0F, 4.0F, 0.0F};
-    REQUIRE(emitters.make(0, {}, setup));
+    REQUIRE(emitters.make(0, {}));
     // Eight units up a step.
     take_steps(emitters, 4, ceiling_at(20.0F));
     const auto& particle = only_particle(emitters);
@@ -445,13 +690,13 @@ TEST_CASE("the particles are billboards of their size and their texture, the lat
     REQUIRE(emitters.make(1, {50.0F, 0.0F, 0.0F}));
     take_steps(emitters, 1);
     std::vector<Billboard> early;
-    emitters.billboards(early);
+    emitters.billboards(early, {});
     // Nothing of the two particles that have not started to fade in.
     CHECK(emitters.particle_count() == 3);
     CHECK(early.size() == 1);
     take_steps(emitters, 3);
     std::vector<Billboard> billboards;
-    emitters.billboards(billboards);
+    emitters.billboards(billboards, {});
     REQUIRE(billboards.size() == 3);
     CHECK(billboards[0].centre.y > billboards[1].centre.y);
     CHECK(billboards[0].texture == 1);
@@ -469,14 +714,14 @@ TEST_CASE("the particles are billboards of their size and their texture, the lat
 
     SUBCASE("each where it flies to in the time ahead") {
         std::vector<Billboard> ahead;
-        emitters.billboards(ahead, 0.01F);
+        emitters.billboards(ahead, {}, 0.01F);
         REQUIRE(ahead.size() == 3);
         CHECK(ahead[2].centre.y == doctest::Approx(billboards[2].centre.y + 6.0F));
     }
     SUBCASE("and there are none once the emitters are cleared") {
         emitters.clear();
         billboards.clear();
-        emitters.billboards(billboards);
+        emitters.billboards(billboards, {});
         CHECK(billboards.empty());
         CHECK(emitters.particle_count() == 0);
     }

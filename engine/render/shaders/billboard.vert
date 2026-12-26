@@ -12,12 +12,13 @@ layout(push_constant) uniform Batch {
 } batch;
 
 // A billboard, one per instance: its centre relative to the camera with its opacity, then half
-// its width and height with the layer of its frame.
+// its width and height with the layer of its frame, then what its texture is multiplied by.
 layout(location = 0) in vec4 centre_and_opacity;
 layout(location = 1) in vec4 shape;
+layout(location = 2) in vec3 colour;
 
 layout(location = 0) out vec3 out_coordinates;
-layout(location = 1) flat out float out_opacity;
+layout(location = 1) flat out vec4 out_colour;
 
 void main() {
     // A triangle strip: the two top corners, then the two bottom corners.
@@ -28,5 +29,5 @@ void main() {
     gl_Position.x += (left ? -shape.x : shape.x) * frame.clip_per_unit.x;
     gl_Position.y += (top ? -shape.y : shape.y) * frame.clip_per_unit.y;
     out_coordinates = vec3(left ? 0.0 : batch.uv_extent.x, top ? 0.0 : batch.uv_extent.y, shape.z);
-    out_opacity = centre_and_opacity.w;
+    out_colour = vec4(colour, centre_and_opacity.w);
 }

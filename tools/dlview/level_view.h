@@ -38,6 +38,8 @@ struct LevelOptions {
     bool props_on = false;
     // An effect to launch from the camera as the level is shown.
     std::optional<odl::effects::LitKind> launch;
+    // A kind of particle emitter to make ahead of the camera as the level is shown.
+    std::optional<std::size_t> emit;
     bool water = true;
     // The light that a member of the party would carry at the camera position.
     bool party_light = true;

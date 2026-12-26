@@ -186,8 +186,10 @@ zeroes after them. 49 kinds of prop name an emitter in the `D6PROP.DAT` of each 
 14 of the 16 numbers: flames of four sizes for torches, braziers, lanterns, fire pots and
 fires, and columns of shadow and of vapour.
 
-The emitter is made (`0050b6c0`; Steam `0052e7b0`) pointing up, whichever way its kind
-points, at a position that the chain of cases works out with the lights:
+The emitter is made (`0050b6c0`; Steam `0052e7b0`) at a position that the chain of cases
+works out with the lights. The routine gives it the direction straight up, which the game
+takes only for a kind drawn as [rings](../systems/effect-drawing.md#emitters-and-particles),
+and none of the 16 is one: each points as its kind does.
 
 - 32 kinds (33 in the Steam release, with its camp fire) have it at a bone of their model.
   29 (30) of them have a light there too, and three have their lights off the bone.

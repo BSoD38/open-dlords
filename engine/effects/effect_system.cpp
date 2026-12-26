@@ -253,11 +253,12 @@ void EffectSystem::follow(Shown& shown, const LitEffect& effect, float seconds, 
             }
             if (!shown.followers[i]) {
                 shown.followers[i] = emitters_.make(follower->kind, at, {aimed, follower->textures, follower->scale});
-                continue;
             }
-            emitters_.move(*shown.followers[i], at);
-            if (aimed) {
-                emitters_.aim(*shown.followers[i], *aimed);
+            if (shown.followers[i]) {
+                emitters_.move(*shown.followers[i], at);
+                if (aimed) {
+                    emitters_.aim(*shown.followers[i], *aimed);
+                }
             }
         }
     }
@@ -292,7 +293,7 @@ void EffectSystem::follow(Shown& shown, const LitEffect& effect, float seconds, 
     shown.last_position = effect.position;
 }
 
-void EffectSystem::billboards(std::vector<Billboard>& to) const {
+void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, const LightingAt& lighting_at) const {
     for (const auto& shown : shown_) {
         const Look look = look_of(shown.kind);
         if (look.glow && frames_of(look.glow->texture) != 0) {
@@ -314,7 +315,7 @@ void EffectSystem::billboards(std::vector<Billboard>& to) const {
             }
         }
     }
-    emitters_.billboards(to, seconds_owed_);
+    emitters_.billboards(to, camera, seconds_owed_, lighting_at);
 }
 
 } // namespace odl::effects

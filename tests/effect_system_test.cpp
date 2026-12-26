@@ -64,7 +64,7 @@ effects::Obstacle wall_at(float at) {
 
 std::vector<Billboard> billboards_of(const EffectSystem& effects) {
     std::vector<Billboard> billboards;
-    effects.billboards(billboards);
+    effects.billboards(billboards, {});
     return billboards;
 }
 

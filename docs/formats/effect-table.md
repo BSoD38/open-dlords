@@ -52,8 +52,15 @@ A record of the table in the game's memory, as the set-up routine fills it:
 | 0x50 | i32[3] | The numbers of the textures |
 | 0x5C | u32 | How the particles are blended: 0 added, 1 by their alpha, 2 multiplied |
 
-The two releases have the same 90 kinds, but for two kinds that the Steam release draws lit
-like an object.
+The two releases have the same 90 kinds, but for two kinds that the Steam release draws lit.
+
+Six kinds have particles that [circle their
+emitter](../systems/effect-drawing.md#emitters-and-particles), and for those some numbers
+mean something else: the number at 0x18 is how far out the particles are, the speed is how
+fast they go round, in 1,024ths of a turn a second, and of the direction the game uses the
+first number alone, once the vector is of unit length. One kind is drawn as rings of sprites:
+its number at 0x18 is also how many sprites a ring has, the one at 0x1C how fast a ring
+widens, and the range of its speed how fast a ring turns.
 
 ### Flags
 
@@ -62,10 +69,10 @@ like an object.
 | 0x4 | Leaves within a cone around the direction. Without it, in any direction | Done |
 | 0x8 | Bounces off what stops it | Done |
 | 0x10 | Ends at what stops it, and leaves the next kind there | Done |
-| 0x40 | Circles its emitter on a ring | Not simulated |
-| 0x80 | Circles its emitter on a sphere | Not simulated |
-| 0x100 | Read only where a particle is put on a sphere | |
-| 0x200 | Is a link of a chain drawn along a line | Not simulated |
+| 0x40 | Circles its emitter on a ring | Done |
+| 0x80 | Circles its emitter on a sphere | Done |
+| 0x100 | With 0x80: circles in a funnel that widens as it rises | Done |
+| 0x200 | Is drawn as a ring of sprites around the way it flies, and its emitter takes the direction it is given | Done |
 | 0x400 | Keeps the frame of its texture that it started with | Done |
 | 0x4000 | Is stopped by another test of the world, which was not read | The one test |
 | 0x8000 | Shrinks while it fades | Done |
@@ -73,13 +80,13 @@ like an object.
 | 0x20000 | Leaps at once over the distance it would cover while fading in | Done |
 | 0x80000 | Takes its first, second and third texture as it fades in, stays and fades out | Done |
 | 0x100000 | Is drawn without multisample antialiasing | Not drawn otherwise |
-| 0x200000 | Is lit like an object | Not lit |
+| 0x200000 | Is lit: its texture is multiplied by the light on it | Done |
 | 0x400000 | Has 0.35 of its opacity | Done |
 | 0x800000 | Has half of its opacity | Done |
 | 0x1000000 | Has a fifth of its opacity | Done |
 | 0x2000000 | Has a size that follows its fade | Done |
 | 0x4000000 | Starts beside the emitter at its height, not above or below | Done |
-| 0x8000000 | Is drawn in order of depth with the others | Drawn in order of age |
+| 0x8000000 | Is drawn from the farthest of its emitter to the nearest | Done |
 
 The flags 0x2 and 0x40000 are set for some kinds, and nothing was found to read them. The
 [drawing page](../systems/effect-drawing.md#emitters-and-particles) has what each flag does

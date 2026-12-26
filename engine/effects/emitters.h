@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -22,17 +23,20 @@ inline constexpr std::uint32_t bounces = 0x8;
 inline constexpr std::uint32_t ends_on_a_hit = 0x10;
 inline constexpr std::uint32_t ring = 0x40;
 inline constexpr std::uint32_t sphere = 0x80;
-inline constexpr std::uint32_t chain = 0x200;
+inline constexpr std::uint32_t funnel = 0x100;
+inline constexpr std::uint32_t rings = 0x200;
 inline constexpr std::uint32_t still_frame = 0x400;
 inline constexpr std::uint32_t shrinks = 0x8000;
 inline constexpr std::uint32_t slows = 0x10000;
 inline constexpr std::uint32_t leaps_in = 0x20000;
 inline constexpr std::uint32_t texture_by_phase = 0x80000;
+inline constexpr std::uint32_t lit = 0x200000;
 inline constexpr std::uint32_t dim = 0x400000;
 inline constexpr std::uint32_t half_opaque = 0x800000;
 inline constexpr std::uint32_t faint = 0x1000000;
 inline constexpr std::uint32_t grows_in = 0x2000000;
 inline constexpr std::uint32_t level_jitter = 0x4000000;
+inline constexpr std::uint32_t by_depth = 0x8000000;
 } // namespace emitter_flag
 
 // In world units.
@@ -53,13 +57,22 @@ struct Particle {
     // Which of its emitter's textures.
     std::uint8_t texture = 0;
     std::uint16_t frame = 0;
+    // Of one that circles its emitter: how far out it is, where on its way round, 1,024 to a
+    // turn, and how high. The height is in world units on a ring, and a share of the way up or
+    // down a sphere, from -1 to 1.
+    float radius = 0;
+    float angle = 0;
+    float height = 0;
+    // Of one drawn as a ring of sprites: how fast and which way the ring turns.
+    float spin = 0;
 };
 
 struct Emitter {
     std::uint32_t id = 0;
     std::uint16_t kind = 0;
     formats::Vec3 position;
-    // A unit vector.
+    // A unit vector. Of a kind whose particles circle, the first number is added to how far out
+    // they are.
     formats::Vec3 direction;
     // It emits while this is above 0.
     float seconds_left = 0;
@@ -81,7 +94,8 @@ struct Emitter {
 
 // How an emitter departs from its kind.
 struct EmitterSetup {
-    // In place of the kind's.
+    // In place of the kind's, for a kind drawn as rings. The game gives every emitter one and
+    // makes any other kind with its own.
     std::optional<formats::Vec3> direction;
     // Each in place of the kind's texture of that place.
     std::array<std::optional<std::uint16_t>, data::EmitterKind::max_textures> textures{};
@@ -89,6 +103,19 @@ struct EmitterSetup {
     // As the emitter of a prop: see `Emitter::lasting`.
     bool lasting = false;
 };
+
+// What lights the particles of an emitter whose kind is lit
+// (docs/systems/effect-drawing.md#emitters-and-particles).
+struct ParticleLighting {
+    // The colour of a particle that no light reaches, out of 255. Where there is terrain, the
+    // light of the day.
+    std::array<float, 3> least{64.0F, 64.0F, 64.0F};
+    // The two lights that are the most intense at the emitter, a special one first.
+    std::vector<level::PointLight> lights;
+};
+
+// By the position of the emitter, in world units.
+using LightingAt = std::function<ParticleLighting(const formats::Vec3&)>;
 
 // The particle emitters of the game and their particles
 // (docs/systems/effect-drawing.md#emitters-and-particles).
@@ -106,10 +133,7 @@ public:
     Emitters(std::vector<data::EmitterKind> kinds, std::vector<std::uint16_t> frames_of_texture,
              std::uint32_t seed = 1);
 
-    // Whether the particles of the kind move in a way that is simulated: those that circle their
-    // emitter and those that are drawn as a chain are not.
-    bool simulated(std::size_t kind) const;
-    // Nothing for a kind that the table lacks or that is not simulated.
+    // Nothing for a kind that the table lacks.
     std::optional<Id> make(std::size_t kind, const formats::Vec3& position, const EmitterSetup& setup = {});
     // Each does nothing for an emitter that is gone.
     void move(Id id, const formats::Vec3& position);
@@ -124,13 +148,18 @@ public:
     const std::vector<Emitter>& alive() const { return alive_; }
     std::size_t particle_count() const;
     // Appends the particles in the order the game draws them: emitter by emitter, the latest
-    // particle of each first. Each is where it flies to in `seconds_ahead`.
-    void billboards(std::vector<Billboard>& to, float seconds_ahead = 0.0F) const;
+    // particle of each first, or the farthest from `camera` first for a kind drawn by depth.
+    // Each is where it flies to in `seconds_ahead`. Without `lighting_at` a lit kind is drawn
+    // in full light.
+    void billboards(std::vector<Billboard>& to, const formats::Vec3& camera, float seconds_ahead = 0.0F,
+                    const LightingAt& lighting_at = {}) const;
 
 private:
     Emitter* find(Id id);
     std::uint16_t frames_of(std::uint16_t texture) const;
-    Particle emitted(const Emitter& emitter, const data::EmitterKind& kind, float seconds_ago);
+    Particle emitted(Emitter& emitter, const data::EmitterKind& kind, float seconds_ago);
+    void ring(std::vector<Billboard>& to, const Emitter& emitter, const data::EmitterKind& kind,
+              const Particle& particle, const formats::Vec3& centre) const;
     void fade(const Emitter& emitter, const data::EmitterKind& kind, Particle& particle) const;
     // False once it is past its last phase.
     bool age(Emitter& emitter, const data::EmitterKind& kind, Particle& particle, const Obstacle& obstacle,

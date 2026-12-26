@@ -1,7 +1,10 @@
 #include "engine/effects/emitters.h"
 
+#include "engine/level/props.h"
+
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <utility>
 
 namespace odl::effects {
@@ -20,6 +23,15 @@ constexpr float dim_share = 0.35F;
 constexpr float half_opaque_share = 0.5F;
 // Between the lines traced to find which way a surface faces.
 constexpr float apart = 8.0F;
+constexpr std::uint32_t circles = emitter_flag::ring | emitter_flag::sphere;
+constexpr std::int32_t angle_units_per_turn = 1024;
+// The game turns a circling particle by 3.14 for pi (1.5C `00485130`).
+constexpr float circling_radians_per_unit = 6.28F / 1024.0F;
+constexpr float quarter_turn = 1.57F;
+constexpr float sphere_flatness = 0.25F;
+constexpr float funnel_rise = 4.0F;
+constexpr float funnel_width = 1024.0F;
+constexpr float ring_turn_rate = 200.0F;
 
 Vec3 cross(const Vec3& a, const Vec3& b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
@@ -58,16 +70,47 @@ Vec3 facing(const Obstacle& obstacle, const Vec3& from, const Vec3& to, const Ve
     return dot(normal, back) < 0.0F ? normal * -1.0F : normal;
 }
 
+// Where a particle that circles its emitter is at an angle of its way round (1.5C `00485130`).
+Vec3 circling(const Emitter& emitter, std::uint32_t flags, const Particle& particle, float angle) {
+    const float turned = angle * circling_radians_per_unit;
+    Vec3 out{std::sin(turned), 0.0F, std::cos(turned)};
+    if ((flags & emitter_flag::ring) != 0) {
+        out = out * particle.radius;
+        out.y = particle.height;
+        return emitter.position + out;
+    }
+    const float up = std::sin(std::abs(particle.height) * quarter_turn) * sphere_flatness;
+    out.y = particle.height < 0.0F ? -up : up;
+    out = normalized_or(out, out);
+    float radius = particle.radius;
+    if ((flags & emitter_flag::funnel) != 0) {
+        out.y += particle.height * funnel_rise;
+        radius += particle.height * funnel_width;
+    }
+    return emitter.position + out * radius;
+}
+
+// The colour of a lit particle (1.5C `00412be0`).
+std::array<float, 3> lit(const ParticleLighting& lighting, const Vec3& position) {
+    auto colour = lighting.least;
+    for (const auto& light : lighting.lights) {
+        const float range = std::max(light.range * level::world_units_per_level_unit, 1.0F);
+        const float left = range - formats::length(position - light.position * level::world_units_per_level_unit);
+        for (std::size_t part = 0; part < colour.size() && left > 0.0F; ++part) {
+            colour[part] = std::max(colour[part], left * light.colour[part] * whole / range);
+        }
+    }
+    for (auto& part : colour) {
+        part = std::trunc(std::min(part, whole)) / whole;
+    }
+    return colour;
+}
+
 } // namespace
 
 Emitters::Emitters(std::vector<data::EmitterKind> kinds, std::vector<std::uint16_t> frames_of_texture,
                    std::uint32_t seed)
     : kinds_(std::move(kinds)), frames_of_texture_(std::move(frames_of_texture)), random_(seed) {}
-
-bool Emitters::simulated(std::size_t kind) const {
-    constexpr std::uint32_t not_simulated = emitter_flag::ring | emitter_flag::sphere | emitter_flag::chain;
-    return kind < kinds_.size() && (kinds_[kind].flags & not_simulated) == 0;
-}
 
 std::uint16_t Emitters::frames_of(std::uint16_t texture) const {
     return texture < frames_of_texture_.size() ? frames_of_texture_[texture] : std::uint16_t{0};
@@ -79,7 +122,7 @@ Emitter* Emitters::find(Id id) {
 }
 
 std::optional<Emitters::Id> Emitters::make(std::size_t number, const Vec3& position, const EmitterSetup& setup) {
-    if (!simulated(number)) {
+    if (number >= kinds_.size()) {
         return std::nullopt;
     }
     const auto& kind = kinds_[number];
@@ -91,7 +134,8 @@ std::optional<Emitters::Id> Emitters::make(std::size_t number, const Vec3& posit
     emitter.kind = static_cast<std::uint16_t>(number);
     emitter.position = position;
     const Vec3 of_the_kind{kind.direction[0], kind.direction[1], kind.direction[2]};
-    emitter.direction = normalized_or(setup.direction.value_or(of_the_kind), {0.0F, 1.0F, 0.0F});
+    const bool takes_a_direction = (kind.flags & emitter_flag::rings) != 0 && setup.direction;
+    emitter.direction = normalized_or(takes_a_direction ? *setup.direction : of_the_kind, {0.0F, 1.0F, 0.0F});
     emitter.seconds_left = setup.lasting ? 1.0F : kind.seconds;
     emitter.lasting = setup.lasting;
     emitter.gravity = kind.gravity * setup.scale;
@@ -178,7 +222,7 @@ void Emitters::fade(const Emitter& emitter, const data::EmitterKind& kind, Parti
     particle.alpha = static_cast<std::uint8_t>(alpha);
 }
 
-Particle Emitters::emitted(const Emitter& emitter, const data::EmitterKind& kind, float seconds_ago) {
+Particle Emitters::emitted(Emitter& emitter, const data::EmitterKind& kind, float seconds_ago) {
     Particle particle;
     particle.age = seconds_ago;
     particle.seconds_left = -seconds_ago;
@@ -195,21 +239,52 @@ Particle Emitters::emitted(const Emitter& emitter, const data::EmitterKind& kind
     const auto around = [&](std::int32_t middle, std::int32_t range) {
         return static_cast<float>(middle - random_.below(range * 2) + range);
     };
-    particle.speed = around(emitter.speed, emitter.speed_range);
-    particle.size = around(emitter.size, emitter.size_range);
-    if ((kind.flags & emitter_flag::cone) != 0) {
-        const Vec3 any = any_direction(random_, false);
-        const Vec3 aside = normalized_or(any - emitter.direction * dot(any, emitter.direction), {0.0F, 0.0F, 0.0F});
-        const float tilt = static_cast<float>(random_.below(kind.spread)) * spread_scale;
-        particle.direction = normalized_or(emitter.direction + aside * tilt, emitter.direction);
+    const bool rings = (kind.flags & emitter_flag::rings) != 0;
+    if (rings) {
+        // One ring turns one way and the next the other.
+        particle.speed = static_cast<float>(emitter.speed);
+        particle.spin = static_cast<float>(emitter.speed_range);
+        emitter.speed_range = -emitter.speed_range;
     } else {
-        particle.direction = any_direction(random_, false);
+        particle.speed = around(emitter.speed, emitter.speed_range);
     }
-    particle.position = emitter.position + particle.direction * (particle.speed * seconds_ago);
-    particle.position.y -= seconds_ago * seconds_ago * emitter.gravity * step_seconds * gravity_scale;
-    if (const auto distance = random_.below(emitter.jitter); distance != 0) {
-        const Vec3 way = any_direction(random_, (kind.flags & emitter_flag::level_jitter) != 0);
-        particle.position = particle.position + way * static_cast<float>(distance);
+    particle.size = around(emitter.size, emitter.size_range);
+    const float by_gravity = seconds_ago * seconds_ago * emitter.gravity * step_seconds * gravity_scale;
+    if ((kind.flags & circles) != 0) {
+        particle.angle = static_cast<float>(random_.below(angle_units_per_turn));
+        const float reach = static_cast<float>(kind.spread - random_.below(kind.spread * 2)) + emitter.direction.x;
+        const float share = static_cast<float>(random_.below(0x8000)) / 32768.0F;
+        if ((kind.flags & emitter_flag::ring) != 0) {
+            const float level = std::cos(share * quarter_turn);
+            particle.height = (1.0F - level) * reach;
+            if (random_.below(2) == 0) {
+                particle.height = -particle.height;
+            }
+            particle.radius = std::max(reach * level, 1.0F) + by_gravity;
+        } else {
+            particle.height = share;
+            if ((kind.flags & emitter_flag::funnel) == 0 && random_.below(2) != 0) {
+                particle.height = -particle.height;
+            }
+            particle.radius = reach + by_gravity;
+        }
+        particle.position = circling(emitter, kind.flags, particle, particle.angle);
+    } else {
+        if ((kind.flags & emitter_flag::cone) != 0) {
+            const Vec3 any = any_direction(random_, false);
+            const Vec3 aside =
+                normalized_or(any - emitter.direction * dot(any, emitter.direction), {0.0F, 0.0F, 0.0F});
+            const float tilt = static_cast<float>(random_.below(kind.spread)) * spread_scale;
+            particle.direction = normalized_or(emitter.direction + aside * tilt, emitter.direction);
+        } else {
+            particle.direction = any_direction(random_, false);
+        }
+        particle.position = emitter.position + particle.direction * (particle.speed * seconds_ago);
+        particle.position.y -= by_gravity;
+        if (const auto distance = rings ? 0 : random_.below(emitter.jitter); distance != 0) {
+            const Vec3 way = any_direction(random_, (kind.flags & emitter_flag::level_jitter) != 0);
+            particle.position = particle.position + way * static_cast<float>(distance);
+        }
     }
     // The game sets the fade before the speed and the size, so that neither changes yet.
     const float speed = particle.speed;
@@ -230,7 +305,7 @@ Particle Emitters::emitted(const Emitter& emitter, const data::EmitterKind& kind
 bool Emitters::age(Emitter& emitter, const data::EmitterKind& kind, Particle& particle, const Obstacle& obstacle,
                    unsigned texture_frames, std::vector<Emitter>& made) {
     const auto leave_the_next = [&](const std::optional<Vec3>& direction) {
-        if (emitter.lasting || !kind.next || !simulated(*kind.next)) {
+        if (emitter.lasting || !kind.next) {
             return;
         }
         EmitterSetup setup;
@@ -264,11 +339,19 @@ bool Emitters::age(Emitter& emitter, const data::EmitterKind& kind, Particle& pa
     }
     fade(emitter, kind, particle);
     particle.age += step_seconds;
+    const float by_gravity = particle.age * particle.age * emitter.gravity * step_seconds * gravity_scale;
     const Vec3 from = particle.position;
-    particle.position = from + particle.direction * (particle.speed * step_seconds);
-    particle.position.y -= particle.age * particle.age * emitter.gravity * step_seconds * gravity_scale;
     constexpr std::uint32_t collides = emitter_flag::bounces | emitter_flag::ends_on_a_hit;
-    if ((kind.flags & collides) != 0 && obstacle) {
+    if ((kind.flags & circles) != 0) {
+        particle.radius += by_gravity;
+        const float turned = particle.angle + particle.speed * step_seconds;
+        particle.angle = turned - std::floor(turned / angle_units_per_turn) * angle_units_per_turn;
+        particle.position = circling(emitter, kind.flags, particle, particle.angle);
+    } else {
+        particle.position = from + particle.direction * (particle.speed * step_seconds);
+        particle.position.y -= by_gravity;
+    }
+    if ((kind.flags & circles) == 0 && (kind.flags & collides) != 0 && obstacle) {
         if (const auto hit = obstacle(from, particle.position)) {
             const Vec3 normal = facing(obstacle, from, particle.position, *hit);
             particle.position = *hit;
@@ -331,19 +414,65 @@ void Emitters::step(const Obstacle& obstacle) {
     }
 }
 
-void Emitters::billboards(std::vector<Billboard>& to, float seconds_ahead) const {
+// A particle of such a kind is a ring of sprites around the way it flies, which widens with its
+// age and turns (1.5C `00489cd0`).
+void Emitters::ring(std::vector<Billboard>& to, const Emitter& emitter, const data::EmitterKind& kind,
+                    const Particle& particle, const Vec3& centre) const {
+    // Not of unit length: a ring is as narrow one way as its particle flies steeply.
+    const Vec3 across{particle.direction.z, 0.0F, -particle.direction.x};
+    const Vec3 upright = normalized_or(cross(particle.direction, across), {0.0F, 0.0F, 0.0F});
+    const float radius = std::max(static_cast<float>(emitter.jitter) * particle.age, 1.0F);
+    float angle = particle.spin * particle.age * ring_turn_rate;
+    for (std::int32_t link = 0; link < kind.spread; ++link) {
+        const float turned = std::trunc(angle) * (2.0F * std::numbers::pi_v<float> / angle_units_per_turn);
+        const auto texture = emitter.textures[static_cast<std::size_t>(link) % emitter.textures.size()];
+        const std::int32_t frames = std::max<std::int32_t>(frames_of(texture), 1);
+        to.push_back({centre + (upright * std::cos(turned) - across * std::sin(turned)) * radius, particle.size,
+                      particle.size, texture, static_cast<std::uint16_t>((particle.frame + link) % frames),
+                      static_cast<float>(particle.alpha) / whole, kind.blend, false});
+        angle += static_cast<float>(angle_units_per_turn) / static_cast<float>(kind.spread);
+    }
+}
+
+void Emitters::billboards(std::vector<Billboard>& to, const Vec3& camera, float seconds_ahead,
+                          const LightingAt& lighting_at) const {
+    std::vector<const Particle*> shown;
     for (const auto& emitter : alive_) {
         if (emitter.textures.empty()) {
             continue;
         }
-        const Blend blend = kinds_[emitter.kind].blend;
+        const auto& kind = kinds_[emitter.kind];
+        const bool rings = (kind.flags & emitter_flag::rings) != 0;
+        shown.clear();
         for (auto particle = emitter.particles.rbegin(); particle != emitter.particles.rend(); ++particle) {
-            if (particle->alpha == 0) {
+            if (particle->alpha != 0) {
+                shown.push_back(&*particle);
+            }
+        }
+        if (!rings && (kind.flags & emitter_flag::by_depth) != 0) {
+            const auto away = [&](const Particle* particle) {
+                const Vec3 from_camera = particle->position - camera;
+                return dot(from_camera, from_camera);
+            };
+            std::stable_sort(shown.begin(), shown.end(),
+                             [&](const Particle* a, const Particle* b) { return away(a) > away(b); });
+        }
+        std::optional<ParticleLighting> lighting;
+        if (!rings && (kind.flags & emitter_flag::lit) != 0 && lighting_at) {
+            lighting = lighting_at(emitter.position);
+        }
+        for (const Particle* particle : shown) {
+            const Vec3 centre =
+                (kind.flags & circles) != 0
+                    ? circling(emitter, kind.flags, *particle, particle->angle + particle->speed * seconds_ahead)
+                    : particle->position + particle->direction * (particle->speed * seconds_ahead);
+            if (rings) {
+                ring(to, emitter, kind, *particle, centre);
                 continue;
             }
-            const Vec3 position = particle->position + particle->direction * (particle->speed * seconds_ahead);
-            to.push_back({position, particle->size, particle->size, emitter.textures[particle->texture],
-                          particle->frame, static_cast<float>(particle->alpha) / whole, blend, true});
+            to.push_back({centre, particle->size, particle->size, emitter.textures[particle->texture],
+                          particle->frame, static_cast<float>(particle->alpha) / whole, kind.blend, true,
+                          lighting ? lit(*lighting, particle->position) : std::array{1.0F, 1.0F, 1.0F}});
         }
     }
 }

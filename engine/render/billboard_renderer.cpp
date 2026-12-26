@@ -38,6 +38,7 @@ struct InstanceData {
     float half_height;
     float layer;
     float unused;
+    glm::vec3 colour;
 };
 
 struct Batch {
@@ -117,9 +118,10 @@ void BillboardRenderer::make_pipelines(VkRenderPass render_pass) {
     layout_ = make_pipeline_layout(device_, {set_layout_}, VK_SHADER_STAGE_VERTEX_BIT, sizeof(BatchData));
     // One instance per billboard: the vertex shader generates its four corners.
     const VkVertexInputBindingDescription binding{0, sizeof(InstanceData), VK_VERTEX_INPUT_RATE_INSTANCE};
-    const std::array<VkVertexInputAttributeDescription, 2> attributes{{
+    const std::array<VkVertexInputAttributeDescription, 3> attributes{{
         {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, centre)},
         {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, half_width)},
+        {2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(InstanceData, colour)},
     }};
     for (std::size_t i = 0; i < pipelines_.size(); ++i) {
         pipelines_[i] = make_pipeline(device_, {.vertex_shader = vertex_code,
@@ -184,7 +186,8 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
         }
         ++batches.back().count;
         instances.push_back({centre, opacity, billboard.half_width * view.world_unit,
-                             billboard.half_height * view.world_unit, static_cast<float>(billboard.frame), 0.0F});
+                             billboard.half_height * view.world_unit, static_cast<float>(billboard.frame), 0.0F,
+                             {billboard.colour[0], billboard.colour[1], billboard.colour[2]}});
     }
     if (instances.empty()) {
         return;

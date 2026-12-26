@@ -37,6 +37,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -132,6 +133,9 @@ public:
         if (where_the_options_say && options_.launch) {
             launch(*options_.launch);
         }
+        if (where_the_options_say) {
+            emit();
+        }
     }
 
     // Goes on past the levels that cannot be shown.
@@ -154,6 +158,14 @@ public:
         if (effects_) {
             const auto ahead = camera.ahead();
             effects_->launch(kind, in_world_units(camera.position), {ahead.x, ahead.y, ahead.z}, solids_in_the_way());
+        }
+    }
+
+    void emit() {
+        if (effects_ && options_.emit) {
+            const auto ahead = camera.ahead();
+            effects_->emit(*options_.emit, in_world_units(camera.position), {ahead.x, ahead.y, ahead.z},
+                           solids_in_the_way());
         }
     }
 
@@ -215,14 +227,7 @@ public:
                 }
             }
             if (renderer_.lit) {
-                lights_of_the_frame_.clear();
-                if (party_light_shown) {
-                    lights_of_the_frame_.push_back(party_light_.on_objects(
-                        level_.solids, feet, {camera.position.x, camera.position.y, camera.position.z}, placements_));
-                }
-                for (const auto& lit : lit_effects) {
-                    lights_of_the_frame_.push_back(lit.light.on_level_objects(lit.position));
-                }
+                gather_the_lights_of_the_frame();
                 light_props(visible);
             }
             const auto& all = renderer_.lit ? props_ : props_in_the_viewers_light_;
@@ -266,7 +271,8 @@ public:
             flicker_ = static_cast<unsigned>(flickering_() % level::PartyLight::flickers);
         }
         if (effects_) {
-            effects_->advance(seconds, solids_in_the_way(), in_world_units(camera.position));
+            effects_->advance(seconds, solids_in_the_way(), in_world_units(camera.position),
+                              [&](const formats::Vec3& emitter) { return lighting_of_particles(emitter); });
         }
         prop_renderer_.advance(seconds);
         const auto play = [&](const std::vector<std::size_t>& models) {
@@ -710,6 +716,44 @@ private:
                              library_.steam_release() ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance);
     }
 
+    // The lights that join those of the level for a frame: the party's and those of the effects.
+    void gather_the_lights_of_the_frame() {
+        lights_of_the_frame_.clear();
+        if (party_light_shown) {
+            const formats::Vec3 at{camera.position.x, camera.position.y, camera.position.z};
+            lights_of_the_frame_.push_back(party_light_.on_objects(
+                level_.solids, {at.x, at.y - camera_height_over_feet, at.z}, at, placements_));
+        }
+        if (effects_) {
+            for (const auto& lit : effects_->lights()) {
+                lights_of_the_frame_.push_back(lit.light.on_level_objects(lit.position));
+            }
+        }
+    }
+
+    effects::ParticleLighting lighting_of_particles(const formats::Vec3& emitter) {
+        effects::ParticleLighting lighting;
+        if (!renderer_.lit) {
+            lighting.least = {255.0F, 255.0F, 255.0F};
+            return lighting;
+        }
+        gather_the_lights_of_the_frame();
+        const formats::Vec3 centre = emitter * (1.0F / level::world_units_per_level_unit);
+        constexpr float radius = 1.0F / level::world_units_per_level_unit;
+        const auto of_the_level = level::lighting_of(lights_, level_.solids, centre, radius, {}, placements_);
+        // shortcut: the lights of an object stand in for the game's own choice for an emitter,
+        // which leaves out every special light but the most intense; write that choice out if
+        // two special lights on one emitter ever show.
+        const auto chosen = level::lighting_with(lights_of_the_frame_, lights_, of_the_level, level_.solids, centre,
+                                                 radius, {}, placements_);
+        for (const auto& light : chosen.lights | std::views::take(2)) {
+            lighting.lights.push_back(light.source < lights_.size()
+                                          ? lights_[light.source]
+                                          : lights_of_the_frame_[light.source - lights_.size()]);
+        }
+        return lighting;
+    }
+
     // The game chooses the lights of an object anew whenever it draws the object, so what a door
     // occludes changes as the door moves. The lights of the level are chosen here, and the
     // party's light, which the game keeps besides, joins them as the frame is drawn.
@@ -1140,6 +1184,9 @@ int show_level(const LevelOptions& options) {
                 case SDLK_4:
                 case SDLK_5:
                     stage.launch(launches[event.key.key - SDLK_1].kind);
+                    break;
+                case SDLK_6:
+                    stage.emit();
                     break;
                 case SDLK_H:
                     stage.water_shown = !stage.water_shown;
