@@ -1,3 +1,4 @@
+#include "engine/data/action_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/effect_table.h"
@@ -33,6 +34,7 @@
 #include "engine/formats/terrain_files.h"
 #include "engine/formats/text_pak.h"
 #include "engine/importer/import.h"
+#include "engine/level/creature_animation.h"
 #include "engine/level/creatures.h"
 #include "engine/level/doors.h"
 #include "engine/level/floor.h"
@@ -2585,6 +2587,123 @@ RELEASE_TEST_CASE("game data: the bodies' animations bind to the models they are
         }
         CHECK(played == 264);
         CHECK(without_tracks == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the imported actions play animations that bodies have, but for a few") {
+    using odl::data::ActionTable;
+    using odl::data::BodyTable;
+    using Way = ActionTable::Way;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto table = ActionTable::parse(read_file(imported / ActionTable::file_name));
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        std::set<std::uint8_t> known;
+        for (const auto& body : bodies.bodies) {
+            for (std::uint8_t style = 0; style < BodyTable::style_count; ++style) {
+                for (const auto& animation : bodies.animations(body, style)) {
+                    known.insert(animation.number);
+                }
+            }
+        }
+
+        CHECK(table.actions.size() == (is_steam_edition(root) ? 169 : 167));
+        std::map<Way, std::size_t> ways;
+        std::size_t mirrored = 0;
+        std::size_t with_exceptions = 0;
+        std::set<std::uint8_t> missing;
+        std::vector<std::size_t> by_chance;
+        for (std::size_t number = 0; number < table.actions.size(); ++number) {
+            const auto& action = table.actions[number];
+            if (action.plays.empty()) {
+                continue;
+            }
+            ++ways[action.plays.front().way];
+            mirrored += action.plays.front().mirrored != action.plays.front().animation;
+            with_exceptions += !action.exceptions.empty();
+            if (action.plays.size() > 1) {
+                by_chance.push_back(number);
+            }
+            for (const auto& play : action.plays) {
+                for (const auto& animation : {play.animation, play.mirrored, play.next}) {
+                    if (animation && !known.contains(*animation)) {
+                        missing.insert(*animation);
+                    }
+                }
+            }
+        }
+        CHECK(ways == std::map<Way, std::size_t>{{Way::Loop, is_steam_edition(root) ? 38 : 36},
+                                                 {Way::Once, 74}, {Way::Over, 39}, {Way::Held, 3}});
+        CHECK(mirrored == 8);
+        CHECK(with_exceptions == 19);
+        CHECK(by_chance == std::vector<std::size_t>{12});
+        // The game asks for a few that no body has a file for.
+        CHECK(missing.size() == 14);
+        // Standing is what every body does by its stance.
+        CHECK(table.plays(odl::level::creature_action::stand, 0).at(0).way == Way::Loop);
+        CHECK_FALSE(table.plays(odl::level::creature_action::stand, 0).at(0).animation);
+        CHECK(table.plays(odl::level::creature_action::walk, 0).at(0).animation == 1);
+    }
+}
+
+RELEASE_TEST_CASE("game data: a creature goes from one action into the next without a jump, and lies dead in the end") {
+    using odl::data::ActionTable;
+    using odl::data::BodyTable;
+    using odl::data::ModelTable;
+    using odl::model::Playback;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto table = ActionTable::parse(read_file(imported / ActionTable::file_name));
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        constexpr std::size_t wolf = 41;
+        const auto& body = bodies.body(wolf);
+        const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(body.model.file));
+        REQUIRE(file);
+        const auto drawable = odl::model::Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+        const auto set = odl::model::AnimationSet::of(body.model, drawable.models.at(0), scenes_of(*folder));
+
+        // The farthest that a vertex moves within a sixtieth of a second.
+        const auto farthest_step = [&](const ActionTable& actions, Playback& playback) {
+            constexpr double frame = 1.0 / 60.0;
+            const odl::level::Performer creature{wolf, false, odl::level::creature_stance::at_ease};
+            float farthest = 0.0F;
+            std::vector<odl::model::Vertex> before;
+            double now = 0.0;
+            // Standing, walking, a leap at someone, being hit and dying.
+            for (const std::size_t action : {0, 1, 41, 11, 12}) {
+                REQUIRE(odl::level::act(playback, set, actions, action, creature, now));
+                for (int i = 0; i < 40; ++i, now += frame) {
+                    odl::level::update(playback, set, actions, creature, now);
+                    auto vertices = drawable.skinned_vertices(odl::model::pose_at(drawable, set, playback, now), 0);
+                    for (std::size_t v = 0; v < before.size(); ++v) {
+                        const auto& from = before[v].position;
+                        const auto& to = vertices[v].position;
+                        farthest = std::max(farthest, std::hypot(to.x - from.x, to.y - from.y, to.z - from.z));
+                    }
+                    before = std::move(vertices);
+                }
+            }
+            odl::level::update(playback, set, actions, creature, now + 60.0);
+            return farthest;
+        };
+        Playback playback;
+        const float eased = farthest_step(table, playback);
+        auto cut = table;
+        for (auto& action : cut.actions) {
+            for (auto& play : action.plays) {
+                play.ease = play.next_ease = 0.0F;
+            }
+        }
+        Playback without_easing;
+        const float jump = farthest_step(cut, without_easing);
+        CHECK(eased < jump / 3.0F);
+        REQUIRE(playback.layers.size() == 1);
+        CHECK(int{playback.layers[0].number} == 55);
+        CHECK(playback.holds_still(set));
     }
 }
 

@@ -51,4 +51,17 @@ struct Animation {
     bool still() const;
 };
 
+// One of the animations that play on a model at once, `seconds` after it began.
+struct Weighted {
+    const Animation* animation = nullptr;
+    float seconds = 0;
+    std::uint32_t loops = 0;
+    float weight = 1;
+};
+
+// The local pose of `model` under animations that play at once, blended as Granny does: each bone
+// has the average of those with a track for it by their weights, and its own transform as far as
+// these add up to less than 0.2.
+std::vector<formats::Gr2Transform> blended_pose(const Model& model, std::span<const Weighted> playing);
+
 } // namespace odl::model

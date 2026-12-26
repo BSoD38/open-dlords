@@ -1,6 +1,7 @@
 odl_module(level
     USES data formats model
     SOURCES
+        creature_animation.cpp
         creatures.cpp
         doors.cpp
         floor.cpp

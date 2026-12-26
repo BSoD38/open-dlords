@@ -42,8 +42,8 @@ their skeletons. 72 files hold several models; in 10 of them the file's animatio
 that would move a later one.
 
 The routines differ in the weight they give the animation and in how they ease it in and
-out, which [creature-animation.md](creature-animation.md#four-ways-to-play) has. The code
-here plays one animation at full weight and eases nothing.
+out, which [creature-animation.md](creature-animation.md#four-ways-to-play) has with the
+blending of several animations. This section is about one.
 
 Granny ties the animation to the model by names (granny `50016330`):
 
@@ -676,13 +676,9 @@ with such a name.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).
   It was not read; it may be the object's shadow.
 - A model shown by itself is lit by one distant light of the viewer's own.
-- More than one animation at a time: weights, easing in and out, and the speed the game
-  gives an animation.
+- The speed the game gives an animation.
 - Root motion, which moves an object along with its animation: `LoopTranslation` and the
   first bit of `AccumulationFlags`.
-- Several animations at once. The game plays one over another on a creature and eases
-  them in and out ([creature-animation.md](creature-animation.md)), and eases four kinds of
-  props from one animation to the next ([prop-animation.md](prop-animation.md#actions)).
 - Fading with the distance, and shadows.
 - Culling an instance in a pose of its own that is outside the view frustum: an animation
   has no bounds yet.

@@ -52,7 +52,6 @@ PropPlay play_of(PropAction action, std::uint16_t kind);
 
 // Has a prop do an action at `now`. One whose model lacks the animation of the action plays
 // nothing afterwards where the game stops what it played, and goes on with that otherwise.
-// Nothing is eased.
 void act(model::Playback& playback, const model::AnimationSet& set, PropAction action, std::uint16_t kind, double now);
 
 } // namespace odl::level

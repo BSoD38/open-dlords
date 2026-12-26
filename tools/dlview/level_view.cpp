@@ -913,12 +913,11 @@ private:
             }
             const auto model = props_[operable.prop].model;
             const auto& animations = animations_of(model);
-            operable.playback = operable.playback.at(seconds_);
-            const auto& now_playing = operable.playback.playing;
-            const auto* playing = now_playing ? animations.find(now_playing->number) : nullptr;
-            const bool holds = playing == nullptr || (playing->still() && !operable.playback.queued);
+            operable.playback.update(seconds_);
+            const auto* playing = operable.playback.find(model::Playback::Role::Base);
+            const bool holds = operable.playback.holds_still(animations);
             // Back in the pose that the model's other props are in.
-            if (holds && !operable.on && playing != nullptr && now_playing->number == animations.first) {
+            if (holds && !operable.on && playing != nullptr && playing->number == animations.first) {
                 operable.operated = false;
                 props_[operable.prop].pose = nullptr;
                 props_in_the_viewers_light_[operable.prop].pose = nullptr;

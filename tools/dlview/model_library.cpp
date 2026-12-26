@@ -39,6 +39,7 @@ ModelLibrary::ModelLibrary(const fs::path& game_dir, const fs::path& import_dir)
     rules_ = data::TextureRules::parse(formats::read_file(import_dir / data::TextureRules::file_name));
     table_ = data::ModelTable::parse(formats::read_file(import_dir / data::ModelTable::file_name));
     bodies_ = data::BodyTable::parse(formats::read_file(import_dir / data::BodyTable::file_name));
+    actions_ = data::ActionTable::parse(formats::read_file(import_dir / data::ActionTable::file_name));
     items_ = data::ItemTable::parse(formats::read_file(import_dir / data::ItemTable::file_name));
     item_models_ = data::ItemModelTable::parse(formats::read_file(import_dir / data::ItemModelTable::file_name));
     attachments_ = data::AttachmentTable::parse(formats::read_file(import_dir / data::AttachmentTable::file_name));
@@ -261,6 +262,13 @@ std::size_t ModelLibrary::file_of_body(std::size_t body) const {
         throw std::runtime_error("the game has no model for body " + std::to_string(body));
     }
     return *index;
+}
+
+model::AnimationSet ModelLibrary::body_animations(std::size_t body, std::optional<std::uint8_t> style,
+                                                  const model::Model& model) const {
+    data::Model entry;
+    entry.animations = bodies_.animations(bodies_.body(body), style);
+    return model::AnimationSet::of(entry, model, scenes());
 }
 
 ModelLibrary::Animations ModelLibrary::animations_of_body(std::size_t body, std::optional<std::uint8_t> style) const {

@@ -43,6 +43,7 @@ names a model by a creature's body instead.
 | `--yaw <degrees>`, `--pitch <degrees>`, `--zoom <factor>` | Where the camera starts |
 | `--body <number>` | Shows the model of a creature's [body](#bodies), with the animations the game gives it |
 | `--style <0-6>` | Gives the body the animations of a way to hold a weapon |
+| `--action <number>` | Has the body do an [action](#actions) of the game |
 | `--animation <file>` | Plays the animation of another file of `grn_model` on the model |
 | `--once` | Plays the animation once and holds its last pose, instead of looping |
 | `--seconds <s>` | With `--shot`: how long the animation and the scrolling textures have run, 3,600 at most |
@@ -66,6 +67,9 @@ In the window:
 | Up, Down | The animation before, the animation after, of those that go with the model |
 | B | The next body that is made of the model |
 | S | The next way to hold a weapon: none, then each of the seven |
+| A, Shift+A | The body does the next [action](#actions) of the game, the one before |
+| D | It does the action again |
+| F | It stands in a fight, or at ease |
 | O | Plays the animation once at a time, or looping |
 | R | Puts the camera back |
 | L | Lighting on and off |
@@ -139,6 +143,28 @@ The viewer shows what the files hold, not what the game makes of them:
   ([systems/creature-animation.md](systems/creature-animation.md#four-ways-to-play)).
 - The model is not drawn at the body's scale: the camera frames every model the same.
 - The models of the party's bodies are shown without what a character wears.
+
+### Actions
+
+The game asks a creature for an action by its number, and a table says which animation that
+is and how it is played ([formats/action-table.md](formats/action-table.md)).
+
+```sh
+dlview "/path/to/Dungeon Lords" --body 41 --action 12
+```
+
+- `--action` has the body do an action once it stands. A goes to the next action that the
+  body has an animation for, Shift+A to the one before, and D does the same again. The body
+  goes from one into the other as in the game: eased, and an attack over the upper body while
+  the legs walk on.
+- Action 0 is standing, 1 walking, 2 running, 11 being hit and 12 dying, in one of two ways
+  at random; from 26 on there are attacks. The viewer prints the animations that a body
+  plays for each.
+- F has the body stand in a fight, where it has the animation for that. The attacks lead
+  back there.
+- Up and Down go back to the single animations.
+
+With `--crowd` every body does the action, each a little further into it than the last.
 
 ## Levels
 
@@ -289,9 +315,7 @@ What is not there yet:
 - The game's colours for a camera under water.
 - Doors moved by the game's events, one at a time, and what is in a door's way: the viewer's
   doors go through anything.
-- What turns a prop on in the game: its switches, containers, events and traps. The four
-  kinds of talking heads that the game eases from one animation to the next change at once
-  here.
+- What turns a prop on in the game: its switches, containers, events and traps.
 - The sprites that go with a prop. Its flame is drawn, as the [emitter](#effects) it
   carries, and so are the leaves of a tree in a pot.
 - Monsters that hide, and what the game has a monster do.
@@ -585,22 +609,23 @@ The camera of [a model](#running) is the viewer's own.
 
 The viewer needs the names that the executable lists for its textures
 ([formats/texture-rules.md](formats/texture-rules.md#getting-the-rules)), the table of
-bodies, and for the props of a level or of the overworld the table of models, the lights
-that props carry and paint, and how much a prop takes of the light on it
-([formats/prop-lights.md](formats/prop-lights.md)), and for the items the table of items
-and that of their models ([formats/item-model-table.md](formats/item-model-table.md)), and
-for what the monsters wear the bones and the rules of
-[formats/attachment-table.md](formats/attachment-table.md) and the texture swaps of
-[formats/body-texture-table.md](formats/body-texture-table.md), and for the Steam release's
-sky the names of its models ([formats/sky-model-table.md](formats/sky-model-table.md)), and
-for the effects their textures, the kinds of particle emitter and their models
-([formats/effect-table.md](formats/effect-table.md)).
-Before it shows the first model
-or level, or the overworld, which needs the segments' settings
-([formats/segment-table.md](formats/segment-table.md)), it has the importer write them, with the rest of what the importer takes out of
-the executable. Without `--import-dir` the imported files go
-into a folder `imported` in the per-user data folder that SDL gives for `open-dlords`. They
-are written again only when the executable is another one or the formats have changed.
+bodies and that of their [actions](formats/action-table.md), and for the props of a level or
+of the overworld the table of models, the lights that props carry and paint, and how much a
+prop takes of the light on it ([formats/prop-lights.md](formats/prop-lights.md)), and for
+the items the table of items and that of their models
+([formats/item-model-table.md](formats/item-model-table.md)), and for what the monsters wear
+the bones and the rules of [formats/attachment-table.md](formats/attachment-table.md) and
+the texture swaps of [formats/body-texture-table.md](formats/body-texture-table.md), and for
+the Steam release's sky the names of its models
+([formats/sky-model-table.md](formats/sky-model-table.md)), and for the effects their
+textures, the kinds of particle emitter and their models
+([formats/effect-table.md](formats/effect-table.md)). Before it shows the first model or
+level, or the overworld, which needs the segments' settings
+([formats/segment-table.md](formats/segment-table.md)), it has the importer write them, with
+the rest of what the importer takes out of the executable. Without `--import-dir` the
+imported files go into a folder `imported` in the per-user data folder that SDL gives for
+`open-dlords`. They are written again only when the executable is another one or the formats
+have changed.
 
 ## Parts
 
@@ -609,6 +634,8 @@ are written again only when the executable is another one or the formats have ch
 | `odl::formats::Image`, `read_image`, `encode_png` | Reads the BMP and TGA image files, writes a PNG |
 | `odl::model::Drawable` | What the game draws of a Granny file: meshes, the bones they are bound to, batches of triangles, and each texture with its image and traits, and the leaves that the model table gives it. Gives the pose at a time of an animation, the skinning matrices of its bones, and the skinned vertices of a mesh and the positions of its leaves in a pose |
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
+| `odl::model::AnimationSet`, `Playback`, `pose_at` | The animations that a model has by the game's numbers, those it plays at once with their weights and their easing, and the pose they blend to at a time |
+| `odl::level::act`, `update` | Have a creature do one of the game's actions, or a prop one of its own |
 | `odl::model` draw rules | The order of the alpha-blended pass and of a batch's triangles, and the UV scrolling |
 | `odl::model::wind_at`, `leaf_sway_at` | The wind in the leaves at a time: how far they roll and the phase of their sway |
 | `odl::formats::alpha_tested_mip_levels` | The mip levels of an alpha-tested texture, each passing the alpha test over as large a share as the base level |
@@ -673,9 +700,8 @@ model on the GPU, and a pose for each instance.
 
 ## Limits
 
-- One animation at a time, at full weight: nothing is blended or eased, and there is no root
-  motion to move a model along with its animation.
-- The viewer knows which animations a creature has, not when the game plays them.
+- There is no root motion to move a model along with its animation.
+- The creatures of a level stand; only a single body does the game's actions.
 - A model shown by itself is lit by one distant light of the viewer's own.
 - An instance of a model in a pose of its own is drawn even when it is outside
   the view frustum.

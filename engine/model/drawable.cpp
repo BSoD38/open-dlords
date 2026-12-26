@@ -371,16 +371,19 @@ std::size_t Drawable::skin_matrix_of(const Mesh& mesh, std::size_t bone_index) c
 }
 
 Pose Drawable::pose(const Animation* playing, float seconds, std::uint32_t loops) const {
+    if (playing == nullptr || models.empty()) {
+        return pose({});
+    }
+    return pose(playing->local_pose(models.front(), seconds, loops));
+}
+
+Pose Drawable::pose(std::span<const formats::Gr2Transform> local_pose) const {
     Pose pose;
     pose.skin_matrices.reserve(skin_matrix_count());
     pose.skin_matrices.push_back(identity);
     for (std::size_t i = 0; i < models.size(); ++i) {
         const auto& bones = models[i].bones;
-        std::vector<formats::Gr2Transform> local_pose;
-        if (i == 0 && playing != nullptr) {
-            local_pose = playing->local_pose(models[i], seconds, loops);
-        }
-        auto world = world_pose(bones, local_pose);
+        auto world = world_pose(bones, i == 0 ? local_pose : std::span<const formats::Gr2Transform>());
         for (std::size_t bone = 0; bone < bones.size(); ++bone) {
             pose.skin_matrices.push_back(multiply(bones[bone].inverse_world, world[bone]));
         }

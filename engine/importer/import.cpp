@@ -1,5 +1,6 @@
 #include "engine/importer/import.h"
 
+#include "engine/data/action_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
@@ -13,6 +14,7 @@
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/io.h"
 #include "engine/formats/text.h"
+#include "engine/importer/action_extraction.h"
 #include "engine/importer/attachment_extraction.h"
 #include "engine/importer/body_extraction.h"
 #include "engine/importer/body_texture_extraction.h"
@@ -62,7 +64,7 @@ struct Tables {
 using ImportedTables =
     Tables<data::ItemTable, data::SegmentTable, data::SpriteKindTable, data::ModelTable, data::ItemModelTable,
            data::TextureRules, data::BodyTable, data::PropLightTable, data::AttachmentTable, data::BodyTextureTable,
-           data::SkyModelTable, data::EffectTable>;
+           data::SkyModelTable, data::EffectTable, data::ActionTable>;
 
 } // namespace
 
@@ -107,6 +109,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
         throw FormatError("import: a body has hair that the game does not have");
     }
     auto body_textures = extract_body_textures(image, bodies.bodies.size());
+    auto actions = extract_actions(image, bodies.bodies.size());
     auto sky_models = extract_sky_models(image);
     auto effects = extract_effects(image);
     effects.models = extract_effect_models(image);
@@ -123,7 +126,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     ImportedTables::write(output_dir, source, std::move(items), std::move(segments), std::move(sprites),
                           std::move(models), std::move(item_models), std::move(textures), std::move(bodies),
                           std::move(prop_lights), std::move(attachments), std::move(body_textures),
-                          std::move(sky_models), std::move(effects));
+                          std::move(sky_models), std::move(effects), std::move(actions));
 }
 
 bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {

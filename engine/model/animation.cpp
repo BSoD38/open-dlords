@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numeric>
 #include <string_view>
 
 namespace odl::model {
@@ -18,6 +19,8 @@ constexpr std::size_t highest_degree = 3;
 constexpr std::size_t widest_curve = 9;
 // Of a track group's flags: its tracks are sorted by name.
 constexpr std::int32_t sorted_tracks = 2;
+// What the weights on a bone are made up to with its own transform.
+constexpr float least_total_weight = 0.2F;
 
 // The knots and controls that the evaluation of a curve reads around one time: twice the degree
 // in knots, with the time between the two central ones, and the control of each but the last ones.
@@ -105,6 +108,13 @@ void normalise(std::array<float, 4>& quaternion) {
         for (float& part : quaternion) {
             part /= length;
         }
+    }
+}
+
+template <std::size_t Size>
+void add_scaled(std::array<float, Size>& sum, const std::array<float, Size>& values, float factor) {
+    for (std::size_t i = 0; i < Size; ++i) {
+        sum[i] += values[i] * factor;
     }
 }
 
@@ -256,6 +266,56 @@ std::vector<formats::Gr2Transform> Animation::local_pose(const Model& model, flo
         normalise(local_pose[i].orientation);
     }
     return local_pose;
+}
+
+std::vector<formats::Gr2Transform> blended_pose(const Model& model, std::span<const Weighted> playing) {
+    if (playing.size() == 1 && playing.front().weight >= least_total_weight) {
+        const auto& alone = playing.front();
+        return alone.animation->local_pose(model, alone.seconds, alone.loops);
+    }
+    std::vector<formats::Gr2Transform> sums(model.bones.size());
+    std::vector<float> totals(model.bones.size(), 0.0F);
+    const auto add = [&](std::size_t bone, const formats::Gr2Transform& transform, float weight) {
+        const auto& rest = model.bones[bone].transform.orientation;
+        const auto& orientation = transform.orientation;
+        // A quaternion and its opposite are the same rotation, and would cancel each other out.
+        const bool opposite = std::inner_product(orientation.begin(), orientation.end(), rest.begin(), 0.0F) < 0.0F;
+        add_scaled(sums[bone].position, transform.position, weight);
+        add_scaled(sums[bone].orientation, orientation, opposite ? -weight : weight);
+        add_scaled(sums[bone].scale_shear, transform.scale_shear, weight);
+        totals[bone] += weight;
+    };
+    for (auto& sum : sums) {
+        sum.orientation = {};
+        sum.scale_shear = {};
+    }
+    for (const auto& [animation, seconds, loops, weight] : playing) {
+        const auto pose = animation->local_pose(model, seconds, loops);
+        for (std::size_t i = 0; i < pose.size(); ++i) {
+            if (i < animation->tracks.size() && animation->tracks[i]) {
+                add(i, pose[i], weight);
+            }
+        }
+    }
+    for (std::size_t i = 0; i < sums.size(); ++i) {
+        const auto& rest = model.bones[i].transform;
+        if (totals[i] <= 0.0F) {
+            sums[i] = rest;
+            continue;
+        }
+        if (totals[i] < least_total_weight) {
+            add(i, rest, least_total_weight - totals[i]);
+        }
+        sums[i].flags = rest.flags;
+        for (auto& part : sums[i].position) {
+            part /= totals[i];
+        }
+        for (auto& part : sums[i].scale_shear) {
+            part /= totals[i];
+        }
+        normalise(sums[i].orientation);
+    }
+    return sums;
 }
 
 bool Animation::still() const {

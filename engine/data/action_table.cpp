@@ -1,0 +1,146 @@
+#include "engine/data/action_table.h"
+
+#include "engine/data/imported_file.h"
+
+#include <algorithm>
+#include <limits>
+
+namespace odl::data {
+
+using formats::ByteReader;
+using formats::FormatError;
+
+namespace {
+
+constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'C'}};
+// Raise whenever the layout or the meaning of a field changes.
+constexpr std::uint32_t format_version = 1;
+constexpr std::uint16_t standing = 0xFFFF;
+constexpr float longest_ease = 60.0F;
+
+constexpr std::size_t most = std::numeric_limits<std::uint8_t>::max();
+
+bool valid(const ActionTable::Plays& plays) {
+    return plays.size() <= most &&
+           std::all_of(plays.begin(), plays.end(), [](const ActionTable::Play& play) {
+               const auto valid_ease = [](float seconds) { return seconds >= 0.0F && seconds <= longest_ease; };
+               return play.way <= ActionTable::Way::Held && valid_ease(play.ease) && valid_ease(play.next_ease);
+           });
+}
+
+void require_valid(const ActionTable& table) {
+    if (table.actions.size() > ActionTable::max_actions) {
+        throw FormatError("actions: too many actions");
+    }
+    for (const auto& action : table.actions) {
+        const auto valid_exception = [](const ActionTable::Action::Exception& exception) {
+            return !exception.bodies.empty() && !exception.plays.empty() && valid(exception.plays);
+        };
+        if (!valid(action.plays) || (action.plays.empty() && !action.exceptions.empty()) ||
+            action.exceptions.size() > most ||
+            !std::all_of(action.exceptions.begin(), action.exceptions.end(), valid_exception)) {
+            throw FormatError("actions: an action that makes no sense");
+        }
+    }
+}
+
+std::optional<std::uint8_t> read_animation(ByteReader& reader) {
+    const auto number = reader.read<std::uint16_t>();
+    if (number == standing) {
+        return std::nullopt;
+    }
+    if (number > most) {
+        throw FormatError("actions: an animation's number that is too large");
+    }
+    return static_cast<std::uint8_t>(number);
+}
+
+void append_animation(std::vector<std::byte>& file, std::optional<std::uint8_t> animation) {
+    append(file, animation ? *animation : standing, 2);
+}
+
+ActionTable::Plays read_plays(ByteReader& reader) {
+    ActionTable::Plays plays(reader.read<std::uint8_t>());
+    for (auto& play : plays) {
+        play.way = static_cast<ActionTable::Way>(reader.read<std::uint8_t>());
+        play.animation = read_animation(reader);
+        play.mirrored = read_animation(reader);
+        play.next = read_animation(reader);
+        play.ease = reader.read<float>();
+        play.next_ease = reader.read<float>();
+    }
+    return plays;
+}
+
+void append_plays(std::vector<std::byte>& file, const ActionTable::Plays& plays) {
+    append(file, plays.size(), 1);
+    for (const auto& play : plays) {
+        append(file, static_cast<std::uint8_t>(play.way), 1);
+        append_animation(file, play.animation);
+        append_animation(file, play.mirrored);
+        append_animation(file, play.next);
+        append_float(file, play.ease);
+        append_float(file, play.next_ease);
+    }
+}
+
+} // namespace
+
+const ActionTable::Plays& ActionTable::plays(std::size_t action, std::size_t body) const {
+    static const Plays none;
+    if (action >= actions.size()) {
+        return none;
+    }
+    const auto& exceptions = actions[action].exceptions;
+    const auto exception = std::find_if(exceptions.begin(), exceptions.end(), [&](const Action::Exception& candidate) {
+        return std::find(candidate.bodies.begin(), candidate.bodies.end(), body) != candidate.bodies.end();
+    });
+    return exception != exceptions.end() ? exception->plays : actions[action].plays;
+}
+
+ActionTable ActionTable::parse(std::span<const std::byte> file) {
+    ByteReader reader(file);
+    ActionTable table;
+    table.source = read_imported_file_start(reader, magic, format_version, "actions");
+    const auto count = reader.read<std::uint32_t>();
+    if (count > max_actions) {
+        throw FormatError("actions: too many actions");
+    }
+    table.actions.resize(count);
+    for (auto& action : table.actions) {
+        action.plays = read_plays(reader);
+        action.exceptions.resize(reader.read<std::uint8_t>());
+        for (auto& exception : action.exceptions) {
+            exception.bodies.resize(reader.read<std::uint16_t>());
+            for (auto& body : exception.bodies) {
+                body = reader.read<std::uint16_t>();
+            }
+            exception.plays = read_plays(reader);
+        }
+    }
+    if (!reader.at_end()) {
+        throw FormatError("actions: more data than the actions take");
+    }
+    require_valid(table);
+    return table;
+}
+
+std::vector<std::byte> ActionTable::serialize() const {
+    require_valid(*this);
+    auto file = start_imported_file(magic, format_version, source);
+    append(file, actions.size(), 4);
+    for (const auto& action : actions) {
+        append_plays(file, action.plays);
+        append(file, action.exceptions.size(), 1);
+        for (const auto& exception : action.exceptions) {
+            append(file, exception.bodies.size(), 2);
+            for (const auto body : exception.bodies) {
+                append(file, body, 2);
+            }
+            append_plays(file, exception.plays);
+        }
+    }
+    return file;
+}
+
+} // namespace odl::data

@@ -39,7 +39,8 @@ private:
     std::unordered_map<std::uint32_t, std::uint32_t> known_;
 };
 
-// What a control-flow traversal from a function's entry finds, as far as each RET.
+// What a control-flow traversal from a function's entry finds, as far as each RET. An indirect JMP
+// is followed to each entry of the table it is indexed into.
 struct X86Flow {
     // False when a path through the routine could not be followed to a RET: it leaves by an
     // indirect JMP, makes an indirect CALL, or holds what cannot be decoded.

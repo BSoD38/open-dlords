@@ -89,6 +89,9 @@ The routine first stops everything the model plays (`0046fc10`), then plays the 
 - Four kinds of talking heads, records 122, 460, 502 and 503, are not stopped first. The
   game eases them from what they play to the animation of every action, over half a second
   for the first two and a second for the others.
+- What is played once is eased out over the same time at its end, while what follows it is
+  not eased in ([creature-animation.md](creature-animation.md#blending) has what that
+  shows).
 - For ten seconds after an action the game computes the prop's bounds anew in every frame
   (`0045e690`, `0045e730`).
 
@@ -143,10 +146,11 @@ It does not touch the animation.
   their numbers, and `bind_starting_animation` leaves a `Drawable` in the first of them, so
   that a prop's initial pose, its bounds and the bones of its lights are those of a new
   prop.
-- `odl::model::Playback` is what a model plays at full weight: one animation, and the one
-  queued behind it with the time it starts at. `pose_at` gives the pose at a time.
-  `Animation::still` tells an animation that holds one pose, which needs no posing after the
-  first.
+- `odl::model::Playback` is what a model plays
+  ([creature-animation.md](creature-animation.md#what-the-code-here-does)): an animation and
+  the one queued behind it, and while the game eases it, the one before.
+  `pose_at` gives the pose at a time. `holds_still` tells when that stays what it is, so that
+  it is not computed again.
 - `odl::level::play_of` is the table of actions with the four eased kinds, and `act` has a
   `Playback` do one. `PlacedProp::second_model` is the second model of a prop's kind.
 - The [viewer](../viewer.md#levels) loops the animation that each prop starts in, in a level
@@ -159,8 +163,6 @@ of their levels are of them.
 
 It does not do:
 
-- Easing. An animation starts and ends at once, also for the four kinds that the game
-  eases, whose times `play_of` gives.
 - The rest pose of the records with flag `0x200000`.
 - What asks for an action: the switches and their rings, containers, events, the device
   that turns a prop, and the traps' hits. The viewer's keys stand in for them, and it makes
@@ -169,8 +171,6 @@ It does not do:
 
 ## Open points
 
-- What a model shows once an animation that was played once has ended with nothing queued
-  behind it. No model of the game is left so by an action. The code holds its last pose.
 - The routines that make the prop of the record with flag `0x100000`.
 - What the game does for the two crates as it shows their second model: it gives them a
   wide and low size for the call of one routine (`00483350`) before the radius of 0.

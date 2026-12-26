@@ -28,6 +28,8 @@ enum Shape : std::uint8_t {
 constexpr std::size_t instruction_limit = 100'000;
 constexpr std::size_t followed_instruction_limit = 20'000;
 constexpr std::size_t maximum_length = 15;
+constexpr std::size_t longest_jump_table = 256;
+constexpr std::uint32_t farthest_jump_from_entry = 0x10000;
 
 constexpr std::array<std::uint8_t, 256> one_byte_shapes() {
     std::array<std::uint8_t, 256> shapes{};
@@ -250,6 +252,23 @@ std::uint32_t StackReleases::of(std::uint32_t routine) {
     return found->second;
 }
 
+namespace {
+
+// The entries of a routine's jump table, which goes on for as long as they lead into the routine.
+std::vector<std::uint32_t> jump_targets(const PeImage& image, std::uint32_t table, std::uint32_t entry) {
+    std::vector<std::uint32_t> targets;
+    for (; image.section_at(table) != nullptr && image.section_at(table + 3) != nullptr; table += 4) {
+        const auto target = image.number_at(table);
+        if (target < entry || target - entry > farthest_jump_from_entry || targets.size() == longest_jump_table) {
+            break;
+        }
+        targets.push_back(target);
+    }
+    return targets;
+}
+
+} // namespace
+
 X86Flow x86_follow_routine(const PeImage& image, std::uint32_t entry) {
     X86Flow flow;
     std::vector<std::uint32_t> to_follow{entry};
@@ -303,6 +322,10 @@ X86Flow x86_follow_routine(const PeImage& image, std::uint32_t entry) {
             }
             if (opcode == 0xFF && operation >= 2 && operation <= 5) {
                 flow.whole = false;
+                if (operation == 4 && instruction.indexed_table) {
+                    const auto targets = jump_targets(image, *instruction.indexed_table, entry);
+                    to_follow.insert(to_follow.end(), targets.begin(), targets.end());
+                }
                 if (operation >= 4) {
                     break;
                 }

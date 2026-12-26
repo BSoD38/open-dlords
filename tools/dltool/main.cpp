@@ -1,3 +1,4 @@
+#include "engine/data/action_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/body_texture_table.h"
@@ -470,6 +471,48 @@ int cmd_effects(std::span<const std::string> args) {
     return 0;
 }
 
+void print_plays(const odl::data::ActionTable::Plays& plays) {
+    constexpr std::array ways{"loop", "once", "over", "held"};
+    const auto name = [](std::optional<std::uint8_t> animation) {
+        return animation ? std::to_string(*animation) : std::string("stance");
+    };
+    for (const auto& play : plays) {
+        std::cout << '\t' << ways[static_cast<std::size_t>(play.way)] << ' ' << name(play.animation);
+        if (play.mirrored != play.animation) {
+            std::cout << " (mirrored " << name(play.mirrored) << ')';
+        }
+        std::cout << " ease " << play.ease;
+        if (play.way == odl::data::ActionTable::Way::Once) {
+            std::cout << " then " << name(play.next) << " ease " << play.next_ease;
+        }
+    }
+}
+
+int cmd_actions(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <actions.odl>");
+    }
+    const auto table = odl::data::ActionTable::parse(read_file(args[0]));
+    for (std::size_t number = 0; number < table.actions.size(); ++number) {
+        const auto& action = table.actions[number];
+        if (action.plays.empty()) {
+            continue;
+        }
+        std::cout << number;
+        print_plays(action.plays);
+        std::cout << '\n';
+        for (const auto& exception : action.exceptions) {
+            std::cout << "  bodies";
+            for (const auto body : exception.bodies) {
+                std::cout << ' ' << body;
+            }
+            print_plays(exception.plays);
+            std::cout << '\n';
+        }
+    }
+    return 0;
+}
+
 int cmd_skymodels(std::span<const std::string> args) {
     if (args.size() != 1) {
         throw std::runtime_error("expected <sky_models.odl>");
@@ -728,6 +771,7 @@ constexpr Command commands[] = {
     {"item", "<items.odl> <number>", "Print every field of one item", cmd_item},
     {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table", cmd_segments},
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
+    {"actions", "<actions.odl>", "List what creatures play for each action of an imported table", cmd_actions},
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",
      cmd_skymodels},
     {"effects", "<effects.odl>",

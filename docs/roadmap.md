@@ -161,9 +161,12 @@
       ([viewer.md](viewer.md#bodies))
 - [x] When the game plays which animation of a creature, read from the Collector's Edition
       ([systems/creature-animation.md](systems/creature-animation.md))
-- [ ] The table of actions imported: the animation of each action, the way it is played
-      and its easing; and the same read from the Steam release
-- [ ] Animations blended as the game blends them: one over another, eased in and out
+- [x] The table of actions imported from both releases: the animation of each action, the
+      way it is played and its easing ([formats/action-table.md](formats/action-table.md))
+- [x] Animations blended as the game blends them: one over another, eased in and out
+      ([systems/creature-animation.md](systems/creature-animation.md#blending))
+- [x] Standalone viewer: a body doing the game's actions ([viewer.md](viewer.md#actions))
+- [ ] The creatures of a level doing actions
 - [ ] A character with what it wears, each piece a model of its own attached to the body's
       bones
 - [x] Standalone viewer: the walls of a level with their textures
@@ -273,7 +276,12 @@
       ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint)). A
       fifth: the moon and the stars over the levels under the sky, and their clouds in the
       light of the day, which the Collector's Edition takes away by a rule meant for the
-      overworld ([systems/sky-drawing.md](systems/sky-drawing.md#where-there-is-a-sky))
+      overworld ([systems/sky-drawing.md](systems/sky-drawing.md#where-there-is-a-sky)). A
+      sixth: what follows an animation that is eased out eased in over the same time, where
+      13 actions of creatures and the talk of props ask for no easing and the model sinks
+      towards its skeleton's own pose just before the change
+      ([systems/creature-animation.md](systems/creature-animation.md#blending)). That was
+      read from the code and is still to be seen in the running game
 - [ ] A sun in the sky by day, off unless the player turns it on. Neither release draws
       one, though both come with the textures of one that their code never names
       ([systems/sky-drawing.md](systems/sky-drawing.md#no-sun)). To weigh: where it goes,

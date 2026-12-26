@@ -457,6 +457,9 @@ void X86Machine::step() {
             if (condition(static_cast<int>(second & 15))) {
                 eip_ += offset;
             }
+        } else if (second >= 0x90 && second <= 0x9F) {
+            const auto modrm = decode_modrm();
+            store(modrm.rm, condition(static_cast<int>(second & 15)) ? 1 : 0, 1);
         } else if (second == 0xB6 || second == 0xB7 || second == 0xBE || second == 0xBF) {
             const int source_bytes = (second & 1) != 0 ? 2 : 1;
             const auto modrm = decode_modrm();

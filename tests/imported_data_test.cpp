@@ -1,5 +1,6 @@
 #include "byte_builder.h"
 
+#include "engine/data/action_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/body_texture_table.h"
@@ -145,6 +146,82 @@ TEST_CASE("ItemTable file") {
         truncated.pop_back();
         CHECK_THROWS_AS(ItemTable::parse(truncated), FormatError);
         CHECK_THROWS_AS(ItemTable::parse(std::span(file).first(10)), FormatError);
+    }
+}
+
+TEST_CASE("ActionTable file") {
+    using Way = ActionTable::Way;
+    ActionTable table;
+    table.source = {4321, 0x8877665544332211ULL};
+    table.actions.resize(3);
+    table.actions[0].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.5F, 0.0F}};
+    table.actions[2].plays = {{Way::Once, 41, 42, 43, 0.5F, 0.25F}, {Way::Once, 44, 44, std::nullopt, 0.5F, 0.0F}};
+    table.actions[2].exceptions = {{{3, 300}, {{Way::Over, 45, 45, std::nullopt, 0.125F, 0.0F}}},
+                                   {{4}, {{Way::Held, 46, 46, std::nullopt, 0.125F, 0.0F}}}};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip") {
+        const auto loaded = ActionTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.actions == table.actions);
+    }
+    SUBCASE("gives what a body plays for an action") {
+        CHECK(table.plays(2, 0) == table.actions[2].plays);
+        CHECK(table.plays(2, 300) == table.actions[2].exceptions[0].plays);
+        CHECK(table.plays(2, 4) == table.actions[2].exceptions[1].plays);
+        CHECK(table.plays(1, 0).empty());
+        CHECK(table.plays(3, 0).empty());
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(ActionTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(ActionTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(ActionTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(ActionTable::parse(longer), "actions: more data than the actions take", FormatError);
+        auto endless = file;
+        endless[26] = std::byte{1};
+        CHECK_THROWS_WITH_AS(ActionTable::parse(endless), "actions: too many actions", FormatError);
+        // The animation of the first action, after the number of its plays and its way.
+        auto past_the_last = file;
+        past_the_last[24 + 4 + 2] = std::byte{0};
+        CHECK_THROWS_WITH_AS(ActionTable::parse(past_the_last), "actions: an animation's number that is too large",
+                             FormatError);
+    }
+    SUBCASE("refuses an action that makes no sense") {
+        const auto refused = [](const ActionTable& wrong) {
+            CHECK_THROWS_WITH_AS(wrong.serialize(), "actions: an action that makes no sense", FormatError);
+        };
+        for (const float ease : {-1.0F, 61.0F, std::numeric_limits<float>::quiet_NaN()}) {
+            CAPTURE(ease);
+            auto wrong = table;
+            wrong.actions[0].plays[0].ease = ease;
+            refused(wrong);
+            wrong = table;
+            wrong.actions[2].exceptions[1].plays[0].next_ease = ease;
+            refused(wrong);
+        }
+        auto unknown_way = table;
+        unknown_way.actions[0].plays[0].way = static_cast<Way>(4);
+        refused(unknown_way);
+        auto of_no_body = table;
+        of_no_body.actions[2].exceptions[0].bodies.clear();
+        refused(of_no_body);
+        auto without_plays = table;
+        without_plays.actions[2].exceptions[0].plays.clear();
+        refused(without_plays);
+        auto of_no_action = table;
+        of_no_action.actions[2].plays.clear();
+        refused(of_no_action);
+        auto too_many = table;
+        too_many.actions.resize(ActionTable::max_actions + 1);
+        CHECK_THROWS_WITH_AS(too_many.serialize(), "actions: too many actions", FormatError);
     }
 }
 

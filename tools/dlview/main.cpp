@@ -9,6 +9,8 @@
 #include "engine/formats/io.h"
 #include "engine/formats/image.h"
 #include "engine/formats/text.h"
+#include "engine/level/creature_animation.h"
+#include "engine/model/playback.h"
 #include "engine/render/device.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
@@ -19,6 +21,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -26,6 +29,7 @@
 #include <iostream>
 #include <numbers>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -46,6 +50,7 @@ struct Options {
     std::string animation;
     std::optional<std::size_t> body;
     std::optional<std::uint8_t> style;
+    std::optional<std::size_t> action;
     std::optional<std::string> level;
     bool overworld = false;
     std::optional<std::uint8_t> arrival;
@@ -158,6 +163,7 @@ int usage() {
                  "  --body <number>       Show the model of a creature's body, by its number in the\n"
                  "                        game's table, with the animations the game plays on it\n"
                  "  --style <0-6>         Give a body the animations of a way of holding a weapon\n"
+                 "  --action <number>     Have a body do an action of the game's table\n"
                  "  --shot <out.png>      Render one frame to that file and leave, without a window\n"
                  "  --size <W>x<H>        Size of the window or the image, 1280x720 if not given\n"
                  "  --yaw <degrees>       The camera's angle around the model; in a level, its\n"
@@ -184,9 +190,11 @@ int usage() {
                  "In the window: drag to rotate, wheel to zoom, Left and Right for the model before and\n"
                  "after, Page Up and Page Down to go by 25, Up and Down for the animations that go\n"
                  "with the model, O to play them once at a time, B for the next body made of the\n"
-                 "model, S for the next way of holding a weapon, Space to stop time, R to reset the\n"
-                 "view, L for lighting, T for the sorting of alpha-blended triangles, U for textures of\n"
-                 "undefined alpha, Escape to leave.\n\n"
+                 "model, S for the next way of holding a weapon, A and Shift+A to have a body do the\n"
+                 "next and the previous action of the game's table, D to do it again, F to have it stand\n"
+                 "in a fight or at ease, Space to stop time, R to reset the view, L for lighting, T for\n"
+                 "the sorting of alpha-blended triangles, U for textures of undefined alpha, Escape to\n"
+                 "leave.\n\n"
                  "In a level: the four keys where W, A, S and D are on a QWERTY keyboard to move, those\n"
                  "of Q and E to sink and rise, Shift to hurry, wheel for the speed, drag or the arrows\n"
                  "to look around, N and P for the next and the previous waypoint, Page Up and Page\n"
@@ -347,6 +355,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.body = number<std::size_t>(value(), "a body's number");
         } else if (arg == "--style") {
             options.style = number<std::uint8_t>(value(), "a style's number");
+        } else if (arg == "--action") {
+            options.action = number<std::size_t>(value(), "an action's number");
         } else if (arg == "--seconds") {
             options.seconds = number<float>(value(), "a time");
         } else if (arg == "--once") {
@@ -506,7 +516,55 @@ public:
         play((playing_ + (forwards ? 1 : choices - 1)) % choices);
     }
 
+    void toggle_once() {
+        once = !once;
+        if (!action_) {
+            seconds = 0;
+            update_poses();
+        }
+    }
+
+    // Has the body do an action of the game's table. False when it has none of that number.
+    bool act(std::size_t action) {
+        if (!can_do(action)) {
+            return false;
+        }
+        if (!action_) {
+            seconds = 0;
+            playback_.stop();
+            playback_.play(body_animations(), performer().stance, seconds);
+        }
+        action_ = action;
+        playback_.let_go(seconds, level::ease_of_letting_go);
+        level::act(playback_, body_animations(), library_.actions(), action, performer(), seconds,
+                   std::uniform_real_distribution<float>()(random_));
+        report_action();
+        update_poses();
+        return true;
+    }
+
+    void act_again() { act(action_.value_or(level::creature_action::stand)); }
+
+    void act_next(bool forwards) {
+        const std::size_t count = library_.actions().actions.size();
+        auto action = action_.value_or(level::creature_action::stand);
+        for (std::size_t tried = 0; tried < count; ++tried) {
+            action = (action + (forwards ? 1 : count - 1)) % count;
+            if (act(action)) {
+                return;
+            }
+        }
+    }
+
+    void toggle_fight() {
+        fighting_ = !fighting_;
+        act(level::creature_action::stand);
+    }
+
     void update_poses() {
+        if (action_) {
+            level::update(playback_, body_animations(), library_.actions(), performer(), seconds);
+        }
         if (poses_.empty()) {
             renderer_.set_pose(pose(0));
         }
@@ -525,7 +583,7 @@ public:
         wind_seconds += passed;
         seconds += passed;
         const auto* playing = animation();
-        if (once && playing != nullptr && seconds > playing->duration + rest_at_end) {
+        if (once && !action_ && playing != nullptr && seconds > playing->duration + rest_at_end) {
             seconds = 0;
         }
         update_poses();
@@ -538,10 +596,12 @@ public:
             title += ", body " + std::to_string(bodies_[body_]);
             title += style_ ? " in style " + std::to_string(*style_) : "";
         }
-        if (playing_ != 0) {
+        if (action_) {
+            title += " doing action " + std::to_string(*action_) + (fighting_ ? " in a fight" : "");
+        } else if (playing_ != 0) {
             title += " playing " + name(others_.entries[playing_ - 1]);
         }
-        if (once) {
+        if (once && !action_) {
             title += ", once at a time";
         }
         return title + " - dlview";
@@ -551,7 +611,7 @@ private:
     // How long an animation played once stays at its end before the viewer starts it again.
     static constexpr float rest_at_end = 1.0F;
     // The number of a body's stance with its weapon in hand, which every style has its own of.
-    static constexpr std::uint8_t armed_stance = 9;
+    static constexpr std::uint8_t armed_stance = level::creature_stance::fighting;
 
     static std::string name(const ModelLibrary::Animations::Entry& entry) {
         return (entry.number ? std::to_string(*entry.number) + " " : "") + formats::text_of(entry.file.filename());
@@ -567,6 +627,7 @@ private:
     // body the one with the number `first`, of another model with animations in the game's
     // table the first of them.
     void list_animations(std::uint8_t first) {
+        set_.reset();
         if (bodies_.empty()) {
             others_ = library_.animations_of(index_);
             play(others_.listed && !others_.entries.empty() ? 1 : 0);
@@ -602,6 +663,9 @@ private:
     model::Pose pose(std::size_t one_of_the_crowd) const {
         constexpr float seconds_apart = 0.137F;
         const float moment = seconds + static_cast<float>(one_of_the_crowd) * seconds_apart;
+        if (action_) {
+            return model::pose_at(renderer_.drawable(), *set_, playback_, moment);
+        }
         return renderer_.drawable().pose(animation(), moment, once ? 1 : 0);
     }
 
@@ -610,9 +674,42 @@ private:
         return playing ? &*playing : nullptr;
     }
 
+    const model::AnimationSet& body_animations() {
+        if (!set_) {
+            set_ = library_.body_animations(bodies_[body_], style_, renderer_.drawable().models.front());
+        }
+        return *set_;
+    }
+
+    level::Performer performer() {
+        const bool can_fight = fighting_ && body_animations().find(armed_stance) != nullptr;
+        return {bodies_[body_], false, can_fight ? armed_stance : level::creature_stance::at_ease};
+    }
+
+    bool can_do(std::size_t action) {
+        if (bodies_.empty() || renderer_.drawable().models.empty()) {
+            return false;
+        }
+        const auto& plays = library_.actions().plays(action, bodies_[body_]);
+        return std::any_of(plays.begin(), plays.end(), [&](const data::ActionTable::Play& play) {
+            return body_animations().find(play.animation.value_or(performer().stance)) != nullptr;
+        });
+    }
+
+    void report_action() const {
+        constexpr std::array roles{"", " next", " over it", " held over it", " easing out"};
+        std::cout << "  action " << *action_ << ": ";
+        for (std::size_t i = 0; i < playback_.layers.size(); ++i) {
+            const auto& layer = playback_.layers[i];
+            std::cout << (i != 0 ? ", " : "") << int{layer.number} << roles[static_cast<std::size_t>(layer.role)];
+        }
+        std::cout << '\n';
+    }
+
     // 0 for the model's own animation, else one more than an index into `others_.entries`.
     void play(std::size_t choice) {
         playing_ = choice;
+        action_.reset();
         other_.reset();
         seconds = 0;
         if (choice != 0 && !renderer_.drawable().models.empty()) {
@@ -645,6 +742,13 @@ private:
     ModelLibrary::Animations others_;
     std::size_t playing_ = 0;
     std::optional<model::Animation> other_;
+    // The animations of the body on show, read once it does an action.
+    std::optional<model::AnimationSet> set_;
+    // What the body plays while it does actions, in place of one animation.
+    std::optional<std::size_t> action_;
+    model::Playback playback_;
+    bool fighting_ = false;
+    std::minstd_rand random_;
 };
 
 void apply(const Options& options, render::ModelRenderer& renderer) {
@@ -664,6 +768,9 @@ void open(Stage& stage, const Options& options, const ModelLibrary& library, std
     }
     if (animation) {
         stage.play_file(library.files()[*animation]);
+    }
+    if (options.action && !stage.act(*options.action)) {
+        throw std::runtime_error("the model on show is not a body with an action " + std::to_string(*options.action));
     }
 }
 
@@ -773,13 +880,23 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
                     name_window();
                     break;
                 case SDLK_O:
-                    stage.once = !stage.once;
-                    stage.seconds = 0;
-                    stage.update_poses();
+                    stage.toggle_once();
                     name_window();
                     break;
                 case SDLK_B:
                     stage.next_body();
+                    name_window();
+                    break;
+                case SDLK_A:
+                    stage.act_next((event.key.mod & SDL_KMOD_SHIFT) == 0);
+                    name_window();
+                    break;
+                case SDLK_D:
+                    stage.act_again();
+                    name_window();
+                    break;
+                case SDLK_F:
+                    stage.toggle_fight();
                     name_window();
                     break;
                 case SDLK_S:

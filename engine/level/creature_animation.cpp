@@ -1,0 +1,90 @@
+#include "engine/level/creature_animation.h"
+
+#include <algorithm>
+#include <initializer_list>
+
+namespace odl::level {
+
+namespace {
+
+using model::Playback;
+using Role = Playback::Role;
+using Way = data::ActionTable::Way;
+
+bool among(std::uint8_t number, std::initializer_list<std::uint8_t> numbers) {
+    return std::find(numbers.begin(), numbers.end(), number) != numbers.end();
+}
+
+bool in_a_fight(std::uint8_t stance) {
+    return among(stance, {creature_stance::fighting, creature_stance::fighting_with_bow});
+}
+
+// Looks around and turns on the spot.
+bool passes_the_time(std::uint8_t number) {
+    return among(number, {70, 71, 73, 74, 75, 85, 86});
+}
+
+bool steps_in_a_fight(std::uint8_t number) {
+    return among(number, {45, 46});
+}
+
+// Before an action over the body the game takes the body out of a fight's stance and steps.
+void make_way(Playback& playback, const model::AnimationSet& set, const data::ActionTable& table,
+              const Performer& creature, double now) {
+    const auto* base = playback.find(Role::Base);
+    if (base == nullptr) {
+        return;
+    }
+    const auto* next = playback.find(Role::Next);
+    if (in_a_fight(base->number) || passes_the_time(base->number) || (next != nullptr && in_a_fight(next->number))) {
+        auto at_ease = creature;
+        if (in_a_fight(creature.stance)) {
+            at_ease.stance = creature_stance::at_ease;
+        }
+        act(playback, set, table, creature_action::stand, at_ease, now);
+    } else if (steps_in_a_fight(base->number)) {
+        act(playback, set, table, creature_action::walk, creature, now);
+    }
+}
+
+} // namespace
+
+bool act(Playback& playback, const model::AnimationSet& set, const data::ActionTable& table, std::size_t action,
+         const Performer& creature, double now, float chance) {
+    const auto& plays = table.plays(action, creature.body);
+    if (plays.empty()) {
+        return false;
+    }
+    const auto picked = static_cast<std::size_t>(std::clamp(chance, 0.0F, 1.0F) * static_cast<float>(plays.size()));
+    const auto& play = plays[std::min(picked, plays.size() - 1)];
+    const auto animation = (creature.mirrored ? play.mirrored : play.animation).value_or(creature.stance);
+    switch (play.way) {
+    case Way::Loop:
+        return playback.play(set, animation, now, 0, play.ease);
+    case Way::Once: {
+        const bool played = playback.play(set, animation, now, 1, play.ease);
+        playback.queue(set, play.next.value_or(creature.stance), now, play.next_ease);
+        return played;
+    }
+    case Way::Over:
+        make_way(playback, set, table, creature, now);
+        return playback.play_over(set, animation, now, play.ease);
+    case Way::Held:
+        make_way(playback, set, table, creature, now);
+        return playback.hold_over(set, animation, now, play.ease);
+    }
+    return false;
+}
+
+void update(Playback& playback, const model::AnimationSet& set, const data::ActionTable& table,
+            const Performer& creature, double now) {
+    const bool was_acting = playback.find(Role::Over) != nullptr;
+    playback.update(now);
+    const auto* base = playback.find(Role::Base);
+    if (was_acting && playback.find(Role::Over) == nullptr && base != nullptr && base->number != creature.stance &&
+        among(base->number, {creature_stance::at_ease, creature_stance::hovering, creature_stance::swimming})) {
+        act(playback, set, table, creature_action::stand, creature, now);
+    }
+}
+
+} // namespace odl::level

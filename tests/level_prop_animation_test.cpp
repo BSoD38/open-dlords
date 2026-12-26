@@ -65,27 +65,28 @@ TEST_CASE("play_of gives the animation of each action of a prop and the one that
 }
 
 TEST_CASE("act has a prop play the animation of an action") {
+    using Layer = Playback::Layer;
+    using Role = Playback::Role;
     const auto set = set_of({100, 101, 102, 103});
     Playback playback;
 
     SUBCASE("once, with the one that loops after it queued for its end") {
         level::act(playback, set, PropAction::TurnOn, chest, 5.0);
-        CHECK(playback == Playback{Playback::Playing{101, 5.0, 1}, Playback::Queued{102, 7.0}});
-        CHECK(playback.at(7.0) == Playback{Playback::Playing{102, 7.0, 0}, std::nullopt});
+        CHECK(playback == Playback{{Layer{Role::Base, 101, 5.0, 7.0, 1}, Layer{Role::Next, 102, 7.0}}});
 
         level::act(playback, set, PropAction::TurnOff, chest, 9.0);
-        CHECK(playback == Playback{Playback::Playing{103, 9.0, 1}, Playback::Queued{100, 11.0}});
+        CHECK(playback == Playback{{Layer{Role::Base, 103, 9.0, 11.0, 1}, Layer{Role::Next, 100, 11.0}}});
     }
     SUBCASE("or looping") {
         level::act(playback, set, PropAction::StayOn, chest, 3.0);
-        CHECK(playback == Playback{Playback::Playing{102, 3.0, 0}, std::nullopt});
+        CHECK(playback == Playback{{Layer{Role::Base, 102, 3.0}}});
         level::act(playback, set, PropAction::StayOff, chest, 4.0);
-        CHECK(playback == Playback{Playback::Playing{100, 4.0, 0}, std::nullopt});
+        CHECK(playback == Playback{{Layer{Role::Base, 100, 4.0}}});
     }
     SUBCASE("in place of what it played and of what was queued") {
         level::act(playback, set, PropAction::TurnOn, chest, 5.0);
         level::act(playback, set, PropAction::StayOff, chest, 5.5);
-        CHECK(playback == Playback{Playback::Playing{100, 5.5, 0}, std::nullopt});
+        CHECK(playback == Playback{{Layer{Role::Base, 100, 5.5}}});
     }
     SUBCASE("a model without the animation of the action plays nothing afterwards") {
         const auto without_a_way_there = set_of({100, 102});
@@ -95,7 +96,7 @@ TEST_CASE("act has a prop play the animation of an action") {
 
         const auto without_what_follows = set_of({100, 101});
         level::act(playback, without_what_follows, PropAction::TurnOn, chest, 5.0);
-        CHECK(playback == Playback{Playback::Playing{101, 5.0, 1}, std::nullopt});
+        CHECK(playback == Playback{{Layer{Role::Base, 101, 5.0, 7.0, 1}}});
     }
     SUBCASE("but a talking head goes on with what it played") {
         constexpr std::uint16_t head = 460;
@@ -104,16 +105,23 @@ TEST_CASE("act has a prop play the animation of an action") {
 
         // What is queued after an animation that loops without end never starts.
         level::act(playback, of_a_head, PropAction::TurnOn, head, 5.0);
-        REQUIRE(playback.playing == Playback::Playing{100, 0.0, 0});
-        REQUIRE(playback.queued);
-        CHECK(playback.queued->number == 102);
-        CHECK(playback.at(1e9).playing == Playback::Playing{100, 0.0, 0});
+        CHECK(playback == Playback{{Layer{Role::Base, 100, 0.0}, Layer{Role::Next, 102, Playback::never}}});
 
+        // Eased from one to the next over half a second, as from every animation to that of an action.
         level::act(playback, of_a_head, PropAction::StayOn, head, 6.0);
-        CHECK(playback == Playback{Playback::Playing{102, 6.0, 0}, std::nullopt});
+        REQUIRE(playback.layers.size() == 2);
+        CHECK(playback.find(Role::Leaving)->number == 100);
+        CHECK(playback.find(Role::Leaving)->ends == 6.5);
+        CHECK(playback.find(Role::Base)->number == 102);
+        CHECK(playback.find(Role::Base)->weight_at(6.25) == doctest::Approx(0.5F));
+
         level::act(playback, of_a_head, PropAction::TalkShort, head, 8.0);
-        CHECK(playback == Playback{Playback::Playing{90, 8.0, 1}, Playback::Queued{102, 10.0}});
-        level::act(playback, of_a_head, PropAction::TalkLong, head, 8.5);
-        CHECK(playback == Playback{Playback::Playing{90, 8.0, 1}, Playback::Queued{102, 10.0}});
+        CHECK(playback.find(Role::Base)->number == 90);
+        CHECK(playback.find(Role::Base)->ends == 10.0);
+        // The one that follows is not eased in.
+        CHECK(*playback.find(Role::Next) == Layer{Role::Next, 102, 10.0});
+        const auto before = playback;
+        level::act(playback, of_a_head, PropAction::TalkLong, head, 8.25);
+        CHECK(playback == before);
     }
 }

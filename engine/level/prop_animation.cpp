@@ -63,7 +63,7 @@ void act(model::Playback& playback, const model::AnimationSet& set, PropAction a
     if (play.stops_the_rest) {
         playback.stop();
     }
-    playback.play(set, play.animation, now, play.then ? 1 : 0);
+    playback.play(set, play.animation, now, play.then ? 1 : 0, play.ease);
     if (play.then) {
         playback.queue(set, *play.then, now);
     }

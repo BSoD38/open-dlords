@@ -1,3 +1,4 @@
+#include "action_code.h"
 #include "attachment_code.h"
 #include "body_code.h"
 #include "byte_builder.h"
@@ -12,6 +13,7 @@
 #include "temporary_directory.h"
 #include "texture_name_code.h"
 
+#include "engine/data/action_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/body_texture_table.h"
@@ -36,6 +38,7 @@
 #include "engine/importer/pe_image.h"
 #include "engine/importer/prop_light_extraction.h"
 #include "engine/importer/effect_extraction.h"
+#include "engine/importer/action_extraction.h"
 #include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/sprite_extraction.h"
 #include "engine/importer/texture_extraction.h"
@@ -55,6 +58,7 @@
 #include <vector>
 
 using namespace odl::importer;
+using odl::data::ActionTable;
 using odl::data::AttachmentTable;
 using odl::data::Body;
 using odl::data::BodyTable;
@@ -190,6 +194,17 @@ TEST_CASE("X86Machine") {
         CHECK(u32_at(machine, 0x402008) == 0xFFFFFFF1);
         CHECK(u32_at(machine, 0x40200C) == 0xFFFFFFFF);
         CHECK(u32_at(machine, 0x402014) == 42);
+    }
+    SUBCASE("sets a byte by a condition") {
+        // mov eax,-1; cmp ecx,ecx; sete al; mov [0x402000],eax; setb byte [0x402004]; setae ah; mov [0x402008],eax; ret
+        const auto image = image_with("b8 ff ff ff ff 39 c9 0f 94 c0 a3 00 20 40 00 0f 92 05 04 20 40 00 "
+                                      "0f 93 c4 a3 08 20 40 00 c3");
+        X86Machine machine(image);
+        machine.write_u32(0x402004, 0x55555555);
+        machine.call(code_address, step_limit);
+        CHECK(u32_at(machine, 0x402000) == 0xFFFFFF01);
+        CHECK(u32_at(machine, 0x402004) == 0x55555500);
+        CHECK(u32_at(machine, 0x402008) == 0xFFFF0101);
     }
     SUBCASE("takes square roots, sines and cosines, and stores doubles and integers") {
         // fld dword [0x402100]; fsqrt; fst qword [0x402000]; fistp dword [0x402008]
@@ -616,6 +631,19 @@ TEST_CASE("x86 decoding") {
         CHECK(cut_short.cosine);
         CHECK(!x86_follow_routine(image, data_address + 0x1000).whole);
     }
+    SUBCASE("follows a jump into a table to every entry that leads into the routine") {
+        // jmp [ecx*4+table]; first: ret 4; second: fsqrt; ret 4; and the table: first, second, 0
+        const auto image =
+            image_with("ff 24 8d 0f 10 40 00 c2 04 00 d9 fa c2 04 00 07 10 40 00 0a 10 40 00 00 00 00 00 d9 fe c3");
+        const auto flow = x86_follow_routine(image, code_address);
+        CHECK(!flow.whole);
+        CHECK(flow.instructions == 4);
+        CHECK(flow.stack_release == 4);
+        CHECK(flow.square_root);
+        CHECK(!flow.sine);
+        // A table at the very end of the image.
+        CHECK(x86_follow_routine(image_with("ff 24 8d fc 2f 40 00"), code_address).instructions == 1);
+    }
     SUBCASE("notes the call targets and the tables indexed") {
         // call +3; mov eax,[ecx*4+0x402100]; jmp [eax*4+0x402200]; mov eax,[ecx*8+0x402300];
         // mov eax,[ebx+ecx*4+0x10]; mov eax,[0x402400]; call -34; ret
@@ -732,7 +760,9 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                   true},
                                  {".bss6", 0x2B000, 0x1000, {}, false},
                                  {".text12", 0x2C000, 0x1000, effect_models, true},
-                                 {".bss7", 0x2D000, 0x1000, {}, false}});
+                                 {".bss7", 0x2D000, 0x1000, {}, false},
+                                 {".text13", 0x2E000, 0x1000, build_action_code(0x42E000, 0x42F000), true},
+                                 {".bss8", 0x2F000, test_action_memory_size, {}, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -952,6 +982,62 @@ TEST_CASE("extract_sprite_kinds") {
         fails_with({"REED_B.AL8", 900.0F, 0.5F, "x"});
         CHECK_THROWS_WITH_AS(extract_sprite_kinds(image_with_sprites({})), "sprite kinds: the table is empty",
                              FormatError);
+    }
+}
+
+PeImage image_with_actions(const TestActionCode& shape = {}) {
+    return PeImage::parse(
+        build_pe(image_base, {{".text", 0x1000, 0x1000, build_action_code(code_address, data_address, shape), true},
+                              {".bss", 0x2000, test_action_memory_size, {}, false}}));
+}
+
+TEST_CASE("extract_actions") {
+    using Way = ActionTable::Way;
+    using Play = ActionTable::Play;
+
+    SUBCASE("runs both routines for every action, body and random number") {
+        const auto table = extract_actions(image_with_actions(), 6);
+        REQUIRE(table.actions.size() == 7);
+        CHECK(table.plays(0, 4) == ActionTable::Plays{Play{Way::Over, 33, 33, std::nullopt, 0.5F, 0.0F}});
+        REQUIRE(table.actions[0].exceptions.size() == 1);
+        CHECK(table.actions[0].exceptions[0].bodies == std::vector<std::uint16_t>{3, 5});
+        CHECK(table.plays(0, 3) == ActionTable::Plays{Play{Way::Once, 33, 33, std::nullopt, 0.25F, 0.125F}});
+        CHECK(table.plays(1, 0) == ActionTable::Plays{Play{Way::Held, 34, 34, std::nullopt, 0.75F, 0.0F}});
+        CHECK(table.plays(2, 0) == ActionTable::Plays{Play{Way::Once, 35, 36, 0, 0.5F, 0.25F}});
+        CHECK(table.plays(3, 0) ==
+              ActionTable::Plays{Play{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.5F, 0.0F}});
+        CHECK(table.plays(4, 0) == ActionTable::Plays{Play{Way::Once, 41, 41, 43, 0.5F, 0.5F},
+                                                      Play{Way::Once, 42, 42, 44, 0.5F, 0.5F}});
+        CHECK(table.plays(5, 0).empty());
+        CHECK(table.plays(6, 0) == ActionTable::Plays{Play{Way::Loop, 52, 52, std::nullopt, 0.0F, 0.0F}});
+        CHECK(std::all_of(table.actions.begin() + 1, table.actions.end(),
+                          [](const auto& action) { return action.exceptions.empty(); }));
+        CHECK(table.source == odl::data::SourceId{});
+    }
+    SUBCASE("leaves out the exceptions of bodies past the last") {
+        CHECK(extract_actions(image_with_actions(), 3).actions[0].exceptions.empty());
+    }
+    SUBCASE("reports code that it does not know") {
+        TestActionCode silent;
+        silent.over_message = "SetDAKModelPartAnimation: Failure %d";
+        CHECK_THROWS_WITH_AS(extract_actions(image_with_actions(silent), 6),
+                             "actions: no routine in the executable has a creature do an action", FormatError);
+        TestActionCode twice;
+        twice.times = 2;
+        CHECK_THROWS_WITH_AS(extract_actions(image_with_actions(twice), 6),
+                             "actions: an action played in a way the importer does not know", FormatError);
+        TestActionCode resting_twice;
+        resting_twice.resting_times = 2;
+        CHECK_THROWS_WITH_AS(extract_actions(image_with_actions(resting_twice), 6),
+                             "actions: an action played in a way the importer does not know", FormatError);
+        TestActionCode same_number;
+        same_number.first_state = 0;
+        CHECK_THROWS_WITH_AS(extract_actions(image_with_actions(same_number), 6),
+                             "actions: two routines in the executable have a creature do the same action", FormatError);
+        TestActionCode past_the_last;
+        past_the_last.resting = 256;
+        CHECK_THROWS_WITH_AS(extract_actions(image_with_actions(past_the_last), 6),
+                             "actions: an action with an animation that no body can have", FormatError);
     }
 }
 
@@ -1818,6 +1904,10 @@ TEST_CASE("import") {
         REQUIRE(body_textures.armour_set_of.size() == 7);
         CHECK(body_textures.armour(5, 2, BodyTextureTable::Legs)->substitute == "wK02Legs");
         CHECK(body_textures.variants.size() == 2);
+
+        const auto actions = ActionTable::parse(odl::formats::read_file(imported.path / ActionTable::file_name));
+        CHECK(actions.source == odl::data::SourceId::of(executable));
+        CHECK(actions.plays(4, 0).size() == 2);
 
         const auto sky_models = SkyModelTable::parse(odl::formats::read_file(imported.path / SkyModelTable::file_name));
         CHECK(sky_models.source == odl::data::SourceId::of(executable));

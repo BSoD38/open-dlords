@@ -164,6 +164,8 @@ struct Drawable {
     // them. The game plays an animation on the first model alone: the bones of the others keep
     // their own local transforms, and so do those of the first without an animation.
     Pose pose(const Animation* playing, float seconds, std::uint32_t loops = 0) const;
+    // The pose with the bones of the first model at those local transforms.
+    Pose pose(std::span<const formats::Gr2Transform> local_pose) const;
     // The pose at the start of the file's own animation: how the game shows a model it has just made.
     Pose initial_pose() const { return pose(animation ? &*animation : nullptr, 0.0F); }
 

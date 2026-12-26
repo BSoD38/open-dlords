@@ -2,8 +2,8 @@
 
 #include "engine/formats/byte_reader.h"
 #include "engine/importer/body_extraction.h"
+#include "engine/importer/code.h"
 #include "engine/importer/code_search.h"
-#include "engine/importer/x86_decode.h"
 #include "engine/importer/x86_machine.h"
 
 #include <algorithm>
@@ -14,7 +14,6 @@
 #include <set>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -27,7 +26,6 @@ namespace {
 
 constexpr std::string_view first_socket = "HandRBase";
 constexpr std::string_view attach_message = "DAK: INVALID ATTACHITEM RECORD FOR OBJECT: %d";
-constexpr std::uint32_t longest_routine = 0x4000;
 constexpr std::uint64_t step_limit = 100'000;
 constexpr std::uint32_t page_size = 4096;
 // The routine that dresses a creature has at least this many call sites of the attach routine.
@@ -82,64 +80,6 @@ std::vector<std::string> sockets_of(const PeImage& image) {
     }
     return longest;
 }
-
-class Code {
-public:
-    explicit Code(const PeImage& image) : image_(image) {}
-
-    const PeImage& image() const { return image_; }
-
-    const X86Flow& flow(std::uint32_t entry) {
-        auto found = flows_.find(entry);
-        if (found == flows_.end()) {
-            found = flows_.emplace(entry, x86_follow_routine(image_, entry)).first;
-        }
-        return found->second;
-    }
-
-    // The callers of `target`, each with its number of call sites.
-    std::map<std::uint32_t, std::size_t> callers_of(std::uint32_t target) {
-        std::map<std::uint32_t, std::size_t> callers;
-        for (const auto& section : image_.sections()) {
-            if (!section.executable) {
-                continue;
-            }
-            for (const auto site : calls_to(image_, section, target)) {
-                for (const auto entry : call_targets_up_to(image_, section, site)) {
-                    if (site - entry > longest_routine) {
-                        break;
-                    }
-                    const auto& sites = flow(entry).call_sites;
-                    if (std::find(sites.begin(), sites.end(), site) != sites.end()) {
-                        ++callers[entry];
-                        break;
-                    }
-                }
-            }
-        }
-        return callers;
-    }
-
-    std::vector<std::uint32_t> routines_called_by(std::uint32_t entry) {
-        auto targets = flow(entry).call_targets;
-        std::sort(targets.begin(), targets.end());
-        targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
-        return targets;
-    }
-
-    std::uint32_t stack_release_of(std::uint32_t target) {
-        try {
-            return stack_releases_.of(target);
-        } catch (const FormatError&) {
-            return 0;
-        }
-    }
-
-private:
-    const PeImage& image_;
-    std::unordered_map<std::uint32_t, X86Flow> flows_;
-    StackReleases stack_releases_{image_};
-};
 
 struct Run {
     std::uint32_t result = 0;
@@ -504,7 +444,7 @@ struct Dressing {
 // routine that dresses a creature calls it for one place after another.
 Dressing dressing_routines(Code& code) {
     const auto& image = code.image();
-    for (const auto& mention : routines_mentioning(image, find_text(image, attach_message), longest_routine)) {
+    for (const auto& mention : routines_mentioning(image, find_text(image, attach_message), Code::longest_routine)) {
         const auto callers = code.callers_of(mention.entry);
         const auto busiest = std::max_element(callers.begin(), callers.end(),
                                               [](const auto& a, const auto& b) { return a.second < b.second; });

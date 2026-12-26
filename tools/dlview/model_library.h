@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/action_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/body_texture_table.h"
@@ -70,6 +71,12 @@ public:
     // weapon over them. Those whose file the game does not have are left out.
     Animations animations_of_body(std::size_t body, std::optional<std::uint8_t> style) const;
 
+    // The same bound to `model`, the first of the body's file.
+    odl::model::AnimationSet body_animations(std::size_t body, std::optional<std::uint8_t> style,
+                                             const odl::model::Model& model) const;
+    // What creatures play for each action.
+    const odl::data::ActionTable& actions() const { return actions_; }
+
     const odl::data::ModelTable& models() const { return table_; }
     // The index in `files` of the file the game opens for a model of its table. Nothing when the
     // game has no such file.
@@ -133,6 +140,7 @@ private:
     odl::data::TextureRules rules_;
     odl::data::ModelTable table_;
     odl::data::BodyTable bodies_;
+    odl::data::ActionTable actions_;
     odl::data::ItemTable items_;
     odl::data::ItemModelTable item_models_;
     odl::data::AttachmentTable attachments_;

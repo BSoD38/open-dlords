@@ -8,11 +8,11 @@
 
 #include <array>
 #include <cstdint>
-#include <limits>
 #include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace odl;
@@ -20,6 +20,8 @@ using formats::Gr2Scene;
 using model::AnimationSet;
 using model::Drawable;
 using model::Playback;
+using Layer = Playback::Layer;
+using Role = Playback::Role;
 
 namespace {
 
@@ -223,42 +225,57 @@ TEST_CASE("Playback plays one animation of a set and queues the one that loops a
     data::Model entry;
     entry.animations = {{100, "off"}, {101, "opening"}, {102, "on"}};
     const auto set = AnimationSet::of(entry, model, reading(files));
-    constexpr double never = std::numeric_limits<double>::infinity();
+    const auto updated = [](Playback playback, double now) {
+        playback.update(now);
+        return playback;
+    };
 
     Playback playback;
     CHECK_FALSE(playback.play(set, 99, 1.0));
-    CHECK(playback == Playback{});
     CHECK_FALSE(playback.queue(set, 102, 1.0));
+    CHECK_FALSE(playback.play_over(set, 99, 1.0));
+    CHECK_FALSE(playback.hold_over(set, 99, 1.0));
+    playback.let_go(1.0, 0.5F);
     CHECK(playback == Playback{});
+    CHECK(playback.holds_still(set));
 
     REQUIRE(playback.play(set, 101, 1.0, 1));
-    CHECK(playback.playing == Playback::Playing{101, 1.0, 1});
-    CHECK_FALSE(playback.queued);
-    CHECK(playback.at(99.0) == playback);
+    CHECK(playback == Playback{{Layer{Role::Base, 101, 1.0, 4.0, 1}}});
+    CHECK(updated(playback, 3.99) == playback);
+    CHECK_FALSE(playback.holds_still(set));
 
     SUBCASE("the queued animation starts when the other has been played as often as asked") {
         REQUIRE(playback.queue(set, 102, 1.5));
-        CHECK(playback.queued == Playback::Queued{102, 4.0});
-        CHECK(playback.at(3.99) == playback);
-        CHECK(playback.at(4.0) == Playback{Playback::Playing{102, 4.0, 0}, std::nullopt});
-        CHECK(playback.at(50.0) == Playback{Playback::Playing{102, 4.0, 0}, std::nullopt});
+        REQUIRE(playback.find(Role::Next));
+        CHECK(*playback.find(Role::Next) == Layer{Role::Next, 102, 4.0});
+        CHECK(updated(playback, 3.99) == playback);
+        CHECK(updated(playback, 4.0) == Playback{{Layer{Role::Base, 102, 4.0}}});
+        CHECK(updated(playback, 50.0) == Playback{{Layer{Role::Base, 102, 4.0}}});
+        CHECK(updated(playback, 50.0).holds_still(set));
 
         REQUIRE(playback.play(set, 101, 1.0, 2));
-        CHECK_FALSE(playback.queued);
+        CHECK_FALSE(playback.find(Role::Next));
         REQUIRE(playback.queue(set, 100, 2.0));
-        CHECK(playback.queued == Playback::Queued{100, 7.0});
+        CHECK(playback.find(Role::Next)->started == 7.0);
+        REQUIRE(playback.queue(set, 102, 2.0));
+        CHECK(playback.layers.size() == 2);
+        CHECK(playback.find(Role::Next)->number == 102);
     }
     SUBCASE("at once after an animation that has ended") {
         REQUIRE(playback.queue(set, 102, 9.0));
-        CHECK(playback.queued == Playback::Queued{102, 9.0});
-        CHECK(playback.at(9.0).playing == Playback::Playing{102, 9.0, 0});
+        CHECK(*playback.find(Role::Next) == Layer{Role::Next, 102, 9.0});
+        CHECK(*updated(playback, 9.0).find(Role::Base) == Layer{Role::Base, 102, 9.0});
     }
     SUBCASE("and never after one that loops without end") {
         REQUIRE(playback.play(set, 100, 2.0));
-        CHECK(playback.playing == Playback::Playing{100, 2.0, 0});
-        REQUIRE(playback.queue(set, 102, 3.0));
-        CHECK(playback.queued == Playback::Queued{102, never});
-        CHECK(playback.at(1e12) == playback);
+        CHECK(playback == Playback{{Layer{Role::Base, 100, 2.0}}});
+        REQUIRE(playback.queue(set, 102, 3.0, 0.5F));
+        CHECK(*playback.find(Role::Next) == Layer{Role::Next, 102, Playback::never});
+        CHECK(updated(playback, 1e12) == playback);
+        CHECK(playback.find(Role::Next)->weight_at(1e12) == 0.0F);
+        CHECK(playback.holds_still(set));
+        REQUIRE(playback.queue(set, 101, 3.0));
+        CHECK(playback.holds_still(set));
     }
     SUBCASE("a number that the set lacks changes nothing") {
         REQUIRE(playback.queue(set, 102, 1.5));
@@ -270,10 +287,157 @@ TEST_CASE("Playback plays one animation of a set and queues the one that loops a
     SUBCASE("playing another animation drops the queued one, and stopping drops both") {
         REQUIRE(playback.queue(set, 102, 1.5));
         REQUIRE(playback.play(set, 100, 2.0));
-        CHECK(playback == Playback{Playback::Playing{100, 2.0, 0}, std::nullopt});
+        CHECK(playback == Playback{{Layer{Role::Base, 100, 2.0}}});
         REQUIRE(playback.queue(set, 102, 2.0));
         playback.stop();
         CHECK(playback == Playback{});
+    }
+}
+
+TEST_CASE("Playback eases what it plays in and what that replaces out") {
+    const auto model = built(boned()).models.front();
+    Files files{{"stand", moving({1, 1})}, {"strike", moving({1, 5, 9, 13, 17})}, {"wince", moving({2, 2})}};
+    data::Model entry;
+    entry.animations = {{0, "stand"}, {10, "strike"}, {11, "wince"}};
+    const auto set = AnimationSet::of(entry, model, reading(files));
+    Playback playback;
+    REQUIRE(playback.play(set, 0, 0.0));
+    const auto weight = [&](Role role, double now) {
+        const auto* layer = playback.find(role);
+        REQUIRE(layer);
+        return doctest::Approx(layer->weight_at(now));
+    };
+
+    SUBCASE("the base over the time asked for, and out again at its end") {
+        REQUIRE(playback.play(set, 10, 1.0, 1, 0.5F));
+        CHECK(0.0F == weight(Role::Base, 1.0));
+        CHECK(0.15625F == weight(Role::Base, 1.125));
+        CHECK(0.5F == weight(Role::Base, 1.25));
+        CHECK(1.0F == weight(Role::Base, 1.5));
+        CHECK(1.0F == weight(Role::Base, 4.5));
+        CHECK(0.84375F == weight(Role::Base, 4.625));
+        CHECK(0.0F == weight(Role::Base, 5.0));
+        CHECK(1.0F == weight(Role::Leaving, 1.0));
+        CHECK(0.12875F == weight(Role::Leaving, 1.25));
+        CHECK(0.0F == weight(Role::Leaving, 1.5));
+
+        REQUIRE(playback.queue(set, 0, 1.0, 0.25F));
+        CHECK(0.0F == weight(Role::Next, 4.7));
+        CHECK(0.5F == weight(Role::Next, 4.875));
+        CHECK(1.0F == weight(Role::Next, 5.0));
+        // Queued with less time left than its easing takes.
+        REQUIRE(playback.queue(set, 0, 4.875, 0.25F));
+        CHECK(playback.find(Role::Next)->started == 4.875);
+        CHECK(0.0F == weight(Role::Next, 4.875));
+
+        playback.update(1.5);
+        CHECK_FALSE(playback.find(Role::Leaving));
+        CHECK_FALSE(playback.find(Role::Base)->in);
+        CHECK(1.0F == weight(Role::Base, 1.5));
+    }
+    SUBCASE("which keeps a still animation from holding still") {
+        playback.stop();
+        REQUIRE(playback.play(set, 11, 1.0, 0, 0.5F));
+        CHECK_FALSE(playback.holds_still(set));
+        playback.update(1.5);
+        CHECK(playback.holds_still(set));
+    }
+    SUBCASE("one that is replaced while it is eased in leaves from where it was") {
+        REQUIRE(playback.play(set, 10, 1.0, 0, 0.5F));
+        REQUIRE(playback.play(set, 0, 1.25, 0, 0.5F));
+        REQUIRE(playback.layers.size() == 3);
+        CHECK(playback.layers[1].number == 10);
+        CHECK(playback.layers[1].weight_at(1.25) == doctest::Approx(0.5F));
+        CHECK(playback.layers[1].weight_at(1.5) == doctest::Approx(0.06625F));
+        CHECK_FALSE(playback.holds_still(set));
+        playback.update(1.75);
+        CHECK(playback == Playback{{Layer{Role::Base, 0, 1.25}}});
+    }
+    SUBCASE("an animation shorter than its easing is only eased out") {
+        REQUIRE(playback.play(set, 11, 1.0, 1, 2.0F));
+        CHECK(0.5F == weight(Role::Base, 1.0));
+        CHECK(0.0F == weight(Role::Base, 2.0));
+    }
+    SUBCASE("what plays over the base outweighs it, and is eased out over its last half second") {
+        REQUIRE(playback.play_over(set, 10, 1.0, 0.25F));
+        CHECK(1.0F == weight(Role::Base, 2.0));
+        CHECK(0.0F == weight(Role::Over, 1.0));
+        CHECK(12.875F == weight(Role::Over, 1.125));
+        CHECK(100.0F == weight(Role::Over, 2.0));
+        CHECK(100.0F == weight(Role::Over, 4.5));
+        CHECK(12.875F == weight(Role::Over, 4.75));
+        CHECK(0.0F == weight(Role::Over, 5.0));
+
+        // The time that is left to it is shorter than the easing of what replaces it.
+        REQUIRE(playback.play_over(set, 11, 4.875, 0.25F));
+        CHECK(playback.find(Role::Leaving)->ends == 5.0);
+        CHECK(playback.find(Role::Over)->number == 11);
+        playback.update(6.0);
+        CHECK(playback == Playback{{Layer{Role::Base, 0, 0.0}}});
+    }
+    SUBCASE("what is held over the base stays until it is let go") {
+        REQUIRE(playback.hold_over(set, 11, 1.0, 0.25F));
+        CHECK(6.4375F == weight(Role::Held, 1.125));
+        CHECK(50.0F == weight(Role::Held, 1000.0));
+        REQUIRE(playback.play_over(set, 10, 1.5));
+        CHECK(playback.find(Role::Held));
+        playback.let_go(2.0, 0.5F);
+        CHECK_FALSE(playback.find(Role::Held));
+        CHECK(50.0F == weight(Role::Leaving, 2.0));
+        CHECK(0.0F == weight(Role::Leaving, 2.5));
+
+        REQUIRE(playback.hold_over(set, 11, 3.0));
+        playback.let_go(3.5, 0.0F);
+        CHECK_FALSE(playback.find(Role::Held));
+    }
+}
+
+TEST_CASE("blended_pose gives each bone the average of the animations that move it") {
+    auto scene = boned();
+    formats::Gr2Transform other;
+    other.position = {0, 7, 0};
+    scene.skeletons[0].bones.push_back({"other", 0, other, no_change});
+    const auto model = built(scene).models.front();
+    const auto bound = [&](const Gr2Scene& file) { return model::Animation::bind(file, 0, model).value(); };
+    const auto low = bound(moving({2, 2}));
+    const auto high = bound(moving({6, 6}));
+    auto elsewhere_file = moving({4, 4});
+    elsewhere_file.track_groups[0].transform_tracks[0].name = "other";
+    const auto elsewhere = bound(elsewhere_file);
+    using Playing = std::vector<model::Weighted>;
+    const auto xs = [&](const Playing& playing) {
+        const auto pose = model::blended_pose(model, playing);
+        return std::array{pose.at(0).position[0], pose.at(1).position[0]};
+    };
+
+    CHECK(xs({{&low, 0.0F, 0, 1.0F}, {&high, 0.0F, 0, 3.0F}})[0] == doctest::Approx(5.0F));
+    CHECK(xs({{&low, 0.0F, 0, 1.0F}, {&elsewhere, 0.0F, 0, 100.0F}}) == std::array{2.0F, 4.0F});
+    CHECK(xs({}) == std::array{10.0F, 0.0F});
+
+    SUBCASE("with the bone's own transform where they weigh too little") {
+        CHECK(xs({{&low, 0.0F, 0, 0.05F}})[0] == doctest::Approx(8.0F));
+        CHECK(xs({{&low, 0.0F, 0, 0.2F}})[0] == doctest::Approx(2.0F));
+        CHECK(xs({{&low, 0.0F, 0, 0.05F}, {&high, 0.0F, 0, 0.05F}})[0] == doctest::Approx(7.0F));
+        CHECK(xs({{&low, 0.0F, 0, 0.05F}, {&high, 0.0F, 0, 0.5F}})[1] == 0.0F);
+    }
+    SUBCASE("a quaternion and its opposite are one rotation, and a blend is a unit quaternion") {
+        const auto turned = [&](std::vector<float> quaternion) {
+            auto file = moving({0, 0});
+            file.track_groups[0].transform_tracks[0].orientation = {0, {0.0F}, std::move(quaternion)};
+            return bound(file);
+        };
+        const auto still = turned({0, 0, 0, -1});
+        const auto quarter = turned({0, 0, 1, 1});
+        const auto pose = model::blended_pose(model, Playing{{&still, 0.0F, 0, 1.0F}, {&quarter, 0.0F, 0, 1.0F}});
+        CHECK(pose[0].orientation[2] == doctest::Approx(0.382683F));
+        CHECK(pose[0].orientation[3] == doctest::Approx(0.923880F));
+    }
+    SUBCASE("scale and shear are averaged too") {
+        auto file = moving({0, 0});
+        file.track_groups[0].transform_tracks[0].scale_shear = {0, {0.0F}, {3, 0, 0, 0, 3, 0, 0, 0, 3}};
+        const auto large = bound(file);
+        const auto pose = model::blended_pose(model, Playing{{&low, 0.0F, 0, 1.0F}, {&large, 0.0F, 0, 1.0F}});
+        CHECK(pose[0].scale_shear == std::array<float, 9>{2, 0, 0, 0, 2, 0, 0, 0, 2});
     }
 }
 
@@ -293,9 +457,10 @@ TEST_CASE("pose_at poses a model by what it plays at a time") {
     REQUIRE(playback.play(set, 101, 1.0, 1));
     CHECK(x_at(playback, 1.0) == doctest::Approx(0.0F));
     CHECK(x_at(playback, 1.5) == doctest::Approx(4.0F));
-    CHECK(x_at(playback, 3.0) == doctest::Approx(16.0F));
-    // Played once with nothing queued, it holds its end.
-    CHECK(x_at(playback, 40.0) == doctest::Approx(16.0F));
+    CHECK(x_at(playback, 2.99) == doctest::Approx(15.92F));
+    // Played once with nothing queued, it leaves the skeleton's own pose behind.
+    CHECK(x_at(playback, 3.0) == doctest::Approx(10.0F));
+    CHECK(x_at(playback, 40.0) == doctest::Approx(10.0F));
 
     REQUIRE(playback.queue(set, 102, 1.0));
     CHECK(x_at(playback, 2.5) == doctest::Approx(12.0F));
@@ -308,6 +473,13 @@ TEST_CASE("pose_at poses a model by what it plays at a time") {
         REQUIRE(playback.play(set, 101, 0.0));
         CHECK(x_at(playback, 1.0) == doctest::Approx(8.0F));
         CHECK(x_at(playback, 3.0) == doctest::Approx(8.0F));
+    }
+    SUBCASE("from one animation to the next over the time asked for") {
+        REQUIRE(playback.play(set, 102, 3.5, 0, 0.5F));
+        // The old one, at 22 and 24, has the weights 1 and 0.12875 against 0 and 0.5.
+        CHECK(x_at(playback, 3.5) == doctest::Approx(22.0F));
+        CHECK(x_at(playback, 3.75) == doctest::Approx((0.12875F * 23.0F + 0.5F * 21.0F) / 0.62875F));
+        CHECK(x_at(playback, 4.0) == doctest::Approx(22.0F));
     }
     SUBCASE("an animation that the set lacks leaves the model as its skeleton holds it") {
         CHECK(x_of(drawable, model::pose_at(drawable, AnimationSet{}, playback, 2.0)) == doctest::Approx(10.0F));
