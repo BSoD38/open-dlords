@@ -144,7 +144,10 @@
 - [x] Standalone viewer: the light factors that some kinds of props have for themselves
 - [x] Standalone viewer: the props of a level set down on its floors as the game sets them
       down ([formats/level.md](formats/level.md#props))
-- [ ] Standalone viewer: the animations and states of props
+- [x] When the game plays which animation of a prop, read from the Collector's Edition
+      ([systems/prop-animation.md](systems/prop-animation.md))
+- [x] Standalone viewer: the animations and states of props: what loops, what turns on
+      and off, and the second model of what breaks ([viewer.md](viewer.md#levels))
 - [x] Standalone viewer: the light the party carries and a level's fog
 - [x] Standalone viewer: a level's doors, opening and shutting
 - [x] Standalone viewer: a level's water and lava

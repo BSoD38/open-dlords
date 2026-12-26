@@ -325,7 +325,8 @@ what is said of [such a prop](#a-prop) holds for it but for this:
 
 209 kinds are placed. Eight are trees and bushes with [leaves](model-drawing.md#leaves).
 The models of 15 have animations, a chest's lid and a flag's cloth among them, and such a
-prop starts at the start of its first one. Sixteen kinds have an emitter, for the fire of
+prop [starts in its first one](prop-animation.md#a-new-prop) and loops it. Ten of the
+placed models move so. Sixteen kinds have an emitter, for the fire of
 a camp or the flame of a torch, a lantern or a fire pot, and most of those carry a
 [light](../formats/prop-lights.md).
 
@@ -664,8 +665,8 @@ blocks it keeps.
 It does not yet draw:
 
 - What a placed prop emits, such as the fire of a camp, and the second model of a kind that
-  has one. An animated placed prop is posed at the start of its model's own animation, as [in
-  a level](level-drawing.md#what-the-code-here-does).
+  has one. A placed prop loops the animation it starts in, all props of a model in one
+  pose, and nothing turns one on.
 - The dimming of one gate's sun by the player's position.
 - The lights of what flies and flares (`0044f740`), on the ground and on the models.
 - The Steam release's weather, which greys the fog, and its

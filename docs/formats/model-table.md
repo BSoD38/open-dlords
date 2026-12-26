@@ -79,7 +79,9 @@ the model has none.
 
 The numbers are the same from model to model: 100 to 103 for the states of a prop and the
 moves between them, such as a chest that is closed, opening and open, and 90 to 93 for the
-talking and twitching of the head on a chest. A model has seven animations at most.
+talking and twitching of the head on a chest. A model has seven animations at most. Every
+chain starts with 100, and [prop-animation.md](../systems/prop-animation.md) has when the
+game plays which.
 
 ### Leaves
 

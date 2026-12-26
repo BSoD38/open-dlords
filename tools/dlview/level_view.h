@@ -33,6 +33,8 @@ struct LevelOptions {
     bool items = true;
     // How far open the doors are at first, from 0 for shut to 1 for open.
     float doors = 0.0F;
+    // Whether the props that can be turned on are, from the moment the level is shown.
+    bool props_on = false;
     bool water = true;
     // The light that a member of the party would carry at the camera position.
     bool party_light = true;

@@ -59,9 +59,12 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
                 ++placed.set_down;
             }
         }
+        const auto second = static_cast<std::size_t>(std::max<std::int16_t>(kind.second_model, 0));
+        const bool has_second = second != 0 && second < models.models.size() && !models.models[second].file.empty();
         placed.props.push_back({object.number, number, position, object.angles,
                                 model::world_transform(position, object.angles, models.models[number].scale),
-                                object.options[0] != 0 || (kind.flags & formats::PropRecord::StartsOff) != 0});
+                                object.options[0] != 0 || (kind.flags & formats::PropRecord::StartsOff) != 0,
+                                has_second ? std::optional(second) : std::nullopt});
     }
     return placed;
 }

@@ -11,6 +11,7 @@
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/model/drawable.h"
+#include "engine/model/playback.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -34,9 +35,12 @@ public:
     std::size_t find(std::string_view name) const;
     // What the file holds, without the leaves that the game's tables give some models.
     odl::model::Drawable load(const std::filesystem::path& file) const;
-    // A model of the game's table as a prop of it is drawn, a tree with its leaves. Nothing when
-    // the game has no file for the model.
+    // A model of the game's table as a prop of it is drawn, a tree with its leaves, with the
+    // animation that a new prop plays (`model::bind_starting_animation`). Nothing when the game
+    // has no file for the model.
     std::optional<odl::model::Drawable> load_model(std::size_t number) const;
+    // The animations that the table lists for a model, bound to `model`, the first of its file.
+    odl::model::AnimationSet prop_animations(std::size_t number, const odl::model::Model& model) const;
     // The leaves that the table gives a model of `entry`. An image that cannot be read is
     // reported on the error stream.
     void add_leaves(odl::model::Drawable& drawable, const odl::data::Model& entry) const;
@@ -114,6 +118,8 @@ public:
 private:
     // The index in `files_` of the file the game opens for a name of one of its tables.
     std::optional<std::size_t> opened(std::string_view name) const;
+    // Reads the game's Granny file of a name as its tables spell it.
+    odl::model::AnimationSet::SceneSource scenes() const;
     // Gives `drawable` the animation that a monster of a body stands in, where the game has the
     // file and Granny plays it on the drawable's first model.
     void bind_standing_animation(odl::model::Drawable& drawable, const odl::data::Body& body) const;

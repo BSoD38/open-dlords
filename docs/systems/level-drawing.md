@@ -555,12 +555,16 @@ game. What is not the game's:
   ([above](#the-light-that-props-paint)). In the 40 levels of the Collector's Edition 314
   props paint, in 33 of the levels, and raise 187,522 samples, 13 of them on water; 16 of
   the props raise none.
-- Every prop is posed at the start of its model's own animation. Nothing moves, and a door or
-  a chest is not in the state the game starts it in.
+- Every prop starts in the animation that the game starts it in, off, and loops it: a
+  trap's blades swing and a flag waves, all props of a model in one pose. A prop that is
+  turned on or off plays what the game has it play
+  ([prop-animation.md](prop-animation.md#what-the-code-here-does)), in a pose of its own,
+  and one with a second model shows that one while it is on, with its bounding sphere for
+  the lights.
 - A prop that the game [sets down](../formats/level.md#props) is where it comes to rest,
   and its lights are where that puts them.
-- The second model of a prop, the sprites of flames, and occlusion by walls: every prop of
-  the level is drawn in every frame.
+- The sprites of flames, and occlusion by walls: every prop of the level is drawn in
+  every frame.
 
 `LevelMesh` also holds the water: the faces that make surfaces in the game, after the walls,
 with the bump-map coordinates above in place of a wall's texture coordinates and with their
@@ -606,7 +610,6 @@ It does not yet draw:
 - Water as a device without shaders draws it.
 - Doors pushing what is in their way, or stopping for it.
 - Only what is visible: every wall of the level is drawn in every frame.
-- The monsters and items placed in a level.
 
 ## Open points
 
@@ -631,8 +634,6 @@ It does not yet draw:
 - What the game's grid of lights does to the look of a level: which props a wide light
   misses.
 - How the game's moving code sets a prop down: what it does on a ledge or on another prop.
-- Which animation a prop is left in once the game has made it, for doors, chests and
-  switches.
 - The gamma of the display: the game gives the device a ramp made from its gamma setting
   (`00413190`). Until that is known, a level here may be darker or lighter than on the
   game's screen.

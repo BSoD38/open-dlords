@@ -40,10 +40,12 @@
 #include "engine/level/level_mesh.h"
 #include "engine/level/lighting.h"
 #include "engine/level/moving_light.h"
+#include "engine/level/prop_animation.h"
 #include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/model/animation.h"
 #include "engine/model/drawable.h"
+#include "engine/model/playback.h"
 #include "engine/model/world_transform.h"
 #include "engine/sky/sky.h"
 #include "engine/sky/sky_models.h"
@@ -444,6 +446,23 @@ bool inside_geometry(const LevelBsp& bsp, const odl::data::SegmentLevel& level, 
         return point.*axis >= (*low).*axis && point.*axis <= (*high).*axis;
     };
     return !bsp.vertices.empty() && within(&Vec3::x) && within(&Vec3::y) && within(&Vec3::z);
+}
+
+// Reads the Granny files of a folder of the game by the names that its tables spell them with.
+odl::model::AnimationSet::SceneSource scenes_of(const fs::path& folder) {
+    return [folder](std::string_view name) -> std::optional<Gr2Scene> {
+        const auto file = find_file_ignoring_case(folder, odl::data::ModelTable::opened_file(name));
+        return file ? std::optional(Gr2Scene::parse(read_file(*file))) : std::nullopt;
+    };
+}
+
+// A model of the table as a new prop of it is, without its textures.
+odl::model::Drawable prop_drawable(const fs::path& folder, const odl::data::ModelTable& models, std::size_t number) {
+    const auto file = find_file_ignoring_case(folder, odl::data::ModelTable::opened_file(models.models[number].file));
+    REQUIRE(file);
+    auto drawable = odl::model::Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+    odl::model::bind_starting_animation(drawable, models.models[number], scenes_of(folder));
+    return drawable;
 }
 
 // The objects of each level of a segment, for the ids that scene tables name them by.
@@ -2127,9 +2146,7 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
         const auto measure = [&](std::size_t model) -> const std::vector<Vec3>* {
             auto found = bounds_vertices.find(model);
             if (found == bounds_vertices.end()) {
-                const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(models.models[model].file));
-                REQUIRE(file);
-                const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+                const auto drawable = prop_drawable(*folder, models, model);
                 auto vertices = odl::level::bounds_vertices(drawable, drawable.initial_pose());
                 found = bounds_vertices.emplace(model, std::move(vertices)).first;
             }
@@ -2247,14 +2264,14 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
                 .shade;
         };
         std::map<std::size_t, std::vector<Vec3>> bounds_vertices;
+        std::size_t models_with_animations = 0;
         std::size_t models_that_move = 0;
         const auto measure = [&](std::size_t model) -> const std::vector<Vec3>* {
             auto found = bounds_vertices.find(model);
             if (found == bounds_vertices.end()) {
-                const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(models.models[model].file));
-                REQUIRE(file);
-                const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
-                models_that_move += !models.models[model].animations.empty();
+                const auto drawable = prop_drawable(*folder, models, model);
+                models_with_animations += !models.models[model].animations.empty();
+                models_that_move += drawable.animation && !drawable.animation->still();
                 auto vertices = odl::level::bounds_vertices(drawable, drawable.initial_pose());
                 found = bounds_vertices.emplace(model, std::move(vertices)).first;
             }
@@ -2276,9 +2293,7 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
         const auto bone_position = [&](std::size_t model, std::string_view bone) {
             auto found = bones.find({model, std::string(bone)});
             if (found == bones.end()) {
-                const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(models.models[model].file));
-                REQUIRE(file);
-                const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+                const auto drawable = prop_drawable(*folder, models, model);
                 found = bones.emplace(std::pair(model, std::string(bone)),
                                       drawable.bone_position(drawable.initial_pose(), bone)).first;
             }
@@ -2352,7 +2367,9 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
         CHECK(blocks_with_some == 124);
         CHECK(kinds_made.size() == 206);
         CHECK(bounds_vertices.size() == 205);
-        CHECK(models_that_move == 15);
+        CHECK(models_with_animations == 15);
+        // Those that the animation they start in moves.
+        CHECK(models_that_move == 10);
         CHECK(lit_by_their_models == 38);
         // The lights that the props carry: the Steam release has its camp fires besides.
         CHECK(carried == (steam ? 109 : 89));
@@ -2786,6 +2803,155 @@ RELEASE_TEST_CASE("game data: the props of every level are made of models the ga
         CHECK(hidden == 362);
         CHECK(switched_off == 283);
         CHECK(tilted == 120);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the animations that the model table lists play on their models, and a prop that can "
+                  "be turned on has those of it") {
+    using odl::data::ModelTable;
+    using odl::model::AnimationSet;
+    namespace numbers = odl::level::prop_animation;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto table = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
+        const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        const auto scenes = scenes_of(*folder);
+
+        struct Met {
+            AnimationSet animations;
+            bool moves = false;
+        };
+        std::map<std::size_t, std::optional<Met>> met;
+        const auto meet = [&](std::size_t number) -> const std::optional<Met>& {
+            auto found = met.find(number);
+            if (found == met.end()) {
+                const auto& entry = table.models[number];
+                std::optional<Met> model;
+                if (!entry.file.empty() && find_file_ignoring_case(*folder, ModelTable::opened_file(entry.file))) {
+                    const auto drawable = prop_drawable(*folder, table, number);
+                    model = Met{AnimationSet::of(entry, drawable.models.front(), scenes),
+                                drawable.animation && !drawable.animation->still()};
+                }
+                found = met.emplace(number, std::move(model)).first;
+            }
+            return found->second;
+        };
+
+        std::size_t with_animations = 0;
+        std::size_t without_a_file = 0;
+        std::size_t listed = 0;
+        std::size_t played = 0;
+        std::size_t moving_at_first = 0;
+        std::size_t moving_while_off = 0;
+        std::set<std::uint8_t> numbers_listed;
+        for (std::size_t number = 0; number < table.models.size(); ++number) {
+            CAPTURE(number);
+            const auto& entry = table.models[number];
+            if (entry.animations.empty()) {
+                continue;
+            }
+            const auto& model = meet(number);
+            if (!model) {
+                ++without_a_file;
+                continue;
+            }
+            ++with_animations;
+            listed += entry.animations.size();
+            played += model->animations.animations.size();
+            // A new prop is off.
+            CHECK(entry.animations.front().number == numbers::off);
+            CHECK(model->animations.first == numbers::off);
+            moving_while_off += model->moves;
+            for (const auto& animation : entry.animations) {
+                numbers_listed.insert(animation.number);
+            }
+            // What turns a prop on or off leads to an animation that it stays in.
+            const auto has = [&](std::uint8_t wanted) { return model->animations.find(wanted) != nullptr; };
+            CHECK((!has(numbers::turning_on) || has(numbers::on)));
+            CHECK((!has(numbers::turning_off) || has(numbers::off)));
+        }
+        for (std::size_t number = 0; number < table.models.size(); ++number) {
+            const auto& entry = table.models[number];
+            if (entry.animations.empty() && !entry.file.empty() && meet(number)) {
+                moving_at_first += meet(number)->moves;
+            }
+        }
+        CHECK(with_animations == 68);
+        CHECK(without_a_file == 0);
+        CHECK(listed == 252);
+        CHECK(played == listed);
+        CHECK(numbers_listed == std::set<std::uint8_t>{90, 91, 92, 93, 100, 101, 102, 103});
+        CHECK(moving_while_off == 22);
+        // Those without animations in the table that their own file moves: traps, wheels, wards.
+        CHECK(moving_at_first == (steam ? 26 : 24));
+
+        std::size_t kinds_with_a_second = 0;
+        std::size_t falling_apart = 0;
+        std::size_t breakable = 0;
+        std::size_t kinds_turned_on = 0;
+        std::vector<bool> can_be_turned_on(kinds.count() + 1, false);
+        std::vector<bool> moves(kinds.count() + 1, false);
+        for (std::size_t number = 1; number <= kinds.count(); ++number) {
+            CAPTURE(number);
+            const auto kind = PropRecord::parse(kinds.record(number));
+            const auto first = static_cast<std::size_t>(std::max<std::int16_t>(kind.model, 0));
+            const auto second = static_cast<std::size_t>(std::max<std::int16_t>(kind.second_model, 0));
+            if (first == 0 || first >= table.models.size() || !meet(first)) {
+                continue;
+            }
+            moves[number] = meet(first)->moves;
+            const auto* shown_on = &meet(first)->animations;
+            if (second != 0 && second < table.models.size() && meet(second)) {
+                ++kinds_with_a_second;
+                // The second model is made at the scale of the first.
+                CHECK(table.models[second].scale == table.models[first].scale);
+                shown_on = &meet(second)->animations;
+                CHECK(meet(first)->animations.animations.empty());
+                // A second model either falls apart, as that of everything that breaks when it is
+                // struck does, or is in one pose.
+                const bool falls_apart = !shown_on->animations.empty();
+                falling_apart += falls_apart;
+                for (const auto wanted : {numbers::off, numbers::turning_on, numbers::on}) {
+                    CHECK((shown_on->find(wanted) != nullptr) == falls_apart);
+                }
+                CHECK(shown_on->animations.size() == (falls_apart ? 3 : 0));
+                if ((kind.flags & PropRecord::Breakable) != 0) {
+                    ++breakable;
+                    CHECK(falls_apart);
+                }
+                can_be_turned_on[number] = true;
+            } else {
+                can_be_turned_on[number] = shown_on->find(numbers::on) != nullptr;
+            }
+            kinds_turned_on += can_be_turned_on[number];
+        }
+        CHECK(kinds_with_a_second == (steam ? 7 : 9));
+        CHECK(falling_apart == 5);
+        CHECK(breakable == 4);
+        CHECK(kinds_turned_on == (steam ? 69 : 71));
+
+        std::size_t props_turned_on = 0;
+        std::size_t props_with_a_second = 0;
+        std::size_t props_moving = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bol)")) {
+            if (path.stem() == "BSP_BLANK") {
+                continue;
+            }
+            const auto objects = LevelObjects::parse(read_file(path));
+            const auto placed = odl::level::placed_props(objects, kinds, table, LevelBsp{});
+            for (const auto& prop : placed.props) {
+                props_turned_on += can_be_turned_on[prop.kind];
+                props_with_a_second += prop.second_model.has_value();
+                props_moving += moves[prop.kind];
+            }
+        }
+        CHECK(props_turned_on == (steam ? 1180 : 1178));
+        // Crates and barrels, all of which break.
+        CHECK(props_with_a_second == 655);
+        CHECK(props_moving == (steam ? 241 : 240));
     }
 }
 
@@ -3517,8 +3683,8 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
             if (found == shapes.end()) {
                 std::optional<Shape> shape;
                 const auto name = ModelTable::opened_file(table.models[model].file);
-                if (const auto file = find_file_ignoring_case(*folder, name)) {
-                    auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+                if (find_file_ignoring_case(*folder, name)) {
+                    auto drawable = prop_drawable(*folder, table, model);
                     auto pose = drawable.initial_pose();
                     shape = Shape{std::move(drawable), std::move(pose)};
                 }
@@ -3678,11 +3844,11 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
         CHECK(left_out == 0);
         CHECK(lights_at_a_bone == (steam ? 278 : 268));
         CHECK(bones_outside_their_prop == 0);
-        CHECK(lit_by_a_prop == (steam ? 880 : 858));
-        CHECK(props_by_lights[0] == (steam ? 292 : 291));
-        CHECK(props_by_lights[1] == (steam ? 587 : 586));
-        CHECK(props_by_lights[2] == (steam ? 2195 : 2118));
-        CHECK(lit_at_their_edge_alone == 234);
+        CHECK(lit_by_a_prop == (steam ? 879 : 857));
+        CHECK(props_by_lights[0] == (steam ? 299 : 298));
+        CHECK(props_by_lights[1] == (steam ? 588 : 587));
+        CHECK(props_by_lights[2] == (steam ? 2187 : 2110));
+        CHECK(lit_at_their_edge_alone == 235);
         CHECK(painted == (steam ? 325 : 314));
         CHECK(painted_to_no_effect == (steam ? 21 : 16));
         CHECK(samples_raised == (steam ? 187825 : 187522));

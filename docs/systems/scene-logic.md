@@ -84,8 +84,10 @@ A switch record ties a prop to a state flag or a trigger. When a creature operat
 3. The switch changes position.
 4. With flag `0x02` the key is used up: one is taken from a stack, or the item is removed.
    If flag `0x10` is set as well, the switch stays unlocked from then on.
-5. The prop takes the animation of its new position. With flag `0x08` the key item just
-   taken appears on the prop when the switch goes on and is removed when it goes off.
+5. The prop takes the animation of its new position, where the switch has flag `0x01`: it
+   [turns on or off](prop-animation.md#actions). Without flag `0x10`, a prop with a second
+   model shows that one while the switch is on. With flag `0x08` the key item just taken
+   appears on the prop when the switch goes on and is removed when it goes off.
 6. The target acts: a state flag takes the switch's position, or a trigger runs.
 7. A switch marked `once` is disabled.
 8. The prop's sound plays, or the switch's own.

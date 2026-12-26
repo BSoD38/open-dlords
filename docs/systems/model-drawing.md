@@ -18,6 +18,10 @@ The game makes an object of a model's file in `0046d100`.
   animation on it at once (`0046f6a0`: animation number 0, looping without end), with
   `GrannyPlayControlledAnimation` at the game's clock. An object whose animation cannot be
   started is discarded.
+- The object of a prop then plays the first animation that the model table lists for its
+  model, in place of the file's own ([prop-animation.md](prop-animation.md#a-new-prop)), as
+  a creature plays the [idle animation](creature-animation.md#the-idle-animation) of its
+  body.
 
 So the game does not show a model in the rest pose of its skeleton, the bones' own
 transforms. It shows an animation, from its start. That matters: in 364 of the 4,964 files
@@ -664,7 +668,8 @@ with such a name.
 - Root motion, which moves an object along with its animation: `LoopTranslation` and the
   first bit of `AccumulationFlags`.
 - Several animations at once. The game plays one over another on a creature and eases
-  them in and out ([creature-animation.md](creature-animation.md)).
+  them in and out ([creature-animation.md](creature-animation.md)), and eases four kinds of
+  props from one animation to the next ([prop-animation.md](prop-animation.md#actions)).
 - Fading and shadows.
 - Culling an instance in a pose of its own that is outside the view frustum: an animation
   has no bounds yet.
@@ -677,9 +682,6 @@ with such a name.
 - What the two distances are that an alpha-blended group is listed by.
 - Whether front to back is what the game was meant to do. A screenshot of the game with an
   alpha-blended model would settle how it looks.
-- The routine that makes an object starts animation number 0, and the model table's page
-  has a new prop play the first animation of its chain. How the two follow each other was
-  not read, nor which animations the game plays once.
 - The curves were compared with Granny's on made-up curves alone
   ([gr2.md](../formats/gr2.md#how-the-reader-was-checked)). A whole pose of the game's has
   not been set beside one of the code here.

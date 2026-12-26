@@ -14,9 +14,11 @@
 #include "engine/level/fog.h"
 #include "engine/level/lighting.h"
 #include "engine/level/moving_light.h"
+#include "engine/level/prop_animation.h"
 #include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/model/drawable.h"
+#include "engine/model/playback.h"
 #include "engine/model/world_transform.h"
 #include "engine/render/level_renderer.h"
 #include "engine/render/model_renderer.h"
@@ -30,7 +32,9 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <iterator>
 #include <map>
+#include <memory>
 #include <random>
 #include <stdexcept>
 #include <string_view>
@@ -50,6 +54,8 @@ constexpr float door_speed = 4.0F;
 constexpr float camera_height_over_feet = 64.0F + camera_height_over_waypoint;
 // The game picks a new intensity for the party's light with every frame it draws.
 constexpr double flickers_per_second = 60.0;
+// How far ahead of the camera a prop can be operated, in level units.
+constexpr float reach = 640.0F;
 
 float aspect(VkExtent2D size) {
     return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
@@ -97,6 +103,9 @@ public:
         doors_moving_ = false;
         place_models();
         load_props();
+        if (options_.props_on) {
+            operate_every_prop();
+        }
         renderer_.load(level_.mesh, level_.textures, level_.water ? &*level_.water : nullptr);
         level_.textures.clear();
         has_water_ = level_.water.has_value();
@@ -224,11 +233,18 @@ public:
             flicker_ = static_cast<unsigned>(flickering_() % level::PartyLight::flickers);
         }
         prop_renderer_.advance(seconds);
-        if (monsters_shown) {
-            for (const auto body : moving_) {
-                const auto& drawable = prop_renderer_.drawable(body);
-                prop_renderer_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), body);
+        const auto play = [&](const std::vector<std::size_t>& models) {
+            for (const auto model : models) {
+                const auto& drawable = prop_renderer_.drawable(model);
+                prop_renderer_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), model);
             }
+        };
+        if (props_shown) {
+            play(moving_props_);
+            pose_operated_props();
+        }
+        if (monsters_shown) {
+            play(moving_);
         }
         sky_.advance(seconds);
         const bool turning_on = doors_open_ && std::ranges::any_of(level_.doors, &level::Door::rotates_endlessly);
@@ -263,6 +279,42 @@ public:
     void open_or_shut_doors() {
         doors_open_ = !doors_open_;
         doors_moving_ = !level_.doors.empty();
+    }
+
+    // Turns on, or off, the nearest prop that can be and that the camera looks at from within reach.
+    void operate_prop_ahead() {
+        const auto ahead = camera.ahead();
+        Operable* found = nullptr;
+        float nearest = reach;
+        for (auto& operable : operable_) {
+            const auto& sphere = lit_props_[operable.prop].sphere;
+            if (!sphere) {
+                continue;
+            }
+            const auto to_centre = glm::vec3(sphere->centre.x, sphere->centre.y, sphere->centre.z) - camera.position;
+            const float along = glm::dot(to_centre, ahead);
+            if (along > 0.0F && along < nearest && glm::length(to_centre - along * ahead) <= sphere->radius) {
+                found = &operable;
+                nearest = along;
+            }
+        }
+        if (found != nullptr) {
+            operate(*found, !found->on);
+            pose_operated_props();
+            choose_lights_of_props();
+        }
+    }
+
+    // Turns every prop that can be on, or all of them off when none is left to turn on.
+    void operate_every_prop() {
+        const bool on = std::ranges::any_of(operable_, [](const Operable& operable) { return !operable.on; });
+        for (auto& operable : operable_) {
+            if (operable.on != on) {
+                operate(operable, on);
+            }
+        }
+        pose_operated_props();
+        choose_lights_of_props();
     }
 
     void move_lightmaps() {
@@ -317,6 +369,9 @@ public:
                              (is_shown ? "" : " hidden");
                 }
             };
+            if (const auto on = std::ranges::count_if(operable_, &Operable::on); on != 0) {
+                shown += ", " + std::to_string(on) + " of " + std::to_string(operable_.size()) + " turned on";
+            }
             said(first_item_ - first_monster_, "monster", "monsters", monsters_shown);
             if (monsters_shown && !gear_shown && !(pieces_.empty() && bare_bodies_.empty())) {
                 shown += " without their gear";
@@ -365,6 +420,8 @@ private:
         // The meshes without their textures, in the model's initial pose: what the bounds are computed from.
         model::Drawable shape;
         model::Pose pose;
+        // Those that the game's table lists for the model of a prop, until the model has its number.
+        model::AnimationSet animations;
     };
     using LoadedModels = std::unordered_map<std::size_t, std::optional<Loaded>>;
 
@@ -393,22 +450,32 @@ private:
         return found->second ? &*found->second : nullptr;
     }
 
-    // The renderer's index of a model. `moves` is for one whose animation the game keeps playing:
-    // a monster's, and that of what it wears on its own skeleton.
-    std::size_t number_of(Loaded& model, bool moves) {
+    // The renderer's index of a model. A model whose animation moves it joins `playing`, where
+    // there is one: the game keeps the animation of an object playing.
+    std::size_t number_of(Loaded& model, std::vector<std::size_t>* playing) {
         if (!model.number) {
             model.number = prop_renderer_.add(std::move(model.whole));
-            if (moves && model.shape.animation) {
-                moving_.push_back(*model.number);
+            if (playing != nullptr && model.shape.animation && !model.shape.animation->still()) {
+                playing->push_back(*model.number);
+            }
+            if (!model.animations.animations.empty()) {
+                animations_.emplace(*model.number, std::move(model.animations));
             }
         }
         return *model.number;
     }
 
     // Adds one more instance to the level.
-    void stand(Loaded& model, const model::Matrix& transform, const data::LightFactors& factors, bool moves) {
-        props_in_the_viewers_light_.push_back({number_of(model, moves), glm::make_mat4(transform.data())});
+    void stand(Loaded& model, const model::Matrix& transform, const data::LightFactors& factors,
+               std::vector<std::size_t>* playing) {
+        props_in_the_viewers_light_.push_back({number_of(model, playing), glm::make_mat4(transform.data())});
         lit_props_.push_back({level::bounding_sphere_of(model.shape, model.pose, transform), factors});
+    }
+
+    const model::AnimationSet& animations_of(std::size_t model) const {
+        static const model::AnimationSet none;
+        const auto found = animations_.find(model);
+        return found != animations_.end() ? found->second : none;
     }
 
     // The props the game draws, each with the model of its kind, lit by the lights of the level
@@ -421,6 +488,10 @@ private:
         lights_.clear();
         prop_lights_.clear();
         moving_.clear();
+        moving_props_.clear();
+        animations_.clear();
+        operable_.clear();
+        own_poses_.clear();
         pieces_.clear();
         bare_bodies_.clear();
         prop_renderer_.clear();
@@ -430,14 +501,23 @@ private:
             return;
         }
         LoadedModels models;
-        const auto model_of = [&](const level::PlacedProp& prop) {
-            return loaded(models, prop.model, "model",
-                          [&](std::size_t number) { return models_->load_model(number); });
+        const auto model_of = [&](std::size_t number) {
+            const bool known = models.contains(number);
+            auto* model = loaded(models, number, "model",
+                                 [&](std::size_t wanted) { return models_->load_model(wanted); });
+            if (!known && model != nullptr && !model->shape.models.empty()) {
+                try {
+                    model->animations = models_->prop_animations(number, model->shape.models.front());
+                } catch (const std::exception& error) {
+                    std::cerr << "dlview: the animations of model " << number << ": " << error.what() << '\n';
+                }
+            }
+            return model;
         };
 
         lights_ = level_.lights;
         for (const auto& prop : level_.props.props) {
-            const auto* model = model_of(prop);
+            const auto* model = model_of(prop.model);
             const auto kind = formats::PropRecord::parse(library_.prop_kinds()->record(prop.kind));
             const auto bone_position = [&](std::string_view bone) {
                 return model != nullptr ? level::bone_world_position(model->shape, model->pose, prop.transform, bone)
@@ -455,13 +535,28 @@ private:
             if (prop.hidden) {
                 continue;
             }
-            auto* model = model_of(prop);
+            auto* model = model_of(prop.model);
             if (model == nullptr) {
                 ++left_out;
                 continue;
             }
             stand(*model, prop.transform,
-                  models_->prop_lights().factors_of(prop.kind, models_->models().model(prop.model)), false);
+                  models_->prop_lights().factors_of(prop.kind, models_->models().model(prop.model)), &moving_props_);
+            Operable operable{props_in_the_viewers_light_.size() - 1, prop.kind, *model->number};
+            operable.sphere = lit_props_.back().sphere;
+            if (auto* second = prop.second_model ? model_of(*prop.second_model) : nullptr) {
+                operable.second_model = number_of(*second, &moving_props_);
+                operable.second_sphere = level::bounding_sphere_of(second->shape, second->pose, prop.transform);
+            }
+            const auto& animations = animations_of(operable.model);
+            if (animations.first) {
+                operable.playback.play(animations, *animations.first, 0.0);
+            }
+            const auto& when_on = animations_of(operable.second_model.value_or(operable.model));
+            if (operable.second_model || when_on.find(level::prop_animation::on) != nullptr ||
+                when_on.find(level::prop_animation::turning_on) != nullptr) {
+                operable_.push_back(std::move(operable));
+            }
         }
         first_monster_ = props_in_the_viewers_light_.size();
         if (left_out != 0) {
@@ -497,12 +592,12 @@ private:
                 ++left_out;
                 continue;
             }
-            stand(*body, creature.transform, usual, true);
+            stand(*body, creature.transform, usual, &moving_);
             const std::size_t monster = props_in_the_viewers_light_.size() - 1;
             if (!creature.swaps.empty()) {
                 if (auto* bare = loaded(bodies, creature.body, "body",
                                         [&](std::size_t number) { return models_->load_body(number); })) {
-                    bare_bodies_.push_back({monster, number_of(*bare, true)});
+                    bare_bodies_.push_back({monster, number_of(*bare, &moving_)});
                 }
             }
             const float body_scale = models_->bodies().body(creature.body).model.scale;
@@ -511,7 +606,7 @@ private:
                     auto* worn = loaded(worn_models[{attachment.model, creature.body}], attachment.model, "item model",
                                         [&](std::size_t model) { return models_->load_worn(model, creature.body); });
                     if (worn != nullptr) {
-                        pieces_.push_back({monster, number_of(*worn, true), std::nullopt, 1.0F});
+                        pieces_.push_back({monster, number_of(*worn, &moving_), std::nullopt, 1.0F});
                     } else {
                         ++pieces_skipped;
                     }
@@ -525,7 +620,7 @@ private:
                 }
                 const float scale = models_->item_models().find(attachment.model)->scale;
                 pieces_.push_back(
-                    {monster, number_of(*model, false), bone, model::size_against_body(scale, body_scale)});
+                    {monster, number_of(*model, nullptr), bone, model::size_against_body(scale, body_scale)});
             }
         }
         first_item_ = props_in_the_viewers_light_.size();
@@ -546,7 +641,7 @@ private:
                 ++left_out;
                 continue;
             }
-            stand(*model, item.transform, usual, false);
+            stand(*model, item.transform, usual, nullptr);
         }
         if (left_out != 0) {
             std::cerr << "dlview: " << level_.name << ": " << left_out
@@ -641,6 +736,104 @@ private:
         }
     }
 
+    // A prop that can be turned on: its model has an animation for it, or another model takes its
+    // place then.
+    struct Operable {
+        // Its index in `props_`.
+        std::size_t prop = 0;
+        std::uint16_t kind = 0;
+        // The renderer's indices of its model and of the one that takes its place while it is on.
+        std::size_t model = 0;
+        std::optional<std::size_t> second_model = std::nullopt;
+        // The bounding sphere of each.
+        std::optional<level::BoundingSphere> sphere = std::nullopt;
+        std::optional<level::BoundingSphere> second_sphere = std::nullopt;
+        bool on = false;
+        // Until it is operated it is in its model's pose, as every prop the game has just made.
+        bool operated = false;
+        model::Playback playback = {};
+    };
+
+    // The pose of the operated props that show one model and play the same.
+    struct OwnPose {
+        std::size_t model = 0;
+        model::Playback playback;
+        model::Pose pose;
+        double posed_at = 0.0;
+        bool used = false;
+    };
+
+    // The game turns a prop on by the action that opens it, and off again by the one that shuts
+    // it where a switch does that. The viewer does without the animation in between where the
+    // model has none, and puts back the first model of a prop that the game never mends.
+    void operate(Operable& operable, bool on) {
+        using namespace level::prop_animation;
+        operable.on = on;
+        const auto shown = on ? operable.second_model.value_or(operable.model) : operable.model;
+        const auto& animations = animations_of(shown);
+        if (on) {
+            operable.operated = true;
+            level::act(operable.playback, animations,
+                       animations.find(turning_on) != nullptr ? level::PropAction::TurnOn : level::PropAction::StayOn,
+                       operable.kind, seconds_);
+        } else if (operable.second_model) {
+            operable.operated = false;
+            operable.playback = {};
+        } else {
+            level::act(operable.playback, animations,
+                       animations.find(turning_off) != nullptr ? level::PropAction::TurnOff
+                                                               : level::PropAction::StayOff,
+                       operable.kind, seconds_);
+        }
+        lit_props_[operable.prop].sphere = on && operable.second_model ? operable.second_sphere : operable.sphere;
+        for (auto* instances : {&props_, &props_in_the_viewers_light_}) {
+            (*instances)[operable.prop].model = shown;
+            (*instances)[operable.prop].pose = nullptr;
+        }
+    }
+
+    // Gives each operated prop its pose of the moment. Props that show one model and play the
+    // same share a pose, and one that holds still is computed once.
+    void pose_operated_props() {
+        for (auto& own : own_poses_) {
+            own->used = false;
+        }
+        for (auto& operable : operable_) {
+            if (!operable.operated) {
+                continue;
+            }
+            const auto model = props_[operable.prop].model;
+            const auto& animations = animations_of(model);
+            operable.playback = operable.playback.at(seconds_);
+            const auto& now_playing = operable.playback.playing;
+            const auto* playing = now_playing ? animations.find(now_playing->number) : nullptr;
+            const bool holds = playing == nullptr || (playing->still() && !operable.playback.queued);
+            // Back in the pose that the model's other props are in.
+            if (holds && !operable.on && playing != nullptr && now_playing->number == animations.first) {
+                operable.operated = false;
+                props_[operable.prop].pose = nullptr;
+                props_in_the_viewers_light_[operable.prop].pose = nullptr;
+                continue;
+            }
+            auto found = std::ranges::find_if(own_poses_, [&](const auto& own) {
+                return own->model == model && own->playback == operable.playback;
+            });
+            if (found == own_poses_.end()) {
+                own_poses_.push_back(std::make_unique<OwnPose>(OwnPose{model, operable.playback, {}, -1.0}));
+                found = std::prev(own_poses_.end());
+            }
+            auto& own = **found;
+            if (own.posed_at < 0.0 || (!holds && own.posed_at != seconds_)) {
+                own.pose = model::pose_at(prop_renderer_.drawable(model), animations, operable.playback, seconds_);
+                own.posed_at = seconds_;
+            }
+            own.used = true;
+            props_[operable.prop].pose = &own.pose;
+            props_in_the_viewers_light_[operable.prop].pose = &own.pose;
+        }
+        std::erase_if(own_poses_, [](const auto& own) { return !own->used; });
+    }
+
     void place_models() {
         placements_.clear();
         model_transforms_.clear();
@@ -674,8 +867,12 @@ private:
     // Those of them that the frame draws.
     std::vector<render::ModelRenderer::Instance> shown_;
     std::size_t visible_props_ = 0;
-    // The renderer's indices of the bodies whose standing animation plays.
+    // The renderer's indices of the bodies whose standing animation plays, and of the models of
+    // props that the animation they start in moves.
     std::vector<std::size_t> moving_;
+    std::vector<std::size_t> moving_props_;
+    // The animations of the props' models, by the renderer's index of each model that has any.
+    std::unordered_map<std::size_t, model::AnimationSet> animations_;
     // An object that a monster wears or holds.
     struct Piece {
         // The index in `props_` of the monster.
@@ -698,6 +895,8 @@ private:
     }
 
     std::vector<Piece> pieces_;
+    std::vector<Operable> operable_;
+    std::vector<std::unique_ptr<OwnPose>> own_poses_;
     // The monsters whose bodies get texture swaps from what they wear: the index of each in
     // `props_`, and the renderer's index of its body without the swaps.
     struct BareBody {
@@ -882,6 +1081,12 @@ int show_level(const LevelOptions& options) {
                     break;
                 case SDLK_F:
                     stage.open_or_shut_doors();
+                    break;
+                case SDLK_U:
+                    stage.operate_prop_ahead();
+                    break;
+                case SDLK_K:
+                    stage.operate_every_prop();
                     break;
                 case SDLK_H:
                     stage.water_shown = !stage.water_shown;

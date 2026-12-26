@@ -45,6 +45,10 @@ struct Animation {
     // the game asks of a model it has just made, and after the last of a number it holds its end.
     // A bone without a track keeps its own transform.
     std::vector<formats::Gr2Transform> local_pose(const Model& model, float seconds, std::uint32_t loops = 0) const;
+
+    // Whether the model is in one pose throughout: no curve of a track changes from one control
+    // to the next.
+    bool still() const;
 };
 
 } // namespace odl::model

@@ -168,6 +168,15 @@ its trigger gives it. The viewer runs no events: it moves all the doors of a lev
 at the speed that most of the game's triggers give, and a door that rotates without end
 rotates for as long as the doors are open.
 
+A prop is off as the game makes it, a chest shut and a lever up, and loops the animation it
+starts in ([systems/prop-animation.md](systems/prop-animation.md)): the blades of a trap
+swing, a water wheel turns. U turns the prop ahead of the camera on, and off again: a chest
+opens, a lever goes down and comes back up, and a crate or a barrel falls apart as its
+second model. K does so for every prop of the level that can be turned on, and `--props-on`
+shows a level with all of them on. In the game it is the party, a switch or an event that
+does it; the viewer runs none of them, and puts a broken crate back whole, which the game
+never does.
+
 Water and lava are drawn as the game's shaders draw them
 ([systems/level-drawing.md](systems/level-drawing.md#water)): a reflection of the environment
 map that the level's segment names in the install's `waterart` folder, perturbed by a bump
@@ -222,13 +231,14 @@ another of the items its record allows than it does in a given game.
 | `--no-monsters`, `--no-items` | Shows every level without its monsters, without its items |
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
 | `--doors <0-1>` | Shows every level with its doors that far open: 0 for shut, 1 for open |
+| `--props-on` | Shows every level with the props that can be turned on turned on as it is shown: chests open, levers go down, crates break |
 | `--no-water` | Shows every level without its water |
 | `--no-party-light` | Shows every level without the light the party carries |
 | `--no-fog` | Shows every level without its fog, on the viewer's own background |
 | `--no-sky` | Shows a level under the sky without its sky |
 | `--hour <0-24>` | The hour that a level under the sky colours its fog by, and that its sky goes by. Noon without it |
 | `--weather <0-3>` | The weather of the Steam release's [sky](#the-sky), from fair to overcast. Fair without it |
-| `--seconds <s>` | With `--shot`: how long the level has run, for its water, the scrolling textures of its props, the clouds over it and, with `--doors`, a door that rotates without end |
+| `--seconds <s>` | With `--shot`: how long the level has run, for its water, the animations and the scrolling textures of its props, the clouds over it and, with `--doors`, a door that rotates without end |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -249,6 +259,8 @@ another of the items its record allows than it does in a given game.
 | J | What the monsters wear and hold, with the texture swaps on their bodies, shown and hidden |
 | I | The items, shown and hidden |
 | F | Opens the level's doors, or shuts them |
+| U | Turns on the nearest prop that the camera looks at from within 640 level units, or turns it off |
+| K | Turns on every prop that can be, or turns them all off once they are all on |
 | H | The water, hidden and shown |
 | T | The light the party carries, off and on |
 | G | The fog, off and on |
@@ -257,7 +269,8 @@ another of the items its record allows than it does in a given game.
 | Escape | Leaves |
 
 The window's title has the level's name, the number of faces drawn, what is shown of the
-light when that is not the game's, how many of the props were visible in the last frame, the
+light when that is not the game's, how many of the props were visible in the last frame, how
+many of those that can be are turned on, the
 number of monsters and of items and whether they are hidden, whether the monsters are without
 their gear, the number of doors and whether they are open, whether the level has water,
 whether the party's light or the fog is off, whether the level is under the sky and, with the
@@ -270,8 +283,9 @@ What is not there yet:
 - The game's colours for a camera under water.
 - Doors moved by the game's events, one at a time, and what is in a door's way: the viewer's
   doors go through anything.
-- Props that move or change: each is posed at the start of its model's own animation, and
-  chests, switches and doors made of models are not in the state the game starts them in.
+- What turns a prop on in the game: its switches, containers, events and traps. The four
+  kinds of talking heads that the game eases from one animation to the next change at once
+  here.
 - The sprites and flames that go with a prop, such as a torch's flame and the fire on the
   logs of a fireplace, which are dark here but for the glow of the light at their heart.
   The leaves of a tree in a pot are drawn.
@@ -307,8 +321,8 @@ import](#the-import).
 With them are the props that are placed by hand
 ([systems/terrain-drawing.md](systems/terrain-drawing.md#what-is-placed-by-hand)): the walls,
 gates and houses of the towns, bridges, palisades and tents, and the chests, tables, signs
-and lanterns in and around them, lit and culled by distance as the scenery is. One that moves
-is posed at the start of its model's own animation, as in a level.
+and lanterns in and around them, lit and culled by distance as the scenery is. One loops the
+animation it starts in as in a level, so that a flag waves, and nothing turns one on.
 
 The monsters and the items that the same list places are there as well
 ([systems/monsters-and-items.md](systems/monsters-and-items.md)): a monster on the ground or

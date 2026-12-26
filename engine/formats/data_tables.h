@@ -158,13 +158,16 @@ struct PropRecord {
         Sized = 0x02,
         // Set down on the ground when it is put in the open.
         Grounded = 0x20,
+        // Breaks when a member of the party strikes it: it turns on, as its second model.
+        Breakable = 0x4000,
         // Starts switched off: the game does not draw the prop, nor run its emitter, until
         // something switches it on.
         StartsOff = 0x40000,
     };
 
     std::string name;
-    // Numbers of the model table. A second model above 0 is loaded as well.
+    // Numbers of the model table. A second model above 0 takes the place of the first once the
+    // prop is opened or broken.
     std::int16_t model = 0;
     std::int16_t second_model = 0;
     std::uint32_t flags = 0;

@@ -39,6 +39,9 @@ struct PlacedProp {
     // The game makes such a prop and does not draw it: one that its record hides, or of a kind
     // that starts switched off.
     bool hidden = false;
+    // The model that takes the place of `model` once the prop is opened or broken (1.5C
+    // `0053b310`), drawn by the same transform: a crate in pieces.
+    std::optional<std::size_t> second_model = std::nullopt;
 
     bool operator==(const PlacedProp&) const = default;
 };

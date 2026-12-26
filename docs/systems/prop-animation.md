@@ -1,0 +1,177 @@
+# How the game animates a prop
+
+A prop's model keeps its animations by number, as the [model
+table](../formats/model-table.md#animations) lists them.
+[model-drawing.md](model-drawing.md#playing-an-animation) has how one animation moves a
+model. This page is about which one a prop plays and when: a chest that opens, a lever that
+goes down, a crate that falls apart, a blade that swings. It was read from the Collector's
+Edition (1.5C). Of the Steam release the routine that plays an action was read, and it is
+the same.
+
+| | 1.5C | Steam |
+|---|---|---|
+| Makes a prop | `0050e7e0` | |
+| Makes the object of a prop's model and starts its animation | `0050e610` | |
+| Has a prop play an action | `0044a830` | `0045b410` |
+| The same for a model without a prop | `0044a9a0` | |
+| Stops everything a model plays | `0046fc10` | `00485350` |
+| Plays an animation as the one the model is in | `0046f6a0` | `00489010` |
+| Queues one to follow it | `00470770` | `004886b0` |
+| Shows a prop's second model in place of its first | `0053b310` | |
+
+## The animations of a model
+
+68 models of the table have animations, 252 between them, in both releases. Every one of
+their files is in the install and plays on its model. They go by eight numbers:
+
+| Number | The prop |
+|---|---|
+| 100 | is off: a chest shut, a lever up, a crate whole, a head asleep |
+| 101 | turns on |
+| 102 | is on |
+| 103 | turns off |
+| 90, 91, 92 | talks, for a short, a long and a very long while |
+| 93 | twitches |
+
+Every model's list starts with 100, and a model with 101 has 102, as one with 103 has 100.
+Most chests have 100 to 102 and cannot be shut again; levers and cabinets have all four.
+
+## A new prop
+
+The game makes an object of the model that the prop's record of
+[`D6PROP.DAT`](../formats/data-tables.md#d6propdat) names, at the model's scale, and has it
+play the first animation that the table lists for the model, or the animation of the
+model's own file where the table lists none (`0046f6a0`: looping without end, not eased).
+So a new prop is off, and what it shows is the start of animation 100 and not of its own
+file's animation. The two differ: the own file of a chest with a head on its lid has it
+open.
+
+- A record with a **second model** gets an object of that one too, made at the scale of the
+  first model. The prop shows the first.
+- A record with flag `0x200000` gets its object without animations: the game neither loads
+  those of the table nor plays one, and the model stays in the rest pose of its skeleton.
+  They are 11 kinds of large pieces that do not move, 75 of them placed in the levels of
+  1.5C. The rest pose of their models is the start of their own animation, to within half
+  a hundredth of the model's size for two towers that no level places and exactly for the
+  others.
+- The one record with flag `0x100000` is made by other routines (`0043a020`, `00473860`).
+  Nothing places it.
+
+A switch's record has the position it starts in, and the game plays 102 or 100 on its prop
+by it when a level is loaded (`00454750`). Every switch of both releases starts off.
+
+All animations run by one clock, which the game advances by the seconds of each frame
+(`0046d070`). Props that are made together are in step.
+
+## Actions
+
+The rest of the game asks a prop for one of eight actions (`0044a830`):
+
+| Action | Plays | Then loops | Eased over |
+|---|---|---|---|
+| 18 | 100, looping | | 0 |
+| 19 | 101, once | 102 | 0 |
+| 20 | 102, looping | | 0 |
+| 21 | 103, once | 100 | 0 |
+| 22 | 90, once | 102 | 0.25 s |
+| 23 | 91, once | 102 | 0.25 s |
+| 24 | 92, once | 102 | 0.25 s |
+| 25 | 93, once | 102 | 0.25 s |
+
+The routine first stops everything the model plays (`0046fc10`), then plays the animation
+(`0046f6a0`) and, for one that is played once, queues the other (`00470770`).
+
+- A model without the animation plays nothing: the play routine leaves what it finds, which
+  is nothing after the stop.
+- The queued animation starts when the one that plays ends. Granny gives the time left of an
+  animation that loops without end as infinite (granny `50015550`), so that what is queued
+  behind one never starts.
+- Four kinds of talking heads, records 122, 460, 502 and 503, are not stopped first. The
+  game eases them from what they play to the animation of every action, over half a second
+  for the first two and a second for the others.
+- For ten seconds after an action the game computes the prop's bounds anew in every frame
+  (`0045e690`, `0045e730`).
+
+What asks for an action:
+
+| Who | Routine | Action |
+|---|---|---|
+| A switch that is operated or set, where its flag `0x01` is set and its prop has a model | `00454d50`, `00454830` | 19 when it goes on, 21 when it goes off |
+| A switch as its level is loaded | `00454750` | None: 102 or 100 directly, looping |
+| A container that drops its treasure, a trap that is rolled for | `0053b860`, `0053be80` | 19 |
+| A prop that breaks when the party strikes it | `0053b420` | The second model, then 19 |
+| An opened or broken prop of a saved game | `0053b3e0` | The second model, then 20 |
+| An event | `004575d0` | The action that the trigger names, or the second model and 19 |
+| A device that turns a prop, of one kind | `0045f560` | 19 as it stops on a quarter turn, 21 later |
+
+[scene-logic.md](scene-logic.md#switches) has the switches and their rings.
+
+## The second model
+
+Showing the second model (`0053b310`) makes it the prop's object and places the prop anew,
+so that its bounds are those of the second model. The game leaves the prop with a radius of
+0 afterwards. A switch that is set shows the second model of its prop while it is on and
+the first again once it is off, unless its flag `0x10` is set (`00454830`). Nothing else
+shows the first model again: what is broken stays so.
+
+Nine records of 1.5C and seven of the Steam release have a second model:
+
+- Four break when the party strikes them, by flag `0x4000` of their records: two crates and
+  two barrels. Their first model has no animations and their second has 100, 101 and 102:
+  whole, falling apart, in pieces. 655 props of the levels are of these four, in both
+  releases, and they are all the placed props with a second model.
+- One is shattered by an event, and its second model has the same three animations.
+- The second models of the others have no animations. Two of those records name the same
+  model twice. The two others are switches that no level places, whose second model is the
+  switch in its other position; the Steam release's records of them have none.
+
+## Props that move on their own
+
+A prop is not asked for anything to move: it loops the animation it starts in. 22 of the
+models with animations move while they are off: a flag in the wind, the flames on an altar.
+24 models of 1.5C and 26 of the Steam release have no animations in the table and an own
+file that moves: the blades, spikes and guillotines of traps, water wheels, magic wards.
+240 props of the levels of 1.5C and 241 of the Steam release are of a model that moves so.
+
+The game registers the traps as devices (`0045e7f0`, for five kinds in 1.5C), and their
+update (`0045ea60`) tests who stands near a bone of the model, with a time between two hits.
+It does not touch the animation.
+
+## What the code here does
+
+- `odl::model::AnimationSet::of` binds the animations that the table lists for a model, by
+  their numbers, and `bind_starting_animation` leaves a `Drawable` in the first of them, so
+  that a prop's initial pose, its bounds and the bones of its lights are those of a new
+  prop.
+- `odl::model::Playback` is what a model plays at full weight: one animation, and the one
+  queued behind it with the time it starts at. `pose_at` gives the pose at a time.
+  `Animation::still` tells an animation that holds one pose, which needs no posing after the
+  first.
+- `odl::level::play_of` is the table of actions with the four eased kinds, and `act` has a
+  `Playback` do one. `PlacedProp::second_model` is the second model of a prop's kind.
+- The [viewer](../viewer.md#levels) loops the animation that each prop starts in, in a level
+  and over the overworld, all props of a model in one pose. In a level it can turn a prop on
+  and off: with action 19 where the model has 101 and 20 where it has 102 alone, and back
+  with 21 or 18 likewise. A prop with a second model shows that one while it is on.
+
+71 kinds of 1.5C and 69 of the Steam release can be turned on so, and 1,178 and 1,180 props
+of their levels are of them.
+
+It does not do:
+
+- Easing. An animation starts and ends at once, also for the four kinds that the game
+  eases, whose times `play_of` gives.
+- The rest pose of the records with flag `0x200000`.
+- What asks for an action: the switches and their rings, containers, events, the device
+  that turns a prop, and the traps' hits. The viewer's keys stand in for them, and it makes
+  whole again what it broke, which the game never does.
+- The radius and the bounds that the game gives a prop once it shows its second model.
+
+## Open points
+
+- What a model shows once an animation that was played once has ended with nothing queued
+  behind it. No model of the game is left so by an action. The code holds its last pose.
+- The routines that make the prop of the record with flag `0x100000`.
+- What the game does for the two crates as it shows their second model: it gives them a
+  wide and low size for the call of one routine (`00483350`) before the radius of 0.
+- The Steam release's routines other than the one that plays an action.

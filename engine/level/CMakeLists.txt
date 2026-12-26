@@ -10,6 +10,7 @@ odl_module(level
         level_mesh.cpp
         lighting.cpp
         moving_light.cpp
+        prop_animation.cpp
         props.cpp
         wall_light.cpp
         water.cpp

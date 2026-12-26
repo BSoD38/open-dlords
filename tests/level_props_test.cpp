@@ -97,6 +97,36 @@ TEST_CASE("placed_props hides a prop of a kind that starts switched off, whateve
     CHECK(hidden(5));
 }
 
+TEST_CASE("placed_props gives a prop the model that takes the place of its first once it is opened or broken") {
+    ByteBuilder table;
+    const std::initializer_list<std::pair<std::int16_t, std::int16_t>> first_and_second{
+        {1, 2}, {1, 0}, {2, 1}, {1, 3}, {1, 4}, {1, -1}};
+    table.u32(static_cast<std::uint32_t>(first_and_second.size())).pad_to(formats::PropRecord::size);
+    for (const auto& [first, second] : first_and_second) {
+        ByteBuilder record;
+        record.fixed_text("prop", 22).i16(first).i16(second).pad_to(formats::PropRecord::size);
+        table.append(record);
+    }
+    const auto kinds = formats::RecordTable::parse(table.bytes, formats::PropRecord::size);
+    const auto models = models_with_scales({{"", 1.0F}, {"crate.grn", 2.0F}, {"crate breaking.grn", 7.0F}, {"", 1.0F}});
+    LevelObjects objects;
+    for (std::uint16_t kind = 1; kind <= 6; ++kind) {
+        objects.objects.push_back({Kind::Prop, kind, {}, {}, {}});
+    }
+    const auto placed = level::placed_props(objects, kinds, models, formats::LevelBsp{});
+    REQUIRE(placed.props.size() == 6);
+    CHECK(placed.props[0].second_model == std::size_t{2});
+    CHECK_FALSE(placed.props[1].second_model);
+    CHECK(placed.props[2].second_model == std::size_t{1});
+    // A second model that the table has no file for, or does not have, or a negative one.
+    CHECK_FALSE(placed.props[3].second_model);
+    CHECK_FALSE(placed.props[4].second_model);
+    CHECK_FALSE(placed.props[5].second_model);
+    // The second model stands as the first does.
+    CHECK(placed.props[0].transform == model::world_transform({0, 0, 0}, {}, 2.0F));
+    CHECK(placed.props[2].transform == model::world_transform({0, 0, 0}, {}, 7.0F));
+}
+
 namespace {
 
 // A model of one mesh for each list of positions, none of them bound to a bone.

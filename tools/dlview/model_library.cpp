@@ -123,8 +123,21 @@ std::optional<model::Drawable> ModelLibrary::load_model(std::size_t number) cons
         return std::nullopt;
     }
     auto drawable = load(files_[*file]);
-    add_leaves(drawable, table_.models[number]);
+    const auto& entry = table_.models[number];
+    add_leaves(drawable, entry);
+    model::bind_starting_animation(drawable, entry, scenes());
     return drawable;
+}
+
+model::AnimationSet::SceneSource ModelLibrary::scenes() const {
+    return [this](std::string_view name) -> std::optional<formats::Gr2Scene> {
+        const auto file = opened(name);
+        return file ? std::optional(formats::Gr2Scene::parse(formats::read_file(files_[*file]))) : std::nullopt;
+    };
+}
+
+model::AnimationSet ModelLibrary::prop_animations(std::size_t number, const model::Model& model) const {
+    return model::AnimationSet::of(table_.model(number), model, scenes());
 }
 
 std::optional<model::Drawable> ModelLibrary::load_item_model(std::size_t number) const {

@@ -5166,6 +5166,52 @@ TEST_CASE("a scenery monster is posed by its body's animation, and all monsters 
     }
 }
 
+TEST_CASE("a scenery prop is posed by the animation its model starts in, and all props of one model share the pose") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(3, sliding_quad(red));
+    scene.renderer.set_model(4, sheet(1.0F, 1.0F, green));
+    scene.renderer.set_block(40, {prop_at(3, from_far(-600.0F, 0.0F, 500.0F), 300.0F),
+                                  prop_at(4, from_far(-600.0F, 0.0F, 0.0F), 300.0F)});
+    scene.renderer.set_placed(40, {prop_at(3, from_far(-600.0F, 0.0F, -500.0F), 300.0F)});
+    scene.look_straight_at(far_east, far_north, 1000.0F);
+
+    // The sliding ones are this far to the right of their positions.
+    const auto check_slid_by = [&](float slid) {
+        CAPTURE(slid);
+        const auto drawn = scene.draw();
+        for (const float y : {0.5F, -0.5F}) {
+            check_colour(drawn, -0.6F + slid, y, red);
+            check_colour(drawn, -0.6F + slid - 0.3F, y, background);
+            check_colour(drawn, -0.6F + slid + 0.3F, y, background);
+        }
+        check_colour(drawn, -0.6F, 0.0F, green);
+        check_colour(drawn, -0.3F, 0.0F, background);
+    };
+    check_slid_by(0.0F);
+    scene.renderer.advance(1.0F);
+    check_slid_by(0.3F);
+    scene.renderer.advance(0.5F);
+    check_slid_by(0.15F);
+    scene.renderer.advance(0.5F);
+    check_slid_by(0.0F);
+
+    SUBCASE("and is drawn where the animation takes it when its own place is out of view") {
+        scene.renderer.drop_block(40);
+        scene.renderer.set_placed(41, {prop_at(3, from_far(-600.0F, 0.0F, 0.0F), 300.0F)});
+        // The view starts 50 world units to the right of the prop's bounding sphere.
+        scene.look_straight_at(far_east + 750.0, far_north, 1000.0F);
+        check_colour(scene.draw(), -0.95F, 0.0F, background);
+        CHECK(scene.renderer.visible_props() == 0);
+        scene.renderer.advance(1.0F);
+        check_colour(scene.draw(), -0.95F, 0.0F, red);
+        CHECK(scene.renderer.visible_props() == 1);
+    }
+}
+
 namespace {
 
 // A sliding quad with a hand bone, one and a half quad widths along model-space x from its centre.

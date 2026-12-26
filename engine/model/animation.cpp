@@ -264,4 +264,20 @@ std::vector<formats::Gr2Transform> Animation::local_pose(const Model& model, flo
     return local_pose;
 }
 
+bool Animation::still() const {
+    const auto constant = [](const formats::Gr2Scene::Curve& curve, std::size_t dimension) {
+        const auto& controls = curve.control_points;
+        for (std::size_t i = dimension; i < controls.size(); ++i) {
+            if (controls[i] != controls[i - dimension]) {
+                return false;
+            }
+        }
+        return true;
+    };
+    return std::all_of(tracks.begin(), tracks.end(), [&](const auto& track) {
+        return !track || (constant(track->position, 3) && constant(track->orientation, 4) &&
+                          constant(track->scale_shear, 9));
+    });
+}
+
 } // namespace odl::model

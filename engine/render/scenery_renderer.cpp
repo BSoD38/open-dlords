@@ -39,7 +39,11 @@ void SceneryRenderer::add(ModelNumbers& numbers, std::size_t number, model::Draw
 }
 
 void SceneryRenderer::set_model(std::size_t number, model::Drawable drawable) {
+    const bool moves = drawable.animation && !drawable.animation->still();
     add(models_by_number_, number, std::move(drawable), "model");
+    if (moves) {
+        moving_models_.insert(static_cast<std::uint32_t>(models_by_number_.at(number)));
+    }
 }
 
 void SceneryRenderer::set_body(std::size_t number, model::Drawable drawable) {
@@ -93,8 +97,15 @@ SceneryRenderer::Props SceneryRenderer::make_props(std::uint32_t block, const st
                               prop.radius, prop.shade, prop.ground, prop.without_highlight});
         made.low = glm::min(made.low, glm::min(centre - double{prop.radius}, position));
         made.high = glm::max(made.high, glm::max(centre + double{prop.radius}, position));
-        // The leaves of a tree extend beyond the bounding sphere the game gives it.
-        extend_bounds(made, position, rotation_scale, models_.bounding_sphere(model->second));
+        // The leaves of a tree extend beyond the bounding sphere the game gives it. A model in its
+        // current pose: an animation is assumed to move a vertex by no more than the diameter of
+        // the prop's bounding sphere.
+        const bool moves = moving_models_.contains(static_cast<std::uint32_t>(model->second));
+        extend_bounds(made, position, rotation_scale, models_.bounding_sphere(model->second),
+                      moves ? 2.0 * double{prop.radius} : 0.0);
+        if (moves && std::ranges::find(made.moving, model->second) == made.moving.end()) {
+            made.moving.push_back(static_cast<std::uint32_t>(model->second));
+        }
     }
     return made;
 }
@@ -350,6 +361,7 @@ void SceneryRenderer::add_instances(const Props& props, const glm::mat4& view_pr
                                                                  glm::vec3(props.high - camera_position)})) {
         return;
     }
+    visible_moving_.insert(visible_moving_.end(), props.moving.begin(), props.moving.end());
     if (lit) {
         find_lights_in_reach(props);
     }
@@ -402,6 +414,7 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
     own_lit_.clear();
     beside_.clear();
     lighting_beside_.clear();
+    visible_moving_.clear();
     lights_ = object_lights;
     for (const auto& held : blocks_) {
         if (props_shown) {
@@ -421,6 +434,12 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
                 add_instances(held.second.placed, view_projection, camera_position, fade_end);
             }
         }
+    }
+    std::sort(visible_moving_.begin(), visible_moving_.end());
+    visible_moving_.erase(std::unique(visible_moving_.begin(), visible_moving_.end()), visible_moving_.end());
+    for (const auto model : visible_moving_) {
+        const auto& drawable = models_.drawable(model);
+        models_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), model);
     }
     const auto first_monster = instances_.size();
     worn_.clear();

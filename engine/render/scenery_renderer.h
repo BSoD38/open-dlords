@@ -24,6 +24,7 @@
 #include <optional>
 #include <span>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -33,9 +34,10 @@ namespace odl::render {
 // object outdoors, one sun for them all, of which each prop has its share by its bounding
 // sphere and its shade; and its ground cover. They are drawn camera-relative, as the ground is.
 // A prop is culled from the distance at which the game has faded it out; the fade itself is not
-// drawn. A prop with light factors of its own has its sunlight computed for itself. The monsters
-// and the items that are placed on a block are drawn as its props are; a monster is posed by its
-// body's animation, all those of one body alike, and what it wears and holds follows its pose.
+// drawn. A prop with light factors of its own has its sunlight computed for itself. The props of
+// a model whose animation moves it are posed by it, all alike. The monsters and the items that
+// are placed on a block are drawn as its props are; a monster is posed by its body's animation,
+// all those of one body alike, and what it wears and holds follows its pose.
 // The lights that props carry and those of the frame light the objects in their reach besides the
 // sun, and the lights on the ground light the ground cover and, where the release has them raise
 // the ground's shade, the sun of the objects over it.
@@ -167,6 +169,8 @@ private:
         // The bounding box of their bounding spheres and of what is drawn of them.
         glm::dvec3 low{0.0};
         glm::dvec3 high{0.0};
+        // The models of `moving_models_` among theirs.
+        std::vector<std::uint32_t> moving;
     };
     struct Piece {
         // Which of the block's monsters has it.
@@ -255,6 +259,10 @@ private:
     std::deque<Beside> beside_;
     std::deque<Lighting> lighting_beside_;
     std::vector<std::size_t> visible_bodies_;
+    // The indices in `models_` of the models of props that their animation moves, and those of
+    // them in the blocks that the frame draws props of.
+    std::unordered_set<std::uint32_t> moving_models_;
+    std::vector<std::uint32_t> visible_moving_;
     static constexpr std::size_t no_instance = static_cast<std::size_t>(-1);
     std::vector<std::size_t> instance_of_prop_;
     struct Worn {

@@ -65,6 +65,7 @@ struct Options {
     bool no_cover = false;
     bool no_placed = false;
     std::optional<float> doors;
+    bool props_on = false;
     bool no_water = false;
     bool no_party_light = false;
     bool no_fog = false;
@@ -119,6 +120,8 @@ int usage() {
                  "  --no-placed           Show the overworld without what is placed on it by hand:\n"
                  "                        buildings, walls, bridges, signs and furniture\n"
                  "  --doors <0-1>         How far open a level's doors stand: 0 for shut, 1 for open\n"
+                 "  --props-on            Turn on the props of a level that can be: chests open,\n"
+                 "                        levers go down and crates break as the level is shown\n"
                  "  --no-water            Show a level or the overworld without its water\n"
                  "  --no-party-light      Show a level or the overworld without the light that a\n"
                  "                        member of the party carries, which the camera carries here\n"
@@ -177,9 +180,10 @@ int usage() {
                  "to look around, N and P for the next and the previous waypoint, Page Up and Page\n"
                  "Down for the level before and after, R to go back to the start, L for the walls lit,\n"
                  "unlit and as light alone, M to move the lightmaps where their samples were taken and\n"
-                 "back, O for the props, F to open and to shut the doors, H to hide and to show the\n"
-                 "water, T for the party's light, G for the fog, Y for the sky, Home and End for the\n"
-                 "weather before and after, Escape to leave.\n\n"
+                 "back, O for the props, F to open and to shut the doors, U to turn the prop ahead on\n"
+                 "and off, K for every prop that can be, H to hide and to show the water, T for the\n"
+                 "party's light, G for the fog, Y for the sky, Home and End for the weather before\n"
+                 "and after, Escape to leave.\n\n"
                  "Over the overworld: the same keys to move and to look around, N and P for the next\n"
                  "and the previous arrival, Page Up and Page Down for the hour before and after, R to\n"
                  "go back to the start, L for the ground lit, unlit and as light alone, K for the\n"
@@ -297,6 +301,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.no_placed = true;
         } else if (arg == "--doors") {
             options.doors = number<float>(value(), "how far open the doors stand");
+        } else if (arg == "--props-on") {
+            options.props_on = true;
         } else if (arg == "--no-water") {
             options.no_water = true;
         } else if (arg == "--no-party-light") {
@@ -352,7 +358,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool names_a_model = names.size() == 2 || options.body;
     const bool flying = options.level || options.overworld;
     const bool for_a_level_only =
-        options.waypoint || options.lightmaps_where_taken || options.doors;
+        options.waypoint || options.lightmaps_where_taken || options.doors || options.props_on;
     const bool for_the_overworld_only =
         options.arrival || options.view_distance || options.no_roads || options.no_vsync || options.no_cover ||
         options.no_placed;
@@ -842,6 +848,7 @@ int main(int argc, char** argv) {
             level.gear = !options->no_gear;
             level.items = !options->no_items;
             level.doors = options->doors.value_or(0.0F);
+            level.props_on = options->props_on;
             level.water = !options->no_water;
             level.party_light = !options->no_party_light;
             level.fog = !options->no_fog;
