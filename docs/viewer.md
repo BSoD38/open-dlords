@@ -276,7 +276,6 @@ What is not there yet:
   logs of a fireplace, which are dark here but for the glow of the light at their heart.
   The leaves of a tree in a pot are drawn.
 - Monsters that hide, and what the game has a monster do.
-- Props set down on the ground as the monsters are.
 
 Props the game makes without drawing them, or switched off, are skipped. A prop whose model
 the install has no file for is skipped too, and the viewer says how many: the Steam release
@@ -518,7 +517,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::render::Device`, `OffscreenTarget`, `WindowTarget` | Vulkan: a device, an offscreen render target, a window's swapchain. GPU memory is sub-allocated from large blocks by the Vulkan Memory Allocator. Uploads are recorded and submitted with the next frame, without a wait, and a buffer or an image that is released lives until the GPU has finished with it |
 | `odl::render::ModelRenderer` | Draws one `Drawable` or many, any number of instances of each with their world transforms, with the game's passes and states, and each in its own lights or in the view's sun, summed as the game's shaders sum them. Skins on the GPU, each instance in a pose of its own. Culls the instances outside a `Frustum`, draws the others front to back by their `DepthSlices`, and instances the rigid meshes and the leaves of a model |
 | `odl::model::world_transform` | The world transform the game gives an object of a model, from the object's position, angles and scale |
-| `odl::level::placed_props` | The props of a level's object file, each with its model and its world transform |
+| `odl::level::placed_props`, `in_open_space` | The props of a level's object file, each with its model and its world transform, set down on the floor where the game sets it down |
 | `odl::level::placed_creatures`, `placed_items`, `resting_position` | The monsters and the items of a level's object file, each with what it is drawn as and where the game puts it, and where an object that the game sets down comes to rest |
 | `odl::level::bounding_sphere_of` | The bounding sphere the game computes for a placed model, by which it chooses the model's lights |
 | `odl::level::point_lights`, `has_line_of_sight`, `lighting_of` | The lights of a level's files, whether a wall occludes one point from another, and the lights the game chooses for an object in the level |

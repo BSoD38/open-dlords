@@ -422,11 +422,14 @@ it (`0050e7e0`):
   to draw; no placed prop is of such a record.
 - A prop whose record has flag `0x20` is **set down on the ground** when it is placed in
   open space, unless bit `0x02` of its option byte 3 is set. Open space is that of the
-  level's clip nodes, followed from node 0 (`004173f0`). Their floor lies 2 level units
-  above the floor that is drawn, under each of the 1,351 props it was measured for. The game
-  then sets the prop down with its code for moving objects through a level (`00445d80`,
-  `00416170`): see
-  [monsters-and-items.md](../systems/monsters-and-items.md#setting-an-object-down).
+  second hull of the level's first model, the one that does not move: the clip nodes are
+  followed from that hull's first node, and a point on a plane goes behind it (`004173f0`,
+  `00417440`). Its floor lies 2 level units above the floor that is drawn, under each of the
+  1,351 props it was measured for. The game then sets the prop down with its code for moving
+  objects through a level (`00445d80`, `00416170`), without raising it afterwards: see
+  [monsters-and-items.md](../systems/monsters-and-items.md#setting-an-object-down). It does
+  so before it makes the prop's [lights](prop-lights.md), which are so where the prop comes
+  to rest. The Steam release has the same rule (`00533980`).
 - A prop with option byte 0 set is made and never drawn.
 - A prop whose record has flag `0x40000` **starts switched off**. The game clears the byte
   of the prop that says it is shown or, where the record names an emitter, stops the
@@ -437,19 +440,29 @@ it (`0050e7e0`):
   them has option byte 0 set. Most of these records name the model of a padlock, which so is
   not seen where they are placed.
 
-Most props are stored on that ground already. The rule covers 1,860 props in the levels of
-the Collector's Edition. 502 of them are inside the clip nodes' solid space and stay where
-they are. Of the other 1,358, 1,204 are within a sixteenth of a level unit of the clip
-nodes' floor, and 130 are more than one level unit above it, most of them crates and bushes.
-The models allow for the 2 level units: the lowest point of a chest, a table, a bed or a
-crate is 2.7 to 5.6 level units below its origin.
+Most props are stored on that ground already. 1,875 props in the levels of the Collector's
+Edition are of such a kind, and the option byte keeps 15 of them in their places. 502 of the
+other 1,860 are inside the hull's solid space and stay where they are. All of the other
+1,358 have a floor under them: 1,082 are stored where they come to rest, to the last bit, 76
+within a ten-thousandth of a world unit of it, and 130 more than one level unit above it.
+Those are crates for the most part, with chests, beds, tables and a trap's blades, none of
+them over another prop, and the farthest falls 32 level units. None moves sideways. The
+models allow for the 2 level units: the lowest point of a chest, a table, a bed or a crate
+is 2.7 to 5.6 level units below its origin.
+
+In the Steam release 1,948 props are of such a kind, 15 are kept in place, 530 are in the
+solid and 1,403 are set down: 1,100 stay where they are stored and 151 fall by more than a
+level unit, the farthest by 120.
 
 Every placed prop of the Collector's Edition has a model whose file the install holds. The
 Steam release has a level `BSP_BLANK` with 11 props named `DLII MON TEST`, whose models it
 has no files for.
 
 `odl::level::placed_props` gives the props of an object file with their models and
-transforms. It does not set any down on the ground.
+transforms, each where the game puts it: `in_open_space` is the test above, and
+`resting_position` where a prop that passes it comes to rest. The game sets a prop of the
+one kind with flag `0x2000000` down wherever it is and then raises it to a height that it
+computes (`0048f760`); no level places one, and the code here has no rule for it.
 
 ### Monsters and items
 

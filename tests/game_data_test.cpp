@@ -2755,7 +2755,7 @@ RELEASE_TEST_CASE("game data: the props of every level are made of models the ga
         for (const auto& path : files_matching(root, R"(.*\.bol)")) {
             CAPTURE(path.string());
             const auto objects = LevelObjects::parse(read_file(path));
-            const auto placed = odl::level::placed_props(objects, kinds, table);
+            const auto placed = odl::level::placed_props(objects, kinds, table, LevelBsp{});
             CHECK(placed.refused == 0);
             CHECK(placed.without_model == 0);
             // A level of the Steam release alone, most of whose props are of models it has no files for.
@@ -2786,6 +2786,90 @@ RELEASE_TEST_CASE("game data: the props of every level are made of models the ga
         CHECK(hidden == 362);
         CHECK(switched_off == 283);
         CHECK(tilted == 120);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the props of a level that the game sets down come to rest on its floors") {
+    using odl::data::ModelTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto table = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
+        const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        constexpr std::uint32_t raised_once_it_is_set_down = 0x2000000;
+        std::size_t raised_once_set_down = 0;
+        std::size_t of_such_a_kind = 0;
+        std::size_t kept_in_place = 0;
+        std::size_t in_the_solid = 0;
+        std::size_t set_down = 0;
+        std::size_t at_rest_as_stored = 0;
+        std::size_t lowered_by_a_unit = 0;
+        std::size_t raised = 0;
+        std::size_t moved_aside = 0;
+        float farthest_fall = 0.0F;
+        float farthest_rise = 0.0F;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto objects_path = find_file_ignoring_case(path.parent_path(), path.stem().string() + ".bol");
+            if (!objects_path) {
+                continue;
+            }
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto objects = LevelObjects::parse(read_file(*objects_path));
+            const auto stored = odl::level::placed_props(objects, kinds, table, LevelBsp{});
+            const auto placed = odl::level::placed_props(objects, kinds, table, bsp);
+            REQUIRE(placed.props.size() == stored.props.size());
+            CHECK(stored.set_down == 0);
+            set_down += placed.set_down;
+            auto prop = placed.props.begin();
+            for (const auto& object : objects.objects) {
+                if (object.kind != LevelObjects::Kind::Prop) {
+                    continue;
+                }
+                REQUIRE(prop != placed.props.end());
+                const auto& at = prop++->position;
+                const auto kind = PropRecord::parse(kinds.record(object.number));
+                raised_once_set_down += (kind.flags & raised_once_it_is_set_down) != 0;
+                if ((kind.flags & PropRecord::Grounded) == 0) {
+                    CHECK(at == object.position);
+                    continue;
+                }
+                ++of_such_a_kind;
+                constexpr float units = odl::level::world_units_per_level_unit;
+                const bool open = odl::level::in_open_space(
+                    bsp, {object.position.x / units, object.position.y / units, object.position.z / units});
+                if ((object.options[3] & odl::level::prop_keeps_its_place) != 0) {
+                    ++kept_in_place;
+                    CHECK(at == object.position);
+                } else if (!open) {
+                    ++in_the_solid;
+                    CHECK(at == object.position);
+                } else if (at == object.position) {
+                    ++at_rest_as_stored;
+                } else {
+                    moved_aside += at.x != object.position.x || at.z != object.position.z;
+                    lowered_by_a_unit += object.position.y - at.y > units;
+                    raised += at.y > object.position.y;
+                    farthest_fall = std::max(farthest_fall, object.position.y - at.y);
+                    farthest_rise = std::max(farthest_rise, at.y - object.position.y);
+                }
+            }
+        }
+        // The one kind that the game sets down wherever it is, and then raises.
+        CHECK(raised_once_set_down == 0);
+        CHECK(of_such_a_kind == (steam ? 1948 : 1875));
+        CHECK(kept_in_place == 15);
+        CHECK(in_the_solid == (steam ? 530 : 502));
+        // Every other one has a floor under it.
+        CHECK(set_down == of_such_a_kind - kept_in_place - in_the_solid);
+        // Most are stored where the game leaves them, to the last bit.
+        CHECK(at_rest_as_stored == (steam ? 1100 : 1082));
+        CHECK(raised == 76);
+        CHECK(farthest_rise < 0.001F);
+        CHECK(moved_aside == 0);
+        // More than a level unit over the floor: crates, chests and furniture for the most part.
+        CHECK(lowered_by_a_unit == (steam ? 151 : 130));
+        CHECK(farthest_fall == doctest::Approx(steam ? 1927.0F : 512.0F).epsilon(0.001));
     }
 }
 
@@ -3473,7 +3557,8 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
             auto lights =
                 odl::level::point_lights(LevelLights::parse(companion(".lgt"), companion(".rgb"), companion(".int")));
             const auto lights_of_the_level = lights.size();
-            const auto placed = odl::level::placed_props(LevelObjects::parse(read_file(*objects)), kinds, table);
+            const auto placed =
+                odl::level::placed_props(LevelObjects::parse(read_file(*objects)), kinds, table, bsp);
             std::vector<odl::level::WallLight> on_walls;
             for (const auto& prop : placed.props) {
                 const auto& shape = shape_of(prop.model);
@@ -3600,7 +3685,7 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
         CHECK(lit_at_their_edge_alone == 234);
         CHECK(painted == (steam ? 325 : 314));
         CHECK(painted_to_no_effect == (steam ? 21 : 16));
-        CHECK(samples_raised == (steam ? 187785 : 187480));
+        CHECK(samples_raised == (steam ? 187825 : 187522));
         CHECK(samples_of_water_changed == 13);
         CHECK(levels_painted == (steam ? 34 : 33));
         CHECK(lit_by_their_models == 493);
@@ -3720,7 +3805,8 @@ RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has
         std::size_t bushes = 0;
         for (const auto& path : files_matching(root, R"(.*\.bol)")) {
             CAPTURE(path.string());
-            const auto placed = odl::level::placed_props(LevelObjects::parse(read_file(path)), kinds, models);
+            const auto placed =
+                odl::level::placed_props(LevelObjects::parse(read_file(path)), kinds, models, LevelBsp{});
             for (const auto& prop : placed.props) {
                 const auto its_lights = table.of(prop.kind, PropRecord::parse(kinds.record(prop.kind)).emitter > 0);
                 const auto its_painted = static_cast<std::size_t>(

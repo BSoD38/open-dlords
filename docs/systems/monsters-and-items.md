@@ -177,9 +177,10 @@ with the game on the screen.
 ## Setting an object down
 
 A routine (`00445d80`) puts an object on the ground under it and then raises it by a height
-its caller names: nothing for a monster, one world unit for an item in a level, 128 for an
-item on the overworld. It has the object fall to 327,670 units under the world's centre with
-the game's movement code (`00416170`), which stops it where it lands.
+its caller names: nothing for a monster or a [prop](../formats/level.md#props), one world
+unit for an item in a level, 128 for an item on the overworld. It has the object fall to
+327,670 units under the world's centre with the game's movement code (`00416170`), which
+stops it where it lands.
 
 In a level that code works in the level's units, 16 world units each, and in the second of
 the four hulls of the level's [clip nodes](../formats/level.md#clip-node), the one that an
@@ -247,6 +248,7 @@ their own, on tables and floors of what is built there.
   rolls of a monster come from a seed made of its creature number and its kind, so a
   place looks the same each time it is loaded.
 - `resting_position` is where an object comes to rest in a level, by the three steps above.
+  The props of a level are set down by it as well.
 - `lying` makes an item of its number, and `set_down_in_a_level` is the rule of its flags.
   `placed_items` does both for the items of a level.
 

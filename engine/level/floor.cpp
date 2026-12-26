@@ -149,6 +149,25 @@ std::optional<Vec3> out_of_the_solid(const LevelBsp& bsp, const Vec3& position) 
 
 } // namespace
 
+bool in_open_space(const LevelBsp& bsp, const Vec3& point) {
+    if (bsp.models.empty()) {
+        return false;
+    }
+    std::int32_t node = bsp.models.front().head_nodes[object_clip_hull];
+    for (std::size_t depth = 0; node >= 0 && depth <= bsp.clip_nodes.size(); ++depth) {
+        if (static_cast<std::size_t>(node) >= bsp.clip_nodes.size()) {
+            return false;
+        }
+        const auto& split = bsp.clip_nodes[static_cast<std::size_t>(node)];
+        const auto* plane = plane_of(bsp, split);
+        if (plane == nullptr) {
+            return false;
+        }
+        node = split.children[dot(point, plane->normal) - plane->distance > 0.0F ? 0 : 1];
+    }
+    return node == LevelBsp::ClipNode::empty;
+}
+
 std::optional<Vec3> resting_position(const LevelBsp& bsp, const Vec3& position) {
     const auto start = out_of_the_solid(bsp, position);
     if (!start) {

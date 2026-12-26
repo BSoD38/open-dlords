@@ -553,12 +553,12 @@ game. What is not the game's:
   only the surfaces facing those lights are lit.
 - The walls take the light that props paint on them
   ([above](#the-light-that-props-paint)). In the 40 levels of the Collector's Edition 314
-  props paint, in 33 of the levels, and raise 187,480 samples, 13 of them on water; 16 of
+  props paint, in 33 of the levels, and raise 187,522 samples, 13 of them on water; 16 of
   the props raise none.
 - Every prop is posed at the start of its model's own animation. Nothing moves, and a door or
   a chest is not in the state the game starts it in.
-- No prop is set down on the ground. Most are stored where the game leaves them; 130 of
-  the Collector's Edition are stored higher.
+- A prop that the game [sets down](../formats/level.md#props) is where it comes to rest,
+  and its lights are where that puts them.
 - The second model of a prop, the sprites of flames, and occlusion by walls: every prop of
   the level is drawn in every frame.
 

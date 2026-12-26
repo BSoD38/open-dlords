@@ -2,6 +2,7 @@
 
 #include "engine/data/model_table.h"
 #include "engine/formats/data_tables.h"
+#include "engine/formats/level_bsp.h"
 #include "engine/formats/level_objects.h"
 #include "engine/formats/vec3.h"
 #include "engine/model/drawable.h"
@@ -19,13 +20,17 @@ namespace odl::level {
 // A level's walls are in level units, the objects placed in it in world units.
 inline constexpr float world_units_per_level_unit = 16.0F;
 
+// Bit of the fourth option byte of a prop in a level's object file: the game leaves the prop
+// where the file has it.
+inline constexpr std::uint8_t prop_keeps_its_place = 0x02;
+
 // A prop of a level's object file as the game makes it.
 struct PlacedProp {
     // Its record of D6PROP.DAT and the number of its model in the model table.
     std::uint16_t kind = 0;
     std::size_t model = 0;
-    // Its position and rotation as the level's file has them, in world units and the game's
-    // units of angle.
+    // Where the game puts it, in world units, and its rotation as the level's file has it, in
+    // the game's units of angle.
     formats::Vec3 position;
     formats::Vec3 angles;
     // The world transform (model-to-world matrix), in world units relative to the level's
@@ -44,10 +49,15 @@ struct PlacedProps {
     std::size_t refused = 0;
     // Props whose kind has no model, which the game makes with nothing to draw.
     std::size_t without_model = 0;
+    // Props of `props` that the game set down on the floor under them.
+    std::size_t set_down = 0;
 };
 
+// A prop of a kind that the game sets down (`PropRecord::Grounded`) and that the file has in
+// the open space of `bsp` is where it comes to rest there (1.5C `0050e7e0`): see
+// `resting_position`. One with nothing under it stays where the file has it.
 PlacedProps placed_props(const formats::LevelObjects& objects, const formats::RecordTable& kinds,
-                         const data::ModelTable& models);
+                         const data::ModelTable& models, const formats::LevelBsp& bsp);
 
 // The bounding sphere the game uses for an object when it tests what the object is near or
 // whether it is visible, in level units.

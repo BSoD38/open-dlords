@@ -1,5 +1,6 @@
 #include "engine/level/props.h"
 
+#include "engine/level/floor.h"
 #include "engine/model/world_transform.h"
 
 #include <algorithm>
@@ -18,10 +19,20 @@ formats::Vec3 to_world_axes(const formats::Vec3& in_the_file) {
     return {in_the_file.x, in_the_file.z, -in_the_file.y};
 }
 
+std::optional<formats::Vec3> set_down(const formats::LevelBsp& bsp, const formats::Vec3& position) {
+    constexpr float units = world_units_per_level_unit;
+    const formats::Vec3 in_level_units{position.x / units, position.y / units, position.z / units};
+    if (!in_open_space(bsp, in_level_units)) {
+        return std::nullopt;
+    }
+    const auto rest = resting_position(bsp, in_level_units);
+    return rest ? std::optional(formats::Vec3{rest->x * units, rest->y * units, rest->z * units}) : std::nullopt;
+}
+
 } // namespace
 
 PlacedProps placed_props(const formats::LevelObjects& objects, const formats::RecordTable& kinds,
-                         const data::ModelTable& models) {
+                         const data::ModelTable& models, const formats::LevelBsp& bsp) {
     PlacedProps placed;
     for (const auto& object : objects.objects) {
         if (object.kind != formats::LevelObjects::Kind::Prop) {
@@ -41,8 +52,15 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
             ++placed.refused;
             continue;
         }
-        placed.props.push_back({object.number, number, object.position, object.angles,
-                                model::world_transform(object.position, object.angles, models.models[number].scale),
+        auto position = object.position;
+        if ((kind.flags & formats::PropRecord::Grounded) != 0 && (object.options[3] & prop_keeps_its_place) == 0) {
+            if (const auto rest = set_down(bsp, position)) {
+                position = *rest;
+                ++placed.set_down;
+            }
+        }
+        placed.props.push_back({object.number, number, position, object.angles,
+                                model::world_transform(position, object.angles, models.models[number].scale),
                                 object.options[0] != 0 || (kind.flags & formats::PropRecord::StartsOff) != 0});
     }
     return placed;

@@ -173,7 +173,7 @@ Level LevelLibrary::load(std::size_t index) const {
     if (const auto file_of_objects = file(".bol")) {
         const auto objects = formats::LevelObjects::parse(formats::read_file(*file_of_objects));
         if (prop_kinds_) {
-            level.props = level::placed_props(objects, *prop_kinds_, *tables_.models);
+            level.props = level::placed_props(objects, *prop_kinds_, *tables_.models, bsp);
         }
         if (monsters_) {
             const auto* settings =

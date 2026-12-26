@@ -1,10 +1,12 @@
 #include "byte_builder.h"
 
+#include "engine/level/floor.h"
 #include "engine/level/props.h"
 #include "engine/model/world_transform.h"
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
@@ -62,7 +64,7 @@ TEST_CASE("placed_props gives each prop of an object file the model of its kind,
         {Kind::Prop, 2, {0, 0, 0}, {}, {1, 0, 0, 0}},
     };
 
-    const auto placed = level::placed_props(objects, kinds, models);
+    const auto placed = level::placed_props(objects, kinds, models, formats::LevelBsp{});
     CHECK(placed.refused == 0);
     CHECK(placed.without_model == 0);
     REQUIRE(placed.props.size() == 3);
@@ -84,7 +86,7 @@ TEST_CASE("placed_props hides a prop of a kind that starts switched off, whateve
         {Kind::Prop, 1, {}, {}, {}}, {Kind::Prop, 2, {}, {}, {}},           {Kind::Prop, 3, {}, {}, {}},
         {Kind::Prop, 4, {}, {}, {}}, {Kind::Prop, 1, {}, {}, {1, 0, 0, 0}}, {Kind::Prop, 2, {}, {}, {1, 0, 0, 0}},
     };
-    const auto placed = level::placed_props(objects, kinds, models);
+    const auto placed = level::placed_props(objects, kinds, models, formats::LevelBsp{});
     REQUIRE(placed.props.size() == 6);
     const auto hidden = [&](std::size_t prop) { return placed.props[prop].hidden; };
     CHECK(hidden(0));
@@ -243,6 +245,148 @@ TEST_CASE("the vertices a model's bounds are computed from are the skinned posit
     CHECK_FALSE(level::bounding_sphere_of(std::vector<formats::Vec3>{}, placement));
 }
 
+namespace {
+
+using ClipNode = formats::LevelBsp::ClipNode;
+
+std::int32_t add_node(formats::LevelBsp& bsp, formats::Vec3 normal, float distance, std::int32_t front,
+                      std::int32_t back) {
+    bsp.planes.push_back({normal, distance, 0});
+    bsp.clip_nodes.push_back({static_cast<std::int32_t>(bsp.planes.size() - 1), {front, back}});
+    return static_cast<std::int32_t>(bsp.clip_nodes.size() - 1);
+}
+
+void add_model(formats::LevelBsp& bsp, std::int32_t head) {
+    formats::LevelBsp::Model model;
+    model.mins = {-1000.0F, -100.0F, -1000.0F};
+    model.maxs = {1000.0F, 1000.0F, 1000.0F};
+    model.head_nodes = {ClipNode::empty, head, ClipNode::empty, ClipNode::empty};
+    bsp.models.push_back(model);
+}
+
+// A level, in level units, whose collision hull for objects is open over a floor at a height of
+// 10 and, from x = 100 on, solid up to a height of 60.
+formats::LevelBsp level_with_a_floor_and_a_block() {
+    formats::LevelBsp bsp;
+    const auto floor = add_node(bsp, {0.0F, 1.0F, 0.0F}, 10.0F, ClipNode::empty, ClipNode::solid);
+    const auto block = add_node(bsp, {0.0F, 1.0F, 0.0F}, 60.0F, ClipNode::empty, ClipNode::solid);
+    add_model(bsp, add_node(bsp, {1.0F, 0.0F, 0.0F}, 100.0F, block, floor));
+    return bsp;
+}
+
+} // namespace
+
+TEST_CASE("the open space that a prop is set down from is that of the first model's collision hull for objects") {
+    const auto bsp = level_with_a_floor_and_a_block();
+    CHECK(level::in_open_space(bsp, {0.0F, 30.0F, 0.0F}));
+    CHECK(level::in_open_space(bsp, {150.0F, 61.0F, 0.0F}));
+    CHECK_FALSE(level::in_open_space(bsp, {0.0F, 9.0F, 0.0F}));
+    CHECK_FALSE(level::in_open_space(bsp, {150.0F, 30.0F, 0.0F}));
+    CHECK_FALSE(level::in_open_space(formats::LevelBsp{}, {0.0F, 30.0F, 0.0F}));
+
+    SUBCASE("a point on a plane is behind it") {
+        CHECK_FALSE(level::in_open_space(bsp, {0.0F, 10.0F, 0.0F}));
+        CHECK(level::in_open_space(bsp, {0.0F, 10.001F, 0.0F}));
+        // Behind the plane at x = 100 is the open side.
+        CHECK(level::in_open_space(bsp, {100.0F, 30.0F, 0.0F}));
+    }
+    SUBCASE("the models that move do not count") {
+        auto with_a_door = bsp;
+        add_model(with_a_door, ClipNode::solid);
+        CHECK(level::in_open_space(with_a_door, {0.0F, 30.0F, 0.0F}));
+        formats::LevelBsp behind_a_door;
+        add_model(behind_a_door, ClipNode::solid);
+        add_model(behind_a_door, ClipNode::empty);
+        CHECK_FALSE(level::in_open_space(behind_a_door, {0.0F, 30.0F, 0.0F}));
+    }
+    SUBCASE("a hull that the file leaves incomplete has no open space") {
+        auto without_the_plane = bsp;
+        without_the_plane.planes.clear();
+        CHECK_FALSE(level::in_open_space(without_the_plane, {0.0F, 30.0F, 0.0F}));
+        formats::LevelBsp circular;
+        circular.planes.push_back({{0.0F, 1.0F, 0.0F}, 10.0F, 0});
+        circular.clip_nodes.push_back({0, {0, 0}});
+        add_model(circular, 0);
+        CHECK_FALSE(level::in_open_space(circular, {0.0F, 30.0F, 0.0F}));
+        formats::LevelBsp past_the_end;
+        add_model(past_the_end, 7);
+        CHECK_FALSE(level::in_open_space(past_the_end, {0.0F, 30.0F, 0.0F}));
+    }
+}
+
+TEST_CASE("placed_props sets a prop of a kind that is set down on the floor under it, in world units") {
+    using formats::PropRecord;
+    const auto kinds =
+        kinds_with_flags({{1, PropRecord::Grounded}, {1, 0}, {1, PropRecord::Grounded | PropRecord::Sized}});
+    const auto models = models_with_scales({{"", 1.0F}, {"crate.grn", 2.0F}});
+    const auto bsp = level_with_a_floor_and_a_block();
+    // The floor of the hull is 160 world units high, and an object rests half a unit over it.
+    constexpr float rest = (10.0F + level::rest_before_a_plane) * level::world_units_per_level_unit;
+    REQUIRE(rest == 160.5F);
+    const formats::Vec3 angles{0, 256, 0};
+    LevelObjects objects;
+    objects.objects = {
+        {Kind::Prop, 1, {32, 480, -48}, angles, {}},
+        {Kind::Prop, 2, {32, 480, -48}, angles, {}},
+        {Kind::Prop, 3, {-64, 161, 16}, {}, {1, 0, 0, 0}},
+    };
+    const auto placed = level::placed_props(objects, kinds, models, bsp);
+    REQUIRE(placed.props.size() == 3);
+    CHECK(placed.set_down == 2);
+    const auto& crate = placed.props[0];
+    CHECK(crate.position.x == 32.0F);
+    CHECK(crate.position.y == doctest::Approx(rest));
+    CHECK(crate.position.z == -48.0F);
+    CHECK(crate.angles == angles);
+    CHECK(crate.transform == model::world_transform(crate.position, angles, 2.0F));
+    // A prop of a kind that is not set down stays where the file has it.
+    CHECK(placed.props[1].position == formats::Vec3{32, 480, -48});
+    CHECK(placed.props[1].transform == model::world_transform({32, 480, -48}, angles, 2.0F));
+    // A prop that is not drawn is set down as well.
+    CHECK(placed.props[2].position.x == -64.0F);
+    CHECK(placed.props[2].position.y == doctest::Approx(rest));
+    CHECK(placed.props[2].position.z == 16.0F);
+    CHECK(placed.props[2].hidden);
+
+    const auto placed_alone = [&](const formats::Vec3& position, std::array<std::uint8_t, 4> options = {}) {
+        LevelObjects one;
+        one.objects = {{Kind::Prop, 1, position, {}, options}};
+        const auto made = level::placed_props(one, kinds, models, bsp);
+        REQUIRE(made.props.size() == 1);
+        CHECK(made.set_down == (made.props[0].position == position ? 0 : 1));
+        CHECK(made.props[0].position.x == position.x);
+        CHECK(made.props[0].position.z == position.z);
+        return made.props[0].position.y;
+    };
+    SUBCASE("unless its record in the file keeps it in its place") {
+        CHECK(placed_alone({32, 480, -48}, {0, 0, 0, level::prop_keeps_its_place}) == 480.0F);
+        CHECK(placed_alone({32, 480, -48}, {0, 0, 0, 0x03}) == 480.0F);
+        CHECK(placed_alone({32, 480, -48}, {0, 1, 1, 0x01}) == doctest::Approx(rest));
+    }
+    SUBCASE("or the file has it in the solid of the hull, where the game leaves it") {
+        CHECK(placed_alone({32, 100, -48}) == 100.0F);
+        CHECK(placed_alone({32, 160, -48}) == 160.0F);
+        CHECK(placed_alone({2400, 480, 0}) == 480.0F);
+        // Over the block it comes to rest on the block.
+        CHECK(placed_alone({2400, 1600, 0}) == doctest::Approx(960.5F));
+    }
+    SUBCASE("it is lifted before it falls, so one stored lower than it rests is raised") {
+        CHECK(placed_alone({32, 160.25F, -48}) == doctest::Approx(rest));
+    }
+    SUBCASE("in a level without a hull, or with nothing under the prop, it stays where the file has it") {
+        LevelObjects one;
+        one.objects = {{Kind::Prop, 1, {32, 480, -48}, {}, {}}};
+        const auto without = level::placed_props(one, kinds, models, formats::LevelBsp{});
+        CHECK(without.props[0].position == formats::Vec3{32, 480, -48});
+        CHECK(without.set_down == 0);
+        formats::LevelBsp open;
+        add_model(open, ClipNode::empty);
+        const auto over_nothing = level::placed_props(one, kinds, models, open);
+        CHECK(over_nothing.props[0].position == formats::Vec3{32, 480, -48});
+        CHECK(over_nothing.set_down == 0);
+    }
+}
+
 TEST_CASE("placed_props skips the props the game cannot make or has nothing to draw for") {
     const auto kinds = kinds_with_models({1, 0, -1, 2, 3});
     const auto models = models_with_scales({{"", 8.0F}, {"chair.grn", 3.0F}, {"", 4.0F}});
@@ -251,7 +395,7 @@ TEST_CASE("placed_props skips the props the game cannot make or has nothing to d
         objects.objects.push_back({Kind::Prop, number, {}, {}, {}});
     }
 
-    const auto placed = level::placed_props(objects, kinds, models);
+    const auto placed = level::placed_props(objects, kinds, models, formats::LevelBsp{});
     REQUIRE(placed.props.size() == 1);
     CHECK(placed.props[0].kind == 1);
     // Kinds 0 and 6 are not in the table; kinds 4 and 5 name a model without a file and one past the table.

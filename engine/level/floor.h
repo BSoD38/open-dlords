@@ -19,4 +19,9 @@ inline constexpr float rest_before_a_plane = 1.0F / 32.0F;
 // under it.
 std::optional<formats::Vec3> resting_position(const formats::LevelBsp& bsp, const formats::Vec3& position);
 
+// Whether a point, in level units, is in the open space that the game looks for before it sets
+// a prop down (1.5C `004173f0`): in that hull of the level's first model alone, the one that
+// does not move. A point on a plane counts as behind it.
+bool in_open_space(const formats::LevelBsp& bsp, const formats::Vec3& point);
+
 } // namespace odl::level
