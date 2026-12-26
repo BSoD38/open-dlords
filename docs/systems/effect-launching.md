@@ -1,0 +1,347 @@
+# What launches an effect
+
+Every [effect](effect-drawing.md) is made from a request: a kind, two places and what it
+belongs to. This page has what a request holds, the routines that send one, and for [each
+kind](#kind-by-kind) what the game launches it for. Forty kinds are [launched by
+nothing](#the-kinds-that-nothing-launches).
+
+It was read from the code of the Collector's Edition (1.5C). The code of the Steam Edition
+was not read. The level triggers and the NPC scripts of both releases name the same
+effects.
+
+| | 1.5C |
+|---|---|
+| Makes an effect of a kind | `0044fc60` |
+| Sends a request, and the routine that receives one | `004a7000`, `004a6f40` |
+| Adds a delayed action, and runs those that are due | `0044adf0`, `0044ae80` |
+| Queues a missile of a creature | `00421310` |
+| Casts a spell | `00421550` |
+| Applies a spell that has no missile | `0041f7a0` |
+| Shoots a weapon that shoots magic | `0042bd10` |
+| Uses an item | `00424070` |
+| A blow lands, a shot or thrown item lands | `00426d60`, `00428ba0` |
+| Shows a hit effect by its number | `00426780` |
+| Shows the kind for a blow that does not hurt | `00426340` |
+| Puts an effect at a creature's body | `0041b340` |
+| Hurts a creature | `0041ba50` |
+| Hurts a creature with a type of harm | `0041dae0` |
+| Gives a creature a status, and puts the effect of one on it | `00451d60`, `00451c40` |
+| Hurts one creature of an area, and all those around a place | `0041cf30`, `0041d300` |
+| Launches an effect for an event or an NPC script | `004545a0` |
+| A trap goes off | `0053bd30` |
+| A container opens | `0053b420` |
+| An item is picked up | `0042a810` |
+| A party member under water | `00496ac0` |
+| A party member comes back to life | `00419890` |
+| A creature appears | `00465740` |
+
+## The request
+
+A request is a message of 88 bytes with the number 0x50. The game that makes it runs it at
+once and, when more than one player is in the game, sends it to the others.
+
+| | |
+|---|---|
+| Kind | The number of the kind of effect |
+| From | Where the effect starts |
+| Orientation | Three axes, of what launched it |
+| To | Where it goes, or the same place |
+| Source | The object that launched it, or 0. A creature is `0x20000000` plus its number |
+| Target | The object that it is aimed at, or 0 |
+| Spell | The number of a spell that the effect carries, or -1 |
+| A flag | 0 or 1 |
+| Where on the source | `0x40000000` plus a [socket](../formats/attachment-table.md#sockets) of the source's body, `0x20000000` plus the number of an item, 0 or -1 |
+
+The spell is what the effect does where it ends: the routine that [applies a
+spell](#spells) takes it from there. It is the number of a record of the game's table of
+spells, 141 records of 52 bytes that the executable holds, which is not imported yet.
+
+## Delayed actions
+
+Much of what launches an effect does not send the request itself. It adds an action to a
+list of at most 255, with a delay in seconds, and the game runs each action once its delay
+has gone by. An action has a creature, a second creature or -1, a type and three numbers.
+These are the types that matter here:
+
+| Type | What it does |
+|---|---|
+| 1 | A blow lands: the game works out [what it does](#blows-and-what-they-do) |
+| 2 | A missile leaves a creature that is not of the party |
+| 3 | A missile leaves a party member |
+| 4 | [A container opens](#props-and-places) |
+| 5 | A shot or thrown item leaves. It is not an effect |
+| 20 | An effect at the creature, 16 units up. Only kind 113 is launched so |
+| 43 | The emitter on a hand of the creature stops |
+| 50 | A sound |
+
+**A missile** is queued with its kind, the number of its spell, a delay, an angle and where
+on the creature it starts (`00421310`). When it is due the game works out from where to
+where:
+
+- From a creature that is not of the party it starts 128 units in front of the creature,
+  0.75 of its height up. It is aimed at the body of the second creature of the action. Past
+  2,048 units the aim is off by up to a sixteenth of the distance beyond that, along both
+  axes of the ground. With no second creature it is aimed 16,384 units ahead.
+- From a party member it starts 0.75 of the member's height up. It is aimed at the body of
+  the member's target, or 49,152 units along the way the member looks. The place it is
+  aimed at is then taken 512 units nearer.
+- An angle that is not 0 turns the aim by that much, in the game's units of angle, which
+  are 1,024 to a turn elsewhere.
+
+## Spells
+
+The routine that casts a spell (`00421550`) takes the first number of the spell's record and
+has a case for each. A spell with a missile queues it, and the missile carries the spell to
+where it ends. Most cases also put an emitter on one or both hands of the caster for the
+time of the cast; those are emitters of a creature, which the code here does not have.
+
+| First number of the record | Kinds queued |
+|---|---|
+| 1 | 117 |
+| 2 | 115 |
+| 3 | 111 |
+| 4, 85, 86 | 62 |
+| 97 | 63 |
+| 95 | 64 |
+| 8 | 24 |
+| 9 | 25 |
+| 10, 20 | 67 |
+| 13 | 36 |
+| 15 | 126 |
+| 16 | 115 from each hand |
+| 18 | 124 |
+| 19 | 133 |
+| 21 | 134 |
+| 24 | 88 |
+| 26 | 124, then three of 111, a quarter of a second apart and turned a little apart |
+| 30, 31, 32 | 29, 28, 27 |
+| 33 | 23 |
+| 35 | 31 |
+| 36 | 137 from each hand |
+| 37 | 32 |
+| 38 | 33 |
+| 43 | 90 |
+| 65, 136 | 92 from each hand |
+| 70 | 41 |
+| 71 | 93 from each hand |
+| 72 | 34 |
+| 73 | 69 |
+| 79 | Five of 26, a quarter to three quarters of a second apart, turned to one side and the other in turn |
+| 83 | 105 from each hand |
+| 119 | 91 |
+| 128 | 94, then three of 42 |
+| 129 | 35 |
+| 134 | 42 |
+| 135 | 134, then 32 |
+| 137 | 31, then three of 23 |
+| 138 | 89 |
+
+Where on the caster a missile starts is a socket: 0 and 1 for the hands. Some kinds of
+monster have 7 or 13 instead, one has 21 and 22, and the beams of 24 and 138 start at
+socket 27. The cases pick them one by one.
+
+**A spell that calls a creature** (6, 17, 47, 50, 55, 58, 61, 64, 66, 69, 99, 103, 130 to
+133, 139, 141) queues nothing. The creature that it makes appears with kind 65 at its
+place (`00465740`).
+
+**Every other spell** is applied at once (`0041f7a0`), as is the spell that a missile
+carries when the missile ends. That routine has a case for each first number too. What it
+shows comes from what it does:
+
+- A spell that gives a status shows [the kind of that status](#statuses-and-types-of-harm).
+- A spell that hurts around a place can show kind 102 on each creature that it hurts: the
+  two routines that do the hurting show it when their caller asks for it (`0041cf30`,
+  `0041d300`). One case was seen to ask; the others were not followed.
+- The case for 90 launches kind 62 from the caster at each creature around that it takes
+  from (`0041e400`).
+
+Which spell gives which status, and how much it hurts, was not followed: that belongs with
+the rules.
+
+## Weapons and items
+
+**A weapon that shoots magic** (`0042bd10`) uses one of its charges and queues a missile by
+a number that its callers give for it:
+
+| Number | Kinds queued |
+|---|---|
+| 4 | 25 |
+| 5 | 24 |
+| 6 | 137 |
+| 7 | 115 |
+| 8 | 31 |
+| 9 | 35 |
+| 10 | Five of 126, an eighth of a second and 18 units of angle apart |
+| 11 | Three of 126, a quarter of a second and 12 units of angle apart |
+| 12 | 92 |
+
+The same routine has one case of its own: one item, in the hand of one kind of creature,
+launches kind 21 at a creature of another kind, if there is one in the level.
+
+**An item that is invoked** casts its spell through the routine above (`00424070`). An item
+with 1 for [its invoking](../formats/item-table.md) is special: in two levels it launches
+kind 128 from its user at one creature of the level, or 8,192 units ahead when that creature
+is not there.
+
+**An item that blows up** when it is picked up, flag `0x100000`, shows kind 102 at its place
+and hurts all around (`0042a810`).
+
+## Blows and what they do
+
+**A blow that does not hurt** shows kind 118 (`00426340`): when the creature it lands on
+cannot be hurt, when that creature blocks it with a shield, and when the [hit
+roll](../formats/item-table.md#the-hit-roll) fails. It is shown at the shield, or in front
+of the creature at a distance that goes by its kind.
+
+**A hit effect** is shown at the body of the creature that the blow lands on, 512 units
+towards the one that struck (`00426780`, `0041b340`). The routine for a blow picks its
+number from the enchantment on the weapon, from the kind of monster that strikes, or from
+the spell that the weapon carries. A shot or thrown item that lands does the same.
+
+| Number | Kind | | Number | Kind |
+|---|---|---|---|---|
+| 1 | 114 | | 6 | 68 |
+| 2 | 118 | | 7 | 114 |
+| 3 | 122 | | 8 | 125 |
+| 4 | 125 | | 9 | 95 |
+| 5 | 122 | | 10 | 96 |
+
+A creature with status 28 that blocks a blow hurts the one that struck, which shows kind 95
+on it.
+
+**A creature that is hurt** (`0041ba50`) shows a kind 212 units in front of its body, by a
+number in its record: 107 for 0, 108 for 1, 112 for 2, and nothing for any
+other. Four causes of harm show nothing.
+
+**A creature that dies** queues kind 113 for the moments its body comes down, for some
+kinds of creature: once or twice, between 0.75 and 4.03 seconds later. One kind of monster
+shows kind 120 as it dies (`00419710`). One attack of two kinds of creature queues kind 113
+as it lands.
+
+## Statuses and types of harm
+
+Giving a creature a status that it does not have yet puts an effect on it, at a socket of
+its body (`00451d60`): 10, where a helm goes, for statuses 5, 8, 10 and 19, a hand or the
+shield where the table says so, and 24 for the others. The effect lasts as long as the
+status.
+
+| Status | Kind | | Status | Kind |
+|---|---|---|---|---|
+| 1 | 1 | | 14 | 49 |
+| 3 | 77, on both hands | | 16 | 44 |
+| 4 | 77, on one hand | | 19 | 17 |
+| 5 | 14 | | 24 | 48 |
+| 7 | 6 | | 25 | 46 |
+| 8 | 15 | | 26 | 47 |
+| 9 | 50 | | 27 | 37, at the shield |
+| 10 | 13 | | 28 | 40 and 38, at the shield |
+| | | | 29 | 38, at the shield |
+
+The other statuses put nothing on the creature.
+
+The routine that hurts a creature by a type of harm puts a kind on it too (`0041dae0`):
+12 for type 0, 16 for 1, 10 for 2, 18 for 8 and 30 for 13.
+
+## Props and places
+
+**A trap that goes off** (`0053bd30`) launches a missile from 512 units above its prop at
+the creature that set it off. [The effect that the trap rolled](scene-logic.md#traps) picks
+the kind and the spell that the missile carries:
+
+| Effect of the trap | Kind | Spell |
+|---|---|---|
+| 1, 2, 13 | 115 | 15 |
+| 3 to 6 | 25 | 9 |
+| 7, 10, 12 | 111 | 3 |
+| 8, 9, 11 | 115 | 2 |
+
+**A container that opens** to drop its treasure launches the kind that a table of two
+entries gives for its kind of prop, 512 units above it (`0053b420`): kind 113 for the first
+and nothing for the second, each with a sound.
+
+**An event** of a level launches the effect that its trigger names
+([scene tables](../formats/scene-tables.md)). Five opcodes take an effect, a sound and a
+spell among their arguments and launch it as they run (`004545a0`):
+
+| Opcode | Where |
+|---|---|
+| 38 | At a prop, a number of units above it |
+| 66 | From a prop at a monster |
+| 75 | From a place to a prop |
+| 78 | From a place to another |
+| 97 | From a prop, 8,192 units along an angle |
+
+Opcodes 54 and 94 take an effect too and launch nothing as they run. Three routines launch
+the effect that a record of theirs names, on a timer (`0045cec0`, `0045f260`, `0045f560`);
+what fills those records was not followed.
+
+The triggers of the game name eight kinds: 113 and 121 with opcode 38, 33 and 123 with 78,
+121 and 123 with 94, and 25, 124, 134 and 136 with 97. Opcodes 39 and 40 hurt what is
+around a place through the same routine as a spell, and do not ask for kind 102.
+
+**An NPC script** launches an effect at its NPC with [one of its
+commands](npc-scripts.md). Every script of the game that does names kind 123.
+
+**Three levels** have code of their own that launches kinds 96, 121, 123 and 125.
+
+## The rest
+
+- **Under water.** A party member whose head is under water, and who has breath left,
+  shows kind 43 at its head every four seconds (`00496ac0`).
+- **Back to life.** A party member that comes back to life shows kind 63 when the routine
+  has who brings it back, and kind 61 when it has no one and the member loses a point of
+  an attribute instead (`00419890`).
+- **What an effect leaves.** Some kinds make another where they end: [the lit
+  kinds](effect-lights.md) leave 102, 116 or 127.
+
+## Kind by kind
+
+| Kinds | Launched by |
+|---|---|
+| 1, 6, 13 to 15, 17, 37, 38, 40, 44, 46 to 50, 77 | [A status](#statuses-and-types-of-harm) |
+| 10, 12, 16, 18, 30 | [A type of harm](#statuses-and-types-of-harm) |
+| 21 | [One item in one creature's hand](#weapons-and-items) |
+| 23, 26 to 29, 32, 34, 36, 41, 42, 67, 69, 88 to 91, 93, 94, 105, 117, 133 | [A spell](#spells) |
+| 24, 31, 35, 92, 126, 137 | A spell, and [a weapon that shoots magic](#weapons-and-items) |
+| 25 | A spell, a weapon that shoots magic, [a trap and an event](#props-and-places) |
+| 33, 124, 134 | A spell and an event |
+| 43 | [A party member under water](#the-rest) |
+| 61 | [A party member that comes back to life](#the-rest) |
+| 62, 64 | A spell |
+| 63 | A spell, and a party member that comes back to life |
+| 65 | [A creature that a spell calls](#spells) |
+| 68, 95, 114, 122 | [A hit effect](#blows-and-what-they-do) |
+| 96, 125 | A hit effect, and the code of a level |
+| 102 | A spell that hurts around a place, an item that blows up, and what a lit kind leaves |
+| 107, 108, 112 | [A creature that is hurt](#blows-and-what-they-do) |
+| 111 | A spell and a trap |
+| 113 | A creature that dies or lands a blow, a container that opens, and an event |
+| 115 | A spell, a weapon that shoots magic and a trap |
+| 116, 127 | What a lit kind leaves |
+| 118 | A blow that does not hurt, and a hit effect |
+| 120 | One kind of monster that dies |
+| 121 | An event, and the code of a level |
+| 123 | An event, an NPC script and the code of a level |
+| 128 | [An item that is special](#weapons-and-items) |
+| 136 | An event |
+
+## The kinds that nothing launches
+
+No routine of 1.5C names these kinds, and no trigger or NPC script of either release:
+2 to 5, 7 to 9, 11, 22, 39, 45, 51 to 55, 60, 70 to 76, 78, 97 to 101, 103, 104, 106,
+109, 110, 129 to 132 and 135.
+
+Among them are five missiles, the second burst, three kinds that are only emitters, and
+the beam that lasts: [that beam](effect-drawing.md#beams) has no end of its own, and
+nothing in the game starts it. An event or a script could name any of them.
+
+## Not read
+
+- The code of the Steam Edition, which has more spells and its class abilities.
+- Which spell gives which status, what each spell does where it lands, and which of them
+  ask for kind 102.
+- The numbers that a weapon that shoots magic is given, and where the number of a hit
+  effect comes from in each case.
+- The sounds that go with the effects.
+- The emitters that a cast puts on the hands of the caster.
+- Event opcodes 54 and 94, and what fills the records that launch an effect on a timer.

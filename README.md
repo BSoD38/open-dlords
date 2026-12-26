@@ -85,6 +85,7 @@ module includes a header of a module it does not use.
 - [How the game animates a prop](docs/systems/prop-animation.md)
 - [How the game's effects light what is around them](docs/systems/effect-lights.md)
 - [How the game draws its effects](docs/systems/effect-drawing.md)
+- [What launches an effect](docs/systems/effect-launching.md)
 - [Monsters and items: where the game puts them, and what a monster wears](docs/systems/monsters-and-items.md)
 - [NPC script behaviour](docs/systems/npc-scripts.md)
 - [Treasure and shop stock](docs/systems/treasure.md)

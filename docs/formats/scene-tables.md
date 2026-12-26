@@ -162,8 +162,9 @@ the trap on them if any. Trap numbers start at 0, so file record 1 is trap 0.
 
 Effect 0 does nothing, so a mask of `0x0001` marks a prop that only holds treasure. The
 other effects fall into four groups by the routine they end in (1, 2, 13; 3 to 6; 7, 10, 12;
-8, 9, 11); what each group does is not traced. The largest treasure number in the files,
-293, is the last record of `D6TREAS.DAT`.
+8, 9, 11), each of which [launches a missile with a spell of its
+own](../systems/effect-launching.md#props-and-places). The largest treasure number in the
+files, 293, is the last record of `D6TREAS.DAT`.
 
 ## Triggers: `D6TRIGnn.DAT`
 
@@ -324,6 +325,6 @@ release.
 
 - The objects placed on the terrain, which ids below 100000 refer to.
 - The other 82 event opcodes in use, among them 47 and 105, which move doors.
-- The four groups of trap effects, and what the trap level feeds into.
+- What the trap level feeds into.
 - Switch flags `0x04` and `0x40`.
 - The difference between the party list and creature slots 0 to 7 in the watch modes.

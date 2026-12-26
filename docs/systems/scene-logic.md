@@ -142,6 +142,7 @@ each event, kept in `EVENTS.DCL`, says what it is for; `dltool events` prints th
 ## Not yet known
 
 - Most event opcodes. The interpreter is one routine with a case for each.
-- The disarming sequence of traps and the four groups of trap effects.
+- The disarming sequence of traps. What a trap launches when it goes off is with [the
+  effects](effect-launching.md#props-and-places).
 - Where the segment number comes from when the player crosses into another segment.
 - Whether the Steam executable's routines behave the same.

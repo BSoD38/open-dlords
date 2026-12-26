@@ -154,8 +154,8 @@ solids or at the ground, and draws a new flicker 60 times a second.
 
 ## Open points
 
-- What launches each kind: which spells, attacks and traps. Every launch goes through one
-  routine (`004a7000`), mostly with a kind that its caller computes.
+- Which spell gives which status and what each does where it lands. [What launches each
+  kind](effect-launching.md) is on a page of its own.
 - Whether anything ends a missile that nothing stops. Every effect is made with a second
   number by its kind (`005d5118`), 55,296 for each of the lit kinds, which the routines of
   the effects do not read.

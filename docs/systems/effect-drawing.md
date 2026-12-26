@@ -6,7 +6,8 @@ what is seen of them and of [the kinds that give no light](#the-kinds-that-are-n
 sprite that faces the camera, a glow behind it, a trail of puffs, the particles of the
 emitters that follow an effect or are left where it ends, and the quads that do not face
 the camera, of rings that lie flat and of beams. [Every kind of
-effect](#every-kind-of-effect) lists what the game has besides.
+effect](#every-kind-of-effect) lists what the game has besides, and [another
+page](effect-launching.md) has what launches each kind.
 
 It was read from the Collector's Edition (1.5C). Of the Steam release only the lists were
 read that the [effect table](../formats/effect-table.md) is imported from.
@@ -254,8 +255,8 @@ the beam is over they emit no more.
 **Kind 104** is a beam of a half width of 16 and of the colour 255, 64, 0 alone, without a
 texture, drawn over what is behind it at an opacity of 145 of 255, as one quad. Every frame
 it reaches 49,152 units the way it was aimed, or to where the world stops it, or 512 units
-past where a creature is within 128 units of it. It has no emitters and no end of its own:
-what made it ends it.
+past where a creature is within 128 units of it. It has no emitters and no end of its own,
+and [nothing in the game launches it](effect-launching.md#the-kinds-that-nothing-launches).
 
 ## Every kind of effect
 
