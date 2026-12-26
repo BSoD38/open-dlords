@@ -3,8 +3,9 @@
 An effect is what a spell or an attack shows. [Eight kinds light what is around
 them](effect-lights.md), and that page has how long and where they live. This page is about
 what is seen of them and of [the kinds that give no light](#the-kinds-that-are-not-lit): a
-sprite that faces the camera, a glow behind it, a trail of puffs, and the particles of the
-emitters that follow an effect or are left where it ends. [Every kind of
+sprite that faces the camera, a glow behind it, a trail of puffs, the particles of the
+emitters that follow an effect or are left where it ends, and the quads that do not face
+the camera, of rings that lie flat and of beams. [Every kind of
 effect](#every-kind-of-effect) lists what the game has besides.
 
 It was read from the Collector's Edition (1.5C). Of the Steam release only the lists were
@@ -23,6 +24,10 @@ read that the [effect table](../formats/effect-table.md) is imported from.
 | Draws an orb | `00523100` |
 | Makes the emitters of a kind that is nothing else | `00522a50`, `00523990`, `00523a40`, `00523f90` |
 | Runs and draws the wide sprite | `00523ab0`, `00523b60` |
+| Draws a flat quad | `0044dab0` |
+| Runs and draws the rings | `00521940`, `00521a90` |
+| Runs and draws a beam, and draws one quad of it | `00524450`, `005246c0`, `00524320` |
+| Runs and draws the beam that lasts, and draws its quad | `00524130`, `00524210`, `00524030` |
 | Draws a glow | `0051f310` |
 | Gives a kind of effect its trail | `0051fab0` |
 | Leaves, runs and draws the puffs of a trail | `0051f760`, `0051f3c0`, `0051f500` |
@@ -58,6 +63,21 @@ ways to put the pixel on what is drawn already:
 
 The added modes ask Direct3D for the source's alpha and the destination's. The game draws
 to a target without alpha, whose alpha reads as 1, which makes the mode an addition.
+
+Two kinds of quad do not face the view plane. They are drawn with the same states, and the
+game clips them to its view instead of leaving them out by their centre.
+
+**A flat quad** lies level, at a half width and a half depth to each side of its centre,
+turned about the vertical by an angle. The frame's first row is at the side that the
+angle turns the world's +Z to. Before it is drawn its centre is moved 320 units nearer the
+camera, along the line to it, so that the quad shows over the ground it lies on.
+
+**A quad of a beam** runs from one point to another, at a half width to each side of the
+line between them. It is turned about that line to face the camera: its width lies along
+the cross product of the line's direction with the direction from the line to the camera.
+Nothing is drawn for a camera on the line. The frame's first row is at the first point.
+Each corner has a colour, which the texture is multiplied by, and one mode (4) draws the
+colour alone, at an opacity, over what is behind it.
 
 ## What each kind shows
 
@@ -128,7 +148,7 @@ Two more trails are set up for kinds of effect that the code here does not run.
 
 ## The kinds that are not lit
 
-Twenty-six more kinds are made of the same parts and give no light. They go by the game's
+Thirty-four more kinds are made of the same parts and give no light. They go by the game's
 numbers here, as [the lit kinds](effect-lights.md#the-kinds-that-are-lit) do beside their
 names.
 
@@ -197,6 +217,46 @@ drawn by its alpha. It shows the frames 0, 1, 0, 2, 3, 2 over and over, one ever
 It stays for 30 seconds and then fades for two more: its opacity is what it has left of
 them, as a share, in steps of 1 of 255 and never less than one step.
 
+### Rings
+
+**Kinds 26 to 29** are three [flat quads](#billboards) with texture 4, 5, 6 or 7, drawn by
+their alpha. Kind 26 is put at its target and the other three where they were launched
+from. The first ring is there at once, the second after 75 ms and the third after 150.
+
+- A ring starts with a half size of 512 and widens by 32,768 units a second, a speed that
+  falls by three times itself every second: after a second the half size is about 10,900,
+  and it ends near 11,435.
+- It is whole for its first second, fades evenly over the next two and is gone.
+- The first ring lies 512 units under the effect's place, the second 256 under it and the
+  third at it, each turned a third of a turn more than the one below.
+
+The effect is over after 3,150 ms, with its last ring. The game also turns the rings by the
+effect's direction, read as three angles of 1,024 to a turn: a third of a degree at the
+most, which the code here leaves out.
+
+### Beams
+
+**Kinds 88, 89 and 105** are a beam from where they were launched to their target, for
+2,400 ms. Every frame the beam is cut where the world stops it, and by a creature within
+128 units of it, which it hits. It is drawn in [quads](#billboards) with texture 101, added
+to what is behind them at an opacity of 145 of 255: as many quads of one length as the beam
+is 128 half widths long, rounded down, and one at the least.
+
+| Kind | Half width | Colour | Emitters where it ends |
+|---|---|---|---|
+| 88 | 64 | 0, 255, 0 | 80 with 116, 116, 132, at 0.5; 81 with 116, at 1.25 |
+| 89 | 64 | 128, 0, 255 | 80 with 92, 92, 131, at 0.5; 81 with 92, at 1.25 |
+| 105 | 52 | 255, 224, 0 | 80 with 115, 115, 108, at 0.5; 81 with 115, at 1.25 |
+
+The two emitters are moved to the beam's end every frame and aimed back at its start. When
+the beam is over they emit no more.
+
+**Kind 104** is a beam of a half width of 16 and of the colour 255, 64, 0 alone, without a
+texture, drawn over what is behind it at an opacity of 145 of 255, as one quad. Every frame
+it reaches 49,152 units the way it was aimed, or to where the world stops it, or 512 units
+past where a creature is within 128 units of it. It has no emitters and no end of its own:
+what made it ends it.
+
 ## Every kind of effect
 
 The kinds are numbered up to 137. This is what each is, as far as it was read, and what the
@@ -208,18 +268,17 @@ code here would need for those that it does not run.
 | 23, 36, 97 to 101, 128 to 131 | [Missiles](#missiles) | Run |
 | 21, 68, 95, 96, 109, 110, 113, 114, 118, 122, 123, 125, 132 | [Emitters](#emitters-and-nothing-else) | Run |
 | 103, 120 | [A burst and a wide sprite](#a-second-burst-and-a-wide-sprite) | Run |
+| 26 to 29 | [Rings](#rings) | Run |
+| 88, 89, 104, 105 | [Beams](#beams) | Run |
 | 1 to 18, 37 to 40, 44 to 49, 70 to 78 | A model on a creature for as long as the creature has a status, which fades out over its last two seconds (`005205e0`, `005209c0`) | Needs creatures with their statuses, and the models of the effects |
 | 30, 60 to 65 | A model on a creature, for a status or for two seconds (`00520b30`, `00520d70`) | The same |
 | 106 | A model that flies, with an emitter behind it and a trail (`00520330`) | Needs the models of the effects |
-| 26 to 29 | Up to three flat rings that widen and fade, a new one every 75 ms (`00521940`, `00521a90`) | Needs flat quads |
-| 50 to 55 | Up to three flat quads, one above another, that turn on a creature (`00521470`, `00521800`) | Needs flat quads and creatures |
+| 50 to 55 | Up to three flat quads, one above another, that turn on a creature (`00521470`, `00521800`) | Needs creatures |
 | 43 | Thirty-two sprites that rise around a creature (`0051ede0`, `0051f030`) | Needs creatures |
 | 32, 42 | One emitter that flies 2,048 units a second, goes for a creature and stays on it, for ten seconds (`00520f50`) | Needs creatures |
 | 34 | Two emitters that fly 1,024 units a second above the ground, for thirty seconds (`005211c0`) | Needs creatures: it is there to hurt them |
 | 107, 108, 112 | Two emitters that spray back the way a hit came and follow the creature that was hit. It writes a new direction, speed and time into one kind of emitter each time (`00523640`) | Needs creatures |
 | 133 | An emitter that turns at the creature that made it, for 3.5 seconds (`005231d0`) | Needs creatures |
-| 88, 89, 105 | A beam of one colour to where the world or a creature stops it, for 2.4 seconds, with two emitters at its end (`00524450`, `005246c0`) | Needs beams |
-| 104 | A beam along a direction (`00524130`, `00524210`) | Needs beams |
 | 92, 93, 137 | Lightning between two places, of a system of its own, with two emitters at its end (`00528000`, `00528550`) | Not read |
 | 22, 24, 25, 31, 33, 35, 41, 67, 69, 90, 91, 94, 124, 134 to 136 | No effect as the others are: records of a pool of its own (`00526270`, `00526b90`) | Not read |
 | 19, 20, 56 to 59, 66, 79 to 87, 119 | No such kind | |
@@ -329,8 +388,10 @@ where is on the page of the [prop lights](../formats/prop-lights.md#the-emitter-
 `odl::effects::EffectSystem` the effects with what they show: it launches an effect of an
 `EffectKind`, which is the game's number, runs it with the emitters that follow it, makes
 those of its end, and gives the billboards of a frame in the order to draw them. It
-launches the 34 kinds of [the table above](#every-kind-of-effect) that say so and refuses
-the others. `odl::render::BillboardRenderer` draws billboards, and
+launches the 42 kinds of [the table above](#every-kind-of-effect) that say so and refuses
+the others, and it ends the one kind that has no end of its own when it is told to. A
+`Billboard` with two axes is a flat quad or a quad of a beam.
+`odl::render::BillboardRenderer` draws billboards, and
 [the viewer](../viewer.md#effects) launches any of those kinds from its camera. An emitter made
 with `EmitterSetup::lasting` is a prop's, `odl::level::carried_emitter` says which one a prop
 has and where, and the viewer makes those of the props of a level and of the overworld.
@@ -361,6 +422,12 @@ This is what differs from the game:
   test is done in the pixel shader, and the texture coordinates are scaled there to end on
   the last texel.
 - **Its own random numbers**, one sequence that starts the same in every run.
+- **A ring widens by its age**, not by steps of a frame: its half size is what the game's
+  steps add up to at any frame rate, 512 + 10,922.7 × (1 − e^(−3 × seconds)).
+- **The beam of a set reach is cut into quads as the other beams are**, where the game
+  draws it as one. It is of one colour, so that shows the same.
+- **A quad that does not face the view plane is clipped by the view's frustum**, where the
+  game clips it at 256 and at 49,152 units ahead as well.
 - **The lights of a lit emitter** are picked as an object's are and the first two kept. That
   is the game's pick unless two special lights reach one emitter, of which the game leaves
   out the dimmer and this ranks it with the others.
@@ -375,9 +442,11 @@ What is not done:
 
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
 - [The kinds of effect](#every-kind-of-effect) that need creatures, the models of the
-  effects, flat quads, beams or lightning, and the two trails that go with some of them.
-- Kind 21 is put where it is launched. The game first places it by the creature that made
-  it and the one it is for (`0051e480`), which was not read.
+  effects or lightning, and the two trails that go with some of them.
+- A beam is cut by what stops an effect here, the world. Creatures do not cut it and are
+  not hit.
+- Kind 21 and the beams are put where they are launched. The game first places them by
+  the creature that made them and the one they are for (`0051e480`), which was not read.
 - The emitter that one kind of prop gets one time in two, and the emitters of anything
   but props, such as an item that lies in the world.
 - An emitter is made with its prop and stays as it is: nothing here hides or shows a prop

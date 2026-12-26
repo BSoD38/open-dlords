@@ -190,14 +190,88 @@ TEST_CASE("the lives of the kinds of effect that are not lit, by the game's numb
     CHECK(life(103)->fading_seconds == 0.0F);
 
     SUBCASE("there is none for a kind that the code does not run, and such a kind is not launched") {
-        for (const int number : {0, 1, 26, 43, 88, 92, 104, 137, 200}) {
+        for (const int number : {0, 1, 30, 43, 50, 92, 106, 137, 200}) {
             CHECK_FALSE(life(number));
         }
         EffectLives effects(burst_frames);
-        CHECK_FALSE(effects.launch(EffectKind{26}, {}, {0.0F, 0.0F, 1.0F}));
+        CHECK_FALSE(effects.launch(EffectKind{43}, {}, {0.0F, 0.0F, 1.0F}));
         CHECK(effects.alive().empty());
         CHECK(effects.launch(EffectKind{98}, {}, {0.0F, 0.0F, 1.0F}));
         CHECK(effects.alive().size() == 1);
+    }
+}
+
+TEST_CASE("rings stay for 3.15 seconds, one kind at its target and three where they were launched from") {
+    const auto life = [](int number) {
+        return effects::life_of(EffectKind{static_cast<std::uint8_t>(number)}, burst_frames);
+    };
+    CHECK(life(26) == Life{.seconds = 3.15F});
+    for (const int number : {27, 28, 29}) {
+        CHECK(life(number) == Life{.seconds = 3.15F, .at_its_source = true});
+    }
+    const Vec3 from{100.0F, 200.0F, 300.0F};
+    const Vec3 to{100.0F, 200.0F, 5000.0F};
+    EffectLives effects(burst_frames);
+    const auto at_the_target = effects.launch(EffectKind{26}, from, to);
+    const auto at_the_source = effects.launch(EffectKind{28}, from, to);
+    REQUIRE(at_the_target);
+    REQUIRE(at_the_source);
+    CHECK(*at_the_source == *at_the_target + 1);
+    REQUIRE(effects.alive().size() == 2);
+    CHECK(effects.alive()[0].position == to);
+    CHECK(effects.alive()[1].position == from);
+    effects.advance(3.1F, {}, {});
+    CHECK(effects.alive().size() == 2);
+    effects.advance(0.1F, {}, {});
+    CHECK(effects.alive().empty());
+    CHECK(effects.endings().size() == 2);
+}
+
+TEST_CASE("a beam runs from where it was launched to its target, or to where something stops it before") {
+    const auto life = [](int number) {
+        return effects::life_of(EffectKind{static_cast<std::uint8_t>(number)}, burst_frames);
+    };
+    for (const int number : {88, 89, 105}) {
+        CHECK(life(number) == Life{.seconds = 2.4F, .beam = true});
+    }
+    CHECK(life(104) == Life{.beam = true, .beam_reach = 49152.0F});
+
+    const Vec3 from{0.0F, 100.0F, 1000.0F};
+    const Vec3 to{0.0F, 100.0F, 9000.0F};
+    EffectLives effects(burst_frames);
+    CHECK_FALSE(effects.launch(EffectKind{88}, from, from));
+    REQUIRE(effects.launch(EffectKind{88}, from, to));
+    REQUIRE(effects.alive().size() == 1);
+    CHECK(effects.alive()[0].position == from);
+    CHECK(effects.alive()[0].direction == Vec3{0.0F, 0.0F, 1.0F});
+    CHECK(effects.alive()[0].end == to);
+
+    SUBCASE("it is cut where it is stopped and stays cut, for 2.4 seconds") {
+        effects.advance(0.5F, wall_at(5000.0F), {});
+        REQUIRE(effects.alive().size() == 1);
+        check_position(effects.alive()[0].end, {0.0F, 100.0F, 5000.0F});
+        CHECK(effects.alive()[0].position == from);
+        effects.advance(1.8F, {}, {});
+        REQUIRE(effects.alive().size() == 1);
+        check_position(effects.alive()[0].end, {0.0F, 100.0F, 5000.0F});
+        effects.advance(0.2F, {}, {});
+        CHECK(effects.alive().empty());
+        REQUIRE(effects.endings().size() == 1);
+        CHECK(effects.endings()[0].at == from);
+    }
+    SUBCASE("one kind reaches 49,152 units the way it was aimed, anew every time, until it is ended") {
+        const auto lasting = effects.launch(EffectKind{104}, from, {0.0F, 100.0F, 1001.0F});
+        REQUIRE(lasting);
+        REQUIRE(effects.alive().size() == 2);
+        check_position(effects.alive()[1].end, {0.0F, 100.0F, 1000.0F + 49152.0F});
+        effects.advance(1.0F, wall_at(5000.0F), {});
+        check_position(effects.alive()[1].end, {0.0F, 100.0F, 5000.0F});
+        effects.advance(100.0F, {}, {});
+        REQUIRE(effects.alive().size() == 1);
+        CHECK(effects.alive()[0].id == *lasting);
+        check_position(effects.alive()[0].end, {0.0F, 100.0F, 1000.0F + 49152.0F});
+        effects.end(*lasting);
+        CHECK(effects.alive().empty());
     }
 }
 

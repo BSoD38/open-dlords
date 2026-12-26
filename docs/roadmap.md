@@ -88,9 +88,11 @@
 - [x] The kinds of effect that are sprites and emitters at a place and give no light:
       eleven missiles, thirteen that are emitters and nothing else, a second burst and a
       wide sprite ([systems/effect-drawing.md](systems/effect-drawing.md#the-kinds-that-are-not-lit))
-- [ ] The kinds of effect that are on a creature or follow one, and the models of the
-      effects ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect))
-- [ ] The kinds of effect drawn as flat quads and as beams
+- [x] The kinds of effect that are flat rings and beams, with the quads that do not face
+      the camera ([systems/effect-drawing.md](systems/effect-drawing.md#rings))
+- [ ] The kinds of effect that are on a creature or follow one, the flat quads on a
+      creature among them, and the models of the effects
+      ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect))
 - [ ] Lightning, and the kinds of effect that are records of a pool of their own
 - [ ] What launches each kind of effect
 - [ ] Level files: what the game does with the liquid leaves and the waypoint fields listed

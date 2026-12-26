@@ -7287,6 +7287,50 @@ TEST_CASE("a billboard is a quad on the view plane, of its half extents at its d
     }
 }
 
+TEST_CASE("a billboard given two axes lies along them, each corner at its own depth, and texture 0 is its colour") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    BillboardScene scene(*graphics);
+    scene.renderer.set_texture(7, std::vector{quarters_of(32)});
+    // On the ground 500 under the camera, from 500 to 1,500 ahead: its far edge is a third as wide in the view.
+    auto flat = billboard({0.0F, -500.0F, 1000.0F}, 500.0F, 500.0F, 0);
+    flat.colour = {1.0F, 0.0F, 0.0F};
+    flat.across = {1.0F, 0.0F, 0.0F};
+    flat.up = {0.0F, 0.0F, 1.0F};
+    auto drawn = scene.draw({flat});
+    CHECK(scene.renderer.drawn() == 1);
+    check_colour(drawn, 0.0F, -0.5F, red);
+    check_colour(drawn, 0.4F, -0.5F, red);
+    check_colour(drawn, -0.4F, -0.5F, red);
+    check_colour(drawn, 0.6F, -0.5F, background);
+    check_colour(drawn, 0.25F, -0.4F, red);
+    check_colour(drawn, 0.45F, -0.4F, background);
+    check_colour(drawn, 0.0F, -0.3F, background);
+    check_colour(drawn, 0.0F, 0.0F, background);
+
+    SUBCASE("the top of its texture is where its second axis points, the left where its first comes from") {
+        flat.texture = 7;
+        flat.colour = {1.0F, 1.0F, 1.0F};
+        drawn = scene.draw({flat});
+        check_colour(drawn, -0.2F, -0.4F, red);
+        check_colour(drawn, 0.2F, -0.4F, green);
+        check_colour(drawn, -0.2F, -0.7F, white);
+        check_colour(drawn, 0.2F, -0.7F, black);
+    }
+    SUBCASE("one whose centre is beside or behind the camera is drawn where it is in view") {
+        flat.centre = {0.0F, -500.0F, 0.0F};
+        flat.half_width = 2000.0F;
+        flat.half_height = 2000.0F;
+        drawn = scene.draw({flat});
+        CHECK(scene.renderer.drawn() == 1);
+        check_colour(drawn, 0.0F, -0.5F, red);
+        check_colour(drawn, 0.9F, -0.5F, red);
+        check_colour(drawn, 0.0F, -0.2F, background);
+    }
+}
+
 TEST_CASE("a billboard is blended over what is drawn already: by its alpha, added to it, or multiplied with it") {
     const auto* graphics = device();
     if (graphics == nullptr) {

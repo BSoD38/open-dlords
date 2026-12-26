@@ -35,7 +35,8 @@ public:
                  std::uint32_t seed = 1);
 
     // As `EffectLives` has them.
-    bool launch(EffectKind kind, const formats::Vec3& from, const formats::Vec3& to);
+    std::optional<std::uint32_t> launch(EffectKind kind, const formats::Vec3& from, const formats::Vec3& to);
+    void end(std::uint32_t id) { lives_.end(id); }
     // The effects move by the time given, in slices no longer than `Emitters::step_seconds`; the
     // emitters take a step for each `Emitters::step_seconds` that has gone by.
     void advance(float seconds, const Obstacle& obstacle, const formats::Vec3& camera);
@@ -57,6 +58,7 @@ private:
         EffectKind kind;
         formats::Vec3 position;
         formats::Vec3 direction;
+        formats::Vec3 end;
         float seconds = 0;
         bool stopped = false;
         std::uint16_t sprite_frame = 0;

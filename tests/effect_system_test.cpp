@@ -544,6 +544,186 @@ TEST_CASE("the other burst shows its own texture, and one kind is a wide sprite 
     }
 }
 
+TEST_CASE("a kind of rings is three flat quads, one above another, that widen, slow down and fade out") {
+    const Vec3 at{0.0F, 1000.0F, 5000.0F};
+    const Vec3 eye{0.0F, 2000.0F, 0.0F};
+    const auto drawn_at = [&](std::uint8_t kind, float seconds) {
+        EffectSystem effects(table(), frames());
+        REQUIRE(effects.launch(EffectKind{kind}, {}, at));
+        effects.advance(seconds, {}, eye);
+        std::vector<Billboard> billboards;
+        effects.billboards(billboards, eye);
+        return billboards;
+    };
+    const auto radius_after = [](float seconds) {
+        return 512.0F + 32768.0F / 3.0F * (1.0F - std::exp(-3.0F * seconds));
+    };
+    // 320 units nearer the camera along the line to it.
+    const auto nearer = [&](const Vec3& centre) {
+        const float apart = length(centre - eye);
+        return eye + (centre - eye) * ((apart - 320.0F) / apart);
+    };
+    const auto check_ring = [&](const Billboard& ring, int which, float age) {
+        CAPTURE(which);
+        const Vec3 centre = nearer({at.x, at.y - 512.0F + 256.0F * static_cast<float>(which), at.z});
+        CHECK(ring.centre.x == doctest::Approx(centre.x).epsilon(0.001));
+        CHECK(ring.centre.y == doctest::Approx(centre.y).epsilon(0.001));
+        CHECK(ring.centre.z == doctest::Approx(centre.z).epsilon(0.001));
+        CHECK(ring.half_width == doctest::Approx(radius_after(age)).epsilon(0.01));
+        CHECK(ring.half_height == ring.half_width);
+        CHECK(ring.texture == 4);
+        CHECK(ring.frame == 0);
+        CHECK(ring.blend == Blend::Alpha);
+        // Flat, and turned a third of a turn more than the one below it.
+        const float angle = static_cast<float>(which) * 2.0F * 3.14159265F / 3.0F;
+        CHECK(ring.up.x == doctest::Approx(std::sin(angle)).epsilon(0.001));
+        CHECK(ring.up.y == 0.0F);
+        CHECK(ring.up.z == doctest::Approx(std::cos(angle)).epsilon(0.001));
+        CHECK(ring.across.x == doctest::Approx(std::cos(angle)).epsilon(0.001));
+        CHECK(ring.across.y == 0.0F);
+        CHECK(ring.across.z == doctest::Approx(-std::sin(angle)).epsilon(0.001));
+    };
+
+    SUBCASE("a new one every 75 ms") {
+        const auto first = drawn_at(26, 0.05F);
+        REQUIRE(first.size() == 1);
+        check_ring(first[0], 0, 0.05F);
+        CHECK(first[0].opacity == 1.0F);
+        const auto all = drawn_at(26, 0.2F);
+        REQUIRE(all.size() == 3);
+        check_ring(all[0], 0, 0.2F);
+        check_ring(all[1], 1, 0.125F);
+        check_ring(all[2], 2, 0.05F);
+    }
+    SUBCASE("each is whole for a second, fades for two and is gone, and the effect with the last") {
+        const auto fading = drawn_at(26, 2.0F);
+        REQUIRE(fading.size() == 3);
+        check_ring(fading[0], 0, 2.0F);
+        CHECK(fading[0].opacity == doctest::Approx(128.0F / 255.0F).epsilon(0.02));
+        CHECK(fading[2].opacity > fading[0].opacity);
+        // Nearly as wide as it gets, 11,434.7 units.
+        CHECK(fading[0].half_width > 11400.0F);
+        CHECK(drawn_at(26, 3.05F).size() == 2);
+        CHECK(drawn_at(26, 3.2F).empty());
+    }
+    SUBCASE("the three kinds around what launched them have the next three textures") {
+        for (const int number : {27, 28, 29}) {
+            CAPTURE(number);
+            EffectSystem effects(table(), frames());
+            const Vec3 source{300.0F, 400.0F, 500.0F};
+            REQUIRE(effects.launch(EffectKind{static_cast<std::uint8_t>(number)}, source, at));
+            effects.advance(0.05F, {}, source);
+            std::vector<Billboard> billboards;
+            effects.billboards(billboards, eye);
+            REQUIRE(billboards.size() == 1);
+            CHECK(billboards[0].texture == number - 22);
+            CHECK(std::abs(billboards[0].centre.x - source.x) < 320.0F);
+        }
+    }
+}
+
+TEST_CASE("a beam is a strip to where it ends, turned about itself to face the camera, with two emitters there") {
+    const Vec3 from{0.0F, 0.0F, 1000.0F};
+    const Vec3 eye{0.0F, 500.0F, 0.0F};
+    const auto beams_of = [&](const EffectSystem& effects, const Vec3& seen_from) {
+        std::vector<Billboard> billboards;
+        effects.billboards(billboards, seen_from);
+        std::erase_if(billboards, [](const Billboard& b) { return b.up == Vec3{}; });
+        return billboards;
+    };
+
+    EffectSystem effects(table(), frames());
+    REQUIRE(effects.launch(EffectKind{88}, from, {0.0F, 0.0F, 9000.0F}));
+    effects.advance(step, {}, eye);
+    auto drawn = beams_of(effects, eye);
+    REQUIRE(drawn.size() == 1);
+    CHECK(drawn[0] == Billboard{{0.0F, 0.0F, 5000.0F}, 64.0F, 4000.0F, 101, 0, 145.0F / 255.0F, Blend::Additive, false,
+                                {0.0F, 1.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, -1.0F}});
+
+    SUBCASE("its emitters are where it ends, aimed back along it, until its 2.4 seconds are over") {
+        effects.advance(0.5F, wall_at(5000.0F), eye);
+        drawn = beams_of(effects, eye);
+        REQUIRE(drawn.size() == 1);
+        CHECK(drawn[0].centre.z == doctest::Approx(3000.0F));
+        CHECK(drawn[0].half_height == doctest::Approx(2000.0F));
+        const auto* small = emitter_of_kind(effects, 80);
+        const auto* large = emitter_of_kind(effects, 81);
+        REQUIRE(small);
+        REQUIRE(large);
+        CHECK(small->position.z == doctest::Approx(5000.0F));
+        CHECK(small->direction.z == doctest::Approx(-1.0F));
+        CHECK(small->textures == std::vector<std::uint16_t>{116, 116, 132});
+        CHECK(small->size == 5);
+        CHECK(large->position.z == doctest::Approx(5000.0F));
+        CHECK(large->textures == std::vector<std::uint16_t>{116, 116, 116});
+        CHECK(large->size == 12);
+        CHECK(small->seconds_left > 0.0F);
+        effects.advance(2.0F, {}, eye);
+        CHECK(effects.alive().empty());
+        CHECK(beams_of(effects, eye).empty());
+        REQUIRE(emitter_of_kind(effects, 80));
+        CHECK(emitter_of_kind(effects, 80)->seconds_left <= 0.0F);
+    }
+    SUBCASE("a camera that looks straight along it sees nothing of it") {
+        CHECK(beams_of(effects, {0.0F, 0.0F, -300.0F}).empty());
+    }
+    SUBCASE("from the other side it is turned the other way") {
+        drawn = beams_of(effects, {0.0F, -500.0F, 0.0F});
+        REQUIRE(drawn.size() == 1);
+        CHECK(drawn[0].across == Vec3{-1.0F, 0.0F, 0.0F});
+    }
+    SUBCASE("a long one is as many quads as it is 128 half widths long") {
+        EffectSystem longer(table(), frames());
+        REQUIRE(longer.launch(EffectKind{88}, from, {0.0F, 0.0F, 21000.0F}));
+        longer.advance(step, {}, eye);
+        drawn = beams_of(longer, eye);
+        REQUIRE(drawn.size() == 2);
+        CHECK(drawn[0].centre.z == doctest::Approx(6000.0F));
+        CHECK(drawn[1].centre.z == doctest::Approx(16000.0F));
+        CHECK(drawn[0].half_height == doctest::Approx(5000.0F));
+    }
+    SUBCASE("the two other kinds have their own colours, width and textures") {
+        struct Other {
+            std::uint8_t kind;
+            float half_width;
+            std::array<float, 3> colour;
+            std::vector<std::uint16_t> small;
+            std::uint16_t large;
+        };
+        for (const auto& other : {Other{89, 64.0F, {128.0F / 255.0F, 0.0F, 1.0F}, {92, 92, 131}, 92},
+                                  Other{105, 52.0F, {1.0F, 224.0F / 255.0F, 0.0F}, {115, 115, 108}, 115}}) {
+            CAPTURE(int{other.kind});
+            EffectSystem others(table(), frames());
+            REQUIRE(others.launch(EffectKind{other.kind}, from, {0.0F, 0.0F, 5000.0F}));
+            others.advance(step, {}, eye);
+            drawn = beams_of(others, eye);
+            REQUIRE(drawn.size() == 1);
+            CHECK(drawn[0].half_width == other.half_width);
+            CHECK(drawn[0].colour == other.colour);
+            CHECK(drawn[0].texture == 101);
+            REQUIRE(emitter_of_kind(others, 80));
+            CHECK(emitter_of_kind(others, 80)->textures == other.small);
+            REQUIRE(emitter_of_kind(others, 81));
+            CHECK(emitter_of_kind(others, 81)->textures == std::vector<std::uint16_t>(3, other.large));
+        }
+    }
+    SUBCASE("one kind is a thin strip of a colour alone, without emitters, that stays until it is ended") {
+        EffectSystem lasting(table(), frames());
+        const auto id = lasting.launch(EffectKind{104}, from, {0.0F, 0.0F, 1001.0F});
+        REQUIRE(id);
+        lasting.advance(5.0F, wall_at(5096.0F), eye);
+        drawn = beams_of(lasting, eye);
+        // 4,096 units in quads of 2,048.
+        REQUIRE(drawn.size() == 2);
+        CHECK(drawn[0] == Billboard{{0.0F, 0.0F, 2024.0F}, 16.0F, 1024.0F, 0, 0, 145.0F / 255.0F, Blend::Alpha, false,
+                                    {1.0F, 64.0F / 255.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, -1.0F}});
+        CHECK(lasting.emitters().alive().empty());
+        lasting.end(*id);
+        lasting.advance(step, {}, eye);
+        CHECK(beams_of(lasting, eye).empty());
+    }
+}
+
 TEST_CASE("the emitters take a step for each sixtieth of a second that goes by, however the time comes") {
     EffectSystem at_once(table(), frames());
     EffectSystem by_frames(table(), frames());

@@ -495,9 +495,10 @@ Edition's is.
 ## Effects
 
 In a level and over the overworld the viewer launches the game's effects from its camera:
-five by a key or a name, and any of [the 34 kinds that the code
+five by a key or a name, and any of [the 42 kinds that the code
 runs](systems/effect-drawing.md#every-kind-of-effect) by the game's number, as
-`--launch 98`. It draws their sprites, their glows, their trails and the particles of their
+`--launch 98`. It draws their sprites, their glows, their trails, their rings, their beams
+and the particles of their
 emitters ([systems/effect-drawing.md](systems/effect-drawing.md)), and the light that they
 give the walls, the ground and the models around them
 ([systems/effect-lights.md](systems/effect-lights.md)).
@@ -535,7 +536,11 @@ would show is left out.
 
 What flies goes the way the camera looks, until a solid of the level stops it, its doors
 where they stand, or the ground of the overworld. A kind that stays, as the swirl does, is
-put 2,048 world units ahead of the camera, or where something stops the way there. Any
+put 2,048 world units ahead of the camera, or where something stops the way there. The
+rings of kinds 27 to 29 lie around what launched them, which is the camera. A beam starts
+256 units under the camera, which would see nothing of one that it looked straight along,
+and is aimed at the point 16,384 units ahead. The beam of kind 104 has no end of its own
+and stays for as long as the level or the overworld is shown. Any
 number can be alight at once: the
 title counts them, and the particles. The flicker of a light is drawn anew 60 times a
 second and the particles take 60 steps a second, both from the same sequence of random
@@ -548,7 +553,7 @@ by night, `--hour 0`. Both show it best with the party's light off.
 
 What is not there yet:
 
-- The kinds of effect that need creatures, models, flat quads, beams or lightning
+- The kinds of effect that need creatures, models or lightning
   ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect)).
 - The emitter of a prop being stopped and started as an event hides and shows the prop,
   and the emitters of items and creatures.

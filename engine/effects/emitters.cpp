@@ -33,10 +33,6 @@ constexpr float funnel_rise = 4.0F;
 constexpr float funnel_width = 1024.0F;
 constexpr float ring_turn_rate = 200.0F;
 
-Vec3 cross(const Vec3& a, const Vec3& b) {
-    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-}
-
 Vec3 normalized_or(const Vec3& vector, const Vec3& otherwise) {
     const float length = formats::length(vector);
     return length > 0.0F ? vector * (1.0F / length) : otherwise;

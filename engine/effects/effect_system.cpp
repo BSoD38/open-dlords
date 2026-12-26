@@ -45,6 +45,15 @@ struct Row {
     float spacing = 0;
 };
 
+// A strip from the effect to where its beam ends, turned about the beam to face the camera.
+struct Beam {
+    // 0 for a strip of its colour alone.
+    std::uint16_t texture = 0;
+    float half_width = 0;
+    std::array<float, 3> colour{};
+    Blend blend = Blend::Additive;
+};
+
 struct Trail {
     std::uint16_t texture = 0;
     Blend blend = Blend::Alpha;
@@ -65,12 +74,15 @@ struct Follower {
 };
 
 // What the game draws of a kind of effect (1.5C `00522600`, `00523100`, `00523580`, `00521cc0`,
-// `00523b60`) and the emitters it makes for it (`00521e30`, `00522c20`, `00523c50`, `00522a50`,
-// `00523990`, `00523a40`, `00523f90`, `00521c00`).
+// `00523b60`, `00521a90`, `005246c0`, `00524210`) and the emitters it makes for it (`00521e30`,
+// `00522c20`, `00523c50`, `00522a50`, `00523990`, `00523a40`, `00523f90`, `00521c00`, `00524450`).
 struct Look {
     std::optional<Glow> glow;
     std::optional<Sprite> sprite;
     std::optional<Row> row;
+    // The texture of flat rings that widen around the effect, one above another.
+    std::uint16_t rings = 0;
+    std::optional<Beam> beam;
     std::optional<Trail> trail;
     std::array<std::optional<Follower>, 2> in_flight;
     std::array<std::optional<Follower>, 2> where_it_ends;
@@ -89,6 +101,23 @@ constexpr float swirl_radius = 1024.0F;
 constexpr float swirl_height = 6144.0F;
 constexpr int most_rise_shares = 100;
 constexpr float whole = 255.0F;
+
+constexpr int ring_count = 3;
+constexpr float seconds_between_rings = 0.075F;
+constexpr float ring_seconds = 3.0F;
+constexpr float ring_fading_seconds = 2.0F;
+constexpr float first_ring_radius = 512.0F;
+constexpr float first_ring_speed = 32768.0F;
+// A ring loses this share of its speed a second.
+constexpr float ring_slowing = 3.0F;
+constexpr float lowest_ring = -512.0F;
+constexpr float between_rings = 256.0F;
+constexpr float ring_nearer_the_camera = 320.0F;
+
+constexpr float beam_opacity = 145.0F / whole;
+// A beam is cut into quads this many times as long as its half width.
+constexpr float beam_quad_lengths = 128.0F;
+constexpr std::uint16_t beam_texture = 101;
 
 constexpr Trail fire_trail{110, Blend::Alpha, 0.0F, 0.35F, 1.0F, 256.0F, 0.02F, 1.0F};
 constexpr Trail shadow_trail{128, Blend::Multiply, 32.0F, 0.5F, 16.0F, 16.0F, 0.01F, 1.0F};
@@ -114,6 +143,15 @@ Look faint_missile_of(std::uint16_t glow, std::uint16_t sprite, std::uint16_t pa
     look.in_flight = {Follower{71, {particles}, 1.0F}, std::nullopt};
     look.fades_in_to = 32.0F;
     look.behind = 1024.0F;
+    return look;
+}
+
+// A coloured beam for 2.4 seconds, with two emitters where it ends.
+Look beam_of(float half_width, std::array<float, 3> colour, std::uint16_t particles, std::uint16_t other) {
+    Look look;
+    look.beam = {beam_texture, half_width, {colour[0] / whole, colour[1] / whole, colour[2] / whole}};
+    look.in_flight = {Follower{80, {particles, particles, other}, 0.5F},
+                      Follower{81, {particles, particles, particles}, 1.25F}};
     return look;
 }
 
@@ -192,6 +230,21 @@ Look look_of(EffectKind kind) {
         return faint_missile_of(106, 133, 120);
     case 131:
         return faint_missile_of(135, 127, 132);
+    case 26:
+    case 27:
+    case 28:
+    case 29:
+        look.rings = static_cast<std::uint16_t>(kind.number - 22);
+        break;
+    case 88:
+        return beam_of(64.0F, {0.0F, 255.0F, 0.0F}, 116, 132);
+    case 89:
+        return beam_of(64.0F, {128.0F, 0.0F, 255.0F}, 92, 131);
+    case 105:
+        return beam_of(52.0F, {255.0F, 224.0F, 0.0F}, 115, 108);
+    case 104:
+        look.beam = {0, 16.0F, {1.0F, 64.0F / whole, 0.0F}, Blend::Alpha};
+        break;
     case 97:
         return row_missile_of(94);
     case 101:
@@ -254,7 +307,7 @@ std::uint16_t EffectSystem::frames_of(std::uint16_t texture) const {
     return texture < frames_of_texture_.size() ? frames_of_texture_[texture] : std::uint16_t{0};
 }
 
-bool EffectSystem::launch(EffectKind kind, const Vec3& from, const Vec3& to) {
+std::optional<std::uint32_t> EffectSystem::launch(EffectKind kind, const Vec3& from, const Vec3& to) {
     return lives_.launch(kind, from, to);
 }
 
@@ -338,6 +391,7 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
     const Life life = lives_.life_of(effect.kind);
     shown.position = effect.position;
     shown.direction = effect.direction;
+    shown.end = effect.end;
     shown.stopped = shown.stopped || effect.stopped;
     shown.seconds += seconds;
     shown.turned = std::fmod(shown.turned + turned_per_second * seconds, turn);
@@ -385,8 +439,11 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
                       at.z + round.z * swirl_radius};
             } else if (effect.kind == LitKind::Orb) {
                 aimed = i == 1 ? Vec3{-round.x, 0.0F, -round.z} : round;
-            } else if (life.speed > 0.0F) {
+            } else if (life.speed > 0.0F || life.beam) {
                 aimed = Vec3{-effect.direction.x, -effect.direction.y, -effect.direction.z};
+            }
+            if (life.beam) {
+                at = effect.end;
             }
             if (!shown.followers[i]) {
                 shown.followers[i] = emitters_.make(follower->kind, at, {aimed, follower->textures, follower->scale});
@@ -455,6 +512,40 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
                 const float back = static_cast<float>(place) * look.row->spacing;
                 to.push_back({shown.position - shown.direction * back, look.row->half_size, look.row->half_size,
                               look.row->texture, shown.row_frames[place], 1.0F, Blend::Additive, false});
+            }
+        }
+        for (int ring = 0; look.rings != 0 && frames_of(look.rings) != 0 && ring < ring_count; ++ring) {
+            const float age = shown.seconds - seconds_between_rings * static_cast<float>(ring);
+            if (age < 0.0F || age > ring_seconds) {
+                continue;
+            }
+            // What the game's steps add up to: the speed falls off by its own share every second.
+            const float radius =
+                first_ring_radius + first_ring_speed / ring_slowing * (1.0F - std::exp(-ring_slowing * age));
+            const float fading = std::max(age - (ring_seconds - ring_fading_seconds), 0.0F);
+            const float alpha = whole - std::trunc(fading * whole / ring_fading_seconds);
+            const float height = lowest_ring + between_rings * static_cast<float>(ring);
+            const Vec3 centre{shown.position.x, shown.position.y + height, shown.position.z};
+            const Vec3 up = along_the_ground(static_cast<float>(ring) * turn / static_cast<float>(ring_count));
+            to.push_back({moved_towards(camera, centre, ring_nearer_the_camera), radius, radius, look.rings, 0,
+                          alpha / whole, Blend::Alpha, false, {1.0F, 1.0F, 1.0F}, {up.z, 0.0F, -up.x}, up});
+        }
+        if (look.beam && (look.beam->texture == 0 || frames_of(look.beam->texture) != 0)) {
+            const Beam& beam = *look.beam;
+            const float reach = length(shown.end - shown.position);
+            const Vec3 to_camera = camera - shown.position;
+            const Vec3 beside = to_camera - shown.direction * dot(to_camera, shown.direction);
+            // The game draws no beam that the camera looks straight along.
+            if (reach > 0.0F && length(beside) > 0.0F) {
+                const Vec3 across = cross(beside * (1.0F / length(beside)), shown.direction);
+                const int quads = std::max(static_cast<int>(reach / (beam.half_width * beam_quad_lengths)), 1);
+                const float half_length = reach / static_cast<float>(quads) * 0.5F;
+                for (int quad = 0; quad < quads; ++quad) {
+                    const float along = half_length * static_cast<float>(2 * quad + 1);
+                    const Vec3 centre = shown.position + shown.direction * along;
+                    to.push_back({centre, beam.half_width, half_length, beam.texture, 0, beam_opacity, beam.blend,
+                                  false, beam.colour, across, shown.direction * -1.0F});
+                }
             }
         }
         if (look.trail && frames_of(look.trail->texture) != 0) {

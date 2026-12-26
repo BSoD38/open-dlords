@@ -4805,16 +4805,19 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             const odl::effects::EffectKind kind{static_cast<std::uint8_t>(number)};
             launched += every.launch(kind, {0.0F, 500.0F, 0.0F}, {0.0F, 500.0F, 3000.0F}) ? 1 : 0;
         }
-        CHECK(launched == 34);
+        CHECK(launched == 42);
         textures_drawn.clear();
         kinds_made.clear();
+        // Beside the line they are launched along: a beam is not drawn for a camera on it.
+        const Vec3 beside{300.0F, 800.0F, 0.0F};
         for (int frame = 0; frame < 60 * 5; ++frame) {
-            every.advance(1.0F / 60.0F, wall, {0.0F, 500.0F, 0.0F});
+            every.advance(1.0F / 60.0F, wall, beside);
             billboards.clear();
-            every.billboards(billboards, {0.0F, 500.0F, 0.0F});
+            every.billboards(billboards, beside);
             for (const auto& billboard : billboards) {
                 REQUIRE(billboard.texture < frames_of_texture.size());
-                REQUIRE(billboard.frame < frames_of_texture[billboard.texture]);
+                // Texture 0 is no texture: a plain colour.
+                REQUIRE((billboard.texture == 0 || billboard.frame < frames_of_texture[billboard.texture]));
                 REQUIRE(billboard.opacity >= 0.0F);
                 REQUIRE(billboard.opacity <= 1.0F);
                 REQUIRE(billboard.half_width > 0.0F);
@@ -4825,8 +4828,8 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             }
         }
         // None of the textures and of the kinds of emitter that the code names is missing.
-        CHECK(kinds_made.size() == 24);
-        CHECK(textures_drawn.size() == 34);
+        CHECK(kinds_made.size() == 26);
+        CHECK(textures_drawn.size() == 41);
     }
 }
 

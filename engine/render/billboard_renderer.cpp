@@ -37,8 +37,10 @@ struct InstanceData {
     float half_width;
     float half_height;
     float layer;
-    float unused;
+    float along_its_axes;
     glm::vec3 colour;
+    glm::vec3 across;
+    glm::vec3 up;
 };
 
 struct Batch {
@@ -80,6 +82,7 @@ BillboardRenderer::BillboardRenderer(const Device& device, VkRenderPass render_p
         check(vkCreateSampler(device_.handle(), &sampler, nullptr, &sampler_), "make a sampler");
         frame_data_ = Buffer(device, sizeof(FrameData), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
         instances_ = Buffer(device, fewest_instances * sizeof(InstanceData), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        set_texture(0, std::vector{formats::Image{1, 1, false, std::vector<std::byte>(4, std::byte{255})}});
     } catch (...) {
         destroy();
         throw;
@@ -118,10 +121,12 @@ void BillboardRenderer::make_pipelines(VkRenderPass render_pass) {
     layout_ = make_pipeline_layout(device_, {set_layout_}, VK_SHADER_STAGE_VERTEX_BIT, sizeof(BatchData));
     // One instance per billboard: the vertex shader generates its four corners.
     const VkVertexInputBindingDescription binding{0, sizeof(InstanceData), VK_VERTEX_INPUT_RATE_INSTANCE};
-    const std::array<VkVertexInputAttributeDescription, 3> attributes{{
+    const std::array<VkVertexInputAttributeDescription, 5> attributes{{
         {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, centre)},
         {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(InstanceData, half_width)},
         {2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(InstanceData, colour)},
+        {3, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(InstanceData, across)},
+        {4, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(InstanceData, up)},
     }};
     for (std::size_t i = 0; i < pipelines_.size(); ++i) {
         pipelines_[i] = make_pipeline(device_, {.vertex_shader = vertex_code,
@@ -172,7 +177,12 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
                                view.camera_position);
         const float depth = (to_clip[0][3] * centre.x + to_clip[1][3] * centre.y + to_clip[2][3] * centre.z +
                              to_clip[3][3]) / view.world_unit;
-        if (depth < nearest || depth > farthest) {
+        const glm::vec3 across(billboard.across.x, billboard.across.y, billboard.across.z);
+        const glm::vec3 up(billboard.up.x, billboard.up.y, billboard.up.z);
+        const bool along_its_axes = across != glm::vec3(0.0F) || up != glm::vec3(0.0F);
+        // shortcut: a quad along its own axes is clipped by the view's frustum, not at the game's
+        // two depths; give the pixel shader the view depth if a beam or a ring shows too near.
+        if (!along_its_axes && (depth < nearest || depth > farthest)) {
             continue;
         }
         float opacity = billboard.opacity;
@@ -186,8 +196,9 @@ void BillboardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const 
         }
         ++batches.back().count;
         instances.push_back({centre, opacity, billboard.half_width * view.world_unit,
-                             billboard.half_height * view.world_unit, static_cast<float>(billboard.frame), 0.0F,
-                             {billboard.colour[0], billboard.colour[1], billboard.colour[2]}});
+                             billboard.half_height * view.world_unit, static_cast<float>(billboard.frame),
+                             along_its_axes ? 1.0F : 0.0F,
+                             {billboard.colour[0], billboard.colour[1], billboard.colour[2]}, across, up});
     }
     if (instances.empty()) {
         return;

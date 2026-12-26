@@ -17,11 +17,11 @@
 
 namespace odl::render {
 
-// Draws the billboards of effects: quads that face the view plane, each with a frame of an effect
-// texture, blended over what is drawn already, tested against the depth buffer without writing to
-// it and out of the fog (docs/systems/effect-drawing.md#billboards). A run of billboards of
-// one texture and one blend mode is one instanced draw call, and the GPU expands each into its
-// quad.
+// Draws the billboards of effects: quads that face the view plane or lie along the axes they are
+// given, each with a frame of an effect texture, blended over what is drawn already, tested
+// against the depth buffer without writing to it and out of the fog
+// (docs/systems/effect-drawing.md#billboards). A run of billboards of one texture and one blend
+// mode is one instanced draw call, and the GPU expands each into its quad.
 class BillboardRenderer {
 public:
     BillboardRenderer(const Device& device, VkRenderPass render_pass);
@@ -30,7 +30,7 @@ public:
     BillboardRenderer& operator=(const BillboardRenderer&) = delete;
 
     // The frames of the effect texture of that number, all of one size. Waits for nothing. A
-    // texture cannot be set twice.
+    // texture cannot be set twice, and number 0 is set already: one white texel.
     void set_texture(std::uint16_t number, std::span<const formats::Image> frames);
     bool has_texture(std::uint16_t number) const { return textures_.contains(number); }
 
@@ -44,7 +44,8 @@ public:
     };
     // To be called inside the render pass, once per frame, after what the billboards are drawn
     // over. They are drawn in the order given. One of a texture not set, of a frame its texture
-    // lacks, or nearer or farther than the game draws an effect is left out.
+    // lacks, or that faces the view plane nearer or farther than the game draws an effect is
+    // left out.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const View& view,
               std::span<const effects::Billboard> billboards);
     // How many billboards the last `draw` drew.

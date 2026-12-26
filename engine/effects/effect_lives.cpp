@@ -17,6 +17,9 @@ constexpr float row_missile_speed = 16384.0F;
 constexpr float wide_sprite_seconds = 32.0F;
 constexpr float wide_sprite_fading_seconds = 2.0F;
 constexpr float held_emitter_seconds = 3.0F;
+constexpr float rings_seconds = 3.15F;
+constexpr float beam_seconds = 2.4F;
+constexpr float lasting_beam_reach = 49152.0F;
 constexpr float fast_missile_speed = 10240.0F;
 constexpr float orb_speed = 2536.0F;
 constexpr float orb_seconds = 5.0F;
@@ -35,19 +38,17 @@ float distance_between(const Vec3& a, const Vec3& b) {
     return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
 }
 
-// The game moves the point along the line from the camera, and past the camera when the
-// point is nearer to it than the step.
-Vec3 moved_towards(const Vec3& camera, const Vec3& point) {
-    const float distance = distance_between(camera, point);
-    if (!(distance > 0.0F)) {
+} // namespace
+
+Vec3 moved_towards(const Vec3& camera, const Vec3& point, float distance) {
+    const float apart = distance_between(camera, point);
+    if (!(apart > 0.0F)) {
         return point;
     }
-    const float left = (distance - nearer_the_camera) / distance;
+    const float left = (apart - distance) / apart;
     return {camera.x + (point.x - camera.x) * left, camera.y + (point.y - camera.y) * left,
             camera.z + (point.z - camera.z) * left};
 }
-
-} // namespace
 
 // 1.5C: the speeds from the table at `005d4ef0`, the rest from the routine of each kind.
 std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned other_burst_frames) {
@@ -91,6 +92,18 @@ std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned oth
         return Life{0.0F, wide_sprite_seconds, wide_sprite_fading_seconds, std::nullopt};
     case 123:
         return Life{0.0F, held_emitter_seconds, 0.0F, std::nullopt};
+    case 26:
+        return Life{.seconds = rings_seconds};
+    case 27:
+    case 28:
+    case 29:
+        return Life{.seconds = rings_seconds, .at_its_source = true};
+    case 88:
+    case 89:
+    case 105:
+        return Life{.seconds = beam_seconds, .beam = true};
+    case 104:
+        return Life{.beam = true, .beam_reach = lasting_beam_reach};
     // What is over at once and leaves its emitters.
     case 21:
     case 68:
@@ -122,23 +135,28 @@ Life EffectLives::life_of(EffectKind kind) const {
     return effects::life_of(kind, burst_frames_, other_burst_frames_).value_or(Life{});
 }
 
-bool EffectLives::launch(EffectKind kind, const Vec3& from, const Vec3& to) {
+std::optional<std::uint32_t> EffectLives::launch(EffectKind kind, const Vec3& from, const Vec3& to) {
     const auto life = effects::life_of(kind, burst_frames_, other_burst_frames_);
     if (!life) {
-        return false;
+        return std::nullopt;
     }
-    Effect effect{kind, to, {}, life->seconds.value_or(0.0F)};
-    if (life->speed > 0.0F) {
+    Effect effect{kind, life->at_its_source ? from : to, {}, life->seconds.value_or(0.0F)};
+    if (life->speed > 0.0F || life->beam) {
         const float distance = distance_between(from, to);
         if (!(distance > 0.0F)) {
-            return true;
+            return std::nullopt;
         }
         effect.position = from;
         effect.direction = {(to.x - from.x) / distance, (to.y - from.y) / distance, (to.z - from.z) / distance};
+        effect.end = life->beam_reach > 0.0F ? along(from, effect.direction, life->beam_reach) : to;
     }
     effect.id = ++last_id_;
     alive_.push_back(effect);
-    return true;
+    return effect.id;
+}
+
+void EffectLives::end(std::uint32_t id) {
+    std::erase_if(alive_, [&](const Effect& effect) { return effect.id == id; });
 }
 
 void EffectLives::clear() {
@@ -173,7 +191,7 @@ void EffectLives::live(Effect effect, float seconds, const Obstacle& obstacle, c
     const auto leave = [&](const Vec3& at, float seconds_after) { leave_from(at, at, seconds_after); };
     // The game moves a missile that leaves something before it makes what it leaves.
     const auto where_it_leaves = [&](const Vec3& at) {
-        return life.then && !life.leaves_in_place ? moved_towards(camera, at) : at;
+        return life.then && !life.leaves_in_place ? moved_towards(camera, at, nearer_the_camera) : at;
     };
     if (life.speed > 0.0F && !effect.stopped) {
         const float flying = life.seconds ? std::min(seconds, effect.seconds_left) : seconds;
@@ -205,8 +223,15 @@ void EffectLives::live(Effect effect, float seconds, const Obstacle& obstacle, c
         leave(where_it_leaves(effect.position), seconds - flying);
         return;
     }
-    if (seconds < effect.seconds_left) {
-        effect.seconds_left -= seconds;
+    if (life.beam) {
+        // The game cuts a beam to its target where it is stopped and leaves it cut, and aims one
+        // of a set reach anew every frame.
+        const Vec3 to =
+            life.beam_reach > 0.0F ? along(effect.position, effect.direction, life.beam_reach) : effect.end;
+        effect.end = obstacle ? obstacle(effect.position, to).value_or(to) : to;
+    }
+    if (!life.seconds || seconds < effect.seconds_left) {
+        effect.seconds_left -= life.seconds ? seconds : 0.0F;
         still_alive.push_back(effect);
         return;
     }

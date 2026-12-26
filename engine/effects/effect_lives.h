@@ -14,15 +14,21 @@ struct Life {
     // World units a second along the direction it was launched in; 0 for a kind that stays
     // where it is.
     float speed = 0;
-    // A kind without it flies until something stops it.
-    std::optional<float> seconds;
+    // A kind without it flies until something stops it, or stays until it is ended.
+    std::optional<float> seconds{};
     // Over this long before its end its light fades to nothing.
     float fading_seconds = 0;
     // What it leaves where it ends.
-    std::optional<EffectKind> then;
+    std::optional<EffectKind> then{};
     // What a kind that flies leaves is put 256 units nearer to the camera, or with this where
     // the kind stopped.
     bool leaves_in_place = false;
+    // A kind that stays is put at its target, or with this where it was launched from.
+    bool at_its_source = false;
+    // A beam runs from where it was launched to its target, or this far towards it when this
+    // is not 0, and no farther than where something stops it.
+    bool beam = false;
+    float beam_reach = 0;
 
     bool operator==(const Life&) const = default;
 };
@@ -46,6 +52,8 @@ struct Effect {
     bool stopped = false;
     // Its own among the effects of a `EffectLives`, from 1.
     std::uint32_t id = 0;
+    // Where a beam reaches.
+    formats::Vec3 end{};
 
     // From 0 to 1.
     float brightness(unsigned burst_frames) const;
@@ -76,8 +84,11 @@ public:
         : burst_frames_(burst_frames), other_burst_frames_(other_burst_frames) {}
 
     // A kind that flies starts at `from` and flies towards `to`; one that stays is put at `to`.
-    // False for a kind that the code here does not run.
-    bool launch(EffectKind kind, const formats::Vec3& from, const formats::Vec3& to);
+    // Gives the effect's id, or nothing for a kind that the code here does not run and for a
+    // flight or a beam of no length.
+    std::optional<std::uint32_t> launch(EffectKind kind, const formats::Vec3& from, const formats::Vec3& to);
+    // For a kind that stays until it is ended. It leaves nothing.
+    void end(std::uint32_t id);
     // What a missile or an orb leaves where it ends is put 256 units nearer to `camera`, the
     // camera position, as the game puts it.
     void advance(float seconds, const Obstacle& obstacle, const formats::Vec3& camera);
@@ -99,5 +110,8 @@ private:
     std::vector<Effect> alive_;
     std::vector<Ending> endings_;
 };
+
+// The point moved that far along the line to the camera, and past the camera when it is nearer.
+formats::Vec3 moved_towards(const formats::Vec3& camera, const formats::Vec3& point, float distance);
 
 } // namespace odl::effects
