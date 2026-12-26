@@ -59,14 +59,17 @@ level::Fog fog_of(const data::SegmentSettings& settings, const level::Colour& co
             settings.fog_end * world_units_per_ground_fog_unit, settings.device_fog_start, settings.device_fog_end};
 }
 
+float share_of_the_day(float hour) {
+    constexpr float hours_a_day = 24.0F;
+    const float clock = std::clamp(hour, 0.0F, hours_a_day);
+    return std::min(clock, hours_a_day - clock) / hours_a_day;
+}
+
 Sun sun_of(const Rules& rules, const std::array<float, 3>& day, float hour, const data::LightFactors& factors) {
     constexpr float ambient_share = 0.33F;
     constexpr std::array<float, 3> sky{81.0F, 91.8F, 255.75F};
-    constexpr float hours_a_day = 24.0F;
 
-    // Half at noon, nothing at midnight.
-    const float clock = std::clamp(hour, 0.0F, hours_a_day);
-    const float of_the_day = std::min(clock, hours_a_day - clock) / hours_a_day;
+    const float of_the_day = share_of_the_day(hour);
     const float of_the_sky = 1.0F - of_the_day;
 
     Sun sun;

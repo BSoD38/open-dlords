@@ -40,6 +40,7 @@ struct FrameData {
     glm::vec4 fog_colour;
     glm::vec4 distances;
     glm::vec4 sway;
+    GroundLightsData ground_lights;
 };
 
 struct BatchData {
@@ -395,6 +396,9 @@ void CoverRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     frame.distances.z = view.draw_distance.fade_start;
     frame.distances.w = view.draw_distance.fade_end;
     frame.sway = glm::vec4(view.sway.amplitude, view.sway.phase, 0.0F, 0.0F);
+    if (view.lights != nullptr) {
+        frame.ground_lights = ground_lights_data(*view.lights, view.camera_position);
+    }
     std::memcpy(frame_data_.data(), &frame, sizeof(frame));
 
     bool bound = false;

@@ -37,6 +37,10 @@ data::SegmentSettings under_red_sky(data::SegmentSettings of_segment);
 // everything else by its distance from the camera.
 level::Fog fog_of(const data::SegmentSettings& settings, const level::Colour& colour);
 
+// How much of the day an hour has, from 0 to 24: nothing at midnight, half at noon (Steam
+// `00574350`).
+float share_of_the_day(float hour);
+
 // The sunlight on the objects of the overworld, as far as it is the same for them all. The game
 // makes each object a light of its own from it, positioned by the object's bounding sphere and
 // dimmed by the shade at the object (1.5C `0048d480`, Steam `004a4800`).

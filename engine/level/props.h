@@ -58,6 +58,10 @@ struct BoundingSphere {
     bool operator==(const BoundingSphere&) const = default;
 };
 
+// Where a position of a model's space is in the world, in world units, by the model's world
+// transform.
+formats::Vec3 world_position(const model::Matrix& transform, const formats::Vec3& in_model_space);
+
 // The skinned positions in `pose` of the vertices that the game computes a model's bounds
 // from, in model space. A mesh named NOCOLL_, or of a model so named, is excluded.
 std::vector<formats::Vec3> bounds_vertices(const model::Drawable& drawable, const model::Pose& pose);

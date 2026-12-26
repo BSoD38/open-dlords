@@ -38,6 +38,8 @@ struct TerrainOptions {
     bool gear = true;
     bool items = true;
     bool fog = true;
+    // The light that a member of the party carries, which the camera carries here.
+    bool party_light = true;
     // The stars, the moon and the clouds.
     bool sky = true;
     // Of the day, from 0 to 24.

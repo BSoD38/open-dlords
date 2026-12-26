@@ -94,7 +94,10 @@
 - [x] The game's camera: its perspective projection and the zoom of each release
       ([systems/camera.md](systems/camera.md))
 - [ ] Where the game's camera is placed and how it follows the party
-- [ ] How the game draws the light of light sources on the overworld's ground
+- [x] How the game draws the light of light sources on the overworld: on its ground, its
+      water, its ground cover and what stands on it, and the light the party carries there
+      ([systems/terrain-drawing.md](systems/terrain-drawing.md#lights),
+      [systems/model-drawing.md](systems/model-drawing.md#the-sun))
 - [x] The table of models inside the executables, imported: the file, scale, animations
       and leaf sprites of each model ([formats/model-table.md](formats/model-table.md))
 - [x] The light factors in that table, and from the code the kinds of prop that are lit by
@@ -167,6 +170,9 @@
       hair of a body that the game dresses as the party
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#texture-swaps-on-a-body),
       [formats/body-texture-table.md](formats/body-texture-table.md))
+- [x] Standalone viewer: the light the party carries over the overworld, on the ground, the
+      water, the ground cover and what stands there, and the lights that the placed props
+      carry ([viewer.md](viewer.md#the-overworld))
 - [ ] The skins, the faces and the hair that the player picks for a member of the party
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in GPU memory, where those of the terrain and of a level's walls are, and each

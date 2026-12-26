@@ -275,6 +275,136 @@ TEST_CASE("the scenery of a block is its props, each of its kind's model at the 
     }
 }
 
+TEST_CASE("a prop of the overworld has the height of the ground under the centre of its bounding sphere") {
+    const auto kinds = kinds_of({{1}});
+    const auto models = models_of({{"", 1.0F}, {"rock.grn", 2.0F}});
+    const std::vector<formats::Vec3> stick{{0, 0, 0}, {2, 0, 0}};
+    const terrain::SceneryTables tables{kinds, models, [&](std::size_t) { return &stick; }};
+    const auto grid = sloping_ground();
+
+    // Four cells along x and eight along z, and the centre two units further along x.
+    const auto scenery =
+        terrain::scenery_of(std::vector{prop(1, {4096, 700, 8192})}, block, grid, tables, shades({}, 40));
+    REQUIRE(scenery.props.size() == 1);
+    CHECK(scenery.props[0].ground == doctest::Approx(840.0 + 20.0 / 1024.0));
+
+    SUBCASE("of its block's edge, where the centre is over the next block") {
+        const auto at_the_edge = terrain::scenery_of(std::vector{prop(1, {Terrain::block_size - 1.0F, 700, 8192})},
+                                                     block, grid, tables, shades({}, 40));
+        REQUIRE(at_the_edge.props.size() == 1);
+        CHECK(at_the_edge.props[0].centre.x > corner + Terrain::block_size);
+        CHECK(at_the_edge.props[0].ground == doctest::Approx(1280.0 + 800.0));
+    }
+    SUBCASE("what is placed by hand has it too") {
+        const auto by_hand = terrain::placed_scenery_of(std::vector{placed(1, {4096, 700, 8192})}, block, grid, tables,
+                                                        shades({}, 40));
+        REQUIRE(by_hand.props.size() == 1);
+        CHECK(by_hand.props[0].ground == doctest::Approx(840.0 + 20.0 / 1024.0));
+    }
+}
+
+TEST_CASE("a prop of a kind that has no specular highlight where there is terrain is marked so") {
+    const auto kinds = kinds_of({{1}, {1}, {1}});
+    const auto models = models_of({{"", 1.0F}, {"rock.grn", 1.0F}});
+    const std::vector<formats::Vec3> cube{{-1, -1, -1}, {1, 1, 1}};
+    const std::vector<std::uint16_t> without_highlight{1, 3};
+    const terrain::SceneryTables tables{kinds, models, [&](std::size_t) { return &cube; }, {}, without_highlight};
+    const auto scenery = terrain::scenery_of(std::vector{prop(1, {}), prop(2, {}), prop(3, {})}, block,
+                                             sloping_ground(), tables, shades({}, 40));
+    REQUIRE(scenery.props.size() == 3);
+    CHECK(scenery.props[0].without_highlight);
+    CHECK_FALSE(scenery.props[1].without_highlight);
+    CHECK(scenery.props[2].without_highlight);
+    CHECK_FALSE(scenery.props[0].factors.has_value());
+}
+
+TEST_CASE("a prop of the overworld carries the lights of its kind, in world units") {
+    constexpr std::uint32_t sized = formats::PropRecord::Sized;
+    const auto kinds = kinds_of({{1, sized, 0.0F, 64.0F}, {2}, {1, formats::PropRecord::StartsOff}, {2}});
+    const auto models = models_of({{"", 1.0F}, {"lamp.grn", 2.0F}, {"torch.grn", 4.0F}});
+    const std::vector<formats::Vec3> cube{{-1, -1, -1}, {1, 1, 1}};
+    data::PropLightTable carried;
+    carried.lights = {{1, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 51, 0}, 4096},
+                      {1, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 180, 80}, 1024, true},
+                      {2, false, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0, {0, 255, 102}, 640},
+                      {3, false, "", 0, 1, {}, 0, 160, 32, {255, 255, 255}, 320},
+                      {4, false, "Flame", 1, 0, {}, 0, 0, 0, {255, 255, 255}, 320}};
+    std::vector<std::pair<std::size_t, std::string>> asked;
+    terrain::SceneryTables tables{kinds, models, [&](std::size_t) { return &cube; }};
+    tables.lights = &carried;
+    // The wick of the torch is three model units along the model's z, which is the world's up.
+    tables.bone_position = [&](std::size_t model, std::string_view bone) {
+        asked.emplace_back(model, bone);
+        return model == 2 && bone == "Wick" ? std::optional(formats::Vec3{0, 0, 3}) : std::nullopt;
+    };
+    const auto grid = sloping_ground();
+
+    const auto scenery = terrain::scenery_of(
+        std::vector{prop(1, {1536, 0, 2560}), prop(2, {4096, 700, 8192}, {}, 2.0F)}, block, grid, tables,
+        shades({}, 40));
+    REQUIRE(scenery.props.size() == 2);
+    REQUIRE(scenery.lights.size() == 2);
+    // Over the prop where it stands on the ground, by 96 and twice the height of its kind.
+    CHECK(scenery.lights[0] ==
+          terrain::ObjectLight{{corner + 1536, 265.0F + 96.0F + 128.0F, corner + 2560}, 4096.0F, {1.0F, 0.2F, 0.0F}});
+    // The bone is where the prop's transform puts it, at the scale of the model and of the prop.
+    CHECK(scenery.lights[1].position.x == doctest::Approx(corner + 4096.0));
+    CHECK(scenery.lights[1].position.y == doctest::Approx(700.0 + 3.0 * 8.0 - 32.0));
+    CHECK(scenery.lights[1].position.z == doctest::Approx(corner + 8192.0));
+    CHECK(scenery.lights[1].range == 640.0F);
+    CHECK(scenery.lights[1].colour == level::Colour{0.0F, 1.0F, 0.4F});
+    CHECK_FALSE(scenery.lights[1].special);
+    CHECK(asked == std::vector<std::pair<std::size_t, std::string>>{{2, "Wick"}});
+
+    SUBCASE("a light at a bone that the model does not have is not made") {
+        const auto without =
+            terrain::scenery_of(std::vector{prop(4, {100, 0, 100})}, block, grid, tables, shades({}, 40));
+        CHECK(without.props.size() == 1);
+        CHECK(without.lights.empty());
+    }
+    SUBCASE("a prop that starts switched off carries its lights all the same") {
+        // A quarter turn about the up axis: ahead is along x, and aside against z.
+        const auto off = terrain::scenery_of(std::vector{prop(3, {1000, 50, 2000}, {0, 256, 0})}, block, grid, tables,
+                                             shades({}, 40));
+        CHECK(off.props.empty());
+        CHECK(off.switched_off == 1);
+        REQUIRE(off.lights.size() == 1);
+        CHECK(off.lights[0].position.x == doctest::Approx(corner + 1160.0));
+        CHECK(off.lights[0].position.y == doctest::Approx(50.0));
+        CHECK(off.lights[0].position.z == doctest::Approx(corner + 1968.0));
+        CHECK(off.lights[0].range == 320.0F);
+    }
+    SUBCASE("what is placed by hand carries them as well") {
+        const auto by_hand = terrain::placed_scenery_of(
+            std::vector{placed(1, {1536, 0, 2560}), placed(2, {-5, 0, 100}), placed(2, {4096, 700, 8192})}, block, grid,
+            tables, shades({}, 40));
+        REQUIRE(by_hand.props.size() == 2);
+        REQUIRE(by_hand.lights.size() == 2);
+        CHECK(by_hand.lights[0] == scenery.lights[0]);
+        // At the scale of the model alone.
+        CHECK(by_hand.lights[1].position.y == doctest::Approx(700.0 + 3.0 * 4.0 - 32.0));
+    }
+    SUBCASE("without a table of lights no prop carries any") {
+        tables.lights = nullptr;
+        const auto none =
+            terrain::scenery_of(std::vector{prop(1, {1536, 0, 2560})}, block, grid, tables, shades({}, 40));
+        CHECK(none.props.size() == 1);
+        CHECK(none.lights.empty());
+    }
+    SUBCASE("a refused prop and one without a model carry none") {
+        const auto few = kinds_of({{0}, {9}});
+        const terrain::SceneryTables refusing{few, models, [&](std::size_t) { return &cube; }, {}, {}, &carried,
+                                              tables.bone_position};
+        carried.lights = {{1, false, "", 0, 1, {}, 0, 0, 0, {255, 255, 255}, 320},
+                          {2, false, "", 0, 1, {}, 0, 0, 0, {255, 255, 255}, 320}};
+        const auto none =
+            terrain::scenery_of(std::vector{prop(1, {}), prop(2, {})}, block, grid, refusing, shades({}, 40));
+        CHECK(none.without_model == 1);
+        CHECK(none.refused == 1);
+        CHECK(none.lights.empty());
+    }
+}
+
 TEST_CASE("the placed props of a block are those of the overworld's list positioned in it, made as its scenery is") {
     using formats::TerrainPlacement;
     const auto kinds = kinds_of({{1}, {2}, {2, formats::PropRecord::StartsOff}});

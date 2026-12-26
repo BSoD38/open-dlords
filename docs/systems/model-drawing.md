@@ -252,7 +252,9 @@ registered as a special one; such a light is kept besides the two however dim it
 centre, and is then the main light. None of a level's files is special: [the light the party
 carries](level-drawing.md#the-light-the-party-carries) is. That makes three lights at most.
 
-Outdoors the game puts [the sun](#the-sun) before these, as one more light.
+Outdoors the game puts [the sun](#the-sun) before these, as one more light. The lights
+there are those that props carry and what a frame registers: the terrain has no lights of
+a file.
 
 ### The lights that props carry
 
@@ -277,6 +279,11 @@ light, and so do windows, tapestries, thrones and the islands of the shadow real
 The 56 object files of the Collector's Edition place 623 props that carry a light, 756
 lights in all. The 40 levels with walls have 567 of them beside the 6,265 lights of their
 own files.
+
+The props that the [overworld's list](terrain-drawing.md#a-placed-prop) places carry 89
+lights in the Collector's Edition, in 24 of its blocks, and 109 in 39 blocks in the Steam
+release, where a camp fire has one. Their ranges are 2,560 to 8,192 units. Nothing of the
+overworld's scenery carries one.
 
 ### The sums
 
@@ -326,8 +333,10 @@ from the camera.
 
 In a segment with terrain the routine that chooses an object's lights (`0048d480`, Steam
 `004a4800`) makes one more light for the object alone and puts it before the others
-(`00412820`), of which two at most stay. It is the main light. With `c` and `r` the centre
-and the radius of the object's bounding sphere, in world units:
+(`00412820`), of which two at most stay. It is the main light, unless a special light reaches
+the object: that one is then the main light, with its specular highlight, and the sun and the
+strongest of the others follow it. With `c` and `r` the centre and the radius of the object's
+bounding sphere, in world units:
 
 - The light is at `(c.x − 4r, c.y + 4,096, c.z − 4r)` and has a range of `32r`, one unit at
   the least. So the larger the object, the lower the light: on a tree of the overworld it
@@ -353,11 +362,15 @@ colour = (w x day + (1 − w) x 0.5 x (day + sky)) x s / 255
 boost  = B x (0.8 + 0.2 x (1 − w)) x (0.25 s + 32) / 255, between 0 and 1
 ```
 
+Under a special main light the ambient term is the sun's, with its boost, and 0.7 of what
+the special light's own would be, as [the sums](#the-sums) have it for any object.
+
 Outdoors the object's three factors are the usual ones whatever its model, but for nine kinds
 of prop, pieces of Fargrove's wall and its gates, which take those of their models. A list of
-kinds, the trees among them, has `b` set to 0, which changes nothing under a sun that gives
-no specular highlight. For one of the nine, a gate, the light is then dimmed by the player's
-distance from the gate, while the player is at a lower z than it.
+kinds, the trees among them, has `b` set to 0: the sun gives no specular highlight, and the
+[light the party carries](terrain-drawing.md#the-light-the-party-carries) then gives them
+none either. For one of the nine, a gate, the light is then dimmed by the player's distance
+from the gate, while the player is at a lower z than it.
 
 ### What the code here does
 
@@ -381,6 +394,12 @@ without a highlight. The factors of that sun are the usual ones. A prop of the o
 whose kind takes the factors of its model is given a lighting of its own instead, with its
 sun as the one light ([terrain-drawing.md](terrain-drawing.md#what-the-code-here-does)).
 
+`odl::terrain::lights_beside_the_sun` chooses what else lights an object outdoors, from the
+lights in reach of its bounding sphere: the special light that is the most intense at its
+centre, and of the others the two most intense, or one beside a special light. An instance
+in the sun is given them as a lighting beside the sun, and the shaders sum them with the
+sun's light as above: the sun as the main light, or after a special one.
+
 - All of it is computed per pixel, with `N`, `L` and `V` normalised there. A surface of few
   triangles is lit more evenly than in the game. [Leaves](#leaves) are lit per vertex.
 - A model takes as many lights as it is given; the two that the game keeps are a rule of
@@ -396,6 +415,8 @@ sun as the one light ([terrain-drawing.md](terrain-drawing.md#what-the-code-here
   have no such prop.
 - `lighting_of` keeps one special light, the brightest at the centre, where it
   is given several.
+- Outdoors a light is searched for among those whose range reaches the bounding box of a
+  block's props, and no count limits the lights of a frame or of the props.
 - The fog is computed per pixel, and for a leaf per vertex.
 
 ## The first pass
@@ -456,6 +477,9 @@ object as they come:
   specialisation constant set, so that a draw call without a sun does none of that work. The
   whole overworld, 36,760 visible props, takes an RTX 4090 2.6 ms that way, and 9.7 ms with a
   lighting and draw calls for each prop.
+- An instance in the sun that a light reaches besides is a draw call of its own, with the
+  index of what is beside the sun in its push constants. They are the few props near a
+  lantern or near the party.
 - A skinned mesh is drawn instance by instance, with its world transform and the offset of
   its skinning matrices in the push constants of the draw call. Fetched per instance
   instead, they cost that GPU a fifth more time for a crowd, and a draw call that covered
@@ -630,8 +654,8 @@ with such a name.
 
 ## What the code here does not do
 
-- Outdoors: the lights that follow the sun, and the dimming of one gate's light by the
-  player's position.
+- Outdoors: the dimming of one gate's light by the player's position, and the lights of
+  what flies and flares.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).
   It was not read; it may be the object's shadow.
 - A model shown by itself is lit by one distant light of the viewer's own.

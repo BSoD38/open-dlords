@@ -56,9 +56,10 @@ struct GroundPoint {
 
 struct WaterVertex {
     formats::Vec3 position;
-    // Before the daylight.
-    std::array<std::uint8_t, 3> colour{};
-    std::uint8_t unused = 0;
+    // The height and the shade of the ground's point under it: `water_colour` of the shade is
+    // its colour before the daylight.
+    float ground = 0;
+    std::uint8_t shade = 0;
 
     bool operator==(const WaterVertex&) const = default;
 };

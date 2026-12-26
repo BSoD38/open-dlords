@@ -56,9 +56,9 @@ struct ScenerySource {
     std::vector<data::SpriteKind> sprites;
     std::function<std::optional<formats::Image>(std::size_t kind)> sprite;
     Rules rules = collectors_rules;
-    // The kinds of prop that the game lights by the numbers of their models where there is
-    // terrain, in ascending order.
-    std::vector<std::uint16_t> lit_by_their_models{};
+    // The lights that props carry, and the kinds of prop that take light in a way of their own
+    // where there is terrain.
+    data::PropLightTable prop_lights{};
     // What the monsters and the items among what is placed by hand are made by. Without it the
     // blocks have neither. A loader calls `body` and `item_model` as it calls `model`.
     struct Inhabitants {
@@ -185,6 +185,11 @@ private:
     BoundsVertices bounds_vertices_;
     BoundsVertices body_bounds_vertices_;
     BoundsVertices item_model_bounds_vertices_;
+    // The bones that a prop's light can be at, and the model-space positions of those that
+    // each model met so far has.
+    const std::vector<std::string> light_bone_names_;
+    using LightBones = std::unordered_map<std::size_t, std::vector<std::pair<std::string, formats::Vec3>>>;
+    LightBones light_bones_;
     // The names of the bones of the first model of each body met so far.
     using Bones = std::unordered_map<std::size_t, std::vector<std::string>>;
     Bones bones_of_bodies_;

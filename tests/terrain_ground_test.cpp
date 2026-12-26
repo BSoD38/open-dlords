@@ -339,7 +339,8 @@ TEST_CASE("a tile with water has a water quad whose corners are at the water's h
         const std::size_t z = corners[corner][1];
         CHECK(mesh.water[corner].position ==
               formats::Vec3{static_cast<float>(x) * 1024.0F, water_at(x, z), static_cast<float>(z) * 1024.0F});
-        CHECK(mesh.water[corner].colour == terrain::water_colour(shade_at(x, z)));
+        CHECK(mesh.water[corner].ground == height_at(x, z));
+        CHECK(mesh.water[corner].shade == shade_at(x, z));
     }
     CHECK(mesh.water[4].position == formats::Vec3{40.0F * 1024.0F, water_at(40, 82), 82.0F * 1024.0F});
 }

@@ -21,6 +21,7 @@
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/day.h"
 #include "engine/terrain/ground.h"
+#include "engine/terrain/party_light.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -54,7 +55,8 @@ constexpr std::string_view monster_kinds = "D6MONS.DAT";
 
 // The overworld is the game's segment 0.
 constexpr std::size_t overworld_segment = 0;
-// As far over the ground as the camera of a level is over its floor at a waypoint.
+// As far over the ground as the camera of a level is over its floor at a waypoint. The camera
+// carries the light of a member of the party whose feet are this far under it.
 constexpr double camera_height_over_ground = 144.0 * 16.0;
 constexpr float nearest = 32.0F;
 // A block is unloaded only this far beyond the distance within which blocks are loaded.
@@ -178,7 +180,7 @@ std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& optio
         return terrain::ScenerySource{
             formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size), models->models(),
             reading(&ModelLibrary::load_model, "model"), models->sprite_kinds().kinds, std::move(sprite), rules,
-            models->prop_lights().outdoors_lit_by_their_models, std::move(inhabitants)};
+            models->prop_lights(), std::move(inhabitants)};
     } catch (const std::exception& error) {
         std::cerr << "dlview: no scenery, " << error.what() << '\n';
         return std::nullopt;
@@ -208,7 +210,7 @@ public:
           const TerrainOptions& options)
         : water_shown(options.water), cover_shown(options.cover), placed_shown(options.placed),
           monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
-          fog_shown(options.fog),
+          fog_shown(options.fog), party_light_shown(options.party_light),
           sky_shown(options.sky),
           hour(std::clamp(options.hour, 0.0F, 24.0F)),
           steam_release_(steam_release(options.game_dir)),
@@ -216,6 +218,7 @@ public:
           renderer_(renderer), scenery_(scenery), sky_(sky), files_(terrain_folder(options.game_dir)),
           segments_(segments_of(options)),
           rules_(steam_release_ ? terrain::steam_rules : terrain::collectors_rules),
+          party_light_(steam_release_ ? terrain::steam_party_light : terrain::collectors_party_light),
           lens_(steam_release_, options.field_of_view),
           loader_(block_source(files_, options),
                   formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_file)),
@@ -302,6 +305,7 @@ public:
     bool gear_shown = true;
     bool items_shown = true;
     bool fog_shown = true;
+    bool party_light_shown = true;
     bool sky_shown = true;
     float hour = 12.0F;
 
@@ -425,8 +429,8 @@ public:
             if (distance_to(block.number) <= far + unload_margin) {
                 const auto corner = corner_of(block.number);
                 renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
-                scenery_.set_block(block.number, block.scenery.props);
-                scenery_.set_placed(block.number, block.placed.props);
+                scenery_.set_block(block.number, block.scenery.props, block.scenery.lights);
+                scenery_.set_placed(block.number, block.placed.props, block.placed.lights);
                 scenery_.set_monsters(block.number, block.monsters.monsters, block.monsters.pieces,
                                       block.monsters.dressed);
                 scenery_.set_items(block.number, block.items.items);
@@ -470,6 +474,17 @@ public:
         }
         renderer_.fog = fog_shown ? std::optional(fog_now()) : std::nullopt;
         renderer_.day = terrain::day_colours(rules_, daylight(), under_red_sky());
+        renderer_.lights = {rules_, {}, hour};
+        scenery_.object_lights.clear();
+        if (party_light_shown) {
+            const formats::Vec3 feet{static_cast<float>(camera_position.x),
+                                     static_cast<float>(camera_position.y - camera_height_over_ground),
+                                     static_cast<float>(camera_position.z)};
+            const formats::Vec3 camera{feet.x, static_cast<float>(camera_position.y), feet.z};
+            renderer_.lights.sources.push_back(party_light_.on_ground(feet, look.yaw, hour));
+            scenery_.object_lights.push_back(party_light_.on_objects(feet, camera, hour));
+        }
+        scenery_.ground_lights = renderer_.lights.sources;
         renderer_.draw(commands, extent, view_projection, camera_position);
         if (has_props_ && (props_shown || placed_shown || cover_shown || monsters_shown || items_shown)) {
             scenery_.props_shown = props_shown;
@@ -558,6 +573,9 @@ public:
         }
         if (has_props_ && !items_shown) {
             shown += ", items hidden";
+        }
+        if (!party_light_shown) {
+            shown += ", no party light";
         }
         if (!fog_shown) {
             shown += ", no fog";
@@ -658,6 +676,7 @@ private:
     formats::TerrainFiles files_;
     data::SegmentTable segments_;
     terrain::Rules rules_;
+    terrain::PartyLight party_light_;
     Lens lens_;
     data::SegmentSettings settings_;
     double view_distance_ = 0.0;
@@ -784,6 +803,9 @@ int show_terrain(const TerrainOptions& options) {
                     break;
                 case SDLK_H:
                     stage.water_shown = !stage.water_shown;
+                    break;
+                case SDLK_T:
+                    stage.party_light_shown = !stage.party_light_shown;
                     break;
                 case SDLK_O:
                     stage.props_shown = !stage.props_shown;

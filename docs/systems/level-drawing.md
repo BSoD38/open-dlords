@@ -188,7 +188,7 @@ occlusion from a model, as the lights of the level's files are.
 
 The Steam release has the same routine with the same numbers (`00446970`), but for the
 colour: 255, 224, 224. Where there is terrain both do otherwise, and differently from
-each other; that was left for the overworld.
+each other ([terrain-drawing.md](terrain-drawing.md#the-light-the-party-carries)).
 
 Three more routines add moving lights: one for what flies and flares (`0044f740`), one for
 objects that move in segments 40 and 45 (`00453e30`), and one for listed objects that have a
@@ -622,8 +622,7 @@ It does not yet draw:
   widening of the light for walls. What a special light does with it was not read.
 - What the game does with more than one special light on a model: each member of the
   party registers one.
-- The moving lights that the party does not carry, and all of them where there is
-  terrain.
+- The moving lights that the party does not carry.
 - The fog while the game changes it step by step (`0049ca10`), and what a camera under
   water sees.
 - The routine that paints a prop's light marks none of the faces it paints. How a face that

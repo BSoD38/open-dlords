@@ -9,13 +9,17 @@
 #include "engine/render/model_renderer.h"
 #include "engine/terrain/cover.h"
 #include "engine/terrain/day.h"
+#include "engine/terrain/ground_light.h"
+#include "engine/terrain/object_light.h"
 #include "engine/terrain/rules.h"
 #include "engine/terrain/scenery.h"
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <optional>
 #include <span>
@@ -32,6 +36,9 @@ namespace odl::render {
 // drawn. A prop with light factors of its own has its sunlight computed for itself. The monsters
 // and the items that are placed on a block are drawn as its props are; a monster is posed by its
 // body's animation, all those of one body alike, and what it wears and holds follows its pose.
+// The lights that props carry and those of the frame light the objects in their reach besides the
+// sun, and the lights on the ground light the ground cover and, where the release has them raise
+// the ground's shade, the sun of the objects over it.
 class SceneryRenderer {
 public:
     SceneryRenderer(const Device& device, VkRenderPass render_pass);
@@ -58,11 +65,14 @@ public:
         return dressed_by_number_.contains({body, swaps});
     }
     // Replaces the props of a block of the same number. Throws a RenderError, and keeps what
-    // the block has, for a prop of a model not set.
-    void set_block(std::uint32_t number, const std::vector<terrain::SceneryProp>& props);
+    // the block has, for a prop of a model not set. `lights` are those that the props carry:
+    // they light the objects of any block for as long as the props are shown.
+    void set_block(std::uint32_t number, const std::vector<terrain::SceneryProp>& props,
+                   std::span<const terrain::ObjectLight> lights = {});
     // The props among what is placed on a block by hand, which are shown or hidden apart from
     // those of its scenery. Throws as `set_block` does.
-    void set_placed(std::uint32_t number, const std::vector<terrain::SceneryProp>& props);
+    void set_placed(std::uint32_t number, const std::vector<terrain::SceneryProp>& props,
+                    std::span<const terrain::ObjectLight> lights = {});
     // The monsters and the items that are placed on a block: see `terrain::Monsters` and
     // `terrain::Items`. Both throw as `set_block` does, for a body or a model not set.
     // `pieces` is what the monsters wear and hold, and `dressed` says which of them show a
@@ -118,6 +128,10 @@ public:
     float hour = 12.0F;
     // The light factors of an object whose kind has none of its own.
     data::LightFactors factors;
+    // The lights of the frame, in world units from the overworld's corner: on the objects, before
+    // those that the props carry, and on the ground.
+    std::vector<terrain::ObjectLight> object_lights;
+    std::vector<terrain::GroundLight> ground_lights;
     // The view distance, in world units: see `terrain::prop_draw_distance` and
     // `terrain::cover_draw_distance`.
     float view_distance = 0.0F;
@@ -136,17 +150,20 @@ private:
         glm::dvec3 position{0.0};
         glm::dvec3 centre{0.0};
         float radius = 0;
-        // From 0 to 1.
-        float shade = 0;
+        // Of 255.
+        std::uint8_t shade = 0;
+        // See `terrain::SceneryProp`.
+        float ground = 0;
+        bool without_highlight = false;
     };
     struct OwnLight {
         data::LightFactors factors;
-        // Of 255.
-        std::uint8_t shade = 0;
     };
     struct Props {
         std::vector<Prop> props;
         std::vector<OwnLight> own_light;
+        // Those that the props carry.
+        std::vector<terrain::ObjectLight> lights;
         // The bounding box of their bounding spheres and of what is drawn of them.
         glm::dvec3 low{0.0};
         glm::dvec3 high{0.0};
@@ -179,7 +196,21 @@ private:
 
     void add(ModelNumbers& numbers, std::size_t number, model::Drawable drawable, const char* what);
     Props make_props(std::uint32_t block, const std::vector<terrain::SceneryProp>& props, const ModelNumbers& numbers,
-                     const char* what) const;
+                     const char* what, std::span<const terrain::ObjectLight> lights = {}) const;
+    // What lights an object besides the sun, relative to the camera.
+    struct Beside {
+        std::array<Light, terrain::BesideTheSun::max_lights> lights{};
+        std::size_t count = 0;
+        bool first_is_main = false;
+        glm::vec3 ambient{0.0F};
+        glm::vec3 specular{0.0F};
+    };
+    // Stores in `lights_in_reach_` and `ground_lights_in_reach_` those of the frame that reach
+    // the bounding box of `props`.
+    void find_lights_in_reach(const Props& props);
+    // Of the lights in reach.
+    std::optional<Beside> lights_beside_the_sun(const Prop& prop, const data::LightFactors& factors,
+                                                const glm::dvec3& camera_position) const;
     // Extends the bounding box of `props` to contain the bounding sphere `drawn` of a model at
     // `position`, rotated and scaled by `rotation_scale`, and `margin` world units around that.
     static void extend_bounds(Props& props, const glm::dvec3& position, const glm::mat4& rotation_scale,
@@ -207,12 +238,22 @@ private:
         std::size_t instance = 0;
         const Prop* prop = nullptr;
         const OwnLight* light = nullptr;
+        // Of 255, as the lights on the ground leave it.
+        std::uint8_t shade = 0;
+        std::optional<Beside> beside;
     };
     // Of the frame that is being drawn: the instances, those of them with a light of their own,
-    // and the sun of each of those.
+    // and the lights of each of those, its sun among them.
     std::vector<ModelRenderer::Instance> instances_;
     std::vector<OwnLit> own_lit_;
     std::vector<Light> own_suns_;
+    // The lights on the objects, those of them and of the lights on the ground that reach the
+    // props being added, and what lights the instances in the shared sun besides it.
+    std::vector<terrain::ObjectLight> lights_;
+    std::vector<terrain::ObjectLight> lights_in_reach_;
+    std::vector<terrain::GroundLight> ground_lights_in_reach_;
+    std::deque<Beside> beside_;
+    std::deque<Lighting> lighting_beside_;
     std::vector<std::size_t> visible_bodies_;
     static constexpr std::size_t no_instance = static_cast<std::size_t>(-1);
     std::vector<std::size_t> instance_of_prop_;

@@ -347,6 +347,15 @@ from the texture's edge are those of the release shown, which the viewer tells b
 the fog is that of the game's red sky. The fog, the hours and the arrival points come from
 [the import](#the-import). Over the land is [the sky](#the-sky).
 
+The camera carries the light that a member of the party carries where there is terrain
+([systems/terrain-drawing.md](systems/terrain-drawing.md#the-light-the-party-carries)), as if
+the member stood as far under it as the camera starts over the ground, facing the way the
+camera looks: one light on the ground, the ground cover and, in the Collector's Edition, the
+water, and one on the props, the monsters and the items. It shows by night: in the
+Collector's Edition it lifts what is near out of the dark, in the Steam release it tints the
+ground a pale blue. The props near a lantern, a torch or a camp fire are lit by it as well
+([systems/model-drawing.md](systems/model-drawing.md#the-lights-that-props-carry)).
+
 | Option | Does |
 |---|---|
 | `--arrival <number>` | Places the camera where the party arrives by that entry to the overworld. Without it, by the first |
@@ -366,6 +375,7 @@ the fog is that of the game's red sky. The fog, the hours and the arrival points
 | `--no-placed` | Leaves out the props that are placed by hand |
 | `--no-monsters`, `--no-items` | Leaves out the monsters, the items |
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
+| `--no-party-light` | Shows the overworld without the light the party carries |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
 | `--no-sky` | Leaves out the sky |
 | `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown and the clouds have drifted |
@@ -391,6 +401,7 @@ the fog is that of the game's red sky. The fog, the hours and the arrival points
 | X | The monsters, hidden and shown |
 | J | What the monsters wear and hold, with the texture swaps on their bodies, hidden and shown |
 | I | The items, hidden and shown |
+| T | The light the party carries, off and on |
 | G | The fog, off and on |
 | Y | The sky, hidden and shown |
 | Home, End | The weather before, the weather after, of the Steam release |
@@ -399,16 +410,16 @@ the fog is that of the game's red sky. The fog, the hours and the arrival points
 
 The window's title has how many of the blocks held were visible in the last frame, how many
 of their props, of their monsters and of their items, how many sprites of ground cover the
-visible blocks hold, the view distance in cells, the hour, what is hidden, the weather with
-the Steam release, whether the camera is under the red sky, the camera position, which `--at`
-takes, and the frame rate over the last half second.
+visible blocks hold, the view distance in cells, the hour, what is hidden, whether the
+party's light is off, the weather with the Steam release, whether the camera is under the red
+sky, the camera position, which `--at` takes, and the frame rate over the last half second.
 
 What is not there yet:
 
 - Monsters that hide, as in a level.
 - The fire and the flames of the props.
 - The fading of a prop, a monster or an item near the view distance: it is drawn or not.
-- The light the party carries, and every other light on the ground and on the props.
+- The lights of what flies and flares.
 - The Steam release's weather beyond [its sky and the colour of its fog](#the-sky).
 - The camera goes through the ground and under the water, which it sees from below.
 

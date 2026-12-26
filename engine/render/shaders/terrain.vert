@@ -5,6 +5,7 @@
 
 layout(push_constant) uniform Block {
     mat4 to_clip;
+    vec4 from_camera; // the block's origin, relative to the camera
 } block;
 
 layout(location = 0) in float height;
@@ -57,10 +58,12 @@ void lay(uint laying, out mat2 uv_transform, out vec2 from) {
 
 void main() {
     ivec2 point = ivec2(gl_VertexIndex % points_per_side, gl_VertexIndex / points_per_side);
-    gl_Position = block.to_clip * vec4(float(point.x) * cell_size, height, float(point.y) * cell_size, 1.0);
+    vec3 position = vec3(float(point.x) * cell_size, height, float(point.y) * cell_size);
+    gl_Position = block.to_clip * vec4(position, 1.0);
     out_within = vec4(point % 4, (point + 2) % 4) / cells_per_tile;
-    vec3 own = clamp(float(noise_and_shade.a) + vec3(noise_and_shade.rgb) * noise_strength - noise_centre, 0.0, 255.0);
-    out_light = in_daylight(own, frame.day.rgb);
+    vec2 lit = lit_by_ground_lights(position + block.from_camera.xyz, float(noise_and_shade.a));
+    vec3 own = clamp(lit.x + vec3(noise_and_shade.rgb) * noise_strength - noise_centre, 0.0, 255.0);
+    out_light = frame.day.a != 0.0 ? ground_colour(own, frame.day.rgb, lit.y) : vec3(1.0);
 
     out_odd_tile = vec2(((point - 1) / 2) & 1);
     out_textures = uvec2(tile.x | tile.y << 8, tile.z);

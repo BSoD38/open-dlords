@@ -94,7 +94,11 @@ std::optional<BoundingSphere> bounding_sphere_of(std::span<const formats::Vec3> 
 std::optional<formats::Vec3> bone_world_position(const model::Drawable& drawable, const model::Pose& pose,
                                                  const model::Matrix& transform, std::string_view bone) {
     const auto in_the_file = drawable.bone_position(pose, bone);
-    return in_the_file ? std::optional(to_world_axes(model::transform_point(transform, *in_the_file))) : std::nullopt;
+    return in_the_file ? std::optional(world_position(transform, *in_the_file)) : std::nullopt;
+}
+
+formats::Vec3 world_position(const model::Matrix& transform, const formats::Vec3& in_model_space) {
+    return to_world_axes(model::transform_point(transform, in_model_space));
 }
 
 } // namespace odl::level

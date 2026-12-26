@@ -2087,6 +2087,7 @@ RELEASE_TEST_CASE("game data: the overworld's ground cover is made of every spri
 
 RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, placed on the ground or sunk into it") {
     using odl::data::ModelTable;
+    using odl::data::PropLightTable;
     using odl::model::Drawable;
     using odl::terrain::ShadeAt;
     constexpr std::size_t large_bush = 17;
@@ -2135,18 +2136,28 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
             return &found->second;
         };
 
+        const auto lights = PropLightTable::parse(read_file(imported_from(root) / PropLightTable::file_name));
+        const odl::terrain::SceneryTables tables{kinds,
+                                                 models,
+                                                 measure,
+                                                 lights.outdoors_lit_by_their_models,
+                                                 lights.outdoors_without_highlight,
+                                                 &lights,
+                                                 [](std::size_t, std::string_view) { return std::optional<Vec3>(); }};
         std::size_t props = 0;
         std::size_t set_on_the_ground = 0;
+        std::size_t without_highlight = 0;
         float least_sunk = std::numeric_limits<float>::max();
         float least_light = 1.0F;
         std::set<std::size_t> kinds_placed;
         for (std::size_t block = 0; block < Terrain::block_count; ++block) {
             CAPTURE(block);
             const auto objects = terrain.objects(block);
-            const auto scenery =
-                odl::terrain::scenery_of(objects, block, grids[block], {kinds, models, measure}, shade_at);
+            const auto scenery = odl::terrain::scenery_of(objects, block, grids[block], tables, shade_at);
             CHECK(scenery.refused == 0);
             CHECK(scenery.without_model == 0);
+            // Nothing of the scenery carries a light, or is lit by the numbers of its model.
+            CHECK(scenery.lights.empty());
             props += scenery.props.size();
             const Vec3 corner{static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size, 0.0F,
                               static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size};
@@ -2170,6 +2181,15 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
                 if (prop.kind == large_bush) {
                     CHECK(prop.radius == 8192.0F);
                 }
+                CHECK_FALSE(prop.factors.has_value());
+                without_highlight += prop.without_highlight;
+                // The ground under the centre of its bounding sphere, where that is over its block.
+                const float under_x = prop.centre.x - corner.x;
+                const float under_z = prop.centre.z - corner.z;
+                if (under_x >= 0.0F && under_z >= 0.0F && under_x < Terrain::block_size &&
+                    under_z < Terrain::block_size) {
+                    CHECK(prop.ground == odl::terrain::height_at(grids[block], under_x, under_z));
+                }
                 const auto sun = odl::terrain::sunlight(odl::terrain::collectors_rules, white, 12.0F, prop.centre,
                                                         prop.radius, prop.shade, {1.0F, 0.0F, 0.0F});
                 const float away = std::hypot(sun.position.x - prop.centre.x, sun.position.y - prop.centre.y,
@@ -2179,6 +2199,8 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
         }
         CHECK(props == (steam ? 32040 : 37973));
         CHECK(set_on_the_ground == (steam ? 17652 : 19222));
+        // Of kinds that a light with a specular highlight gives none.
+        CHECK(without_highlight == (steam ? 10828 : 15906));
         CHECK(least_sunk == doctest::Approx(128.0F).epsilon(0.001));
         CHECK(kinds_placed.size() == 36);
         CHECK(bounds_vertices.size() == 36);
@@ -2250,8 +2272,32 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
         }
         CHECK(to_make.size() == 809);
 
-        const odl::terrain::SceneryTables tables{kinds, models, measure, lights.outdoors_lit_by_their_models};
+        std::map<std::pair<std::size_t, std::string>, std::optional<Vec3>> bones;
+        const auto bone_position = [&](std::size_t model, std::string_view bone) {
+            auto found = bones.find({model, std::string(bone)});
+            if (found == bones.end()) {
+                const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(models.models[model].file));
+                REQUIRE(file);
+                const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+                found = bones.emplace(std::pair(model, std::string(bone)),
+                                      drawable.bone_position(drawable.initial_pose(), bone)).first;
+            }
+            return found->second;
+        };
+        const odl::terrain::SceneryTables tables{kinds,
+                                                 models,
+                                                 measure,
+                                                 lights.outdoors_lit_by_their_models,
+                                                 lights.outdoors_without_highlight,
+                                                 &lights,
+                                                 bone_position};
         std::multiset<std::array<float, 3>> made;
+        std::size_t carried = 0;
+        std::size_t blocks_with_lights = 0;
+        std::size_t without_highlight = 0;
+        float shortest_range = std::numeric_limits<float>::max();
+        float longest_range = 0.0F;
+        float farthest_from_its_block = 0.0F;
         std::size_t switched_off = 0;
         std::size_t blocks_with_some = 0;
         std::size_t lit_by_their_models = 0;
@@ -2269,6 +2315,18 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
             blocks_with_some += !placed.props.empty();
             const float corner_x = static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size;
             const float corner_z = static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size;
+            carried += placed.lights.size();
+            blocks_with_lights += !placed.lights.empty();
+            for (const auto& light : placed.lights) {
+                shortest_range = std::min(shortest_range, light.range);
+                longest_range = std::max(longest_range, light.range);
+                CHECK_FALSE(light.special);
+                const float outside_x = std::max({corner_x - light.position.x,
+                                                  light.position.x - corner_x - Terrain::block_size, 0.0F});
+                const float outside_z = std::max({corner_z - light.position.z,
+                                                  light.position.z - corner_z - Terrain::block_size, 0.0F});
+                farthest_from_its_block = std::max({farthest_from_its_block, outside_x, outside_z});
+            }
             for (const auto& prop : placed.props) {
                 made.insert({prop.position.x, prop.position.y, prop.position.z});
                 kinds_made.insert(prop.kind);
@@ -2284,6 +2342,7 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
                     // The pieces of one town's wall and gates, which have no specular highlight.
                     CHECK(*prop.factors == odl::data::LightFactors{1.33F, 0.0F, 0.5F});
                 }
+                without_highlight += prop.without_highlight;
             }
         }
         CHECK(switched_off == 5);
@@ -2295,6 +2354,15 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
         CHECK(bounds_vertices.size() == 205);
         CHECK(models_that_move == 15);
         CHECK(lit_by_their_models == 38);
+        // The lights that the props carry: the Steam release has its camp fires besides.
+        CHECK(carried == (steam ? 109 : 89));
+        CHECK(blocks_with_lights == (steam ? 39 : 24));
+        CHECK(shortest_range == 2560.0F);
+        CHECK(longest_range == 8192.0F);
+        CHECK(farthest_from_its_block == 0.0F);
+        CHECK(bones.size() == (steam ? 11 : 10));
+        CHECK(std::ranges::none_of(bones, [](const auto& bone) { return !bone.second; }));
+        CHECK(without_highlight == 31);
         // Buildings stand with their feet in the ground, which is not the same in the two releases,
         // and what is in them stands on their floors.
         CHECK(under_the_ground == (steam ? 521 : 512));

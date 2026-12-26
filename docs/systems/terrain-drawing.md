@@ -114,23 +114,63 @@ divided by 255 and truncated to an integer. The texture is multiplied by it.
 ### Lights
 
 The second byte of a grid point, which the file leaves 0, is the light of light sources in
-memory. `0052f350` applies a light of a colour and a radius to the grid (the light the
-party carries comes through it, from `0043a030`), at most 16 of them in a frame. For every
-point within the radius, with `f` = 1 − distance / radius and `M` the largest channel of
-the light's colour:
+memory. `0052f350` applies a light of a position, a colour and a radius to the grid, at most
+16 of them in a frame. It goes through the points of a square about the light, of one cell
+more than the radius each way and 15 cells at the most. For every point within the radius of
+the light, by its distance in all three dimensions, with `f` = 1 − distance / radius and `M`
+the largest channel of the light's colour:
 
 ```
 shade = the larger of the shade and M × f, at most 255
 light = the larger of the light and 255 × f
 ```
 
-`0052f260` restores the shades and clears the lights at the start of the next frame.
+each product truncated to an integer. A frame applies its lights before it draws anything
+(`00442b90`), and `0052f260` puts the shades back and clears the lights before the next
+frame's are applied. The Steam release's routine (`005612a0`) sets the light alone and
+leaves the shade as it is.
+
+Two routines hand it lights: the one for [the light the party
+carries](#the-light-the-party-carries) and the one for what flies and flares (`0044f740`,
+Steam `00463610`). The [lights that props carry](model-drawing.md#the-lights-that-props-carry)
+are not among them: a lantern of a town lights the props beside it and not the ground it
+stands on.
 
 Where the light byte `L` of a point is above 0, the Collector's Edition blends the colour
-above with the colour before the light of the day:
-`(L × own + (255 − L) × in daylight) / 255`. A lit point so shows its own colour at night.
+above, with the raised shade in it, with the colour before the light of the day:
+`(L × own + (255 − L) × in daylight) / 255`, truncated. A lit point so shows its own colour
+at night.
+
 The Steam release blends towards a fixed pale blue of (81, 91.8, 191.25) in place of the
-point's own colour.
+point's own colour, and by less the higher the sun is. With `w` going linearly from 0 at
+midnight to 0.5 at noon and back (`00574350`), and the colour in daylight not yet truncated:
+
+```
+L' = L × (1 − w)
+colour = (L' × pale blue + (255 − L') × in daylight) / 255
+```
+
+What else a raised shade changes is said where it is read: the [water](#water), the
+[light on a prop](#the-light-on-a-prop) and the [ground cover](#a-sprite).
+
+### The light the party carries
+
+Where there is terrain the routine that gives each member of the party [a light in a
+level](level-drawing.md#the-light-the-party-carries) (`0043a030`, Steam `00446970`) makes two
+lights as well, with other numbers and without the flicker. Nothing is traced against walls.
+
+- **On the ground.** A light 1,024 units above the member's feet and 1,280 ahead along the
+  member's heading, of the colour 255, 224, 180 and a radius of 10,432 units. In the Steam
+  release the radius is 12,288.
+- **On the models.** A [special light](model-drawing.md#the-lights-of-an-object) that starts
+  512 units above the feet, goes up to 1,766 above them, and from there 512 horizontally,
+  22.5 degrees clockwise, seen from above, of the direction to the camera. It has the same
+  colour and a range of 10,432 units.
+
+The Steam release takes the colour by the hour, from the pale blue at midnight halfway to
+255, 224, 224 at noon: `w × (255, 224, 224) + (1 − w) × pale blue`. Its light on the models
+has half of that, each channel truncated to an integer (`004a2870`), and a range of 9,216
+units.
 
 ## The light of the day
 
@@ -177,7 +217,9 @@ corner of lowest x and z and the one of highest.
 
 A corner's vertex colour is `(108, 162, 135) × S / 255` in integers, with `S` the shade of
 its grid point, times the lifted [light of the day](#the-light-of-the-day), divided by 255
-and truncated. Its alpha is 255.
+and truncated. Its alpha is 255. The shade is the one a [light source](#lights) has raised,
+so in the Collector's Edition the water is brighter near the party. Nothing is blended in by
+the light byte.
 
 `00537020` draws the quads as [the water of a level](level-drawing.md#water) is drawn, with
 the same two textures, clock and states, and with these differences:
@@ -251,6 +293,13 @@ The shade is taken from the grid's point at the corner of the centre's cell and 
 eight points around it (`00532dd0`): the point's own shade eight times, each of the
 others once, and a sixteenth of the sum. A point outside the blocks the game holds
 counts as the centre one.
+
+The game reads the shade anew in every frame, after the [light sources](#lights) of the
+frame have raised it. In the Collector's Edition a prop near the party so has a brighter sun
+by night; in the Steam release, where a light source leaves the shade, it has not.
+
+Besides the sun a prop takes the [lights around it](model-drawing.md#the-sun) as any object
+does: those that props carry, and the special light of the party.
 
 ## What is placed by hand
 
@@ -339,9 +388,11 @@ with the right one.
 The whole sprite has one vertex colour, which its texture is multiplied by: the [light of the
 day](#the-light-of-the-day) on the ground, times the shade of the ground under it, taken as
 [for a prop](#the-light-on-a-prop) (`00532dd0`), over 255, each channel converted to an
-integer. Where that routine also finds the light of a light source, the colour is blended
-with the shade alone, a grey, by the intensity of the light. Each vertex has the ground's
-[fog](#fog), by its view-space depth.
+integer. The shade is of the nine points as a [light source](#lights) has raised them. The
+routine also gives the light byte `L` of the point at the cell's corner, and where that is
+above 0 the colour is blended as the ground's is: in the Collector's Edition with the shade
+alone, a grey, and in the Steam release with the pale blue, by `L × (1 − w)`. Each vertex
+has the ground's [fog](#fog), by its view-space depth.
 
 A sprite is alpha-tested: a pixel is drawn where the alpha of its texture is 40 of 255 or
 more (`00410e20`). It is not blended, the quad is double-sided, and it writes its depth.
@@ -412,7 +463,10 @@ the rule and the ranges of the segment again.
 | A texture coordinate at the texture's edge | Inset by 1/512 | Clamped between 1/32 and 31/32 |
 | Light of the day | 160 d + 96 | 112 d + 144 |
 | Red under the red sky | 96 | 128 |
-| What a light source blends into the ground | The point's own colour | A fixed pale blue |
+| A light source raises the shade of the ground | Yes | No |
+| What a light source blends into the ground | The point's own colour | A fixed pale blue, less by day |
+| The party's light on the ground | 10,432 units, one colour | 12,288 units |
+| The party's light on the models | 10,432 units, one colour | 9,216 units, by the hour, at half intensity |
 | Fog and view distance | See [fog](#fog) | Farther |
 | Water quads with four equal heights | None | 615 |
 | The light on a prop | The colour of the day | Blended with a blue of the sky by the hour, see [the sun](model-drawing.md#the-sun) |
@@ -540,8 +594,12 @@ through the renderer of models:
   lighting of its own. 38 props of the overworld are.
 - Where two props far beyond the game's view distance have the same depth at a pixel, the one
   drawn later shows. Which that is follows the order of the draw calls and not the game's.
-- The lights of light sources do not reach a prop yet, which the game adds to the sun. A
-  prop near one would take a lighting of its own, with the sun first.
+- A prop that a light reaches besides the sun takes it with the sun
+  ([model-drawing.md](model-drawing.md#the-sun)). The lights are those
+  that the props of the blocks carry, while those props are shown, and the lights of the
+  frame, such as the party's. Such a prop is a draw call of its own.
+- In the Collector's Edition the shade of a prop is raised by the frame's lights on the
+  ground, by `odl::terrain::lit_under`.
 
 `odl::terrain::cover_of` makes the sprites of a block as [above](#the-ground-cover): the size
 of each, its centre, the shade under it and whether its texture is mirrored, by the squares
@@ -573,7 +631,28 @@ a kind comes with the first block that has a sprite of it. `cover_draw_distance`
 - A texture keeps the dimensions of its image. The game makes a texture whose dimensions
   are the powers of two at or below the image's (`00414750`), which halves the rows of
   kind 26's image.
-- A sprite is not blended with the light of a light source, as nothing on the ground is yet.
+- A sprite takes the [light sources](#lights) of the frame in the vertex shader, at the
+  point at the corner of its cell and the eight round it.
+
+A light source on the ground is an `odl::terrain::GroundLight`, and the lights of a frame are
+given to the renderers with the frame (`odl::render::GroundLights`). The grid is not written
+to: `odl::terrain::lit` gives the shade and the light of a point under the frame's lights,
+and `ground_colour` and `cover_colour` the colour that comes of them, by the release's rule.
+`odl::terrain::PartyLight` makes the two lights of a member of the party.
+
+- The ground computes both in the vertex shader, for each of its points, which comes to what
+  the game writes into its grid.
+- A vertex of the water has the height and the shade of the ground under it, and its colour
+  is computed in the vertex shader from the shade as the lights raise it.
+- A sprite of the ground cover and a prop have no grid to read. Their nine points are taken
+  at the height of the ground under them, a sprite's at its foot, and the shade under them
+  is raised as a whole, to the weighted mean of what the lights give the nine points
+  (`odl::terrain::lit_under`). The game raises each point and then takes the mean, which is
+  the same where the ground is level and of one shade.
+- A frame shows the first 16 lights on the ground that it is given. The square of 15 cells
+  is not kept: a light reaches as far as its radius.
+- A light that a placed prop carries is made with the prop, at the bone of its model, by
+  `odl::level::carried_lights` as in a level. Those of a block are kept with it.
 
 `odl::terrain::under_red_sky` says where the red sky lies and what it makes of a segment's
 settings, and `fog_of` gives the fog of the terrain in world units. `stretched` gives the fog
@@ -584,13 +663,11 @@ blocks it keeps.
 
 It does not yet draw:
 
-- The items and the monsters of `TERRDATA.LST`.
 - What a placed prop emits, such as the fire of a camp, and the second model of a kind that
   has one. An animated placed prop is posed at the start of its model's own animation, as [in
   a level](level-drawing.md#what-the-code-here-does).
 - The dimming of one gate's sun by the player's position.
-- The light of light sources on the ground and on the scenery, and so the light the party
-  carries.
+- The lights of what flies and flares (`0044f740`), on the ground and on the models.
 - The Steam release's weather, which greys the fog, and its
   [sky of models](sky-drawing.md#the-steam-releases-sky-of-models).
 
@@ -607,8 +684,11 @@ It does not yet draw:
   was not read; the code here scrolls it as a level's.
 - How the four segments of the terrain share it out, and the flag the Steam release also
   asks for before it shows the red sky (`007dab34`).
-- The routine of the Steam release that applies a light to the grid (`005612a0`), and why
-  it blends towards a fixed colour.
+- Why the Steam release blends the ground towards a fixed pale blue under a light source.
+  The sums were read from the code and have not been compared with the running game: they
+  tint the ground under the party at every hour, half as much at noon as at midnight.
+- Whether anything stops the party's lights where there is terrain. The code here takes
+  nothing to.
 - What a device without shaders draws of the terrain's water.
 - Whether the position a leaf faces (`0311d360`) is the camera's in every view. The code
   here takes it to be.

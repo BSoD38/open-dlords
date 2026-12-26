@@ -22,9 +22,13 @@ struct Rules {
     // Steam `00532f80`).
     float cover_sway;
     std::size_t cover_per_cell;
+    // Whether a light source tints the ground and its cover a pale blue, the less the nearer
+    // the hour is to noon (Steam `005612a0`, `00566cb0`). In the other release it raises the
+    // shade of the ground and shows the ground's own colour (1.5C `0052f350`, `00536760`).
+    bool light_sources_tint;
 };
 
-inline constexpr Rules collectors_rules{1.0F / 512.0F, 96.0F, 160.0F, 96.0F, false, 256.0F, 49};
-inline constexpr Rules steam_rules{1.0F / 32.0F, 144.0F, 112.0F, 128.0F, true, 128.0F, 100};
+inline constexpr Rules collectors_rules{1.0F / 512.0F, 96.0F, 160.0F, 96.0F, false, 256.0F, 49, false};
+inline constexpr Rules steam_rules{1.0F / 32.0F, 144.0F, 112.0F, 128.0F, true, 128.0F, 100, true};
 
 } // namespace odl::terrain

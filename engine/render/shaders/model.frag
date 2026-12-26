@@ -20,7 +20,7 @@ vec3 lit(vec3 surface) {
     vec3 normal = normalized_or_zero(interpolated_normal);
     Lit by;
     if (sunlit) {
-        by = lit_by_the_sun(sun, position, normal);
+        by = lit_by_the_sun(sun, batch.lighting, position, normal);
     } else {
         by = lit_by(batch.lighting, position, normal);
     }

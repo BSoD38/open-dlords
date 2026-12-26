@@ -283,10 +283,11 @@ TEST_CASE("a loader destroyed with blocks left to load stops after the one in pr
 
 namespace {
 
-// Two units long along model-space x.
+// Two units long along model-space x, with a bone three units along model-space z.
 model::Drawable a_stick() {
     model::Drawable stick;
-    stick.models.push_back({"stick", {}});
+    stick.models.push_back(
+        {"stick", {{"Flame", std::nullopt, formats::Gr2Transform{1, {0.0F, 0.0F, 3.0F}}, model::identity}}});
     model::Mesh mesh;
     mesh.vertices = {{{0, 0, 0}, {}, {}}, {{2, 0, 0}, {}, {}}};
     stick.meshes.push_back(std::move(mesh));
@@ -298,7 +299,7 @@ model::Drawable a_stick() {
 struct Models {
     std::mutex mutex;
     std::vector<std::size_t> asked;
-    std::vector<std::uint16_t> lit_by_their_models;
+    data::PropLightTable prop_lights;
 
     terrain::ScenerySource source() {
         ByteBuilder table;
@@ -322,7 +323,7 @@ struct Models {
                 {},
                 {},
                 terrain::collectors_rules,
-                lit_by_their_models};
+                prop_lights};
     }
 
     std::vector<std::size_t> models_asked() {
@@ -384,6 +385,44 @@ TEST_CASE("a loader with a scenery source gives each block its props, and a mode
     CHECK(models.models_asked() == std::vector<std::size_t>{1, 2});
 }
 
+TEST_CASE("a loader gives each block the lights that its props carry, at the bones of their models") {
+    Reads reads;
+    reads.objects = [](std::size_t block) {
+        return block == 4 ? std::vector{prop_in(block, 1, 5000.0F, 6000.0F)} : std::vector<formats::TerrainObject>{};
+    };
+    reads.placements = {placed_in(3, 1, 1000.0F, 950.0F, 2000.0F), placed_in(4, 3, 3000.0F, 250.0F, 4000.0F)};
+    Models models;
+    models.prop_lights.lights = {{1, false, "Flame", 1, 0, {}, 0, 0, 0, {255, 255, 255}, 2000},
+                                 {1, false, "Wick", 1, 0, {}, 0, 0, 0, {255, 255, 255}, 2000},
+                                 {3, false, "", 0, 1, {0, 100, 0}, 0, 0, 0, {255, 0, 0}, 1000}};
+    terrain::BlockLoader loader(reads.source(), noise(), models.source());
+    const std::vector<std::uint32_t> wanted{3, 4};
+    loader.request(wanted);
+    const auto blocks = all_of(loader);
+    REQUIRE(numbers_of(blocks) == wanted);
+
+    const auto& third = blocks[0];
+    CHECK(third.scenery.lights.empty());
+    REQUIRE(third.placed.lights.size() == 1);
+    // The bone is three units up the model, whose scale is 1.
+    CHECK(third.placed.lights[0].position.x == doctest::Approx(3.0 * Terrain::block_size + 1000.0));
+    CHECK(third.placed.lights[0].position.y == doctest::Approx(953.0));
+    CHECK(third.placed.lights[0].position.z == doctest::Approx(2000.0));
+    CHECK(third.placed.lights[0].range == 2000.0F);
+    CHECK(third.placed.lights[0].colour == level::Colour{1.0F, 1.0F, 1.0F});
+
+    // The model of the fourth block's prop came with the third: its bone is known still.
+    const auto& fourth = blocks[1];
+    REQUIRE(fourth.scenery.lights.size() == 1);
+    CHECK(fourth.scenery.lights[0].position.x == doctest::Approx(4.0 * Terrain::block_size + 5000.0));
+    CHECK(fourth.scenery.lights[0].position.y == doctest::Approx(403.0));
+    CHECK(fourth.scenery.lights[0].position.z == doctest::Approx(6000.0));
+    REQUIRE(fourth.placed.lights.size() == 1);
+    CHECK(fourth.placed.lights[0] ==
+          terrain::ObjectLight{{4.0F * Terrain::block_size + 3000.0F, 350.0F, 4000.0F}, 1000.0F, {1.0F, 0.0F, 0.0F}});
+    CHECK(models.models_asked() == std::vector<std::size_t>{1, 3});
+}
+
 TEST_CASE("a loader gives each block the props placed on it, and a model once for them and the scenery") {
     Reads reads;
     reads.objects = [](std::size_t block) {
@@ -395,7 +434,7 @@ TEST_CASE("a loader gives each block the props placed on it, and a model once fo
                         placed_in(3, 2, 100.0F, 0.0F, 100.0F),      an_item,
                         placed_in(4, 3, 100.0F, 0.0F, 200.0F),      placed_in(9, 1, 100.0F, 0.0F, 100.0F)};
     Models models;
-    models.lit_by_their_models = {3};
+    models.prop_lights.outdoors_lit_by_their_models = {3};
     terrain::BlockLoader loader(reads.source(), noise(), models.source());
     const std::vector<std::uint32_t> wanted{3, 4};
     loader.request(wanted);

@@ -24,7 +24,7 @@ layout(push_constant) uniform Batch {
     float lit;
     float keeps_alpha;
     uint skin_matrix; // of a rigid mesh, as an index into a pose
-    uint lighting;
+    uint lighting;    // of instances in the sun, what lights them besides it: see model_lighting.glsl
     // Of the one instance that a draw call of a skinned mesh draws.
     uint first_skin_matrix;
     mat4 transform;

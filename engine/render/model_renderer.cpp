@@ -86,8 +86,8 @@ struct BatchData {
     float shade = 0;
 };
 
-// In place of a lighting index, for an instance that is lit by the sun.
-constexpr std::uint32_t sunlit_lighting_index = 0xFFFFFFFF;
+// In place of a lighting index: model_lighting.glsl.
+constexpr std::uint32_t no_lighting = 0xFFFFFFFF;
 
 // The per-instance vertex data of a rigid mesh's draw call.
 struct InstanceData {
@@ -164,6 +164,8 @@ enum class InstancingGroup : std::uint32_t {
     // One with a lighting of its own: none other. A lighting index that varied per instance
     // would have the GPU read the lighting anew for every fragment.
     None,
+    // Likewise one in the sun with lights besides it.
+    NoneSunlit,
     kinds,
 };
 
@@ -178,6 +180,9 @@ InstancingGroup instancing_group_of(const View& view, const ModelRenderer::Insta
         return InstancingGroup::None;
     }
     const bool sunlit = lit_by_the_sun(view, instance);
+    if (sunlit && instance.sunlit->beside != nullptr) {
+        return InstancingGroup::NoneSunlit;
+    }
     if (instance.pose != nullptr) {
         return sunlit ? InstancingGroup::OwnPosesSunlit : InstancingGroup::OwnPoses;
     }
@@ -621,14 +626,17 @@ void ModelRenderer::make_lighting_set() {
     vkUpdateDescriptorSets(device_.handle(), static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
 }
 
-std::vector<std::uint32_t> ModelRenderer::write_lighting(const View& view, std::span<const Instance> instances,
-                                                         std::span<const std::uint32_t> drawn) {
+std::vector<ModelRenderer::InstanceLighting> ModelRenderer::write_lighting(const View& view,
+                                                                           std::span<const Instance> instances,
+                                                                           std::span<const std::uint32_t> drawn) {
     std::vector<LightingData> lightings;
     std::vector<LightData> lights;
-    std::vector<std::uint32_t> numbers(drawn.size());
+    std::vector<InstanceLighting> numbers(drawn.size());
     std::optional<std::uint32_t> of_the_view;
-    const auto begin = [&](const glm::vec3& ambient, const glm::vec3& specular, std::size_t light_count) {
-        lightings.push_back({glm::vec4(ambient, 0.0F), glm::vec4(specular, 0.0F),
+    // `first_is_main` is of what lights an instance besides the sun.
+    const auto begin = [&](const glm::vec3& ambient, const glm::vec3& specular, std::size_t light_count,
+                           bool first_is_main = false) {
+        lightings.push_back({glm::vec4(ambient, first_is_main ? 1.0F : 0.0F), glm::vec4(specular, 0.0F),
                              static_cast<std::uint32_t>(lights.size()), static_cast<std::uint32_t>(light_count), {}});
         return static_cast<std::uint32_t>(lightings.size() - 1);
     };
@@ -639,16 +647,21 @@ std::vector<std::uint32_t> ModelRenderer::write_lighting(const View& view, std::
     };
     for (std::size_t i = 0; i < drawn.size(); ++i) {
         if (const auto& lighting = instances[drawn[i]].lighting) {
-            numbers[i] = begin(lighting->ambient, lighting->specular, lighting->lights.size());
+            numbers[i].index = begin(lighting->ambient, lighting->specular, lighting->lights.size());
             std::for_each(lighting->lights.begin(), lighting->lights.end(), add);
         } else if (lit_by_the_sun(view, instances[drawn[i]])) {
-            numbers[i] = sunlit_lighting_index;
+            numbers[i] = {no_lighting, true};
+            if (const auto* beside = instances[drawn[i]].sunlit->beside) {
+                numbers[i].index = begin(beside->ambient, beside->specular, beside->lights.size(),
+                                         instances[drawn[i]].sunlit->beside_is_main);
+                std::for_each(beside->lights.begin(), beside->lights.end(), add);
+            }
         } else {
             if (!of_the_view) {
                 of_the_view = begin(view.ambient, glm::vec3(0.0F), 1);
                 add({view.light_direction, 0.0F, view.light_colour});
             }
-            numbers[i] = *of_the_view;
+            numbers[i].index = *of_the_view;
         }
     }
     const bool moved = make_room(device_, lightings_, lightings.size() * sizeof(LightingData));
@@ -1117,7 +1130,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     for (std::size_t i = 0; i < drawn.size(); ++i) {
         const Instance& instance = instances[drawn[i]];
         InstanceData instance_data{instance.transform, first_skin_matrix[i]};
-        if (lighting[i] == sunlit_lighting_index) {
+        if (lighting[i].by_the_sun) {
             instance_data.sphere = glm::vec4(instance.sunlit->centre, instance.sunlit->radius);
             instance_data.shade = instance.sunlit->shade;
         }
@@ -1156,7 +1169,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         }
         const TextureTraits traits = batch.texture ? drawable.textures[*batch.texture].traits : TextureTraits{};
         const bool skinned = !drawable.meshes[mesh].rigid;
-        const bool sunlit = lighting[first_instance] == sunlit_lighting_index;
+        const bool sunlit = lighting[first_instance].by_the_sun;
         const Pipelines& kind = pipelines_[skinned ? 1 : 0][sunlit ? 1 : 0];
         const bool turned_round = mirrored[drawn[first_instance]];
         // The alpha-blended pass culls by the model alone.
@@ -1186,7 +1199,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         constants.lit = traits.has(TextureTraits::Unlit) ? 0.0F : 1.0F;
         constants.keeps_alpha = traits.keeps_alpha() ? 1.0F : 0.0F;
         constants.skin_matrix = static_cast<std::uint32_t>(loaded.meshes[mesh].skin_matrix);
-        constants.lighting = sunlit ? 0 : lighting[first_instance];
+        constants.lighting = lighting[first_instance].index;
         if (skinned) {
             const Instance& instance = instances[drawn[first_instance]];
             constants.first_skin_matrix = first_skin_matrix[first_instance];
@@ -1226,7 +1239,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         if (loaded.leaf_batches.empty()) {
             return;
         }
-        const bool sunlit = lighting[first_instance] == sunlit_lighting_index;
+        const bool sunlit = lighting[first_instance].by_the_sun;
         if (const VkPipeline pipeline = leaf_pipelines_[sunlit ? 1 : 0]; pipeline != bound) {
             vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             bound = pipeline;
@@ -1240,7 +1253,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         }
         BatchData constants;
         constants.alpha_reference = masked_reference;
-        constants.lighting = sunlit ? 0 : lighting[first_instance];
+        constants.lighting = lighting[first_instance].index;
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            offsetof(BatchData, first_skin_matrix), &constants);
         for (const auto& batch : loaded.leaf_batches) {
@@ -1253,9 +1266,9 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         const Loaded& loaded = *loaded_[group.model];
         const bool own_poses =
             group.together == InstancingGroup::OwnPoses || group.together == InstancingGroup::OwnPosesSunlit;
-        const std::uint32_t most = group.together == InstancingGroup::None ? 1
-                                   : own_poses                             ? max_own_poses
-                                                                           : group.count;
+        const bool one_by_one =
+            group.together == InstancingGroup::None || group.together == InstancingGroup::NoneSunlit;
+        const std::uint32_t most = one_by_one ? 1 : own_poses ? max_own_poses : group.count;
         for (std::uint32_t done = 0; done < group.count; done += most) {
             draw_meshes(loaded, true, group.first + done, std::min(most, group.count - done));
             draw_leaves(loaded, group.first + done, std::min(most, group.count - done));

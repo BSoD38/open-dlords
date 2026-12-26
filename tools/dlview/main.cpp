@@ -120,8 +120,8 @@ int usage() {
                  "                        buildings, walls, bridges, signs and furniture\n"
                  "  --doors <0-1>         How far open a level's doors stand: 0 for shut, 1 for open\n"
                  "  --no-water            Show a level or the overworld without its water\n"
-                 "  --no-party-light      Show a level without the light that a member of the\n"
-                 "                        party carries, which the camera carries here\n"
+                 "  --no-party-light      Show a level or the overworld without the light that a\n"
+                 "                        member of the party carries, which the camera carries here\n"
                  "  --no-fog              Show a level or the overworld without its fog\n"
                  "  --no-sky              Show the overworld or a level under the sky without its\n"
                  "                        sky\n"
@@ -183,9 +183,9 @@ int usage() {
                  "Over the overworld: the same keys to move and to look around, N and P for the next\n"
                  "and the previous arrival, Page Up and Page Down for the hour before and after, R to\n"
                  "go back to the start, L for the ground lit, unlit and as light alone, K for the\n"
-                 "roads, H for the water, G for the fog, Y for the sky, Home and End for the weather\n"
-                 "before and after, V and C to raise and to lower the view distance by a quarter,\n"
-                 "Escape to leave.\n";
+                 "roads, H for the water, T for the party's light, G for the fog, Y for the sky, Home\n"
+                 "and End for the weather before and after, V and C to raise and to lower the view\n"
+                 "distance by a quarter, Escape to leave.\n";
     return 2;
 }
 
@@ -352,11 +352,12 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     const bool names_a_model = names.size() == 2 || options.body;
     const bool flying = options.level || options.overworld;
     const bool for_a_level_only =
-        options.waypoint || options.lightmaps_where_taken || options.doors || options.no_party_light;
+        options.waypoint || options.lightmaps_where_taken || options.doors;
     const bool for_the_overworld_only =
         options.arrival || options.view_distance || options.no_roads || options.no_vsync || options.no_cover ||
         options.no_placed;
     const bool for_a_flight_only = options.position || options.unlit || options.light_alone || options.no_water ||
+                                   options.no_party_light ||
                                    options.no_fog || options.no_sky || options.hour || options.weather ||
                                    options.no_props ||
                                    options.no_monsters || options.no_gear || options.no_items ||
@@ -876,6 +877,7 @@ int main(int argc, char** argv) {
             terrain.gear = !options->no_gear;
             terrain.items = !options->no_items;
             terrain.fog = !options->no_fog;
+            terrain.party_light = !options->no_party_light;
             terrain.sky = !options->no_sky;
             terrain.hour = options->hour.value_or(terrain.hour);
             terrain.weather = options->weather.value_or(terrain.weather);

@@ -193,7 +193,7 @@ GroundMesh build_ground(const formats::TerrainGrid& grid, const formats::Terrain
                                        std::pair{low_x + cells_per_tile, low_z + cells_per_tile},
                                        std::pair{low_x, low_z}, std::pair{low_x + cells_per_tile, low_z}}) {
                 const auto& at = grid.at(x, z);
-                mesh.water.push_back({place(x, z, at.water_height), water_colour(at.shade), 0});
+                mesh.water.push_back({place(x, z, at.water_height), at.height, at.shade});
             }
         }
     }

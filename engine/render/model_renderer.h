@@ -103,6 +103,12 @@ public:
         glm::vec3 centre{0.0F};
         float radius = 0;
         float shade = 1;
+        // What lights the instance besides the sun, read when the instance is drawn: its lights
+        // are summed with the ambient light, to which its own is added. Null for nothing.
+        const Lighting* beside = nullptr;
+        // The first of those lights is the instance's main light, with its specular highlight,
+        // and the sun is summed with the others.
+        bool beside_is_main = false;
     };
 
     // An instance of a loaded model: `transform` is its model-to-world matrix, applied before
@@ -230,9 +236,14 @@ private:
     bool culled(const Frustum& frustum, const Instance& instance) const;
     // What follows is for the instances that are drawn, by their indices in `instances`.
 
-    // Uploads their lighting for the shaders and returns the lighting index of each.
-    std::vector<std::uint32_t> write_lighting(const View& view, std::span<const Instance> instances,
-                                              std::span<const std::uint32_t> drawn);
+    struct InstanceLighting {
+        // Of its lighting, or of what lights it besides the sun: `no_lighting` for nothing.
+        std::uint32_t index = 0;
+        bool by_the_sun = false;
+    };
+    // Uploads their lighting for the shaders and returns how each is lit.
+    std::vector<InstanceLighting> write_lighting(const View& view, std::span<const Instance> instances,
+                                                 std::span<const std::uint32_t> drawn);
     // Uploads their poses for the shaders and returns the first skinning matrix index of each.
     std::vector<std::uint32_t> write_skin_matrices(std::span<const Instance> instances,
                                                    std::span<const std::uint32_t> drawn);

@@ -5,11 +5,13 @@
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
+#include "engine/data/prop_light_table.h"
 #include "engine/formats/data_tables.h"
 #include "engine/formats/terrain.h"
 #include "engine/formats/vec3.h"
 #include "engine/level/gear.h"
 #include "engine/model/pose.h"
+#include "engine/terrain/object_light.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -37,14 +39,22 @@ struct SceneryProp {
     formats::Vec3 centre;
     float radius = 0;
     std::uint8_t shade = 0;
+    // The height of the ground under the sphere's centre: of its block's nearest edge, for a
+    // centre over another block.
+    float ground = 0;
     // What it takes of the light on it, where its kind does not take what an object usually does.
     std::optional<data::LightFactors> factors;
+    // Its kind has no specular highlight from a light that gives an object one.
+    bool without_highlight = false;
 
     bool operator==(const SceneryProp&) const = default;
 };
 
 struct Scenery {
     std::vector<SceneryProp> props;
+    // The lights that the game gives its props when it makes them, which light the objects near
+    // them: those of a prop that starts switched off too.
+    std::vector<ObjectLight> lights;
     // Props the game refuses: of a kind its table does not have, or of a model it does not have.
     std::size_t refused = 0;
     // Props with nothing to draw: of a kind without a model, or of a model that cannot be had.
@@ -73,6 +83,13 @@ struct SceneryTables {
     // The kinds of prop that the game lights by the numbers of their models where there is
     // terrain, in ascending order.
     std::span<const std::uint16_t> lit_by_their_models{};
+    // Likewise the kinds that have no specular highlight there.
+    std::span<const std::uint16_t> without_highlight{};
+    // The lights that props carry, null for none, and for a model of the table the position of
+    // one of its bones in model space, in the pose that its bounds are computed from: nothing
+    // for a model that cannot be had or has no bone of that name.
+    const data::PropLightTable* lights = nullptr;
+    std::function<std::optional<formats::Vec3>(std::size_t model, std::string_view bone)> bone_position{};
 };
 
 // The props among the objects of block `block`, whose grid is `grid`.

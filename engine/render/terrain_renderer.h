@@ -6,6 +6,7 @@
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
 #include "engine/render/culling.h"
+#include "engine/render/ground_lights.h"
 #include "engine/terrain/day.h"
 #include "engine/terrain/ground.h"
 
@@ -84,6 +85,8 @@ public:
     // How far a tile's texture is inset from each of its edges, as a fraction of its size.
     float texture_inset = 0.0F;
     terrain::DayColours day;
+    // They light the ground and, where the release has them raise the ground's shade, the water.
+    GroundLights lights;
     // In world units.
     std::optional<level::Fog> fog;
 
@@ -103,7 +106,7 @@ private:
     void make_samplers();
     void make_frame_data();
     void make_indices();
-    void write_frame_data();
+    void write_frame_data(const glm::dvec3& camera_position);
     VkDescriptorSet make_set(VkDescriptorSetLayout layout, std::span<const VkDescriptorImageInfo> images);
     void unload();
     void destroy();

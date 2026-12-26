@@ -2,6 +2,7 @@
 
 #include "engine/level/creatures.h"
 #include "engine/level/items.h"
+#include "engine/level/lighting.h"
 #include "engine/level/props.h"
 #include "engine/model/world_transform.h"
 #include "engine/terrain/ground.h"
@@ -49,7 +50,7 @@ bool made(const formats::TerrainPlacement& placement) {
 // The bounding sphere the game gives an object and its share of the daylight. `unmeasured` is
 // the radius of an object without vertices to bound.
 void measure(SceneryProp& thing, const std::vector<formats::Vec3>& bounds_vertices, float unmeasured,
-             const ShadeAt& shade_at) {
+             const ShadeAt& shade_at, const formats::TerrainGrid& grid, const Corner& corner) {
     if (const auto sphere = level::bounding_sphere_of(bounds_vertices, thing.transform)) {
         thing.centre = {sphere->centre.x * level::world_units_per_level_unit,
                         sphere->centre.y * level::world_units_per_level_unit,
@@ -60,6 +61,7 @@ void measure(SceneryProp& thing, const std::vector<formats::Vec3>& bounds_vertic
         thing.radius = unmeasured;
     }
     thing.shade = shade_under(shade_at, thing.centre.x, thing.centre.z);
+    thing.ground = height_at(grid, thing.centre.x - corner.x, thing.centre.z - corner.z);
 }
 
 struct Asked {
@@ -87,16 +89,6 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
         ++scenery.refused;
         return;
     }
-    if ((kind.flags & formats::PropRecord::StartsOff) != 0) {
-        ++scenery.switched_off;
-        return;
-    }
-    const auto* bounds_vertices = tables.bounds_vertices(model);
-    if (bounds_vertices == nullptr) {
-        ++scenery.without_model;
-        return;
-    }
-
     SceneryProp prop;
     prop.kind = number;
     prop.model = model;
@@ -106,14 +98,39 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
     }
     prop.transform = model::world_transform(prop.position, asked.angles,
                                             tables.models.models[model].scale * asked.scale);
+    if (tables.lights != nullptr) {
+        const auto bone_position = [&](std::string_view bone) -> std::optional<formats::Vec3> {
+            const auto in_the_model = tables.bone_position ? tables.bone_position(model, bone) : std::nullopt;
+            return in_the_model ? std::optional(level::world_position(prop.transform, *in_the_model)) : std::nullopt;
+        };
+        const level::PlacedProp placed{number, model, prop.position, asked.angles, prop.transform};
+        for (const auto& light : level::carried_lights(*tables.lights, placed, kind, bone_position)) {
+            scenery.lights.push_back({{light.position.x * level::world_units_per_level_unit,
+                                       light.position.y * level::world_units_per_level_unit,
+                                       light.position.z * level::world_units_per_level_unit},
+                                      light.range * level::world_units_per_level_unit,
+                                      light.colour});
+        }
+    }
+    if ((kind.flags & formats::PropRecord::StartsOff) != 0) {
+        ++scenery.switched_off;
+        return;
+    }
+    const auto* bounds_vertices = tables.bounds_vertices(model);
+    if (bounds_vertices == nullptr) {
+        ++scenery.without_model;
+        return;
+    }
     const bool sized = (kind.flags & formats::PropRecord::Sized) != 0;
-    measure(prop, *bounds_vertices, sized ? kind.radius : unsized, shade_at);
+    measure(prop, *bounds_vertices, sized ? kind.radius : unsized, shade_at, grid, corner);
     if (number == wide_bush) {
         prop.radius = 2.0F * (sized ? std::max(kind.radius, kind.height) : unsized);
     }
     if (std::binary_search(tables.lit_by_their_models.begin(), tables.lit_by_their_models.end(), number)) {
         prop.factors = tables.models.models[model].light;
     }
+    prop.without_highlight =
+        std::binary_search(tables.without_highlight.begin(), tables.without_highlight.end(), number);
     scenery.props.push_back(prop);
 }
 
@@ -205,7 +222,7 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
         monster.position = creature->position;
         monster.transform = creature->transform;
         const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature->kind));
-        measure(monster, *bounds_vertices, static_cast<float>(std::max(kind.radius, 0)), shade_at);
+        measure(monster, *bounds_vertices, static_cast<float>(std::max(kind.radius, 0)), shade_at, grid, corner);
         monsters.monsters.push_back(monster);
         if (!creature->swaps.empty() && tables.dressed_can_be_had &&
             tables.dressed_can_be_had(creature->body, creature->swaps)) {
@@ -267,7 +284,7 @@ Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std
         item.model = made_item.item->model;
         item.position = position;
         item.transform = made_item.item->transform;
-        measure(item, *bounds_vertices, unmeasured, shade_at);
+        measure(item, *bounds_vertices, unmeasured, shade_at, grid, corner);
         items.items.push_back(item);
     }
     return items;

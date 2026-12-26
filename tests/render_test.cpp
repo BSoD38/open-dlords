@@ -1974,6 +1974,157 @@ TEST_CASE("instances in sunlight each get their own light from the sun, by their
     }
 }
 
+TEST_CASE("an instance in sunlight is lit by what lights it besides the sun as well") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    model::Mesh mesh;
+    add_quad(mesh, -0.25F, -0.25F, 0.25F, 0.25F, 0.0F, 0);
+    const auto paint = texture("paint", 0, image(1, 1, {200, 100, 50, 255}));
+    Scene scene(*graphics);
+    scene.renderer.add(one_mesh({paint}, mesh));
+    auto view = flat_view();
+    const glm::vec3 toward_the_camera{0.0F, 0.0F, -1.0F};
+    view.sun = render::Sun{toward_the_camera, toward_the_camera, 4.0F, glm::vec3(1.0F), glm::vec3(0.0F), 0.0F, 0.0F};
+    const auto draw = [&](const std::vector<ModelRenderer::Instance>& instances) {
+        return scene.target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                scene.renderer.draw(commands, extent, view, instances);
+            },
+            blue);
+    };
+    // Half of the sun's light reaches each.
+    const auto at = [](float x, float y, std::size_t model = 0) {
+        ModelRenderer::Instance copy{model, glm::translate(glm::mat4(1.0F), {x, y, 0.0F})};
+        copy.sunlit = {{x + to_pixel_centre, y - to_pixel_centre, 0.0F}, 1.0F, 1.0F};
+        return copy;
+    };
+
+    const std::vector<render::Light> a_light{{straight_at_the_wall, 0.0F, {0.3F, 0.3F, 0.1F}}};
+    const render::Lighting beside{a_light, {0.1F, 0.0F, 0.0F}, {1.0F, 1.0F, 1.0F}};
+    auto lit = at(-0.5F, 0.5F);
+    lit.sunlit->beside = &beside;
+    // The light and the ambient light are added to the sun's, and there is no specular highlight.
+    auto drawn = draw({lit, at(0.5F, 0.5F)});
+    CHECK(scene.renderer.drawn() == 2);
+    check_colour(drawn, -0.5F, 0.5F, {180, 80, 30});
+    check_colour(drawn, 0.5F, 0.5F, {100, 50, 25});
+
+    // The same instance drawn by the sun and what is beside it, and by all of it as its own lighting.
+    const auto check_same = [&](const ModelRenderer::Instance& in_the_sun, const render::Lighting& all_of_it) {
+        auto with_its_own = in_the_sun;
+        with_its_own.sunlit.reset();
+        with_its_own.lighting = all_of_it;
+        const auto by_the_sun = draw({in_the_sun});
+        const auto by_its_own = draw({with_its_own});
+        const glm::vec2 centre(in_the_sun.transform[3]);
+        for (const auto& [x, y] : {std::pair{0.0F, 0.0F}, std::pair{-0.2F, 0.2F}, std::pair{0.2F, -0.2F}}) {
+            const auto colour = colour_at(by_the_sun, centre.x + x, centre.y + y);
+            CHECK(colour != background);
+            check_colour(by_its_own, centre.x + x, centre.y + y, colour);
+        }
+        return colour_at(by_the_sun, centre.x, centre.y);
+    };
+    // The light that the sun makes for an instance, and its ambient light.
+    const auto sun_of = [&](const ModelRenderer::Instance& instance) {
+        const auto& sunlit = *instance.sunlit;
+        return render::Light{sunlit.centre + toward_the_camera * (sunlit.radius + 1.0F), 4.0F * sunlit.radius,
+                             view.sun->colour * sunlit.shade};
+    };
+    const auto ambient_of = [&](const ModelRenderer::Instance& instance) {
+        const float shade = instance.sunlit->shade;
+        return view.sun->ambient * shade +
+               std::clamp(view.sun->ambient_boost_in_shade + view.sun->ambient_boost_by_light * shade, 0.0F, 1.0F);
+    };
+    view.sun->colour = {1.5F, 0.75F, 0.5F};
+    view.sun->ambient = {0.2F, 0.1F, 0.0F};
+    view.sun->ambient_boost_in_shade = 0.0625F;
+    auto among = at(0.25F, -0.25F);
+    among.sunlit->radius = 1.5F;
+    among.sunlit->shade = 0.75F;
+    // One near the instance and to its side, more intense than a surface shows, and a dim one from afar.
+    const std::vector<render::Light> two{
+        {among.sunlit->centre + glm::vec3(0.6F, 0.2F, -1.0F), 3.0F, {0.4F, 0.8F, 1.6F}},
+        {glm::normalize(glm::vec3(0.3F, 0.0F, -0.954F)), 0.0F, {0.1F, 0.2F, 0.05F}}};
+    const render::Lighting both{two, {0.05F, 0.1F, 0.15F}, {0.3F, 0.2F, 0.1F}};
+    among.sunlit->beside = &both;
+
+    SUBCASE("the sun is the main light, and the lights beside it are summed with the ambient light") {
+        const std::vector<render::Light> all{sun_of(among), two[0], two[1]};
+        check_same(among, {all, ambient_of(among) + both.ambient, glm::vec3(0.0F)});
+    }
+    SUBCASE("or the first of them is the main light, with its specular highlight, and the sun is summed with the "
+            "rest") {
+        among.sunlit->beside_is_main = true;
+        const std::vector<render::Light> all{two[0], sun_of(among), two[1]};
+        const auto with_highlight = check_same(among, {all, ambient_of(among) + both.ambient, both.specular});
+
+        auto dull = both;
+        dull.specular = glm::vec3(0.0F);
+        among.sunlit->beside = &dull;
+        const auto without = check_same(among, {all, ambient_of(among) + both.ambient, glm::vec3(0.0F)});
+        CHECK(with_highlight[0] > without[0] + 10);
+    }
+    SUBCASE("the sum of what is not the main light is limited to full intensity, and so is the whole") {
+        const std::vector<render::Light> glaring{{straight_at_the_wall, 0.0F, {3.0F, 0.75F, 0.25F}}};
+        const render::Lighting much{glaring, {}, {}};
+        lit.sunlit->beside = &much;
+        // Of blue, a quarter from the sun, a sixteenth of ambient light and a quarter from the light.
+        check_colour(draw({lit}), -0.5F, 0.5F, {200, 100, 28});
+    }
+    SUBCASE("a skinned mesh, an instance with its own pose and an alpha-blended mesh are lit by it as well") {
+        auto skinned = one_mesh({paint}, mesh);
+        with_bones(skinned, 2, true);
+        auto rigid = one_mesh({paint}, mesh);
+        with_bones(rigid, 2, false);
+        const auto pane = texture("glass", TextureTraits::AlphaBlended, image(1, 1, {200, 100, 50, 255}));
+        const auto skinned_model = scene.renderer.add(skinned);
+        const auto rigid_model = scene.renderer.add(rigid);
+        const auto glass_model = scene.renderer.add(one_mesh({pane}, mesh));
+        const auto own_pose = rigid.initial_pose();
+        among.sunlit->beside_is_main = true;
+        const std::vector<render::Light> all{two[0], sun_of(among), two[1]};
+        const render::Lighting all_of_it{all, ambient_of(among) + both.ambient, both.specular};
+        const auto usual = check_same(among, all_of_it);
+        for (const auto model : {skinned_model, rigid_model, glass_model}) {
+            CAPTURE(model);
+            among.model = model;
+            among.pose = model == rigid_model ? &own_pose : nullptr;
+            CHECK(check_same(among, all_of_it) == usual);
+        }
+    }
+    SUBCASE("among many instances in sunlight each has the lights that are beside it, and the others none") {
+        view.sun->colour = glm::vec3(1.0F);
+        view.sun->ambient = glm::vec3(0.0F);
+        view.sun->ambient_boost_in_shade = 0.0F;
+        const std::vector<render::Light> a_red_light{{straight_at_the_wall, 0.0F, {0.5F, 0.0F, 0.0F}}};
+        const render::Lighting red_beside{a_red_light, {}, {}};
+        std::vector<ModelRenderer::Instance> crowd;
+        for (int i = 0; i < 500; ++i) {
+            crowd.push_back(at(0.5F, 0.5F));
+        }
+        crowd.push_back(lit);
+        auto in_red = at(-0.5F, -0.5F);
+        in_red.sunlit->beside = &red_beside;
+        crowd.push_back(in_red);
+        for (int i = 0; i < 500; ++i) {
+            crowd.push_back(at(0.5F, -0.5F));
+        }
+        drawn = draw(crowd);
+        CHECK(scene.renderer.drawn() == 1002);
+        check_colour(drawn, 0.5F, 0.5F, {100, 50, 25});
+        check_colour(drawn, -0.5F, 0.5F, {180, 80, 30});
+        check_colour(drawn, -0.5F, -0.5F, {200, 50, 25});
+        check_colour(drawn, 0.5F, -0.5F, {100, 50, 25});
+    }
+    SUBCASE("in a view without a sun what is beside it lights nothing") {
+        view.sun.reset();
+        view.ambient = glm::vec3(0.5F);
+        check_colour(draw({lit}), -0.5F, 0.5F, {100, 50, 25});
+    }
+}
+
 // The colours at the top left of a quad, its top right, its bottom left and its bottom right.
 using Quarters = std::array<Rgb, 4>;
 constexpr Quarters upright_quarters{red, green, white, black};
@@ -3963,6 +4114,158 @@ TEST_CASE("a terrain renderer rejects inconsistent data and keeps what it has lo
     check_quarters(scene.draw(), as_set);
 }
 
+namespace {
+
+// What the ground shows of a point without noise under a white texture, as the rules have it.
+Rgb lit_ground(const render::GroundLights& lights, const std::array<float, 3>& day, const formats::Vec3& point,
+               std::uint8_t shade) {
+    const auto lit = terrain::lit(lights.rules, lights.sources, point, shade);
+    const auto colour = terrain::ground_colour(lights.rules, terrain::colour_of(lit.shade, {128, 128, 128}), day,
+                                               lit.light, lights.hour);
+    return {static_cast<int>(colour[0]), static_cast<int>(colour[1]), static_cast<int>(colour[2])};
+}
+
+} // namespace
+
+TEST_CASE("a light source raises the shade of the ground that it reaches and shows the ground's own colour there") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    constexpr float ground_height = 50.0F;
+    TerrainScene scene(*graphics);
+    scene.load({white565});
+    scene.set_block(level_ground(100, ground_height), tiles_of_one_texture());
+    scene.renderer.day.ground = {128.0F, 255.0F, 64.0F};
+    // 300 world units over the grid's point (4, 4).
+    scene.renderer.lights = {terrain::collectors_rules,
+                             {{{4096.0F, 350.0F, 4096.0F}, 4000.0F, {200.0F, 100.0F, 50.0F}}},
+                             0.0F};
+    glm::dvec3 origin{0.0};
+    const auto shown_at = [&](std::size_t x, std::size_t z) {
+        scene.look_straight_at(origin.x + static_cast<double>(x) * cell_size,
+                               origin.z + static_cast<double>(z) * cell_size, 256.0F);
+        return colour_at(scene.draw(), 0.0F, 0.0F);
+    };
+    const auto expected_at = [&](std::size_t x, std::size_t z) {
+        return lit_ground(scene.renderer.lights, scene.renderer.day.ground,
+                          {static_cast<float>(origin.x) + static_cast<float>(x) * 1024.0F, ground_height,
+                           static_cast<float>(origin.z) + static_cast<float>(z) * 1024.0F},
+                          100);
+    };
+    const auto check_points = [&] {
+        for (const auto& [x, z] : {std::pair{4, 4}, std::pair{5, 4}, std::pair{4, 6}, std::pair{6, 6}, std::pair{1, 4},
+                                   std::pair{3, 2}, std::pair{8, 4}}) {
+            CAPTURE(x);
+            CAPTURE(z);
+            const auto shown = shown_at(static_cast<std::size_t>(x), static_cast<std::size_t>(z));
+            const auto expected = expected_at(static_cast<std::size_t>(x), static_cast<std::size_t>(z));
+            for (std::size_t part = 0; part < 3; ++part) {
+                CHECK(std::abs(shown[part] - expected[part]) <= slack);
+            }
+        }
+    };
+
+    // Under the light the shade is 185 and 235 of 255 is the ground's own colour.
+    CHECK(expected_at(4, 4) == Rgb{177, 185, 174});
+    // Beyond the light's radius the ground is in the light of the day alone.
+    CHECK(expected_at(8, 4) == Rgb{50, 100, 25});
+    CHECK(expected_at(5, 4) != expected_at(6, 6));
+    check_points();
+
+    SUBCASE("the Steam release tints it a pale blue, and leaves its shade") {
+        scene.renderer.lights.rules = terrain::steam_rules;
+        CHECK(expected_at(4, 4) == Rgb{78, 92, 178});
+        check_points();
+    }
+    SUBCASE("half as much at noon") {
+        scene.renderer.lights.rules = terrain::steam_rules;
+        scene.renderer.lights.hour = 12.0F;
+        CHECK(expected_at(4, 4) == Rgb{64, 96, 101});
+        check_points();
+    }
+    SUBCASE("the light is where it is in the world, wherever the block and the camera are") {
+        origin = {14.0 * double{Terrain::block_size}, 0.0, 12.0 * double{Terrain::block_size}};
+        scene.set_block(level_ground(100, ground_height), tiles_of_one_texture(), origin);
+        scene.renderer.lights.sources[0].position.x += static_cast<float>(origin.x);
+        scene.renderer.lights.sources[0].position.z += static_cast<float>(origin.z);
+        CHECK(expected_at(4, 4) == Rgb{177, 185, 174});
+        check_points();
+    }
+    SUBCASE("the distance to the light counts the height of the ground") {
+        scene.set_block(level_ground(100, -1950.0F), tiles_of_one_texture());
+        // 2300 units under the light, of its 4000.
+        CHECK(shown_at(4, 4) != Rgb{177, 185, 174});
+        check_colour(scene.draw(), 0.0F, 0.0F, lit_ground(scene.renderer.lights, scene.renderer.day.ground,
+                                                           {4096.0F, -1950.0F, 4096.0F}, 100));
+    }
+    SUBCASE("a point takes the most that any of the lights gives it") {
+        scene.renderer.lights.sources.push_back({{5120.0F, 150.0F, 4096.0F}, 2000.0F, {0.0F, 250.0F, 0.0F}});
+        CHECK(expected_at(5, 4) == lit_ground({terrain::collectors_rules, {scene.renderer.lights.sources[1]}, 0.0F},
+                                              scene.renderer.day.ground, {5120.0F, ground_height, 4096.0F}, 100));
+        check_points();
+    }
+    SUBCASE("a frame shows the first sixteen lights") {
+        const auto over_the_point = scene.renderer.lights.sources[0];
+        scene.renderer.lights.sources.assign(render::GroundLightsData::max_lights,
+                                             {{90000.0F, 0.0F, 90000.0F}, 1000.0F, {255.0F, 255.0F, 255.0F}});
+        scene.renderer.lights.sources.push_back(over_the_point);
+        check_colour((shown_at(4, 4), scene.draw()), 0.0F, 0.0F, {50, 100, 25});
+        scene.renderer.lights.sources.erase(scene.renderer.lights.sources.begin());
+        check_colour(scene.draw(), 0.0F, 0.0F, {177, 185, 174});
+    }
+    SUBCASE("unlit ground takes none of it") {
+        scene.renderer.lit = false;
+        CHECK(shown_at(4, 4) == white);
+    }
+    SUBCASE("without lights the ground is as the day lights it") {
+        scene.renderer.lights.sources.clear();
+        CHECK(shown_at(4, 4) == Rgb{50, 100, 25});
+    }
+}
+
+TEST_CASE("the water is brighter over ground whose shade a light source raises") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    auto tree = tiles_of_one_texture();
+    tile_at(tree, 0, 0).water = true;
+    const level::WaterTextures water{image(1, 1, {40, 80, 120, 255}), flat_bump_map};
+    TerrainScene scene(*graphics);
+    // Under black ground, which shows nothing through the water.
+    scene.load({black565}, {}, &water);
+    scene.look_straight_at(cell_size, cell_size, static_cast<float>(cell_size) / 2.0F);
+    const auto over_ground_of = [&](std::uint8_t shade, float ground_height = 0.0F) {
+        scene.set_block(level_ground(shade, ground_height, 100.0F), tree);
+        return colour_at(scene.draw_with_water(), 0.0F, 0.0F);
+    };
+    const auto unlit_100 = over_ground_of(100);
+    const auto unlit_127 = over_ground_of(127);
+    CHECK(unlit_127[1] > unlit_100[1] + 5);
+
+    // Over the middle of the tile, on the ground: 0.638 of it reaches each corner of the quad.
+    scene.renderer.lights = {terrain::collectors_rules,
+                             {{{1024.0F, 0.0F, 1024.0F}, 4000.0F, {200.0F, 100.0F, 50.0F}}},
+                             0.0F};
+    CHECK(over_ground_of(100) == unlit_127);
+
+    SUBCASE("by the height of the ground under it, not by its own") {
+        // 3331 units from the corners of the ground, which leaves a shade of 33.
+        CHECK(over_ground_of(100, -3000.0F) == unlit_100);
+    }
+    SUBCASE("a shade above what the light raises it to stays") {
+        CHECK(over_ground_of(127) == unlit_127);
+        const auto unlit_200 = (scene.renderer.lights.sources.clear(), over_ground_of(200));
+        scene.renderer.lights.sources = {{{1024.0F, 0.0F, 1024.0F}, 4000.0F, {200.0F, 100.0F, 50.0F}}};
+        CHECK(over_ground_of(200) == unlit_200);
+    }
+    SUBCASE("in the Steam release, where a light leaves the shade, it is as without the light") {
+        scene.renderer.lights.rules = terrain::steam_rules;
+        CHECK(over_ground_of(100) == unlit_100);
+    }
+}
+
 TEST_CASE("a block of terrain without ground draws none") {
     const auto* graphics = device();
     if (graphics == nullptr) {
@@ -4398,6 +4701,228 @@ TEST_CASE("a prop with its own light factors is lit by them, and the others by t
         drawn = scene.draw();
         check_colour(drawn, -0.5F, -0.5F, paint);
         check_colour(drawn, 0.5F, 0.5F, paint);
+    }
+}
+
+TEST_CASE("a scenery prop is lit besides the sun by the lights that props carry and by those of the frame") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(1, sheet(1.0F, 1.0F));
+    scene.look_straight_at(far_east, far_north, 400.0F);
+    scene.renderer.lit = true;
+    scene.renderer.day.ground = {255.0F, 255.0F, 255.0F};
+    scene.renderer.factors = {1.0F, 0.0F, 0.0F};
+    const auto standing_at = [](float x, float z) {
+        auto prop = prop_at(1, from_far(x, 30.0F, z), 128.0F);
+        prop.radius = 1024.0F;
+        return prop;
+    };
+    const auto near = standing_at(-200.0F, 200.0F);
+    const auto apart = standing_at(200.0F, 200.0F);
+    // Two thirds of a light reach the prop that it is 100 units over, and nothing of it the other.
+    const auto over = [](const terrain::SceneryProp& prop, const level::Colour& colour, bool special = false) {
+        return terrain::ObjectLight{{prop.centre.x, prop.centre.y + 100.0F, prop.centre.z}, 300.0F, colour, special};
+    };
+    const std::vector<terrain::ObjectLight> a_lamp{over(near, {0.3F, 0.6F, 0.9F})};
+    // 0.45235 of the sun's light and 0.18775 ambient, as in the sun alone.
+    const Rgb in_the_sun{128, 64, 32};
+    // And 0.2, 0.4 and 0.6 of the lamp's.
+    const Rgb by_the_lamp{168, 100, 50};
+    scene.renderer.set_block(0, {near, apart}, a_lamp);
+    auto drawn = scene.draw();
+    check_colour(drawn, -0.5F, 0.5F, by_the_lamp);
+    check_colour(drawn, 0.5F, 0.5F, in_the_sun);
+
+    SUBCASE("a light that a prop of another block carries lights it as well, while those props are shown") {
+        scene.renderer.set_block(0, {near, apart});
+        check_colour(scene.draw(), -0.5F, 0.5F, in_the_sun);
+        scene.renderer.set_block(9, {}, a_lamp);
+        check_colour(scene.draw(), -0.5F, 0.5F, by_the_lamp);
+        scene.renderer.set_block(9, {});
+        scene.renderer.set_placed(9, {}, a_lamp);
+        check_colour(scene.draw(), -0.5F, 0.5F, by_the_lamp);
+        scene.renderer.placed_shown = false;
+        check_colour(scene.draw(), -0.5F, 0.5F, in_the_sun);
+        scene.renderer.placed_shown = true;
+        scene.renderer.set_block(0, {});
+        scene.renderer.set_placed(0, {near, apart});
+        scene.renderer.set_placed(9, {});
+        scene.renderer.set_block(9, {}, a_lamp);
+        check_colour(scene.draw(), -0.5F, 0.5F, by_the_lamp);
+        scene.renderer.props_shown = false;
+        check_colour(scene.draw(), -0.5F, 0.5F, in_the_sun);
+    }
+    SUBCASE("a light of the frame lights it too") {
+        scene.renderer.set_block(0, {near, apart});
+        scene.renderer.object_lights = a_lamp;
+        drawn = scene.draw();
+        check_colour(drawn, -0.5F, 0.5F, by_the_lamp);
+        check_colour(drawn, 0.5F, 0.5F, in_the_sun);
+    }
+    SUBCASE("of the lights in reach it takes the two that are the most intense at its centre") {
+        const std::vector<terrain::ObjectLight> lamps{over(near, {0.0F, 0.0F, 0.2F}), over(near, {0.5F, 0.0F, 0.0F}),
+                                                      over(near, {0.0F, 0.4F, 0.0F})};
+        scene.renderer.set_block(0, {near, apart}, lamps);
+        // A third of red and four fifteenths of green more.
+        check_colour(scene.draw(), -0.5F, 0.5F, {195, 91, 32});
+    }
+    SUBCASE("the monsters and the items are lit as the props are") {
+        scene.renderer.set_body(4, sheet(1.0F, 1.0F));
+        scene.renderer.set_item_model(5, sheet(1.0F, 1.0F));
+        auto monster = standing_at(-200.0F, -200.0F);
+        monster.model = 4;
+        auto item = standing_at(200.0F, -200.0F);
+        item.model = 5;
+        scene.renderer.set_monsters(0, {monster});
+        scene.renderer.set_items(0, {item});
+        scene.renderer.object_lights = {over(monster, {0.3F, 0.6F, 0.9F}), over(item, {0.3F, 0.6F, 0.9F})};
+        drawn = scene.draw();
+        check_colour(drawn, -0.5F, -0.5F, by_the_lamp);
+        check_colour(drawn, 0.5F, -0.5F, by_the_lamp);
+        check_colour(drawn, 0.5F, 0.5F, in_the_sun);
+    }
+    SUBCASE("a prop with its own light factors takes the lights by them") {
+        auto dim = near;
+        dim.factors = data::LightFactors{0.5F, 0.0F, 0.0F};
+        scene.renderer.set_block(0, {dim, apart}, a_lamp);
+        // Half of 0.45235 and of the lamp's light, and 0.18775 ambient.
+        check_colour(scene.draw(), -0.5F, 0.5F, {103, 61, 36});
+    }
+    SUBCASE("without the day's lighting the lights light nothing") {
+        scene.renderer.lit = false;
+        check_colour(scene.draw(), -0.5F, 0.5F, paint);
+    }
+}
+
+TEST_CASE("a special light of the frame is a scenery prop's main light, and the sun is summed with the rest") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(1, sheet(1.0F, 1.0F));
+    scene.look_straight_at(far_east, far_north, 400.0F);
+    scene.renderer.lit = true;
+    scene.renderer.day.ground = {255.0F, 255.0F, 255.0F};
+    scene.renderer.factors = {1.0F, 0.5F, 1.0F};
+    const auto standing_at = [](float x, float z) {
+        auto prop = prop_at(1, from_far(x, 30.0F, z), 128.0F);
+        prop.radius = 1024.0F;
+        prop.shade = 64;
+        return prop;
+    };
+    const auto near = standing_at(-200.0F, 200.0F);
+    const auto apart = standing_at(200.0F, 200.0F);
+    auto dull = standing_at(-200.0F, -200.0F);
+    dull.without_highlight = true;
+    const auto over = [](const terrain::SceneryProp& prop, bool special) {
+        return terrain::ObjectLight{{prop.centre.x, prop.centre.y + 100.0F, prop.centre.z}, 300.0F, {0.3F, 0.6F, 0.9F},
+                                    special};
+    };
+    scene.renderer.set_block(0, {near, apart, dull});
+    // A quarter of the sun reaches them: 0.11353 of its light, 0.08282 of ambient light and 0.09412 more.
+    const Rgb in_the_sun{58, 29, 15};
+    auto drawn = scene.draw();
+    check_colour(drawn, -0.5F, 0.5F, in_the_sun);
+    check_colour(drawn, -0.5F, -0.5F, in_the_sun);
+
+    scene.renderer.object_lights = {over(near, true), over(dull, true)};
+    drawn = scene.draw();
+    // 0.2, 0.4 and 0.6 of the light reach the prop: 0.231 of that is ambient light and half of it
+    // the specular highlight, of which the pixel that is read, a little to the side of the light,
+    // has 0.966.
+    check_colour(drawn, -0.5F, 0.5F, {132, 128, 124});
+    check_colour(drawn, 0.5F, 0.5F, in_the_sun);
+    // A prop of a kind without a highlight has none.
+    check_colour(drawn, -0.5F, -0.5F, {107, 78, 50});
+
+    SUBCASE("a light that is not special is summed with the ambient light, and adds none to it") {
+        scene.renderer.object_lights = {over(near, false)};
+        check_colour(scene.draw(), -0.5F, 0.5F, {98, 69, 45});
+    }
+    SUBCASE("with a special light a prop has one other light") {
+        auto red = over(near, false);
+        red.colour = {0.3F, 0.0F, 0.0F};
+        auto dimmer = red;
+        dimmer.colour = {0.0F, 0.15F, 0.0F};
+        scene.renderer.set_block(0, {near, apart, dull}, std::vector{dimmer, red});
+        // 0.2 of red more, and nothing of the green.
+        check_colour(scene.draw(), -0.5F, 0.5F, {172, 128, 124});
+    }
+    SUBCASE("a prop with its own light factors takes it by them") {
+        auto own = near;
+        own.shade = 255;
+        own.factors = data::LightFactors{0.5F, 1.0F, 1.0F};
+        scene.renderer.set_block(0, {own});
+        // Half of the light, a third of ambient light with 0.231 of the light, the sun's 0.22617
+        // and 0.18775, and 0.966 of the light itself as the highlight.
+        check_colour(scene.draw(), -0.5F, 0.5F, {227, 198, 198});
+    }
+}
+
+TEST_CASE("a light source on the ground raises the shade that a scenery prop has of the sun") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_model(1, sheet(1.0F, 1.0F));
+    scene.look_straight_at(far_east, far_north, 400.0F);
+    scene.renderer.lit = true;
+    scene.renderer.day.ground = {255.0F, 255.0F, 255.0F};
+    scene.renderer.factors = {1.0F, 0.0F, 0.0F};
+    auto prop = prop_at(1, from_far(-200.0F, 430.0F, 200.0F), 128.0F);
+    prop.radius = 1024.0F;
+    prop.shade = 128;
+    // The ground is 400 under its centre.
+    prop.ground = 30.0F;
+    scene.renderer.set_block(0, {prop});
+    // A shade of 255 gives 0.45235 of the sun's light and 0.18775 ambient, and none a sixteenth.
+    const auto in_shade = [](int shade) {
+        const float of_the_sun = static_cast<float>(shade) / 255.0F;
+        const float light = of_the_sun * 0.45235F + 0.0627451F + 0.125F * of_the_sun;
+        return Rgb{static_cast<int>(std::lround(200.0F * light)), static_cast<int>(std::lround(100.0F * light)),
+                   static_cast<int>(std::lround(50.0F * light))};
+    };
+    CHECK(in_shade(128) == Rgb{71, 35, 18});
+    check_colour(scene.draw(), -0.5F, 0.5F, in_shade(128));
+
+    // 300 over the corner of the cell of the prop's centre, as high as the ground under it.
+    const formats::Vec3 corner{std::floor(prop.centre.x / 1024.0F) * 1024.0F, prop.ground,
+                               std::floor(prop.centre.z / 1024.0F) * 1024.0F};
+    scene.renderer.ground_lights = {{{corner.x, corner.y + 300.0F, corner.z}, 4096.0F, {255.0F, 255.0F, 255.0F}}};
+    const auto raised = terrain::lit_under(terrain::collectors_rules, scene.renderer.ground_lights, prop.centre.x,
+                                           prop.centre.z, prop.ground, prop.shade);
+    CHECK(raised.shade == 205);
+    check_colour(scene.draw(), -0.5F, 0.5F, in_shade(205));
+
+    SUBCASE("by the height of the ground under it, not by its own") {
+        scene.renderer.ground_lights[0].position.y = prop.centre.y;
+        const auto less = terrain::lit_under(terrain::collectors_rules, scene.renderer.ground_lights, prop.centre.x,
+                                             prop.centre.z, prop.ground, prop.shade);
+        CHECK(less.shade < 205);
+        CHECK(less.shade > 128);
+        check_colour(scene.draw(), -0.5F, 0.5F, in_shade(less.shade));
+    }
+    SUBCASE("a prop with its own light factors has its shade raised as well") {
+        prop.factors = data::LightFactors{1.0F, 0.0F, 0.0F};
+        scene.renderer.set_block(0, {prop});
+        check_colour(scene.draw(), -0.5F, 0.5F, in_shade(205));
+        scene.renderer.ground_lights.clear();
+        check_colour(scene.draw(), -0.5F, 0.5F, in_shade(128));
+    }
+    SUBCASE("a light whose radius ends short of the points round the prop leaves its shade") {
+        scene.renderer.ground_lights[0].position.x += 9000.0F;
+        check_colour(scene.draw(), -0.5F, 0.5F, in_shade(128));
+    }
+    SUBCASE("in the Steam release, where a light leaves the shade of the ground, the prop is as without it") {
+        scene.renderer.rules = terrain::steam_rules;
+        const auto lit = colour_at(scene.draw(), -0.5F, 0.5F);
+        scene.renderer.ground_lights.clear();
+        CHECK(colour_at(scene.draw(), -0.5F, 0.5F) == lit);
     }
 }
 
@@ -5371,6 +5896,73 @@ TEST_CASE("the ground cover is lit by the day's ground colour, scaled by the sha
         check_colour(unlit, -0.5F, 0.0F, white);
         check_colour(unlit, 0.0F, 0.0F, white);
         check_colour(unlit, 0.5F, 0.0F, paint);
+    }
+}
+
+TEST_CASE("a light source on the ground lights the ground cover as it lights the ground at a sprite's foot") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    SceneryScene scene(*graphics);
+    scene.renderer.set_sprite_kind(1, plain(4, 255, 255, 255), 0.0F);
+    // Its foot is 200 under its centre.
+    const auto centre = from_far(0.0F, camera_height, 1000.0F);
+    auto sprite = sprite_at(centre, 400.0F, 400.0F);
+    sprite.shade = 128;
+    auto beyond = sprite_at(from_far(600.0F, camera_height, 1000.0F), 400.0F, 400.0F);
+    beyond.shade = 128;
+    scene.renderer.set_cover(far_block, std::vector{sprite, beyond});
+    scene.look_from({far_east, double{camera_height}, far_north});
+    scene.renderer.lit = true;
+    scene.renderer.day.ground = {128.0F, 255.0F, 64.0F};
+    scene.renderer.hour = 0.0F;
+    // 300 over the corner of the sprite's cell, as high as its foot. The other sprite is in the
+    // next cell along x.
+    const formats::Vec3 corner{std::floor(centre.x / 1024.0F) * 1024.0F, centre.y - 200.0F,
+                               std::floor(centre.z / 1024.0F) * 1024.0F};
+    REQUIRE(std::floor(beyond.position.x / 1024.0F) * 1024.0F == corner.x + 1024.0F);
+    scene.renderer.ground_lights = {{{corner.x, corner.y + 300.0F, corner.z}, 4096.0F, {255.0F, 255.0F, 255.0F}}};
+    const auto expected = [&](const terrain::CoverSprite& of) {
+        const auto lit = terrain::lit_under(scene.renderer.rules, scene.renderer.ground_lights, of.position.x,
+                                            of.position.z, of.position.y - of.height / 2.0F, of.shade);
+        const auto colour =
+            terrain::cover_colour(scene.renderer.rules, lit.shade, scene.renderer.day.ground, lit.light,
+                                  scene.renderer.hour);
+        return Rgb{static_cast<int>(colour[0]), static_cast<int>(colour[1]), static_cast<int>(colour[2])};
+    };
+
+    // The shade under it is raised to 205, and 236 of 255 is that grey.
+    CHECK(expected(sprite) == Rgb{197, 205, 193});
+    CHECK(expected(beyond) != expected(sprite));
+    auto drawn = scene.draw();
+    check_colour(drawn, 0.0F, 0.0F, expected(sprite));
+    check_colour(drawn, 0.6F, 0.0F, expected(beyond));
+
+    SUBCASE("wherever in its cell the sprite is") {
+        auto moved = sprite;
+        moved.position.x = corner.x + 1000.0F;
+        scene.renderer.set_cover(far_block, std::vector{moved});
+        CHECK(expected(moved) == Rgb{197, 205, 193});
+        check_colour(scene.draw(), (moved.position.x - centre.x) / 1000.0F, 0.0F, {197, 205, 193});
+    }
+    SUBCASE("the Steam release tints it a pale blue, by the hour") {
+        scene.renderer.rules = terrain::steam_rules;
+        CHECK(expected(sprite) == Rgb{79, 94, 179});
+        drawn = scene.draw();
+        check_colour(drawn, 0.0F, 0.0F, expected(sprite));
+        check_colour(drawn, 0.6F, 0.0F, expected(beyond));
+        scene.renderer.hour = 12.0F;
+        CHECK(expected(sprite) != Rgb{79, 94, 179});
+        check_colour(scene.draw(), 0.0F, 0.0F, expected(sprite));
+    }
+    SUBCASE("a light that does not reach the foot of a sprite leaves it in the light of the day") {
+        scene.renderer.ground_lights[0].position.y = corner.y + 5000.0F;
+        check_colour(scene.draw(), 0.0F, 0.0F, {64, 128, 32});
+    }
+    SUBCASE("an unlit sprite takes none of it") {
+        scene.renderer.lit = false;
+        check_colour(scene.draw(), 0.0F, 0.0F, white);
     }
 }
 

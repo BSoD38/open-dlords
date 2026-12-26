@@ -57,7 +57,7 @@ void main() {
     out_coordinates = vec2(corner.x + 0.5, 0.5 - corner.y);
     Lit by;
     if (sunlit) {
-        by = lit_by_the_sun(sun_of(sphere, shade), position, -view_direction);
+        by = lit_by_the_sun(sun_of(sphere, shade), batch.lighting, position, -view_direction);
     } else {
         by = lit_by(batch.lighting, position, -view_direction);
     }

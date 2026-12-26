@@ -3,6 +3,7 @@
 #include "engine/formats/image.h"
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
+#include "engine/render/ground_lights.h"
 #include "engine/render/model_renderer.h"
 #include "engine/terrain/cover.h"
 
@@ -53,6 +54,8 @@ public:
         std::optional<Fog> fog;
         terrain::CoverDrawDistance draw_distance;
         terrain::CoverSway sway;
+        // They light a sprite as they light the ground at its foot. Null for none.
+        const GroundLights* lights = nullptr;
     };
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const View& view);

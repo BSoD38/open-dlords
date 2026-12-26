@@ -11,7 +11,9 @@ layout(push_constant) uniform Water {
 } water;
 
 layout(location = 0) in vec3 position;
-layout(location = 1) in uvec4 own_colour;
+// Of the ground's point under it.
+layout(location = 1) in float ground;
+layout(location = 2) in uint shade;
 
 layout(location = 0) out vec2 out_wave_coordinates;
 layout(location = 1) out vec3 out_to_camera;
@@ -24,5 +26,9 @@ void main() {
     gl_Position = water.to_clip * vec4(position, 1.0);
     out_wave_coordinates = position.xz / wave_texture_span + water.scroll;
     out_to_camera = -(position + water.from_camera.xyz);
-    out_light = in_daylight(vec3(own_colour.rgb), frame.water_day.rgb);
+    vec3 ground_point = vec3(position.x, ground, position.z) + water.from_camera.xyz;
+    float lit_shade = lit_by_ground_lights(ground_point, float(shade)).x;
+    // odl::terrain::water_colour. The half keeps a whole quotient from coming out just under it.
+    vec3 own = floor((frame.water.rgb * lit_shade + 0.5) / 255.0);
+    out_light = in_daylight(own, frame.water_day.rgb);
 }

@@ -25,9 +25,24 @@ BlockSource BlockSource::reading(formats::TerrainFiles files) {
             shared->placements()};
 }
 
+namespace {
+
+std::vector<std::string> bones_with_lights(const std::optional<ScenerySource>& scenery) {
+    std::vector<std::string> names;
+    for (const auto& light : scenery ? scenery->prop_lights.lights : std::vector<data::PropLight>{}) {
+        if (!light.bone.empty() && std::find(names.begin(), names.end(), light.bone) == names.end()) {
+            names.push_back(light.bone);
+        }
+    }
+    return names;
+}
+
+} // namespace
+
 BlockLoader::BlockLoader(BlockSource source, formats::IndexedImage noise, std::optional<ScenerySource> scenery)
     : source_(std::move(source)), noise_(std::move(noise)), scenery_(std::move(scenery)),
-      textures_set_(source_.texture_count, false), worker_([this] { work(); }) {}
+      textures_set_(source_.texture_count, false), light_bone_names_(bones_with_lights(scenery_)),
+      worker_([this] { work(); }) {}
 
 BlockLoader::~BlockLoader() {
     {
@@ -149,6 +164,9 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
 
         // Of the first model of each that is read, where they are wanted.
         Bones* bones = nullptr;
+        // The bones whose positions are wanted, and where those of a model that is read go.
+        const std::vector<std::string>* light_bone_names = nullptr;
+        LightBones* light_bones = nullptr;
 
         const std::vector<formats::Vec3>* bounds_vertices(std::size_t model) {
             auto found = known.find(model);
@@ -158,7 +176,15 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
                     auto drawable = read(model);
                     found = met.emplace(model, std::nullopt).first;
                     if (drawable) {
-                        found->second = level::bounds_vertices(*drawable, drawable->initial_pose());
+                        const auto pose = drawable->initial_pose();
+                        found->second = level::bounds_vertices(*drawable, pose);
+                        if (light_bones != nullptr) {
+                            for (const auto& name : *light_bone_names) {
+                                if (const auto position = drawable->bone_position(pose, name)) {
+                                    (*light_bones)[model].emplace_back(name, *position);
+                                }
+                            }
+                        }
                         if (bones != nullptr && !drawable->models.empty()) {
                             auto& names = (*bones)[model];
                             for (const auto& bone : drawable->models.front().bones) {
@@ -172,8 +198,22 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
             return found->second ? &*found->second : nullptr;
         }
     };
-    Meeting models{bounds_vertices_, scenery_->model, block.models};
+    LightBones light_bones_met;
+    Meeting models{bounds_vertices_, scenery_->model, block.models, {}, nullptr, &light_bone_names_, &light_bones_met};
     const auto bounds_vertices = [&](std::size_t model) { return models.bounds_vertices(model); };
+    const auto bone_position = [&](std::size_t model, std::string_view bone) -> std::optional<formats::Vec3> {
+        models.bounds_vertices(model);
+        for (const auto* bones : {&light_bones_, &light_bones_met}) {
+            if (const auto of_the_model = bones->find(model); of_the_model != bones->end()) {
+                for (const auto& [name, position] : of_the_model->second) {
+                    if (name == bone) {
+                        return position;
+                    }
+                }
+            }
+        }
+        return std::nullopt;
+    };
 
     std::unordered_map<std::size_t, formats::TerrainGrid> neighbours;
     const auto shade_at = [&](std::int32_t x, std::int32_t z) -> std::optional<std::uint8_t> {
@@ -210,7 +250,13 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
     };
 
     const auto objects = source_.objects ? source_.objects(block.number) : std::vector<formats::TerrainObject>{};
-    const SceneryTables tables{scenery_->kinds, scenery_->models, bounds_vertices, scenery_->lit_by_their_models};
+    const SceneryTables tables{scenery_->kinds,
+                               scenery_->models,
+                               bounds_vertices,
+                               scenery_->prop_lights.outdoors_lit_by_their_models,
+                               scenery_->prop_lights.outdoors_without_highlight,
+                               &scenery_->prop_lights,
+                               bone_position};
     block.scenery = scenery_of(objects, block.number, grid, tables, shade_at);
     block.placed = placed_scenery_of(source_.placements, block.number, grid, tables, shade_at);
     if (scenery_->sprite) {
@@ -290,6 +336,7 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
         dressed_.merge(dressed_met);
     }
     bounds_vertices_.merge(models.met);
+    light_bones_.merge(light_bones_met);
     height_per_width_.merge(seen);
 }
 

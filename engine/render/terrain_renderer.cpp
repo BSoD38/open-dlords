@@ -34,7 +34,7 @@ constexpr std::uint32_t water_fragment_code[] = {
 };
 
 static_assert(sizeof(GroundPoint) == 12);
-static_assert(sizeof(WaterVertex) == 16);
+static_assert(sizeof(WaterVertex) == 20);
 // terrain.vert positions a point by its vertex index, and reads what covers a tile in this layout.
 static_assert(Terrain::points_per_side == 129 && Terrain::cell_size == 1024.0F);
 static_assert(offsetof(GroundPoint, road) == offsetof(GroundPoint, texture) + 2 &&
@@ -53,9 +53,11 @@ struct FrameData {
     glm::vec4 day{0.0F};
     glm::vec4 water_day{0.0F};
     glm::vec4 shown{0.0F};
+    glm::vec4 water{0.0F};
+    GroundLightsData ground_lights;
 };
 
-// The ground's shaders read the first of these alone.
+// The ground's shaders read the first two of these alone.
 struct BlockData {
     glm::mat4 to_clip;
     glm::vec4 from_camera;
@@ -220,7 +222,7 @@ void TerrainRenderer::make_indices() {
 }
 
 // The ground and the water of a frame share one uniform buffer.
-void TerrainRenderer::write_frame_data() {
+void TerrainRenderer::write_frame_data(const glm::dvec3& camera_position) {
     FrameData frame;
     if (fog) {
         frame.fog_colour = {fog->colour[0], fog->colour[1], fog->colour[2], 1.0F};
@@ -229,6 +231,9 @@ void TerrainRenderer::write_frame_data() {
     frame.day = {day.ground[0], day.ground[1], day.ground[2], lit ? 1.0F : 0.0F};
     frame.water_day = {day.water[0], day.water[1], day.water[2], 0.0F};
     frame.shown = {textured ? 1.0F : 0.0F, roads ? 1.0F : 0.0F, texture_inset, 0.0F};
+    const auto water = terrain::water_colour(255);
+    frame.water = {static_cast<float>(water[0]), static_cast<float>(water[1]), static_cast<float>(water[2]), 0.0F};
+    frame.ground_lights = ground_lights_data(lights, camera_position);
     std::memcpy(frame_data_.data(), &frame, sizeof(frame));
 }
 
@@ -262,9 +267,10 @@ void TerrainRenderer::make_pipelines(VkRenderPass render_pass) {
                 {1, 0, VK_FORMAT_R8G8B8A8_UINT, offsetof(GroundPoint, noise)},
                 {2, 0, VK_FORMAT_R8G8B8A8_UINT, offsetof(GroundPoint, texture)},
             }};
-            const std::array<VkVertexInputAttributeDescription, 2> water_attributes{{
+            const std::array<VkVertexInputAttributeDescription, 3> water_attributes{{
                 {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(WaterVertex, position)},
-                {1, 0, VK_FORMAT_R8G8B8A8_UINT, offsetof(WaterVertex, colour)},
+                {1, 0, VK_FORMAT_R32_SFLOAT, offsetof(WaterVertex, ground)},
+                {2, 0, VK_FORMAT_R8_UINT, offsetof(WaterVertex, shade)},
             }};
             VkPipelineVertexInputStateCreateInfo input{};
             input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
@@ -504,7 +510,7 @@ void TerrainRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
     if (ground_set_ == VK_NULL_HANDLE || blocks_.empty()) {
         return;
     }
-    write_frame_data();
+    write_frame_data(camera_position);
     draw_on_all_of(commands, extent);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     const std::array sets{ground_set_, frame_set_};
@@ -515,14 +521,15 @@ void TerrainRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
         if (block.index_count == 0) {
             continue;
         }
-        const glm::mat4 to_clip = view_projection *
-            glm::translate(glm::mat4(1.0F), glm::vec3(block.origin - camera_position));
+        const glm::vec3 from_camera(block.origin - camera_position);
+        const glm::mat4 to_clip = view_projection * glm::translate(glm::mat4(1.0F), from_camera);
         if (outside_frustum(to_clip, block.ground_bounds)) {
             continue;
         }
         ++visible_blocks_;
+        const BlockData data{to_clip, glm::vec4(from_camera, 0.0F), {}, {}};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                           sizeof(to_clip), &to_clip);
+                           offsetof(BlockData, slide), &data);
         const VkBuffer vertex_buffer = block.vertices.handle();
         const VkDeviceSize offset = 0;
         vkCmdBindVertexBuffers(commands, 0, 1, &vertex_buffer, &offset);
@@ -535,7 +542,7 @@ void TerrainRenderer::draw_water(VkCommandBuffer commands, VkExtent2D extent, co
     if (water_set_ == VK_NULL_HANDLE || blocks_.empty()) {
         return;
     }
-    write_frame_data();
+    write_frame_data(camera_position);
     draw_on_all_of(commands, extent);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, water_pipeline_);
     const std::array sets{water_set_, frame_set_};
