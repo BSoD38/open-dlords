@@ -274,22 +274,27 @@ TEST_CASE("SpriteKindTable file") {
 TEST_CASE("PropLightTable file") {
     PropLightTable table;
     table.source = {4321, 0x8877665544332211ULL};
-    table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 40, 0, {0x30, 0x60, 0x90}, 1024},
-                    {3, true, "", 0, 1, {}, 0, 0, 12, {0x10, 0x20, 0x30}, 320, true},
-                    {7, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xF0, 0xA0, 0x20}, 640}};
+    table.lights = {{{3, "", 0, 1, {0, 96, 0}, 2, 40, 0}, false, {0x30, 0x60, 0x90}, 1024},
+                    {{3, "", 0, 1, {}, 0, 0, 12}, true, {0x10, 0x20, 0x30}, 320, true},
+                    {{7, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0}, true, {0xF0, 0xA0, 0x20}, 640}};
     table.usual = {1.25F, 0.5F, 0.75F};
     table.lit_by_their_models = {4, 6, 300};
     table.without_specular = {2, 7};
     table.outdoors_lit_by_their_models = {5, 6};
     table.outdoors_without_highlight = {3, 4, 9, 300};
+    table.emitter_anchors = {{3, "", 0, 1, {}, 0, 0, 12}, {7, "Wick", 1, 0, {0, -24, 0}}};
+    table.emitter_setups = {{7, 1.0F, {{20}}}, {9, 2.5F, {{21, 22}}}};
     const auto file = table.serialize();
     const std::size_t lights_end = 24 + 4 + 44 + 44 + (44 + 4);
 
     SUBCASE("survives a round trip") {
-        CHECK(file.size() == lights_end + 12 + (4 + 3 * 2) + (4 + 2 * 2) + (4 + 2 * 2) + (4 + 4 * 2));
-        // The version that has the lists for where there is terrain.
-        CHECK(file[4] == std::byte{4});
+        const std::size_t kinds_end = lights_end + 12 + (4 + 3 * 2) + (4 + 2 * 2) + (4 + 2 * 2) + (4 + 4 * 2);
+        CHECK(file.size() == kinds_end + (4 + 35 + (35 + 4)) + (4 + 2 * 12));
+        // The version that has the emitters.
+        CHECK(file[4] == std::byte{5});
         const auto loaded = PropLightTable::parse(file);
+        CHECK(loaded.emitter_anchors == table.emitter_anchors);
+        CHECK(loaded.emitter_setups == table.emitter_setups);
         CHECK(loaded.source == table.source);
         CHECK(loaded.lights == table.lights);
         CHECK(loaded.usual == table.usual);
@@ -331,6 +336,37 @@ TEST_CASE("PropLightTable file") {
         CHECK(table.of(7, true) == std::vector<PropLight>{table.lights[2]});
         CHECK(table.of(4, true).empty());
     }
+    SUBCASE("gives where a kind's emitter is, at the prop where it says nothing, and the emitter of a number") {
+        CHECK(table.emitter_anchor(7) == table.emitter_anchors[1]);
+        CHECK(table.emitter_anchor(4) == PropAnchor{4, "", 0, 1, {}});
+        CHECK(table.emitter_setup(1) == table.emitter_setups[0]);
+        CHECK(table.emitter_setup(2) == table.emitter_setups[1]);
+        CHECK(!table.emitter_setup(0));
+        CHECK(!table.emitter_setup(3));
+        CHECK(!table.emitter_setup(-1));
+    }
+    SUBCASE("holds emitters that make sense, one place for a kind in the order of the kinds") {
+        const char* no_places = "prop lights: the places of the emitters make no sense";
+        auto changed = table;
+        changed.emitter_anchors[1].kind = 3;
+        CHECK_THROWS_WITH_AS(changed.serialize(), no_places, FormatError);
+        changed = table;
+        changed.emitter_anchors[0].bone = "Wi ck";
+        CHECK_THROWS_WITH_AS(changed.serialize(), no_places, FormatError);
+        changed = table;
+        changed.emitter_setups[1].scale = 0.0F;
+        CHECK_THROWS_WITH_AS(changed.serialize(), "prop lights: an emitter that makes no sense", FormatError);
+        for (const float too_large : {PropLightTable::max_emitter_scale * 1.5F, std::numeric_limits<float>::infinity(),
+                                      std::numeric_limits<float>::quiet_NaN()}) {
+            changed.emitter_setups[1].scale = too_large;
+            CHECK_THROWS_WITH_AS(changed.serialize(), "prop lights: an emitter that makes no sense", FormatError);
+        }
+        changed.emitter_setups[1].scale = PropLightTable::max_emitter_scale;
+        CHECK_NOTHROW(changed.serialize());
+        changed = table;
+        changed.emitter_setups.resize(PropLightTable::max_emitter_setups + 1);
+        CHECK_THROWS_WITH_AS(changed.serialize(), "prop lights: an emitter that makes no sense", FormatError);
+    }
     SUBCASE("rejects other files, other versions and wrong sizes") {
         auto wrong_magic = file;
         wrong_magic[3] = std::byte{'X'};
@@ -343,8 +379,8 @@ TEST_CASE("PropLightTable file") {
         CHECK_THROWS_AS(PropLightTable::parse(truncated), FormatError);
         auto longer = file;
         longer.push_back(std::byte{0});
-        CHECK_THROWS_WITH_AS(PropLightTable::parse(longer), "prop lights: more data than the lights and the kinds take",
-                             FormatError);
+        CHECK_THROWS_WITH_AS(PropLightTable::parse(longer),
+                             "prop lights: more data than the lights, the kinds and the emitters take", FormatError);
         auto endless = file;
         endless[26] = std::byte{1};
         CHECK_THROWS_WITH_AS(PropLightTable::parse(endless), "prop lights: too many lights", FormatError);
@@ -373,7 +409,7 @@ TEST_CASE("PropLightTable file") {
         CHECK(PropLightTable::valid_light(with([](PropLight& light) { light.range = 0.0F; })));
 
         auto neither_with_nor_without = file;
-        neither_with_nor_without[30] = std::byte{2};
+        neither_with_nor_without[28 + 35] = std::byte{2};
         CHECK_THROWS_WITH_AS(PropLightTable::parse(neither_with_nor_without), senseless, FormatError);
         auto neither_on_walls_nor_on_things = file;
         neither_on_walls_nor_on_things[28 + 43] = std::byte{2};

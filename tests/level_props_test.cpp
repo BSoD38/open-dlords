@@ -72,7 +72,8 @@ TEST_CASE("placed_props gives each prop of an object file the model of its kind,
                                                model::world_transform({160, 32, -48}, {0, 256, 0}, 5.0F), false});
     CHECK(placed.props[1] == level::PlacedProp{2, 1, {16, 0, 0}, {10, 20, 30},
                                                model::world_transform({16, 0, 0}, {10, 20, 30}, 3.0F), false});
-    CHECK(placed.props[2] == level::PlacedProp{2, 1, {}, {}, model::world_transform({0, 0, 0}, {}, 3.0F), true});
+    CHECK(placed.props[2] ==
+          level::PlacedProp{2, 1, {}, {}, model::world_transform({0, 0, 0}, {}, 3.0F), true, std::nullopt, true});
 }
 
 TEST_CASE("placed_props hides a prop of a kind that starts switched off, whatever its record says") {
@@ -95,6 +96,10 @@ TEST_CASE("placed_props hides a prop of a kind that starts switched off, whateve
     CHECK_FALSE(hidden(3));
     CHECK(hidden(4));
     CHECK(hidden(5));
+    // The game stops the emitter only of a prop that its record hides.
+    CHECK_FALSE(placed.props[0].emitter_stopped);
+    CHECK(placed.props[4].emitter_stopped);
+    CHECK(placed.props[5].emitter_stopped);
 }
 
 TEST_CASE("placed_props gives a prop the model that takes the place of its first once it is opened or broken") {

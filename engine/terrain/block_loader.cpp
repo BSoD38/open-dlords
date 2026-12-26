@@ -27,12 +27,17 @@ BlockSource BlockSource::reading(formats::TerrainFiles files) {
 
 namespace {
 
+// The bones that the lights and the emitters of props are at.
 std::vector<std::string> bones_with_lights(const std::optional<ScenerySource>& scenery) {
     std::vector<std::string> names;
-    for (const auto& light : scenery ? scenery->prop_lights.lights : std::vector<data::PropLight>{}) {
-        if (!light.bone.empty() && std::find(names.begin(), names.end(), light.bone) == names.end()) {
-            names.push_back(light.bone);
+    const auto add = [&](const data::PropAnchor& anchor) {
+        if (!anchor.bone.empty() && std::find(names.begin(), names.end(), anchor.bone) == names.end()) {
+            names.push_back(anchor.bone);
         }
+    };
+    if (scenery) {
+        std::for_each(scenery->prop_lights.lights.begin(), scenery->prop_lights.lights.end(), add);
+        std::for_each(scenery->prop_lights.emitter_anchors.begin(), scenery->prop_lights.emitter_anchors.end(), add);
     }
     return names;
 }

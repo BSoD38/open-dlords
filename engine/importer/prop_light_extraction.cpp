@@ -48,6 +48,9 @@ constexpr float world_units_per_level_unit = 16.0F;
 // The routine that finds a bone takes a model and a name in registers, and on the stack where to
 // store the bone's position and its orientation.
 constexpr std::uint32_t bone_stack_bytes = 8;
+// The routine that makes an emitter takes the emitter's kind and a position in registers, and on
+// the stack a direction, three textures, a scale and whether the emitter emits.
+constexpr std::uint32_t emitter_stack_bytes = 24;
 
 // The offsets in a record of D6PROP.DAT of the fields the routine reads.
 constexpr std::uint32_t flags_offset = 0x20;
@@ -96,10 +99,11 @@ struct Probe {
     float radius = 0;
     float height = 0;
     Vec3 bone;
-    bool emitter = false;
+    // The number that the record names an emitter by, 0 for none.
+    std::uint16_t emitter = 0;
 };
 
-// A light as one run of the routine made it.
+// A light, or the emitter, as one run of the routine made it.
 struct Made {
     Vec3 place;
     std::uint32_t colour = 0;
@@ -107,7 +111,33 @@ struct Made {
     // The bone asked for before it, if one was.
     std::string bone;
     bool on_walls = false;
+    // Of the emitter. Its scale is not above 0 past the end of the game's table of them.
+    std::optional<data::PropEmitterSetup> emitter = std::nullopt;
 };
+
+// The emitter by the arguments of a call of the routine that makes one.
+data::PropEmitterSetup emitter_by(const X86Machine& machine, std::uint32_t stack) {
+    data::PropEmitterSetup setup;
+    setup.scale = std::bit_cast<float>(machine.read_u32(stack + 16));
+    if (!(setup.scale > 0.0F)) {
+        return setup;
+    }
+    const auto kind = machine.reg(X86Machine::ECX);
+    if (kind > 0xFFFF) {
+        throw NotAsExpected{};
+    }
+    setup.kind = static_cast<std::uint16_t>(kind);
+    for (std::uint32_t place = 0; place < setup.textures.size(); ++place) {
+        const auto texture = static_cast<std::int32_t>(machine.read_u32(stack + 4 + place * 4));
+        if (texture < -1 || texture >= 0xFFFF) {
+            throw NotAsExpected{};
+        }
+        if (texture >= 0) {
+            setup.textures[place] = static_cast<std::uint16_t>(texture);
+        }
+    }
+    return setup;
+}
 
 std::uint32_t bits(float number) {
     return std::bit_cast<std::uint32_t>(number);
@@ -298,7 +328,7 @@ public:
         }
         try {
             Probe with_emitter;
-            with_emitter.emitter = true;
+            with_emitter.emitter = 1;
             for (std::uint32_t kind = 0; kind < kinds_; ++kind) {
                 if (!run(kind, Probe{}).empty() || !run(kind, with_emitter).empty()) {
                     return true;
@@ -315,10 +345,17 @@ public:
             throw FormatError("prop lights: the routine that makes a prop calls none that paints a light on walls");
         }
         PropLightTable table;
+        std::optional<std::uint32_t> kind_with_an_emitter;
         for (std::uint32_t kind = 0; kind < kinds_; ++kind) {
             try {
-                const auto always = lights_of(kind, false);
-                const auto with_emitter = lights_of(kind, true);
+                const auto always = anchors_of(kind, false).lights;
+                const auto [with_emitter, emitter] = anchors_of(kind, true);
+                if (emitter) {
+                    kind_with_an_emitter = kind_with_an_emitter.value_or(kind);
+                    if (*emitter != table.emitter_anchor(emitter->kind)) {
+                        table.emitter_anchors.push_back(*emitter);
+                    }
+                }
                 const bool starts_alike = with_emitter.size() >= always.size() &&
                                           std::equal(always.begin(), always.end(), with_emitter.begin());
                 if (!starts_alike) {
@@ -336,6 +373,13 @@ public:
             } catch (const NotAsExpected&) {
                 throw FormatError("prop lights: the game gives a prop of kind " + std::to_string(kind) +
                                   " a light in a way the importer does not know");
+            }
+        }
+        if (kind_with_an_emitter) {
+            try {
+                table.emitter_setups = emitter_setups(*kind_with_an_emitter);
+            } catch (const NotAsExpected&) {
+                throw FormatError("prop lights: the game makes an emitter in a way the importer does not know");
             }
         }
         if (sites_reached_ != light_sites_) {
@@ -478,7 +522,7 @@ private:
         machine.write_u32(record + flags_offset, has_its_own_size);
         machine.write_u32(record + radius_offset, bits(probe.radius));
         machine.write_u32(record + height_offset, bits(probe.height));
-        machine.write_u32(record + emitter_offset, probe.emitter ? 1 : 0);
+        machine.write_u32(record + emitter_offset, probe.emitter);
         write_place(machine, place_argument, probe.place);
         write_place(machine, angles_argument, {0.0F, probe.angle, 0.0F});
 
@@ -504,6 +548,12 @@ private:
                 made.push_back({read_place(m, m.reg(X86Machine::ECX)), colour_of(m, stack + 8),
                                 std::bit_cast<float>(m.read_u32(stack)) * world_units_per_level_unit, bone, true});
                 return skip(m, paint_stack_bytes);
+            }
+            if (probe.emitter != 0 && part_of(target) == Part::Skipped &&
+                flow_of(target).stack_release == emitter_stack_bytes && on_the_stack(m.reg(X86Machine::EDX)) &&
+                on_the_stack(m.read_u32(stack)) && m.read_u32(stack + 20) == 1) {
+                made.push_back({read_place(m, m.reg(X86Machine::EDX)), 0, 0.0F, bone, false, emitter_by(m, stack)});
+                return skip(m, emitter_stack_bytes);
             }
             if (part_of(target) == Part::Skipped && flow_of(target).stack_release == bone_stack_bytes &&
                 on_the_stack(m.read_u32(stack)) && on_the_stack(m.read_u32(stack + 4))) {
@@ -531,11 +581,16 @@ private:
         return made;
     }
 
-    // The lights of a kind, each with how its position follows the routine's arguments: found by
-    // changing one argument at a time.
-    std::vector<PropLight> lights_of(std::uint32_t kind, bool emitter) {
+    struct Anchors {
+        std::vector<PropLight> lights;
+        std::optional<data::PropAnchor> emitter;
+    };
+
+    // The lights of a kind and where its emitter is, each with how its position follows the
+    // routine's arguments: found by changing one argument at a time.
+    Anchors anchors_of(std::uint32_t kind, bool emitter) {
         Probe still;
-        still.emitter = emitter;
+        still.emitter = emitter ? 1 : 0;
         const auto at_rest = run(kind, still);
         if (at_rest.empty()) {
             return {};
@@ -549,7 +604,8 @@ private:
             }
             for (std::size_t i = 0; i < made.size(); ++i) {
                 if (made[i].colour != at_rest[i].colour || made[i].range != at_rest[i].range ||
-                    made[i].bone != at_rest[i].bone || made[i].on_walls != at_rest[i].on_walls) {
+                    made[i].bone != at_rest[i].bone || made[i].on_walls != at_rest[i].on_walls ||
+                    made[i].emitter != at_rest[i].emitter) {
                     throw NotAsExpected{};
                 }
             }
@@ -567,7 +623,7 @@ private:
         const auto quarter = changed([](Probe& probe) { probe.angle = quarter_turn; });
         const auto half = changed([](Probe& probe) { probe.angle = 2 * quarter_turn; });
 
-        std::vector<PropLight> lights;
+        Anchors anchors;
         for (std::size_t i = 0; i < at_rest.size(); ++i) {
             const Vec3 rest = at_rest[i].place;
             const auto per_step = [&](const Made& made) {
@@ -612,6 +668,13 @@ private:
             light.aside = rounded(aside);
             light.ahead = rounded(ahead);
             light.offset = {rounded(rest.x - aside), rounded(rest.y), rounded(rest.z - ahead)};
+            if (at_rest[i].emitter) {
+                if (anchors.emitter) {
+                    throw NotAsExpected{};
+                }
+                anchors.emitter = static_cast<const data::PropAnchor&>(light);
+                continue;
+            }
             light.colour = {static_cast<std::uint8_t>(at_rest[i].colour >> 16),
                             static_cast<std::uint8_t>(at_rest[i].colour >> 8),
                             static_cast<std::uint8_t>(at_rest[i].colour)};
@@ -620,9 +683,24 @@ private:
             }
             light.range = at_rest[i].range;
             light.on_walls = at_rest[i].on_walls;
-            lights.push_back(light);
+            anchors.lights.push_back(light);
         }
-        return lights;
+        return anchors;
+    }
+
+    // The emitters that the records name by the numbers from 1, as the routine makes them for a
+    // prop of `kind`.
+    std::vector<data::PropEmitterSetup> emitter_setups(std::uint32_t kind) {
+        std::vector<data::PropEmitterSetup> setups;
+        Probe probe;
+        for (probe.emitter = 1; probe.emitter <= PropLightTable::max_emitter_setups; ++probe.emitter) {
+            const auto made = run(kind, probe);
+            if (made.empty() || !made.back().emitter || !(made.back().emitter->scale > 0.0F)) {
+                break;
+            }
+            setups.push_back(*made.back().emitter);
+        }
+        return setups;
     }
 
     static Vec3 scaled(const Vec3& vector, float factor) {

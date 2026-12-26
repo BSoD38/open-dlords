@@ -625,23 +625,39 @@ int cmd_proplights(std::span<const std::string> args) {
         std::snprintf(text, sizeof text, "%02x%02x%02x", rgb[0], rgb[1], rgb[2]);
         return std::string(text);
     };
+    const auto print_place = [](const odl::data::PropAnchor& anchor) {
+        std::cout << "\tat";
+        if (!anchor.bone.empty()) {
+            std::cout << ' ' << anchor.of_bone << " x bone " << anchor.bone << " +";
+        }
+        std::cout << ' ' << anchor.of_prop << " x prop + (" << anchor.offset.x << ", " << anchor.offset.y << ", "
+                  << anchor.offset.z << ")";
+        if (anchor.rise_by_height != 0.0F) {
+            std::cout << " + " << anchor.rise_by_height << " x height up";
+        }
+        if (anchor.ahead != 0.0F) {
+            std::cout << " + " << anchor.ahead << " ahead";
+        }
+        if (anchor.aside != 0.0F) {
+            std::cout << " + " << anchor.aside << " aside";
+        }
+        std::cout << '\n';
+    };
     for (const auto& light : table.lights) {
-        std::cout << light.kind << '	' << (light.with_emitter ? "with an emitter" : "always") << '	'
-                  << (light.on_walls ? "on walls" : "on things") << "	colour " << colour(light.colour) << "	range "
-                  << light.range << "	at";
-        if (!light.bone.empty()) {
-            std::cout << ' ' << light.of_bone << " x bone " << light.bone << " +";
-        }
-        std::cout << ' ' << light.of_prop << " x prop + (" << light.offset.x << ", " << light.offset.y << ", "
-                  << light.offset.z << ")";
-        if (light.rise_by_height != 0.0F) {
-            std::cout << " + " << light.rise_by_height << " x height up";
-        }
-        if (light.ahead != 0.0F) {
-            std::cout << " + " << light.ahead << " ahead";
-        }
-        if (light.aside != 0.0F) {
-            std::cout << " + " << light.aside << " aside";
+        std::cout << light.kind << '\t' << (light.with_emitter ? "with an emitter" : "always") << '\t'
+                  << (light.on_walls ? "on walls" : "on things") << "\tcolour " << colour(light.colour) << "\trange "
+                  << light.range;
+        print_place(light);
+    }
+    for (const auto& anchor : table.emitter_anchors) {
+        std::cout << anchor.kind << "\temitter";
+        print_place(anchor);
+    }
+    for (std::size_t i = 0; i < table.emitter_setups.size(); ++i) {
+        const auto& setup = table.emitter_setups[i];
+        std::cout << "emitter " << i + 1 << "\tkind " << setup.kind << "\tscale " << setup.scale << "\ttextures";
+        for (const auto& texture : setup.textures) {
+            std::cout << ' ' << (texture ? std::to_string(*texture) : "-");
         }
         std::cout << '\n';
     }

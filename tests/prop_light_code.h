@@ -2,6 +2,7 @@
 
 #include "x86_assembly.h"
 
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -47,6 +48,8 @@ struct TestPropCode {
     bool lights_a_third_way = false;
     // The third of the factors the code starts with.
     float usual_ambient = 0.75F;
+    // The second texture of the second of the emitters that the records name.
+    std::int16_t emitter_texture = 22;
 };
 
 // A routine shaped like the game's that makes a prop, with the routines it calls, its strings and
@@ -56,6 +59,9 @@ struct TestPropCode {
 // and with an emitter one more 12 to its side. Kind 5 gets one 24 under the bone Wick, with an
 // emitter only, and paints it on the walls 40 level units around in a colour of its own. Kind 6
 // gets one half-way between the bone Wick02 and the prop, 10 along X.
+//
+// A prop whose record names an emitter gets it where the last of its lights is, or at its own
+// position, by the record of that number in a table of three emitters and a record of zeroes.
 //
 // Another routine, shaped like the game's that sets the light factors of an object before it is
 // drawn, gives a prop of kind 4 or 6 three factors of its own for the three the code starts with,
@@ -154,7 +160,7 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     code.hex("6A 00  6A 00  68");
     number(320.0F);
     keep_light(0x102030);
-    code.jump("done");
+    code.jump("emitter");
 
     // cmp edi,5; jne kind6; cmp word [esi+0x3C],0; jle done
     code.label("kind5").hex("83 FF 05  0F 85").relative("kind6");
@@ -171,10 +177,10 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     if (shape.paints_walls) {
         paint_light(40.0F, shape.painted_extra, 255.0F, shape.painted_green, 80.0F);
     }
-    code.jump("done");
+    code.jump("emitter");
 
-    // cmp edi,6; jne done
-    code.label("kind6").hex("83 FF 06  0F 85").relative("done");
+    // cmp edi,6; jne others
+    code.label("kind6").hex("83 FF 06  0F 85").relative("others");
     find_bone("wick02");
     // mov eax,[ebp+8]
     code.hex("8B 45 08");
@@ -190,16 +196,34 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     number(2048.0F);
     keep_light(0x0080FF);
     if (shape.light_behind_a_setting) {
-        // cmp dword [outside+8],0; je done
-        code.hex("83 3D").u32(outside + 8).hex("00  0F 84").relative("done");
+        // cmp dword [outside+8],0; je emitter
+        code.hex("83 3D").u32(outside + 8).hex("00  0F 84").relative("emitter");
         code.hex("6A 00  6A 00  68");
         number(512.0F);
         keep_light(0x404040);
     }
     if (shape.paint_behind_a_setting) {
-        code.hex("83 3D").u32(outside + 8).hex("00  0F 84").relative("done");
+        code.hex("83 3D").u32(outside + 8).hex("00  0F 84").relative("emitter");
         paint_light(128.0F, 0.0F, 64.0F, 64.0F, 64.0F);
     }
+    code.jump("emitter");
+
+    // mov eax,[ebp+8]; then x, y and z from there to [ebp-0x10]
+    code.label("others").hex("8B 45 08  8B 08  89 4D F0  8B 48 04  89 4D F4  8B 48 08  89 4D F8");
+    // movsx eax,word [esi+0x3C]; test eax,eax; jle done; lea eax,[eax+eax*2]; shl eax,2
+    code.label("emitter").hex("0F BF 46 3C  85 C0  0F 8E").relative("done").hex("8D 04 40  C1 E0 02");
+    // mov dword [ebp-0x20],0; mov dword [ebp-0x1C],1.0; mov dword [ebp-0x18],0
+    code.hex("C7 45 E0").u32(0).hex("C7 45 E4");
+    number(1.0F);
+    code.hex("C7 45 E8").u32(0);
+    // push 1; push dword [eax+setups+2]
+    code.hex("6A 01  FF B0").absolute("setups", 2);
+    // movsx ecx,word [eax+setups+n]; push ecx: the third texture, the second and the first
+    for (const std::uint32_t field : {10U, 8U, 6U}) {
+        code.hex("0F BF 88").absolute("setups", field).hex("51");
+    }
+    // lea edx,[ebp-0x20]; push edx; lea edx,[ebp-0x10]; movsx ecx,word [eax+setups]; call make_emitter
+    code.hex("8D 55 E0  52  8D 55 F0  0F BF 88").absolute("setups").call("make_emitter");
 
     // pop edi; pop esi; mov esp,ebp; pop ebp; ret 0xC
     code.label("done").hex("5F  5E  8B E5  5D  C2 0C 00").hex("CC CC");
@@ -208,6 +232,7 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     code.label("load_record").hex("FF 15").u32(outside).hex("C3");
     code.label("complain").hex("FF 15").u32(outside).hex("C3");
     code.label("find_bone").hex("FF 15").u32(outside).hex("C2 08 00");
+    code.label("make_emitter").hex("FF 15").u32(outside).hex("C2 18 00");
 
     code.label("light");
     if (shape.keeps_lights) {
@@ -368,5 +393,21 @@ inline std::vector<std::byte> build_prop_code(std::uint32_t address, std::uint32
     number(0.5F);
     code.label("ambient");
     number(shape.usual_ambient);
+    const auto word = [&code](int value) {
+        code.u8(static_cast<std::uint8_t>(value & 0xFF)).u8(static_cast<std::uint8_t>((value >> 8) & 0xFF));
+    };
+    const auto setup = [&](int kind, float scale, const std::array<int, 3>& textures) {
+        word(kind);
+        number(scale);
+        for (const int texture : textures) {
+            word(texture);
+        }
+    };
+    code.label("setups");
+    setup(0, 1.0F, {-1, -1, -1});
+    setup(7, 1.0F, {20, -1, -1});
+    setup(9, 2.5F, {21, shape.emitter_texture, -1});
+    setup(0, 0.75F, {-1, -1, 5});
+    setup(0, 0.0F, {0, 0, 0});
     return code.build();
 }

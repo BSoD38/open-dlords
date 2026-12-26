@@ -16,7 +16,8 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'P'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 4;
+constexpr std::uint32_t format_version = 5;
+constexpr std::uint16_t no_texture = 0xFFFF;
 
 bool holds(const std::vector<std::uint16_t>& rising, std::uint16_t kind) {
     return std::binary_search(rising.begin(), rising.end(), kind);
@@ -25,6 +26,19 @@ bool holds(const std::vector<std::uint16_t>& rising, std::uint16_t kind) {
 bool valid_bone(std::string_view name) {
     return name.size() <= PropLightTable::max_bone_length &&
            std::all_of(name.begin(), name.end(), [](char c) { return c > ' ' && c <= '~'; });
+}
+
+bool valid_anchor(const PropAnchor& anchor) {
+    const auto numbers = {anchor.of_bone, anchor.of_prop, anchor.offset.x, anchor.offset.y, anchor.offset.z,
+                          anchor.rise_by_height, anchor.ahead, anchor.aside};
+    return valid_bone(anchor.bone) && (!anchor.bone.empty() || anchor.of_bone == 0.0F) &&
+           std::all_of(numbers.begin(), numbers.end(), [](float number) { return std::isfinite(number); });
+}
+
+bool valid_setup(const PropEmitterSetup& setup) {
+    return setup.scale > 0.0F && setup.scale <= PropLightTable::max_emitter_scale &&
+           std::none_of(setup.textures.begin(), setup.textures.end(),
+                        [](const auto& texture) { return texture == no_texture; });
 }
 
 void require_whole(const PropLightTable& table) {
@@ -56,6 +70,16 @@ void require_whole(const PropLightTable& table) {
     if (in_both(table.without_specular, table.lit_by_their_models) ||
         in_both(table.outdoors_without_highlight, table.outdoors_lit_by_their_models)) {
         throw FormatError("prop lights: a kind that is lit in two ways");
+    }
+    const auto& anchors = table.emitter_anchors;
+    const auto not_after = [](const PropAnchor& a, const PropAnchor& b) { return a.kind >= b.kind; };
+    if (anchors.size() > PropLightTable::max_kinds || !std::all_of(anchors.begin(), anchors.end(), valid_anchor) ||
+        std::adjacent_find(anchors.begin(), anchors.end(), not_after) != anchors.end()) {
+        throw FormatError("prop lights: the places of the emitters make no sense");
+    }
+    if (table.emitter_setups.size() > PropLightTable::max_emitter_setups ||
+        !std::all_of(table.emitter_setups.begin(), table.emitter_setups.end(), valid_setup)) {
+        throw FormatError("prop lights: an emitter that makes no sense");
     }
 }
 
@@ -102,6 +126,30 @@ void append_number(std::vector<std::byte>& file, float number) {
     append(file, std::bit_cast<std::uint32_t>(number), 4);
 }
 
+PropAnchor read_anchor(ByteReader& reader) {
+    PropAnchor anchor;
+    anchor.kind = reader.read<std::uint16_t>();
+    anchor.bone = read_text(reader);
+    anchor.of_bone = reader.read<float>();
+    anchor.of_prop = reader.read<float>();
+    anchor.offset.x = reader.read<float>();
+    anchor.offset.y = reader.read<float>();
+    anchor.offset.z = reader.read<float>();
+    anchor.rise_by_height = reader.read<float>();
+    anchor.ahead = reader.read<float>();
+    anchor.aside = reader.read<float>();
+    return anchor;
+}
+
+void append_anchor(std::vector<std::byte>& file, const PropAnchor& anchor) {
+    append(file, anchor.kind, 2);
+    append_text(file, anchor.bone);
+    for (const float number : {anchor.of_bone, anchor.of_prop, anchor.offset.x, anchor.offset.y, anchor.offset.z,
+                               anchor.rise_by_height, anchor.ahead, anchor.aside}) {
+        append_number(file, number);
+    }
+}
+
 } // namespace
 
 std::vector<PropLight> PropLightTable::of(std::uint16_t kind, bool has_emitter) const {
@@ -122,12 +170,27 @@ LightFactors PropLightTable::outdoor_factors_of(std::uint16_t kind, const Model&
     return factors_by(*this, outdoors_lit_by_their_models, outdoors_without_highlight, kind, model);
 }
 
+PropAnchor PropLightTable::emitter_anchor(std::uint16_t kind) const {
+    const auto found = std::find_if(emitter_anchors.begin(), emitter_anchors.end(),
+                                    [&](const PropAnchor& anchor) { return anchor.kind == kind; });
+    if (found != emitter_anchors.end()) {
+        return *found;
+    }
+    PropAnchor at_the_prop;
+    at_the_prop.kind = kind;
+    at_the_prop.of_prop = 1.0F;
+    return at_the_prop;
+}
+
+std::optional<PropEmitterSetup> PropLightTable::emitter_setup(int number) const {
+    if (number < 1 || static_cast<std::size_t>(number) > emitter_setups.size()) {
+        return std::nullopt;
+    }
+    return emitter_setups[static_cast<std::size_t>(number) - 1];
+}
+
 bool PropLightTable::valid_light(const PropLight& light) {
-    const auto numbers = {light.of_bone, light.of_prop, light.offset.x, light.offset.y, light.offset.z,
-                          light.rise_by_height, light.ahead, light.aside, light.range};
-    return valid_bone(light.bone) && (!light.bone.empty() || light.of_bone == 0.0F) &&
-           std::all_of(numbers.begin(), numbers.end(), [](float number) { return std::isfinite(number); }) &&
-           light.range >= 0.0F;
+    return valid_anchor(light) && std::isfinite(light.range) && light.range >= 0.0F;
 }
 
 bool PropLightTable::valid_factors(const LightFactors& factors) {
@@ -146,17 +209,8 @@ PropLightTable PropLightTable::parse(std::span<const std::byte> file) {
     }
     table.lights.resize(count);
     for (auto& light : table.lights) {
-        light.kind = reader.read<std::uint16_t>();
+        static_cast<PropAnchor&>(light) = read_anchor(reader);
         light.with_emitter = read_flag(reader);
-        light.bone = read_text(reader);
-        light.of_bone = reader.read<float>();
-        light.of_prop = reader.read<float>();
-        light.offset.x = reader.read<float>();
-        light.offset.y = reader.read<float>();
-        light.offset.z = reader.read<float>();
-        light.rise_by_height = reader.read<float>();
-        light.ahead = reader.read<float>();
-        light.aside = reader.read<float>();
         for (auto& channel : light.colour) {
             channel = reader.read<std::uint8_t>();
         }
@@ -170,8 +224,29 @@ PropLightTable PropLightTable::parse(std::span<const std::byte> file) {
     table.without_specular = read_kinds(reader);
     table.outdoors_lit_by_their_models = read_kinds(reader);
     table.outdoors_without_highlight = read_kinds(reader);
+    const auto anchors = reader.read<std::uint32_t>();
+    if (anchors > max_kinds) {
+        throw FormatError("prop lights: the places of the emitters make no sense");
+    }
+    table.emitter_anchors.resize(anchors);
+    for (auto& anchor : table.emitter_anchors) {
+        anchor = read_anchor(reader);
+    }
+    const auto setups = reader.read<std::uint32_t>();
+    if (setups > max_emitter_setups) {
+        throw FormatError("prop lights: an emitter that makes no sense");
+    }
+    table.emitter_setups.resize(setups);
+    for (auto& setup : table.emitter_setups) {
+        setup.kind = reader.read<std::uint16_t>();
+        setup.scale = reader.read<float>();
+        for (auto& texture : setup.textures) {
+            const auto number = reader.read<std::uint16_t>();
+            texture = number == no_texture ? std::nullopt : std::optional(number);
+        }
+    }
     if (!reader.at_end()) {
-        throw FormatError("prop lights: more data than the lights and the kinds take");
+        throw FormatError("prop lights: more data than the lights, the kinds and the emitters take");
     }
     require_whole(table);
     return table;
@@ -182,17 +257,8 @@ std::vector<std::byte> PropLightTable::serialize() const {
     auto file = start_imported_file(magic, format_version, source);
     append(file, lights.size(), 4);
     for (const auto& light : lights) {
-        append(file, light.kind, 2);
+        append_anchor(file, light);
         append(file, light.with_emitter ? 1 : 0, 1);
-        append_text(file, light.bone);
-        append_number(file, light.of_bone);
-        append_number(file, light.of_prop);
-        append_number(file, light.offset.x);
-        append_number(file, light.offset.y);
-        append_number(file, light.offset.z);
-        append_number(file, light.rise_by_height);
-        append_number(file, light.ahead);
-        append_number(file, light.aside);
         for (const auto channel : light.colour) {
             append(file, channel, 1);
         }
@@ -206,6 +272,18 @@ std::vector<std::byte> PropLightTable::serialize() const {
     append_kinds(file, without_specular);
     append_kinds(file, outdoors_lit_by_their_models);
     append_kinds(file, outdoors_without_highlight);
+    append(file, emitter_anchors.size(), 4);
+    for (const auto& anchor : emitter_anchors) {
+        append_anchor(file, anchor);
+    }
+    append(file, emitter_setups.size(), 4);
+    for (const auto& setup : emitter_setups) {
+        append(file, setup.kind, 2);
+        append_number(file, setup.scale);
+        for (const auto& texture : setup.textures) {
+            append(file, texture.value_or(no_texture), 2);
+        }
+    }
     return file;
 }
 

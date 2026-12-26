@@ -10,6 +10,7 @@
 #include "engine/formats/terrain.h"
 #include "engine/formats/vec3.h"
 #include "engine/level/gear.h"
+#include "engine/level/lighting.h"
 #include "engine/model/pose.h"
 #include "engine/terrain/object_light.h"
 
@@ -55,6 +56,8 @@ struct Scenery {
     // The lights that the game gives its props when it makes them, which light the objects near
     // them: those of a prop that starts switched off too.
     std::vector<ObjectLight> lights;
+    // The particle emitters that the game gives them likewise.
+    std::vector<level::CarriedEmitter> emitters;
     // Props the game refuses: of a kind its table does not have, or of a model it does not have.
     std::size_t refused = 0;
     // Props with nothing to draw: of a kind without a model, or of a model that cannot be had.

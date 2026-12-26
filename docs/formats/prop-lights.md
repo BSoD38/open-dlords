@@ -21,12 +21,16 @@ has a case for each such kind.
 | The usual light factors | 1.33, 0.5, 0.5 | 1.33, 0.5, 0.65 |
 | Kinds lit by the factors of their models | 46 | 46 |
 | Kinds without a specular highlight | 11 | 11 |
+| Makes the emitter of a prop | `0050b6c0` | `0052e7b0` |
+| The emitters that the records name | `0064cdb8` | `00784e60` |
+| Kinds with a case for where their emitter is | 37 | 38 |
 
 The Steam release has the lights of the Collector's Edition, each with the same numbers, and
 one more: a camp fire, kind 253. Its compiler laid the same cases out as other calls.
 
 Code also says how much a prop takes of the light that falls on it, by its kind
-([below](#the-light-factors-of-a-kind)). The same import takes that out of the executable.
+([below](#the-light-factors-of-a-kind)), and where and how the particle emitter of a prop is
+made ([below](#the-emitter-of-a-kind)). The same import takes both out of the executable.
 
 ## What the routine does
 
@@ -77,7 +81,7 @@ A kind's record can name an emitter, a number above 0 at 0x3C: the flame or the 
 streams from the prop. 33 of the 68 lights are made in the case that makes the emitter, so a
 kind whose record names none gets no such light. The other 35 are made whatever the record
 says. Every kind with a light of the first sort has an emitter in the `D6PROP.DAT` of both
-releases.
+releases. The emitter itself is [below](#the-emitter-of-a-kind).
 
 ### Four kinds with two lights
 
@@ -164,6 +168,53 @@ a prop with other numbers:
 The doors and the bushes keep the usual factors there. The overworld has 38 props of the
 nine kinds [placed on it](../systems/terrain-drawing.md#the-light-on-a-placed-prop).
 
+## The emitter of a kind
+
+A prop whose record names an emitter is made with one: a kind of the
+[effect table](effect-table.md) that emits for as long as the prop is there. The routine that
+makes the prop takes the number as an index into a table of 12-byte records in the executable
+(`0064cdb8`; Steam `00784e60`):
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | i16 | Kind of emitter |
+| 2 | f32 | Scale, of what an emitter [takes from its kind](effect-table.md#the-kinds-of-emitter) at a scale |
+| 6 | i16 × 3 | Effect textures in place of the kind's, each -1 to keep the kind's |
+
+Both releases have the same 16 records after the first, which stands for no emitter, and
+zeroes after them. 49 kinds of prop name an emitter in the `D6PROP.DAT` of each release, by
+14 of the 16 numbers: flames of four sizes for torches, braziers, lanterns, fire pots and
+fires, and columns of shadow and of vapour.
+
+The emitter is made (`0050b6c0`; Steam `0052e7b0`) pointing up, whichever way its kind
+points, at a position that the chain of cases works out with the lights:
+
+- 32 kinds (33 in the Steam release, with its camp fire) have it at a bone of their model.
+  29 (30) of them have a light there too, and three have their lights off the bone.
+- Five have it above the prop's position, two of those also ahead of the prop and to its
+  side.
+- Every other kind has it at the prop's position.
+
+Such an emitter is not as one that an [effect](../systems/effect-drawing.md) makes:
+
+- Its time does not run down. It emits until the game stops it, and it stays when it has no
+  particle left.
+- A particle of it that ends leaves no emitter of the kind that follows its own.
+- The game runs it once for 3 seconds as soon as it is made (`0050bd00`; Steam `0052ec40`),
+  so that the flame is there when the prop is first seen. The emitters of two kinds, 422
+  and 525, are not run so.
+- It is updated only in a frame that draws its prop (`0048e030`): out of view it stands
+  still.
+
+A kind with flag `0x40000` [starts switched off](level.md#props). With an emitter that means
+that the prop's model is not drawn, and the emitter emits all the same (`0050bc10`). The
+game stops the emitter of a prop that its level's record hides (`005100c0`, `0050bae0`), and
+starts it when something shows the prop (`004a7f90`).
+
+One kind, 26, gets its emitter only one time in two, at one of two bones, both by the
+game's random numbers. Neither release places a prop of that kind in a level or on the
+overworld.
+
 ## Getting the table
 
 The running engine never opens the executable. The import step that writes the
@@ -206,6 +257,13 @@ kind and watches what comes out:
    unit of height, the distances ahead and aside, and what is left, the fixed offset.
 6. All of this is done without an emitter and with one. The lights made with one have to
    start with the lights made without.
+7. A run with an emitter comes to a call with 24 bytes of arguments on the stack, the first
+   of them and EDX two addresses on the stack and the last of them 1: the making of the
+   emitter. Its position is taken apart as a light's is. A kind whose emitter is at the
+   prop's position is not listed.
+8. One kind that makes an emitter is run with the numbers from 1 on in its record. Each run
+   gives a record of the table of emitters, by the arguments of that call, until the scale
+   of one is not above 0.
 
 The import fails, naming the kind, when a light does not fit: flags other than 0, a position
 that follows the radius, weights that differ from one axis to another, two bones before one
@@ -213,7 +271,11 @@ light, or a light that a 180-degree rotation does not move as the 90-degree rota
 painted light does not fit when its second number is not 0, or when a component of its
 colour is not an integer up to 255. The import also fails when the routine holds a call that
 keeps or paints a light and no run came to it, so a light behind a condition the importer
-does not meet is not passed over, and when the routine calls nothing that paints.
+does not meet is not passed over, and when the routine calls nothing that paints. It fails
+on an emitter whose kind or texture cannot be a number of the effect table.
+
+The random numbers of the game are all 0 as the importer runs the routine, so the emitter of
+kind 26 is not seen, and the table has that kind's emitter at the prop's position.
 
 The light factors come from another routine, which the importer finds through the first:
 
@@ -247,28 +309,30 @@ change them differently.
 
 `odl::data::PropLightTable` reads the imported file. `PropLightTable::factors_of` gives the
 factors of a prop of a kind and a model where there is no terrain, and `outdoor_factors_of`
-where there is.
+where there is. `emitter_anchor` gives where the emitter of a kind is and `emitter_setup` the
+emitter that a number names, and `odl::level::carried_emitter` puts the two together for a
+prop.
 
 ### The imported file
 
 `prop_lights.odl` is little-endian: a 28-byte header, then the lights in order of their
-kind, those of one kind in the order the game makes them, then the light factors.
+kind, those of one kind in the order the game makes them, then the light factors and the
+emitters.
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLP` |
-| 0x04 | u32 | Format version, 4. A file of another version is imported again |
+| 0x04 | u32 | Format version, 5. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Number of lights |
 
-A light:
+A light is an anchor, the point of a prop of one kind that it is at, and what is its own:
 
 | Type | Meaning |
 |---|---|
 | u16 | Kind of prop |
-| u8 | 1 when the light is made only for a kind whose record names an emitter, else 0 |
-| u8 | Length of the bone's name, 0 for a light that asks for no bone, 31 at most |
+| u8 | Length of the bone's name, 0 for an anchor that asks for no bone, 31 at most |
 | chars | The bone's name |
 | f32 | Weight of the bone's position |
 | f32 | Weight of the prop's position |
@@ -276,6 +340,7 @@ A light:
 | f32 | Rise for each unit of the kind's height |
 | f32 | Distance ahead |
 | f32 | Distance aside, along `(cos a, 0, -sin a)` |
+| u8 | 1 when the light is made only for a kind whose record names an emitter, else 0 |
 | u8 × 3 | Red, green, blue |
 | f32 | Range |
 | u8 | 1 for a light painted on the walls, 0 for one that lights the objects near the prop |
@@ -299,10 +364,21 @@ After the lights:
 
 The first two lists are those of a segment without terrain.
 
+After the lists:
+
+| Type | Meaning |
+|---|---|
+| u32 | Number of kinds whose emitter is elsewhere than at the prop's position |
+| anchor each | Where the emitter of such a kind is, in ascending order of the kinds, one for a kind |
+| u32 | Number of emitters that the records name, 255 at most |
+| 12 bytes each | The emitter of each number from 1: u16 kind of emitter, f32 scale, above 0 and 100 at most, u16 × 3 effect textures, each `0xFFFF` to keep the kind's |
+
 Imported files are original data and stay out of the repository.
 
 ## Open points
 
+- The other routines that make an emitter of this sort (`0053b260`, `00529520`, `004a7f90`),
+  among them the one for an item that lies in the world. They were not read.
 - The number 32 or 0 that every light is made with.
 - One more routine (`004575d0`, Steam `0046f3f0`) keeps a light and paints one, with numbers
   it computes. It was not read.

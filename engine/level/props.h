@@ -42,6 +42,8 @@ struct PlacedProp {
     // The model that takes the place of `model` once the prop is opened or broken (1.5C
     // `0053b310`), drawn by the same transform: a crate in pieces.
     std::optional<std::size_t> second_model = std::nullopt;
+    // The game stops the emitter of a prop that its record hides (1.5C `005100c0`).
+    bool emitter_stopped = false;
 
     bool operator==(const PlacedProp&) const = default;
 };

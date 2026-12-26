@@ -108,7 +108,8 @@ std::optional<Emitters::Id> Emitters::make(std::size_t number, const Vec3& posit
     emitter.position = position;
     const Vec3 of_the_kind{kind.direction[0], kind.direction[1], kind.direction[2]};
     emitter.direction = normalized_or(setup.direction.value_or(of_the_kind), {0.0F, 1.0F, 0.0F});
-    emitter.seconds_left = kind.seconds;
+    emitter.seconds_left = setup.lasting ? 1.0F : kind.seconds;
+    emitter.lasting = setup.lasting;
     emitter.gravity = kind.gravity * setup.scale;
     emitter.jitter = scaled(kind.jitter);
     emitter.speed = scaled(kind.speed);
@@ -245,7 +246,7 @@ Particle Emitters::emitted(const Emitter& emitter, const data::EmitterKind& kind
 bool Emitters::age(Emitter& emitter, const data::EmitterKind& kind, Particle& particle, const Obstacle& obstacle,
                    unsigned texture_frames, std::vector<Emitter>& made) {
     const auto leave_the_next = [&](const std::optional<Vec3>& direction) {
-        if (!kind.next || !simulated(*kind.next)) {
+        if (emitter.lasting || !kind.next || !simulated(*kind.next)) {
             return;
         }
         EmitterSetup setup;
@@ -335,7 +336,9 @@ void Emitters::step(const Obstacle& obstacle) {
                 }
             }
         }
-        emitter.seconds_left -= step_seconds;
+        if (!emitter.lasting) {
+            emitter.seconds_left -= step_seconds;
+        }
         alive_[i] = std::move(emitter);
     }
     std::erase_if(alive_, [](const Emitter& e) { return !(e.seconds_left > 0.0F) && e.particles.empty(); });

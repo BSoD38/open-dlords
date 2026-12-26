@@ -2311,6 +2311,7 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
                                                  bone_position};
         std::multiset<std::array<float, 3>> made;
         std::size_t carried = 0;
+        std::size_t emitters = 0;
         std::size_t blocks_with_lights = 0;
         std::size_t without_highlight = 0;
         float shortest_range = std::numeric_limits<float>::max();
@@ -2334,6 +2335,7 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
             const float corner_x = static_cast<float>(block % Terrain::blocks_per_side) * Terrain::block_size;
             const float corner_z = static_cast<float>(block / Terrain::blocks_per_side) * Terrain::block_size;
             carried += placed.lights.size();
+            emitters += placed.emitters.size();
             blocks_with_lights += !placed.lights.empty();
             for (const auto& light : placed.lights) {
                 shortest_range = std::min(shortest_range, light.range);
@@ -2376,11 +2378,13 @@ RELEASE_TEST_CASE("game data: the props placed on the overworld are made in the 
         CHECK(lit_by_their_models == 38);
         // The lights that the props carry: the Steam release has its camp fires besides.
         CHECK(carried == (steam ? 109 : 89));
+        CHECK(emitters == 112);
         CHECK(blocks_with_lights == (steam ? 39 : 24));
         CHECK(shortest_range == 2560.0F);
         CHECK(longest_range == 8192.0F);
         CHECK(farthest_from_its_block == 0.0F);
-        CHECK(bones.size() == (steam ? 11 : 10));
+        // The bones of the lights and of the emitters, by model.
+        CHECK(bones.size() == (steam ? 12 : 11));
         CHECK(std::ranges::none_of(bones, [](const auto& bone) { return !bone.second; }));
         CHECK(without_highlight == 31);
         // Buildings stand with their feet in the ground, which is not the same in the two releases,
@@ -3701,6 +3705,8 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
         std::size_t lit_at_their_edge_alone = 0;
         std::size_t fire_logs_in_two_lights = 0;
         std::size_t carried = 0;
+        std::size_t emitters = 0;
+        std::size_t emitters_left_out = 0;
         std::size_t left_out = 0;
         std::size_t lights_at_a_bone = 0;
         std::size_t bones_outside_their_prop = 0;
@@ -3737,6 +3743,9 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
                                  : std::nullopt;
                 };
                 const auto its_lights = odl::level::carried_lights(prop_lights, prop, kind, bone_position);
+                const auto its_emitter = odl::level::carried_emitter(prop_lights, prop, kind, bone_position);
+                emitters += its_emitter.has_value();
+                emitters_left_out += kind.emitter > 0 && !its_emitter;
                 const auto its_wall_lights = odl::level::wall_lights(prop_lights, prop, kind, bone_position);
                 on_walls.insert(on_walls.end(), its_wall_lights.begin(), its_wall_lights.end());
                 const auto of_its_kind = prop_lights.of(prop.kind, kind.emitter > 0);
@@ -3844,6 +3853,8 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
         CHECK(levels == (steam ? 42 : 40));
         CHECK(fire_logs_in_two_lights == 2);
         CHECK(carried == (steam ? 581 : 567));
+        CHECK(emitters == (steam ? 428 : 417));
+        CHECK(emitters_left_out == 0);
         CHECK(left_out == 0);
         CHECK(lights_at_a_bone == (steam ? 278 : 268));
         CHECK(bones_outside_their_prop == 0);
@@ -3997,6 +4008,72 @@ RELEASE_TEST_CASE("game data: the imported prop lights are of kinds the game has
         CHECK(lights == (steam ? 770 : 756));
         CHECK(hidden_with_lights == 0);
         CHECK(props_that_paint == (steam ? 338 : 327));
+    }
+}
+
+RELEASE_TEST_CASE("game data: every kind of prop that names an emitter has one of the imported table, at a bone its "
+                  "model has") {
+    using odl::data::EffectTable;
+    using odl::data::ModelTable;
+    using odl::data::PropLightTable;
+    using odl::model::Drawable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto models = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
+        const auto table = PropLightTable::parse(read_file(imported_from(root) / PropLightTable::file_name));
+        const auto effects = EffectTable::parse(read_file(imported_from(root) / EffectTable::file_name));
+        const auto kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+
+        CHECK(table.emitter_setups.size() == 16);
+        // The Steam release has its camp fire burn at a bone.
+        CHECK(table.emitter_anchors.size() == (steam ? 38 : 37));
+        const odl::effects::Emitters emitters(effects.emitters, {});
+        std::size_t not_simulated = 0;
+        for (const auto& setup : table.emitter_setups) {
+            REQUIRE(setup.kind < effects.emitters.size());
+            CHECK(setup.scale >= 0.75F);
+            CHECK(setup.scale <= 4.0F);
+            for (const auto& texture : setup.textures) {
+                CHECK((!texture || (*texture < effects.textures.size() && !effects.textures[*texture].empty())));
+            }
+            not_simulated += !emitters.simulated(setup.kind);
+        }
+        // One whose particles circle it, which no prop of a level or of the overworld has.
+        CHECK(not_simulated == 1);
+
+        std::set<std::int16_t> named;
+        std::size_t kinds_with_one = 0;
+        std::size_t at_a_bone = 0;
+        std::size_t without_their_bone = 0;
+        for (std::uint16_t number = 1; number < kinds.count(); ++number) {
+            CAPTURE(number);
+            const auto kind = PropRecord::parse(kinds.record(number));
+            if (kind.emitter <= 0) {
+                continue;
+            }
+            ++kinds_with_one;
+            named.insert(kind.emitter);
+            CHECK(table.emitter_setup(kind.emitter));
+            const auto anchor = table.emitter_anchor(number);
+            if (anchor.bone.empty()) {
+                continue;
+            }
+            ++at_a_bone;
+            REQUIRE(kind.model > 0);
+            REQUIRE(static_cast<std::size_t>(kind.model) < models.models.size());
+            const auto name = ModelTable::opened_file(models.models[static_cast<std::size_t>(kind.model)].file);
+            const auto file = find_file_ignoring_case(*folder, name);
+            REQUIRE(file);
+            const auto drawable = Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
+            without_their_bone += !drawable.bone_position(drawable.initial_pose(), anchor.bone);
+        }
+        CHECK(kinds_with_one == 49);
+        CHECK(named.size() == 14);
+        CHECK(at_a_bone == (steam ? 33 : 32));
+        CHECK(without_their_bone == 0);
     }
 }
 

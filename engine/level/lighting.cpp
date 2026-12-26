@@ -124,32 +124,40 @@ std::optional<float> first_solid(const LevelBsp& bsp, const Vec3& from, const Ve
     return first;
 }
 
+// Where an anchor of a prop's kind is, in world units. Nothing at a bone that the prop's model
+// does not have.
+std::optional<Vec3> position_of(const data::PropAnchor& anchor, const PlacedProp& prop,
+                                const formats::PropRecord& kind, const BonePosition& bone_position) {
+    const float height = (kind.flags & formats::PropRecord::Sized) != 0 ? kind.height : height_without_a_size;
+    const float angle = prop.angles.y / model::angle_units_per_turn * 2.0F * std::numbers::pi_v<float>;
+    const Vec3 ahead{std::sin(angle), 0.0F, std::cos(angle)};
+    const Vec3 aside{std::cos(angle), 0.0F, -std::sin(angle)};
+    Vec3 bone;
+    if (!anchor.bone.empty()) {
+        const auto place = bone_position(anchor.bone);
+        if (!place) {
+            return std::nullopt;
+        }
+        bone = *place;
+    }
+    return bone * anchor.of_bone + prop.position * anchor.of_prop + anchor.offset +
+           Vec3{0.0F, anchor.rise_by_height * height, 0.0F} + ahead * anchor.ahead + aside * anchor.aside;
+}
+
 // The lights of a prop's kind that fall on walls, or those that fall on objects, each with its
 // position in level units.
 std::vector<std::pair<data::PropLight, Vec3>> lights_of(const data::PropLightTable& table, const PlacedProp& prop,
                                                         const formats::PropRecord& kind,
                                                         const BonePosition& bone_position,
                                                         bool on_walls) {
-    const float height = (kind.flags & formats::PropRecord::Sized) != 0 ? kind.height : height_without_a_size;
-    const float angle = prop.angles.y / model::angle_units_per_turn * 2.0F * std::numbers::pi_v<float>;
-    const Vec3 ahead{std::sin(angle), 0.0F, std::cos(angle)};
-    const Vec3 aside{std::cos(angle), 0.0F, -std::sin(angle)};
     std::vector<std::pair<data::PropLight, Vec3>> found;
     for (const auto& light : table.of(prop.kind, kind.emitter > 0)) {
         if (light.on_walls != on_walls) {
             continue;
         }
-        Vec3 bone;
-        if (!light.bone.empty()) {
-            const auto place = bone_position(light.bone);
-            if (!place) {
-                continue;
-            }
-            bone = *place;
+        if (const auto place = position_of(light, prop, kind, bone_position)) {
+            found.emplace_back(light, *place * (1.0F / world_units_per_level_unit));
         }
-        const Vec3 place = bone * light.of_bone + prop.position * light.of_prop + light.offset +
-                           Vec3{0.0F, light.rise_by_height * height, 0.0F} + ahead * light.ahead + aside * light.aside;
-        found.emplace_back(light, place * (1.0F / world_units_per_level_unit));
     }
     return found;
 }
@@ -188,6 +196,16 @@ std::vector<WallLight> wall_lights(const data::PropLightTable& table, const Plac
         made.push_back({place, light.range / world_units_per_level_unit, light.colour});
     }
     return made;
+}
+
+std::optional<CarriedEmitter> carried_emitter(const data::PropLightTable& table, const PlacedProp& prop,
+                                              const formats::PropRecord& kind, const BonePosition& bone_position) {
+    const auto setup = table.emitter_setup(kind.emitter);
+    if (!setup || prop.emitter_stopped) {
+        return std::nullopt;
+    }
+    const auto position = position_of(table.emitter_anchor(prop.kind), prop, kind, bone_position);
+    return position ? std::optional(CarriedEmitter{*position, *setup}) : std::nullopt;
 }
 
 bool has_line_of_sight(const formats::LevelBsp& bsp, const Vec3& from, const Vec3& to,

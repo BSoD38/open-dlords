@@ -63,6 +63,8 @@ struct Emitter {
     formats::Vec3 direction;
     // It emits while this is above 0.
     float seconds_left = 0;
+    // It emits until it is stopped, and a particle of it that ends leaves no emitter.
+    bool lasting = false;
     float seconds_since_a_particle = 0;
     // What follows is its kind's at the emitter's scale.
     float gravity = 0;
@@ -84,6 +86,8 @@ struct EmitterSetup {
     // Each in place of the kind's texture of that place.
     std::array<std::optional<std::uint16_t>, data::EmitterKind::max_textures> textures{};
     float scale = 1.0F;
+    // As the emitter of a prop: see `Emitter::lasting`.
+    bool lasting = false;
 };
 
 // The particle emitters of the game and their particles

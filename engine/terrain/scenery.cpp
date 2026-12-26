@@ -111,6 +111,9 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
                                       light.range * level::world_units_per_level_unit,
                                       light.colour});
         }
+        if (const auto emitter = level::carried_emitter(*tables.lights, placed, kind, bone_position)) {
+            scenery.emitters.push_back(*emitter);
+        }
     }
     if ((kind.flags & formats::PropRecord::StartsOff) != 0) {
         ++scenery.switched_off;

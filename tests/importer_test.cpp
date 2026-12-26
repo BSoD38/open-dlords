@@ -64,6 +64,8 @@ using odl::data::ItemTable;
 using odl::data::LightFactors;
 using odl::data::Model;
 using odl::data::ModelTable;
+using odl::data::PropAnchor;
+using odl::data::PropEmitterSetup;
 using odl::data::PropLight;
 using odl::data::PropLightTable;
 using odl::data::SegmentTable;
@@ -1055,13 +1057,13 @@ TEST_CASE("extract_effects") {
 TEST_CASE("extract_prop_lights") {
     const auto check_the_lights = [](const PropLightTable& table) {
         REQUIRE(table.lights.size() == 5);
-        CHECK(table.lights[0] == PropLight{3, false, "", 0, 1, {0, 96, 0}, 2, 40, 0, {0x30, 0x60, 0x90}, 1024});
-        CHECK(table.lights[1] == PropLight{3, true, "", 0, 1, {}, 0, 0, 12, {0x10, 0x20, 0x30}, 320});
-        CHECK(table.lights[2] == PropLight{5, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xF0, 0xA0, 0x20}, 640});
+        CHECK(table.lights[0] == PropLight{{3, "", 0, 1, {0, 96, 0}, 2, 40, 0}, false, {0x30, 0x60, 0x90}, 1024});
+        CHECK(table.lights[1] == PropLight{{3, "", 0, 1, {}, 0, 0, 12}, true, {0x10, 0x20, 0x30}, 320});
+        CHECK(table.lights[2] == PropLight{{5, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0}, true, {0xF0, 0xA0, 0x20}, 640});
         CHECK(table.lights[3] ==
-              PropLight{5, true, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0, {0xFF, 0xB4, 0x50}, 640, true});
+              PropLight{{5, "Wick", 1, 0, {0, -24, 0}, 0, 0, 0}, true, {0xFF, 0xB4, 0x50}, 640, true});
         CHECK(table.lights[4] ==
-              PropLight{6, false, "Wick02", 0.5F, 0.5F, {10, 0, 0}, 0, 0, 0, {0x00, 0x80, 0xFF}, 2048});
+              PropLight{{6, "Wick02", 0.5F, 0.5F, {10, 0, 0}, 0, 0, 0}, false, {0x00, 0x80, 0xFF}, 2048});
         CHECK(table.usual == LightFactors{1.25F, 0.5F, 0.75F});
         CHECK(table.lit_by_their_models == std::vector<std::uint16_t>{4, 6});
         CHECK(table.without_specular == std::vector<std::uint16_t>{2});
@@ -1069,9 +1071,26 @@ TEST_CASE("extract_prop_lights") {
         CHECK(table.outdoors_without_highlight == std::vector<std::uint16_t>{3});
         CHECK(table.source == odl::data::SourceId{});
     };
+    using Textures = std::array<std::optional<std::uint16_t>, 3>;
 
     SUBCASE("runs the routine for every kind and notes how the position of each light is made, and what it falls on") {
         check_the_lights(extract_prop_lights(image_with_props()));
+    }
+    SUBCASE("notes where a kind's emitter is made, unless at the prop, and the emitters that the records name") {
+        const auto table = extract_prop_lights(image_with_props());
+        CHECK(table.emitter_anchors == std::vector<PropAnchor>{{3, "", 0, 1, {}, 0, 0, 12},
+                                                               {5, "Wick", 1, 0, {0, -24, 0}},
+                                                               {6, "Wick02", 0.5F, 0.5F, {10, 0, 0}}});
+        CHECK(table.emitter_setups ==
+              std::vector<PropEmitterSetup>{{7, 1.0F, Textures{20}},
+                                            {9, 2.5F, Textures{21, 22}},
+                                            {0, 0.75F, Textures{std::nullopt, std::nullopt, 5}}});
+    }
+    SUBCASE("fails on an emitter with a texture that there cannot be") {
+        TestPropCode shape;
+        shape.emitter_texture = -2;
+        CHECK_THROWS_WITH_AS(extract_prop_lights(image_with_props(shape)),
+                             "prop lights: the game makes an emitter in a way the importer does not know", FormatError);
     }
     SUBCASE("takes the usual light factors as the code starts with them") {
         TestPropCode brighter;

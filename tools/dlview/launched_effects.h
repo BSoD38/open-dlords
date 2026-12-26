@@ -7,6 +7,7 @@
 #include "engine/effects/light.h"
 #include "engine/effects/lit_effects.h"
 #include "engine/formats/vec3.h"
+#include "engine/level/lighting.h"
 #include "engine/render/billboard_renderer.h"
 
 #include <array>
@@ -35,7 +36,7 @@ inline constexpr std::array<Launch, 5> launches{{{"fire", odl::effects::LitKind:
 std::optional<odl::effects::LitKind> launch_named(std::string_view name);
 
 // The effects launched and what they have left, with the light of each for a frame and what is
-// drawn of them. Positions are in world units.
+// drawn of them, and the emitters that props carry. Positions are in world units.
 class LaunchedEffects {
 public:
     struct Lit {
@@ -53,6 +54,11 @@ public:
     void launch(odl::effects::LitKind kind, const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
                 const odl::effects::Obstacle& obstacle);
     void advance(float seconds, const odl::effects::Obstacle& obstacle, const odl::formats::Vec3& camera);
+    // The emitter of a prop, which emits until it is removed. Nothing for a kind of emitter that
+    // is not simulated.
+    std::optional<odl::effects::Emitters::Id> add_emitter(const odl::level::CarriedEmitter& emitter);
+    // Its particles stay until they end.
+    void remove_emitter(odl::effects::Emitters::Id id);
     void clear();
 
     const std::vector<Lit>& lights() const { return lights_; }

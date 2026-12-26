@@ -195,7 +195,7 @@ One record per kind of prop: doors, chests, levers, furniture.
 | 0x24 | float | Radius, in world units. Mostly a power of two such as 512, 1024 or 8192 |
 | 0x28 | float | Height, the same kind of value. From the two the game makes the bounding sphere an object has until its bounds are computed from its model's vertices ([model-drawing.md](../systems/model-drawing.md#the-lights-of-an-object)) |
 | 0x2C | float | 0 in every record. Above 0 it would keep the prop from being set down on the ground |
-| 0x3C | i16 | Above 0, an emitter: what streams from the prop, such as a torch's flame. Some [lights of props](prop-lights.md#with-an-emitter) are made only with one |
+| 0x3C | i16 | Above 0, an [emitter](prop-lights.md#the-emitter-of-a-kind) by its number: what streams from the prop, such as a torch's flame. Some [lights of props](prop-lights.md#with-an-emitter) are made only with one |
 
 The rest is not decoded. The 11 records the Steam release adds are placeholders, named
 `DLII MON TEST`: their models are creatures the release has no files for.

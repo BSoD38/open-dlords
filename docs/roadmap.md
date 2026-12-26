@@ -77,7 +77,11 @@
       imported from the executables ([formats/effect-table.md](formats/effect-table.md)),
       and how the game draws their sprites, glows, trails and particles
       ([systems/effect-drawing.md](systems/effect-drawing.md))
-- [ ] The emitters of props: the flames and the smoke of torches and fires
+- [x] The emitters of props, the flames of torches and fires and the columns of shadow:
+      which emitter a kind of prop carries and where, imported from the executables
+      ([formats/prop-lights.md](formats/prop-lights.md#the-emitter-of-a-kind))
+- [ ] The emitters that items and creatures carry, and the events that stop and start the
+      emitter of a prop
 - [ ] The particles that circle their emitter, those drawn as a chain, and those that are
       lit or sorted by depth
 - [ ] The kinds of effect besides the eight that are lit
@@ -261,6 +265,13 @@
       the moon's circle half a day apart being the plain choice, and whether the light of
       the day should then come from it, where the game's comes from the same side at every
       hour ([systems/model-drawing.md](systems/model-drawing.md#the-sun))
+- [ ] The lights of props on the ground of the overworld, off unless the player turns it
+      on. Neither release lights the ground with them: a camp fire or a lantern lights the
+      props and the creatures beside it and not the ground it stands on, which takes the
+      party's light and the light of effects alone
+      ([systems/terrain-drawing.md](systems/terrain-drawing.md#lights)). To weigh: how far
+      such a light reaches on the ground and how bright it is there, which the game has no
+      numbers for, and how many the ground takes in a frame, where the game takes 16
 - [ ] The towns' levels by day in the Collector's Edition, which look as they do at night,
       in the original game as well: the lamps burn, the windows are lit and the streets are
       dark. A level's lighting is computed once, and only the colour of the fog and the sky

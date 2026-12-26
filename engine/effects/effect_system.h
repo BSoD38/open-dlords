@@ -44,6 +44,7 @@ public:
     const std::vector<LitEffect>& alive() const { return lit_.alive(); }
     unsigned burst_frames() const { return lit_.burst_frames(); }
     const Emitters& emitters() const { return emitters_; }
+    Emitters& emitters() { return emitters_; }
     // Appends what there is to draw, in the order to draw it in. A particle is where it will
     // be once the time gone by since the emitters' last step is over.
     void billboards(std::vector<Billboard>& to) const;

@@ -166,13 +166,21 @@ made, if there is one. One that ended at a surface aims it the way the surface f
 kind says, drawn from the latest to the earliest. A particle is at full opacity up to 0.8 of
 the farthest depth, 39,322 units, and fades out from there to the farthest.
 
+**The emitter of a prop.** A torch, a brazier or a fire is a prop that carries an emitter
+of one of these kinds, as its record says. That emitter lasts: its time does not run down,
+its particles leave no next kind, and the game runs it for 3 seconds as it makes the prop
+and from then on only in the frames that draw the prop. Which emitter a kind of prop has and
+where is on the page of the [prop lights](../formats/prop-lights.md#the-emitter-of-a-kind).
+
 ## What the code here does
 
 `odl::effects::Emitters` holds the emitters and their particles, and
 `odl::effects::EffectSystem` the effects with what they show: it launches an effect, runs it
 with the emitters that follow it, makes those of its end, and gives the billboards of a
 frame in the order to draw them. `odl::render::BillboardRenderer` draws billboards, and
-[the viewer](../viewer.md#effects) shows the five effects that it can launch.
+[the viewer](../viewer.md#effects) shows the five effects that it can launch. An emitter made
+with `EmitterSetup::lasting` is a prop's, `odl::level::carried_emitter` says which one a prop
+has and where, and the viewer makes those of the props of a level and of the overworld.
 
 This is what differs from the game:
 
@@ -197,17 +205,26 @@ This is what differs from the game:
   test is done in the pixel shader, and the texture coordinates are scaled there to end on
   the last texel.
 - **Its own random numbers**, one sequence that starts the same in every run.
+- **The emitters of props all run**, in view or not, where the game runs one only in a
+  frame that draws its prop.
+- **A level's emitters are run ahead in steps.** Where the game runs the emitter of a new
+  prop once, for a frame of 3 seconds, the viewer has the emitters of a level take the 180
+  steps of that time, those of the two kinds that the game leaves out too. On the overworld
+  it runs none ahead: a flame fills in once its block is loaded.
 
 What is not done:
 
 - The kinds whose particles circle their emitter (flags 0x40 and 0x80) and the kind drawn as
   a chain (0x200) are not simulated: no emitter is made of them. None of the five effects
-  that can be launched uses one.
+  that can be launched uses one. One kind of prop does, of which the overworld has one.
 - Particles are not lit like objects (0x200000) and not sorted by depth (0x8000000).
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
 - The other kinds of effect, which are most of them, and the three trails that go with
   some of them.
-- The emitters of props: the flames of torches and fires.
+- The emitter that one kind of prop gets one time in two, and the emitters of anything
+  but props, such as an item that lies in the world.
+- An emitter is made with its prop and stays as it is: nothing here hides or shows a prop
+  as an event of the game does, which stops and starts its emitter.
 
 ## Open points
 

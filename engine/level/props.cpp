@@ -64,7 +64,7 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
         placed.props.push_back({object.number, number, position, object.angles,
                                 model::world_transform(position, object.angles, models.models[number].scale),
                                 object.options[0] != 0 || (kind.flags & formats::PropRecord::StartsOff) != 0,
-                                has_second ? std::optional(second) : std::nullopt});
+                                has_second ? std::optional(second) : std::nullopt, object.options[0] != 0});
     }
     return placed;
 }

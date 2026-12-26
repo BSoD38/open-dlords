@@ -46,6 +46,19 @@ void LaunchedEffects::advance(float seconds, const effects::Obstacle& obstacle, 
     show_the_frame();
 }
 
+std::optional<effects::Emitters::Id> LaunchedEffects::add_emitter(const level::CarriedEmitter& emitter) {
+    // shortcut: every emitter takes every step, where the game runs one only while its prop is
+    // drawn; skip those out of view if a level with hundreds of them costs too much.
+    // The game makes the emitter of a prop pointing up, whichever way its kind points.
+    return effects_.emitters().make(
+        emitter.setup.kind, emitter.position,
+        {formats::Vec3{0.0F, 1.0F, 0.0F}, emitter.setup.textures, emitter.setup.scale, true});
+}
+
+void LaunchedEffects::remove_emitter(effects::Emitters::Id id) {
+    effects_.emitters().stop(id);
+}
+
 void LaunchedEffects::clear() {
     effects_.clear();
     flickers_.clear();

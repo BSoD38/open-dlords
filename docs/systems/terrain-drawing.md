@@ -324,14 +324,15 @@ what is said of [such a prop](#a-prop) holds for it but for this:
   is in and on them, such as chests, tables, levers, signs and lanterns, stands on their
   floors, up to 19,000 units above the ground under it.
 - **Switched off.** Five are of kinds that [start switched off](../formats/level.md#props)
-  and are not drawn.
+  and are not drawn. Each has an emitter, which emits all the same.
 
 209 kinds are placed. Eight are trees and bushes with [leaves](model-drawing.md#leaves).
 The models of 15 have animations, a chest's lid and a flag's cloth among them, and such a
 prop [starts in its first one](prop-animation.md#a-new-prop) and loops it. Ten of the
-placed models move so. Sixteen kinds have an emitter, for the fire of
-a camp or the flame of a torch, a lantern or a fire pot, and most of those carry a
-[light](../formats/prop-lights.md).
+placed models move so. Nineteen kinds have an
+[emitter](../formats/prop-lights.md#the-emitter-of-a-kind), for the fire of a camp or the
+flame of a torch, a lantern or a fire pot, and most of those carry a
+[light](../formats/prop-lights.md). 112 props are of them.
 
 A prop whose bounding sphere has a radius of 4,096 units or more is also put on a list of 256
 at the most (`00530290`). [A frame](#which-props-a-frame-draws) takes from it the props whose

@@ -583,8 +583,10 @@ game. What is not the game's:
   the lights.
 - A prop that the game [sets down](../formats/level.md#props) is where it comes to rest,
   and its lights are where that puts them.
-- The sprites of flames, and occlusion by walls: every prop of the level is drawn in
-  every frame.
+- The flame of a torch or a fire is the
+  [emitter](../formats/prop-lights.md#the-emitter-of-a-kind) that the prop carries, which
+  the viewer makes and draws with the [effects](effect-drawing.md).
+- Occlusion by walls: every prop of the level is drawn in every frame.
 
 `LevelMesh` also holds the water: the faces that make surfaces in the game, after the walls,
 with the bump-map coordinates above in place of a wall's texture coordinates and with their

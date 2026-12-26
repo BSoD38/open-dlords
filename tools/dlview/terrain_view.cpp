@@ -403,6 +403,10 @@ public:
                 if (away > far + unload_margin) {
                     renderer_.drop_block(block);
                     scenery_.drop_block(block);
+                    if (const auto dropped = block_emitters_.extract(block)) {
+                        std::for_each(dropped.mapped().begin(), dropped.mapped().end(),
+                                      [&](effects::Emitters::Id id) { effects_.remove_emitter(id); });
+                    }
                 }
             } else if (away <= far) {
                 missing.emplace_back(away, block);
@@ -446,6 +450,15 @@ public:
                                       block.monsters.dressed);
                 scenery_.set_items(block.number, block.items.items);
                 scenery_.set_cover(block.number, block.cover.sprites);
+                // shortcut: no warm-up as in a level, so a flame fills in over its particles'
+                // life once its block is loaded; step the new emitters alone if that shows.
+                for (const auto* scenery : {&block.scenery, &block.placed}) {
+                    for (const auto& emitter : scenery->emitters) {
+                        if (const auto id = effects_.add_emitter(emitter)) {
+                            block_emitters_[block.number].push_back(*id);
+                        }
+                    }
+                }
             }
             props_left_out_ += block.scenery.refused + block.scenery.without_model;
             props_left_out_ += block.placed.refused + block.placed.without_model;
@@ -758,6 +771,8 @@ private:
     mutable std::map<std::size_t, formats::TerrainGrid> grids_;
     terrain::BlockLoader loader_;
     LaunchedEffects effects_;
+    // The emitters of the props of each block that has any.
+    std::map<std::uint32_t, std::vector<effects::Emitters::Id>> block_emitters_;
 };
 
 } // namespace

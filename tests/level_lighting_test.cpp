@@ -308,12 +308,12 @@ TEST_CASE("lighting_of takes a light that a prop carries through a wall") {
 
 TEST_CASE("carried_lights creates the lights of a prop's kind at the positions the game gives them") {
     data::PropLightTable table;
-    table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 51, 0}, 1024},
-                    {3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 180, 80}, 1024, true},
-                    {3, true, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0, {0, 255, 102}, 640},
-                    {3, true, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0, {255, 180, 80}, 320, true},
-                    {4, false, "", 0, 1, {}, 0, 160, 32, {255, 255, 255}, 320},
-                    {5, false, "Wick", 0.5F, 0.5F, {16, 0, 0}, 0, 0, 0, {255, 255, 255}, 800}};
+    table.lights = {{{3, "", 0, 1, {0, 96, 0}, 2, 0, 0}, false, {255, 51, 0}, 1024},
+                    {{3, "", 0, 1, {0, 96, 0}, 2, 0, 0}, false, {255, 180, 80}, 1024, true},
+                    {{3, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0}, true, {0, 255, 102}, 640},
+                    {{3, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0}, true, {255, 180, 80}, 320, true},
+                    {{4, "", 0, 1, {}, 0, 160, 32}, false, {255, 255, 255}, 320},
+                    {{5, "Wick", 0.5F, 0.5F, {16, 0, 0}, 0, 0, 0}, false, {255, 255, 255}, 800}};
     level::PlacedProp prop;
     prop.kind = 3;
     prop.position = {1600, 320, -480};
@@ -387,9 +387,9 @@ TEST_CASE("carried_lights creates the lights of a prop's kind at the positions t
 
 TEST_CASE("wall_lights makes the lights that a prop's kind bakes into the lightmap, apart from those it carries") {
     data::PropLightTable table;
-    table.lights = {{3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 51, 0}, 1024},
-                    {3, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 180, 80}, 1024, true},
-                    {3, true, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0, {0, 255, 102}, 640, true}};
+    table.lights = {{{3, "", 0, 1, {0, 96, 0}, 2, 0, 0}, false, {255, 51, 0}, 1024},
+                    {{3, "", 0, 1, {0, 96, 0}, 2, 0, 0}, false, {255, 180, 80}, 1024, true},
+                    {{3, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0}, true, {0, 255, 102}, 640, true}};
     level::PlacedProp prop;
     prop.kind = 3;
     prop.position = {1600, 320, -480};
@@ -414,6 +414,56 @@ TEST_CASE("wall_lights makes the lights that a prop's kind bakes into the lightm
         CHECK(lights[1] == level::WallLight{{101, 23, -28}, 40, {0, 255, 102}});
         CHECK(level::wall_lights(table, prop, kind, no_bones).size() == 1);
         CHECK(level::carried_lights(table, prop, kind, wick).size() == 1);
+    }
+}
+
+TEST_CASE("carried_emitter is the emitter that a prop's record names, where the game makes it for the prop's kind") {
+    data::PropLightTable table;
+    table.emitter_anchors = {{3, "Wick", 1, 0, {0, -32, 0}}, {4, "", 0, 1, {0, 96, 0}, 2, 160, 32}};
+    table.emitter_setups = {{7, 1.0F, {{20}}}, {9, 2.5F, {{21, 22}}}};
+    level::PlacedProp prop;
+    prop.kind = 4;
+    prop.position = {1600, 320, -480};
+    // A quarter turn about the up axis: ahead is along x, and aside against z.
+    prop.angles = {0, 256, 0};
+    formats::PropRecord kind;
+    kind.flags = formats::PropRecord::Sized;
+    kind.height = 64.0F;
+    kind.emitter = 2;
+    const level::BonePosition no_bones = [](std::string_view) { return std::optional<formats::Vec3>(); };
+    const level::BonePosition wick = [](std::string_view bone) {
+        return bone == "Wick" ? std::optional(formats::Vec3{10, 20, 30}) : std::nullopt;
+    };
+
+    SUBCASE("in world units, by the anchor of the prop's kind") {
+        const auto emitter = level::carried_emitter(table, prop, kind, no_bones);
+        REQUIRE(emitter);
+        // 96 and twice 64 above the prop, 160 ahead of it and 32 to its side.
+        CHECK(emitter->position.x == doctest::Approx(1760.0));
+        CHECK(emitter->position.y == doctest::Approx(544.0));
+        CHECK(emitter->position.z == doctest::Approx(-512.0));
+        CHECK(emitter->setup == table.emitter_setups[1]);
+    }
+    SUBCASE("at the prop for a kind without an anchor") {
+        prop.kind = 9;
+        CHECK(level::carried_emitter(table, prop, kind, no_bones) ==
+              level::CarriedEmitter{prop.position, table.emitter_setups[1]});
+    }
+    SUBCASE("at a bone, and not made where the prop's model does not have it") {
+        prop.kind = 3;
+        CHECK(level::carried_emitter(table, prop, kind, wick) ==
+              level::CarriedEmitter{{10, -12, 30}, table.emitter_setups[1]});
+        CHECK(!level::carried_emitter(table, prop, kind, no_bones));
+    }
+    SUBCASE("none for a record that names none or one that the table lacks, and for a prop whose emitter is stopped") {
+        kind.emitter = 0;
+        CHECK(!level::carried_emitter(table, prop, kind, no_bones));
+        kind.emitter = 3;
+        CHECK(!level::carried_emitter(table, prop, kind, no_bones));
+        kind.emitter = 1;
+        CHECK(level::carried_emitter(table, prop, kind, no_bones));
+        prop.emitter_stopped = true;
+        CHECK(!level::carried_emitter(table, prop, kind, no_bones));
     }
 }
 

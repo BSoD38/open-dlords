@@ -53,6 +53,20 @@ std::vector<PointLight> carried_lights(const data::PropLightTable& table, const 
 std::vector<WallLight> wall_lights(const data::PropLightTable& table, const PlacedProp& prop,
                                    const formats::PropRecord& kind, const BonePosition& bone_position);
 
+// The particle emitter that the game gives a prop when it makes the prop.
+struct CarriedEmitter {
+    // In world units.
+    formats::Vec3 position;
+    data::PropEmitterSetup setup;
+
+    bool operator==(const CarriedEmitter&) const = default;
+};
+
+// Nothing for a prop whose kind names no emitter that `table` has, for one whose emitter is
+// stopped, and for an emitter at a bone that the prop's model does not have.
+std::optional<CarriedEmitter> carried_emitter(const data::PropLightTable& table, const PlacedProp& prop,
+                                              const formats::PropRecord& kind, const BonePosition& bone_position);
+
 // Line of sight: whether no solid of the level lies between two points. `placements[i]` is the
 // transform of model i of the level; a model without one is where the file has it, a door shut.
 bool has_line_of_sight(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,

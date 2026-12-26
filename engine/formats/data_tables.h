@@ -160,8 +160,8 @@ struct PropRecord {
         Grounded = 0x20,
         // Breaks when a member of the party strikes it: it turns on, as its second model.
         Breakable = 0x4000,
-        // Starts switched off: the game does not draw the prop, nor run its emitter, until
-        // something switches it on.
+        // Starts switched off: the game does not draw the prop until something switches it on.
+        // An emitter that it has emits all the same.
         StartsOff = 0x40000,
     };
 

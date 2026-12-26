@@ -31,6 +31,7 @@ struct KindOf {
     std::uint32_t flags = 0;
     float radius = 0;
     float height = 0;
+    std::int16_t emitter = 0;
 };
 
 // A table of prop kinds numbered from 1.
@@ -40,6 +41,7 @@ formats::RecordTable kinds_of(const std::vector<KindOf>& kinds) {
     for (const auto& kind : kinds) {
         ByteBuilder record;
         record.fixed_text("prop", 22).i16(kind.model).pad_to(0x20).u32(kind.flags).f32(kind.radius).f32(kind.height);
+        record.pad_to(0x3C).i16(kind.emitter);
         table.append(record.pad_to(formats::PropRecord::size));
     }
     return formats::RecordTable::parse(table.bytes, formats::PropRecord::size);
@@ -318,17 +320,20 @@ TEST_CASE("a prop of a kind that has no specular highlight where there is terrai
     CHECK_FALSE(scenery.props[0].factors.has_value());
 }
 
-TEST_CASE("a prop of the overworld carries the lights of its kind, in world units") {
+TEST_CASE("a prop of the overworld carries the lights and the emitter of its kind, in world units") {
     constexpr std::uint32_t sized = formats::PropRecord::Sized;
-    const auto kinds = kinds_of({{1, sized, 0.0F, 64.0F}, {2}, {1, formats::PropRecord::StartsOff}, {2}});
+    const auto kinds =
+        kinds_of({{1, sized, 0.0F, 64.0F}, {2}, {1, formats::PropRecord::StartsOff, 0.0F, 0.0F, 2}, {2}});
     const auto models = models_of({{"", 1.0F}, {"lamp.grn", 2.0F}, {"torch.grn", 4.0F}});
     const std::vector<formats::Vec3> cube{{-1, -1, -1}, {1, 1, 1}};
     data::PropLightTable carried;
-    carried.lights = {{1, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 51, 0}, 4096},
-                      {1, false, "", 0, 1, {0, 96, 0}, 2, 0, 0, {255, 180, 80}, 1024, true},
-                      {2, false, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0, {0, 255, 102}, 640},
-                      {3, false, "", 0, 1, {}, 0, 160, 32, {255, 255, 255}, 320},
-                      {4, false, "Flame", 1, 0, {}, 0, 0, 0, {255, 255, 255}, 320}};
+    carried.lights = {{{1, "", 0, 1, {0, 96, 0}, 2, 0, 0}, false, {255, 51, 0}, 4096},
+                      {{1, "", 0, 1, {0, 96, 0}, 2, 0, 0}, false, {255, 180, 80}, 1024, true},
+                      {{2, "Wick", 1, 0, {0, -32, 0}, 0, 0, 0}, false, {0, 255, 102}, 640},
+                      {{3, "", 0, 1, {}, 0, 160, 32}, false, {255, 255, 255}, 320},
+                      {{4, "Flame", 1, 0, {}, 0, 0, 0}, false, {255, 255, 255}, 320}};
+    carried.emitter_anchors = {{3, "", 0, 1, {0, 40, 0}}};
+    carried.emitter_setups = {{7, 1.0F, {{20}}}, {9, 2.5F, {{21, 22}}}};
     std::vector<std::pair<std::size_t, std::string>> asked;
     terrain::SceneryTables tables{kinds, models, [&](std::size_t) { return &cube; }};
     tables.lights = &carried;
@@ -355,6 +360,7 @@ TEST_CASE("a prop of the overworld carries the lights of its kind, in world unit
     CHECK(scenery.lights[1].colour == level::Colour{0.0F, 1.0F, 0.4F});
     CHECK_FALSE(scenery.lights[1].special);
     CHECK(asked == std::vector<std::pair<std::size_t, std::string>>{{2, "Wick"}});
+    CHECK(scenery.emitters.empty());
 
     SUBCASE("a light at a bone that the model does not have is not made") {
         const auto without =
@@ -362,7 +368,7 @@ TEST_CASE("a prop of the overworld carries the lights of its kind, in world unit
         CHECK(without.props.size() == 1);
         CHECK(without.lights.empty());
     }
-    SUBCASE("a prop that starts switched off carries its lights all the same") {
+    SUBCASE("a prop that starts switched off carries its lights and its emitter all the same") {
         // A quarter turn about the up axis: ahead is along x, and aside against z.
         const auto off = terrain::scenery_of(std::vector{prop(3, {1000, 50, 2000}, {0, 256, 0})}, block, grid, tables,
                                              shades({}, 40));
@@ -370,6 +376,11 @@ TEST_CASE("a prop of the overworld carries the lights of its kind, in world unit
         CHECK(off.switched_off == 1);
         REQUIRE(off.lights.size() == 1);
         CHECK(off.lights[0].position.x == doctest::Approx(corner + 1160.0));
+        REQUIRE(off.emitters.size() == 1);
+        CHECK(off.emitters[0].position.x == doctest::Approx(corner + 1000.0));
+        CHECK(off.emitters[0].position.y == doctest::Approx(90.0));
+        CHECK(off.emitters[0].position.z == doctest::Approx(corner + 2000.0));
+        CHECK(off.emitters[0].setup == carried.emitter_setups[1]);
         CHECK(off.lights[0].position.y == doctest::Approx(50.0));
         CHECK(off.lights[0].position.z == doctest::Approx(corner + 1968.0));
         CHECK(off.lights[0].range == 320.0F);
@@ -395,8 +406,8 @@ TEST_CASE("a prop of the overworld carries the lights of its kind, in world unit
         const auto few = kinds_of({{0}, {9}});
         const terrain::SceneryTables refusing{few, models, [&](std::size_t) { return &cube; }, {}, {}, &carried,
                                               tables.bone_position};
-        carried.lights = {{1, false, "", 0, 1, {}, 0, 0, 0, {255, 255, 255}, 320},
-                          {2, false, "", 0, 1, {}, 0, 0, 0, {255, 255, 255}, 320}};
+        carried.lights = {{{1, "", 0, 1, {}, 0, 0, 0}, false, {255, 255, 255}, 320},
+                          {{2, "", 0, 1, {}, 0, 0, 0}, false, {255, 255, 255}, 320}};
         const auto none =
             terrain::scenery_of(std::vector{prop(1, {}), prop(2, {})}, block, grid, refusing, shades({}, 40));
         CHECK(none.without_model == 1);

@@ -430,15 +430,18 @@ it (`0050e7e0`):
   [monsters-and-items.md](../systems/monsters-and-items.md#setting-an-object-down). It does
   so before it makes the prop's [lights](prop-lights.md), which are so where the prop comes
   to rest. The Steam release has the same rule (`00533980`).
-- A prop with option byte 0 set is made and never drawn.
-- A prop whose record has flag `0x40000` **starts switched off**. The game clears the byte
-  of the prop that says it is shown or, where the record names an emitter, stops the
-  emitter, and the routine that draws a prop (`0048e030`) skips one whose emitter is
-  stopped. Something has to switch such a prop on, and a saved game keeps for each prop
-  whether it is shown (`00512f80`). 283 of the 3,650 props of the Collector's Edition are of
-  nine such kinds: 213 gates of shadow, and fires and vapours that come on later. None of
-  them has option byte 0 set. Most of these records name the model of a padlock, which so is
-  not seen where they are placed.
+- A prop with option byte 0 set is made and never drawn, and an emitter that its kind names
+  is stopped.
+- A prop whose record has flag `0x40000` **starts switched off**: the routine that draws a
+  prop (`0048e030`) does not draw its model. For a kind without an emitter the game clears
+  the byte of the prop that says it is shown. Something has to switch such a prop on, and a
+  saved game keeps for each prop whether it is shown (`00512f80`). For a kind with an emitter
+  it marks the emitter, and the [emitter](prop-lights.md#the-emitter-of-a-kind) emits all
+  the same: such a prop is an emitter without a model. 283 of the 3,650 props of the
+  Collector's Edition are of nine such kinds, and 236 of them, of seven kinds, have an
+  emitter: 213 gates of shadow, and fires and vapours. None of them has option byte 0 set.
+  Most of these records name the model of a padlock, which so is not seen where they are
+  placed.
 
 Most props are stored on that ground already. 1,875 props in the levels of the Collector's
 Edition are of such a kind, and the option byte keeps 15 of them in their places. 502 of the

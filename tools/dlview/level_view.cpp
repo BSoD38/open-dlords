@@ -57,6 +57,8 @@ constexpr float camera_height_over_feet = 64.0F + camera_height_over_waypoint;
 constexpr double flickers_per_second = 60.0;
 // How far ahead of the camera a prop can be operated, in level units.
 constexpr float reach = 640.0F;
+// The game runs the emitter of a prop it has just made for this long (1.5C `0050bd00`).
+constexpr float prop_emitter_warm_up_seconds = 3.0F;
 
 float aspect(VkExtent2D size) {
     return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
@@ -107,6 +109,7 @@ public:
         effects_.clear();
         place_models();
         load_props();
+        effects_.advance(prop_emitter_warm_up_seconds, solids_in_the_way(), in_world_units(camera.position));
         if (options_.props_on) {
             operate_every_prop();
         }
@@ -555,6 +558,9 @@ private:
             lights_.insert(lights_.end(), carried.begin(), carried.end());
             for (const auto& light : level::wall_lights(models_->prop_lights(), prop, kind, bone_position)) {
                 level::paint(level_.mesh, level_.solids, light);
+            }
+            if (const auto emitter = level::carried_emitter(models_->prop_lights(), prop, kind, bone_position)) {
+                effects_.add_emitter(*emitter);
             }
         }
 

@@ -392,9 +392,9 @@ TEST_CASE("a loader gives each block the lights that its props carry, at the bon
     };
     reads.placements = {placed_in(3, 1, 1000.0F, 950.0F, 2000.0F), placed_in(4, 3, 3000.0F, 250.0F, 4000.0F)};
     Models models;
-    models.prop_lights.lights = {{1, false, "Flame", 1, 0, {}, 0, 0, 0, {255, 255, 255}, 2000},
-                                 {1, false, "Wick", 1, 0, {}, 0, 0, 0, {255, 255, 255}, 2000},
-                                 {3, false, "", 0, 1, {0, 100, 0}, 0, 0, 0, {255, 0, 0}, 1000}};
+    models.prop_lights.lights = {{{1, "Flame", 1, 0, {}, 0, 0, 0}, false, {255, 255, 255}, 2000},
+                                 {{1, "Wick", 1, 0, {}, 0, 0, 0}, false, {255, 255, 255}, 2000},
+                                 {{3, "", 0, 1, {0, 100, 0}, 0, 0, 0}, false, {255, 0, 0}, 1000}};
     terrain::BlockLoader loader(reads.source(), noise(), models.source());
     const std::vector<std::uint32_t> wanted{3, 4};
     loader.request(wanted);

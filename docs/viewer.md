@@ -291,14 +291,14 @@ What is not there yet:
 - What turns a prop on in the game: its switches, containers, events and traps. The four
   kinds of talking heads that the game eases from one animation to the next change at once
   here.
-- The sprites and flames that go with a prop, such as a torch's flame and the fire on the
-  logs of a fireplace, which are dark here but for the glow of the light at their heart.
-  The leaves of a tree in a pot are drawn.
+- The sprites that go with a prop. Its flame is drawn, as the [emitter](#effects) it
+  carries, and so are the leaves of a tree in a pot.
 - Monsters that hide, and what the game has a monster do.
 
-Props the game makes without drawing them, or switched off, are skipped. A prop whose model
-the install has no file for is skipped too, and the viewer says how many: the Steam release
-has such props in its level `BSP_BLANK`.
+Props the game makes without drawing them, or switched off, are skipped, but for the
+emitter of one that is switched off. A prop whose model the install has no file for is
+skipped too, and the viewer says how many: the Steam release has such props in its level
+`BSP_BLANK`.
 
 ## The overworld
 
@@ -439,7 +439,6 @@ frame rate over the last half second.
 What is not there yet:
 
 - Monsters that hide, as in a level.
-- The fire and the flames of the props.
 - The fading of a prop, a monster or an item near the view distance: it is drawn or not.
 - The Steam release's weather beyond [its sky and the colour of its fog](#the-sky).
 - The camera goes through the ground and under the water, which it sees from below.
@@ -504,6 +503,15 @@ give the walls, the ground and the models around them
 | 4 | `orb` | An orb between two jets of sparks that turn about it, which flies slowly for five seconds at most and ends in a flare |
 | 5 | `swirl` | A swirl, a column of large particles which stays for three seconds and leaves a flare above itself |
 
+The viewer also makes the emitter that a prop carries, the flame of a torch or a fire or a
+column of shadow, for the props of a level and for those of the overworld's loaded blocks
+([formats/prop-lights.md](formats/prop-lights.md#the-emitter-of-a-kind)). A level's emitters
+are run for 3 seconds before its first frame, as the game runs each when it makes its prop.
+On the overworld a flame fills in once its block is loaded. A prop that starts switched off
+shows its emitter without its model, and one that its level's record hides has none. The
+emitters stay when the props are hidden with their key; `--no-props` leaves them out with
+the props.
+
 The textures and the kinds of particle emitter are those of the imported
 [table](formats/effect-table.md); a texture is read from the install when an effect first
 shows it. One that the install lacks or that cannot be read is reported once, and what it
@@ -525,7 +533,8 @@ What is not there yet:
 
 - The other kinds of effect, and the particles that the code does not simulate
   ([systems/effect-drawing.md](systems/effect-drawing.md#what-the-code-here-does)).
-- The flames and the smoke of props, which are emitters of the same kinds.
+- The emitter of a prop being stopped and started as an event hides and shows the prop,
+  and the emitters of items and creatures.
 - Props and creatures stopping what flies, which goes through them.
 
 ## The camera
@@ -585,7 +594,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::level::placed_creatures`, `placed_items`, `resting_position` | The monsters and the items of a level's object file, each with what it is drawn as and where the game puts it, and where an object that the game sets down comes to rest |
 | `odl::level::bounding_sphere_of` | The bounding sphere the game computes for a placed model, by which it chooses the model's lights |
 | `odl::level::point_lights`, `has_line_of_sight`, `lighting_of` | The lights of a level's files, whether a wall occludes one point from another, and the lights the game chooses for an object in the level |
-| `odl::level::carried_lights`, `bone_world_position` | The lights that the game gives a placed prop, and the world-space position of a bone of its model |
+| `odl::level::carried_lights`, `carried_emitter`, `bone_world_position` | The lights and the particle emitter that the game gives a placed prop, and the world-space position of a bone of its model |
 | `odl::level::wall_lights`, `paint` | The lights that a placed prop paints on the walls, and their painting on a level's lightmap |
 | `odl::level::LevelMesh` | The walls of a level as triangles with texture and lightmap coordinates, in batches by door and texture, its water, and the level's lightmap as one atlas |
 | `odl::formats::read_bmp_with_alpha`, `read_indexed_bmp` | The images of the water as the game takes them: one with the alpha of its fourth bytes, one as a raw height map |

@@ -328,6 +328,26 @@ TEST_CASE("where a particle ends, an emitter of the kind that follows its own is
     CHECK(emitters.alive()[0].direction == Vec3{1.0F, 0.0F, 0.0F});
 }
 
+TEST_CASE("a lasting emitter emits until it is stopped, and its particles leave no emitter where they end") {
+    auto kind = jet();
+    kind.next = 1;
+    auto emitters = emitters_of({kind, jet()});
+    effects::EmitterSetup setup;
+    setup.lasting = true;
+    const auto id = emitters.make(0, {}, setup);
+    REQUIRE(id);
+    // Ten lives of a particle, where the kind's emitter lasts less than one step.
+    take_steps(emitters, 360);
+    REQUIRE(emitters.alive().size() == 1);
+    CHECK(emitters.alive()[0].kind == 0);
+    CHECK(emitters.alive()[0].particles.size() == 1);
+    emitters.stop(*id);
+    take_steps(emitters, 1);
+    CHECK(emitters.alive().size() == 1);
+    take_steps(emitters, 36);
+    CHECK(emitters.alive().empty());
+}
+
 TEST_CASE("the flags of a kind change the texture, the size, the speed and the opacity of its particles") {
     using namespace effects::emitter_flag;
     const auto particle_of = [](std::uint32_t flags, int steps) {
