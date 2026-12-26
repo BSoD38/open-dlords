@@ -24,28 +24,40 @@ struct InRange {
 
 BesideTheSun lights_beside_the_sun(std::span<const ObjectLight> lights, const formats::Vec3& centre, float radius,
                                    const data::LightFactors& factors) {
-    InRange special;
-    std::array<InRange, BesideTheSun::max_lights> others{};
-    for (std::size_t i = 0; i < lights.size(); ++i) {
+    const auto in_range = [&](std::size_t i) {
         const auto& light = lights[i];
         const formats::Vec3 away{light.position.x - centre.x, light.position.y - centre.y,
                                  light.position.z - centre.z};
         const float distance = std::sqrt(away.x * away.x + away.y * away.y + away.z * away.z);
+        InRange found;
         if (!(distance - radius < light.range)) {
-            continue;
+            return found;
         }
-        InRange found{i, std::max(light.range, min_range), {}, 0.0F};
+        found = {i, std::max(light.range, min_range), {}, 0.0F};
         const float left = std::max(found.range - distance, 0.0F);
         for (std::size_t part = 0; part < 3; ++part) {
             found.at_centre[part] = left * light.colour[part] / found.range;
         }
         found.strength = std::sqrt(found.at_centre[0] * found.at_centre[0] + found.at_centre[1] * found.at_centre[1] +
                                    found.at_centre[2] * found.at_centre[2]);
-        if (light.special) {
-            if (found.strength > special.strength) {
+        return found;
+    };
+    InRange special;
+    for (std::size_t i = 0; i < lights.size(); ++i) {
+        if (lights[i].special) {
+            if (const auto found = in_range(i); found.strength > special.strength) {
                 special = found;
             }
-        } else if (found.strength > others[0].strength) {
+        }
+    }
+    const bool special_main = special.strength >= 0.0F;
+    std::array<InRange, BesideTheSun::max_lights> others{};
+    for (std::size_t i = 0; i < lights.size(); ++i) {
+        if (special_main && i == special.source) {
+            continue;
+        }
+        const auto found = in_range(i);
+        if (found.strength > others[0].strength) {
             others[1] = others[0];
             others[0] = found;
         } else if (found.strength > others[1].strength) {
@@ -61,7 +73,7 @@ BesideTheSun lights_beside_the_sun(std::span<const ObjectLight> lights, const fo
                                          {colour[0] * factors.diffuse, colour[1] * factors.diffuse,
                                           colour[2] * factors.diffuse}};
     };
-    if (special.strength >= 0.0F) {
+    if (special_main) {
         beside.special_main = true;
         take(special);
         for (std::size_t part = 0; part < 3; ++part) {

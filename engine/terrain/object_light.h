@@ -25,8 +25,9 @@ struct ObjectLight {
 
 // The lights of an object of the overworld besides its sunlight, as the game chooses them before
 // it draws the object (1.5C `0048d480`, `00412500`, `00412820`): the two most intense at the
-// object's centre, or the most intense special light and the most intense of the others. They
-// are summed as docs/systems/model-drawing.md has it, with the sun before them.
+// object's centre, or the most intense special light and the most intense of the others, the
+// other special lights among them. They are summed as docs/systems/model-drawing.md has it, with
+// the sun before them.
 struct BesideTheSun {
     // With the sun an object has three lights.
     static constexpr std::size_t max_lights = 2;

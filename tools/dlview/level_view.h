@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/effects/light.h"
 #include "engine/render/device.h"
 
 #include <glm/glm.hpp>
@@ -35,6 +36,8 @@ struct LevelOptions {
     float doors = 0.0F;
     // Whether the props that can be turned on are, from the moment the level is shown.
     bool props_on = false;
+    // An effect to launch from the camera as the level is shown.
+    std::optional<odl::effects::LitKind> launch;
     bool water = true;
     // The light that a member of the party would carry at the camera position.
     bool party_light = true;

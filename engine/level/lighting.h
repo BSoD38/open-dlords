@@ -96,4 +96,12 @@ ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::Le
                            const formats::Vec3& centre, float radius, const data::LightFactors& factors,
                            std::span<const ModelPlacement> placements = {});
 
+// The same once the lights of a frame have joined those of the level, of which `chosen` is what
+// `lighting_of` gave the object. A source past the level's lights is one of `of_the_frame`,
+// counted from the level's last.
+ObjectLighting lighting_with(std::span<const PointLight> of_the_frame, std::span<const PointLight> lights,
+                             const ObjectLighting& chosen, const formats::LevelBsp& bsp, const formats::Vec3& centre,
+                             float radius, const data::LightFactors& factors,
+                             std::span<const ModelPlacement> placements = {});
+
 } // namespace odl::level

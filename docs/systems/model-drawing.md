@@ -253,8 +253,11 @@ The lights taken are ranked by their attenuated colour at the centre: the colour
 `(range - distance) / range`, zero beyond the range, a range below one world unit counting as
 one (`00412500`). The two brightest are kept, the brighter as the main light. A light can be
 registered as a special one; such a light is kept besides the two however dim it is at the
-centre, and is then the main light. None of a level's files is special: [the light the party
-carries](level-drawing.md#the-light-the-party-carries) is. That makes three lights at most.
+centre, and is then the main light. Of several special lights the brightest at the centre is
+the one so kept, and the others are ranked with the lights that are not special. None of a
+level's files is special: [the light the party
+carries](level-drawing.md#the-light-the-party-carries) is, and the light of an
+[effect](effect-lights.md#what-it-lights). That makes three lights at most.
 
 Outdoors the game puts [the sun](#the-sun) before these, as one more light. The lights
 there are those that props carry and what a frame registers: the terrain has no lights of
@@ -400,7 +403,8 @@ sun as the one light ([terrain-drawing.md](terrain-drawing.md#what-the-code-here
 
 `odl::terrain::lights_beside_the_sun` chooses what else lights an object outdoors, from the
 lights in reach of its bounding sphere: the special light that is the most intense at its
-centre, and of the others the two most intense, or one beside a special light. An instance
+centre, and of the others, the other special lights among them, the two most intense, or one
+beside a special light. An instance
 in the sun is given them as a lighting beside the sun, and the shaders sum them with the
 sun's light as above: the sun as the main light, or after a special one.
 
@@ -417,8 +421,9 @@ sun's light as above: the sun as the main light, or after a special one.
   animation, and so is the position of the bone that a light is at.
 - A light at a bone that the model does not have is skipped. The game's files
   have no such prop.
-- `lighting_of` keeps one special light, the brightest at the centre, where it
-  is given several.
+- The lights of a level are chosen for an object once, and anew when a door moves. Those of
+  a frame, the party's and the effects', are ranked with the ones chosen as each frame is
+  drawn (`odl::level::lighting_with`), which gives what choosing among them all would.
 - Outdoors a light is searched for among those whose range reaches the bounding box of a
   block's props, and no count limits the lights of a frame or of the props.
 - The fog is computed per pixel, and for a leaf per vertex.
@@ -658,8 +663,7 @@ with such a name.
 
 ## What the code here does not do
 
-- Outdoors: the dimming of one gate's light by the player's position, and the lights of
-  what flies and flares.
+- Outdoors: the dimming of one gate's light by the player's position.
 - One more thing the game draws for each group of an object that has a light (`0046a490`).
   It was not read; it may be the object's shadow.
 - A model shown by itself is lit by one distant light of the viewer's own.

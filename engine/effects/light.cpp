@@ -1,0 +1,87 @@
+#include "engine/effects/light.h"
+
+#include "engine/level/props.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace odl::effects {
+
+namespace {
+
+constexpr float full = 255.0F;
+constexpr float min_radius = 160.0F;
+constexpr float min_extra = 16.0F;
+constexpr float radii = 32.0F;
+constexpr float extras = 16.0F;
+
+// One of `count` whole numbers from 0.
+float one_of(float count, float drawn) {
+    return std::clamp(std::floor(drawn * count), 0.0F, count - 1.0F);
+}
+
+std::array<float, 3> colour_of(LitKind kind, const Flicker& flicker) {
+    if (kind == LitKind::ShadowMissile || kind == LitKind::ShadowFlare) {
+        return {128.0F + one_of(128.0F, flicker.tint), 0.0F, full};
+    }
+    return {full, 180.0F + one_of(32.0F, flicker.tint), one_of(128.0F, flicker.shade)};
+}
+
+formats::Vec3 in_level_units(const formats::Vec3& position) {
+    constexpr float scale = 1.0F / level::world_units_per_level_unit;
+    return {position.x * scale, position.y * scale, position.z * scale};
+}
+
+level::Colour of_one(const std::array<float, 3>& colour) {
+    return {colour[0] / full, colour[1] / full, colour[2] / full};
+}
+
+// The game hands the ground and the objects whole numbers.
+std::array<float, 3> whole(const std::array<float, 3>& colour) {
+    return {std::trunc(colour[0]), std::trunc(colour[1]), std::trunc(colour[2])};
+}
+
+} // namespace
+
+std::optional<LitKind> lit_kind(unsigned number) {
+    for (const auto kind : {LitKind::Burst, LitKind::FireMissile, LitKind::Bolt, LitKind::Flare, LitKind::Orb,
+                            LitKind::Swirl, LitKind::ShadowMissile, LitKind::ShadowFlare}) {
+        if (number == static_cast<unsigned>(kind)) {
+            return kind;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<Light> light_of(LitKind kind, float brightness, const Flicker& flicker) {
+    if (!(brightness > 0.0F)) {
+        return std::nullopt;
+    }
+    const float share = std::min(brightness, 1.0F);
+    Light light{colour_of(kind, flicker), min_radius + one_of(radii, flicker.radius),
+                min_extra + one_of(extras, flicker.extra)};
+    for (auto& part : light.colour) {
+        part *= share;
+    }
+    light.radius *= share;
+    light.extra *= share;
+    return light;
+}
+
+level::MovingLight Light::on_walls(const formats::Vec3& position) const {
+    return {in_level_units(position), radius, extra, of_one(colour)};
+}
+
+level::PointLight Light::on_level_objects(const formats::Vec3& position) const {
+    return {in_level_units(position), radius, of_one(whole(colour)), false, true};
+}
+
+terrain::GroundLight Light::on_ground(const formats::Vec3& position) const {
+    return {position, radius * level::world_units_per_level_unit, whole(colour)};
+}
+
+terrain::ObjectLight Light::on_overworld_objects(const formats::Vec3& position) const {
+    return {position, radius * level::world_units_per_level_unit, of_one(whole(colour)), true};
+}
+
+} // namespace odl::effects

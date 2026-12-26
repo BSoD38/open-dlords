@@ -15,6 +15,7 @@ add_executable(odl_tests
     main.cpp
     camera_test.cpp
     data_tables_test.cpp
+    effects_test.cpp
     imported_data_test.cpp
     importer_test.cpp
     item_decoding_test.cpp
@@ -49,8 +50,8 @@ add_executable(odl_tests
     game_data_test.cpp
 )
 target_link_libraries(odl_tests
-    PRIVATE odl::model odl::level odl::terrain odl::sky odl::camera odl::importer odl::data odl::formats
-            doctest::doctest odl_warnings
+    PRIVATE odl::model odl::level odl::terrain odl::effects odl::sky odl::camera odl::importer odl::data
+            odl::formats doctest::doctest odl_warnings
 )
 
 # One test per test case, so that ctest -j runs them side by side.

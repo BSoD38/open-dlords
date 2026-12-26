@@ -1,3 +1,4 @@
+#include "launched_effects.h"
 #include "level_view.h"
 #include "model_library.h"
 #include "orbit.h"
@@ -66,6 +67,7 @@ struct Options {
     bool no_placed = false;
     std::optional<float> doors;
     bool props_on = false;
+    std::optional<effects::LitKind> launch;
     bool no_water = false;
     bool no_party_light = false;
     bool no_fog = false;
@@ -122,6 +124,9 @@ int usage() {
                  "  --doors <0-1>         How far open a level's doors stand: 0 for shut, 1 for open\n"
                  "  --props-on            Turn on the props of a level that can be: chests open,\n"
                  "                        levers go down and crates break as the level is shown\n"
+                 "  --launch <effect>     Launch an effect that lights what it passes from the camera\n"
+                 "                        as a level or the overworld is shown: fire, bolt, shadow,\n"
+                 "                        orb or swirl. With --seconds, it has lived that long\n"
                  "  --no-water            Show a level or the overworld without its water\n"
                  "  --no-party-light      Show a level or the overworld without the light that a\n"
                  "                        member of the party carries, which the camera carries here\n"
@@ -303,6 +308,12 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.doors = number<float>(value(), "how far open the doors stand");
         } else if (arg == "--props-on") {
             options.props_on = true;
+        } else if (arg == "--launch") {
+            const auto name = value();
+            options.launch = launch_named(name);
+            if (!options.launch) {
+                throw std::runtime_error("there is no effect to launch called " + std::string(name));
+            }
         } else if (arg == "--no-water") {
             options.no_water = true;
         } else if (arg == "--no-party-light") {
@@ -363,7 +374,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
         options.arrival || options.view_distance || options.no_roads || options.no_vsync || options.no_cover ||
         options.no_placed;
     const bool for_a_flight_only = options.position || options.unlit || options.light_alone || options.no_water ||
-                                   options.no_party_light ||
+                                   options.no_party_light || options.launch ||
                                    options.no_fog || options.no_sky || options.hour || options.weather ||
                                    options.no_props ||
                                    options.no_monsters || options.no_gear || options.no_items ||
@@ -849,6 +860,7 @@ int main(int argc, char** argv) {
             level.items = !options->no_items;
             level.doors = options->doors.value_or(0.0F);
             level.props_on = options->props_on;
+            level.launch = options->launch;
             level.water = !options->no_water;
             level.party_light = !options->no_party_light;
             level.fog = !options->no_fog;
@@ -885,6 +897,7 @@ int main(int argc, char** argv) {
             terrain.items = !options->no_items;
             terrain.fog = !options->no_fog;
             terrain.party_light = !options->no_party_light;
+            terrain.launch = options->launch;
             terrain.sky = !options->no_sky;
             terrain.hour = options->hour.value_or(terrain.hour);
             terrain.weather = options->weather.value_or(terrain.weather);

@@ -248,13 +248,28 @@ TEST_CASE("an object of the overworld takes the two most intense lights at its c
         CHECK(lit.lights[1].source == 0);
         check_colour(lit.specular, {0.005F, 0.005F, 0.005F});
     }
-    SUBCASE("of two special lights the more intense is kept") {
+    SUBCASE("of two special lights the more intense is the main light, and the other counts among the rest") {
         const ObjectLight near_special{{0.0F, 0.0F, -200.0F}, 1000.0F, {1.0F, 1.0F, 1.0F}, true};
-        const ObjectLight far_special{{0.0F, 0.0F, -900.0F}, 1000.0F, {1.0F, 1.0F, 1.0F}, true};
+        const ObjectLight far_special{{0.0F, 0.0F, -800.0F}, 1000.0F, {1.0F, 1.0F, 1.0F}, true};
         const std::vector<ObjectLight> with_them{far_special, near_special};
         const auto lit = terrain::lights_beside_the_sun(with_them, {}, 0.0F, usual);
-        REQUIRE(lit.count == 1);
+        REQUIRE(lit.count == 2);
+        CHECK(lit.special_main);
         CHECK(lit.lights[0].source == 1);
+        CHECK(lit.lights[1].source == 0);
+        check_colour(lit.specular, {0.4F, 0.4F, 0.4F});
+
+        // Dimmer at the centre than `strong`, brighter than `weak`.
+        const std::vector<ObjectLight> among_others{weak, far_special, near_special, strong};
+        const auto ranked = terrain::lights_beside_the_sun(among_others, {}, 0.0F, usual);
+        REQUIRE(ranked.count == 2);
+        CHECK(ranked.lights[0].source == 2);
+        CHECK(ranked.lights[1].source == 3);
+        const std::vector<ObjectLight> over_the_weak{weak, far_special, near_special};
+        const auto over = terrain::lights_beside_the_sun(over_the_weak, {}, 0.0F, usual);
+        REQUIRE(over.count == 2);
+        CHECK(over.lights[0].source == 2);
+        CHECK(over.lights[1].source == 1);
     }
     SUBCASE("a light reaches an object whose bounding sphere it reaches, and then counts by what is left of it at "
             "the centre") {

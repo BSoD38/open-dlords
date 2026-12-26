@@ -264,4 +264,26 @@ ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::Le
     return lighting;
 }
 
+ObjectLighting lighting_with(std::span<const PointLight> of_the_frame, std::span<const PointLight> lights,
+                             const ObjectLighting& chosen, const formats::LevelBsp& bsp, const Vec3& centre,
+                             float radius, const data::LightFactors& factors,
+                             std::span<const ModelPlacement> placements) {
+    if (of_the_frame.empty()) {
+        return chosen;
+    }
+    // No light of the level that was not chosen can be among the most intense now.
+    std::vector<PointLight> candidates(of_the_frame.begin(), of_the_frame.end());
+    for (const auto& light : chosen.lights) {
+        candidates.push_back(lights[light.source]);
+        // It was tested when the light was chosen.
+        candidates.back().occluded_by_walls = false;
+    }
+    auto lighting = lighting_of(candidates, bsp, centre, radius, factors, placements);
+    for (auto& light : lighting.lights) {
+        light.source = light.source < of_the_frame.size() ? lights.size() + light.source
+                                                          : chosen.lights[light.source - of_the_frame.size()].source;
+    }
+    return lighting;
+}
+
 } // namespace odl::level

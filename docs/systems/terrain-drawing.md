@@ -131,10 +131,12 @@ frame's are applied. The Steam release's routine (`005612a0`) sets the light alo
 leaves the shade as it is.
 
 Two routines hand it lights: the one for [the light the party
-carries](#the-light-the-party-carries) and the one for what flies and flares (`0044f740`,
-Steam `00463610`). The [lights that props carry](model-drawing.md#the-lights-that-props-carry)
-are not among them: a lantern of a town lights the props beside it and not the ground it
-stands on.
+carries](#the-light-the-party-carries) and the one for the [effects that are
+lit](effect-lights.md#what-it-lights) (`0044f740`, Steam `00463610`): a missile, or the flare
+it ends in, lights the ground within 2,560 to 3,056 units of it, 16 for each unit of its
+radius in a level, in its own colour. The [lights that props
+carry](model-drawing.md#the-lights-that-props-carry) are not among them: a lantern of a town
+lights the props beside it and not the ground it stands on.
 
 Where the light byte `L` of a point is above 0, the Collector's Edition blends the colour
 above, with the raised shade in it, with the colour before the light of the day:
@@ -299,7 +301,8 @@ frame have raised it. In the Collector's Edition a prop near the party so has a 
 by night; in the Steam release, where a light source leaves the shade, it has not.
 
 Besides the sun a prop takes the [lights around it](model-drawing.md#the-sun) as any object
-does: those that props carry, and the special light of the party.
+does: those that props carry, and the special lights of the party and of the
+[effects](effect-lights.md#what-it-lights).
 
 ## What is placed by hand
 
@@ -639,7 +642,8 @@ A light source on the ground is an `odl::terrain::GroundLight`, and the lights o
 given to the renderers with the frame (`odl::render::GroundLights`). The grid is not written
 to: `odl::terrain::lit` gives the shade and the light of a point under the frame's lights,
 and `ground_colour` and `cover_colour` the colour that comes of them, by the release's rule.
-`odl::terrain::PartyLight` makes the two lights of a member of the party.
+`odl::terrain::PartyLight` makes the two lights of a member of the party, and
+`odl::effects::Light` those of an effect ([effect-lights.md](effect-lights.md#what-the-code-here-does)).
 
 - The ground computes both in the vertex shader, for each of its points, which comes to what
   the game writes into its grid.
@@ -668,7 +672,6 @@ It does not yet draw:
   has one. A placed prop loops the animation it starts in, all props of a model in one
   pose, and nothing turns one on.
 - The dimming of one gate's sun by the player's position.
-- The lights of what flies and flares (`0044f740`), on the ground and on the models.
 - The Steam release's weather, which greys the fog, and its
   [sky of models](sky-drawing.md#the-steam-releases-sky-of-models).
 

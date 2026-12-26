@@ -416,3 +416,62 @@ TEST_CASE("wall_lights makes the lights that a prop's kind bakes into the lightm
         CHECK(level::carried_lights(table, prop, kind, wick).size() == 1);
     }
 }
+
+TEST_CASE("lighting_with ranks the lights of a frame with those that an object has of its level") {
+    const auto bsp = level_with_a_wall();
+    const std::vector<PointLight> lights{
+        {{-30, 0, 0}, 500.0F, grey(1.0F)}, // behind the wall
+        {{120, 0, 0}, 200.0F, grey(1.0F)},
+        {{20, 150, 0}, 200.0F, grey(0.5F)},
+        {{20, 0, 180}, 200.0F, grey(0.4F)},
+    };
+    const formats::Vec3 centre{20, 0, 0};
+    const auto chosen = lighting_of(lights, bsp, centre, 0.0F, usual);
+    REQUIRE(chosen.lights.size() == 2);
+    CHECK(chosen.lights[0].source == 1);
+    CHECK(chosen.lights[1].source == 2);
+
+    const PointLight carried{{20, 0, -90}, 100.0F, {1.0F, 0.8F, 0.6F}, false, true};
+    const PointLight flare{{-40, 20, 0}, 180.0F, {1.0F, 0.75F, 0.25F}, false, true};
+    const PointLight far_flare{{20, -170, 0}, 180.0F, {0.5F, 0.0F, 1.0F}, false, true};
+
+    const auto with = [&](const std::vector<PointLight>& of_the_frame) {
+        const auto lighting = level::lighting_with(of_the_frame, lights, chosen, bsp, centre, 0.0F, usual);
+        // As when the object's lights are chosen among them all at once.
+        std::vector<PointLight> all = lights;
+        all.insert(all.end(), of_the_frame.begin(), of_the_frame.end());
+        CHECK(lighting == lighting_of(all, bsp, centre, 0.0F, usual));
+        return lighting;
+    };
+
+    SUBCASE("without any the object keeps what it had") {
+        CHECK(with({}) == chosen);
+    }
+    SUBCASE("a special one becomes the main light, before the two of the level, however dim it is") {
+        const auto lighting = with({carried});
+        REQUIRE(lighting.lights.size() == 3);
+        CHECK(lighting.lights[0].source == 4);
+        CHECK(lighting.lights[1].source == 1);
+        CHECK(lighting.lights[2].source == 2);
+        CHECK(lighting.specular[0] == doctest::Approx(0.1F * 0.5F));
+    }
+    SUBCASE("of several special ones the most intense at the centre is the main light, and the others are ranked "
+            "with the rest") {
+        // The flare is past the wall, which occludes no light of a frame.
+        const auto lighting = with({carried, far_flare, flare});
+        REQUIRE(lighting.lights.size() == 3);
+        CHECK(lighting.lights[0].source == 6);
+        CHECK(lighting.lights[1].source == 1);
+        CHECK(lighting.lights[2].source == 2);
+
+        const auto nearer = with({carried, {{20, -40, 0}, 180.0F, {0.5F, 0.0F, 1.0F}, false, true}, flare});
+        REQUIRE(nearer.lights.size() == 3);
+        CHECK(nearer.lights[0].source == 5);
+        CHECK(nearer.lights[1].source == 1);
+        // The flare, in the place of the level's second light.
+        CHECK(nearer.lights[2].source == 6);
+    }
+    SUBCASE("one that is out of reach changes nothing") {
+        CHECK(with({{{20, 0, -500}, 100.0F, grey(1.0F), false, true}}) == chosen);
+    }
+}

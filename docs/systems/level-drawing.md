@@ -190,10 +190,30 @@ The Steam release has the same routine with the same numbers (`00446970`), but f
 colour: 255, 224, 224. Where there is terrain both do otherwise, and differently from
 each other ([terrain-drawing.md](terrain-drawing.md#the-light-the-party-carries)).
 
-Three more routines add moving lights: one for what flies and flares (`0044f740`), one for
-objects that move in segments 40 and 45 (`00453e30`), and one for listed objects that have a
-record which nothing in the Collector's Edition was found to make (`00404e50`). They were
-not read through.
+#### The lights of effects
+
+Eight kinds of the game's effects, missiles and what they burst into, add a moving light
+where they are in every frame they live (`0044f740`, Steam `00463610`): warm or violet, with
+a radius of 160 to 191 and a widening of 16 to 31, all drawn anew for each frame, and dimmer
+and smaller as a flare dies. [effect-lights.md](effect-lights.md) has the kinds, the
+numbers and how long each lives. An effect also registers a special light for the models, as
+a member of the party does.
+
+#### The lights of what circles
+
+An event can set an object circling round a point (opcode `0x5b` of `004575d0`, which lists
+it by `00454270`; the list holds 128 objects that events move). Every frame `00453e30` takes
+each one on along its circle, by the speed the event gave, and in two segments gives it a
+moving light at its new position, with a radius of 360 and a widening of 32:
+
+- in segment 40, every circling object, of the colour 224, 224, 255;
+- in segment 45, a circling prop of kind 212 that has one flag of its object (`0x40000000`)
+  and not another (`0x8000000`), of the colour 200, 128, 255.
+
+It registers no special light, so the models are not lit by it.
+
+One more routine adds moving lights (`00404e50`): for listed objects that have a record which
+nothing in the Collector's Edition was found to make.
 
 ### The light that props paint
 
@@ -583,6 +603,8 @@ the props. It differs from the game in this:
 `odl::level::MovingLight::on` gives what a moving light gives a point of a face, and
 `odl::level::PartyLight` the two lights of a member of the party, with the colour of either
 release; `odl::level::trace` traces a line segment to the first solid in its way.
+`odl::effects::Light::on_walls` is the moving light of an effect
+([effect-lights.md](effect-lights.md#what-the-code-here-does)).
 `LevelRenderer::lights` takes the moving lights of a frame. The shaders of the walls and of
 the water evaluate the rule per pixel and output, channel by channel, whichever is greater:
 the lightmap or the lights. For that every vertex of the mesh has the normal of its face's
@@ -606,7 +628,7 @@ fades from its vertices.
 
 It does not yet draw:
 
-- The moving lights of what flies, flares and moves, and the lights of the `.lgt`.
+- The moving lights of the objects that an event sets circling: no event is run yet.
 - Water as a device without shaders draws it.
 - Doors pushing what is in their way, or stopping for it.
 - Only what is visible: every wall of the level is drawn in every frame.
@@ -623,9 +645,9 @@ It does not yet draw:
   so how near a wall the party's light can come.
 - The second number that the party's light for models is registered with, 16 times the
   widening of the light for walls. What a special light does with it was not read.
-- What the game does with more than one special light on a model: each member of the
-  party registers one.
-- The moving lights that the party does not carry.
+- The circle of an object that an event sets circling: the unit of its angle and of its
+  speed, and what the routine does besides for a prop of kind 285 in segment 45
+  (`004a7ad0`).
 - The fog while the game changes it step by step (`0049ca10`), and what a camera under
   water sees.
 - The routine that paints a prop's light marks none of the faces it paints. How a face that

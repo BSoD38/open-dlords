@@ -1,6 +1,7 @@
 #include "terrain_view.h"
 
 #include "fly.h"
+#include "launched_effects.h"
 #include "model_library.h"
 #include "sky_view.h"
 #include "timing.h"
@@ -29,6 +30,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <stdexcept>
@@ -292,6 +294,14 @@ public:
         look.pitch = options.pitch.value_or(look.pitch);
         start_camera_position_ = camera_position;
         start_look_ = look;
+        if (options.launch) {
+            launch(*options.launch);
+        }
+    }
+
+    void launch(effects::LitKind kind) {
+        const auto ahead = look.ahead();
+        effects_.launch(kind, camera_in_world_units(), {ahead.x, ahead.y, ahead.z}, ground_in_the_way());
     }
 
     // Only its orientation is used; the camera position is `camera_position`.
@@ -484,6 +494,10 @@ public:
             renderer_.lights.sources.push_back(party_light_.on_ground(feet, look.yaw, hour));
             scenery_.object_lights.push_back(party_light_.on_objects(feet, camera, hour));
         }
+        for (const auto& lit : effects_.lights()) {
+            renderer_.lights.sources.push_back(lit.light.on_ground(lit.position));
+            scenery_.object_lights.push_back(lit.light.on_overworld_objects(lit.position));
+        }
         scenery_.ground_lights = renderer_.lights.sources;
         renderer_.draw(commands, extent, view_projection, camera_position);
         if (has_props_ && (props_shown || placed_shown || cover_shown || monsters_shown || items_shown)) {
@@ -508,6 +522,7 @@ public:
 
     void advance(float seconds) {
         seconds_ += std::max(seconds, 0.0F);
+        effects_.advance(seconds, ground_in_the_way(), camera_in_world_units());
         scenery_.advance(seconds);
         sky_.advance(seconds);
     }
@@ -577,6 +592,9 @@ public:
         if (!party_light_shown) {
             shown += ", no party light";
         }
+        if (const auto alive = effects_.alive(); alive != 0) {
+            shown += ", " + std::to_string(alive) + (alive == 1 ? " effect" : " effects") + " alight";
+        }
         if (!fog_shown) {
             shown += ", no fog";
         }
@@ -625,11 +643,55 @@ private:
         const auto low_z = static_cast<std::size_t>(cell_z);
         const double part_x = cell_x - static_cast<double>(low_x);
         const double part_z = cell_z - static_cast<double>(low_z);
-        const auto grid = files_.grid(block_z * Terrain::blocks_per_side + block_x);
+        const auto& grid = grid_of(block_z * Terrain::blocks_per_side + block_x);
         const auto along_x = [&](std::size_t row) {
             return std::lerp(double{grid.at(low_x, row).height}, double{grid.at(low_x + 1, row).height}, part_x);
         };
         return std::lerp(along_x(low_z), along_x(low_z + 1), part_z);
+    }
+
+    const formats::TerrainGrid& grid_of(std::size_t block) const {
+        if (const auto held = grids_.find(block); held != grids_.end()) {
+            return held->second;
+        }
+        if (grids_.size() >= most_grids_held) {
+            grids_.clear();
+        }
+        return grids_.emplace(block, files_.grid(block)).first->second;
+    }
+
+    formats::Vec3 camera_in_world_units() const {
+        return {static_cast<float>(camera_position.x), static_cast<float>(camera_position.y),
+                static_cast<float>(camera_position.z)};
+    }
+
+    effects::Obstacle ground_in_the_way() const {
+        return [this](const formats::Vec3& from, const formats::Vec3& to) -> std::optional<formats::Vec3> {
+            const auto at = [&](float share) {
+                return formats::Vec3{std::lerp(from.x, to.x, share), std::lerp(from.y, to.y, share),
+                                     std::lerp(from.z, to.z, share)};
+            };
+            const auto under_the_ground = [&](const formats::Vec3& point) {
+                return double{point.y} < ground_at(point.x, point.z);
+            };
+            const double length = std::hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+            const auto steps = static_cast<int>(std::ceil(length / (Terrain::cell_size * 0.5))) + 1;
+            float over = 0.0F;
+            for (int step = 1; step <= steps; ++step) {
+                float under = static_cast<float>(step) / static_cast<float>(steps);
+                if (!under_the_ground(at(under))) {
+                    over = under;
+                    continue;
+                }
+                constexpr int halvings = 12;
+                for (int halving = 0; halving < halvings; ++halving) {
+                    const float middle = (over + under) * 0.5F;
+                    (under_the_ground(at(middle)) ? under : over) = middle;
+                }
+                return at(over);
+            }
+            return std::nullopt;
+        };
     }
 
     bool under_red_sky() const { return terrain::under_red_sky(camera_position.x, camera_position.z); }
@@ -686,6 +748,10 @@ private:
     double seconds_ = 0.0;
     glm::dvec3 start_camera_position_{0.0};
     Fly start_look_;
+    LaunchedEffects effects_;
+    // The grids of the blocks whose ground was last asked for.
+    static constexpr std::size_t most_grids_held = 16;
+    mutable std::map<std::size_t, formats::TerrainGrid> grids_;
     terrain::BlockLoader loader_;
 };
 
@@ -806,6 +872,13 @@ int show_terrain(const TerrainOptions& options) {
                     break;
                 case SDLK_T:
                     stage.party_light_shown = !stage.party_light_shown;
+                    break;
+                case SDLK_1:
+                case SDLK_2:
+                case SDLK_3:
+                case SDLK_4:
+                case SDLK_5:
+                    stage.launch(launches[event.key.key - SDLK_1].kind);
                     break;
                 case SDLK_O:
                     stage.props_shown = !stage.props_shown;

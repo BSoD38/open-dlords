@@ -1,6 +1,7 @@
 #include "level_view.h"
 
 #include "fly.h"
+#include "launched_effects.h"
 #include "level_library.h"
 #include "model_library.h"
 #include "sky_view.h"
@@ -101,6 +102,7 @@ public:
         }
         doors_open_ = options_.doors >= 1.0F;
         doors_moving_ = false;
+        effects_.clear();
         place_models();
         load_props();
         if (options_.props_on) {
@@ -123,6 +125,14 @@ public:
             camera.pitch = options_.pitch.value_or(camera.pitch);
         }
         start_ = camera;
+        if (where_the_options_say && options_.launch) {
+            launch(*options_.launch);
+        }
+    }
+
+    void launch(effects::LitKind kind) {
+        const auto ahead = camera.ahead();
+        effects_.launch(kind, in_world_units(camera.position), {ahead.x, ahead.y, ahead.z}, solids_in_the_way());
     }
 
     void back_to_start() { camera = start_; }
@@ -159,6 +169,9 @@ public:
         if (party_light_shown) {
             renderer_.lights.push_back(party_light_.on_walls(level_.solids, feet, camera.yaw, flicker_, placements_));
         }
+        for (const auto& lit : effects_.lights()) {
+            renderer_.lights.push_back(lit.light.on_walls(lit.position));
+        }
         renderer_.draw(commands, extent, to_clip, model_transforms_);
         if ((props_shown && first_monster_ != 0) || (monsters_shown && first_item_ != first_monster_) ||
             (items_shown && props_.size() != first_item_)) {
@@ -190,12 +203,15 @@ public:
                 }
             }
             if (renderer_.lit) {
-                light_props(party_light_shown ? std::optional(party_light_.on_objects(
-                                                    level_.solids, feet,
-                                                    {camera.position.x, camera.position.y, camera.position.z},
-                                                    placements_))
-                                              : std::nullopt,
-                            visible);
+                lights_of_the_frame_.clear();
+                if (party_light_shown) {
+                    lights_of_the_frame_.push_back(party_light_.on_objects(
+                        level_.solids, feet, {camera.position.x, camera.position.y, camera.position.z}, placements_));
+                }
+                for (const auto& lit : effects_.lights()) {
+                    lights_of_the_frame_.push_back(lit.light.on_level_objects(lit.position));
+                }
+                light_props(visible);
             }
             const auto& all = renderer_.lit ? props_ : props_in_the_viewers_light_;
             shown_.clear();
@@ -232,6 +248,7 @@ public:
         if (static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before) {
             flicker_ = static_cast<unsigned>(flickering_() % level::PartyLight::flickers);
         }
+        effects_.advance(seconds, solids_in_the_way(), in_world_units(camera.position));
         prop_renderer_.advance(seconds);
         const auto play = [&](const std::vector<std::size_t>& models) {
             for (const auto model : models) {
@@ -387,6 +404,9 @@ public:
         }
         if (!party_light_shown) {
             shown += ", no party light";
+        }
+        if (const auto alive = effects_.alive(); alive != 0) {
+            shown += ", " + std::to_string(alive) + (alive == 1 ? " effect" : " effects") + " alight";
         }
         if (fog_ && !fog_shown) {
             shown += ", no fog";
@@ -688,8 +708,26 @@ private:
         }
     }
 
+    static formats::Vec3 in_world_units(const glm::vec3& position) {
+        return {position.x * level::world_units_per_level_unit, position.y * level::world_units_per_level_unit,
+                position.z * level::world_units_per_level_unit};
+    }
+
+    effects::Obstacle solids_in_the_way() const {
+        return [this](const formats::Vec3& from, const formats::Vec3& to) -> std::optional<formats::Vec3> {
+            constexpr float scale = 1.0F / level::world_units_per_level_unit;
+            const formats::Vec3 end{to.x * scale, to.y * scale, to.z * scale};
+            const auto reached =
+                level::trace(level_.solids, {from.x * scale, from.y * scale, from.z * scale}, end, placements_);
+            if (reached == end) {
+                return std::nullopt;
+            }
+            return in_world_units({reached.x, reached.y, reached.z});
+        };
+    }
+
     // Those culled are not drawn, and are left unlit.
-    void light_props(const std::optional<level::PointLight>& carried, const std::vector<bool>& visible) {
+    void light_props(const std::vector<bool>& visible) {
         const auto as_drawn = [](const level::PointLight& light, const level::ObjectLighting::Light& chosen) {
             return render::Light{{light.position.x, light.position.y, light.position.z}, chosen.range,
                                  glm::make_vec3(chosen.colour.data())};
@@ -708,24 +746,21 @@ private:
                 continue;
             }
             const auto& prop = lit_props_[i];
-            const auto& chosen = lightings_[i];
-            Lit found{chosen.lights.size(), chosen.ambient, chosen.specular};
-            if (carried && prop.sphere) {
-                const auto under_it = level::lighting_of(std::span(&*carried, 1), level_.solids, prop.sphere->centre,
-                                                         prop.sphere->radius, prop.factors, placements_);
-                if (!under_it.lights.empty()) {
-                    prop_lights_.push_back(as_drawn(*carried, under_it.lights.front()));
-                    found.light_count += 1;
-                    for (std::size_t channel = 0; channel < 3; ++channel) {
-                        found.ambient[channel] += under_it.ambient[channel];
-                    }
-                    found.specular = under_it.specular;
-                }
+            const auto* chosen = &lightings_[i];
+            level::ObjectLighting with_the_frame;
+            if (!lights_of_the_frame_.empty() && prop.sphere) {
+                with_the_frame = level::lighting_with(lights_of_the_frame_, lights_, *chosen, level_.solids,
+                                                      prop.sphere->centre, prop.sphere->radius, prop.factors,
+                                                      placements_);
+                chosen = &with_the_frame;
             }
-            for (const auto& light : chosen.lights) {
-                prop_lights_.push_back(as_drawn(lights_[light.source], light));
+            for (const auto& light : chosen->lights) {
+                const auto& source = light.source < lights_.size()
+                                         ? lights_[light.source]
+                                         : lights_of_the_frame_[light.source - lights_.size()];
+                prop_lights_.push_back(as_drawn(source, light));
             }
-            lit.push_back(found);
+            lit.push_back({chosen->lights.size(), chosen->ambient, chosen->specular});
         }
         std::size_t first_light = 0;
         for (std::size_t i = 0; i < props_.size(); ++i) {
@@ -908,6 +943,9 @@ private:
     std::vector<render::Light> prop_lights_;
     // Every light of the level and of what its props carry.
     std::vector<level::PointLight> lights_;
+    // On the objects: the party's and those of the effects.
+    std::vector<level::PointLight> lights_of_the_frame_;
+    LaunchedEffects effects_;
     // What each of `props_` has of those lights.
     std::vector<level::ObjectLighting> lightings_;
     struct LitProp {
@@ -1087,6 +1125,13 @@ int show_level(const LevelOptions& options) {
                     break;
                 case SDLK_K:
                     stage.operate_every_prop();
+                    break;
+                case SDLK_1:
+                case SDLK_2:
+                case SDLK_3:
+                case SDLK_4:
+                case SDLK_5:
+                    stage.launch(launches[event.key.key - SDLK_1].kind);
                     break;
                 case SDLK_H:
                     stage.water_shown = !stage.water_shown;

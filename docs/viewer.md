@@ -234,11 +234,12 @@ another of the items its record allows than it does in a given game.
 | `--props-on` | Shows every level with the props that can be turned on turned on as it is shown: chests open, levers go down, crates break |
 | `--no-water` | Shows every level without its water |
 | `--no-party-light` | Shows every level without the light the party carries |
+| `--launch <effect>` | Launches an [effect that is lit](#effects-that-are-lit) from the camera as the level is shown: `fire`, `bolt`, `shadow`, `orb` or `swirl` |
 | `--no-fog` | Shows every level without its fog, on the viewer's own background |
 | `--no-sky` | Shows a level under the sky without its sky |
 | `--hour <0-24>` | The hour that a level under the sky colours its fog by, and that its sky goes by. Noon without it |
 | `--weather <0-3>` | The weather of the Steam release's [sky](#the-sky), from fair to overcast. Fair without it |
-| `--seconds <s>` | With `--shot`: how long the level has run, for its water, the animations and the scrolling textures of its props, the clouds over it and, with `--doors`, a door that rotates without end |
+| `--seconds <s>` | With `--shot`: how long the level has run, for its water, the animations and the scrolling textures of its props, the clouds over it, an effect of `--launch` and, with `--doors`, a door that rotates without end |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -263,6 +264,7 @@ another of the items its record allows than it does in a given game.
 | K | Turns on every prop that can be, or turns them all off once they are all on |
 | H | The water, hidden and shown |
 | T | The light the party carries, off and on |
+| 1, 2, 3, 4, 5 | Launches an [effect that is lit](#effects-that-are-lit) from the camera: a fire missile, a bolt, a shadow missile, an orb, a swirl |
 | G | The fog, off and on |
 | Y | The sky of a level under it, hidden and shown |
 | Home, End | The weather before, the weather after, of the Steam release |
@@ -273,13 +275,15 @@ light when that is not the game's, how many of the props were visible in the las
 many of those that can be are turned on, the
 number of monsters and of items and whether they are hidden, whether the monsters are without
 their gear, the number of doors and whether they are open, whether the level has water,
-whether the party's light or the fog is off, whether the level is under the sky and, with the
-Steam release, in which weather, and the camera position, which `--at` takes.
+whether the party's light or the fog is off, how many effects are alight, whether the level
+is under the sky and, with the Steam release, in which weather, and the camera position,
+which `--at` takes.
 
 What is not there yet:
 
-- The lights of what flies, flares and moves, and the gamma that the game sets on the
-  display. Away from the party's light a level is as dark as its lightmaps make it.
+- The gamma that the game sets on the display. Away from the party's light a level is as
+  dark as its lightmaps make it.
+- The lights of the objects that the game's events set circling.
 - The game's colours for a camera under water.
 - Doors moved by the game's events, one at a time, and what is in a door's way: the viewer's
   doors go through anything.
@@ -389,9 +393,10 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | `--no-monsters`, `--no-items` | Leaves out the monsters, the items |
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
 | `--no-party-light` | Shows the overworld without the light the party carries |
+| `--launch <effect>` | Launches an [effect that is lit](#effects-that-are-lit) from the camera: `fire`, `bolt`, `shadow`, `orb` or `swirl` |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
 | `--no-sky` | Leaves out the sky |
-| `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown and the clouds have drifted |
+| `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown, the clouds have drifted and an effect of `--launch` has lived |
 
 `--shot`, `--size`, `--device`, `--devices`, `--validate` and `--frames` work as for a model.
 
@@ -415,6 +420,7 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | J | What the monsters wear and hold, with the texture swaps on their bodies, hidden and shown |
 | I | The items, hidden and shown |
 | T | The light the party carries, off and on |
+| 1, 2, 3, 4, 5 | Launches an [effect that is lit](#effects-that-are-lit) from the camera: a fire missile, a bolt, a shadow missile, an orb, a swirl |
 | G | The fog, off and on |
 | Y | The sky, hidden and shown |
 | Home, End | The weather before, the weather after, of the Steam release |
@@ -424,15 +430,15 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 The window's title has how many of the blocks held were visible in the last frame, how many
 of their props, of their monsters and of their items, how many sprites of ground cover the
 visible blocks hold, the view distance in cells, the hour, what is hidden, whether the
-party's light is off, the weather with the Steam release, whether the camera is under the red
-sky, the camera position, which `--at` takes, and the frame rate over the last half second.
+party's light is off, how many effects are alight, the weather with the Steam release,
+whether the camera is under the red sky, the camera position, which `--at` takes, and the
+frame rate over the last half second.
 
 What is not there yet:
 
 - Monsters that hide, as in a level.
 - The fire and the flames of the props.
 - The fading of a prop, a monster or an item near the view distance: it is drawn or not.
-- The lights of what flies and flares.
 - The Steam release's weather beyond [its sky and the colour of its fog](#the-sky).
 - The camera goes through the ground and under the water, which it sees from below.
 
@@ -479,6 +485,39 @@ The models are those the imported [table](formats/sky-model-table.md) names, rea
 install's `grn_model` folder. One that the install lacks or that cannot be read is reported
 and skipped, and the sky behind the stars is then the colour of the fog, as the Collector's
 Edition's is.
+
+## Effects that are lit
+
+In a level and over the overworld the viewer launches five of the game's effects from its
+camera, to show the light that they give the walls, the ground and the models around them
+([systems/effect-lights.md](systems/effect-lights.md)). The effects themselves are not
+drawn: only their light shows.
+
+| Key | `--launch` | Launches |
+|---|---|---|
+| 1 | `fire` | A fire missile, of a warm light, which ends in a burst |
+| 2 | `bolt` | A bolt, of a warm light, which ends in a flare |
+| 3 | `shadow` | A shadow missile, of a violet light, which ends in a shadow flare |
+| 4 | `orb` | An orb, which flies slowly for five seconds at most and ends in a flare |
+| 5 | `swirl` | A swirl, which stays for three seconds and leaves a flare above itself |
+
+What flies goes the way the camera looks, until a solid of the level stops it, its doors
+where they stand, or the ground of the overworld. A swirl is put 2,048 world units ahead of
+the camera, or where something stops the way there. Any number can be alight at once: the
+title counts them. The flicker of a light is drawn anew 60 times a second, from the same
+sequence in every run, so `--shot` with `--launch` and `--seconds` gives the same image each
+time.
+
+A level's walls take a moving light only where it is brighter than their lightmap, so an
+effect shows little in a room that is lit and much in a dark one. On the overworld it shows
+by night, `--hour 0`. Both show it best with the party's light off.
+
+What is not there yet:
+
+- The sprites and the particles of the effects.
+- Props and creatures stopping what flies, which goes through them.
+- The frames of a burst are counted in the viewer, 18 as the game's texture has, since the
+  textures of the effects are not read yet.
 
 ## The camera
 

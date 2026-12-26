@@ -67,7 +67,14 @@
 - [x] The moving lights of a level, the light the party carries, and the fog
       ([systems/level-drawing.md](systems/level-drawing.md#moving-lights),
       [systems/level-drawing.md](systems/level-drawing.md#fog))
-- [ ] The moving lights that the party does not carry: what flies, flares and moves
+- [x] The moving lights that the party does not carry. Those of the effects that are lit:
+      the eight kinds, the light each gives the walls, the ground and the models, how long
+      each lives and what it leaves ([systems/effect-lights.md](systems/effect-lights.md)).
+      Those of the objects that events set circling
+      ([systems/level-drawing.md](systems/level-drawing.md#the-lights-of-what-circles)),
+      which are not drawn before events are run
+- [ ] The effects themselves: the list of their textures, their sprites and their particles
+- [ ] What launches each kind of effect
 - [ ] Level files: what the game does with the liquid leaves and the waypoint fields listed
       as open in that page
 - [x] Overworld terrain: heights, water, quadtree, textures, scenery and placed objects
