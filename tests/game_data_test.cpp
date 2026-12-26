@@ -4709,6 +4709,23 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         CHECK(with_one_frame > 0);
         CHECK(with_one_frame < named);
 
+        REQUIRE(table.models.size() == 30);
+        const auto model_folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(model_folder);
+        std::size_t animated_by_others = 0;
+        for (const auto& model : table.models) {
+            CAPTURE(model.file);
+            CHECK(find_file_ignoring_case(*model_folder, odl::data::ModelTable::opened_file(model.file)));
+            CHECK(model.scale >= 5.0F);
+            CHECK(model.scale <= 15.0F);
+            animated_by_others += model.animations.empty() ? 0 : 1;
+            for (const auto& animation : model.animations) {
+                CHECK(find_file_ignoring_case(*model_folder, odl::data::ModelTable::opened_file(animation.file)));
+            }
+        }
+        CHECK(animated_by_others == 7);
+        CHECK(table.models[22].animations.size() == 5);
+
         CHECK(table.emitters.size() == 90);
         odl::effects::Emitters emitters(table.emitters, frames_of_texture);
         const auto having = [&](std::uint32_t flags) {
@@ -4805,7 +4822,9 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             const odl::effects::EffectKind kind{static_cast<std::uint8_t>(number)};
             launched += every.launch(kind, {0.0F, 500.0F, 0.0F}, {0.0F, 500.0F, 3000.0F}) ? 1 : 0;
         }
-        CHECK(launched == 61);
+        CHECK(launched == 101);
+        std::set<std::uint16_t> models_drawn;
+        std::vector<odl::effects::EffectModel> models;
         textures_drawn.clear();
         kinds_made.clear();
         // Beside the line they are launched along: a beam is not drawn for a camera on it.
@@ -4816,6 +4835,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             billboards.clear();
             every.billboards(billboards, beside);
             every.lightning(lightning);
+            every.models(models, beside);
             for (const auto& billboard : billboards) {
                 REQUIRE(billboard.texture < frames_of_texture.size());
                 // Texture 0 is no texture: a plain colour.
@@ -4829,8 +4849,15 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
                 kinds_made.insert(emitter.kind);
             }
         }
+        for (const auto& model : models) {
+            REQUIRE(model.opacity >= 0.0F);
+            REQUIRE(model.opacity <= 1.0F);
+            models_drawn.insert(model.number);
+        }
+        // All but those that no kind of effect shows, those that need a creature and the pointer.
+        CHECK(models_drawn.size() == 22);
         // None of the textures and of the kinds of emitter that the code names is missing.
-        CHECK(kinds_made.size() == 26);
+        CHECK(kinds_made.size() == 27);
         CHECK(textures_drawn.size() == 46);
         // Three bolts for 2.4 seconds.
         CHECK(lightning.size() >= 3 * 143);

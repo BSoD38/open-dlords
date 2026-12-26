@@ -2,6 +2,7 @@
 
 #include "engine/data/effect_table.h"
 #include "engine/effects/billboard.h"
+#include "engine/effects/effect_model.h"
 #include "engine/effects/emitters.h"
 #include "engine/effects/effect_lives.h"
 #include "engine/effects/lightning.h"
@@ -46,7 +47,7 @@ struct StreamPart {
     std::uint16_t frame = 0;
 };
 
-// The effects, with what the game draws of each: its sprite and its glow, the trail of a
+// The effects, with what the game draws of each: its model, its sprite and its glow, the trail of a
 // missile, the sprites of a stream, the emitters that follow it and those it leaves where it
 // ends (docs/systems/effect-drawing.md).
 class EffectSystem {
@@ -73,6 +74,7 @@ public:
     void billboards(std::vector<Billboard>& to, const formats::Vec3& camera, const LightingAt& lighting_at = {}) const;
     // Appends the bolts of lightning, to draw before the billboards.
     void lightning(std::vector<Lightning>& to) const;
+    void models(std::vector<EffectModel>& to, const formats::Vec3& camera) const;
 
 private:
     // What is drawn of one effect.
@@ -86,6 +88,7 @@ private:
         bool stopped = false;
         std::uint16_t sprite_frame = 0;
         float sprite_opacity = 1.0F;
+        float model_opacity = 1.0F;
         std::uint16_t glow_frame = 0;
         std::array<std::uint16_t, 12> row_frames{};
         std::array<std::optional<Emitters::Id>, 2> followers;

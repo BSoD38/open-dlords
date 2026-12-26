@@ -424,6 +424,12 @@ int cmd_sprites(std::span<const std::string> args) {
     return 0;
 }
 
+void print_animations(const std::vector<odl::data::Model::Animation>& animations) {
+    for (const auto& animation : animations) {
+        std::cout << '\t' << int{animation.number} << ' ' << animation.file;
+    }
+}
+
 int cmd_effects(std::span<const std::string> args) {
     if (args.size() != 1) {
         throw std::runtime_error("expected <effects.odl>");
@@ -455,6 +461,12 @@ int cmd_effects(std::span<const std::string> args) {
         }
         std::cout << '\t' << blends[static_cast<std::size_t>(kind.blend)] << '\n';
     }
+    for (std::size_t number = 0; number < table.models.size(); ++number) {
+        const auto& model = table.models[number];
+        std::cout << "model " << number << '\t' << model.file << "\tscale " << model.scale;
+        print_animations(model.animations);
+        std::cout << '\n';
+    }
     return 0;
 }
 
@@ -471,12 +483,6 @@ int cmd_skymodels(std::span<const std::string> args) {
         std::cout << '\n';
     }
     return 0;
-}
-
-void print_animations(const std::vector<odl::data::Model::Animation>& animations) {
-    for (const auto& animation : animations) {
-        std::cout << '\t' << int{animation.number} << ' ' << animation.file;
-    }
 }
 
 int cmd_bodies(std::span<const std::string> args) {
@@ -724,7 +730,8 @@ constexpr Command commands[] = {
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",
      cmd_skymodels},
-    {"effects", "<effects.odl>", "List the effect textures and the kinds of particle emitter of an imported table",
+    {"effects", "<effects.odl>",
+     "List the textures, the kinds of particle emitter and the models of the effects of an imported table",
      cmd_effects},
     {"bodies", "<bodies.odl>",
      "List the bodies of an imported body table with their animations, then the animations of each style", cmd_bodies},

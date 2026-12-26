@@ -76,6 +76,12 @@ std::vector<effects::Lightning> lightning_of(const EffectSystem& effects) {
     return lightning;
 }
 
+std::vector<effects::EffectModel> models_of(const EffectSystem& effects, const Vec3& seen_from = {}) {
+    std::vector<effects::EffectModel> models;
+    effects.models(models, seen_from);
+    return models;
+}
+
 const effects::Emitter* emitter_of_kind(const EffectSystem& effects, int kind) {
     const auto& alive = effects.emitters().alive();
     const auto found =
@@ -1094,6 +1100,114 @@ TEST_CASE("a cloud is sprites that appear around a place, then rise and fade out
         for (const auto& part : there) {
             CHECK(beside(part.centre, at) < 3072.0F);
         }
+    }
+}
+
+TEST_CASE("a missile that is a model points the way it flies, with an emitter and a trail behind it") {
+    const auto flying_to = [](const Vec3& target) {
+        EffectSystem effects(table(), frames());
+        REQUIRE(effects.launch(EffectKind{106}, {}, target));
+        effects.advance(0.125F, {}, camera);
+        const auto models = models_of(effects);
+        REQUIRE(models.size() == 1);
+        return models[0];
+    };
+    const auto ahead = flying_to({0.0F, 0.0F, 1.0F});
+    CHECK(ahead.number == 0);
+    CHECK(ahead.scale == 10.0F);
+    CHECK(ahead.opacity == 1.0F);
+    CHECK(ahead.position.z == doctest::Approx(1250.0F));
+    CHECK(ahead.angles == Vec3{0.0F, 0.0F, 0.0F});
+    CHECK(flying_to({1.0F, 0.0F, 0.0F}).angles.y == doctest::Approx(256.0F));
+    CHECK(flying_to({0.0F, 0.0F, -1.0F}).angles.y == doctest::Approx(512.0F));
+    const auto climbing = flying_to({-1.0F, 1.0F, 0.0F}).angles;
+    CHECK(climbing.x == doctest::Approx(-128.0F));
+    CHECK(climbing.y == doctest::Approx(-256.0F));
+
+    EffectSystem effects(table(), frames());
+    effects.launch(EffectKind{106}, {}, {0.0F, 0.0F, 1.0F});
+    effects.advance(0.125F, wall_at(2000.0F), camera);
+    const auto* behind = emitter_of_kind(effects, 35);
+    REQUIRE(behind != nullptr);
+    CHECK(behind->position.z == doctest::Approx(1250.0F - 256.0F));
+    const auto is_puff = [](const Billboard& billboard) { return billboard.texture == 109; };
+    float farthest = -10000.0F;
+    float nearest = 10000.0F;
+    for (const auto& puff : billboards_of(effects)) {
+        if (is_puff(puff)) {
+            farthest = std::max(farthest, puff.centre.z);
+            nearest = std::min(nearest, puff.centre.z);
+        }
+    }
+    CHECK(nearest >= -256.0F);
+    CHECK(farthest <= doctest::Approx(1250.0F - 256.0F));
+    CHECK(farthest > 1250.0F - 256.0F - 10000.0F * 0.04F);
+
+    effects.advance(0.1F, wall_at(2000.0F), camera);
+    CHECK(models_of(effects).empty());
+    CHECK(emitter_of_kind(effects, 32) != nullptr);
+    REQUIRE(effects.alive().size() == 1);
+    CHECK(effects.alive()[0].kind == LitKind::Burst);
+    CHECK(effects.alive()[0].position.z == doctest::Approx(2000.0F));
+}
+
+TEST_CASE("the models of a creature's statuses stand where they are put, each kind with its model and scale") {
+    const Vec3 at{0.0F, 0.0F, 1000.0F};
+    struct Expected {
+        std::uint8_t kind = 0;
+        std::uint16_t model = 0;
+        float scale = 0;
+        float height = 0;
+    };
+    for (const auto& expected :
+         {Expected{1, 1, 20.0F, 0.0F}, Expected{9, 9, 20.0F, 0.0F}, Expected{10, 1, 5.0F, 0.0F},
+          Expected{18, 9, 5.0F, 0.0F}, Expected{44, 16, 8.0F, 180.0F}, Expected{45, 17, 8.0F, 0.0F},
+          Expected{46, 18, 8.0F, 180.0F}, Expected{49, 21, 8.0F, 180.0F}, Expected{70, 1, 4.0F, 0.0F},
+          Expected{78, 9, 4.0F, 0.0F}}) {
+        CAPTURE(int{expected.kind});
+        EffectSystem effects(table(), frames());
+        REQUIRE(effects.launch(EffectKind{expected.kind}, {}, at));
+        effects.advance(step, {}, camera);
+        const auto models = models_of(effects);
+        REQUIRE(models.size() == 1);
+        CHECK(models[0].number == expected.model);
+        CHECK(models[0].scale == expected.scale);
+        CHECK(models[0].position == Vec3{0.0F, expected.height, 1000.0F});
+        CHECK(models[0].angles == Vec3{0.0F, 0.0F, 0.0F});
+        CHECK(billboards_of(effects).empty());
+    }
+    SUBCASE("one stays until it is ended, and another fades out from the start") {
+        EffectSystem effects(table(), frames());
+        const auto stays = effects.launch(EffectKind{1}, {}, at);
+        REQUIRE(stays);
+        REQUIRE(effects.launch(EffectKind{2}, {}, at));
+        effects.advance(1.0F, {}, camera);
+        auto models = models_of(effects);
+        REQUIRE(models.size() == 2);
+        CHECK(models[0].opacity == 1.0F);
+        CHECK(models[1].opacity == doctest::Approx(0.5F).epsilon(0.02));
+        effects.advance(1.1F, {}, camera);
+        models = models_of(effects);
+        REQUIRE(models.size() == 1);
+        CHECK(models[0].number == 1);
+        CHECK(models[0].opacity == 1.0F);
+    }
+    SUBCASE("a radiance is drawn 320 units nearer the camera and fades in its last half second") {
+        EffectSystem effects(table(), frames());
+        REQUIRE(effects.launch(EffectKind{65}, {}, at));
+        effects.advance(1.25F, {}, camera);
+        auto models = models_of(effects, {0.0F, 0.0F, 5000.0F});
+        REQUIRE(models.size() == 1);
+        CHECK(models[0].number == 15);
+        CHECK(models[0].scale == 4.0F);
+        CHECK(models[0].position.z == doctest::Approx(1320.0F));
+        CHECK(models[0].opacity == 1.0F);
+        effects.advance(0.5F, {}, camera);
+        models = models_of(effects);
+        REQUIRE(models.size() == 1);
+        CHECK(models[0].opacity == doctest::Approx(0.5F).epsilon(0.05));
+        effects.advance(0.3F, {}, camera);
+        CHECK(models_of(effects).empty());
     }
 }
 

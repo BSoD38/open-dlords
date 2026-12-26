@@ -14,6 +14,10 @@ constexpr float missile_speed = 8192.0F;
 constexpr float slow_missile_speed = 6144.0F;
 constexpr float faint_missile_speed = 4096.0F;
 constexpr float row_missile_speed = 16384.0F;
+constexpr float model_missile_speed = 10000.0F;
+constexpr float status_fading_seconds = 2.0F;
+constexpr float radiance_seconds = 2.0F;
+constexpr float radiance_fading_seconds = 0.5F;
 constexpr float wide_sprite_seconds = 32.0F;
 constexpr float wide_sprite_fading_seconds = 2.0F;
 constexpr float held_emitter_seconds = 3.0F;
@@ -88,6 +92,52 @@ std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned oth
     case 97:
     case 101:
         return Life{row_missile_speed, std::nullopt, 0.0F, LitKind::Burst, true};
+    case 106:
+        return Life{model_missile_speed, std::nullopt, 0.0F, LitKind::Burst, true};
+    // The models of a creature's statuses: the game ends one with its status.
+    case 1:
+    case 6:
+    case 10:
+    case 12:
+    case 13:
+    case 14:
+    case 15:
+    case 16:
+    case 17:
+    case 18:
+    case 44:
+    case 46:
+    case 47:
+    case 48:
+    case 49:
+    case 77:
+        return Life{};
+    // The same models for which the game looks for no status: they fade out at once.
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+    case 7:
+    case 8:
+    case 9:
+    case 11:
+    case 45:
+    case 70:
+    case 71:
+    case 72:
+    case 73:
+    case 74:
+    case 75:
+    case 76:
+    case 78:
+        return Life{0.0F, status_fading_seconds, status_fading_seconds, std::nullopt};
+    case 60:
+    case 61:
+    case 62:
+    case 63:
+    case 64:
+    case 65:
+        return Life{0.0F, radiance_seconds, radiance_fading_seconds, std::nullopt};
     case 120:
         return Life{0.0F, wide_sprite_seconds, wide_sprite_fading_seconds, std::nullopt};
     case 123:

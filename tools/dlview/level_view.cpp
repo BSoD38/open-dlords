@@ -67,8 +67,8 @@ class Stage {
 public:
     // `models` is null when the props are not wanted.
     Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, SkyView& sky,
-          render::BillboardRenderer& billboards, const LevelLibrary& library, const ModelLibrary* models,
-          const LevelOptions& options)
+          render::BillboardRenderer& billboards, render::ModelRenderer& effect_models, const LevelLibrary& library,
+          const ModelLibrary* models, const LevelOptions& options)
         : monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
           water_shown(options.water),
           party_light_shown(options.party_light), fog_shown(options.fog), sky_shown(options.sky),
@@ -77,7 +77,7 @@ public:
           options_(options), lens_(library.steam_release(), options.field_of_view),
           party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light) {
         if (models_ != nullptr) {
-            effects_.emplace(options.game_dir, options.import_dir, billboards);
+            effects_.emplace(options.game_dir, options.import_dir, billboards, effect_models, models_);
             sky_.load_models(*models_);
         }
     }
@@ -260,7 +260,10 @@ public:
         if (effects_) {
             effects_->draw(commands, extent,
                            {camera.view_projection(lens_, aspect(extent)), glm::dvec3(camera.position),
-                            1.0F / level::world_units_per_level_unit});
+                            1.0F / level::world_units_per_level_unit},
+                           renderer_.fog, [&](const formats::Vec3& centre, float radius) {
+                               return lighting_of_an_effect(centre, radius);
+                           });
         }
     }
 
@@ -731,21 +734,32 @@ private:
         }
     }
 
+    level::ObjectLighting lighting_now(const formats::Vec3& centre, float radius, const data::LightFactors& factors) {
+        gather_the_lights_of_the_frame();
+        const auto of_the_level = level::lighting_of(lights_, level_.solids, centre, radius, factors, placements_);
+        return level::lighting_with(lights_of_the_frame_, lights_, of_the_level, level_.solids, centre, radius,
+                                    factors, placements_);
+    }
+
+    std::optional<LaunchedEffects::ModelLighting> lighting_of_an_effect(const formats::Vec3& centre, float radius) {
+        if (!renderer_.lit) {
+            return std::nullopt;
+        }
+        const auto chosen = lighting_now(centre, radius, models_->prop_lights().usual);
+        return LaunchedEffects::ModelLighting::of(chosen, lights_, lights_of_the_frame_);
+    }
+
     effects::ParticleLighting lighting_of_particles(const formats::Vec3& emitter) {
         effects::ParticleLighting lighting;
         if (!renderer_.lit) {
             lighting.least = {255.0F, 255.0F, 255.0F};
             return lighting;
         }
-        gather_the_lights_of_the_frame();
-        const formats::Vec3 centre = emitter * (1.0F / level::world_units_per_level_unit);
-        constexpr float radius = 1.0F / level::world_units_per_level_unit;
-        const auto of_the_level = level::lighting_of(lights_, level_.solids, centre, radius, {}, placements_);
         // shortcut: the lights of an object stand in for the game's own choice for an emitter,
         // which leaves out every special light but the most intense; write that choice out if
         // two special lights on one emitter ever show.
-        const auto chosen = level::lighting_with(lights_of_the_frame_, lights_, of_the_level, level_.solids, centre,
-                                                 radius, {}, placements_);
+        const auto chosen = lighting_now(emitter * (1.0F / level::world_units_per_level_unit),
+                                         1.0F / level::world_units_per_level_unit, {});
         for (const auto& light : chosen.lights | std::views::take(2)) {
             lighting.lights.push_back(light.source < lights_.size()
                                           ? lights_[light.source]
@@ -1078,7 +1092,8 @@ int shoot_level(const LevelOptions& options) {
     apply(options, renderer);
     SkyView sky(device, target.render_pass(), options.game_dir, library.steam_release());
     render::BillboardRenderer billboards(device, target.render_pass());
-    Stage stage(renderer, prop_renderer, sky, billboards, library, models ? &*models : nullptr, options);
+    render::ModelRenderer effect_models(device, target.render_pass());
+    Stage stage(renderer, prop_renderer, sky, billboards, effect_models, library, models ? &*models : nullptr, options);
     stage.show(index, true);
     stage.advance(options.seconds);
     const auto image = target.render(
@@ -1109,7 +1124,8 @@ int show_level(const LevelOptions& options) {
     apply(options, renderer);
     SkyView sky(device, target.render_pass(), options.game_dir, library.steam_release());
     render::BillboardRenderer billboards(device, target.render_pass());
-    Stage stage(renderer, prop_renderer, sky, billboards, library, models ? &*models : nullptr, options);
+    render::ModelRenderer effect_models(device, target.render_pass());
+    Stage stage(renderer, prop_renderer, sky, billboards, effect_models, library, models ? &*models : nullptr, options);
     stage.show(index, true);
 
     FlyingInput input(400.0F);

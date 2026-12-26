@@ -77,7 +77,8 @@ struct BatchData {
     float scroll_v = 0;
     float alpha_reference = 0;
     float lit = 1;
-    float keeps_alpha = 0;
+    // What the texture's alpha is multiplied by; 0 to draw the batch opaque.
+    float alpha_factor = 0;
     std::uint32_t skin_matrix = 0;
     std::uint32_t lighting = 0;
     // What follows is for a skinned mesh alone, of which a draw call draws one instance.
@@ -1034,7 +1035,9 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
         constants.alpha_reference =
             in_blended_pass ? blended_reference : traits.has(TextureTraits::AlphaTested) ? masked_reference : 0.0F;
         constants.lit = traits.has(TextureTraits::Unlit) ? 0.0F : 1.0F;
-        constants.keeps_alpha = traits.keeps_alpha() ? 1.0F : 0.0F;
+        constants.alpha_factor = in_blended_pass        ? instances[drawn[first_instance]].opacity
+                                 : traits.keeps_alpha() ? 1.0F
+                                                        : 0.0F;
         constants.skin_matrix = static_cast<std::uint32_t>(loaded.meshes[mesh].skin_matrix);
         constants.lighting = lighting[first_instance].index;
         if (skinned) {
@@ -1122,7 +1125,7 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
     std::size_t blended_indices = 0;
     for (const std::size_t object : visible_instances) {
         const Loaded& loaded = *loaded_[instances[object].model];
-        if (!loaded.blended) {
+        if (!loaded.blended || !(instances[object].opacity > 0.0F)) {
             continue;
         }
         const glm::mat4 to_world = view.world * instances[object].transform;

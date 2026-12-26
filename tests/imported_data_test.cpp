@@ -1195,17 +1195,22 @@ TEST_CASE("EffectTable file") {
                             .textures = {2, 1},
                             .blend = EmitterKind::Blend::Multiply};
     table.emitters = {sparks, smoke};
+    table.models = {{"dart.gr2", 8.0F, {}, {}, {}, {}},
+                    {"casket.grn", 6.5F, {{0, "lid_idle.gr2"}, {101, "lid_wake.gr2"}}, {}, {}, {}}};
     const auto file = table.serialize();
+    constexpr std::size_t first_emitter = 24 + 12 + 35;
 
     SUBCASE("survives a round trip") {
-        CHECK(file.size() == 24 + 8 + (1 + 17 + 17) + (72 + 2) + (72 + 4));
+        CHECK(file.size() == first_emitter + (72 + 2) + (72 + 4) + (9 + 6) + (11 + 6 + 2 * 14));
         const auto loaded = EffectTable::parse(file);
         CHECK(loaded.source == table.source);
         CHECK(loaded.textures == table.textures);
         CHECK(loaded.emitters == table.emitters);
+        CHECK(loaded.models == table.models);
         const auto empty = EffectTable::parse(EffectTable{}.serialize());
         CHECK(empty.textures.empty());
         CHECK(empty.emitters.empty());
+        CHECK(empty.models.empty());
     }
     SUBCASE("rejects other files, other versions and wrong sizes") {
         auto wrong_magic = file;
@@ -1220,16 +1225,19 @@ TEST_CASE("EffectTable file") {
         auto longer = file;
         longer.push_back(std::byte{0});
         CHECK_THROWS_WITH_AS(EffectTable::parse(longer), "effects: more data than the table takes", FormatError);
-        auto endless = file;
-        endless[27] = std::byte{1};
-        CHECK_THROWS_WITH_AS(EffectTable::parse(endless), "effects: too many textures or kinds of emitter",
-                             FormatError);
+        for (const std::size_t count : {24, 28, 32}) {
+            CAPTURE(count);
+            auto endless = file;
+            endless[count + 3] = std::byte{1};
+            CHECK_THROWS_WITH_AS(EffectTable::parse(endless),
+                                 "effects: too many textures, kinds of emitter or models", FormatError);
+        }
         auto blended_otherwise = file;
-        blended_otherwise[24 + 8 + 35 + 70] = std::byte{3};
+        blended_otherwise[first_emitter + 70] = std::byte{3};
         CHECK_THROWS_WITH_AS(EffectTable::parse(blended_otherwise),
                              "effects: a kind of emitter that blends in a way the engine does not know", FormatError);
         auto too_many_textures = file;
-        too_many_textures[24 + 8 + 35 + 71] = std::byte{4};
+        too_many_textures[first_emitter + 71] = std::byte{4};
         CHECK_THROWS_WITH_AS(EffectTable::parse(too_many_textures),
                              "effects: a kind of emitter with too many textures", FormatError);
     }
@@ -1282,9 +1290,16 @@ TEST_CASE("EffectTable file") {
         CHECK_NOTHROW(with(&EmitterKind::max_particles, EmitterKind::most_particles).serialize());
         CHECK_NOTHROW(with(&EmitterKind::interval, EmitterKind::shortest_interval).serialize());
         auto endless = file;
-        std::fill_n(endless.begin() + 24 + 8 + 35 + 4, 4, std::byte{0xFF});
+        std::fill_n(endless.begin() + first_emitter + 4, 4, std::byte{0xFF});
         CHECK_THROWS_WITH_AS(EffectTable::parse(endless), "effects: a kind of emitter with a number past the limits",
                              FormatError);
+    }
+    SUBCASE("holds models whose files and scales make sense") {
+        table.models[1].file = "..\\casket.grn";
+        CHECK_THROWS_WITH_AS(table.serialize(), "effects: a model that makes no sense", FormatError);
+        table.models[1].file = "casket.grn";
+        table.models[1].scale = 0.0F;
+        CHECK_THROWS_WITH_AS(table.serialize(), "effects: a model that makes no sense", FormatError);
     }
     SUBCASE("holds kinds whose textures and next kinds it has, with finite numbers") {
         constexpr auto lacking = "effects: a kind of emitter with a texture or a next kind that the table lacks";

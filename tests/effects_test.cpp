@@ -179,6 +179,17 @@ TEST_CASE("the lives of the kinds of effect that are not lit, by the game's numb
     // What these leave is put where they stop.
     CHECK(life(97) == Life{16384.0F, std::nullopt, 0.0F, LitKind::Burst, true});
     CHECK(life(101) == life(97));
+    CHECK(life(106) == Life{10000.0F, std::nullopt, 0.0F, LitKind::Burst, true});
+    // The models of statuses: what the game ends with the status, and what fades out at once.
+    for (const int number : {1, 6, 10, 12, 18, 44, 46, 49, 77}) {
+        CHECK(life(number) == Life{});
+    }
+    for (const int number : {2, 5, 7, 9, 11, 45, 70, 76, 78}) {
+        CHECK(life(number) == Life{0.0F, 2.0F, 2.0F, std::nullopt});
+    }
+    for (const int number : {60, 65}) {
+        CHECK(life(number) == Life{0.0F, 2.0F, 0.5F, std::nullopt});
+    }
     CHECK(life(120) == Life{0.0F, 32.0F, 2.0F, std::nullopt});
     CHECK(life(123) == Life{0.0F, 3.0F, 0.0F, std::nullopt});
     for (const int number : {21, 68, 95, 96, 109, 110, 113, 114, 118, 122, 125, 132}) {
@@ -190,7 +201,7 @@ TEST_CASE("the lives of the kinds of effect that are not lit, by the game's numb
     CHECK(life(103)->fading_seconds == 0.0F);
 
     SUBCASE("there is none for a kind that the code does not run, and such a kind is not launched") {
-        for (const int number : {0, 1, 30, 43, 50, 106, 133, 138, 200}) {
+        for (const int number : {0, 30, 37, 40, 43, 50, 59, 66, 79, 133, 138, 200}) {
             CHECK_FALSE(life(number));
         }
         EffectLives effects(burst_frames);

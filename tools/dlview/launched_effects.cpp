@@ -1,5 +1,10 @@
 #include "launched_effects.h"
 
+#include "engine/model/world_transform.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+
 #include <algorithm>
 #include <charconv>
 #include <cstdint>
@@ -37,8 +42,22 @@ std::optional<effects::EffectKind> launch_named(std::string_view name) {
 }
 
 LaunchedEffects::LaunchedEffects(const std::filesystem::path& game_dir, const std::filesystem::path& import_dir,
-                                 render::BillboardRenderer& renderer)
-    : library_(game_dir, import_dir), effects_(library_.table(), library_.frames_of_texture()), renderer_(renderer) {}
+                                 render::BillboardRenderer& renderer, render::ModelRenderer& model_renderer,
+                                 const ModelLibrary* models)
+    : library_(game_dir, import_dir), effects_(library_.table(), library_.frames_of_texture()), renderer_(renderer),
+      model_renderer_(model_renderer), models_(models) {}
+
+LaunchedEffects::ModelLighting LaunchedEffects::ModelLighting::of(const level::ObjectLighting& chosen,
+                                                                  std::span<const level::PointLight> lights,
+                                                                  std::span<const level::PointLight> more) {
+    ModelLighting lighting{{}, glm::make_vec3(chosen.ambient.data()), glm::make_vec3(chosen.specular.data())};
+    for (const auto& light : chosen.lights) {
+        const auto& at =
+            light.source < lights.size() ? lights[light.source].position : more[light.source - lights.size()].position;
+        lighting.lights.push_back({{at.x, at.y, at.z}, light.range, glm::make_vec3(light.colour.data())});
+    }
+    return lighting;
+}
 
 formats::Vec3 LaunchedEffects::staying(const formats::Vec3& camera, const formats::Vec3& ahead,
                                        const effects::Obstacle& obstacle) const {
@@ -62,6 +81,7 @@ void LaunchedEffects::advance(float seconds, const effects::Obstacle& obstacle, 
     const auto flickers_before = static_cast<std::uint64_t>(seconds_ * flickers_per_second);
     seconds_ += std::max(seconds, 0.0F);
     effects_.advance(seconds, obstacle, camera);
+    model_renderer_.advance(seconds);
     light_the_frame(static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before);
     show_the_frame(camera, lighting_at);
 }
@@ -94,6 +114,23 @@ void LaunchedEffects::clear() {
     lights_.clear();
     billboards_.clear();
     lightning_.clear();
+    shown_models_.clear();
+}
+
+std::optional<std::size_t> LaunchedEffects::load_model(std::uint16_t number) {
+    const auto [known, is_new] = loaded_models_.try_emplace(number);
+    if (is_new && models_ != nullptr && number < library_.table().models.size()) {
+        try {
+            if (auto drawable = models_->load_model(library_.table().models[number])) {
+                known->second = model_renderer_.add(std::move(*drawable));
+            } else {
+                std::cerr << "dlview: effect model " << number << ": the game has no file for it\n";
+            }
+        } catch (const std::exception& error) {
+            std::cerr << "dlview: effect model " << number << ": " << error.what() << '\n';
+        }
+    }
+    return known->second;
 }
 
 void LaunchedEffects::load_texture(std::uint16_t number) {
@@ -119,11 +156,69 @@ void LaunchedEffects::show_the_frame(const formats::Vec3& camera, const effects:
     if (!lightning_.empty()) {
         load_texture(effects::lightning_texture);
     }
+    shown_models_.clear();
+    effects_.models(shown_models_, camera);
+    for (const auto& shown : shown_models_) {
+        const auto index = load_model(shown.number);
+        if (!index) {
+            continue;
+        }
+        const auto& drawable = model_renderer_.drawable(*index);
+        if (drawable.animation && !drawable.animation->still()) {
+            model_renderer_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), *index);
+        }
+    }
 }
 
 void LaunchedEffects::draw(VkCommandBuffer commands, VkExtent2D extent,
-                           const render::BillboardRenderer::View& view) {
+                           const render::BillboardRenderer::View& view, const std::optional<level::Fog>& fog,
+                           const ModelLightingAt& lighting_at) {
+    draw_models(commands, extent, view, fog, lighting_at);
     renderer_.draw(commands, extent, view, billboards_, lightning_);
+}
+
+void LaunchedEffects::draw_models(VkCommandBuffer commands, VkExtent2D extent,
+                                  const render::BillboardRenderer::View& view, const std::optional<level::Fog>& fog,
+                                  const ModelLightingAt& lighting_at) {
+    // Relative to the camera, as the projection is.
+    render::View seen;
+    seen.world =
+        glm::scale(glm::mat4(1.0F), glm::vec3(view.world_unit)) * render::ModelRenderer::axis_conversion();
+    seen.projection = view.view_projection;
+    if (fog) {
+        seen.fog = render::Fog{glm::make_vec3(fog->colour.data()), fog->start, fog->end};
+    }
+    const glm::vec3 camera(view.camera_position);
+    std::vector<render::ModelRenderer::Instance> instances;
+    std::vector<ModelLighting> lightings;
+    lightings.reserve(shown_models_.size());
+    for (const auto& shown : shown_models_) {
+        const auto index = load_model(shown.number);
+        if (!index) {
+            continue;
+        }
+        const glm::vec3 from_the_camera =
+            glm::vec3(shown.position.x, shown.position.y, shown.position.z) - camera / view.world_unit;
+        const auto transform = model::world_transform({from_the_camera.x, from_the_camera.y, from_the_camera.z},
+                                                      shown.angles, shown.scale);
+        render::ModelRenderer::Instance instance{*index, glm::make_mat4(transform.data())};
+        instance.opacity = shown.opacity;
+        const auto sphere = model_renderer_.bounding_sphere(*index);
+        const glm::vec3 centre =
+            glm::vec3(seen.world * instance.transform * glm::vec4(sphere.centre, 1.0F)) + camera;
+        if (auto lighting =
+                lighting_at({centre.x, centre.y, centre.z}, sphere.radius * shown.scale * view.world_unit)) {
+            for (auto& light : lighting->lights) {
+                light.position -= camera;
+            }
+            const auto& kept = lightings.emplace_back(std::move(*lighting));
+            instance.lighting = render::Lighting{kept.lights, kept.ambient, kept.specular};
+        }
+        instances.push_back(instance);
+    }
+    if (!instances.empty()) {
+        model_renderer_.draw(commands, extent, seen, instances);
+    }
 }
 
 void LaunchedEffects::light_the_frame(bool flicker_anew) {

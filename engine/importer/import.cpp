@@ -109,6 +109,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     auto body_textures = extract_body_textures(image, bodies.bodies.size());
     auto sky_models = extract_sky_models(image);
     auto effects = extract_effects(image);
+    effects.models = extract_effect_models(image);
     const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
     const auto has_known_leaves = [&](const data::Model& model) {
         return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);

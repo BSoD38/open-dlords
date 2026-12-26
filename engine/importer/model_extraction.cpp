@@ -6,6 +6,7 @@
 #include "engine/importer/x86_machine.h"
 
 #include <algorithm>
+#include <bit>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +23,7 @@ namespace {
 // What a loader says when a number is past the room the game has for models.
 constexpr std::string_view out_of_room_message = "DAKGRANNY_MAX_PROPMODELS EXCEEDED";
 constexpr std::string_view item_out_of_room_message = "DAKGRANNY_MAX_ITEMMODELS EXCEEDED";
+constexpr std::string_view effect_out_of_room_message = "DAKGRANNY_MAX_EFXMODELS EXCEEDED";
 constexpr std::uint32_t farthest_message_from_entry = 0x40;
 constexpr std::uint32_t farthest_bound_from_call = 0x200;
 constexpr std::uint64_t step_limit = 10'000;
@@ -30,9 +32,9 @@ constexpr std::uint32_t animation_numbers = 0x100;
 constexpr std::uint32_t loader_stack_bytes = 12;
 
 // The one layout of a record that the importer knows, the same in both releases. A model of
-// an item has a name and a scale and nothing after them.
+// an item or of an effect has a name and a scale and nothing after them.
 constexpr std::uint32_t record_size = 100;
-constexpr std::uint32_t item_record_size = 84;
+constexpr std::uint32_t short_record_size = 84;
 constexpr std::size_t name_size = 0x50;
 constexpr std::size_t scale_offset = 0x50;
 constexpr std::uint32_t light_offset = 0x54;
@@ -66,17 +68,21 @@ public:
                     return true;
                 };
                 if (release == 4 && (!file_routine || target == *file_routine)) {
-                    // The file routine takes what it keeps the model in, a number and a
-                    // name: 0 and the name at the start of the model for the model's own
-                    // file, then each animation's.
+                    // The file routine takes what it keeps the model in, which starts with the
+                    // name of the model's file, a number and the name of the file of an
+                    // animation: first 0 and the model's own, or the one that an effect's model
+                    // plays instead, then the others.
                     const auto name = m.text(m.read_u32(stack), ModelTable::max_file_length);
                     const auto animation = m.reg(X86Machine::EDX);
-                    const bool own = !file_routine && animation == 0 && m.read_u32(stack) == m.reg(X86Machine::ECX);
-                    if (name && own) {
+                    const auto kept = m.text(m.reg(X86Machine::ECX), ModelTable::max_file_length);
+                    if (name && kept && !file_routine && animation == 0) {
                         file_routine = target;
-                        load.model.file = *name;
+                        load.model.file = *kept;
+                        if (m.read_u32(stack) != m.reg(X86Machine::ECX)) {
+                            load.model.animations.push_back({0, *name});
+                        }
                         // Past the table's end the loader would go on with whatever lies there.
-                        if (!name->empty()) {
+                        if (!kept->empty()) {
                             return done();
                         }
                     } else if (name && file_routine && animation < animation_numbers) {
@@ -225,6 +231,22 @@ ModelTable table_loaded_by(const PeImage& image, Loader& loader) {
     return table;
 }
 
+// The models of a loader whose table has a name and a scale for each. The loader is passed the
+// scale or reads it itself, by the field's address in record 0 and the model's offset.
+std::vector<Model> models_with_scales(const PeImage& image, Loader& loader, const std::string& what) {
+    auto models = models_loaded_by(loader, what);
+    const auto table = table_holding(image, short_record_size, models, what);
+    if (!code_mentions(image, table + scale_offset)) {
+        throw FormatError(what + ": the game reads a model's scale in a way the importer does not know");
+    }
+    const X86Machine memory(image);
+    for (std::size_t number = 0; number < models.size(); ++number) {
+        const auto record = table + static_cast<std::uint32_t>(number) * short_record_size;
+        models[number].scale = std::bit_cast<float>(memory.read_u32(record + scale_offset));
+    }
+    return models;
+}
+
 // The routine that references `said` close to its entry and passes on a file for number 1.
 std::optional<Loader> loader_saying(const PeImage& image, std::string_view said) {
     for (const auto& mention : routines_mentioning(image, find_text(image, said), farthest_message_from_entry)) {
@@ -250,27 +272,28 @@ data::ItemModelTable extract_item_models(const PeImage& image) {
     if (!loader) {
         throw FormatError("item models: no routine in the executable loads the model of an item by its number");
     }
-    const auto loaded = models_loaded_by(*loader, "item models");
+    const auto loaded = models_with_scales(image, *loader, "item models");
     if (!callers_stop_at(image, loader->entry(), loaded.size())) {
         throw FormatError("item models: the table ends where the game does not stop taking model numbers");
     }
-    // The loader is passed a model's scale, which its callers read from the table by the field's
-    // address in record 0 and the model's offset.
-    const auto table = table_holding(image, item_record_size, loaded, "item models");
-    if (!code_mentions(image, table + scale_offset)) {
-        throw FormatError("item models: the game reads a model's scale in a way the importer does not know");
-    }
-    const X86Machine memory(image);
     data::ItemModelTable models;
-    for (std::size_t number = 0; number < loaded.size(); ++number) {
-        const auto record =
-            memory.read(table + static_cast<std::uint32_t>(number) * item_record_size, item_record_size);
-        ByteReader reader(record);
-        reader.seek(scale_offset);
-        models.models.push_back({loaded[number].file, reader.read<float>()});
+    for (const auto& model : loaded) {
+        models.models.push_back({model.file, model.scale});
         if (!data::ItemModelTable::valid_model(models.models.back())) {
             throw FormatError("item models: a model the importer cannot make sense of");
         }
+    }
+    return models;
+}
+
+std::vector<Model> extract_effect_models(const PeImage& image) {
+    auto loader = loader_saying(image, effect_out_of_room_message);
+    if (!loader) {
+        throw FormatError("effect models: no routine in the executable loads the model of an effect by its number");
+    }
+    auto models = models_with_scales(image, *loader, "effect models");
+    if (!std::all_of(models.begin(), models.end(), ModelTable::valid_model)) {
+        throw FormatError("effect models: a model the importer cannot make sense of");
     }
     return models;
 }

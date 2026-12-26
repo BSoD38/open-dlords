@@ -328,7 +328,8 @@ instead, and a prop of one of 11 more has its `b` set to 0
 
 A model that no light reaches is black, whatever its texture. A texture with the unlit trait
 is drawn without the shaders ([below](#the-first-pass)). The alpha of a pixel is the
-texture's times a factor that was not traced. An alpha-blended group is drawn later with the
+texture's times what the object has left of its opacity, 1 unless it
+[fades](#the-second-pass). An alpha-blended group is drawn later with the
 lights and factors its object had (`00466ae0`, `00466600`).
 
 The game's shaders compute the main light per pixel and the others per vertex, and they
@@ -513,6 +514,12 @@ Alpha-blended groups are queued in 128 lists by the distance of their model (`00
   every vertex to screen space and sorts the triangles by the depth of each one's nearest
   vertex, the **nearest triangle first** (`00467150`).
 
+An object fades in two ways, each with a transparency out of 255: an effect fades its model,
+and any object fades with its distance (`0048df40`). The larger of the two counts, and an
+object at 255 is not drawn. The alpha of a pixel is then the texture's × (255 − transparency)
+/ 255 (`00466600`), and the opaque and alpha-tested groups of a fading object are
+alpha-blended as well.
+
 Front to back is the reverse of what alpha blending needs: a far triangle drawn late covers a
 near one, since the near one wrote no depth. That is what the comparison in the code does.
 `ModelRenderer` follows it and can sort back to front for comparison.
@@ -585,7 +592,9 @@ Two things are not the game's way:
   mip level down to 16 pixels wide passes within a hundredth of the base level's share. A far
   tree is then as full as the game has it on average, without the shimmer.
 
-The fading of an object is not drawn, so neither is that of its leaves.
+An object does not fade with its distance here, so neither do its leaves. The opacity of an
+`Instance` is that of its alpha-blended batches alone, which is what the
+[models of the effects](effect-drawing.md#models) that fade are made of.
 
 ## Scrolling
 
@@ -674,7 +683,7 @@ with such a name.
 - Several animations at once. The game plays one over another on a creature and eases
   them in and out ([creature-animation.md](creature-animation.md)), and eases four kinds of
   props from one animation to the next ([prop-animation.md](prop-animation.md#actions)).
-- Fading and shadows.
+- Fading with the distance, and shadows.
 - Culling an instance in a pose of its own that is outside the view frustum: an animation
   has no bounds yet.
 

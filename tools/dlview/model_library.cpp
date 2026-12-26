@@ -94,12 +94,15 @@ model::Drawable ModelLibrary::load(const fs::path& file) const {
 }
 
 std::optional<model::Drawable> ModelLibrary::load_model(std::size_t number) const {
-    const auto file = file_of_model(number);
+    return number < table_.models.size() ? load_model(table_.models[number]) : std::nullopt;
+}
+
+std::optional<model::Drawable> ModelLibrary::load_model(const data::Model& entry) const {
+    const auto file = entry.file.empty() ? std::nullopt : opened(entry.file);
     if (!file) {
         return std::nullopt;
     }
     auto drawable = load(files_[*file]);
-    const auto& entry = table_.models[number];
     add_leaves(drawable, entry);
     model::bind_starting_animation(drawable, entry, scenes());
     return drawable;

@@ -706,6 +706,7 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
     const auto body_code = build_body_code(0x41A000, 0x41C000, bodies, test_styles());
     const auto prop_code = build_prop_code(0x421000, 0x422000);
     const auto item_model_code = build_item_model_code(0x423000, 0x424000, test_item_models());
+    const auto effect_models = build_item_model_code(0x42C000, 0x42D000, test_effect_models(), effect_model_code());
     const auto attachment_code =
         build_attachment_code(0x425000, 0x426000, 0x41A000 + body_set_up_at, 0x427000, attachments);
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(third_items_model), true},
@@ -729,7 +730,9 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".text11", 0x29000, 0x2000,
                                   build_effect_code(0x429000, 0x42B000, test_effect_textures(), test_emitter_kinds()),
                                   true},
-                                 {".bss6", 0x2B000, 0x1000, {}, false}});
+                                 {".bss6", 0x2B000, 0x1000, {}, false},
+                                 {".text12", 0x2C000, 0x1000, effect_models, true},
+                                 {".bss7", 0x2D000, 0x1000, {}, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -1347,6 +1350,30 @@ TEST_CASE("extract_item_models") {
     }
 }
 
+TEST_CASE("extract_effect_models") {
+    SUBCASE("takes the names, the scales and the animations that the loader gives a model from other files") {
+        const auto models = extract_effect_models(image_with_item_models(test_effect_models(), effect_model_code()));
+        REQUIRE(models.size() == 3);
+        CHECK(models[0] == Model{"dart.gr2", 8.0F, {}, {}, {}, {}});
+        CHECK(models[1] == Model{"HaloBlue.GR2", 14.0F, {}, {}, {}, {}});
+        CHECK(models[2] ==
+              Model{"casket.grn", 6.5F, {{0, "lid_idle.gr2"}, {101, "lid_wake.gr2"}}, {}, {}, {}});
+    }
+    SUBCASE("fails when no routine loads the model of an effect, though one loads the models of items") {
+        CHECK_THROWS_WITH_AS(extract_effect_models(image_with_item_models(test_item_models())),
+                             "effect models: no routine in the executable loads the model of an effect by its number",
+                             FormatError);
+    }
+    SUBCASE("fails on a record that is not a model") {
+        for (const auto& senseless : {TestItemModel{"..\\halo.gr2", 14.0F}, TestItemModel{"halo.gr2", 0.0F}}) {
+            auto models = test_effect_models();
+            models[1] = senseless;
+            CHECK_THROWS_WITH_AS(extract_effect_models(image_with_item_models(models, effect_model_code())),
+                                 "effect models: a model the importer cannot make sense of", FormatError);
+        }
+    }
+}
+
 TEST_CASE("extract_bodies") {
     SUBCASE("tells the address of the routine that sets up the model of a body") {
         CHECK(body_set_up_routine(image_with_bodies(test_bodies())) == code_address + body_set_up_at);
@@ -1802,6 +1829,8 @@ TEST_CASE("import") {
         CHECK(effects.source == odl::data::SourceId::of(executable));
         CHECK(effects.textures.size() == 12);
         CHECK(effects.emitters == test_emitter_kinds());
+        REQUIRE(effects.models.size() == 3);
+        CHECK(effects.models[1] == Model{"HaloBlue.GR2", 14.0F, {}, {}, {}, {}});
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);

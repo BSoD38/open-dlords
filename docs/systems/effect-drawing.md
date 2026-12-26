@@ -5,8 +5,8 @@ them](effect-lights.md), and that page has how long and where they live. This pa
 what is seen of them and of [the kinds that give no light](#the-kinds-that-are-not-lit): a
 sprite that faces the camera, a glow behind it, a trail of puffs, the particles of the
 emitters that follow an effect or are left where it ends, the quads that do not face
-the camera, of rings that lie flat and of beams, bolts of [lightning](#lightning), and the
-sprites of [streams and clouds](#streams-and-clouds). [Every kind of effect](#every-kind-of-effect) lists what the
+the camera, of rings that lie flat and of beams, bolts of [lightning](#lightning), the
+sprites of [streams and clouds](#streams-and-clouds) and the [models](#models). [Every kind of effect](#every-kind-of-effect) lists what the
 game has besides, and [another page](effect-launching.md) has what launches each kind.
 
 It was read from the Collector's Edition (1.5C). Of the Steam release only the lists were
@@ -40,6 +40,7 @@ read that the [effect table](../formats/effect-table.md) is imported from.
 | Draws a glow | `0051f310` |
 | Gives a kind of effect its trail | `0051fab0` |
 | Leaves, runs and draws the puffs of a trail | `0051f760`, `0051f3c0`, `0051f500` |
+| Makes the model of an effect, and draws it | `0051ffe0`, `0051fec0` |
 | Makes an emitter | `00485390` |
 | Moves, aims or stops an emitter | `0048a630` |
 | Runs an emitter and its particles | `00484290` |
@@ -134,32 +135,33 @@ the two of its end are made at its place.
 A missile with a trail leaves puffs behind it as it flies: so many a second, spread along
 what it flew in the frame.
 
-| | Smoke | Shadow | Sparks |
-|---|---|---|---|
-| Of | The fire missile | The shadow missile | Kind 98 |
-| Texture | 110 | 128 | 95 |
-| Blend | By alpha | Multiplied | By alpha |
-| A puff every | 20 ms | 10 ms | 15 ms |
-| A puff lasts | 0.35 s | 0.5 s | 0.1 s |
-| Half size | 256 | 16 | 256 |
-| Growth | 1 | 16 | 1 |
-| It rises, in units a second | | Up to 32 | |
-| Opacity at first | Full | Full | 0.35 |
+| | Fire | Shadow | Sparks | Smoke |
+|---|---|---|---|---|
+| Of | The fire missile | The shadow missile | Kind 98 | Kind 106 |
+| Texture | 110 | 128 | 95 | 109 |
+| Blend | By alpha | Multiplied | By alpha | By alpha |
+| A puff every | 20 ms | 10 ms | 15 ms | 20 ms |
+| A puff lasts | 0.35 s | 0.5 s | 0.1 s | 0.5 s |
+| Half size | 256 | 16 | 256 | 64 |
+| Growth | 1 | 16 | 1 | 6 |
+| It rises, in units a second | | Up to 32 | | Up to 48 |
+| Opacity at first | Full | Full | 0.35 | Full |
 
 A puff starts on a random frame of the texture and takes a random share of the rise, and of
 the growth a random share between 0.5 and 0.975. Its opacity goes from the trail's to
 nothing over its life. Its half size goes from the trail's to that times its growth: a puff
-of smoke shrinks a little and a puff of shadow grows to between 8 and 15.6 times its size.
+of fire shrinks a little and a puff of shadow grows to between 8 and 15.6 times its size.
 The game holds 47 puffs for an effect. The trail goes with its missile: the puffs are not
 drawn once the missile has ended.
 
-Two more trails are set up for kinds of effect that the code here does not run.
+One more trail is set up for a kind of effect that the code here does not run.
 
 ## The kinds that are not lit
 
-Fifty more kinds give no light: thirty-four made of the same parts, and sixteen that are
-[streams and clouds](#streams-and-clouds) of sprites. They go by the game's numbers here, as
-[the lit kinds](effect-lights.md#the-kinds-that-are-lit) do beside their names.
+Ninety-three more kinds give no light: thirty-four made of the same parts, three that are
+[lightning](#lightning), sixteen that are [streams and clouds](#streams-and-clouds) of
+sprites and forty that are [models](#models). They go by the game's numbers here, as [the lit
+kinds](effect-lights.md#the-kinds-that-are-lit) do beside their names.
 
 ### Missiles
 
@@ -388,6 +390,44 @@ cloud gives its spell to the creatures within 2,457.6 units of it.
 [Nothing in the game launches](effect-launching.md#the-kinds-that-nothing-launches) kinds
 22 and 135.
 
+### Models
+
+Some kinds show one of the 30 models of the [effect
+table](../formats/effect-table.md#the-models), at a scale of the kind:
+
+| Kinds | Models | Scale | How long |
+|---|---|---|---|
+| 1 to 9 | 1 to 9 | 20 | 1 and 6 with the status, the others fade out over 2 s |
+| 10 to 18 | 1 to 9 | 5 | 11 fades out over 2 s, the others with the status |
+| 44 to 49 | 16 to 21 | 8 | 45 fades out over 2 s, the others with the status |
+| 70 to 78 | 1 to 9 | 4 | 77 with the status, the others fade out over 2 s |
+| 60 to 65 | 10 to 15 | 4 | 2 s, fading over the last 0.5 s |
+| 106 | 0 | 10 | It flies |
+| 37 to 40 | 25 to 28 | 7.5 | On a creature's hand; 39 fades out over 2 s, the others with the status |
+| 30 | 22 | The creature's radius × 0.0195 | With the status: it plays animation 101 as it starts and 103 as it ends |
+
+All but kind 106 are on a creature, at its position and turned as it is (`005205e0`,
+`005209c0`). A kind that goes with a status stays for as long as the creature has it and
+fades out over two seconds then. The game looks for no status for the others. Kinds 44 and
+46 to 49 stand 180 units above the creature's position. Kinds 60 to 65 are drawn 320 units
+nearer the camera than they stand (`00520d70`, `00520e70`).
+
+**Kind 106** is a missile of 10,000 units a second, with model 0 pointing the way it flies
+(`00520330`, `00520500`). From the point 256 units behind it come its trail of smoke and the
+particles of an emitter of kind 35 with texture 98. Where it is stopped it leaves a burst,
+there and not nearer the camera, and an emitter of kind 32 with texture 98. Nothing was found
+that launches it.
+
+A model is drawn as [any other](model-drawing.md) but for this:
+
+- Outdoors the sun gives it no light, only the special lights and those of the level or the
+  props do.
+- It casts no shadow.
+- It is left out where it has faded out. A fading model is blended by the opacity it has
+  left, as [any object that fades](model-drawing.md#the-second-pass) is.
+
+Models 1 to 21 and 23 to 28 are alpha-blended and unlit, 22 is alpha-tested and 0 is opaque.
+
 ## Every kind of effect
 
 The kinds are numbered up to 137. This is what each is, as far as it was read, and what the
@@ -403,9 +443,10 @@ code here would need for those that it does not run.
 | 88, 89, 104, 105 | [Beams](#beams) | Run |
 | 92, 93, 137 | [Lightning](#lightning) | Run |
 | 22, 24, 25, 31, 33, 35, 41, 67, 69, 90, 91, 94, 124, 134 to 136 | [Streams and clouds](#streams-and-clouds) | Run |
-| 1 to 18, 37 to 40, 44 to 49, 70 to 78 | A model on a creature for as long as the creature has a status, which fades out over its last two seconds (`005205e0`, `005209c0`) | Needs creatures with their statuses, and the models of the effects |
-| 30, 60 to 65 | A model on a creature, for a status or for two seconds (`00520b30`, `00520d70`) | The same |
-| 106 | A model that flies, with an emitter behind it and a trail (`00520330`) | Needs the models of the effects |
+| 106 | [A model that flies](#models) | Run |
+| 1 to 18, 44 to 49, 60 to 65, 70 to 78 | [A model on a creature](#models), for as long as a status lasts or for two seconds | Run, at a place and not on a creature |
+| 37 to 40 | [A model on a creature's hand](#models) (`005205e0`, `005209c0`) | Needs creatures |
+| 30 | [A model about a creature's feet](#models), as wide as the creature (`00520b30`) | Needs creatures |
 | 50 to 55 | Up to three flat quads, one above another, that turn on a creature (`00521470`, `00521800`) | Needs creatures |
 | 43 | Thirty-two sprites that rise around a creature (`0051ede0`, `0051f030`) | Needs creatures |
 | 32, 42 | One emitter that flies 2,048 units a second, goes for a creature and stays on it, for ten seconds (`00520f50`) | Needs creatures |
@@ -518,19 +559,22 @@ where is on the page of the [prop lights](../formats/prop-lights.md#the-emitter-
 `odl::effects::Emitters` holds the emitters and their particles, and
 `odl::effects::EffectSystem` the effects with what they show: it launches an effect of an
 `EffectKind`, which is the game's number, runs it with the emitters that follow it, makes
-those of its end, and gives the billboards of a frame in the order to draw them, and its
-bolts of lightning. It launches the 61 kinds of [the table above](#every-kind-of-effect) that say so and refuses
-the others, and it ends the one kind that has no end of its own when it is told to. A
-stream or a cloud it ends itself, with the last of its sprites. A `Billboard` with two axes
-is a flat quad or a quad of a beam.
+those of its end, and gives the billboards of a frame in the order to draw them, its bolts of
+lightning and its models. It launches the 101 kinds that [the table
+above](#every-kind-of-effect) says are run and refuses the others. A kind that has no end of
+its own, the beam that lasts and the models of a status, it ends when it is told to, at once.
+A stream or a cloud it ends itself, with the last of its sprites. A `Billboard` with two axes
+is a flat quad or a quad of a beam. An `EffectModel` has the number of a model with where it
+is, how it is turned, its scale and its opacity, and `odl::render::ModelRenderer` draws it as
+an instance.
 `odl::render::BillboardRenderer` draws billboards. It draws a `Lightning` from the two ends
 and the two tangents of its curve: the vertex shader places the strip, and the pixel shader
-adds the core and the glow in one draw. [The viewer](../viewer.md#effects) launches any of those kinds from its camera. An emitter made
-with `EmitterSetup::lasting` is a prop's, `odl::level::carried_emitter` says which one a prop
-has and where, and the viewer makes those of the props of a level and of the overworld.
-`odl::effects::ParticleLighting` is what lights the particles of a lit kind, which the
-viewer gives by the lights of its level or the hour over its overworld, and `--emit` makes an
-emitter of any kind in front of the camera.
+adds the core and the glow in one draw. [The viewer](../viewer.md#effects) launches any of
+those kinds from its camera. An emitter made with `EmitterSetup::lasting` is a prop's,
+`odl::level::carried_emitter` says which one a prop has and where, and the viewer makes
+those of the props of a level and of the overworld. `odl::effects::ParticleLighting` is what
+lights the particles of a lit kind, which the viewer gives by the lights of its level or the
+hour over its overworld, and `--emit` makes an emitter of any kind in front of the camera.
 
 This is what differs from the game:
 
@@ -554,15 +598,16 @@ This is what differs from the game:
 - **Textures at their full size.** The two that the game makes at a quarter of their size
   are not made smaller.
 - **Drawn last.** The billboards are drawn after everything else of the frame, water
-  included, and after the lightning, which the game draws among them, effect by effect in
-  the order they were launched: the glow, the sprite, then the puffs of the trail. The
-  sprites of the streams and the clouds come next and the particles of all the emitters
-  last, which is the game's order of the three.
+  included, after the models of the effects and after the lightning, which the game draws
+  among them, effect by effect in the order they were launched: the glow, the sprite, then
+  the puffs of the trail. The sprites of the streams and the clouds come next and the
+  particles of all the emitters last, which is the game's order of the three.
 - **Which way a surface faces** is worked out from where it stops two more lines beside the
   particle's path, since what stops a flying effect here only says where.
 - **A blend mode is a blend state**, and the added mode is an addition outright. The alpha
   test is done in the pixel shader, and the texture coordinates are scaled there to end on
   the last texel.
+- **A model that flies straight up or down** points that way, where the game turns it over.
 - **Its own random numbers**, one sequence that starts the same in every run.
 - **A ring widens by its age**, not by steps of a frame: its half size is what the game's
   steps add up to at any frame rate, 512 + 10,922.7 × (1 − e^(−3 × seconds)).
@@ -583,8 +628,12 @@ This is what differs from the game:
 What is not done:
 
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
-- [The kinds of effect](#every-kind-of-effect) that need creatures or the models of the
-  effects, and the two trails that go with some of them.
+- [The kinds of effect](#every-kind-of-effect) that need creatures, and the trail that goes
+  with one of them.
+- The models of a creature's statuses stand where they are put. They follow no creature, and
+  the fading over two seconds once a status ends is left out.
+- A model of an effect does not fade with its distance, and over the overworld the lights
+  that props carry do not reach it. Of those that are drawn only model 0 is lit.
 - A beam and a bolt of lightning are cut by what stops an effect here, the world. Creatures
   do not cut them and are not hit.
 - The sprite of a stream lands where the world stops it. Creatures do not stop it, are not

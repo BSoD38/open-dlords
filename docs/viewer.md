@@ -495,12 +495,11 @@ Edition's is.
 ## Effects
 
 In a level and over the overworld the viewer launches the game's effects from its camera:
-five by a key or a name, and any of [the 61 kinds that the code
+five by a key or a name, and any of [the 101 kinds that the code
 runs](systems/effect-drawing.md#every-kind-of-effect) by the game's number, as
-`--launch 98`. It draws their sprites, their glows, their trails, their rings, their beams,
-their lightning, their streams and the particles of their
-emitters ([systems/effect-drawing.md](systems/effect-drawing.md)), and the light that they
-give the walls, the ground and the models around them
+`--launch 98`. It draws their models, their sprites, their glows, their trails, their rings,
+their beams, their lightning, their streams and the particles of their emitters
+([systems/effect-drawing.md](systems/effect-drawing.md)), and the light that they give the walls, the ground and the models around them
 ([systems/effect-lights.md](systems/effect-lights.md)).
 
 | Key | `--launch` | Launches |
@@ -529,26 +528,27 @@ the one drawn as rings, which sends its rings to the right of the camera, and th
 lit. A lit particle takes the lights of the level around its emitter, the party's among
 them, and over the overworld the light of the hour.
 
-The textures and the kinds of particle emitter are those of the imported
-[table](formats/effect-table.md); a texture is read from the install when an effect first
-shows it. One that the install lacks or that cannot be read is reported once, and what it
-would show is left out.
+The textures, the kinds of particle emitter and the models are those of the imported
+[table](formats/effect-table.md); a texture or a model is read from the install when an
+effect first shows it. One that the install lacks or that cannot be read is reported once,
+and what it would show is left out.
 
 What flies goes the way the camera looks, until a solid of the level stops it, its doors
 where they stand, or the ground of the overworld. A kind that stays, as the swirl does, is
-put 2,048 world units ahead of the camera, or where something stops the way there. The
-rings of kinds 27 to 29 lie around what launched them, which is the camera. A beam, or a
-bolt of lightning, starts 256 units under the camera, which would see nothing of one that
-it looked straight along, and is aimed at the point 16,384 units ahead. The beam of kind
-104 has no end of its own and stays for as long as the level or the overworld is shown. A
-[stream or a cloud](systems/effect-drawing.md#streams-and-clouds) starts under the camera
-as a beam does and is aimed at the point 4,096 units ahead. Kind 135 sends its sprites
-straight up from there, which a camera that looks level does not see. Any
-number can be alight at once: the
-title counts them, and the particles. The flicker of a light is drawn anew 60 times a
-second and the particles take 60 steps a second, both from the same sequence of random
-numbers in every run, so `--shot` with `--launch` and `--seconds` gives the same image each
-time. The particles that bounce or end on a hit are stopped by what stops the effects.
+put 2,048 world units ahead of the camera, or where something stops the way there. The rings
+of kinds 27 to 29 lie around what launched them, which is the camera. A beam, or a bolt of
+lightning, starts 256 units under the camera, which would see nothing of one that it looked
+straight along, and is aimed at the point 16,384 units ahead. The beam of kind 104 has no
+end of its own and stays for as long as the level or the overworld is shown. So do the
+[models of the statuses](systems/effect-drawing.md#models) that a creature keeps, which
+stand where a kind that stays is put. A [stream or a
+cloud](systems/effect-drawing.md#streams-and-clouds) starts under the camera as a beam does
+and is aimed at the point 4,096 units ahead. Kind 135 sends its sprites straight up from
+there, which a camera that looks level does not see. Any number can be alight at once: the
+title counts them, and the particles. The flicker of a light is drawn anew 60 times a second
+and the particles take 60 steps a second, both from the same sequence of random numbers in
+every run, so `--shot` with `--launch` and `--seconds` gives the same image each time. The
+particles that bounce or end on a hit are stopped by what stops the effects.
 
 A level's walls take a moving light only where it is brighter than their lightmap, so an
 effect shows little in a room that is lit and much in a dark one. On the overworld it shows
@@ -556,7 +556,7 @@ by night, `--hour 0`. Both show it best with the party's light off.
 
 What is not there yet:
 
-- The kinds of effect that need creatures or models
+- The kinds of effect that need creatures
   ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect)).
 - The emitter of a prop being stopped and started as an event hides and shows the prop,
   and the emitters of items and creatures.
@@ -593,7 +593,7 @@ for what the monsters wear the bones and the rules of
 [formats/attachment-table.md](formats/attachment-table.md) and the texture swaps of
 [formats/body-texture-table.md](formats/body-texture-table.md), and for the Steam release's
 sky the names of its models ([formats/sky-model-table.md](formats/sky-model-table.md)), and
-for the effects their textures and the kinds of particle emitter
+for the effects their textures, the kinds of particle emitter and their models
 ([formats/effect-table.md](formats/effect-table.md)).
 Before it shows the first model
 or level, or the overworld, which needs the segments' settings
@@ -642,7 +642,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::sky::under_red_sky`, `over_level` | Where each release leaves out the moon and the stars, and which levels have a sky |
 | `odl::render::SkyRenderer` | Draws the stars as pixels, then the moon and the clouds, camera-relative and without depth, before the rest of a frame |
 | `odl::effects::light_of`, `EffectLives` | The light of an effect that is lit, and the effects alive: how each flies, ends and what it leaves |
-| `odl::effects::Emitters`, `EffectSystem` | The particle emitters and their particles as the game runs them, and the effects with what they show: the billboards of a frame in the order to draw them |
+| `odl::effects::Emitters`, `EffectSystem` | The particle emitters and their particles as the game runs them, and the effects with what they show: the models of a frame, and its billboards in the order to draw them |
 | `odl::render::BillboardRenderer` | Draws billboards on the view plane with a frame of a texture array each, blended by alpha, added or multiplied, depth-tested without writing depth |
 | `odl::camera::vertical_field_of_view` | The vertical field of view of the game's camera, by the zoom of a release and the frame's aspect ratio |
 | `tools/dlview` | The window, the camera and the command line |

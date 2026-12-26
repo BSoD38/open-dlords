@@ -90,8 +90,10 @@
       wide sprite ([systems/effect-drawing.md](systems/effect-drawing.md#the-kinds-that-are-not-lit))
 - [x] The kinds of effect that are flat rings and beams, with the quads that do not face
       the camera ([systems/effect-drawing.md](systems/effect-drawing.md#rings))
+- [x] The models of the effects: the one that flies, and those of a creature's statuses at a
+      place ([systems/effect-drawing.md](systems/effect-drawing.md#models))
 - [ ] The kinds of effect that are on a creature or follow one, the flat quads on a
-      creature among them, and the models of the effects
+      creature among them
       ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect))
 - [x] The kinds of effect that are streams and clouds of sprites
       ([systems/effect-drawing.md](systems/effect-drawing.md#streams-and-clouds))

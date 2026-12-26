@@ -1,23 +1,32 @@
 #pragma once
 
 #include "effect_library.h"
+#include "model_library.h"
 
 #include "engine/effects/billboard.h"
+#include "engine/effects/effect_model.h"
 #include "engine/effects/effect_system.h"
 #include "engine/effects/light.h"
 #include "engine/effects/lightning.h"
 #include "engine/effects/effect_lives.h"
 #include "engine/formats/vec3.h"
+#include "engine/level/fog.h"
 #include "engine/level/lighting.h"
 #include "engine/render/billboard_renderer.h"
+#include "engine/render/model_renderer.h"
+
+#include <glm/glm.hpp>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -46,10 +55,27 @@ public:
         odl::effects::Light light;
     };
 
+    // What lights one model, in the units of the view.
+    struct ModelLighting {
+        std::vector<odl::render::Light> lights;
+        glm::vec3 ambient{0.0F};
+        glm::vec3 specular{0.0F};
+
+        // `chosen` has the indices of `lights`, and past their end those of `more`.
+        static ModelLighting of(const odl::level::ObjectLighting& chosen,
+                                std::span<const odl::level::PointLight> lights,
+                                std::span<const odl::level::PointLight> more = {});
+    };
+    // For a bounding sphere in the units of the view. Nothing for the light of the view itself.
+    using ModelLightingAt =
+        std::function<std::optional<ModelLighting>(const odl::formats::Vec3& centre, float radius)>;
+
     // `import_dir` as `EffectLibrary` takes it. An effect texture is given to `renderer` when
-    // something is first drawn with it.
+    // something is first drawn with it, and a model to `model_renderer`, which holds nothing
+    // else. Without `models` no model is drawn.
     LaunchedEffects(const std::filesystem::path& game_dir, const std::filesystem::path& import_dir,
-                    odl::render::BillboardRenderer& renderer);
+                    odl::render::BillboardRenderer& renderer, odl::render::ModelRenderer& model_renderer,
+                    const ModelLibrary* models);
 
     // `ahead` is a unit vector. A kind that flies starts at the camera; one that stays is put
     // ahead of it, no farther than `obstacle` lets it.
@@ -72,21 +98,31 @@ public:
     std::size_t alive() const { return effects_.alive().size(); }
     std::size_t particles() const { return effects_.emitters().particle_count(); }
     // To be called inside the render pass, after what the effects are drawn over.
-    void draw(VkCommandBuffer commands, VkExtent2D extent, const odl::render::BillboardRenderer::View& view);
+    void draw(VkCommandBuffer commands, VkExtent2D extent, const odl::render::BillboardRenderer::View& view,
+              const std::optional<odl::level::Fog>& fog, const ModelLightingAt& lighting_at);
 
 private:
     void light_the_frame(bool flicker_anew);
     void show_the_frame(const odl::formats::Vec3& camera, const odl::effects::LightingAt& lighting_at);
     void load_texture(std::uint16_t number);
+    // The renderer's index of a model of the effect table.
+    std::optional<std::size_t> load_model(std::uint16_t number);
+    void draw_models(VkCommandBuffer commands, VkExtent2D extent, const odl::render::BillboardRenderer::View& view,
+                     const std::optional<odl::level::Fog>& fog, const ModelLightingAt& lighting_at);
     odl::formats::Vec3 staying(const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
                                const odl::effects::Obstacle& obstacle) const;
 
     EffectLibrary library_;
     odl::effects::EffectSystem effects_;
     odl::render::BillboardRenderer& renderer_;
+    odl::render::ModelRenderer& model_renderer_;
+    const ModelLibrary* models_ = nullptr;
     std::vector<odl::effects::Billboard> billboards_;
     std::vector<odl::effects::Lightning> lightning_;
+    std::vector<odl::effects::EffectModel> shown_models_;
     std::set<std::uint16_t> unreadable_;
+    // Nothing for one that cannot be shown.
+    std::map<std::uint16_t, std::optional<std::size_t>> loaded_models_;
     std::minstd_rand flickering_;
     std::vector<odl::effects::Flicker> flickers_;
     std::vector<Lit> lights_;

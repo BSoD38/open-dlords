@@ -877,6 +877,25 @@ TEST_CASE("alpha-blended quads are drawn after the opaque ones and do not occlud
         scene.renderer.triangle_order = ModelRenderer::TriangleOrder::BackToFront;
         check_colour(scene.draw(flat_view()), -0.5F, 0.5F, {128, 64, 64});
     }
+    SUBCASE("the opacity of an instance multiplies the alpha of its alpha-blended batches, and of no others") {
+        model::Mesh mesh;
+        add_quad(mesh, -1.0F, -1.0F, 0.0F, 1.0F, 2.0F, 0, true, in_red, in_red);
+        add_quad(mesh, 0.0F, -1.0F, 1.0F, 1.0F, 2.0F, std::nullopt);
+        scene.renderer.load(one_mesh({texture("glass", TextureTraits::AlphaBlended, halves)}, mesh));
+        const auto at_opacity = [&](float opacity) {
+            ModelRenderer::Instance instance{0, glm::mat4(1.0F)};
+            instance.opacity = opacity;
+            return scene.target.render(
+                [&](VkCommandBuffer commands, VkExtent2D extent) {
+                    scene.renderer.draw(commands, extent, flat_view(), std::vector{instance});
+                },
+                blue);
+        };
+        check_colour(at_opacity(1.0F), -0.5F, 0.0F, {128, 0, 127});
+        check_colour(at_opacity(0.5F), -0.5F, 0.0F, {64, 0, 191});
+        check_colour(at_opacity(0.0F), -0.5F, 0.0F, background);
+        check_colour(at_opacity(0.0F), 0.5F, 0.0F, white);
+    }
     SUBCASE("the batches of the farther model are drawn first") {
         model::Drawable drawable;
         drawable.textures = {texture("glass", TextureTraits::AlphaBlended, halves)};

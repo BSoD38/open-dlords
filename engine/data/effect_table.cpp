@@ -1,6 +1,7 @@
 #include "engine/data/effect_table.h"
 
 #include "engine/data/imported_file.h"
+#include "engine/data/model_file.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +15,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'E'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t format_version = 2;
 constexpr std::uint16_t none = 0xFFFF;
 
 bool is_name_character(char c) {
@@ -35,8 +36,12 @@ bool within_limits(const EmitterKind& kind) {
 }
 
 void require_whole(const EffectTable& table) {
-    if (table.textures.size() > EffectTable::max_textures || table.emitters.size() > EffectTable::max_emitters) {
-        throw FormatError("effects: too many textures or kinds of emitter");
+    if (table.textures.size() > EffectTable::max_textures || table.emitters.size() > EffectTable::max_emitters ||
+        table.models.size() > EffectTable::max_models) {
+        throw FormatError("effects: too many textures, kinds of emitter or models");
+    }
+    if (!std::all_of(table.models.begin(), table.models.end(), ModelTable::valid_model)) {
+        throw FormatError("effects: a model that makes no sense");
     }
     for (const auto& path : table.textures) {
         if (!path.empty() && !EffectTable::valid_texture(path)) {
@@ -80,8 +85,9 @@ EffectTable EffectTable::parse(std::span<const std::byte> file) {
     table.source = read_imported_file_start(reader, magic, format_version, "effects");
     const auto textures = reader.read<std::uint32_t>();
     const auto emitters = reader.read<std::uint32_t>();
-    if (textures > max_textures || emitters > max_emitters) {
-        throw FormatError("effects: too many textures or kinds of emitter");
+    const auto models = reader.read<std::uint32_t>();
+    if (textures > max_textures || emitters > max_emitters || models > max_models) {
+        throw FormatError("effects: too many textures, kinds of emitter or models");
     }
     table.textures.resize(textures);
     for (auto& path : table.textures) {
@@ -123,6 +129,10 @@ EffectTable EffectTable::parse(std::span<const std::byte> file) {
             texture = reader.read<std::uint16_t>();
         }
     }
+    table.models.resize(models);
+    for (auto& model : table.models) {
+        model = read_model(reader, "effects");
+    }
     if (!reader.at_end()) {
         throw FormatError("effects: more data than the table takes");
     }
@@ -135,6 +145,7 @@ std::vector<std::byte> EffectTable::serialize() const {
     auto file = start_imported_file(magic, format_version, source);
     append(file, textures.size(), 4);
     append(file, emitters.size(), 4);
+    append(file, models.size(), 4);
     for (const auto& path : textures) {
         append_text(file, path);
     }
@@ -162,6 +173,9 @@ std::vector<std::byte> EffectTable::serialize() const {
         for (const auto texture : kind.textures) {
             append(file, texture, 2);
         }
+    }
+    for (const auto& model : models) {
+        append_model(file, model);
     }
     return file;
 }

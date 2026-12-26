@@ -176,7 +176,7 @@ terrain::BlockSource block_source(const formats::TerrainFiles& files, const Terr
 class Stage {
 public:
     Stage(render::TerrainRenderer& renderer, render::SceneryRenderer& scenery, SkyView& sky,
-          render::BillboardRenderer& billboards, const TerrainOptions& options)
+          render::BillboardRenderer& billboards, render::ModelRenderer& effect_models, const TerrainOptions& options)
         : water_shown(options.water), cover_shown(options.cover), placed_shown(options.placed),
           monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
           fog_shown(options.fog), party_light_shown(options.party_light),
@@ -192,7 +192,7 @@ public:
           loader_(block_source(files_, options),
                   formats::read_indexed_bmp(read_in(options.game_dir, noise_folder, noise_file)),
                   scenery_source(options, rules_, models_)),
-          effects_(options.game_dir, options.import_dir, billboards) {
+          effects_(options.game_dir, options.import_dir, billboards, effect_models, models_.get()) {
         has_props_ = models_ != nullptr;
         if (models_) {
             scenery_.rules = rules_;
@@ -488,7 +488,8 @@ public:
         if (water_shown) {
             renderer_.draw_water(commands, extent, view_projection, camera_position, level::WaterMotion::at(seconds_));
         }
-        effects_.draw(commands, extent, {view_projection, camera_position, 1.0F});
+        effects_.draw(commands, extent, {view_projection, camera_position, 1.0F}, renderer_.fog,
+                      [&](const formats::Vec3& centre, float radius) { return lighting_of_an_effect(centre, radius); });
     }
 
     void advance(float seconds) {
@@ -499,6 +500,22 @@ public:
                          [&](const formats::Vec3&) { return by_day; });
         scenery_.advance(seconds);
         sky_.advance(seconds);
+    }
+
+    // The game gives the model of an effect no sunlight.
+    std::optional<LaunchedEffects::ModelLighting> lighting_of_an_effect(const formats::Vec3& centre,
+                                                                        float radius) const {
+        if (!renderer_.lit) {
+            return std::nullopt;
+        }
+        // shortcut: the lights that props carry are left out; have the scenery renderer give those
+        // in reach once something flies here whose model is lit.
+        std::vector<level::PointLight> lights;
+        for (const auto& light : scenery_.object_lights) {
+            lights.push_back({light.position, light.range, light.colour, false, light.special});
+        }
+        const auto chosen = level::lighting_of(lights, {}, centre, radius, models_->prop_lights().usual);
+        return LaunchedEffects::ModelLighting::of(chosen, lights);
     }
 
     // After a frame was drawn: how many of the loaded blocks were visible, and of their props.
@@ -739,7 +756,8 @@ int shoot_terrain(const TerrainOptions& options) {
     render::SceneryRenderer scenery(device, target.render_pass());
     SkyView sky(device, target.render_pass(), options.game_dir, is_steam_release(options.game_dir));
     render::BillboardRenderer billboards(device, target.render_pass());
-    Stage stage(renderer, scenery, sky, billboards, options);
+    render::ModelRenderer effect_models(device, target.render_pass());
+    Stage stage(renderer, scenery, sky, billboards, effect_models, options);
     stage.load_whole_view();
     if (stage.props_left_out() != 0) {
         std::cerr << "dlview: " << stage.props_left_out() << " props left out, they cannot be made\n";
@@ -785,7 +803,8 @@ int show_terrain(const TerrainOptions& options) {
     render::SceneryRenderer scenery(device, target.render_pass());
     SkyView sky(device, target.render_pass(), options.game_dir, is_steam_release(options.game_dir));
     render::BillboardRenderer billboards(device, target.render_pass());
-    Stage stage(renderer, scenery, sky, billboards, options);
+    render::ModelRenderer effect_models(device, target.render_pass());
+    Stage stage(renderer, scenery, sky, billboards, effect_models, options);
     stage.load_whole_view();
 
     FlyingInput input(6400.0F);

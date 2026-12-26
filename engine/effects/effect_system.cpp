@@ -54,6 +54,15 @@ struct Beam {
     Blend blend = Blend::Additive;
 };
 
+// A model of the effect table, at the effect and pointing the way it flies.
+struct Model {
+    std::uint16_t number = 0;
+    // In place of the scale that the table has for the model.
+    float scale = 1.0F;
+    float height_above = 0;
+    float nearer_the_camera = 0;
+};
+
 struct LightningColours {
     std::array<float, 3> start{};
     std::array<float, 3> end{};
@@ -114,9 +123,10 @@ struct Follower {
 // What the game draws of a kind of effect (1.5C `00522600`, `00523100`, `00523580`, `00521cc0`,
 // `00523b60`, `00521a90`, `005246c0`, `00524210`), the emitters it makes for it (`00521e30`,
 // `00522c20`, `00523c50`, `00522a50`, `00523990`, `00523a40`, `00523f90`, `00521c00`, `00524450`),
-// its stream (`00526410`, `00527480`, `00526dd0`, `00527a80`, `00525970`) and its lightning
-// (`00528000`, `005ab830`).
+// its stream (`00526410`, `00527480`, `00526dd0`, `00527a80`, `00525970`), its lightning
+// (`00528000`, `005ab830`) and its model (`00524ad0`, `005205e0`, `00520d70`, `00520330`).
 struct Look {
+    std::optional<Model> model;
     std::optional<Glow> glow;
     std::optional<Sprite> sprite;
     std::optional<Row> row;
@@ -135,6 +145,8 @@ struct Look {
     float fades_in_to = 0;
     // How far behind the effect its glow and its sprite are drawn.
     float behind = 0;
+    // How far behind it are the emitters that follow it, and its trail.
+    float tail = 0;
 };
 
 constexpr std::uint16_t burst_texture = 99;
@@ -191,6 +203,7 @@ constexpr int cloud_radius = 3072;
 constexpr int cloud_thickness = 200;
 constexpr float cloud_appearing_seconds = 1.5F;
 
+constexpr Trail smoke_trail{109, Blend::Alpha, 48.0F, 0.5F, 6.0F, 64.0F, 0.02F, 1.0F};
 constexpr Trail fire_trail{110, Blend::Alpha, 0.0F, 0.35F, 1.0F, 256.0F, 0.02F, 1.0F};
 constexpr Trail shadow_trail{128, Blend::Multiply, 32.0F, 0.5F, 16.0F, 16.0F, 0.01F, 1.0F};
 constexpr Trail spark_trail{95, Blend::Alpha, 0.0F, 0.1F, 1.0F, 256.0F, 0.015F, 0.35F};
@@ -306,9 +319,45 @@ Look row_missile_of(std::uint16_t texture) {
     return look;
 }
 
+// Kinds one after another with models one after another.
+struct ModelRun {
+    std::uint8_t first_kind = 0;
+    std::uint8_t last_kind = 0;
+    Model first_model;
+};
+
+constexpr float over_a_creatures_feet = 180.0F;
+constexpr float radiance_nearer_the_camera = 320.0F;
+constexpr std::array<ModelRun, 8> model_runs{{{1, 9, {1, 20.0F}},
+                                              {10, 18, {1, 5.0F}},
+                                              {44, 44, {16, 8.0F, over_a_creatures_feet}},
+                                              {45, 45, {17, 8.0F}},
+                                              {46, 49, {18, 8.0F, over_a_creatures_feet}},
+                                              {60, 65, {10, 4.0F, 0.0F, radiance_nearer_the_camera}},
+                                              {70, 78, {1, 4.0F}},
+                                              {106, 106, {0, 10.0F}}}};
+
+std::optional<Model> model_of(EffectKind kind) {
+    for (const auto& run : model_runs) {
+        if (kind.number >= run.first_kind && kind.number <= run.last_kind) {
+            Model model = run.first_model;
+            model.number = static_cast<std::uint16_t>(model.number + kind.number - run.first_kind);
+            return model;
+        }
+    }
+    return std::nullopt;
+}
+
 Look look_of(EffectKind kind) {
     Look look;
+    look.model = model_of(kind);
     switch (kind.number) {
+    case 106:
+        look.trail = smoke_trail;
+        look.in_flight = {Follower{35, {98}, 1.0F}, std::nullopt};
+        look.where_it_ends = {Follower{32, {98}, 1.0F}, std::nullopt};
+        look.tail = 256.0F;
+        break;
     case 102:
         look.sprite = burst_of(burst_texture);
         break;
@@ -733,6 +782,9 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
                 std::max(std::trunc(effect.brightness(lives_.burst_frames()) * whole), 1.0F) / whole;
         }
     }
+    if (look.model) {
+        shown.model_opacity = effect.brightness(lives_.burst_frames());
+    }
     if (look.glow) {
         shown.glow_frame = static_cast<std::uint16_t>(random_.below(frames_of(look.glow->texture)));
     }
@@ -754,6 +806,7 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
         }
     }
 
+    const Vec3 tail = effect.position - effect.direction * look.tail;
     if (!shown.stopped && shown.seconds >= look.in_flight_after) {
         const Vec3 round = along_the_ground(shown.turned);
         for (std::size_t i = 0; i < look.in_flight.size(); ++i) {
@@ -761,7 +814,7 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
             if (!follower) {
                 continue;
             }
-            Vec3 at = effect.position;
+            Vec3 at = tail;
             std::optional<Vec3> aimed;
             if (effect.kind == LitKind::Swirl) {
                 at = {at.x + round.x * swirl_radius, at.y + (i == 1 ? swirl_height : 0.0F),
@@ -803,9 +856,9 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
         for (int n = 0; n < due; ++n) {
             const float back = static_cast<float>(n) / static_cast<float>(due);
             TrailPuff puff;
-            puff.position = {std::lerp(effect.position.x, shown.last_position.x, back),
-                             std::lerp(effect.position.y, shown.last_position.y, back),
-                             std::lerp(effect.position.z, shown.last_position.z, back)};
+            puff.position = {std::lerp(tail.x, shown.last_position.x, back),
+                             std::lerp(tail.y, shown.last_position.y, back),
+                             std::lerp(tail.z, shown.last_position.z, back)};
             puff.rise = static_cast<float>(random_.below(most_rise_shares)) * trail.rise * 0.01F;
             puff.growth = (static_cast<float>(random_.below(20)) * 0.025F + 0.5F) * trail.growth;
             puff.seconds_left = trail.seconds;
@@ -813,7 +866,25 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
             shown.trail.push_back(puff);
         }
     }
-    shown.last_position = effect.position;
+    shown.last_position = tail;
+}
+
+void EffectSystem::models(std::vector<EffectModel>& to, const Vec3& camera) const {
+    constexpr float per_radian = turn / (2.0F * std::numbers::pi_v<float>);
+    for (const auto& shown : shown_) {
+        const auto model = look_of(shown.kind).model;
+        if (!model) {
+            continue;
+        }
+        const Vec3 at = shown.position + Vec3{0.0F, model->height_above, 0.0F};
+        const Vec3& ahead = shown.direction;
+        const float elevation = std::atan2(ahead.y, std::hypot(ahead.x, ahead.z)) * per_radian;
+        to.push_back({.number = model->number,
+                      .position = moved_towards(camera, at, model->nearer_the_camera),
+                      .angles = {-elevation, std::atan2(ahead.x, ahead.z) * per_radian, 0.0F},
+                      .scale = model->scale,
+                      .opacity = shown.model_opacity});
+    }
 }
 
 void EffectSystem::lightning(std::vector<Lightning>& to) const {

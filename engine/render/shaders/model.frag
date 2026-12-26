@@ -29,7 +29,7 @@ vec3 lit(vec3 surface) {
 
 void main() {
     vec4 texel = texture(image, coordinates);
-    float alpha = batch.keeps_alpha != 0.0 ? texel.a : 1.0;
+    float alpha = batch.alpha_factor != 0.0 ? texel.a * batch.alpha_factor : 1.0;
     // Direct3D's alpha test compares the alpha as an integer out of 255.
     if (floor(alpha * 255.0 + 0.5) < batch.alpha_reference) {
         discard;

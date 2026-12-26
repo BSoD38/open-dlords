@@ -22,7 +22,7 @@ layout(push_constant) uniform Batch {
     vec2 scroll;
     float alpha_reference;
     float lit;
-    float keeps_alpha;
+    float alpha_factor; // 0: opaque, whatever the texture's alpha
     uint skin_matrix; // of a rigid mesh, as an index into a pose
     uint lighting;    // of instances in the sun, what lights them besides it: see model_lighting.glsl
     // Of the one instance that a draw call of a skinned mesh draws.

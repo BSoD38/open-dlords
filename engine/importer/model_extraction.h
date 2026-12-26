@@ -4,6 +4,8 @@
 #include "engine/data/model_table.h"
 #include "engine/importer/pe_image.h"
 
+#include <vector>
+
 namespace odl::importer {
 
 // Finds the routine that loads a model by its number and runs it for one number after
@@ -14,5 +16,9 @@ data::ModelTable extract_models(const PeImage& image);
 // The same for the routine that loads the model of an item: the table of those models has
 // names and scales alone.
 data::ItemModelTable extract_item_models(const PeImage& image);
+
+// The same for the routine that loads the model of an effect: the table has names and scales,
+// and the routine gives some of the models the animations of other files.
+std::vector<data::Model> extract_effect_models(const PeImage& image);
 
 } // namespace odl::importer

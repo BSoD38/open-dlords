@@ -1,9 +1,10 @@
 # The effect table
 
 The game [draws its effects](../systems/effect-drawing.md) with textures that it knows by a
-number and with particle emitters of 90 kinds. Neither list is in a data file: the
-executable holds the names of the texture files in a routine and sets up the kinds of
-emitter in another. The importer takes both out, into one table.
+number, with particle emitters of 90 kinds and with 30 models. None of the three lists is in
+a data file: the executable holds the names of the texture files in a routine, sets up the
+kinds of emitter in another and has the models in a table. The importer takes them out, into
+one table.
 
 | | 1.5C | Steam |
 |---|---|---|
@@ -11,6 +12,8 @@ emitter in another. The importer takes both out, into one table.
 | Gives the file name of a number | `00450a60` | `00464d10` |
 | Sets up the kinds of emitter | `004855f0` | |
 | The kinds of emitter, 90 records of 0x60 bytes | `00b11e20` | |
+| Loads the model of an effect by its number | `0051fd20` | |
+| The models, 30 records of 84 bytes | `00661320` | `0078cfa8` |
 
 ## The textures
 
@@ -92,6 +95,26 @@ The flags 0x2 and 0x40000 are set for some kinds, and nothing was found to read 
 [drawing page](../systems/effect-drawing.md#emitters-and-particles) has what each flag does
 in full.
 
+## The models
+
+A record of the table has the name of a model file in 80 bytes and a scale (f32) after it.
+A record without a name follows the last. The two releases have the same 30 models. All of
+their files are among [the game's models](model-table.md#files), and most have an animation
+of their own.
+
+The routine that loads a model also gives it its animations, by number. Number 0 is the
+one that plays once the model is loaded:
+
+| Models | Animations |
+|---|---|
+| 10 to 15 | 0: that of one other file, the same for the six |
+| 22 | Those of four other files: 0 and 100 lie still, 101 comes out, 102 is out, 103 goes back in |
+| The others | 0: that of the model's own file |
+
+The scale in the table shows nowhere: an effect draws its model at [a scale of its
+kind](../systems/effect-drawing.md#models). Nothing was found to use models 23 and 24, and
+model 29 is the pointer over the creature that is aimed at (`005253d0`).
+
 ## Getting the table
 
 The running engine never opens the executable. The import step that writes the
@@ -99,10 +122,11 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>        # writes <out-dir>/effects.odl among others
-dltool effects <out-dir>/effects.odl      # a line for each texture and each kind of emitter
+dltool effects <out-dir>/effects.odl      # a line for each texture, kind of emitter and model
 ```
 
-The importer (`extract_effects`) finds both lists without fixed addresses:
+The importer (`extract_effects`) finds the textures and the kinds of emitter without fixed
+addresses:
 
 1. It looks for the message that the game logs when its store of effect textures gives
    nothing for a number, and for the routine that mentions it: the one that loads a texture
@@ -121,21 +145,27 @@ The importer (`extract_effects`) finds both lists without fixed addresses:
 5. A kind whose blend is none of the three, or which names a texture or a next kind that
    the table lacks, stops the import.
 
+It finds the models (`extract_effect_models`) as it finds [those of the
+props](model-table.md#getting-the-table): by the message that their loader logs when a number
+is past the room it has, and by running that loader for one number after another. The scales
+it reads from the table that the names lie in.
+
 `odl::data::EffectTable` reads the imported file.
 
 ### The imported file
 
-`effects.odl` is little-endian: a 24-byte header, the two counts, the paths of the textures
-by their number, then the kinds of emitter.
+`effects.odl` is little-endian: a 24-byte header, the three counts, the paths of the textures
+by their number, the kinds of emitter, then the models.
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLE` |
-| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x04 | u32 | Format version, 2. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Number of textures, 1,024 at the most: one more than the highest number |
 | 0x1C | u32 | Number of kinds of emitter, 1,024 at the most |
+| 0x20 | u32 | Number of models, 1,024 at the most |
 
 A texture:
 
@@ -165,6 +195,9 @@ A kind of emitter, 72 bytes and two more for each texture:
 | 0x46 | u8 | Blend: 0 added, 1 by alpha, 2 multiplied |
 | 0x47 | u8 | Number of textures, 3 at the most |
 | 0x48 | u16[] | The numbers of the textures |
+
+A model is as one of [`models.odl`](model-table.md#the-imported-file) without its light
+factors. It has no animation where it plays that of its own file.
 
 A file whose kinds name a texture number or a next kind past the end of its lists, or hold
 a number that is not finite or past the limits of `odl::data::EmitterKind`, is not read, and

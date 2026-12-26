@@ -124,6 +124,9 @@ public:
         const model::Pose* pose = nullptr;
         // Applies in a view that has a sun, to an instance without lighting of its own.
         std::optional<Sunlit> sunlit = std::nullopt;
+        // shortcut: of its alpha-blended batches alone, which is all that the models of effects
+        // have; blend the others too once something made of them fades.
+        float opacity = 1.0F;
     };
 
     ModelRenderer(const Device& device, VkRenderPass render_pass);

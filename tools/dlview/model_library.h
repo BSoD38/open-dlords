@@ -39,6 +39,8 @@ public:
     // animation that a new prop plays (`model::bind_starting_animation`). Nothing when the game
     // has no file for the model.
     std::optional<odl::model::Drawable> load_model(std::size_t number) const;
+    // The same for a model of another table.
+    std::optional<odl::model::Drawable> load_model(const odl::data::Model& entry) const;
     // The animations that the table lists for a model, bound to `model`, the first of its file.
     odl::model::AnimationSet prop_animations(std::size_t number, const odl::model::Model& model) const;
     // The leaves that the table gives a model of `entry`. An image that cannot be read is

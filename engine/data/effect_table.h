@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/model_table.h"
 #include "engine/data/source_id.h"
 
 #include <array>
@@ -52,17 +53,20 @@ struct EmitterKind {
 };
 
 // What the importer takes from the game executable for the effects: the files of the effect
-// textures by their number, and the kinds of particle emitter.
+// textures by their number, the kinds of particle emitter, and the models by their number.
 struct EffectTable {
     static constexpr std::string_view file_name = "effects.odl";
     static constexpr std::size_t max_textures = 1024;
     static constexpr std::size_t max_emitters = 1024;
+    static constexpr std::size_t max_models = 1024;
     static constexpr std::size_t max_path = 255;
 
     SourceId source;
     // Paths below the game's folder, with forward slashes; empty for a number without a texture.
     std::vector<std::string> textures;
     std::vector<EmitterKind> emitters;
+    // An effect draws its model at a scale of its own, not at the model's.
+    std::vector<Model> models;
 
     // A folder and an `.al8` or `.al4` file in it.
     static bool valid_texture(std::string_view path);
