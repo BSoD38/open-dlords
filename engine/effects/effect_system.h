@@ -25,9 +25,29 @@ struct TrailPuff {
     std::uint16_t frame = 0;
 };
 
+// A sprite of a stream or of a cloud, in world units.
+struct StreamPart {
+    formats::Vec3 position;
+    // A unit vector.
+    formats::Vec3 direction;
+    // World units a second.
+    float speed = 0;
+    // How far it has flown; of a cloud, for how long it has been there.
+    float flown = 0;
+    // How far it flies before it is as large as it gets.
+    float grown_at = 0;
+    // It has landed, and is gone once it has faded out.
+    bool fading = false;
+    float seconds_fading = 0;
+    // Which of its kind's textures: 0 and 1 are the first, whose frames 1 shows backwards, 2 the
+    // second and 3 the third.
+    std::uint8_t variant = 0;
+    std::uint16_t frame = 0;
+};
+
 // The effects, with what the game draws of each: its sprite and its glow, the trail of a
-// missile, the emitters that follow it and those it leaves where it ends
-// (docs/systems/effect-drawing.md).
+// missile, the sprites of a stream, the emitters that follow it and those it leaves where it
+// ends (docs/systems/effect-drawing.md).
 class EffectSystem {
 public:
     // `frames_of_texture` as `Emitters` takes it.
@@ -71,9 +91,12 @@ private:
         float seconds_since_a_puff = 0;
         formats::Vec3 last_position;
         std::vector<TrailPuff> trail;
+        std::vector<StreamPart> parts;
     };
 
     void live(float seconds, const Obstacle& obstacle, const formats::Vec3& camera);
+    // Before `follow`, which counts the time gone by.
+    void flow(Shown& shown, const Effect& effect, float seconds, const Obstacle& obstacle);
     void follow(Shown& shown, const Effect& effect, float seconds, unsigned texture_frames);
     void stop_followers(const Shown& shown);
     std::uint16_t frames_of(std::uint16_t texture) const;

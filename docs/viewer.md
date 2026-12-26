@@ -495,10 +495,10 @@ Edition's is.
 ## Effects
 
 In a level and over the overworld the viewer launches the game's effects from its camera:
-five by a key or a name, and any of [the 42 kinds that the code
+five by a key or a name, and any of [the 58 kinds that the code
 runs](systems/effect-drawing.md#every-kind-of-effect) by the game's number, as
-`--launch 98`. It draws their sprites, their glows, their trails, their rings, their beams
-and the particles of their
+`--launch 98`. It draws their sprites, their glows, their trails, their rings, their beams,
+their streams and the particles of their
 emitters ([systems/effect-drawing.md](systems/effect-drawing.md)), and the light that they
 give the walls, the ground and the models around them
 ([systems/effect-lights.md](systems/effect-lights.md)).
@@ -540,7 +540,10 @@ put 2,048 world units ahead of the camera, or where something stops the way ther
 rings of kinds 27 to 29 lie around what launched them, which is the camera. A beam starts
 256 units under the camera, which would see nothing of one that it looked straight along,
 and is aimed at the point 16,384 units ahead. The beam of kind 104 has no end of its own
-and stays for as long as the level or the overworld is shown. Any
+and stays for as long as the level or the overworld is shown. A
+[stream or a cloud](systems/effect-drawing.md#streams-and-clouds) starts under the camera
+as a beam does and is aimed at the point 4,096 units ahead. Kind 135 sends its sprites
+straight up from there, which a camera that looks level does not see. Any
 number can be alight at once: the
 title counts them, and the particles. The flicker of a light is drawn anew 60 times a
 second and the particles take 60 steps a second, both from the same sequence of random

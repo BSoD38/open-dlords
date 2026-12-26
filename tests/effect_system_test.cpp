@@ -724,6 +724,245 @@ TEST_CASE("a beam is a strip to where it ends, turned about itself to face the c
     }
 }
 
+TEST_CASE("a stream sends sprites at its target that grow on the way, land at the end of their reach and fade out") {
+    const Vec3 from{0.0F, 1000.0F, 0.0F};
+    const Vec3 to{0.0F, 1000.0F, 4000.0F};
+    EffectSystem effects(table(), frames());
+    REQUIRE(effects.launch(EffectKind{25}, from, to));
+
+    effects.advance(0.03F, {}, camera);
+    REQUIRE(billboards_of(effects).size() == 1);
+    const auto first_frame = billboards_of(effects)[0].frame;
+
+    // One every fortieth of a second, 4,096 units a second, none yet at the end of its reach.
+    effects.advance(0.48F, {}, camera);
+    auto drawn = billboards_of(effects);
+    REQUIRE(drawn.size() == 20);
+    std::sort(drawn.begin(), drawn.end(),
+              [](const Billboard& a, const Billboard& b) { return a.centre.z < b.centre.z; });
+    // At 18 frames a second it has gone nine frames on since, through a texture of four.
+    CHECK(drawn.back().frame == (first_frame + 1) % 4);
+    for (std::size_t i = 0; i < drawn.size(); ++i) {
+        CAPTURE(i);
+        const Billboard& part = drawn[i];
+        CHECK(part.texture == 110);
+        CHECK(part.frame < 4);
+        CHECK(part.blend == Blend::Additive);
+        CHECK(part.opacity == 1.0F);
+        CHECK_FALSE(part.fades_far_away);
+        CHECK(part.across == Vec3{});
+        // 0.01 s old, then one more every 0.025 s; each started up to 64 units off on every axis.
+        const float flown = (0.01F + 0.025F * static_cast<float>(i)) * 4096.0F;
+        CHECK(std::abs(part.centre.z - flown) < 140.0F);
+        CHECK(std::abs(part.centre.y - 1000.0F) <= 64.0F);
+        // As large as it gets three quarters of the way to the target.
+        const float half_size = 128.0F + 512.0F * std::min(flown / 3000.0F, 1.0F);
+        CHECK(std::abs(part.half_width - half_size) < 40.0F);
+        CHECK(part.half_height == part.half_width);
+    }
+
+    // It sways up to 512 units to either side of its target, and what lands drifts off, any way
+    // but down, shrinking to half its size as it fades out over half a second.
+    float farthest_aside = 0.0F;
+    float highest_fading = 0.0F;
+    bool fading_seen = false;
+    for (int frame = 0; frame < 120; ++frame) {
+        effects.advance(step, {}, camera);
+        for (const auto& part : billboards_of(effects)) {
+            if (part.opacity == 1.0F) {
+                CHECK(part.centre.z < 3072.0F + 140.0F);
+                CHECK(std::abs(part.centre.x) < 512.0F * 3072.0F / 4000.0F + 64.0F);
+                farthest_aside = std::max(farthest_aside, std::abs(part.centre.x));
+                continue;
+            }
+            fading_seen = true;
+            highest_fading = std::max(highest_fading, part.centre.y);
+            CHECK(part.half_width == doctest::Approx(320.0F + 320.0F * part.opacity).epsilon(0.02));
+            CHECK(part.centre.y > 1000.0F - 65.0F);
+            CHECK(length(part.centre - Vec3{0.0F, 1000.0F, 3072.0F}) < 600.0F + 512.0F);
+        }
+    }
+    CHECK(farthest_aside > 200.0F);
+    CHECK(fading_seen);
+    CHECK(highest_fading > 1000.0F + 64.0F + 100.0F);
+    // 0.75 s in flight and 0.5 s fading out.
+    CHECK(static_cast<double>(billboards_of(effects).size()) == doctest::Approx(50).epsilon(0.05));
+
+    // It sends them for three seconds, and is over with the last of them.
+    effects.advance(1.0F, {}, camera);
+    CHECK(effects.alive().size() == 1);
+    const auto left = billboards_of(effects).size();
+    CHECK(left > 0);
+    CHECK(left < 45);
+    effects.advance(0.8F, {}, camera);
+    CHECK(effects.alive().empty());
+    CHECK(billboards_of(effects).empty());
+}
+
+TEST_CASE("what stops a part of a stream makes it land there, at its full size") {
+    EffectSystem effects(table(), frames());
+    REQUIRE(effects.launch(EffectKind{25}, {0.0F, 1000.0F, 0.0F}, {0.0F, 1000.0F, 4000.0F}));
+    effects.advance(1.0F, wall_at(1000.0F), camera);
+    const auto drawn = billboards_of(effects);
+    // A quarter of a second in flight and half a second fading out.
+    CHECK(static_cast<double>(drawn.size()) == doctest::Approx(30).epsilon(0.1));
+    int landed = 0;
+    for (const auto& part : drawn) {
+        // What has landed drifts no farther than 512 units.
+        CHECK(part.centre.z < 1000.0F + 513.0F);
+        // In flight it is no larger there than a third of the way to its full size.
+        if (part.half_width > 128.0F + 512.0F / 3.0F + 20.0F) {
+            CHECK(part.half_width == doctest::Approx(320.0F + 320.0F * part.opacity).epsilon(0.02));
+            ++landed;
+        }
+    }
+    CHECK(landed >= 15);
+
+    int just_landed = 0;
+    for (int frame = 0; frame < 30; ++frame) {
+        effects.advance(step, wall_at(1000.0F), camera);
+        for (const auto& part : billboards_of(effects)) {
+            if (part.opacity == 1.0F && part.half_width == 640.0F) {
+                CHECK(part.centre.z == 1000.0F);
+                ++just_landed;
+            }
+        }
+    }
+    CHECK(just_landed >= 15);
+}
+
+TEST_CASE("the streams differ in their textures, sizes, speeds and in how their sprites are blended and ordered") {
+    const Vec3 from{0.0F, 1000.0F, 1000.0F};
+    const Vec3 to{0.0F, 1000.0F, 9000.0F};
+    const auto drawn_at = [&](std::uint8_t kind, float seconds) {
+        EffectSystem effects(table(), frames());
+        REQUIRE(effects.launch(EffectKind{kind}, from, to));
+        effects.advance(seconds, {}, camera);
+        return billboards_of(effects);
+    };
+    SUBCASE("a mist is half transparent and drawn from the farthest sprite to the nearest") {
+        const auto mist = drawn_at(24, 1.51F);
+        REQUIRE(mist.size() == 30);
+        for (const auto& part : mist) {
+            CHECK(part.texture == 124);
+            CHECK(part.blend == Blend::Alpha);
+            CHECK(part.opacity == doctest::Approx(128.0F / 255.0F));
+            CHECK(part.half_width >= 96.0F);
+            CHECK(part.half_width <= 1024.0F);
+        }
+        CHECK(std::is_sorted(mist.begin(), mist.end(), [](const Billboard& a, const Billboard& b) {
+            return length(a.centre) > length(b.centre);
+        }));
+        // 2,048 units a second.
+        CHECK(mist.front().centre.z == doctest::Approx(1000.0F + 1.5F * 2048.0F).epsilon(0.05));
+
+        // Also when it was sent the nearest first.
+        EffectSystem back(table(), frames());
+        REQUIRE(back.launch(EffectKind{24}, to, from));
+        back.advance(1.51F, {}, camera);
+        const auto towards = billboards_of(back);
+        REQUIRE(towards.size() == 30);
+        CHECK(std::is_sorted(towards.begin(), towards.end(), [](const Billboard& a, const Billboard& b) {
+            return length(a.centre) > length(b.centre);
+        }));
+    }
+    SUBCASE("a spray of three textures draws each at a size of its own, the first also backwards") {
+        const auto mixed = drawn_at(31, 0.9F);
+        std::array<int, 3> seen{};
+        for (const auto& part : mixed) {
+            const std::size_t place = part.texture == 11 ? 0 : part.texture == 8 ? 1 : 2;
+            REQUIRE((place != 2 || part.texture == 10));
+            const float scale = place == 0 ? 0.2F : place == 1 ? 0.35F : 1.0F;
+            CHECK(part.half_width >= 128.0F * scale - 0.01F);
+            CHECK(part.half_width <= 640.0F * scale + 0.01F);
+            CHECK(part.frame < 4);
+            CHECK(part.blend == Blend::Alpha);
+            ++seen[place];
+        }
+        // Two in four are of the first texture.
+        CHECK(seen[0] > seen[1]);
+        CHECK(seen[1] > 0);
+        CHECK(seen[2] > 0);
+        // Started up to 160 units off on every axis.
+        const auto [lowest, highest] = std::minmax_element(
+            mixed.begin(), mixed.end(), [](const Billboard& a, const Billboard& b) { return a.centre.y < b.centre.y; });
+        CHECK(highest->centre.y - lowest->centre.y > 200.0F);
+
+        // One kind sends a sprite every 0.015 s.
+        CHECK(drawn_at(41, 0.51F).size() == 34);
+    }
+    SUBCASE("one kind goes straight up, slows down and sinks at the end") {
+        // The first, 0.94 s old, has risen 12,288 x (1 - e^(-0.25 x 0.94)) units and has sunk by
+        // 1,024 a second since it flew three quarters of its reach, at 0.75 s.
+        const auto risen = drawn_at(135, 0.99F);
+        REQUIRE(!risen.empty());
+        float highest = 0.0F;
+        for (const auto& part : risen) {
+            CHECK(part.texture == 110);
+            CHECK(part.blend == Blend::Additive);
+            CHECK(std::abs(part.centre.x - from.x) <= 64.0F);
+            CHECK(std::abs(part.centre.z - from.z) <= 64.0F);
+            highest = std::max(highest, part.centre.y - from.y);
+        }
+        CHECK(highest == doctest::Approx(2378.0F).epsilon(0.05));
+    }
+}
+
+TEST_CASE("a cloud is sprites that appear around a place, then rise and fade out, for twenty seconds") {
+    const Vec3 at{5000.0F, 300.0F, -2000.0F};
+    const auto beside = [](const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.z - b.z); };
+    EffectSystem effects(table(), frames());
+    REQUIRE(effects.launch(EffectKind{33}, at, at));
+    effects.advance(4.0F, {}, camera);
+    const auto drawn = billboards_of(effects);
+    // One every 0.035 s, there for three seconds; the youngest are too faint to be drawn.
+    CHECK(static_cast<double>(drawn.size()) == doctest::Approx(84).epsilon(0.04));
+    bool appearing = false;
+    bool rising = false;
+    for (const auto& part : drawn) {
+        CHECK(part.texture == 127);
+        CHECK(part.blend == Blend::Alpha);
+        CHECK(beside(part.centre, at) < 3072.0F);
+        CHECK(part.opacity <= 80.0F / 255.0F);
+        CHECK(part.half_width >= 96.0F);
+        CHECK(part.half_width <= 1024.0F);
+        const float risen = part.centre.y - at.y;
+        CHECK(risen > 0.0F);
+        CHECK(risen < 200.0F + 1536.0F + 1.0F);
+        appearing = appearing || risen <= 200.0F;
+        rising = rising || risen > 1000.0F;
+    }
+    CHECK(appearing);
+    CHECK(rising);
+    CHECK(std::is_sorted(drawn.begin(), drawn.end(),
+                         [](const Billboard& a, const Billboard& b) { return length(a.centre) > length(b.centre); }));
+
+    effects.advance(18.5F, {}, camera);
+    CHECK(effects.alive().size() == 1);
+    CHECK(!billboards_of(effects).empty());
+    effects.advance(0.6F, {}, camera);
+    CHECK(effects.alive().empty());
+    CHECK(billboards_of(effects).empty());
+
+    SUBCASE("one made away from its target goes there") {
+        const Vec3 from{at.x - 4000.0F, at.y, at.z};
+        REQUIRE(effects.launch(EffectKind{22}, from, at));
+        effects.advance(0.5F, {}, camera);
+        const auto first = billboards_of(effects);
+        REQUIRE(!first.empty());
+        for (const auto& part : first) {
+            CHECK(part.texture == 128);
+            CHECK(beside(part.centre, from) < 3072.0F + 500.0F);
+        }
+        effects.advance(8.0F, {}, camera);
+        const auto there = billboards_of(effects);
+        REQUIRE(!there.empty());
+        for (const auto& part : there) {
+            CHECK(beside(part.centre, at) < 3072.0F);
+        }
+    }
+}
+
 TEST_CASE("the emitters take a step for each sixtieth of a second that goes by, however the time comes") {
     EffectSystem at_once(table(), frames());
     EffectSystem by_frames(table(), frames());
@@ -760,6 +999,7 @@ TEST_CASE("nothing is drawn of an effect whose texture there is not, and nothing
     EffectSystem effects(table(), counts);
     CHECK(effects.burst_frames() == 10);
     effects.launch(LitKind::FireMissile, {}, {0.0F, 0.0F, 1.0F});
+    effects.launch(EffectKind{25}, {}, {0.0F, 0.0F, 1.0F});
     effects.advance(0.1F, {}, camera);
     const auto drawn = billboards_of(effects);
     REQUIRE(!drawn.empty());

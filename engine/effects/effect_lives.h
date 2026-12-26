@@ -29,6 +29,9 @@ struct Life {
     // is not 0, and no farther than where something stops it.
     bool beam = false;
     float beam_reach = 0;
+    // A stream stays aimed at its target until it is ended, which the effect system does once
+    // the last of what it shows is gone.
+    bool stream = false;
 
     bool operator==(const Life&) const = default;
 };
@@ -52,7 +55,7 @@ struct Effect {
     bool stopped = false;
     // Its own among the effects of a `EffectLives`, from 1.
     std::uint32_t id = 0;
-    // Where a beam reaches.
+    // Where a beam reaches, and the target of any other kind.
     formats::Vec3 end{};
 
     // From 0 to 1.

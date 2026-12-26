@@ -93,7 +93,9 @@
 - [ ] The kinds of effect that are on a creature or follow one, the flat quads on a
       creature among them, and the models of the effects
       ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect))
-- [ ] Lightning, and the kinds of effect that are records of a pool of their own
+- [x] The kinds of effect that are streams and clouds of sprites
+      ([systems/effect-drawing.md](systems/effect-drawing.md#streams-and-clouds))
+- [ ] Lightning
 - [x] What launches each kind of effect: read and written down, not run
       ([systems/effect-launching.md](systems/effect-launching.md))
 - [ ] Level files: what the game does with the liquid leaves and the waypoint fields listed

@@ -104,6 +104,23 @@ std::optional<Life> life_of(EffectKind kind, unsigned burst_frames, unsigned oth
         return Life{.seconds = beam_seconds, .beam = true};
     case 104:
         return Life{.beam = true, .beam_reach = lasting_beam_reach};
+    case 22:
+    case 24:
+    case 25:
+    case 31:
+    case 33:
+    case 35:
+    case 41:
+    case 67:
+    case 69:
+    case 90:
+    case 91:
+    case 94:
+    case 124:
+    case 134:
+    case 135:
+    case 136:
+        return Life{.at_its_source = true, .stream = true};
     // What is over at once and leaves its emitters.
     case 21:
     case 68:
@@ -141,6 +158,7 @@ std::optional<std::uint32_t> EffectLives::launch(EffectKind kind, const Vec3& fr
         return std::nullopt;
     }
     Effect effect{kind, life->at_its_source ? from : to, {}, life->seconds.value_or(0.0F)};
+    effect.end = to;
     if (life->speed > 0.0F || life->beam) {
         const float distance = distance_between(from, to);
         if (!(distance > 0.0F)) {

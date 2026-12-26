@@ -4805,7 +4805,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             const odl::effects::EffectKind kind{static_cast<std::uint8_t>(number)};
             launched += every.launch(kind, {0.0F, 500.0F, 0.0F}, {0.0F, 500.0F, 3000.0F}) ? 1 : 0;
         }
-        CHECK(launched == 42);
+        CHECK(launched == 58);
         textures_drawn.clear();
         kinds_made.clear();
         // Beside the line they are launched along: a beam is not drawn for a camera on it.
@@ -4829,7 +4829,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         }
         // None of the textures and of the kinds of emitter that the code names is missing.
         CHECK(kinds_made.size() == 26);
-        CHECK(textures_drawn.size() == 41);
+        CHECK(textures_drawn.size() == 46);
     }
 }
 

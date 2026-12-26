@@ -15,9 +15,11 @@ namespace {
 constexpr double flickers_per_second = 60.0;
 // How far ahead of the camera a kind that stays is put, in world units.
 constexpr float staying_ahead = 2048.0F;
-// A beam starts under the camera, which sees nothing of one that it looks straight along.
-constexpr formats::Vec3 beam_from_the_camera{0.0F, -256.0F, 0.0F};
+// A beam and a stream start under the camera, which sees nothing of a beam that it looks straight
+// along and little past a stream that starts where it is.
+constexpr formats::Vec3 under_the_camera{0.0F, -256.0F, 0.0F};
 constexpr float beam_ahead = 16384.0F;
+constexpr float stream_ahead = 4096.0F;
 
 } // namespace
 
@@ -47,8 +49,8 @@ formats::Vec3 LaunchedEffects::staying(const formats::Vec3& camera, const format
 void LaunchedEffects::launch(effects::EffectKind kind, const formats::Vec3& camera, const formats::Vec3& ahead,
                              const effects::Obstacle& obstacle) {
     const auto life = effects::life_of(kind, effects_.burst_frames()).value_or(effects::Life{});
-    if (life.beam) {
-        effects_.launch(kind, camera + beam_from_the_camera, camera + ahead * beam_ahead);
+    if (life.beam || life.stream) {
+        effects_.launch(kind, camera + under_the_camera, camera + ahead * (life.beam ? beam_ahead : stream_ahead));
     } else {
         effects_.launch(kind, camera, life.speed > 0.0F ? camera + ahead : staying(camera, ahead, obstacle));
     }

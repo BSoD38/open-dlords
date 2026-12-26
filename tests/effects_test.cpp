@@ -275,6 +275,29 @@ TEST_CASE("a beam runs from where it was launched to its target, or to where som
     }
 }
 
+TEST_CASE("a stream stays where it was launched, aimed at its target, until it is ended") {
+    for (const int number : {22, 24, 25, 31, 33, 35, 41, 67, 69, 90, 91, 94, 124, 134, 135, 136}) {
+        CAPTURE(number);
+        CHECK(effects::life_of(EffectKind{static_cast<std::uint8_t>(number)}, burst_frames) ==
+              Life{.at_its_source = true, .stream = true});
+    }
+    const Vec3 from{0.0F, 100.0F, 1000.0F};
+    const Vec3 to{0.0F, 100.0F, 9000.0F};
+    EffectLives effects(burst_frames);
+    const auto stream = effects.launch(EffectKind{24}, from, to);
+    REQUIRE(stream);
+    // A cloud may be made where it is aimed.
+    REQUIRE(effects.launch(EffectKind{33}, to, to));
+    effects.advance(100.0F, wall_at(5000.0F), {});
+    REQUIRE(effects.alive().size() == 2);
+    CHECK(effects.alive()[0].position == from);
+    CHECK(effects.alive()[0].end == to);
+    CHECK(effects.endings().empty());
+    effects.end(*stream);
+    REQUIRE(effects.alive().size() == 1);
+    CHECK(effects.alive()[0].kind.number == 33);
+}
+
 TEST_CASE("a kind that is only its emitters is over with the first step, where it was put") {
     EffectLives effects(burst_frames);
     const Vec3 at{10.0F, 20.0F, 30.0F};
