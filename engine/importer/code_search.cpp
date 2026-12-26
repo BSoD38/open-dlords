@@ -95,4 +95,21 @@ std::vector<std::uint32_t> call_targets_up_to(const PeImage& image, const PeImag
     return targets;
 }
 
+std::vector<std::uint32_t> call_targets_in(const PeImage& image, const PeImage::Section& section) {
+    const auto code = image.file_data(section);
+    std::vector<std::uint32_t> targets;
+    for (std::size_t i = 0; i + 5 <= code.size(); ++i) {
+        if (code[i] != std::byte{0xE8}) {
+            continue;
+        }
+        const auto target = section.address + static_cast<std::uint32_t>(i) + 5 + read_u32(code, i + 1);
+        if (target >= section.address && target - section.address < code.size()) {
+            targets.push_back(target);
+        }
+    }
+    std::sort(targets.begin(), targets.end());
+    targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
+    return targets;
+}
+
 } // namespace odl::importer

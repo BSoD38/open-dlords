@@ -209,7 +209,7 @@ terrain::BlockSource block_source(const formats::TerrainFiles& files, const Terr
 class Stage {
 public:
     Stage(render::TerrainRenderer& renderer, render::SceneryRenderer& scenery, SkyView& sky,
-          const TerrainOptions& options)
+          render::BillboardRenderer& billboards, const TerrainOptions& options)
         : water_shown(options.water), cover_shown(options.cover), placed_shown(options.placed),
           monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
           fog_shown(options.fog), party_light_shown(options.party_light),
@@ -224,7 +224,8 @@ public:
           lens_(steam_release_, options.field_of_view),
           loader_(block_source(files_, options),
                   formats::read_indexed_bmp(file_in(options.game_dir, noise_folder, noise_file)),
-                  scenery_source(options, rules_, models_)) {
+                  scenery_source(options, rules_, models_)),
+          effects_(options.game_dir, options.import_dir, billboards) {
         has_props_ = models_ != nullptr;
         if (models_) {
             scenery_.rules = rules_;
@@ -518,6 +519,7 @@ public:
         if (water_shown) {
             renderer_.draw_water(commands, extent, view_projection, camera_position, level::WaterMotion::at(seconds_));
         }
+        effects_.draw(commands, extent, {view_projection, camera_position, 1.0F});
     }
 
     void advance(float seconds) {
@@ -594,6 +596,9 @@ public:
         }
         if (const auto alive = effects_.alive(); alive != 0) {
             shown += ", " + std::to_string(alive) + (alive == 1 ? " effect" : " effects") + " alight";
+        }
+        if (const auto particles = effects_.particles(); particles != 0) {
+            shown += ", " + std::to_string(particles) + (particles == 1 ? " particle" : " particles");
         }
         if (!fog_shown) {
             shown += ", no fog";
@@ -748,11 +753,11 @@ private:
     double seconds_ = 0.0;
     glm::dvec3 start_camera_position_{0.0};
     Fly start_look_;
-    LaunchedEffects effects_;
     // The grids of the blocks whose ground was last asked for.
     static constexpr std::size_t most_grids_held = 16;
     mutable std::map<std::size_t, formats::TerrainGrid> grids_;
     terrain::BlockLoader loader_;
+    LaunchedEffects effects_;
 };
 
 } // namespace
@@ -763,7 +768,8 @@ int shoot_terrain(const TerrainOptions& options) {
     render::TerrainRenderer renderer(device, target.render_pass());
     render::SceneryRenderer scenery(device, target.render_pass());
     SkyView sky(device, target.render_pass(), options.game_dir, steam_release(options.game_dir));
-    Stage stage(renderer, scenery, sky, options);
+    render::BillboardRenderer billboards(device, target.render_pass());
+    Stage stage(renderer, scenery, sky, billboards, options);
     stage.load_whole_view();
     if (stage.props_left_out() != 0) {
         std::cerr << "dlview: " << stage.props_left_out() << " props left out, they cannot be made\n";
@@ -812,7 +818,8 @@ int show_terrain(const TerrainOptions& options) {
     render::TerrainRenderer renderer(device, target.render_pass());
     render::SceneryRenderer scenery(device, target.render_pass());
     SkyView sky(device, target.render_pass(), options.game_dir, steam_release(options.game_dir));
-    Stage stage(renderer, scenery, sky, options);
+    render::BillboardRenderer billboards(device, target.render_pass());
+    Stage stage(renderer, scenery, sky, billboards, options);
     stage.load_whole_view();
 
     float speed = 6400.0F; // world units a second

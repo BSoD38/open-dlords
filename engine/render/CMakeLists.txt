@@ -1,6 +1,7 @@
 odl_module(render
-    USES model level terrain sky formats
+    USES model level terrain sky effects formats
     SOURCES
+        billboard_renderer.cpp
         cover_renderer.cpp
         device.cpp
         gpu_memory.cpp
@@ -30,7 +31,7 @@ set(shader_parts
 foreach(shader
     model.vert model_skinned.vert model_leaf.vert model.frag model_leaf.frag level.vert level.frag water.vert
     water.frag terrain.vert terrain.frag terrain_water.vert terrain_water.frag cover.vert cover.frag
-    sky_stars.vert sky_stars.frag sky_quad.vert sky_quad.frag sky_dome.vert sky_dome.frag
+    sky_stars.vert sky_stars.frag sky_quad.vert sky_quad.frag sky_dome.vert sky_dome.frag billboard.vert billboard.frag
 )
     add_custom_command(
         OUTPUT ${shader_dir}/${shader}.inc

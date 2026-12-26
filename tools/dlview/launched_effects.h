@@ -1,12 +1,21 @@
 #pragma once
 
+#include "effect_library.h"
+
+#include "engine/effects/billboard.h"
+#include "engine/effects/effect_system.h"
 #include "engine/effects/light.h"
 #include "engine/effects/lit_effects.h"
 #include "engine/formats/vec3.h"
+#include "engine/render/billboard_renderer.h"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <random>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -16,6 +25,7 @@ struct Launch {
     std::string_view name;
     odl::effects::LitKind kind;
 };
+
 inline constexpr std::array<Launch, 5> launches{{{"fire", odl::effects::LitKind::FireMissile},
                                                  {"bolt", odl::effects::LitKind::Bolt},
                                                  {"shadow", odl::effects::LitKind::ShadowMissile},
@@ -24,14 +34,19 @@ inline constexpr std::array<Launch, 5> launches{{{"fire", odl::effects::LitKind:
 
 std::optional<odl::effects::LitKind> launch_named(std::string_view name);
 
-// The effects launched and what they have left, with the light of each for a frame. Positions
-// are in world units.
+// The effects launched and what they have left, with the light of each for a frame and what is
+// drawn of them. Positions are in world units.
 class LaunchedEffects {
 public:
     struct Lit {
         odl::formats::Vec3 position;
         odl::effects::Light light;
     };
+
+    // `import_dir` as `EffectLibrary` takes it. An effect texture is given to `renderer` when
+    // something is first drawn with it.
+    LaunchedEffects(const std::filesystem::path& game_dir, const std::filesystem::path& import_dir,
+                    odl::render::BillboardRenderer& renderer);
 
     // `ahead` is a unit vector. A kind that flies starts at the camera; one that stays is put
     // ahead of it, no farther than `obstacle` lets it.
@@ -42,14 +57,19 @@ public:
 
     const std::vector<Lit>& lights() const { return lights_; }
     std::size_t alive() const { return effects_.alive().size(); }
+    std::size_t particles() const { return effects_.emitters().particle_count(); }
+    // To be called inside the render pass, after what the effects are drawn over.
+    void draw(VkCommandBuffer commands, VkExtent2D extent, const odl::render::BillboardRenderer::View& view);
 
 private:
-    // The game's texture of a burst has this many frames. The viewer does not read it.
-    static constexpr unsigned burst_frames = 18;
-
     void light_the_frame(bool flicker_anew);
+    void show_the_frame();
 
-    odl::effects::LitEffects effects_{burst_frames};
+    EffectLibrary library_;
+    odl::effects::EffectSystem effects_;
+    odl::render::BillboardRenderer& renderer_;
+    std::vector<odl::effects::Billboard> billboards_;
+    std::set<std::uint16_t> unreadable_;
     std::minstd_rand flickering_;
     std::vector<odl::effects::Flicker> flickers_;
     std::vector<Lit> lights_;

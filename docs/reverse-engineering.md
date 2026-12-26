@@ -63,7 +63,7 @@ nothing.
 |---|---|---|
 | `StringRefs` | regex | Matching strings and the functions that reference them |
 | `Xrefs` | addresses or function names | References to each |
-| `Decompile` | addresses or function names | Decompiled C, for local reading only |
+| `Decompile` | addresses or function names | Decompiled C, for local reading only. An address that the analysis has no function at, a routine reached only through a pointer, is made one for the run |
 | `Disasm` | start and end address | The instructions in that range |
 | `Emulate` | function, start address, length, output file | Runs the function in Ghidra's emulator and saves that memory range, for local use only |
 | `TableRefs` | start address, length | For a table the game indexes with a register: each function that addresses record 0, with the offsets it uses |

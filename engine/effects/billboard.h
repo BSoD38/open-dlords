@@ -1,0 +1,30 @@
+#pragma once
+
+#include "engine/data/effect_table.h"
+#include "engine/formats/vec3.h"
+
+#include <cstdint>
+
+namespace odl::effects {
+
+using Blend = data::EmitterKind::Blend;
+
+// A frame of an effect texture on a quad that faces the camera, in world units
+// (docs/systems/effect-drawing.md#billboards).
+struct Billboard {
+    formats::Vec3 centre;
+    float half_width = 0;
+    float half_height = 0;
+    // The number of the effect texture.
+    std::uint16_t texture = 0;
+    std::uint16_t frame = 0;
+    // From 0 to 1.
+    float opacity = 1.0F;
+    Blend blend = Blend::Additive;
+    // A particle fades out over the last fifth of the distance that effects are drawn to.
+    bool fades_far_away = false;
+
+    bool operator==(const Billboard&) const = default;
+};
+
+} // namespace odl::effects

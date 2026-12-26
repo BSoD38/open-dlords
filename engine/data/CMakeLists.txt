@@ -4,6 +4,7 @@ odl_module(data
         attachment_table.cpp
         body_table.cpp
         body_texture_table.cpp
+        effect_table.cpp
         item_model_table.cpp
         item_table.cpp
         model_table.cpp

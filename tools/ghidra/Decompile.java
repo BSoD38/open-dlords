@@ -4,6 +4,7 @@
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.program.database.SpecExtension;
+import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.Function;
 
 public class Decompile extends OdlScript {
@@ -15,6 +16,9 @@ public class Decompile extends OdlScript {
         for (String argument : getScriptArgs()) {
             Function function = resolveFunction(argument);
             if (function == null) {
+                function = functionMadeAt(argument);
+            }
+            if (function == null) {
                 out("// no function at " + argument);
                 continue;
             }
@@ -23,6 +27,17 @@ public class Decompile extends OdlScript {
             out(results.decompileCompleted() ? results.getDecompiledFunction().getC() : "// " + results.getErrorMessage());
         }
         decompiler.dispose();
+    }
+
+    // A routine that is only reached through a pointer is not a function to the analysis. The
+    // program is open read-only, so the function made here is gone when the script ends.
+    private Function functionMadeAt(String argument) {
+        Address address = currentProgram.getAddressFactory().getAddress(argument);
+        if (address == null || !currentProgram.getMemory().contains(address)) {
+            return null;
+        }
+        disassemble(address);
+        return createFunction(address, null);
     }
 
     // The check preserves EAX, but the decompiler assumes every call clobbers it and

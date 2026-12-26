@@ -4,8 +4,8 @@ An effect is what a spell or an attack shows: a missile that flies, a burst wher
 a glow that hangs in the air. The game holds 32 of them at a time, each of a kind numbered
 up to 137. Eight of the kinds light the walls, the ground and the models around them for as
 long as they live. This page is about those lights, and about how long and where the eight
-kinds live. What the effects themselves look like, their sprites and particles, is not on
-it.
+kinds live. What the effects themselves look like, their sprites and particles, is on
+[a page of its own](effect-drawing.md).
 
 It was read from the Collector's Edition (1.5C). Of the Steam release the routine that
 makes the lights was read, and it is the same.
@@ -144,9 +144,11 @@ launches one, moves and ends them as time passes, and leaves what each leaves.
 - `level::lighting_with` ranks the lights of a frame with those that an object has of its
   level, and `terrain::lights_beside_the_sun` does the same outdoors.
 
-The effects are not drawn: only their lights show. [The viewer](../viewer.md) launches the
-five kinds that start a chain from its camera, in a level and over the overworld, stops them
-at the level's solids or at the ground, and draws a new flicker 60 times a second.
+`EffectSystem` runs the effects that `LitEffects` keeps together with [what they
+show](effect-drawing.md#what-the-code-here-does). [The viewer](../viewer.md#effects)
+launches the five kinds that start a chain from its camera, in a level and over the
+overworld, stops them at the level's solids or at the ground, and draws a new flicker 60
+times a second.
 
 ## Open points
 
@@ -160,4 +162,4 @@ at the level's solids or at the ground, and draws a new flicker 60 times a secon
 - What besides a creature stops a flying effect, a prop for one, and the test that turns it
   round.
 - The Steam release's routines besides the one that makes the lights.
-- The sprites, the particles and the sounds of the effects.
+- The sounds of the effects.

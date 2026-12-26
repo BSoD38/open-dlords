@@ -1,5 +1,6 @@
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
+#include "engine/data/effect_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -8,6 +9,7 @@
 #include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
+#include "engine/effects/effect_system.h"
 #include "engine/formats/al_texture.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/code_file.h"
@@ -61,6 +63,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -4560,4 +4563,150 @@ RELEASE_TEST_CASE("game data: the Steam release's models of the sky are domes th
             CHECK(facing_away == 0);
         }
     }
+}
+
+RELEASE_TEST_CASE("game data: the imported effects name texture files of the game, and what is launched is drawn "
+                  "with them") {
+    using odl::data::EffectTable;
+    using odl::effects::EffectSystem;
+    using odl::effects::LitKind;
+    namespace emitter_flag = odl::effects::emitter_flag;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto table = EffectTable::parse(read_file(imported_from(root) / EffectTable::file_name));
+
+        CHECK(table.textures.size() == (steam ? 142 : 141));
+        CHECK(table.textures[0].empty());
+        std::vector<std::uint16_t> frames_of_texture(table.textures.size(), 0);
+        std::size_t named = 0;
+        std::size_t with_one_frame = 0;
+        std::set<std::string> folders;
+        for (std::size_t number = 0; number < table.textures.size(); ++number) {
+            const auto& path = table.textures[number];
+            if (path.empty()) {
+                continue;
+            }
+            CAPTURE(number);
+            ++named;
+            const auto slash = path.find('/');
+            folders.insert(path.substr(0, slash));
+            const auto folder = find_file_ignoring_case(root, path.substr(0, slash));
+            REQUIRE(folder);
+            const auto file = find_file_ignoring_case(*folder, path.substr(slash + 1));
+            REQUIRE(file);
+            const auto texture = AlTexture::parse(read_file(*file));
+            REQUIRE(!texture.frames.empty());
+            CHECK(AlTexture::frame_count(read_file_part(*file, 0, AlTexture::header_size)) == texture.frames.size());
+            CHECK(texture.width <= 512);
+            CHECK(texture.height <= 512);
+            const auto image = texture.frame_as_image(texture.frames.size() - 1);
+            CHECK(image.rgba.size() == std::size_t{texture.width} * texture.height * 4);
+            frames_of_texture[number] = static_cast<std::uint16_t>(texture.frames.size());
+            with_one_frame += texture.frames.size() == 1 ? 1 : 0;
+        }
+        CHECK(named == (steam ? 77 : 76));
+        CHECK(folders.size() == (steam ? 2 : 1));
+        CHECK(with_one_frame > 0);
+        CHECK(with_one_frame < named);
+
+        CHECK(table.emitters.size() == 90);
+        const odl::effects::Emitters emitters(table.emitters, frames_of_texture);
+        std::size_t simulated = 0;
+        std::size_t followed = 0;
+        for (std::size_t kind = 0; kind < table.emitters.size(); ++kind) {
+            CAPTURE(kind);
+            const auto& emitter = table.emitters[kind];
+            simulated += emitters.simulated(kind) ? 1 : 0;
+            followed += emitter.next ? 1 : 0;
+            for (const auto texture : emitter.textures) {
+                CHECK(frames_of_texture[texture] > 0);
+            }
+            if (emitter.next) {
+                CHECK(*emitter.next != kind);
+                CHECK(emitters.simulated(*emitter.next));
+            }
+            CHECK(emitter.max_particles <= 4096);
+            CHECK(emitter.interval >= 0.0F);
+            CHECK(emitter.phase_seconds[0] + emitter.phase_seconds[1] + emitter.phase_seconds[2] > 0.0F);
+            CHECK(emitter.size > 0);
+            // One of the three ways to leave the emitter at most.
+            CHECK(std::popcount(emitter.flags & (emitter_flag::cone | emitter_flag::ring | emitter_flag::sphere)) <=
+                  1);
+        }
+        CHECK(simulated == 83);
+        CHECK(followed == 4);
+
+        // Everything that can be launched, flown into a wall and left to end.
+        EffectSystem effects(table, frames_of_texture);
+        const auto wall = [](const Vec3& from, const Vec3& to) -> std::optional<Vec3> {
+            if (from.z > 6000.0F || to.z <= 6000.0F) {
+                return std::nullopt;
+            }
+            const float share = (6000.0F - from.z) / (to.z - from.z);
+            return Vec3{std::lerp(from.x, to.x, share), std::lerp(from.y, to.y, share), 6000.0F};
+        };
+        std::set<std::uint16_t> textures_drawn;
+        std::set<std::uint16_t> kinds_made;
+        std::size_t most_particles = 0;
+        std::vector<odl::effects::Billboard> billboards;
+        for (const auto kind :
+             {LitKind::FireMissile, LitKind::Bolt, LitKind::ShadowMissile, LitKind::Orb, LitKind::Swirl}) {
+            effects.launch(kind, {0.0F, 500.0F, 0.0F}, {0.0F, 500.0F, 3000.0F});
+        }
+        const auto anything_left = [&]() { return !effects.alive().empty() || !effects.emitters().alive().empty(); };
+        for (int frame = 0; frame < 60 * 12 && anything_left(); ++frame) {
+            effects.advance(1.0F / 60.0F, wall, {0.0F, 500.0F, 0.0F});
+            billboards.clear();
+            effects.billboards(billboards);
+            for (const auto& billboard : billboards) {
+                REQUIRE(billboard.texture < frames_of_texture.size());
+                REQUIRE(billboard.frame < frames_of_texture[billboard.texture]);
+                CHECK(billboard.opacity >= 0.0F);
+                CHECK(billboard.opacity <= 1.0F);
+                CHECK(billboard.half_width > 0.0F);
+                textures_drawn.insert(billboard.texture);
+            }
+            for (const auto& emitter : effects.emitters().alive()) {
+                kinds_made.insert(emitter.kind);
+            }
+            most_particles = std::max(most_particles, effects.emitters().particle_count());
+        }
+        CHECK(effects.alive().empty());
+        CHECK(effects.emitters().alive().empty());
+        CHECK(kinds_made.size() == 12);
+        CHECK(textures_drawn.size() >= 12);
+        CHECK(most_particles > 200);
+        CHECK(most_particles < 4096);
+    }
+}
+
+TEST_CASE("game data: the two releases have the same kinds of particle emitter, but for two that the Steam release "
+          "lights") {
+    using odl::data::EffectTable;
+    const auto installs = install_dirs();
+    if (installs.size() != 2) {
+        return;
+    }
+    const bool steam_first = is_steam_edition(installs[0]);
+    const auto collectors =
+        EffectTable::parse(read_file(imported_from(installs[steam_first ? 1 : 0]) / EffectTable::file_name));
+    auto steam = EffectTable::parse(read_file(imported_from(installs[steam_first ? 0 : 1]) / EffectTable::file_name));
+    REQUIRE(steam.emitters.size() == collectors.emitters.size());
+    std::size_t lit_only_there = 0;
+    for (std::size_t kind = 0; kind < steam.emitters.size(); ++kind) {
+        constexpr std::uint32_t lit = 0x200000;
+        if (steam.emitters[kind].flags == (collectors.emitters[kind].flags | lit) &&
+            (collectors.emitters[kind].flags & lit) == 0) {
+            ++lit_only_there;
+            steam.emitters[kind].flags &= ~lit;
+        }
+    }
+    CHECK(lit_only_there == 2);
+    CHECK(steam.emitters == collectors.emitters);
+    // One more texture, after all of the other release's.
+    REQUIRE(steam.textures.size() == collectors.textures.size() + 1);
+    CHECK(!steam.textures.back().empty());
+    steam.textures.pop_back();
+    CHECK(steam.textures == collectors.textures);
 }

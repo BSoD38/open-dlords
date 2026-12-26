@@ -7,6 +7,7 @@
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
+#include "engine/data/effect_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/source_id.h"
 #include "engine/data/sprite_kind_table.h"
@@ -1128,5 +1129,112 @@ TEST_CASE("TextureRules file") {
             rules.names.push_back({"WALL" + std::to_string(i), TextureTraits::AlphaTested});
         }
         CHECK_THROWS_WITH_AS(rules.serialize(), "texture rules: too many names", FormatError);
+    }
+}
+
+TEST_CASE("EffectTable file") {
+    EffectTable table;
+    table.source = {9876, 0x1122334455667788ULL};
+    table.textures = {"", "sparks/ember.al8", "sparks/smoke.al4"};
+    const EmitterKind sparks{.flags = 0x100004,
+                             .max_particles = 64,
+                             .direction = {0.0F, 1.0F, 0.0F},
+                             .spread = 64,
+                             .jitter = 128,
+                             .seconds = 30.0F,
+                             .gravity = 32.0F,
+                             .interval = 0.01F,
+                             .phase_seconds = {0.0F, 0.05F, 0.25F},
+                             .speed = 1204,
+                             .speed_range = 256,
+                             .size = 28,
+                             .size_range = -8,
+                             .next = 1,
+                             .textures = {1},
+                             .blend = EmitterKind::Blend::Additive};
+    const EmitterKind smoke{.flags = 0x8010,
+                            .max_particles = 32,
+                            .direction = {0.0F, -1.0F, 0.5F},
+                            .spread = 0,
+                            .jitter = 64,
+                            .seconds = 0.25F,
+                            .gravity = -5.0F,
+                            .interval = 0.05F,
+                            .phase_seconds = {0.25F, 0.05F, 1.25F},
+                            .speed = 256,
+                            .speed_range = 128,
+                            .size = 380,
+                            .size_range = 48,
+                            .next = std::nullopt,
+                            .textures = {2, 1},
+                            .blend = EmitterKind::Blend::Multiply};
+    table.emitters = {sparks, smoke};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip") {
+        CHECK(file.size() == 24 + 8 + (1 + 17 + 17) + (72 + 2) + (72 + 4));
+        const auto loaded = EffectTable::parse(file);
+        CHECK(loaded.source == table.source);
+        CHECK(loaded.textures == table.textures);
+        CHECK(loaded.emitters == table.emitters);
+        const auto empty = EffectTable::parse(EffectTable{}.serialize());
+        CHECK(empty.textures.empty());
+        CHECK(empty.emitters.empty());
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(EffectTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(EffectTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(EffectTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(EffectTable::parse(longer), "effects: more data than the table takes", FormatError);
+        auto endless = file;
+        endless[27] = std::byte{1};
+        CHECK_THROWS_WITH_AS(EffectTable::parse(endless), "effects: too many textures or kinds of emitter",
+                             FormatError);
+        auto blended_otherwise = file;
+        blended_otherwise[24 + 8 + 35 + 70] = std::byte{3};
+        CHECK_THROWS_WITH_AS(EffectTable::parse(blended_otherwise),
+                             "effects: a kind of emitter that blends in a way the engine does not know", FormatError);
+        auto too_many_textures = file;
+        too_many_textures[24 + 8 + 35 + 71] = std::byte{4};
+        CHECK_THROWS_WITH_AS(EffectTable::parse(too_many_textures),
+                             "effects: a kind of emitter with too many textures", FormatError);
+    }
+    SUBCASE("holds a texture by the path of an AL8 or AL4 file in a folder") {
+        CHECK(EffectTable::valid_texture("sparks/ember.al8"));
+        CHECK(EffectTable::valid_texture("sparks_2/Ember-1.al4"));
+        for (const auto* path : {"ember.al8", "sparks/ember.bmp", "sparks/.al8", "/ember.al8", "sparks/more/ember.al8",
+                                 "../ember.al8", "sparks\\ember.al8", "sparks/em ber.al8", ""}) {
+            CAPTURE(path);
+            CHECK(!EffectTable::valid_texture(path));
+            table.textures[1] = path;
+            if (table.textures[1].empty()) {
+                CHECK_NOTHROW(table.serialize());
+            } else {
+                CHECK_THROWS_WITH_AS(table.serialize(), "effects: a texture whose path makes no sense", FormatError);
+            }
+        }
+    }
+    SUBCASE("holds kinds whose textures and next kinds it has, with finite numbers") {
+        constexpr auto lacking = "effects: a kind of emitter with a texture or a next kind that the table lacks";
+        table.emitters[1].textures = {2, 3};
+        CHECK_THROWS_WITH_AS(table.serialize(), lacking, FormatError);
+        table.emitters[1].textures = {2, 1, 1, 1};
+        CHECK_THROWS_WITH_AS(table.serialize(), lacking, FormatError);
+        table.emitters[1].textures = {};
+        table.emitters[1].next = 2;
+        CHECK_THROWS_WITH_AS(table.serialize(), lacking, FormatError);
+        table.emitters[1].next = 0;
+        CHECK_NOTHROW(table.serialize());
+        table.emitters[0].gravity = std::numeric_limits<float>::infinity();
+        CHECK_THROWS_WITH_AS(table.serialize(), "effects: a kind of emitter with a number that is not finite",
+                             FormatError);
     }
 }

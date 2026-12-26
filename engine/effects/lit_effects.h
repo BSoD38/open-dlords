@@ -3,6 +3,7 @@
 #include "engine/effects/light.h"
 #include "engine/formats/vec3.h"
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -39,6 +40,8 @@ struct LitEffect {
     float seconds_flown = 0;
     // An orb that something has stopped stays lit there for a moment.
     bool stopped = false;
+    // Its own among the effects of a `LitEffects`, from 1.
+    std::uint32_t id = 0;
 
     // From 0 to 1.
     float brightness(unsigned burst_frames) const;
@@ -48,6 +51,16 @@ struct LitEffect {
 
 // Where something stops what flies from one point to another, if anything does.
 using Obstacle = std::function<std::optional<formats::Vec3>(const formats::Vec3& from, const formats::Vec3& to)>;
+
+// An effect that something stopped or whose time ran out, and where: for a missile or an orb
+// the place 256 units nearer to the camera, where the game puts what it leaves.
+struct Ending {
+    LitKind kind{};
+    std::uint32_t id = 0;
+    formats::Vec3 at;
+
+    bool operator==(const Ending&) const = default;
+};
 
 class LitEffects {
 public:
@@ -62,17 +75,21 @@ public:
     // What a missile or an orb leaves where it ends is put 256 units nearer to `camera`, the
     // camera position, as the game puts it.
     void advance(float seconds, const Obstacle& obstacle, const formats::Vec3& camera);
-    void clear() { alive_.clear(); }
+    void clear();
 
     const std::vector<LitEffect>& alive() const { return alive_; }
+    // Of the last `advance`. An effect that ends without one was dropped.
+    const std::vector<Ending>& endings() const { return endings_; }
     unsigned burst_frames() const { return burst_frames_; }
 
 private:
     void live(LitEffect effect, float seconds, const Obstacle& obstacle, const formats::Vec3& camera,
-              std::vector<LitEffect>& still_alive) const;
+              std::vector<LitEffect>& still_alive);
 
     unsigned burst_frames_ = 0;
+    std::uint32_t last_id_ = 0;
     std::vector<LitEffect> alive_;
+    std::vector<Ending> endings_;
 };
 
 } // namespace odl::effects

@@ -31,4 +31,8 @@ bool code_mentions(const PeImage& image, std::uint32_t value);
 std::vector<std::uint32_t> call_targets_up_to(const PeImage& image, const PeImage::Section& section,
                                               std::uint32_t limit);
 
+// Targets in a section of every CALL instruction it holds, lowest first. A scan of raw bytes
+// also yields spurious targets, so each one still has to be verified.
+std::vector<std::uint32_t> call_targets_in(const PeImage& image, const PeImage::Section& section);
+
 } // namespace odl::importer

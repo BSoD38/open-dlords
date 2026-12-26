@@ -16,6 +16,15 @@ std::byte expand_nibble(unsigned nibble) {
 
 } // namespace
 
+std::uint32_t AlTexture::frame_count(std::span<const std::byte> header) {
+    ByteReader reader(header);
+    const auto magic = reader.read<std::uint32_t>();
+    if (magic != magic_al8 && magic != magic_al4) {
+        throw FormatError("al texture: bad magic");
+    }
+    return reader.read<std::uint32_t>();
+}
+
 AlTexture AlTexture::parse(std::span<const std::byte> data) {
     ByteReader reader(data);
     const auto magic = reader.read<std::uint32_t>();

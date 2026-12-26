@@ -234,7 +234,7 @@ another of the items its record allows than it does in a given game.
 | `--props-on` | Shows every level with the props that can be turned on turned on as it is shown: chests open, levers go down, crates break |
 | `--no-water` | Shows every level without its water |
 | `--no-party-light` | Shows every level without the light the party carries |
-| `--launch <effect>` | Launches an [effect that is lit](#effects-that-are-lit) from the camera as the level is shown: `fire`, `bolt`, `shadow`, `orb` or `swirl` |
+| `--launch <effect>` | Launches an [effect](#effects) from the camera as the level is shown: `fire`, `bolt`, `shadow`, `orb` or `swirl` |
 | `--no-fog` | Shows every level without its fog, on the viewer's own background |
 | `--no-sky` | Shows a level under the sky without its sky |
 | `--hour <0-24>` | The hour that a level under the sky colours its fog by, and that its sky goes by. Noon without it |
@@ -264,7 +264,7 @@ another of the items its record allows than it does in a given game.
 | K | Turns on every prop that can be, or turns them all off once they are all on |
 | H | The water, hidden and shown |
 | T | The light the party carries, off and on |
-| 1, 2, 3, 4, 5 | Launches an [effect that is lit](#effects-that-are-lit) from the camera: a fire missile, a bolt, a shadow missile, an orb, a swirl |
+| 1, 2, 3, 4, 5 | Launches an [effect](#effects) from the camera: a fire missile, a bolt, a shadow missile, an orb, a swirl |
 | G | The fog, off and on |
 | Y | The sky of a level under it, hidden and shown |
 | Home, End | The weather before, the weather after, of the Steam release |
@@ -275,7 +275,8 @@ light when that is not the game's, how many of the props were visible in the las
 many of those that can be are turned on, the
 number of monsters and of items and whether they are hidden, whether the monsters are without
 their gear, the number of doors and whether they are open, whether the level has water,
-whether the party's light or the fog is off, how many effects are alight, whether the level
+whether the party's light or the fog is off, how many effects are alight and how many
+particles there are, whether the level
 is under the sky and, with the Steam release, in which weather, and the camera position,
 which `--at` takes.
 
@@ -393,7 +394,7 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | `--no-monsters`, `--no-items` | Leaves out the monsters, the items |
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
 | `--no-party-light` | Shows the overworld without the light the party carries |
-| `--launch <effect>` | Launches an [effect that is lit](#effects-that-are-lit) from the camera: `fire`, `bolt`, `shadow`, `orb` or `swirl` |
+| `--launch <effect>` | Launches an [effect](#effects) from the camera: `fire`, `bolt`, `shadow`, `orb` or `swirl` |
 | `--no-fog` | Shows the overworld without its fog, on the viewer's own background |
 | `--no-sky` | Leaves out the sky |
 | `--seconds <s>` | With `--shot`: how long the water has run, the wind has blown, the clouds have drifted and an effect of `--launch` has lived |
@@ -420,7 +421,7 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | J | What the monsters wear and hold, with the texture swaps on their bodies, hidden and shown |
 | I | The items, hidden and shown |
 | T | The light the party carries, off and on |
-| 1, 2, 3, 4, 5 | Launches an [effect that is lit](#effects-that-are-lit) from the camera: a fire missile, a bolt, a shadow missile, an orb, a swirl |
+| 1, 2, 3, 4, 5 | Launches an [effect](#effects) from the camera: a fire missile, a bolt, a shadow missile, an orb, a swirl |
 | G | The fog, off and on |
 | Y | The sky, hidden and shown |
 | Home, End | The weather before, the weather after, of the Steam release |
@@ -430,7 +431,8 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 The window's title has how many of the blocks held were visible in the last frame, how many
 of their props, of their monsters and of their items, how many sprites of ground cover the
 visible blocks hold, the view distance in cells, the hour, what is hidden, whether the
-party's light is off, how many effects are alight, the weather with the Steam release,
+party's light is off, how many effects are alight and how many particles there are, the
+weather with the Steam release,
 whether the camera is under the red sky, the camera position, which `--at` takes, and the
 frame rate over the last half second.
 
@@ -486,27 +488,34 @@ install's `grn_model` folder. One that the install lacks or that cannot be read 
 and skipped, and the sky behind the stars is then the colour of the fog, as the Collector's
 Edition's is.
 
-## Effects that are lit
+## Effects
 
 In a level and over the overworld the viewer launches five of the game's effects from its
-camera, to show the light that they give the walls, the ground and the models around them
-([systems/effect-lights.md](systems/effect-lights.md)). The effects themselves are not
-drawn: only their light shows.
+camera. It draws their sprites, their glows, their trails and the particles of their
+emitters ([systems/effect-drawing.md](systems/effect-drawing.md)), and the light that they
+give the walls, the ground and the models around them
+([systems/effect-lights.md](systems/effect-lights.md)).
 
 | Key | `--launch` | Launches |
 |---|---|---|
-| 1 | `fire` | A fire missile, of a warm light, which ends in a burst |
+| 1 | `fire` | A fire missile with a trail of smoke, of a warm light, which ends in a burst |
 | 2 | `bolt` | A bolt, of a warm light, which ends in a flare |
-| 3 | `shadow` | A shadow missile, of a violet light, which ends in a shadow flare |
-| 4 | `orb` | An orb, which flies slowly for five seconds at most and ends in a flare |
-| 5 | `swirl` | A swirl, which stays for three seconds and leaves a flare above itself |
+| 3 | `shadow` | A shadow missile with a trail that darkens what is behind it, of a violet light, which ends in a shadow flare |
+| 4 | `orb` | An orb between two jets of sparks that turn about it, which flies slowly for five seconds at most and ends in a flare |
+| 5 | `swirl` | A swirl, a column of large particles which stays for three seconds and leaves a flare above itself |
+
+The textures and the kinds of particle emitter are those of the imported
+[table](formats/effect-table.md); a texture is read from the install when an effect first
+shows it. One that the install lacks or that cannot be read is reported once, and what it
+would show is left out.
 
 What flies goes the way the camera looks, until a solid of the level stops it, its doors
 where they stand, or the ground of the overworld. A swirl is put 2,048 world units ahead of
 the camera, or where something stops the way there. Any number can be alight at once: the
-title counts them. The flicker of a light is drawn anew 60 times a second, from the same
-sequence in every run, so `--shot` with `--launch` and `--seconds` gives the same image each
-time.
+title counts them, and the particles. The flicker of a light is drawn anew 60 times a
+second and the particles take 60 steps a second, both from the same sequence of random
+numbers in every run, so `--shot` with `--launch` and `--seconds` gives the same image each
+time. The particles that bounce or end on a hit are stopped by what stops the effects.
 
 A level's walls take a moving light only where it is brighter than their lightmap, so an
 effect shows little in a room that is lit and much in a dark one. On the overworld it shows
@@ -514,10 +523,10 @@ by night, `--hour 0`. Both show it best with the party's light off.
 
 What is not there yet:
 
-- The sprites and the particles of the effects.
+- The other kinds of effect, and the particles that the code does not simulate
+  ([systems/effect-drawing.md](systems/effect-drawing.md#what-the-code-here-does)).
+- The flames and the smoke of props, which are emitters of the same kinds.
 - Props and creatures stopping what flies, which goes through them.
-- The frames of a burst are counted in the viewer, 18 as the game's texture has, since the
-  textures of the effects are not read yet.
 
 ## The camera
 
@@ -549,7 +558,9 @@ and that of their models ([formats/item-model-table.md](formats/item-model-table
 for what the monsters wear the bones and the rules of
 [formats/attachment-table.md](formats/attachment-table.md) and the texture swaps of
 [formats/body-texture-table.md](formats/body-texture-table.md), and for the Steam release's
-sky the names of its models ([formats/sky-model-table.md](formats/sky-model-table.md)).
+sky the names of its models ([formats/sky-model-table.md](formats/sky-model-table.md)), and
+for the effects their textures and the kinds of particle emitter
+([formats/effect-table.md](formats/effect-table.md)).
 Before it shows the first model
 or level, or the overworld, which needs the segments' settings
 ([formats/segment-table.md](formats/segment-table.md)), it has the importer write them, with the rest of what the importer takes out of
@@ -596,6 +607,9 @@ are written again only when the executable is another one or the formats have ch
 | `odl::sky::stars`, `star_colour`, `moon_direction`, `Clouds` | The sky as the game makes it: the directions of its stars and the colour of each, the direction of the moon at an hour, and its clouds as they drift and fade |
 | `odl::sky::under_red_sky`, `over_level` | Where each release leaves out the moon and the stars, and which levels have a sky |
 | `odl::render::SkyRenderer` | Draws the stars as pixels, then the moon and the clouds, camera-relative and without depth, before the rest of a frame |
+| `odl::effects::light_of`, `LitEffects` | The light of an effect that is lit, and the effects alive: how each flies, ends and what it leaves |
+| `odl::effects::Emitters`, `EffectSystem` | The particle emitters and their particles as the game runs them, and the effects with what they show: the billboards of a frame in the order to draw them |
+| `odl::render::BillboardRenderer` | Draws billboards on the view plane with a frame of a texture array each, blended by alpha, added or multiplied, depth-tested without writing depth |
 | `odl::camera::vertical_field_of_view` | The vertical field of view of the game's camera, by the zoom of a release and the frame's aspect ratio |
 | `tools/dlview` | The window, the camera and the command line |
 

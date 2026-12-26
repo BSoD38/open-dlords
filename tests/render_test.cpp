@@ -2,6 +2,7 @@
 #include "engine/level/moving_light.h"
 #include "engine/level/water.h"
 #include "engine/model/world_transform.h"
+#include "engine/render/billboard_renderer.h"
 #include "engine/render/device.h"
 #include "engine/render/gpu_memory.h"
 #include "engine/render/level_renderer.h"
@@ -7129,4 +7130,226 @@ TEST_CASE("a model of the sky writes no depth either") {
     check_colour(drawn, -0.25F, 0.25F, red);
     check_colour(drawn, 0.25F, -0.25F, black);
     check_colour(drawn, 0.7F, 0.0F, {60, 70, 80});
+}
+
+namespace {
+
+// A camera at the origin with a 90-degree field of view: what is `deep` ahead of it shows `deep`
+// to each side of the centre.
+struct BillboardScene {
+    explicit BillboardScene(const render::Device& graphics)
+        : target(graphics, frame_size), renderer(graphics, target.render_pass()), device_(graphics) {
+        look();
+    }
+    ~BillboardScene() { CHECK(device_.validation_messages() == 0); }
+
+    // Yawed from world +z towards +x.
+    void look(float turned = 0.0F) {
+        const glm::vec3 ahead{std::sin(turned), 0.0F, std::cos(turned)};
+        view.view_projection = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 1.0F, 1.0e5F) *
+                               glm::lookAtLH(glm::vec3(0.0F), ahead, glm::vec3(0.0F, 1.0F, 0.0F));
+    }
+
+    formats::Image draw(const std::vector<effects::Billboard>& billboards, const render::Colour& over = blue) {
+        return target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { renderer.draw(commands, extent, view, billboards); },
+            over);
+    }
+
+    render::OffscreenTarget target;
+    render::BillboardRenderer renderer;
+    render::BillboardRenderer::View view;
+
+private:
+    const render::Device& device_;
+};
+
+formats::Image tinted(std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t alpha) {
+    formats::Image made{4, 4, true, {}};
+    for (int i = 0; i < 16; ++i) {
+        made.rgba.insert(made.rgba.end(), {std::byte{r}, std::byte{g}, std::byte{b}, std::byte{alpha}});
+    }
+    return made;
+}
+
+effects::Billboard billboard(const formats::Vec3& centre, float half_width, float half_height, std::uint16_t texture,
+                             effects::Blend blend = effects::Blend::Alpha, float opacity = 1.0F) {
+    return {centre, half_width, half_height, texture, 0, opacity, blend, false};
+}
+
+} // namespace
+
+TEST_CASE("a billboard is a quad on the view plane, of its half extents at its depth, with a frame of its texture") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    BillboardScene scene(*graphics);
+    scene.renderer.set_texture(7, std::vector{quarters_of(32), plain(32, 200, 100, 50)});
+    CHECK(scene.renderer.has_texture(7));
+    CHECK(!scene.renderer.has_texture(8));
+
+    auto upright = billboard({-400.0F, 300.0F, 1000.0F}, 200.0F, 400.0F, 7);
+    auto second_frame = upright;
+    second_frame.frame = 1;
+    check_corners(scene.draw({second_frame}), {{{-0.6F, 0.7F}, {-0.2F, 0.7F}, {-0.6F, -0.1F}, {-0.2F, -0.1F}}}, paint);
+    const auto drawn = scene.draw({upright});
+    CHECK(scene.renderer.drawn() == 1);
+    check_colour(drawn, -0.5F, 0.5F, red);
+    check_colour(drawn, -0.3F, 0.5F, green);
+    check_colour(drawn, -0.5F, 0.1F, white);
+    check_colour(drawn, -0.3F, 0.1F, black);
+
+    SUBCASE("it faces the view plane wherever the camera looks, not the camera") {
+        // 30 degrees: the billboard is as far ahead of the camera and 300 to the right of its axis.
+        scene.look(glm::pi<float>() / 6.0F);
+        const float cosine = std::cos(glm::pi<float>() / 6.0F);
+        const float sine = 0.5F;
+        const formats::Vec3 centre{300.0F * cosine + 1000.0F * sine, 0.0F, -300.0F * sine + 1000.0F * cosine};
+        second_frame.centre = centre;
+        second_frame.half_height = 200.0F;
+        const auto turned = scene.draw({second_frame});
+        check_corners(turned, {{{0.1F, 0.2F}, {0.5F, 0.2F}, {0.1F, -0.2F}, {0.5F, -0.2F}}}, paint);
+    }
+    SUBCASE("in the units of the view, by the length it is given for a world unit") {
+        scene.view.world_unit = 1.0F / 16.0F;
+        scene.view.camera_position = {100.0, 0.0, 0.0};
+        // In level units: 1000 ahead and 200 to the right of a camera that is 100 to the right.
+        const auto scaled = scene.draw({billboard({4800.0F, 0.0F, 16000.0F}, 3200.0F, 3200.0F, 7)});
+        check_colour(scaled, 0.1F, 0.1F, red);
+        check_colour(scaled, 0.3F, -0.1F, black);
+        check_colour(scaled, -0.05F, 0.0F, background);
+        check_colour(scaled, 0.45F, 0.0F, background);
+    }
+    SUBCASE("one of a texture not set or of a frame its texture lacks is left out") {
+        auto third_frame = billboard({0.0F, 0.0F, 1000.0F}, 500.0F, 500.0F, 7);
+        third_frame.frame = 2;
+        const auto without =
+            scene.draw({third_frame, billboard({0.0F, 0.0F, 1000.0F}, 500.0F, 500.0F, 8)});
+        CHECK(scene.renderer.drawn() == 0);
+        check_colour(without, 0.0F, 0.0F, background);
+        check_colour(scene.draw({}), 0.0F, 0.0F, background);
+    }
+    SUBCASE("a texture is set once, with frames of one size") {
+        CHECK_THROWS_AS(scene.renderer.set_texture(7, std::vector{plain(4, 1, 2, 3)}), render::RenderError);
+        CHECK_THROWS_AS(scene.renderer.set_texture(9, std::vector{plain(4, 1, 2, 3), plain(8, 1, 2, 3)}),
+                        render::RenderError);
+        CHECK_THROWS_AS(scene.renderer.set_texture(9, std::vector<formats::Image>{}), render::RenderError);
+        CHECK(!scene.renderer.has_texture(9));
+    }
+}
+
+TEST_CASE("a billboard is blended over what is drawn already: by its alpha, added to it, or multiplied with it") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    BillboardScene scene(*graphics);
+    scene.renderer.set_texture(1, std::vector{tinted(200, 100, 50, 128)});
+    scene.renderer.set_texture(2, std::vector{tinted(255, 255, 255, 0)});
+    const render::Colour grey{0.4F, 0.4F, 0.4F, 1.0F};
+    const formats::Vec3 left{-500.0F, 0.0F, 1000.0F};
+    const formats::Vec3 middle{0.0F, 0.0F, 1000.0F};
+    const formats::Vec3 right{500.0F, 0.0F, 1000.0F};
+    using effects::Blend;
+
+    const auto drawn = scene.draw({billboard(left, 200.0F, 200.0F, 1, Blend::Alpha),
+                                   billboard(middle, 200.0F, 200.0F, 1, Blend::Additive),
+                                   billboard(right, 200.0F, 200.0F, 1, Blend::Multiply)},
+                                  grey);
+    CHECK(scene.renderer.drawn() == 3);
+    // 102 of 255 behind, and an alpha of 128 of 255.
+    check_colour(drawn, -0.5F, 0.0F, {151, 101, 76});
+    check_colour(drawn, 0.0F, 0.0F, {202, 152, 127});
+    // The colour times what is behind it, and what is behind it times what the alpha leaves.
+    check_colour(drawn, 0.5F, 0.0F, {131, 91, 71});
+    check_colour(drawn, 0.25F, 0.0F, {102, 102, 102});
+
+    SUBCASE("its opacity scales the alpha of its texture") {
+        const auto fainter = scene.draw({billboard(left, 200.0F, 200.0F, 1, Blend::Alpha, 0.5F),
+                                         billboard(middle, 200.0F, 200.0F, 1, Blend::Additive, 0.5F)},
+                                        grey);
+        check_colour(fainter, -0.5F, 0.0F, {127, 102, 89});
+        check_colour(fainter, 0.0F, 0.0F, {152, 127, 115});
+    }
+    SUBCASE("a pixel whose alpha rounds to nothing is not drawn at all") {
+        // Multiplied in, it would double what is behind it.
+        const auto unseen = scene.draw({billboard(middle, 200.0F, 200.0F, 2, Blend::Multiply),
+                                        billboard(left, 200.0F, 200.0F, 1, Blend::Multiply, 0.003F)},
+                                       grey);
+        check_colour(unseen, 0.0F, 0.0F, {102, 102, 102});
+        check_colour(unseen, -0.5F, 0.0F, {102, 102, 102});
+    }
+    SUBCASE("billboards are drawn in the order given, whichever is nearer, since none writes its depth") {
+        scene.renderer.set_texture(3, std::vector{plain(4, 0, 255, 0)});
+        scene.renderer.set_texture(4, std::vector{plain(4, 255, 0, 0)});
+        const auto near_one = billboard({0.0F, 0.0F, 500.0F}, 100.0F, 100.0F, 3);
+        const auto far_one = billboard(middle, 200.0F, 200.0F, 4);
+        check_colour(scene.draw({near_one, far_one}), 0.0F, 0.0F, red);
+        check_colour(scene.draw({far_one, near_one}), 0.0F, 0.0F, green);
+    }
+}
+
+TEST_CASE("a billboard is drawn between 256 and 49,152 world units ahead, and a particle fades out over the last "
+          "fifth") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    BillboardScene scene(*graphics);
+    scene.renderer.set_texture(1, std::vector{plain(4, 255, 255, 255)});
+    const auto ahead = [](float depth, bool particle = false) {
+        auto made = billboard({0.0F, 0.0F, depth}, depth * 0.5F, depth * 0.5F, 1);
+        made.fades_far_away = particle;
+        return made;
+    };
+    check_colour(scene.draw({ahead(255.0F)}), 0.0F, 0.0F, background);
+    CHECK(scene.renderer.drawn() == 0);
+    check_colour(scene.draw({ahead(257.0F)}), 0.0F, 0.0F, white);
+    check_colour(scene.draw({ahead(49000.0F)}), 0.0F, 0.0F, white);
+    check_colour(scene.draw({ahead(49300.0F)}), 0.0F, 0.0F, background);
+    // Behind the camera.
+    check_colour(scene.draw({ahead(-1000.0F)}), 0.0F, 0.0F, background);
+
+    check_colour(scene.draw({ahead(39000.0F, true)}), 0.0F, 0.0F, white);
+    // Half way through the last fifth.
+    check_colour(scene.draw({ahead(0.9F * 49152.0F, true)}), 0.0F, 0.0F, {127, 127, 255});
+    check_colour(scene.draw({ahead(49100.0F, true)}), 0.0F, 0.0F, background);
+
+    SUBCASE("the depths are in world units whatever the units of the view") {
+        scene.view.world_unit = 1.0F / 16.0F;
+        check_colour(scene.draw({ahead(255.0F)}), 0.0F, 0.0F, background);
+        check_colour(scene.draw({ahead(300.0F)}), 0.0F, 0.0F, white);
+        check_colour(scene.draw({ahead(49300.0F)}), 0.0F, 0.0F, background);
+    }
+}
+
+TEST_CASE("a billboard is hidden by what is nearer in the depth buffer") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    CoverScene scene(*graphics);
+    scene.stand(quarters_of(8));
+    scene.look_at_it();
+    render::BillboardRenderer billboards(*graphics, scene.target.render_pass());
+    billboards.set_texture(1, std::vector{plain(4, 200, 100, 50)});
+    // One behind the sprite and wider than it, one before its top right quarter.
+    const formats::Vec3 behind{scene.centre.x, scene.centre.y, scene.centre.z + 500.0F};
+    const formats::Vec3 before{scene.centre.x + 125.0F, scene.centre.y + 125.0F, scene.centre.z - 500.0F};
+    const std::vector<effects::Billboard> both{billboard(behind, 1200.0F, 600.0F, 1),
+                                               billboard(before, 50.0F, 50.0F, 1)};
+    const auto drawn = scene.target.render(
+        [&](VkCommandBuffer commands, VkExtent2D extent) {
+            scene.renderer.draw(commands, extent, scene.view_projection, scene.camera_position);
+            billboards.draw(commands, extent, {scene.view_projection, scene.camera_position, 1.0F}, both);
+        },
+        blue);
+    check_colour(drawn, -0.25F, 0.25F, red);
+    check_colour(drawn, -0.25F, -0.25F, white);
+    check_colour(drawn, 0.25F, -0.25F, black);
+    check_colour(drawn, 0.25F, 0.25F, paint);
+    check_colour(drawn, 0.65F, 0.0F, paint);
+    check_colour(drawn, -0.65F, 0.0F, paint);
+    CHECK(graphics->validation_messages() == 0);
 }

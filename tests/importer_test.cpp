@@ -6,6 +6,7 @@
 #include "pe_builder.h"
 #include "prop_light_code.h"
 #include "segment_loader_code.h"
+#include "effect_code.h"
 #include "sky_model_code.h"
 #include "sprite_kind_code.h"
 #include "temporary_directory.h"
@@ -19,6 +20,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/effect_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
@@ -33,6 +35,7 @@
 #include "engine/importer/model_extraction.h"
 #include "engine/importer/pe_image.h"
 #include "engine/importer/prop_light_extraction.h"
+#include "engine/importer/effect_extraction.h"
 #include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/sprite_extraction.h"
 #include "engine/importer/texture_extraction.h"
@@ -702,7 +705,11 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".text9", 0x25000, 0x1000, attachment_code, true},
                                  {".rdata2", 0x26000, 0x1000, build_attachment_data(0x426000, attachments), false},
                                  {".bss5", 0x27000, 0x1000, {}, false},
-                                 {".text10", 0x28000, 0x1000, build_sky_code(0x428000, test_sky_models()), true}});
+                                 {".text10", 0x28000, 0x1000, build_sky_code(0x428000, test_sky_models()), true},
+                                 {".text11", 0x29000, 0x2000,
+                                  build_effect_code(0x429000, 0x42B000, test_effect_textures(), test_emitter_kinds()),
+                                  true},
+                                 {".bss6", 0x2B000, 0x1000, {}, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -963,6 +970,85 @@ TEST_CASE("extract_sky_models") {
         other_times.start_of_night = 2100;
         CHECK(extract_sky_models(image_with_sky(test_sky_models(), other_times)).files.empty());
         CHECK(extract_sky_models(image_with_sky({})).files.empty());
+    }
+}
+
+PeImage image_with_effects(const std::vector<std::string_view>& textures,
+                           const std::vector<odl::data::EmitterKind>& kinds, const TestEffectCode& shape = {}) {
+    return PeImage::parse(build_pe(
+        image_base, {{".text", 0x1000, 0x2000, build_effect_code(code_address, 0x403000, textures, kinds, shape), true},
+                     {".bss", 0x3000, 0x1000, {}, false}}));
+}
+
+TEST_CASE("extract_effects") {
+    using odl::data::EffectTable;
+    using odl::importer::extract_effects;
+    const auto check_the_table = [](const EffectTable& table) {
+        REQUIRE(table.textures.size() == 12);
+        CHECK(table.textures[0].empty());
+        CHECK(table.textures[1] == "sparks/ember.al8");
+        CHECK(table.textures[3].empty());
+        CHECK(table.textures[4] == "sparks/smoke.al4");
+        CHECK(table.textures[11] == "sparks/haze.al8");
+        CHECK(table.emitters == test_emitter_kinds());
+        CHECK(table.source == odl::data::SourceId{});
+    };
+    SUBCASE("names the textures through the routine that reports one it cannot load, and runs the set-up") {
+        check_the_table(extract_effects(image_with_effects(test_effect_textures(), test_emitter_kinds())));
+    }
+    SUBCASE("finds which registers the routine takes the number and the buffer in") {
+        TestEffectCode steam;
+        steam.steam_registers = true;
+        check_the_table(extract_effects(image_with_effects(test_effect_textures(), test_emitter_kinds(), steam)));
+    }
+    SUBCASE("needs the routine that reports a texture, and one that names enough of them") {
+        TestEffectCode silent;
+        silent.message = "ERROR: no such texture";
+        CHECK_THROWS_WITH_AS(extract_effects(image_with_effects(test_effect_textures(), test_emitter_kinds(), silent)),
+                             "effects: no routine in the executable names the file of an effect texture",
+                             FormatError);
+        auto few = test_effect_textures();
+        few.resize(6);
+        CHECK_THROWS_WITH_AS(extract_effects(image_with_effects(few, test_emitter_kinds())),
+                             "effects: no routine in the executable names the file of an effect texture",
+                             FormatError);
+        auto odd = test_effect_textures();
+        odd[2] = "sparks\\ember.bmp";
+        odd[5] = "..\\ring.al8";
+        const auto table = extract_effects(image_with_effects(odd, test_emitter_kinds()));
+        CHECK(table.textures[2].empty());
+        CHECK(table.textures[5].empty());
+    }
+    SUBCASE("takes for the set-up a run of stores that numbers its records and blends in a known way") {
+        constexpr auto none = "effects: no routine in the executable sets up the kinds of particle emitter";
+        TestEffectCode misnumbered;
+        misnumbered.second_number = 2;
+        CHECK_THROWS_WITH_AS(
+            extract_effects(image_with_effects(test_effect_textures(), test_emitter_kinds(), misnumbered)), none,
+            FormatError);
+        TestEffectCode calling;
+        calling.set_up_calls = true;
+        CHECK_THROWS_WITH_AS(extract_effects(image_with_effects(test_effect_textures(), test_emitter_kinds(), calling)),
+                             none, FormatError);
+        TestEffectCode blending;
+        blending.first_blend = 3;
+        CHECK_THROWS_WITH_AS(
+            extract_effects(image_with_effects(test_effect_textures(), test_emitter_kinds(), blending)), none,
+            FormatError);
+        auto one = test_emitter_kinds();
+        one.resize(1);
+        one[0].next.reset();
+        CHECK_THROWS_WITH_AS(extract_effects(image_with_effects(test_effect_textures(), one)), none, FormatError);
+    }
+    SUBCASE("refuses a kind with a texture or a next kind that the game does not have") {
+        constexpr auto lacking =
+            "effects: a kind of emitter with a texture or a next kind that the game does not have";
+        auto kinds = test_emitter_kinds();
+        kinds[2].textures = {8, 12};
+        CHECK_THROWS_WITH_AS(extract_effects(image_with_effects(test_effect_textures(), kinds)), lacking, FormatError);
+        kinds = test_emitter_kinds();
+        kinds[1].next = 3;
+        CHECK_THROWS_WITH_AS(extract_effects(image_with_effects(test_effect_textures(), kinds)), lacking, FormatError);
     }
 }
 
@@ -1673,6 +1759,12 @@ TEST_CASE("import") {
         CHECK(sky_models.source == odl::data::SourceId::of(executable));
         REQUIRE(sky_models.skies() == 2);
         CHECK(sky_models.file(1, 2) == "DOME_ROSE.GR2");
+
+        const auto effects =
+            odl::data::EffectTable::parse(odl::formats::read_file(imported.path / odl::data::EffectTable::file_name));
+        CHECK(effects.source == odl::data::SourceId::of(executable));
+        CHECK(effects.textures.size() == 12);
+        CHECK(effects.emitters == test_emitter_kinds());
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);

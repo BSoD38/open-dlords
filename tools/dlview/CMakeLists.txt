@@ -1,5 +1,6 @@
 add_executable(dlview
     main.cpp
+    effect_library.cpp
     fly.cpp
     launched_effects.cpp
     level_library.cpp

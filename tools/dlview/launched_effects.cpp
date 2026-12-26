@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <exception>
+#include <iostream>
 
 using namespace odl;
 
@@ -20,9 +22,13 @@ std::optional<effects::LitKind> launch_named(std::string_view name) {
     return found == launches.end() ? std::nullopt : std::optional(found->kind);
 }
 
+LaunchedEffects::LaunchedEffects(const std::filesystem::path& game_dir, const std::filesystem::path& import_dir,
+                                 render::BillboardRenderer& renderer)
+    : library_(game_dir, import_dir), effects_(library_.table(), library_.frames_of_texture()), renderer_(renderer) {}
+
 void LaunchedEffects::launch(effects::LitKind kind, const formats::Vec3& camera, const formats::Vec3& ahead,
                              const effects::Obstacle& obstacle) {
-    const bool flies = effects::life_of(kind, burst_frames).speed > 0.0F;
+    const bool flies = effects::life_of(kind, effects_.burst_frames()).speed > 0.0F;
     const float distance = flies ? 1.0F : staying_ahead;
     formats::Vec3 to{camera.x + ahead.x * distance, camera.y + ahead.y * distance, camera.z + ahead.z * distance};
     if (!flies && obstacle) {
@@ -37,12 +43,35 @@ void LaunchedEffects::advance(float seconds, const effects::Obstacle& obstacle, 
     seconds_ += std::max(seconds, 0.0F);
     effects_.advance(seconds, obstacle, camera);
     light_the_frame(static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before);
+    show_the_frame();
 }
 
 void LaunchedEffects::clear() {
     effects_.clear();
     flickers_.clear();
     lights_.clear();
+    billboards_.clear();
+}
+
+void LaunchedEffects::show_the_frame() {
+    billboards_.clear();
+    effects_.billboards(billboards_);
+    for (const auto& billboard : billboards_) {
+        if (renderer_.has_texture(billboard.texture) || unreadable_.contains(billboard.texture)) {
+            continue;
+        }
+        try {
+            renderer_.set_texture(billboard.texture, library_.load(billboard.texture));
+        } catch (const std::exception& error) {
+            unreadable_.insert(billboard.texture);
+            std::cerr << "dlview: effect texture " << billboard.texture << ": " << error.what() << '\n';
+        }
+    }
+}
+
+void LaunchedEffects::draw(VkCommandBuffer commands, VkExtent2D extent,
+                           const render::BillboardRenderer::View& view) {
+    renderer_.draw(commands, extent, view, billboards_);
 }
 
 void LaunchedEffects::light_the_frame(bool flicker_anew) {
@@ -56,7 +85,8 @@ void LaunchedEffects::light_the_frame(bool flicker_anew) {
     }
     lights_.clear();
     for (std::size_t i = 0; i < alive.size(); ++i) {
-        if (const auto light = effects::light_of(alive[i].kind, alive[i].brightness(burst_frames), flickers_[i])) {
+        if (const auto light =
+                effects::light_of(alive[i].kind, alive[i].brightness(effects_.burst_frames()), flickers_[i])) {
             lights_.push_back({alive[i].position, *light});
         }
     }

@@ -1,0 +1,164 @@
+# The effect table
+
+The game [draws its effects](../systems/effect-drawing.md) with textures that it knows by a
+number and with particle emitters of 90 kinds. Neither list is in a data file: the
+executable holds the names of the texture files in a routine and sets up the kinds of
+emitter in another. The importer takes both out, into one table.
+
+| | 1.5C | Steam |
+|---|---|---|
+| Loads an effect texture by its number, and keeps it | `004508b0` | `004660b0` |
+| Gives the file name of a number | `00450a60` | `00464d10` |
+| Sets up the kinds of emitter | `004855f0` | |
+| The kinds of emitter, 90 records of 0x60 bytes | `00b11e20` | |
+
+## The textures
+
+An effect texture has a number from 1 to 140. The routine that names them writes the path
+of a file under the install into a buffer, for the numbers it knows, and leaves the buffer
+alone for the others: 76 numbers have a file. The files are [AL8 and AL4
+textures](al-texture.md) in one folder of the install, four of them AL4, most with several
+frames. The folder holds four files that no number names.
+
+The Steam release has one more number, 141, whose file is in a folder of its own. Its naming
+routine takes the number and the buffer in other registers than the Collector's Edition's
+does.
+
+The game loads a texture when something first asks for it, and keeps it. It makes the two
+textures of the bursts, 99 and 100, at a quarter of their size.
+
+## The kinds of emitter
+
+A record of the table in the game's memory, as the set-up routine fills it:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | u32 | The number of the kind, which is its place in the table |
+| 0x04 | u32 | [Flags](#flags) |
+| 0x08 | u32 | How many particles an emitter has at once, at the most |
+| 0x0C | f32[3] | The direction that the particles leave in |
+| 0x18 | i32 | How wide the cone around the direction is, in hundredths of the length along it |
+| 0x1C | i32 | How far from the emitter a particle can start, in world units |
+| 0x20 | f32 | How long an emitter emits, in seconds |
+| 0x24 | f32 | Gravity: what bends a particle's path downwards, upwards when negative |
+| 0x28 | f32 | Seconds from one particle to the next |
+| 0x2C | f32[3] | How long a particle fades in, stays and fades out, in seconds |
+| 0x38 | i32 | The speed of a particle, in world units a second |
+| 0x3C | i32 | How far a particle's speed can be from that, either way |
+| 0x40 | i32 | Half the width and the height of a particle, in world units |
+| 0x44 | i32 | How far a particle's size can be from that, either way |
+| 0x48 | i32 | The kind of emitter that a particle leaves where it ends, −1 for none |
+| 0x4C | u32 | Number of textures, 3 at the most |
+| 0x50 | i32[3] | The numbers of the textures |
+| 0x5C | u32 | How the particles are blended: 0 added, 1 by their alpha, 2 multiplied |
+
+The two releases have the same 90 kinds, but for two kinds that the Steam release draws lit
+like an object.
+
+### Flags
+
+| Flag | A particle of the kind | Here |
+|---|---|---|
+| 0x4 | Leaves within a cone around the direction. Without it, in any direction | Done |
+| 0x8 | Bounces off what stops it | Done |
+| 0x10 | Ends at what stops it, and leaves the next kind there | Done |
+| 0x40 | Circles its emitter on a ring | Not simulated |
+| 0x80 | Circles its emitter on a sphere | Not simulated |
+| 0x100 | Read only where a particle is put on a sphere | |
+| 0x200 | Is a link of a chain drawn along a line | Not simulated |
+| 0x400 | Keeps the frame of its texture that it started with | Done |
+| 0x4000 | Is stopped by another test of the world, which was not read | The one test |
+| 0x8000 | Shrinks while it fades | Done |
+| 0x10000 | Slows down while it fades | Done |
+| 0x20000 | Leaps at once over the distance it would cover while fading in | Done |
+| 0x80000 | Takes its first, second and third texture as it fades in, stays and fades out | Done |
+| 0x100000 | Is drawn without multisample antialiasing | Not drawn otherwise |
+| 0x200000 | Is lit like an object | Not lit |
+| 0x400000 | Has 0.35 of its opacity | Done |
+| 0x800000 | Has half of its opacity | Done |
+| 0x1000000 | Has a fifth of its opacity | Done |
+| 0x2000000 | Has a size that follows its fade | Done |
+| 0x4000000 | Starts beside the emitter at its height, not above or below | Done |
+| 0x8000000 | Is drawn in order of depth with the others | Drawn in order of age |
+
+The flags 0x2 and 0x40000 are set for some kinds, and nothing was found to read them. The
+[drawing page](../systems/effect-drawing.md#emitters-and-particles) has what each flag does
+in full.
+
+## Getting the table
+
+The running engine never opens the executable. The import step that writes the
+[item table](item-table.md#getting-the-table) also writes this one, to `effects.odl`.
+
+```sh
+dltool import <game-dir> <out-dir>        # writes <out-dir>/effects.odl among others
+dltool effects <out-dir>/effects.odl      # a line for each texture and each kind of emitter
+```
+
+The importer (`extract_effects`) finds both lists without fixed addresses:
+
+1. It looks for the message that the game logs when its store of effect textures gives
+   nothing for a number, and for the routine that mentions it: the one that loads a texture
+   by its number.
+2. Of the routines that this one calls, the one that names the files is the one that writes
+   the path of a texture file into a buffer for at least 8 of the numbers 1 to 16. The
+   importer runs each in its interpreter, with the number and the buffer in each pair of
+   registers that a compiler would pass them in.
+3. It runs that routine for the numbers 0 to 1,023 and keeps the paths, with forward
+   slashes. A number that gets no path, or one that is not a file of a folder with the
+   extension of an AL8 or AL4 texture, has none.
+4. For the kinds of emitter it runs every routine of the executable that is long, calls
+   nothing and compares nothing, and watches what it stores. The set-up routine is the one
+   that leaves the longest run of records of 0x60 bytes, each starting with its own place
+   in the run, and at least two of them.
+5. A kind whose blend is none of the three, or which names a texture or a next kind that
+   the table lacks, stops the import.
+
+`odl::data::EffectTable` reads the imported file.
+
+### The imported file
+
+`effects.odl` is little-endian: a 24-byte header, the two counts, the paths of the textures
+by their number, then the kinds of emitter.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | char[4] | `ODLE` |
+| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x08 | u64 | Size of the executable the table came from |
+| 0x10 | u64 | 64-bit FNV-1a hash of that executable |
+| 0x18 | u32 | Number of textures, 1,024 at the most: one more than the highest number |
+| 0x1C | u32 | Number of kinds of emitter, 1,024 at the most |
+
+A texture:
+
+| Type | Meaning |
+|---|---|
+| u8 | Length of the path, 0 for a number without a texture |
+| chars | The folder and the file as the executable spells them, with a forward slash between |
+
+A kind of emitter, 72 bytes and two more for each texture:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | u32 | Flags |
+| 0x04 | u32 | Particles at once |
+| 0x08 | f32[3] | Direction |
+| 0x14 | i32 | Width of the cone |
+| 0x18 | i32 | Distance from the emitter |
+| 0x1C | f32 | Seconds the emitter emits |
+| 0x20 | f32 | Gravity |
+| 0x24 | f32 | Seconds between particles |
+| 0x28 | f32[3] | Seconds a particle fades in, stays and fades out |
+| 0x34 | i32 | Speed |
+| 0x38 | i32 | Range of the speed |
+| 0x3C | i32 | Size |
+| 0x40 | i32 | Range of the size |
+| 0x44 | u16 | Next kind, 0xFFFF for none |
+| 0x46 | u8 | Blend: 0 added, 1 by alpha, 2 multiplied |
+| 0x47 | u8 | Number of textures, 3 at the most |
+| 0x48 | u16[] | The numbers of the textures |
+
+A file whose kinds name a texture number or a next kind past the end of its lists, or hold
+a number that is not finite, is not read. Imported files are original data and stay out of
+the repository.

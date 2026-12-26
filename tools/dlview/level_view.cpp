@@ -67,14 +67,16 @@ class Stage {
 public:
     // `models` is null when the props are not wanted.
     Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, SkyView& sky,
-          const LevelLibrary& library, const ModelLibrary* models, const LevelOptions& options)
+          render::BillboardRenderer& billboards, const LevelLibrary& library, const ModelLibrary* models,
+          const LevelOptions& options)
         : monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
           water_shown(options.water),
           party_light_shown(options.party_light), fog_shown(options.fog), sky_shown(options.sky),
           weather(library.steam_release() ? std::min(options.weather, sky::weather_count - 1) : sky::fair_weather),
           renderer_(renderer), prop_renderer_(prop_renderer), sky_(sky), library_(library), models_(models),
           options_(options), lens_(library.steam_release(), options.field_of_view),
-          party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light) {
+          party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light),
+          effects_(options.game_dir, options.import_dir, billboards) {
         if (models_ != nullptr) {
             sky_.load_models(*models_);
         }
@@ -240,6 +242,9 @@ public:
         if (water_shown) {
             renderer_.draw_water(commands, extent, to_clip, camera.position, level::WaterMotion::at(seconds_));
         }
+        effects_.draw(commands, extent,
+                      {camera.view_projection(lens_, aspect(extent)), glm::dvec3(camera.position),
+                       1.0F / level::world_units_per_level_unit});
     }
 
     void advance(float seconds) {
@@ -407,6 +412,9 @@ public:
         }
         if (const auto alive = effects_.alive(); alive != 0) {
             shown += ", " + std::to_string(alive) + (alive == 1 ? " effect" : " effects") + " alight";
+        }
+        if (const auto particles = effects_.particles(); particles != 0) {
+            shown += ", " + std::to_string(particles) + (particles == 1 ? " particle" : " particles");
         }
         if (fog_ && !fog_shown) {
             shown += ", no fog";
@@ -945,7 +953,6 @@ private:
     std::vector<level::PointLight> lights_;
     // On the objects: the party's and those of the effects.
     std::vector<level::PointLight> lights_of_the_frame_;
-    LaunchedEffects effects_;
     // What each of `props_` has of those lights.
     std::vector<level::ObjectLighting> lightings_;
     struct LitProp {
@@ -964,6 +971,7 @@ private:
     bool has_water_ = false;
     double seconds_ = 0.0;
     level::PartyLight party_light_;
+    LaunchedEffects effects_;
     std::minstd_rand flickering_;
     unsigned flicker_ = 0;
     std::optional<level::Fog> fog_;
@@ -1017,7 +1025,8 @@ int shoot_level(const LevelOptions& options) {
     render::ModelRenderer prop_renderer(device, target.render_pass());
     apply(options, renderer);
     SkyView sky(device, target.render_pass(), options.game_dir, library.steam_release());
-    Stage stage(renderer, prop_renderer, sky, library, models ? &*models : nullptr, options);
+    render::BillboardRenderer billboards(device, target.render_pass());
+    Stage stage(renderer, prop_renderer, sky, billboards, library, models ? &*models : nullptr, options);
     stage.show(index, true);
     stage.advance(options.seconds);
     const auto image = target.render(
@@ -1052,7 +1061,8 @@ int show_level(const LevelOptions& options) {
     render::ModelRenderer prop_renderer(device, target.render_pass());
     apply(options, renderer);
     SkyView sky(device, target.render_pass(), options.game_dir, library.steam_release());
-    Stage stage(renderer, prop_renderer, sky, library, models ? &*models : nullptr, options);
+    render::BillboardRenderer billboards(device, target.render_pass());
+    Stage stage(renderer, prop_renderer, sky, billboards, library, models ? &*models : nullptr, options);
     stage.show(index, true);
 
     const std::size_t count = library.names().size();

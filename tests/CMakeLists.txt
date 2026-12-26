@@ -15,7 +15,9 @@ add_executable(odl_tests
     main.cpp
     camera_test.cpp
     data_tables_test.cpp
+    effect_system_test.cpp
     effects_test.cpp
+    emitters_test.cpp
     imported_data_test.cpp
     importer_test.cpp
     item_decoding_test.cpp

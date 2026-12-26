@@ -85,10 +85,17 @@ void LitEffects::launch(LitKind kind, const Vec3& from, const Vec3& to) {
         effect.position = from;
         effect.direction = {(to.x - from.x) / distance, (to.y - from.y) / distance, (to.z - from.z) / distance};
     }
+    effect.id = ++last_id_;
     alive_.push_back(effect);
 }
 
+void LitEffects::clear() {
+    alive_.clear();
+    endings_.clear();
+}
+
 void LitEffects::advance(float seconds, const Obstacle& obstacle, const Vec3& camera) {
+    endings_.clear();
     if (!(seconds > 0.0F)) {
         return;
     }
@@ -101,14 +108,17 @@ void LitEffects::advance(float seconds, const Obstacle& obstacle, const Vec3& ca
 }
 
 void LitEffects::live(LitEffect effect, float seconds, const Obstacle& obstacle, const Vec3& camera,
-                      std::vector<LitEffect>& still_alive) const {
+                      std::vector<LitEffect>& still_alive) {
     const Life life = life_of(effect.kind, burst_frames_);
-    const auto leave = [&](const Vec3& at, float seconds_after) {
+    const auto leave_from = [&](const Vec3& ended_at, const Vec3& at, float seconds_after) {
+        endings_.push_back({effect.kind, effect.id, ended_at});
         if (life.then) {
             LitEffect left{*life.then, at, {}, life_of(*life.then, burst_frames_).seconds.value_or(0.0F)};
+            left.id = ++last_id_;
             live(left, seconds_after, obstacle, camera, still_alive);
         }
     };
+    const auto leave = [&](const Vec3& at, float seconds_after) { leave_from(at, at, seconds_after); };
     if (life.speed > 0.0F && !effect.stopped) {
         const float flying = life.seconds ? std::min(seconds, effect.seconds_left) : seconds;
         const Vec3 to = along(effect.position, effect.direction, life.speed * flying);
@@ -145,8 +155,8 @@ void LitEffects::live(LitEffect effect, float seconds, const Obstacle& obstacle,
         return;
     }
     if (!effect.stopped) {
-        leave({effect.position.x, effect.position.y + flare_over_a_swirl, effect.position.z},
-              seconds - effect.seconds_left);
+        leave_from(effect.position, {effect.position.x, effect.position.y + flare_over_a_swirl, effect.position.z},
+                   seconds - effect.seconds_left);
     }
 }
 

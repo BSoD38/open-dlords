@@ -22,6 +22,9 @@ struct AlTexture {
     std::vector<std::vector<std::byte>> frames;
 
     static AlTexture parse(std::span<const std::byte> data);
+    // How many frames a file holds, from its first `header_size` bytes.
+    static constexpr std::size_t header_size = 16;
+    static std::uint32_t frame_count(std::span<const std::byte> header);
 
     std::size_t bytes_per_pixel() const { return format == PixelFormat::Bgra8888 ? 4 : 2; }
     std::vector<std::byte> frame_as_bgra8888(std::size_t index) const;

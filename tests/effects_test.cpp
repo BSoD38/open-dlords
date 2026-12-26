@@ -322,3 +322,43 @@ TEST_CASE("a swirl stays where it is for three seconds and leaves a flare 2,048 
     effects.clear();
     CHECK(effects.alive().empty());
 }
+
+TEST_CASE("every effect has a number of its own, and one that ends is recorded with where it ended") {
+    const Vec3 camera{0.0F, 0.0F, 0.0F};
+    LitEffects effects(burst_frames);
+    effects.launch(LitKind::FireMissile, {0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F});
+    effects.launch(LitKind::Swirl, {}, {500.0F, 0.0F, 0.0F});
+    REQUIRE(effects.alive().size() == 2);
+    const auto missile = effects.alive()[0].id;
+    const auto swirl = effects.alive()[1].id;
+    CHECK(missile != 0);
+    CHECK(swirl != missile);
+    CHECK(effects.endings().empty());
+
+    effects.advance(0.5F, wall_at(2048.0F), camera);
+    // The missile ends 256 units nearer to the camera than the wall, and the burst it leaves is new.
+    REQUIRE(effects.endings().size() == 1);
+    CHECK(effects.endings()[0].kind == LitKind::FireMissile);
+    CHECK(effects.endings()[0].id == missile);
+    check_position(effects.endings()[0].at, {0.0F, 0.0F, 1792.0F});
+    REQUIRE(effects.alive().size() == 2);
+    CHECK(effects.alive()[0].kind == LitKind::Burst);
+    CHECK(effects.alive()[0].id != missile);
+    CHECK(effects.alive()[0].id != swirl);
+    CHECK(effects.alive()[1].id == swirl);
+
+    effects.advance(0.1F, wall_at(2048.0F), camera);
+    CHECK(effects.endings().empty());
+    effects.advance(2.6F, wall_at(2048.0F), camera);
+    // The burst's time has run out, and the swirl's: it ends where it stood, under the flare it leaves.
+    REQUIRE(effects.endings().size() == 2);
+    CHECK(effects.endings()[0].kind == LitKind::Burst);
+    CHECK(effects.endings()[1] == effects::Ending{LitKind::Swirl, swirl, {500.0F, 0.0F, 0.0F}});
+    REQUIRE(effects.alive().size() == 1);
+    CHECK(effects.alive()[0].kind == LitKind::Flare);
+    check_position(effects.alive()[0].position, {500.0F, 2048.0F, 0.0F});
+
+    effects.clear();
+    CHECK(effects.endings().empty());
+    CHECK(effects.alive().empty());
+}

@@ -6,6 +6,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/effect_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
@@ -256,7 +257,7 @@ int cmd_import(std::span<const std::string> args) {
                             odl::data::ItemModelTable::file_name, odl::data::TextureRules::file_name,
                             odl::data::BodyTable::file_name, odl::data::PropLightTable::file_name,
                             odl::data::AttachmentTable::file_name, odl::data::BodyTextureTable::file_name,
-                            odl::data::SkyModelTable::file_name}) {
+                            odl::data::SkyModelTable::file_name, odl::data::EffectTable::file_name}) {
         std::cout << "wrote " << (fs::path(args[1]) / name).string() << '\n';
     }
     return 0;
@@ -424,6 +425,40 @@ int cmd_sprites(std::span<const std::string> args) {
     for (std::size_t number = 0; number < table.kinds.size(); ++number) {
         const auto& kind = table.kinds[number];
         std::cout << number << '\t' << kind.file << "\tsize " << kind.size << "\tsway " << kind.sway << '\n';
+    }
+    return 0;
+}
+
+int cmd_effects(std::span<const std::string> args) {
+    if (args.size() != 1) {
+        throw std::runtime_error("expected <effects.odl>");
+    }
+    const auto table = odl::data::EffectTable::parse(read_file(args[0]));
+    for (std::size_t number = 0; number < table.textures.size(); ++number) {
+        if (!table.textures[number].empty()) {
+            std::cout << "texture " << number << '\t' << table.textures[number] << '\n';
+        }
+    }
+    static constexpr std::array<std::string_view, 3> blends{"additive", "alpha", "multiply"};
+    for (std::size_t number = 0; number < table.emitters.size(); ++number) {
+        const auto& kind = table.emitters[number];
+        std::cout << "emitter " << number << "\tflags " << std::hex << kind.flags << std::dec << "\tparticles "
+                  << kind.max_particles << "\tdirection " << kind.direction[0] << ' ' << kind.direction[1] << ' '
+                  << kind.direction[2] << "\tspread " << kind.spread << "\tjitter " << kind.jitter << "\tseconds "
+                  << kind.seconds << "\tgravity " << kind.gravity << "\tinterval " << kind.interval << "\tphases "
+                  << kind.phase_seconds[0] << ' ' << kind.phase_seconds[1] << ' ' << kind.phase_seconds[2]
+                  << "\tspeed " << kind.speed << " +-" << kind.speed_range << "\tsize " << kind.size << " +-"
+                  << kind.size_range << "\tnext ";
+        if (kind.next) {
+            std::cout << *kind.next;
+        } else {
+            std::cout << '-';
+        }
+        std::cout << "\ttextures";
+        for (const auto texture : kind.textures) {
+            std::cout << ' ' << texture;
+        }
+        std::cout << '\t' << blends[static_cast<std::size_t>(kind.blend)] << '\n';
     }
     return 0;
 }
@@ -698,6 +733,8 @@ constexpr Command commands[] = {
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",
      cmd_skymodels},
+    {"effects", "<effects.odl>", "List the effect textures and the kinds of particle emitter of an imported table",
+     cmd_effects},
     {"bodies", "<bodies.odl>",
      "List the bodies of an imported body table with their animations, then the animations of each style", cmd_bodies},
     {"models", "<models.odl>",

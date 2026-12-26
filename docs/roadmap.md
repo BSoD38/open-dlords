@@ -73,7 +73,14 @@
       Those of the objects that events set circling
       ([systems/level-drawing.md](systems/level-drawing.md#the-lights-of-what-circles)),
       which are not drawn before events are run
-- [ ] The effects themselves: the list of their textures, their sprites and their particles
+- [x] The effects themselves: the list of their textures and the kinds of particle emitter,
+      imported from the executables ([formats/effect-table.md](formats/effect-table.md)),
+      and how the game draws their sprites, glows, trails and particles
+      ([systems/effect-drawing.md](systems/effect-drawing.md))
+- [ ] The emitters of props: the flames and the smoke of torches and fires
+- [ ] The particles that circle their emitter, those drawn as a chain, and those that are
+      lit or sorted by depth
+- [ ] The kinds of effect besides the eight that are lit
 - [ ] What launches each kind of effect
 - [ ] Level files: what the game does with the liquid leaves and the waypoint fields listed
       as open in that page

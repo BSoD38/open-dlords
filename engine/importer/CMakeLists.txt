@@ -5,6 +5,7 @@ odl_module(importer
         body_extraction.cpp
         body_texture_extraction.cpp
         code_search.cpp
+        effect_extraction.cpp
         fog_colours.cpp
         import.cpp
         item_decoding.cpp
