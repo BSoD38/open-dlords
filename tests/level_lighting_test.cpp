@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace odl;
@@ -138,6 +139,43 @@ LevelBsp level_with_a_door() {
     door.kind = LevelBsp::Model::RotatingDoor;
     bsp.models.push_back(door);
     return bsp;
+}
+
+TEST_CASE("a nearby trace stops where a trace does, wherever the lines go and the doors stand") {
+    const auto bsp = level_with_a_door();
+    const level::Door sliding{1, 0, level::Door::Kind::Sliding, 2, 2000.0F, {}};
+    const level::Door rotating{1, 0, level::Door::Kind::Rotating, 1, 256.0F, {100, 0, 0}};
+    const auto shut = std::vector<level::ModelPlacement>{};
+    const auto far_off = level::placements(bsp, std::span(&sliding, 1), std::vector<float>{2000.0F});
+    const auto ajar = level::placements(bsp, std::span(&rotating, 1), std::vector<float>{100.0F});
+    const auto open = level::placements(bsp, std::span(&rotating, 1), std::vector<float>{256.0F});
+    for (const auto& placements : {shut, far_off, ajar, open}) {
+        level::NearbyTrace nearby(bsp, placements);
+        int stopped = 0;
+        // Past the door and back, once by the door's first place and once 2,000 units along.
+        for (const float z : {30.0F, 2030.0F, 30.0F}) {
+            for (float x = -400.0F; x < 1200.0F; x += 7.0F) {
+                for (const formats::Vec3 way : {formats::Vec3{9, 1, 2}, {-9, 0, 3}, {0, 5, -60}}) {
+                    const formats::Vec3 from{x, 0, z};
+                    const auto end = nearby(from, from + way);
+                    REQUIRE(end == level::trace(bsp, from, from + way, placements));
+                    stopped += end == from + way ? 0 : 1;
+                }
+            }
+        }
+        CHECK(stopped > 10);
+        // From where a line has just been to far away, and to a door 200 units beside a line.
+        for (const auto& [from, to] : {std::pair<formats::Vec3, formats::Vec3>{{500, 0, 30}, {495, 0, 30}},
+                                       {{490, 0, 30}, {-50, 0, 30}},
+                                       {{130, 0, 800}, {130, 0, 790}},
+                                       {{130, 0, 200}, {130, 0, 190}},
+                                       {{130, 0, 20}, {130, 0, -20}}}) {
+            CHECK(nearby(from, to) == level::trace(bsp, from, to, placements));
+        }
+    }
+    // Of the two in the way it is the nearer that stops a line: the door, not the wall.
+    CHECK(level::NearbyTrace(bsp, shut)({150, 0, 30}, {-50, 0, 30}).x == doctest::Approx(110.0F));
+    CHECK(level::NearbyTrace(bsp, open)({130, 0, 20}, {130, 0, -20}).z == doctest::Approx(0.0F));
 }
 
 TEST_CASE("sees tests a model that has moved at its current placement") {

@@ -28,6 +28,8 @@ constexpr float height_without_a_size = 512.0F;
 
 // A model is tested when its bounding box comes this near the bounding box of the two points.
 constexpr float box_margin = 8.0F;
+// How far around a line `NearbyTrace` looks for the models to test the next lines with.
+constexpr float nearby_reach = 256.0F;
 // A point this near a plane is on neither side of it.
 constexpr float plane_epsilon = 0.001F;
 
@@ -85,26 +87,45 @@ std::optional<float> first_solid(const LevelBsp& bsp, std::int32_t node, const S
     return first_solid(bsp, split.children[starts_behind ? 0 : 1], {crossing, stretch.to}, crosses, ends);
 }
 
-// The same of every model of the level. A model that has moved is traced with the two points
+// The same of one model of the level. A model that has moved is traced with the two points
 // transformed into the space of its file (`0044df80`).
+std::optional<float> first_solid_of(const LevelBsp& bsp, std::size_t number, const Vec3& from, const Vec3& to,
+                                    std::span<const ModelPlacement> placements) {
+    const auto& model = bsp.models[number];
+    const Stretch stretch = number < placements.size()
+                                ? Stretch{placements[number].to_model(from), placements[number].to_model(to)}
+                                : Stretch{from, to};
+    if (!bounding_boxes_overlap(model, stretch)) {
+        return std::nullopt;
+    }
+    return first_solid(bsp, model.head_nodes[0], {stretch.from - model.origin, stretch.to - model.origin}, 0.0F,
+                       1.0F);
+}
+
+std::optional<float> nearer(const std::optional<float>& a, const std::optional<float>& b) {
+    return !a || (b && *b < *a) ? b : a;
+}
+
 std::optional<float> first_solid(const LevelBsp& bsp, const Vec3& from, const Vec3& to,
                                  std::span<const ModelPlacement> placements) {
     std::optional<float> first;
     for (std::size_t i = 0; i < bsp.models.size(); ++i) {
-        const auto& model = bsp.models[i];
-        const Stretch stretch =
-            i < placements.size() ? Stretch{placements[i].to_model(from), placements[i].to_model(to)}
-                                  : Stretch{from, to};
-        if (!bounding_boxes_overlap(model, stretch)) {
-            continue;
-        }
-        const auto found = first_solid(bsp, model.head_nodes[0],
-                                       {stretch.from - model.origin, stretch.to - model.origin}, 0.0F, 1.0F);
-        if (found && (!first || *found < *first)) {
-            first = found;
-        }
+        first = nearer(first, first_solid_of(bsp, i, from, to, placements));
     }
     return first;
+}
+
+// Whether `bounding_boxes_overlap` can hold for a line within a box, where the model stands.
+bool may_reach(const LevelBsp::Model& model, const ModelPlacement& placement, const Vec3& low, const Vec3& high) {
+    const Vec3 centre = placement.to_model((low + high) * 0.5F);
+    const Vec3 half = (high - low) * 0.5F;
+    const auto along = [&](std::size_t axis) {
+        const auto& rotation = placement.rotation;
+        return std::abs(rotation[axis]) * half.x + std::abs(rotation[axis + 3]) * half.y +
+               std::abs(rotation[axis + 6]) * half.z;
+    };
+    const Vec3 around{along(0), along(1), along(2)};
+    return bounding_boxes_overlap(model, {centre - around, centre + around});
 }
 
 // Where an anchor of a prop's kind is, in world units. Nothing at a bone that the prop's model
@@ -199,6 +220,30 @@ bool has_line_of_sight(const formats::LevelBsp& bsp, const Vec3& from, const Vec
 Vec3 trace(const formats::LevelBsp& bsp, const Vec3& from, const Vec3& to,
            std::span<const ModelPlacement> placements) {
     const auto stopped = first_solid(bsp, from, to, placements);
+    return stopped ? from + (to - from) * *stopped : to;
+}
+
+Vec3 NearbyTrace::operator()(const Vec3& from, const Vec3& to) {
+    const auto within = [&](const Vec3& point) {
+        return point.x >= low_.x && point.y >= low_.y && point.z >= low_.z && point.x <= high_.x &&
+               point.y <= high_.y && point.z <= high_.z;
+    };
+    if (!looked_ || !within(from) || !within(to)) {
+        looked_ = true;
+        const Vec3 around{nearby_reach, nearby_reach, nearby_reach};
+        low_ = Vec3{std::min(from.x, to.x), std::min(from.y, to.y), std::min(from.z, to.z)} - around;
+        high_ = Vec3{std::max(from.x, to.x), std::max(from.y, to.y), std::max(from.z, to.z)} + around;
+        nearby_.clear();
+        for (std::size_t i = 0; i < bsp_->models.size(); ++i) {
+            if (may_reach(bsp_->models[i], i < placements_.size() ? placements_[i] : ModelPlacement{}, low_, high_)) {
+                nearby_.push_back(i);
+            }
+        }
+    }
+    std::optional<float> stopped;
+    for (const auto number : nearby_) {
+        stopped = nearer(stopped, first_solid_of(*bsp_, number, from, to, placements_));
+    }
     return stopped ? from + (to - from) * *stopped : to;
 }
 

@@ -74,6 +74,7 @@
 #include <map>
 #include <numbers>
 #include <optional>
+#include <random>
 #include <regex>
 #include <set>
 #include <span>
@@ -859,6 +860,47 @@ RELEASE_TEST_CASE("game data: the files of every level parse and agree with each
             CHECK(objects_fit);
         }
         CHECK(objects_placed > 3000);
+    }
+}
+
+RELEASE_TEST_CASE("game data: lines around every door stop where a trace through the whole level stops them") {
+    for (const auto& root : install_dirs<Release>()) {
+        std::size_t lines = 0;
+        std::size_t stopped = 0;
+        std::size_t stopped_by_a_door = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto doors = odl::level::doors_of(bsp);
+            std::vector<float> positions;
+            for (const auto& door : doors) {
+                positions.push_back(door.open_at * 0.4F);
+            }
+            const auto placements = odl::level::placements(bsp, doors, positions);
+            auto walls = bsp;
+            walls.models.resize(1);
+            odl::level::NearbyTrace nearby(bsp, placements);
+            std::minstd_rand random;
+            const auto within = [&](float reach) {
+                return std::uniform_real_distribution<float>(-reach, reach)(random);
+            };
+            for (const auto& door : doors) {
+                const auto& model = bsp.models[door.model];
+                const auto at = placements[door.model].to_world((model.mins + model.maxs) * 0.5F);
+                for (int line = 0; line < 200; ++line) {
+                    const Vec3 from = at + Vec3{within(90.0F), within(90.0F), within(90.0F)};
+                    const Vec3 to = from + Vec3{within(40.0F), within(40.0F), within(40.0F)};
+                    const auto end = nearby(from, to);
+                    REQUIRE(end == odl::level::trace(bsp, from, to, placements));
+                    ++lines;
+                    stopped += end == to ? 0 : 1;
+                    stopped_by_a_door += end == odl::level::trace(walls, from, to) ? 0 : 1;
+                }
+            }
+        }
+        CHECK(lines > 90'000);
+        CHECK(stopped > lines / 10);
+        CHECK(stopped_by_a_door > lines / 100);
     }
 }
 

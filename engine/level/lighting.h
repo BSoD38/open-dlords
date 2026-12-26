@@ -77,6 +77,25 @@ bool has_line_of_sight(const formats::LevelBsp& bsp, const formats::Vec3& from, 
 formats::Vec3 trace(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
                     std::span<const ModelPlacement> placements = {});
 
+// Traces as `trace` does, faster when each line lies near the one before: it tests only the
+// models of the level around them. The level and the placements must outlive it unchanged.
+class NearbyTrace {
+public:
+    NearbyTrace(const formats::LevelBsp& bsp, std::span<const ModelPlacement> placements)
+        : bsp_(&bsp), placements_(placements) {}
+
+    formats::Vec3 operator()(const formats::Vec3& from, const formats::Vec3& to);
+
+private:
+    const formats::LevelBsp* bsp_;
+    std::span<const ModelPlacement> placements_;
+    // The box of the lines that the models in `nearby_` are enough for.
+    formats::Vec3 low_;
+    formats::Vec3 high_;
+    std::vector<std::size_t> nearby_;
+    bool looked_ = false;
+};
+
 // What a light with linear attenuation gives at the centre of an object it reaches.
 struct LightAtCentre {
     // At least the shortest range that a light is summed with.

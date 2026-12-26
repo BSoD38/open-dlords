@@ -619,6 +619,7 @@ are written again only when the executable is another one or the formats have ch
 | `odl::level::placed_creatures`, `placed_items`, `resting_position` | The monsters and the items of a level's object file, each with what it is drawn as and where the game puts it, and where an object that the game sets down comes to rest |
 | `odl::level::bounding_sphere_of` | The bounding sphere the game computes for a placed model, by which it chooses the model's lights |
 | `odl::level::point_lights`, `has_line_of_sight`, `lighting_of` | The lights of a level's files, whether a wall occludes one point from another, and the lights the game chooses for an object in the level |
+| `odl::level::trace`, `NearbyTrace` | Where a solid of a level or a door stops a line, and the same for many lines near one another, as those of an emitter's particles are |
 | `odl::level::carried_lights`, `carried_emitter`, `bone_world_position` | The lights and the particle emitter that the game gives a placed prop, and the world-space position of a bone of its model |
 | `odl::level::wall_lights`, `paint` | The lights that a placed prop paints on the walls, and their painting on a level's lightmap |
 | `odl::level::LevelMesh` | The walls of a level as triangles with texture and lightmap coordinates, in batches by door and texture, its water, and the level's lightmap as one atlas |

@@ -788,11 +788,11 @@ private:
     }
 
     effects::Obstacle solids_in_the_way() const {
-        return [this](const formats::Vec3& from, const formats::Vec3& to) -> std::optional<formats::Vec3> {
+        return [nearby = level::NearbyTrace(level_.solids, placements_)](
+                   const formats::Vec3& from, const formats::Vec3& to) mutable -> std::optional<formats::Vec3> {
             constexpr float scale = 1.0F / level::world_units_per_level_unit;
             const formats::Vec3 end{to.x * scale, to.y * scale, to.z * scale};
-            const auto reached =
-                level::trace(level_.solids, {from.x * scale, from.y * scale, from.z * scale}, end, placements_);
+            const auto reached = nearby({from.x * scale, from.y * scale, from.z * scale}, end);
             if (reached == end) {
                 return std::nullopt;
             }
