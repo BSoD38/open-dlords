@@ -5375,6 +5375,24 @@ TEST_CASE("what a scenery monster holds is drawn at its bone, and what it wears 
         scene.renderer.advance(0.5F);
         check(-0.5F, -0.1F, -1.0F, true);
     }
+    SUBCASE("and follows a monster in a pose of its own, which the others of its body are not in") {
+        const auto& body = scene.renderer.body(7);
+        const auto& wig = scene.renderer.worn_model(8, 7);
+        const auto pose = body.pose(&*body.animation, 1.0F);
+        const auto pose_of_the_hat = wig.pose(&*wig.animation, 1.0F);
+        auto two = monsters;
+        two.push_back(prop_at(7, from_far(-500.0F, 0.0F, -500.0F), 200.0F));
+        scene.renderer.set_monsters(40, two, pieces, {}, {{&pose, nullptr}, {nullptr, &pose_of_the_hat}});
+        check(-0.5F, 0.2F, 1.0F, true);
+        check_colour(scene.draw(), -0.5F, -0.5F, red);
+        check_counts(2, 2);
+        // The hat alone.
+        scene.renderer.set_monsters(40, monsters, pieces, {}, {{}, {nullptr, &pose_of_the_hat}});
+        const auto drawn = scene.draw();
+        check_colour(drawn, -0.5F, 0.4F, red);
+        check_colour(drawn, -0.3F, 0.7F, white);
+        check_colour(drawn, -0.5F, 0.7F, background);
+    }
     SUBCASE("each monster of a block has its own") {
         auto two = monsters;
         two.push_back(prop_at(7, from_far(-500.0F, 0.0F, -500.0F), 200.0F));

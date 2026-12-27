@@ -584,4 +584,3 @@ TEST_CASE("carried_emitter is the emitter that a prop's record names, where the 
         CHECK(!level::carried_emitter(table, prop, kind, no_bones));
     }
 }
-

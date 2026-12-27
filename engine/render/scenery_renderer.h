@@ -35,8 +35,8 @@ namespace odl::render {
 // A prop is culled from the distance at which the game has faded it out; the fade itself is not
 // drawn. A prop with light factors of its own has its sunlight computed for itself. The props of
 // a model whose animation moves it are posed by it, all alike. The monsters and the items that
-// are placed on a block are drawn as its props are; a monster is posed by its body's animation,
-// all those of one body alike, and what it wears and holds follows its pose.
+// are placed on a block are drawn as its props are; a monster without a pose of its own is posed
+// by its body's animation, all those of one body alike, and what it wears and holds follows its pose.
 // The lights that props carry and those of the frame light the objects in their reach besides the
 // sun, and the lights on the ground light the ground cover and, where the release has them raise
 // the ground's shade, the sun of the objects over it.
@@ -48,10 +48,12 @@ public:
     // `number` is the model's in the game's table. A model cannot be set twice.
     void set_model(std::size_t number, model::Drawable drawable);
     bool has_model(std::size_t number) const { return models_by_number_.contains(number); }
+    const model::Drawable& model(std::size_t number) const { return models_.drawable(models_by_number_.at(number)); }
     // Likewise a body, by its number in the game's table of bodies, whose animation is the one
     // that poses a monster of it, and the model of an item, by its number in the table of those.
     void set_body(std::size_t number, model::Drawable drawable);
     bool has_body(std::size_t number) const { return bodies_by_number_.contains(number); }
+    const model::Drawable& body(std::size_t number) const { return models_.drawable(bodies_by_number_.at(number)); }
     void set_item_model(std::size_t number, model::Drawable drawable);
     bool has_item_model(std::size_t number) const { return item_models_by_number_.contains(number); }
     // The model of an item as a body wears it on the body's skeleton, by the numbers of the two:
@@ -59,6 +61,9 @@ public:
     void set_worn_model(std::size_t item_model, std::size_t body, model::Drawable drawable);
     bool has_worn_model(std::size_t item_model, std::size_t body) const {
         return worn_by_number_.contains({item_model, body});
+    }
+    const model::Drawable& worn_model(std::size_t item_model, std::size_t body) const {
+        return models_.drawable(worn_by_number_.at({item_model, body}));
     }
     // A body with texture swaps applied, as a monster shows it, by the body's number and those swaps.
     void set_dressed_body(std::size_t body, std::vector<data::TextureSwap> swaps, model::Drawable drawable);
@@ -77,10 +82,16 @@ public:
     // The monsters and the items that are placed on a block: see `terrain::Monsters` and
     // `terrain::Items`. Both throw as `set_block` does, for a body or a model not set.
     // `pieces` is what the monsters wear and hold, and `dressed` says which of them show a
-    // dressed body.
+    // dressed body. A monster may leave its block.
+    struct Poses {
+        // Of each monster, and of each piece that has a skeleton of its own: null for the pose of
+        // its model. They must last until the block is dropped or its monsters are set again.
+        std::vector<const model::Pose*> monsters;
+        std::vector<const model::Pose*> pieces;
+    };
     void set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters,
                       std::span<const terrain::WornPiece> pieces = {},
-                      std::span<const terrain::DressedMonster> dressed = {});
+                      std::span<const terrain::DressedMonster> dressed = {}, const Poses& poses = {});
     void set_items(std::uint32_t number, const std::vector<terrain::SceneryProp>& items);
     // The ground cover of a block, by its sprite kinds: see `CoverRenderer`.
     void set_sprite_kind(std::size_t number, const formats::Image& image, float sway);
@@ -156,6 +167,8 @@ private:
         // See `terrain::SceneryProp`.
         float ground = 0;
         bool without_highlight = false;
+        // Its own, if it has one.
+        const model::Pose* pose = nullptr;
     };
     struct OwnLight {
         data::LightFactors factors;
@@ -179,6 +192,8 @@ private:
         // See `terrain::WornPiece`.
         std::optional<std::size_t> bone;
         float scale_relative_to_body = 1.0F;
+        // As a prop has one.
+        const model::Pose* pose = nullptr;
     };
     // A monster that shows a dressed body, and its body without the texture swaps, by its
     // index in `models_`.

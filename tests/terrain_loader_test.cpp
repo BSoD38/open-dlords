@@ -886,6 +886,39 @@ TEST_CASE("a loader dresses the monsters of a block, and delivers what they wear
     CHECK(inhabitants.worn_asked() == std::vector<std::pair<std::size_t, std::size_t>>{{1, 1}});
 }
 
+TEST_CASE("a loader delivers what the monsters play with their bodies and with what is worn on a skeleton") {
+    using Kind = formats::TerrainPlacement::Kind;
+    Reads reads;
+    reads.placements = {placed_in(Kind::Monster, 3, 1, 3000.0F, 950.0F, 2000.0F)};
+    Models models;
+    Inhabitants inhabitants;
+    auto scenery = models.source();
+    scenery.inhabitants = inhabitants.dressed();
+    const auto load = [&] {
+        terrain::BlockLoader loader(reads.source(), noise(), scenery);
+        loader.request(std::vector<std::uint32_t>{3});
+        return all_of(loader);
+    };
+    const auto without = load();
+    REQUIRE(without.size() == 1);
+    CHECK(without[0].bodies.at(0).animations.animations.empty());
+
+    std::vector<std::pair<std::size_t, std::size_t>> asked;
+    scenery.inhabitants->animations = [&](std::size_t body, const model::Model& model) {
+        asked.emplace_back(body, model.bones.size());
+        model::AnimationSet set;
+        set.animations[static_cast<std::uint8_t>(asked.size())].duration = 2.0F;
+        return set;
+    };
+    const auto blocks = load();
+    REQUIRE(blocks.size() == 1);
+    CHECK(blocks[0].bodies.at(0).animations.find(1) != nullptr);
+    CHECK(blocks[0].worn.at(0).animations.find(2) != nullptr);
+    CHECK(asked.size() == 2);
+    CHECK(asked[0] == std::pair<std::size_t, std::size_t>{1, blocks[0].bodies[0].drawable.models.at(0).bones.size()});
+    CHECK(asked[1].first == 1);
+}
+
 TEST_CASE("a loader delivers the body of a monster with texture swaps with the swaps applied, once") {
     using Kind = formats::TerrainPlacement::Kind;
     Reads reads;

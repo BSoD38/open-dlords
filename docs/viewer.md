@@ -366,7 +366,10 @@ The monsters and the items that the same list places are there as well
 ([systems/monsters-and-items.md](systems/monsters-and-items.md)): a monster on the ground or
 at the height its record keeps it at, an item where it is stored. They are lit, fogged and
 culled by distance as the props are. A monster is animated as in a level, wears and holds
-what one in a level does, and every second one is mirrored.
+what one in a level does, and every second one is mirrored. The characters go about there too
+([systems/creature-behaviour.md](systems/creature-behaviour.md#on-the-overworld)): patrols
+walk their rounds, and people walk about in their houses. All of them do so from the start,
+near the camera or not.
 
 Between them grow the grass, the scrub and the flowers
 ([systems/terrain-drawing.md](systems/terrain-drawing.md#the-ground-cover)): vertical
@@ -472,7 +475,8 @@ frame rate over the last half second.
 
 What is not there yet:
 
-- Monsters that hide, as in a level.
+- Monsters that hide, those that wait to be woken, and what a monster does about somebody it
+  has seen, as in a level.
 - The fading of a prop, a monster or an item near the view distance: it is drawn or not.
 - The Steam release's weather beyond [its sky and the colour of its fog](#the-sky).
 - The camera goes through the ground and under the water, which it sees from below.
@@ -641,8 +645,9 @@ have changed.
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model::AnimationSet`, `Playback`, `pose_at` | The animations that a model has by the game's numbers, those it plays at once with their weights and their easing, and the pose they blend to at a time |
 | `odl::level::act`, `update` | Have a creature do one of the game's actions, or a prop one of its own |
-| `odl::level::ActingCreature`, `CharacterScript` | What a creature of a level does while nobody is near, and the script of a character as far as it bears on that |
-| `odl::level::Paths`, `Walk` | The waypoints of a level as creatures use them, and a creature that turns and walks along them |
+| `odl::level::ActingCreature`, `CharacterScript` | What a creature does while nobody is near, and the script of a character as far as it bears on that |
+| `odl::level::Paths`, `Walk` | The waypoints of a level as creatures use them, or the open ground of the overworld, and a creature that turns and walks there |
+| `odl::level::solid_triangles`, `surface_at` | The triangles of a prop that creatures collide with, and the highest surface among them at a point |
 | `odl::model` draw rules | The order of the alpha-blended pass and of a batch's triangles, and the UV scrolling |
 | `odl::model::wind_at`, `leaf_sway_at` | The wind in the leaves at a time: how far they roll and the phase of their sway |
 | `odl::formats::alpha_tested_mip_levels` | The mip levels of an alpha-tested texture, each passing the alpha test over as large a share as the base level |
@@ -668,6 +673,7 @@ have changed.
 | `odl::level::rolled_gear`, `attachments_of`, `texture_swaps_of`, `mirrored` | The items a monster's record gives it, what it shows of them and at which bones, the texture swaps on its body by them, and whether the game draws it mirrored |
 | `odl::model::Drawable::swap_textures` | Replaces each texture of a model that a swap names by its substitute |
 | `odl::terrain::placed_monsters_of`, `placed_items_of` | The monsters and the items placed on a block, likewise, and what the monsters wear and hold |
+| `odl::terrain::placed_creatures_of`, `smooth_shade_under` | Every creature of the overworld with the block it is placed on, and the shade under one that moves |
 | `odl::terrain::sun_of`, `sunlight` | The light of the day outdoors: the part that is the same for every object, and the light one object gets from it by its bounding sphere and its shade |
 | `odl::terrain::cover_of`, `cover_draw_distance`, `cover_sway_at` | The ground cover of a block: its sprites as the game makes them, their draw distance, and the wind in them at a time |
 | `odl::render::SceneryRenderer` | Draws the props of the blocks it is given, the scenery's and the placed ones, their monsters and their items, camera-relative, in the sun of the day, through `ModelRenderer`, and their ground cover through `CoverRenderer` |
@@ -709,8 +715,8 @@ model on the GPU, and a pose for each instance.
 
 - There is no root motion to move a model along with its animation.
 - The creatures of a level only stand, walk and run, besides the poses of statues and what
-  scripts ask for; a single body does all of the game's actions. Those of the overworld
-  stand.
+  scripts ask for, and so do those of the overworld; a single body does all of the game's
+  actions.
 - A model shown by itself is lit by one distant light of the viewer's own.
 - An instance of a model in a pose of its own is drawn even when it is outside
   the view frustum.

@@ -12,7 +12,13 @@ namespace odl::level {
 
 namespace {
 
-constexpr std::string_view excluded_from_bounds = "NOCOLL_";
+constexpr std::string_view without_collision = "NOCOLL_";
+
+bool collides(const model::Drawable& drawable, const model::Mesh& mesh) {
+    const bool of_a_model_without = mesh.model < drawable.models.size() &&
+                                    drawable.models[mesh.model].name.starts_with(without_collision);
+    return !mesh.name.starts_with(without_collision) && !of_a_model_without;
+}
 
 std::optional<formats::Vec3> set_down(const formats::LevelBsp& bsp, const formats::Vec3& position) {
     constexpr float units = world_units_per_level_unit;
@@ -67,10 +73,7 @@ PlacedProps placed_props(const formats::LevelObjects& objects, const formats::Re
 std::vector<formats::Vec3> bounds_vertices(const model::Drawable& drawable, const model::Pose& pose) {
     std::vector<formats::Vec3> bounds_vertices;
     for (std::size_t i = 0; i < drawable.meshes.size(); ++i) {
-        const auto& mesh = drawable.meshes[i];
-        const bool of_a_model_left_out = mesh.model < drawable.models.size() &&
-                                         drawable.models[mesh.model].name.starts_with(excluded_from_bounds);
-        if (mesh.name.starts_with(excluded_from_bounds) || of_a_model_left_out) {
+        if (!collides(drawable, drawable.meshes[i])) {
             continue;
         }
         for (const auto& vertex : drawable.skinned_vertices(pose, i)) {
@@ -78,6 +81,43 @@ std::vector<formats::Vec3> bounds_vertices(const model::Drawable& drawable, cons
         }
     }
     return bounds_vertices;
+}
+
+std::vector<formats::Vec3> solid_triangles(const model::Drawable& drawable, const model::Pose& pose,
+                                           const model::Matrix& transform) {
+    std::vector<formats::Vec3> corners;
+    for (std::size_t i = 0; i < drawable.meshes.size(); ++i) {
+        const auto& mesh = drawable.meshes[i];
+        if (!collides(drawable, mesh)) {
+            continue;
+        }
+        const auto vertices = drawable.skinned_vertices(pose, i);
+        for (const auto index : mesh.indices) {
+            corners.push_back(world_position(transform, vertices[index].position));
+        }
+    }
+    return corners;
+}
+
+std::optional<float> surface_at(std::span<const formats::Vec3> triangles, float x, float z, float most) {
+    std::optional<float> highest;
+    for (std::size_t i = 0; i + 2 < triangles.size(); i += 3) {
+        const auto& a = triangles[i];
+        const auto& b = triangles[i + 1];
+        const auto& c = triangles[i + 2];
+        const float area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+        const float of_b = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / area;
+        const float of_c = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / area;
+        // Upright triangles have no area seen from above, and fail these.
+        if (!(of_b >= 0.0F && of_c >= 0.0F && of_b + of_c <= 1.0F)) {
+            continue;
+        }
+        const float height = a.y + of_b * (b.y - a.y) + of_c * (c.y - a.y);
+        if (height <= most && (!highest || height > *highest)) {
+            highest = height;
+        }
+    }
+    return highest;
 }
 
 std::optional<BoundingSphere> bounding_sphere_of(const model::Drawable& drawable, const model::Pose& pose,

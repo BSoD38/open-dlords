@@ -81,6 +81,13 @@ formats::Vec3 world_position(const model::Matrix& transform, const formats::Vec3
 // from, in model space. A mesh named NOCOLL_, or of a model so named, is excluded.
 std::vector<formats::Vec3> bounds_vertices(const model::Drawable& drawable, const model::Pose& pose);
 
+// The triangles that creatures collide with, three corners each, of a model in `pose` with world
+// transform `transform`, in world units: those of the same meshes.
+std::vector<formats::Vec3> solid_triangles(const model::Drawable& drawable, const model::Pose& pose,
+                                           const model::Matrix& transform);
+// The height of the highest of `triangles` at a point, among those that are no higher there than `most`.
+std::optional<float> surface_at(std::span<const formats::Vec3> triangles, float x, float z, float most);
+
 // The bounding sphere of a model with world transform `transform`, as the game computes it when
 // it places the object (`004691e0`): around the bounding box of its measured vertices in world
 // space. A model with no such vertices has no sphere.

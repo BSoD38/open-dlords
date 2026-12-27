@@ -328,6 +328,19 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
                                       {inhabitants->items, inhabitants->item_models,
                                        [&](std::size_t model) { return item_models.bounds_vertices(model); }},
                                       shade_at);
+        if (inhabitants->animations) {
+            const auto animate = [&](auto& loaded, std::size_t body) {
+                if (!loaded.drawable.models.empty()) {
+                    loaded.animations = inhabitants->animations(body, loaded.drawable.models.front());
+                }
+            };
+            for (auto& body : block.bodies) {
+                animate(body, body.number);
+            }
+            for (auto& worn : block.worn) {
+                animate(worn, worn.body);
+            }
+        }
         body_bounds_vertices_.merge(bodies.met);
         item_model_bounds_vertices_.merge(item_models.met);
         bones_of_bodies_.merge(bones_met);

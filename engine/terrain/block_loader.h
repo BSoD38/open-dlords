@@ -6,6 +6,7 @@
 #include "engine/formats/terrain.h"
 #include "engine/formats/terrain_files.h"
 #include "engine/model/drawable.h"
+#include "engine/model/playback.h"
 #include "engine/terrain/cover.h"
 #include "engine/terrain/ground.h"
 #include "engine/terrain/rules.h"
@@ -81,6 +82,9 @@ struct ScenerySource {
         // it once for a body and its swaps.
         std::function<std::optional<model::Drawable>(std::size_t body, const std::vector<data::TextureSwap>& swaps)>
             dressed{};
+        // What the monsters of a body play when they do more than stand, bound to `model`: the
+        // first of the body, or of an item that they wear on their own skeleton.
+        std::function<model::AnimationSet(std::size_t body, const model::Model& model)> animations{};
     };
     std::optional<Inhabitants> inhabitants{};
 };
@@ -95,6 +99,8 @@ struct SceneryModel {
     // In the game's table of models, of bodies or of item models.
     std::size_t number = 0;
     model::Drawable drawable;
+    // Of a body: see `ScenerySource::Inhabitants::animations`.
+    model::AnimationSet animations{};
 };
 
 struct WornModel {
@@ -102,6 +108,8 @@ struct WornModel {
     std::size_t item_model = 0;
     std::size_t body = 0;
     model::Drawable drawable;
+    // The body's, bound to this model.
+    model::AnimationSet animations{};
 };
 
 struct DressedBody {

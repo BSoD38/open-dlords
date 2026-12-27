@@ -1,5 +1,6 @@
 #include "level_view.h"
 
+#include "actor.h"
 #include "fly.h"
 #include "launched_effects.h"
 #include "level_library.h"
@@ -12,10 +13,7 @@
 #include "engine/formats/data_tables.h"
 #include "engine/formats/io.h"
 #include "engine/formats/image.h"
-#include "engine/formats/npc_script.h"
-#include "engine/level/acting_creature.h"
 #include "engine/level/character_script.h"
-#include "engine/level/creature_animation.h"
 #include "engine/level/fog.h"
 #include "engine/level/lighting.h"
 #include "engine/level/moving_light.h"
@@ -231,9 +229,9 @@ public:
                     }
                 }
             }
-            for (const auto& actor : actors_) {
-                if (actor.life && actor.life->gone()) {
-                    visible[actor.monster] = false;
+            for (const auto& monster : acting_monsters_) {
+                if (monster.actor.life && monster.actor.life->gone()) {
+                    visible[monster.prop] = false;
                 }
             }
             if (renderer_.lit) {
@@ -296,8 +294,8 @@ public:
         if (monsters_shown) {
             play(moving_);
         }
-        for (auto& actor : actors_) {
-            act(actor, std::max(seconds, 0.0F));
+        for (auto& monster : acting_monsters_) {
+            act(monster, std::max(seconds, 0.0F));
         }
         give_own_poses();
         sky_.advance(seconds);
@@ -536,7 +534,7 @@ private:
         animations_.clear();
         operable_.clear();
         own_poses_.clear();
-        actors_.clear();
+        acting_monsters_.clear();
         paths_.reset();
         pieces_.clear();
         bare_bodies_.clear();
@@ -630,7 +628,8 @@ private:
         std::map<std::size_t, std::set<std::uint8_t>> played;
         std::vector<std::optional<level::CharacterScript>> scripts;
         for (const auto& creature : level_.creatures.creatures) {
-            scripts.push_back(acts(creature) ? script_of(creature, played[creature.body]) : std::nullopt);
+            scripts.push_back(acts(creature) ? script_of(creature, creature_tables(), played[creature.body])
+                                             : std::nullopt);
         }
         const auto animate = [&](Loaded* model, std::size_t body) {
             if (const auto numbers = played.find(body);
@@ -661,7 +660,7 @@ private:
             stand(*body, creature.transform, usual, &moving_);
             const std::size_t monster = props_in_the_viewers_light_.size() - 1;
             if (acts(creature)) {
-                actors_.push_back(actor_of(creature, monster, std::move(scripts[i])));
+                acting_monsters_.push_back(acting(creature, monster, std::move(scripts[i])));
             }
             if (!creature.swaps.empty()) {
                 if (auto* bare = loaded(bodies, creature.body, "body",
@@ -679,7 +678,7 @@ private:
                         animate(worn, creature.body);
                         pieces_.push_back({monster, number_of(*worn, &moving_), std::nullopt, 1.0F});
                         if (acts(creature)) {
-                            actors_.back().pieces.push_back(pieces_.size() - 1);
+                            acting_monsters_.back().pieces.push_back(pieces_.size() - 1);
                         }
                     } else {
                         ++pieces_skipped;
@@ -822,111 +821,50 @@ private:
         }
     }
 
-    static bool acts(const level::Creature& creature) {
-        const bool stays = creature.dead || (creature.dormant && creature.action == level::creature_action::stand);
-        return !creature.unseen && !stays;
-    }
-
-    // Reads the script of a creature that has one, and adds the animations it may play to `played`.
-    std::optional<level::CharacterScript> script_of(const level::Creature& creature,
-                                                    std::set<std::uint8_t>& played) const {
-        namespace action = level::creature_action;
-        std::set<std::size_t> actions{action::stand, action::walk, action::run, creature.action};
-        std::optional<level::CharacterScript> script;
-        const auto kind = formats::MonsterRecord::parse(library_.monsters()->record(creature.kind));
-        if (kind.npc != 0 && library_.scripts() && !creature.dormant) {
-            try {
-                auto code = formats::disassemble_npc_script(library_.scripts()->bytecode(kind.npc));
-                script.emplace(std::move(code), static_cast<std::int32_t>(creature.instance));
-                actions.merge(script->actions());
-            } catch (const std::exception& error) {
-                std::cerr << "dlview: the script of monster " << creature.kind << ": " << error.what() << '\n';
-            }
-        }
-        for (const auto number : actions) {
-            for (const auto& play : models_->actions().plays(number, creature.body)) {
-                const auto at_ease = level::creature_stance::at_ease;
-                played.insert({play.animation.value_or(at_ease), play.mirrored.value_or(at_ease),
-                               play.next.value_or(at_ease)});
-            }
-        }
-        return script;
-    }
-
     // A monster that does more than stand.
-    struct Actor {
+    struct Monster {
         // Its index in `props_`.
-        std::size_t monster = 0;
-        level::Creature creature;
-        // None for one that keeps to its first action.
-        std::optional<level::ActingCreature> life;
-        model::Playback playback;
-        // While it plays the same it is in its model's pose, as those that only stand are.
-        model::Playback as_made;
+        std::size_t prop = 0;
+        Actor actor;
         // The centre of its bounding sphere, in model space.
         glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
         // Those of `pieces_` that it wears on skeletons of their own.
-        std::vector<std::size_t> pieces;
+        std::vector<std::size_t> pieces{};
     };
 
-    Actor actor_of(const level::Creature& creature, std::size_t monster,
+    CreatureTables creature_tables() const {
+        return {*library_.monsters(), library_.scripts(), models_->actions()};
+    }
+
+    Monster acting(const level::Creature& creature, std::size_t prop,
                    std::optional<level::CharacterScript> script) const {
-        Actor actor{monster, creature, std::nullopt, {}, {}, {}, {}};
-        const auto& sphere = lit_props_[monster].sphere;
+        const auto& sphere = lit_props_[prop].sphere;
+        const float radius = sphere ? sphere->radius * level::world_units_per_level_unit : 0.0F;
+        Monster monster{prop, Actor(creature, creature_tables(), radius, std::move(script))};
         if (sphere) {
             const auto to_world =
-                render::ModelRenderer::axis_conversion() * props_in_the_viewers_light_[monster].transform;
+                render::ModelRenderer::axis_conversion() * props_in_the_viewers_light_[prop].transform;
             const auto centre = in_world_units({sphere->centre.x, sphere->centre.y, sphere->centre.z});
-            actor.centre = glm::inverse(to_world) * glm::vec4(centre.x, centre.y, centre.z, 1.0F);
+            monster.centre = glm::inverse(to_world) * glm::vec4(centre.x, centre.y, centre.z, 1.0F);
         }
-        if (!creature.dormant) {
-            const auto kind = formats::MonsterRecord::parse(library_.monsters()->record(creature.kind));
-            const float radius = sphere ? sphere->radius * level::world_units_per_level_unit : 0.0F;
-            actor.life.emplace(creature, kind, radius, std::move(script));
-        }
-        const auto& animations = animations_of(props_in_the_viewers_light_[monster].model);
-        actor.as_made.play(animations, level::creature_stance::at_ease, 0.0);
-        if (creature.action == level::creature_action::stand) {
-            actor.playback = actor.as_made;
-        } else {
-            // It is in the pose from the start: the easing is over.
-            constexpr double already = 1.0;
-            level::act(actor.playback, animations, models_->actions(), creature.action,
-                       {creature.body, creature.mirrored}, seconds_ - already);
-        }
-        return actor;
+        monster.actor.start(animations_of(props_in_the_viewers_light_[prop].model), models_->actions(), seconds_);
+        return monster;
     }
 
     // Has a monster go on for the last `seconds`.
-    void act(Actor& actor, float seconds) {
-        constexpr float longest_step = 1.0F / 30.0F;
-        const auto& animations = animations_of(props_[actor.monster].model);
-        const level::Performer performer{actor.creature.body, actor.creature.mirrored};
+    void act(Monster& monster, float seconds) {
         const auto level_number = static_cast<std::int32_t>(level_.home ? level_.home->number : 0);
-        for (float left = seconds; left > 0.0F;) {
-            const float step = std::min(left, longest_step);
-            left -= step;
-            const double now = seconds_ - left;
-            if (actor.life) {
-                actor.life->update(step, *paths_, level_number, acting_);
-                if (const auto action = actor.life->take_action()) {
-                    level::act(actor.playback, animations, models_->actions(), *action, performer, now);
-                }
-            }
-            level::update(actor.playback, animations, models_->actions(), performer, now);
-        }
-        if (!actor.life || (actor.life->position() == actor.creature.position &&
-                            actor.life->heading() == actor.creature.heading)) {
+        if (!monster.actor.update(seconds, seconds_, *paths_, level_number,
+                                  animations_of(props_[monster.prop].model), models_->actions(), acting_)) {
             return;
         }
-        actor.creature.position = actor.life->position();
-        actor.creature.heading = actor.life->heading();
-        const auto transform = glm::make_mat4(level::transform_of(actor.creature, models_->bodies()).data());
-        props_[actor.monster].transform = transform;
-        props_in_the_viewers_light_[actor.monster].transform = transform;
-        auto& prop = lit_props_[actor.monster];
+        const auto transform =
+            glm::make_mat4(level::transform_of(monster.actor.creature, models_->bodies()).data());
+        props_[monster.prop].transform = transform;
+        props_in_the_viewers_light_[monster.prop].transform = transform;
+        auto& prop = lit_props_[monster.prop];
         if (prop.sphere) {
-            const auto centre = glm::vec3(render::ModelRenderer::axis_conversion() * transform * actor.centre) /
+            const auto centre = glm::vec3(render::ModelRenderer::axis_conversion() * transform * monster.centre) /
                                 level::world_units_per_level_unit;
             prop.sphere->centre = {centre.x, centre.y, centre.z};
             find_lights_of(prop);
@@ -1072,14 +1010,15 @@ private:
         for (auto& own : own_poses_) {
             own->used = false;
         }
-        for (const auto& actor : actors_) {
+        for (const auto& monster : acting_monsters_) {
+            const auto& actor = monster.actor;
             const auto pose_on = [&](std::size_t model) {
                 return actor.playback == actor.as_made ? nullptr : own_pose(model, actor.playback);
             };
-            const auto* pose = pose_on(props_[actor.monster].model);
-            props_[actor.monster].pose = pose;
-            props_in_the_viewers_light_[actor.monster].pose = pose;
-            for (const auto piece : actor.pieces) {
+            const auto* pose = pose_on(props_[monster.prop].model);
+            props_[monster.prop].pose = pose;
+            props_in_the_viewers_light_[monster.prop].pose = pose;
+            for (const auto piece : monster.pieces) {
                 pieces_[piece].pose = pose_on(pieces_[piece].model);
             }
         }
@@ -1172,7 +1111,7 @@ private:
     std::vector<Piece> pieces_;
     std::vector<Operable> operable_;
     std::vector<std::unique_ptr<OwnPose>> own_poses_;
-    std::vector<Actor> actors_;
+    std::vector<Monster> acting_monsters_;
     // Those of the level on show, for the monsters.
     std::optional<level::Paths> paths_;
     std::minstd_rand acting_;

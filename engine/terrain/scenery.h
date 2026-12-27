@@ -9,6 +9,7 @@
 #include "engine/formats/data_tables.h"
 #include "engine/formats/terrain.h"
 #include "engine/formats/vec3.h"
+#include "engine/level/creatures.h"
 #include "engine/level/gear.h"
 #include "engine/level/lighting.h"
 #include "engine/model/pose.h"
@@ -75,6 +76,8 @@ using ShadeAt = std::function<std::optional<std::uint8_t>(std::int32_t x, std::i
 // round it (1.5C `00532dd0`). A point that cannot be had counts as the centre one. `x` and `z`
 // are in world units from the overworld's corner.
 std::uint8_t shade_under(const ShadeAt& shade_at, float x, float z);
+// The same interpolated between the grid's points, so that it does not jump under what moves.
+std::uint8_t smooth_shade_under(const ShadeAt& shade_at, float x, float z);
 
 // What the scenery is made by: the game's kinds of prop and its models, and for a model of the
 // table the vertices its bounds are computed from (`level::bounds_vertices`), null when the
@@ -133,6 +136,8 @@ struct DressedMonster {
 // its body, a number of the table of bodies. See `level::spawned`.
 struct Monsters {
     std::vector<SceneryProp> monsters;
+    // The number of each: see `level::Creature::number`.
+    std::vector<std::uint32_t> numbers;
     // What they wear and hold, in the order of the monsters.
     std::vector<WornPiece> pieces;
     // Those whose bodies get texture swaps from what they wear, in the order of the monsters.
@@ -171,6 +176,19 @@ struct MonsterTables {
 // gives a placed monster.
 Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                             const formats::TerrainGrid& grid, const MonsterTables& tables, const ShadeAt& shade_at);
+
+// The height of the ground at a point, in world units from the overworld's corner.
+using GroundAt = std::function<float(float x, float z)>;
+
+// The same monsters as creatures, those of every block and those that are not drawn as well.
+struct PlacedCreature {
+    // The block that it is placed on, which it may leave.
+    std::size_t block = 0;
+    level::Creature creature;
+};
+std::vector<PlacedCreature> placed_creatures_of(std::span<const formats::TerrainPlacement> placements,
+                                                const formats::RecordTable& monsters, const data::BodyTable& bodies,
+                                                const level::GearTables* gear, const GroundAt& ground);
 
 // Likewise the items: `kind` is an item's number and `model` that of its model in the table of
 // item models. See `level::lying`.

@@ -138,8 +138,11 @@ void SceneryRenderer::set_placed(std::uint32_t number, const std::vector<terrain
 
 void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terrain::SceneryProp>& monsters,
                                    std::span<const terrain::WornPiece> pieces,
-                                   std::span<const terrain::DressedMonster> dressed) {
+                                   std::span<const terrain::DressedMonster> dressed, const Poses& poses) {
     auto made = make_props(number, monsters, bodies_by_number_, "body");
+    for (std::size_t i = 0; i < std::min(made.props.size(), poses.monsters.size()); ++i) {
+        made.props[i].pose = poses.monsters[i];
+    }
     const auto refuse = [&](const std::string& why) {
         throw RenderError("block " + std::to_string(number) + " has a monster that wears " + why);
     };
@@ -187,7 +190,8 @@ void SceneryRenderer::set_monsters(std::uint32_t number, const std::vector<terra
             model = found->second;
         }
         worn.push_back({static_cast<std::uint32_t>(piece.monster), static_cast<std::uint32_t>(model), piece.bone,
-                        piece.scale_relative_to_body});
+                        piece.scale_relative_to_body,
+                        worn.size() < poses.pieces.size() ? poses.pieces[worn.size()] : nullptr});
     }
     for (const auto& piece : worn) {
         // In the body's current pose. An animation is assumed to move a bone by no more than the
@@ -281,6 +285,7 @@ std::size_t SceneryRenderer::add_worn_instances(const View& view) {
         } else {
             auto instance = instances_[worn.instance];
             instance.model = piece.model;
+            instance.pose = piece.pose;
             instances_.push_back(instance);
             animated.push_back(piece.model);
         }
@@ -369,6 +374,7 @@ void SceneryRenderer::add_instances(const Props& props, const glm::mat4& view_pr
         }
         auto& instance = instances_.emplace_back();
         instance.model = prop.model;
+        instance.pose = prop.pose;
         instance.transform = prop.rotation_scale;
         // In model-space axes, as `model::world_transform` leaves it.
         instance.transform[3] = glm::vec4(static_cast<float>(from_camera.x), static_cast<float>(-from_camera.z),

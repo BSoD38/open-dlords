@@ -6,8 +6,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <random>
+#include <utility>
 #include <vector>
 
 namespace odl::level {
@@ -21,11 +23,17 @@ std::size_t random_below(std::minstd_rand& random, std::size_t count);
 // Which waypoints a creature uses.
 enum class Medium : std::uint8_t { Land, Water, Both };
 
-// The waypoints and the solids of a level as its creatures walk by them, in world units. The
-// level must outlive it.
+// The height of what a creature of the overworld stands on that steps to `feet`, in world units.
+using FloorUnder = std::function<float(const formats::Vec3& feet)>;
+
+// Where the creatures of a level walk, in world units: by its waypoints and on its floors, the
+// level must outlive it. Or those of the overworld: straight to where they go.
 class Paths {
 public:
     Paths(const formats::LevelBsp& bsp, const formats::LevelNavigation& navigation);
+    // shortcut: nothing stops them at water or at a prop; the ways that the game's scripts send
+    // them avoid all water and nearly every prop, so look for both when something else sends them.
+    explicit Paths(FloorUnder floor) : floor_(std::move(floor)) {}
 
     std::optional<std::size_t> with_id(std::uint16_t id) const;
     const formats::Vec3& position(std::size_t waypoint) const { return waypoints_[waypoint].position; }
@@ -64,7 +72,9 @@ private:
         return medium == Medium::Both || waypoint.in_water == (medium == Medium::Water);
     }
 
-    const formats::LevelBsp* bsp_;
+    // None on the overworld, which has `floor_` instead.
+    const formats::LevelBsp* bsp_ = nullptr;
+    FloorUnder floor_;
     std::vector<Waypoint> waypoints_;
 };
 
@@ -74,6 +84,8 @@ struct Walk {
     static constexpr float eye_height = 1024.0F;
     // Closer than this it is there.
     static constexpr float arrival = 32.0F;
+    // What it steps onto.
+    static constexpr float highest_step = 768.0F;
 
     formats::Vec3 position;
     float heading = 0;

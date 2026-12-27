@@ -34,7 +34,6 @@ constexpr float speed_unit = 28.0F;
 constexpr float running = 1.75F;
 // It turns on the spot while it faces this far away from where it goes.
 constexpr float turns_on_the_spot = 128.0F;
-constexpr float highest_step = 768.0F;
 constexpr float between_footings = 128.0F;
 
 float flat_distance(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.z - b.z); }
@@ -183,6 +182,9 @@ bool Paths::clear(const Vec3& from, const Vec3& to) const {
 }
 
 bool Paths::walkable(const Vec3& feet, const Vec3& place) const {
+    if (floor_) {
+        return true;
+    }
     const float length = flat_distance(feet, place);
     if (!clear({feet.x, feet.y + Walk::eye_height, feet.z}, place)) {
         return false;
@@ -206,11 +208,14 @@ float Paths::standing_height(const Vec3& waypoint) const {
 }
 
 std::optional<Vec3> Paths::footing(const Vec3& feet) const {
+    if (floor_) {
+        return Vec3{feet.x, floor_(feet), feet.z};
+    }
     const auto resting_position = resting_position_in(*bsp_);
     // From inside a step the shortest way out may be sideways, so it is looked for from above as well.
-    for (const float lift : {0.0F, highest_step}) {
+    for (const float lift : {0.0F, Walk::highest_step}) {
         const auto rest = resting_position({feet.x, feet.y + lift, feet.z});
-        if (rest && rest->x == feet.x && rest->z == feet.z && std::abs(rest->y - feet.y) <= highest_step) {
+        if (rest && rest->x == feet.x && rest->z == feet.z && std::abs(rest->y - feet.y) <= Walk::highest_step) {
             return rest;
         }
     }

@@ -371,3 +371,26 @@ TEST_CASE("large bodies turn slower") {
     CHECK(level::turn_rate_of(45) == 768.0F);
     CHECK(level::turn_rate_of(16) == 1024.0F);
 }
+
+TEST_CASE("on the overworld a creature walks straight to where it goes, on the floor under each step") {
+    std::vector<Vec3> asked;
+    const level::Paths paths([&](const Vec3& feet) {
+        asked.push_back(feet);
+        return 500.0F + feet.x / 4.0F;
+    });
+    CHECK(!paths.nearest({0, 0, 0}, Medium::Both));
+    CHECK(paths.walkable({0, 0, 0}, {90000, 0, 0}));
+
+    auto walk = walker_at(0, 0);
+    walk.position = {0, 500, 100};
+    REQUIRE(walk.go_to({8000, -77, 100}, paths));
+    const auto way = way_of(walk, paths);
+    CHECK(!walk.on_its_way());
+    CHECK(walk.distance_to({8000, 0, 100}) <= Walk::arrival);
+    CHECK(steps_of(way) == doctest::Approx(8000 / (64 * 28 * frame)).epsilon(0.03));
+    CHECK(std::ranges::all_of(way, [](const Vec3& at) { return at.z == 100.0F && at.y == 500.0F + at.x / 4.0F; }));
+    // It is asked for the floor by the height that the creature comes from.
+    REQUIRE(asked.size() >= 2);
+    CHECK(asked[0].y == 500.0F);
+    CHECK(asked[1].y == 500.0F + asked[0].x / 4.0F);
+}

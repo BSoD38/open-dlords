@@ -5,6 +5,7 @@
 #include "engine/level/items.h"
 #include "engine/model/world_transform.h"
 #include "engine/terrain/cover.h"
+#include "engine/terrain/ground.h"
 #include "engine/terrain/scenery.h"
 
 #include <doctest/doctest.h>
@@ -125,6 +126,19 @@ TEST_CASE("an object is lit by the shade of the grid point under it, weighted wi
         CHECK(terrain::shade_under(shades({{{0, 3}, 160}}, 0), -5000.0F, 3.5F * 1024.0F) == 80);
         CHECK(terrain::shade_under(shades({{{2047, 2047}, 160}}, 0), 5.0e6F, 5.0e6F) == 80);
         CHECK(terrain::shade_under(shades({{{2047, 0}, 160}}, 0), 2047.5F * 1024.0F, -1.0F) == 80);
+    }
+    SUBCASE("the smooth shade is the same at a point, and goes from one to the next in between") {
+        const auto smooth = [&](float x, float z) {
+            return terrain::smooth_shade_under(around_5_5, x * 1024.0F, z * 1024.0F);
+        };
+        const auto at = [&](float x, float z) {
+            return static_cast<float>(terrain::shade_under(around_5_5, x * 1024.0F, z * 1024.0F));
+        };
+        CHECK(smooth(5.0F, 5.0F) == 125);
+        CHECK(smooth(6.0F, 5.0F) == 56);
+        CHECK(smooth(5.25F, 5.0F) == std::lround(125.0F * 0.75F + 56.0F * 0.25F));
+        CHECK(smooth(5.0F, 5.25F) == std::lround(125.0F * 0.75F + at(5, 6) * 0.25F));
+        CHECK(smooth(5.5F, 5.5F) == std::lround((125.0F + 56.0F + at(5, 6) + at(6, 6)) / 4.0F));
     }
 }
 
@@ -719,6 +733,7 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
           model::mirrored(model::world_transform(made.monsters[0].position, {0, 200, 0}, 2.0F)));
     CHECK(made.monsters[1].transform == model::world_transform(made.monsters[1].position, {}, 2.0F));
     CHECK(made.monsters[0].radius == doctest::Approx(2.0).epsilon(fine));
+    CHECK(made.numbers == std::vector<std::uint32_t>{9, 12});
 
     // The sword at its bone, as large as its own scale makes it on a body of another; the wig on the
     // body's own skeleton; and nothing of the helm, whose bone the body lacks.
@@ -737,6 +752,31 @@ TEST_CASE("the monsters placed on the overworld are numbered in the order of its
         REQUIRE(there.monsters.size() == 1);
         CHECK(there.monsters[0].transform == model::world_transform(there.monsters[0].position, {}, 2.0F));
         CHECK(there.pieces.size() == 2);
+    }
+    SUBCASE("as creatures they are the same, each with the block it is placed on") {
+        const auto creatures = terrain::placed_creatures_of(
+            placements, monsters, bodies, &gear, [&](float x, float z) {
+                const auto along = [](float place) { return std::fmod(place, Terrain::block_size); };
+                return terrain::height_at(grid, along(x), along(z));
+            });
+        REQUIRE(creatures.size() == 3);
+        CHECK(creatures[0].block == block + 1);
+        CHECK(creatures[0].creature.number == 8);
+        for (const std::size_t i : {0U, 1U}) {
+            const auto& [on, creature] = creatures[i + 1];
+            CHECK(on == block);
+            CHECK(creature.number == made.numbers[i]);
+            CHECK(creature.body == made.monsters[i].model);
+            CHECK(creature.position == made.monsters[i].position);
+            CHECK(creature.transform == made.monsters[i].transform);
+        }
+        CHECK(creatures[1].creature.mirrored);
+        CHECK(creatures[1].creature.gear.size() == 3);
+        // Nor is one that the table lacks, or that is off the overworld.
+        CHECK(terrain::placed_creatures_of(std::vector{placed_monster(9, {1, 0, 1}), placed_monster(0, {1, 0, 1}),
+                                                       placed_monster(1, {-5.0e6F, 0, 1})},
+                                           monsters, bodies, nullptr, [](float, float) { return 0.0F; })
+                  .empty());
     }
     SUBCASE("a piece whose model cannot be had is skipped") {
         missing_model = 1;

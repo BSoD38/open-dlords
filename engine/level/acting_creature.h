@@ -13,15 +13,18 @@
 
 namespace odl::level {
 
-// A creature of a level that is awake, and what it does with nobody near: it strolls about, or
-// does what its script has it do.
+// The number that the scripts have for the overworld, in place of a level's.
+inline constexpr std::int32_t the_open = -1;
+
+// A creature that is awake, and what it does with nobody near: it strolls about by the waypoints
+// of its level, or does what its script has it do.
 class ActingCreature {
 public:
     // `radius` is that of its bounding sphere, in world units.
     ActingCreature(const Creature& creature, const formats::MonsterRecord& kind, float radius,
                    std::optional<CharacterScript> script = std::nullopt);
 
-    // `level` is the number that the scripts have for the level it is in.
+    // `level` is the number that the scripts have for the level it is in, or `the_open`.
     void update(float seconds, const Paths& paths, std::int32_t level, std::minstd_rand& random);
 
     formats::Vec3 position() const { return {walk_.position.x, height_, walk_.position.z}; }

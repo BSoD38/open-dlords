@@ -280,6 +280,44 @@ TEST_CASE("the vertices a model's bounds are computed from are the skinned posit
     CHECK_FALSE(level::bounding_sphere_of(std::vector<formats::Vec3>{}, placement));
 }
 
+TEST_CASE("the triangles that creatures collide with are those of the meshes not named NOCOLL_, in the world") {
+    auto drawable = shape_of({{{0, 0, 0}, {16, 0, 0}, {0, 16, 0}, {16, 16, 5}}, {{1, 1, 1}, {2, 2, 2}, {3, 3, 3}},
+                              {{0, 0, 8}, {1, 0, 8}, {0, 1, 8}}});
+    drawable.meshes[0].indices = {0, 1, 2, 1, 3, 2};
+    drawable.meshes[1].indices = {0, 1, 2};
+    drawable.meshes[1].name = "NOCOLL_glow";
+    drawable.meshes[2].indices = {2, 1, 0};
+    bind_to_bone(drawable, 2);
+    auto pose = at_rest(drawable);
+    pose.skin_matrices.at(1) = model::world_transform({0, 0, 0}, {}, 3.0F);
+
+    const auto placement = model::world_transform({100, 200, 300}, {0, 256, 0}, 2.0F);
+    std::vector<formats::Vec3> expected;
+    for (const formats::Vec3 corner : {formats::Vec3{0, 0, 0}, {16, 0, 0}, {0, 16, 0}, {16, 0, 0}, {16, 16, 5},
+                                       {0, 16, 0}, {0, 3, 24}, {3, 0, 24}, {0, 0, 24}}) {
+        expected.push_back(level::world_position(placement, corner));
+    }
+    CHECK(level::solid_triangles(drawable, pose, placement) == expected);
+}
+
+TEST_CASE("the surface at a point is the highest that is no higher than asked, whichever way it faces") {
+    // A slope that rises by 1 for 10 along x, a level floor over half of it, and a wall.
+    const std::vector<formats::Vec3> triangles{{0, 0, 0},    {100, 10, 0}, {0, 0, 100},  {100, 10, 0},
+                                               {0, 0, 100},  {100, 10, 100}, {0, 50, 0}, {50, 50, 100},
+                                               {50, 50, 0},  {20, 0, 20},  {20, 90, 20}, {20, 0, 60}};
+    CHECK(level::surface_at(triangles, 80, 30, 1000) == doctest::Approx(8.0F));
+    CHECK(level::surface_at(triangles, 80, 90, 1000) == doctest::Approx(8.0F));
+    CHECK(level::surface_at(triangles, 40, 20, 1000) == doctest::Approx(50.0F));
+    CHECK(level::surface_at(triangles, 40, 20, 50) == doctest::Approx(50.0F));
+    CHECK(level::surface_at(triangles, 40, 20, 49) == doctest::Approx(4.0F));
+    CHECK(level::surface_at(triangles, 20, 30, 1000) == doctest::Approx(50.0F));
+    CHECK(level::surface_at(triangles, 0, 0, 40) == doctest::Approx(0.0F));
+    CHECK(!level::surface_at(triangles, 40, 20, 3));
+    CHECK(!level::surface_at(triangles, 101, 50, 1000));
+    CHECK(!level::surface_at(triangles, 50, -1, 1000));
+    CHECK(!level::surface_at({}, 0, 0, 1000));
+}
+
 namespace {
 
 using ClipNode = formats::LevelBsp::ClipNode;

@@ -169,7 +169,8 @@
 - [x] What the creatures of a level do while nobody is near: they stroll by the waypoints,
       and characters go where their scripts send them, on the levels of the standalone viewer
       ([systems/creature-behaviour.md](systems/creature-behaviour.md))
-- [ ] The monsters of the overworld going about
+- [x] The same for the characters of the overworld, on its ground and on the floors of what
+      is built there
 - [ ] A character with what it wears, each piece a model of its own attached to the body's
       bones
 - [x] Standalone viewer: the walls of a level with their textures

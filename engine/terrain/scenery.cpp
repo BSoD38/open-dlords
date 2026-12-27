@@ -1,6 +1,5 @@
 #include "engine/terrain/scenery.h"
 
-#include "engine/level/creatures.h"
 #include "engine/level/items.h"
 #include "engine/level/lighting.h"
 #include "engine/level/props.h"
@@ -40,6 +39,16 @@ Corner corner_of(std::size_t block) {
 bool inside(const formats::Vec3& position, const Corner& corner) {
     const auto along = [](float place, float from) { return place >= from && place < from + Terrain::block_size; };
     return along(position.x, corner.x) && along(position.z, corner.z);
+}
+
+// Nothing for a position off the overworld.
+std::optional<std::size_t> block_at(const formats::Vec3& position) {
+    for (std::size_t block = 0; block < Terrain::block_count; ++block) {
+        if (inside(position, corner_of(block))) {
+            return block;
+        }
+    }
+    return std::nullopt;
 }
 
 bool made(const formats::TerrainPlacement& placement) {
@@ -156,6 +165,18 @@ std::uint8_t shade_under(const ShadeAt& shade_at, float x, float z) {
     return static_cast<std::uint8_t>(std::min(sum / weights, 255));
 }
 
+std::uint8_t smooth_shade_under(const ShadeAt& shade_at, float x, float z) {
+    constexpr auto cell = static_cast<float>(Terrain::cell_size);
+    const float low_x = std::floor(x / cell) * cell;
+    const float low_z = std::floor(z / cell) * cell;
+    const auto along_x = [&](float at_z) {
+        return std::lerp(static_cast<float>(shade_under(shade_at, low_x, at_z)),
+                         static_cast<float>(shade_under(shade_at, low_x + cell, at_z)), (x - low_x) / cell);
+    };
+    return static_cast<std::uint8_t>(
+        std::lround(std::lerp(along_x(low_z), along_x(low_z + cell), (z - low_z) / cell)));
+}
+
 Scenery scenery_of(std::span<const formats::TerrainObject> objects, std::size_t block,
                    const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at) {
     const auto corner = corner_of(block);
@@ -183,13 +204,50 @@ Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements,
     return scenery;
 }
 
+namespace {
+
+std::optional<level::Creature> creature_of(const formats::TerrainPlacement& placement, std::uint32_t number,
+                                           const formats::RecordTable& monsters, const data::BodyTable& bodies,
+                                           const level::GearTables* gear, const GroundAt& ground) {
+    if (placement.number <= 0 || placement.number > 0xFFFF) {
+        return std::nullopt;
+    }
+    return level::spawned({static_cast<std::uint16_t>(placement.number), placement.position, placement.angles,
+                           static_cast<std::uint32_t>(placement.spawn_flags), number, placement.spawn_option},
+                          monsters, bodies, true,
+                          [&](const formats::Vec3& place) {
+                              return std::optional(formats::Vec3{place.x, ground(place.x, place.z), place.z});
+                          },
+                          gear);
+}
+
+} // namespace
+
+std::vector<PlacedCreature> placed_creatures_of(std::span<const formats::TerrainPlacement> placements,
+                                                const formats::RecordTable& monsters, const data::BodyTable& bodies,
+                                                const level::GearTables* gear, const GroundAt& ground) {
+    std::vector<PlacedCreature> placed;
+    std::uint32_t next_number = level::first_placed_creature;
+    for (const auto& placement : placements) {
+        if (placement.kind != formats::TerrainPlacement::Kind::Monster) {
+            continue;
+        }
+        const std::uint32_t number = next_number++;
+        const auto block = block_at(placement.position);
+        if (!made(placement) || !block) {
+            continue;
+        }
+        if (auto creature = creature_of(placement, number, monsters, bodies, gear, ground)) {
+            placed.push_back({*block, std::move(*creature)});
+        }
+    }
+    return placed;
+}
+
 Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                             const formats::TerrainGrid& grid, const MonsterTables& tables, const ShadeAt& shade_at) {
     const auto corner = corner_of(block);
-    const level::RestingPosition on_the_ground = [&](const formats::Vec3& place) {
-        return std::optional(
-            formats::Vec3{place.x, height_at(grid, place.x - corner.x, place.z - corner.z), place.z});
-    };
+    const auto ground = [&](float x, float z) { return height_at(grid, x - corner.x, z - corner.z); };
     Monsters monsters;
     std::uint32_t next_number = level::first_placed_creature;
     for (const auto& placement : placements) {
@@ -200,12 +258,7 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
         if (!made(placement) || !inside(placement.position, corner)) {
             continue;
         }
-        const auto creature =
-            placement.number <= 0 || placement.number > 0xFFFF
-                ? std::nullopt
-                : level::spawned({static_cast<std::uint16_t>(placement.number), placement.position, placement.angles,
-                                  static_cast<std::uint32_t>(placement.spawn_flags), number, placement.spawn_option},
-                                 tables.monsters, tables.bodies, true, on_the_ground, tables.gear);
+        const auto creature = creature_of(placement, number, tables.monsters, tables.bodies, tables.gear, ground);
         if (!creature) {
             ++monsters.refused;
             continue;
@@ -227,6 +280,7 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
         const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature->kind));
         measure(monster, *bounds_vertices, static_cast<float>(std::max(kind.radius, 0)), shade_at, grid, corner);
         monsters.monsters.push_back(monster);
+        monsters.numbers.push_back(number);
         if (!creature->swaps.empty() && tables.dressed_can_be_had &&
             tables.dressed_can_be_had(creature->body, creature->swaps)) {
             monsters.dressed.push_back({monsters.monsters.size() - 1, creature->swaps});

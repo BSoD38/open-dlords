@@ -30,6 +30,7 @@ constexpr std::int32_t this_level = 2;
 constexpr std::uint8_t delay = 0x21;
 constexpr std::uint8_t go_to_waypoint = 0x25;
 constexpr std::uint8_t set_mode = 0x26;
+constexpr std::uint8_t go_to_position = 0x6E;
 
 level::Creature creature_at(float x, float z) {
     level::Creature creature;
@@ -299,4 +300,28 @@ TEST_CASE("a creature goes up a step within a moment, not at once") {
     CHECK(lowest == doctest::Approx((-16.0F + level::rest_before_a_plane) * units));
     CHECK(last == doctest::Approx(level::rest_before_a_plane * units));
     CHECK(living.from(living.paths.position(1)) <= level::Walk::arrival);
+}
+
+TEST_CASE("on the overworld a character goes where its script sends it in the open, and nobody strolls") {
+    const level::Paths paths([](const Vec3&) { return 2000.0F; });
+    const auto after = [&](std::optional<ScriptBuilder> script) {
+        auto made = creature_at(0, 0);
+        made.position.y = 2000.0F;
+        level::ActingCreature creature(
+            made, kind_of(64), 300.0F,
+            script ? std::optional(level::CharacterScript(script->code, 0)) : std::nullopt);
+        std::minstd_rand random;
+        for (int i = 0; i < 300; ++i) {
+            creature.update(frame, paths, level::the_open, random);
+        }
+        return creature.position();
+    };
+    // In tenths of 1024 world units.
+    const auto there = after(ScriptBuilder().then(go_to_position, {level::the_open, 50, 0, -30}));
+    CHECK(std::hypot(there.x - 5120.0F, there.z + 3072.0F) <= level::Walk::arrival);
+    CHECK(there.y == 2000.0F);
+    const Vec3 start{0, 2000, 0};
+    CHECK(after(ScriptBuilder().then(go_to_position, {this_level, 50, 0, -30})) == start);
+    CHECK(after(ScriptBuilder().then(go_to_waypoint, {level::the_open, 103})) == start);
+    CHECK(after(std::nullopt) == start);
 }

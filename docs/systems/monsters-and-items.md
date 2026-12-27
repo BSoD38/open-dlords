@@ -264,7 +264,7 @@ a segment, and numbers the monsters of the overworld as it makes them.
 
 The [viewer](../viewer.md#levels) draws the monsters and the items of a level and of the
 overworld. A monster plays animation 0 of its body, all those of one body in the same pose,
-and in a level one that is awake [goes about](creature-behaviour.md) in a pose of its own.
+and one that is awake [goes about](creature-behaviour.md) in a pose of its own.
 Both are lit as a prop without light factors of its own is. A piece that a monster holds is
 drawn at its bone in the body's pose, lit as the body is, and is culled on its own.
 `ModelRenderer` draws an instance whose world transform mirrors its model with the front-face

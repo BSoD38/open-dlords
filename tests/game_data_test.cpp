@@ -3527,6 +3527,100 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
     }
 }
 
+RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send them round its water, and none strolls") {
+    using odl::formats::Terrain;
+    using odl::formats::Vec3;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto bodies = odl::data::BodyTable::parse(
+            read_file(imported_from(root) / odl::data::BodyTable::file_name));
+        const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
+        const auto scripts = odl::formats::NpcPak::parse(read_file(root / "NPCDATA.PAK"));
+        const auto folder = odl::formats::TerrainFiles::find(root);
+        REQUIRE(folder);
+        const odl::formats::TerrainFiles terrain(*folder);
+        struct Block {
+            odl::formats::TerrainGrid grid;
+            odl::formats::TerrainQuadtree quadtree;
+        };
+        std::map<std::size_t, Block> blocks;
+        struct Place {
+            const Block* block = nullptr;
+            float x = 0;
+            float z = 0;
+        };
+        const auto place_at = [&](float x, float z) {
+            const auto along = [](float place) { return static_cast<std::size_t>(place / Terrain::block_size); };
+            const auto number = along(z) * Terrain::blocks_per_side + along(x);
+            auto found = blocks.find(number);
+            if (found == blocks.end()) {
+                found = blocks.emplace(number, Block{terrain.grid(number), terrain.quadtree(number)}).first;
+            }
+            return Place{&found->second, std::fmod(x, Terrain::block_size), std::fmod(z, Terrain::block_size)};
+        };
+        const auto ground_at = [&](float x, float z) {
+            const auto [block, within_x, within_z] = place_at(x, z);
+            return odl::terrain::height_at(block->grid, within_x, within_z);
+        };
+        const auto in_water = [&](float x, float z) {
+            const auto [block, within_x, within_z] = place_at(x, z);
+            const auto tile = [](float place) { return static_cast<std::size_t>(place / Terrain::cell_size) / 2; };
+            const auto tile_x = tile(within_x);
+            const auto tile_z = tile(within_z);
+            return block->quadtree.tiles[tile_z * odl::formats::TerrainQuadtree::tiles_per_side + tile_x].water &&
+                   block->grid.at(tile_x * 2 + 1, tile_z * 2 + 1).water_height > ground_at(x, z);
+        };
+        const odl::level::Paths paths([&](const Vec3& feet) { return ground_at(feet.x, feet.z); });
+
+        std::size_t characters = 0;
+        std::size_t others = 0;
+        std::size_t walked = 0;
+        std::size_t left_their_blocks = 0;
+        for (const auto& [block, creature] : odl::terrain::placed_creatures_of(terrain.placements(), monsters, bodies,
+                                                                               nullptr, ground_at)) {
+            CAPTURE(creature.number);
+            if (creature.unseen || creature.dormant) {
+                continue;
+            }
+            const auto kind = MonsterRecord::parse(monsters.record(creature.kind));
+            ++(kind.npc != 0 ? characters : others);
+            REQUIRE(kind.npc != 0);
+            odl::level::CharacterScript script(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
+                                               static_cast<std::int32_t>(creature.instance));
+            std::minstd_rand random(creature.number);
+            auto alone = script;
+            for (int step = 0; step < 30; ++step) {
+                alone.update(1.0F / 30.0F, [](float) { return false; }, random);
+            }
+            const bool strolls = alone.orders().mode == odl::level::CharacterScript::goes_about &&
+                                 !alone.orders().destination;
+            CHECK(!strolls);
+            odl::level::ActingCreature acting(creature, kind, 300.0F, std::move(script));
+            float farthest = 0.0F;
+            std::size_t steps_in_water = 0;
+            Vec3 last = acting.position();
+            for (int step = 0; step < 30 * 120; ++step) {
+                acting.update(1.0F / 30.0F, paths, odl::level::the_open, random);
+                const auto at = acting.position();
+                if (at.x != last.x || at.z != last.z) {
+                    steps_in_water += in_water(at.x, at.z);
+                    farthest =
+                        std::max(farthest, std::hypot(at.x - creature.position.x, at.z - creature.position.z));
+                }
+                last = at;
+            }
+            CHECK(!acting.gone());
+            CHECK(steps_in_water == 0);
+            walked += farthest > 1024.0F;
+            left_their_blocks += place_at(last.x, last.z).block != &blocks.at(block);
+        }
+        CHECK(characters == 69);
+        CHECK(others == 0);
+        CHECK(walked == 25);
+        CHECK(left_their_blocks >= 1);
+    }
+}
+
 RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its ground, the items at a height of their "
                   "own") {
     using odl::data::BodyTable;

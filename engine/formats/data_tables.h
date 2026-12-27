@@ -165,6 +165,8 @@ struct PropRecord {
         Sized = 0x02,
         // Set down on the ground when it is put in the open.
         Grounded = 0x20,
+        // Creatures collide with a cylinder round it, and with its triangles without it.
+        Round = 0x800,
         // Breaks when a member of the party strikes it: it turns on, as its second model.
         Breakable = 0x4000,
         // Starts switched off: the game does not draw the prop until something switches it on.
