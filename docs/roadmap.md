@@ -127,7 +127,8 @@
 - [ ] The weather of the Steam release beyond the model of its sky and the colour of its fog
 - [x] The game's camera: its perspective projection and the zoom of each release
       ([systems/camera.md](systems/camera.md))
-- [ ] Where the game's camera is placed and how it follows the party
+- [x] Where the game's camera is placed and how it follows the party
+      ([systems/camera.md](systems/camera.md#following-the-party))
 - [x] How the game draws the light of light sources on the overworld: on its ground, its
       water, its ground cover and what stands on it, and the light the party carries there
       ([systems/terrain-drawing.md](systems/terrain-drawing.md#lights),
