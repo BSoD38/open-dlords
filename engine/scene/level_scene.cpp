@@ -338,7 +338,7 @@ LevelScene::LevelScene(const render::Device& device, VkRenderPass render_pass, c
     }
 }
 
-void LevelScene::load(assets::Level level, float doors) {
+void LevelScene::load(assets::Level level, float doors, SegmentLogic* logic) {
     // The monsters look for ways in the level that they are in, on other threads.
     simulation_.reset();
     level_ = std::move(level);
@@ -346,9 +346,12 @@ void LevelScene::load(assets::Level level, float doors) {
     if (place) {
         level::mark_heavy(level_.doors, place->segment, place->number);
     }
-    logic_.emplace(install_, place ? std::optional(place->segment) : std::nullopt);
+    own_logic_.reset();
+    if (logic == nullptr) {
+        logic = &own_logic_.emplace(install_, place ? std::optional(place->segment) : std::nullopt);
+    }
     simulation_.emplace(level_.bsp, level_.navigation, level::MovingDoors(level_.bsp, level_.doors, doors),
-                        static_cast<std::uint32_t>(place ? place->number : 0), logic_->flags(), logic_->events());
+                        static_cast<std::uint32_t>(place ? place->number : 0), logic->flags(), logic->events());
     if (effects_) {
         effects_->clear();
     }

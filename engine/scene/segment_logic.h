@@ -25,18 +25,21 @@ namespace odl::scene {
 // What has happened in a segment, and what makes things happen there.
 class SegmentLogic {
 public:
-    // Nothing ever happens in a level that no segment has.
-    SegmentLogic(const assets::Install& install, std::optional<std::size_t> segment);
+    // Nothing ever happens in a level that no segment has. With `flags`, which have to outlive it,
+    // it goes by what has happened in the world so far, and not by flags of its own.
+    SegmentLogic(const assets::Install& install, std::optional<std::size_t> segment,
+                 simulation::WorldFlags* flags = nullptr);
     // The events read the rest of it.
     SegmentLogic(const SegmentLogic&) = delete;
     SegmentLogic& operator=(const SegmentLogic&) = delete;
 
-    simulation::WorldFlags& flags() { return flags_; }
+    simulation::WorldFlags& flags() { return *flags_; }
     // Null where nothing happens.
     simulation::SceneEvents* events() { return events_ ? &*events_ : nullptr; }
 
 private:
-    simulation::WorldFlags flags_;
+    simulation::WorldFlags own_flags_;
+    simulation::WorldFlags* flags_;
     std::optional<assets::SceneLogic> logic_;
     std::optional<simulation::SceneEvents> events_;
 };

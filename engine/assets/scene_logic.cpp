@@ -11,14 +11,19 @@ namespace odl::assets {
 
 std::optional<SceneLogic> scene_logic(const Install& install, std::size_t segment) {
     const auto number = std::to_string(segment);
+    // The Steam release keeps them in a folder of their own.
+    const auto read = [&](const std::string& name) {
+        const auto in_the_folder = "SceneData/" + name;
+        return install.read(install.find(in_the_folder) ? in_the_folder : name);
+    };
     const auto table = [&](const std::string& kind) {
-        return install.read("D6" + kind + (segment < 10 ? "0" : "") + number + ".DAT");
+        return read("D6" + kind + (segment < 10 ? "0" : "") + number + ".DAT");
     };
     try {
         return SceneLogic{{formats::SceneBounds::parse(table("BOUN")), formats::SceneSpecials::parse(table("SPEC")),
                            formats::SceneSwitches::parse(table("SWIT")), formats::SceneTraps::parse(table("TRAP")),
                            formats::SceneTriggers::parse(table("TRIG"))},
-                          formats::EventScripts::parse(install.read("EVENTS.DCL"), install.read("EVENTS.COD"))};
+                          formats::EventScripts::parse(read("EVENTS.DCL"), read("EVENTS.COD"))};
     } catch (const std::exception& error) {
         install.report("nothing happens in segment " + number + ", " + error.what());
         return std::nullopt;

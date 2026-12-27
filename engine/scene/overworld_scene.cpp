@@ -70,13 +70,14 @@ glm::mat4 to_world(const model::Matrix& transform) {
 } // namespace
 
 OverworldScene::OverworldScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
-                               const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery)
+                               const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery,
+                               simulation::WorldFlags* flags)
     : install_(install), tables_(tables), models_(models), steam_release_(install.is_steam_release()),
       rules_(steam_release_ ? terrain::steam_rules : terrain::collectors_rules),
       party_light_(steam_release_ ? terrain::steam_party_light : terrain::collectors_party_light),
       settings_(overworld_settings(tables.segments)), files_(assets::overworld_files(install)),
       renderer_(device, render_pass), scenery_(device, render_pass), sky_(device, render_pass, install),
-      has_scenery_(with_scenery && models != nullptr && tables.prop_kinds),
+      has_scenery_(with_scenery && models != nullptr && tables.prop_kinds), flags_(flags),
       loader_(terrain::BlockSource::reading(files_), assets::ground_noise(install),
               scenery_source(models)),
       effects_(device, render_pass, install, tables.effects, models) {
@@ -106,7 +107,7 @@ std::optional<terrain::ScenerySource> OverworldScene::scenery_source(const asset
 }
 
 Cast OverworldScene::populate(const assets::ModelLibrary& models) {
-    logic_.emplace(install_, segment);
+    logic_.emplace(install_, segment, flags_);
     simulation_.emplace(
         [this](const formats::Vec3& feet, const simulation::Obstacles& obstacles) {
             return land_.floor_under(feet, obstacles);
@@ -170,6 +171,7 @@ void OverworldScene::drop(std::uint32_t block) {
     if (simulation_) {
         simulation_->obstacles().drop_props(block);
     }
+    placed_props_.erase(block);
     if (const auto dropped = block_emitters_.extract(block)) {
         for (const auto id : dropped.mapped()) {
             effects_.remove_emitter(id);
@@ -218,6 +220,11 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
     renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
     scenery_.set_block(block.number, block.scenery.props, block.scenery.lights);
     scenery_.set_placed(block.number, block.placed.props, block.placed.lights);
+    auto& placed = placed_props_[block.number];
+    placed.clear();
+    for (const auto& prop : block.placed.props) {
+        placed.push_back({prop.object, prop.centre, prop.radius});
+    }
     scenery_.set_monsters(block.number, block.monsters.monsters, block.monsters.pieces, block.monsters.dressed);
     scenery_.set_items(block.number, block.items.items);
     scenery_.set_cover(block.number, block.cover.sprites);
@@ -225,6 +232,24 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
     if (simulation_) {
         add_solids(block);
         settle(block.number, std::move(block.monsters));
+    }
+}
+
+std::vector<OverworldScene::PlacedProp> OverworldScene::usable_props() const {
+    std::vector<PlacedProp> usable;
+    for (const auto& [block, props] : placed_props_) {
+        for (const auto& prop : props) {
+            if (simulation_ && simulation_->can_use(prop.object)) {
+                usable.push_back(prop);
+            }
+        }
+    }
+    return usable;
+}
+
+void OverworldScene::use(std::uint32_t object) {
+    if (simulation_) {
+        simulation_->use(object, seconds_);
     }
 }
 

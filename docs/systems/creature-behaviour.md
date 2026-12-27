@@ -317,9 +317,6 @@ Not as in the game:
 - A creature without a way to where its script sends it stays, and looks again each second.
 - A creature forgets somebody it has no way to only when it does not notice them just then.
   In the game it would forget them and notice them again, over and over.
-- The doors of a level open and shut all at once, and the waypoints at them with them.
-  Creatures see and walk through the doors as those stand. In the game an event opens each
-  door by itself.
 - A dead creature is gone at once after its five seconds. The game fades it, and five bodies
   go after a tenth of a second. Some big bodies do not flinch at a small loss.
 - Where a prop that moves is, creatures learn ten times a second, and as often they look

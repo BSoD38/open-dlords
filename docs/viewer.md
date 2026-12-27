@@ -192,9 +192,9 @@ The level's doors are shut, as its files have them, until F opens them: each the
 rotates the way the game moves it
 ([systems/level-drawing.md](systems/level-drawing.md#doors)), and a prop is lit by a light
 that an open door no longer occludes. In the game an event moves a door, each at the speed
-its trigger gives it. The events that the viewer runs move no doors: it moves all those of a
-level together, at the speed that most of the game's triggers give, and a door that rotates
-without end rotates for as long as the doors are open.
+its trigger gives it, and the events that the viewer runs do so too, as the camera sets them
+off. F moves all those of a level together, at the speed that most of the game's triggers
+give, and a door that rotates without end rotates for as long as the doors are open.
 
 A prop is off as the game makes it, a chest shut and a lever up, and loops the animation it
 starts in ([systems/prop-animation.md](systems/prop-animation.md)): the blades of a trap
@@ -335,11 +335,10 @@ What is not there yet:
   dark as its lightmaps make it.
 - The lights of the objects that the game's events set circling.
 - The game's colours for a camera under water.
-- Doors moved by the game's events, one at a time, and what is in a door's way: the viewer's
-  doors go through anything.
+- What is in a door's way: the viewer's doors go through anything.
 - What a chest holds, what a trap does, and most of what events do: of the scene logic the
-  viewer runs what [wakes creatures and moves
-  switches](systems/scene-logic.md#what-the-code-here-does).
+  viewer runs what [wakes creatures and moves switches and
+  doors](systems/scene-logic.md#what-the-code-here-does).
 - The sprites that go with a prop. Its flame is drawn, as the [emitter](#effects) it
   carries, and so are the leaves of a tree in a pot.
 - What a monster does once it has reached somebody, what a character has to say, and

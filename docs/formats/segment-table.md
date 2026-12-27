@@ -376,12 +376,21 @@ counts from a pointer (`03350ba0`) that no other instruction touches.
 The routine that changes segment (1.5C `004442f0`) runs the loader and then:
 
 1. If a position came with the change (`006a33e4` set, position at `0315e550`), that
-   position replaces the arrival. The routine that asks for the change takes a segment, a
-   level and a position (`0045f830`), and the position is relative to the origin of that
-   level (`006a33d8`).
+   position replaces the arrival, and the heading is the one that the member whom the player
+   leads had before the change. A position comes from [event opcode
+   42](scene-tables.md#event-scripts-eventsdcl-and-eventscod), and from a routine that takes
+   a segment, a level and a position (`0045f830`). It is relative to the origin of that
+   level (`006a33d8`), or of the overworld when the level is −1.
 2. Each member of the party is put at the position or near it and rotated to the heading
    (`00440d80`).
 3. The entry number goes back to 0.
+
+An event that asks for the change can name a switch of the new segment (`00603c1c`). Once
+the party is there the game gives that switch and its ring the position asked for, writes
+its flag and has the triggers that follow the flag take that for a change (`00454a20`).
+The game changes segment when the segment asked for (`006a33d4`) is not the one it is in
+(`006a33cc`), which the main loop looks at every frame (`004449a0`). No trigger of either
+release asks for the segment that it is in.
 
 In the Collector's Edition no instruction stores an entry number other than 0, apart from
 the two routines that take one from a network message (`004a0d00`, `004a2470`), and the

@@ -10,12 +10,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <utility>
 
 using namespace odl;
 using formats::Vec3;
+using simulation::SceneEvents;
 
 namespace {
 
@@ -34,13 +37,13 @@ constexpr float turn = 2.0F * std::numbers::pi_v<float>;
 
 float radians(float units) { return units * turn / data::SegmentArrival::heading_units_per_turn; }
 
-struct Spot {
+struct Arrival {
     Vec3 feet;
     float heading = 0;
 };
 
 // Where the party arrives in the segment of a level, if that is on this level.
-std::optional<Spot> arrival_on(const assets::Level& level, const data::SegmentTable& segments) {
+std::optional<Arrival> arrival_on(const assets::Level& level, const data::SegmentTable& segments) {
     const auto arrival = level.place ? segments.segment(level.place->segment).arrival_by(0) : std::nullopt;
     if (!arrival || level.bsp.models.empty()) {
         return std::nullopt;
@@ -50,11 +53,11 @@ std::optional<Spot> arrival_on(const assets::Level& level, const data::SegmentTa
     const auto& [low, high] = std::pair(level.bsp.models.front().mins, level.bsp.models.front().maxs);
     const auto at = feet * level_units_per_world_unit;
     const bool inside = at.x >= low.x && at.x <= high.x && at.z >= low.z && at.z <= high.z;
-    return inside ? std::optional(Spot{feet, static_cast<float>(arrival->heading)}) : std::nullopt;
+    return inside ? std::optional(Arrival{feet, static_cast<float>(arrival->heading)}) : std::nullopt;
 }
 
 // Some levels begin with waypoints that nothing leads to, outside their walls.
-Spot first_linked_waypoint(const assets::Level& level) {
+Arrival first_linked_waypoint(const assets::Level& level) {
     for (const auto& waypoint : level.navigation.nodes) {
         const auto link = std::ranges::find_if(
             waypoint.links, [](std::int16_t to) { return to != formats::LevelNavigation::none; });
@@ -67,46 +70,133 @@ Spot first_linked_waypoint(const assets::Level& level) {
     throw std::runtime_error(level.name + " has nowhere to start");
 }
 
-Spot arrival_on_the_overworld(const terrain::Land& land, const data::SegmentTable& segments) {
+Arrival arrival_on_the_overworld(const data::SegmentTable& segments) {
     const auto arrival = segments.segment(scene::OverworldScene::segment).arrival_by(0);
     if (!arrival) {
         throw std::runtime_error("the party arrives nowhere on the overworld");
     }
-    return {{static_cast<float>(arrival->x), static_cast<float>(land.height_at(arrival->x, arrival->z)),
-             static_cast<float>(arrival->z)},
+    return {{static_cast<float>(arrival->x), 0.0F, static_cast<float>(arrival->z)},
             static_cast<float>(arrival->heading)};
 }
 
 } // namespace
 
 Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start)
-    : steam_release_(game.install.is_steam_release()) {
+    : device_(device), render_pass_(render_pass), game_(game), start_(start),
+      steam_release_(game.install.is_steam_release()) {
     const auto& segments = game.tables.segments;
     if (start.level) {
-        level_.emplace(device, render_pass, game.install, &game.tables, &game.models);
-        level_->hour = start.hour;
-        level_->load(game.levels.load(game.levels.find(*start.level)));
+        enter(game.levels.load(game.levels.find(*start.level)));
         const auto arrival = arrival_on(level_->level(), segments);
-        auto [feet, heading] = arrival ? *arrival : first_linked_waypoint(level_->level());
-        if (const auto floor = simulation::floor_near(simulation().paths(), feet, 0.0F, farthest_floor)) {
-            feet.y = floor->height;
-        }
-        level_->lead(leaders_body, feet, heading);
+        const auto [feet, heading] = arrival ? *arrival : first_linked_waypoint(level_->level());
+        stand({feet, heading}, true);
     } else {
-        overworld_.emplace(device, render_pass, game.install, game.tables, &game.models);
-        if (overworld_->simulation() == nullptr) {
-            throw std::runtime_error("the overworld needs the game's props and monsters");
-        }
-        overworld_->hour = start.hour;
-        const auto [feet, heading] = arrival_on_the_overworld(overworld_->land(), segments);
-        overworld_->lead(leaders_body, feet, heading);
-        overworld_->load_whole_view({feet.x, feet.y, feet.z});
+        enter_the_overworld();
+        const auto [feet, heading] = arrival_on_the_overworld(segments);
+        stand({feet, heading}, true);
     }
-    simulation().set_blocked_doors_try_again(start.blocked_doors_try_again);
+}
+
+SceneEvents* Play::events() {
+    if (level_ == nullptr) {
+        return overworld_->events();
+    }
+    return logic_ ? logic_->events() : nullptr;
+}
+
+void Play::enter(assets::Level level) {
+    if (level.place && !logic_) {
+        logic_.emplace(game_.install, level.place->segment, &flags_);
+    }
+    auto& scene = levels_[level.place ? level.place->number : 0];
+    scene = std::make_unique<scene::LevelScene>(device_, render_pass_, game_.install, &game_.tables, &game_.models);
+    scene->hour = start_.hour;
+    scene->load(std::move(level), 0.0F, logic_ ? &*logic_ : nullptr);
+    scene->simulation().set_blocked_doors_try_again(start_.blocked_doors_try_again);
+    level_ = scene.get();
+}
+
+void Play::enter_the_overworld() {
+    overworld_.emplace(device_, render_pass_, game_.install, game_.tables, &game_.models, true, &flags_);
+    if (overworld_->simulation() == nullptr) {
+        throw std::runtime_error("the overworld needs the game's props and monsters");
+    }
+    overworld_->hour = start_.hour;
+}
+
+void Play::stand(Spot spot, bool onto_the_ground) {
+    if (level_ == nullptr) {
+        spot.feet.y = static_cast<float>(overworld_->land().height_at(spot.feet.x, spot.feet.z));
+    } else if (const auto floor = onto_the_ground
+                                      ? simulation::floor_near(simulation().paths(), spot.feet, 0.0F, farthest_floor)
+                                      : std::nullopt) {
+        spot.feet.y = floor->height;
+    }
+    if (auto* leader = simulation().leader()) {
+        leader->movement.put(spot.feet);
+        leader->movement.face(spot.heading);
+    } else if (level_ != nullptr) {
+        level_->lead(leaders_body, spot.feet, spot.heading);
+    } else {
+        overworld_->lead(leaders_body, spot.feet, spot.heading);
+    }
+    if (level_ == nullptr) {
+        overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
+    }
+    camera_.jump();
     follow(0.0F, false);
 }
 
-float Play::scene_units() const { return level_ ? level_units_per_world_unit : 1.0F; }
+void Play::move(const SceneEvents::Moved& moved) {
+    const float heading = leader().movement.heading();
+    const auto place = level_ != nullptr ? level_->level().place : std::nullopt;
+    if (place && moved.level > 0 && static_cast<std::size_t>(moved.level) != place->number) {
+        const auto number = static_cast<std::size_t>(moved.level);
+        if (const auto been_on = levels_.find(number); been_on != levels_.end()) {
+            level_ = been_on->second.get();
+        } else {
+            try {
+                enter(game_.levels.load(assets::LevelPlace{place->segment, number}));
+            } catch (const std::exception& error) {
+                game_.install.report("an event leads to level " + std::to_string(number) + ": " + error.what());
+                return;
+            }
+        }
+    }
+    stand({moved.position, heading}, moved.onto_the_ground);
+}
+
+void Play::travel(const SceneEvents::Journey& journey) {
+    const auto& segments = game_.tables.segments.segments;
+    const auto segment = static_cast<std::size_t>(journey.segment);
+    const float heading = leader().movement.heading();
+    std::optional<assets::Level> level;
+    if (segment != scene::OverworldScene::segment) {
+        const auto levels = journey.segment > 0 && segment < segments.size() ? segments[segment].levels.size() : 0;
+        const auto asked_for = static_cast<std::size_t>(std::max(journey.level, 0));
+        try {
+            level = game_.levels.load(assets::LevelPlace{segment, asked_for >= 1 && asked_for <= levels ? asked_for : 1});
+        } catch (const std::exception& error) {
+            game_.install.report("an event leads to segment " + std::to_string(journey.segment) + ": " + error.what());
+            return;
+        }
+    }
+    level_ = nullptr;
+    levels_.clear();
+    logic_.reset();
+    overworld_.reset();
+    if (level) {
+        enter(std::move(*level));
+    } else {
+        enter_the_overworld();
+    }
+    stand({journey.position, heading}, true);
+    if (auto* there = events(); there != nullptr && journey.turned) {
+        there->turn_switch(*journey.turned, journey.on);
+    }
+}
+
+float Play::scene_units() const { return level_ != nullptr ? level_units_per_world_unit : 1.0F; }
 
 glm::dvec3 Play::camera_position() const {
     const auto position = camera_.position() * scene_units();
@@ -122,16 +212,24 @@ void Play::follow(float seconds, bool holds_the_swing) {
                                 movement.look(),
                                 movement.motion() == Motion::Walks || movement.motion() == Motion::Runs,
                                 movement.in_the_air()};
-    camera_.update(seconds, whom, level_ ? level_->barriers() : overworld_->barriers(), holds_the_swing);
+    camera_.update(seconds, whom, level_ != nullptr ? level_->barriers() : overworld_->barriers(), holds_the_swing);
 }
 
 void Play::advance(float seconds, const Controls::Input& input) {
     simulation().steer(input.steering);
-    if (level_) {
+    if (level_ != nullptr) {
         level_->advance(seconds, camera_position(), std::nullopt);
     } else {
         overworld_->advance(seconds, camera_position(), std::nullopt);
         overworld_->stream(camera_position(), blocks_taken_a_frame);
+    }
+    if (auto* here = events()) {
+        if (const auto moved = here->take_party_move()) {
+            move(*moved);
+        }
+        if (const auto journey = here->take_journey()) {
+            travel(*journey);
+        }
     }
     camera_.zoom(input.zoom);
     camera_.swing(input.swing);
@@ -157,9 +255,15 @@ void Play::use_what_is_ahead() {
         return nearer;
     };
     std::optional<std::uint32_t> prop;
-    if (level_) {
+    if (level_ != nullptr) {
         for (const auto& usable : level_->usable_props()) {
             if (is_nearest(in_reach(usable.sphere->centre, usable.sphere->radius))) {
+                prop = usable.object;
+            }
+        }
+    } else {
+        for (const auto& usable : overworld_->usable_props()) {
+            if (is_nearest(in_reach(usable.centre, usable.radius))) {
                 prop = usable.object;
             }
         }
@@ -173,8 +277,10 @@ void Play::use_what_is_ahead() {
     }
     if (character != nullptr) {
         character->life.speak();
-    } else if (prop) {
+    } else if (prop && level_ != nullptr) {
         level_->use(*prop);
+    } else if (prop) {
+        overworld_->use(*prop);
     }
 }
 
@@ -182,7 +288,7 @@ void Play::move_doors() { simulation().open_doors(!simulation().doors().are_open
 
 void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
     const float aspect = platform::aspect(extent);
-    const float farthest = level_ ? farthest_in_a_level : static_cast<float>(overworld_->view_distance);
+    const float farthest = level_ != nullptr ? farthest_in_a_level : static_cast<float>(overworld_->view_distance);
     const auto ahead = camera_.ahead();
     const scene::Camera camera{
         render::ModelRenderer::perspective(
@@ -192,7 +298,7 @@ void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
         camera_position()};
     const auto& movement = leader().movement;
     const scene::LightBearer bearer{movement.drawn_feet() * scene_units(), radians(movement.heading())};
-    if (level_) {
+    if (level_ != nullptr) {
         level_->draw(commands, extent, camera, bearer);
     } else {
         overworld_->draw(commands, extent, camera, bearer);
@@ -200,5 +306,5 @@ void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
 }
 
 render::Colour Play::clear_colour() const {
-    return scene::clear_colour(level_ ? level_->fog() : std::optional(overworld_->fog(camera_position())));
+    return scene::clear_colour(level_ != nullptr ? level_->fog() : std::optional(overworld_->fog(camera_position())));
 }

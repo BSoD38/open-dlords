@@ -36,6 +36,11 @@ EventScripts::Instruction instruction(std::uint16_t opcode, std::vector<std::uin
     return {opcode, false, std::move(arguments), jump};
 }
 
+// One that takes time.
+EventScripts::Instruction waits(std::uint16_t opcode, std::vector<std::uint16_t> arguments) {
+    return {opcode, true, std::move(arguments), std::nullopt};
+}
+
 // Every event does one thing with the arguments of its trigger.
 EventScripts events() {
     EventScripts scripts;
@@ -63,6 +68,17 @@ EventScripts events() {
     // Passes over what it does not know, and jumps on.
     add("jump", {instruction(29, {0, 1}), instruction(EventScripts::Jump, {}, 3),
                  instruction(EventScripts::SetState, {1, 3}), instruction(EventScripts::SetState, {2, 3})});
+    // Each sets a flag once it goes on: for a wait the second of two.
+    add("wait", {instruction(EventScripts::SetState, {1, 3}), waits(EventScripts::Wait, {0}),
+                 instruction(EventScripts::SetState, {2, 3})});
+    add("open", {waits(EventScripts::OpenDoor, {0, 1, 2, 3}), instruction(EventScripts::SetState, {4, 5})});
+    add("shut", {waits(EventScripts::ShutDoor, {0, 1, 2, 3}), instruction(EventScripts::SetState, {4, 5})});
+    add("open two", {waits(EventScripts::OpenDoors, {0, 1, 2, 3, 4}), instruction(EventScripts::SetState, {5, 6})});
+    add("move", {waits(EventScripts::MoveDoor, {0, 1, 2, 3, 4, 5, 6}), instruction(EventScripts::SetState, {7, 8})});
+    add("rotate", {waits(EventScripts::RotateDoor, {0, 1, 2, 3, 4}), instruction(EventScripts::SetState, {5, 6})});
+    add("go", {instruction(EventScripts::MoveActor, {0, 1, 2, 3, 4})});
+    add("all go", {instruction(EventScripts::MoveParty, {0, 1, 2, 3, 4})});
+    add("leave", {instruction(EventScripts::ChangeSegment, {0, 1, 2, 3, 4, 5, 6, 7})});
     return scripts;
 }
 
@@ -115,24 +131,29 @@ struct Scene {
     }
 
     void start() { running.emplace(segment, tables, scripts, flags); }
-    void update(std::int32_t level = this_level) {
+    void update(std::int32_t level = this_level, float seconds = 0.0F) {
         if (!running) {
             start();
         }
-        running->update(level, occupants, [&](SceneObjectId id) { return gone.contains(id.value); });
+        running->update(seconds, level, occupants, [&](SceneObjectId id) { return gone.contains(id.value); });
+    }
+    // Has a trigger run that follows a flag.
+    void change(std::int32_t number) {
+        flags.set(segment, number, flag(number) == 0 ? 1 : 0);
+        update();
     }
     void member_at(float x) { occupants = {{{x, 50, 50}, std::nullopt}}; }
     std::int32_t flag(std::int32_t number) const { return flags.get(segment, number); }
-    std::vector<std::uint32_t> woken() {
+    std::vector<std::uint32_t> woken(std::uint32_t level = this_level) {
         std::vector<std::uint32_t> ids;
-        for (const auto id : running->take_outcome().woken) {
+        for (const auto id : running->take_outcome(level).woken) {
             ids.push_back(id.value);
         }
         return ids;
     }
     std::vector<std::pair<std::uint32_t, bool>> switched() {
         std::vector<std::pair<std::uint32_t, bool>> props;
-        for (const auto& [object, on] : running->take_outcome().switched) {
+        for (const auto& [object, on] : running->take_outcome(this_level).switched) {
             props.emplace_back(object.value, on);
         }
         return props;
@@ -223,15 +244,15 @@ TEST_CASE("an area runs its trigger for everyone inside, or for a member only as
     scene.area(0, scene.trigger("wake", {2}, 0, SceneRepeat::Always, Condition::Rising));
     scene.occupants = {{{50, 50, 50}, std::nullopt}, {{60, 50, 50}, sleeper}, {{600, 50, 50}, prop}};
     scene.update();
-    CHECK(scene.woken() == Ids{100001, 100001, 100002});
+    CHECK(scene.woken(1) == Ids{100001, 100001, 100002});
     scene.update();
-    CHECK(scene.woken() == Ids{100001, 100001});
+    CHECK(scene.woken(1) == Ids{100001, 100001});
     scene.member_at(500);
     scene.update();
     CHECK(scene.woken().empty());
     scene.member_at(50);
     scene.update();
-    CHECK(scene.woken() == Ids{100001, 100002});
+    CHECK(scene.woken(1) == Ids{100001, 100002});
 }
 
 TEST_CASE("a special holds once every creature that it names is gone") {
@@ -335,7 +356,7 @@ TEST_CASE("the trap of a prop that is opened sets its flag, once") {
     CHECK(scene.flag(5) == 0);
     CHECK(scene.running->operate(prop));
     scene.update();
-    const auto outcome = scene.running->take_outcome();
+    const auto outcome = scene.running->take_outcome(this_level);
     CHECK(outcome.opened == std::vector{prop});
     CHECK(outcome.woken == std::vector<SceneObjectId>{{200007}});
     scene.flags.set(segment, 5, 0);
@@ -467,7 +488,7 @@ TEST_CASE("an event that sets a switch has the triggers of its flag run even if 
     CHECK(scene.woken() == Ids{200007});
     scene.flags.set(segment, 1, 1);
     scene.update();
-    const auto outcome = scene.running->take_outcome();
+    const auto outcome = scene.running->take_outcome(this_level);
     CHECK(outcome.switched.empty());
     CHECK(outcome.woken.size() == 1);
     scene.flags.set(segment, 2, 1);
@@ -501,5 +522,166 @@ TEST_CASE("scene logic that is broken or runs in circles comes to an end") {
     scene.running->operate(prop);
     scene.running->operate({200023});
     CHECK(scene.flag(7) == 1);
-    CHECK(scene.woken().empty());
+    CHECK(scene.woken(1).empty());
+}
+
+TEST_CASE("an event waits for as long as it says, and then goes on") {
+    Scene scene;
+    scene.trigger("wait", {500, 1, 2, 1}, 9);
+    scene.change(9);
+    CHECK(scene.flag(1) == 1);
+    scene.update(this_level, 0.4F);
+    CHECK(scene.flag(2) == 0);
+    scene.update(this_level, 0.2F);
+    CHECK(scene.flag(2) == 1);
+}
+
+TEST_CASE("an event sends a door on its way and goes on once it has arrived") {
+    constexpr SceneObjectId door{200031};
+    for (const bool opens : {true, false}) {
+        Scene scene;
+        scene.trigger(opens ? "open" : "shut", {200031, 6, 12, 0, 5, 1}, 9);
+        scene.change(9);
+        CHECK(scene.running->take_outcome(1).doors.empty());
+        CHECK(scene.running->take_outcome(this_level).doors ==
+              std::vector<SceneEvents::SentDoor>{{door, std::nullopt, opens, 6.0F, std::nullopt}});
+        scene.update(this_level, 10.0F);
+        CHECK(scene.flag(5) == 0);
+        scene.running->door_arrived({200099}, opens, true);
+        CHECK(scene.flag(5) == 0);
+        scene.running->door_arrived(door, opens, true);
+        CHECK(scene.flag(5) == 1);
+        // The waypoint at it is shut with the door.
+        CHECK(scene.running->take_outcome(this_level).waypoints ==
+              std::vector<SceneEvents::DoorWaypoint>{{door, 12, !opens}});
+    }
+}
+
+TEST_CASE("two doors go together, the second in the level of the first") {
+    Scene scene;
+    scene.trigger("open two", {200031, 700032, 4, 12, 0, 5, 1}, 9);
+    scene.change(9);
+    CHECK(scene.running->take_outcome(this_level).doors ==
+          std::vector<SceneEvents::SentDoor>{{{200031}, SceneObjectId{200032}, true, 4.0F, std::nullopt}});
+    scene.running->door_arrived({200032}, true, true);
+    CHECK(scene.flag(5) == 0);
+    scene.running->door_arrived({200031}, true, true);
+    CHECK(scene.flag(5) == 1);
+    CHECK(scene.running->take_outcome(this_level).waypoints ==
+          std::vector<SceneEvents::DoorWaypoint>{{{200031}, 12, false}});
+}
+
+TEST_CASE("an event that sends a door takes it from the event that was waiting for it") {
+    Scene scene;
+    scene.trigger("open", {200031, 4, 0, 0, 5, 1}, 9);
+    scene.trigger("shut", {200031, 4, 0, 0, 6, 1}, 10);
+    scene.change(9);
+    scene.change(10);
+    scene.running->door_arrived({200031}, false, true);
+    CHECK(scene.flag(6) == 1);
+    scene.running->door_arrived({200031}, true, true);
+    CHECK(scene.flag(5) == 0);
+    CHECK(scene.running->take_outcome(this_level).waypoints.empty());
+}
+
+TEST_CASE("a door is moved a limited way, and the other way once it is at an end") {
+    constexpr SceneObjectId door{200031};
+    Scene scene;
+    scene.trigger("move", {200031, 3, 12, 8, 0, 0, 0, 5, 1}, 9);
+    const auto sent = [&] {
+        scene.change(9);
+        const auto doors = scene.running->take_outcome(this_level).doors;
+        REQUIRE(doors.size() == 1);
+        return doors.front();
+    };
+    // As far as three frames of the game take it at 35 ms each.
+    CHECK(sent() == SceneEvents::SentDoor{door, std::nullopt, true, 3.0F, 9.0F});
+    scene.running->door_arrived(door, true, false);
+    CHECK(scene.flag(5) == 1);
+    CHECK(scene.running->take_outcome(this_level).waypoints.empty());
+    CHECK(sent().open);
+    scene.running->door_arrived(door, true, true);
+    CHECK(scene.running->take_outcome(this_level).waypoints ==
+          std::vector<SceneEvents::DoorWaypoint>{{door, 12, false}});
+    CHECK(!sent().open);
+    // One that was blocked has turned round.
+    scene.running->door_arrived(door, true, false);
+    CHECK(sent().open);
+}
+
+TEST_CASE("an event puts whoever set it off elsewhere in the segment, or the whole party") {
+    Scene scene;
+    const auto to_another_level = scene.trigger("go", {100, 200, 300, 3, 1}, 9);
+    scene.area(0, to_another_level, Watch::Creature);
+    scene.trigger("all go", {1, 2, 3, -1, 0}, 10);
+    const SceneEvents::Moved there{std::nullopt, 3, {100, 200, 300}, true};
+
+    // Nobody set this one off.
+    scene.change(9);
+    CHECK(!scene.running->take_party_move());
+    CHECK(scene.running->take_outcome(this_level).moved.empty());
+
+    scene.member_at(50);
+    scene.update();
+    CHECK(scene.running->take_party_move() == there);
+    CHECK(!scene.running->take_party_move());
+
+    scene.occupants = {{{50, 50, 50}, sleeper}};
+    scene.update();
+    CHECK(!scene.running->take_party_move());
+    auto of_the_creature = there;
+    of_the_creature.creature = sleeper;
+    CHECK(scene.running->take_outcome(this_level).moved == std::vector{of_the_creature});
+
+    scene.occupants.clear();
+    scene.change(10);
+    CHECK(scene.running->take_party_move() ==
+          SceneEvents::Moved{std::nullopt, SceneBounds::terrain, {1, 2, 3}, false});
+}
+
+TEST_CASE("an event sends the party to another segment, where a switch takes a position as it arrives") {
+    Scene scene;
+    scene.trigger("leave", {36, 1, 5, 0, 1, -45056, 1024, 4736}, 9);
+    scene.trigger("leave", {0, -1, -1, 1, 1, 329216, 0, 1402112}, 10);
+    scene.update();
+    CHECK(!scene.running->take_journey());
+    scene.change(9);
+    CHECK(scene.running->take_journey() == SceneEvents::Journey{36, 1, {-45056, 1024, 4736}, 5, false});
+    CHECK(!scene.running->take_journey());
+    scene.change(10);
+    CHECK(scene.running->take_journey() ==
+          SceneEvents::Journey{0, SceneBounds::terrain, {329216, 0, 1402112}, std::nullopt, true});
+
+    scene.add_switch(prop, 7, 0, true);
+    scene.start();
+    CHECK(scene.flag(7) == 1);
+    scene.running->turn_switch(1, false);
+    CHECK(scene.flag(7) == 0);
+    CHECK(scene.switched() == std::vector<std::pair<std::uint32_t, bool>>{{prop.value, false}});
+}
+
+TEST_CASE("a door goes on and on while a flag is set, and the event goes on once that is clear") {
+    constexpr SceneObjectId door{200031};
+    Scene scene;
+    // Towards open at a speed of 6, for as long as flag 4 is set.
+    scene.trigger("rotate", {200031, 6, 4, 0, 0, 5, 1}, 9);
+    scene.flags.set(segment, 4, 1);
+    scene.change(9);
+    CHECK(scene.running->take_outcome(this_level).doors ==
+          std::vector<SceneEvents::SentDoor>{{door, std::nullopt, true, 6.0F, std::nullopt, true}});
+    scene.update(this_level, 10.0F);
+    CHECK(scene.flag(5) == 0);
+    CHECK(scene.running->take_outcome(this_level).stopped.empty());
+    scene.flags.set(segment, 4, 0);
+    scene.update();
+    CHECK(scene.running->take_outcome(this_level).stopped == std::vector{door});
+    CHECK(scene.flag(5) == 1);
+
+    // With the flag clear the door stays, and the event does not wait.
+    scene.flags.set(segment, 5, 0);
+    scene.change(9);
+    const auto outcome = scene.running->take_outcome(this_level);
+    CHECK(outcome.doors.empty());
+    CHECK(outcome.stopped == std::vector{door});
+    CHECK(scene.flag(5) == 1);
 }

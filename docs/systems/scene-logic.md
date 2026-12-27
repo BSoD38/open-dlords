@@ -11,7 +11,13 @@ record sizes, and its run-time routines were not compared.
 | Test the specials | `0045c630` |
 | Run triggers whose state flag changed | `0045c090` |
 | Run an event | `004575d0` |
+| Queue an instruction that takes time | `00455d40` |
+| Carry out the queued instructions | `0045ae10` |
+| Drop the queued instructions of a door | `00455eb0` |
 | Resume an event after a timed action | `00456190` |
+| Put the actor elsewhere | `00457060` |
+| Put the party elsewhere | `004571b0` |
+| Change segment | `004442f0` |
 | Find what a creature can use | `00442700`, `00494bf0` |
 | Open a prop | `0053c3a0` |
 | Operate a switch | `00454d50` |
@@ -156,31 +162,91 @@ creature that set it off or none. Instructions run one after another:
 An event can call another trigger (opcode 55). The called trigger runs at once, inside the
 caller, and its repeat mode is applied afterwards.
 
+The queue has room for 128 instructions, and the game stops with `MAX QEVENTS` when it is
+full. An entry holds where the event goes on, the actor, and where the trigger keeps its
+arguments: an instruction that has something to remember writes it into the trigger's own
+record. Each frame the game carries out every entry, and an event goes on in the frame in
+which its instruction is done. A wait (opcode 7) is done in the frame whose time is at least
+what is left of it.
+
 The meanings of the opcodes read so far are in the format page. The editor's description of
 each event, kept in `EVENTS.DCL`, says what it is for; `dltool events` prints them.
 
+## Doors
+
+An instruction that moves a door stays on the queue until the door has arrived. Each frame
+it moves the door by the speed × the frame's milliseconds ÷ 35, the way
+[level-drawing.md](level-drawing.md#doors) describes, and starts the sound of the door with
+the first move. The last four of the trigger's arguments are its own: the sound, the handle
+of the sound that plays, whether that has started, and whether the door is on its way back.
+
+- Before an instruction that moves a door is queued, every queued one whose first door is
+  the same is dropped. A door does what it was told last, and the event that waited for it
+  before does not go on.
+- **Open or shut** (opcodes 5 and 6): once the door is at its end, the waypoint named is
+  opened or shut, the sound stops and the event goes on.
+- When the door has [crushed somebody](party-movement.md#doors), it goes all the way back
+  and then comes again.
+- **Two doors** (35 and 36) move together. The instruction is done when the first has
+  arrived, and both go back when either is blocked.
+- **A limited way** (47): the instruction adds the speed to the distance gone once a frame,
+  whatever the frame's time, and is done when that reaches the distance asked for. So the
+  door goes the whole distance at 35 ms a frame, and less far at a higher frame rate. A door
+  that meets its end first has arrived too: the direction among the arguments is then set to
+  shut after opening and to open after shutting, so that the trigger sends the door the
+  other way the next time. A door that is blocked has its direction turned round at once.
+- **While a flag is set** (105): the door moves the way its direction says in every frame in
+  which the flag is set, and is put back to where it is shut when it meets its end: towards
+  open it goes round and round, and towards shut it stays shut. Nothing turns it back when
+  it is blocked. The event goes on once the flag is clear, and the door stays where it is.
+  No trigger of either release calls the one event that has this instruction,
+  `@STATEROTENT`, so that the game never does any of it.
+
+## Going elsewhere
+
+Opcode 59 puts the actor at a position (`00457060`): it adds the origin of the level named,
+looks for a free spot near there, and puts the actor on the ground under it when the last
+argument says so. The levels of a segment are all loaded together, and this is how the party
+goes from one to another: a door or an area between two of them moves who comes. Opcode 111
+does the same with every member of the party (`004571b0`).
+
+Opcode 42 asks for another segment, and the game's main loop changes to it. The arrival is
+in [segment-table.md](../formats/segment-table.md#what-the-game-does-with-it). The scene
+tables of a segment are read from their files each time it is loaded (`0045c810`): its
+areas, switches and triggers are as the files have them again. The state flags of every
+segment stay as they were.
+
 ## What the code here does
 
-`odl::simulation::SceneEvents` runs the logic of one segment on one of its levels: the areas,
-the specials that wait for deaths, switches with their rings, traps as far as their flag, and
-triggers with their events. Of what an event does it does all that concerns flags, the
-records of the tables and dormant creatures. An event goes on at once where the game would
-wait, and passes over every other instruction. `odl::simulation::WorldFlags` has the state
-flags, which the [scripts of characters](npc-scripts.md#state-a-script-can-read-and-write)
-share.
+`odl::simulation::SceneEvents` runs the logic of one segment, on whichever of its levels the
+party is: the areas, the specials that wait for deaths, switches with their rings, traps as
+far as their flag, and triggers with their events. Of what an event does it does all that
+concerns flags, the records of the tables and dormant creatures, the waits, the doors of
+opcodes 5, 6, 35, 36, 47 and 105, and the moves of opcodes 42, 59 and 111. Opcode 105 is
+there for the sake of the whole, as no trigger uses it. It passes over every other
+instruction. What waits is on a queue as in the game, without its limit. What the
+events cannot do themselves they hand on: the doors to move, the waypoints to open or shut
+and the creatures to put elsewhere go to the level that they are on, and where the party is
+to go goes to [the program](party-movement.md#the-game-program).
+`odl::simulation::WorldFlags` has the state flags, which the [scripts of
+characters](npc-scripts.md#state-a-script-can-read-and-write) share.
 
 `odl::simulation::Simulation` is a level or the overworld with all that goes on in it: the
 scene logic, the [creatures](creature-behaviour.md#what-the-code-here-does), the
 [props](prop-animation.md#what-the-code-here-does) that turn or move and the
 [doors](level-drawing.md#doors). It wakes the creatures, turns the props and opens the
 containers that the scene logic says, and `use` has a member of the party use a prop. Which
-prop that is, it leaves to the caller. A long frame is run in steps of a thirtieth of a
+prop that is, it leaves to the caller. `odl::level::MovingDoors` moves each door that an
+event sends at the speed of that event, alone or with a second door, and the simulation
+tells the events when one has arrived. A long frame is run in steps of a thirtieth of a
 second.
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
-Not there: keys, specials about the clock and about items, the disarming of traps, and doors,
-messages, new monsters and everything else that events do.
+Not there: keys, specials about the clock and about items, the disarming of traps, the sounds
+of doors, messages, new monsters and everything else that events do. A door of opcode 47
+goes as far as it does in the game at 35 ms a frame, at any frame rate. A creature that an
+event sends to another level stays where it is.
 
 One rule of segment 45 is in the game's code and in no table: flag 137 is set once 126 and
 136 are. It is not there either.
@@ -188,7 +254,7 @@ One rule of segment 45 is in the game's code and in no table: flag 137 is set on
 ## Not yet known
 
 - Most event opcodes. The interpreter is one routine with a case for each.
+- The sounds of doors.
 - The disarming sequence of traps. What a trap launches when it goes off is with [the
   effects](effect-launching.md#props-and-places).
-- Where the segment number comes from when the player crosses into another segment.
 - Whether the Steam executable's routines behave the same.

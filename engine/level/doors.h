@@ -6,7 +6,9 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace odl::level {
@@ -77,22 +79,55 @@ enum class Clearance : std::uint8_t { Free, Waits, Blocked };
 using AskClearance = std::function<Clearance(const Door& door, const std::vector<ModelPlacement>& next,
                                              const formats::Vec3& by)>;
 
-// The doors of a level where they are at the moment.
-// shortcut: they open and shut all at once, at the speed that most of the game's triggers give
-// one; have each go by itself once events move them.
+// The doors of a level where they are at the moment, each on its way to where it was last sent.
 class MovingDoors {
 public:
+    // What most of the game's triggers give a door.
+    static constexpr float usual_speed = 4.0F;
+
+    // What a door is sent to do.
+    struct Order {
+        bool open = false;
+        // How far it moves in `seconds_per_door_speed`.
+        float speed = usual_speed;
+        // It goes no farther than this, and when it is blocked it turns round for good.
+        std::optional<float> at_most = {};
+        // It never arrives: once it is open it starts again from shut, and one that is blocked
+        // waits. It goes until `stop`, or until it is sent again.
+        bool on_and_on = false;
+    };
+    // A door that has done what it was sent to do.
+    struct Arrival {
+        // The id of the door.
+        std::uint32_t door = 0;
+        // The way it went last.
+        bool open = false;
+        // Whether it is as far that way as it goes.
+        bool at_the_end = false;
+
+        bool operator==(const Arrival&) const = default;
+    };
+
     MovingDoors() = default;
     // `open` goes from 0 for shut to 1. The level has to outlive it.
     MovingDoors(const formats::LevelBsp& bsp, std::vector<Door> doors, float open);
 
+    std::optional<std::size_t> with_id(std::uint32_t id) const;
+    // One by itself, as an event has it: one that rotates endlessly then does so either way. With
+    // `partner`, that one goes along, and both turn back when either is blocked.
+    void send(std::size_t door, const Order& order, std::optional<std::size_t> partner = std::nullopt);
+    // Has one stay where it is.
+    void stop(std::size_t door);
+    // All of them at once, at the usual speed.
     void open(bool wanted);
     // Whether any is, or is to be.
     bool are_open() const;
-    // Whether any is still on its way. One that rotates endlessly never arrives, and does not count.
+    // Whether any is still on its way. One that never arrives does not count.
     bool moving() const { return moving_; }
     // False when none has moved.
     bool update(float seconds, const AskClearance& ask = {});
+    // Of those that were sent by themselves, since the last call.
+    std::vector<Arrival> take_arrivals() { return std::exchange(arrivals_, {}); }
 
     // None for a level without doors.
     const std::vector<ModelPlacement>& placements() const { return placements_; }
@@ -108,11 +143,21 @@ private:
         float position = 0;
         bool opens = false;
         Course course = Course::Forth;
+        float speed = usual_speed;
+        // Sent by itself, and not yet arrived.
+        bool sent = false;
+        // Of an order that goes no farther.
+        std::optional<float> left = {};
+        std::optional<std::size_t> partner = {};
+        bool on_and_on = false;
     };
     void turn_back(Moving& moving) const;
+    void part(std::size_t door);
+    bool arrives(std::size_t door);
 
     std::vector<Moving> doors_;
     std::vector<ModelPlacement> placements_;
+    std::vector<Arrival> arrivals_;
     bool moving_ = false;
 };
 

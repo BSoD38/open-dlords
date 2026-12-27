@@ -12,8 +12,13 @@
 #include "engine/scene/level_scene.h"
 #include "engine/scene/overworld_scene.h"
 #include "engine/simulation/party_member.h"
+#include "engine/simulation/scene_events.h"
+#include "engine/simulation/world_flags.h"
 
+#include <cstddef>
 #include <filesystem>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -39,8 +44,11 @@ struct Start {
     bool blocked_doors_try_again = true;
 };
 
-// The game as it is played: the leader of the party in a level or on the overworld, and the camera
-// that follows. `game` has to outlive it.
+// The game as it is played: the leader of the party in a level or on the overworld, going from one
+// to another as the events have it, and the camera that follows. All it is made from has to outlive it.
+// shortcut: a segment begins anew each time the party comes to it, and nothing goes on in those of
+// its levels that the party is not on; keep what was in a segment once games can be saved, and
+// have every level that is loaded go on.
 class Play {
 public:
     Play(const odl::render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start);
@@ -57,11 +65,29 @@ public:
     const odl::simulation::PartyMember& leader() const { return *simulation().leader(); }
     const odl::camera::FollowCamera& camera() const { return camera_; }
     const odl::simulation::Simulation& simulation() const {
-        return level_ ? level_->simulation() : *overworld_->simulation();
+        return level_ != nullptr ? level_->simulation() : *overworld_->simulation();
     }
+    // The level that the party is on. Null on the overworld.
+    const odl::assets::Level* level() const { return level_ != nullptr ? &level_->level() : nullptr; }
 
 private:
-    odl::simulation::Simulation& simulation() { return level_ ? level_->simulation() : *overworld_->simulation(); }
+    struct Spot {
+        odl::formats::Vec3 feet;
+        float heading = 0;
+    };
+
+    odl::simulation::Simulation& simulation() {
+        return level_ != nullptr ? level_->simulation() : *overworld_->simulation();
+    }
+    // Null where nothing happens.
+    odl::simulation::SceneEvents* events();
+    // Has the party be on a level that it has not been on since it came to the segment.
+    void enter(odl::assets::Level level);
+    void enter_the_overworld();
+    // Puts the leader on what the party has come to.
+    void stand(Spot spot, bool onto_the_ground);
+    void move(const odl::simulation::SceneEvents::Moved& moved);
+    void travel(const odl::simulation::SceneEvents::Journey& journey);
     void follow(float seconds, bool holds_the_swing);
     // How far in front of the leader a thing is that is within its reach, in world units.
     std::optional<float> in_reach(const odl::formats::Vec3& centre, float radius) const;
@@ -69,9 +95,18 @@ private:
     float scene_units() const;
     glm::dvec3 camera_position() const;
 
+    const odl::render::Device& device_;
+    const VkRenderPass render_pass_;
+    const Game& game_;
+    const Start start_;
     const bool steam_release_;
-    // One of the two.
-    std::optional<odl::scene::LevelScene> level_;
+    odl::simulation::WorldFlags flags_;
+    // Of the segment that the party is in, unless that is the overworld.
+    std::optional<odl::scene::SegmentLogic> logic_;
+    // Those of its levels that the party has been on, by their numbers in the segment.
+    std::map<std::size_t, std::unique_ptr<odl::scene::LevelScene>> levels_;
+    // The one that the party is on, or else it is on the overworld.
+    odl::scene::LevelScene* level_ = nullptr;
     std::optional<odl::scene::OverworldScene> overworld_;
     odl::camera::FollowCamera camera_;
 };

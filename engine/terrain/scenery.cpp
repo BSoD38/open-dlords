@@ -197,8 +197,12 @@ Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements,
     for (const auto& placement : placements) {
         if (placement.kind == formats::TerrainPlacement::Kind::Prop && made(placement) &&
             inside(placement.position, corner)) {
+            const auto made_before = scenery.props.size();
             make(scenery, {placement.number, placement.position, placement.angles, 1.0F}, corner, grid, tables,
                  shade_at);
+            if (scenery.props.size() > made_before) {
+                scenery.props.back().object = static_cast<std::uint32_t>(std::max(placement.id, 0));
+            }
         }
     }
     return scenery;

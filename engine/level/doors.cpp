@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <stdexcept>
@@ -196,10 +197,49 @@ MovingDoors::MovingDoors(const formats::LevelBsp& bsp, std::vector<Door> doors, 
     }
 }
 
+std::optional<std::size_t> MovingDoors::with_id(std::uint32_t id) const {
+    const auto found = std::ranges::find(doors_, id, [](const Moving& moving) { return moving.door.id; });
+    return found != doors_.end() ? std::optional(static_cast<std::size_t>(found - doors_.begin())) : std::nullopt;
+}
+
+void MovingDoors::part(std::size_t door) {
+    if (const auto partner = std::exchange(doors_[door].partner, std::nullopt)) {
+        doors_[*partner].partner.reset();
+    }
+}
+
+void MovingDoors::send(std::size_t door, const Order& order, std::optional<std::size_t> partner) {
+    part(door);
+    for (const auto one : {std::optional(door), partner}) {
+        if (one) {
+            part(*one);
+            auto& moving = doors_.at(*one);
+            moving.opens = order.open;
+            moving.course = Course::Forth;
+            moving.speed = order.speed;
+            moving.sent = true;
+            moving.left = order.at_most;
+            moving.on_and_on = order.on_and_on;
+        }
+    }
+    if (partner && *partner != door) {
+        doors_[door].partner = partner;
+        doors_[*partner].partner = door;
+    }
+    moving_ = true;
+}
+
+void MovingDoors::stop(std::size_t door) {
+    part(door);
+    auto& moving = doors_.at(door);
+    moving.course = Course::Stopped;
+    moving.sent = false;
+    moving.on_and_on = false;
+}
+
 void MovingDoors::open(bool wanted) {
     for (auto& moving : doors_) {
-        moving.opens = wanted;
-        moving.course = Course::Forth;
+        moving = {moving.door, moving.position, wanted};
     }
     moving_ = !doors_.empty();
 }
@@ -207,7 +247,12 @@ void MovingDoors::open(bool wanted) {
 bool MovingDoors::are_open() const { return std::ranges::any_of(doors_, &Moving::opens); }
 
 void MovingDoors::turn_back(Moving& moving) const {
-    if (blocked_try_again) {
+    if (moving.on_and_on) {
+        return;
+    }
+    if (moving.left) {
+        moving.opens = !moving.opens;
+    } else if (blocked_try_again) {
         moving.course = moving.course == Course::Forth ? Course::Back : Course::Forth;
     } else if (moving.course == Course::GaveUp) {
         moving.course = Course::Stopped;
@@ -217,20 +262,36 @@ void MovingDoors::turn_back(Moving& moving) const {
     }
 }
 
+bool MovingDoors::arrives(std::size_t door) {
+    auto& moving = doors_[door];
+    const bool at_the_end = !moving.door.rotates_endlessly() && moving.course == Course::Forth &&
+                            moving.position == (moving.opens ? moving.door.open_at : 0.0F);
+    const bool far_enough = moving.left && *moving.left <= 0.0F;
+    if (!moving.sent || moving.on_and_on || !(at_the_end || far_enough)) {
+        return false;
+    }
+    arrivals_.push_back({moving.door.id, moving.opens, at_the_end});
+    moving.sent = false;
+    moving.left.reset();
+    moving.course = at_the_end ? Course::Forth : Course::Stopped;
+    return true;
+}
+
 bool MovingDoors::update(float seconds, const AskClearance& ask) {
     if (seconds <= 0.0F) {
         return false;
     }
-    constexpr float speed = 4.0F;
-    const float amount = speed * seconds / seconds_per_door_speed;
     bool moved = false;
     moving_ = false;
-    for (auto& moving : doors_) {
+    for (std::size_t i = 0; i < doors_.size(); ++i) {
+        auto& moving = doors_[i];
         const auto& door = moving.door;
         const bool endless = door.rotates_endlessly();
-        if (moving.course == Course::Stopped || (endless && !moving.opens)) {
+        if (moving.course == Course::Stopped || (endless && !moving.opens && !moving.sent) || arrives(i)) {
             continue;
         }
+        const float amount = std::min(moving.speed * seconds / seconds_per_door_speed,
+                                      moving.left.value_or(std::numeric_limits<float>::infinity()));
         const bool towards_open = moving.opens != (moving.course == Course::Back);
         const float position =
             towards_open ? door.nearer_open(moving.position, amount) : door.nearer_shut(moving.position, amount);
@@ -241,7 +302,7 @@ bool MovingDoors::update(float seconds, const AskClearance& ask) {
             }
             continue;
         }
-        moving_ = moving_ || !endless;
+        moving_ = moving_ || !(endless || moving.on_and_on);
         const auto placement = door.placement(position);
         if (ask) {
             auto next = placements_;
@@ -252,14 +313,23 @@ bool MovingDoors::update(float seconds, const AskClearance& ask) {
             const auto clearance = ask(door, next, by);
             if (clearance == Clearance::Blocked) {
                 turn_back(moving);
+                if (moving.partner) {
+                    doors_[*moving.partner].opens = moving.opens;
+                    doors_[*moving.partner].course = moving.course;
+                }
             }
             if (clearance != Clearance::Free) {
                 continue;
             }
         }
-        moving.position = position;
-        placements_[door.model] = placement;
+        const bool starts_again = moving.on_and_on && position == door.open_at;
+        moving.position = starts_again ? 0.0F : position;
+        placements_[door.model] = starts_again ? door.placement(0.0F) : placement;
         moved = true;
+        if (moving.left) {
+            *moving.left -= amount;
+        }
+        arrives(i);
     }
     return moved;
 }

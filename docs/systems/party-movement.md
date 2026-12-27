@@ -142,7 +142,6 @@ Not as in the game:
   bank instead, one that is no higher than the jump goes.
 - Its body does not turn while it goes sideways.
 - Somebody whom a door pushes does not push others.
-- The doors of a level still open and shut all at once.
 - The option `--doors-give-up` has a door that crushed somebody go back and stay there.
   Without it a creature that is stuck in a doorway is crushed until it dies, as in the game.
 
@@ -153,7 +152,7 @@ last stood after 65,536 units.
 
 `open-dlords` plays the game that is installed in a folder. So far one member of the party
 walks about, on the overworld or in a level, with creatures, doors, scene logic and effects
-going on around it.
+going on around it, and goes from one to another where the game's events take it.
 
 ```sh
 open-dlords "/path/to/Dungeon Lords"
@@ -185,7 +184,19 @@ there is no blocking yet. It has these besides:
 | F | Opens or shuts the doors of the level, all of them |
 | Escape | Leaves |
 
-Moving from level to level by the events is not built yet.
+The [events](scene-logic.md#going-elsewhere) take the party from level to level, into
+another segment and to the overworld and back: through the door of an inn that it uses, or
+an area that it walks into. It arrives where the event says, on the ground there, and faces
+the way it did.
+
+The game loads all levels of a segment together. The program loads a level when the party
+first comes to it, and keeps it until the party leaves the segment. Not as in the game:
+
+- Nothing goes on in the levels of the segment that the party is not on.
+- A segment begins anew each time the party comes to it, with its creatures, props and doors
+  as the files have them. Only the state flags are kept. The game keeps what became of a
+  segment, which belongs with its saved games.
+- An event that leads to a level that cannot be loaded is reported, and the party stays.
 
 ## Open points
 

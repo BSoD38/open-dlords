@@ -47,7 +47,9 @@ public:
                const assets::Tables* tables, const assets::ModelLibrary* models);
 
     // Replaces the level it had. `doors` is how far open the doors are, from 0 for shut to 1.
-    void load(assets::Level level, float doors = 0.0F);
+    // `logic` is that of the level's segment where other levels of it go by it too, and has to
+    // outlive the level; without it the scene has one of its own.
+    void load(assets::Level level, float doors = 0.0F, SegmentLogic* logic = nullptr);
     // Puts the member there whom the player leads, `feet` being in world units: see
     // `simulation::Simulation::lead`. Once for a level, and not without tables and models.
     void lead(std::size_t body, const formats::Vec3& feet, float heading);
@@ -210,7 +212,7 @@ private:
     assets::Level level_;
     bool has_water_ = false;
     bool under_the_sky_ = false;
-    std::optional<SegmentLogic> logic_;
+    std::optional<SegmentLogic> own_logic_;
     // It reads the level, the logic and the models.
     std::optional<simulation::Simulation> simulation_;
     double seconds_ = 0.0;

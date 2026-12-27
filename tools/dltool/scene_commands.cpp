@@ -65,6 +65,10 @@ const char* opcode_name(std::uint16_t opcode) {
     case EventScripts::Stop: return "stop";
     case EventScripts::Jump: return "jump";
     case EventScripts::JumpIfState: return "jump-if-state";
+    case EventScripts::OpenDoor: return "open-door";
+    case EventScripts::ShutDoor: return "shut-door";
+    // Printed after "wait", as every instruction is that takes time.
+    case EventScripts::Wait: return "for";
     case EventScripts::SetState: return "set-state";
     case EventScripts::ToggleState: return "toggle-state";
     case EventScripts::SetSwitch: return "set-switch";
@@ -75,8 +79,16 @@ const char* opcode_name(std::uint16_t opcode) {
     case EventScripts::DisableArea: return "disable-area";
     case EventScripts::EnableSwitch: return "enable-switch";
     case EventScripts::DisableSwitch: return "disable-switch";
+    case EventScripts::OpenDoors: return "open-doors";
+    case EventScripts::ShutDoors: return "shut-doors";
+    case EventScripts::WakeCreatures: return "wake-creatures";
+    case EventScripts::ChangeSegment: return "change-segment";
     case EventScripts::JumpIfPartyInArea: return "jump-if-party-in-area";
+    case EventScripts::MoveDoor: return "move-door";
     case EventScripts::RunTrigger: return "run-trigger";
+    case EventScripts::MoveActor: return "move-actor";
+    case EventScripts::RotateDoor: return "rotate-door";
+    case EventScripts::MoveParty: return "move-party";
     default: return nullptr;
     }
 }

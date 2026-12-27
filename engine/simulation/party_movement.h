@@ -38,8 +38,9 @@ public:
     PartyMovement(const formats::Vec3& feet, float heading, const Body& body);
 
     void update(float seconds, const Steering& steering, const Paths& paths);
-    // A door pushes or carries it to a place.
+    // A door pushes or carries it to a place, or an event has it be there.
     void put(const formats::Vec3& feet) { feet_ = feet; }
+    void face(float heading) { heading_ = heading; }
 
     const formats::Vec3& feet() const { return feet_; }
     const Body& body() const { return body_; }

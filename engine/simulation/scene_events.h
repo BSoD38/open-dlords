@@ -25,9 +25,9 @@ struct SceneTables {
 };
 
 // Runs the scene logic of a segment: docs/systems/scene-logic.md.
-// shortcut: of what an event does, only what concerns flags, records of the scene tables and
-// dormant creatures is done, and it does not wait for the rest; specials about the clock and about
-// items never hold, and a switch needs no key. Add each with what it needs.
+// shortcut: of what an event does, only what concerns flags, records of the scene tables, dormant
+// creatures, doors and where the party is gets done; specials about the clock and about items
+// never hold, and a switch needs no key. Add each with what it needs.
 class SceneEvents {
 public:
     struct Occupant {
@@ -40,29 +40,83 @@ public:
         formats::SceneObjectId prop;
         bool on = false;
     };
-    // What the events have done to the objects of the segment.
+    // A door on its way: what `level::MovingDoors::send` takes.
+    struct SentDoor {
+        formats::SceneObjectId door;
+        // The other of two that go together.
+        std::optional<formats::SceneObjectId> with;
+        bool open = false;
+        float speed = 0;
+        std::optional<float> at_most;
+        bool on_and_on = false;
+
+        bool operator==(const SentDoor&) const = default;
+    };
+    // The waypoint at a door that has opened or shut, by its id in the level of the door.
+    struct DoorWaypoint {
+        formats::SceneObjectId door;
+        std::uint16_t waypoint = 0;
+        bool shut = false;
+
+        bool operator==(const DoorWaypoint&) const = default;
+    };
+    // One who is put elsewhere in the segment.
+    struct Moved {
+        // None for the party.
+        std::optional<formats::SceneObjectId> creature;
+        // A level of the segment, or `SceneBounds::terrain`.
+        std::int32_t level = formats::SceneBounds::terrain;
+        // The feet, in world units from the origin of the level.
+        formats::Vec3 position;
+        bool onto_the_ground = false;
+
+        bool operator==(const Moved&) const = default;
+    };
+    // The party goes to another segment.
+    struct Journey {
+        std::int32_t segment = 0;
+        std::int32_t level = formats::SceneBounds::terrain;
+        formats::Vec3 position;
+        // A switch of that segment, and the position that it takes when the party arrives.
+        std::optional<std::int32_t> turned;
+        bool on = false;
+
+        bool operator==(const Journey&) const = default;
+    };
+    // What the events have done to the objects of one level of the segment.
     struct Outcome {
         std::vector<formats::SceneObjectId> woken;
         // The props that turn on or off with their switches.
         std::vector<SwitchedProp> switched;
         // The props whose traps have been dealt with, or have turned out harmless.
         std::vector<formats::SceneObjectId> opened;
+        std::vector<SentDoor> doors;
+        // Doors that stay where they are.
+        std::vector<formats::SceneObjectId> stopped;
+        std::vector<DoorWaypoint> waypoints;
+        std::vector<Moved> moved;
     };
 
     // `scripts` and `flags` have to outlive it.
     SceneEvents(std::int32_t segment, SceneTables tables, const formats::EventScripts& scripts, WorldFlags& flags);
 
-    // `level` is the number of a level of the segment, or `SceneBounds::terrain`. `gone` tells
-    // whether a creature is dead or no longer there.
-    void update(std::int32_t level, std::span<const Occupant> occupants,
+    // Has the last `seconds` pass. `level` is the number of the level that the occupants are on, or
+    // `SceneBounds::terrain`. `gone` tells whether a creature is dead or no longer there.
+    void update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
                 const std::function<bool(formats::SceneObjectId)>& gone);
     // The member of the party uses a prop, and with it the trap that it has the first time. False
     // when it is no switch either.
     bool operate(formats::SceneObjectId prop);
     // Whether that is a switch or has a trap that has not been dealt with.
     bool can_operate(formats::SceneObjectId prop) const;
-    // What has happened since the last call.
-    Outcome take_outcome() { return std::exchange(outcome_, {}); }
+    // A door has done what `SentDoor` had it do: see `level::MovingDoors::Arrival`.
+    void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end);
+    // As an event sets a switch: for the one that the party's arrival in the segment turns.
+    void turn_switch(std::int32_t number, bool on) { turn_by_event(number, on); }
+    // What has happened since the last call to the objects of a level, which is 0 for the terrain.
+    Outcome take_outcome(std::uint32_t level);
+    std::optional<Moved> take_party_move() { return std::exchange(party_move_, std::nullopt); }
+    std::optional<Journey> take_journey() { return std::exchange(journey_, std::nullopt); }
 
 private:
     using Trigger = formats::SceneTriggers::Trigger;
@@ -71,9 +125,28 @@ private:
     void test_specials(const std::function<bool(formats::SceneObjectId)>& gone);
     void follow_flags();
     bool inside(const formats::SceneBounds::Area& area, const Occupant& occupant) const;
-    void run(const Trigger& trigger);
+    // None for an event that nobody set off.
+    using Actor = std::optional<Occupant>;
+    // An event that goes on once time has passed or a door has arrived.
+    struct Waiting {
+        // The index of its trigger, and in its event that of the instruction it waits at.
+        std::size_t trigger = 0;
+        std::size_t at = 0;
+        Actor actor;
+        float seconds_left = 0;
+        // What a door instruction waits for.
+        std::optional<formats::SceneObjectId> door;
+        // The flag that it waits to be clear, of a door that goes on and on.
+        std::optional<std::int32_t> while_set = {};
+    };
+
+    void pass_time(float seconds);
+    void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
     // Runs a trigger as one that is not to run again, if its record says so.
-    void fire(Trigger& trigger);
+    void fire(Trigger& trigger, const Actor& actor);
+    // False when the event has nothing to wait for.
+    bool send_door(Trigger& trigger, const formats::EventScripts::Instruction& instruction, std::size_t at,
+                   const Actor& actor);
     // Has a switch and those of its ring take a position, and the flag of the first follow it.
     void turn(std::int32_t number, bool on);
     // As an event does it: triggers that follow the flag run even if it was so before.
@@ -93,7 +166,10 @@ private:
     std::int32_t level_ = formats::SceneBounds::terrain;
     std::optional<Occupant> member_;
     int steps_left_ = 0;
+    std::vector<Waiting> waiting_;
     Outcome outcome_;
+    std::optional<Moved> party_move_;
+    std::optional<Journey> journey_;
 };
 
 } // namespace odl::simulation

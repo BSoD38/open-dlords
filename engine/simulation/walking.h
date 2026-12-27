@@ -59,8 +59,10 @@ public:
     // The height of the overworld's ground under one who stands at `feet`.
     float ground(const formats::Vec3& feet) const { return ground_(feet, *obstacles_); }
     Liquid liquid_at(const formats::Vec3& place) const;
-    // Creatures go by the waypoints at the doors of the level only while those are open.
-    void open_doors(bool open) { doors_open_ = open; }
+    // Creatures go by a waypoint at a door only while the door is open. Of all the doors at once:
+    void open_doors(bool open);
+    // Of the door at the waypoint of an id.
+    void shut_door_at(std::uint16_t id, bool shut);
 
     std::optional<std::size_t> with_id(std::uint16_t id) const;
     const formats::Vec3& position(std::size_t waypoint) const { return waypoints_[waypoint].position; }
@@ -103,12 +105,13 @@ private:
         std::vector<std::size_t> links;
         std::uint16_t id = 0;
         bool at_a_door = false;
+        bool shut = false;
         // Not picked on a stroll.
         bool avoided = false;
         bool in_water = false;
         bool in_lava = false;
     };
-    bool closed(const Waypoint& waypoint) const { return waypoint.at_a_door && !doors_open_; }
+    static bool closed(const Waypoint& waypoint) { return waypoint.shut; }
     static bool suits(const Waypoint& waypoint, Medium medium) {
         return medium == Medium::Both || waypoint.in_water == (medium == Medium::Water);
     }
@@ -119,7 +122,6 @@ private:
     UnderWater under_water_;
     const Obstacles* obstacles_ = &no_obstacles;
     std::vector<Waypoint> waypoints_;
-    bool doors_open_ = false;
 };
 
 // A creature that walks, in world units: 16 to the unit of a level.

@@ -338,7 +338,8 @@ the door is moved by the speed × the frame's milliseconds ÷ 35: the speed is w
 moves in 35 ms. A frame's time is the mean of the last seven and at most 100 ms (`004608f0`).
 Of the 392 triggers of the Collector's Edition that give a door a speed, 246 give it 4, which
 opens a door of a 90-degree swing in 2.2 seconds; the others give between 1 and 16. The Steam
-release has two more of them that give 24.
+release has two more of them that give 24. What each instruction does with a door is in
+[scene-logic.md](scene-logic.md#doors).
 
 After the walls of the level, the game goes through the doors and draws those it takes to be
 visible (`0040b8d0`). It rotates the planes of a rotating door's faces with the door for as

@@ -427,6 +427,101 @@ TEST_CASE("creatures go by the waypoints at the doors once those are open all th
     CHECK(actor.creature.position != creature_at(-200, 0, 0).position);
 }
 
+TEST_CASE("an event opens one door of a level and leaves the other, and creatures go by its waypoint then") {
+    World world;
+    world.bsp.models.resize(3);
+    world.bsp.models[1].head_nodes.fill(formats::LevelBsp::ClipNode::empty);
+    world.bsp.models[2].head_nodes.fill(formats::LevelBsp::ClipNode::empty);
+    world.waypoints = waypoints_at({{{-200, 64, 0}, {1}, 0x01}, {{-200, 64, 200}, {0}}});
+    world.scripts.events.push_back({"open",
+                                    {},
+                                    {},
+                                    {{EventScripts::OpenDoor, true, {0, 1, 2, 3}, std::nullopt},
+                                     {EventScripts::SetState, false, {4, 5}, std::nullopt}}});
+    formats::SceneTriggers::Trigger trigger;
+    trigger.event = "open";
+    trigger.active = true;
+    trigger.state = 9;
+    // The door of id 4 at a speed of 8, which takes 1.4 s, and the first waypoint.
+    trigger.arguments = {static_cast<std::int32_t>(this_level * 100000 + 4), 8, 100, 0, 7, 1};
+    world.tables.triggers.triggers.push_back(trigger);
+    const level::Door left{1, 3, level::Door::Kind::Sliding, 1, 320.0F, {}};
+    const level::Door opened{2, 4, level::Door::Kind::Sliding, 1, 320.0F, {}};
+    world.start(level::MovingDoors(world.bsp, {left, opened}, 0.0F));
+    auto& simulation = *world.simulation;
+    const auto& actor = world.add(creature_at(-200, 0, 1));
+    const auto height = [&](std::size_t model) { return simulation.obstacles().doors()[model].translation.y; };
+
+    world.flags.set(segment, 9, 1);
+    world.live(1.0F);
+    CHECK(height(2) > 150.0F);
+    CHECK(height(2) < 320.0F);
+    CHECK(world.flags.get(segment, 7) == 0);
+    CHECK(actor.creature.position == creature_at(-200, 0, 0).position);
+    world.live(4.0F);
+    CHECK(height(2) == 320.0F);
+    CHECK(height(1) == 0.0F);
+    CHECK(world.flags.get(segment, 7) == 1);
+    CHECK(actor.creature.position != creature_at(-200, 0, 0).position);
+}
+
+TEST_CASE("an event has a door go on and on for as long as a flag is set") {
+    World world;
+    world.bsp.models.resize(2);
+    world.bsp.models[1].head_nodes.fill(formats::LevelBsp::ClipNode::empty);
+    world.scripts.events.push_back(
+        {"rotate", {}, {}, {{EventScripts::RotateDoor, true, {0, 1, 2, 3, 4}, std::nullopt}}});
+    formats::SceneTriggers::Trigger trigger;
+    trigger.event = "rotate";
+    trigger.active = true;
+    trigger.state = 9;
+    trigger.condition = formats::SceneTriggers::Condition::Rising;
+    // The door of id 4 towards open at a speed of 8, which takes 1.4 s, while flag 9 is set.
+    trigger.arguments = {static_cast<std::int32_t>(this_level * 100000 + 4), 8, 9, 0, 0};
+    world.tables.triggers.triggers.push_back(trigger);
+    world.start(level::MovingDoors(world.bsp, {{1, 4, level::Door::Kind::Sliding, 1, 320.0F, {}}}, 0.0F));
+    const auto height = [&] { return world.simulation->obstacles().doors()[1].translation.y; };
+
+    world.flags.set(segment, 9, 1);
+    world.live(1.0F);
+    CHECK(height() > 150.0F);
+    world.live(1.0F);
+    CHECK(height() > 0.0F);
+    CHECK(height() < 150.0F);
+    world.flags.set(segment, 9, 0);
+    world.live(0.2F);
+    const float stopped_at = height();
+    world.live(1.0F);
+    CHECK(height() == stopped_at);
+}
+
+TEST_CASE("an event puts the creature that set it off elsewhere on its level") {
+    World world;
+    world.scripts.events.push_back({"go", {}, {}, {{EventScripts::MoveActor, false, {0, 1, 2, 3, 4}, std::nullopt}}});
+    formats::SceneTriggers::Trigger trigger;
+    trigger.event = "go";
+    trigger.active = true;
+    trigger.repeat = formats::SceneRepeat::Once;
+    // Over the ground on the far side of the wall, and onto it.
+    trigger.arguments = {static_cast<std::int32_t>(200 * units), static_cast<std::int32_t>(40 * units),
+                         static_cast<std::int32_t>(100 * units), static_cast<std::int32_t>(this_level), 1};
+    world.tables.triggers.triggers.push_back(trigger);
+    formats::SceneBounds::Area area;
+    area.level = static_cast<std::int16_t>(this_level);
+    area.active = true;
+    area.trigger = 1;
+    area.watch = formats::SceneBounds::Watch::Creature;
+    area.min = Vec3{-300.0F, -100.0F, -100.0F} * units;
+    area.max = Vec3{-100.0F, 200.0F, 100.0F} * units;
+    world.tables.bounds.areas.push_back(area);
+    world.start();
+    auto dormant = creature_at(-200, 0, 1);
+    dormant.dormant = true;
+    const auto& actor = world.add(dormant);
+    world.live(0.2F);
+    CHECK(actor.creature.position == creature_at(200, 100, 1).position);
+}
+
 TEST_CASE("a creature that has died in another level is not the one of that number here") {
     World world;
     formats::SceneSpecials::Special special;

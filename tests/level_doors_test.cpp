@@ -252,3 +252,142 @@ TEST_CASE("doors can start open, and one that rotates endlessly does so while th
     none.open(false);
     CHECK(!none.moving());
 }
+
+TEST_CASE("a door that is sent goes by itself at its own speed, and tells when it has arrived") {
+    using Arrivals = std::vector<level::MovingDoors::Arrival>;
+    const auto bsp = level_of(world);
+    const Door slides{1, 7, Door::Kind::Sliding, 1, 40.0F, {}};
+    const Door further{2, 9, Door::Kind::Sliding, 1, 80.0F, {}};
+    level::MovingDoors doors(bsp, {slides, further}, 0.0F);
+    const auto heights = [&] {
+        return std::vector{doors.placements()[1].translation.y, doors.placements()[2].translation.y};
+    };
+    constexpr float step = level::seconds_per_door_speed;
+    CHECK(doors.with_id(9) == 1);
+    CHECK(!doors.with_id(8));
+
+    doors.send(1, {true, 8.0F});
+    CHECK(doors.moving());
+    CHECK(doors.update(step * 5.0F));
+    CHECK(heights() == std::vector{0.0F, 40.0F});
+    CHECK(doors.take_arrivals().empty());
+    CHECK(doors.update(step * 5.0F));
+    CHECK(heights() == std::vector{0.0F, 80.0F});
+    CHECK(doors.take_arrivals() == Arrivals{{9, true, true}});
+    CHECK(!doors.update(step));
+    CHECK(!doors.moving());
+    CHECK(doors.take_arrivals().empty());
+
+    // One that is where it is sent has arrived at once.
+    doors.send(0, {false, 4.0F});
+    CHECK(!doors.update(step));
+    CHECK(doors.take_arrivals() == Arrivals{{7, false, true}});
+}
+
+TEST_CASE("a door that goes a limited way stops there, and turns round for good when it is blocked") {
+    using Arrivals = std::vector<level::MovingDoors::Arrival>;
+    const auto bsp = level_of(world);
+    level::MovingDoors doors(bsp, {{1, 7, Door::Kind::Sliding, 1, 40.0F, {}}}, 0.0F);
+    const auto height = [&] { return doors.placements()[1].translation.y; };
+    constexpr float step = level::seconds_per_door_speed;
+    doors.send(0, {true, 4.0F, 10.0F});
+    doors.update(step);
+    doors.update(step);
+    CHECK(height() == 8.0F);
+    CHECK(doors.take_arrivals().empty());
+    doors.update(step);
+    CHECK(height() == 10.0F);
+    CHECK(doors.take_arrivals() == Arrivals{{7, true, false}});
+    CHECK(!doors.update(step));
+
+    const auto low = [&](const Door&, const std::vector<ModelPlacement>& next, const formats::Vec3&) {
+        return next[1].translation.y > 15.0F ? level::Clearance::Blocked : level::Clearance::Free;
+    };
+    doors.send(0, {true, 4.0F, 12.0F});
+    doors.update(step, low);
+    CHECK(height() == 14.0F);
+    doors.update(step, low);
+    CHECK(height() == 14.0F);
+    doors.update(step, low);
+    doors.update(step, low);
+    CHECK(height() == 6.0F);
+    CHECK(doors.take_arrivals() == Arrivals{{7, false, false}});
+}
+
+TEST_CASE("of two doors that are sent together, both turn back when one is blocked") {
+    const auto bsp = level_of(world);
+    const Door slides{1, 7, Door::Kind::Sliding, 1, 40.0F, {}};
+    const Door further{2, 9, Door::Kind::Sliding, 1, 80.0F, {}};
+    level::MovingDoors doors(bsp, {slides, further}, 0.0F);
+    const auto heights = [&] {
+        return std::vector{doors.placements()[1].translation.y, doors.placements()[2].translation.y};
+    };
+    const auto second_is_held = [&](const Door& door, const std::vector<ModelPlacement>& next, const formats::Vec3&) {
+        return door.id == 9 && next[2].translation.y > 10.0F ? level::Clearance::Blocked : level::Clearance::Free;
+    };
+    constexpr float step = level::seconds_per_door_speed;
+    doors.send(0, {true, 4.0F}, 1);
+    doors.update(step, second_is_held);
+    doors.update(step, second_is_held);
+    CHECK(heights() == std::vector{8.0F, 8.0F});
+    doors.update(step, second_is_held);
+    CHECK(heights() == std::vector{12.0F, 8.0F});
+    doors.update(step, second_is_held);
+    CHECK(heights() == std::vector{8.0F, 4.0F});
+
+    // One that is sent alone afterwards goes on when the other is blocked again.
+    doors.send(0, {true, 4.0F});
+    for (int i = 0; i < 6; ++i) {
+        doors.update(step, second_is_held);
+    }
+    CHECK(heights() == std::vector{32.0F, 4.0F});
+}
+
+TEST_CASE("a door that rotates endlessly does so whichever way it is sent") {
+    const auto bsp = level_of(world);
+    level::MovingDoors doors(bsp, {turning(1, 1024.0F)}, 0.0F);
+    const auto at_first = doors.placements()[1];
+    doors.send(0, {false, 4.0F});
+    CHECK(doors.update(0.35F));
+    CHECK(doors.placements()[1] != at_first);
+    CHECK(doors.take_arrivals().empty());
+}
+
+TEST_CASE("a door that is sent to go on and on starts again from shut once it is open, until it is stopped") {
+    const auto bsp = level_of(world);
+    level::MovingDoors doors(bsp, {{1, 7, Door::Kind::Sliding, 1, 40.0F, {}}}, 0.0F);
+    const auto height = [&] { return doors.placements()[1].translation.y; };
+    constexpr float step = level::seconds_per_door_speed;
+    doors.send(0, {true, 16.0F, std::nullopt, true});
+    doors.update(step);
+    doors.update(step);
+    CHECK(height() == 32.0F);
+    CHECK(doors.update(step));
+    CHECK(height() == 0.0F);
+    doors.update(step);
+    CHECK(height() == 16.0F);
+    CHECK(!doors.moving());
+    CHECK(doors.take_arrivals().empty());
+
+    // One that is blocked waits.
+    const auto held = [&](const Door&, const std::vector<ModelPlacement>& next, const formats::Vec3&) {
+        return next[1].translation.y > 20.0F ? level::Clearance::Blocked : level::Clearance::Free;
+    };
+    doors.update(step, held);
+    doors.update(step, held);
+    CHECK(height() == 16.0F);
+    doors.update(step);
+    CHECK(height() == 32.0F);
+
+    doors.stop(0);
+    CHECK(!doors.update(step));
+    CHECK(height() == 32.0F);
+
+    // Towards shut it stays there.
+    doors.send(0, {false, 16.0F, std::nullopt, true});
+    for (int i = 0; i < 4; ++i) {
+        doors.update(step);
+    }
+    CHECK(height() == 0.0F);
+    CHECK(doors.take_arrivals().empty());
+}

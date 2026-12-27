@@ -268,8 +268,9 @@
       crush or wait for who is in their way
       ([systems/party-movement.md](systems/party-movement.md))
 - [ ] Ladders, ledges, and the moves of the party that take a skill
-- [ ] Going from level to level and to the overworld as the events have it, and events that
-      move doors one by one
+- [x] Going from level to level and to the overworld as the events have it, and events that
+      move doors one by one ([systems/scene-logic.md](systems/scene-logic.md#doors),
+      [systems/party-movement.md](systems/party-movement.md#the-game-program))
 - [x] Seamless overworld: stream terrain segments on a background thread, so crossing a
       segment boundary never pauses play the way the original's "Loading" stall does
 - [ ] Script VM, dialogue, quests, inventory, saves

@@ -3731,9 +3731,11 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
             std::set<std::uint32_t> gone;
             std::set<std::uint32_t> woken;
             const auto update = [&](std::int32_t level, const std::vector<SceneEvents::Occupant>& occupants) {
-                running.update(level, occupants, [&](SceneObjectId id) { return gone.contains(id.value); });
-                for (const auto id : running.take_outcome().woken) {
-                    woken.insert(id.value);
+                running.update(0.0F, level, occupants, [&](SceneObjectId id) { return gone.contains(id.value); });
+                for (std::uint32_t of_level = 0; of_level <= odl::data::SegmentTable::max_levels; ++of_level) {
+                    for (const auto id : running.take_outcome(of_level).woken) {
+                        woken.insert(id.value);
+                    }
                 }
             };
             for (int round = 0; round < 3; ++round) {
@@ -5853,9 +5855,11 @@ RELEASE_TEST_CASE("game data: the scene tables load, and the textures of the sky
         for (std::size_t segment = 0; segment < segments.size(); ++segment) {
             const auto number = (segment < 10 ? "0" : "") + std::to_string(segment);
             CAPTURE(segment);
+            const auto name = "d6boun" + number + ".dat";
             CHECK(odl::assets::scene_logic(game.install, segment).has_value() ==
-                  game.install.find("d6boun" + number + ".dat").has_value());
+                  (game.install.find(name) || game.install.find("scenedata/" + name)));
         }
+        CHECK(odl::assets::scene_logic(game.install, 0).has_value());
     }
 }
 

@@ -21,6 +21,9 @@ struct EventScripts {
         Stop = 2,
         Jump = 3,
         JumpIfState = 4,
+        OpenDoor = 5,
+        ShutDoor = 6,
+        Wait = 7,
         SetState = 8,
         ToggleState = 9,
         SetSwitch = 10,
@@ -31,9 +34,16 @@ struct EventScripts {
         DisableArea = 15,
         EnableSwitch = 16,
         DisableSwitch = 17,
+        OpenDoors = 35,
+        ShutDoors = 36,
         WakeCreatures = 37,
+        ChangeSegment = 42,
         JumpIfPartyInArea = 43,
+        MoveDoor = 47,
         RunTrigger = 55,
+        MoveActor = 59,
+        RotateDoor = 105,
+        MoveParty = 111,
     };
 
     struct Instruction {

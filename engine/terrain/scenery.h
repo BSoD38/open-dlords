@@ -48,6 +48,8 @@ struct SceneryProp {
     std::optional<data::LightFactors> factors;
     // Its kind has no specular highlight from a light that gives an object one.
     bool without_highlight = false;
+    // Of one placed by hand, the number that the scene logic knows it by.
+    std::uint32_t object = 0;
 
     bool operator==(const SceneryProp&) const = default;
 };

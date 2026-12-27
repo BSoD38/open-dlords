@@ -46,10 +46,11 @@ public:
     // The game's number of the overworld among its segments.
     static constexpr std::size_t segment = 0;
 
-    // Without models, or unless `with_scenery`, there is nothing on the ground. All have to outlive
-    // the scene.
+    // Without models, or unless `with_scenery`, there is nothing on the ground. With `flags` its
+    // logic goes by what has happened in the world so far. All have to outlive the scene.
     OverworldScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
-                   const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery = true);
+                   const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery = true,
+                   simulation::WorldFlags* flags = nullptr);
     // Its simulation and its loader refer to it.
     OverworldScene(const OverworldScene&) = delete;
     OverworldScene& operator=(const OverworldScene&) = delete;
@@ -73,9 +74,21 @@ public:
     const render::SceneryRenderer& scenery() const { return scenery_; }
     // Null without monsters that act.
     simulation::Simulation* simulation() { return simulation_ ? &*simulation_ : nullptr; }
+    // Null where nothing happens.
+    simulation::SceneEvents* events() { return logic_ ? logic_->events() : nullptr; }
     const simulation::Simulation* simulation() const { return simulation_ ? &*simulation_ : nullptr; }
     Effects& effects() { return effects_; }
     const Effects& effects() const { return effects_; }
+    // A prop placed by hand, with its bounding sphere in world units.
+    struct PlacedProp {
+        std::uint32_t object = 0;
+        formats::Vec3 centre;
+        float radius = 0;
+    };
+    // Those of the loaded blocks that a member of the party can use now.
+    std::vector<PlacedProp> usable_props() const;
+    // Has a member of the party use one.
+    void use(std::uint32_t object);
     // The ground.
     effects::Obstacle obstacle() const;
     // For a camera: the props of the loaded blocks among them. Until something moves.
@@ -191,6 +204,7 @@ private:
     Sky sky_;
     bool has_water_ = false;
     const bool has_scenery_;
+    simulation::WorldFlags* const flags_;
     double seconds_ = 0.0;
     LeftOut left_out_;
 
@@ -208,6 +222,8 @@ private:
     Effects effects_;
     // The emitters of the props of each block that has any.
     std::map<std::uint32_t, std::vector<effects::Emitters::Id>> block_emitters_;
+    // Of each loaded block.
+    std::map<std::uint32_t, std::vector<PlacedProp>> placed_props_;
 };
 
 } // namespace odl::scene

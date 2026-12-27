@@ -1,6 +1,9 @@
 #include "engine/simulation/scene_events.h"
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
+#include <iterator>
 #include <string>
 #include <utility>
 
@@ -46,6 +49,27 @@ bool watches(const SceneBounds::Area& area, const SceneEvents::Occupant& occupan
     return false;
 }
 
+// The argument of its trigger that an instruction names in place `i`. Null when it names none.
+std::int32_t* argument(SceneTriggers::Trigger& trigger, const EventScripts::Instruction& instruction, std::size_t i) {
+    const auto which = i < instruction.arguments.size() ? instruction.arguments[i] : trigger.arguments.size();
+    return which < trigger.arguments.size() ? &trigger.arguments[which] : nullptr;
+}
+
+bool moves_two_doors(std::uint16_t opcode) {
+    return opcode == EventScripts::OpenDoors || opcode == EventScripts::ShutDoors;
+}
+
+// Takes out of `all` those whose object is on a level.
+template <typename Entry, typename Object>
+std::vector<Entry> on_level(std::vector<Entry>& all, std::uint32_t level, Object object) {
+    const auto first = std::stable_partition(all.begin(), all.end(), [&](const Entry& entry) {
+        return std::invoke(object, entry).level() != level;
+    });
+    std::vector<Entry> taken(std::make_move_iterator(first), std::make_move_iterator(all.end()));
+    all.erase(first, all.end());
+    return taken;
+}
+
 } // namespace
 
 SceneEvents::SceneEvents(std::int32_t segment, SceneTables tables, const EventScripts& scripts, WorldFlags& flags)
@@ -58,12 +82,13 @@ SceneEvents::SceneEvents(std::int32_t segment, SceneTables tables, const EventSc
     }
 }
 
-void SceneEvents::update(std::int32_t level, std::span<const Occupant> occupants,
+void SceneEvents::update(float seconds, std::int32_t level, std::span<const Occupant> occupants,
                          const std::function<bool(SceneObjectId)>& gone) {
     level_ = level;
     const auto member = std::ranges::find_if(occupants, [](const Occupant& occupant) { return !occupant.creature; });
     member_ = member != occupants.end() ? std::optional(*member) : std::nullopt;
     steps_left_ = most_steps;
+    pass_time(seconds);
     test_areas(occupants);
     test_specials(gone);
     follow_flags();
@@ -99,7 +124,7 @@ void SceneEvents::test_areas(std::span<const Occupant> occupants) {
                     continue;
                 }
             }
-            fire(*trigger);
+            fire(*trigger, occupant);
             area.active = area.active && area.repeat == SceneRepeat::Always;
         }
     }
@@ -117,7 +142,7 @@ void SceneEvents::test_specials(const std::function<bool(SceneObjectId)>& gone) 
             set_flag(special.state, holds ? 1 : 0);
         } else if (auto* trigger = record_of(tables_.triggers.triggers, special.trigger);
                    holds && trigger != nullptr && trigger->active) {
-            fire(*trigger);
+            fire(*trigger, std::nullopt);
         }
         special.active = !holds || !special.once;
     }
@@ -133,9 +158,58 @@ void SceneEvents::follow_flags() {
         }
         last_seen_[i] = now;
         if (trigger.condition == Condition::Always || (trigger.condition == Condition::Rising) == (now != 0)) {
-            fire(trigger);
+            fire(trigger, std::nullopt);
         }
     }
+}
+
+void SceneEvents::pass_time(float seconds) {
+    for (auto& waiting : waiting_) {
+        waiting.seconds_left -= waiting.door ? 0.0F : seconds;
+    }
+    const auto is_due = [&](const Waiting& waiting) {
+        return waiting.while_set ? flag(*waiting.while_set) == 0 : !waiting.door && waiting.seconds_left <= 0.0F;
+    };
+    std::vector<Waiting> due;
+    std::ranges::copy_if(waiting_, std::back_inserter(due), is_due);
+    std::erase_if(waiting_, is_due);
+    for (const auto& waited : due) {
+        if (waited.while_set) {
+            outcome_.stopped.push_back(*waited.door);
+        }
+        run(tables_.triggers.triggers[waited.trigger], waited.actor, waited.at + 1);
+    }
+}
+
+void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end) {
+    const auto found = std::ranges::find(waiting_, std::optional(door), &Waiting::door);
+    if (found == waiting_.end()) {
+        return;
+    }
+    const auto waited = *found;
+    waiting_.erase(found);
+    auto& trigger = tables_.triggers.triggers[waited.trigger];
+    const auto& instruction = scripts_->find(trigger.event)->instructions[waited.at];
+    const auto* waypoint = argument(trigger, instruction, moves_two_doors(instruction.opcode) ? 3 : 2);
+    if (at_the_end && waypoint != nullptr && *waypoint > 0) {
+        outcome_.waypoints.push_back({door, static_cast<std::uint16_t>(*waypoint), !open});
+    }
+    if (auto* direction = instruction.opcode == EventScripts::MoveDoor ? argument(trigger, instruction, 5) : nullptr) {
+        // The next move of a door that is at an end goes the other way.
+        *direction = open == at_the_end ? 1 : 0;
+    }
+    steps_left_ = most_steps;
+    run(trigger, waited.actor, waited.at + 1);
+}
+
+SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
+    return {on_level(outcome_.woken, level, std::identity{}),
+            on_level(outcome_.switched, level, &SwitchedProp::prop),
+            on_level(outcome_.opened, level, std::identity{}),
+            on_level(outcome_.doors, level, &SentDoor::door),
+            on_level(outcome_.stopped, level, std::identity{}),
+            on_level(outcome_.waypoints, level, &DoorWaypoint::door),
+            on_level(outcome_.moved, level, [](const Moved& moved) { return *moved.creature; })};
 }
 
 bool SceneEvents::operate(SceneObjectId prop) {
@@ -157,7 +231,7 @@ bool SceneEvents::operate(SceneObjectId prop) {
     if (found->enabled) {
         turn(static_cast<std::int32_t>(found - tables_.switches.switches.begin()) + 1, !found->on);
         if (auto* trigger = record_of(tables_.triggers.triggers, -std::int32_t{found->target})) {
-            run(*trigger);
+            run(*trigger, Occupant{});
         }
     }
     return true;
@@ -208,22 +282,66 @@ void SceneEvents::turn_by_event(std::int32_t number, bool on) {
     }
 }
 
-void SceneEvents::fire(Trigger& trigger) {
-    run(trigger);
+void SceneEvents::fire(Trigger& trigger, const Actor& actor) {
+    run(trigger, actor);
     trigger.active = trigger.active && trigger.repeat == SceneRepeat::Always;
 }
 
-void SceneEvents::run(const Trigger& trigger) {
+bool SceneEvents::send_door(Trigger& trigger, const EventScripts::Instruction& instruction, std::size_t at,
+                            const Actor& actor) {
+    const auto operand = [&](std::size_t i) {
+        const auto* value = argument(trigger, instruction, i);
+        return value != nullptr ? *value : 0;
+    };
+    const auto opcode = instruction.opcode;
+    const bool two = moves_two_doors(opcode);
+    const SceneObjectId door{static_cast<std::uint32_t>(operand(0))};
+    SentDoor sent{door, std::nullopt, opcode == EventScripts::OpenDoor || opcode == EventScripts::OpenDoors,
+                  static_cast<float>(operand(two ? 2 : 1)), std::nullopt};
+    if (two) {
+        // The game looks for the second door in the level of the first.
+        const SceneObjectId second{static_cast<std::uint32_t>(operand(1))};
+        sent.with = SceneObjectId{door.level() * SceneObjectId::ids_per_level + second.record()};
+    }
+    if (opcode == EventScripts::MoveDoor) {
+        const auto limit = static_cast<float>(operand(3));
+        sent.open = operand(5) == 0;
+        // The game adds the speed up once a frame until the limit is reached: the door goes for
+        // that many frames, which at the 35 ms of a speed is this far.
+        sent.at_most = sent.speed > 0.0F ? std::ceil(limit / sent.speed) * sent.speed : limit;
+    }
+    std::erase_if(waiting_, [&](const Waiting& waiting) { return waiting.door == door; });
+    std::optional<std::int32_t> while_set;
+    if (opcode == EventScripts::RotateDoor) {
+        while_set = operand(2);
+        sent.open = operand(3) == 0;
+        sent.on_and_on = true;
+        if (flag(*while_set) == 0) {
+            outcome_.stopped.push_back(door);
+            return false;
+        }
+    }
+    waiting_.push_back(
+        {static_cast<std::size_t>(&trigger - tables_.triggers.triggers.data()), at, actor, 0.0F, door, while_set});
+    outcome_.doors.push_back(sent);
+    return true;
+}
+
+void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
     const auto* event = scripts_->find(trigger.event);
     if (event == nullptr) {
         return;
     }
-    for (std::size_t at = 0; at < event->instructions.size() && steps_left_ > 0;) {
+    for (std::size_t at = from; at < event->instructions.size() && steps_left_ > 0;) {
         --steps_left_;
         const auto& instruction = event->instructions[at++];
         const auto operand = [&](std::size_t i) {
-            const auto which = i < instruction.arguments.size() ? instruction.arguments[i] : trigger.arguments.size();
-            return which < trigger.arguments.size() ? trigger.arguments[which] : 0;
+            const auto* value = argument(trigger, instruction, i);
+            return value != nullptr ? *value : 0;
+        };
+        const auto place = [&](std::size_t first) {
+            return Vec3{static_cast<float>(operand(first)), static_cast<float>(operand(first + 1)),
+                        static_cast<float>(operand(first + 2))};
         };
         const auto jump_if = [&](bool holds) { at = holds ? instruction.jump.value_or(at) : at; };
         const auto enable = [&](auto& records, bool enabled) {
@@ -245,6 +363,21 @@ void SceneEvents::run(const Trigger& trigger) {
             jump_if(area != nullptr && member_ && area->level == level_ && contains(*area, member_->position));
             break;
         }
+        case EventScripts::Wait:
+            waiting_.push_back({static_cast<std::size_t>(&trigger - tables_.triggers.triggers.data()), at - 1, actor,
+                                static_cast<float>(operand(0)) / 1000.0F, std::nullopt});
+            return;
+        case EventScripts::OpenDoor:
+        case EventScripts::ShutDoor:
+        case EventScripts::OpenDoors:
+        case EventScripts::ShutDoors:
+        case EventScripts::MoveDoor:
+        // No trigger of either release runs an event with this one.
+        case EventScripts::RotateDoor:
+            if (send_door(trigger, instruction, at - 1, actor)) {
+                return;
+            }
+            break;
         case EventScripts::SetState: set_flag(operand(0), operand(1)); break;
         case EventScripts::ToggleState: set_flag(operand(0), flag(operand(0)) == 0 ? 1 : 0); break;
         case EventScripts::SetSwitch: turn_by_event(operand(0), operand(1) != 0); break;
@@ -261,7 +394,7 @@ void SceneEvents::run(const Trigger& trigger) {
         case EventScripts::DisableSwitch: enable(tables_.switches.switches, false); break;
         case EventScripts::RunTrigger:
             if (auto* called = record_of(tables_.triggers.triggers, operand(0))) {
-                fire(*called);
+                fire(*called, actor);
             }
             break;
         case EventScripts::WakeCreatures:
@@ -270,6 +403,18 @@ void SceneEvents::run(const Trigger& trigger) {
                     outcome_.woken.push_back(SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(i))));
                 }
             }
+            break;
+        case EventScripts::MoveActor:
+            if (actor && actor->creature) {
+                outcome_.moved.push_back({actor->creature, operand(3), place(0), operand(4) != 0});
+            } else if (actor) {
+                party_move_ = Moved{std::nullopt, operand(3), place(0), operand(4) != 0};
+            }
+            break;
+        case EventScripts::MoveParty: party_move_ = Moved{std::nullopt, operand(3), place(0), operand(4) != 0}; break;
+        case EventScripts::ChangeSegment:
+            journey_ = Journey{operand(0), operand(1), place(5),
+                               operand(2) >= 0 ? std::optional(operand(2)) : std::nullopt, operand(3) != 0};
             break;
         default: break;
         }

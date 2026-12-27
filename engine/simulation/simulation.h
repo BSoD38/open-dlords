@@ -52,7 +52,8 @@ public:
     // The member of the party uses the prop of a number of the level. False when nothing can come of it.
     bool use(std::uint32_t object, double now);
     bool can_use(std::uint32_t object) const;
-    void open_doors(bool open) { doors_.open(open); }
+    // All of them at once, whatever the events of the segment have them do.
+    void open_doors(bool open);
     // See `MovingDoors::blocked_try_again`.
     void set_blocked_doors_try_again(bool wanted) { doors_.blocked_try_again = wanted; }
 
@@ -73,7 +74,7 @@ private:
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                    const formats::Vec3& by);
-    void run_events(const std::optional<Member>& member);
+    void run_events(float seconds, const std::optional<Member>& member);
     void see_to_the_outcome(double now);
     void move_solids(float seconds, double now);
     formats::SceneObjectId id_of(std::uint32_t object) const;
@@ -85,6 +86,8 @@ private:
     std::int32_t level_ = the_open;
     level::MovingDoors doors_;
     bool doors_moved_ = false;
+    // All were sent at once, and the waypoints at them have yet to follow.
+    bool all_doors_sent_ = false;
     Obstacles obstacles_;
     Paths paths_;
     // The numbers of the creatures that are dead from the start, among the objects of the level.

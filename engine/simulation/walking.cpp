@@ -330,6 +330,7 @@ Paths::Paths(const formats::LevelBsp& bsp, const formats::LevelNavigation& navig
         waypoint.position = node.position * level::world_units_per_level_unit;
         waypoint.id = node.id;
         waypoint.at_a_door = (node.flags & door_shut) != 0;
+        waypoint.shut = waypoint.at_a_door;
         waypoint.avoided = (node.flags & not_picked & ~door_shut) != 0;
         const auto contents = contents_at(bsp, node.position);
         waypoint.in_water = contents == water_contents;
@@ -348,6 +349,18 @@ std::optional<std::size_t> Paths::with_id(std::uint16_t id) const {
     const auto found = std::ranges::find(waypoints_, id, &Waypoint::id);
     return found != waypoints_.end() ? std::optional(static_cast<std::size_t>(found - waypoints_.begin()))
                                      : std::nullopt;
+}
+
+void Paths::open_doors(bool open) {
+    for (auto& waypoint : waypoints_) {
+        waypoint.shut = waypoint.at_a_door && !open;
+    }
+}
+
+void Paths::shut_door_at(std::uint16_t id, bool shut) {
+    if (const auto waypoint = with_id(id)) {
+        waypoints_[*waypoint].shut = shut;
+    }
 }
 
 std::optional<std::size_t> Paths::nearest(const Vec3& eyes, Medium medium) const {

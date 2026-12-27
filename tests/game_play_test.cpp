@@ -158,12 +158,33 @@ RELEASE_TEST_CASE("game data: the play scene has the leader go about with the ca
             const auto* playing = play->leader().playing().find(model::Playback::Role::Base);
             REQUIRE(playing != nullptr);
             CHECK(playing->number != 0);
-            play->use_what_is_ahead();
             play->move_doors();
             play->advance(frame, {});
             CHECK(std::as_const(*play).simulation().doors().are_open() == level.has_value());
-            // On the overworld nothing is in the camera's way here.
-            if (!level) {
+            // The way out of the inn is ahead, and an event of it has the party go to the overworld.
+            if (level) {
+                const float heading = play->leader().movement.heading();
+                REQUIRE(play->level() != nullptr);
+                const auto inn = play->level()->place;
+                play->use_what_is_ahead();
+                play->advance(frame, {});
+                CHECK(play->level() == nullptr);
+                CHECK(play->leader().movement.heading() == heading);
+                play->advance(frame, {});
+                CHECK(!play->leader().movement.in_the_air());
+                CHECK(drawn() != before);
+                // It faces the inn out there as it did the room, and the door takes it back in.
+                for (int i = 0; i < 80; ++i) {
+                    play->advance(frame, input);
+                }
+                play->use_what_is_ahead();
+                play->advance(frame, {});
+                REQUIRE(play->level() != nullptr);
+                CHECK(play->level()->place == inn);
+                play->advance(frame, {});
+                CHECK(!play->leader().movement.in_the_air());
+            } else {
+                // On the overworld nothing is in the camera's way here.
                 input = {};
                 input.zoom = -100.0F;
                 play->advance(frame, input);

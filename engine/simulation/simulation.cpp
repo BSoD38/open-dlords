@@ -15,6 +15,8 @@ using formats::Vec3;
 constexpr float longest_step = 1.0F / 30.0F;
 // Between when creatures learn where the props that move are now.
 constexpr float time_between_moves_of_props = 0.1F;
+// How far under where an event puts a creature the ground may be.
+constexpr float farthest_ground = 4096.0F;
 
 // The blocks of a level's obstacles: one for the props that never move, and one for each that does.
 constexpr std::uint32_t still_props = 0;
@@ -92,8 +94,9 @@ void Simulation::update(float seconds, double now, const std::optional<Member>& 
     for (auto& prop : props_) {
         prop.update(now);
     }
-    if (!doors_.moving()) {
+    if (all_doors_sent_ && !doors_.moving()) {
         paths_.open_doors(doors_.are_open());
+        all_doors_sent_ = false;
     }
     move_solids(seconds, now);
 }
@@ -174,6 +177,16 @@ void Simulation::move_doors(float seconds) {
         obstacles_.set_doors(doors_.placements());
         doors_moved_ = true;
     }
+    for (const auto& arrival : doors_.take_arrivals()) {
+        if (events_ != nullptr) {
+            events_->door_arrived(id_of(arrival.door), arrival.open, arrival.at_the_end);
+        }
+    }
+}
+
+void Simulation::open_doors(bool open) {
+    doors_.open(open);
+    all_doors_sent_ = true;
 }
 
 void Simulation::step(float seconds, double now, const std::optional<Member>& member) {
@@ -186,7 +199,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         obstacles_.set_creature(level::first_party_member, leader_->movement.body(), leader_->movement.feet());
     }
     if (events_ != nullptr) {
-        run_events(member);
+        run_events(seconds, member);
         see_to_the_outcome(now);
     }
     for (auto& actor : actors_) {
@@ -199,7 +212,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
     }
 }
 
-void Simulation::run_events(const std::optional<Member>& member) {
+void Simulation::run_events(float seconds, const std::optional<Member>& member) {
     std::vector<SceneEvents::Occupant> occupants;
     if (member) {
         occupants.push_back({member->middle(), std::nullopt});
@@ -209,7 +222,7 @@ void Simulation::run_events(const std::optional<Member>& member) {
             occupants.push_back({actor.middle(), id_of(actor.creature.object)});
         }
     }
-    events_->update(level_, occupants, [&](formats::SceneObjectId id) {
+    events_->update(seconds, level_, occupants, [&](formats::SceneObjectId id) {
         return id == id_of(id.record()) &&
                (dead_.contains(id.record()) || std::ranges::any_of(actors_, [&](const Actor& actor) {
                     return (actor.life.gone() || actor.life.dead()) && actor.creature.object == id.record();
@@ -219,7 +232,7 @@ void Simulation::run_events(const std::optional<Member>& member) {
 
 // Has the events of the segment take effect here.
 void Simulation::see_to_the_outcome(double now) {
-    const auto outcome = events_->take_outcome();
+    const auto outcome = events_->take_outcome(id_of(0).level());
     for (const auto id : outcome.woken) {
         const auto found =
             std::ranges::find_if(actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == id; });
@@ -237,6 +250,36 @@ void Simulation::see_to_the_outcome(double now) {
                                               (prop->kind().flags & formats::PropRecord::Container) != 0) {
             prop->turn(true, now);
         }
+    }
+    for (const auto& sent : outcome.doors) {
+        if (const auto door = doors_.with_id(sent.door.record())) {
+            doors_.send(*door, {sent.open, sent.speed, sent.at_most, sent.on_and_on},
+                        sent.with ? doors_.with_id(sent.with->record()) : std::nullopt);
+        } else if (!sent.on_and_on) {
+            // The game takes a door that the level does not have for one that has arrived.
+            events_->door_arrived(sent.door, sent.open, true);
+        }
+    }
+    for (const auto id : outcome.stopped) {
+        if (const auto door = doors_.with_id(id.record())) {
+            doors_.stop(*door);
+        }
+    }
+    for (const auto& [door, waypoint, shut] : outcome.waypoints) {
+        paths_.shut_door_at(waypoint, shut);
+    }
+    for (const auto& moved : outcome.moved) {
+        const auto found = std::ranges::find_if(
+            actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == moved.creature; });
+        // shortcut: a creature stays where it is when an event has it go to another level of the
+        // segment; hand it over once several levels go on at a time.
+        if (found == actors_.end() || moved.level != level_) {
+            continue;
+        }
+        const auto ground = moved.onto_the_ground ? floor_near(paths_, moved.position, 0.0F, farthest_ground)
+                                                  : std::nullopt;
+        found->life.put({moved.position.x, ground ? ground->height : moved.position.y, moved.position.z});
+        found->moved = true;
     }
 }
 
