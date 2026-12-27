@@ -73,6 +73,9 @@ public:
     formats::Vec3 position() const { return {walk_.position.x, height_ - depth_, walk_.position.z}; }
     float heading() const { return walk_.heading; }
     const Body& body() const { return walk_.body; }
+    // How tall its body is and the radius of its kind, whatever it collides by.
+    float tall() const { return tall_; }
+    float record_radius() const { return record_radius_; }
     const Behaviour& behaviour() const { return behaviour_; }
     // Whether it waits in the ground, and nothing shows of it.
     bool hidden() const { return hides_; }

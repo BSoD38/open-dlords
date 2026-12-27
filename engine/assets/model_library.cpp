@@ -158,7 +158,11 @@ model::AnimationSet::SceneSource ModelLibrary::scenes() const {
 }
 
 model::AnimationSet ModelLibrary::prop_animations(std::size_t number, const model::Model& model) const {
-    return model::AnimationSet::of(tables_->models.model(number), model, scenes());
+    return animations(tables_->models.model(number), model);
+}
+
+model::AnimationSet ModelLibrary::animations(const data::Model& entry, const model::Model& model) const {
+    return model::AnimationSet::of(entry, model, scenes());
 }
 
 model::AnimationSet ModelLibrary::body_animations(std::size_t body, std::optional<std::uint8_t> style,

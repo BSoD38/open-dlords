@@ -138,6 +138,10 @@ float height_of(const MonsterRecord& kind) {
     return kind.radius != 0 && kind.height > 0 ? static_cast<float>(kind.height) : usual_height;
 }
 
+float radius_of(const MonsterRecord& kind) {
+    return kind.radius > 0 ? static_cast<float>(kind.radius) : usual_radius;
+}
+
 Body body_of(const PropRecord& kind) {
     if ((kind.flags & PropRecord::Passable) != 0) {
         return {};

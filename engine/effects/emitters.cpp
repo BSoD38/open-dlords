@@ -137,11 +137,11 @@ std::optional<Emitters::Id> Emitters::make(std::size_t number, const Vec3& posit
     const Vec3 of_the_kind{kind.direction[0], kind.direction[1], kind.direction[2]};
     const bool takes_a_direction = (kind.flags & emitter_flag::rings) != 0 && setup.direction;
     emitter.direction = normalized_or(takes_a_direction ? *setup.direction : of_the_kind, {0.0F, 1.0F, 0.0F});
-    emitter.seconds_left = setup.lasting ? 1.0F : kind.seconds;
+    emitter.seconds_left = setup.lasting ? 1.0F : setup.seconds.value_or(kind.seconds);
     emitter.lasting = setup.lasting;
     emitter.gravity = kind.gravity * setup.scale;
     emitter.jitter = scaled(kind.jitter);
-    emitter.speed = scaled(kind.speed);
+    emitter.speed = scaled(setup.speed.value_or(kind.speed));
     emitter.speed_range = scaled(kind.speed_range);
     emitter.size = scaled(kind.size);
     emitter.size_range = scaled(kind.size_range);

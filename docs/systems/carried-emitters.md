@@ -283,7 +283,9 @@ Not there:
 - Changes 2 to 9, and opcodes 52, 72, 88, 110 and 112.
 - Opcode 41 on the overworld: three props of segment 0 are named by its triggers.
 - The emitters of creatures. Nothing here casts a spell or strikes with a weapon yet, and
-  what does will ask for them.
+  what does will ask for them. Where a socket of a body is in a frame is there for them:
+  `odl::scene::socket_transform`, which [the effects on a
+  creature](effect-drawing.md#models) go by.
 - The stars on what a container drops, as nothing here drops treasure.
 
 ## Open points

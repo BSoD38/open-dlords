@@ -22,3 +22,14 @@ std::optional<Aimed> aimed_at(std::span<simulation::Actor> actors, const formats
     }
     return nearest;
 }
+
+simulation::Actor* nearest_to(std::span<simulation::Actor> actors, const formats::Vec3& place) {
+    simulation::Actor* nearest = nullptr;
+    for (auto& actor : actors) {
+        if (actor.is_seen() &&
+            (nearest == nullptr || length(actor.middle() - place) < length(nearest->middle() - place))) {
+            nearest = &actor;
+        }
+    }
+    return nearest;
+}

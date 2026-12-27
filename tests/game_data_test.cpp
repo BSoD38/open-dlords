@@ -5785,14 +5785,31 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         CHECK(most_particles > 200);
         CHECK(most_particles < 4096);
 
-        // Every kind of effect that the code runs, flown into the wall and drawn for five seconds.
+        // Every kind of effect that the code runs, flown into the wall and drawn for five seconds: at a
+        // creature under water that stands before the wall, and on the socket of its shield.
         EffectSystem every(table, frames_of_texture);
+        constexpr std::uint32_t creature = 9;
+        constexpr std::uint8_t shield_socket = 3;
+        constexpr std::array<float, 16> on_the_shield{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100, -2900, 1300, 1};
+        odl::effects::Surroundings around;
+        around.body_of = [](std::uint32_t number) {
+            return number == creature
+                       ? std::optional(odl::effects::Body{{0.0F, 400.0F, 3000.0F}, 512.0F, 1648.0F, 512.0F})
+                       : std::nullopt;
+        };
+        around.socket_of = [&](std::uint32_t, std::uint8_t socket) {
+            return socket == shield_socket ? std::optional(on_the_shield) : std::nullopt;
+        };
+        around.water_over = [](const Vec3&) { return std::optional(9000.0F); };
         std::size_t launched = 0;
         for (unsigned number = 0; number < 256; ++number) {
             const odl::effects::EffectKind kind{static_cast<std::uint8_t>(number)};
-            launched += every.launch(kind, {0.0F, 500.0F, 0.0F}, {0.0F, 500.0F, 3000.0F}) ? 1 : 0;
+            launched += every.launch(kind, {0.0F, 500.0F, 0.0F}, {0.0F, 500.0F, 3000.0F},
+                                     {creature, creature, shield_socket})
+                            ? 1
+                            : 0;
         }
-        CHECK(launched == 101);
+        CHECK(launched == 120);
         std::set<std::uint16_t> models_drawn;
         std::vector<odl::effects::EffectModel> models;
         textures_drawn.clear();
@@ -5801,7 +5818,7 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
         const Vec3 beside{300.0F, 800.0F, 0.0F};
         std::vector<odl::effects::Lightning> lightning;
         for (int frame = 0; frame < 60 * 5; ++frame) {
-            every.advance(1.0F / 60.0F, wall, beside);
+            every.advance(1.0F / 60.0F, wall, beside, around);
             billboards.clear();
             every.billboards(billboards, beside);
             every.lightning(lightning);
@@ -5824,11 +5841,14 @@ RELEASE_TEST_CASE("game data: the imported effects name texture files of the gam
             REQUIRE(model.opacity <= 1.0F);
             models_drawn.insert(model.number);
         }
-        // All but those that no kind of effect shows, those that need a creature and the pointer.
-        CHECK(models_drawn.size() == 22);
+        // All but the two that no kind of effect shows and the pointer.
+        CHECK(models_drawn.size() == 27);
+        // The four shields by their socket, and the vines turned on.
+        CHECK(std::ranges::any_of(models, [&](const auto& model) { return model.transform == on_the_shield; }));
+        CHECK(std::ranges::any_of(models, [](const auto& model) { return model.turned && model.turned->on; }));
         // None of the textures and of the kinds of emitter that the code names is missing.
-        CHECK(kinds_made.size() == 27);
-        CHECK(textures_drawn.size() == 46);
+        CHECK(kinds_made.size() == 32);
+        CHECK(textures_drawn.size() == 62);
         // Three bolts for 2.4 seconds.
         CHECK(lightning.size() >= 3 * 143);
         CHECK(lightning.size() <= 3 * 144);

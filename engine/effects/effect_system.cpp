@@ -61,6 +61,11 @@ struct Model {
     float scale = 1.0F;
     float height_above = 0;
     float nearer_the_camera = 0;
+    // Drawn by the socket of a body that its effect is on, at the body's scale.
+    bool on_a_socket = false;
+    // Its scale is for each unit of the radius of the creature it is on, and it is animated as a
+    // prop that is turned on, and off once its effect fades out.
+    bool grips = false;
 };
 
 struct LightningColours {
@@ -120,11 +125,22 @@ struct Follower {
     float scale = 1.0F;
 };
 
+// Where the emitters that follow an effect are aimed.
+enum class Aim : std::uint8_t {
+    // Back along the way a missile flies or a beam runs.
+    Behind,
+    Ahead,
+    // Level, and turning: the second one the other way.
+    Round,
+    Nowhere,
+};
+
 // What the game draws of a kind of effect (1.5C `00522600`, `00523100`, `00523580`, `00521cc0`,
-// `00523b60`, `00521a90`, `005246c0`, `00524210`), the emitters it makes for it (`00521e30`,
-// `00522c20`, `00523c50`, `00522a50`, `00523990`, `00523a40`, `00523f90`, `00521c00`, `00524450`),
-// its stream (`00526410`, `00527480`, `00526dd0`, `00527a80`, `00525970`), its lightning
-// (`00528000`, `005ab830`) and its model (`00524ad0`, `005205e0`, `00520d70`, `00520330`).
+// `00523b60`, `00521a90`, `005246c0`, `00524210`, `00521800`, `0051f030`), the emitters it makes
+// for it (`00521e30`, `00522c20`, `00523c50`, `00522a50`, `00523990`, `00523a40`, `00523f90`,
+// `00521c00`, `00524450`, `00520f50`, `005211c0`, `005231d0`, `00523640`), its stream (`00526410`,
+// `00527480`, `00526dd0`, `00527a80`, `00525970`), its lightning (`00528000`, `005ab830`) and its
+// model (`00524ad0`, `005205e0`, `00520d70`, `00520330`, `00520b30`).
 struct Look {
     std::optional<Model> model;
     std::optional<Glow> glow;
@@ -132,11 +148,19 @@ struct Look {
     std::optional<Row> row;
     // The texture of flat rings that widen around the effect, one above another.
     std::uint16_t rings = 0;
+    // The texture of flat rings that rise over a creature, a new one every second.
+    std::uint16_t rising_rings = 0;
+    // Bubbles that rise to the surface of the water.
+    bool bubbles = false;
     std::optional<Beam> beam;
     std::optional<LightningColours> lightning;
     std::optional<Trail> trail;
     std::optional<Stream> stream;
     std::array<std::optional<Follower>, 2> in_flight;
+    Aim aim = Aim::Behind;
+    // The first of those sprays back along the way the effect was launched, and the effect is over
+    // once both are gone.
+    bool sprays_back = false;
     // How long after the effect starts those are made.
     float in_flight_after = 0;
     std::array<std::optional<Follower>, 2> where_it_ends;
@@ -169,6 +193,29 @@ constexpr float ring_slowing = 3.0F;
 constexpr float lowest_ring = -512.0F;
 constexpr float between_rings = 256.0F;
 constexpr float ring_nearer_the_camera = 320.0F;
+
+constexpr std::array<std::uint16_t, 6> rising_ring_textures{1, 2, 16, 17, 18, 19};
+constexpr int rising_ring_count = 3;
+constexpr float rising_ring_half_size = 768.0F;
+constexpr float over_the_feet = 128.0F;
+// A second apart, which is how long a ring rises by this.
+constexpr float between_rising_rings = 256.0F;
+constexpr float rising_rings_turned_per_second = 64.0F;
+constexpr float seconds_per_rising_ring_frame = 0.0625F;
+constexpr float ring_appearing_seconds = 0.25F;
+// How transparent a ring is, out of 255, when it has risen for a second.
+constexpr float ring_fading_per_second = 85.0F;
+
+constexpr std::uint16_t bubble_texture = 136;
+constexpr float bubble_opacity = 80.0F / whole;
+constexpr int first_bubbles = 3;
+constexpr int most_bubbles = 32;
+constexpr float bubbles_per_second = 32.0F;
+constexpr float bubble_speed = 1024.0F;
+constexpr int bubble_spread = 128;
+constexpr float bubbles_start_under = 128.0F;
+constexpr float least_water_over_a_bubble = 1.0F;
+constexpr std::uint32_t party_members = 8;
 
 constexpr float beam_opacity = 145.0F / whole;
 // A beam is cut into quads this many times as long as its half width.
@@ -312,6 +359,23 @@ std::size_t texture_place(std::uint8_t variant) {
     return variant < 2 ? 0U : variant - 1U;
 }
 
+// Two emitters where a creature is hurt, which stay with it.
+Look blood_of(std::uint16_t texture) {
+    Look look;
+    look.in_flight = {Follower{11, {texture}, 1.0F}, Follower{47, {texture}, 1.0F}};
+    look.aim = Aim::Nowhere;
+    look.sprays_back = true;
+    return look;
+}
+
+// One emitter whose particles circle it.
+Look swarm_of(std::array<std::uint16_t, 3> textures) {
+    Look look;
+    look.in_flight = {Follower{82, {textures[0], textures[1], textures[2]}, 2.0F}, std::nullopt};
+    look.aim = Aim::Nowhere;
+    return look;
+}
+
 Look row_missile_of(std::uint16_t texture) {
     Look look;
     look.row = {texture, 64.0F, 28.0F};
@@ -328,8 +392,10 @@ struct ModelRun {
 
 constexpr float over_a_creatures_feet = 180.0F;
 constexpr float radiance_nearer_the_camera = 320.0F;
-constexpr std::array<ModelRun, 8> model_runs{{{1, 9, {1, 20.0F}},
+constexpr std::array<ModelRun, 10> model_runs{{{1, 9, {1, 20.0F}},
                                               {10, 18, {1, 5.0F}},
+                                              {30, 30, {22, 0.01953125F, -64.0F, 0.0F, false, true}},
+                                              {37, 40, {25, 7.5F, 0.0F, 0.0F, true}},
                                               {44, 44, {16, 8.0F, over_a_creatures_feet}},
                                               {45, 45, {17, 8.0F}},
                                               {46, 49, {18, 8.0F, over_a_creatures_feet}},
@@ -388,7 +454,37 @@ Look look_of(EffectKind kind) {
         look.glow = {118, 440.0F, 220.0F, 255.0F};
         look.sprite = {108, 256.0F, 64.0F, Blend::Additive};
         look.in_flight = {Follower{54, {108, 119, 120}, 1.0F}, Follower{54, {108, 119, 120}, 1.0F}};
+        look.aim = Aim::Round;
         look.where_it_ends = {Follower{53, {115, 115, 121}, 0.65F}, std::nullopt};
+        break;
+    case 133:
+        look.in_flight = {Follower{54, {108}, 1.0F}, std::nullopt};
+        look.aim = Aim::Round;
+        break;
+    case 32:
+        return swarm_of({13, 14, 15});
+    case 42:
+        return swarm_of({20, 21, 22});
+    case 34:
+        look.in_flight = {Follower{86, {124, 109}, 1.0F}, Follower{25, {124, 109}, 5.0F}};
+        look.aim = Aim::Ahead;
+        break;
+    case 107:
+        return blood_of(102);
+    case 108:
+        return blood_of(130);
+    case 112:
+        return blood_of(113);
+    case 43:
+        look.bubbles = true;
+        break;
+    case 50:
+    case 51:
+    case 52:
+    case 53:
+    case 54:
+    case 55:
+        look.rising_rings = rising_ring_textures[kind.number - 50U];
         break;
     case 121:
         look.in_flight = {Follower{36, {95}, 1.0F}, Follower{37, {95}, 1.0F}};
@@ -562,8 +658,9 @@ std::uint16_t EffectSystem::frames_of(std::uint16_t texture) const {
     return texture < frames_of_texture_.size() ? frames_of_texture_[texture] : std::uint16_t{0};
 }
 
-std::optional<std::uint32_t> EffectSystem::launch(EffectKind kind, const Vec3& from, const Vec3& to) {
-    return lives_.launch(kind, from, to);
+std::optional<std::uint32_t> EffectSystem::launch(EffectKind kind, const Vec3& from, const Vec3& to,
+                                                  const Bound& bound) {
+    return lives_.launch(kind, from, to, bound);
 }
 
 void EffectSystem::clear() {
@@ -573,11 +670,12 @@ void EffectSystem::clear() {
     seconds_owed_ = 0.0F;
 }
 
-void EffectSystem::advance(float seconds, const Obstacle& obstacle, const Vec3& camera) {
+void EffectSystem::advance(float seconds, const Obstacle& obstacle, const Vec3& camera,
+                           const Surroundings& around) {
     while (seconds > 0.0F) {
         const float slice = std::min(seconds, Emitters::step_seconds);
         seconds -= slice;
-        live(slice, obstacle, camera);
+        live(slice, obstacle, camera, around);
     }
 }
 
@@ -589,7 +687,7 @@ void EffectSystem::stop_followers(const Shown& shown) {
     }
 }
 
-void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& camera) {
+void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& camera, const Surroundings& around) {
     const auto texture_frames_by = [](double at) {
         return static_cast<std::uint64_t>(at * double{Emitters::texture_frames_per_second});
     };
@@ -597,7 +695,7 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
         static_cast<unsigned>(texture_frames_by(seconds_ + double{seconds}) - texture_frames_by(seconds_));
     seconds_ += double{seconds};
 
-    lives_.advance(seconds, obstacle, camera);
+    lives_.advance(seconds, obstacle, camera, around);
     for (const auto& ending : lives_.endings()) {
         const auto shown =
             std::find_if(shown_.begin(), shown_.end(), [&](const Shown& s) { return s.id == ending.id; });
@@ -627,19 +725,26 @@ void EffectSystem::live(float seconds, const Obstacle& obstacle, const Vec3& cam
             first.id = effect.id;
             first.kind = effect.kind;
             first.last_position = effect.position;
-            first.turned = effect.kind == LitKind::Orb ? static_cast<float>(random_.below(1024)) : 0.0F;
-            if (look_of(effect.kind).lightning) {
+            const Look look = look_of(effect.kind);
+            first.turned = look.aim == Aim::Round ? static_cast<float>(random_.below(1024)) : 0.0F;
+            if (look.lightning) {
                 first.seconds_turning = static_cast<float>(random_.below(1024)) / 1024.0F * seconds_between_tangents;
             }
             shown_.push_back(std::move(first));
             shown = shown_.end() - 1;
         }
         flow(*shown, effect, seconds, obstacle);
-        follow(*shown, effect, seconds, texture_frames);
+        follow(*shown, effect, seconds, texture_frames, around);
     }
+    const auto emits = [&](const std::optional<Emitters::Id>& follower) {
+        return follower && std::ranges::any_of(emitters_.alive(), [&](const Emitter& e) { return e.id == *follower; });
+    };
     for (const auto& shown : shown_) {
-        const auto stream = look_of(shown.kind).stream;
-        if (stream && shown.parts.empty() && shown.seconds >= stream->seconds) {
+        const Look look = look_of(shown.kind);
+        const bool stream_over = look.stream && shown.parts.empty() && shown.seconds >= look.stream->seconds;
+        const bool bubbles_over = look.bubbles && shown.bubbles.empty() && shown.bubbles_sent >= most_bubbles;
+        const bool spray_over = look.sprays_back && std::ranges::none_of(shown.followers, emits);
+        if (stream_over || bubbles_over || spray_over) {
             lives_.end(shown.id);
         }
     }
@@ -752,12 +857,74 @@ void EffectSystem::flow(Shown& shown, const Effect& effect, float seconds, const
     });
 }
 
-void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, unsigned texture_frames) {
+// 1.5C `0051ede0` sends them and `0051eaa0` makes one.
+void EffectSystem::bubble(Shown& shown, const Effect& effect, float seconds, const Surroundings& around) {
+    for (auto& bubble : shown.bubbles) {
+        bubble.position.y += bubble_speed * seconds;
+        bubble.under -= bubble_speed * seconds;
+    }
+    std::erase_if(shown.bubbles, [](const Bubble& bubble) { return !(bubble.under > 0.0F); });
+    // Before this slice of time.
+    const int due = std::min(first_bubbles + static_cast<int>(bubbles_per_second * shown.seconds), most_bubbles);
+    if (shown.bubbles_sent >= due) {
+        return;
+    }
+    Vec3 origin = effect.position;
+    const auto& from = effect.bound.source;
+    if (const auto body = from && around.body_of ? around.body_of(*from) : std::nullopt) {
+        const auto helm = *from < party_members && around.socket_of ? around.socket_of(*from, helm_socket)
+                                                                    : std::nullopt;
+        origin = helm ? position_of(*helm) : body->position + Vec3{0.0F, body->height, 0.0F};
+    }
+    origin.y -= bubbles_start_under;
+    const auto spread = [&] { return static_cast<float>(random_.below(bubble_spread) - bubble_spread / 2); };
+    for (; shown.bubbles_sent < due; ++shown.bubbles_sent) {
+        Bubble bubble;
+        bubble.position = origin + Vec3{spread(), spread(), spread()};
+        bubble.half_size = 24.0F + std::trunc(static_cast<float>(random_.below(100) - 50) * 0.2F);
+        const auto surface = around.water_over ? around.water_over(bubble.position) : std::nullopt;
+        bubble.under = surface.value_or(bubble.position.y) - bubble.position.y;
+        if (bubble.under > least_water_over_a_bubble) {
+            shown.bubbles.push_back(bubble);
+        }
+    }
+}
+
+// What the game writes into the kind of the emitter that sprays back, before it makes the emitter
+// (1.5C `00523640`).
+EmitterSetup EffectSystem::setup_of(std::size_t follower, const Effect& effect, const std::optional<Vec3>& aimed) {
+    const Look look = look_of(effect.kind);
+    const Follower& made = *look.in_flight[follower];
+    EmitterSetup setup{aimed, made.textures, made.scale};
+    if (look.sprays_back && follower == 0) {
+        setup.speed = 768 + random_.below(768);
+        setup.seconds = 0.2F + static_cast<float>(random_.below(30)) * 0.01F;
+    }
+    return setup;
+}
+
+void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, unsigned texture_frames,
+                          const Surroundings& around) {
     const Look look = look_of(effect.kind);
     const Life life = lives_.life_of(effect.kind);
+    if (look.bubbles) {
+        bubble(shown, effect, seconds, around);
+    }
     shown.position = effect.position;
     shown.direction = effect.direction;
     shown.end = effect.end;
+    shown.heading = effect.heading;
+    shown.seconds_turned = shown.held == (life.held && !effect.ending) ? shown.seconds_turned + seconds : seconds;
+    shown.held = life.held && !effect.ending;
+    shown.seconds_left = effect.seconds_left;
+    if (look.model && (look.model->on_a_socket || look.model->grips) && effect.bound.target) {
+        const auto creature = *effect.bound.target;
+        const auto body = around.body_of ? around.body_of(creature) : std::nullopt;
+        shown.radius = body ? body->radius : shown.radius;
+        shown.socket = look.model->on_a_socket && effect.bound.socket && around.socket_of
+                           ? around.socket_of(creature, *effect.bound.socket)
+                           : std::nullopt;
+    }
     shown.stopped = shown.stopped || effect.stopped;
     shown.seconds += seconds;
     shown.turned = std::fmod(shown.turned + turned_per_second * seconds, turn);
@@ -819,16 +986,25 @@ void EffectSystem::follow(Shown& shown, const Effect& effect, float seconds, uns
             if (effect.kind == LitKind::Swirl) {
                 at = {at.x + round.x * swirl_radius, at.y + (i == 1 ? swirl_height : 0.0F),
                       at.z + round.z * swirl_radius};
-            } else if (effect.kind == LitKind::Orb) {
+            } else if (look.aim == Aim::Round) {
                 aimed = i == 1 ? Vec3{-round.x, 0.0F, -round.z} : round;
-            } else if (life.speed > 0.0F || life.beam) {
+            } else if (look.aim == Aim::Ahead) {
+                aimed = effect.direction;
+            } else if (look.aim == Aim::Behind && (life.speed > 0.0F || life.beam)) {
                 aimed = Vec3{-effect.direction.x, -effect.direction.y, -effect.direction.z};
             }
             if (life.beam) {
                 at = effect.end;
             }
             if (!shown.followers[i]) {
-                shown.followers[i] = emitters_.make(follower->kind, at, {aimed, follower->textures, follower->scale});
+                shown.followers[i] = emitters_.make(follower->kind, at, setup_of(i, effect, aimed));
+                if (look.sprays_back && i == 0 && shown.followers[i]) {
+                    const Vec3 back = effect.direction * -1.0F;
+                    const auto part = [&](int range) { return static_cast<float>(random_.below(range)) * 0.01F; };
+                    emitters_.aim(*shown.followers[i],
+                                  {back.x + part(200) - 1.0F, back.y * 0.1F + part(25) - 0.125F,
+                                   back.z + part(200) - 1.0F});
+                }
             }
             if (shown.followers[i]) {
                 emitters_.move(*shown.followers[i], at);
@@ -881,9 +1057,13 @@ void EffectSystem::models(std::vector<EffectModel>& to, const Vec3& camera) cons
         const float elevation = std::atan2(ahead.y, std::hypot(ahead.x, ahead.z)) * per_radian;
         to.push_back({.number = model->number,
                       .position = moved_towards(camera, at, model->nearer_the_camera),
-                      .angles = {-elevation, std::atan2(ahead.x, ahead.z) * per_radian, 0.0F},
-                      .scale = model->scale,
-                      .opacity = shown.model_opacity});
+                      .angles = {-elevation, std::atan2(ahead.x, ahead.z) * per_radian + shown.heading, 0.0F},
+                      .scale = model->grips ? model->scale * shown.radius : model->scale,
+                      .opacity = shown.model_opacity,
+                      .transform = shown.socket,
+                      .effect = shown.id,
+                      .turned = model->grips ? std::optional(EffectModel::Turned{shown.held, shown.seconds_turned})
+                                             : std::nullopt});
     }
 }
 
@@ -957,6 +1137,39 @@ void EffectSystem::billboards(std::vector<Billboard>& to, const Vec3& camera, co
             const Vec3 up = along_the_ground(static_cast<float>(ring) * turn / static_cast<float>(ring_count));
             to.push_back({moved_towards(camera, centre, ring_nearer_the_camera), radius, radius, look.rings, 0,
                           alpha / whole, Blend::Alpha, false, {1.0F, 1.0F, 1.0F}, {up.z, 0.0F, -up.x}, up});
+        }
+        // 1.5C `00521470` has them rise and `00521800` draws them.
+        const auto ring_frames = look.rising_rings != 0 ? frames_of(look.rising_rings) : std::uint16_t{0};
+        const int rings_risen = static_cast<int>(shown.seconds);
+        for (int ring = 0; ring_frames != 0 && ring <= std::min(rings_risen, rising_ring_count - 1); ++ring) {
+            const float since_the_newest = shown.seconds - static_cast<float>(rings_risen);
+            const float risen_for = static_cast<float>(ring) + since_the_newest;
+            float transparency = ring_fading_per_second * risen_for;
+            if (ring == 0) {
+                transparency = since_the_newest < ring_appearing_seconds
+                                   ? whole - whole / ring_appearing_seconds * since_the_newest
+                                   : 106.25F * since_the_newest - 21.25F;
+            }
+            if (!shown.held) {
+                transparency += whole - shown.seconds_left * 127.5F;
+            }
+            const float alpha = std::trunc(std::clamp(whole - transparency, 0.0F, whole));
+            if (alpha < 1.0F) {
+                continue;
+            }
+            const Vec3 centre{shown.position.x, shown.position.y + over_the_feet + between_rising_rings * risen_for,
+                              shown.position.z};
+            const Vec3 up = along_the_ground(rising_rings_turned_per_second * shown.seconds);
+            const auto frame = static_cast<int>(shown.seconds / seconds_per_rising_ring_frame) + ring;
+            to.push_back({centre, rising_ring_half_size, rising_ring_half_size, look.rising_rings,
+                          static_cast<std::uint16_t>(frame % ring_frames), alpha / whole, Blend::Alpha, false,
+                          {1.0F, 1.0F, 1.0F}, {up.z, 0.0F, -up.x}, up});
+        }
+        for (const auto& bubble : shown.bubbles) {
+            if (frames_of(bubble_texture) != 0) {
+                to.push_back({bubble.position, bubble.half_size, bubble.half_size, bubble_texture, 0, bubble_opacity,
+                              Blend::Alpha, false});
+            }
         }
         if (look.beam && (look.beam->texture == 0 || frames_of(look.beam->texture) != 0)) {
             const Beam& beam = *look.beam;

@@ -28,6 +28,8 @@ struct Body {
 Body body_of(const formats::MonsterRecord& kind);
 // Of one that collides with nothing too.
 float height_of(const formats::MonsterRecord& kind);
+// What the game keeps as the radius of a creature's object, whatever it collides by.
+float radius_of(const formats::MonsterRecord& kind);
 Body body_of(const formats::PropRecord& kind);
 
 // A prop that creatures collide with, in world units.

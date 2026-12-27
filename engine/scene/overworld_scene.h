@@ -186,6 +186,8 @@ private:
     const simulation::Actor& actor_of(const Inhabitant& inhabitant) const {
         return simulation_->actors()[inhabitant.actor];
     }
+    // What the effects ask of the overworld, in world units: as `LevelScene::surroundings` has it.
+    effects::Surroundings surroundings() const;
     std::optional<Effects::ModelLighting> lighting_of_an_effect(const formats::Vec3& centre, float radius) const;
 
     data::SegmentSettings settings_at(const glm::dvec3& camera) const;

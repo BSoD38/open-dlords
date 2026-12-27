@@ -47,6 +47,14 @@ struct StreamPart {
     std::uint16_t frame = 0;
 };
 
+// A bubble that rises to the surface of the water, in world units.
+struct Bubble {
+    formats::Vec3 position;
+    float half_size = 0;
+    // How far under the surface it is.
+    float under = 0;
+};
+
 // The effects, with what the game draws of each: its model, its sprite and its glow, the trail of a
 // missile, the sprites of a stream, the emitters that follow it and those it leaves where it
 // ends (docs/systems/effect-drawing.md).
@@ -57,11 +65,13 @@ public:
                  std::uint32_t seed = 1);
 
     // As `EffectLives` has them.
-    std::optional<std::uint32_t> launch(EffectKind kind, const formats::Vec3& from, const formats::Vec3& to);
+    std::optional<std::uint32_t> launch(EffectKind kind, const formats::Vec3& from, const formats::Vec3& to,
+                                        const Bound& bound = {});
     void end(std::uint32_t id) { lives_.end(id); }
     // The effects move by the time given, in slices no longer than `Emitters::step_seconds`; the
     // emitters take a step for each `Emitters::step_seconds` that has gone by.
-    void advance(float seconds, const Obstacle& obstacle, const formats::Vec3& camera);
+    void advance(float seconds, const Obstacle& obstacle, const formats::Vec3& camera,
+                 const Surroundings& around = {});
     void clear();
 
     const std::vector<Effect>& alive() const { return lives_.alive(); }
@@ -104,12 +114,27 @@ private:
         std::array<formats::Vec3, 2> start_tangents{};
         formats::Vec3 end_tangent;
         float seconds_turning = 0;
+        // Of the creature it is on: its heading in 1,024ths of a turn, its radius, and the world
+        // transform of the socket that the effect is on.
+        float heading = 0;
+        float radius = 0;
+        std::optional<std::array<float, 16>> socket;
+        // Whether it is held still, for how long it has or has not been, and what is left of its
+        // fading out once it is not.
+        bool held = true;
+        float seconds_turned = 0;
+        float seconds_left = 0;
+        std::vector<Bubble> bubbles;
+        int bubbles_sent = 0;
     };
 
-    void live(float seconds, const Obstacle& obstacle, const formats::Vec3& camera);
+    void live(float seconds, const Obstacle& obstacle, const formats::Vec3& camera, const Surroundings& around);
     // Before `follow`, which counts the time gone by.
     void flow(Shown& shown, const Effect& effect, float seconds, const Obstacle& obstacle);
-    void follow(Shown& shown, const Effect& effect, float seconds, unsigned texture_frames);
+    void follow(Shown& shown, const Effect& effect, float seconds, unsigned texture_frames,
+                const Surroundings& around);
+    void bubble(Shown& shown, const Effect& effect, float seconds, const Surroundings& around);
+    EmitterSetup setup_of(std::size_t follower, const Effect& effect, const std::optional<formats::Vec3>& aimed);
     void stop_followers(const Shown& shown);
     std::uint16_t frames_of(std::uint16_t texture) const;
 

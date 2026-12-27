@@ -3,6 +3,7 @@
 #include "engine/data/body_texture_table.h"
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
+#include "engine/level/floor.h"
 #include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/model/wind.h"
@@ -428,9 +429,6 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
     if (static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before) {
         flicker_ = static_cast<unsigned>(flickering_() % level::PartyLight::flickers);
     }
-    if (effects_) {
-        effects_->advance(seconds, obstacle(), in_world_units(vec3(camera)));
-    }
     object_renderer_.advance(seconds);
     const auto play = [&](const std::vector<std::size_t>& models) {
         for (const auto model : models) {
@@ -451,6 +449,10 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
     show_active_props();
     show_what_events_say();
     give_own_poses();
+    // After the creatures, which the effects on them follow.
+    if (effects_) {
+        effects_->advance(seconds, obstacle(), in_world_units(vec3(camera)), surroundings());
+    }
     sky_.advance(seconds);
     if (simulation_->doors_moved()) {
         place_level_models();
@@ -606,6 +608,55 @@ effects::Obstacle LevelScene::obstacle() const {
         const auto reached = nearby(from * level_units_per_world_unit, end);
         return reached == end ? std::nullopt : std::optional(in_world_units(reached));
     };
+}
+
+const LevelScene::ActingMonster* LevelScene::acting(std::uint32_t creature) const {
+    const auto found = std::ranges::find_if(acting_monsters_, [&](const ActingMonster& monster) {
+        return monster.actor ? simulation_->actors()[*monster.actor].creature.number == creature
+                             : creature < level::first_placed_creature;
+    });
+    return found != acting_monsters_.end() ? &*found : nullptr;
+}
+
+effects::Surroundings LevelScene::surroundings() const {
+    effects::Surroundings around;
+    around.body_of = [this](std::uint32_t creature) -> std::optional<effects::Body> {
+        const auto* monster = acting(creature);
+        if (monster == nullptr) {
+            return std::nullopt;
+        }
+        if (!monster->actor) {
+            const auto& movement = simulation_->leader()->movement;
+            return effects::Body{movement.drawn_feet(), movement.heading(), movement.body().height,
+                                 simulation::radius_of({})};
+        }
+        const auto& actor = simulation_->actors()[*monster->actor];
+        if (!actor.is_seen()) {
+            return std::nullopt;
+        }
+        return effects::Body{actor.creature.position, actor.creature.heading, actor.life.tall(),
+                             actor.life.record_radius(), !actor.life.dead()};
+    };
+    around.socket_of = [this](std::uint32_t creature, std::uint8_t socket) -> std::optional<std::array<float, 16>> {
+        const auto* monster = acting(creature);
+        if (monster == nullptr) {
+            return std::nullopt;
+        }
+        const auto& body = objects_[monster->object];
+        const auto& pose = body.pose != nullptr ? *body.pose : object_renderer_.pose(body.model);
+        return socket_transform(object_renderer_.drawable(body.model), pose.bones, body.transform,
+                                tables_->attachments.sockets, socket);
+    };
+    around.water_over = [this](const formats::Vec3& place) {
+        return effects::surface_over(place, [this](const formats::Vec3& at) {
+            return simulation_->paths().liquid_at(at) == simulation::Liquid::Water;
+        });
+    };
+    around.ground_at = [this](const formats::Vec3& place) -> std::optional<float> {
+        const auto rest = level::resting_position(level_.bsp, place * level_units_per_world_unit, placements());
+        return rest ? std::optional(rest->y * level::world_units_per_level_unit) : std::nullopt;
+    };
+    return around;
 }
 
 const simulation::ActiveProp* LevelScene::active_prop(std::uint32_t object) const {

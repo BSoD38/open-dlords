@@ -324,7 +324,7 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
         show_inhabitants(camera);
         show_leader();
     }
-    effects_.advance(seconds, obstacle(), vec3(camera));
+    effects_.advance(seconds, obstacle(), vec3(camera), surroundings());
     scenery_.advance(seconds);
     sky_.advance(seconds);
 }
@@ -470,6 +470,60 @@ std::optional<Effects::ModelLighting> OverworldScene::lighting_of_an_effect(cons
     }
     return Effects::ModelLighting::of(level::lighting_of(lights, {}, centre, radius, tables_.prop_lights.usual),
                                       lights);
+}
+
+effects::Surroundings OverworldScene::surroundings() const {
+    effects::Surroundings around;
+    around.water_over = [this](const formats::Vec3& place) {
+        return effects::surface_over(place, [this](const formats::Vec3& at) { return land_.under_water(at); });
+    };
+    around.ground_at = [this](const formats::Vec3& place) {
+        return std::optional(static_cast<float>(land_.height_at(place.x, place.z)));
+    };
+    if (!simulation_) {
+        return around;
+    }
+    const auto leads = [this](std::uint32_t creature) {
+        return creature < level::first_placed_creature && simulation_->leader() != nullptr && leader_;
+    };
+    const auto inhabitant_of = [this](std::uint32_t creature) {
+        const auto found = std::ranges::find_if(inhabitants_, [&](const Inhabitant& inhabitant) {
+            return actor_of(inhabitant).creature.number == creature;
+        });
+        return found != inhabitants_.end() ? &*found : nullptr;
+    };
+    around.body_of = [=, this](std::uint32_t creature) -> std::optional<effects::Body> {
+        if (leads(creature)) {
+            const auto& movement = simulation_->leader()->movement;
+            return effects::Body{movement.drawn_feet(), movement.heading(), movement.body().height,
+                                 simulation::radius_of({})};
+        }
+        const auto* inhabitant = inhabitant_of(creature);
+        if (inhabitant == nullptr || !actor_of(*inhabitant).is_seen()) {
+            return std::nullopt;
+        }
+        const auto& actor = actor_of(*inhabitant);
+        return effects::Body{actor.creature.position, actor.creature.heading, actor.life.tall(),
+                             actor.life.record_radius(), !actor.life.dead()};
+    };
+    around.socket_of = [=, this](std::uint32_t creature, std::uint8_t socket) -> std::optional<std::array<float, 16>> {
+        const auto& sockets = tables_.attachments.sockets;
+        const auto placed = [&](const level::Creature& drawn) {
+            return glm::make_mat4(level::transform_of(drawn, tables_.bodies).data());
+        };
+        if (leads(creature)) {
+            return socket_transform(scenery_.body(leaders_body), leader_->pose.bones,
+                                    placed(simulation_->leader()->drawn()), sockets, socket);
+        }
+        // One that plays nothing, or is too far off to be posed, has no pose here.
+        const auto* inhabitant = inhabitant_of(creature);
+        if (inhabitant == nullptr || !inhabitant->monster) {
+            return std::nullopt;
+        }
+        const auto& drawn = actor_of(*inhabitant).creature;
+        return socket_transform(scenery_.body(drawn.body), inhabitant->pose.bones, placed(drawn), sockets, socket);
+    };
+    return around;
 }
 
 effects::Obstacle OverworldScene::obstacle() const {

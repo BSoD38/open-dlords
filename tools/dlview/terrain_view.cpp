@@ -72,7 +72,7 @@ public:
         : scene(device, render_pass, game.install, game.tables, game.models ? &*game.models : nullptr, options.props),
           party_light_shown(options.party_light), noticed(options.noticed),
           steam_release_(game.install.is_steam_release()), lens_(steam_release_, options.field_of_view),
-          emit_(options.emit) {
+          emit_(options.emit), attachments_(game.tables.attachments) {
         scene.placed_shown = options.placed;
         scene.cover_shown = options.cover;
         scene.monsters_shown = options.monsters;
@@ -139,7 +139,13 @@ public:
         }
     }
 
-    void launch(effects::EffectKind kind) { ::launch(scene.effects(), kind, eye(), ahead(), scene.obstacle()); }
+    void launch(effects::EffectKind kind) {
+        auto* simulation = scene.simulation();
+        const auto on = simulation != nullptr && scene.monsters_shown
+                            ? creature_ahead(simulation->actors(), eye(), ahead(), attachments_)
+                            : std::nullopt;
+        ::launch(scene.effects(), kind, eye(), ahead(), scene.obstacle(), on);
+    }
 
     scene::OverworldScene scene;
     // Only its orientation is used; the camera position is `camera_position`.
@@ -336,6 +342,7 @@ private:
     const bool steam_release_;
     const Lens lens_;
     const std::optional<std::size_t> emit_;
+    const data::AttachmentTable& attachments_;
     std::vector<data::SegmentArrival> arrivals_;
     std::size_t arrival_ = 0;
     glm::dvec3 start_camera_position_{0.0};

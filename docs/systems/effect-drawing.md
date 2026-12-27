@@ -6,8 +6,10 @@ what is seen of them and of [the kinds that give no light](#the-kinds-that-are-n
 sprite that faces the camera, a glow behind it, a trail of puffs, the particles of the
 emitters that follow an effect or are left where it ends, the quads that do not face
 the camera, of rings that lie flat and of beams, bolts of [lightning](#lightning), the
-sprites of [streams and clouds](#streams-and-clouds) and the [models](#models). [Every kind of effect](#every-kind-of-effect) lists what the
-game has besides, and [another page](effect-launching.md) has what launches each kind.
+sprites of [streams and clouds](#streams-and-clouds), the [models](#models) and what is
+[on a creature or goes for one](#rings-that-rise). [Every kind of
+effect](#every-kind-of-effect) lists them all, and [another page](effect-launching.md) has
+what launches each kind.
 
 It was read from the Collector's Edition (1.5C). Of the Steam release only the lists were
 read that the [effect table](../formats/effect-table.md) is imported from.
@@ -41,6 +43,16 @@ read that the [effect table](../formats/effect-table.md) is imported from.
 | Gives a kind of effect its trail | `0051fab0` |
 | Leaves, runs and draws the puffs of a trail | `0051f760`, `0051f3c0`, `0051f500` |
 | Makes the model of an effect, and draws it | `0051ffe0`, `0051fec0` |
+| Says where an effect on a creature is, and gives the axes of a socket | `0051f1b0`, `0052db40` |
+| Runs and draws the model of a status | `005205e0`, `005209c0` |
+| Runs and draws the model about a creature's feet | `00520b30`, `00520d00` |
+| Runs and draws the rings that rise | `00521470`, `00521800` |
+| Makes the bubbles, makes one, runs and draws them | `0051ecd0`, `0051eaa0`, `0051ede0`, `0051f030` |
+| Turns an effect to its target, and flies it | `0051df20`, `0051e240` |
+| Says which creature a flight meets | `0050d4f0` |
+| Runs the emitters that go for a creature | `00520f50`, `005211c0` |
+| Runs the emitter that turns at its maker | `005231d0` |
+| Runs the emitters of a creature that is hurt | `00523640` |
 | Makes an emitter | `00485390` |
 | Moves, aims or stops an emitter | `0048a630` |
 | Runs an emitter and its particles | `00484290` |
@@ -154,13 +166,17 @@ of fire shrinks a little and a puff of shadow grows to between 8 and 15.6 times 
 The game holds 47 puffs for an effect. The trail goes with its missile: the puffs are not
 drawn once the missile has ended.
 
-One more trail is set up for a kind of effect that the code here does not run.
+One more trail is set up, of texture 95 for 0.75 seconds at a half size of 64. No kind was
+found that has it.
 
 ## The kinds that are not lit
 
-Ninety-three more kinds give no light: thirty-four made of the same parts, three that are
-[lightning](#lightning), sixteen that are [streams and clouds](#streams-and-clouds) of
-sprites and forty that are [models](#models). They go by the game's numbers here, as [the lit
+A hundred and twelve more kinds give no light: thirty-four made of the same parts, three
+that are [lightning](#lightning), sixteen that are [streams and clouds](#streams-and-clouds)
+of sprites, forty-five that are [models](#models), six that are [rings over a
+creature](#rings-that-rise), one that is [bubbles](#bubbles) and seven that are emitters
+which [go for a creature](#emitters-that-go-for-a-creature) or [are on
+one](#emitters-on-a-creature). They go by the game's numbers here, as [the lit
 kinds](effect-lights.md#the-kinds-that-are-lit) do beside their names.
 
 ### Missiles
@@ -398,19 +414,56 @@ table](../formats/effect-table.md#the-models), at a scale of the kind:
 | Kinds | Models | Scale | How long |
 |---|---|---|---|
 | 1 to 9 | 1 to 9 | 20 | 1 and 6 with the status, the others fade out over 2 s |
-| 10 to 18 | 1 to 9 | 5 | 11 fades out over 2 s, the others with the status |
+| 10 to 18 | 1 to 9 | 5 | 11 fades out over 2 s, the others with the status or the harm |
 | 44 to 49 | 16 to 21 | 8 | 45 fades out over 2 s, the others with the status |
 | 70 to 78 | 1 to 9 | 4 | 77 with the status, the others fade out over 2 s |
 | 60 to 65 | 10 to 15 | 4 | 2 s, fading over the last 0.5 s |
 | 106 | 0 | 10 | It flies |
-| 37 to 40 | 25 to 28 | 7.5 | On a creature's hand; 39 fades out over 2 s, the others with the status |
-| 30 | 22 | The creature's radius × 0.0195 | With the status: it plays animation 101 as it starts and 103 as it ends |
+| 37 to 40 | 25 to 28 | The body's | 39 fades out over 2 s, the others with the status |
+| 30 | 22 | The radius of the creature's kind × 0.01953125 | With the harm: it plays animation 101 as it starts and 103 as it ends |
 
-All but kind 106 are on a creature, at its position and turned as it is (`005205e0`,
-`005209c0`). A kind that goes with a status stays for as long as the creature has it and
-fades out over two seconds then. The game looks for no status for the others. Kinds 44 and
-46 to 49 stand 180 units above the creature's position. Kinds 60 to 65 are drawn 320 units
-nearer the camera than they stand (`00520d70`, `00520e70`).
+All but kind 106 are on a creature and go with it every frame (`005205e0`, `005209c0`). The
+effect has the creature, and with it one of the
+[sockets](../formats/attachment-table.md#sockets) of its body if [what launched
+it](effect-launching.md#statuses-and-types-of-harm) names one. The model is where the socket
+is, or at the creature's position without one, and turned about the vertical as the creature
+is. Where a socket is (`0051f1b0`):
+
+- At the bone of the body that the attachment table names for it. A body without that bone
+  gives the creature's position.
+- Socket 10, where a helm goes, is 256 units above its bone. A body without that bone gives
+  its bone `Bip01 Head`, and one without either the creature's position raised by the
+  creature's height and 256.
+
+**How long.** Every frame the game gives the effect ten seconds more while the creature is
+there, its state (at 0x380 of its record) is under 3, and it has what the kind goes with.
+Once that fails the effect has two seconds left at the most, and fades out evenly over them.
+
+- A status is a bit of one word of the creature, bit 9 for status 9. Each of these kinds
+  asks for the bit of the status that [launches
+  it](effect-launching.md#statuses-and-types-of-harm), kind 77 for either of statuses 3
+  and 4, and kind 38 for status 29 alone.
+- Kinds 10, 12, 16, 18 and 30 go with a type of harm. The creature keeps a number for each
+  type, four bytes each from 0x38c of its record, and the kind stays while the number of
+  its type is above zero: types 2, 0, 1, 8 and 13.
+- The game looks for nothing for the other kinds, so they fade out from the start.
+
+Kinds 44 and 46 to 49 take from the socket only where it is across the ground, and stand 180
+units above the creature's position. Kinds 60 to 65 are at the creature's position, turned
+as it is, and are drawn 320 units nearer the camera than they stand (`00520d70`,
+`00520e70`).
+
+**Kinds 37 to 40** are drawn by their socket, the shield's: at its place and with its own
+axes (`0052db40`), not upright. Those axes have the scale of the body, and the scale of 7.5
+that the kind is given is never used.
+
+**Kind 30** stands where its socket is across the ground, 64 units under the creature's
+position and turned as the creature is (`00520b30`, `00520d00`). Its scale is the radius of
+the creature's kind, the one of its [record](../formats/data-tables.md#d6monsdat), times
+0.01953125.
+The model is animated as a prop that is switched on: the game starts animation 101 as it
+makes the model and 103 once the creature is let go, and the model fades out over the two
+seconds that follow.
 
 **Kind 106** is a missile of 10,000 units a second, with model 0 pointing the way it flies
 (`00520330`, `00520500`). From the point 256 units behind it come its trail of smoke and the
@@ -428,10 +481,108 @@ A model is drawn as [any other](model-drawing.md) but for this:
 
 Models 1 to 21 and 23 to 28 are alpha-blended and unlit, 22 is alpha-tested and 0 is opaque.
 
+### Rings that rise
+
+**Kinds 50 to 55** are [flat quads](#billboards) of half size 768 with texture 1, 2, 16, 17,
+18 or 19, drawn by their alpha and not moved nearer the camera (`00521470`, `00521800`).
+They are on a creature: where its socket is across the ground, from 128 units above its
+position.
+
+- A ring appears every second and rises 256 units a second. Three are drawn, so a ring is
+  gone after three seconds.
+- With `t` its age in seconds, a ring is transparent by 255 − 1,020 × `t` of 255 in its
+  first quarter of a second, by 106.25 × `t` − 21.25 for the rest of its first second, and
+  by 85 × `t` from then on.
+- All turn together about the vertical, by 64 of the 1,024 parts of a turn a second.
+- The texture goes one frame further every 62.5 ms, and each ring shows the frame after the
+  one of the ring under it.
+
+They stay and fade out as [the models of a status](#models) do: kind 50 with status 9, the
+others for as long as the creature is there with a state under 3. Over the two seconds that
+it has left then, every ring gets more transparent, evenly, until none is seen.
+
+### Bubbles
+
+**Kind 43** is 32 bubbles that rise through water (`0051ecd0`, `0051ede0`, `0051f030`):
+billboards with frame 0 of texture 136, drawn by their alpha at an opacity of 80 of 255. The
+game holds 32 such effects.
+
+- **Where they start.** 128 units under the effect's place. For an effect that a creature
+  made that place is socket 10 of a member of the party, and for any other creature its
+  position raised by its height.
+- **How many.** Three at once, then 32 a second, until 32 were sent.
+- **A bubble** (`0051eaa0`) starts up to 64 units off on every axis, with a half size
+  between 14 and 33: 24 and a fifth of a number from −50 to 49, cut to a whole number. It
+  is given the water over it: in a level the game looks for the surface of the liquid up to
+  16,384 units above, and over the overworld it takes the height of the terrain's water
+  (`00533d50`). No bubble is made with a unit of water over it or less.
+- **It rises** 1,024 units a second until it has risen that far, and is gone. The game also
+  moves it sideways, by a number worked out in whole milliseconds that comes to nothing at
+  more than some eleven frames a second.
+
+The effect is over with its last bubble.
+
+### Emitters that go for a creature
+
+Three kinds are an emitter that flies at a creature and turns to it on the way.
+
+| Kind | Emitters | Units a second | Flies for | Gives its spell within |
+|---|---|---|---|---|
+| 32 | 82 with 13, 14, 15, at 2 | 2,048 | 10 s | 1,024 |
+| 42 | 82 with 20, 21, 22, at 2 | 2,048 | 10 s | 1,024 |
+| 34 | 86 with 124, 109; 25 with 124, 109, at 5 | 1,024 | 30 s | 1,536 |
+
+**It turns** (`0051df20`) to a point three quarters of the way up its target, each frame,
+for as long as the cosine of the angle it has to turn by is 0.83 or more. Once the target is
+farther round than that, it flies straight on for good.
+
+**It flies** (`0051e240`) until the world stops it or it meets a creature. The game tests
+its way against the model of every creature near it, widened by 256 units (`0050d4f0`), and
+stops it 256 units short of where they touch. A creature that guards can send it back, as
+it does the sprite of a [stream](#streams-and-clouds). The creature it meets is its target
+from then on, unless that one is farther off than the radius of its kind and 1,536 units,
+2,048 for kind 34. What the world stopped has no target any more.
+
+**Kinds 32 and 42** (`00520f50`) move their emitter with them and do not aim it: the
+particles of kind 82 circle it. One that is stopped stays where it is, for what is left of
+its ten seconds and two seconds at the least. One that flew for all ten has two more. They
+play a sound that loops (`0051deb0`).
+
+**Kind 34** (`005211c0`) aims its two emitters the way it flies. Every frame it is also
+moved toward the height 128 units under the ground, by as many units a second as it is from
+there and upward by 512 a second at the most. The ground is where the game would set an
+object down (`00445d80`). Nothing ends its flight: stopped, it presses on. After its thirty
+seconds it stays for two more.
+
+From 250 ms on each of the three gives its spell every frame to the creatures within reach
+of it (`00527bb0`).
+
+### Emitters on a creature
+
+**Kind 133** (`005231d0`) is one emitter of kind 54 with texture 108, at the creature that
+made it: at its position, raised by 0.9 of its height. For 3.5 seconds it is aimed level and
+turned one and a half times a second, from an angle picked at random, as [an orb's
+are](#what-each-kind-shows). From 600 ms on it gives its spell to the creatures within 5,120
+units.
+
+**Kinds 107, 108 and 112** (`00523640`) are two emitters, of kinds 11 and 47 with texture
+102, 130 or 113, at the place where a creature was hurt. They stay as far from the
+creature's position as they were made, for as long as it lives, and the effect is over when
+both are gone. The first sprays back the way the effect was launched. With `d` that way
+turned round and `r(n)` a random whole number under `n`, the game writes into the
+definition of kind 11 itself, before it makes the emitter:
+
+- the direction `(d.x + r(200) / 100 − 1, d.y / 10 + r(25) / 100 − 0.125, d.z + r(200) / 100 − 1)`,
+  made of unit length,
+- a speed of 768 + `r(768)`,
+- and 0.2 + `r(30)` / 100 seconds of emitting.
+
+So the next emitter of kind 11 that anything makes has those numbers too. Kind 133 writes
+the direction it starts with into the definition of kind 54 the same way.
+
 ## Every kind of effect
 
-The kinds are numbered up to 137. This is what each is, as far as it was read, and what the
-code here would need for those that it does not run.
+The kinds are numbered up to 137. This is what each is. The code here runs them all.
 
 | Kinds | What it is | Here |
 |---|---|---|
@@ -444,15 +595,15 @@ code here would need for those that it does not run.
 | 92, 93, 137 | [Lightning](#lightning) | Run |
 | 22, 24, 25, 31, 33, 35, 41, 67, 69, 90, 91, 94, 124, 134 to 136 | [Streams and clouds](#streams-and-clouds) | Run |
 | 106 | [A model that flies](#models) | Run |
-| 1 to 18, 44 to 49, 60 to 65, 70 to 78 | [A model on a creature](#models), for as long as a status lasts or for two seconds | Run, at a place and not on a creature |
-| 37 to 40 | [A model on a creature's hand](#models) (`005205e0`, `005209c0`) | Needs creatures |
-| 30 | [A model about a creature's feet](#models), as wide as the creature (`00520b30`) | Needs creatures |
-| 50 to 55 | Up to three flat quads, one above another, that turn on a creature (`00521470`, `00521800`) | Needs creatures |
-| 43 | Thirty-two sprites that rise around a creature (`0051ede0`, `0051f030`) | Needs creatures |
-| 32, 42 | One emitter that flies 2,048 units a second, goes for a creature and stays on it, for ten seconds (`00520f50`) | Needs creatures |
-| 34 | Two emitters that fly 1,024 units a second above the ground, for thirty seconds (`005211c0`) | Needs creatures: it is there to hurt them |
-| 107, 108, 112 | Two emitters that spray back the way a hit came and follow the creature that was hit. It writes a new direction, speed and time into one kind of emitter each time (`00523640`) | Needs creatures |
-| 133 | An emitter that turns at the creature that made it, for 3.5 seconds (`005231d0`) | Needs creatures |
+| 1 to 18, 44 to 49, 60 to 65, 70 to 78 | [A model on a creature](#models), for as long as a status lasts or for two seconds | Run |
+| 37 to 40 | [A model at a creature's shield](#models) | Run |
+| 30 | [A model about a creature's feet](#models), as wide as the creature | Run |
+| 50 to 55 | [Three flat quads that rise over a creature](#rings-that-rise) | Run |
+| 43 | [Thirty-two bubbles that rise through water](#bubbles) | Run |
+| 32, 42 | [One emitter that goes for a creature](#emitters-that-go-for-a-creature) and stays where it is stopped | Run |
+| 34 | [Two emitters that go for a creature](#emitters-that-go-for-a-creature) under the ground | Run |
+| 107, 108, 112 | [Two emitters that stay with a creature that was hurt](#emitters-on-a-creature) | Run |
+| 133 | [An emitter that turns at the creature that made it](#emitters-on-a-creature) | Run |
 | 19, 20, 56 to 59, 66, 79 to 87, 119 | No such kind | |
 
 ## Emitters and particles
@@ -560,17 +711,34 @@ where is on the page of the [prop lights](../formats/prop-lights.md#the-emitter-
 `odl::effects::EffectSystem` the effects with what they show: it launches an effect of an
 `EffectKind`, which is the game's number, runs it with the emitters that follow it, makes
 those of its end, and gives the billboards of a frame in the order to draw them, its bolts of
-lightning and its models. It launches the 101 kinds that [the table
-above](#every-kind-of-effect) says are run and refuses the others. A kind that has no end of
-its own, the beam that lasts and the models of a status, it ends when it is told to, at once.
+lightning and its models. It launches the 120 kinds of [the table
+above](#every-kind-of-effect) and refuses the other numbers. The beam that lasts has no end of
+its own and ends when it is told to, at once.
 A stream or a cloud it ends itself, with the last of its sprites. A `Billboard` with two axes
 is a flat quad or a quad of a beam. An `EffectModel` has the number of a model with where it
 is, how it is turned, its scale and its opacity, and `odl::render::ModelRenderer` draws it as
 an instance.
+
+An effect is launched with a `Bound`: the creature that made it, the one it is on or goes
+for, and the socket. A creature goes by the number that the game gives it. Every frame the
+effects ask a `Surroundings` for what they need of the world: the `Body` of a creature,
+which is its position, its heading, its height, the radius of its kind and whether it is
+alive, the transform of a socket of that body, the surface of the water over a place and the
+ground under one. `odl::scene::LevelScene` and `OverworldScene` answer from their creatures,
+once these have moved and have their poses for the frame. `scene::socket_transform` is where
+a socket of a posed body is, which [the emitters of a
+creature](carried-emitters.md#the-emitters-of-a-creature) want as well. An `EffectModel` at a
+socket has the socket's transform, and that of kind 30 says since when it is switched on or
+off, which `odl::scene::Effects` plays with the model's animations as it does a prop's.
+
+A kind that the game holds on a creature, the model or the rings of a status, stays until
+`EffectSystem::end` is called for it or its creature is dead or gone, and fades out over its
+two seconds then.
 `odl::render::BillboardRenderer` draws billboards. It draws a `Lightning` from the two ends
 and the two tangents of its curve: the vertex shader places the strip, and the pixel shader
 adds the core and the glow in one draw. [The viewer](../viewer.md#effects) launches any of
-those kinds from its camera. An emitter made with `EmitterSetup::lasting` is a prop's,
+those kinds from its camera, and those of a creature on the creature that it looks at. An
+emitter made with `EmitterSetup::lasting` is a prop's,
 `odl::level::carried_emitter` says which one a prop has and where, and `odl::scene::Effects`
 makes those of the props of a level and of the overworld. `odl::effects::ParticleLighting` is
 what lights the particles of a lit kind, which `odl::scene` gives by the lights of a level or
@@ -628,14 +796,29 @@ This is what differs from the game:
 - **The emitters of props are run ahead in steps.** Where the game runs the emitter of a new
   prop once, for a frame of 3 seconds, `odl::scene` has it take the 180 steps of that time,
   those of the two kinds that the game leaves out too.
+- **What launched an effect says when its status is over.** The game looks at the statuses
+  of the creature every frame. Nothing here gives a creature a status yet, so a kind that
+  goes with one is held until it is ended, and an effect launched on no creature stays
+  where it is put. A creature that is alive stands for one whose state is under 3.
+- **An emitter departs from its kind.** The game writes a direction, a speed and a time
+  into the definitions of kinds 11 and 54, which every later emitter of those kinds then
+  has. Here `EmitterSetup` gives them to the one emitter, and the kinds stay as imported.
+- **A bubble rises straight**, as the game's does at more than some eleven frames a second.
+  In a level the water over it is looked for 64 units at a time and then to within a unit,
+  where the game traces up to the surface of the liquid.
 
 What is not done:
 
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
-- [The kinds of effect](#every-kind-of-effect) that need creatures, and the trail that goes
-  with one of them.
-- The models of a creature's statuses stand where they are put. They follow no creature, and
-  the fading over two seconds once a status ends is left out.
+- Nothing in the game's own scenes launches an effect on a creature yet: no status is given,
+  no creature is hurt, and a member of the party under water sends up no bubbles. The
+  viewer launches them.
+- Of the creatures only its own target stops an effect that goes for one, where it comes
+  within 256 units of the line up the creature's middle. The game tests the model of every
+  creature near its way, and a creature that guards sends it back.
+- The effects that go for a creature give no spell, and kinds 32 and 42 play no sound.
+- Over the overworld a socket is found only on a creature that is animated, within the
+  distance its poses are worked out. Farther off the effect is at the creature's position.
 - A model of an effect does not fade with its distance, and over the overworld the lights
   that props carry do not reach it. Of those that are drawn only model 0 is lit.
 - A beam and a bolt of lightning are cut by what stops an effect here, the world. Creatures
@@ -647,10 +830,8 @@ What is not done:
   read.
 - A stream and a cloud keep the two places they were launched with, where the game follows
   the creature that made them and the one they are for.
-- The emitter that one kind of prop gets one time in two, and the emitters of anything
-  but props, such as an item that lies in the world.
-- An emitter is made with its prop and stays as it is: nothing here hides or shows a prop
-  as an event of the game does, which stops and starts its emitter.
+- The emitter that one kind of prop gets one time in two, and [the emitters of
+  creatures](carried-emitters.md#the-emitters-of-a-creature).
 
 ## Open points
 
@@ -666,4 +847,11 @@ What is not done:
   where others of them were.
 - How fast the original ran on the machines of its day, which is what its particles were
   tuned at.
+- What the states of a creature under 3 are, which keep an effect on it.
+- What the numbers are that a creature keeps by type of harm, and what counts them down.
+- Whether status 28 gives status 29 as well: it launches kind 38, which stays only with
+  status 29.
+- What a kind of effect is for that [nothing
+  launches](effect-launching.md#the-kinds-that-nothing-launches), kinds 39 and 51 to 55
+  among them.
 - The Steam release's routines.

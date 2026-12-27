@@ -63,6 +63,8 @@ public:
 
     // The animations that the table lists for a model, bound to `model`, the first of its file.
     model::AnimationSet prop_animations(std::size_t number, const model::Model& model) const;
+    // The same for a model of another table.
+    model::AnimationSet animations(const data::Model& entry, const model::Model& model) const;
     // Those of a body in a way of holding a weapon, bound to `model`, the first of its file: those
     // of `numbers` alone, or all without any.
     model::AnimationSet body_animations(std::size_t body, std::optional<std::uint8_t> style, const model::Model& model,

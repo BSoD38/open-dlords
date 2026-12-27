@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -1151,7 +1152,7 @@ TEST_CASE("a missile that is a model points the way it flies, with an emitter an
     CHECK(effects.alive()[0].position.z == doctest::Approx(2000.0F));
 }
 
-TEST_CASE("the models of a creature's statuses stand where they are put, each kind with its model and scale") {
+TEST_CASE("the models of statuses that are on no creature stand where they are put, each kind with its model and scale") {
     const Vec3 at{0.0F, 0.0F, 1000.0F};
     struct Expected {
         std::uint8_t kind = 0;
@@ -1176,7 +1177,7 @@ TEST_CASE("the models of a creature's statuses stand where they are put, each ki
         CHECK(models[0].angles == Vec3{0.0F, 0.0F, 0.0F});
         CHECK(billboards_of(effects).empty());
     }
-    SUBCASE("one stays until it is ended, and another fades out from the start") {
+    SUBCASE("one stays until it is ended and then fades out, as another does from the start") {
         EffectSystem effects(table(), frames());
         const auto stays = effects.launch(EffectKind{1}, {}, at);
         REQUIRE(stays);
@@ -1191,6 +1192,13 @@ TEST_CASE("the models of a creature's statuses stand where they are put, each ki
         REQUIRE(models.size() == 1);
         CHECK(models[0].number == 1);
         CHECK(models[0].opacity == 1.0F);
+        effects.end(*stays);
+        effects.advance(1.5F, {}, camera);
+        models = models_of(effects);
+        REQUIRE(models.size() == 1);
+        CHECK(models[0].opacity == doctest::Approx(0.25F).epsilon(0.05));
+        effects.advance(0.6F, {}, camera);
+        CHECK(models_of(effects).empty());
     }
     SUBCASE("a radiance is drawn 320 units nearer the camera and fades in its last half second") {
         EffectSystem effects(table(), frames());
@@ -1262,4 +1270,311 @@ TEST_CASE("nothing is drawn of an effect whose texture there is not, and nothing
     // A burst without a texture still lasts a frame's time.
     counts[99] = 0;
     CHECK(EffectSystem(table(), counts).burst_frames() == 1);
+}
+
+namespace {
+
+constexpr std::uint32_t creature = 9;
+constexpr std::uint8_t shield_socket = 3;
+constexpr std::array<float, 16> on_the_shield{0, 2, 0, 0, -2, 0, 0, 0, 0, 0, 2, 0, 700, -900, 800, 1};
+
+// A creature at a place, whose body has a bone for the socket of a shield alone, under water
+// whose surface is 3,000 units up.
+effects::Surroundings around_a_creature(const effects::Body& body) {
+    effects::Surroundings around;
+    around.body_of = [body](std::uint32_t number) { return number == creature ? std::optional(body) : std::nullopt; };
+    around.socket_of = [](std::uint32_t, std::uint8_t socket) {
+        return socket == shield_socket ? std::optional(on_the_shield) : std::nullopt;
+    };
+    around.water_over = [](const Vec3& place) { return place.y < 3000.0F ? std::optional(3000.0F) : std::nullopt; };
+    return around;
+}
+
+constexpr effects::Body standing{{1000.0F, 100.0F, 2000.0F}, 256.0F, 1600.0F, 512.0F};
+
+} // namespace
+
+TEST_CASE("the model of a status on a creature turns with it, and the model of a shield has its socket's transform") {
+    EffectSystem effects(table(), frames());
+    const auto around = around_a_creature(standing);
+    REQUIRE(effects.launch(EffectKind{1}, {}, {}, {{}, creature}));
+    REQUIRE(effects.launch(EffectKind{46}, {}, {}, {{}, creature, shield_socket}));
+    REQUIRE(effects.launch(EffectKind{38}, {}, {}, {{}, creature, shield_socket}));
+    REQUIRE(effects.launch(EffectKind{38}, {}, {}, {{}, creature}));
+    effects.advance(step, {}, camera, around);
+    const auto models = models_of(effects);
+    REQUIRE(models.size() == 4);
+    CHECK(models[0].position == standing.position);
+    CHECK(models[0].angles == Vec3{0.0F, 256.0F, 0.0F});
+    CHECK_FALSE(models[0].transform);
+    // Over the feet, where the socket is.
+    CHECK(models[1].position == Vec3{700.0F, 100.0F + 180.0F, 900.0F});
+    CHECK(models[2].number == 26);
+    REQUIRE(models[2].transform);
+    CHECK(*models[2].transform == on_the_shield);
+    // One that is on no socket stands at the feet, at the scale of its kind.
+    CHECK_FALSE(models[3].transform);
+    CHECK(models[3].position == standing.position);
+    CHECK(models[3].scale == 7.5F);
+    CHECK(billboards_of(effects).empty());
+}
+
+TEST_CASE("the vines are as wide as their creature, turned on, and turned off as they fade out") {
+    EffectSystem effects(table(), frames());
+    const auto around = around_a_creature(standing);
+    const auto vines = effects.launch(EffectKind{30}, {}, {}, {{}, creature});
+    REQUIRE(vines);
+    effects.advance(0.5F, {}, camera, around);
+    auto models = models_of(effects);
+    REQUIRE(models.size() == 1);
+    CHECK(models[0].number == 22);
+    CHECK(models[0].effect == *vines);
+    CHECK(models[0].position == standing.position + Vec3{0.0F, -64.0F, 0.0F});
+    CHECK(models[0].angles == Vec3{0.0F, 256.0F, 0.0F});
+    CHECK(models[0].scale == doctest::Approx(10.0F));
+    CHECK(models[0].opacity == 1.0F);
+    REQUIRE(models[0].turned);
+    CHECK(models[0].turned->on);
+    CHECK(models[0].turned->seconds == doctest::Approx(0.5F));
+
+    effects.end(*vines);
+    effects.advance(0.5F, {}, camera, around);
+    models = models_of(effects);
+    REQUIRE(models.size() == 1);
+    CHECK(models[0].opacity == doctest::Approx(0.75F).epsilon(0.02));
+    REQUIRE(models[0].turned);
+    CHECK_FALSE(models[0].turned->on);
+    CHECK(models[0].turned->seconds == doctest::Approx(0.5F).epsilon(0.05));
+    effects.advance(1.6F, {}, camera, around);
+    CHECK(models_of(effects).empty());
+}
+
+TEST_CASE("rings rise over a creature, a new one every second, each for three seconds as it fades") {
+    EffectSystem effects(table(), frames());
+    const auto around = around_a_creature(standing);
+    const auto rings = effects.launch(EffectKind{52}, {}, {}, {{}, creature});
+    REQUIRE(rings);
+    const auto height_of = [](const Billboard& ring) { return ring.centre.y - standing.position.y - 128.0F; };
+
+    effects.advance(0.125F, {}, camera, around);
+    auto drawn = billboards_of(effects);
+    REQUIRE(drawn.size() == 1);
+    CHECK(drawn[0].texture == 16);
+    CHECK(drawn[0].half_width == 768.0F);
+    CHECK(drawn[0].half_height == 768.0F);
+    CHECK(drawn[0].blend == Blend::Alpha);
+    CHECK(drawn[0].centre.x == standing.position.x);
+    CHECK(drawn[0].centre.z == standing.position.z);
+    CHECK(height_of(drawn[0]) == doctest::Approx(32.0F).epsilon(0.02));
+    // It appears over a quarter of a second.
+    CHECK(drawn[0].opacity == doctest::Approx(0.5F).epsilon(0.03));
+    // Flat, and turned by 64 of 1,024 a second.
+    CHECK(drawn[0].up.y == 0.0F);
+    CHECK(drawn[0].across.y == 0.0F);
+    CHECK(drawn[0].up.x == doctest::Approx(std::sin(8.0F / 1024.0F * 6.2831853F)).epsilon(0.02));
+    CHECK(drawn[0].frame == 2);
+
+    effects.advance(2.375F, {}, camera, around);
+    drawn = billboards_of(effects);
+    REQUIRE(drawn.size() == 3);
+    for (int ring = 0; ring < 3; ++ring) {
+        CAPTURE(ring);
+        const float risen_for = static_cast<float>(ring) + 0.5F;
+        CHECK(height_of(drawn[static_cast<std::size_t>(ring)]) == doctest::Approx(256.0F * risen_for).epsilon(0.02));
+        const float transparency = ring == 0 ? 106.25F * 0.5F - 21.25F : 85.0F * risen_for;
+        CHECK(drawn[static_cast<std::size_t>(ring)].opacity ==
+              doctest::Approx((255.0F - transparency) / 255.0F).epsilon(0.03));
+        // Each a frame on from the one under it: forty frames gone by, of four.
+        CHECK(drawn[static_cast<std::size_t>(ring)].frame == (40 + ring) % 4);
+    }
+    effects.advance(100.0F, {}, camera, around);
+    CHECK(billboards_of(effects).size() == 3);
+
+    SUBCASE("they fade out together over two seconds once the effect is ended") {
+        const auto before = billboards_of(effects);
+        effects.end(*rings);
+        effects.advance(1.0F, {}, camera, around);
+        const auto fading = billboards_of(effects);
+        REQUIRE(!fading.empty());
+        CHECK(fading[0].opacity == doctest::Approx(before[0].opacity - 0.5F).epsilon(0.05));
+        effects.advance(1.1F, {}, camera, around);
+        CHECK(billboards_of(effects).empty());
+        CHECK(effects.alive().empty());
+    }
+    SUBCASE("each of the six kinds has its texture") {
+        const std::array<std::uint16_t, 6> textures{1, 2, 16, 17, 18, 19};
+        for (std::uint8_t kind = 50; kind <= 55; ++kind) {
+            EffectSystem other(table(), frames());
+            REQUIRE(other.launch(EffectKind{kind}, {}, {}));
+            other.advance(0.5F, {}, camera);
+            const auto of_the_kind = billboards_of(other);
+            REQUIRE(of_the_kind.size() == 1);
+            CHECK(of_the_kind[0].texture == textures[kind - 50U]);
+        }
+    }
+}
+
+TEST_CASE("bubbles rise from under the top of the creature they are from to the surface of the water") {
+    EffectSystem effects(table(), frames());
+    const auto around = around_a_creature(standing);
+    REQUIRE(effects.launch(EffectKind{43}, {}, {}, {creature, {}}));
+    effects.advance(step, {}, camera, around);
+    auto drawn = billboards_of(effects);
+    // Three at once.
+    REQUIRE(drawn.size() == 3);
+    const Vec3 from = standing.position + Vec3{0.0F, 1600.0F - 128.0F, 0.0F};
+    for (const auto& bubble : drawn) {
+        CHECK(bubble.texture == 136);
+        CHECK(bubble.frame == 0);
+        CHECK(bubble.blend == Blend::Alpha);
+        CHECK(bubble.opacity == doctest::Approx(80.0F / 255.0F));
+        CHECK(bubble.half_width >= 14.0F);
+        CHECK(bubble.half_width <= 33.0F);
+        CHECK(std::abs(bubble.centre.x - from.x) <= 64.0F);
+        CHECK(std::abs(bubble.centre.y - from.y) <= 64.0F);
+        CHECK(std::abs(bubble.centre.z - from.z) <= 64.0F);
+    }
+    // Then 32 a second, and each rises at 1,024 units a second.
+    const float lowest = std::ranges::min(drawn, {}, [](const Billboard& b) { return b.centre.y; }).centre.y;
+    effects.advance(0.5F, {}, camera, around);
+    drawn = billboards_of(effects);
+    CHECK(drawn.size() == 3 + 16);
+    CHECK(std::ranges::max(drawn, {}, [](const Billboard& b) { return b.centre.y; }).centre.y >= lowest + 512.0F);
+    // 32 in all, and one is gone at the surface, 1,300 units up: the effect with the last.
+    effects.advance(1.0F, {}, camera, around);
+    drawn = billboards_of(effects);
+    CHECK(!drawn.empty());
+    CHECK(drawn.size() < 32);
+    for (const auto& bubble : drawn) {
+        CHECK(bubble.centre.y < 3000.0F);
+    }
+    effects.advance(1.5F, {}, camera, around);
+    CHECK(billboards_of(effects).empty());
+    CHECK(effects.alive().empty());
+
+    SUBCASE("out of the water there are none, and the effect is over once it has tried them all") {
+        EffectSystem dry(table(), frames());
+        REQUIRE(dry.launch(EffectKind{43}, {}, {0.0F, 5000.0F, 0.0F}));
+        dry.advance(0.5F, {}, camera, around);
+        CHECK(billboards_of(dry).empty());
+        CHECK(dry.alive().size() == 1);
+        dry.advance(0.6F, {}, camera, around);
+        CHECK(dry.alive().empty());
+    }
+    SUBCASE("a member of the party breathes them out at the socket of its helm") {
+        EffectSystem led(table(), frames());
+        auto with_a_helm = around;
+        with_a_helm.body_of = [](std::uint32_t) { return std::optional(standing); };
+        with_a_helm.socket_of = [](std::uint32_t, std::uint8_t socket) {
+            return socket == effects::helm_socket ? std::optional(on_the_shield) : std::nullopt;
+        };
+        REQUIRE(led.launch(EffectKind{43}, {}, {}, {0, {}}));
+        led.advance(step, {}, camera, with_a_helm);
+        const auto breathed = billboards_of(led);
+        REQUIRE(breathed.size() == 3);
+        CHECK(std::abs(breathed[0].centre.x - 700.0F) <= 64.0F);
+        CHECK(std::abs(breathed[0].centre.y - (800.0F - 128.0F)) <= 64.0F);
+        CHECK(std::abs(breathed[0].centre.z - 900.0F) <= 64.0F);
+    }
+}
+
+TEST_CASE("a swarm is one emitter that goes with it and stays where it stops, until it is over") {
+    EffectSystem effects(table(), frames());
+    effects::Body far_off = standing;
+    far_off.position = {0.0F, 0.0F, 4096.0F};
+    const auto around = around_a_creature(far_off);
+    REQUIRE(effects.launch(EffectKind{42}, {0.0F, 1200.0F, 0.0F}, {0.0F, 1200.0F, 1.0F}, {{}, creature}));
+    effects.advance(0.5F, {}, camera, around);
+    REQUIRE(effects.emitters().alive().size() == 1);
+    const auto* emitter = emitter_of_kind(effects, 82);
+    REQUIRE(emitter != nullptr);
+    CHECK(emitter->textures == std::vector<std::uint16_t>{20, 21, 22});
+    CHECK(emitter->size == 20);
+    CHECK(emitter->position == effects.alive()[0].position);
+    // It is not aimed along the flight.
+    CHECK(emitter->direction == Vec3{0.0F, 1.0F, 0.0F});
+    effects.advance(2.0F, {}, camera, around);
+    REQUIRE(effects.alive().size() == 1);
+    CHECK(effects.alive()[0].stopped);
+    emitter = emitter_of_kind(effects, 82);
+    REQUIRE(emitter != nullptr);
+    CHECK(emitter->seconds_left > 0.0F);
+    CHECK(emitter->position.z == doctest::Approx(4096.0F - 256.0F).epsilon(0.01));
+    effects.advance(8.0F, {}, camera, around);
+    CHECK(effects.alive().empty());
+    emitter = emitter_of_kind(effects, 82);
+    CHECK((emitter == nullptr || emitter->seconds_left <= 0.0F));
+
+    SUBCASE("the other swarm has its own textures, and the kind that creeps two emitters aimed the way it goes") {
+        EffectSystem others(table(), frames());
+        REQUIRE(others.launch(EffectKind{32}, {}, {0.0F, 0.0F, 1.0F}));
+        REQUIRE(others.launch(EffectKind{34}, {}, {1.0F, 0.0F, 0.0F}));
+        others.advance(0.5F, {}, camera);
+        REQUIRE(others.emitters().alive().size() == 3);
+        CHECK(emitter_of_kind(others, 82)->textures == std::vector<std::uint16_t>{13, 14, 15});
+        const auto* smoke = emitter_of_kind(others, 86);
+        const auto* more_smoke = emitter_of_kind(others, 25);
+        REQUIRE(smoke != nullptr);
+        REQUIRE(more_smoke != nullptr);
+        CHECK(smoke->textures == std::vector<std::uint16_t>{124, 109});
+        CHECK(smoke->size == 10);
+        CHECK(more_smoke->size == 50);
+        CHECK(smoke->direction == Vec3{1.0F, 0.0F, 0.0F});
+        CHECK(smoke->position == others.alive()[1].position);
+    }
+}
+
+TEST_CASE("blood is two emitters that go with the creature, one spraying back for a moment, and is over with them") {
+    EffectSystem effects(table(), frames());
+    effects::Body body = standing;
+    const Vec3 before_it = body.position + Vec3{0.0F, 800.0F, -212.0F};
+    REQUIRE(effects.launch(EffectKind{112}, before_it + Vec3{0.0F, 0.0F, -500.0F}, before_it, {{}, creature}));
+    effects.advance(step, {}, camera, around_a_creature(body));
+    REQUIRE(effects.emitters().alive().size() == 2);
+    const auto* spray = emitter_of_kind(effects, 11);
+    const auto* drops = emitter_of_kind(effects, 47);
+    REQUIRE(spray != nullptr);
+    REQUIRE(drops != nullptr);
+    CHECK(spray->textures == std::vector<std::uint16_t>{113});
+    CHECK(drops->textures == std::vector<std::uint16_t>{113});
+    // Back along the way it was launched, within a unit to each side, and nearly level.
+    CHECK(spray->direction.z < 0.0F);
+    CHECK(std::abs(spray->direction.y) < 0.2F);
+    CHECK(spray->speed >= 768);
+    CHECK(spray->speed < 1536);
+    CHECK(spray->seconds_left >= 0.18F);
+    CHECK(spray->seconds_left < 0.5F);
+    CHECK(drops->speed == 100);
+
+    body.position.x += 2000.0F;
+    effects.advance(step, {}, camera, around_a_creature(body));
+    CHECK(emitter_of_kind(effects, 11)->position.x == doctest::Approx(before_it.x + 2000.0F));
+    CHECK(emitter_of_kind(effects, 47)->position.x == doctest::Approx(before_it.x + 2000.0F));
+
+    // The other emitter of the invented table emits for a minute.
+    effects.advance(30.0F, {}, camera, around_a_creature(body));
+    CHECK(emitter_of_kind(effects, 11) == nullptr);
+    CHECK(effects.alive().size() == 1);
+    effects.advance(32.0F, {}, camera, around_a_creature(body));
+    CHECK(effects.alive().empty());
+}
+
+TEST_CASE("one kind throws particles round from high up the creature it is from, for 3.5 seconds") {
+    EffectSystem effects(table(), frames());
+    const auto around = around_a_creature(standing);
+    REQUIRE(effects.launch(EffectKind{133}, {}, {}, {creature, {}}));
+    effects.advance(step, {}, camera, around);
+    const auto* emitter = emitter_of_kind(effects, 54);
+    REQUIRE(emitter != nullptr);
+    CHECK(emitter->textures == std::vector<std::uint16_t>{108});
+    CHECK(emitter->position == standing.position + Vec3{0.0F, 1440.0F, 0.0F});
+    const Vec3 first = emitter->direction;
+    CHECK(first.y == 0.0F);
+    // A turn and a half a second.
+    effects.advance(1.0F / 6.0F, {}, camera, around);
+    CHECK(dot(emitter_of_kind(effects, 54)->direction, first) == doctest::Approx(0.0F).scale(1.0).epsilon(0.15));
+    effects.advance(3.4F, {}, camera, around);
+    CHECK(effects.alive().empty());
+    emitter = emitter_of_kind(effects, 54);
+    CHECK((emitter == nullptr || emitter->seconds_left <= 0.0F));
 }

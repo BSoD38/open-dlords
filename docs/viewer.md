@@ -553,8 +553,8 @@ Edition's is.
 ## Effects
 
 In a level and over the overworld the viewer launches the game's effects from its camera:
-five by a key or a name, and any of [the 101 kinds that the code
-runs](systems/effect-drawing.md#every-kind-of-effect) by the game's number, as
+five by a key or a name, and any of [the 120 kinds that the game
+has](systems/effect-drawing.md#every-kind-of-effect) by its number, as
 `--launch 98`. It draws their models, their sprites, their glows, their trails, their rings,
 their beams, their lightning, their streams and the particles of their emitters
 ([systems/effect-drawing.md](systems/effect-drawing.md)), and the light that they give the walls, the ground and the models around them
@@ -600,9 +600,7 @@ put 2,048 world units ahead of the camera, or where something stops the way ther
 of kinds 27 to 29 lie around what launched them, which is the camera. A beam, or a bolt of
 lightning, starts 256 units under the camera, which would see nothing of one that it looked
 straight along, and is aimed at the point 16,384 units ahead. The beam of kind 104 has no
-end of its own and stays for as long as the level or the overworld is shown. So do the
-[models of the statuses](systems/effect-drawing.md#models) that a creature keeps, which
-stand where a kind that stays is put. A [stream or a
+end of its own and stays for as long as the level or the overworld is shown. A [stream or a
 cloud](systems/effect-drawing.md#streams-and-clouds) starts under the camera as a beam does
 and is aimed at the point 4,096 units ahead. Kind 135 sends its sprites straight up from
 there, which a camera that looks level does not see. Any number can be alight at once: the
@@ -611,16 +609,26 @@ and the particles take 60 steps a second, both from the same sequence of random 
 every run, so `--shot` with `--launch` and `--seconds` gives the same image each time. The
 particles that bounce or end on a hit are stopped by what stops the effects.
 
+A kind that is on a creature or goes for one is launched on the creature that the camera
+looks at, or on the nearest one when it looks at none: `--launch 50` puts the rings of a
+status on it, `--launch 30` the vines about its feet, and `--launch 32` sends a swarm at it
+from the camera. The effect is at the socket where the game puts the effect of a status:
+over the head, on the right hand, at the shield or on the chest
+([systems/effect-launching.md](systems/effect-launching.md#statuses-and-types-of-harm)). It
+goes with the creature, and one that the game holds for as long as a status lasts stays
+until the creature dies. Where there is no creature these kinds stand where a kind that
+stays is put. [The bubbles](systems/effect-drawing.md#bubbles) of kind 43 show only under
+water, around a creature that is in it or around that place.
+
 A level's walls take a moving light only where it is brighter than their lightmap, so an
 effect shows little in a room that is lit and much in a dark one. On the overworld it shows
 by night, `--hour 0`. Both show it best with the party's light off.
 
 What is not there yet:
 
-- The kinds of effect that need creatures
-  ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect)).
 - The emitters of creatures, and the other changes that an event makes to a prop.
-- Props and creatures stopping what flies, which goes through them.
+- Props and creatures stopping what flies, which goes through them: only the creature that
+  an effect goes for stops it.
 
 ## The camera
 

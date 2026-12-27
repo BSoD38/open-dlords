@@ -216,6 +216,94 @@ RELEASE_TEST_CASE("game data: a level scene stops the emitters of nine gates of 
     }
 }
 
+RELEASE_TEST_CASE("game data: in a level and in the overworld scene the effects on a creature go with it, and fade "
+                  "out once it is dead") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        render::OffscreenTarget target(*graphics, picture_size);
+        const auto alive_and_seen = [](const simulation::Actor& actor) {
+            return actor.is_seen() && !actor.life.dead();
+        };
+        // Rings about its feet, a status over its head, the vines and a shield on the socket of
+        // its body's.
+        const auto check_goes_with = [&](scene::Effects& effects, simulation::Actor& actor,
+                                         const std::function<void(float seconds)>& advance,
+                                         const std::function<void()>& draw) {
+            const auto number = actor.creature.number;
+            const auto shield = game.tables.attachments.rules(static_cast<std::int32_t>(actor.creature.body)).shield;
+            effects.launch(effects::EffectKind{50}, {}, {}, {number, number});
+            effects.launch(effects::EffectKind{14}, {}, {}, {number, number, effects::helm_socket});
+            effects.launch(effects::EffectKind{30}, {}, {}, {number, number});
+            effects.launch(effects::EffectKind{37}, {}, {}, {number, number, shield});
+            for (int step = 0; step < 30; ++step) {
+                advance(1.0F / 30.0F);
+            }
+            const auto feet = actor.creature.position;
+            REQUIRE(effects.launched().size() == 4);
+            CHECK(effects.launched()[0].position == feet);
+            const auto over_its_head = effects.launched()[1].position;
+            CHECK(over_its_head.y > feet.y + 256.0F);
+            CHECK(over_its_head.y < feet.y + 2.0F * actor.life.tall() + 256.0F);
+            CHECK(std::hypot(over_its_head.x - feet.x, over_its_head.z - feet.z) < actor.life.tall());
+            CHECK(effects.launched()[2].position.y == feet.y);
+            draw();
+            actor.life.die();
+            advance(1.0F);
+            CHECK(effects.launched().size() == 4);
+            CHECK(effects.launched()[0].ending);
+            draw();
+            advance(1.1F);
+            CHECK(effects.launched().empty());
+        };
+
+        scene::LevelScene in_a_level(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+        in_a_level.load(level_with_everything(game));
+        const auto actors = in_a_level.simulation().actors();
+        const auto walker = std::ranges::find_if(actors, alive_and_seen);
+        REQUIRE(walker != actors.end());
+        const auto close_to = [](const formats::Vec3& position, double unit) {
+            return from_above({position.x / unit, position.y / unit + 100.0, position.z / unit}, 200.0F);
+        };
+        check_goes_with(
+            *in_a_level.effects(), *walker, [&](float seconds) { in_a_level.advance(seconds, {}, std::nullopt); },
+            [&] {
+                target.render(
+                    [&](VkCommandBuffer commands, VkExtent2D extent) {
+                        in_a_level.draw(commands, extent,
+                                        close_to(walker->creature.position, level::world_units_per_level_unit),
+                                        std::nullopt);
+                    },
+                    blue);
+            });
+
+        scene::OverworldScene outside(*graphics, target.render_pass(), game.install, game.tables, &game.models);
+        outside.view_distance = 16.0 * formats::Terrain::cell_size;
+        REQUIRE(outside.simulation() != nullptr);
+        const auto inhabitants = outside.simulation()->actors();
+        const auto inhabitant = std::ranges::find_if(inhabitants, alive_and_seen);
+        REQUIRE(inhabitant != inhabitants.end());
+        const auto over = [&] {
+            const auto& at = inhabitant->creature.position;
+            return glm::dvec3{at.x, at.y + 4096.0, at.z};
+        };
+        outside.load_whole_view(over());
+        check_goes_with(
+            outside.effects(), *inhabitant, [&](float seconds) { outside.advance(seconds, over(), std::nullopt); },
+            [&] {
+                target.render(
+                    [&](VkCommandBuffer commands, VkExtent2D extent) {
+                        outside.draw(commands, extent, from_above(over(), 16384.0F), std::nullopt);
+                    },
+                    blue);
+            });
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: the overworld scene has the blocks around the camera, with what is on them") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();

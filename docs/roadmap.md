@@ -98,9 +98,9 @@
       the camera ([systems/effect-drawing.md](systems/effect-drawing.md#rings))
 - [x] The models of the effects: the one that flies, and those of a creature's statuses at a
       place ([systems/effect-drawing.md](systems/effect-drawing.md#models))
-- [ ] The kinds of effect that are on a creature or follow one, the flat quads on a
+- [x] The kinds of effect that are on a creature or follow one, the flat quads on a
       creature among them
-      ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect))
+      ([systems/effect-drawing.md](systems/effect-drawing.md#rings-that-rise))
 - [x] The kinds of effect that are streams and clouds of sprites
       ([systems/effect-drawing.md](systems/effect-drawing.md#streams-and-clouds))
 - [x] The kinds of effect that are lightning

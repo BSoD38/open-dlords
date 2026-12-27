@@ -69,6 +69,10 @@ public:
     const Effects* effects() const { return effects_ ? &*effects_ : nullptr; }
     // The walls and the doors, in world units.
     effects::Obstacle obstacle() const;
+    // What the effects ask of the level, in world units. A creature goes by its number among the
+    // creatures, as its actor has it, and the member whom the player leads by any number of the
+    // party's. Until another level is loaded.
+    effects::Surroundings surroundings() const;
     // For a camera, in world units: the props among them. Until something moves.
     camera::Barriers barriers() const;
     // By the hour and the weather. A level that no segment has is without.
@@ -186,6 +190,8 @@ private:
     void place_level_models();
     void place(const ActingMonster& monster);
     bool is_seen(const ActingMonster& monster) const;
+    // Null for a creature that does not act here.
+    const ActingMonster* acting(std::uint32_t creature) const;
     void show_active_props();
     void show_what_events_say();
     void give_own_poses();

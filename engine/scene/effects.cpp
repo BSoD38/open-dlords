@@ -2,6 +2,7 @@
 
 #include "engine/model/world_transform.h"
 #include "engine/render/culling.h"
+#include "engine/simulation/prop_animation.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -20,6 +21,24 @@ constexpr double flickers_per_second = 60.0;
 
 } // namespace
 
+std::optional<std::array<float, 16>> socket_transform(const model::Drawable& body, std::span<const model::Matrix> bones,
+                                                      const glm::mat4& body_transform,
+                                                      std::span<const std::string> sockets, std::uint8_t socket) {
+    if (socket >= sockets.size()) {
+        return std::nullopt;
+    }
+    auto bone = body.bone_of(sockets[socket]);
+    if (!bone && socket == effects::helm_socket) {
+        bone = body.bone_of("Bip01 Head");
+    }
+    if (!bone || *bone >= bones.size()) {
+        return std::nullopt;
+    }
+    std::array<float, 16> transform{};
+    std::ranges::copy_n(glm::value_ptr(body_transform * glm::make_mat4(bones[*bone].data())), 16, transform.begin());
+    return transform;
+}
+
 Effects::Effects(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                  const data::EffectTable& table, const assets::ModelLibrary* models)
     : install_(install), table_(table), textures_(install, table), effects_(table, textures_.frame_counts()),
@@ -36,15 +55,17 @@ Effects::ModelLighting Effects::ModelLighting::of(const level::ObjectLighting& l
     return of_the_model;
 }
 
-void Effects::launch(effects::EffectKind kind, const formats::Vec3& from, const formats::Vec3& to) {
-    effects_.launch(kind, from, to);
+void Effects::launch(effects::EffectKind kind, const formats::Vec3& from, const formats::Vec3& to,
+                     const effects::Bound& bound) {
+    effects_.launch(kind, from, to, bound);
     light_the_frame(false);
 }
 
-void Effects::advance(float seconds, const effects::Obstacle& obstacle, const formats::Vec3& camera) {
+void Effects::advance(float seconds, const effects::Obstacle& obstacle, const formats::Vec3& camera,
+                      const effects::Surroundings& around) {
     const auto flickers_before = static_cast<std::uint64_t>(seconds_ * flickers_per_second);
     seconds_ += std::max(seconds, 0.0F);
-    effects_.advance(seconds, obstacle, camera);
+    effects_.advance(seconds, obstacle, camera, around);
     model_renderer_.advance(seconds);
     light_the_frame(static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before);
     show_the_frame(camera);
@@ -84,6 +105,7 @@ void Effects::clear() {
     billboards_.clear();
     lightning_.clear();
     shown_models_.clear();
+    acting_.clear();
 }
 
 std::optional<std::size_t> Effects::load_model(std::uint16_t number) {
@@ -143,16 +165,43 @@ void Effects::show_the_frame(const formats::Vec3& camera) {
     }
     shown_models_.clear();
     effects_.models(shown_models_, camera);
+    std::erase_if(acting_, [&](const auto& acting) {
+        return std::ranges::none_of(shown_models_, [&](const auto& shown) { return shown.effect == acting.first; });
+    });
     for (const auto& shown : shown_models_) {
         const auto index = load_model(shown.number);
         if (!index) {
             continue;
         }
         const auto& drawable = model_renderer_.drawable(*index);
-        if (drawable.animation && !drawable.animation->still()) {
+        if (shown.turned) {
+            act(shown, *index);
+        } else if (drawable.animation && !drawable.animation->still()) {
             model_renderer_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), *index);
         }
     }
+}
+
+// As the game has a prop turn on and off (1.5C `0044a9a0`).
+void Effects::act(const effects::EffectModel& shown, std::size_t index) {
+    const auto& drawable = model_renderer_.drawable(index);
+    const auto [animations, first_of_its_model] = animations_.try_emplace(index);
+    if (first_of_its_model && !drawable.models.empty()) {
+        try {
+            animations->second = models_->animations(table_.models[shown.number], drawable.models.front());
+        } catch (const std::exception& error) {
+            install_.report("the animations of effect model " + std::to_string(shown.number) + ": " + error.what());
+        }
+    }
+    const auto [acting, is_new] = acting_.try_emplace(shown.effect);
+    if (is_new || acting->second.on != shown.turned->on) {
+        acting->second.on = shown.turned->on;
+        simulation::act(acting->second.playback, animations->second,
+                        acting->second.on ? simulation::PropAction::TurnOn : simulation::PropAction::TurnOff, 0,
+                        seconds_ - double{shown.turned->seconds});
+    }
+    acting->second.playback.update(seconds_);
+    acting->second.pose = model::pose_at(drawable, animations->second, acting->second.playback, seconds_);
 }
 
 void Effects::draw(VkCommandBuffer commands, VkExtent2D extent, const render::BillboardRenderer::View& view,
@@ -184,15 +233,26 @@ void Effects::draw_models(VkCommandBuffer commands, VkExtent2D extent, const ren
         }
         const glm::vec3 from_the_camera =
             glm::vec3(shown.position.x, shown.position.y, shown.position.z) - camera / view.world_unit;
-        const auto transform = model::world_transform({from_the_camera.x, from_the_camera.y, from_the_camera.z},
-                                                      shown.angles, shown.scale);
+        auto transform = model::world_transform({from_the_camera.x, from_the_camera.y, from_the_camera.z},
+                                                shown.angles, shown.scale);
+        if (shown.transform) {
+            const auto in_model_axes = model::world_transform(
+                {camera.x / view.world_unit, camera.y / view.world_unit, camera.z / view.world_unit}, {}, 1.0F);
+            transform = *shown.transform;
+            for (const std::size_t axis : {12U, 13U, 14U}) {
+                transform[axis] -= in_model_axes[axis];
+            }
+        }
         render::ModelRenderer::Instance instance{*index, glm::make_mat4(transform.data())};
         instance.opacity = shown.opacity;
+        if (const auto acting = acting_.find(shown.effect); shown.turned && acting != acting_.end()) {
+            instance.pose = &acting->second.pose;
+        }
+        const float scale = glm::length(glm::vec3(instance.transform[0]));
         const auto sphere = model_renderer_.bounding_sphere(*index);
         const glm::vec3 centre =
             glm::vec3(seen.world * instance.transform * glm::vec4(sphere.centre, 1.0F)) + camera;
-        if (auto lighting =
-                lighting_at({centre.x, centre.y, centre.z}, sphere.radius * shown.scale * view.world_unit)) {
+        if (auto lighting = lighting_at({centre.x, centre.y, centre.z}, sphere.radius * scale * view.world_unit)) {
             for (auto& light : lighting->lights) {
                 light.position -= camera;
             }

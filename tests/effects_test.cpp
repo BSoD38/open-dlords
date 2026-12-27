@@ -10,8 +10,11 @@
 #include <vector>
 
 using namespace odl;
+using effects::Body;
+using effects::Bound;
 using effects::EffectKind;
 using effects::EffectLives;
+using effects::Follows;
 using effects::Flicker;
 using effects::Life;
 using effects::LitKind;
@@ -180,16 +183,34 @@ TEST_CASE("the lives of the kinds of effect that are not lit, by the game's numb
     CHECK(life(97) == Life{16384.0F, std::nullopt, 0.0F, LitKind::Burst, true});
     CHECK(life(101) == life(97));
     CHECK(life(106) == Life{10000.0F, std::nullopt, 0.0F, LitKind::Burst, true});
-    // The models of statuses: what the game ends with the status, and what fades out at once.
-    for (const int number : {1, 6, 10, 12, 18, 44, 46, 49, 77}) {
-        CHECK(life(number) == Life{});
+    // What is on a creature: what the game ends with a status, at a socket or level with the
+    // feet, and what fades out at once.
+    for (const int number : {1, 6, 10, 12, 18, 37, 38, 40, 77}) {
+        CHECK(life(number) == Life{.fading_seconds = 2.0F, .follows = Follows::Socket, .held = true});
     }
-    for (const int number : {2, 5, 7, 9, 11, 45, 70, 76, 78}) {
-        CHECK(life(number) == Life{0.0F, 2.0F, 2.0F, std::nullopt});
+    for (const int number : {30, 44, 46, 49, 50, 55}) {
+        CHECK(life(number) == Life{.fading_seconds = 2.0F, .follows = Follows::Feet, .held = true});
+    }
+    for (const int number : {2, 5, 7, 9, 11, 39, 45, 70, 76, 78}) {
+        CHECK(life(number) == Life{.seconds = 2.0F, .fading_seconds = 2.0F, .follows = Follows::Socket});
     }
     for (const int number : {60, 65}) {
-        CHECK(life(number) == Life{0.0F, 2.0F, 0.5F, std::nullopt});
+        CHECK(life(number) == Life{.seconds = 2.0F, .fading_seconds = 0.5F, .follows = Follows::Socket});
     }
+    for (const int number : {32, 42}) {
+        CHECK(life(number) ==
+              Life{.speed = 2048.0F, .seconds = 10.0F, .homing = true, .seconds_once_stopped = 2.0F});
+    }
+    CHECK(life(34) == Life{.speed = 1024.0F,
+                           .seconds = 30.0F,
+                           .homing = true,
+                           .seconds_once_stopped = 2.0F,
+                           .creeps_under = 128.0F});
+    CHECK(life(43) == Life{});
+    for (const int number : {107, 108, 112}) {
+        CHECK(life(number) == Life{.follows = Follows::Apart});
+    }
+    CHECK(life(133) == Life{.seconds = 3.5F, .at_its_source = true, .follows = Follows::Source});
     CHECK(life(120) == Life{0.0F, 32.0F, 2.0F, std::nullopt});
     CHECK(life(123) == Life{0.0F, 3.0F, 0.0F, std::nullopt});
     for (const int number : {21, 68, 95, 96, 109, 110, 113, 114, 118, 122, 125, 132}) {
@@ -201,11 +222,11 @@ TEST_CASE("the lives of the kinds of effect that are not lit, by the game's numb
     CHECK(life(103)->fading_seconds == 0.0F);
 
     SUBCASE("there is none for a kind that the code does not run, and such a kind is not launched") {
-        for (const int number : {0, 30, 37, 40, 43, 50, 59, 66, 79, 133, 138, 200}) {
+        for (const int number : {0, 19, 20, 56, 59, 66, 79, 87, 119, 138, 200}) {
             CHECK_FALSE(life(number));
         }
         EffectLives effects(burst_frames);
-        CHECK_FALSE(effects.launch(EffectKind{43}, {}, {0.0F, 0.0F, 1.0F}));
+        CHECK_FALSE(effects.launch(EffectKind{59}, {}, {0.0F, 0.0F, 1.0F}));
         CHECK(effects.alive().empty());
         CHECK(effects.launch(EffectKind{98}, {}, {0.0F, 0.0F, 1.0F}));
         CHECK(effects.alive().size() == 1);
@@ -552,4 +573,264 @@ TEST_CASE("every effect has a number of its own, and one that ends is recorded w
     effects.clear();
     CHECK(effects.endings().empty());
     CHECK(effects.alive().empty());
+}
+
+namespace {
+
+constexpr std::uint32_t creature = 9;
+constexpr std::uint8_t shield_socket = 3;
+
+// One creature, whose body has a bone for the socket of a shield alone: 300 units beside its feet
+// and 900 over them.
+struct OneCreature {
+    Body body{{1000.0F, 50.0F, 2000.0F}, 256.0F, 1600.0F, 512.0F};
+    bool there = true;
+
+    effects::Surroundings around() const {
+        effects::Surroundings around;
+        around.body_of = [this](std::uint32_t number) {
+            return there && number == creature ? std::optional(body) : std::nullopt;
+        };
+        around.socket_of = [this](std::uint32_t, std::uint8_t socket) -> std::optional<std::array<float, 16>> {
+            if (socket != shield_socket) {
+                return std::nullopt;
+            }
+            const Vec3 at = body.position + Vec3{300.0F, 900.0F, 0.0F};
+            return std::array<float, 16>{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at.x, -at.z, at.y, 1};
+        };
+        return around;
+    }
+};
+
+} // namespace
+
+TEST_CASE("an effect on a creature goes with the socket it is on, or with the creature's feet") {
+    OneCreature one;
+    EffectLives effects(burst_frames);
+    const auto on = [&](int kind, std::optional<std::uint8_t> socket) {
+        const auto id = effects.launch(EffectKind{static_cast<std::uint8_t>(kind)}, {}, {}, {{}, creature, socket});
+        REQUIRE(id);
+        return effects.alive().size() - 1;
+    };
+    const auto on_the_shield = on(37, shield_socket);
+    const auto at_the_feet = on(1, std::nullopt);
+    const auto on_a_bone_it_lacks = on(1, std::uint8_t{24});
+    const auto over_a_helm_it_lacks = on(14, effects::helm_socket);
+    const auto level_with_the_feet = on(50, shield_socket);
+    const auto fading_at_once = on(2, shield_socket);
+    for (int moves = 0; moves < 2; ++moves) {
+        one.body.position.x += 700.0F;
+        one.body.heading += 100.0F;
+        effects.advance(0.1F, {}, {}, one.around());
+        const auto& alive = effects.alive();
+        REQUIRE(alive.size() == 6);
+        const Vec3 feet = one.body.position;
+        check_position(alive[on_the_shield].position, feet + Vec3{300.0F, 900.0F, 0.0F});
+        check_position(alive[at_the_feet].position, feet);
+        check_position(alive[on_a_bone_it_lacks].position, feet);
+        // 256 units over the head of a body without the bone.
+        check_position(alive[over_a_helm_it_lacks].position, feet + Vec3{0.0F, 1600.0F + 256.0F, 0.0F});
+        check_position(alive[level_with_the_feet].position, feet + Vec3{300.0F, 0.0F, 0.0F});
+        check_position(alive[fading_at_once].position, feet + Vec3{300.0F, 900.0F, 0.0F});
+        CHECK(alive[on_the_shield].heading == one.body.heading);
+    }
+}
+
+TEST_CASE("a kind that is held stays until it is ended or its creature is dead or gone, and fades for two seconds") {
+    OneCreature one;
+    EffectLives effects(burst_frames);
+    const auto held = effects.launch(EffectKind{50}, {}, {}, {{}, creature});
+    REQUIRE(held);
+    effects.advance(100.0F, {}, {}, one.around());
+    REQUIRE(effects.alive().size() == 1);
+    CHECK(effects.alive()[0].brightness(burst_frames) == 1.0F);
+
+    const auto fades_out = [&] {
+        REQUIRE(effects.alive().size() == 1);
+        CHECK(effects.alive()[0].ending);
+        effects.advance(0.5F, {}, {}, one.around());
+        REQUIRE(effects.alive().size() == 1);
+        CHECK(effects.alive()[0].brightness(burst_frames) == doctest::Approx(0.75F).epsilon(0.01));
+        effects.advance(1.4F, {}, {}, one.around());
+        CHECK(effects.alive().size() == 1);
+        effects.advance(0.2F, {}, {}, one.around());
+        CHECK(effects.alive().empty());
+        CHECK(effects.endings().empty());
+    };
+    SUBCASE("ended") {
+        effects.end(*held);
+        // Ending it again does not start the two seconds anew.
+        effects.advance(0.0F, {}, {}, one.around());
+        effects.end(*held);
+        fades_out();
+    }
+    SUBCASE("its creature dies, and it stays on the body") {
+        one.body.alive = false;
+        one.body.position.z += 500.0F;
+        effects.advance(0.001F, {}, {}, one.around());
+        REQUIRE(effects.alive().size() == 1);
+        check_position(effects.alive()[0].position, one.body.position);
+        fades_out();
+    }
+    SUBCASE("its creature is gone, and it stays where it was") {
+        one.there = false;
+        effects.advance(0.001F, {}, {}, one.around());
+        REQUIRE(effects.alive().size() == 1);
+        check_position(effects.alive()[0].position, one.body.position);
+        fades_out();
+    }
+    SUBCASE("one that is on no creature stays where it is put until it is ended") {
+        EffectLives apart(burst_frames);
+        const auto put = apart.launch(EffectKind{1}, {}, {5.0F, 6.0F, 7.0F});
+        REQUIRE(put);
+        apart.advance(100.0F, {}, {});
+        REQUIRE(apart.alive().size() == 1);
+        CHECK(apart.alive()[0].position == Vec3{5.0F, 6.0F, 7.0F});
+        apart.end(*put);
+        apart.advance(1.9F, {}, {});
+        CHECK(apart.alive().size() == 1);
+        apart.advance(0.2F, {}, {});
+        CHECK(apart.alive().empty());
+    }
+}
+
+TEST_CASE("a swarm turns to three quarters up its target as it flies, and stays where it is stopped") {
+    OneCreature one;
+    one.body.position = {0.0F, 0.0F, 8192.0F};
+    EffectLives effects(burst_frames);
+    const Vec3 from{0.0F, 1200.0F, 0.0F};
+    REQUIRE(effects.launch(EffectKind{32}, from, {0.0F, 1200.0F, 1.0F}, {{}, creature}));
+    const auto fly = [&](float seconds, const effects::Obstacle& obstacle = {}) {
+        for (float flown = 0.0F; flown < seconds - 0.0001F; flown += 1.0F / 64.0F) {
+            effects.advance(1.0F / 64.0F, obstacle, {}, one.around());
+        }
+    };
+    fly(1.0F);
+    REQUIRE(effects.alive().size() == 1);
+    check_position(effects.alive()[0].position, {0.0F, 1200.0F, 2048.0F});
+
+    SUBCASE("it follows a target that moves a little, at 2,048 units a second") {
+        one.body.position.x = 1024.0F;
+        fly(1.0F);
+        const auto& swarm = effects.alive()[0];
+        CHECK(swarm.position.x > 300.0F);
+        CHECK(swarm.direction.x > 0.1F);
+        CHECK_FALSE(swarm.astray);
+        CHECK(std::hypot(swarm.position.x, swarm.position.z - 2048.0F) == doctest::Approx(2048.0F).epsilon(0.01));
+    }
+    SUBCASE("one that would turn by more than the angle whose cosine is 0.83 flies straight from then on") {
+        one.body.position = {6144.0F, 0.0F, 2048.0F + 6144.0F};
+        fly(1.0F / 64.0F);
+        CHECK(effects.alive()[0].astray);
+        one.body.position = {0.0F, 0.0F, 8192.0F};
+        fly(0.5F);
+        const auto& swarm = effects.alive()[0];
+        CHECK(swarm.direction == Vec3{0.0F, 0.0F, 1.0F});
+        CHECK(swarm.position.x == 0.0F);
+    }
+    SUBCASE("it stops 256 units from the middle of its target, and stays for what is left of its ten seconds") {
+        fly(3.0F);
+        const auto& swarm = effects.alive()[0];
+        CHECK(swarm.stopped);
+        CHECK(swarm.position.z == doctest::Approx(8192.0F - 256.0F).epsilon(0.01));
+        CHECK(swarm.seconds_left == doctest::Approx(10.0F - 4.0F).epsilon(0.05));
+        const Vec3 stopped_at = swarm.position;
+        one.body.position.x = 4096.0F;
+        fly(5.5F);
+        REQUIRE(effects.alive().size() == 1);
+        CHECK(effects.alive()[0].position == stopped_at);
+        fly(1.0F);
+        CHECK(effects.alive().empty());
+    }
+    SUBCASE("a wall stops it as well, and what stops it late keeps it for two seconds") {
+        one.there = false;
+        fly(7.5F);
+        fly(0.5F + 1.0F / 64.0F, wall_at(2048.0F * 9.0F));
+        REQUIRE(effects.alive().size() == 1);
+        CHECK(effects.alive()[0].stopped);
+        CHECK(effects.alive()[0].seconds_left == doctest::Approx(2.0F).epsilon(0.05));
+    }
+    SUBCASE("one that nothing stops stays for two seconds where its ten seconds run out") {
+        one.there = false;
+        fly(9.5F);
+        REQUIRE(effects.alive().size() == 1);
+        CHECK(effects.alive()[0].stopped);
+        check_position(effects.alive()[0].position, {0.0F, 1200.0F, 2048.0F * 10.0F});
+        fly(1.0F);
+        CHECK(effects.alive().size() == 1);
+        fly(1.0F);
+        CHECK(effects.alive().empty());
+    }
+}
+
+TEST_CASE("one kind creeps on at half the speed for thirty seconds, 128 units under where the ground holds things") {
+    OneCreature one;
+    one.there = false;
+    auto around = one.around();
+    around.ground_at = [](const Vec3&) { return std::optional(500.0F); };
+    EffectLives effects(burst_frames);
+    REQUIRE(effects.launch(EffectKind{34}, {0.0F, 2000.0F, 0.0F}, {0.0F, 2000.0F, 1.0F}));
+    const auto fly = [&](float seconds, const effects::Obstacle& obstacle = {}) {
+        for (float flown = 0.0F; flown < seconds - 0.0001F; flown += 1.0F / 64.0F) {
+            effects.advance(1.0F / 64.0F, obstacle, {}, around);
+        }
+    };
+    fly(1.0F);
+    REQUIRE(effects.alive().size() == 1);
+    CHECK(effects.alive()[0].position.z == doctest::Approx(1024.0F));
+    // It closes the distance by its own length every second.
+    CHECK(effects.alive()[0].position.y == doctest::Approx(372.0F + 1628.0F * std::exp(-1.0F)).epsilon(0.02));
+    fly(9.0F);
+    CHECK(effects.alive()[0].position.y == doctest::Approx(372.0F).epsilon(0.01));
+    // A wall holds it back without ending its flight, and it turns to nothing from then on.
+    CHECK_FALSE(effects.alive()[0].astray);
+    fly(10.0F, wall_at(12000.0F));
+    CHECK(effects.alive()[0].position.z == doctest::Approx(12000.0F));
+    CHECK_FALSE(effects.alive()[0].stopped);
+    CHECK(effects.alive()[0].astray);
+    fly(10.5F, wall_at(12000.0F));
+    REQUIRE(effects.alive().size() == 1);
+    CHECK(effects.alive()[0].stopped);
+    fly(2.0F);
+    CHECK(effects.alive().empty());
+}
+
+TEST_CASE("blood stays as far from the creature as it was launched, and one kind high up the creature it is from") {
+    OneCreature one;
+    EffectLives effects(burst_frames);
+    const Vec3 before_it = one.body.position + Vec3{0.0F, 800.0F, -212.0F};
+    REQUIRE(effects.launch(EffectKind{107}, before_it + Vec3{0.0F, 0.0F, -1000.0F}, before_it, {{}, creature}));
+    REQUIRE(effects.launch(EffectKind{133}, {}, {}, {creature, {}}));
+    CHECK(effects.alive()[0].direction == Vec3{0.0F, 0.0F, 1.0F});
+    effects.advance(0.1F, {}, {}, one.around());
+    one.body.position.x += 3000.0F;
+    effects.advance(0.1F, {}, {}, one.around());
+    REQUIRE(effects.alive().size() == 2);
+    check_position(effects.alive()[0].position, one.body.position + Vec3{0.0F, 800.0F, -212.0F});
+    check_position(effects.alive()[1].position, one.body.position + Vec3{0.0F, 1440.0F, 0.0F});
+    // The blood stays where its creature died.
+    const Vec3 where_it_died = effects.alive()[0].position;
+    one.body.alive = false;
+    one.body.position.x += 3000.0F;
+    effects.advance(0.1F, {}, {}, one.around());
+    CHECK(effects.alive()[0].position == where_it_died);
+    effects.advance(3.3F, {}, {}, one.around());
+    REQUIRE(effects.alive().size() == 1);
+    CHECK(effects.alive()[0].kind.number == 107);
+}
+
+TEST_CASE("the surface over a place under water is found within a unit, and no higher than 16,384 units") {
+    const auto under = [](float surface) {
+        return [surface](const Vec3& place) { return place.y < surface; };
+    };
+    CHECK_FALSE(effects::surface_over({0.0F, 10.0F, 0.0F}, under(10.0F)));
+    const auto near = effects::surface_over({0.0F, 10.0F, 0.0F}, under(10.5F));
+    REQUIRE(near);
+    CHECK(*near == doctest::Approx(10.5F).epsilon(0.1));
+    const auto far = effects::surface_over({0.0F, -3000.0F, 0.0F}, under(1234.0F));
+    REQUIRE(far);
+    CHECK(std::abs(*far - 1234.0F) <= 1.0F);
+    const auto deep = effects::surface_over({0.0F, 0.0F, 0.0F}, under(1.0e6F));
+    REQUIRE(deep);
+    CHECK(*deep == doctest::Approx(16384.0F).epsilon(0.01));
 }

@@ -102,6 +102,9 @@ struct EmitterSetup {
     float scale = 1.0F;
     // As the emitter of a prop: see `Emitter::lasting`.
     bool lasting = false;
+    // In place of the kind's, before the scale.
+    std::optional<std::int32_t> speed{};
+    std::optional<float> seconds{};
 };
 
 // What lights the particles of an emitter whose kind is lit

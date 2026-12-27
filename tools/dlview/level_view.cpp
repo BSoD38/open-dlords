@@ -69,6 +69,7 @@ public:
         : scene(device, render_pass, game.install, game.tables ? &*game.tables : nullptr,
                 game.models ? &*game.models : nullptr),
           party_light_shown(options.party_light), noticed(options.noticed), library_(game.levels), options_(options),
+          tables_(game.tables ? &*game.tables : nullptr),
           steam_release_(game.install.is_steam_release()), lens_(steam_release_, options.field_of_view) {
         scene.monsters_shown = options.monsters;
         scene.gear_shown = options.gear;
@@ -134,7 +135,11 @@ public:
 
     void launch(effects::EffectKind kind) {
         if (auto* effects = scene.effects()) {
-            ::launch(*effects, kind, eye(), vec3(camera.ahead()), scene.obstacle());
+            const auto ahead = vec3(camera.ahead());
+            const auto on = scene.monsters_shown && tables_ != nullptr
+                                ? creature_ahead(scene.simulation().actors(), eye(), ahead, tables_->attachments)
+                                : std::nullopt;
+            ::launch(*effects, kind, eye(), ahead, scene.obstacle(), on);
         }
     }
 
@@ -344,6 +349,7 @@ private:
 
     const assets::LevelLibrary& library_;
     const LevelOptions& options_;
+    const assets::Tables* tables_;
     const bool steam_release_;
     const Lens lens_;
     Fly start_;
