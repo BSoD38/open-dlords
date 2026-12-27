@@ -334,7 +334,6 @@ What is not there yet:
 - The gamma that the game sets on the display. Away from the party's light a level is as
   dark as its lightmaps make it.
 - The lights of the objects that the game's events set circling.
-- The game's colours for a camera under water.
 - What is in a door's way: the viewer's doors go through anything.
 - What a chest holds, what a trap does, and most of what events do: of the scene logic the
   viewer runs what [wakes creatures and moves switches and
@@ -503,7 +502,8 @@ What is not there yet:
 - Monsters that hide, those that wait to be woken, and what a monster does about somebody it
   has seen, as in a level.
 - The fading of a prop, a monster or an item near the view distance: it is drawn or not.
-- The camera goes through the ground and under the water, which it sees from below.
+- The camera goes through the ground. Under the water it has [the fog of the
+  game](systems/terrain-drawing.md#fog) there, and sees the surface from below.
 
 ## The sky
 

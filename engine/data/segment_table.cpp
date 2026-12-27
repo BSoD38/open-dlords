@@ -14,7 +14,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'S'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 5;
+constexpr std::uint32_t format_version = 6;
 
 enum SegmentFlag : std::uint8_t {
     HasSettings = 1,
@@ -46,6 +46,14 @@ void each_distance(Settings& settings, Field&& field) {
     field(settings.fog_end);
     field(settings.device_fog_start);
     field(settings.device_fog_end);
+}
+
+template <typename Encounters, typename Field>
+void each_number(Encounters& encounters, Field&& field) {
+    field(encounters.wait);
+    field(encounters.way);
+    field(encounters.wait_after_fight);
+    field(encounters.rest);
 }
 
 void append_view(std::vector<std::byte>& file, const SegmentSettings& settings) {
@@ -99,6 +107,9 @@ void require_whole(const Segment& segment) {
         }
         if (segment.arrival || !segment.entries.empty()) {
             throw FormatError("segment table: a segment has arrivals and no settings");
+        }
+        if (segment.encounters != SegmentEncounters{}) {
+            throw FormatError("segment table: a segment has encounters and no settings");
         }
         return;
     }
@@ -238,6 +249,12 @@ SegmentTable SegmentTable::parse(std::span<const std::byte> file) {
             settings.terrain = (flags & Terrain) != 0;
             settings.water_texture = read_text(reader);
             read_view(reader, settings);
+            const auto on = reader.read<std::uint8_t>();
+            if (on > 1) {
+                throw FormatError("segment table: encounters that are neither on nor off");
+            }
+            segment.encounters.on = on == 1;
+            each_number(segment.encounters, [&reader](std::int32_t& value) { value = reader.read<std::int32_t>(); });
         }
         const std::size_t level_count = reader.read<std::uint8_t>();
         if (level_count > max_levels) {
@@ -303,6 +320,9 @@ std::vector<std::byte> SegmentTable::serialize() const {
             append(file, HasSettings | (settings->terrain ? Terrain : 0) | (segment.arrival ? HasArrival : 0), 1);
             append_text(file, settings->water_texture);
             append_view(file, *settings);
+            append(file, segment.encounters.on ? 1 : 0, 1);
+            each_number(segment.encounters,
+                        [&file](std::int32_t value) { append(file, static_cast<std::uint32_t>(value), 4); });
         } else {
             append(file, 0, 1);
         }

@@ -351,6 +351,15 @@ TEST_CASE("a model of the sky is lit by one light at the viewer, of the square o
         }
     }
 
+    SUBCASE("under water it is a dim green made of the fog's colour there") {
+        const auto light = sky::dome_light_under_water(dome, {8, 24, 28}, usual_factors);
+        CHECK(light.colour[0] == doctest::Approx(1.33F * 45.6F / 255.0F));
+        CHECK(light.colour[1] == doctest::Approx(1.33F * 61.56F / 255.0F));
+        CHECK(light.colour[2] == doctest::Approx(1.33F * 26.6F / 255.0F));
+        CHECK(light.range == noon.range);
+        CHECK(light.ambient == level::Colour{});
+    }
+
     SUBCASE("by the factor of the diffuse light alone") {
         const auto dim = sky::dome_light(dome, {255.0F, 255.0F, 255.0F}, sky::fair_weather, {0.5F, 9.0F, 9.0F});
         CHECK(dim.colour[0] == doctest::Approx(0.5F * 255.0F / 256.0F));

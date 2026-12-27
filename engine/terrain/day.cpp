@@ -54,6 +54,16 @@ data::SegmentSettings under_red_sky(data::SegmentSettings of_segment) {
     return of_segment;
 }
 
+data::SegmentSettings under_water(const Rules& rules, data::SegmentSettings of_segment) {
+    const bool by_the_segment = rules.device_fog_under_water == 0.0F;
+    of_segment.fog_colour = level::fog_colour_under_water;
+    of_segment.fog_start = 0.0F;
+    of_segment.fog_end = rules.fog_end_under_water;
+    of_segment.device_fog_start = -rules.device_fog_under_water;
+    of_segment.device_fog_end = by_the_segment ? of_segment.device_fog_end / 2.0F : rules.device_fog_under_water;
+    return of_segment;
+}
+
 level::Fog fog_of(const data::SegmentSettings& settings, const level::Colour& colour) {
     return {colour, settings.fog_start * world_units_per_ground_fog_unit,
             settings.fog_end * world_units_per_ground_fog_unit, settings.device_fog_start, settings.device_fog_end};

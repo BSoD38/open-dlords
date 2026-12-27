@@ -76,7 +76,10 @@ void Sky::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& vie
                                   ? dome_of_file_[model.sky * sky_models_.weathers + model.weather]
                                   : std::nullopt;
             if (dome) {
-                domes.push_back({*dome, opacity, sky::dome_light(domes_[*dome], day, weather, light_factors_)});
+                const auto light =
+                    moment.under_water ? sky::dome_light_under_water(domes_[*dome], moment.fog, light_factors_)
+                                       : sky::dome_light(domes_[*dome], day, weather, light_factors_);
+                domes.push_back({*dome, opacity, light});
             }
         };
         add(models_in_the_sky_->shown(), 1.0F);
@@ -89,12 +92,14 @@ void Sky::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& vie
     render::SkyRenderer::View view;
     view.view_projection = view_projection;
     view.domes = domes;
-    if (!red_sky) {
+    if (!red_sky && !moment.under_water) {
         view.stars = render::SkyRenderer::Stars{sky::star_intensity(moment.daylight), moment.fog, seconds_};
         const auto moon = sky::moon_direction(moment.hour);
         view.moon = glm::vec3{moon.x, moon.y, moon.z};
     }
-    view.clouds = clouds;
+    if (!moment.under_water) {
+        view.clouds = clouds;
+    }
     view.cloud_light = day;
     view.red_sky_clouds = sky::clouds_of_the_red_sky(moment.segment, moment.x, moment.z);
     renderer_.draw(commands, extent, view);

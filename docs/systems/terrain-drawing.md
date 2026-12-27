@@ -471,6 +471,17 @@ hour. On coming under [the red sky](#the-red-sky) the game's frame routine (`004
 sets rule 5 and the ranges of the Collector's Edition, in both releases, and on leaving it
 the rule and the ranges of the segment again.
 
+While [the camera is under water](sky-drawing.md#under-water) the same routine sets rule 4,
+a dark green at every hour, and a fog that starts at the camera:
+
+| | Ground, by view-space depth | Water and models, by distance |
+|---|---|---|
+| Collector's Edition | 0 to 6,400 | −7,072 to 7,072 |
+| Steam Edition | 0 to 17,280 | 0 to 53,248, half the end of the segment |
+
+In the Collector's Edition water and models so have half their colour at the camera and
+none past 7,072 units, seven cells. The view distance stays.
+
 ## The two releases
 
 | | Collector's Edition | Steam Edition |
@@ -673,11 +684,15 @@ and `ground_colour` and `cover_colour` the colour that comes of them, by the rel
   `odl::level::carried_lights` as in a level. Those of a block are kept with it.
 
 `odl::terrain::under_red_sky` says where the red sky lies and what it makes of a segment's
-settings, and `fog_of` gives the fog of the terrain in world units. `stretched` gives the fog
+settings, `under_water` what a camera under water makes of them, and `fog_of` gives the fog
+of the terrain in world units. An `OverworldScene` is told whether the camera is under water
+as [a level's scene](level-drawing.md#what-the-code-here-does) is, and the water then wins
+over the red sky; in the game [the one that came last
+does](../formats/segment-table.md#changes-while-a-segment-runs). `stretched` gives the fog
 of a view with a longer view distance than the game's: its start and end are scaled by the
-same factor, so that the same share of the view is clear. Nothing in the files limits the
-view to the game's distance, which comes from its fog, its far plane and the four by four
-blocks it keeps.
+same factor, so that the same share of the view is clear. The fog under water is not
+stretched. Nothing in the files limits the view to the game's distance, which comes from its
+fog, its far plane and the four by four blocks it keeps.
 
 It does not yet draw:
 
@@ -697,8 +712,9 @@ It does not yet draw:
 - How far the bump map of the terrain's water scrolls. The vertex shader of the terrain
   scrolls it by a constant that the routine for a model's shaders (`00482d40`) sets and that
   was not read; the code here scrolls it as a level's.
-- How the four segments of the terrain share it out, and the flag the Steam release also
-  asks for before it shows the red sky (`007dab34`).
+- How the four segments of the terrain share it out. The code here draws the one terrain as
+  segment 0, and so has neither segment 1's rule 7 in the Steam release nor [its
+  mist](../formats/segment-table.md#the-colour-of-the-fog).
 - Why the Steam release blends the ground towards a fixed pale blue under a light source.
   The sums were read from the code and have not been compared with the running game: they
   tint the ground under the party at every hour, half as much at noon as at midnight.

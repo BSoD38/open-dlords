@@ -262,6 +262,35 @@ TEST_CASE("fog leaves a point all of its colour up to the start and none from th
     }
 }
 
+TEST_CASE("under water a level's fog starts at the camera, and a third of it is off the walls") {
+    data::SegmentSettings closed;
+    closed.view_distance = 65536.0F;
+    closed.fog_colour = 2;
+    closed.fog_start = 4096.0F;
+    closed.fog_end = 6552.0F;
+    closed.device_fog_start = 40960.0F;
+    closed.device_fog_end = 82178.0F;
+    const level::Colour murk{8.0F / 255.0F, 24.0F / 255.0F, 28.0F / 255.0F};
+
+    const auto steam = level::fog_under_water(closed, murk, level::WallFogEnd::AsSet);
+    CHECK(steam.colour == murk);
+    CHECK(steam.wall_start == 0.0F);
+    CHECK(steam.wall_end == 400.0F);
+    CHECK(steam.start == -1600.0F);
+    CHECK(steam.end == 1600.0F);
+    CHECK(steam.wall_opacity == doctest::Approx(170.0F / 255.0F));
+    CHECK(steam.on_wall(1.0F) == 1.0F);
+    CHECK(steam.on_wall(0.5F) == doctest::Approx(2.0F / 3.0F));
+    CHECK(steam.on_wall(0.0F) == doctest::Approx(1.0F / 3.0F));
+    CHECK(level::Fog::factor(steam.start, steam.end, 0.0F) == doctest::Approx(0.5F));
+
+    const auto collectors = level::fog_under_water(closed, murk, level::WallFogEnd::ByViewDistance);
+    CHECK(collectors.wall_end == doctest::Approx(400.0F * 65536.0F / 71680.0F));
+    CHECK(collectors.end == steam.end);
+
+    CHECK(level::fog_of(closed, murk, level::WallFogEnd::AsSet).wall_opacity == 1.0F);
+}
+
 TEST_CASE("fog_of converts the settings of a segment to level units, the walls' by ten world units for each") {
     data::SegmentSettings closed;
     closed.view_distance = 65536.0F;

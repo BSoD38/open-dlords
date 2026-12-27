@@ -267,6 +267,7 @@ read so far:
 | 47 | Move a door a limited way | door, speed, waypoint, distance, distance so far, direction, sound |
 | 55 | Run a trigger, unless the argument is 0 | trigger |
 | 59 | Put the actor elsewhere | x, y, z, level, onto the ground |
+| 104 | Turn the [random encounters](segment-table.md#the-random-encounters) on or off, and give a level another table of them | 1 for on and 0 for off, table, level; −1 leaves either as it is |
 | 105 | Move a door while a state flag is set | door, speed, flag, direction, sound |
 | 111 | Put the whole party elsewhere | x, y, z, level, onto the ground |
 
@@ -347,7 +348,7 @@ release.
 
 ## Open points
 
-- The other 76 event opcodes in use.
+- The other 75 event opcodes in use.
 - The table of door sounds.
 - What the trap level feeds into.
 - Switch flags `0x04` and `0x40`.

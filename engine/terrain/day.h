@@ -33,6 +33,9 @@ std::array<float, 3> in_daylight(const std::array<float, 3>& colour, const std::
 // (1.5C `00442b90`).
 data::SegmentSettings under_red_sky(data::SegmentSettings of_segment);
 
+// What the game makes of them while the camera is under water.
+data::SegmentSettings under_water(const Rules& rules, data::SegmentSettings of_segment);
+
 // The fog of a terrain segment in world units: on the ground by a point's view-space depth, on
 // everything else by its distance from the camera.
 level::Fog fog_of(const data::SegmentSettings& settings, const level::Colour& colour);

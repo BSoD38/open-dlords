@@ -32,4 +32,15 @@ Fog fog_of(const data::SegmentSettings& settings, const Colour& colour, WallFogE
             settings.device_fog_end / world_units_per_level_unit};
 }
 
+Fog fog_under_water(const data::SegmentSettings& of_level, const Colour& colour, WallFogEnd wall_end) {
+    auto settings = of_level;
+    settings.fog_start = 0.0F;
+    settings.fog_end = 640.0F;
+    settings.device_fog_start = -25600.0F;
+    settings.device_fog_end = 25600.0F;
+    auto fog = fog_of(settings, colour, wall_end);
+    fog.wall_opacity = 170.0F / 255.0F;
+    return fog;
+}
+
 } // namespace odl::level

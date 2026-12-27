@@ -18,6 +18,7 @@
 using odl::data::FogColour;
 using odl::data::Segment;
 using odl::data::SegmentArrival;
+using odl::data::SegmentEncounters;
 using odl::data::SegmentEntry;
 using odl::data::SegmentLevel;
 using odl::data::SegmentSettings;
@@ -34,6 +35,7 @@ SegmentTable small_table() {
     table.segments.resize(SegmentTable::segment_count);
     table.segments[0].settings = SegmentSettings{true, "sky.bmp", 71680.0F, 0, 2560.0F, 6540.0F, 25600.0F, 65400.0F};
     table.segments[0].entries = {{0, {108000, 0, 149000, 768}}, {2, {105600, 0, 121000, 295}}};
+    table.segments[0].encounters = {true, 7000, 4000, 80000, 35000};
     table.segments[4].settings = SegmentSettings{false, "", 65536.0F, 2, 4096.0F, 6552.0F, 40960.0F, 82178.0F};
     table.segments[4].levels = {{"DOJO02", "DOJO02", 150, 150, -17, -22, 33, 44, {}}};
     table.segments[4].arrival = SegmentArrival{151039, -512, 154624, 256};
@@ -86,6 +88,22 @@ TEST_CASE("SegmentTable") {
         CHECK(read.segment(39).levels.empty());
         CHECK(read.segment(39).settings->device_fog_end == 65584.0F);
         CHECK_THROWS_AS(read.segment(SegmentTable::segment_count), FormatError);
+        CHECK(read.segment(0).encounters == SegmentEncounters{true, 7000, 4000, 80000, 35000});
+        CHECK(read.segment(4).encounters == SegmentEncounters{});
+    }
+    SUBCASE("refuses encounters that make no sense") {
+        auto table = small_table();
+        table.segments[5].encounters.on = true;
+        CHECK_THROWS_WITH_AS(table.serialize(), "segment table: a segment has encounters and no settings", FormatError);
+
+        table = small_table();
+        auto file = table.serialize();
+        // After the header: the flags, the name of the water texture and the view of segment 0.
+        const std::size_t encounters_of_the_first = 28 + 1 + (1 + 7) + 21;
+        REQUIRE(file[encounters_of_the_first] == std::byte{1});
+        file[encounters_of_the_first] = std::byte{2};
+        CHECK_THROWS_WITH_AS(SegmentTable::parse(file), "segment table: encounters that are neither on nor off",
+                             FormatError);
     }
     SUBCASE("gives the arrival for an entry number") {
         const auto table = SegmentTable::parse(small_table().serialize());
@@ -344,6 +362,22 @@ TEST_CASE("extract_segment_table") {
                 CHECK(settings == plain);
             } else {
                 CHECK(!settings);
+            }
+        }
+    }
+    SUBCASE("takes the random encounters of a segment from what the loader stores last") {
+        const auto table = extract_segment_table(image_with_loader(test_segments()));
+        for (std::size_t number = 0; number < table.segments.size(); ++number) {
+            CAPTURE(number);
+            const auto& encounters = table.segments[number].encounters;
+            if (number < first_test_segment) {
+                CHECK(encounters == SegmentEncounters{true, 7000, 4000, 80000, 35000});
+            } else if (number == 5) {
+                CHECK(encounters == SegmentEncounters{true, 3000, 2000, 50000, 12000});
+            } else if (number < first_test_segment + test_segments().size()) {
+                CHECK(encounters == SegmentEncounters{false, 9000, 6000, 200000, 25000});
+            } else {
+                CHECK(encounters == SegmentEncounters{});
             }
         }
     }

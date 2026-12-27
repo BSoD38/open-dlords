@@ -137,4 +137,15 @@ terrain::Sunlight dome_light(const Dome& dome, const std::array<float, 3>& day, 
     return light;
 }
 
+terrain::Sunlight dome_light_under_water(const Dome& dome, const data::FogColour::Rgb& fog,
+                                         const data::LightFactors& factors) {
+    constexpr std::array<float, 3> gains{3.0F * 1.9F, 1.35F * 1.9F, 0.5F * 1.9F};
+    terrain::Sunlight light;
+    light.range = std::max(range_per_radius * dome.radius, 1.0F);
+    for (std::size_t part = 0; part < 3; ++part) {
+        light.colour[part] = factors.diffuse * static_cast<float>(fog[part]) * gains[part] / full;
+    }
+    return light;
+}
+
 } // namespace odl::sky

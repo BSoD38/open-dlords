@@ -52,8 +52,10 @@
       by running the game's colour routine
 - [x] The settings that the frame routine gives single levels of a segment, imported by
       running it for each level
-- [ ] Segment settings held elsewhere: the changes the frame routine makes by the party's
-      position and under water, and the values the loader stores straight into globals
+- [x] Segment settings held elsewhere: the fog and the sky of a camera under water, as
+      rules of the engine, and the random encounters that the loader stores straight into
+      globals, imported
+      ([formats/segment-table.md](formats/segment-table.md#changes-while-a-segment-runs))
 - [x] Configuration and key bindings: the options of `gameopt.dat` and `config.dat`, the
       console with its commands and the names of its keys, and the engine's own
       `settings.json`, which the importer makes of them
@@ -264,6 +266,9 @@
 - [x] Scene logic, first pass: areas, specials, switches, traps, triggers and how events
       run ([systems/scene-logic.md](systems/scene-logic.md))
 - [ ] Scene logic, second pass: the event opcodes, trap effects and disarming
+- [ ] Random encounters: the tables of the executable they are made from, and the routine
+      that makes them
+      ([formats/segment-table.md](formats/segment-table.md#the-random-encounters))
 - [ ] Combat, spell, skill and levelling formulas of both releases, as two rulesets
 - [ ] Save game format
 - [ ] Behaviour comparison against the original running under Wine
@@ -351,6 +356,10 @@
       horizontal field of view is the same on every screen and so the vertical one smaller
       on a wide one ([systems/camera.md](systems/camera.md)); the setting keeps the vertical
       field of view of a 4:3 screen and shows more at the sides
+- [ ] Better water, and a better view from under it, off unless the player turns it on.
+      Under water the game has no more than a nearer fog of one dark green, which is what
+      the engine shows ([systems/level-drawing.md](systems/level-drawing.md#fog),
+      [systems/terrain-drawing.md](systems/terrain-drawing.md#fog))
 - [ ] Modern renderer: better lighting, shadows, high-resolution textures, any aspect ratio
 - [ ] Mod support: loose-file overrides, documented script format, data-driven rules
 - [ ] Script compiler for mods, including the 31 opcodes and 17 expression functions that

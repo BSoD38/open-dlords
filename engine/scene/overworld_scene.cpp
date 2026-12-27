@@ -412,7 +412,7 @@ void OverworldScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Cam
     const float daylight = tables_.segments.daylight_at(hour);
     if (sky_shown) {
         sky_.draw(commands, extent, view_projection,
-                  {segment, position.x, position.z, hour, daylight, weather, fog_colour(position)});
+                  {segment, position.x, position.z, hour, daylight, weather, fog_colour(position), under_water});
     }
     renderer_.textured = textured;
     renderer_.lit = lit;
@@ -512,6 +512,9 @@ camera::Barriers OverworldScene::barriers() const {
 }
 
 data::SegmentSettings OverworldScene::settings_at(const glm::dvec3& camera) const {
+    if (under_water) {
+        return terrain::under_water(rules_, settings_);
+    }
     return terrain::under_red_sky(camera.x, camera.z) ? terrain::under_red_sky(settings_) : settings_;
 }
 
@@ -521,8 +524,9 @@ data::FogColour::Rgb OverworldScene::fog_colour(const glm::dvec3& camera) const 
 }
 
 level::Fog OverworldScene::fog(const glm::dvec3& camera) const {
-    return terrain::stretched(terrain::fog_of(settings_at(camera), as_colour(fog_colour(camera))),
-                              static_cast<float>(view_distance / game_view_distance()));
+    const auto fog = terrain::fog_of(settings_at(camera), as_colour(fog_colour(camera)));
+    // A longer view does not clear the water.
+    return under_water ? fog : terrain::stretched(fog, static_cast<float>(view_distance / game_view_distance()));
 }
 
 double OverworldScene::game_view_distance() const {

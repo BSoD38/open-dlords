@@ -169,7 +169,7 @@ void LevelRenderer::make_frame_data() {
 void LevelRenderer::write_frame_data() {
     FrameData frame;
     if (fog) {
-        frame.fog_colour = {fog->colour[0], fog->colour[1], fog->colour[2], 1.0F};
+        frame.fog_colour = {fog->colour[0], fog->colour[1], fog->colour[2], fog->wall_opacity};
         frame.fog = {fog->wall_start, fog->wall_end, fog->start, fog->end};
     }
     const auto size = lightmap_.extent();

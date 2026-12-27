@@ -1533,6 +1533,35 @@ RELEASE_TEST_CASE("game data: the imported settings of single levels are those t
     }
 }
 
+RELEASE_TEST_CASE("game data: the imported random encounters are those the loader sets") {
+    using odl::data::SegmentEncounters;
+    using odl::data::SegmentTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto table = SegmentTable::parse(read_file(imported_from(root) / SegmentTable::file_name));
+        std::size_t with_encounters = 0;
+        for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
+            CAPTURE(number);
+            const auto& segment = table.segment(number);
+            if (!segment.settings) {
+                CHECK(segment.encounters == SegmentEncounters{});
+                continue;
+            }
+            with_encounters += segment.encounters.on ? 1 : 0;
+            CHECK(segment.encounters.wait >= 4000);
+            CHECK(segment.encounters.way >= 3072);
+            CHECK(segment.encounters.wait_after_fight >= 60000);
+            CHECK(segment.encounters.rest >= 15000);
+        }
+        CHECK(with_encounters == 18);
+        CHECK(table.segment(0).encounters == SegmentEncounters{true, 5000, 5120, 60000, 30000});
+        CHECK(table.segment(4).encounters == SegmentEncounters{false, 10000, 5120, 240000, 30000});
+        CHECK(table.segment(40).encounters == SegmentEncounters{true, 4000, 3072, 60000, 15000});
+        CHECK(table.segment(44).encounters == SegmentEncounters{false, 5000, 5120, 60000, 30000});
+        CHECK(table.segment(50).encounters == SegmentEncounters{true, 10000, 5120, 180000, 60000});
+    }
+}
+
 RELEASE_TEST_CASE("game data: the imported fog colours follow the daylight the way the game's rules do") {
     using odl::data::FogColour;
     using odl::data::SegmentTable;

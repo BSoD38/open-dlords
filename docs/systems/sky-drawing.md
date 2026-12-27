@@ -360,8 +360,9 @@ Direct3D, for a graphics card without the shaders it otherwise uses. It was not 
 - For [the Steam release's sky of models](#the-steam-releases-sky-of-models): `sky_at` gives
   the sky of an hour and `weather_after_an_hour` the weather as the game draws it;
   `SkyModels` holds the model in place and the one coming in, and fades as the game does;
-  `dome_of` places a model's vertices around the viewer, `dome_light` gives its light, and
-  `fog_colour` the colour of the fog in a weather.
+  `dome_of` places a model's vertices around the viewer, `dome_light` gives its light,
+  `dome_light_under_water` that of a camera under water, and `fog_colour` the colour of the
+  fog in a weather.
 
 `odl::render::SkyRenderer` draws a frame's sky in a few draw calls that neither test depth
 nor write it, so it has to be drawn first:
@@ -411,10 +412,13 @@ as large in its frames as on the game's screen. It is [given its
 weather](../viewer.md#the-sky) and does not draw one, and it opens under the sky of its
 hour, without the fade from the fair sky of the day that starts a segment in the game.
 
+A scene says whether [the camera is under water](#under-water), and the sky then has
+neither stars nor moon nor clouds. The game says so while the top of the member it follows
+is below the surface, which is the game's own test. The viewer's camera follows nobody, so
+there it is the camera itself that has to be under the surface.
+
 Not built:
 
-- Skipping the stars, the moon and the clouds [under water](#under-water), and the dome's
-  light there. Nothing here says yet that the camera is under water.
 - The game's clock, which would change the weather.
 
 ## Open points

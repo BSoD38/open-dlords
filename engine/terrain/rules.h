@@ -31,9 +31,16 @@ struct Rules {
     // tree that is as wide as its kind. And the props of one place are made at half scale.
     float tree_widening;
     bool halves_a_place;
+    // While the camera is under water: where the fog of the ground ends, and how far Direct3D's
+    // fog reaches to either side of the camera. At 0 that fog goes from the camera to half the
+    // segment's own end (1.5C `00442b90`, Steam `00451a40`).
+    float fog_end_under_water;
+    float device_fog_under_water;
 };
 
-inline constexpr Rules collectors_rules{1.0F / 512.0F, 96.0F, 160.0F, 96.0F, false, 256.0F, 49, false, 0.0F, false};
-inline constexpr Rules steam_rules{1.0F / 32.0F, 144.0F, 112.0F, 128.0F, true, 128.0F, 100, true, 0.9F, true};
+inline constexpr Rules collectors_rules{1.0F / 512.0F, 96.0F, 160.0F, 96.0F, false, 256.0F,
+                                        49,            false, 0.0F,   false, 640.0F, 7072.0F};
+inline constexpr Rules steam_rules{1.0F / 32.0F, 144.0F, 112.0F, 128.0F, true,    128.0F,
+                                   100,          true,   0.9F,   true,   1728.0F, 0.0F};
 
 } // namespace odl::terrain

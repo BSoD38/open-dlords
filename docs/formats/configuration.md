@@ -28,7 +28,7 @@ A slider goes from 0 to 100. "In the settings" is the name of the option in the 
 | Index | On the screen | In the settings | Default | What the game does with it |
 |---|---|---|---|---|
 | 0 | MONSTER DIFFICULTY: 0 easy, 1 normal, 2 hard | `monster_difficulty` | 1 | Sets a factor to 0.65, 1 or 1.75 (`00434970`, kept at `00603be8`). The routine that sets a monster up reads it (`00492b60`, by way of `00603be4`) |
-| 1 | RANDOM ENCOUNTERS: 0 less, 1 normal, 2 more | `random_encounters` | 1 | Sets four numbers (`006a3384` to `006a3390`, `004349c0`): 5120, 120000, 5000 and 120000 for less, nothing for normal, −3072, −60000, −2000 and −60000 for more. The [segment loader](segment-table.md) reads two of them (`004653f0`), `00442420` and `00442a80` the others |
+| 1 | RANDOM ENCOUNTERS: 0 less, 1 normal, 2 more | `random_encounters` | 1 | Sets four numbers (`006a3384` to `006a3390`, `004349c0`): 5120, 120000, 5000 and 120000 for less, 0 for normal, −3072, −60000, −2000 and −60000 for more. The game adds each to one of the four numbers of [a segment's random encounters](segment-table.md#the-random-encounters) |
 | 2 | TARGET CONE | `target_cone` | 0 | Asked for by way of `00434a40` |
 | 3 | COMPASS | `compass` | 1 | Kept at `00601ddc` |
 | 4 | MOUSE X SENSITIVITY | `mouse_x_sensitivity` | 50 | Times 0.030003, kept between 0.1 and 3 (`00434ad0`): how far the [mouse](#the-mouse) turns the member |
@@ -304,8 +304,8 @@ file. It does nothing with the options yet.
 - What the view distance and the detail of trees and grass change in the Collector's
   Edition. No routine was found that reads the two numbers; to see it, the game has to be
   run with each slider at both ends.
-- What the difficulty's factor multiplies and how the four numbers of the encounters are
-  used belong with the formulas of [Phase 2](../roadmap.md).
+- What the difficulty's factor multiplies belongs with the formulas of
+  [Phase 2](../roadmap.md).
 - The routines behind the commands that open a screen were not read, nor the Steam
   release's mouse and its `+cam_viewdistin` and `+cam_viewdistout`.
 - The engine does nothing with the options, and has no screen to change them or the keys.

@@ -154,6 +154,7 @@ public:
     }
 
     void advance(float seconds) {
+        scene.under_water = scene.barriers().under_water(eye());
         scene.advance(seconds, camera.position,
                       noticed ? std::optional(simulation::member_at(in_world_units(feet()))) : std::nullopt);
     }

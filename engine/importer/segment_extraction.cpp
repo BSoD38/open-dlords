@@ -13,6 +13,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -126,6 +127,8 @@ struct LoaderRun {
     std::vector<std::string> water_textures;
     std::vector<float> view_distances;
     std::vector<FogCall> fog;
+    // Each four-byte store outside the stack, in order: the address and the number.
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> stores;
 
     bool sets_anything() const {
         return terrain || !water_textures.empty() || !view_distances.empty() || !fog.empty();
@@ -174,7 +177,10 @@ public:
         bool announced = false;
         std::vector<std::pair<std::uint32_t, float>> one_number_calls;
         Stored stored;
-        machine.watch_stores([&stored](std::uint32_t address, std::uint32_t value) { stored[address] = value; });
+        machine.watch_stores([&stored, &result](std::uint32_t address, std::uint32_t value) {
+            stored[address] = value;
+            result.stores.push_back({address, value});
+        });
         machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
             const auto& routine = routine_at(target);
             const auto stack = m.reg(X86Machine::ESP);
@@ -525,6 +531,57 @@ Segment segment_from(const LoaderRun& run, std::uint32_t number) {
     return segment;
 }
 
+// Where the loader keeps whether a segment has no random encounters, and the first of their
+// four numbers.
+struct EncounterGlobals {
+    std::uint32_t off = 0;
+    std::uint32_t numbers = 0;
+
+    auto operator<=>(const EncounterGlobals&) const = default;
+};
+
+// The loader stores them one after another, in every run: a flag, then four numbers at
+// adjacent addresses, each a time in milliseconds or a distance.
+EncounterGlobals find_encounter_globals(const std::vector<LoaderRun>& runs) {
+    constexpr std::size_t numbers = 4;
+    constexpr std::uint32_t least = 1000;
+    constexpr std::uint32_t most = 1'000'000;
+    std::set<EncounterGlobals> found;
+    for (const auto& run : runs) {
+        const auto& stores = run.stores;
+        for (std::size_t first = 0; first + numbers < stores.size(); ++first) {
+            bool fits = stores[first].second <= 1;
+            for (std::size_t i = 1; fits && i <= numbers; ++i) {
+                const auto& [address, value] = stores[first + i];
+                fits = address == stores[first + 1].first + 4 * (i - 1) && value >= least && value <= most;
+            }
+            if (fits) {
+                found.insert({stores[first].first, stores[first + 1].first});
+            }
+        }
+    }
+    if (found.size() != 1) {
+        throw FormatError("segment table: the loader does not set the random encounters in a way the importer knows");
+    }
+    return *found.begin();
+}
+
+data::SegmentEncounters encounters_from(const LoaderRun& run, const EncounterGlobals& globals) {
+    data::SegmentEncounters encounters;
+    std::array<std::int32_t*, 4> numbers{&encounters.wait, &encounters.way, &encounters.wait_after_fight,
+                                         &encounters.rest};
+    for (const auto& [address, value] : run.stores) {
+        if (address == globals.off) {
+            encounters.on = value == 0;
+        }
+        const auto index = (address - globals.numbers) / 4;
+        if (address >= globals.numbers && index < numbers.size() && (address - globals.numbers) % 4 == 0) {
+            *numbers[index] = static_cast<std::int32_t>(value);
+        }
+    }
+    return encounters;
+}
+
 std::uint32_t level_object(std::uint32_t level) {
     return level_objects + level * level_object_size;
 }
@@ -731,10 +788,17 @@ std::optional<SegmentTable> table_from(const PeImage& image, std::uint32_t entry
         return std::nullopt;
     }
 
-    SegmentTable table;
-    table.segments.push_back(segment_from(first, 0));
+    std::vector<LoaderRun> runs{std::move(first)};
     for (std::uint32_t number = 1; number < SegmentTable::segment_count; ++number) {
-        table.segments.push_back(segment_from(loader->run(number), number));
+        runs.push_back(loader->run(number));
+    }
+    const auto encounter_globals = find_encounter_globals(runs);
+    SegmentTable table;
+    for (std::uint32_t number = 0; number < SegmentTable::segment_count; ++number) {
+        auto& segment = table.segments.emplace_back(segment_from(runs[number], number));
+        if (segment.settings) {
+            segment.encounters = encounters_from(runs[number], encounter_globals);
+        }
     }
     const bool any_level = std::any_of(table.segments.begin(), table.segments.end(),
                                        [](const Segment& segment) { return !segment.levels.empty(); });

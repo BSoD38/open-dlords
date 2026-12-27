@@ -501,6 +501,16 @@ factor = 1 − max(distance − start, 0) / (end − start)                 betw
 
 By either sum, a range that ends before it starts leaves everything clear.
 
+The fog has an opacity besides, from 0 to 255 (`00604b88`). The five routines that give a
+vertex its factor multiply the factor by it and add what it is short of 255, so that a wall
+takes that share of its fog:
+
+```
+left = 1 − (1 − factor) × opacity / 255
+```
+
+What Direct3D transforms does not take it. It is 255 everywhere but under water.
+
 A closed level mostly has 4096 to 6552 and 40960 to 82178. Its walls fade from a depth of
 2,560 level units to 3,744 in the Collector's Edition and to 4,095 in the Steam release;
 its props and its water fade from a distance of 2,560 units to 5,136. Two halls have a
@@ -511,6 +521,14 @@ The colour comes from the rule and the time of day
 ([segment-table.md](../formats/segment-table.md#the-colour-of-the-fog)): black in a closed
 level. The framebuffer is cleared to it, and over a level under the sky the game then draws
 [the sky](sky-drawing.md#where-there-is-a-sky) before the level.
+
+While [the camera is under water](sky-drawing.md#under-water) every level has [the same
+fog](../formats/segment-table.md#changes-while-a-segment-runs) in place of its own: the
+colour of rule 4, a dark green at every hour, 0 to 640 for the walls, −25600 to 25600
+for what Direct3D transforms, and an opacity of 170. The walls fade from the camera to a
+depth of 400 level units, in the Collector's Edition nearer by the view distance, and keep
+a third of their colour beyond. Props and water have half their colour at the camera and
+none past 1,600 units.
 
 ## What the code here does
 
@@ -625,10 +643,15 @@ from the game in this:
 
 `odl::level::fog_of` makes the fog of a level from its segment's settings and a colour, with
 the end of the walls' range as either release has it, and `Fog::factor` is the sum above.
-`LevelRenderer::fog` and the `fog` of a `ModelRenderer` view take it. All of it is computed
-per pixel: the walls by their view-space depth, the water and the models by their distance
-from the camera. A wall that crosses the start of the fog is clear up to there; the game's
-fades from its vertices.
+`fog_under_water` makes the fog of a camera under water, `Fog::wall_opacity` is the opacity
+as a part of 1, and `Fog::on_wall` the sum with it. `LevelRenderer::fog` and the `fog` of a
+`ModelRenderer` view take the fog. All of it is computed per pixel: the walls by their
+view-space depth, the water and the models by their distance from the camera. A wall that
+crosses the start of the fog is clear up to there; the game's fades from its vertices.
+
+A `LevelScene` is told whether the camera is under water (`under_water`): by the game while
+the top of the member it follows is below the surface, and by the viewer, whose camera
+follows nobody, while its camera is.
 
 It does not yet draw:
 
@@ -651,8 +674,7 @@ It does not yet draw:
 - The circle of an object that an event sets circling: the unit of its angle and of its
   speed, and what the routine does besides for a prop of kind 285 in segment 45
   (`004a7ad0`).
-- The fog while the game changes it step by step (`0049ca10`), and what a camera under
-  water sees.
+- The fog while the game changes it step by step (`0049ca10`).
 - The routine that paints a prop's light marks none of the faces it paints. How a face that
   already has its lightmap texture comes to show a light painted later, as the game's events
   can paint one (`004575d0`), was not read.

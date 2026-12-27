@@ -23,5 +23,6 @@ void main() {
     }
     // The projection leaves the view depth of the point in w.
     float depth = 1.0 / gl_FragCoord.w;
-    colour = vec4(in_fog(wall * light, fog_factor(frame.fog.x, frame.fog.y, depth)), 1.0);
+    float left = mix(1.0, fog_factor(frame.fog.x, frame.fog.y, depth), frame.fog_colour.a);
+    colour = vec4(in_fog(wall * light, left), 1.0);
 }

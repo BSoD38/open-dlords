@@ -8,7 +8,7 @@ struct MovingLight {
 };
 
 layout(std140, set = 1, binding = 0) uniform Frame {
-    vec4 fog_colour;      // a: 0 without fog
+    vec4 fog_colour;      // a: the share of its fog that a wall takes, 0 without fog
     vec4 fog;             // start and end by depth, then start and end by distance
     vec2 lightmap_texel;  // the size of one lightmap texel, in its texture coordinates
     float lightmap_offset; // in texels

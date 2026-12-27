@@ -59,12 +59,20 @@ struct TestLevelSettings {
     std::optional<std::uint32_t> fog_opacity;
 };
 
+// Whether creatures turn up at random, and the four numbers they go by.
+struct TestEncounters {
+    bool on = false;
+    std::array<std::uint32_t, 4> numbers{9000, 6000, 200000, 25000};
+};
+
 struct TestSegment {
     std::vector<TestLevelCall> levels;
     std::vector<TestObjectCall> objects;
     std::optional<TestSettings> settings = TestSettings{};
     std::optional<TestArrival> arrival;
     std::optional<TestLevelSettings> level_settings;
+    // The loader sets those of `TestEncounters{}` first, for every segment.
+    std::optional<TestEncounters> encounters;
 };
 
 struct TestTerrainArrivals {
@@ -97,6 +105,8 @@ constexpr std::uint32_t first_test_segment = 4;
 constexpr std::uint32_t test_origin_offset = 0x2FF8;
 constexpr std::array<const char*, 3> test_water_textures{"sky.bmp", "pool00.bmp", "lava00.bmp"};
 
+inline constexpr TestEncounters test_terrain_encounters{true, {7000, 4000, 80000, 35000}};
+
 inline TestSettings test_terrain_settings() {
     return {0, 71680.0F, 0, 255, {2560.0F, 6540.0F, 25600.0F, 65400.0F, 1.0F}};
 }
@@ -107,13 +117,15 @@ inline std::vector<TestSegment> test_segments() {
          {{"DOJO02", 1}},
          TestSettings{},
          TestArrival{{-2560.5F, 512.0F, 1024.25F}, 1, 256},
+         std::nullopt,
          std::nullopt},
         {{{"TOWNMAIN72", {200, 100, 142, 112, 0, 0, 0, -46, -45, 0}},
           {"INTERIOR_INN23", {50, 50, 27, 25, 0, 0, 0, -14, -8, 0}}},
          {{"TOWNMAIN72", 1}, {"INN_AT_NIGHT", 2}},
          TestSettings{1, 49152.0F, 1, 255, {1536.0F, 7192.0F, 14336.0F, 50272.0F, 1.0F}},
          TestArrival{{1500.75F, -64.5F, -700.3F}, 2, 0},
-         TestLevelSettings{}},
+         TestLevelSettings{},
+         TestEncounters{true, {3000, 2000, 50000, 12000}}},
         {},
     };
 }
@@ -155,7 +167,9 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
     const auto arrival_y = global();
     const auto level_table = place();
     data.fill(4 * 16, 0);
+    const auto encounters_off = global();
     const auto colour_rule = global();
+    const std::array<std::uint32_t, 4> encounter_numbers{global(), global(), global(), global()};
     const auto hour = global();
     const auto renderer = global();
     const auto colour_table = place();
@@ -228,6 +242,12 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
             code.call("fog colour");
         }
     };
+    const auto set_encounters = [&](const TestEncounters& encounters) {
+        code.hex("c7 05").u32(encounters_off).u32(encounters.on ? 0 : 1); // mov [off],number
+        for (std::size_t i = 0; i < encounter_numbers.size(); ++i) {
+            code.hex("c7 05").u32(encounter_numbers[i]).u32(encounters.numbers[i]);
+        }
+    };
     code.call("loader");
     if (frame_called) {
         code.call("frame");
@@ -240,14 +260,16 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
         .hex("a1").u32(segment_variable) // mov eax,[segment]
         .hex("50 68").u32(message) // push eax; push message
         .call("log")
-        .hex("83 c4 08") // add esp,8
-        .hex("a1").u32(segment_variable)
+        .hex("83 c4 08"); // add esp,8
+    set_encounters({});
+    code.hex("a1").u32(segment_variable)
         .hex("83 f8").u8(first_test_segment) // cmp eax,first
         .hex("0f 8d").relative("levels") // jge levels
         .hex("50 68").u32(terrain_message) // push eax; push message
         .call("log")
         .hex("83 c4 08");
     set_view(terrain);
+    set_encounters(test_terrain_encounters);
     if (terrain_arrivals.called) {
         code.call("arrival");
     }
@@ -279,6 +301,9 @@ inline TestLoader build_segment_loader(std::uint32_t code_address, std::uint32_t
         }
         if (segments[i].settings) {
             set_fog(*segments[i].settings);
+        }
+        if (segments[i].encounters) {
+            set_encounters(*segments[i].encounters);
         }
         code.jump("objects");
     }

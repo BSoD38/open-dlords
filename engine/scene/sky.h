@@ -50,6 +50,8 @@ public:
         std::size_t weather = sky::fair_weather;
         // Out of 255.
         std::array<std::uint8_t, 3> fog{};
+        // Whether the camera is: then the game draws no stars, no moon and no clouds.
+        bool under_water = false;
     };
     // To be called inside the render pass before anything else is drawn. `view_projection` takes
     // camera-relative positions to clip space.

@@ -212,7 +212,10 @@ void Play::follow(float seconds, bool holds_the_swing) {
                                 movement.look(),
                                 movement.motion() == Motion::Walks || movement.motion() == Motion::Runs,
                                 movement.in_the_air()};
-    camera_.update(seconds, whom, level_ != nullptr ? level_->barriers() : overworld_->barriers(), holds_the_swing);
+    const auto barriers = level_ != nullptr ? level_->barriers() : overworld_->barriers();
+    camera_.update(seconds, whom, barriers, holds_the_swing);
+    const bool under_water = barriers.under_water({whom.feet.x, whom.feet.y + whom.height, whom.feet.z});
+    (level_ != nullptr ? level_->under_water : overworld_->under_water) = under_water;
 }
 
 void Play::advance(float seconds, const Controls::Input& input) {

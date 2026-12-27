@@ -96,5 +96,9 @@ Dome dome_of(const model::Drawable& drawable);
 // what the game lights the ground by, out of 255 (Steam `004a4800`).
 terrain::Sunlight dome_light(const Dome& dome, const std::array<float, 3>& day, std::size_t weather,
                              const data::LightFactors& factors);
+// The same while the camera is under water, whatever the hour and the weather: `fog` is the colour
+// of the fog there.
+terrain::Sunlight dome_light_under_water(const Dome& dome, const data::FogColour::Rgb& fog,
+                                         const data::LightFactors& factors);
 
 } // namespace odl::sky

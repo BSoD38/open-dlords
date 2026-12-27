@@ -573,6 +573,33 @@ TEST_CASE("the red sky lies over the south-west of the overworld and brings its 
     CHECK(red.view_distance == 106496.0F);
 }
 
+TEST_CASE("under water the overworld's fog is that of rule 4, as near as each release has it") {
+    data::SegmentSettings settings;
+    settings.terrain = true;
+    settings.view_distance = 106496.0F;
+    settings.fog_colour = 0;
+    settings.fog_start = 3072.0F;
+    settings.fog_end = 10400.0F;
+    settings.device_fog_start = 30720.0F;
+    settings.device_fog_end = 106496.0F;
+
+    const auto collectors = terrain::under_water(terrain::collectors_rules, settings);
+    CHECK(collectors.fog_colour == 4);
+    CHECK(collectors.fog_start == 0.0F);
+    CHECK(collectors.fog_end == 640.0F);
+    CHECK(collectors.device_fog_start == -7072.0F);
+    CHECK(collectors.device_fog_end == 7072.0F);
+    CHECK(collectors.terrain);
+    CHECK(collectors.view_distance == 106496.0F);
+
+    const auto steam = terrain::under_water(terrain::steam_rules, settings);
+    CHECK(steam.fog_colour == 4);
+    CHECK(steam.fog_start == 0.0F);
+    CHECK(steam.fog_end == 1728.0F);
+    CHECK(steam.device_fog_start == 0.0F);
+    CHECK(steam.device_fog_end == 53248.0F);
+}
+
 TEST_CASE("the overworld's fog counts ten world units to one of the settings' on the ground") {
     data::SegmentSettings settings;
     settings.fog_start = 3072.0F;

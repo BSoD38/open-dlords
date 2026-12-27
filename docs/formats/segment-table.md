@@ -173,7 +173,8 @@ opacity is 255 in every call.
   takes `end × view distance ÷ 71680`. The Steam release uses the end as given (`00445cc0`).
 - Numbers 3 and 4 become Direct3D's fog start and fog end (render states 36 and 37), for
   what Direct3D transforms.
-- 255 minus the opacity is added to the factor of every vertex (1.5C `00699ab4`).
+- The factor of every such vertex is multiplied by the opacity, and 255 minus the opacity
+  is added (1.5C `00604b88`, `00699ab4`): a vertex takes that share of its fog.
 
 ### The settings in each release
 
@@ -235,7 +236,8 @@ release rounds to the nearest integer.
 | 7, 8 | | | 8, 10, 18 | 112, 130, 160 | The Steam loader passes 7 for segment 1, and the frame routine sets 7 there |
 
 A number without a rule gives black: 6 and up in the Collector's Edition, 6 and 9 and up in
-the Steam release. Nothing was found that sets rule 8.
+the Steam release. Nothing sets rule 8, and nothing tells it from rule 7: the two are cases
+of one piece of the colour routine.
 
 The daylight (1.5C `004390b0`, Steam `00445500`) comes from a table of one number per hour
 (1.5C `00604d00`), interpolated linearly between the hour and the next by the minutes and
@@ -256,7 +258,9 @@ Collector's Edition and `00754a9c` in the Steam release, and the rules are the c
 switch. The importer takes both from the colour routine itself: see
 [Getting the table](#getting-the-table).
 
-The Steam release adds two things to the routine, neither of which is imported:
+The Steam release adds two things to the routine, neither of which is imported. The engine
+has the first, as [the weather](../systems/sky-drawing.md#the-steam-releases-sky-of-models),
+and not the second:
 
 - Under rules 0 and 1, while `008c0088` is 3, the colour is a grey: 0.384, 0.504 and 0.552
   of what the blue would have been. That global holds a number from 0 to 3, which
@@ -313,6 +317,108 @@ the Steam release that number is 53248 for segment 45, whose loader sets 65536, 
 has a shorter view distance after a visit to another level than before. The imported table
 leaves this out: level 1 has the segment's settings.
 
+The settings of a camera under water are stored once as well, when the flag changes: the
+routine keeps what the flag was (1.5C `006a3544`, Steam `007dadbc`). When the camera comes
+out it puts the loader's settings back and forgets that it changed any, so the row of the
+level or of the place is stored again on the next frame. The row that was stored last
+holds. A camera that goes under inside the part of segment 0 has the fog of the water, and
+one that comes into that part under water has the fog of the part. The mist of segment 1 is
+the one row that is stored on every frame, and the routine leaves it out while the flag is
+set (`00451bf3`).
+
+The engine has the rows that are not imported as rules of its own. With it the water wins
+over the part of segment 0 whichever came first.
+
+| Row | In the engine |
+|---|---|
+| Segment 0 | `terrain::under_red_sky`, in [terrain-drawing.md](../systems/terrain-drawing.md#fog) |
+| Segment 46 | `sky::over_level`, in [sky-drawing.md](../systems/sky-drawing.md) |
+| Under water, levels | `level::fog_under_water`, in [level-drawing.md](../systems/level-drawing.md#fog) |
+| Under water, terrain | `terrain::under_water`, in [terrain-drawing.md](../systems/terrain-drawing.md#fog) |
+| Segment 1 | Not there: the engine draws the one terrain and [does not tell its four segments apart](../systems/terrain-drawing.md#open-points) |
+
+### The random encounters
+
+The loader stores a flag and four numbers straight into globals (1.5C `006b0180` and
+`00614628` to `00614634`, Steam `007f0ec8` and `00757d80` to `00757d8c`): the same five for
+every segment first, then others in the cases of the segments that have their own. They are
+the settings of the creatures that the game makes around the party at random, which its
+event scripts call generated encounters. They are imported, and `dltool segments` lists
+them.
+
+| Stored | `SegmentEncounters` | Meaning |
+|---|---|---|
+| Flag | `on` | 0 where the game makes such creatures, 1 where it makes none |
+| Number 1 | `wait` | Milliseconds from one check by the clock to the next |
+| Number 2 | `way` | How far the party walks from one check to the next, in world units |
+| Number 3 | `wait_after_fight` | Milliseconds from the end of a fight to the next check by the clock |
+| Number 4 | `rest` | Milliseconds after creatures were made that do not count towards the next ones |
+
+Both releases store the same:
+
+| Segments | Encounters | Wait | Way | After a fight | Rest |
+|---|---|---|---|---|---|
+| 0 to 3, 48 | On | 5000 | 5120 | 60000 | 30000 |
+| 15, 16, 34, 36 to 39, 41, 46 | On | 10000 | 5120 | 240000 | 30000 |
+| 40 | On | 4000 | 3072 | 60000 | 15000 |
+| 43 | On | 5000 | 4096 | 60000 | 20000 |
+| 47 | On | 10000 | 5120 | 180000 | 30000 |
+| 50 | On | 10000 | 5120 | 180000 | 60000 |
+| 44, 49 | Off | 5000 | 5120 | 60000 | 30000 |
+| The others | Off | 10000 | 5120 | 240000 | 30000 |
+
+The option [RANDOM ENCOUNTERS](configuration.md#gameoptdat-collectors-edition) keeps four
+numbers of its own (1.5C `006a3384` to `006a3390`, set by `004349c0`; Steam `007daae8` to
+`007daaf4`, set by `004401f0`), and the game adds one to each of the segment's wherever it
+reads it:
+
+| Option | Wait | Way | After a fight | Rest |
+|---|---|---|---|---|
+| Less | +5000 | +5120 | +120000 | +120000 |
+| Normal | 0 | 0 | 0 | 0 |
+| More | −2000 | −3072 | −60000 | −60000 |
+
+Three routines read the numbers. The addresses are those of the Collector's Edition; the
+Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
+
+- The encounter routine (`004653f0`) does nothing while the flag is 1. It counts a wait
+  (`006b0188`) and a rest (`006b018c`) down by the time of the frame, and counts the time
+  since the rest ran out up (`006b0198`). Called by the clock it goes on only when the wait
+  has run out, and sets the wait to number 1 again. Then it makes creatures if fewer than
+  25 creatures with bit `0x04000000` of their flags are about (`004637e0` counts them; the
+  bit is taken for a creature made this way), if the party is in none of the boxes that a
+  table of the executable gives for the level (`00615028`, read by `00463690`), and if the
+  seconds since the rest ran out are no fewer than a number drawn at random: below 35 in a
+  level, and on the terrain below four times the difference of 15 and a number that was
+  not read (`0319efe4`). Two more tests in between were not followed. `00464540` makes the
+  creatures. Two more tables of the executable belong to it: one that gives a level of a
+  segment its table of encounters (`006154c8`) and one that was not read (`00615ef0`). The
+  rest is then number 4, and the wait 0.
+- The routine that moves the party (`00442420`) adds up how far it went (`006a3574`). Past
+  number 2 it starts again from 0 and calls the encounter routine in a way that passes
+  over the wait.
+- The frame's own routine (`00442a80`) calls the encounter routine by the clock. While a
+  byte is set (`006a33ed`) it does not, and holds the wait at number 3 instead; the routine
+  that moves the party does not add up the way then either. `00442380` sets the byte while
+  a creature outside the party is in a state other than 1, 8, 9,
+  [13 and 17](../systems/creature-behaviour.md#who-does-anything), state 0 counting only
+  with one of two numbers of the creature above 0. What states 0, 1, 8 and 9 are was not
+  read. The byte is taken here for a fight going on, which makes number 3 the wait after
+  one.
+
+An event can change the flag and the tables: [opcode
+104](scene-tables.md#event-scripts-eventsdcl-and-eventscod) of `EVENTS.DCL`, whose script is
+`@SETGENENCSTATUS`, "Set Gen Enc Status and Table#". Its first argument turns the encounters
+on with 1 and off with 0, and −1 leaves them as they are; the second, unless it is −1, is
+written into the table of `006154c8` for the level that the third names, or for every level
+of the segment when that is −1 (`00463310`). Nine triggers of each release run it. The
+engine does not run it yet, and has no encounters to turn off: they are [for
+later](../roadmap.md#phase-2-reverse-engineer-the-logic).
+
+Two routines of each release take the addresses of the five globals without a name to tell
+them by (1.5C `00515020` and `005156b0`, Steam `00538860` and `00538ed0`). They were not
+read; a saved game would have to keep what an event has changed.
+
 ### Settings that are not imported
 
 The zoom is the same for every segment: 1.6 in the Collector's Edition (`0040cbf0`) and
@@ -322,10 +428,6 @@ The zoom is the same for every segment: 1.6 in the Collector's Edition (`0040cbf
 The rest the loader stores straight into globals, with no routine or string to find them by
 in another build of the game:
 
-- A flag at `006b0180` (1.5C) and four numbers from `00614628`. `004653f0` works from
-  them: unless the flag is 1 it does something at random, after waits that the numbers
-  give in milliseconds. These are probably the random encounters; the routine has not been
-  read further.
 - The size of a lightmap sample at `0060070c`: 64 for every segment with levels, which is
   the constant of [level.md](level.md#lightmaps-lf-and-ls), and 128 for the terrain.
 - `006a3510`, set with the sky and for the terrain, without which `00401590` draws
@@ -435,6 +537,12 @@ The importer does not look for the table in the loader's code. It runs the loade
 How many argument bytes a replaced routine takes off the stack is the operand of its first
 `RET`, found by reading its instructions from the entry.
 
+The [random encounters](#the-random-encounters) are stored by the loader itself, so the
+importer notes every store of four bytes that a run makes outside the stack. The flag and
+the numbers are where a store of 0 or 1 is followed at once by four stores of numbers from
+1000 to 1000000 to four globals in a row. A segment's are the last that its run stores
+there.
+
 The arrivals come from a second pass, which runs the arrival routine itself with nothing
 replaced:
 
@@ -503,6 +611,8 @@ The importer refuses:
   texture more than once, a fog whose opacity is not 255 or whose fifth number is not 1,
   and a range that does not start at 0 or more and end past its start;
 - a segment with levels and no settings;
+- a loader whose runs show no such stores of the random encounters, or show them at more
+  than one place;
 - a loader in which the arrival routine, the entry number, the three globals of the position
   or the one of the heading cannot be told in the way above;
 - a segment whose arrival reads unmapped memory that is not the origin of one of its own
@@ -521,7 +631,7 @@ The importer refuses:
 | Module | Role |
 |---|---|
 | `engine/importer` (`odl::importer`) | `extract_segment_table`, over `X86Machine` and `x86_read_routine` |
-| `engine/data` (`odl::data`) | Reads the imported file: `SegmentTable`, `Segment`, `SegmentSettings`, `SegmentLevel`, `SegmentArrival`, `SegmentEntry`, `FogColour` |
+| `engine/data` (`odl::data`) | Reads the imported file: `SegmentTable`, `Segment`, `SegmentSettings`, `SegmentEncounters`, `SegmentLevel`, `SegmentArrival`, `SegmentEntry`, `FogColour` |
 
 `Segment::settings_on` gives the settings for the level the party is on. `FogColour::at`
 gives the colour of a rule for a daylight, rounded to the nearest integer as the Steam
@@ -535,7 +645,7 @@ then the colours of the fog and the daylight.
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLS` |
-| 0x04 | u32 | Format version, 5. A file of another version is imported again |
+| 0x04 | u32 | Format version, 6. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 | 0x18 | u32 | Segment count, 64 |
@@ -550,6 +660,8 @@ own. The last two need the first. The settings follow when there are any:
 | u8 | Colour rule of the fog |
 | f32 × 2 | Start and end of the fog |
 | f32 × 2 | Direct3D's fog start and fog end |
+| u8 | 1 where the game makes [random encounters](#the-random-encounters), else 0 |
+| i32 × 4 | Their four numbers |
 
 Then comes a u8 level count, at most 15, and the levels. A segment with levels has
 settings, and a terrain segment has no levels.
@@ -589,13 +701,12 @@ original data: it belongs in the user's data folder and never in the repository.
 
 ## Open points
 
-- The settings the frame routine changes by the party's position on the terrain and while
-  its flag is set, the sky it takes away in segment 46, and the settings the loader stores
-  straight into globals, above. None is imported.
-- The opacity that the frame routine stores beside the colour rule is not read. It is 255
-  wherever the imported settings come from.
-- The grey of the Steam release's fourth sky and the mist of its rules 7 and 8, above,
-  which are not imported, and what tells rule 8 from rule 7.
+- The mist of the Steam release's segment 1, which the engine does not have.
+- Of the random encounters: the number of `0319efe4` that the encounter routine takes off
+  15 on the terrain and the tests it makes that were not followed, the tables of the
+  executable that the creatures are made from (`00615028`, `006154c8`, `00615ef0`), the
+  states that hold the wait, the two routines that take the addresses of the settings, and
+  two more that write and read the flag (`0042a810`, `004e8bd0`).
 - What the fifth number of the fog is for. Apart from the loader, only a routine that
   changes the five numbers step by step touches it (1.5C `0049ca10`).
 - How the overworld segments 0 to 3 are built, and the objects placed on the terrain.

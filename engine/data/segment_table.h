@@ -66,6 +66,22 @@ struct SegmentArrival {
     bool operator==(const SegmentArrival&) const = default;
 };
 
+// The creatures the game makes around the party at random (1.5C `004653f0`). The option of
+// the game adds to each number. Times are in milliseconds.
+struct SegmentEncounters {
+    bool on = false;
+    // From one check by the clock to the next.
+    std::int32_t wait = 0;
+    // How far the party walks from one check to the next, in world units.
+    std::int32_t way = 0;
+    // From the end of a fight to the next check by the clock.
+    std::int32_t wait_after_fight = 0;
+    // After creatures were made, the time that does not count towards the next ones.
+    std::int32_t rest = 0;
+
+    bool operator==(const SegmentEncounters&) const = default;
+};
+
 struct SegmentEntry {
     std::uint8_t number = 0;
     SegmentArrival arrival;
@@ -78,6 +94,8 @@ struct Segment {
     std::vector<SegmentLevel> levels;
     // None for a segment number the loader does nothing for.
     std::optional<SegmentSettings> settings;
+    // What the loader sets with them.
+    SegmentEncounters encounters;
     // Where the party arrives unless something else places it. None where the loader
     // leaves the party's position as it was.
     std::optional<SegmentArrival> arrival;

@@ -446,6 +446,10 @@ int cmd_segments(std::span<const std::string> args) {
             std::cout << "segment " << number << '\t' << (settings->terrain ? "terrain" : "levels");
             print_view(*settings);
             std::cout << "\twater " << (settings->water_texture.empty() ? "-" : settings->water_texture) << '\n';
+            const auto& encounters = table.segments[number].encounters;
+            std::cout << "segment " << number << "\tencounters " << (encounters.on ? "on" : "off") << "\twait "
+                      << encounters.wait << "\tway " << encounters.way << "\tafter a fight "
+                      << encounters.wait_after_fight << "\trest " << encounters.rest << '\n';
         }
         const auto print_arrival = [number](const std::string& entry, const odl::data::SegmentArrival& arrival) {
             std::cout << "segment " << number << "\tarrival " << entry << "\tat " << arrival.x << ' ' << arrival.y << ' '

@@ -450,7 +450,7 @@ void LevelScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Camera&
         sky_.draw(commands, extent, camera.view_projection,
                   {level_.place->segment, level_.x + camera.position.x * double{level::world_units_per_level_unit},
                    level_.z + camera.position.z * double{level::world_units_per_level_unit}, hour,
-                   tables_->segments.daylight_at(hour), weather, fog_colour()});
+                   tables_->segments.daylight_at(hour), weather, fog_colour(), under_water});
     }
     renderer_.textured = textured;
     renderer_.lit = lit;
@@ -630,15 +630,17 @@ camera::Barriers LevelScene::barriers() const {
 
 data::FogColour::Rgb LevelScene::fog_colour() const {
     const auto& segments = tables_->segments;
-    return sky::fog_colour(segments.fog_colours, level_.settings->fog_colour, segments.daylight_at(hour), weather);
+    const auto rule = under_water ? level::fog_colour_under_water : level_.settings->fog_colour;
+    return sky::fog_colour(segments.fog_colours, rule, segments.daylight_at(hour), weather);
 }
 
 std::optional<level::Fog> LevelScene::fog() const {
     if (!level_.settings) {
         return std::nullopt;
     }
-    return level::fog_of(*level_.settings, as_colour(fog_colour()),
-                         steam_release_ ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance);
+    const auto wall_end = steam_release_ ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance;
+    return under_water ? level::fog_under_water(*level_.settings, as_colour(fog_colour()), wall_end)
+                       : level::fog_of(*level_.settings, as_colour(fog_colour()), wall_end);
 }
 
 void LevelScene::gather_lights(const Camera& camera, const std::optional<LightBearer>& bearer) {

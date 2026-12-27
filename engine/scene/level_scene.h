@@ -113,6 +113,9 @@ public:
     float hour = 12.0F;
     // Of the Steam release, from 0 to 3.
     std::size_t weather = sky::fair_weather;
+    // Whether the camera is under water, which the game says by the member it follows: the fog and
+    // the sky are other ones then.
+    bool under_water = false;
 
 private:
     class Loading;
