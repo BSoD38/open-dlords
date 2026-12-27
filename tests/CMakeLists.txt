@@ -109,13 +109,30 @@ if(TARGET odl_render)
     add_executable(odl_render_tests
         main.cpp
         render_test.cpp
+        drawn_scene_test.cpp
+        game_scene_test.cpp
     )
-    target_link_libraries(odl_render_tests PRIVATE odl::render doctest::doctest odl_warnings)
-    add_test(NAME odl_render_tests COMMAND odl_render_tests)
+    target_link_libraries(odl_render_tests
+        PRIVATE odl::scene odl::render odl::assets odl::effects odl::level odl::terrain odl::importer odl::data
+                odl::formats doctest::doctest odl_warnings
+    )
+    add_test(NAME odl_render_tests COMMAND odl_render_tests "-tce=game data: *")
     set_tests_properties(odl_render_tests PROPERTIES SKIP_REGULAR_EXPRESSION "odl: skipped")
+    foreach(scene level overworld)
+        foreach(release Collector Steam)
+            add_test(NAME odl_scene_${scene}_${release}
+                COMMAND odl_render_tests "-tc=game data: *${scene} scene*${release}*"
+            )
+            set_tests_properties(odl_scene_${scene}_${release} PROPERTIES
+                FIXTURES_REQUIRED odl_imports ENVIRONMENT "ODL_TEST_IMPORTS=${imports}"
+                SKIP_REGULAR_EXPRESSION "odl: skipped"
+            )
+        endforeach()
+    endforeach()
 
     # Draws the game's own data to an image, without a window.
-    set(level_shot --level Inn21 --no-props)
+    set(level_shot --level Inn21 --props-on --doors 1 --launch orb --seconds 2
+        --import-dir ${imports}/DLORDS_COLLECTORS_DIR)
     set(overworld_shot --overworld --launch fire --emit 86 --seconds 1 --import-dir ${imports}/DLORDS_COLLECTORS_DIR)
     foreach(shot level overworld)
         list(JOIN ${shot}_shot "\t" arguments)

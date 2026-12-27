@@ -1,3 +1,5 @@
+#include "drawing.h"
+
 #include "engine/level/fog.h"
 #include "engine/level/moving_light.h"
 #include "engine/level/water.h"
@@ -53,12 +55,6 @@ extern "C" const char* __lsan_default_suppressions() {
 
 namespace {
 
-constexpr VkExtent2D frame_size{64, 64};
-constexpr render::Colour blue{0.0F, 0.0F, 1.0F, 1.0F};
-constexpr int slack = 2;
-
-using Rgb = std::array<int, 3>;
-
 std::unique_ptr<render::Device> shared_device;
 
 // The validation layer crashes when a device outlives main.
@@ -79,8 +75,8 @@ struct DeviceOwner : doctest::IReporter {
 };
 REGISTER_LISTENER("device owner", 1, DeviceOwner);
 
-// The GPU named by ODL_RENDER_TEST_DEVICE, or the one the renderer would choose. Null on a
-// machine without Vulkan, where these tests have nothing to check.
+} // namespace
+
 const render::Device* device() {
     static bool tried = false;
     if (!std::exchange(tried, true)) {
@@ -101,6 +97,8 @@ const render::Device* device() {
     }
     return shared_device.get();
 }
+
+namespace {
 
 formats::Image image(std::uint32_t width, std::uint32_t height, std::initializer_list<std::uint8_t> rgba) {
     formats::Image made{width, height, true, {}};
@@ -246,33 +244,6 @@ render::View flat_view() {
     return view;
 }
 
-Rgb colour_at(const formats::Image& drawn, float x, float y) {
-    REQUIRE(std::max(std::abs(x), std::abs(y)) < 1.0F);
-    const auto column = static_cast<std::size_t>((x + 1.0F) / 2.0F * static_cast<float>(drawn.width));
-    const auto row = static_cast<std::size_t>((1.0F - y) / 2.0F * static_cast<float>(drawn.height));
-    const std::size_t at = (row * drawn.width + column) * 4;
-    return {std::to_integer<int>(drawn.rgba[at]), std::to_integer<int>(drawn.rgba[at + 1]),
-            std::to_integer<int>(drawn.rgba[at + 2])};
-}
-
-void check_colour(const formats::Image& drawn, float x, float y, const Rgb& expected) {
-    CAPTURE(x);
-    CAPTURE(y);
-    const auto colour = colour_at(drawn, x, y);
-    CAPTURE(colour[0]);
-    CAPTURE(colour[1]);
-    CAPTURE(colour[2]);
-    for (std::size_t i = 0; i < 3; ++i) {
-        CHECK(std::abs(colour[i] - expected[i]) <= slack);
-    }
-}
-
-constexpr Rgb background{0, 0, 255};
-constexpr Rgb white{255, 255, 255};
-constexpr Rgb red{255, 0, 0};
-constexpr Rgb green{0, 255, 0};
-constexpr Rgb black{0, 0, 0};
-
 struct Scene {
     explicit Scene(const render::Device& graphics)
         : target(graphics, frame_size), renderer(graphics, target.render_pass()), device_(graphics) {}
@@ -327,35 +298,6 @@ constexpr model::Matrix shifted(float x) {
 constexpr model::Matrix rotated_180{-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1};
 
 using LevelTexture = std::vector<formats::Image>;
-
-formats::Image plain(std::uint32_t side, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
-    formats::Image made{side, side, false, {}};
-    for (std::uint32_t i = 0; i < side * side; ++i) {
-        made.rgba.insert(made.rgba.end(), {std::byte{r}, std::byte{g}, std::byte{b}, std::byte{255}});
-    }
-    return made;
-}
-
-// A camera-facing wall quad at depth z, as one batch, wound clockwise unless `turned_away`. Its
-// texture coordinates run from 0 at the top left to `repeats` at the bottom right. It is fully
-// lit: a level without a lightmap gets a white one.
-void add_wall(level::LevelMesh& mesh, float left, float bottom, float right, float top, float z, std::uint32_t texture,
-              float repeats = 1.0F, bool turned_away = false) {
-    if (mesh.lightmap.rgba.empty()) {
-        mesh.lightmap = plain(2, 255, 255, 255);
-    }
-    const std::array<float, 2> lightmap_coordinates{1.0F, 1.0F};
-    const auto first = static_cast<std::uint32_t>(mesh.vertices.size());
-    mesh.vertices.push_back({{left, bottom, z}, {0, repeats}, lightmap_coordinates});
-    mesh.vertices.push_back({{left, top, z}, {0, 0}, lightmap_coordinates});
-    mesh.vertices.push_back({{right, top, z}, {repeats, 0}, lightmap_coordinates});
-    mesh.vertices.push_back({{right, bottom, z}, {repeats, repeats}, lightmap_coordinates});
-    const auto first_index = static_cast<std::uint32_t>(mesh.indices.size());
-    for (const std::uint32_t corner : turned_away ? std::array{0U, 2U, 1U, 0U, 3U, 2U} : std::array{0U, 1U, 2U, 0U, 2U, 3U}) {
-        mesh.indices.push_back(first + corner);
-    }
-    mesh.batches.push_back({0, texture, first_index, 6});
-}
 
 // Sets the lightmap coordinates of the wall added last: its top left corner at `from` and its
 // bottom right one at `to`, both in texels.
@@ -1834,7 +1776,7 @@ TEST_CASE("each instance is drawn with its own lighting, and one without any wit
         return ModelRenderer::Instance{0, glm::translate(glm::mat4(1.0F), {x, y, 0.0F}), lighting};
     };
     const std::vector<render::Light> dim{{straight_at_the_wall, 0.0F, glm::vec3(0.5F)}};
-    const std::vector<render::Light> red{{straight_at_the_wall, 0.0F, {1.0F, 0.0F, 0.0F}}};
+    const std::vector<render::Light> red_light{{straight_at_the_wall, 0.0F, {1.0F, 0.0F, 0.0F}}};
     auto view = flat_view();
     view.ambient = glm::vec3(0.25F);
     view.light_colour = glm::vec3(0.5F);
@@ -1847,7 +1789,7 @@ TEST_CASE("each instance is drawn with its own lighting, and one without any wit
     };
 
     const auto drawn = draw({at(-0.5F, 0.5F, render::Lighting{dim, {}, {}}), at(0.5F, 0.5F, std::nullopt),
-                             at(-0.5F, -0.5F, render::Lighting{red, {}, {}}), at(0.5F, -0.5F, render::Lighting{}),
+                             at(-0.5F, -0.5F, render::Lighting{red_light, {}, {}}), at(0.5F, -0.5F, render::Lighting{}),
                              at(0.0F, 0.0F, std::nullopt)});
     check_colour(drawn, -0.5F, 0.5F, {100, 50, 25});
     check_colour(drawn, 0.5F, 0.5F, {150, 75, 38});
@@ -1861,7 +1803,7 @@ TEST_CASE("each instance is drawn with its own lighting, and one without any wit
         for (int i = 0; i < 500; ++i) {
             crowd.push_back(at(-0.5F, 0.5F, render::Lighting{three, {}, {}}));
         }
-        crowd.push_back(at(0.5F, -0.5F, render::Lighting{red, {}, {}}));
+        crowd.push_back(at(0.5F, -0.5F, render::Lighting{red_light, {}, {}}));
         const auto crowded = draw(crowd);
         check_colour(crowded, -0.5F, 0.5F, {75, 38, 19});
         check_colour(crowded, 0.5F, -0.5F, {200, 0, 0});
@@ -4908,11 +4850,11 @@ TEST_CASE("a special light of the frame is a scenery prop's main light, and the 
         check_colour(scene.draw(), -0.5F, 0.5F, {98, 69, 45});
     }
     SUBCASE("with a special light a prop has the others too") {
-        auto red = over(near, false);
-        red.colour = {0.3F, 0.0F, 0.0F};
-        auto green = red;
-        green.colour = {0.0F, 0.15F, 0.0F};
-        scene.renderer.set_block(0, {near, apart, dull}, std::vector{green, red});
+        auto red_light = over(near, false);
+        red_light.colour = {0.3F, 0.0F, 0.0F};
+        auto green_light = red_light;
+        green_light.colour = {0.0F, 0.15F, 0.0F};
+        scene.renderer.set_block(0, {near, apart, dull}, std::vector{green_light, red_light});
         // 0.2 of red more, and 0.1 of green.
         check_colour(scene.draw(), -0.5F, 0.5F, {172, 138, 124});
     }

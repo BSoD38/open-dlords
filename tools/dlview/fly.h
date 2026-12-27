@@ -24,9 +24,7 @@ struct Fly {
     float pitch = 0; // radians above the horizon
 
     glm::vec3 ahead() const;
-    // The view-projection matrix, from level space to Vulkan's clip space, for a frame of aspect ratio `aspect`.
-    glm::mat4 to_clip(const Lens& lens, float aspect) const;
-    // The same for a camera-relative position.
+    // From camera-relative positions to Vulkan's clip space, for a frame of aspect ratio `aspect`.
     glm::mat4 view_projection(const Lens& lens, float aspect) const;
     // `along` holds how far to go to the right, up and ahead.
     void move(glm::vec3 along);

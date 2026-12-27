@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <utility>
 
@@ -412,6 +413,22 @@ void Emitters::step(const Obstacle& obstacle) {
     for (auto& emitter : made) {
         alive_.push_back(std::move(emitter));
     }
+}
+
+void Emitters::run(Id id, float seconds, const Obstacle& obstacle) {
+    const auto found = std::ranges::find(alive_, id, &Emitter::id);
+    if (found == alive_.end()) {
+        return;
+    }
+    std::vector<Emitter> alone;
+    alone.push_back(std::move(*found));
+    alive_.erase(found);
+    alive_.swap(alone);
+    for (auto steps = std::lround(seconds / step_seconds); steps > 0; --steps) {
+        step(obstacle);
+    }
+    alive_.swap(alone);
+    std::ranges::move(alone, std::back_inserter(alive_));
 }
 
 // A particle of such a kind is a ring of sprites around the way it flies, which widens with its

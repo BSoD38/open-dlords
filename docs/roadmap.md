@@ -101,8 +101,9 @@
       ([systems/effect-drawing.md](systems/effect-drawing.md#lightning))
 - [x] What launches each kind of effect: read and written down, not run
       ([systems/effect-launching.md](systems/effect-launching.md))
-- [ ] Level files: what the game does with the liquid leaves and the waypoint fields listed
-      as open in that page
+- [x] Level files: the waypoints' flags for doors, water and lava, the last two of which come
+      from the liquid leaves ([systems/creature-behaviour.md](systems/creature-behaviour.md#strolling))
+- [ ] Level files: waypoint flag `0x08`, and what the leaves of contents −4 are
 - [x] Overworld terrain: heights, water, quadtree, textures, scenery and placed objects
       ([formats/terrain.md](formats/terrain.md))
 - [x] Sprite kinds, imported from the table in the executables
@@ -180,8 +181,8 @@
 - [x] Creatures noticing the party and going after it, with the camera of the standalone
       viewer for the party
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#noticing))
-- [ ] A character with what it wears, each piece a model of its own attached to the body's
-      bones
+- [x] A character with what it wears, each piece a model of its own attached to the body's
+      bones ([systems/monsters-and-items.md](systems/monsters-and-items.md#dressing))
 - [x] Standalone viewer: the walls of a level with their textures
       ([viewer.md](viewer.md#levels))
 - [x] Standalone viewer: a level's lighting, from its lightmaps as the game maps them
@@ -254,10 +255,15 @@
 
 ## Phase 3: playable engine
 
-- [ ] Run the import at first start and whenever the game's executable changes, into one
-      folder per install in the user's data directory, so both releases can sit side by side
-- [ ] Terrain and BSP rendering, animation, collision, pathfinding
-- [ ] Seamless overworld: stream terrain segments on a background thread, so crossing a
+- [x] Run the import at first start and whenever the game's executable changes, into the
+      user's data directory ([viewer.md](viewer.md#the-import))
+- [ ] One folder per install for the import, so both releases can sit side by side: they share
+      one now, which is written again each time the other release is started
+- [x] Terrain and BSP rendering, animation, and the collision and pathfinding of creatures
+      ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
+- [ ] Movement and collision of the party, and doors that push or stop for what is in their
+      way
+- [x] Seamless overworld: stream terrain segments on a background thread, so crossing a
       segment boundary never pauses play the way the original's "Loading" stall does
 - [ ] Script VM, dialogue, quests, inventory, saves
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe)

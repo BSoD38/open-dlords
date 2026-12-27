@@ -73,6 +73,7 @@
 #include "engine/terrain/ground.h"
 #include "engine/terrain/scenery.h"
 
+#include "installs.h"
 #include "temporary_directory.h"
 
 #include <doctest/doctest.h>
@@ -106,78 +107,6 @@ namespace fs = std::filesystem;
 using namespace odl::formats;
 
 namespace {
-
-struct CollectorsEdition {
-    static constexpr const char* variable = "DLORDS_COLLECTORS_DIR";
-};
-
-struct SteamEdition {
-    static constexpr const char* variable = "DLORDS_STEAM_DIR";
-};
-
-// ctest runs each test in a process of its own, and takes this line for a skipped test.
-struct SkippedWithoutInstalls {
-    bool asked = false;
-    bool found = false;
-
-    ~SkippedWithoutInstalls() {
-        if (asked && !found) {
-            std::puts("odl: skipped, no install of the game");
-        }
-    }
-};
-
-std::vector<fs::path> install_dirs(std::initializer_list<const char*> variables) {
-    static SkippedWithoutInstalls skipped;
-    skipped.asked = true;
-    std::vector<fs::path> dirs;
-    for (const char* variable : variables) {
-        const char* value = std::getenv(variable);
-        if (value == nullptr || *value == '\0') {
-            continue;
-        }
-        if (!fs::is_directory(value)) {
-            throw std::runtime_error(std::string(variable) + " is not a folder: " + value);
-        }
-        dirs.emplace_back(value);
-        skipped.found = true;
-    }
-    return dirs;
-}
-
-std::vector<fs::path> install_dirs() {
-    return install_dirs({CollectorsEdition::variable, SteamEdition::variable});
-}
-
-// The install of one release, or nothing.
-template <typename Release>
-std::vector<fs::path> install_dirs() {
-    return install_dirs({Release::variable});
-}
-
-// What the importer writes from an install: the import that ctest made for the tests of its run, or else one made
-// here, once for all the tests of the process.
-const fs::path& imported_from(const fs::path& install) {
-    if (const char* shared = std::getenv("ODL_TEST_IMPORTS"); shared != nullptr) {
-        static std::map<fs::path, fs::path> shared_imports;
-        for (const char* variable : {CollectorsEdition::variable, SteamEdition::variable}) {
-            if (const char* value = std::getenv(variable); value != nullptr && fs::path(value) == install) {
-                return shared_imports.try_emplace(install, fs::path(shared) / variable).first->second;
-            }
-        }
-    }
-    static std::map<fs::path, TemporaryDirectory> imports;
-    const auto [place, added] = imports.try_emplace(install);
-    if (added) {
-        try {
-            odl::importer::import_game(install, place->second.path);
-        } catch (...) {
-            imports.erase(place);
-            throw;
-        }
-    }
-    return place->second.path;
-}
 
 std::string lower(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -526,13 +455,6 @@ struct SegmentObjects {
 };
 
 } // namespace
-
-TYPE_TO_STRING_AS("Collector's Edition", CollectorsEdition);
-TYPE_TO_STRING_AS("Steam Edition", SteamEdition);
-
-// A test case of its own for each release, so that the two run side by side: it walks
-// `install_dirs<Release>()`.
-#define RELEASE_TEST_CASE(name) TEST_CASE_TEMPLATE(name, Release, CollectorsEdition, SteamEdition)
 
 // These read the user's own installs and do nothing when the variables are unset.
 TEST_CASE("game data: string tables parse and have ascending ids") {
@@ -1541,7 +1463,7 @@ RELEASE_TEST_CASE("game data: the imported fog colours follow the daylight the w
             }
         }
         CHECK(by_hour[first_light] == 0.25F);
-        CHECK(table.daylight_at(6, 0.5F) == (steam ? 0.6F : 0.375F));
+        CHECK(table.daylight_at(6.5F) == (steam ? 0.6F : 0.375F));
     }
 }
 

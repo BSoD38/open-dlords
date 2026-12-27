@@ -1,4 +1,4 @@
-#include "sky_view.h"
+#include "engine/scene/sky.h"
 
 #include "engine/assets/textures.h"
 #include "engine/terrain/day.h"
@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <utility>
 
-using namespace odl;
+namespace odl::scene {
 
 namespace {
 
@@ -21,10 +21,10 @@ level::Colour as_colour(const data::FogColour::Rgb& rgb) {
             static_cast<float>(rgb[2]) / 255.0F};
 }
 
-SkyView::SkyView(const render::Device& device, VkRenderPass render_pass, const assets::Install& install)
-    : SkyView(device, render_pass, install.is_steam_release(), assets::sky_textures(install)) {}
+Sky::Sky(const render::Device& device, VkRenderPass render_pass, const assets::Install& install)
+    : Sky(device, render_pass, install.is_steam_release(), assets::sky_textures(install)) {}
 
-void SkyView::load_models(const assets::Tables& tables, const assets::ModelLibrary& library) {
+void Sky::load_models(const assets::Tables& tables, const assets::ModelLibrary& library) {
     sky_models_ = tables.sky_models;
     light_factors_ = tables.prop_lights.usual;
     domes_.clear();
@@ -41,8 +41,7 @@ void SkyView::load_models(const assets::Tables& tables, const assets::ModelLibra
     renderer_.set_domes(models);
 }
 
-SkyView::SkyView(const render::Device& device, VkRenderPass render_pass, bool steam_release,
-                 const sky::Textures& images)
+Sky::Sky(const render::Device& device, VkRenderPass render_pass, bool steam_release, const sky::Textures& images)
     : renderer_(device, render_pass), rules_(steam_release ? sky::steam_rules : sky::collectors_rules),
       day_rules_(steam_release ? terrain::steam_rules : terrain::collectors_rules),
       clouds_(sky::Random(cloud_seed), {{{images.clouds[0].width, images.clouds[0].height},
@@ -52,14 +51,13 @@ SkyView::SkyView(const render::Device& device, VkRenderPass render_pass, bool st
     renderer_.set_stars(sky::stars(random));
 }
 
-void SkyView::advance(float seconds) {
+void Sky::advance(float seconds) {
     seconds_ += std::max(seconds, 0.0F);
     seconds_since_drawn_ += std::max(seconds, 0.0F);
     clouds_.advance(seconds);
 }
 
-void SkyView::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& view_projection,
-                   const Moment& moment) {
+void Sky::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& view_projection, const Moment& moment) {
     const bool red_sky = sky::under_red_sky(rules_, moment.segment, moment.x, moment.z);
     const auto clouds = clouds_.quads();
     const auto day = terrain::day_colours(day_rules_, moment.daylight, red_sky).ground;
@@ -101,3 +99,5 @@ void SkyView::draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4&
     view.red_sky_clouds = sky::clouds_of_the_red_sky(moment.segment, moment.x, moment.z);
     renderer_.draw(commands, extent, view);
 }
+
+} // namespace odl::scene

@@ -177,19 +177,19 @@ TEST_CASE("SegmentTable") {
         CHECK(by_day.at(7.0F) == by_day.day);
         CHECK(table.fog_colours[3].at(0.5F) == FogColour::Rgb{8, 24, 28});
 
-        CHECK(table.daylight_at(0, 0.5F) == 0.0F);
-        CHECK(table.daylight_at(6, 0.0F) == 0.25F);
-        CHECK(table.daylight_at(6, 0.5F) == 0.375F);
-        CHECK(table.daylight_at(12, 0.9F) == 1.0F);
-        CHECK(table.daylight_at(20, 0.5F) == 0.125F);
-        CHECK(table.daylight_at(6, 3.0F) == 0.5F);
-        CHECK(table.daylight_at(6, -3.0F) == 0.25F);
-        CHECK_THROWS_AS(table.daylight_at(24, 0.0F), FormatError);
+        CHECK(table.daylight_at(0.5F) == 0.0F);
+        CHECK(table.daylight_at(6.0F) == 0.25F);
+        CHECK(table.daylight_at(6.5F) == 0.375F);
+        CHECK(table.daylight_at(12.9F) == 1.0F);
+        CHECK(table.daylight_at(20.5F) == 0.125F);
+        CHECK(table.daylight_at(24.0F) == table.daylight_at(0.0F));
+        CHECK_THROWS_AS(table.daylight_at(24.5F), FormatError);
+        CHECK_THROWS_AS(table.daylight_at(-1.0F), FormatError);
 
         // The last hour interpolates towards the first.
         auto bright_midnight = small_table();
         bright_midnight.daylight[0] = 1.0F;
-        CHECK(bright_midnight.daylight_at(23, 0.25F) == 0.25F);
+        CHECK(bright_midnight.daylight_at(23.25F) == 0.25F);
     }
     SUBCASE("refuses fog colours and daylight that make no sense") {
         const auto refused = [](auto&& change, const char* message) {

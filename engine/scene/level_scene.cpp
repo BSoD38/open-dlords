@@ -1,0 +1,739 @@
+#include "engine/scene/level_scene.h"
+
+#include "engine/data/body_texture_table.h"
+#include "engine/formats/data_tables.h"
+#include "engine/level/creatures.h"
+#include "engine/level/props.h"
+#include "engine/level/water.h"
+#include "engine/model/wind.h"
+#include "engine/model/world_transform.h"
+#include "engine/sky/sky.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+
+#include <algorithm>
+#include <concepts>
+#include <exception>
+#include <iterator>
+#include <map>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace odl::scene {
+
+namespace {
+
+// The game picks a new intensity for the party's light with every frame it draws.
+constexpr double flickers_per_second = 60.0;
+constexpr float level_units_per_world_unit = 1.0F / level::world_units_per_level_unit;
+
+formats::Vec3 in_world_units(const formats::Vec3& position) { return position * level::world_units_per_level_unit; }
+
+formats::Vec3 vec3(const glm::dvec3& position) {
+    return {static_cast<float>(position.x), static_cast<float>(position.y), static_cast<float>(position.z)};
+}
+
+} // namespace
+
+// Makes the objects of a level. The renderer gets a model with the first of the objects that share it.
+class LevelScene::Loading {
+public:
+    explicit Loading(LevelScene& scene)
+        : scene_(scene), level_(scene.level_), tables_(*scene.tables_), models_(*scene.models_),
+          cast_(scene.install_, *scene.tables_, *scene.models_) {}
+
+    // With the lights and the emitters that they carry, and on the walls the light that they paint there.
+    void add_props() {
+        std::size_t left_out = level_.props.refused + level_.props.without_model;
+        std::vector<level::ModelledProp> made;
+        std::vector<ActiveModels> made_models;
+        for (const auto& prop : level_.props.props) {
+            const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
+            auto* model = model_of(prop.model);
+            add_lights_of(prop, kind, model);
+
+            const auto sphere_of = [&](const Loaded& one) {
+                return level::bounding_sphere_of(one.shape, one.pose, prop.transform);
+            };
+            scene_.placed_props_.push_back({prop.object, model != nullptr ? sphere_of(*model) : std::nullopt});
+            if (prop.hidden) {
+                continue;
+            }
+            if (model == nullptr) {
+                ++left_out;
+                continue;
+            }
+            add(*model, prop.transform, tables_.prop_lights.factors_of(prop.kind, tables_.models.model(prop.model)),
+                &scene_.moving_props_);
+            const auto shown_by = [&](Loaded& one) {
+                const auto number = number_of(one, &scene_.moving_props_);
+                return level::PropModel{&scene_.object_renderer_.drawable(number), &scene_.animations_of(number),
+                                        sphere_of(one)};
+            };
+            made.push_back({prop, kind, shown_by(*model)});
+            made_models.push_back({scene_.objects_.size() - 1, *model->number});
+            if (auto* second = prop.second_model ? model_of(*prop.second_model) : nullptr) {
+                made.back().second_model = shown_by(*second);
+                made_models.back().second_model = *second->number;
+            }
+        }
+        for (const auto index : scene_.simulation_->add_props(made)) {
+            scene_.active_props_.push_back(made_models[index]);
+        }
+        report(left_out, "props left out, they cannot be made or their models shown");
+    }
+
+    // Each in its body's standing animation until it acts.
+    void add_monsters() {
+        const auto& creatures = level_.creatures.creatures;
+        std::vector<std::optional<std::size_t>> actors;
+        for (const auto& creature : creatures) {
+            actors.push_back(cast_.add(*scene_.simulation_, creature));
+        }
+        std::size_t left_out = level_.creatures.refused;
+        std::size_t pieces_skipped = 0;
+        for (std::size_t i = 0; i < creatures.size(); ++i) {
+            const auto& creature = creatures[i];
+            if (creature.unseen) {
+                continue;
+            }
+            auto* body = creature.swaps.empty() ? body_of(creature.body) : dressed_body_of(creature);
+            if (body == nullptr) {
+                ++left_out;
+                continue;
+            }
+            const std::size_t monster = scene_.objects_.size();
+            add(*body, creature.transform, tables_.prop_lights.usual, &scene_.moving_monsters_);
+            if (actors[i]) {
+                start(*actors[i], monster);
+            }
+            if (auto* bare = creature.swaps.empty() ? nullptr : body_of(creature.body)) {
+                scene_.bare_bodies_.emplace(monster, number_of(*bare, &scene_.moving_monsters_));
+            }
+            for (const auto& attachment : creature.gear) {
+                if (!add_piece(attachment, creature, *body, monster, actors[i].has_value())) {
+                    ++pieces_skipped;
+                }
+            }
+        }
+        report(left_out, "monsters left out, they cannot be made or their bodies shown");
+        report(pieces_skipped, "pieces of what the monsters wear left out: a body without the bone, or a model that "
+                               "cannot be shown");
+    }
+
+    void add_items() {
+        std::size_t left_out = level_.items.refused + level_.items.without_model;
+        for (const auto& item : level_.items.items) {
+            if (auto* model = item_model_of(item.model)) {
+                add(*model, item.transform, tables_.prop_lights.usual, nullptr);
+            } else {
+                ++left_out;
+            }
+        }
+        report(left_out, "items left out, they cannot be made or their models shown");
+    }
+
+private:
+    struct Loaded {
+        // The whole drawable, until the renderer takes it.
+        model::Drawable whole;
+        // The renderer's index of it.
+        std::optional<std::size_t> number;
+        // The meshes without their textures, in the model's initial pose: what the bounds are computed from.
+        model::Drawable shape;
+        model::Pose pose;
+        // What an object of it may play, until the renderer takes it.
+        model::AnimationSet animations;
+    };
+    // Nothing for one that cannot be shown.
+    template <typename Key>
+    using Cache = std::map<Key, std::optional<Loaded>>;
+
+    static model::AnimationSet no_animations(const model::Model&) { return {}; }
+
+    template <typename Key, std::invocable Read, std::invocable<const model::Model&> Animations>
+    Loaded* loaded(Cache<Key>& cache, const Key& key, const char* what, std::size_t number, Read read,
+                   Animations animations) {
+        const auto [found, is_new] = cache.try_emplace(key);
+        if (is_new) {
+            try {
+                if (std::optional<model::Drawable> drawable = read()) {
+                    Loaded model;
+                    model.whole = std::move(*drawable);
+                    model.shape.meshes = model.whole.meshes;
+                    model.shape.models = model.whole.models;
+                    model.shape.animation = model.whole.animation;
+                    model.pose = model.shape.initial_pose();
+                    if (!model.shape.models.empty()) {
+                        model.animations = animations(model.shape.models.front());
+                    }
+                    found->second = std::move(model);
+                }
+            } catch (const std::exception& error) {
+                scene_.install_.report(std::string(what) + ' ' + std::to_string(number) + ": " + error.what());
+            }
+        }
+        return found->second ? &*found->second : nullptr;
+    }
+
+    Loaded* model_of(std::size_t number) {
+        return loaded(
+            prop_models_, number, "model", number, [&] { return models_.load_model(number); },
+            [&](const model::Model& model) {
+                try {
+                    return models_.prop_animations(number, model);
+                } catch (const std::exception& error) {
+                    scene_.install_.report("the animations of model " + std::to_string(number) + ": " + error.what());
+                    return model::AnimationSet{};
+                }
+            });
+    }
+
+    Loaded* body_of(std::size_t number) {
+        return loaded(
+            bodies_, number, "body", number, [&] { return models_.load_body(number); },
+            [&](const model::Model& model) { return cast_.animations(number, model); });
+    }
+
+    Loaded* dressed_body_of(const level::Creature& creature) {
+        return loaded(
+            dressed_bodies_, {creature.body, creature.swaps}, "body", creature.body,
+            [&] { return models_.load_dressed_body(creature.body, creature.swaps); },
+            [&](const model::Model& model) { return cast_.animations(creature.body, model); });
+    }
+
+    Loaded* item_model_of(std::size_t number) {
+        return loaded(
+            item_models_, number, "item model", number, [&] { return models_.load_item_model(number); },
+            no_animations);
+    }
+
+    Loaded* worn_model_of(std::size_t number, std::size_t body) {
+        return loaded(
+            worn_models_, {number, body}, "item model", number, [&] { return models_.load_worn(number, body); },
+            [&](const model::Model& model) { return cast_.animations(body, model); });
+    }
+
+    // A model whose animation moves it joins `moving`, where there is one: the game keeps the
+    // animation of an object playing.
+    std::size_t number_of(Loaded& model, std::vector<std::size_t>* moving) {
+        if (!model.number) {
+            model.number = scene_.object_renderer_.add(std::move(model.whole));
+            if (moving != nullptr && model.shape.animation && !model.shape.animation->still()) {
+                moving->push_back(*model.number);
+            }
+            if (!model.animations.animations.empty()) {
+                scene_.animations_.emplace(*model.number, std::move(model.animations));
+            }
+        }
+        return *model.number;
+    }
+
+    void add(Loaded& model, const model::Matrix& transform, const data::LightFactors& factors,
+             std::vector<std::size_t>* moving) {
+        scene_.objects_.push_back({number_of(model, moving), glm::make_mat4(transform.data())});
+        scene_.lit_objects_.push_back({level::bounding_sphere_of(model.shape, model.pose, transform), factors});
+    }
+
+    void add_lights_of(const level::PlacedProp& prop, const formats::PropRecord& kind, const Loaded* model) {
+        const auto bone_position = [&](std::string_view bone) {
+            return model != nullptr ? level::bone_world_position(model->shape, model->pose, prop.transform, bone)
+                                    : std::nullopt;
+        };
+        const auto carried = level::carried_lights(tables_.prop_lights, prop, kind, bone_position);
+        scene_.lights_.insert(scene_.lights_.end(), carried.begin(), carried.end());
+        for (const auto& light : level::wall_lights(tables_.prop_lights, prop, kind, bone_position)) {
+            level::paint(level_.mesh, level_.bsp, light);
+        }
+        if (const auto emitter = level::carried_emitter(tables_.prop_lights, prop, kind, bone_position)) {
+            scene_.effects_->add_emitter(*emitter);
+        }
+    }
+
+    void start(std::size_t actor, std::size_t monster) {
+        const auto& sphere = scene_.lit_objects_[monster].sphere;
+        const auto& object = scene_.objects_[monster];
+        ActingMonster acting{actor, monster};
+        if (sphere) {
+            const auto centre = in_world_units(sphere->centre);
+            acting.centre = glm::inverse(render::ModelRenderer::axis_conversion() * object.transform) *
+                            glm::vec4(centre.x, centre.y, centre.z, 1.0F);
+        }
+        scene_.simulation_->actors()[actor].start(scene_.animations_of(object.model),
+                                                  sphere ? sphere->radius * level::world_units_per_level_unit : 0.0F,
+                                                  scene_.seconds_);
+        scene_.acting_monsters_.push_back(std::move(acting));
+    }
+
+    // Of the monster added last. False for one that cannot be shown.
+    bool add_piece(const level::Attachment& attachment, const level::Creature& creature, const Loaded& body,
+                   std::size_t monster, bool acts) {
+        if (!attachment.socket) {
+            auto* worn = worn_model_of(attachment.model, creature.body);
+            if (worn == nullptr) {
+                return false;
+            }
+            scene_.pieces_.push_back({monster, number_of(*worn, &scene_.moving_monsters_), std::nullopt, 1.0F});
+            if (acts) {
+                scene_.acting_monsters_.back().pieces.push_back(scene_.pieces_.size() - 1);
+            }
+            return true;
+        }
+        const auto bone = body.shape.bone_of(tables_.attachments.sockets[*attachment.socket]);
+        auto* model = bone ? item_model_of(attachment.model) : nullptr;
+        if (model == nullptr) {
+            return false;
+        }
+        scene_.pieces_.push_back({monster, number_of(*model, nullptr), bone,
+                                  model::size_against_body(tables_.item_models.find(attachment.model)->scale,
+                                                           tables_.bodies.body(creature.body).model.scale)});
+        return true;
+    }
+
+    void report(std::size_t number, const std::string& what) const {
+        if (number != 0) {
+            scene_.install_.report(level_.name + ": " + std::to_string(number) + ' ' + what);
+        }
+    }
+
+    LevelScene& scene_;
+    assets::Level& level_;
+    const assets::Tables& tables_;
+    const assets::ModelLibrary& models_;
+    Cast cast_;
+    Cache<std::size_t> prop_models_;
+    Cache<std::size_t> bodies_;
+    // By the body and its texture swaps.
+    Cache<std::pair<std::size_t, std::vector<data::TextureSwap>>> dressed_bodies_;
+    Cache<std::size_t> item_models_;
+    // By the item's model and the body that wears it.
+    Cache<std::pair<std::size_t, std::size_t>> worn_models_;
+};
+
+LevelScene::LevelScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
+                       const assets::Tables* tables, const assets::ModelLibrary* models)
+    : install_(install), tables_(tables), models_(models), steam_release_(install.is_steam_release()),
+      party_light_(steam_release_ ? level::steam_party_light : level::collectors_party_light),
+      renderer_(device, render_pass), object_renderer_(device, render_pass), sky_(device, render_pass, install) {
+    if (tables_ != nullptr && models_ != nullptr) {
+        effects_.emplace(device, render_pass, install, tables_->effects, models_);
+        sky_.load_models(*tables_, *models_);
+    }
+}
+
+void LevelScene::load(assets::Level level, float doors) {
+    // The monsters look for ways in the level that they are in, on other threads.
+    simulation_.reset();
+    level_ = std::move(level);
+    const auto& place = level_.place;
+    logic_.emplace(install_, place ? std::optional(place->segment) : std::nullopt);
+    simulation_.emplace(level_.bsp, level_.navigation, level::MovingDoors(level_.bsp, level_.doors, doors),
+                        static_cast<std::uint32_t>(place ? place->number : 0), logic_->flags(), logic_->events());
+    if (effects_) {
+        effects_->clear();
+    }
+    place_level_models();
+    load_objects();
+    if (effects_) {
+        effects_->advance(Effects::prop_warm_up_seconds, obstacle(), {});
+    }
+    renderer_.load(level_.mesh, level_.textures, level_.water ? &*level_.water : nullptr);
+    level_.textures.clear();
+    has_water_ = level_.water.has_value();
+    level_.water.reset();
+    under_the_sky_ = place && sky::over_level(tables_->segments, place->segment, place->number);
+}
+
+void LevelScene::load_objects() {
+    objects_.clear();
+    lit_objects_.clear();
+    first_monster_ = 0;
+    first_item_ = 0;
+    moving_props_.clear();
+    moving_monsters_.clear();
+    animations_.clear();
+    placed_props_.clear();
+    active_props_.clear();
+    acting_monsters_.clear();
+    pieces_.clear();
+    bare_bodies_.clear();
+    own_poses_.clear();
+    object_renderer_.clear();
+    lights_ = level_.lights;
+    if (effects_ && tables_->prop_kinds) {
+        Loading loading(*this);
+        loading.add_props();
+        first_monster_ = objects_.size();
+        loading.add_monsters();
+        first_item_ = objects_.size();
+        loading.add_items();
+    }
+    lasting_lights_ = lights_.size();
+    find_lights_of_all();
+    fade_lights(0.0F);
+}
+
+void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::optional<level::Member>& member) {
+    const auto flickers_before = static_cast<std::uint64_t>(seconds_ * flickers_per_second);
+    seconds_ += std::max(seconds, 0.0F);
+    if (static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before) {
+        flicker_ = static_cast<unsigned>(flickering_() % level::PartyLight::flickers);
+    }
+    if (effects_) {
+        effects_->advance(seconds, obstacle(), in_world_units(vec3(camera)));
+    }
+    object_renderer_.advance(seconds);
+    const auto play = [&](const std::vector<std::size_t>& models) {
+        for (const auto model : models) {
+            const auto& drawable = object_renderer_.drawable(model);
+            object_renderer_.set_pose(drawable.pose(&*drawable.animation, static_cast<float>(seconds_)), model);
+        }
+    };
+    if (props_shown) {
+        play(moving_props_);
+    }
+    if (monsters_shown) {
+        play(moving_monsters_);
+    }
+    simulation_->update(seconds, seconds_, member);
+    for (const auto& monster : acting_monsters_) {
+        place(monster);
+    }
+    show_active_props();
+    give_own_poses();
+    sky_.advance(seconds);
+    if (simulation_->doors_moved()) {
+        place_level_models();
+        find_lights_of_all();
+    }
+    fade_lights(seconds);
+}
+
+void LevelScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
+                      const std::optional<LightBearer>& bearer) {
+    const auto shown_fog = fog_shown ? fog() : std::nullopt;
+    const glm::mat4 to_clip = glm::translate(camera.view_projection, glm::vec3(-camera.position));
+    if (sky_shown && under_the_sky_) {
+        sky_.draw(commands, extent, camera.view_projection,
+                  {level_.place->segment, level_.x + camera.position.x * double{level::world_units_per_level_unit},
+                   level_.z + camera.position.z * double{level::world_units_per_level_unit}, hour,
+                   tables_->segments.daylight_at(hour), weather, fog_colour()});
+    }
+    renderer_.textured = textured;
+    renderer_.lit = lit;
+    renderer_.lightmap_offset = lightmap_offset;
+    renderer_.fog = shown_fog;
+    renderer_.lights.clear();
+    if (bearer) {
+        renderer_.lights.push_back(
+            party_light_.on_walls(level_.bsp, bearer->feet, bearer->heading, flicker_, placements()));
+    }
+    if (effects_) {
+        for (const auto& effect : effects_->lights()) {
+            renderer_.lights.push_back(effect.light.on_walls(effect.position));
+        }
+    }
+    renderer_.draw(commands, extent, to_clip, model_transforms_);
+
+    gather_lights(camera, bearer);
+    if ((props_shown && prop_count() != 0) || (monsters_shown && monster_count() != 0) ||
+        (items_shown && item_count() != 0)) {
+        draw_objects(commands, extent, camera, to_clip, shown_fog);
+    }
+    if (water_shown) {
+        renderer_.draw_water(commands, extent, to_clip, camera.position, level::WaterMotion::at(seconds_));
+    }
+    if (effects_) {
+        draw_effects(commands, extent, camera, shown_fog);
+    }
+}
+
+void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
+                              const glm::mat4& to_clip, const std::optional<level::Fog>& fog) {
+    render::View view;
+    view.world = glm::scale(glm::mat4(1.0F), glm::vec3(level_units_per_world_unit)) *
+                 render::ModelRenderer::axis_conversion();
+    view.projection = to_clip;
+    view.camera_position = camera.position;
+    view.leaves = model::leaf_sway_at(seconds_);
+    view.light_direction = {0.4F, 1.0F, 0.3F};
+    if (fog) {
+        view.fog = render::Fog{glm::make_vec3(fog->colour.data()), fog->start, fog->end};
+    }
+    auto visible = object_renderer_.visible(view, objects_);
+    visible_props_ = static_cast<std::size_t>(
+        std::count(visible.begin(), visible.begin() + static_cast<std::ptrdiff_t>(first_monster_), true));
+    const bool dressed = monsters_shown && gear_shown;
+    if (dressed) {
+        // What a creature holds can be visible when its body is culled, and is lit as the body.
+        held_.clear();
+        for (const auto& piece : pieces_) {
+            held_.push_back(worn_by(objects_[piece.monster], piece));
+        }
+        const auto held_visible = object_renderer_.visible(view, held_);
+        for (std::size_t i = 0; i < pieces_.size(); ++i) {
+            if (held_visible[i]) {
+                visible[pieces_[i].monster] = true;
+            }
+        }
+    }
+    for (const auto& monster : acting_monsters_) {
+        if (!simulation_->actors()[monster.actor].is_seen()) {
+            visible[monster.object] = false;
+        }
+    }
+    if (lit) {
+        light_objects(visible);
+    } else {
+        for (auto& object : objects_) {
+            object.lighting.reset();
+        }
+    }
+    drawn_.clear();
+    for (std::size_t i = 0; i < objects_.size(); ++i) {
+        const bool wanted = i < first_monster_ ? props_shown : i < first_item_ ? monsters_shown : items_shown;
+        if (!wanted || !visible[i]) {
+            continue;
+        }
+        drawn_.push_back(objects_[i]);
+        if (const auto bare = bare_bodies_.find(i); !gear_shown && bare != bare_bodies_.end()) {
+            drawn_.back().model = bare->second;
+        }
+    }
+    for (const auto& piece : pieces_) {
+        if (dressed && visible[piece.monster]) {
+            drawn_.push_back(worn_by(objects_[piece.monster], piece));
+        }
+    }
+    object_renderer_.draw(commands, extent, view, drawn_);
+}
+
+void LevelScene::draw_effects(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
+                              const std::optional<level::Fog>& fog) {
+    const auto lighting_of_a_model = [&](const formats::Vec3& centre,
+                                         float radius) -> std::optional<Effects::ModelLighting> {
+        if (!lit) {
+            return std::nullopt;
+        }
+        return Effects::ModelLighting::of(
+            level::lighting_of(lights_, level_.bsp, centre, radius, tables_->prop_lights.usual, placements()),
+            lights_);
+    };
+    effects_->draw(commands, extent, {camera.view_projection, camera.position, level_units_per_world_unit}, fog,
+                   lighting_of_a_model,
+                   [&](const formats::Vec3& emitter) { return lighting_of_particles(emitter); });
+}
+
+effects::ParticleLighting LevelScene::lighting_of_particles(const formats::Vec3& emitter) const {
+    effects::ParticleLighting lighting;
+    if (!lit) {
+        lighting.least = {255.0F, 255.0F, 255.0F};
+        return lighting;
+    }
+    // shortcut: a door cuts a light off or lets it through at once, fade it as for the objects
+    // when a lit emitter stands near one.
+    for (const auto& light : level::lights_in_reach(lights_, level_.bsp, emitter * level_units_per_world_unit,
+                                                    level_units_per_world_unit, placements())) {
+        if (light.share > 0.0F) {
+            lighting.lights.push_back(lights_[light.source]);
+        }
+    }
+    return lighting;
+}
+
+effects::Obstacle LevelScene::obstacle() const {
+    return [nearby = level::NearbyTrace(level_.bsp, placements())](
+               const formats::Vec3& from, const formats::Vec3& to) mutable -> std::optional<formats::Vec3> {
+        const auto end = to * level_units_per_world_unit;
+        const auto reached = nearby(from * level_units_per_world_unit, end);
+        return reached == end ? std::nullopt : std::optional(in_world_units(reached));
+    };
+}
+
+data::FogColour::Rgb LevelScene::fog_colour() const {
+    const auto& segments = tables_->segments;
+    return sky::fog_colour(segments.fog_colours, level_.settings->fog_colour, segments.daylight_at(hour), weather);
+}
+
+std::optional<level::Fog> LevelScene::fog() const {
+    if (!level_.settings) {
+        return std::nullopt;
+    }
+    return level::fog_of(*level_.settings, as_colour(fog_colour()),
+                         steam_release_ ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance);
+}
+
+void LevelScene::gather_lights(const Camera& camera, const std::optional<LightBearer>& bearer) {
+    lights_.resize(lasting_lights_);
+    if (bearer) {
+        lights_.push_back(party_light_.on_objects(level_.bsp, bearer->feet, vec3(camera.position), placements()));
+    }
+    if (effects_) {
+        for (const auto& effect : effects_->lights()) {
+            lights_.push_back(effect.light.on_level_objects(effect.position));
+        }
+    }
+}
+
+// Those culled are not drawn, and are left unlit.
+void LevelScene::light_objects(const std::vector<bool>& visible) {
+    object_lights_.clear();
+    std::vector<level::ObjectLighting> lightings(objects_.size());
+    for (std::size_t i = 0; i < objects_.size(); ++i) {
+        const auto& object = lit_objects_[i];
+        if (!visible[i] || !object.sphere) {
+            continue;
+        }
+        const auto& [centre, radius] = *object.sphere;
+        auto lit_by = object.lit_by;
+        for (const auto& light :
+             level::lights_in_reach(lights_of_the_frame(), level_.bsp, centre, radius, placements())) {
+            lit_by.push_back({lasting_lights_ + light.source, light.share});
+        }
+        lightings[i] = level::lighting_by(lit_by, lights_, centre, radius, object.factors);
+        for (const auto& light : lightings[i].lights) {
+            const auto& at = lights_[light.source].position;
+            object_lights_.push_back({{at.x, at.y, at.z}, light.range, glm::make_vec3(light.colour.data())});
+        }
+    }
+    std::size_t first_light = 0;
+    for (std::size_t i = 0; i < objects_.size(); ++i) {
+        const auto& lighting = lightings[i];
+        objects_[i].lighting =
+            render::Lighting{std::span(object_lights_).subspan(first_light, lighting.lights.size()),
+                             glm::make_vec3(lighting.ambient.data()), glm::make_vec3(lighting.specular.data())};
+        first_light += lighting.lights.size();
+    }
+}
+
+void LevelScene::find_lights_of(Lit& object) const {
+    if (object.sphere) {
+        object.in_reach = level::lights_in_reach(lasting_lights(), level_.bsp, object.sphere->centre,
+                                                 object.sphere->radius, placements());
+    }
+}
+
+// What a door occludes changes as the door moves.
+void LevelScene::find_lights_of_all() {
+    for (auto& object : lit_objects_) {
+        find_lights_of(object);
+    }
+}
+
+void LevelScene::fade_lights(float seconds) {
+    for (auto& object : lit_objects_) {
+        if (object.lit_by != object.in_reach) {
+            auto lit_by = object.in_reach;
+            level::fade(lit_by, object.lit_by, seconds);
+            object.lit_by = std::move(lit_by);
+        }
+    }
+}
+
+const model::AnimationSet& LevelScene::animations_of(std::size_t model) const {
+    static const model::AnimationSet none;
+    const auto found = animations_.find(model);
+    return found != animations_.end() ? found->second : none;
+}
+
+void LevelScene::place_level_models() {
+    model_transforms_.clear();
+    for (const auto& placement : placements()) {
+        const auto& turn = placement.rotation;
+        model_transforms_.emplace_back(
+            glm::vec4(turn[0], turn[3], turn[6], 0.0F), glm::vec4(turn[1], turn[4], turn[7], 0.0F),
+            glm::vec4(turn[2], turn[5], turn[8], 0.0F),
+            glm::vec4(placement.translation.x, placement.translation.y, placement.translation.z, 1.0F));
+    }
+}
+
+// Shows a monster where it has gone.
+void LevelScene::place(const ActingMonster& monster) {
+    auto& actor = simulation_->actors()[monster.actor];
+    if (!std::exchange(actor.moved, false)) {
+        return;
+    }
+    const auto transform = glm::make_mat4(level::transform_of(actor.creature, tables_->bodies).data());
+    objects_[monster.object].transform = transform;
+    auto& object = lit_objects_[monster.object];
+    if (object.sphere) {
+        const auto centre = glm::vec3(render::ModelRenderer::axis_conversion() * transform * monster.centre) /
+                            level::world_units_per_level_unit;
+        object.sphere->centre = {centre.x, centre.y, centre.z};
+        find_lights_of(object);
+    }
+}
+
+// Has the active props show the model that they do now.
+void LevelScene::show_active_props() {
+    const auto props = simulation_->props();
+    for (std::size_t i = 0; i < props.size(); ++i) {
+        const auto& numbers = active_props_[i];
+        const auto model = props[i].shows_second_model() ? numbers.second_model : numbers.model;
+        if (std::exchange(objects_[numbers.object].model, model) != model) {
+            auto& object = lit_objects_[numbers.object];
+            object.sphere = props[i].shown().sphere;
+            find_lights_of(object);
+        }
+    }
+}
+
+// Those that show one model and play the same share a pose, and one that holds still is computed
+// once. It lasts until `give_own_poses` is called again.
+const model::Pose* LevelScene::own_pose(std::size_t model, const model::Playback& playback) {
+    auto found = std::ranges::find_if(
+        own_poses_, [&](const auto& own) { return own->model == model && own->playback == playback; });
+    if (found == own_poses_.end()) {
+        own_poses_.push_back(std::make_unique<OwnPose>(OwnPose{model, playback, {}, std::nullopt}));
+        found = std::prev(own_poses_.end());
+    }
+    auto& own = **found;
+    const auto& animations = animations_of(model);
+    if (!own.posed_at || (*own.posed_at != seconds_ && !playback.holds_still(animations))) {
+        own.pose = model::pose_at(object_renderer_.drawable(model), animations, playback, seconds_);
+        own.posed_at = seconds_;
+    }
+    own.used = true;
+    return &own.pose;
+}
+
+// Gives the props that have been turned and the monsters that act their poses of the moment.
+void LevelScene::give_own_poses() {
+    for (auto& own : own_poses_) {
+        own->used = false;
+    }
+    const auto pose_of = [&](const model::Playback* playing, std::size_t model) {
+        return playing != nullptr ? own_pose(model, *playing) : nullptr;
+    };
+    for (const auto& monster : acting_monsters_) {
+        const auto* playing = simulation_->actors()[monster.actor].playing();
+        auto& object = objects_[monster.object];
+        object.pose = pose_of(playing, object.model);
+        for (const auto index : monster.pieces) {
+            auto& piece = pieces_[index];
+            piece.pose = pose_of(playing, piece.model);
+        }
+    }
+    const auto props = simulation_->props();
+    for (std::size_t i = 0; i < props.size(); ++i) {
+        auto& object = objects_[active_props_[i].object];
+        object.pose = pose_of(props[i].playing(), object.model);
+    }
+    std::erase_if(own_poses_, [](const auto& own) { return !own->used; });
+}
+
+render::ModelRenderer::Instance LevelScene::worn_by(const render::ModelRenderer::Instance& body,
+                                                    const Piece& piece) const {
+    if (piece.bone) {
+        return object_renderer_.attached(body, piece.model, *piece.bone, piece.scale_relative_to_body);
+    }
+    auto copy = body;
+    copy.model = piece.model;
+    copy.pose = piece.pose;
+    return copy;
+}
+
+} // namespace odl::scene

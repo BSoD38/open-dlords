@@ -124,8 +124,8 @@ struct SegmentTable {
     std::array<float, hours_per_day> daylight{};
 
     const Segment& segment(std::size_t number) const;
-    // Between two full hours the daylight is interpolated linearly.
-    float daylight_at(std::size_t hour, float part_of_hour) const;
+    // At a time of the day from 0 to 24. Between two full hours the daylight is interpolated linearly.
+    float daylight_at(float time) const;
 
     static bool valid_name(std::string_view name);
     static bool valid_texture_name(std::string_view name);

@@ -1,9 +1,12 @@
 #pragma once
 
+#include "engine/level/fog.h"
 #include "engine/render/device.h"
 #include "engine/render/targets.h"
 
 #include <SDL3/SDL.h>
+
+#include <optional>
 
 inline constexpr odl::render::Colour background{0.16F, 0.18F, 0.22F, 1.0F};
 
@@ -24,6 +27,9 @@ struct Window {
 
     SDL_Window* handle;
 };
+
+// The game clears to the colour of the fog, where there is one.
+odl::render::Colour clear_colour(const std::optional<odl::level::Fog>& fog);
 
 // Width over height.
 float aspect(VkExtent2D size);

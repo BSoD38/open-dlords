@@ -516,7 +516,7 @@ The importer refuses:
 
 `Segment::settings_on` gives the settings for the level the party is on. `FogColour::at`
 gives the colour of a rule for a daylight, rounded to the nearest integer as the Steam
-release does, and `SegmentTable::daylight_at` the daylight for an hour and a part of it.
+release does, and `SegmentTable::daylight_at` the daylight at a time of the day.
 
 ### The imported file
 

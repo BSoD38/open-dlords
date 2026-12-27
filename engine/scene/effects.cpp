@@ -1,6 +1,4 @@
-#include "launched_effects.h"
-
-#include "report.h"
+#include "engine/scene/effects.h"
 
 #include "engine/model/world_transform.h"
 #include "engine/render/culling.h"
@@ -9,49 +7,26 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
-#include <charconv>
 #include <cstdint>
-#include <system_error>
 #include <exception>
 #include <string>
 
-using namespace odl;
+namespace odl::scene {
 
 namespace {
 
 // The game draws a new flicker for the light of an effect with every frame it draws.
 constexpr double flickers_per_second = 60.0;
-// How far ahead of the camera a kind that stays is put, in world units.
-constexpr float staying_ahead = 2048.0F;
-// A beam and a stream start under the camera, which sees nothing of a beam that it looks straight
-// along and little past a stream that starts where it is.
-constexpr formats::Vec3 under_the_camera{0.0F, -256.0F, 0.0F};
-constexpr float beam_ahead = 16384.0F;
-constexpr float stream_ahead = 4096.0F;
 
 } // namespace
 
-std::optional<effects::EffectKind> launch_named(std::string_view name) {
-    const auto found = std::find_if(launches.begin(), launches.end(),
-                                    [&](const Launch& launch) { return launch.name == name; });
-    if (found != launches.end()) {
-        return found->kind;
-    }
-    std::uint8_t number = 0;
-    const auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), number);
-    const effects::EffectKind kind{number};
-    const bool a_number = error == std::errc{} && end == name.data() + name.size();
-    return a_number && effects::life_of(kind, 1) ? std::optional(kind) : std::nullopt;
-}
+Effects::Effects(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
+                 const data::EffectTable& table, const assets::ModelLibrary* models)
+    : install_(install), table_(table), textures_(install, table), effects_(table, textures_.frame_counts()),
+      renderer_(device, render_pass), model_renderer_(device, render_pass), models_(models) {}
 
-LaunchedEffects::LaunchedEffects(const assets::Install& install, const data::EffectTable& table,
-                                 render::BillboardRenderer& renderer, render::ModelRenderer& model_renderer,
-                                 const assets::ModelLibrary* models)
-    : table_(table), textures_(install, table), effects_(table, textures_.frame_counts()), renderer_(renderer),
-      model_renderer_(model_renderer), models_(models) {}
-
-LaunchedEffects::ModelLighting LaunchedEffects::ModelLighting::of(const level::ObjectLighting& lighting,
-                                                                  std::span<const level::PointLight> lights) {
+Effects::ModelLighting Effects::ModelLighting::of(const level::ObjectLighting& lighting,
+                                                  std::span<const level::PointLight> lights) {
     ModelLighting of_the_model{
         {}, glm::make_vec3(lighting.ambient.data()), glm::make_vec3(lighting.specular.data())};
     for (const auto& light : lighting.lights) {
@@ -61,24 +36,12 @@ LaunchedEffects::ModelLighting LaunchedEffects::ModelLighting::of(const level::O
     return of_the_model;
 }
 
-formats::Vec3 LaunchedEffects::staying(const formats::Vec3& camera, const formats::Vec3& ahead,
-                                       const effects::Obstacle& obstacle) const {
-    const formats::Vec3 to = camera + ahead * staying_ahead;
-    return obstacle ? obstacle(camera, to).value_or(to) : to;
-}
-
-void LaunchedEffects::launch(effects::EffectKind kind, const formats::Vec3& camera, const formats::Vec3& ahead,
-                             const effects::Obstacle& obstacle) {
-    const auto life = effects::life_of(kind, effects_.burst_frames()).value_or(effects::Life{});
-    if (life.beam || life.stream) {
-        effects_.launch(kind, camera + under_the_camera, camera + ahead * (life.beam ? beam_ahead : stream_ahead));
-    } else {
-        effects_.launch(kind, camera, life.speed > 0.0F ? camera + ahead : staying(camera, ahead, obstacle));
-    }
+void Effects::launch(effects::EffectKind kind, const formats::Vec3& from, const formats::Vec3& to) {
+    effects_.launch(kind, from, to);
     light_the_frame(false);
 }
 
-void LaunchedEffects::advance(float seconds, const effects::Obstacle& obstacle, const formats::Vec3& camera) {
+void Effects::advance(float seconds, const effects::Obstacle& obstacle, const formats::Vec3& camera) {
     const auto flickers_before = static_cast<std::uint64_t>(seconds_ * flickers_per_second);
     seconds_ += std::max(seconds, 0.0F);
     effects_.advance(seconds, obstacle, camera);
@@ -87,16 +50,12 @@ void LaunchedEffects::advance(float seconds, const effects::Obstacle& obstacle, 
     show_the_frame(camera);
 }
 
-void LaunchedEffects::emit(std::size_t kind, const formats::Vec3& camera, const formats::Vec3& ahead,
-                           const effects::Obstacle& obstacle) {
-    effects::EmitterSetup setup;
-    setup.direction = formats::Vec3{ahead.z, 0.0F, -ahead.x};
-    if (!effects_.emitters().make(kind, staying(camera, ahead, obstacle), setup)) {
-        report("there is no kind of emitter " + std::to_string(kind));
-    }
+std::optional<effects::Emitters::Id> Effects::add_emitter(std::size_t kind, const formats::Vec3& position,
+                                                          const effects::EmitterSetup& setup) {
+    return effects_.emitters().make(kind, position, setup);
 }
 
-std::optional<effects::Emitters::Id> LaunchedEffects::add_emitter(const level::CarriedEmitter& emitter) {
+std::optional<effects::Emitters::Id> Effects::add_emitter(const level::CarriedEmitter& emitter) {
     // shortcut: every emitter takes every step, where the game runs one only while its prop is
     // drawn; skip those out of view if a level with hundreds of them costs too much.
     // The game gives the emitter of a prop this direction.
@@ -105,11 +64,15 @@ std::optional<effects::Emitters::Id> LaunchedEffects::add_emitter(const level::C
         {formats::Vec3{0.0F, 1.0F, 0.0F}, emitter.setup.textures, emitter.setup.scale, true});
 }
 
-void LaunchedEffects::remove_emitter(effects::Emitters::Id id) {
+void Effects::warm_up(effects::Emitters::Id id, const effects::Obstacle& obstacle) {
+    effects_.emitters().run(id, prop_warm_up_seconds, obstacle);
+}
+
+void Effects::remove_emitter(effects::Emitters::Id id) {
     effects_.emitters().stop(id);
 }
 
-void LaunchedEffects::clear() {
+void Effects::clear() {
     effects_.clear();
     flickers_.clear();
     lights_.clear();
@@ -118,23 +81,23 @@ void LaunchedEffects::clear() {
     shown_models_.clear();
 }
 
-std::optional<std::size_t> LaunchedEffects::load_model(std::uint16_t number) {
+std::optional<std::size_t> Effects::load_model(std::uint16_t number) {
     const auto [known, is_new] = loaded_models_.try_emplace(number);
     if (is_new && models_ != nullptr && number < table_.models.size()) {
         try {
             if (auto drawable = models_->load_model(table_.models[number])) {
                 known->second = model_renderer_.add(std::move(*drawable));
             } else {
-                report("effect model " + std::to_string(number) + ": the game has no file for it");
+                install_.report("effect model " + std::to_string(number) + ": the game has no file for it");
             }
         } catch (const std::exception& error) {
-            report("effect model " + std::to_string(number) + ": " + error.what());
+            install_.report("effect model " + std::to_string(number) + ": " + error.what());
         }
     }
     return known->second;
 }
 
-void LaunchedEffects::load_texture(std::uint16_t number) {
+void Effects::load_texture(std::uint16_t number) {
     if (renderer_.has_texture(number) || unreadable_.contains(number)) {
         return;
     }
@@ -142,12 +105,11 @@ void LaunchedEffects::load_texture(std::uint16_t number) {
         renderer_.set_texture(number, textures_.load(number));
     } catch (const std::exception& error) {
         unreadable_.insert(number);
-        report("effect texture " + std::to_string(number) + ": " + error.what());
+        install_.report("effect texture " + std::to_string(number) + ": " + error.what());
     }
 }
 
-void LaunchedEffects::gather_billboards(const render::BillboardRenderer::View& view,
-                                        const effects::LightingAt& lighting_at) {
+void Effects::gather_billboards(const render::BillboardRenderer::View& view, const effects::LightingAt& lighting_at) {
     const auto from_the_camera = [&](const formats::Vec3& at) {
         return glm::vec3(glm::dvec3(at.x, at.y, at.z) * double{view.world_unit} - view.camera_position);
     };
@@ -162,7 +124,7 @@ void LaunchedEffects::gather_billboards(const render::BillboardRenderer::View& v
     }
 }
 
-void LaunchedEffects::show_the_frame(const formats::Vec3& camera) {
+void Effects::show_the_frame(const formats::Vec3& camera) {
     // Those out of view too, so that turning to one waits for no file.
     for (const auto& emitter : effects_.emitters().alive()) {
         for (const auto texture : emitter.textures) {
@@ -188,18 +150,16 @@ void LaunchedEffects::show_the_frame(const formats::Vec3& camera) {
     }
 }
 
-void LaunchedEffects::draw(VkCommandBuffer commands, VkExtent2D extent,
-                           const render::BillboardRenderer::View& view, const std::optional<level::Fog>& fog,
-                           const ModelLightingAt& lighting_at,
-                           const effects::LightingAt& lighting_of_particles) {
+void Effects::draw(VkCommandBuffer commands, VkExtent2D extent, const render::BillboardRenderer::View& view,
+                   const std::optional<level::Fog>& fog, const ModelLightingAt& lighting_at,
+                   const effects::LightingAt& lighting_of_particles) {
     gather_billboards(view, lighting_of_particles);
     draw_models(commands, extent, view, fog, lighting_at);
     renderer_.draw(commands, extent, view, billboards_, lightning_);
 }
 
-void LaunchedEffects::draw_models(VkCommandBuffer commands, VkExtent2D extent,
-                                  const render::BillboardRenderer::View& view, const std::optional<level::Fog>& fog,
-                                  const ModelLightingAt& lighting_at) {
+void Effects::draw_models(VkCommandBuffer commands, VkExtent2D extent, const render::BillboardRenderer::View& view,
+                          const std::optional<level::Fog>& fog, const ModelLightingAt& lighting_at) {
     // Relative to the camera, as the projection is.
     render::View seen;
     seen.world =
@@ -241,7 +201,7 @@ void LaunchedEffects::draw_models(VkCommandBuffer commands, VkExtent2D extent,
     }
 }
 
-void LaunchedEffects::light_the_frame(bool flicker_anew) {
+void Effects::light_the_frame(bool flicker_anew) {
     const auto& alive = effects_.alive();
     if (flicker_anew) {
         flickers_.clear();
@@ -260,3 +220,5 @@ void LaunchedEffects::light_the_frame(bool flicker_anew) {
         }
     }
 }
+
+} // namespace odl::scene

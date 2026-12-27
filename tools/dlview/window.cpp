@@ -45,6 +45,10 @@ VkExtent2D Window::pixels() const {
     return {static_cast<std::uint32_t>(std::max(width, 0)), static_cast<std::uint32_t>(std::max(height, 0))};
 }
 
+odl::render::Colour clear_colour(const std::optional<odl::level::Fog>& fog) {
+    return fog ? odl::render::Colour{fog->colour[0], fog->colour[1], fog->colour[2], 1.0F} : background;
+}
+
 float aspect(VkExtent2D size) {
     return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
 }

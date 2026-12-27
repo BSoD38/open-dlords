@@ -21,17 +21,18 @@
 #include <optional>
 #include <vector>
 
-// Out of 1, where the game's table has it out of 255.
-odl::level::Colour as_colour(const odl::data::FogColour::Rgb& rgb);
+namespace odl::scene {
 
-// The sky over a view of an install: the Steam release's models of it, the stars, the moon and
-// the clouds.
-class SkyView {
+// Out of 1, where the game's table has it out of 255.
+level::Colour as_colour(const data::FogColour::Rgb& rgb);
+
+// The sky of a game: the Steam release's models of it, the stars, the moon and the clouds.
+class Sky {
 public:
-    SkyView(const odl::render::Device& device, VkRenderPass render_pass, const odl::assets::Install& install);
+    Sky(const render::Device& device, VkRenderPass render_pass, const assets::Install& install);
 
     // The models that the Steam release draws as the sky; the sky has none before.
-    void load_models(const odl::assets::Tables& tables, const odl::assets::ModelLibrary& library);
+    void load_models(const assets::Tables& tables, const assets::ModelLibrary& library);
 
     void advance(float seconds);
 
@@ -46,7 +47,7 @@ public:
         // As the segment table has it for the hour.
         float daylight = 1.0F;
         // Of the Steam release, from 0 to 3.
-        std::size_t weather = odl::sky::fair_weather;
+        std::size_t weather = sky::fair_weather;
         // Out of 255.
         std::array<std::uint8_t, 3> fog{};
     };
@@ -55,21 +56,22 @@ public:
     void draw(VkCommandBuffer commands, VkExtent2D extent, const glm::mat4& view_projection, const Moment& moment);
 
 private:
-    SkyView(const odl::render::Device& device, VkRenderPass render_pass, bool steam_release,
-            const odl::sky::Textures& images);
+    Sky(const render::Device& device, VkRenderPass render_pass, bool steam_release, const sky::Textures& images);
 
-    odl::render::SkyRenderer renderer_;
-    odl::sky::Rules rules_;
-    odl::terrain::Rules day_rules_;
-    odl::sky::Clouds clouds_;
+    render::SkyRenderer renderer_;
+    sky::Rules rules_;
+    terrain::Rules day_rules_;
+    sky::Clouds clouds_;
     double seconds_ = 0.0;
 
-    odl::data::SkyModelTable sky_models_;
-    std::vector<odl::sky::Dome> domes_;
+    data::SkyModelTable sky_models_;
+    std::vector<sky::Dome> domes_;
     // For each file of the table, the index of its dome. Nothing for one that could not be read.
     std::vector<std::optional<std::size_t>> dome_of_file_;
-    odl::data::LightFactors light_factors_;
+    data::LightFactors light_factors_;
     // Nothing before the first frame.
-    std::optional<odl::sky::SkyModels> models_in_the_sky_;
+    std::optional<sky::SkyModels> models_in_the_sky_;
     float seconds_since_drawn_ = 0.0F;
 };
+
+} // namespace odl::scene

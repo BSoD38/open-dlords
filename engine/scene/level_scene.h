@@ -1,0 +1,239 @@
+#pragma once
+
+#include "engine/assets/install.h"
+#include "engine/assets/level_library.h"
+#include "engine/assets/model_library.h"
+#include "engine/assets/tables.h"
+#include "engine/data/model_table.h"
+#include "engine/effects/effect_lives.h"
+#include "engine/level/doors.h"
+#include "engine/level/fog.h"
+#include "engine/level/lighting.h"
+#include "engine/level/moving_light.h"
+#include "engine/level/simulation.h"
+#include "engine/model/drawable.h"
+#include "engine/model/playback.h"
+#include "engine/render/device.h"
+#include "engine/render/level_renderer.h"
+#include "engine/render/model_renderer.h"
+#include "engine/scene/effects.h"
+#include "engine/scene/segment_logic.h"
+#include "engine/scene/sky.h"
+#include "engine/scene/view.h"
+#include "engine/sky/sky_models.h"
+
+#include <glm/glm.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <random>
+#include <span>
+#include <unordered_map>
+#include <vector>
+
+namespace odl::scene {
+
+// A level with all that is in it, as it goes on and as it is drawn: its walls, doors and water, and
+// lit by its lights the props, the monsters with what they wear and hold, and the items, the effects
+// and, over a level under it, the sky. Positions are in level units from the level's origin. A level
+// has to be loaded before anything else is asked of the scene.
+class LevelScene {
+public:
+    // Without tables and models a level is empty and without fog or sky. All have to outlive it.
+    LevelScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
+               const assets::Tables* tables, const assets::ModelLibrary* models);
+
+    // Replaces the level it had. `doors` is how far open the doors are, from 0 for shut to 1.
+    void load(assets::Level level, float doors = 0.0F);
+    // Has all go on for the last `seconds`, with a member of the party there or without.
+    void advance(float seconds, const glm::dvec3& camera, const std::optional<level::Member>& member);
+    // To be called inside the render pass, once per frame.
+    void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
+              const std::optional<LightBearer>& bearer);
+
+    const assets::Level& level() const { return level_; }
+    level::Simulation& simulation() { return *simulation_; }
+    const level::Simulation& simulation() const { return *simulation_; }
+    // For how long the scene has gone on, over all its levels.
+    double seconds() const { return seconds_; }
+    // Null without tables and models.
+    Effects* effects() { return effects_ ? &*effects_ : nullptr; }
+    const Effects* effects() const { return effects_ ? &*effects_ : nullptr; }
+    // The walls and the doors, in world units.
+    effects::Obstacle obstacle() const;
+    // By the hour and the weather. A level that no segment has is without.
+    std::optional<level::Fog> fog() const;
+    bool under_the_sky() const { return under_the_sky_; }
+    bool has_water() const { return has_water_; }
+
+    // Every prop of the level, those that are not drawn, as the locks of doors are, among them.
+    struct PlacedProp {
+        // Its number among the objects of the level.
+        std::uint32_t object = 0;
+        // That it is made with. Nothing for one without a model.
+        std::optional<level::BoundingSphere> sphere;
+    };
+    std::span<const PlacedProp> placed_props() const { return placed_props_; }
+    // Of those that can be drawn.
+    std::size_t prop_count() const { return first_monster_; }
+    std::size_t monster_count() const { return first_item_ - first_monster_; }
+    std::size_t item_count() const { return objects_.size() - first_item_; }
+    // Whether a monster wears or holds anything.
+    bool has_gear() const { return !pieces_.empty() || !bare_bodies_.empty(); }
+    // Of the last frame.
+    std::size_t visible_props() const { return visible_props_; }
+
+    bool props_shown = true;
+    bool monsters_shown = true;
+    // What the monsters wear and hold, and the texture swaps that it applies to their bodies.
+    bool gear_shown = true;
+    bool items_shown = true;
+    bool water_shown = true;
+    bool fog_shown = true;
+    bool sky_shown = true;
+    // As `render::LevelRenderer` has them. Unlit objects are in a light of the view's own.
+    bool textured = true;
+    bool lit = true;
+    float lightmap_offset = 0.0F;
+    // From 0 to 24.
+    float hour = 12.0F;
+    // Of the Steam release, from 0 to 3.
+    std::size_t weather = sky::fair_weather;
+
+private:
+    class Loading;
+
+    // What lights an object, by the indices of the lights in `lights_`.
+    struct Lit {
+        std::optional<level::BoundingSphere> sphere;
+        data::LightFactors factors;
+        // Of the lasting lights: what it is lit by, and what that is to become.
+        std::vector<level::InReach> lit_by = {};
+        std::vector<level::InReach> in_reach = {};
+    };
+    // A monster that does more than stand.
+    struct ActingMonster {
+        // Its index among the actors of the simulation, and in `objects_`.
+        std::size_t actor = 0;
+        std::size_t object = 0;
+        // The centre of its bounding sphere, in model space.
+        glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
+        // Those of `pieces_` that it wears on skeletons of their own.
+        std::vector<std::size_t> pieces{};
+    };
+    // How the prop of the same index among the simulation's is shown.
+    struct ActiveModels {
+        // Its index in `objects_`.
+        std::size_t object = 0;
+        // The renderer's indices of its model and of the one that takes its place while it is on.
+        std::size_t model = 0;
+        std::size_t second_model = 0;
+    };
+    // An object that a monster wears or holds.
+    struct Piece {
+        // The index in `objects_` of the monster.
+        std::size_t monster = 0;
+        // The renderer's index of its model.
+        std::size_t model = 0;
+        // The bone of the body's first model it is attached to. Without one it has a skeleton of
+        // its own and shares the body's world transform.
+        std::optional<std::size_t> bone;
+        float scale_relative_to_body = 1.0F;
+        // That skeleton's while the monster is in a pose of its own.
+        const model::Pose* pose = nullptr;
+    };
+    // The pose of the props or the monsters that show one model and play the same.
+    struct OwnPose {
+        std::size_t model = 0;
+        model::Playback playback;
+        model::Pose pose;
+        std::optional<double> posed_at;
+        bool used = false;
+    };
+
+    void load_objects();
+    const model::AnimationSet& animations_of(std::size_t model) const;
+    void place_level_models();
+    void place(const ActingMonster& monster);
+    void show_active_props();
+    void give_own_poses();
+    const model::Pose* own_pose(std::size_t model, const model::Playback& playback);
+    void find_lights_of(Lit& object) const;
+    void find_lights_of_all();
+    void fade_lights(float seconds);
+
+    // The lights that join those of the level for a frame: the party's and those of the effects.
+    void gather_lights(const Camera& camera, const std::optional<LightBearer>& bearer);
+    void light_objects(const std::vector<bool>& visible);
+    void draw_objects(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera, const glm::mat4& to_clip,
+                      const std::optional<level::Fog>& fog);
+    void draw_effects(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
+                      const std::optional<level::Fog>& fog);
+    effects::ParticleLighting lighting_of_particles(const formats::Vec3& emitter) const;
+    render::ModelRenderer::Instance worn_by(const render::ModelRenderer::Instance& body, const Piece& piece) const;
+
+    // Only for a level of a segment.
+    data::FogColour::Rgb fog_colour() const;
+    // One for each of the level's models, or none in a level without doors.
+    const std::vector<level::ModelPlacement>& placements() const { return simulation_->doors().placements(); }
+    std::span<const level::PointLight> lasting_lights() const { return std::span(lights_).first(lasting_lights_); }
+    std::span<const level::PointLight> lights_of_the_frame() const {
+        return std::span(lights_).subspan(lasting_lights_);
+    }
+
+    const assets::Install& install_;
+    const assets::Tables* tables_;
+    const assets::ModelLibrary* models_;
+    const bool steam_release_;
+    const level::PartyLight party_light_;
+    render::LevelRenderer renderer_;
+    render::ModelRenderer object_renderer_;
+    Sky sky_;
+    std::optional<Effects> effects_;
+
+    assets::Level level_;
+    bool has_water_ = false;
+    bool under_the_sky_ = false;
+    std::optional<SegmentLogic> logic_;
+    // It reads the level, the logic and the models.
+    std::optional<level::Simulation> simulation_;
+    double seconds_ = 0.0;
+    std::minstd_rand flickering_;
+    unsigned flicker_ = 0;
+
+    // The props, from `first_monster_` on the monsters, and from `first_item_` on the items.
+    std::vector<render::ModelRenderer::Instance> objects_;
+    std::size_t first_monster_ = 0;
+    std::size_t first_item_ = 0;
+    // One for each of `objects_`.
+    std::vector<Lit> lit_objects_;
+    // The renderer's indices of the models of props and of monsters that move without being told to.
+    std::vector<std::size_t> moving_props_;
+    std::vector<std::size_t> moving_monsters_;
+    // By the renderer's index of each model that has any.
+    std::unordered_map<std::size_t, model::AnimationSet> animations_;
+    std::vector<PlacedProp> placed_props_;
+    std::vector<ActiveModels> active_props_;
+    std::vector<ActingMonster> acting_monsters_;
+    std::vector<Piece> pieces_;
+    // The monsters whose bodies get texture swaps from what they wear: by the index of each in
+    // `objects_`, the renderer's index of its body without the swaps.
+    std::unordered_map<std::size_t, std::size_t> bare_bodies_;
+    std::vector<std::unique_ptr<OwnPose>> own_poses_;
+
+    // Every light of the level and of what its props carry, and after those the ones of the frame.
+    std::vector<level::PointLight> lights_;
+    std::size_t lasting_lights_ = 0;
+    // Those of all the objects of the frame.
+    std::vector<render::Light> object_lights_;
+    std::vector<render::ModelRenderer::Instance> held_;
+    // What the frame draws.
+    std::vector<render::ModelRenderer::Instance> drawn_;
+    std::size_t visible_props_ = 0;
+    // One for each of the level's models, or none in a level without doors.
+    std::vector<glm::mat4> model_transforms_;
+};
+
+} // namespace odl::scene

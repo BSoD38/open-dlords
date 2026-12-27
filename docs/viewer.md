@@ -448,9 +448,9 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | `--no-roads` | Leaves the roads out |
 | `--no-water` | Leaves the water out |
 | `--no-props` | Leaves out all that stands on the ground: the scenery's props, the placed props, the monsters, the items and the ground cover |
-| `--no-cover` | Leaves the ground cover out |
-| `--no-placed` | Leaves out the props that are placed by hand |
-| `--no-monsters`, `--no-items` | Leaves out the monsters, the items |
+| `--no-cover` | Hides the ground cover, until its key shows it |
+| `--no-placed` | Hides the props that are placed by hand, until their key shows them |
+| `--no-monsters`, `--no-items` | Hides the monsters, the items, until their key shows them |
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
 | `--unnoticed` | Has the creatures go about as if nobody were there |
 | `--no-party-light` | Shows the overworld without the light the party carries |
@@ -572,11 +572,10 @@ their beams, their lightning, their streams and the particles of their emitters
 The viewer also makes the emitter that a prop carries, the flame of a torch or a fire or a
 column of shadow, for the props of a level and for those of the overworld's loaded blocks
 ([formats/prop-lights.md](formats/prop-lights.md#the-emitter-of-a-kind)). A level's emitters
-are run for 3 seconds before its first frame, as the game runs each when it makes its prop.
-On the overworld a flame fills in once its block is loaded. A prop that starts switched off
-shows its emitter without its model, and one that its level's record hides has none. The
-emitters stay when the props are hidden with their key; `--no-props` leaves them out with
-the props.
+are run for 3 seconds before its first frame, and those of a block of the overworld as it is
+loaded, as the game runs each when it makes its prop. A prop that starts switched off shows
+its emitter without its model, and one that its level's record hides has none. The emitters
+stay when the props are hidden with their key; `--no-props` leaves them out with the props.
 
 `--emit` with the number of a kind of the [effect table](formats/effect-table.md), 0 to 89,
 makes an emitter of that kind 2,048 world units ahead of the camera, or where something
@@ -715,13 +714,17 @@ have changed.
 | `odl::effects::light_of`, `EffectLives` | The light of an effect that is lit, and the effects alive: how each flies, ends and what it leaves |
 | `odl::effects::Emitters`, `EffectSystem` | The particle emitters and their particles as the game runs them, and the effects with what they show: the models of a frame, and its billboards in the order to draw them |
 | `odl::render::BillboardRenderer` | Draws billboards on the view plane with a frame of a texture array each, blended by alpha, added or multiplied, depth-tested without writing depth |
+| `odl::scene::LevelScene` | A level with all that is in it: has it go on, places and poses what moves, lights it by the level, the party and the effects, and draws it with its water, its fog and its sky |
+| `odl::scene::OverworldScene` | The overworld likewise, with the blocks around the camera loaded and dropped as it goes |
+| `odl::scene::Effects`, `Sky` | What a scene shows of its effects and the lights they give, and of the sky at a place and an hour |
 | `odl::camera::vertical_field_of_view` | The vertical field of view of the game's camera, by the zoom of a release and the frame's aspect ratio |
 | `tools/dlview` | The window, the cameras, the command line and the choice of what to show |
 
 `odl::model` and `odl::level` need no GPU, and neither do their tests. `odl_render_tests`
-renders made-up models and walls offscreen and checks the colours of the pixels; on a
-machine without a Vulkan device it checks nothing. `ODL_RENDER_TEST_DEVICE` names the
-device it should use.
+renders made-up models and walls offscreen and checks the colours of the pixels, and with
+an install of the game a level and the overworld as `odl::scene` draws them; on a machine
+without a Vulkan device it checks nothing. `ODL_RENDER_TEST_DEVICE` names the device it
+should use.
 
 ## Timing
 

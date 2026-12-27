@@ -58,6 +58,7 @@ import when they are done.
 | `engine/assets` | Loading an installed game: its files, tables, models with their animations, levels as its segments place them, textures and scene logic (`odl::assets`) |
 | `engine/camera` | The field of view of the game's camera (`odl::camera`) |
 | `engine/render` | Drawing with Vulkan (`odl::render`) |
+| `engine/scene` | A level or the overworld as it goes on and as it is drawn: its lights, the poses of what moves, its effects and its sky, and the overworld's blocks as the camera nears them (`odl::scene`) |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |
 | `tools/dlview` | Viewer that shows a model the way the game draws it and plays its animations, those of a creature's body included, or a level with its walls, their lightmaps, its props, monsters with what they wear and hold and the texture swaps on their bodies, and items in the level's light and the light the props paint on the walls, to fly through, or the ground, the water, the scenery, the towns, the monsters and the items of the overworld |
 | `tools/inventory.py` | Compares a Collector's Edition and a Steam install file by file |

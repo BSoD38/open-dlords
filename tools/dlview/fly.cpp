@@ -28,11 +28,6 @@ glm::vec3 Fly::ahead() const {
     return {std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
 }
 
-glm::mat4 Fly::to_clip(const Lens& lens, float aspect) const {
-    return odl::render::ModelRenderer::perspective(lens.vertical_field_of_view(aspect), aspect, nearest, farthest) *
-           glm::lookAtLH(position, position + ahead(), up);
-}
-
 glm::mat4 Fly::view_projection(const Lens& lens, float aspect) const {
     return odl::render::ModelRenderer::perspective(lens.vertical_field_of_view(aspect), aspect, nearest, farthest) *
            glm::lookAtLH(glm::vec3(0.0F), ahead(), up);

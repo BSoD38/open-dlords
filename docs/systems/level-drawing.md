@@ -586,7 +586,7 @@ game. What is not the game's:
   and its lights are where that puts them.
 - The flame of a torch or a fire is the
   [emitter](../formats/prop-lights.md#the-emitter-of-a-kind) that the prop carries, which
-  the viewer makes and draws with the [effects](effect-drawing.md).
+  `odl::scene` makes and draws with the [effects](effect-drawing.md).
 - Occlusion by walls: every prop of the level is drawn in every frame.
 
 `LevelMesh` also holds the water: the faces that make surfaces in the game, after the walls,

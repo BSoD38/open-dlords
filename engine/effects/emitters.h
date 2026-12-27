@@ -146,6 +146,8 @@ public:
     // One step of `step_seconds`. A particle of a kind that bounces or ends on a hit asks
     // `obstacle` what stops it.
     void step(const Obstacle& obstacle);
+    // The steps of `seconds` for one emitter alone, which is then the last to be drawn.
+    void run(Id id, float seconds, const Obstacle& obstacle);
     void clear();
 
     const std::vector<Emitter>& alive() const { return alive_; }

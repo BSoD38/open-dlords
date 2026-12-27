@@ -1857,7 +1857,7 @@ TEST_CASE("import") {
         CHECK(segments.segment(5).settings_on(2).view_distance == 32768.0F);
         REQUIRE(segments.fog_colours.size() == 4);
         CHECK(segments.fog_colours[1].day == odl::data::FogColour::Rgb{48, 108, 120});
-        CHECK(segments.daylight_at(7, 0.5F) == 0.625F);
+        CHECK(segments.daylight_at(7.5F) == 0.625F);
 
         const auto sprites = SpriteKindTable::parse(odl::formats::read_file(imported.path / SpriteKindTable::file_name));
         CHECK(sprites.source == odl::data::SourceId::of(executable));

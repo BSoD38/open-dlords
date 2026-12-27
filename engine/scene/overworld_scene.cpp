@@ -1,0 +1,456 @@
+#include "engine/scene/overworld_scene.h"
+
+#include "engine/assets/overworld.h"
+#include "engine/assets/textures.h"
+#include "engine/formats/data_tables.h"
+#include "engine/level/creatures.h"
+#include "engine/level/obstacles.h"
+#include "engine/level/water.h"
+#include "engine/render/model_renderer.h"
+#include "engine/sky/sky.h"
+#include "engine/terrain/day.h"
+
+#include <glm/gtc/type_ptr.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <initializer_list>
+#include <limits>
+#include <stdexcept>
+#include <string>
+
+namespace odl::scene {
+
+namespace {
+
+using formats::Terrain;
+
+constexpr double block_size = Terrain::block_size;
+// A block is unloaded only this far beyond the distance within which blocks are loaded.
+constexpr double unload_margin = block_size / 4.0;
+
+data::SegmentSettings overworld_settings(const data::SegmentTable& segments) {
+    const auto& settings = segments.segment(OverworldScene::segment).settings;
+    if (!settings || !settings->terrain) {
+        throw std::runtime_error("the imported segments have no overworld");
+    }
+    return *settings;
+}
+
+glm::dvec2 corner_of(std::uint32_t block) {
+    return {static_cast<double>(block % Terrain::blocks_per_side) * block_size,
+            static_cast<double>(block / Terrain::blocks_per_side) * block_size};
+}
+
+// The horizontal distance to the nearest point of a block.
+double distance_to(std::uint32_t block, const glm::dvec3& from) {
+    const auto corner = corner_of(block);
+    const double x = std::clamp(from.x, corner.x, corner.x + block_size);
+    const double z = std::clamp(from.z, corner.y, corner.y + block_size);
+    return std::hypot(from.x - x, from.z - z);
+}
+
+double distance_to(const formats::Vec3& position, const glm::dvec3& from) {
+    return std::hypot(from.x - double{position.x}, from.z - double{position.z});
+}
+
+formats::Vec3 vec3(const glm::dvec3& position) {
+    return {static_cast<float>(position.x), static_cast<float>(position.y), static_cast<float>(position.z)};
+}
+
+glm::mat4 to_world(const model::Matrix& transform) {
+    return render::ModelRenderer::axis_conversion() * glm::make_mat4(transform.data());
+}
+
+} // namespace
+
+OverworldScene::OverworldScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
+                               const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery)
+    : install_(install), tables_(tables), steam_release_(install.is_steam_release()),
+      rules_(steam_release_ ? terrain::steam_rules : terrain::collectors_rules),
+      party_light_(steam_release_ ? terrain::steam_party_light : terrain::collectors_party_light),
+      settings_(overworld_settings(tables.segments)), files_(assets::overworld_files(install)),
+      renderer_(device, render_pass), scenery_(device, render_pass), sky_(device, render_pass, install),
+      has_scenery_(with_scenery && models != nullptr && tables.prop_kinds),
+      loader_(terrain::BlockSource::reading(files_), assets::ground_noise(install),
+              scenery_source(models)),
+      effects_(device, render_pass, install, tables.effects, models) {
+    view_distance = game_view_distance();
+    scenery_.rules = rules_;
+    scenery_.factors = tables_.prop_lights.usual;
+    if (models != nullptr) {
+        sky_.load_models(tables_, *models);
+    }
+    const auto roads_of_the_ground = assets::road_textures(install_);
+    const auto water = assets::water_textures(install_, settings_.water_texture);
+    has_water_ = water.has_value();
+    renderer_.load({static_cast<std::uint32_t>(files_.textures().textures.size()),
+                    static_cast<std::uint32_t>(formats::TerrainTextureIndex::texture_size), roads_of_the_ground,
+                    water ? &*water : nullptr});
+    renderer_.texture_inset = rules_.texture_inset;
+}
+
+std::optional<terrain::ScenerySource> OverworldScene::scenery_source(const assets::ModelLibrary* models) {
+    auto source = has_scenery_ ? assets::scenery_source(install_, tables_, *models, rules_) : std::nullopt;
+    if (source && source->inhabitants) {
+        source->inhabitants->animations = [cast = populate(*models)](std::size_t body, const model::Model& model) {
+            return cast.animations(body, model);
+        };
+    }
+    return source;
+}
+
+Cast OverworldScene::populate(const assets::ModelLibrary& models) {
+    logic_.emplace(install_, segment);
+    simulation_.emplace(
+        [this](const formats::Vec3& feet, const level::Obstacles& obstacles) {
+            return land_.floor_under(feet, obstacles);
+        },
+        [this](const formats::Vec3& feet) { return land_.under_water(feet); }, logic_->flags(), logic_->events());
+    Cast cast(install_, tables_, models);
+    const auto gear = tables_.gear();
+    const auto ground = [this](float x, float z) { return static_cast<float>(land_.height_at(x, z)); };
+    for (const auto& [block, creature] :
+         terrain::placed_creatures_of(files_.placements(), *tables_.monsters, tables_.bodies, &gear, ground)) {
+        if (const auto actor = cast.add(*simulation_, creature)) {
+            inhabitants_.push_back({*actor, static_cast<std::uint32_t>(block)});
+        }
+    }
+    return cast;
+}
+
+void OverworldScene::stream(const glm::dvec3& camera, std::size_t most) {
+    // To the nearest of a block and of the monsters that have left it.
+    std::array<double, Terrain::block_count> distances{};
+    for (std::uint32_t block = 0; block < Terrain::block_count; ++block) {
+        distances[block] = distance_to(block, camera);
+    }
+    for (const auto& inhabitant : inhabitants_) {
+        auto& distance = distances[inhabitant.block];
+        distance = std::min(distance, distance_to(actor_of(inhabitant).creature.position, camera));
+    }
+    std::vector<std::pair<double, std::uint32_t>> missing;
+    for (std::uint32_t block = 0; block < Terrain::block_count; ++block) {
+        const double away = distances[block];
+        if (renderer_.has_block(block)) {
+            if (away > view_distance + unload_margin) {
+                drop(block);
+            }
+        } else if (away <= view_distance) {
+            missing.emplace_back(away, block);
+        }
+    }
+    std::ranges::sort(missing);
+    std::vector<std::uint32_t> wanted;
+    for (const auto& nearest_first : missing) {
+        wanted.push_back(nearest_first.second);
+    }
+    loader_.request(wanted);
+    for (auto& block : loader_.take(most)) {
+        const bool in_range = distances[block.number] <= view_distance + unload_margin;
+        take(std::move(block), in_range);
+    }
+}
+
+void OverworldScene::load_whole_view(const glm::dvec3& camera) {
+    do {
+        stream(camera, std::numeric_limits<std::size_t>::max());
+    } while (loader_.wait());
+}
+
+void OverworldScene::drop(std::uint32_t block) {
+    renderer_.drop_block(block);
+    scenery_.drop_block(block);
+    inhabited_.erase(block);
+    if (simulation_) {
+        simulation_->obstacles().drop_props(block);
+    }
+    if (const auto dropped = block_emitters_.extract(block)) {
+        for (const auto id : dropped.mapped()) {
+            effects_.remove_emitter(id);
+        }
+    }
+}
+
+void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
+    if (block.failure) {
+        install_.report("block " + std::to_string(block.number) + " of the overworld is left out: " + *block.failure);
+        return;
+    }
+    for (const auto& texture : block.textures) {
+        renderer_.set_texture(texture.number, texture.levels);
+    }
+    for (auto& model : block.models) {
+        scenery_.set_model(model.number, std::move(model.drawable));
+    }
+    for (auto& body : block.bodies) {
+        body_animations_[body.number] = std::move(body.animations);
+        scenery_.set_body(body.number, std::move(body.drawable));
+    }
+    for (auto& model : block.item_models) {
+        scenery_.set_item_model(model.number, std::move(model.drawable));
+    }
+    for (auto& worn : block.worn) {
+        worn_animations_[{worn.item_model, worn.body}] = std::move(worn.animations);
+        scenery_.set_worn_model(worn.item_model, worn.body, std::move(worn.drawable));
+    }
+    for (auto& dressed : block.dressed) {
+        scenery_.set_dressed_body(dressed.body, std::move(dressed.swaps), std::move(dressed.drawable));
+    }
+    for (const auto& image : block.images) {
+        scenery_.set_sprite_kind(image.kind, image.image, tables_.sprite_kinds.kind(image.kind).sway);
+    }
+    left_out_.props += block.scenery.refused + block.scenery.without_model;
+    left_out_.props += block.placed.refused + block.placed.without_model;
+    left_out_.monsters += block.monsters.refused + block.monsters.without_model;
+    left_out_.pieces += block.monsters.pieces_skipped;
+    left_out_.items += block.items.refused + block.items.without_model;
+    left_out_.sprites += block.cover.refused + block.cover.without_texture;
+    if (!in_range) {
+        return;
+    }
+    const auto corner = corner_of(block.number);
+    renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
+    scenery_.set_block(block.number, block.scenery.props, block.scenery.lights);
+    scenery_.set_placed(block.number, block.placed.props, block.placed.lights);
+    scenery_.set_monsters(block.number, block.monsters.monsters, block.monsters.pieces, block.monsters.dressed);
+    scenery_.set_items(block.number, block.items.items);
+    scenery_.set_cover(block.number, block.cover.sprites);
+    add_emitters(block);
+    if (simulation_) {
+        add_solids(block);
+        settle(block.number, std::move(block.monsters));
+    }
+}
+
+void OverworldScene::add_emitters(const terrain::LoadedBlock& block) {
+    for (const auto* scenery : {&block.scenery, &block.placed}) {
+        for (const auto& emitter : scenery->emitters) {
+            if (const auto id = effects_.add_emitter(emitter)) {
+                effects_.warm_up(*id, obstacle());
+                block_emitters_[block.number].push_back(*id);
+            }
+        }
+    }
+}
+
+void OverworldScene::add_solids(const terrain::LoadedBlock& block) {
+    std::vector<level::SolidProp> solids;
+    for (const auto* scenery : {&block.scenery, &block.placed}) {
+        for (const auto& prop : scenery->props) {
+            // shortcut: one whose model moves blocks where it was at first, have it follow as in a
+            // level once one stands in somebody's way.
+            const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
+            const auto& model = scenery_.model(prop.model);
+            if (auto solid = level::solid_prop(kind, prop.position, model, model.initial_pose(), prop.transform)) {
+                solids.push_back(std::move(*solid));
+            }
+        }
+    }
+    simulation_->obstacles().set_props(block.number, std::move(solids));
+}
+
+void OverworldScene::settle(std::uint32_t block, terrain::Monsters monsters) {
+    bool inhabited = false;
+    for (auto& inhabitant : inhabitants_) {
+        if (inhabitant.block != block) {
+            continue;
+        }
+        auto& actor = simulation_->actors()[inhabitant.actor];
+        inhabitant.monster.reset();
+        inhabitant.pieces.clear();
+        const auto found = std::ranges::find(monsters.numbers, actor.creature.number);
+        if (found == monsters.numbers.end()) {
+            continue;
+        }
+        inhabited = true;
+        const auto index = static_cast<std::size_t>(found - monsters.numbers.begin());
+        const auto& monster = monsters.monsters[index];
+        inhabitant.monster = index;
+        inhabitant.centre = glm::inverse(to_world(monster.transform)) *
+                            glm::vec4(monster.centre.x, monster.centre.y, monster.centre.z, 1.0F);
+        const auto body = actor.creature.body;
+        for (std::size_t i = 0; i < monsters.pieces.size(); ++i) {
+            const auto& piece = monsters.pieces[i];
+            if (piece.monster == index && !piece.bone) {
+                inhabitant.pieces.push_back({i, &worn_animations_.at({piece.model, body})});
+            }
+        }
+        if (inhabitant.animations == nullptr) {
+            inhabitant.animations = &body_animations_.at(body);
+            actor.start(*inhabitant.animations, 0.0F, seconds_);
+        }
+    }
+    if (inhabited) {
+        inhabited_[block] = std::move(monsters);
+    }
+}
+
+void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std::optional<level::Member>& member) {
+    seconds_ += std::max(seconds, 0.0F);
+    if (simulation_) {
+        simulation_->update(seconds, seconds_, member);
+        show_inhabitants(camera);
+    }
+    effects_.advance(seconds, obstacle(), vec3(camera));
+    scenery_.advance(seconds);
+    sky_.advance(seconds);
+}
+
+void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
+    for (auto& [block, monsters] : inhabited_) {
+        render::SceneryRenderer::Poses poses;
+        poses.monsters.resize(monsters.monsters.size());
+        poses.pieces.resize(monsters.pieces.size());
+        for (auto& inhabitant : inhabitants_) {
+            if (inhabitant.block != block || !inhabitant.monster) {
+                continue;
+            }
+            const auto& actor = actor_of(inhabitant);
+            const auto* playing = actor.playing();
+            place(monsters.monsters[*inhabitant.monster], inhabitant);
+            if (playing == nullptr || distance_to(actor.creature.position, camera) > view_distance) {
+                continue;
+            }
+            const auto body = actor.creature.body;
+            inhabitant.pose = model::pose_at(scenery_.body(body), *inhabitant.animations, *playing, seconds_);
+            poses.monsters[*inhabitant.monster] = &inhabitant.pose;
+            for (auto& piece : inhabitant.pieces) {
+                piece.pose = model::pose_at(scenery_.worn_model(monsters.pieces[piece.index].model, body),
+                                            *piece.animations, *playing, seconds_);
+                poses.pieces[piece.index] = &piece.pose;
+            }
+        }
+        scenery_.set_monsters(block, monsters.monsters, monsters.pieces, monsters.dressed, poses);
+    }
+}
+
+// Puts a monster of a block where it has gone, with the ground's shade there.
+void OverworldScene::place(terrain::SceneryProp& monster, const Inhabitant& inhabitant) const {
+    const auto& actor = actor_of(inhabitant);
+    monster.position = actor.creature.position;
+    monster.transform = level::transform_of(actor.creature, tables_.bodies);
+    if (!actor.is_seen()) {
+        std::fill_n(monster.transform.begin(), 12, 0.0F);
+    }
+    const auto centre = to_world(monster.transform) * inhabitant.centre;
+    monster.centre = {centre.x, centre.y, centre.z};
+    monster.shade = terrain::smooth_shade_under(
+        [&](std::int32_t x, std::int32_t z) { return land_.shade_at(x, z); }, centre.x, centre.z);
+    monster.ground = static_cast<float>(land_.height_at(centre.x, centre.z));
+}
+
+void OverworldScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
+                          const std::optional<LightBearer>& bearer) {
+    const auto& [view_projection, position] = camera;
+    const float daylight = tables_.segments.daylight_at(hour);
+    if (sky_shown) {
+        sky_.draw(commands, extent, view_projection,
+                  {segment, position.x, position.z, hour, daylight, weather, fog_colour(position)});
+    }
+    renderer_.textured = textured;
+    renderer_.lit = lit;
+    renderer_.roads = roads;
+    renderer_.fog = fog_shown ? std::optional(fog(position)) : std::nullopt;
+    renderer_.day = terrain::day_colours(rules_, daylight, terrain::under_red_sky(position.x, position.z));
+    renderer_.lights = {rules_, {}, hour};
+    scenery_.object_lights.clear();
+    if (bearer) {
+        renderer_.lights.sources.push_back(party_light_.on_ground(bearer->feet, bearer->heading, hour));
+        scenery_.object_lights.push_back(party_light_.on_objects(bearer->feet, vec3(position), hour));
+    }
+    for (const auto& effect : effects_.lights()) {
+        renderer_.lights.sources.push_back(effect.light.on_ground(effect.position));
+        scenery_.object_lights.push_back(effect.light.on_overworld_objects(effect.position));
+    }
+    renderer_.draw(commands, extent, view_projection, position);
+    if (has_scenery_) {
+        scenery_.ground_lights = renderer_.lights.sources;
+        scenery_.props_shown = props_shown;
+        scenery_.placed_shown = placed_shown;
+        scenery_.monsters_shown = monsters_shown;
+        scenery_.gear_shown = gear_shown;
+        scenery_.items_shown = items_shown;
+        scenery_.cover_shown = cover_shown;
+        scenery_.lit = lit;
+        scenery_.day = renderer_.day;
+        scenery_.hour = hour;
+        scenery_.fog = renderer_.fog;
+        scenery_.view_distance =
+            static_cast<float>(double{settings_.view_distance} * view_distance / game_view_distance());
+        scenery_.draw(commands, extent, view_projection, position);
+    }
+    if (water_shown) {
+        renderer_.draw_water(commands, extent, view_projection, position, level::WaterMotion::at(seconds_));
+    }
+    // Where there is terrain the game lights a lit particle by the light of the day.
+    const effects::ParticleLighting by_day{renderer_.day.ground, {}};
+    effects_.draw(commands, extent, {view_projection, position, 1.0F}, renderer_.fog,
+                  [&](const formats::Vec3& centre, float radius) { return lighting_of_an_effect(centre, radius); },
+                  [&](const formats::Vec3&) { return by_day; });
+}
+
+// The game gives the model of an effect no sunlight.
+std::optional<Effects::ModelLighting> OverworldScene::lighting_of_an_effect(const formats::Vec3& centre,
+                                                                            float radius) const {
+    if (!lit) {
+        return std::nullopt;
+    }
+    // shortcut: the lights that props carry are left out; have the scenery renderer give those in
+    // reach once something flies here whose model is lit.
+    std::vector<level::PointLight> lights;
+    for (const auto& light : scenery_.object_lights) {
+        lights.push_back({light.position, light.range, light.colour, false, light.special});
+    }
+    return Effects::ModelLighting::of(level::lighting_of(lights, {}, centre, radius, tables_.prop_lights.usual),
+                                      lights);
+}
+
+effects::Obstacle OverworldScene::obstacle() const {
+    return [this](const formats::Vec3& from, const formats::Vec3& to) -> std::optional<formats::Vec3> {
+        const auto at = [&](float share) {
+            return formats::Vec3{std::lerp(from.x, to.x, share), std::lerp(from.y, to.y, share),
+                                 std::lerp(from.z, to.z, share)};
+        };
+        const auto under_the_ground = [&](const formats::Vec3& point) {
+            return double{point.y} < land_.height_at(point.x, point.z);
+        };
+        const double length = std::hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+        const auto steps = static_cast<int>(std::ceil(length / (Terrain::cell_size * 0.5))) + 1;
+        float over = 0.0F;
+        for (int step = 1; step <= steps; ++step) {
+            float under = static_cast<float>(step) / static_cast<float>(steps);
+            if (!under_the_ground(at(under))) {
+                over = under;
+                continue;
+            }
+            constexpr int halvings = 12;
+            for (int halving = 0; halving < halvings; ++halving) {
+                const float middle = (over + under) * 0.5F;
+                (under_the_ground(at(middle)) ? under : over) = middle;
+            }
+            return at(over);
+        }
+        return std::nullopt;
+    };
+}
+
+data::SegmentSettings OverworldScene::settings_at(const glm::dvec3& camera) const {
+    return terrain::under_red_sky(camera.x, camera.z) ? terrain::under_red_sky(settings_) : settings_;
+}
+
+data::FogColour::Rgb OverworldScene::fog_colour(const glm::dvec3& camera) const {
+    return sky::fog_colour(tables_.segments.fog_colours, settings_at(camera).fog_colour,
+                           tables_.segments.daylight_at(hour), weather);
+}
+
+level::Fog OverworldScene::fog(const glm::dvec3& camera) const {
+    return terrain::stretched(terrain::fog_of(settings_at(camera), as_colour(fog_colour(camera))),
+                              static_cast<float>(view_distance / game_view_distance()));
+}
+
+double OverworldScene::game_view_distance() const {
+    return std::max(double{settings_.view_distance}, double{terrain::fog_of(settings_, {}).wall_end});
+}
+
+} // namespace odl::scene

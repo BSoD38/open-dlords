@@ -571,10 +571,11 @@ an instance.
 and the two tangents of its curve: the vertex shader places the strip, and the pixel shader
 adds the core and the glow in one draw. [The viewer](../viewer.md#effects) launches any of
 those kinds from its camera. An emitter made with `EmitterSetup::lasting` is a prop's,
-`odl::level::carried_emitter` says which one a prop has and where, and the viewer makes
-those of the props of a level and of the overworld. `odl::effects::ParticleLighting` is what
-lights the particles of a lit kind, which the viewer gives by the lights of its level or the
-hour over its overworld, and `--emit` makes an emitter of any kind in front of the camera.
+`odl::level::carried_emitter` says which one a prop has and where, and `odl::scene::Effects`
+makes those of the props of a level and of the overworld. `odl::effects::ParticleLighting` is
+what lights the particles of a lit kind, which `odl::scene` gives by the lights of a level or
+the hour over the overworld. The viewer's `--emit` makes an emitter of any kind in front of
+the camera.
 
 This is what differs from the game:
 
@@ -624,10 +625,9 @@ This is what differs from the game:
 - **The emitters of props all run**, in view or not, where the game runs one only in a
   frame that draws its prop. The particles of an emitter are left out of the frame when the
   box around their sprites lies outside the view frustum.
-- **A level's emitters are run ahead in steps.** Where the game runs the emitter of a new
-  prop once, for a frame of 3 seconds, the viewer has the emitters of a level take the 180
-  steps of that time, those of the two kinds that the game leaves out too. On the overworld
-  it runs none ahead: a flame fills in once its block is loaded.
+- **The emitters of props are run ahead in steps.** Where the game runs the emitter of a new
+  prop once, for a frame of 3 seconds, `odl::scene` has it take the 180 steps of that time,
+  those of the two kinds that the game leaves out too.
 
 What is not done:
 

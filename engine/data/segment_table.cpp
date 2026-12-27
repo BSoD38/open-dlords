@@ -176,13 +176,14 @@ FogColour::Rgb FogColour::at(float daylight) const {
     return colour;
 }
 
-float SegmentTable::daylight_at(std::size_t hour, float part_of_hour) const {
-    if (hour >= hours_per_day) {
-        throw FormatError("segment table: no such hour");
+float SegmentTable::daylight_at(float time) const {
+    if (!(time >= 0.0F && time <= static_cast<float>(hours_per_day))) {
+        throw FormatError("segment table: no such time of the day");
     }
-    const float from = daylight[hour];
+    const auto hour = static_cast<std::size_t>(time);
+    const float from = daylight[hour % hours_per_day];
     const float to = daylight[(hour + 1) % hours_per_day];
-    return from + std::clamp(part_of_hour, 0.0F, 1.0F) * (to - from);
+    return from + (time - static_cast<float>(hour)) * (to - from);
 }
 
 const Segment& SegmentTable::segment(std::size_t number) const {

@@ -645,6 +645,34 @@ TEST_CASE("a lasting emitter emits until it is stopped, and its particles leave 
     CHECK(emitters.alive().empty());
 }
 
+TEST_CASE("an emitter run alone gets as far as one stepped for as long, while the others stand still") {
+    auto kind = jet();
+    kind.interval = 0.1F;
+    kind.max_particles = 100;
+    effects::EmitterSetup setup;
+    setup.lasting = true;
+    auto stepped = emitters_of({kind});
+    REQUIRE(stepped.make(0, {}, setup));
+    take_steps(stepped, 33);
+
+    auto emitters = emitters_of({kind});
+    const auto run = emitters.make(0, {}, setup);
+    const auto other = emitters.make(0, {}, setup);
+    REQUIRE(run);
+    REQUIRE(other);
+    emitters.run(*run, 0.55F, {});
+    emitters.run(*other + 1, 1.0F, {});
+    REQUIRE(emitters.alive().size() == 2);
+    CHECK(emitters.alive()[0].id == *other);
+    CHECK(emitters.alive()[0].particles.empty());
+    const auto& particles = emitters.alive()[1].particles;
+    const auto& expected = stepped.alive()[0].particles;
+    REQUIRE(particles.size() == expected.size());
+    REQUIRE(particles.size() > 1);
+    CHECK(particles.front().position == expected.front().position);
+    CHECK(particles.back().position == expected.back().position);
+}
+
 TEST_CASE("the flags of a kind change the texture, the size, the speed and the opacity of its particles") {
     using namespace effects::emitter_flag;
     const auto particle_of = [](std::uint32_t flags, int steps) {
