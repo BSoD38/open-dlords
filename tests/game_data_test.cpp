@@ -1,3 +1,11 @@
+#include "engine/assets/effect_textures.h"
+#include "engine/assets/install.h"
+#include "engine/assets/level_library.h"
+#include "engine/assets/model_library.h"
+#include "engine/assets/overworld.h"
+#include "engine/assets/scene_logic.h"
+#include "engine/assets/tables.h"
+#include "engine/assets/textures.h"
 #include "engine/data/action_table.h"
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
@@ -35,6 +43,7 @@
 #include "engine/formats/text_pak.h"
 #include "engine/importer/import.h"
 #include "engine/level/acting_creature.h"
+#include "engine/level/actor.h"
 #include "engine/level/character_script.h"
 #include "engine/level/creature_animation.h"
 #include "engine/level/creatures.h"
@@ -77,6 +86,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <future>
 #include <limits>
 #include <map>
 #include <numbers>
@@ -5595,4 +5605,198 @@ TEST_CASE("game data: the two releases have the same kinds of particle emitter, 
     CHECK(!steam.textures.back().empty());
     steam.textures.pop_back();
     CHECK(steam.textures == collectors.textures);
+}
+
+namespace {
+
+// What the engine loads of an install, and what it reports on the way.
+struct LoadedGame {
+    explicit LoadedGame(const fs::path& root)
+        : install(root, [this](const std::string& message) { reports.push_back(message); }),
+          tables(odl::assets::Tables::read(install, imported_from(root))) {}
+
+    std::vector<std::string> reports;
+    odl::assets::Install install;
+    odl::assets::Tables tables;
+};
+
+} // namespace
+
+RELEASE_TEST_CASE("game data: every level loads as each segment has it, with the segment's objects, and by its name") {
+    for (const auto& root : install_dirs<Release>()) {
+        LoadedGame game(root);
+        const odl::assets::LevelLibrary levels(game.install, &game.tables);
+        const auto& segments = game.tables.segments.segments;
+        std::size_t with_other_objects = 0;
+        std::size_t without_files = 0;
+        std::size_t wearing_something = 0;
+        std::set<std::string> placed_names;
+        for (std::size_t segment = 0; segment < segments.size(); ++segment) {
+            for (std::size_t number = 1; number <= segments[segment].levels.size(); ++number) {
+                const auto& placed = segments[segment].levels[number - 1];
+                CAPTURE(segment);
+                CAPTURE(number);
+                const odl::assets::LevelPlace place{segment, number};
+                if (!game.install.find(placed.name + ".bsp")) {
+                    ++without_files;
+                    CHECK_THROWS_AS(levels.load(place), std::runtime_error);
+                    continue;
+                }
+                const auto level = levels.load(place);
+                CHECK(lower(level.name) == lower(placed.name));
+                CHECK(level.place == place);
+                CHECK(level.x == 1024.0 * placed.x);
+                CHECK(level.z == 1024.0 * placed.z);
+                CHECK(level.settings);
+                CHECK(level.textures.size() != 0);
+                CHECK(level.doors.size() == odl::level::doors_of(level.bsp).size());
+                CHECK(level.has_lightmaps ==
+                      (game.install.find(placed.name + ".lf") && game.install.find(placed.name + ".ls")));
+                CHECK(level.water.has_value() == (level.mesh.water_faces != 0));
+                if (level.water) {
+                    const auto expected = game.install.read("waterart/" + level.settings->water_texture);
+                    CHECK(level.water->reflection == odl::formats::read_bmp_with_alpha(expected));
+                }
+                if (game.install.find(placed.name + ".lgt")) {
+                    const auto of = [&](const char* extension) { return game.install.read(placed.name + extension); };
+                    const auto lights = LevelLights::parse(of(".lgt"), of(".rgb"), of(".int"));
+                    CHECK(level.lights == odl::level::point_lights(lights));
+                }
+
+                std::map<LevelObjects::Kind, std::size_t> in_file;
+                const auto file = game.install.read(placed.objects + ".bol");
+                for (const auto& object : LevelObjects::parse(file).objects) {
+                    ++in_file[object.kind];
+                }
+                CHECK(level.props.refused == 0);
+                CHECK(level.props.props.size() + level.props.without_model == in_file[LevelObjects::Kind::Prop]);
+                const auto& items = level.items;
+                CHECK(items.items.size() + items.refused + items.without_model == in_file[LevelObjects::Kind::Item]);
+                CHECK(level.creatures.creatures.size() <= in_file[LevelObjects::Kind::Monster]);
+
+                for (const auto& creature : level.creatures.creatures) {
+                    wearing_something += creature.gear.empty() ? 0 : 1;
+                    const auto kind = MonsterRecord::parse(game.tables.monsters->record(creature.kind));
+                    const auto script = odl::assets::character_script(game.install, game.tables, creature, kind);
+                    CHECK(script.has_value() == (kind.npc != 0 && odl::level::acts(creature)));
+                }
+                with_other_objects += lower(placed.objects) != lower(placed.name) ? 1 : 0;
+                placed_names.insert(lower(placed.name));
+            }
+        }
+        CHECK(with_other_objects == 15);
+        CHECK(wearing_something > 0);
+        CHECK(without_files == (is_steam_edition(root) ? 0 : 1));
+        for (std::size_t index = 0; index < levels.names().size(); ++index) {
+            CAPTURE(levels.names()[index]);
+            const auto level = levels.load(index);
+            CHECK(level.name == levels.names()[index]);
+            CHECK(level.place.has_value() == placed_names.contains(lower(level.name)));
+        }
+        CHECK(game.reports.empty());
+    }
+}
+
+RELEASE_TEST_CASE("game data: the tables are those of one import, and go without the files that a game lacks") {
+    for (const auto& root : install_dirs<Release>()) {
+        const LoadedGame game(root);
+        const auto& tables = game.tables;
+        CHECK(game.reports.empty());
+        CHECK(tables.prop_kinds);
+        CHECK(tables.monsters);
+        CHECK(tables.scripts);
+        for (const auto& source :
+             {tables.actions.source, tables.attachments.source, tables.bodies.source, tables.body_textures.source,
+              tables.effects.source, tables.item_models.source, tables.items.source, tables.prop_lights.source,
+              tables.segments.source, tables.sky_models.source, tables.sprite_kinds.source,
+              tables.texture_rules.source}) {
+            CHECK(source == tables.models.source);
+        }
+
+        const TemporaryDirectory executable_alone;
+        const auto executable = odl::importer::find_game_executable(root);
+        fs::copy_file(executable, executable_alone.path / executable.filename());
+        std::vector<std::string> reports;
+        const odl::assets::Install install(executable_alone.path,
+                                           [&](const std::string& message) { reports.push_back(message); });
+        const auto lacking = odl::assets::Tables::read(install, imported_from(root));
+        CHECK(lacking.models.source == tables.models.source);
+        CHECK(!lacking.prop_kinds);
+        CHECK(!lacking.monsters);
+        CHECK(!lacking.scripts);
+        CHECK(reports.size() == 3);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the scene tables load, and the textures of the sky, the water, the ground and the "
+                  "effects") {
+    for (const auto& root : install_dirs<Release>()) {
+        LoadedGame game(root);
+        const auto textures = odl::assets::sky_textures(game.install);
+        CHECK(textures.moon.width != 0);
+        for (std::size_t kind = 0; kind < 2; ++kind) {
+            CHECK(textures.clouds[kind].width != 0);
+            CHECK(textures.red_sky_clouds[kind].width != 0);
+        }
+        CHECK(odl::assets::water_textures(game.install, ""));
+        CHECK(odl::assets::ground_noise(game.install).width != 0);
+        CHECK(!odl::assets::road_textures(game.install).empty());
+        CHECK_NOTHROW(odl::assets::overworld_files(game.install));
+
+        const odl::assets::EffectTextures effects(game.install, game.tables.effects);
+        std::size_t loaded = 0;
+        for (std::size_t number = 0; number < effects.frame_counts().size(); ++number) {
+            if (const auto count = effects.frame_counts()[number]; count != 0) {
+                CAPTURE(number);
+                CHECK(effects.load(number).size() == count);
+                ++loaded;
+            }
+        }
+        CHECK(loaded > 50);
+        CHECK(game.reports.empty());
+
+        const auto& segments = game.tables.segments.segments;
+        for (std::size_t segment = 0; segment < segments.size(); ++segment) {
+            const auto number = (segment < 10 ? "0" : "") + std::to_string(segment);
+            CAPTURE(segment);
+            CHECK(odl::assets::scene_logic(game.install, segment).has_value() ==
+                  game.install.find("d6boun" + number + ".dat").has_value());
+        }
+    }
+}
+
+RELEASE_TEST_CASE("game data: the models of the tables that the game has files for load, and those of the sky") {
+    for (const auto& root : install_dirs<Release>()) {
+        LoadedGame game(root);
+        const odl::assets::ModelLibrary library(game.install, game.tables);
+        const auto has_file = [&](const std::string& name) { return library.file_of(name).has_value(); };
+
+        // Whether `is_right` holds for every number below `count`, asked from several threads at once.
+        const auto all_right = [](std::size_t count, const auto& is_right) {
+            constexpr std::size_t threads = 6;
+            std::vector<std::future<bool>> parts;
+            for (std::size_t first = 0; first < threads; ++first) {
+                parts.push_back(std::async(std::launch::async, [=, &is_right] {
+                    bool right = true;
+                    for (auto number = first; number < count; number += threads) {
+                        right = is_right(number) && right;
+                    }
+                    return right;
+                }));
+            }
+            return std::ranges::all_of(parts, [](auto& part) { return part.get(); });
+        };
+        const auto& models = game.tables.models.models;
+        CHECK(all_right(models.size(), [&](std::size_t number) {
+            return library.load_model(number).has_value() == has_file(models[number].file);
+        }));
+        const auto& bodies = game.tables.bodies.bodies;
+        CHECK(all_right(bodies.size(), [&](std::size_t body) {
+            return library.load_body(body).has_value() == has_file(bodies[body].model.file);
+        }));
+        const auto sky = library.load_sky_models();
+        CHECK(sky.of_file.size() == game.tables.sky_models.files.size());
+        CHECK(std::ranges::all_of(sky.of_file, [&](const auto& index) { return index && *index < sky.models.size(); }));
+        CHECK(sky.models.empty() == !is_steam_edition(root));
+    }
 }

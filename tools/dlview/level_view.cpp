@@ -2,14 +2,17 @@
 
 #include "aim.h"
 #include "fly.h"
-#include "game_files.h"
 #include "launched_effects.h"
-#include "level_library.h"
-#include "model_library.h"
+#include "report.h"
 #include "sky_view.h"
 #include "timing.h"
 #include "window.h"
 
+#include "engine/assets/install.h"
+#include "engine/assets/level_library.h"
+#include "engine/assets/model_library.h"
+#include "engine/assets/scene_logic.h"
+#include "engine/assets/tables.h"
 #include "engine/data/segment_table.h"
 #include "engine/formats/data_tables.h"
 #include "engine/formats/io.h"
@@ -64,24 +67,43 @@ constexpr float reach = 640.0F;
 // The game runs the emitter of a prop it has just made for this long (1.5C `0050bd00`).
 constexpr float prop_emitter_warm_up_seconds = 3.0F;
 
+// What is read of the game.
+struct Game {
+    explicit Game(const LevelOptions& options)
+        : install(options.game_dir, report),
+          tables(options.props ? std::optional(assets::Tables::read(install, options.import_dir)) : std::nullopt) {
+        if (tables) {
+            models.emplace(install, *tables);
+        }
+    }
+
+    assets::Install install;
+    // None of the tables and the models when the props are not wanted.
+    std::optional<assets::Tables> tables;
+    std::optional<assets::ModelLibrary> models;
+    assets::LevelLibrary levels{install, tables ? &*tables : nullptr};
+};
+
 // The level on show and the camera in it.
 class Stage {
 public:
-    // `models` is null when the props are not wanted.
     Stage(render::LevelRenderer& renderer, render::ModelRenderer& prop_renderer, SkyView& sky,
-          render::BillboardRenderer& billboards, render::ModelRenderer& effect_models, const LevelLibrary& library,
-          const ModelLibrary* models, const LevelOptions& options)
+          render::BillboardRenderer& billboards, render::ModelRenderer& effect_models, const Game& game,
+          const LevelOptions& options)
         : monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
           water_shown(options.water),
           party_light_shown(options.party_light), fog_shown(options.fog), sky_shown(options.sky),
           noticed(options.noticed),
-          weather(library.steam_release() ? std::min(options.weather, sky::weather_count - 1) : sky::fair_weather),
-          renderer_(renderer), prop_renderer_(prop_renderer), sky_(sky), library_(library), models_(models),
-          options_(options), lens_(library.steam_release(), options.field_of_view),
-          party_light_(library.steam_release() ? level::steam_party_light : level::collectors_party_light) {
+          renderer_(renderer), prop_renderer_(prop_renderer), sky_(sky), install_(game.install), library_(game.levels),
+          tables_(game.tables ? &*game.tables : nullptr), models_(game.models ? &*game.models : nullptr),
+          options_(options), steam_release_(install_.is_steam_release()), lens_(steam_release_, options.field_of_view),
+          party_light_(steam_release_ ? level::steam_party_light : level::collectors_party_light) {
+        if (steam_release_) {
+            weather = std::min(options.weather, sky::weather_count - 1);
+        }
         if (models_ != nullptr) {
-            effects_.emplace(options.game_dir, options.import_dir, billboards, effect_models, models_);
-            sky_.load_models(*models_);
+            effects_.emplace(install_, tables_->effects, billboards, effect_models, models_);
+            sky_.load_models(*tables_, *models_);
         }
     }
 
@@ -104,8 +126,8 @@ public:
         level_ = library_.load(index);
         index_ = index;
         load_events();
-        simulation_.emplace(level_.solids, level_.navigation,
-                            level::MovingDoors(level_.solids, level_.doors, options_.doors), level_number(), flags_,
+        simulation_.emplace(level_.bsp, level_.navigation,
+                            level::MovingDoors(level_.bsp, level_.doors, options_.doors), level_number(), flags_,
                             events_ ? &*events_ : nullptr);
         if (effects_) {
             effects_->clear();
@@ -123,10 +145,10 @@ public:
         has_water_ = level_.water.has_value();
         level_.water.reset();
         fog_ = fog_of_the_level();
-        under_the_sky_ = library_.segments() != nullptr && level_.home &&
-                         sky::over_level(*library_.segments(), level_.home->segment, level_.home->number);
-        if (where_the_options_say && options_.waypoint && *options_.waypoint >= level_.waypoints.size()) {
-            throw std::runtime_error(level_.name + " has " + std::to_string(level_.waypoints.size()) + " waypoints");
+        under_the_sky_ =
+            level_.place && sky::over_level(tables_->segments, level_.place->segment, level_.place->number);
+        if (where_the_options_say && options_.waypoint && *options_.waypoint >= waypoints().size()) {
+            throw std::runtime_error(level_.name + " has " + std::to_string(waypoints().size()) + " waypoints");
         }
         move_camera_to(where_the_options_say && options_.waypoint ? *options_.waypoint : first_linked_waypoint());
         if (where_the_options_say) {
@@ -153,7 +175,7 @@ public:
                 show(wanted, false);
                 return;
             } catch (const std::exception& error) {
-                std::cerr << "dlview: " << names[wanted] << " cannot be shown: " << error.what() << '\n';
+                report(names[wanted] + " cannot be shown: " + error.what());
             }
         }
         throw std::runtime_error("no level can be shown");
@@ -185,10 +207,10 @@ public:
         const auto to_clip = camera.to_clip(lens_, aspect(extent));
         const formats::Vec3 feet{camera.position.x, camera.position.y - camera_height_over_feet, camera.position.z};
         if (sky_shown && under_the_sky_) {
-            const auto& home = *level_.home;
             sky_.draw(commands, extent, camera.view_projection(lens_, aspect(extent)),
-                      {home.segment, home.x + double{camera.position.x} * level::world_units_per_level_unit,
-                       home.z + double{camera.position.z} * level::world_units_per_level_unit, hour(), daylight(),
+                      {level_.place->segment,
+                       level_.x + double{camera.position.x} * level::world_units_per_level_unit,
+                       level_.z + double{camera.position.z} * level::world_units_per_level_unit, hour(), daylight(),
                        weather, fog_colour()});
         }
         const auto lit_effects =
@@ -196,7 +218,7 @@ public:
         renderer_.fog = fog_shown ? fog_ : std::nullopt;
         renderer_.lights.clear();
         if (party_light_shown) {
-            renderer_.lights.push_back(party_light_.on_walls(level_.solids, feet, camera.yaw, flicker_, placements()));
+            renderer_.lights.push_back(party_light_.on_walls(level_.bsp, feet, camera.yaw, flicker_, placements()));
         }
         for (const auto& lit : lit_effects) {
             renderer_.lights.push_back(lit.light.on_walls(lit.position));
@@ -311,7 +333,7 @@ public:
     }
 
     void step_weather(bool forwards) {
-        if (!library_.steam_release()) {
+        if (!steam_release_) {
             return;
         }
         weather = (weather + (forwards ? 1 : sky::weather_count - 1)) % sky::weather_count;
@@ -376,22 +398,27 @@ public:
     // Places the camera at a waypoint, looking along its first link; at the centre of a level without any.
     void move_camera_to(std::size_t waypoint) {
         camera = {};
-        if (level_.waypoints.empty()) {
-            camera.position = level_.centre;
+        if (waypoints().empty()) {
+            if (!level_.bsp.models.empty()) {
+                const auto& walls = level_.bsp.models.front();
+                camera.position = (glm::vec3(walls.mins.x, walls.mins.y, walls.mins.z) +
+                                   glm::vec3(walls.maxs.x, walls.maxs.y, walls.maxs.z)) * 0.5F;
+            }
             waypoint_ = 0;
             return;
         }
-        waypoint_ = waypoint % level_.waypoints.size();
-        const auto& here = level_.waypoints[waypoint_];
-        camera.position = here.position + glm::vec3(0.0F, camera_height_over_waypoint, 0.0F);
-        if (!here.links.empty()) {
-            const auto next = level_.waypoints[here.links.front()].position;
-            camera.face({next.x, camera.position.y, next.z});
+        waypoint_ = waypoint % waypoints().size();
+        const auto& here = waypoints()[waypoint_];
+        camera.position = glm::vec3(here.position.x, here.position.y, here.position.z) +
+                          glm::vec3(0.0F, camera_height_over_waypoint, 0.0F);
+        if (const auto next = first_link_of(here)) {
+            const auto& there = waypoints()[*next].position;
+            camera.face({there.x, camera.position.y, there.z});
         }
     }
 
     void step_waypoint(bool forwards) {
-        const auto count = level_.waypoints.size();
+        const auto count = waypoints().size();
         if (count != 0) {
             move_camera_to((waypoint_ + (forwards ? 1 : count - 1)) % count);
         }
@@ -462,7 +489,7 @@ public:
         }
         if (under_the_sky_) {
             shown += sky_shown ? ", under the sky" : ", sky hidden";
-            if (library_.steam_release()) {
+            if (steam_release_) {
                 shown += ", weather " + std::to_string(weather);
             }
         }
@@ -472,10 +499,18 @@ public:
     }
 
 private:
+    const std::vector<formats::LevelNavigation::Node>& waypoints() const { return level_.navigation.nodes; }
+
+    static std::optional<std::size_t> first_link_of(const formats::LevelNavigation::Node& waypoint) {
+        const auto link = std::ranges::find_if(
+            waypoint.links, [](std::int16_t to) { return to != formats::LevelNavigation::none; });
+        return link != waypoint.links.end() ? std::optional(static_cast<std::size_t>(*link)) : std::nullopt;
+    }
+
     // Some levels begin with waypoints that nothing leads to, outside their walls.
     std::size_t first_linked_waypoint() const {
-        for (std::size_t i = 0; i < level_.waypoints.size(); ++i) {
-            if (!level_.waypoints[i].links.empty()) {
+        for (std::size_t i = 0; i < waypoints().size(); ++i) {
+            if (first_link_of(waypoints()[i])) {
                 return i;
             }
         }
@@ -511,7 +546,7 @@ private:
                     model->pose = model->shape.initial_pose();
                 }
             } catch (const std::exception& error) {
-                std::cerr << "dlview: " << what << ' ' << number << ": " << error.what() << '\n';
+                report(std::string(what) + ' ' + std::to_string(number) + ": " + error.what());
                 model.reset();
             }
             found = models.emplace(number, std::move(model)).first;
@@ -569,7 +604,7 @@ private:
         prop_renderer_.clear();
         first_monster_ = 0;
         first_item_ = 0;
-        if (models_ == nullptr || !library_.prop_kinds()) {
+        if (models_ == nullptr || !tables_->prop_kinds) {
             return;
         }
         LoadedModels models;
@@ -581,7 +616,7 @@ private:
                 try {
                     model->animations = models_->prop_animations(number, model->shape.models.front());
                 } catch (const std::exception& error) {
-                    std::cerr << "dlview: the animations of model " << number << ": " << error.what() << '\n';
+                    report("the animations of model " + std::to_string(number) + ": " + error.what());
                 }
             }
             return model;
@@ -590,24 +625,24 @@ private:
         lights_ = level_.lights;
         for (const auto& prop : level_.props.props) {
             const auto* model = model_of(prop.model);
-            const auto kind = formats::PropRecord::parse(library_.prop_kinds()->record(prop.kind));
+            const auto kind = formats::PropRecord::parse(tables_->prop_kinds->record(prop.kind));
             const auto bone_position = [&](std::string_view bone) {
                 return model != nullptr ? level::bone_world_position(model->shape, model->pose, prop.transform, bone)
                                         : std::nullopt;
             };
-            const auto carried = level::carried_lights(models_->prop_lights(), prop, kind, bone_position);
+            const auto carried = level::carried_lights(tables_->prop_lights, prop, kind, bone_position);
             lights_.insert(lights_.end(), carried.begin(), carried.end());
-            for (const auto& light : level::wall_lights(models_->prop_lights(), prop, kind, bone_position)) {
-                level::paint(level_.mesh, level_.solids, light);
+            for (const auto& light : level::wall_lights(tables_->prop_lights, prop, kind, bone_position)) {
+                level::paint(level_.mesh, level_.bsp, light);
             }
-            if (const auto emitter = level::carried_emitter(models_->prop_lights(), prop, kind, bone_position)) {
+            if (const auto emitter = level::carried_emitter(tables_->prop_lights, prop, kind, bone_position)) {
                 effects_->add_emitter(*emitter);
             }
         }
 
-        const auto report = [&](std::size_t number, const char* what) {
+        const auto report_missing = [&](std::size_t number, const std::string& what) {
             if (number != 0) {
-                std::cerr << "dlview: " << level_.name << ": " << number << ' ' << what << '\n';
+                report(level_.name + ": " + std::to_string(number) + ' ' + what);
             }
         };
         std::size_t left_out = level_.props.refused + level_.props.without_model;
@@ -627,13 +662,13 @@ private:
                 continue;
             }
             stand(*model, prop.transform,
-                  models_->prop_lights().factors_of(prop.kind, models_->models().model(prop.model)), &moving_props_);
+                  tables_->prop_lights.factors_of(prop.kind, tables_->models.model(prop.model)), &moving_props_);
             const auto shown_by = [&](std::size_t number, const std::optional<level::BoundingSphere>& sphere) {
                 return level::PropModel{&prop_renderer_.drawable(number), &animations_of(number), sphere};
             };
             const auto& sphere = lit_props_.back().sphere;
             prop_spheres_.emplace_back(prop.object, sphere);
-            made.push_back({prop, formats::PropRecord::parse(library_.prop_kinds()->record(prop.kind)),
+            made.push_back({prop, formats::PropRecord::parse(tables_->prop_kinds->record(prop.kind)),
                             shown_by(*model->number, sphere)});
             made_models.push_back({props_in_the_viewers_light_.size() - 1, *model->number});
             if (auto* second = prop.second_model ? model_of(*prop.second_model) : nullptr) {
@@ -645,9 +680,9 @@ private:
             active_props_.push_back(made_models[index]);
         }
         first_monster_ = props_in_the_viewers_light_.size();
-        report(left_out, "props left out, they cannot be made or their models shown");
+        report_missing(left_out, "props left out, they cannot be made or their models shown");
 
-        const auto& usual = models_->prop_lights().usual;
+        const auto& usual = tables_->prop_lights.usual;
         LoadedModels bodies;
         // By the body and its texture swaps.
         std::map<std::pair<std::size_t, std::vector<data::TextureSwap>>, LoadedModels> dressed_bodies;
@@ -661,9 +696,9 @@ private:
         std::map<std::size_t, std::set<std::uint8_t>> played;
         std::vector<std::optional<std::size_t>> actors;
         for (const auto& creature : level_.creatures.creatures) {
-            const auto kind = formats::MonsterRecord::parse(library_.monsters()->record(creature.kind));
-            actors.push_back(simulation_->add_creature(creature, kind, script_of(creature, kind, library_.scripts()),
-                                                       models_->actions()));
+            const auto kind = formats::MonsterRecord::parse(tables_->monsters->record(creature.kind));
+            actors.push_back(simulation_->add_creature(
+                creature, kind, assets::character_script(install_, *tables_, creature, kind), tables_->actions));
             if (actors.back()) {
                 const auto& numbers = simulation_->actors()[*actors.back()].animations();
                 played[creature.body].insert(numbers.begin(), numbers.end());
@@ -672,7 +707,7 @@ private:
         const auto animate = [&](Loaded* model, std::size_t body) {
             if (const auto numbers = played.find(body);
                 model != nullptr && !model->number && !model->shape.models.empty() && numbers != played.end()) {
-                model->animations = models_->body_animations(body, models_->bodies().body(body).style,
+                model->animations = models_->body_animations(body, tables_->bodies.body(body).style,
                                                              model->shape.models.front(), numbers->second);
             }
         };
@@ -707,7 +742,7 @@ private:
                     bare_bodies_.emplace(monster, number_of(*bare, &moving_));
                 }
             }
-            const float body_scale = models_->bodies().body(creature.body).model.scale;
+            const float body_scale = tables_->bodies.body(creature.body).model.scale;
             for (const auto& attachment : creature.gear) {
                 if (!attachment.socket) {
                     auto* worn = loaded(worn_models[{attachment.model, creature.body}], attachment.model, "item model",
@@ -723,21 +758,21 @@ private:
                     }
                     continue;
                 }
-                const auto bone = body->shape.bone_of(models_->attachments().sockets[*attachment.socket]);
+                const auto bone = body->shape.bone_of(tables_->attachments.sockets[*attachment.socket]);
                 auto* model = bone ? item_model(attachment.model) : nullptr;
                 if (model == nullptr) {
                     ++pieces_skipped;
                     continue;
                 }
-                const float scale = models_->item_models().find(attachment.model)->scale;
+                const float scale = tables_->item_models.find(attachment.model)->scale;
                 pieces_.push_back(
                     {monster, number_of(*model, nullptr), bone, model::size_against_body(scale, body_scale)});
             }
         }
         first_item_ = props_in_the_viewers_light_.size();
-        report(left_out, "monsters left out, they cannot be made or their bodies shown");
-        report(pieces_skipped, "pieces of what the monsters wear left out: a body without the bone, or a model that"
-                               " cannot be shown");
+        report_missing(left_out, "monsters left out, they cannot be made or their bodies shown");
+        report_missing(pieces_skipped, "pieces of what the monsters wear left out: a body without the bone, or a "
+                                       "model that cannot be shown");
 
         left_out = level_.items.refused + level_.items.without_model;
         for (const auto& item : level_.items.items) {
@@ -748,7 +783,7 @@ private:
             }
             stand(*model, item.transform, usual, nullptr);
         }
-        report(left_out, "items left out, they cannot be made or their models shown");
+        report_missing(left_out, "items left out, they cannot be made or their models shown");
         props_ = props_in_the_viewers_light_;
         lasting_lights_ = lights_.size();
         find_lights_of_props();
@@ -760,20 +795,20 @@ private:
     // The three that follow are for a level of a segment.
     float daylight() const {
         const auto whole_hour = static_cast<std::size_t>(hour()) % data::SegmentTable::hours_per_day;
-        return library_.segments()->daylight_at(whole_hour, hour() - std::floor(hour()));
+        return tables_->segments.daylight_at(whole_hour, hour() - std::floor(hour()));
     }
 
     data::FogColour::Rgb fog_colour() const {
-        return sky::fog_colour(library_.segments()->fog_colours, level_.settings->fog_colour, daylight(), weather);
+        return sky::fog_colour(tables_->segments.fog_colours, level_.settings->fog_colour, daylight(), weather);
     }
 
     // By the hour and the release: the colour of a level under the sky follows the daylight.
     std::optional<level::Fog> fog_of_the_level() const {
-        if (library_.segments() == nullptr || !level_.settings) {
+        if (!level_.settings) {
             return std::nullopt;
         }
         return level::fog_of(*level_.settings, as_colour(fog_colour()),
-                             library_.steam_release() ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance);
+                             steam_release_ ? level::WallFogEnd::AsSet : level::WallFogEnd::ByViewDistance);
     }
 
     // The lights that join those of the level for a frame: the party's and those of the effects.
@@ -782,7 +817,7 @@ private:
         if (party_light_shown) {
             const formats::Vec3 at{camera.position.x, camera.position.y, camera.position.z};
             lights_.push_back(party_light_.on_objects(
-                level_.solids, {at.x, at.y - camera_height_over_feet, at.z}, at, placements()));
+                level_.bsp, {at.x, at.y - camera_height_over_feet, at.z}, at, placements()));
         }
         if (effects_) {
             for (const auto& lit : effects_->lights()) {
@@ -797,7 +832,7 @@ private:
         }
         gather_the_lights_of_the_frame();
         return LaunchedEffects::ModelLighting::of(
-            level::lighting_of(lights_, level_.solids, centre, radius, models_->prop_lights().usual, placements()),
+            level::lighting_of(lights_, level_.bsp, centre, radius, tables_->prop_lights.usual, placements()),
             lights_);
     }
 
@@ -812,7 +847,7 @@ private:
         // shortcut: a door cuts a light off or lets it through at once, fade it as for the props
         // when a lit emitter stands near one.
         for (const auto& light :
-             level::lights_in_reach(lights_, level_.solids, emitter * world_unit, world_unit, placements())) {
+             level::lights_in_reach(lights_, level_.bsp, emitter * world_unit, world_unit, placements())) {
             if (light.share > 0.0F) {
                 lighting.lights.push_back(lights_[light.source]);
             }
@@ -865,7 +900,7 @@ private:
     }
 
     // Among those of the segment, and what the scripts of characters know it by.
-    std::uint32_t level_number() const { return static_cast<std::uint32_t>(level_.home ? level_.home->number : 0); }
+    std::uint32_t level_number() const { return static_cast<std::uint32_t>(level_.place ? level_.place->number : 0); }
 
     std::optional<level::Member> member() const {
         return noticed ? std::optional(level::member_at(in_world_units(
@@ -876,10 +911,9 @@ private:
     void load_events() {
         events_.reset();
         flags_ = {};
-        scene_ = models_ != nullptr && level_.home ? scene_logic(options_.game_dir, level_.home->segment)
-                                                   : std::nullopt;
+        scene_ = level_.place ? assets::scene_logic(install_, level_.place->segment) : std::nullopt;
         if (scene_) {
-            events_.emplace(static_cast<std::int32_t>(level_.home->segment), std::move(scene_->tables),
+            events_.emplace(static_cast<std::int32_t>(level_.place->segment), std::move(scene_->tables),
                             scene_->scripts, flags_);
         }
     }
@@ -890,7 +924,7 @@ private:
         if (!std::exchange(actor.moved, false)) {
             return;
         }
-        const auto transform = glm::make_mat4(level::transform_of(actor.creature, models_->bodies()).data());
+        const auto transform = glm::make_mat4(level::transform_of(actor.creature, tables_->bodies).data());
         props_[monster.prop].transform = transform;
         props_in_the_viewers_light_[monster.prop].transform = transform;
         auto& prop = lit_props_[monster.prop];
@@ -908,7 +942,7 @@ private:
     }
 
     effects::Obstacle solids_in_the_way() const {
-        return [nearby = level::NearbyTrace(level_.solids, placements())](
+        return [nearby = level::NearbyTrace(level_.bsp, placements())](
                    const formats::Vec3& from, const formats::Vec3& to) mutable -> std::optional<formats::Vec3> {
             constexpr float scale = 1.0F / level::world_units_per_level_unit;
             const formats::Vec3 end{to.x * scale, to.y * scale, to.z * scale};
@@ -941,7 +975,7 @@ private:
                 const auto& [centre, radius] = *prop.sphere;
                 auto lit_by = prop.lit_by;
                 for (const auto& light :
-                     level::lights_in_reach(lights_of_the_frame(), level_.solids, centre, radius, placements())) {
+                     level::lights_in_reach(lights_of_the_frame(), level_.bsp, centre, radius, placements())) {
                     lit_by.push_back({lasting_lights_ + light.source, light.share});
                 }
                 lighting = level::lighting_by(lit_by, lights_, centre, radius, prop.factors);
@@ -1069,11 +1103,15 @@ private:
     render::LevelRenderer& renderer_;
     render::ModelRenderer& prop_renderer_;
     SkyView& sky_;
-    const LevelLibrary& library_;
-    const ModelLibrary* models_;
+    const assets::Install& install_;
+    const assets::LevelLibrary& library_;
+    // Null when the props are not wanted.
+    const assets::Tables* tables_;
+    const assets::ModelLibrary* models_;
     const LevelOptions& options_;
+    const bool steam_release_;
     Lens lens_;
-    Level level_;
+    assets::Level level_;
     // The props, from `first_monster_` on the monsters, and from `first_item_` on the items.
     std::vector<render::ModelRenderer::Instance> props_;
     std::vector<render::ModelRenderer::Instance> props_in_the_viewers_light_;
@@ -1122,7 +1160,7 @@ private:
     std::vector<Monster> acting_monsters_;
     // What has happened in the segment of the level on show, and what makes things happen there.
     level::WorldFlags flags_;
-    std::optional<SceneLogic> scene_;
+    std::optional<assets::SceneLogic> scene_;
     std::optional<level::SceneEvents> events_;
     // Of the level on show. It reads the level, the scene logic and the models.
     std::optional<level::Simulation> simulation_;
@@ -1148,7 +1186,7 @@ private:
     }
     void find_lights_of(LitProp& prop) const {
         if (prop.sphere) {
-            prop.in_reach = level::lights_in_reach(lasting_lights(), level_.solids, prop.sphere->centre,
+            prop.in_reach = level::lights_in_reach(lasting_lights(), level_.bsp, prop.sphere->centre,
                                                    prop.sphere->radius, placements());
         }
     }
@@ -1177,25 +1215,7 @@ void apply(const LevelOptions& options, render::LevelRenderer& renderer) {
     renderer.lightmap_offset = options.lightmaps_where_taken ? level::lightmap_correction : 0.0F;
 }
 
-std::optional<ModelLibrary> models_for(const LevelOptions& options) {
-    return options.props ? std::optional<ModelLibrary>(std::in_place, options.game_dir, options.import_dir) : std::nullopt;
-}
-
-// To be asked once the models are: making their library imports what the table is read from.
-std::optional<data::SegmentTable> segments_for(const LevelOptions& options) {
-    if (!options.props) {
-        return std::nullopt;
-    }
-    return data::SegmentTable::parse(formats::read_file(options.import_dir / data::SegmentTable::file_name));
-}
-
-LevelTables tables_of(const std::optional<ModelLibrary>& models) {
-    return models ? LevelTables{&models->models(), &models->bodies(), &models->items(), &models->item_models(),
-                                &models->attachments(), &models->body_textures()}
-                  : LevelTables{};
-}
-
-std::size_t first_level(const LevelLibrary& library, const LevelOptions& options) {
+std::size_t first_level(const assets::LevelLibrary& library, const LevelOptions& options) {
     if (library.names().empty()) {
         throw std::runtime_error("no levels in " + formats::text_of(options.game_dir));
     }
@@ -1205,19 +1225,17 @@ std::size_t first_level(const LevelLibrary& library, const LevelOptions& options
 } // namespace
 
 int shoot_level(const LevelOptions& options) {
-    const auto models = models_for(options);
-    const auto segments = segments_for(options);
-    const LevelLibrary library(options.game_dir, tables_of(models), segments ? &*segments : nullptr);
-    const auto index = first_level(library, options);
+    const Game game(options);
+    const auto index = first_level(game.levels, options);
     const render::Device device(options.device);
     render::OffscreenTarget target(device, options.size);
     render::LevelRenderer renderer(device, target.render_pass());
     render::ModelRenderer prop_renderer(device, target.render_pass());
     apply(options, renderer);
-    SkyView sky(device, target.render_pass(), options.game_dir, library.steam_release());
+    SkyView sky(device, target.render_pass(), game.install);
     render::BillboardRenderer billboards(device, target.render_pass());
     render::ModelRenderer effect_models(device, target.render_pass());
-    Stage stage(renderer, prop_renderer, sky, billboards, effect_models, library, models ? &*models : nullptr, options);
+    Stage stage(renderer, prop_renderer, sky, billboards, effect_models, game, options);
     stage.show(index, true);
     stage.advance(options.seconds);
     const auto image = target.render(
@@ -1234,10 +1252,8 @@ int shoot_level(const LevelOptions& options) {
 }
 
 int show_level(const LevelOptions& options) {
-    const auto models = models_for(options);
-    const auto segments = segments_for(options);
-    const LevelLibrary library(options.game_dir, tables_of(models), segments ? &*segments : nullptr);
-    const auto index = first_level(library, options);
+    const Game game(options);
+    const auto index = first_level(game.levels, options);
     const Sdl sdl;
     const Window window(options.size);
     const render::Device device(for_window(options.device, window));
@@ -1246,10 +1262,10 @@ int show_level(const LevelOptions& options) {
     render::LevelRenderer renderer(device, target.render_pass());
     render::ModelRenderer prop_renderer(device, target.render_pass());
     apply(options, renderer);
-    SkyView sky(device, target.render_pass(), options.game_dir, library.steam_release());
+    SkyView sky(device, target.render_pass(), game.install);
     render::BillboardRenderer billboards(device, target.render_pass());
     render::ModelRenderer effect_models(device, target.render_pass());
-    Stage stage(renderer, prop_renderer, sky, billboards, effect_models, library, models ? &*models : nullptr, options);
+    Stage stage(renderer, prop_renderer, sky, billboards, effect_models, game, options);
     stage.show(index, true);
 
     FlyingInput input(400.0F);

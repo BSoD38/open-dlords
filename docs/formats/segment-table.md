@@ -140,6 +140,10 @@ Every object id in the scene tables of the segments with levels names a record o
 object file that this table gives for its level: 721 ids in the Collector's Edition and 723
 in the Steam release, props for switches and traps and monsters for the rest.
 
+`odl::assets::LevelLibrary` loads a level as a segment has it, with that segment's object
+file. By its name alone it takes the segment whose object file is named like the level, or
+else the first segment that has the level.
+
 ## Settings of a segment
 
 Before the levels, a case of the loader calls three routines whose arguments are imported.

@@ -2,18 +2,22 @@
 
 #include "aim.h"
 #include "fly.h"
-#include "game_files.h"
 #include "launched_effects.h"
-#include "model_library.h"
+#include "report.h"
 #include "sky_view.h"
 #include "timing.h"
 #include "window.h"
 
+#include "engine/assets/install.h"
+#include "engine/assets/model_library.h"
+#include "engine/assets/overworld.h"
+#include "engine/assets/scene_logic.h"
+#include "engine/assets/tables.h"
+#include "engine/assets/textures.h"
 #include "engine/data/segment_table.h"
 #include "engine/formats/io.h"
 #include "engine/formats/image.h"
 #include "engine/formats/terrain_files.h"
-#include "engine/importer/import.h"
 #include "engine/level/gear.h"
 #include "engine/level/obstacles.h"
 #include "engine/level/props.h"
@@ -38,32 +42,22 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <exception>
 #include <iostream>
 #include <limits>
 #include <map>
-#include <memory>
 #include <numbers>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
-namespace fs = std::filesystem;
 using namespace odl;
 using formats::Terrain;
 
 namespace {
-
-constexpr std::string_view noise_folder = "terrmap";
-constexpr std::string_view noise_file = "RGBBUMPMAP.BMP";
-constexpr std::string_view road_folder = "roadway";
-constexpr std::string_view road_textures = "roadway.al8";
-constexpr std::string_view prop_kinds = "D6PROP.DAT";
-constexpr std::string_view monster_kinds = "D6MONS.DAT";
-constexpr std::string_view character_scripts = "NPCDATA.PAK";
 
 // The overworld is the game's segment 0.
 constexpr std::size_t overworld_segment = 0;
@@ -78,104 +72,35 @@ constexpr double min_view_distance = 8.0 * Terrain::cell_size;
 constexpr double max_view_distance = 4096.0 * Terrain::cell_size;
 constexpr double block_size = Terrain::block_size;
 
-data::SegmentTable segments_of(const TerrainOptions& options) {
-    if (importer::import_needed(options.game_dir, options.import_dir)) {
-        fs::create_directories(options.import_dir);
-        importer::import_game(options.game_dir, options.import_dir);
+// What is read of the game.
+struct Game {
+    explicit Game(const TerrainOptions& options)
+        : install(options.game_dir, report), tables(assets::Tables::read(install, options.import_dir)) {
+        try {
+            models.emplace(install, tables);
+        } catch (const std::exception& error) {
+            report(std::string("no models, ") + error.what());
+        }
     }
-    return data::SegmentTable::parse(formats::read_file(options.import_dir / data::SegmentTable::file_name));
-}
 
-// What the scenery is made by. Nothing, with a word on why, for a game whose models cannot be
-// had.
-std::optional<terrain::ScenerySource> scenery_source(const TerrainOptions& options, const terrain::Rules& rules,
-                                                     std::shared_ptr<const ModelLibrary>& models) {
-    if (!options.props) {
-        return std::nullopt;
-    }
-    try {
-        const auto kinds = formats::find_file_ignoring_case(options.game_dir, prop_kinds);
-        if (!kinds) {
-            throw std::runtime_error("no " + std::string(prop_kinds) + " in " + formats::text_of(options.game_dir));
-        }
-        models = std::make_shared<const ModelLibrary>(options.game_dir, options.import_dir);
-        std::function<std::optional<formats::Image>(std::size_t)> sprite;
-        if (options.cover) {
-            sprite = [models](std::size_t kind) -> std::optional<formats::Image> {
-                const auto& file = models->sprite_kinds().kind(kind).file;
-                try {
-                    return models->sprite(file);
-                } catch (const std::exception& error) {
-                    std::cerr << "dlview: the sprite " << file << " of the ground cover: " << error.what() << '\n';
-                    return std::nullopt;
-                }
-            };
-        }
-        using Read = std::optional<model::Drawable> (ModelLibrary::*)(std::size_t) const;
-        const auto reading = [models](Read read, const char* what) {
-            return [models, read, what](std::size_t number) -> std::optional<model::Drawable> {
-                try {
-                    if (auto drawable = ((*models).*read)(number)) {
-                        return drawable;
-                    }
-                    std::cerr << "dlview: " << what << ' ' << number << ": the game has no file for it\n";
-                } catch (const std::exception& error) {
-                    std::cerr << "dlview: " << what << ' ' << number << ": " << error.what() << '\n';
-                }
-                return std::nullopt;
-            };
-        };
-        std::optional<terrain::ScenerySource::Inhabitants> inhabitants;
-        if (options.monsters || options.items) {
-            const auto monsters = formats::find_file_ignoring_case(options.game_dir, monster_kinds);
-            if (!monsters) {
-                throw std::runtime_error("no " + std::string(monster_kinds) + " in " +
-                                         formats::text_of(options.game_dir));
-            }
-            inhabitants = terrain::ScenerySource::Inhabitants{
-                formats::RecordTable::parse(formats::read_file(*monsters), formats::MonsterRecord::size),
-                models->bodies(),
-                models->items(),
-                models->item_models(),
-                reading(&ModelLibrary::load_body, "body"),
-                reading(&ModelLibrary::load_item_model, "item model"),
-                models->attachments(),
-                [models](std::size_t model, std::size_t body) -> std::optional<model::Drawable> {
-                    try {
-                        return models->load_worn(model, body);
-                    } catch (const std::exception& error) {
-                        std::cerr << "dlview: item model " << model << " on body " << body << ": " << error.what()
-                                  << '\n';
-                        return std::nullopt;
-                    }
-                },
-                models->body_textures(),
-                [models](std::size_t body, const std::vector<data::TextureSwap>& swaps)
-                    -> std::optional<model::Drawable> {
-                    try {
-                        return models->load_dressed_body(body, swaps);
-                    } catch (const std::exception& error) {
-                        std::cerr << "dlview: body " << body << " as a monster is dressed: " << error.what() << '\n';
-                        return std::nullopt;
-                    }
-                }};
-        }
-        return terrain::ScenerySource{
-            formats::RecordTable::parse(formats::read_file(*kinds), formats::PropRecord::size), models->models(),
-            reading(&ModelLibrary::load_model, "model"), models->sprite_kinds().kinds, std::move(sprite), rules,
-            models->prop_lights(), std::move(inhabitants)};
-    } catch (const std::exception& error) {
-        std::cerr << "dlview: no scenery, " << error.what() << '\n';
-        return std::nullopt;
-    }
-}
+    assets::Install install;
+    assets::Tables tables;
+    std::optional<assets::ModelLibrary> models;
+};
 
-fs::path terrain_folder(const fs::path& game_dir) {
-    const auto folder = formats::TerrainFiles::find(game_dir);
-    if (!folder) {
-        throw std::runtime_error("no overworld in " + formats::text_of(game_dir));
+// What the scenery is made by, as far as it is wanted.
+std::optional<terrain::ScenerySource> scenery_source(const Game& game, const TerrainOptions& options,
+                                                     const terrain::Rules& rules) {
+    auto source = options.props && game.models
+                      ? assets::scenery_source(game.install, game.tables, *game.models, rules)
+                      : std::nullopt;
+    if (source && !options.cover) {
+        source->sprite = nullptr;
     }
-    return *folder;
+    if (source && !options.monsters && !options.items) {
+        source->inhabitants.reset();
+    }
+    return source;
 }
 
 terrain::BlockSource block_source(const formats::TerrainFiles& files, const TerrainOptions& options) {
@@ -190,38 +115,31 @@ terrain::BlockSource block_source(const formats::TerrainFiles& files, const Terr
 class Stage {
 public:
     Stage(render::TerrainRenderer& renderer, render::SceneryRenderer& scenery, SkyView& sky,
-          render::BillboardRenderer& billboards, render::ModelRenderer& effect_models, const TerrainOptions& options)
+          render::BillboardRenderer& billboards, render::ModelRenderer& effect_models, const Game& game,
+          const TerrainOptions& options)
         : water_shown(options.water), cover_shown(options.cover), placed_shown(options.placed),
           monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
           fog_shown(options.fog), party_light_shown(options.party_light),
           sky_shown(options.sky), noticed(options.noticed),
           hour(std::clamp(options.hour, 0.0F, 24.0F)),
-          steam_release_(is_steam_release(options.game_dir)),
+          steam_release_(game.install.is_steam_release()),
           weather(steam_release_ ? std::min(options.weather, sky::weather_count - 1) : sky::fair_weather),
-          renderer_(renderer), scenery_(scenery), sky_(sky), files_(terrain_folder(options.game_dir)),
-          segments_(segments_of(options)),
+          renderer_(renderer), scenery_(scenery), sky_(sky), install_(game.install), tables_(game.tables),
+          files_(assets::overworld_files(install_)),
           rules_(steam_release_ ? terrain::steam_rules : terrain::collectors_rules),
           party_light_(steam_release_ ? terrain::steam_party_light : terrain::collectors_party_light),
           lens_(steam_release_, options.field_of_view),
-          loader_(block_source(files_, options),
-                  formats::read_indexed_bmp(read_in(options.game_dir, noise_folder, noise_file)),
-                  with_inhabitants(scenery_source(options, rules_, models_), options)),
-          effects_(options.game_dir, options.import_dir, billboards, effect_models, models_.get()) {
-        has_props_ = models_ != nullptr;
-        if (models_) {
-            scenery_.rules = rules_;
-            scenery_.factors = models_->prop_lights().usual;
+          loader_(block_source(files_, options), assets::ground_noise(install_),
+                  with_inhabitants(scenery_source(game, options, rules_), game, options)),
+          effects_(install_, tables_.effects, billboards, effect_models,
+                   options.props && game.models ? &*game.models : nullptr) {
+        has_props_ = options.props && game.models && tables_.prop_kinds;
+        scenery_.rules = rules_;
+        scenery_.factors = tables_.prop_lights.usual;
+        if (game.models) {
+            sky_.load_models(tables_, *game.models);
         }
-        try {
-            if (models_) {
-                sky_.load_models(*models_);
-            } else {
-                sky_.load_models(ModelLibrary(options.game_dir, options.import_dir));
-            }
-        } catch (const std::exception& error) {
-            std::cerr << "dlview: no models in the sky, " << error.what() << '\n';
-        }
-        const auto& segment = segments_.segment(overworld_segment);
+        const auto& segment = tables_.segments.segment(overworld_segment);
         if (!segment.settings || !segment.settings->terrain) {
             throw std::runtime_error("the imported segments have no overworld");
         }
@@ -235,8 +153,8 @@ public:
             arrivals_.push_back(*segment.arrival);
         }
 
-        const auto roads = frames_of(read_in(options.game_dir, road_folder, road_textures));
-        const auto water = water_textures(options.game_dir, settings_.water_texture);
+        const auto roads = assets::road_textures(install_);
+        const auto water = assets::water_textures(install_, settings_.water_texture);
         has_water_ = water.has_value();
         renderer_.load({static_cast<std::uint32_t>(files_.textures().textures.size()),
                         static_cast<std::uint32_t>(formats::TerrainTextureIndex::texture_size), roads,
@@ -439,7 +357,7 @@ public:
                 scenery_.set_dressed_body(dressed.body, std::move(dressed.swaps), std::move(dressed.drawable));
             }
             for (const auto& image : block.images) {
-                const float sway = models_->sprite_kinds().kind(image.kind).sway;
+                const float sway = tables_.sprite_kinds.kind(image.kind).sway;
                 scenery_.set_sprite_kind(image.kind, image.image, sway);
             }
             if (distances[block.number] <= far + unload_margin) {
@@ -468,7 +386,7 @@ public:
                 std::vector<level::SolidProp> solid;
                 for (const auto* scenery : {&block.scenery, &block.placed}) {
                     for (const auto& prop : scenery->props) {
-                        const auto kind = formats::PropRecord::parse(prop_kinds_.record(prop.kind));
+                        const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
                         // shortcut: one whose model moves blocks where it was at first, have it
                         // follow as in a level once one stands in somebody's way.
                         const auto& model = scenery_.model(prop.model);
@@ -576,7 +494,7 @@ public:
             lights.push_back({light.position, light.range, light.colour, false, light.special});
         }
         return LaunchedEffects::ModelLighting::of(
-            level::lighting_of(lights, {}, centre, radius, models_->prop_lights().usual), lights);
+            level::lighting_of(lights, {}, centre, radius, tables_.prop_lights.usual), lights);
     }
 
     // After a frame was drawn: how many of the loaded blocks were visible, and of their props.
@@ -724,21 +642,11 @@ private:
 
     // Makes the monsters that act, and has the loader bring what they play.
     std::optional<terrain::ScenerySource> with_inhabitants(std::optional<terrain::ScenerySource> source,
-                                                           const TerrainOptions& options) {
+                                                           const Game& game, const TerrainOptions& options) {
         if (!source || !source->inhabitants || !options.monsters) {
             return source;
         }
-        prop_kinds_ = source->kinds;
-        auto& tables = *source->inhabitants;
-        std::optional<formats::NpcPak> scripts;
-        try {
-            if (const auto file = formats::find_file_ignoring_case(options.game_dir, character_scripts)) {
-                scripts = formats::NpcPak::parse(formats::read_file(*file));
-            }
-        } catch (const std::exception& error) {
-            std::cerr << "dlview: the characters do nothing, " << error.what() << '\n';
-        }
-        scene_ = scene_logic(options.game_dir, overworld_segment);
+        scene_ = assets::scene_logic(install_, overworld_segment);
         if (scene_) {
             events_.emplace(static_cast<std::int32_t>(overworld_segment), std::move(scene_->tables), scene_->scripts,
                             flags_);
@@ -749,30 +657,29 @@ private:
             },
             [this](const formats::Vec3& feet) { return land_.under_water(feet); }, flags_,
             events_ ? &*events_ : nullptr);
-        const level::GearTables gear{models_->items(), models_->item_models(), models_->attachments(),
-                                     models_->body_textures()};
+        const auto gear = tables_.gear();
         std::map<std::size_t, std::set<std::uint8_t>> played;
         const auto ground = [this](float x, float z) { return static_cast<float>(land_.height_at(x, z)); };
         for (const auto& [block, creature] :
-             terrain::placed_creatures_of(files_.placements(), tables.monsters, tables.bodies, &gear, ground)) {
-            const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature.kind));
-            if (const auto actor = simulation_->add_creature(creature, kind, script_of(creature, kind, scripts),
-                                                             models_->actions())) {
+             terrain::placed_creatures_of(files_.placements(), *tables_.monsters, tables_.bodies, &gear, ground)) {
+            const auto kind = formats::MonsterRecord::parse(tables_.monsters->record(creature.kind));
+            if (const auto actor = simulation_->add_creature(
+                    creature, kind, assets::character_script(install_, tables_, creature, kind), tables_.actions)) {
                 const auto& numbers = simulation_->actors()[*actor].animations();
                 played[creature.body].insert(numbers.begin(), numbers.end());
                 inhabitants_.push_back({*actor, static_cast<std::uint32_t>(block)});
             }
         }
-        tables.animations = [models = models_, played = std::move(played)](std::size_t body,
-                                                                           const model::Model& model) {
+        source->inhabitants->animations = [&game, played = std::move(played)](std::size_t body,
+                                                                              const model::Model& model) {
             const auto numbers = played.find(body);
             if (numbers == played.end()) {
                 return model::AnimationSet{};
             }
             try {
-                return models->body_animations(body, models->bodies().body(body).style, model, numbers->second);
+                return game.models->body_animations(body, game.tables.bodies.body(body).style, model, numbers->second);
             } catch (const std::exception& error) {
-                std::cerr << "dlview: the animations of body " << body << ": " << error.what() << '\n';
+                report("the animations of body " + std::to_string(body) + ": " + error.what());
                 return model::AnimationSet{};
             }
         };
@@ -864,7 +771,7 @@ private:
         const auto& actor = actor_of(inhabitant);
         const auto& creature = actor.creature;
         monster.position = creature.position;
-        monster.transform = level::transform_of(creature, models_->bodies());
+        monster.transform = level::transform_of(creature, tables_.bodies);
         if (!actor.is_seen()) {
             std::fill_n(monster.transform.begin(), 12, 0.0F);
         }
@@ -913,7 +820,7 @@ private:
 
     float daylight() const {
         const auto whole_hour = static_cast<std::size_t>(hour) % data::SegmentTable::hours_per_day;
-        return segments_.daylight_at(whole_hour, hour - std::floor(hour));
+        return tables_.segments.daylight_at(whole_hour, hour - std::floor(hour));
     }
 
     data::SegmentSettings settings_now() const {
@@ -921,7 +828,7 @@ private:
     }
 
     data::FogColour::Rgb fog_colour_now() const {
-        return sky::fog_colour(segments_.fog_colours, settings_now().fog_colour, daylight(), weather);
+        return sky::fog_colour(tables_.segments.fog_colours, settings_now().fog_colour, daylight(), weather);
     }
 
     level::Fog fog_now() const {
@@ -939,8 +846,8 @@ private:
     render::TerrainRenderer& renderer_;
     render::SceneryRenderer& scenery_;
     SkyView& sky_;
-    // What the loader reads the models of the scenery by; none without scenery.
-    std::shared_ptr<const ModelLibrary> models_;
+    const assets::Install& install_;
+    const assets::Tables& tables_;
     bool has_props_ = false;
     std::size_t props_left_out_ = 0;
     std::size_t monsters_left_out_ = 0;
@@ -948,7 +855,6 @@ private:
     std::size_t items_left_out_ = 0;
     std::size_t sprites_left_out_ = 0;
     formats::TerrainFiles files_;
-    data::SegmentTable segments_;
     terrain::Rules rules_;
     terrain::PartyLight party_light_;
     Lens lens_;
@@ -966,12 +872,11 @@ private:
     std::vector<Inhabitant> inhabitants_;
     // What has happened in the overworld, and what makes things happen there.
     level::WorldFlags flags_;
-    std::optional<SceneLogic> scene_;
+    std::optional<assets::SceneLogic> scene_;
     std::optional<level::SceneEvents> events_;
     // None where the monsters are not shown. What they collide with of the props are those of the
     // loaded blocks.
     std::optional<level::Simulation> simulation_;
-    formats::RecordTable prop_kinds_;
     // The monsters of the loaded blocks that inhabitants are placed on.
     std::map<std::uint32_t, terrain::Monsters> inhabited_;
     std::map<std::size_t, model::AnimationSet> body_animations_;
@@ -987,14 +892,15 @@ private:
 } // namespace
 
 int shoot_terrain(const TerrainOptions& options) {
+    const Game game(options);
     const render::Device device(options.device);
     render::OffscreenTarget target(device, options.size);
     render::TerrainRenderer renderer(device, target.render_pass());
     render::SceneryRenderer scenery(device, target.render_pass());
-    SkyView sky(device, target.render_pass(), options.game_dir, is_steam_release(options.game_dir));
+    SkyView sky(device, target.render_pass(), game.install);
     render::BillboardRenderer billboards(device, target.render_pass());
     render::ModelRenderer effect_models(device, target.render_pass());
-    Stage stage(renderer, scenery, sky, billboards, effect_models, options);
+    Stage stage(renderer, scenery, sky, billboards, effect_models, game, options);
     stage.load_whole_view();
     if (stage.props_left_out() != 0) {
         std::cerr << "dlview: " << stage.props_left_out() << " props left out, they cannot be made\n";
@@ -1031,6 +937,7 @@ int show_terrain(const TerrainOptions& options) {
     constexpr double view_distance_step = 1.25;
     constexpr double seconds_per_count = 0.5;
 
+    const Game game(options);
     const Sdl sdl;
     const Window window(options.size);
     const render::Device device(for_window(options.device, window));
@@ -1038,10 +945,10 @@ int show_terrain(const TerrainOptions& options) {
     render::WindowTarget target(device, window.pixels(), options.vsync);
     render::TerrainRenderer renderer(device, target.render_pass());
     render::SceneryRenderer scenery(device, target.render_pass());
-    SkyView sky(device, target.render_pass(), options.game_dir, is_steam_release(options.game_dir));
+    SkyView sky(device, target.render_pass(), game.install);
     render::BillboardRenderer billboards(device, target.render_pass());
     render::ModelRenderer effect_models(device, target.render_pass());
-    Stage stage(renderer, scenery, sky, billboards, effect_models, options);
+    Stage stage(renderer, scenery, sky, billboards, effect_models, game, options);
     stage.load_whole_view();
 
     FlyingInput input(6400.0F);

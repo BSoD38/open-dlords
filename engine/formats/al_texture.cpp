@@ -80,4 +80,12 @@ Image AlTexture::frame_as_image(std::size_t index) const {
     return image;
 }
 
+std::vector<Image> AlTexture::frames_as_images() const {
+    std::vector<Image> images;
+    for (std::size_t frame = 0; frame < frames.size(); ++frame) {
+        images.push_back(frame_as_image(frame));
+    }
+    return images;
+}
+
 } // namespace odl::formats

@@ -1,0 +1,43 @@
+#include "engine/assets/scene_logic.h"
+
+#include "engine/formats/npc_script.h"
+#include "engine/level/actor.h"
+
+#include <cstdint>
+#include <exception>
+#include <string>
+
+namespace odl::assets {
+
+std::optional<SceneLogic> scene_logic(const Install& install, std::size_t segment) {
+    const auto number = std::to_string(segment);
+    const auto table = [&](const std::string& kind) {
+        return install.read("D6" + kind + (segment < 10 ? "0" : "") + number + ".DAT");
+    };
+    try {
+        return SceneLogic{{formats::SceneBounds::parse(table("BOUN")), formats::SceneSpecials::parse(table("SPEC")),
+                           formats::SceneSwitches::parse(table("SWIT")), formats::SceneTraps::parse(table("TRAP")),
+                           formats::SceneTriggers::parse(table("TRIG"))},
+                          formats::EventScripts::parse(install.read("EVENTS.DCL"), install.read("EVENTS.COD"))};
+    } catch (const std::exception& error) {
+        install.report("nothing happens in segment " + number + ", " + error.what());
+        return std::nullopt;
+    }
+}
+
+std::optional<level::CharacterScript> character_script(const Install& install, const Tables& tables,
+                                                       const level::Creature& creature,
+                                                       const formats::MonsterRecord& kind) {
+    if (!level::acts(creature) || kind.npc == 0 || !tables.scripts) {
+        return std::nullopt;
+    }
+    try {
+        return level::CharacterScript(formats::disassemble_npc_script(tables.scripts->bytecode(kind.npc)),
+                                      static_cast<std::int32_t>(creature.instance), kind.npc);
+    } catch (const std::exception& error) {
+        install.report("the script of monster " + std::to_string(creature.kind) + ": " + error.what());
+        return std::nullopt;
+    }
+}
+
+} // namespace odl::assets

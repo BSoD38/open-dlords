@@ -225,7 +225,7 @@ void SkyRenderer::set_stars(std::span<const sky::Star> stars) {
     star_count_ = static_cast<std::uint32_t>(data.size());
 }
 
-void SkyRenderer::set_textures(const Textures& images) {
+void SkyRenderer::set_textures(const sky::Textures& images) {
     const auto uploaded = [&](const formats::Image& image) {
         const formats::Image nothing{1, 1, true, std::vector<std::byte>(4)};
         const auto& shown = image.rgba.empty() ? nothing : image;

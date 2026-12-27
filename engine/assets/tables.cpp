@@ -1,0 +1,64 @@
+#include "engine/assets/tables.h"
+
+#include "engine/formats/io.h"
+#include "engine/importer/import.h"
+
+#include <concepts>
+#include <cstddef>
+#include <exception>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <vector>
+
+namespace odl::assets {
+
+namespace {
+
+template <std::invocable<std::vector<std::byte>> Parse>
+auto unless_unreadable(const Install& install, std::string_view name, Parse parse)
+    -> std::optional<std::invoke_result_t<Parse, std::vector<std::byte>>> {
+    try {
+        return parse(install.read(name));
+    } catch (const std::exception& error) {
+        install.report(std::string(name) + ": " + error.what());
+        return std::nullopt;
+    }
+}
+
+} // namespace
+
+Tables Tables::read(const Install& install, const std::filesystem::path& import_dir) {
+    if (importer::import_needed(install.directory(), import_dir)) {
+        std::filesystem::create_directories(import_dir);
+        importer::import_game(install.directory(), import_dir);
+    }
+    Tables tables;
+    const auto take = [&]<typename Table>(Table& table) {
+        table = Table::parse(formats::read_file(import_dir / Table::file_name));
+    };
+    take(tables.actions);
+    take(tables.attachments);
+    take(tables.bodies);
+    take(tables.body_textures);
+    take(tables.effects);
+    take(tables.item_models);
+    take(tables.items);
+    take(tables.models);
+    take(tables.prop_lights);
+    take(tables.segments);
+    take(tables.sky_models);
+    take(tables.sprite_kinds);
+    take(tables.texture_rules);
+
+    const auto records_of = [](std::size_t size) {
+        return [size](const std::vector<std::byte>& file) { return formats::RecordTable::parse(file, size); };
+    };
+    tables.prop_kinds = unless_unreadable(install, "D6PROP.DAT", records_of(formats::PropRecord::size));
+    tables.monsters = unless_unreadable(install, "D6MONS.DAT", records_of(formats::MonsterRecord::size));
+    tables.scripts = unless_unreadable(install, "NPCDATA.PAK", &formats::NpcPak::parse);
+    return tables;
+}
+
+} // namespace odl::assets

@@ -13,6 +13,7 @@ endif()
 
 add_executable(odl_tests
     main.cpp
+    assets_test.cpp
     camera_test.cpp
     data_tables_test.cpp
     effect_system_test.cpp
@@ -59,7 +60,7 @@ add_executable(odl_tests
     game_data_test.cpp
 )
 target_link_libraries(odl_tests
-    PRIVATE odl::model odl::level odl::terrain odl::effects odl::sky odl::camera odl::importer odl::data
+    PRIVATE odl::assets odl::model odl::level odl::terrain odl::effects odl::sky odl::camera odl::importer odl::data
             odl::formats doctest::doctest odl_warnings
 )
 

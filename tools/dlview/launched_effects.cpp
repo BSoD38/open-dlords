@@ -1,5 +1,7 @@
 #include "launched_effects.h"
 
+#include "report.h"
+
 #include "engine/model/world_transform.h"
 #include "engine/render/culling.h"
 
@@ -11,7 +13,7 @@
 #include <cstdint>
 #include <system_error>
 #include <exception>
-#include <iostream>
+#include <string>
 
 using namespace odl;
 
@@ -42,10 +44,10 @@ std::optional<effects::EffectKind> launch_named(std::string_view name) {
     return a_number && effects::life_of(kind, 1) ? std::optional(kind) : std::nullopt;
 }
 
-LaunchedEffects::LaunchedEffects(const std::filesystem::path& game_dir, const std::filesystem::path& import_dir,
+LaunchedEffects::LaunchedEffects(const assets::Install& install, const data::EffectTable& table,
                                  render::BillboardRenderer& renderer, render::ModelRenderer& model_renderer,
-                                 const ModelLibrary* models)
-    : library_(game_dir, import_dir), effects_(library_.table(), library_.frames_of_texture()), renderer_(renderer),
+                                 const assets::ModelLibrary* models)
+    : table_(table), textures_(install, table), effects_(table, textures_.frame_counts()), renderer_(renderer),
       model_renderer_(model_renderer), models_(models) {}
 
 LaunchedEffects::ModelLighting LaunchedEffects::ModelLighting::of(const level::ObjectLighting& lighting,
@@ -90,7 +92,7 @@ void LaunchedEffects::emit(std::size_t kind, const formats::Vec3& camera, const 
     effects::EmitterSetup setup;
     setup.direction = formats::Vec3{ahead.z, 0.0F, -ahead.x};
     if (!effects_.emitters().make(kind, staying(camera, ahead, obstacle), setup)) {
-        std::cerr << "dlview: there is no kind of emitter " << kind << '\n';
+        report("there is no kind of emitter " + std::to_string(kind));
     }
 }
 
@@ -118,15 +120,15 @@ void LaunchedEffects::clear() {
 
 std::optional<std::size_t> LaunchedEffects::load_model(std::uint16_t number) {
     const auto [known, is_new] = loaded_models_.try_emplace(number);
-    if (is_new && models_ != nullptr && number < library_.table().models.size()) {
+    if (is_new && models_ != nullptr && number < table_.models.size()) {
         try {
-            if (auto drawable = models_->load_model(library_.table().models[number])) {
+            if (auto drawable = models_->load_model(table_.models[number])) {
                 known->second = model_renderer_.add(std::move(*drawable));
             } else {
-                std::cerr << "dlview: effect model " << number << ": the game has no file for it\n";
+                report("effect model " + std::to_string(number) + ": the game has no file for it");
             }
         } catch (const std::exception& error) {
-            std::cerr << "dlview: effect model " << number << ": " << error.what() << '\n';
+            report("effect model " + std::to_string(number) + ": " + error.what());
         }
     }
     return known->second;
@@ -137,10 +139,10 @@ void LaunchedEffects::load_texture(std::uint16_t number) {
         return;
     }
     try {
-        renderer_.set_texture(number, library_.load(number));
+        renderer_.set_texture(number, textures_.load(number));
     } catch (const std::exception& error) {
         unreadable_.insert(number);
-        std::cerr << "dlview: effect texture " << number << ": " << error.what() << '\n';
+        report("effect texture " + std::to_string(number) + ": " + error.what());
     }
 }
 

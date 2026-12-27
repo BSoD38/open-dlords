@@ -1,8 +1,9 @@
 #pragma once
 
-#include "effect_library.h"
-#include "model_library.h"
-
+#include "engine/assets/effect_textures.h"
+#include "engine/assets/install.h"
+#include "engine/assets/model_library.h"
+#include "engine/data/effect_table.h"
 #include "engine/effects/billboard.h"
 #include "engine/effects/effect_model.h"
 #include "engine/effects/effect_system.h"
@@ -20,7 +21,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
@@ -69,12 +69,12 @@ public:
     using ModelLightingAt =
         std::function<std::optional<ModelLighting>(const odl::formats::Vec3& centre, float radius)>;
 
-    // `import_dir` as `EffectLibrary` takes it. An effect texture is given to `renderer` when
-    // something is first drawn with it, and a model to `model_renderer`, which holds nothing
-    // else. Without `models` no model is drawn.
-    LaunchedEffects(const std::filesystem::path& game_dir, const std::filesystem::path& import_dir,
+    // An effect texture is given to `renderer` when something is first drawn with it, and a model
+    // to `model_renderer`, which holds nothing else. Without `models` no model is drawn. All have
+    // to outlive it.
+    LaunchedEffects(const odl::assets::Install& install, const odl::data::EffectTable& table,
                     odl::render::BillboardRenderer& renderer, odl::render::ModelRenderer& model_renderer,
-                    const ModelLibrary* models);
+                    const odl::assets::ModelLibrary* models);
 
     // `ahead` is a unit vector. A kind that flies starts at the camera; one that stays is put
     // ahead of it, no farther than `obstacle` lets it.
@@ -112,11 +112,12 @@ private:
     odl::formats::Vec3 staying(const odl::formats::Vec3& camera, const odl::formats::Vec3& ahead,
                                const odl::effects::Obstacle& obstacle) const;
 
-    EffectLibrary library_;
+    const odl::data::EffectTable& table_;
+    odl::assets::EffectTextures textures_;
     odl::effects::EffectSystem effects_;
     odl::render::BillboardRenderer& renderer_;
     odl::render::ModelRenderer& model_renderer_;
-    const ModelLibrary* models_ = nullptr;
+    const odl::assets::ModelLibrary* models_ = nullptr;
     std::vector<odl::effects::Billboard> billboards_;
     std::vector<odl::effects::Lightning> lightning_;
     std::vector<odl::effects::EffectModel> shown_models_;

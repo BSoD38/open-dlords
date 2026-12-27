@@ -30,15 +30,8 @@ public:
 
     void set_stars(std::span<const sky::Star> stars);
 
-    // An image without pixels draws nothing.
-    struct Textures {
-        formats::Image moon;
-        // The large one and the small one.
-        std::array<formats::Image, 2> clouds;
-        std::array<formats::Image, 2> red_sky_clouds;
-    };
     // Waits until the GPU has finished with the textures it had.
-    void set_textures(const Textures& images);
+    void set_textures(const sky::Textures& images);
 
     // A model of the sky and the textures of its file, which its parts index. A part whose texture
     // has no pixels is drawn white.

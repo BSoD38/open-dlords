@@ -1,5 +1,8 @@
 #pragma once
 
+#include "engine/assets/install.h"
+#include "engine/assets/model_library.h"
+#include "engine/assets/tables.h"
 #include "engine/data/model_table.h"
 #include "engine/data/segment_table.h"
 #include "engine/data/sky_model_table.h"
@@ -15,11 +18,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <vector>
-
-class ModelLibrary;
 
 // Out of 1, where the game's table has it out of 255.
 odl::level::Colour as_colour(const odl::data::FogColour::Rgb& rgb);
@@ -28,13 +28,10 @@ odl::level::Colour as_colour(const odl::data::FogColour::Rgb& rgb);
 // the clouds.
 class SkyView {
 public:
-    // A sky texture that the install lacks is reported and skipped.
-    SkyView(const odl::render::Device& device, VkRenderPass render_pass, const std::filesystem::path& game_dir,
-            bool steam_release);
+    SkyView(const odl::render::Device& device, VkRenderPass render_pass, const odl::assets::Install& install);
 
-    // The models that the Steam release draws as the sky; the sky has none before. One that the
-    // install lacks or that cannot be read is reported and skipped.
-    void load_models(const ModelLibrary& library);
+    // The models that the Steam release draws as the sky; the sky has none before.
+    void load_models(const odl::assets::Tables& tables, const odl::assets::ModelLibrary& library);
 
     void advance(float seconds);
 
@@ -59,7 +56,7 @@ public:
 
 private:
     SkyView(const odl::render::Device& device, VkRenderPass render_pass, bool steam_release,
-            const odl::render::SkyRenderer::Textures& images);
+            const odl::sky::Textures& images);
 
     odl::render::SkyRenderer renderer_;
     odl::sky::Rules rules_;

@@ -29,6 +29,7 @@ struct AlTexture {
     std::size_t bytes_per_pixel() const { return format == PixelFormat::Bgra8888 ? 4 : 2; }
     std::vector<std::byte> frame_as_bgra8888(std::size_t index) const;
     Image frame_as_image(std::size_t index) const;
+    std::vector<Image> frames_as_images() const;
 };
 
 } // namespace odl::formats

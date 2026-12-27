@@ -6613,7 +6613,7 @@ TEST_CASE("the moon is a view-plane-aligned quad that shows its texture mirrored
         return;
     }
     SkyScene scene(*graphics);
-    SkyRenderer::Textures images;
+    sky::Textures images;
     images.moon = quarters_of(moon_size);
     scene.renderer.set_textures(images);
     scene.view.moon = glm::vec3{0.0F, 0.0F, 1.0F};
@@ -6684,7 +6684,7 @@ TEST_CASE("a cloud is a quad with its texture mapped to its four corners, seen f
         return;
     }
     SkyScene scene(*graphics);
-    SkyRenderer::Textures images;
+    sky::Textures images;
     images.clouds = {quarters_of(4), square_of(1, {200, 100, 50})};
     images.red_sky_clouds = {square_of(1, {90, 20, 10}), quarters_of(4)};
     scene.renderer.set_textures(images);
@@ -6751,7 +6751,7 @@ TEST_CASE("a cloud is modulated by the day's light, and blended by its opacity")
         return;
     }
     SkyScene scene(*graphics);
-    SkyRenderer::Textures images;
+    sky::Textures images;
     images.clouds = {square_of(1, white), square_of(1, {255, 128, 0}, 128)};
     scene.renderer.set_textures(images);
     scene.look_up();
@@ -6792,7 +6792,7 @@ TEST_CASE("the sky is drawn in its order: the stars, the moon over them, and the
         return;
     }
     SkyScene scene(*graphics);
-    SkyRenderer::Textures images;
+    sky::Textures images;
     images.moon = square_of(moon_size, {250, 240, 230});
     images.clouds = {square_of(1, red), square_of(1, green)};
     scene.renderer.set_textures(images);
@@ -6843,7 +6843,7 @@ TEST_CASE("the sky writes no depth: what is drawn after it is in front of it") {
     scene.stand(quarters_of(8));
     scene.look_at_it();
     SkyRenderer sky_renderer(*graphics, scene.target.render_pass());
-    SkyRenderer::Textures images;
+    sky::Textures images;
     images.moon = square_of(moon_size, {250, 240, 230});
     images.clouds = {square_of(1, {90, 90, 90}), square_of(1, {90, 90, 90})};
     sky_renderer.set_textures(images);
@@ -6957,7 +6957,7 @@ TEST_CASE("a model of the sky is drawn around the viewer with its texture, behin
         const auto sky_textures = textures_of({square_of(1, {60, 70, 80})});
         const auto whole = wall_over_the_frame();
         scene.renderer.set_domes(std::vector<SkyRenderer::DomeModel>{{&whole, sky_textures}});
-        SkyRenderer::Textures images;
+        sky::Textures images;
         images.moon = square_of(moon_size, {250, 240, 230});
         images.clouds = {square_of(1, red), square_of(1, green)};
         scene.renderer.set_textures(images);

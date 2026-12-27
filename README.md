@@ -55,6 +55,7 @@ import when they are done.
 | `engine/level` | What the game draws of a level's files, and what goes on in a level or on the overworld: creatures, props, doors and scene logic (`odl::level`) |
 | `engine/terrain` | What the game draws of the overworld's files, and its ground for those that walk on it (`odl::terrain`) |
 | `engine/sky` | The stars, the moon and the clouds as the game makes them, and the rules of the Steam release's sky of models (`odl::sky`) |
+| `engine/assets` | Loading an installed game: its files, tables, models with their animations, levels as its segments place them, textures and scene logic (`odl::assets`) |
 | `engine/camera` | The field of view of the game's camera (`odl::camera`) |
 | `engine/render` | Drawing with Vulkan (`odl::render`) |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |

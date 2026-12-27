@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/data/segment_table.h"
+#include "engine/formats/image.h"
 #include "engine/formats/vec3.h"
 
 #include <array>
@@ -87,6 +88,14 @@ inline constexpr float moon_distance = 16384.0F;
 inline constexpr float moon_units_a_pixel = 12.0F;
 // The index of the image of the moon's file that the game shows.
 inline constexpr std::size_t moon_phase = 4;
+
+// An image without pixels draws nothing.
+struct Textures {
+    formats::Image moon;
+    // The large one and the small one.
+    std::array<formats::Image, 2> clouds;
+    std::array<formats::Image, 2> red_sky_clouds;
+};
 
 // The texture coordinates (u across, v down) of the four corners of the moon's quad and of a cloud's.
 inline constexpr std::array<std::array<float, 2>, 4> quad_texture_coordinates{

@@ -1,11 +1,15 @@
 #include "launched_effects.h"
 #include "level_view.h"
-#include "model_library.h"
+#include "model_files.h"
 #include "orbit.h"
+#include "report.h"
 #include "terrain_view.h"
 #include "timing.h"
 #include "window.h"
 
+#include "engine/assets/install.h"
+#include "engine/assets/model_library.h"
+#include "engine/assets/tables.h"
 #include "engine/formats/io.h"
 #include "engine/formats/image.h"
 #include "engine/formats/text.h"
@@ -442,12 +446,24 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     return options;
 }
 
+// The models of a game.
+struct Models {
+    explicit Models(const Options& options)
+        : install(options.game_dir, report), tables(assets::Tables::read(install, options.import_dir)) {}
+
+    assets::Install install;
+    assets::Tables tables;
+    assets::ModelLibrary library{install, tables};
+    ModelFiles files{install, tables, library};
+};
+
 // The model on show and the animation that plays on it.
 class Stage {
 public:
     // Draws `crowd` instances of every model.
-    Stage(render::ModelRenderer& renderer, Orbit& orbit, const ModelLibrary& library, std::size_t crowd)
-        : renderer_(renderer), orbit_(orbit), library_(library), crowd_(crowd), poses_(crowd > 1 ? crowd : 0) {}
+    Stage(render::ModelRenderer& renderer, Orbit& orbit, const Models& models, std::size_t crowd)
+        : renderer_(renderer), orbit_(orbit), files_(models.files), tables_(models.tables), library_(models.library),
+          crowd_(crowd), poses_(crowd > 1 ? crowd : 0) {}
 
     std::size_t index() const { return index_; }
     float seconds = 0;
@@ -461,19 +477,16 @@ public:
     // direction, goes on that way past the files that hold nothing to draw. A model that
     // bodies are made of is shown as `body`, or as the first of them.
     void show(std::size_t wanted, int direction, std::optional<std::size_t> body = {}) {
-        const std::size_t count = library_.files().size();
+        const std::size_t count = files_.files().size();
         model::Drawable drawable;
-        std::string report;
+        std::string description;
         for (std::size_t tried = 1;; ++tried) {
             drawable = {};
             try {
-                drawable = library_.load(library_.files()[wanted]);
-                if (const auto* leafy = library_.leafy_model_of(wanted)) {
-                    library_.add_leaves(drawable, *leafy);
-                }
-                report = describe(drawable);
+                drawable = files_.load(wanted);
+                description = describe(drawable);
             } catch (const std::exception& error) {
-                report = std::string("cannot be shown: ") + error.what() + '\n';
+                description = std::string("cannot be shown: ") + error.what() + '\n';
             }
             if (direction == 0 || !drawable.meshes.empty() || tried >= count) {
                 break;
@@ -481,10 +494,10 @@ public:
             wanted = (wanted + (direction > 0 ? 1 : count - 1)) % count;
         }
         index_ = wanted;
-        std::cout << formats::text_of(library_.files()[index_].filename()) << " (" << index_ + 1 << " of " << count
-                  << "): " << report;
+        std::cout << formats::text_of(files_.files()[index_].filename()) << " (" << index_ + 1 << " of " << count
+                  << "): " << description;
         renderer_.load(std::move(drawable));
-        bodies_ = library_.bodies_of(index_);
+        bodies_ = files_.bodies_of(index_);
         const auto found = body ? std::find(bodies_.begin(), bodies_.end(), *body) : bodies_.begin();
         take_body(found == bodies_.end() ? 0 : static_cast<std::size_t>(found - bodies_.begin()));
         orbit_.frame(renderer_.drawable(), pose(0));
@@ -513,7 +526,7 @@ public:
 
     void play_file(const fs::path& file) {
         auto found = std::find_if(others_.entries.begin(), others_.entries.end(),
-                                  [&](const ModelLibrary::Animations::Entry& entry) { return entry.file == file; });
+                                  [&](const ModelFiles::Animations::Entry& entry) { return entry.file == file; });
         if (found == others_.entries.end()) {
             found = others_.entries.insert(others_.entries.begin(), {file, std::nullopt});
         }
@@ -545,7 +558,7 @@ public:
         }
         action_ = action;
         playback_.let_go(seconds, level::ease_of_letting_go);
-        level::act(playback_, body_animations(), library_.actions(), action, performer(), seconds,
+        level::act(playback_, body_animations(), tables_.actions, action, performer(), seconds,
                    std::uniform_real_distribution<float>()(random_));
         report_action();
         update_poses();
@@ -555,7 +568,7 @@ public:
     void act_again() { act(action_.value_or(level::creature_action::stand)); }
 
     void act_next(bool forwards) {
-        const std::size_t count = library_.actions().actions.size();
+        const std::size_t count = tables_.actions.actions.size();
         auto action = action_.value_or(level::creature_action::stand);
         for (std::size_t tried = 0; tried < count; ++tried) {
             action = (action + (forwards ? 1 : count - 1)) % count;
@@ -572,7 +585,7 @@ public:
 
     void update_poses() {
         if (action_) {
-            level::update(playback_, body_animations(), library_.actions(), performer(), seconds);
+            level::update(playback_, body_animations(), tables_.actions, performer(), seconds);
         }
         if (poses_.empty()) {
             renderer_.set_pose(pose(0));
@@ -599,8 +612,8 @@ public:
     }
 
     std::string title() const {
-        auto title = formats::text_of(library_.files()[index_].filename()) + " (" + std::to_string(index_ + 1) +
-                     " of " + std::to_string(library_.files().size()) + ")";
+        auto title = formats::text_of(files_.files()[index_].filename()) + " (" + std::to_string(index_ + 1) +
+                     " of " + std::to_string(files_.files().size()) + ")";
         if (!bodies_.empty()) {
             title += ", body " + std::to_string(bodies_[body_]);
             title += style_ ? " in style " + std::to_string(*style_) : "";
@@ -622,13 +635,13 @@ private:
     // The number of a body's stance with its weapon in hand, which every style has its own of.
     static constexpr std::uint8_t armed_stance = level::creature_stance::fighting;
 
-    static std::string name(const ModelLibrary::Animations::Entry& entry) {
+    static std::string name(const ModelFiles::Animations::Entry& entry) {
         return (entry.number ? std::to_string(*entry.number) + " " : "") + formats::text_of(entry.file.filename());
     }
 
     void take_body(std::size_t index) {
         body_ = index;
-        style_ = bodies_.empty() ? std::nullopt : library_.bodies().body(bodies_[index]).style;
+        style_ = bodies_.empty() ? std::nullopt : tables_.bodies.body(bodies_[index]).style;
         list_animations(0);
     }
 
@@ -638,19 +651,19 @@ private:
     void list_animations(std::uint8_t first) {
         set_.reset();
         if (bodies_.empty()) {
-            others_ = library_.animations_of(index_);
+            others_ = files_.animations_of(index_);
             play(others_.listed && !others_.entries.empty() ? 1 : 0);
             return;
         }
-        others_ = library_.animations_of_body(bodies_[body_], style_);
-        std::cout << "  body " << bodies_[body_] << " of " << library_.bodies().bodies.size();
+        others_ = files_.animations_of_body(bodies_[body_], style_);
+        std::cout << "  body " << bodies_[body_] << " of " << tables_.bodies.bodies.size();
         if (bodies_.size() > 1) {
             std::cout << ", one of " << bodies_.size() << " made of this model";
         }
         std::cout << (style_ ? ", in style " + std::to_string(*style_) : std::string()) << ": "
                   << others_.entries.size() << " animations\n";
         const auto start = std::find_if(others_.entries.begin(), others_.entries.end(),
-                                        [&](const ModelLibrary::Animations::Entry& entry) { return entry.number == first; });
+                                        [&](const auto& entry) { return entry.number == first; });
         play(start == others_.entries.end() ? 0 : static_cast<std::size_t>(start - others_.entries.begin()) + 1);
     }
 
@@ -699,7 +712,7 @@ private:
         if (bodies_.empty() || renderer_.drawable().models.empty()) {
             return false;
         }
-        const auto& plays = library_.actions().plays(action, bodies_[body_]);
+        const auto& plays = tables_.actions.plays(action, bodies_[body_]);
         return std::any_of(plays.begin(), plays.end(), [&](const data::ActionTable::Play& play) {
             return body_animations().find(play.animation.value_or(performer().stance)) != nullptr;
         });
@@ -738,7 +751,9 @@ private:
 
     render::ModelRenderer& renderer_;
     Orbit& orbit_;
-    const ModelLibrary& library_;
+    const ModelFiles& files_;
+    const assets::Tables& tables_;
+    const assets::ModelLibrary& library_;
     std::size_t crowd_;
     // Of each instance of a crowd; a single instance uses the renderer's pose.
     std::vector<model::Pose> poses_;
@@ -748,7 +763,7 @@ private:
     std::vector<std::size_t> bodies_;
     std::size_t body_ = 0;
     std::optional<std::uint8_t> style_;
-    ModelLibrary::Animations others_;
+    ModelFiles::Animations others_;
     std::size_t playing_ = 0;
     std::optional<model::Animation> other_;
     // The animations of the body on show, read once it does an action.
@@ -768,7 +783,7 @@ void apply(const Options& options, render::ModelRenderer& renderer) {
         options.clear_undefined_alpha ? Renderer::UndefinedAlpha::Clear : Renderer::UndefinedAlpha::Opaque;
 }
 
-void open(Stage& stage, const Options& options, const ModelLibrary& library, std::size_t index,
+void open(Stage& stage, const Options& options, const Models& models, std::size_t index,
           std::optional<std::size_t> animation) {
     stage.once = options.once;
     stage.show(index, 0, options.body);
@@ -776,22 +791,22 @@ void open(Stage& stage, const Options& options, const ModelLibrary& library, std
         stage.hold(options.style);
     }
     if (animation) {
-        stage.play_file(library.files()[*animation]);
+        stage.play_file(models.files.files()[*animation]);
     }
     if (options.action && !stage.act(*options.action)) {
         throw std::runtime_error("the model on show is not a body with an action " + std::to_string(*options.action));
     }
 }
 
-int shoot(const Options& options, const ModelLibrary& library, std::size_t index,
+int shoot(const Options& options, const Models& models, std::size_t index,
           std::optional<std::size_t> animation) {
     const render::Device device(options.device);
     render::OffscreenTarget target(device, options.size);
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
     Orbit orbit = options.orbit;
-    Stage stage(renderer, orbit, library, options.crowd.value_or(1));
-    open(stage, options, library, index, animation);
+    Stage stage(renderer, orbit, models, options.crowd.value_or(1));
+    open(stage, options, models, index, animation);
     stage.seconds = options.seconds;
     stage.wind_seconds = options.seconds;
     stage.update_poses();
@@ -812,7 +827,7 @@ int shoot(const Options& options, const ModelLibrary& library, std::size_t index
     return finish(device);
 }
 
-int show(const Options& options, const ModelLibrary& library, std::size_t index,
+int show(const Options& options, const Models& models, std::size_t index,
          std::optional<std::size_t> animation) {
     constexpr float turn_per_pixel = 0.008F;
     constexpr float highest_pitch = 1.5F;
@@ -827,14 +842,14 @@ int show(const Options& options, const ModelLibrary& library, std::size_t index,
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
     Orbit orbit = options.orbit;
-    Stage stage(renderer, orbit, library, options.crowd.value_or(1));
+    Stage stage(renderer, orbit, models, options.crowd.value_or(1));
     const auto name_window = [&]() { SDL_SetWindowTitle(window.handle, stage.title().c_str()); };
-    const std::size_t count = library.files().size();
+    const std::size_t count = models.files.files().size();
     const auto show_model = [&](std::size_t steps, bool forwards) {
         stage.show((stage.index() + (forwards ? steps : count - steps % count)) % count, forwards ? 1 : -1);
         name_window();
     };
-    open(stage, options, library, index, animation);
+    open(stage, options, models, index, animation);
     name_window();
 
     bool moving = true;
@@ -1056,19 +1071,20 @@ int main(int argc, char** argv) {
             terrain.device = options->device;
             return options->shot ? shoot_terrain(terrain) : show_terrain(terrain);
         }
-        const ModelLibrary library(options->game_dir, options->import_dir);
-        if (library.files().empty()) {
+        const Models models(*options);
+        const auto& files = models.files;
+        if (files.files().empty()) {
             throw std::runtime_error("no models in " + formats::text_of(options->game_dir));
         }
-        const auto index = options->body            ? library.file_of_body(*options->body)
+        const auto index = options->body            ? files.file_of_body(*options->body)
                            : options->model.empty() ? 0
-                                                    : library.find(options->model);
+                                                    : files.find(options->model);
         const auto animation = options->animation.empty() ? std::optional<std::size_t>()
-                                                          : library.find(options->animation);
-        return options->shot ? shoot(*options, library, index, animation)
-                             : show(*options, library, index, animation);
+                                                          : files.find(options->animation);
+        return options->shot ? shoot(*options, models, index, animation)
+                             : show(*options, models, index, animation);
     } catch (const std::exception& error) {
-        std::cerr << "dlview: " << error.what() << '\n';
+        report(error.what());
         return 1;
     }
 }

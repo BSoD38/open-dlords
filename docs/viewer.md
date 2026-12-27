@@ -184,7 +184,9 @@ monsters and items, and a camera that flies through them. The walls have the lig
 such as torches paint on them
 ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint)). The props
 need [the import](#the-import); with `--no-props` the viewer needs nothing of it, and shows
-the walls as the level's files light them.
+the walls as the level's files light them. Of a level that is in several
+[segments](formats/segment-table.md#the-segments) the viewer shows the one with
+the object file of the same name, or else the first.
 
 The level's doors are shut, as its files have them, until F opens them: each then slides or
 rotates the way the game moves it
@@ -678,6 +680,9 @@ have changed.
 | `odl::formats::alpha_tested_mip_levels` | The mip levels of an alpha-tested texture, each passing the alpha test over as large a share as the base level |
 | `odl::render::Device`, `OffscreenTarget`, `WindowTarget` | Vulkan: a device, an offscreen render target, a window's swapchain. GPU memory is sub-allocated from large blocks by the Vulkan Memory Allocator. Uploads are recorded and submitted with the next frame, without a wait, and a buffer or an image that is released lives until the GPU has finished with it |
 | `odl::render::ModelRenderer` | Draws one `Drawable` or many, any number of instances of each with their world transforms, with the game's passes and states, and each in its own lights or in the view's sun, summed as the game's shaders sum them. Skins on the GPU, each instance in a pose of its own. Culls the instances outside a `Frustum`, draws the others front to back by their `DepthSlices`, and instances the rigid meshes and the leaves of a model |
+| `odl::assets::Install`, `Tables` | The files of an installed game, found without regard to case, and its tables, those that the importer writes and those of its own files |
+| `odl::assets::ModelLibrary`, `LevelLibrary`, `EffectTextures` | The models of a game with their textures and animations, its levels as a segment has them or by name, and the textures of its effects |
+| `odl::assets::scene_logic`, `character_script`, `scenery_source` | What happens in a segment and what a character does, by the game's files, and all that the overworld's scenery is made by |
 | `odl::model::world_transform` | The world transform the game gives an object of a model, from the object's position, angles and scale |
 | `odl::level::placed_props`, `in_open_space` | The props of a level's object file, each with its model and its world transform, set down on the floor where the game sets it down |
 | `odl::level::placed_creatures`, `placed_items`, `resting_position` | The monsters and the items of a level's object file, each with what it is drawn as and where the game puts it, and where an object that the game sets down comes to rest |
@@ -711,7 +716,7 @@ have changed.
 | `odl::effects::Emitters`, `EffectSystem` | The particle emitters and their particles as the game runs them, and the effects with what they show: the models of a frame, and its billboards in the order to draw them |
 | `odl::render::BillboardRenderer` | Draws billboards on the view plane with a frame of a texture array each, blended by alpha, added or multiplied, depth-tested without writing depth |
 | `odl::camera::vertical_field_of_view` | The vertical field of view of the game's camera, by the zoom of a release and the frame's aspect ratio |
-| `tools/dlview` | The window, the camera and the command line |
+| `tools/dlview` | The window, the cameras, the command line and the choice of what to show |
 
 `odl::model` and `odl::level` need no GPU, and neither do their tests. `odl_render_tests`
 renders made-up models and walls offscreen and checks the colours of the pixels; on a
