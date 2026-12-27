@@ -39,13 +39,6 @@ The record tables (`D6NPC`, `D6MONS`, `D6TREAS`, `D6TRLIST`, `D6MONSND`, `D6PROP
 | `ROSTER.DAT` | 95,732 | Steam only |
 | `ROADBRID.DAT` | 3,101 | Plain text describing road and bridge pieces |
 
-## Fonts
-
-`DAKFNTnn.FNT` with a matching `dakfntnn.p16`, and `D6FNT49.FNT`. The `.FNT` starts with u16
-fields (cell sizes and glyph count by the look of them); the `.p16` is 16,384 bytes of 16-bit
-pixels. The Steam release adds `Fonts/DLII_Fontnn.FNT`, much larger and without `.p16` files.
-One function in the Steam executable loads all of them, at `00457c30`.
-
 ## Configuration
 
 - `*.kbd` are text console scripts in the Quake style: `bind <key> "<command>"`,

@@ -24,6 +24,7 @@
 #include "engine/formats/code_file.h"
 #include "engine/formats/data_tables.h"
 #include "engine/formats/event_scripts.h"
+#include "engine/formats/font.h"
 #include "engine/formats/gr2.h"
 #include "engine/formats/gr2_scene.h"
 #include "engine/formats/io.h"
@@ -579,6 +580,43 @@ TEST_CASE("game data: al textures parse") {
         const auto texture = AlTexture::parse(data);
         CHECK(!texture.frames.empty());
     });
+}
+
+TEST_CASE("game data: fonts and their palettes parse, and no file holds more than its reader takes") {
+    for_each_game_file(R"((dakfnt\d\d|d6fnt49)\.fnt)", 22, [](const auto& data) {
+        const auto font = BitmapFont::parse(data);
+        CHECK(data.size() == 14 + font.glyphs.size() * (2 + std::size_t{font.cell_width} * font.height));
+        CHECK((font.glyphs.size() == 128 || font.glyphs.size() == 256));
+    });
+    for_each_game_file(R"(.*\.p16)", 23, [](const auto& data) {
+        CHECK(data.size() == FontPalette::row_count * FontPalette::colours_per_row * 2);
+        const auto palette = FontPalette::parse(data);
+        const auto row = [&](std::size_t index) {
+            const auto colours = palette.row(index);
+            return std::vector(colours.begin(), colours.end());
+        };
+        CHECK(row(0) != row(FontPalette::drawn_row));
+    });
+    for_each_game_file(R"(deep6\.pal)", 1, [](const auto& data) {
+        const auto palette = FontPalette::shades_of(data);
+        CHECK(palette.row(FontPalette::drawn_row)[15] == 0xFFFF);
+    });
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        const auto files = files_matching(root, R"(dlii_font\d\d\.fnt)");
+        CHECK(files.size() == 53);
+        for (const auto& path : files) {
+            CAPTURE(path.string());
+            const auto data = read_file(path);
+            const auto font = AtlasFont::parse(data);
+            CHECK(data.size() == 20 + font.glyphs.size() * 24 + font.atlas.rgba.size());
+            std::set<std::uint8_t> characters;
+            for (const auto& glyph : font.glyphs) {
+                characters.insert(glyph.character);
+            }
+            CHECK(characters.size() == font.glyphs.size());
+            CHECK(!characters.contains(' '));
+        }
+    }
 }
 
 RELEASE_TEST_CASE("game data: data tables parse and their references stay inside the tables they point to") {

@@ -29,7 +29,8 @@
 - [x] String tables, text paks, NPC script paks, script listings
 - [x] AL8/AL4 textures
 - [x] NPC script bytecode: instruction encoding and disassembler
-- [ ] Fonts (FNT + P16)
+- [x] Fonts: the bitmap fonts and their palettes, and the atlas fonts of the Steam release
+      ([formats/fonts.md](formats/fonts.md))
 - [x] Data tables: NPCs, monsters, treasure, treasure lists, monster sounds
       ([formats/data-tables.md](formats/data-tables.md))
 - [x] Item table, which the executables build in code: imported into the engine's own file

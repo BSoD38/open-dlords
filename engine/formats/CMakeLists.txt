@@ -4,6 +4,7 @@ odl_module(formats
         code_file.cpp
         data_tables.cpp
         event_scripts.cpp
+        font.cpp
         gr2.cpp
         gr2_bink.cpp
         gr2_oodle0.cpp

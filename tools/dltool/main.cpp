@@ -12,8 +12,10 @@
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/formats/al_texture.h"
+#include "engine/formats/byte_reader.h"
 #include "engine/formats/code_file.h"
 #include "engine/formats/data_tables.h"
+#include "engine/formats/font.h"
 #include "engine/formats/io.h"
 #include "engine/formats/npc_pak.h"
 #include "engine/formats/npc_script.h"
@@ -38,6 +40,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -153,6 +156,54 @@ int cmd_altex(std::span<const std::string> args) {
             std::snprintf(suffix, sizeof suffix, "_%03zu.tga", i);
             write_tga(fs::path(args[1]) / (stem + suffix), texture.width, texture.height,
                       texture.frame_as_bgra8888(i));
+        }
+    }
+    return 0;
+}
+
+int cmd_font(std::span<const std::string> args) {
+    const auto path = fs::absolute(args[0]);
+    const auto data = read_file(path);
+    const auto save = [&](Image image) {
+        for (std::size_t i = 0; i + 3 < image.rgba.size(); i += 4) {
+            std::swap(image.rgba[i], image.rgba[i + 2]);
+        }
+        write_tga(args[1], image.width, image.height, image.rgba);
+    };
+
+    std::optional<BitmapFont> bitmap;
+    try {
+        bitmap = BitmapFont::parse(data);
+    } catch (const FormatError&) {
+    }
+    if (!bitmap) {
+        const auto font = AtlasFont::parse(data);
+        std::cout << "atlas " << font.atlas.width << 'x' << font.atlas.height << ", " << font.glyphs.size()
+                  << " glyphs\ncharacter\tx\ty\twidth\theight\tascent\n";
+        for (const auto& glyph : font.glyphs) {
+            std::cout << int{glyph.character} << '\t' << glyph.x << '\t' << glyph.y << '\t' << glyph.width << '\t'
+                      << glyph.height << '\t' << glyph.ascent << '\n';
+        }
+        if (args.size() > 1) {
+            save(font.atlas);
+        }
+        return 0;
+    }
+
+    std::cout << "cell " << bitmap->cell_width << 'x' << bitmap->height << ", "
+              << (bitmap->kind == BitmapFont::Kind::Mask ? "mask" : "indexed") << ", spacing " << bitmap->spacing << ", "
+              << bitmap->glyphs.size() << " glyphs\ncharacter\twidth\n";
+    for (std::size_t character = 0; character < bitmap->glyphs.size(); ++character) {
+        std::cout << character << '\t' << bitmap->glyphs[character].width << '\n';
+    }
+    if (args.size() > 1) {
+        const auto beside = [&](const std::string& name) { return find_file_ignoring_case(path.parent_path(), name); };
+        if (const auto p16 = beside(text_of(path.stem()) + ".p16")) {
+            save(bitmap->sheet(FontPalette::parse(read_file(*p16))));
+        } else if (const auto base = beside("DEEP6.PAL")) {
+            save(bitmap->sheet(FontPalette::shades_of(read_file(*base))));
+        } else {
+            throw std::runtime_error("no .p16 of the font's name and no DEEP6.PAL beside it");
         }
     }
     return 0;
@@ -765,6 +816,9 @@ constexpr Command commands[] = {
      cmd_npcdis},
     {"codefile", "<file>", "Print an npccode/CODEFILE.NNN listing with bytecode offsets", cmd_codefile},
     {"altex", "<file> [out-dir]", "Describe an .al8/.al4 texture, optionally exporting frames as TGA", cmd_altex},
+    {"font", "<file.FNT> [out.tga]",
+     "List the glyphs of a font, optionally writing them out: the atlas of a Fonts/DLII font, a sheet of 16 to a row otherwise",
+     cmd_font},
     {"import", "<game-dir> <out-dir>",
      "Import what the game keeps inside its executable into the engine's own files", cmd_import},
     {"items", "<items.odl> [iname.dat]", "List an imported item table", cmd_items},
