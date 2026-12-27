@@ -70,7 +70,7 @@ names for records 385 and up; the lower records have only the name stored here.
 | 0x28 | u32 | Speed: the creature [walks](../systems/creature-behaviour.md#the-way-there) 28 world units a second for each unit. 0 for one that stays where it is, up to 240 | code |
 | 0x2C | 6 × u16 | Attributes | code |
 | 0x4C | 6 × u16 | Percentages stored next to the attributes, probably resistances | code, values |
-| 0x6C | 3 × u32 | Hit points as a roll: count, sides, base | code |
+| 0x6C | 3 × u32 | Hit points as a roll: count, sides, base. The engine's reader refuses a record with any of the three above 32767 | code |
 | 0x7A | 3 × i16 | Three combat values, scaled with the difficulty setting | code |
 | 0x98 | i32 | Radius of the creature, in world units, for the same two. 0 stands for 512 and a height of 1648, and a creature with one below 0 collides with nothing | code |
 | 0x9C | u32 | Experience given when it dies | code |

@@ -59,7 +59,7 @@ public:
     void stream(const glm::dvec3& camera, std::size_t most);
     // Waits for all of them.
     void load_whole_view(const glm::dvec3& camera);
-    // Puts the member there whom the player leads: see `level::Simulation::lead`. Once, and not
+    // Puts the member there whom the player leads: see `simulation::Simulation::lead`. Once, and not
     // without a simulation.
     void lead(std::size_t body, const formats::Vec3& feet, float heading);
     // Has all go on for the last `seconds`, with a member of the party there or without.

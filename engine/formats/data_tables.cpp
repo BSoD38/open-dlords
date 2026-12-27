@@ -115,6 +115,9 @@ MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
     monster.hit_points.count = reader.read<std::uint32_t>();
     monster.hit_points.sides = reader.read<std::uint32_t>();
     monster.hit_points.base = reader.read<std::uint32_t>();
+    if (std::max({monster.hit_points.count, monster.hit_points.sides, monster.hit_points.base}) > Dice::most) {
+        throw FormatError("monster table: hit points that cannot be rolled");
+    }
 
     reader.seek(0x98);
     monster.radius = reader.read<std::int32_t>();

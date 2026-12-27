@@ -94,13 +94,21 @@ TEST_CASE("TreasureRecord") {
     CHECK(treasure.entries[2].kind == TreasureRecord::Empty);
 }
 
-TEST_CASE("MonsterRecord") {
+namespace {
+
+std::vector<std::byte> monster_record(const Dice& hit_points) {
     auto builder = ByteBuilder().fixed_text("Troll", 22).u16(1).u16(23).u16(1).u16(3).pad_to(0x26).i16(-120).u32(56);
-    builder.pad_to(0x2C).u16(48).u16(10).u16(20).u16(24).u16(74).u16(5).pad_to(0x6C).u32(24).u32(8).u32(640);
+    builder.pad_to(0x2C).u16(48).u16(10).u16(20).u16(24).u16(74).u16(5).pad_to(0x6C);
+    builder.u32(hit_points.count).u32(hit_points.sides).u32(hit_points.base);
     builder.pad_to(0x98).i32(-96).u32(47008).pad_to(0xA2).u16(74).u16(0).pad_to(0xB0).u16(25).pad_to(0xBC);
     builder.u8(1).u8(100).u16(111).u8(0).u8(0).u16(0).u8(4).u8(15).u16(64);
-    const auto data = builder.pad_to(0x130).u32(0x400000).pad_to(0x14E).u16(28).pad_to(340).bytes;
-    const auto monster = MonsterRecord::parse(data);
+    return builder.pad_to(0x130).u32(0x400000).pad_to(0x14E).u16(28).pad_to(340).bytes;
+}
+
+} // namespace
+
+TEST_CASE("MonsterRecord") {
+    const auto monster = MonsterRecord::parse(monster_record({24, 8, 640}));
     CHECK(monster.name == "Troll");
     CHECK(monster.type == 1);
     CHECK(monster.npc == 23);
@@ -122,6 +130,15 @@ TEST_CASE("MonsterRecord") {
     CHECK(monster.gear[0].item == 111);
     CHECK(monster.gear[1].placement == 4);
     CHECK(monster.gear[1].chance == 15);
+}
+
+TEST_CASE("MonsterRecord refuses hit points whose roll would take too long or overflow") {
+    const Dice largest{Dice::most, Dice::most, Dice::most};
+    CHECK(MonsterRecord::parse(monster_record(largest)).hit_points == largest);
+    for (const auto& dice : {Dice{Dice::most + 1, 8, 640}, Dice{24, Dice::most + 1, 640}, Dice{24, 8, Dice::most + 1},
+                             Dice{0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF}}) {
+        CHECK_THROWS_AS(MonsterRecord::parse(monster_record(dice)), FormatError);
+    }
 }
 
 TEST_CASE("MonsterSoundRecord") {

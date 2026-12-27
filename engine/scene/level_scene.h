@@ -49,7 +49,7 @@ public:
     // Replaces the level it had. `doors` is how far open the doors are, from 0 for shut to 1.
     void load(assets::Level level, float doors = 0.0F);
     // Puts the member there whom the player leads, `feet` being in world units: see
-    // `level::Simulation::lead`. Once for a level, and not without tables and models.
+    // `simulation::Simulation::lead`. Once for a level, and not without tables and models.
     void lead(std::size_t body, const formats::Vec3& feet, float heading);
     // Has all go on for the last `seconds`, with a member of the party there or without.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
