@@ -272,7 +272,8 @@ void OverworldScene::add_solids(const terrain::LoadedBlock& block) {
             // level once one stands in somebody's way.
             const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
             const auto& model = scenery_.model(prop.model);
-            if (auto solid = simulation::solid_prop(kind, prop.position, model, model.initial_pose(), prop.transform)) {
+            if (auto solid = simulation::solid_prop(kind, prop.position, model, model.initial_pose(), prop.transform,
+                                                    prop.widening)) {
                 solids.push_back(std::move(*solid));
             }
         }

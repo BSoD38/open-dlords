@@ -115,7 +115,11 @@
       ([formats/terrain.md](formats/terrain.md))
 - [x] Sprite kinds, imported from the table in the executables
       ([formats/sprite-kinds.md](formats/sprite-kinds.md))
-- [ ] Overworld terrain: the fields listed as open in that page
+- [x] Overworld terrain: how the editor computed a node's roughness, flag `0x04` of the
+      scenery, which nothing reads, the editor's `TERRDATA.TOB`, and what the Steam release
+      does to the scale and the width of some props of the scenery
+      ([formats/terrain.md](formats/terrain.md#roughness),
+      [systems/terrain-drawing.md](systems/terrain-drawing.md#a-prop))
 - [x] How the game draws the overworld's ground, roads and water: a tile's triangles and
       texture coordinates, the colour of a point, the daylight and the fog
       ([systems/terrain-drawing.md](systems/terrain-drawing.md))

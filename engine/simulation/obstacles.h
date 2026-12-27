@@ -42,10 +42,10 @@ struct SolidProp {
 };
 
 // Of a prop whose model is in `pose`. Nothing for one that nothing collides with. `transform` is
-// its world transform.
+// its world transform, and a round one is `widening` times as wide as its kind.
 std::optional<SolidProp> solid_prop(const formats::PropRecord& kind, const formats::Vec3& position,
                                     const model::Drawable& drawable, const model::Pose& pose,
-                                    const model::Matrix& transform);
+                                    const model::Matrix& transform, float widening = 1.0F);
 
 // Part of the outline, seen from above, of what stands in a creature's way: all that is nearer
 // than `radius` to the line between two points.

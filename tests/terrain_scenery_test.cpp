@@ -990,6 +990,41 @@ TEST_CASE("the large bush of kind 17 has a bounding sphere of twice the larger o
     CHECK(placed_bushes.props[1].radius == doctest::Approx(2.0).epsilon(fine));
 }
 
+TEST_CASE("the Steam release widens a tree by nine tenths of its scale and halves the props of one place") {
+    const auto kinds = kinds_of(std::vector<KindOf>(18, KindOf{1}));
+    const auto models = models_of({{"", 1.0F}, {"tree.grn", 2.0F}});
+    const std::vector<formats::Vec3> stick{{0, 0, 0}, {2, 0, 0}};
+    const terrain::SceneryTables tables{kinds, models, [&](std::size_t) { return &stick; }};
+    const auto grid = sloping_ground();
+    const auto no_shade = shades({}, 0);
+
+    // Kinds 16 and 18 are trees, and 17 is not.
+    const std::vector objects{prop(16, {100, 50, 100}, {}, 2.0F), prop(17, {100, 50, 100}, {}, 2.0F),
+                              prop(18, {100, 50, 100}, {}, 1.0F)};
+    const auto steam = terrain::scenery_of(objects, block, grid, tables, no_shade, terrain::steam_rules);
+    REQUIRE(steam.props.size() == 3);
+    CHECK(steam.props[0].widening == doctest::Approx(1.8));
+    CHECK(steam.props[1].widening == 1.0F);
+    CHECK(steam.props[2].widening == 1.0F);
+    for (const auto& made : terrain::scenery_of(objects, block, grid, tables, no_shade).props) {
+        CHECK(made.widening == 1.0F);
+    }
+
+    constexpr std::size_t block_of_the_place = 182;
+    const formats::Vec3 inside{844800, 50, 1548288};
+    const formats::Vec3 outside{844801, 50, 1548288};
+    const std::vector there{TerrainObject{TerrainObject::Kind::Prop, 16, inside, {}, 3.0F, false},
+                            TerrainObject{TerrainObject::Kind::Prop, 16, outside, {}, 3.0F, false}};
+    const auto halved = terrain::scenery_of(there, block_of_the_place, grid, tables, no_shade, terrain::steam_rules);
+    REQUIRE(halved.props.size() == 2);
+    CHECK(halved.props[0].transform == model::world_transform(inside, {}, 1.0F));
+    CHECK(halved.props[0].widening == 1.0F);
+    CHECK(halved.props[1].transform == model::world_transform(outside, {}, 6.0F));
+    CHECK(halved.props[1].widening == doctest::Approx(2.7));
+    CHECK(terrain::scenery_of(there, block_of_the_place, grid, tables, no_shade).props.at(0).transform ==
+          model::world_transform(inside, {}, 6.0F));
+}
+
 TEST_CASE("a prop fades out over the 6144 world units before its fade end, 2048 short of the view distance") {
     const auto draw_distance = terrain::prop_draw_distance(71680.0F);
     CHECK(draw_distance.fade_start == 63488.0F);

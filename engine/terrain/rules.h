@@ -26,9 +26,14 @@ struct Rules {
     // the hour is to noon (Steam `005612a0`, `00566cb0`). In the other release it raises the
     // shade of the ground and shows the ground's own colour (1.5C `0052f350`, `00536760`).
     bool light_sources_tint;
+    // What the scenery's routine does to some props (Steam `00563820`). A tree is as wide to what
+    // walks into it as its kind's radius times its scale and this, where that is wider: 0 for a
+    // tree that is as wide as its kind. And the props of one place are made at half scale.
+    float tree_widening;
+    bool halves_a_place;
 };
 
-inline constexpr Rules collectors_rules{1.0F / 512.0F, 96.0F, 160.0F, 96.0F, false, 256.0F, 49, false};
-inline constexpr Rules steam_rules{1.0F / 32.0F, 144.0F, 112.0F, 128.0F, true, 128.0F, 100, true};
+inline constexpr Rules collectors_rules{1.0F / 512.0F, 96.0F, 160.0F, 96.0F, false, 256.0F, 49, false, 0.0F, false};
+inline constexpr Rules steam_rules{1.0F / 32.0F, 144.0F, 112.0F, 128.0F, true, 128.0F, 100, true, 0.9F, true};
 
 } // namespace odl::terrain

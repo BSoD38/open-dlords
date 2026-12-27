@@ -14,6 +14,7 @@
 #include "engine/level/lighting.h"
 #include "engine/model/pose.h"
 #include "engine/terrain/object_light.h"
+#include "engine/terrain/rules.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -50,6 +51,8 @@ struct SceneryProp {
     bool without_highlight = false;
     // Of one placed by hand, the number that the scene logic knows it by.
     std::uint32_t object = 0;
+    // How many times its kind's radius it is wide to what walks into it.
+    float widening = 1.0F;
 
     bool operator==(const SceneryProp&) const = default;
 };
@@ -102,7 +105,8 @@ struct SceneryTables {
 
 // The props among the objects of block `block`, whose grid is `grid`.
 Scenery scenery_of(std::span<const formats::TerrainObject> objects, std::size_t block,
-                   const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at);
+                   const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at,
+                   const Rules& rules = collectors_rules);
 
 // The props among what is placed on the overworld by hand that lie in block `block`: the game
 // makes those of a block when it loads the block, at the scale of their models alone.

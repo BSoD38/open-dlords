@@ -147,13 +147,14 @@ Body body_of(const PropRecord& kind) {
 }
 
 std::optional<SolidProp> solid_prop(const PropRecord& kind, const Vec3& position, const model::Drawable& drawable,
-                                    const model::Pose& pose, const model::Matrix& transform) {
-    const auto body = body_of(kind);
+                                    const model::Pose& pose, const model::Matrix& transform, float widening) {
+    auto body = body_of(kind);
     if (body.radius <= 0.0F) {
         return std::nullopt;
     }
     SolidProp prop;
     if ((kind.flags & PropRecord::Round) != 0) {
+        body.radius *= widening;
         // The game has the whole height, which reaches through the floors over some. Creatures go
         // round a low one all the same.
         float top = position.y + usual_height;

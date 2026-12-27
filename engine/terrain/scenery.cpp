@@ -7,6 +7,7 @@
 #include "engine/terrain/ground.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace odl::terrain {
@@ -20,6 +21,14 @@ constexpr std::int32_t last_point = static_cast<std::int32_t>(Terrain::blocks_pe
 constexpr float unsized = 512.0F;
 // A large bush, whose bounding sphere the game makes of its kind's radius and height.
 constexpr std::uint16_t wide_bush = 17;
+// The kinds that `Rules::tree_widening` is for, in ascending order.
+constexpr std::array<std::int16_t, 13> widening_trees{16, 18, 21, 22, 23, 60, 65, 66, 67, 68, 70, 73, 74};
+
+// The place that `Rules::halves_a_place` is for.
+bool halved(const formats::Vec3& position) {
+    return position.x >= 836608.0F && position.x <= 844800.0F && position.z >= 1548288.0F &&
+           position.z <= 1559552.0F;
+}
 
 std::int32_t point_at(float along) {
     return static_cast<std::int32_t>(
@@ -78,6 +87,7 @@ struct Asked {
     formats::Vec3 position;
     formats::Vec3 angles;
     float scale = 1;
+    float widening = 1;
 };
 
 // What the routine that makes a prop does with one of the overworld (1.5C `0050e7e0`).
@@ -143,6 +153,7 @@ void make(Scenery& scenery, const Asked& asked, const Corner& corner, const form
     }
     prop.without_highlight =
         std::binary_search(tables.without_highlight.begin(), tables.without_highlight.end(), number);
+    prop.widening = asked.widening;
     scenery.props.push_back(prop);
 }
 
@@ -178,12 +189,16 @@ std::uint8_t smooth_shade_under(const ShadeAt& shade_at, float x, float z) {
 }
 
 Scenery scenery_of(std::span<const formats::TerrainObject> objects, std::size_t block,
-                   const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at) {
+                   const formats::TerrainGrid& grid, const SceneryTables& tables, const ShadeAt& shade_at,
+                   const Rules& rules) {
     const auto corner = corner_of(block);
     Scenery scenery;
     for (const auto& object : objects) {
         if (object.kind == formats::TerrainObject::Kind::Prop) {
-            make(scenery, {object.number, object.position, object.angles, object.scale}, corner, grid, tables,
+            const float scale = rules.halves_a_place && halved(object.position) ? 0.5F : object.scale;
+            const bool tree = std::ranges::binary_search(widening_trees, object.number);
+            const float widening = tree ? std::max(1.0F, rules.tree_widening * scale) : 1.0F;
+            make(scenery, {object.number, object.position, object.angles, scale, widening}, corner, grid, tables,
                  shade_at);
         }
     }

@@ -256,7 +256,7 @@ void BlockLoader::load_scenery(LoadedBlock& block, const formats::TerrainGrid& g
                                scenery_->prop_lights.outdoors_without_highlight,
                                &scenery_->prop_lights,
                                bone_position};
-    block.scenery = scenery_of(objects, block.number, grid, tables, shade_at);
+    block.scenery = scenery_of(objects, block.number, grid, tables, shade_at, scenery_->rules);
     block.placed = placed_scenery_of(source_.placements, block.number, grid, tables, shade_at);
     if (scenery_->sprite) {
         block.cover = cover_of(objects, block.number, grid, {scenery_->sprites, height_per_width}, shade_at,

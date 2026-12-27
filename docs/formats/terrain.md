@@ -92,7 +92,7 @@ A node is 20 bytes:
 
 | Offset | Type | Meaning |
 |---|---|---|
-| 0 | f32 | Roughness, see [level of detail](#level-of-detail) |
+| 0 | f32 | [Roughness](#roughness), for the [level of detail](#level-of-detail) |
 | 4 | f32 | The highest of the node's own nine points: its corners, the midpoints of its edges and its centre |
 | 8 | 4 × u8 | Level 0: the [ground](#ground-numbers) at the tile's corners. Otherwise 0 |
 | 12 | u16 | Level 0: index of the tile's texture in `TERRDATA.TEX`. Otherwise 0 |
@@ -124,14 +124,45 @@ The game walks a block's quadtree from the root and decides at each node whether
 whole or to go on to its four children. It draws the node whole when
 
 ```
-(|dx| + |dy| + |dz|) / (size × max(1, 14 × roughness) × factor) ≥ 1
+(|dx| + |dy| + |dz|) / (points × 8 × max(1, 14 × roughness)) ≥ 1
 ```
 
-where `dx`, `dy`, `dz` lead from the camera to the node, `size` is the node's side and
-`factor` is a number the game holds in a variable. A rough node is thus subdivided from
-farther away. A tile is drawn as a triangle fan of eight triangles around its centre point,
-with the nine points that also give its highest height: see
-[terrain-drawing.md](../systems/terrain-drawing.md#a-tile).
+where `dx`, `dy`, `dz` lead from the camera to the ground at the node's centre and `points`
+is the number of grid points along the node's side, one more than its cells: 5 for a node of
+level 1, 129 for a block. The 14 is in a variable that the set-up of the terrain writes once
+(`00536e00`). A rough node is thus subdivided from farther away. A tile is drawn as a
+triangle fan of eight triangles around its centre point, with the nine points that also give
+its highest height: see [terrain-drawing.md](../systems/terrain-drawing.md#a-tile).
+
+The test is that of Röttger, Heidrich, Slusallek and Seidel, *Real-Time Generation of
+Continuous Levels of Detail for Height Fields* (1998), with a minimum resolution of 8 and a
+desired resolution of 14.
+
+### Roughness
+
+The roughness is the surface roughness of that method, which the editor computed from the
+heights and stored, and which the game reads from the file. It is in world units to a grid
+point:
+
+1. A node has six height differences: between the middle of each of its four edges and the
+   mean of the two corners at that edge's ends, and between its centre and the mean of the
+   two corners of each diagonal. Its own roughness is the largest of them, divided by the
+   number of grid points along its side: by 3 for a tile, by 129 for a block.
+2. A tile has its own roughness.
+3. A larger node has the largest of its own roughness and 4/7 of what is kept at five grid
+   points: its centre and the middles of its four edges. What is kept at a grid point is the
+   largest roughness among the nodes of every finer level that have a corner there. So a
+   node takes from its four children, from the eight nodes of their level that lie along its
+   edges outside it, and from the smaller nodes that touch those five points.
+
+4/7 is `C / (2 (C − 1))` for the minimum resolution `C` of 8. It keeps two nodes that lie
+side by side from being drawn more than one level apart.
+
+The editor computed this over the whole terrain and not block by block: a node at the edge
+of a block takes from the nodes of the next block. Computed so from `TERRDATA.GRD`, the
+roughness of every one of the 1,398,016 nodes of either release comes out as in
+`TERRDATA.QAD`, within 0.002, which is what the rounding of heights of tens of thousands
+to 32 bits leaves.
 
 ### Ground numbers
 
@@ -232,7 +263,7 @@ release.
 |---|---|
 | `0x01` | A prop: a model, which the prop's [`D6PROP.DAT`](data-tables.md#d6propdat) record names in the [model table](model-table.md). The scale multiplies the model's own |
 | `0x02` | Without `0x01`: a sprite, a billboard that turns to face the camera |
-| `0x04` | Set on 12,893 props of the Collector's Edition and 7,129 of the Steam release, never on sprites. The game does not read it |
+| `0x04` | Set on every prop of 19 kinds and on nothing else: the larger trees (16, 18, 21 to 23, 60, 65 to 70, 73 and 74), the volcano (507) and the spires of rock (508 to 511). 12,893 props of the Collector's Edition and 7,129 of the Steam release. Neither release reads it: the routine that makes a block's objects tests `0x01` and `0x02` and nothing else of the word |
 
 Every record lies inside its block. A height of 0 stands for the ground at that position:
 the game puts the object on the terrain. All sprites and half of the props have it. The
@@ -307,21 +338,59 @@ four models.
 
 ## Files the game does not read
 
-Neither executable contains the names of these files.
+Neither executable contains the names of these files, nor does any library that ships with
+either release. The Steam executable makes the path of a file in `Spoke0/` in one routine
+alone (`004471d0`), and its nine calls ask for the five files of the terrain and no other.
 
-- `TERRDATA.TOB`: the placed objects as the editor kept them. A u32 count of 911, then
-  records of 120 bytes, the last a terminator of −1: id, 0, kind, number, X and Z in cells,
-  Y in world units, angles, then numbers of the editor.
+- `TERRDATA.TOB`: the placed objects as the editor kept them, [below](#terrdatatob).
 - `TERRDATA.NFO`: 13,828 bytes, its own size as a u32 and then zeros. The same in both
   releases.
 - `terrobj.log`: the editor's list of placed objects, text.
 - `ROADBRID.DAT`: text. Only the Collector's Edition ships it.
 - `terrmap/RoadMap1024*.bmp`, `roadway/nroadNN.bmp`, `terrtex_tf/` and `terrtex_blend/`:
   what the editor built the textures and the roads from.
-- `Spoke0/TERRGRID.RAW` of the Steam release: 2049 × 2049 f32. How it relates to the
-  heights of `TERRDATA.GRD` has not been worked out.
+- `Spoke0/TERRGRID.RAW` of the Steam release: 2049 × 2049 f32 from −21,808.6 to 19,369.8,
+  one for each grid point of the terrain, in the order of the blocks' rows. It is fractal
+  noise. Drawn as an image it is clouds, with no coast, valley or road of the map in it, and
+  its steps grow with distance as those of such noise do: 195 units between neighbours, 5,600
+  over 512 cells. The heights of the Steam release carry some of it: what they vary by within
+  16 to 128 cells has a correlation of 0.25 to 0.31 with what the noise varies by there,
+  against 0.01 to 0.07 for the Collector's Edition's. So it is likely what the Steam
+  release's terrain was roughened with. Its heights are not the Collector's Edition's plus a
+  share of the noise, though: block by block the two together account for 59% of the steps
+  of its heights at the median, and the Collector's Edition's alone for 53%.
 - `Spoke0/TREELIST.DAT` of the Steam release: a u32 count of 1,207,771, then the 32-byte
   records of `TERRDATA.OBJ`.
+
+### `TERRDATA.TOB`
+
+A u32 count of 911, then that many records of 120 bytes. The last is a terminator, with an
+id and a second field of −1 and zeros after them. The other 910 are the records of
+`TERRDATA.LST`, by their ids. The two releases differ in the base height alone.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | i32 | Id |
+| 4 | i32 | 0 |
+| 8 | i32 | Kind: 1 prop, 2 item, 3 monster |
+| 12 | i32 | Number |
+| 16 | f32 | X in cells: times 1024, the X of the list |
+| 20 | f32 | Base height in world units. Not the ground's: 256 units under it as a rule, and up to thousands under or over it. 0 on 55 monsters, 48 of which the list leaves to the ground |
+| 24 | f32 | Z in cells |
+| 28 | f32 | Lift in world units, −4,158 to 21,568 and 0 on half of the records. The base height and the lift together are the height of the list |
+| 32 | 3 × f32 | Angles about X, Y and Z, those of the list |
+| 44 | u32 | Flags of the four extents, `0x01` to `0x20`. `0x08` goes with the second extent, `0x04` with the third and `0x20` with the fourth. 0 on 388 records |
+| 48 | 4 × 3 × f32 | Four extents, each a number along X, a 0 and a number along Z: 0 to 42 and whole but for some halves, so in cells |
+| 96 | i32 | Props: 0, but 2 or 3 on 14 of them |
+| 100 | i32 | Monsters: the instance number of the list. Props: 0, but for three |
+| 104 | i32 | Monsters: the spawn flags of the list. Props: 0, but 3, 6 or 19 on the same 14 |
+| 108 | i32 | Monsters: the id of a prop, on 40 of the 95: on each of the 37 with [spawn flag](../systems/monsters-and-items.md#a-monster) `0x08`, which keeps a monster at the height it is stored at, and on three others. The prop is what the monster stands on or in. Props: 0, but 7 or 20 on 12 of the same 14 |
+| 112 | i32 | 0 |
+| 116 | i32 | Monsters: the flags of the list without `0x01`. Props and items: the id of another prop, on 535 props and 4 items, and 0 on the others. 44 props name one tree fortress, 37 a tavern |
+
+The 14 props are buildings and bridges of one town, a tavern, two rocks and two campfires.
+What their numbers are, and what the editor did within the four extents, cannot be told from
+the game: nothing reads the file, and the ground within an extent is not level.
 
 ## Where the game loads them
 
@@ -332,7 +401,7 @@ Neither executable contains the names of these files.
 | Reads the header and a block of `.GRD` | `0052f110`, `0052f190` | |
 | Reads the header and a block of `.QAD` | `0052f670`, `0052f6d0` | |
 | Reads the header and a texture of `.TEX` | `0052edd0`, `0052ef30` | |
-| Reads the header of `.OBJ` and makes a block's objects | `00531960`, `00531aa0` | |
+| Reads the header of `.OBJ` and makes a block's objects | `00531960`, `00531aa0` | `00563820` for the objects |
 | Loads `.LST` and makes a block's objects | `005306b0`, `00530c70` | `005635b0` |
 | Decides between a node and its children | `00534470` | |
 | Draws a tile | `00535300` | |
@@ -354,7 +423,12 @@ Neither executable contains the names of these files.
 
 ## Open points
 
-- How the editor computed a node's roughness.
-- The flag `0x04` of scenery records.
-- Prop number 17 among the scenery, which the game treats apart from the others.
-- The numbers of the editor in `TERRDATA.TOB`, and `TERRGRID.RAW`.
+These stay open, since no routine of the game reads the two files:
+
+- What the editor did within the four extents of a record of
+  [`TERRDATA.TOB`](#terrdatatob).
+- How the heights of the Steam release were made, if of the Collector's Edition's and the
+  noise of `TERRGRID.RAW`.
+
+The Steam release's routines for the heights, the quadtree and the textures were not read:
+its files have the layouts of the Collector's Edition's.

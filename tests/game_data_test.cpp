@@ -2290,13 +2290,17 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
         std::size_t props = 0;
         std::size_t set_on_the_ground = 0;
         std::size_t without_highlight = 0;
+        std::size_t widened = 0;
+        std::size_t at_half_scale = 0;
         float least_sunk = std::numeric_limits<float>::max();
         float least_light = 1.0F;
         std::set<std::size_t> kinds_placed;
         for (std::size_t block = 0; block < Terrain::block_count; ++block) {
             CAPTURE(block);
             const auto objects = terrain.objects(block);
-            const auto scenery = odl::terrain::scenery_of(objects, block, grids[block], tables, shade_at);
+            const auto scenery =
+                odl::terrain::scenery_of(objects, block, grids[block], tables, shade_at,
+                                         steam ? odl::terrain::steam_rules : odl::terrain::collectors_rules);
             CHECK(scenery.refused == 0);
             CHECK(scenery.without_model == 0);
             // Nothing of the scenery carries a light, or is lit by the numbers of its model.
@@ -2311,6 +2315,10 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
                 }
                 const auto& prop = *made++;
                 kinds_placed.insert(prop.kind);
+                widened += prop.widening > 1.0F;
+                at_half_scale += object.scale != 0.5F &&
+                                 prop.transform == odl::model::world_transform(prop.position, object.angles,
+                                                                               models.models[prop.model].scale * 0.5F);
                 const float ground = odl::terrain::height_at(grids[block], object.position.x - corner.x,
                                                              object.position.z - corner.z);
                 if (object.position.y == 0.0F) {
@@ -2345,6 +2353,9 @@ RELEASE_TEST_CASE("game data: every prop of the overworld's scenery is made, pla
         // Of kinds that a light with a specular highlight gives none.
         CHECK(without_highlight == (steam ? 10828 : 15906));
         CHECK(least_sunk == doctest::Approx(128.0F).epsilon(0.001));
+        // The Steam release's trees are larger, and so wider. Its one place has a fern and a tree.
+        CHECK(widened == (steam ? 5766 : 0));
+        CHECK(at_half_scale == (steam ? 2 : 0));
         CHECK(kinds_placed.size() == 36);
         CHECK(bounds_vertices.size() == 36);
         // Nothing of the scenery plays an animation.

@@ -177,6 +177,8 @@ TEST_CASE("a round prop is a cylinder no higher than its model or a creature, an
     CHECK(height_for(9000.0F) == doctest::Approx(3000.0F));
     drawable.meshes[0].vertices[2].position.z = 500.0F;
     CHECK(height_for(9000.0F) == doctest::Approx(1648.0F));
+    CHECK(simulation::solid_prop(kind, position, drawable, drawable.initial_pose(), transform, 1.8F)->body->radius ==
+          doctest::Approx(1260.0F));
 
     kind.flags = PropRecord::Sized;
     const auto prop = simulation::solid_prop(kind, position, drawable, drawable.initial_pose(), transform);

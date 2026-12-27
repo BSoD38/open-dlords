@@ -201,9 +201,10 @@ with nothing.
 **Props** are solid in the levels and on the overworld (`00542dd0`, `004d1a50`): a kind with
 [flag `0x800`](../formats/data-tables.md#d6propdat) as an upright cylinder of its radius,
 which is taken times 0.7 as well, any other by the triangles of its model (`004684a0`), but
-for the meshes and models named `NOCOLL_`. Nothing collides with a kind with flag `0x80000`,
-nor with a prop once it shows its [second model](prop-animation.md#the-second-model), as a
-broken crate does.
+for the meshes and models named `NOCOLL_`. The Steam release [widens the trees of the
+overworld](terrain-drawing.md#a-prop) by their scale. Nothing collides with a kind with flag
+`0x80000`, nor with a prop once it shows its [second
+model](prop-animation.md#the-second-model), as a broken crate does.
 What reaches no more than a step of 768 units over the creature's feet does not stop it. So a
 creature walks over a bridge and on the floors of a house, which are props on the overworld.
 

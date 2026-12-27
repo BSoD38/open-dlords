@@ -249,6 +249,9 @@ file of a tree or a bush holds it still, so a prop of the scenery is static. Wha
 a tree is its leaves.
 
 - **Scale.** The scale of [the model](../formats/model-table.md) times the scale in the file.
+  The Steam release takes 0.5 for the scale in the file at one place, from 836,608 to
+  844,800 along X and from 1,548,288 to 1,559,552 along Z (`00563820`). A fern and a tree of
+  its files stand there, the tree with a scale of 2.02.
 - **Rotation.** About the up axis alone, as for [a level's
   prop](model-drawing.md#the-transform-of-a-prop).
 - **Height.** A height of exactly 0 stands for the ground's: the routine that makes an
@@ -259,9 +262,16 @@ a tree is its leaves.
   thousands for the spires. Such a model is sunk into the ground, so that its foot is not
   seen above a slope.
 - **Bounding sphere.** That of the model at its position, computed once
-  ([model-drawing.md](model-drawing.md#the-lights-of-an-object)). The large bush has its
-  radius set to twice the larger of its kind's radius and height afterwards, 8,192 units, and
-  keeps the computed centre.
+  ([model-drawing.md](model-drawing.md#the-lights-of-an-object)). The large bush, kind 17,
+  has its radius set to twice the larger of its kind's radius and height afterwards, 8,192
+  units, and keeps the computed centre (`00531aa0`). The Steam release does the same for
+  kind 11, a large bush in snow, which the scenery of neither release has.
+- **Width.** A prop is as wide as its kind's radius to [what walks into
+  it](creature-behaviour.md#collisions). The Steam release widens thirteen kinds of tree by
+  their scale (`00563820`): the kinds 16, 18, 21 to 23, 60, 65 to 68, 70, 73 and 74 get
+  0.9 times the scale in the file times their radius, where that is more than the radius.
+  Its trees are larger than those of the Collector's Edition, with scales up to 2.48, and
+  5,766 of its 5,820 trees of those kinds are widened so, by up to 2.23 times.
 
 The height of the ground at a point (`00533c80`) is that of the triangle under it. A cell of
 the grid is split in two by the diagonal that goes to the centre point of its tile, which
@@ -559,7 +569,9 @@ transform of each, with `height_at` for the ground under it, its bounding sphere
 shade under the sphere, by `shade_under`. The block loader makes them on its thread, with the
 ground. A model of the scenery comes with the first block that has a prop of it, as a texture
 does, and the shade at a block's edge is read from the grid of the block beside it, so a prop
-is the same whichever blocks are held.
+is the same whichever blocks are held. What the Steam release does to the scale at one place
+and to the width of its trees is in `odl::terrain::Rules`; a prop has its width as
+`SceneryProp::widening`, which `simulation::solid_prop` takes.
 
 `odl::terrain::placed_scenery_of` makes the [placed props](#a-placed-prop) of a block by the
 same steps: those of the list that lie in the block, by their three angles and at the scale
