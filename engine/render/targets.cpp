@@ -99,7 +99,7 @@ void draw_in_pass(VkCommandBuffer commands, VkRenderPass pass, VkFramebuffer fra
                   const DrawFrame& draw, const Colour& background) {
     std::array<VkClearValue, 2> cleared{};
     cleared[0].color = {{background[0], background[1], background[2], background[3]}};
-    cleared[1].depthStencil = {1.0F, 0};
+    cleared[1].depthStencil = {0.0F, 0};
     VkRenderPassBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     begin.renderPass = pass;

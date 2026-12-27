@@ -207,7 +207,7 @@ void LevelRenderer::make_pipelines(VkRenderPass render_pass) {
                                               .bindings = std::span(&binding, 1),
                                               .attributes = attributes,
                                               .cull_mode = VK_CULL_MODE_NONE,
-                                              .depth_compare = VK_COMPARE_OP_LESS,
+                                              .depth_compare = VK_COMPARE_OP_GREATER,
                                               .blend = alpha_blended(VK_BLEND_FACTOR_SRC_ALPHA),
                                               .layout = water_layout_,
                                               .render_pass = render_pass});

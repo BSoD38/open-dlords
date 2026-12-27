@@ -26,7 +26,8 @@ struct PipelineInfo {
     VkFrontFace front_face = VK_FRONT_FACE_CLOCKWISE;
     bool depth_test = true;
     bool depth_write = true;
-    VkCompareOp depth_compare = VK_COMPARE_OP_LESS_OR_EQUAL;
+    // Depth is reversed: the nearer, the greater.
+    VkCompareOp depth_compare = VK_COMPARE_OP_GREATER_OR_EQUAL;
     // All channels are written, whatever its write mask.
     VkPipelineColorBlendAttachmentState blend{};
     VkPipelineLayout layout = VK_NULL_HANDLE;

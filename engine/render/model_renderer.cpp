@@ -281,7 +281,8 @@ glm::mat4 ModelRenderer::axis_conversion() {
 }
 
 glm::mat4 ModelRenderer::perspective(float vertical_field_of_view, float aspect, float near_plane, float far_plane) {
-    auto projection = glm::perspectiveLH_ZO(vertical_field_of_view, aspect, near_plane, far_plane);
+    // Far and near swapped: reversed depth.
+    auto projection = glm::perspectiveLH_ZO(vertical_field_of_view, aspect, far_plane, near_plane);
     // Vulkan's clip space has Y pointing down.
     projection[1][1] = -projection[1][1];
     return projection;
@@ -1165,7 +1166,8 @@ void ModelRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const View
                 to_clip * object.transform * (mesh.rigid ? mesh_transform_of(object, queued.mesh) : glm::mat4(1.0F));
             const auto see = [&](std::uint32_t vertex, const formats::Vec3& position) {
                 const auto clip = placed_to_clip * glm::vec4(to_glm(position), 1.0F);
-                const float seen = clip.w != 0.0F ? clip.z / clip.w : 0.0F;
+                // Reversed depth falls with distance.
+                const float seen = clip.w != 0.0F ? -clip.z / clip.w : 0.0F;
                 depth[vertex] = triangle_order == TriangleOrder::Game ? seen : -seen;
             };
             const auto& vertices = loaded.meshes[queued.mesh].blended_vertices;

@@ -230,8 +230,7 @@ render::View flat_view() {
     render::View view;
     view.camera_position = {0.0F, 0.0F, -5.0F};
     view.camera = glm::lookAtLH(view.camera_position, glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F));
-    view.projection = glm::orthoLH_ZO(-1.0F, 1.0F, -1.0F, 1.0F, 0.1F, 20.0F);
-    view.projection[1][1] = -view.projection[1][1];
+    view.projection = orthographic(1.0F, 0.1F, 20.0F);
     view.light_colour = glm::vec3(0.0F);
     view.ambient = glm::vec3(1.0F);
     return view;
@@ -391,8 +390,8 @@ TEST_CASE("the game's axes: models are rotated 90 degrees about X, and a higher 
     CHECK(above_and_right.y < 0.0F);
     const auto nearest = projection * glm::vec4(0.0F, 0.0F, 1.0F, 1.0F);
     const auto farthest = projection * glm::vec4(0.0F, 0.0F, 100.0F, 1.0F);
-    CHECK(nearest.z / nearest.w == doctest::Approx(0.0F));
-    CHECK(farthest.z / farthest.w == doctest::Approx(1.0F));
+    CHECK(nearest.z / nearest.w == doctest::Approx(1.0F));
+    CHECK(farthest.z / farthest.w == doctest::Approx(0.0F));
 }
 
 TEST_CASE("a frame without a model is the clear colour") {
@@ -720,6 +719,28 @@ TEST_CASE("the depth test keeps the nearer of two quads, whichever is drawn firs
     const auto drawn = scene.draw(one_mesh({texture("red", 0, image(1, 1, {255, 0, 0, 255}))}, mesh));
     check_colour(drawn, -0.5F, 0.0F, red);
     check_colour(drawn, 0.5F, 0.0F, red);
+}
+
+TEST_CASE("the depth test tells two quads apart at the far end of a view as deep as a level's") {
+    const auto* graphics = device();
+    if (graphics == nullptr) {
+        return;
+    }
+    constexpr float away = 900000.0F;
+    constexpr float behind = away + 16.0F;
+    model::Mesh mesh;
+    add_quad(mesh, -away, -away, 0.0F, away, away, 0);
+    add_quad(mesh, -away, -away, 0.0F, away, behind, std::nullopt);
+    add_quad(mesh, 0.0F, -away, away, away, behind, 0);
+    add_quad(mesh, 0.0F, -away, away, away, away, std::nullopt);
+    auto view = flat_view();
+    view.camera_position = glm::vec3(0.0F);
+    view.camera = glm::lookAtLH(view.camera_position, glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, 1.0F, 0.0F));
+    view.projection = ModelRenderer::perspective(glm::half_pi<float>(), 1.0F, 32.0F, 960000.0F);
+    Scene scene(*graphics);
+    const auto drawn = scene.draw(one_mesh({texture("red", 0, image(1, 1, {255, 0, 0, 255}))}, mesh), view);
+    check_colour(drawn, -0.5F, 0.0F, red);
+    check_colour(drawn, 0.5F, 0.0F, white);
 }
 
 TEST_CASE("alpha only counts for textures flagged as alpha-tested or alpha-blended") {
@@ -3526,8 +3547,7 @@ struct TerrainScene {
     void look_straight_at(double x, double z, float half, bool from_below = false) {
         constexpr double away = 1.0e6;
         camera_position = {x, from_below ? -away : away, z};
-        auto projection = glm::orthoLH_ZO(-half, half, -half, half, 1.0F, static_cast<float>(2.0 * away));
-        projection[1][1] = -projection[1][1];
+        const auto projection = orthographic(half, 1.0F, static_cast<float>(2.0 * away));
         view_projection = projection * glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, from_below ? 1.0F : -1.0F, 0.0F),
                                                      glm::vec3(0.0F, 0.0F, 1.0F));
     }
@@ -4328,8 +4348,7 @@ struct SceneryScene {
     void look_straight_at(double x, double z, float half) {
         constexpr double away = 1.0e6;
         camera_position = {x, away, z};
-        auto projection = glm::orthoLH_ZO(-half, half, -half, half, 1.0F, static_cast<float>(2.0 * away));
-        projection[1][1] = -projection[1][1];
+        const auto projection = orthographic(half, 1.0F, static_cast<float>(2.0 * away));
         view_projection =
             projection * glm::lookAtLH(glm::vec3(0.0F), glm::vec3(0.0F, -1.0F, 0.0F), glm::vec3(0.0F, 0.0F, 1.0F));
     }

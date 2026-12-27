@@ -23,9 +23,7 @@ namespace {
 
 // Looks along +z, x to the right and y up, one unit from the centre of the frame to each edge.
 scene::Camera flat_camera(const glm::dvec3& position) {
-    auto projection = glm::orthoLH_ZO(-1.0F, 1.0F, -1.0F, 1.0F, 0.1F, 20.0F);
-    projection[1][1] = -projection[1][1];
-    return {projection * glm::lookAtLH(glm::vec3(0.0F), {0.0F, 0.0F, 1.0F}, {0.0F, 1.0F, 0.0F}), position};
+    return {orthographic(1.0F, 0.1F, 20.0F) * glm::lookAtLH(glm::vec3(0.0F), {0.0F, 0.0F, 1.0F}, {0.0F, 1.0F, 0.0F}), position};
 }
 
 // Behind the wall of the walled level.

@@ -49,9 +49,7 @@ struct Game {
 
 // Looks straight down from `position` on a square, `side` wide and as deep.
 scene::Camera from_above(const glm::dvec3& position, float side) {
-    auto projection = glm::orthoLH_ZO(-side / 2.0F, side / 2.0F, -side / 2.0F, side / 2.0F, 0.0F, side);
-    projection[1][1] = -projection[1][1];
-    return {projection * glm::lookAtLH(glm::vec3(0.0F), {0.0F, -1.0F, 0.0F}, {0.0F, 0.0F, 1.0F}), position};
+    return {orthographic(side / 2.0F, 0.0F, side) * glm::lookAtLH(glm::vec3(0.0F), {0.0F, -1.0F, 0.0F}, {0.0F, 0.0F, 1.0F}), position};
 }
 
 bool is_awake_in_gear(const level::Creature& creature) {

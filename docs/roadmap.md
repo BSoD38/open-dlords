@@ -238,7 +238,8 @@
       not wait for them; blocks of terrain read and built on a thread of their own
 - [x] Renderer: models outside the view frustum culled, the others drawn front to back, and
       the rigid meshes of a model's instances drawn instanced
-- [ ] Renderer: reversed depth, from far to near, which stays precise far away
+- [x] Renderer: reversed depth, from far to near, which stays precise far away
+      ([viewer.md](viewer.md#parts))
 
 ## Phase 2: reverse-engineer the logic
 

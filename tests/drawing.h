@@ -6,6 +6,7 @@
 #include "engine/render/targets.h"
 
 #include <doctest/doctest.h>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <array>
@@ -20,6 +21,14 @@ const odl::render::Device* device();
 inline constexpr VkExtent2D frame_size{64, 64};
 inline constexpr odl::render::Colour blue{0.0F, 0.0F, 1.0F, 1.0F};
 inline constexpr int slack = 2;
+
+// An orthographic projection into Vulkan's clip space that shows `half` units from the centre of
+// the frame to each edge, with depth reversed as `ModelRenderer::perspective` has it.
+inline glm::mat4 orthographic(float half, float near_plane, float far_plane) {
+    auto projection = glm::orthoLH_ZO(-half, half, -half, half, far_plane, near_plane);
+    projection[1][1] = -projection[1][1];
+    return projection;
+}
 
 using Rgb = std::array<int, 3>;
 

@@ -204,7 +204,7 @@ void TerrainRenderer::make_pipelines(VkRenderPass render_pass) {
                                               .bindings = std::span(&water, 1),
                                               .attributes = water_attributes,
                                               .cull_mode = VK_CULL_MODE_NONE,
-                                              .depth_compare = VK_COMPARE_OP_LESS,
+                                              .depth_compare = VK_COMPARE_OP_GREATER,
                                               .blend = alpha_blended(VK_BLEND_FACTOR_SRC_ALPHA),
                                               .layout = layout_,
                                               .render_pass = render_pass});

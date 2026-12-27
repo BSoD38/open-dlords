@@ -173,7 +173,9 @@ public:
 
     // Converts the model space of a Granny file to world space, as the game does.
     static glm::mat4 axis_conversion();
-    // A perspective projection for `View::projection`, into Vulkan's clip space.
+    // A perspective projection for `View::projection`, into Vulkan's clip space. Depth is
+    // reversed, 1 at the near plane and 0 at the far one: a float depth buffer is then precise
+    // far away.
     static glm::mat4 perspective(float vertical_field_of_view, float aspect, float near_plane, float far_plane);
 
     enum class TriangleOrder {
