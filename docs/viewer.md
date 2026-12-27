@@ -233,10 +233,12 @@ record keeps it where it is. A monster plays the animation that the game starts 
 in, all those of one body in the same pose. One that is awake then does what it does while
 nobody is near ([systems/creature-behaviour.md](systems/creature-behaviour.md)): it strolls
 by the level's waypoints, or goes where its script sends it, as an innkeeper does behind the
-counter. The light on it changes smoothly as it goes. What it does is the same each time a
-level is shown first, and with a `--shot` after the same `--seconds`. The items lie at their
-stored positions, each as the model of its item. Both are lit by the level's lights as a prop
-without light factors of its own is. A monster that the game makes unseen is skipped.
+counter. It goes [around the props and the
+others](systems/creature-behaviour.md#a-way-around) on its way. The light on it changes
+smoothly as it goes. What it does is the same each time a level is shown first, and with a
+`--shot` after the same `--seconds`. The items lie at their stored positions, each as the
+model of its item. Both are lit by the level's lights as a prop without light factors of its
+own is. A monster that the game makes unseen is skipped.
 
 A monster has what it wears and holds
 ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds)):
@@ -368,7 +370,8 @@ at the height its record keeps it at, an item where it is stored. They are lit, 
 culled by distance as the props are. A monster is animated as in a level, wears and holds
 what one in a level does, and every second one is mirrored. The characters go about there too
 ([systems/creature-behaviour.md](systems/creature-behaviour.md#on-the-overworld)): patrols
-walk their rounds, and people walk about in their houses. All of them do so from the start,
+walk their rounds, and people walk about in their houses. They go around each other and
+around what stands there, and stop at water. All of them do so from the start,
 near the camera or not.
 
 Between them grow the grass, the scrub and the flowers
@@ -647,6 +650,7 @@ have changed.
 | `odl::level::act`, `update` | Have a creature do one of the game's actions, or a prop one of its own |
 | `odl::level::ActingCreature`, `CharacterScript` | What a creature does while nobody is near, and the script of a character as far as it bears on that |
 | `odl::level::Paths`, `Walk` | The waypoints of a level as creatures use them, or the open ground of the overworld, and a creature that turns and walks there |
+| `odl::level::Obstacles`, `solid_prop`, `body_of` | What the creatures collide with: each other and the props of a level or of the overworld |
 | `odl::level::solid_triangles`, `surface_at` | The triangles of a prop that creatures collide with, and the highest surface among them at a point |
 | `odl::model` draw rules | The order of the alpha-blended pass and of a batch's triangles, and the UV scrolling |
 | `odl::model::wind_at`, `leaf_sway_at` | The wind in the leaves at a time: how far they roll and the phase of their sway |

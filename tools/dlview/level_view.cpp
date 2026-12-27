@@ -97,6 +97,8 @@ public:
     std::size_t weather = sky::fair_weather;
 
     void show(std::size_t index, bool where_the_options_say) {
+        // The monsters look for ways in the level that they are in, on other threads.
+        acting_monsters_.clear();
         level_ = library_.load(index);
         index_ = index;
         door_positions_.clear();
@@ -534,8 +536,8 @@ private:
         animations_.clear();
         operable_.clear();
         own_poses_.clear();
-        acting_monsters_.clear();
         paths_.reset();
+        obstacles_ = {};
         pieces_.clear();
         bare_bodies_.clear();
         prop_renderer_.clear();
@@ -583,6 +585,7 @@ private:
             }
         };
         std::size_t left_out = level_.props.refused + level_.props.without_model;
+        std::vector<level::SolidProp> solid;
         for (const auto& prop : level_.props.props) {
             if (prop.hidden) {
                 continue;
@@ -600,6 +603,10 @@ private:
                 operable.second_model = number_of(*second, &moving_props_);
                 operable.second_sphere = level::bounding_sphere_of(second->shape, second->pose, prop.transform);
             }
+            if (auto made = level::solid_prop(formats::PropRecord::parse(library_.prop_kinds()->record(prop.kind)),
+                                              prop.position, model->shape, prop.transform)) {
+                solid.push_back(std::move(*made));
+            }
             const auto& animations = animations_of(operable.model);
             if (animations.first) {
                 operable.playback.play(animations, *animations.first, 0.0);
@@ -610,6 +617,7 @@ private:
                 operable_.push_back(std::move(operable));
             }
         }
+        obstacles_.set_props(0, std::move(solid));
         first_monster_ = props_in_the_viewers_light_.size();
         report(left_out, "props left out, they cannot be made or their models shown");
 
@@ -624,7 +632,7 @@ private:
             return loaded(item_models, number, "item model",
                           [&](std::size_t model) { return models_->load_item_model(model); });
         };
-        paths_.emplace(level_.solids, level_.navigation);
+        paths_.emplace(level_.solids, level_.navigation, obstacles_);
         std::map<std::size_t, std::set<std::uint8_t>> played;
         std::vector<std::optional<level::CharacterScript>> scripts;
         for (const auto& creature : level_.creatures.creatures) {
@@ -658,6 +666,10 @@ private:
             }
             animate(body, creature.body);
             stand(*body, creature.transform, usual, &moving_);
+            if (!creature.dead) {
+                const auto kind = formats::MonsterRecord::parse(library_.monsters()->record(creature.kind));
+                obstacles_.set_creature(creature.number, level::body_of(kind), creature.position);
+            }
             const std::size_t monster = props_in_the_viewers_light_.size() - 1;
             if (acts(creature)) {
                 acting_monsters_.push_back(acting(creature, monster, std::move(scripts[i])));
@@ -858,6 +870,8 @@ private:
                                   animations_of(props_[monster.prop].model), models_->actions(), acting_)) {
             return;
         }
+        obstacles_.set_creature(monster.actor.creature.number, monster.actor.life->body(),
+                                monster.actor.creature.position);
         const auto transform =
             glm::make_mat4(level::transform_of(monster.actor.creature, models_->bodies()).data());
         props_[monster.prop].transform = transform;
@@ -1111,9 +1125,10 @@ private:
     std::vector<Piece> pieces_;
     std::vector<Operable> operable_;
     std::vector<std::unique_ptr<OwnPose>> own_poses_;
-    std::vector<Monster> acting_monsters_;
-    // Those of the level on show, for the monsters.
+    // What the monsters of the level on show collide with, and where they walk.
+    level::Obstacles obstacles_;
     std::optional<level::Paths> paths_;
+    std::vector<Monster> acting_monsters_;
     std::minstd_rand acting_;
     // The monsters whose bodies get texture swaps from what they wear: by the index of each in
     // `props_`, the renderer's index of its body without the swaps.

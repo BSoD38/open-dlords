@@ -303,7 +303,7 @@ TEST_CASE("a creature goes up a step within a moment, not at once") {
 }
 
 TEST_CASE("on the overworld a character goes where its script sends it in the open, and nobody strolls") {
-    const level::Paths paths([](const Vec3&) { return 2000.0F; });
+    const level::Paths paths([](const Vec3&, const auto&) { return 2000.0F; });
     const auto after = [&](std::optional<ScriptBuilder> script) {
         auto made = creature_at(0, 0);
         made.position.y = 2000.0F;

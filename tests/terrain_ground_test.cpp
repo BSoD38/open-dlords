@@ -264,6 +264,25 @@ TEST_CASE("the height of the ground at a position is that of the triangle of its
     }
 }
 
+TEST_CASE("the height of the water at a position is between those at its tile's corners, where the tile has any") {
+    auto grid = sloping_grid();
+    auto tree = bare_tiles();
+    tree.tiles[3 * tiles + 2].water = true;
+    tree.tiles[tiles * tiles - 1].water = true;
+    const auto water = [&](float x, float z) { return terrain::water_height_at(grid, tree, x, z); };
+    // The tile's corners are the points 4 and 6 along x, 6 and 8 along z.
+    CHECK(water(4 * 1024.0F, 6 * 1024.0F) == water_at(4, 6));
+    REQUIRE(water(4.5F * 1024.0F, 7.5F * 1024.0F));
+    CHECK(*water(4.5F * 1024.0F, 7.5F * 1024.0F) == doctest::Approx(500.0F + 4.5F + 15.0F));
+    // Of the points between the corners the water has none.
+    grid.points[7 * points + 5].water_height = 9000.0F;
+    CHECK(*water(5 * 1024.0F, 7 * 1024.0F) == doctest::Approx(500.0F + 5.0F + 14.0F));
+    CHECK(!water(3.9F * 1024.0F, 7 * 1024.0F));
+    CHECK(!water(5 * 1024.0F, 8.1F * 1024.0F));
+    // The far edges are of the last tile.
+    CHECK(water(formats::Terrain::block_size, formats::Terrain::block_size) == water_at(128, 128));
+}
+
 TEST_CASE("a block's ground is the points of its grid, and the centre point of a tile says what covers it") {
     const auto grid = sloping_grid();
     const auto noise = noise_of_eight();

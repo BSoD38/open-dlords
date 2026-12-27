@@ -1,11 +1,13 @@
 #include "engine/level/walking.h"
 
 #include "engine/level/creatures.h"
+#include "engine/level/floor.h"
 #include "engine/level/lighting.h"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <future>
 #include <limits>
 #include <numbers>
 #include <queue>
@@ -36,6 +38,29 @@ constexpr float running = 1.75F;
 constexpr float turns_on_the_spot = 128.0F;
 constexpr float between_footings = 128.0F;
 
+constexpr float time_between_looks = 0.25F;
+// It gives up when it has been held for so long (1.5C `00496700`).
+constexpr float patience = 0.5F;
+// How far ahead of itself it minds what is in its way, and how far off it keeps from that.
+constexpr float looks_ahead = 3072.0F;
+constexpr float margin = 48.0F;
+// How much nearer a step may bring it to what it stands in: rounding does.
+constexpr float slack_of_a_step = 1.0F;
+// The grid that it looks for a way round on, with itself at the centre.
+constexpr float cell_size = 256.0F;
+constexpr int cells_to_the_edge = 24;
+constexpr int cells_across = 2 * cells_to_the_edge + 1;
+constexpr float to_the_edge = cell_size * static_cast<float>(cells_to_the_edge);
+// Ways that turn out to lead into a wall, off a floor or into water before it takes none.
+constexpr int most_ways_tried = 12;
+// How far round a place where such a way turns out to end it looks at what is in the way there.
+constexpr float looked_at_again = 1024.0F;
+// Between when it asks for a way round and when it takes it.
+constexpr float time_to_search = 0.1F;
+// What each cell to one side of the straight way costs over one to the other, so that two that
+// meet do not step to the same side again and again.
+constexpr float cost_of_the_dearer_side = 0.25F * cell_size;
+
 float flat_distance(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.z - b.z); }
 
 float distance(const Vec3& a, const Vec3& b) { return length(a - b); }
@@ -43,6 +68,234 @@ float distance(const Vec3& a, const Vec3& b) { return length(a - b); }
 float heading_towards(const Vec3& from, const Vec3& to) {
     constexpr float units = heading_units_per_turn / (2.0F * std::numbers::pi_v<float>);
     return heading_units_per_turn / 4.0F - std::atan2(to.z - from.z, to.x - from.x) * units;
+}
+
+// The place that is `distance` away on the way to another, or that other if it is nearer.
+Vec3 towards(const Vec3& from, const Vec3& to, float distance) {
+    const float part = std::min(distance / std::max(flat_distance(from, to), distance), 1.0F);
+    return {from.x + (to.x - from.x) * part, from.y, from.z + (to.z - from.z) * part};
+}
+
+// Of the grid round `centre`.
+Vec3 place_of(const Vec3& centre, int column, int row) {
+    return {centre.x + cell_size * static_cast<float>(column - cells_to_the_edge), centre.y,
+            centre.z + cell_size * static_cast<float>(row - cells_to_the_edge)};
+}
+
+// Makes obstacles so wide that a creature may be anywhere outside of them. One that it is in
+// already only keeps it from going further in, by more than `slack`.
+std::vector<Obstacle> as_wide_as_the_way(std::vector<Obstacle> obstacles, const Vec3& position, float half_the_way,
+                                         float slack) {
+    for (auto& obstacle : obstacles) {
+        obstacle.radius = std::min(obstacle.radius + half_the_way, obstacle.distance_to(position) - slack);
+    }
+    return obstacles;
+}
+
+bool touches(const std::vector<Obstacle>& obstacles, const Vec3& place) {
+    return std::ranges::any_of(
+        obstacles, [&](const Obstacle& obstacle) { return obstacle.distance_to(place) < obstacle.radius; });
+}
+
+bool cross(const Obstacle& obstacle, const Obstacle& way) {
+    const auto side = [](const Obstacle& line, const Vec3& place) {
+        return (line.to.x - line.from.x) * (place.z - line.from.z) -
+               (line.to.z - line.from.z) * (place.x - line.from.x);
+    };
+    return side(obstacle, way.from) * side(obstacle, way.to) < 0.0F &&
+           side(way, obstacle.from) * side(way, obstacle.to) < 0.0F;
+}
+
+bool clear_of(const std::vector<Obstacle>& obstacles, const Vec3& from, const Vec3& to) {
+    const Obstacle way{from, to};
+    return std::ranges::none_of(obstacles, [&](const Obstacle& obstacle) {
+        const float radius = obstacle.radius;
+        return obstacle.distance_to(from) < radius || obstacle.distance_to(to) < radius ||
+               way.distance_to(obstacle.from) < radius || way.distance_to(obstacle.to) < radius || cross(obstacle, way);
+    });
+}
+
+// Whether a step brings a creature nearer to an obstacle than it was, and than `clearance`.
+bool bumps(const Obstacles& obstacles, std::uint32_t number, const Body& body, const Vec3& from, const Vec3& to,
+           float clearance, bool props = true) {
+    const float slack = clearance > 0.0F ? 0.0F : slack_of_a_step;
+    return touches(as_wide_as_the_way(obstacles.around(number, body, to, Walk::highest_step, clearance, props), from,
+                                      body.radius + clearance, slack),
+                   to);
+}
+
+enum class Cell : std::uint8_t { Unknown, Open, Taken };
+
+// Takes the cells of the grid round `centre`, row by row, whose own centres are in obstacles.
+void take(std::vector<Cell>& cells, const std::vector<Obstacle>& obstacles, const Vec3& centre) {
+    const auto cells_from = [](float low, float high, float at) {
+        const auto cell = [&](float place) {
+            return (std::clamp(place - at, -to_the_edge, to_the_edge) + to_the_edge) / cell_size;
+        };
+        return std::pair(static_cast<int>(std::ceil(cell(low))), static_cast<int>(std::floor(cell(high))));
+    };
+    for (const auto& obstacle : obstacles) {
+        const auto& [from, to, radius] = obstacle;
+        const auto [left, right] =
+            cells_from(std::min(from.x, to.x) - radius, std::max(from.x, to.x) + radius, centre.x);
+        const auto [near, far] =
+            cells_from(std::min(from.z, to.z) - radius, std::max(from.z, to.z) + radius, centre.z);
+        for (int row = near; row <= far; ++row) {
+            for (int column = left; column <= right; ++column) {
+                auto& cell = cells[static_cast<std::size_t>(row * cells_across + column)];
+                if (cell != Cell::Taken && obstacle.distance_to(place_of(centre, column, row)) < radius) {
+                    cell = Cell::Taken;
+                }
+            }
+        }
+    }
+}
+
+// What a creature looks for a way round by, on a thread of its own.
+struct Search {
+    std::uint32_t number = 0;
+    Body body;
+    Medium medium = Medium::Land;
+    Vec3 from;
+    Vec3 to;
+    const Paths& paths;
+    Obstacles obstacles;
+};
+
+// The cells of the shortest way to where the creature goes, or to where the way there leaves the
+// grid, or as near as there is one: the last first, without the centre. Finds out of the cells
+// that it comes to whether they are in walls or in water.
+std::vector<int> shortest_way(std::vector<Cell>& cells, const Search& search) {
+    const auto& centre = search.from;
+    const auto& to = search.to;
+    constexpr int start = cells_to_the_edge * cells_across + cells_to_the_edge;
+    struct Reached {
+        float covered = std::numeric_limits<float>::infinity();
+        int before = start;
+        bool passed = false;
+    };
+    std::vector<Reached> reached(cells.size());
+    const auto place = [&](int cell) { return place_of(centre, cell % cells_across, cell / cells_across); };
+    const bool leaves_the_grid = std::max(std::abs(to.x - centre.x), std::abs(to.z - centre.z)) > to_the_edge;
+    using Entry = std::pair<float, int>;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<>> open;
+    reached[static_cast<std::size_t>(start)].covered = 0.0F;
+    open.emplace(0.0F, start);
+    int nearest = start;
+    float left = flat_distance(centre, to);
+    while (!open.empty()) {
+        const int here = open.top().second;
+        open.pop();
+        if (std::exchange(reached[static_cast<std::size_t>(here)].passed, true)) {
+            continue;
+        }
+        const auto at = place(here);
+        const int column = here % cells_across;
+        const int row = here / cells_across;
+        const bool on_the_edge = column == 0 || row == 0 || column == cells_across - 1 || row == cells_across - 1;
+        const float away = flat_distance(at, to);
+        if (away < left || (on_the_edge && leaves_the_grid)) {
+            nearest = here;
+            left = away;
+        }
+        if (left < cell_size || (on_the_edge && leaves_the_grid)) {
+            break;
+        }
+        if (on_the_edge) {
+            continue;
+        }
+        for (const int step : {-cells_across - 1, -cells_across, -cells_across + 1, -1, 1, cells_across - 1,
+                               cells_across, cells_across + 1}) {
+            const auto there = place(here + step);
+            auto& cell = cells[static_cast<std::size_t>(here + step)];
+            if (cell == Cell::Unknown) {
+                const bool open_there =
+                    search.paths.in_the_open(there, search.body.height, search.medium, search.obstacles);
+                cell = open_there ? Cell::Open : Cell::Taken;
+            }
+            const bool on_the_dearer_side =
+                (to.x - centre.x) * (there.z - centre.z) > (to.z - centre.z) * (there.x - centre.x);
+            const float covered = reached[static_cast<std::size_t>(here)].covered + flat_distance(at, there) +
+                                  (on_the_dearer_side ? cost_of_the_dearer_side : 0.0F);
+            auto& next = reached[static_cast<std::size_t>(here + step)];
+            if (cell == Cell::Open && covered < next.covered) {
+                next.covered = covered;
+                next.before = here;
+                open.emplace(covered + flat_distance(there, to), here + step);
+            }
+        }
+    }
+    std::vector<int> way;
+    for (int cell = nearest; cell != start; cell = reached[static_cast<std::size_t>(cell)].before) {
+        way.push_back(cell);
+    }
+    return way;
+}
+
+// Walks straight on from `feet` to `place`, as high as the floor is on the way. False when a wall,
+// water, a gap or an obstacle is in the way: `feet` is then where it got to.
+bool walk(const Search& search, Vec3& feet, const Vec3& place) {
+    const auto start = feet;
+    const float length = flat_distance(start, place);
+    for (float along = 0.0F; along < length;) {
+        along = std::min(along + between_footings, length);
+        auto next = towards(start, place, along);
+        next.y = feet.y;
+        const auto stands = search.paths.footing(next, search.obstacles);
+        if (!stands || !search.paths.allows(*stands, search.body.height, search.medium) ||
+            bumps(search.obstacles, search.number, search.body, feet, *stands, margin)) {
+            return false;
+        }
+        feet = *stands;
+    }
+    return true;
+}
+
+// The detour is the end of the first straight part of the shortest way round what is in the way, or
+// of the way to where that gets nearest. A creature that is there already gets no further.
+WayOn way_on(const Search& search) {
+    const auto& from = search.from;
+    auto feet = from;
+    if (walk(search, feet, towards(from, search.to, looks_ahead))) {
+        return {};
+    }
+    std::vector<Cell> cells(static_cast<std::size_t>(cells_across * cells_across));
+    const auto take_round = [&](const Vec3& place, float reach) {
+        take(cells,
+             as_wide_as_the_way(search.obstacles.around(search.number, search.body, place, Walk::highest_step, reach),
+                                place, search.body.radius + margin, 0.0F),
+             from);
+    };
+    take_round(from, to_the_edge);
+    const auto place = [&](int cell) { return place_of(from, cell % cells_across, cell / cells_across); };
+    for (int tried = 0; tried < most_ways_tried; ++tried) {
+        auto way = shortest_way(cells, search);
+        std::ranges::reverse(way);
+        feet = from;
+        const auto in_the_way = std::ranges::find_if(way, [&](int cell) { return !walk(search, feet, place(cell)); });
+        if (in_the_way != way.end()) {
+            take_round(feet, looked_at_again);
+            cells[static_cast<std::size_t>(*in_the_way)] = Cell::Taken;
+            continue;
+        }
+        if (way.empty()) {
+            break;
+        }
+        // It can go straight to the first cell, and up to some other.
+        auto straight = way.begin();
+        for (auto left = way.end() - straight; left > 1;) {
+            const auto half = left / 2;
+            feet = from;
+            if (walk(search, feet, place(straight[half]))) {
+                straight += half;
+                left -= half;
+            } else {
+                left = half;
+            }
+        }
+        return {place(*straight)};
+    }
+    return {.detour = std::nullopt, .barred = true};
 }
 
 // Of the leaf where a point is, in level units.
@@ -65,7 +318,10 @@ std::size_t random_below(std::minstd_rand& random, std::size_t count) {
     return count == 0 ? 0 : (random() >> 8) % count;
 }
 
-Paths::Paths(const formats::LevelBsp& bsp, const formats::LevelNavigation& navigation) : bsp_(&bsp) {
+const Obstacles Paths::no_obstacles;
+
+Paths::Paths(const formats::LevelBsp& bsp, const formats::LevelNavigation& navigation, const Obstacles& obstacles)
+    : bsp_(&bsp), obstacles_(&obstacles) {
     waypoints_.reserve(navigation.nodes.size());
     for (const auto& node : navigation.nodes) {
         Waypoint waypoint;
@@ -182,7 +438,7 @@ bool Paths::clear(const Vec3& from, const Vec3& to) const {
 }
 
 bool Paths::walkable(const Vec3& feet, const Vec3& place) const {
-    if (floor_) {
+    if (ground_) {
         return true;
     }
     const float length = flat_distance(feet, place);
@@ -207,24 +463,44 @@ float Paths::standing_height(const Vec3& waypoint) const {
     return floor ? floor->y : feet;
 }
 
-std::optional<Vec3> Paths::footing(const Vec3& feet) const {
-    if (floor_) {
-        return Vec3{feet.x, floor_(feet), feet.z};
+std::optional<Vec3> Paths::footing(const Vec3& feet, const Obstacles& obstacles) const {
+    const auto surface = obstacles.surface_at(feet.x, feet.z, feet.y + Walk::highest_step);
+    if (ground_) {
+        const float ground = ground_(feet, obstacles);
+        return Vec3{feet.x, std::max(ground, surface.value_or(ground)), feet.z};
     }
     const auto resting_position = resting_position_in(*bsp_);
     // From inside a step the shortest way out may be sideways, so it is looked for from above as well.
     for (const float lift : {0.0F, Walk::highest_step}) {
         const auto rest = resting_position({feet.x, feet.y + lift, feet.z});
         if (rest && rest->x == feet.x && rest->z == feet.z && std::abs(rest->y - feet.y) <= Walk::highest_step) {
-            return rest;
+            return Vec3{rest->x, std::max(rest->y, surface.value_or(rest->y)), rest->z};
         }
     }
-    return std::nullopt;
+    return surface && feet.y - *surface <= Walk::highest_step ? std::optional(Vec3{feet.x, *surface, feet.z})
+                                                              : std::nullopt;
+}
+
+bool Paths::allows(const Vec3& feet, float height, Medium medium) const {
+    return !under_water_ || medium == Medium::Both ||
+           under_water_({feet.x, feet.y + height / 2.0F, feet.z}) == (medium == Medium::Water);
+}
+
+bool Paths::in_the_open(const Vec3& feet, float height, Medium medium, const Obstacles& obstacles) const {
+    constexpr float units = 1.0F / world_units_per_level_unit;
+    if (bsp_ != nullptr) {
+        return in_open_space(*bsp_, Vec3{feet.x, feet.y + Walk::highest_step, feet.z} * units);
+    }
+    return !under_water_ || medium == Medium::Both || allows(*footing(feet, obstacles), height, medium);
 }
 
 bool Walk::go_to(const Vec3& place, const Paths& paths) {
     route_.clear();
     goal_.reset();
+    way_on_ = {};
+    way_to_come_ = {};
+    until_look_ = 0.0F;
+    held_ = 0.0F;
     if (!paths.walkable(position, place)) {
         const auto from = paths.nearest(eyes(), medium);
         const auto to = paths.nearest(place, medium);
@@ -239,6 +515,7 @@ bool Walk::go_to(const Vec3& place, const Paths& paths) {
         }
     }
     goal_ = place;
+    through_props_ = route_.empty() && distance_to(place) <= body.radius;
     return true;
 }
 
@@ -257,32 +534,90 @@ float Walk::turn_to(float wanted, float seconds) {
     return left - step;
 }
 
-void Walk::update(float seconds, const Paths& paths) {
-    if (!goal_) {
+float Walk::reach_in(float seconds) const { return speed * speed_unit * (runs ? running : 1.0F) * seconds; }
+
+void Walk::look_ahead(const Vec3& next, const Paths& paths) {
+    until_look_ = time_between_looks;
+    if (through_props_) {
         return;
+    }
+    const auto in_the_way =
+        as_wide_as_the_way(paths.obstacles().around(number, body, position, highest_step, looks_ahead), position,
+                           body.radius + margin, 0.0F);
+    // This goes by the props and creatures at the height where it stands now. What holds it, or
+    // what it goes round, may be further up or down, or water.
+    if (!held() && !way_on_.detour && clear_of(in_the_way, position, towards(position, next, looks_ahead))) {
+        way_on_ = {};
+        return;
+    }
+    // From where it is by the time that it takes the way.
+    auto from = position;
+    if (const auto later = towards(position, way_on_.detour.value_or(next), reach_in(time_to_search));
+        !way_on_.barred && clear_of(in_the_way, position, later)) {
+        from = later;
+    }
+    until_way_ = time_to_search;
+    way_to_come_ = std::async([search = Search{number, body, medium, from, next, paths, paths.obstacles()}] {
+        return way_on(search);
+    });
+}
+
+bool Walk::update(float seconds, const Paths& paths) {
+    if (!goal_) {
+        return true;
     }
     const float reach = std::max(radius + reach_beyond_the_radius, reach_of_a_waypoint);
     while (!route_.empty() && distance_to(paths.position(route_.back())) <= reach) {
         route_.pop_back();
+        until_look_ = 0.0F;
     }
     const auto next = route_.empty() ? *goal_ : paths.position(route_.back());
     const float distance = distance_to(next);
     if (distance <= arrival) {
         goal_.reset();
-        return;
+        return true;
     }
-    if (std::abs(turn_to(heading_towards(position, next), seconds)) >= turns_on_the_spot) {
-        return;
+    const auto at_the_detour = [&] { return way_on_.detour && distance_to(*way_on_.detour) <= arrival; };
+    until_look_ -= seconds;
+    until_way_ -= seconds;
+    if (way_to_come_.valid()) {
+        if (until_way_ <= 0.0F) {
+            way_on_ = way_to_come_.get();
+        }
+    } else if (at_the_detour() || until_look_ <= 0.0F) {
+        look_ahead(next, paths);
     }
-    const float part = std::min(speed * speed_unit * (runs ? running : 1.0F) * seconds / distance, 1.0F);
-    const Vec3 ahead{position.x + (next.x - position.x) * part, position.y, position.z + (next.z - position.z) * part};
-    if (const auto footing = paths.footing(ahead)) {
-        position = *footing;
-        return;
+    if (at_the_detour()) {
+        way_on_.detour.reset();
     }
-    // Between waypoints there are bridges and stairs that are props, and corners that are cut.
-    // shortcut: it goes straight over or through them, until creatures collide with props.
-    position = {ahead.x, position.y + (paths.standing_height(next) - position.y) * part, ahead.z};
+    const auto aim = way_on_.detour.value_or(next);
+    if (std::abs(turn_to(heading_towards(position, aim), seconds)) >= turns_on_the_spot) {
+        return true;
+    }
+    if (!way_on_.barred) {
+        const float step = reach_in(seconds);
+        const auto ahead = towards(position, aim, step);
+        auto stands = paths.footing(ahead);
+        if (!stands) {
+            // shortcut: where a level has no floor in reach, at a corner that is cut or a gap that is
+            // crossed, it goes straight on; look for the way round these too if that shows.
+            const float climb = (paths.standing_height(next) - position.y) * std::min(step / distance, 1.0F);
+            stands = Vec3{ahead.x, position.y + climb, ahead.z};
+        }
+        if (!bumps(paths.obstacles(), number, body, position, *stands, 0.0F, !through_props_) &&
+            paths.allows(*stands, body.height, medium)) {
+            position = *stands;
+            held_ = 0.0F;
+            return true;
+        }
+        until_look_ = 0.0F;
+    }
+    held_ += seconds;
+    if (held_ >= patience) {
+        goal_.reset();
+        return false;
+    }
+    return true;
 }
 
 float turn_rate_of(std::size_t body) {

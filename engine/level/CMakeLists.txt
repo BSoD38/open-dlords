@@ -13,9 +13,13 @@ odl_module(level
         level_mesh.cpp
         lighting.cpp
         moving_light.cpp
+        obstacles.cpp
         prop_animation.cpp
         props.cpp
         walking.cpp
         wall_light.cpp
         water.cpp
 )
+
+find_package(Threads REQUIRED)
+target_link_libraries(odl_level PUBLIC Threads::Threads)

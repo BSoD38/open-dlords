@@ -113,6 +113,26 @@ float height_at(const formats::TerrainGrid& grid, float x, float z) {
                                : high + (along_z - high) * (1.0F - across) + (along_x - high) * (1.0F - up);
 }
 
+std::optional<float> water_height_at(const formats::TerrainGrid& grid, const formats::TerrainQuadtree& quadtree,
+                                     float x, float z) {
+    const auto place = [](float along) {
+        constexpr float tiles = static_cast<float>(formats::TerrainQuadtree::tiles_per_side);
+        constexpr float tile_size = static_cast<float>(cells_per_tile) * formats::Terrain::cell_size;
+        const float at = std::clamp(along / tile_size, 0.0F, tiles);
+        const float tile = std::min(std::floor(at), tiles - 1.0F);
+        return std::pair(static_cast<std::size_t>(tile), at - tile);
+    };
+    const auto [tile_x, across] = place(x);
+    const auto [tile_z, up] = place(z);
+    if (!quadtree.tile(tile_x, tile_z).water) {
+        return std::nullopt;
+    }
+    const auto corner = [&](std::size_t right, std::size_t far) {
+        return grid.at((tile_x + right) * cells_per_tile, (tile_z + far) * cells_per_tile).water_height;
+    };
+    return std::lerp(std::lerp(corner(0, 0), corner(1, 0), across), std::lerp(corner(0, 1), corner(1, 1), across), up);
+}
+
 std::vector<std::uint16_t> GroundMesh::water_indices() {
     std::vector<std::uint16_t> indices;
     indices.reserve(tiles_per_block * indices_per_water_quad);

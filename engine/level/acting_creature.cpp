@@ -35,6 +35,8 @@ ActingCreature::ActingCreature(const Creature& creature, const MonsterRecord& ki
     walk_.heading = creature.heading;
     walk_.speed = static_cast<float>(kind.speed);
     walk_.radius = radius;
+    walk_.body = body_of(kind);
+    walk_.number = creature.number;
     walk_.turn_rate = turn_rate_of(creature.body);
     walk_.medium = medium_of(kind);
 }
@@ -97,19 +99,22 @@ void ActingCreature::update(float seconds, const Paths& paths, std::int32_t leve
             choose_way(paths, sent_to, random);
         }
     }
-    if (walk_.on_its_way()) {
+    const bool on_its_way = walk_.on_its_way();
+    if (on_its_way) {
+        const bool patient = walk_.update(seconds, paths);
+        const float climbed = climbing_speed * seconds;
+        height_ += std::clamp(walk_.position.y - height_, -climbed, climbed);
+        if (!walk_.on_its_way()) {
+            until_choice_ = patient ? 0.0F : time_between_choices;
+        }
+    }
+    if (on_its_way && !walk_.held()) {
         const auto gait = walk_.runs ? creature_action::run : creature_action::walk;
         if (gait_ != gait) {
             gait_ = gait;
             action_ = gait;
         }
         until_standing_ = time_to_stand;
-        walk_.update(seconds, paths);
-        const float climbed = climbing_speed * seconds;
-        height_ += std::clamp(walk_.position.y - height_, -climbed, climbed);
-        if (!walk_.on_its_way()) {
-            until_choice_ = 0.0F;
-        }
         return;
     }
     if (gait_) {
@@ -119,7 +124,7 @@ void ActingCreature::update(float seconds, const Paths& paths, std::int32_t leve
             action_ = creature_action::stand;
         }
     }
-    if (script_ && script_->orders().facing) {
+    if (!on_its_way && script_ && script_->orders().facing) {
         walk_.turn_to(*script_->orders().facing, seconds);
     }
 }

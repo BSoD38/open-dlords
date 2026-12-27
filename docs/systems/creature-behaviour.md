@@ -67,8 +67,10 @@ open](#on-the-overworld).
 A route goes over the links, the shortest by distance (`004d6b80`, `004d5690`), with the
 same rules but for the last. The creature goes straight to the next waypoint, and on to the
 one after when it is within its own radius and 512 world units of it, and at least within
-384. Where a door is shut on its way it waits up to 5 seconds. The game has it go around
-other creatures and props that stand in between, and slides it along walls.
+384. Where a door is shut on its way it waits up to 5 seconds. It never opens one: doors move
+by the events of the level alone, and the few that any creature sets off are in places where
+none walks by itself. It goes around the [creatures and props](#collisions) that stand in
+between, and the game slides it along walls.
 
 The routine that moves it (`00497f80`) goes by these rules:
 
@@ -86,25 +88,33 @@ The routine that moves it (`00497f80`) goes by these rules:
   units first, so it steps onto whatever is no higher. It is drawn rising by 2048 world
   units a second.
 
+## Collisions
+
+A creature is an upright cylinder of 0.7 times the radius of its
+[record](../formats/data-tables.md#d6monsdat), and as high as that says. Two creatures
+collide where their cylinders meet (`004681c0`). One with flag `0x20` in its record collides
+with nothing.
+
+**Props** are solid in the levels and on the overworld (`00542dd0`, `004d1a50`): a kind with
+[flag `0x800`](../formats/data-tables.md#d6propdat) as an upright cylinder of its radius,
+which is taken times 0.7 as well, any other by the triangles of its model (`004684a0`), but
+for the meshes and models named `NOCOLL_`. Nothing collides with a kind with flag `0x80000`.
+What reaches no more than a step of 768 units over the creature's feet does not stop it. So a
+creature walks over a bridge and on the floors of a house, which are props on the overworld.
+
+The game searches a way around what stands in between (`004d53c0`). Without one the
+creature waits half a second and looks again, and one that has walked against the same thing
+for half a second gives up its goal (`00496700`).
+
 ## On the overworld
 
 A stroll there goes to a place 32 to 63 cells of 1024 world units away along both axes, to
 either side (`00495e70`). It is kept 8,192 units within the 4 × 4 blocks that the game holds
 at a time. A creature outside them stays where it is (`004944b0`).
 
-The game searches a way around what stands in between (`004d53c0`). Without one the
-creature waits half a second and looks again, and one that has walked against the same thing
-for half a second gives up its goal (`00496700`).
-
-**Water** stops it (`00497f80`, `004644d0`): a creature whose way leads into water waits two
-seconds in front of it. One with flag `0x800` in its record does so where the water ends,
-and one with `0x2000` goes through both.
-
-**Props** are solid (`00542dd0`, `004d1a50`): a kind with [flag
-`0x800`](../formats/data-tables.md#d6propdat) as an upright cylinder of its radius
-(`004681c0`), any other by the triangles of its model (`004684a0`), but for the meshes and
-models named `NOCOLL_`. So a creature walks over a bridge and on the floors of a house,
-which are props there.
+**Water** stops it (`00497f80`, `004644d0`): a creature whose way leads to where the middle
+of its body is under water waits two seconds in front of it. One with flag `0x800` in its
+record does so where the water ends, and one with `0x2000` goes through both.
 
 No creature of the game's list strolls: every script sends its character somewhere or holds
 it in place. Of the 69 characters 25 walk to and fro between places that their scripts give
@@ -134,9 +144,12 @@ draws a number and names the next waypoint.
 ## What the code here does
 
 - `odl::level::Paths` has the waypoints and the solids of a level: the nearest waypoint, a
-  stroll and a route. For the overworld it is made of a function that gives the floor under a
-  creature, and every route is a straight line.
-- `odl::level::Walk` turns and moves a creature along a route.
+  stroll and a route. For the overworld it is made of two functions, one that gives the
+  ground under a creature and one that says what is under water, and every route is a
+  straight line.
+- `odl::level::Obstacles` has what creatures collide with: each other and the props.
+- `odl::level::Walk` turns and moves a creature along a route, and [around what is in the
+  way](#a-way-around).
 - `odl::level::CharacterScript` runs a character's script as if nobody were near and nothing
   had happened in the world. It knows the instructions above, the flags and the timers, and
   passes over all others.
@@ -151,33 +164,56 @@ this. On the overworld:
 
 - All 69 characters act from the start, wherever the camera is, so each is where its script
   has brought it by the time the camera comes there. The game moves only those of the blocks
-  that it holds. With nine of them in view all of it takes about 0.06 ms a frame.
-- The floor under a creature is the ground, or the highest surface of a placed prop that is
-  no more than a step of 768 units over its feet. While the props of its block are not
-  loaded, a creature over the ground keeps its height.
+  that it holds. With nine of them in view all of it takes about 0.08 ms a frame.
+- The floor under a creature is the ground, or the highest surface of a prop that is no more
+  than a step of 768 units over its feet. While the props of its block are not loaded, a
+  creature over the ground keeps its height, and goes through where they will be.
 - The [shade](terrain-drawing.md#the-light-on-a-prop) that lights one is interpolated
   between the points of the grid. The game takes that of a corner of the creature's cell,
   so the light on one that walks jumps from cell to cell.
 
 Not as in the game:
 
-- Creatures do not go around each other or around props, and walk through them.
-- Water does not stop a creature on the overworld.
+- The way around is found by a [search of its own](#a-way-around), so it is not the game's to
+  the step.
+- The cylinder of a round prop ends at the top of its model, where that is lower than its
+  record says and the prop is higher than a creature. In the game some reach through the
+  floors above them.
+- A creature that its script sends no further than its own radius goes there even into a
+  prop. Four characters of the overworld have their places in one.
 - A creature goes straight to a place only where the floor goes there too; the game asks for
   a clear line alone, and leaves the rest to its collisions.
-- About one link in forty cuts a corner or crosses something that is a prop, a bridge or a
-  flight of stairs, which the `.bsp` has no floor for. There a creature keeps to the line
-  between the two waypoints.
+- Some links cut a corner or cross a gap that neither the `.bsp` nor a prop has a floor for.
+  There a creature keeps to the line between the two waypoints.
 - A creature without a way to where its script sends it stays, and looks again each second.
-- Doors do not open for creatures, and a waypoint at a shut door stays closed when the
-  viewer opens the doors.
+- A waypoint at a shut door stays closed when the viewer opens the doors.
 
 It does not do:
 
+- Collisions with a prop that moves: a prop is solid as it is first placed.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.
 - What wakes a dormant creature, and all that a creature does about somebody it has seen.
 - Swimming and flying: the one creature that swims in a level moves on the floor. The one
   on the overworld is held in place by its script.
+
+### A way around
+
+Four times a second a creature looks 3072 units ahead. When something is in its way it has a
+search made: the shortest way over a grid of 49 × 49 cells of 256 units with the creature in
+the middle (A\*), of which it takes the first straight part. The search tries that way step
+by step, by the floor, the walls, the water, the props and the other creatures there, and
+looks for another when it leads nowhere. Ways to one side cost a little more, so two that
+meet do not step to the same side.
+
+A search runs on a thread of its own, with its own copy of where the creatures are; the
+copies share the props. It takes 0.1 to 0.4 ms on average, and a few up to 13. The creature
+takes the way it finds a tenth of a second after asking, however fast the thread was, so the
+same start always gives the same movement. Until then it goes on as it was.
+
+Each step is checked against the props and creatures at once, on the thread that moves them,
+as the step needs the answer. That and the walk itself take about 0.75 µs for a creature of a
+level and 2 µs for one of the overworld. A creature that is stopped for half a second gives
+up, stands, and tries again after a second.
 
 ## Open points
 

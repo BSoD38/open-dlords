@@ -29,6 +29,7 @@ public:
 
     formats::Vec3 position() const { return {walk_.position.x, height_, walk_.position.z}; }
     float heading() const { return walk_.heading; }
+    const Body& body() const { return walk_.body; }
     // Whether its script has taken it away.
     bool gone() const { return script_ && script_->orders().gone; }
     // The action that it starts with this update, once.

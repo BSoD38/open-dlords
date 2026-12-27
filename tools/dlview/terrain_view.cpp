@@ -15,6 +15,7 @@
 #include "engine/formats/terrain_files.h"
 #include "engine/importer/import.h"
 #include "engine/level/gear.h"
+#include "engine/level/obstacles.h"
 #include "engine/level/props.h"
 #include "engine/level/walking.h"
 #include "engine/level/water.h"
@@ -38,6 +39,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -379,7 +381,7 @@ public:
                     renderer_.drop_block(block);
                     scenery_.drop_block(block);
                     inhabited_.erase(block);
-                    solid_.erase(block);
+                    obstacles_.drop_props(block);
                     if (const auto dropped = block_emitters_.extract(block)) {
                         std::for_each(dropped.mapped().begin(), dropped.mapped().end(),
                                       [&](effects::Emitters::Id id) { effects_.remove_emitter(id); });
@@ -448,13 +450,17 @@ public:
             pieces_skipped_ += block.monsters.pieces_skipped;
             if (!inhabitants_.empty() && scenery_.has_block(block.number)) {
                 settle(block.number, std::move(block.monsters));
-                auto& solid = solid_[block.number];
-                for (auto& prop : block.placed.props) {
-                    if ((formats::PropRecord::parse(prop_kinds_.record(prop.kind)).flags &
-                         formats::PropRecord::Round) == 0) {
-                        solid.push_back({std::move(prop), {}});
+                std::vector<level::SolidProp> solid;
+                for (const auto* scenery : {&block.scenery, &block.placed}) {
+                    for (const auto& prop : scenery->props) {
+                        const auto kind = formats::PropRecord::parse(prop_kinds_.record(prop.kind));
+                        if (auto made = level::solid_prop(kind, prop.position, scenery_.model(prop.model),
+                                                          prop.transform)) {
+                            solid.push_back(std::move(*made));
+                        }
                     }
                 }
+                obstacles_.set_props(block.number, std::move(solid));
             }
             props_left_out_ += block.scenery.refused + block.scenery.without_model;
             props_left_out_ += block.placed.refused + block.placed.without_model;
@@ -710,6 +716,10 @@ private:
         for (const auto& [block, creature] :
              terrain::placed_creatures_of(files_.placements(), tables.monsters, tables.bodies, &gear,
                                           [this](float x, float z) { return static_cast<float>(ground_at(x, z)); })) {
+            if (!creature.dead && !creature.unseen) {
+                const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature.kind));
+                obstacles_.set_creature(creature.number, level::body_of(kind), creature.position);
+            }
             if (acts(creature)) {
                 auto script = script_of(creature, creature_tables, played[creature.body]);
                 inhabitants_.push_back({static_cast<std::uint32_t>(block),
@@ -733,35 +743,22 @@ private:
         return source;
     }
 
-    // A prop that a creature can stand on.
-    struct Solid {
-        terrain::SceneryProp prop;
-        // Those that it collides with, from when a creature is first near it.
-        std::vector<formats::Vec3> triangles;
-    };
+    // The ground for a creature that steps to `feet`.
+    float ground_under(const formats::Vec3& feet, const level::Obstacles& obstacles) const {
+        const auto ground = static_cast<float>(ground_at(feet.x, feet.z));
+        // Where the props are not loaded, one that is over the ground is on one of them, and stays as high.
+        const bool on_a_prop =
+            feet.y - ground > level::Walk::highest_step && !obstacles.has_props(block_at(feet.x, feet.z));
+        return on_a_prop ? feet.y : ground;
+    }
 
-    // The floor of a creature: the highest of the ground and of the props that it can step onto.
-    float floor_under(const formats::Vec3& feet) const {
-        const float highest_step = feet.y + level::Walk::highest_step;
-        float floor = static_cast<float>(ground_at(feet.x, feet.z));
-        if (!solid_.contains(block_at(feet.x, feet.z))) {
-            // The props there are not loaded: over the ground it is on one of them, and stays as high.
-            return feet.y - floor > level::Walk::highest_step ? feet.y : floor;
-        }
-        for (auto& [block, props] : solid_) {
-            for (auto& [prop, triangles] : props) {
-                if (std::hypot(prop.centre.x - feet.x, prop.centre.z - feet.z) > prop.radius) {
-                    continue;
-                }
-                if (triangles.empty()) {
-                    const auto& drawable = scenery_.model(prop.model);
-                    triangles = level::solid_triangles(drawable, drawable.initial_pose(), prop.transform);
-                }
-                floor = std::max(floor,
-                                 level::surface_at(triangles, feet.x, feet.z, highest_step).value_or(floor));
-            }
-        }
-        return floor;
+    bool under_water(const formats::Vec3& place) const {
+        const auto block = block_at(place.x, place.z);
+        const auto corner = corner_of(block);
+        const auto& land = land_of(block);
+        const auto surface = terrain::water_height_at(land.grid, land.quadtree, static_cast<float>(place.x - corner.x),
+                                                      static_cast<float>(place.z - corner.y));
+        return surface && place.y < *surface;
     }
 
     // Finds the monsters that act among those of a block that has been loaded.
@@ -808,9 +805,12 @@ private:
     void act(float seconds) {
         static const model::AnimationSet none;
         for (auto& inhabitant : inhabitants_) {
-            inhabitant.actor.update(seconds, seconds_, paths_, level::the_open,
-                                    inhabitant.animations != nullptr ? *inhabitant.animations : none,
-                                    models_->actions(), inhabitant.random);
+            auto& actor = inhabitant.actor;
+            if (actor.update(seconds, seconds_, paths_, level::the_open,
+                             inhabitant.animations != nullptr ? *inhabitant.animations : none, models_->actions(),
+                             inhabitant.random)) {
+                obstacles_.set_creature(actor.creature.number, actor.life->body(), actor.creature.position);
+            }
         }
         for (auto& [block, monsters] : inhabited_) {
             render::SceneryRenderer::Poses poses;
@@ -853,8 +853,8 @@ private:
                 if (x < 0 || z < 0 || x >= cells * side || z >= cells * side) {
                     return std::nullopt;
                 }
-                return grid_of(static_cast<std::size_t>((z / cells) * side + x / cells))
-                    .at(static_cast<std::size_t>(x % cells), static_cast<std::size_t>(z % cells))
+                return land_of(static_cast<std::size_t>((z / cells) * side + x / cells))
+                    .grid.at(static_cast<std::size_t>(x % cells), static_cast<std::size_t>(z % cells))
                     .shade;
             },
             centre.x, centre.z);
@@ -873,22 +873,32 @@ private:
         const double within_z = std::clamp(z, 0.0, overworld_size - 1.0);
         const auto block = block_at(x, z);
         const auto corner = corner_of(block);
-        return terrain::height_at(grid_of(block), static_cast<float>(within_x - corner.x),
+        return terrain::height_at(land_of(block).grid, static_cast<float>(within_x - corner.x),
                                   static_cast<float>(within_z - corner.y));
     }
 
-    const formats::TerrainGrid& grid_of(std::size_t block) const {
-        if (const auto held = grids_.find(block); held != grids_.end()) {
-            return held->second;
-        }
+    // The ground of a block, from when it is first asked for: 77 MB once it was asked for everywhere.
+    struct Land {
+        std::once_flag read;
         formats::TerrainGrid grid;
-        try {
-            grid = files_.grid(block);
-        } catch (const std::exception&) {
-            // The loader cannot read the block either, and reports it.
-            grid.points.resize(Terrain::points_per_side * Terrain::points_per_side);
-        }
-        return grids_.emplace(block, std::move(grid)).first->second;
+        formats::TerrainQuadtree quadtree;
+    };
+
+    // Monsters look for ways on other threads, which come here too.
+    const Land& land_of(std::size_t block) const {
+        auto& land = land_[block];
+        std::call_once(land.read, [&] {
+            try {
+                land.grid = files_.grid(block);
+                land.quadtree = files_.quadtree(block);
+            } catch (const std::exception&) {
+                // The loader cannot read the block either, and reports it.
+                land.grid.points.assign(Terrain::points_per_side * Terrain::points_per_side, {});
+                land.quadtree.tiles.assign(
+                    formats::TerrainQuadtree::tiles_per_side * formats::TerrainQuadtree::tiles_per_side, {});
+            }
+        });
+        return land;
     }
 
     formats::Vec3 camera_in_world_units() const {
@@ -976,13 +986,14 @@ private:
     double seconds_ = 0.0;
     glm::dvec3 start_camera_position_{0.0};
     Fly start_look_;
-    // Of the blocks whose ground was asked for: 51 MB once it was asked for everywhere.
-    mutable std::map<std::size_t, formats::TerrainGrid> grids_;
-    const level::Paths paths_{[this](const formats::Vec3& feet) { return floor_under(feet); }};
+    mutable std::array<Land, Terrain::block_count> land_;
+    // What the monsters collide with, of which the props are those of the loaded blocks.
+    level::Obstacles obstacles_;
+    const level::Paths paths_{
+        [this](const formats::Vec3& feet, const level::Obstacles& obstacles) { return ground_under(feet, obstacles); },
+        [this](const formats::Vec3& place) { return under_water(place); }, obstacles_};
     std::vector<Inhabitant> inhabitants_;
     formats::RecordTable prop_kinds_;
-    // What is placed by hand on the loaded blocks.
-    mutable std::map<std::uint32_t, std::vector<Solid>> solid_;
     // The monsters of the loaded blocks that inhabitants are placed on.
     std::map<std::uint32_t, terrain::Monsters> inhabited_;
     std::map<std::size_t, model::AnimationSet> body_animations_;

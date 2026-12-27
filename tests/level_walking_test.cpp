@@ -374,7 +374,7 @@ TEST_CASE("large bodies turn slower") {
 
 TEST_CASE("on the overworld a creature walks straight to where it goes, on the floor under each step") {
     std::vector<Vec3> asked;
-    const level::Paths paths([&](const Vec3& feet) {
+    const level::Paths paths([&](const Vec3& feet, const auto&) {
         asked.push_back(feet);
         return 500.0F + feet.x / 4.0F;
     });

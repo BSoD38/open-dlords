@@ -66,13 +66,13 @@ names for records 385 and up; the lower records have only the name stored here.
 | 0x1A | u16 | Gender, as scripts read it | code |
 | 0x1C | u16 | Race, as scripts read it | code |
 | 0x20 | u16 | Returned by script function 5; 0, 50 or 100 | code |
-| 0x26 | i16 | Height of the creature, in world units, for the bounding sphere it has until its bounds are computed from its model's vertices | code |
+| 0x26 | i16 | Height of the creature, in world units: of the cylinder that it [collides](../systems/creature-behaviour.md#collisions) by, and for the bounding sphere it has until its bounds are computed from its model's vertices. 1648 for 0 | code |
 | 0x28 | u32 | Speed: the creature [walks](../systems/creature-behaviour.md#the-way-there) 28 world units a second for each unit. 0 for one that stays where it is, up to 240 | code |
 | 0x2C | 6 × u16 | Attributes | code |
 | 0x4C | 6 × u16 | Percentages stored next to the attributes, probably resistances | code, values |
 | 0x6C | 3 × u32 | Hit points as a roll: count, sides, base | code |
 | 0x7A | 3 × i16 | Three combat values, scaled with the difficulty setting | code |
-| 0x98 | i32 | Radius of the creature, in world units, as the height above | code |
+| 0x98 | i32 | Radius of the creature, in world units, for the same two. 0 stands for 512 and a height of 1648, and a creature with one below 0 collides with nothing | code |
 | 0x9C | u32 | Experience given when it dies | code |
 | 0xA2 | 2 × i16 | Treasure records in `D6TREAS.DAT`, 0 for none | code |
 | 0xA8 | 2 × u32 | 0 in the file; pointers to the loaded treasure records at run time | code |
@@ -81,7 +81,7 @@ names for records 385 and up; the lower records have only the name stored here.
 | 0xB4 | i16 | When not 0, the eyes of such a body get the variant of its face. 0 in every record of one | code |
 | 0xBC | 16 × 4 bytes | Gear: u8 placement, u8 chance in percent, u16 item number | values |
 | 0x128 | u32 | Scaled with the difficulty setting; up to 6000 | code |
-| 0x130 | u32 | Flags. `0x08`: the creature never runs. `0x40`: it is made and not shown. `0x800`: it stays in the water. `0x2000`: it goes in the water and out of it. `0x80000`: it can [hide in the ground](../systems/monsters-and-items.md#a-monster). `0x100000` exempts the creature from difficulty scaling | code |
+| 0x130 | u32 | Flags. `0x08`: the creature never runs. `0x20`: it collides with nothing, and nothing with it; 62 records. `0x40`: it is made and not shown. `0x800`: it stays in the water. `0x2000`: it goes in the water and out of it. `0x80000`: it can [hide in the ground](../systems/monsters-and-items.md#a-monster). `0x100000` exempts the creature from difficulty scaling | code |
 | 0x14E | i16 | Sound set: a `D6MONSND.DAT` record | code |
 | 0x150 | u32 | 0 in the file; pointer to the loaded sound set at run time | code |
 
@@ -191,9 +191,9 @@ One record per kind of prop: doors, chests, levers, furniture.
 | 0x16 | i16 | Model, a number of the [model table](model-table.md). The game refuses a prop whose number is not below the number of models |
 | 0x18 | i16 | A second model, loaded as well when above 0 and [shown in place of the first](../systems/prop-animation.md#the-second-model) once the prop is broken or switched on. Nine records of the Collector's Edition and seven of the Steam release have one |
 | 0x1A | i16 | 1 on 26 records of the Collector's Edition and 33 of the Steam release, trees, spires of rock and a rope bridge among them: the game makes their objects of type `0x12`, not 2. Nothing that draws a prop was found to read the type |
-| 0x20 | u32 | Flags. `0x20`: the prop is [set down on the ground](level.md#props) when it is placed in the open. `0x02`: the two values below are its radius and height, 512 each otherwise. `0x40000`: the prop [starts switched off](level.md#props) and is not drawn until something switches it on; 13 records. `0x2000000`, on one of those 13: the prop is set on the ground and raised to a height the game computes (`0048f760`) where that is higher. `0x4000`: the prop breaks when the party strikes it; four records, two crates and two barrels. `0x200000`: the prop's model is made [without animations](../systems/prop-animation.md#a-new-prop); 11 records. `0x800`: creatures [collide](../systems/creature-behaviour.md#on-the-overworld) with a cylinder around the prop instead of with its triangles. `0x100000`, on one record that nothing places: the prop is made by other routines. The other bits are not decoded |
+| 0x20 | u32 | Flags. `0x20`: the prop is [set down on the ground](level.md#props) when it is placed in the open. `0x02`: the two values below are its radius and height, 512 each otherwise. `0x40000`: the prop [starts switched off](level.md#props) and is not drawn until something switches it on; 13 records. `0x2000000`, on one of those 13: the prop is set on the ground and raised to a height the game computes (`0048f760`) where that is higher. `0x4000`: the prop breaks when the party strikes it; four records, two crates and two barrels. `0x200000`: the prop's model is made [without animations](../systems/prop-animation.md#a-new-prop); 11 records. `0x800`: creatures [collide](../systems/creature-behaviour.md#collisions) with a cylinder around the prop instead of with its triangles. `0x80000`: nothing collides with it. `0x100000`, on one record that nothing places: the prop is made by other routines. The other bits are not decoded |
 | 0x24 | float | Radius, in world units. Mostly a power of two such as 512, 1024 or 8192 |
-| 0x28 | float | Height, the same kind of value. From the two the game makes the bounding sphere an object has until its bounds are computed from its model's vertices ([model-drawing.md](../systems/model-drawing.md#the-lights-of-an-object)) |
+| 0x28 | float | Height, the same kind of value; the cylinder that creatures collide with is twice as high. From the two the game makes the bounding sphere an object has until its bounds are computed from its model's vertices ([model-drawing.md](../systems/model-drawing.md#the-lights-of-an-object)) |
 | 0x2C | float | 0 in every record. Above 0 it would keep the prop from being set down on the ground |
 | 0x3C | i16 | Above 0, an [emitter](prop-lights.md#the-emitter-of-a-kind) by its number: what streams from the prop, such as a torch's flame. Some [lights of props](prop-lights.md#with-an-emitter) are made only with one |
 

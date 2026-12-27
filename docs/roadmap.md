@@ -171,6 +171,9 @@
       ([systems/creature-behaviour.md](systems/creature-behaviour.md))
 - [x] The same for the characters of the overworld, on its ground and on the floors of what
       is built there
+- [x] Creatures colliding with each other and with the props, and finding their way around
+      them on a thread of its own
+      ([systems/creature-behaviour.md](systems/creature-behaviour.md#collisions))
 - [ ] A character with what it wears, each piece a model of its own attached to the body's
       bones
 - [x] Standalone viewer: the walls of a level with their textures

@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -68,6 +69,9 @@ struct WaterVertex {
 // of lowest x and z: on the triangle of a tile's fan that lies under the point (1.5C `00533c80`).
 // A point outside the block is clamped to its nearest edge.
 float height_at(const formats::TerrainGrid& grid, float x, float z);
+// Likewise that of the water's surface, over a tile that has water.
+std::optional<float> water_height_at(const formats::TerrainGrid& grid, const formats::TerrainQuadtree& quadtree,
+                                     float x, float z);
 
 // The mip levels of a ground texture: the file's own, then each half the size of the one before
 // it and averaged from it, down to one pixel. All are RGB565, top row first. Throws a

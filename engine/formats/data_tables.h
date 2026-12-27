@@ -102,6 +102,8 @@ struct MonsterRecord {
 
     enum Flag : std::uint32_t {
         NeverRuns = 0x08,
+        // Collides with nothing, and nothing with it.
+        Passable = 0x20,
         // Starts hidden: the game does not draw it until something shows it.
         Hidden = 0x40,
         // Stays in the water.
@@ -123,9 +125,8 @@ struct MonsterRecord {
     std::uint32_t experience = 0;
     // D6TREAS.DAT records, 0 for none.
     std::array<std::int16_t, 2> treasures{};
-    // The bounding sphere the game uses until bounds are computed from its body's vertices, in
-    // world units: its radius where that is not 0, with twice the half of `height` as its height
-    // where that is above 0. A radius below 0 stands for none.
+    // The cylinder that it collides by, in world units, where the radius is not 0 and the height
+    // is above 0: see `level::body_of`. A radius below 0 stands for none.
     std::int16_t height = 0;
     std::int32_t radius = 0;
     // 0 for one that stays where it is.
@@ -172,6 +173,8 @@ struct PropRecord {
         // Starts switched off: the game does not draw the prop until something switches it on.
         // An emitter that it has emits all the same.
         StartsOff = 0x40000,
+        // Nothing collides with it.
+        Passable = 0x80000,
     };
 
     std::string name;
@@ -180,7 +183,7 @@ struct PropRecord {
     std::int16_t model = 0;
     std::int16_t second_model = 0;
     std::uint32_t flags = 0;
-    // In world units.
+    // The cylinder that it collides by, in world units, which is twice as high as `height`.
     float radius = 0;
     float height = 0;
     // Above 0, the prop's emitter: a number of the game's table of emitters.

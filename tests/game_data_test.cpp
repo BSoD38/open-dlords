@@ -47,6 +47,7 @@
 #include "engine/level/lighting.h"
 #include "engine/level/moving_light.h"
 #include "engine/level/prop_animation.h"
+#include "engine/level/obstacles.h"
 #include "engine/level/props.h"
 #include "engine/level/walking.h"
 #include "engine/level/water.h"
@@ -494,6 +495,16 @@ odl::model::Drawable prop_drawable(const fs::path& folder, const odl::data::Mode
     auto drawable = odl::model::Drawable::build(Gr2Scene::parse(read_file(*file)), {}, nullptr);
     odl::model::bind_starting_animation(drawable, models.models[number], scenes_of(folder));
     return drawable;
+}
+
+// Whether a step took a creature further into a creature or a prop than it was.
+bool steps_into(const odl::level::Obstacles& obstacles, std::uint32_t number, const odl::level::Body& body,
+                const odl::formats::Vec3& from, const odl::formats::Vec3& to) {
+    const auto near = obstacles.around(number, body, to, odl::level::Walk::highest_step, 0.0F);
+    return std::ranges::any_of(near, [&](const odl::level::Obstacle& obstacle) {
+        const float distance = obstacle.distance_to(to);
+        return distance < obstacle.radius + body.radius - 8.0F && distance < obstacle.distance_to(from) - 1.5F;
+    });
 }
 
 // The objects of each level of a segment, for the ids that scene tables name them by.
@@ -3407,7 +3418,9 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
     }
 }
 
-RELEASE_TEST_CASE("game data: the creatures of every level that are awake go about it, and none gets stuck") {
+RELEASE_TEST_CASE("game data: the creatures of every level that are awake go about it, round all that is in their way, "
+                  "and none gets stuck") {
+    using odl::data::ModelTable;
     using odl::data::SegmentTable;
     using odl::formats::Vec3;
     using odl::level::ActingCreature;
@@ -3420,6 +3433,18 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
         const auto segments = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
         const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
         const auto scripts = NpcPak::parse(read_file(root / "NPCDATA.PAK"));
+        const auto prop_kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        const auto models = ModelTable::parse(read_file(imported / ModelTable::file_name));
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(folder);
+        std::map<std::size_t, std::optional<odl::model::Drawable>> drawables;
+        const auto drawable_of = [&](std::size_t model) -> const std::optional<odl::model::Drawable>& {
+            const auto [found, is_new] = drawables.try_emplace(model);
+            if (is_new && find_file_ignoring_case(*folder, ModelTable::opened_file(models.models[model].file))) {
+                found->second = prop_drawable(*folder, models, model);
+            }
+            return found->second;
+        };
 
         std::size_t dormant = 0;
         std::size_t statues = 0;
@@ -3428,12 +3453,27 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
         std::size_t walked = 0;
         std::size_t sent = 0;
         std::size_t sent_to_no_waypoint = 0;
+        std::size_t steps_into_something = 0;
         std::set<std::size_t> started;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto bsp = LevelBsp::parse(read_file(path));
             const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
-            const odl::level::Paths paths(bsp, navigation);
+            const auto objects = LevelObjects::parse(read_companion(path, "bol"));
+            odl::level::Obstacles obstacles;
+            std::vector<odl::level::SolidProp> solid;
+            for (const auto& prop : odl::level::placed_props(objects, prop_kinds, models, bsp).props) {
+                const auto& drawable = drawable_of(prop.model);
+                if (prop.hidden || !drawable) {
+                    continue;
+                }
+                if (auto made = odl::level::solid_prop(PropRecord::parse(prop_kinds.record(prop.kind)), prop.position,
+                                                       *drawable, prop.transform)) {
+                    solid.push_back(std::move(*made));
+                }
+            }
+            obstacles.set_props(0, std::move(solid));
+            const odl::level::Paths paths(bsp, navigation, obstacles);
             std::int32_t number = 0;
             for (const auto& segment : segments.segments) {
                 for (std::size_t i = 0; number == 0 && i < segment.levels.size(); ++i) {
@@ -3442,15 +3482,29 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
                     }
                 }
             }
-            const auto placed = odl::level::placed_creatures(LevelObjects::parse(read_companion(path, "bol")), monsters,
-                                                             bodies, bsp, false);
+            const auto placed = odl::level::placed_creatures(objects, monsters, bodies, bsp, false);
             std::minstd_rand random;
+            struct Alive {
+                ActingCreature acting;
+                std::uint32_t number = 0;
+                float stride = 0;
+                Vec3 start;
+                Vec3 last;
+                float farthest = 0;
+                float longest_step = 0;
+                float still = 0;
+                float longest_still = 0;
+                bool walks = false;
+            };
+            std::vector<Alive> alive;
+            constexpr float frame = 1.0F / 30.0F;
             for (const auto& creature : placed.creatures) {
                 const auto kind = MonsterRecord::parse(monsters.record(creature.kind));
                 CAPTURE(creature.kind);
                 if (creature.unseen) {
                     continue;
                 }
+                obstacles.set_creature(creature.number, odl::level::body_of(kind), creature.position);
                 statues += creature.action != odl::level::creature_action::stand;
                 if (creature.dormant) {
                     ++dormant;
@@ -3480,39 +3534,45 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
                 }
                 ++(script ? characters : others);
 
-                ActingCreature acting(creature, kind, 300.0F, std::move(script));
-                constexpr float frame = 1.0F / 30.0F;
-                const float stride = static_cast<float>(kind.speed) * 28.0F * 1.75F * frame * 1.01F;
-                Vec3 last = creature.position;
-                float farthest = 0.0F;
-                float longest_step = 0.0F;
-                float still = 0.0F;
-                float longest_still = 0.0F;
-                bool walks = false;
-                for (float now = 0.0F; now < 60.0F; now += frame) {
-                    acting.update(frame, paths, number, random);
-                    if (const auto action = acting.take_action()) {
+                alive.push_back({.acting = ActingCreature(creature, kind, 300.0F, std::move(script)),
+                                 .number = creature.number,
+                                 .stride = static_cast<float>(kind.speed) * 28.0F * 1.75F * frame * 1.01F,
+                                 .start = creature.position,
+                                 .last = creature.position});
+            }
+            for (float now = 0.0F; now < 60.0F; now += frame) {
+                for (auto& one : alive) {
+                    one.acting.update(frame, paths, number, random);
+                    if (const auto action = one.acting.take_action()) {
                         started.insert(*action);
-                        walks = *action == odl::level::creature_action::walk ||
-                                *action == odl::level::creature_action::run;
+                        one.walks = *action == odl::level::creature_action::walk ||
+                                    *action == odl::level::creature_action::run;
                     }
-                    const auto at = acting.position();
-                    const float step = std::hypot(at.x - last.x, at.z - last.z);
-                    still = walks && step == 0.0F ? still + frame : 0.0F;
-                    longest_still = std::max(longest_still, still);
-                    longest_step = std::max(longest_step, step);
-                    farthest = std::max(farthest, std::hypot(at.x - creature.position.x, at.z - creature.position.z));
-                    last = at;
+                    const auto at = one.acting.position();
+                    const auto across = [&](const Vec3& from) { return std::hypot(at.x - from.x, at.z - from.z); };
+                    const float step = across(one.last);
+                    one.still = one.walks && step == 0.0F ? one.still + frame : 0.0F;
+                    one.longest_still = std::max(one.longest_still, one.still);
+                    one.longest_step = std::max(one.longest_step, step);
+                    one.farthest = std::max(one.farthest, across(one.start));
+                    if (step > 0.0F) {
+                        steps_into_something += steps_into(obstacles, one.number, one.acting.body(), one.last, at);
+                        obstacles.set_creature(one.number, one.acting.body(), at);
+                    }
+                    one.last = at;
                 }
-                CHECK(longest_step <= stride);
-                CHECK(longest_still < 2.0F);
+            }
+            for (const auto& one : alive) {
+                CAPTURE(one.number);
+                CHECK(one.longest_step <= one.stride);
+                CHECK(one.longest_still < 2.0F);
                 for (const int axis : {0, 1, 2}) {
                     const auto& world = bsp.models.front();
-                    const float in_level_units = component(last, axis) / odl::level::world_units_per_level_unit;
+                    const float in_level_units = component(one.last, axis) / odl::level::world_units_per_level_unit;
                     CHECK(in_level_units >= component(world.mins, axis));
                     CHECK(in_level_units <= component(world.maxs, axis));
                 }
-                walked += farthest > 1024.0F;
+                walked += one.farthest > 1024.0F;
             }
         }
         const bool steam = is_steam_edition(root);
@@ -3523,11 +3583,14 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
         CHECK(sent > 40);
         CHECK(sent_to_no_waypoint == 1);
         CHECK(walked > 30);
+        CHECK(steps_into_something == 0);
         CHECK(started == std::set<std::size_t>{0, 1, 77});
     }
 }
 
-RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send them round its water, and none strolls") {
+RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send them round its water, its props and each "
+                  "other, and none strolls") {
+    using odl::data::ModelTable;
     using odl::formats::Terrain;
     using odl::formats::Vec3;
     for (const auto& root : install_dirs<Release>()) {
@@ -3543,7 +3606,11 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
             odl::formats::TerrainGrid grid;
             odl::formats::TerrainQuadtree quadtree;
         };
-        std::map<std::size_t, Block> blocks;
+        // Creatures ask for the ground on other threads too.
+        std::vector<Block> blocks;
+        for (std::size_t number = 0; number < Terrain::blocks_per_side * Terrain::blocks_per_side; ++number) {
+            blocks.push_back({terrain.grid(number), terrain.quadtree(number)});
+        }
         struct Place {
             const Block* block = nullptr;
             float x = 0;
@@ -3551,12 +3618,8 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
         };
         const auto place_at = [&](float x, float z) {
             const auto along = [](float place) { return static_cast<std::size_t>(place / Terrain::block_size); };
-            const auto number = along(z) * Terrain::blocks_per_side + along(x);
-            auto found = blocks.find(number);
-            if (found == blocks.end()) {
-                found = blocks.emplace(number, Block{terrain.grid(number), terrain.quadtree(number)}).first;
-            }
-            return Place{&found->second, std::fmod(x, Terrain::block_size), std::fmod(z, Terrain::block_size)};
+            return Place{&blocks.at(along(z) * Terrain::blocks_per_side + along(x)), std::fmod(x, Terrain::block_size),
+                         std::fmod(z, Terrain::block_size)};
         };
         const auto ground_at = [&](float x, float z) {
             const auto [block, within_x, within_z] = place_at(x, z);
@@ -3570,19 +3633,78 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
             return block->quadtree.tiles[tile_z * odl::formats::TerrainQuadtree::tiles_per_side + tile_x].water &&
                    block->grid.at(tile_x * 2 + 1, tile_z * 2 + 1).water_height > ground_at(x, z);
         };
-        const odl::level::Paths paths([&](const Vec3& feet) { return ground_at(feet.x, feet.z); });
+        const auto placements = terrain.placements();
+        const auto props = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
+        const auto models = ModelTable::parse(read_file(imported_from(root) / ModelTable::file_name));
+        const auto model_folder = find_file_ignoring_case(root, "grn_model");
+        REQUIRE(model_folder);
+        std::map<std::size_t, odl::model::Drawable> drawables;
+        const auto drawable_of = [&](std::size_t model) -> const odl::model::Drawable& {
+            auto found = drawables.find(model);
+            if (found == drawables.end()) {
+                found = drawables.emplace(model, prop_drawable(*model_folder, models, model)).first;
+            }
+            return found->second;
+        };
+        const std::vector<Vec3> no_vertices;
+        const odl::terrain::SceneryTables tables{
+            props, models, [&](std::size_t) { return &no_vertices; }, {}, {}, nullptr, {}};
+        const odl::terrain::ShadeAt no_shade = [](std::int32_t, std::int32_t) { return std::nullopt; };
+        odl::level::Obstacles obstacles;
+        std::size_t solid_props = 0;
+        for (std::size_t block = 0; block < blocks.size(); ++block) {
+            const auto& grid = blocks[block].grid;
+            std::vector<odl::level::SolidProp> solid;
+            for (const auto& scenery :
+                 {odl::terrain::scenery_of(terrain.objects(block), block, grid, tables, no_shade),
+                  odl::terrain::placed_scenery_of(placements, block, grid, tables, no_shade)}) {
+                for (const auto& prop : scenery.props) {
+                    if (auto made = odl::level::solid_prop(PropRecord::parse(props.record(prop.kind)), prop.position,
+                                                           drawable_of(prop.model), prop.transform)) {
+                        solid.push_back(std::move(*made));
+                    }
+                }
+            }
+            solid_props += solid.size();
+            obstacles.set_props(static_cast<std::uint32_t>(block), std::move(solid));
+        }
+        CHECK(solid_props > 20000);
+        const odl::level::Paths paths(
+            [&](const Vec3& feet, const auto&) { return ground_at(feet.x, feet.z); },
+            [&](const Vec3& at) {
+                const auto [block, within_x, within_z] = place_at(at.x, at.z);
+                const auto water = odl::terrain::water_height_at(block->grid, block->quadtree, within_x, within_z);
+                return water && at.y < *water;
+            },
+            obstacles);
 
         std::size_t characters = 0;
         std::size_t others = 0;
         std::size_t walked = 0;
         std::size_t left_their_blocks = 0;
-        for (const auto& [block, creature] : odl::terrain::placed_creatures_of(terrain.placements(), monsters, bodies,
-                                                                               nullptr, ground_at)) {
+        std::size_t steps_into_something = 0;
+        struct Alive {
+            odl::level::ActingCreature acting;
+            std::minstd_rand random;
+            std::uint32_t number = 0;
+            const Block* block = nullptr;
+            Vec3 start;
+            Vec3 last;
+            float farthest = 0;
+            std::size_t steps_in_water = 0;
+        };
+        std::vector<Alive> alive;
+        for (const auto& [block, creature] : odl::terrain::placed_creatures_of(placements, monsters, bodies, nullptr,
+                                                                               ground_at)) {
             CAPTURE(creature.number);
-            if (creature.unseen || creature.dormant) {
+            if (creature.unseen) {
                 continue;
             }
             const auto kind = MonsterRecord::parse(monsters.record(creature.kind));
+            obstacles.set_creature(creature.number, odl::level::body_of(kind), creature.position);
+            if (creature.dormant) {
+                continue;
+            }
             ++(kind.npc != 0 ? characters : others);
             REQUIRE(kind.npc != 0);
             odl::level::CharacterScript script(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
@@ -3595,29 +3717,39 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
             const bool strolls = alone.orders().mode == odl::level::CharacterScript::goes_about &&
                                  !alone.orders().destination;
             CHECK(!strolls);
-            odl::level::ActingCreature acting(creature, kind, 300.0F, std::move(script));
-            float farthest = 0.0F;
-            std::size_t steps_in_water = 0;
-            Vec3 last = acting.position();
-            for (int step = 0; step < 30 * 120; ++step) {
-                acting.update(1.0F / 30.0F, paths, odl::level::the_open, random);
-                const auto at = acting.position();
-                if (at.x != last.x || at.z != last.z) {
-                    steps_in_water += in_water(at.x, at.z);
-                    farthest =
-                        std::max(farthest, std::hypot(at.x - creature.position.x, at.z - creature.position.z));
+            alive.push_back({.acting = odl::level::ActingCreature(creature, kind, 300.0F, std::move(script)),
+                             .random = random,
+                             .number = creature.number,
+                             .block = &blocks[block],
+                             .start = creature.position,
+                             .last = creature.position});
+        }
+        for (int step = 0; step < 30 * 120; ++step) {
+            for (auto& one : alive) {
+                one.acting.update(1.0F / 30.0F, paths, odl::level::the_open, one.random);
+                const auto at = one.acting.position();
+                if (at.x != one.last.x || at.z != one.last.z) {
+                    one.steps_in_water += in_water(at.x, at.z);
+                    one.farthest = std::max(one.farthest, std::hypot(at.x - one.start.x, at.z - one.start.z));
+                    steps_into_something += steps_into(obstacles, one.number, one.acting.body(), one.last, at);
+                    obstacles.set_creature(one.number, one.acting.body(), at);
                 }
-                last = at;
+                one.last = at;
             }
-            CHECK(!acting.gone());
-            CHECK(steps_in_water == 0);
-            walked += farthest > 1024.0F;
-            left_their_blocks += place_at(last.x, last.z).block != &blocks.at(block);
+        }
+        for (const auto& one : alive) {
+            CAPTURE(one.number);
+            CHECK(!one.acting.gone());
+            CHECK(one.steps_in_water == 0);
+            walked += one.farthest > 1024.0F;
+            left_their_blocks += place_at(one.last.x, one.last.z).block != one.block;
         }
         CHECK(characters == 69);
         CHECK(others == 0);
         CHECK(walked == 25);
         CHECK(left_their_blocks >= 1);
+        // Four stand in a prop, a step away from where their scripts send them.
+        CHECK(steps_into_something == 4);
     }
 }
 
