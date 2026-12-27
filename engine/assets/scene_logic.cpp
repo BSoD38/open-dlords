@@ -1,7 +1,7 @@
 #include "engine/assets/scene_logic.h"
 
 #include "engine/formats/npc_script.h"
-#include "engine/level/actor.h"
+#include "engine/simulation/actor.h"
 
 #include <cstdint>
 #include <exception>
@@ -25,15 +25,15 @@ std::optional<SceneLogic> scene_logic(const Install& install, std::size_t segmen
     }
 }
 
-std::optional<level::CharacterScript> character_script(const Install& install, const Tables& tables,
-                                                       const level::Creature& creature,
-                                                       const formats::MonsterRecord& kind) {
-    if (!level::acts(creature) || kind.npc == 0 || !tables.scripts) {
+std::optional<simulation::CharacterScript> character_script(const Install& install, const Tables& tables,
+                                                            const level::Creature& creature,
+                                                            const formats::MonsterRecord& kind) {
+    if (!simulation::acts(creature) || kind.npc == 0 || !tables.scripts) {
         return std::nullopt;
     }
     try {
-        return level::CharacterScript(formats::disassemble_npc_script(tables.scripts->bytecode(kind.npc)),
-                                      static_cast<std::int32_t>(creature.instance), kind.npc);
+        return simulation::CharacterScript(formats::disassemble_npc_script(tables.scripts->bytecode(kind.npc)),
+                                           static_cast<std::int32_t>(creature.instance), kind.npc);
     } catch (const std::exception& error) {
         install.report("the script of monster " + std::to_string(creature.kind) + ": " + error.what());
         return std::nullopt;

@@ -3,7 +3,7 @@ add_library(odl_game
     play.cpp
 )
 target_link_libraries(odl_game
-    PUBLIC odl::scene odl::platform odl::assets odl::camera odl::level
+    PUBLIC odl::scene odl::platform odl::assets odl::camera odl::simulation
     PRIVATE odl_warnings
 )
 

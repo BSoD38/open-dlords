@@ -259,24 +259,24 @@ draws a number and names the next waypoint.
 
 ## What the code here does
 
-- `odl::level::Paths` has the waypoints and the solids of a level: the nearest waypoint, a
-  stroll, a route, and whether one creature sees another. For the overworld it is made of two
-  functions, one that gives the ground under a creature and one that says what is under
+- `odl::simulation::Paths` has the waypoints and the solids of a level: the nearest waypoint,
+  a stroll, a route, and whether one creature sees another. For the overworld it is made of
+  two functions, one that gives the ground under a creature and one that says what is under
   water, and every route is a straight line.
-- `odl::level::Obstacles` has what creatures collide with: each other, the props and the
+- `odl::simulation::Obstacles` has what creatures collide with: each other, the props and the
   doors, each where it is at the moment.
-- `odl::level::Walk` turns and moves a creature along a route, and [around what is in the
-  way](#a-way-around).
-- `odl::level::CharacterScript` runs a character's script. It knows the instructions above,
-  the flags of the character, of the member and of the world, and the timers. It greets the
-  member and hears them speak, and passes over all dialogue, items and quests.
-- `odl::level::SceneEvents` runs the [scene logic](scene-logic.md#what-the-code-here-does) of
-  a segment, whose events wake creatures.
-- `odl::level::ActingCreature` puts them together: it wakes, notices, goes after its target,
-  and says which action starts when.
-- `odl::level::Actor` is a creature with that and the animations it plays, and
-  `odl::level::Simulation` has all those of a level or of the overworld, with the props, the
-  doors and the scene logic.
+- `odl::simulation::Walk` turns and moves a creature along a route, and [around what is in
+  the way](#a-way-around).
+- `odl::simulation::CharacterScript` runs a character's script. It knows the instructions
+  above, the flags of the character, of the member and of the world, and the timers. It
+  greets the member and hears them speak, and passes over all dialogue, items and quests.
+- `odl::simulation::SceneEvents` runs the [scene
+  logic](scene-logic.md#what-the-code-here-does) of a segment, whose events wake creatures.
+- `odl::simulation::ActingCreature` puts them together: it wakes, notices, goes after its
+  target, and says which action starts when.
+- `odl::simulation::Actor` is a creature with that and the animations it plays, and
+  `odl::simulation::Simulation` has all those of a level or of the overworld, with the props,
+  the doors and the scene logic.
 - `odl::terrain::Land` has the ground and the water of the whole overworld, each block read
   when something on it is first asked for.
 - `placed_creatures` tells which monsters are dormant, and with which action each starts,

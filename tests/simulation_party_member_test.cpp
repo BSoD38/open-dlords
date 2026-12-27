@@ -1,0 +1,409 @@
+#include "solid_level.h"
+
+#include "engine/level/floor.h"
+#include "engine/simulation/creature_animation.h"
+#include "engine/simulation/party_member.h"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <optional>
+#include <vector>
+
+using namespace odl;
+using formats::Vec3;
+using simulation::PartyMovement;
+using simulation::Steering;
+using Motion = PartyMovement::Motion;
+
+namespace {
+
+constexpr float units = formats::world_units_per_level_unit;
+constexpr float rest = level::rest_before_a_plane * units;
+constexpr float frame = 1.0F / 60.0F;
+constexpr float height = 1648.0F;
+
+const Planes ground = box({-4000, -64, -4000}, {4000, 0, 4000});
+
+struct World {
+    explicit World(const std::vector<Planes>& solids, const std::optional<Planes>& water = std::nullopt)
+        : bsp(solid_level({solids}, water)) {}
+
+    PartyMovement member_at(const Vec3& feet, float heading = 0.0F) const {
+        return {feet, heading, simulation::member_at(feet).body};
+    }
+
+    formats::LevelBsp bsp;
+    simulation::Obstacles obstacles;
+    simulation::Paths paths{bsp, {}, obstacles};
+};
+
+void run(PartyMovement& member, const Steering& steering, const simulation::Paths& paths, float seconds,
+         float each = frame) {
+    for (float left = seconds; left > each / 2.0F; left -= each) {
+        member.update(each, steering, paths);
+    }
+}
+
+float speed_over_a_second(PartyMovement member, const Steering& steering, const simulation::Paths& paths) {
+    run(member, steering, paths, 2.0F);
+    const auto from = member.feet();
+    run(member, steering, paths, 1.0F);
+    return length(member.feet() - from);
+}
+
+Steering forward(bool runs = false) {
+    Steering steering;
+    steering.forward = true;
+    steering.runs = runs;
+    return steering;
+}
+
+struct Flight {
+    float highest = 0;
+    float seconds = 0;
+    float covered = 0;
+};
+
+Flight jump(PartyMovement& member, Steering steering, const simulation::Paths& paths) {
+    const auto from = member.feet();
+    Flight flight;
+    steering.jumps = true;
+    do {
+        member.update(frame, steering, paths);
+        steering.jumps = false;
+        flight.highest = std::max(flight.highest, member.feet().y - from.y);
+        flight.seconds += frame;
+    } while (member.in_the_air() && flight.seconds < 5.0F);
+    flight.covered = std::hypot(member.feet().x - from.x, member.feet().z - from.z);
+    return flight;
+}
+
+} // namespace
+
+TEST_CASE("a member of the party goes as fast as in the game, whichever way it faces") {
+    const World world({ground});
+    const auto member = world.member_at({0, rest, 0});
+    Steering steering;
+    CHECK(speed_over_a_second(member, steering, world.paths) == 0.0F);
+    CHECK(speed_over_a_second(member, forward(), world.paths) == doctest::Approx(2688.0F).epsilon(0.01));
+    CHECK(speed_over_a_second(member, forward(true), world.paths) == doctest::Approx(4704.0F).epsilon(0.01));
+    steering.back = true;
+    steering.runs = true;
+    CHECK(speed_over_a_second(member, steering, world.paths) == doctest::Approx(1056.0F).epsilon(0.01));
+    steering = {};
+    steering.left = true;
+    CHECK(speed_over_a_second(member, steering, world.paths) == doctest::Approx(1650.0F).epsilon(0.01));
+    steering.forward = true;
+    CHECK(speed_over_a_second(member, steering, world.paths) ==
+          doctest::Approx(std::hypot(2688.0F, 825.0F)).epsilon(0.01));
+
+    // A quarter of a turn to the right it faces along x, and its left is along z.
+    auto turned = member;
+    steering = {};
+    steering.turn = 256.0F;
+    turned.update(frame, steering, world.paths);
+    CHECK(turned.heading() == 256.0F);
+    auto ahead = turned;
+    run(ahead, forward(), world.paths, 0.5F);
+    CHECK(ahead.feet().x > 500.0F);
+    CHECK(std::abs(ahead.feet().z) < 1.0F);
+    steering = {};
+    steering.left = true;
+    run(turned, steering, world.paths, 0.5F);
+    CHECK(turned.feet().z > 300.0F);
+    CHECK(std::abs(turned.feet().x) < 1.0F);
+}
+
+TEST_CASE("how a member moves does not hang on the frame rate") {
+    const World world({ground, box({100, 0, -4000}, {4000, 30, 4000})});
+    std::vector<Vec3> ends;
+    for (const float each : {1.0F / 30.0F, 1.0F / 60.0F, 1.0F / 240.0F}) {
+        auto member = world.member_at({0, rest, 0}, 200.0F);
+        run(member, forward(true), world.paths, 1.0F, each);
+        auto steering = forward(true);
+        steering.jumps = true;
+        member.update(each, steering, world.paths);
+        run(member, forward(true), world.paths, 2.0F, each);
+        ends.push_back(member.feet());
+    }
+    CHECK(length(ends[0] - ends[1]) < 120.0F);
+    CHECK(length(ends[2] - ends[1]) < 120.0F);
+}
+
+TEST_CASE("jumps rise, last and carry as in the game") {
+    const World world({ground});
+    auto member = world.member_at({0, rest, 0});
+    const auto standing = jump(member, {}, world.paths);
+    CHECK(standing.highest == doctest::Approx(754.0F).epsilon(0.02));
+    CHECK(standing.seconds == doctest::Approx(0.77F).epsilon(0.04));
+    CHECK(standing.covered > 500.0F);
+
+    run(member, forward(true), world.paths, 2.0F);
+    const auto running = jump(member, forward(true), world.paths);
+    CHECK(running.highest == doctest::Approx(1169.0F).epsilon(0.02));
+    CHECK(running.seconds == doctest::Approx(0.95F).epsilon(0.04));
+    CHECK(running.covered > 2.0F * standing.covered);
+    CHECK(member.landed_after());
+}
+
+TEST_CASE("a member does not turn while it jumps, and does not jump again before it is down") {
+    const World world({ground});
+    auto member = world.member_at({0, rest, 0});
+    Steering steering;
+    steering.jumps = true;
+    member.update(frame, steering, world.paths);
+    CHECK(member.motion() == Motion::Jumps);
+    run(member, {}, world.paths, 0.25F);
+    const float high = member.feet().y;
+    steering.turn = 100.0F;
+    steering.look = 1000.0F;
+    member.update(frame, steering, world.paths);
+    CHECK(member.heading() == 0.0F);
+    CHECK(member.look() == PartyMovement::lowest_look);
+    CHECK(member.feet().y - high < 30.0F);
+}
+
+TEST_CASE("a ceiling ends a jump") {
+    const World world({ground, box({-4000, 120, -4000}, {4000, 200, 4000})});
+    auto member = world.member_at({0, rest, 0});
+    const auto cut_short = jump(member, {}, world.paths);
+    CHECK(cut_short.highest == doctest::Approx(120.0F * units - height - 2.0F * rest).epsilon(0.02));
+    CHECK(cut_short.seconds < 0.6F);
+    CHECK(member.feet().y == doctest::Approx(rest));
+}
+
+TEST_CASE("a member goes up and down steps, and falls off what is higher") {
+    const World world({ground, box({20, 0, -4000}, {60, 40, 4000}), box({60, 0, -4000}, {400, 80, 4000})});
+    auto member = world.member_at({0, rest, 0}, 256.0F);
+    float most_behind = 0.0F;
+    for (int i = 0; i < 60; ++i) {
+        member.update(frame, forward(), world.paths);
+        most_behind = std::max(most_behind, member.feet().y - member.drawn_feet().y);
+    }
+    CHECK(member.feet().y == doctest::Approx(80 * units + rest));
+    CHECK(member.motion() == Motion::Walks);
+    CHECK(most_behind > 100.0F);
+    CHECK(most_behind <= 192.0F);
+    member.update(frame, {}, world.paths);
+    run(member, {}, world.paths, 1.0F);
+    CHECK(member.drawn_feet() == member.feet());
+    CHECK(member.motion() == Motion::Stands);
+
+    std::vector<Motion> seen;
+    std::optional<float> fallen;
+    for (int i = 0; i < 180; ++i) {
+        member.update(frame, forward(), world.paths);
+        if (seen.empty() || seen.back() != member.motion()) {
+            seen.push_back(member.motion());
+        }
+        fallen = member.landed_after() ? member.landed_after() : fallen;
+    }
+    CHECK(seen == std::vector{Motion::Walks, Motion::Falls, Motion::Walks});
+    REQUIRE(fallen);
+    CHECK(*fallen == doctest::Approx(80.0F * units));
+    CHECK(member.feet().y == doctest::Approx(rest));
+}
+
+TEST_CASE("a member keeps to a slope at its own pace, and slides down one that is too steep") {
+    const auto ramp = [](float degrees) {
+        const float angle = degrees * 3.14159265F / 180.0F;
+        return Planes{{{-std::sin(angle), std::cos(angle), 0}, 0.0F, 3}, {{0, -1, 0}, 64, 4}, {{1, 0, 0}, 3000, 0}};
+    };
+    const World gentle({ground, ramp(30.0F)});
+    auto member = gentle.member_at({16, 16, 0}, 256.0F);
+    run(member, forward(), gentle.paths, 1.0F);
+    const auto from = member.feet();
+    run(member, forward(), gentle.paths, 0.5F);
+    CHECK(length(member.feet() - from) == doctest::Approx(1344.0F).epsilon(0.02));
+    CHECK(member.feet().y > 1000.0F);
+    // Down again: it never leaves the ground.
+    Steering turn;
+    turn.turn = 512.0F;
+    member.update(frame, turn, gentle.paths);
+    for (int i = 0; i < 60; ++i) {
+        member.update(frame, forward(true), gentle.paths);
+        CHECK(!member.in_the_air());
+    }
+    run(member, {}, gentle.paths, 2.0F);
+    const auto stands = member.feet();
+    run(member, {}, gentle.paths, 1.0F);
+    CHECK(member.feet() == stands);
+
+    const World steep({ground, ramp(55.0F)});
+    auto slips = steep.member_at({100 * units, 150 * units, 0}, 256.0F);
+    run(slips, {}, steep.paths, 3.0F);
+    CHECK(slips.feet().y == doctest::Approx(rest));
+    CHECK(slips.feet().x < 0.0F);
+}
+
+TEST_CASE("a member swims with its head over the water, dives where it looks and wades out") {
+    const World world({box({-4000, -1000, -4000}, {4000, -900, 4000}), box({200, -1000, -4000}, {4000, 0, 4000})},
+                      box({-4000, -900, -4000}, {200, -10, 4000}));
+    auto member = world.member_at({0, 0, 0}, 256.0F);
+    run(member, {}, world.paths, 4.0F);
+    CHECK(member.swims());
+    CHECK(member.motion() == Motion::Stands);
+    const float floats_at = -10.0F * units - 0.8F * height;
+    CHECK(member.feet().y == doctest::Approx(floats_at).epsilon(0.02));
+
+    auto diver = member;
+    Steering down = forward();
+    down.look = 500.0F;
+    diver.update(frame, down, world.paths);
+    down.look = 0.0F;
+    run(diver, down, world.paths, 1.0F);
+    CHECK(diver.motion() == Motion::Swims);
+    CHECK(diver.feet().y < floats_at - 800.0F);
+    CHECK(speed_over_a_second(world.member_at({-3000 * units, floats_at, 0}, 256.0F), forward(), world.paths) ==
+          doctest::Approx(2688.0F * 0.66F).epsilon(0.05));
+
+    // The shore is too high to step onto: a jump in the water lifts it far enough.
+    run(member, forward(), world.paths, 3.0F);
+    CHECK(member.swims());
+    for (int i = 0; i < 5 && member.feet().y < 0.0F; ++i) {
+        auto steering = forward();
+        steering.jumps = true;
+        member.update(frame, steering, world.paths);
+        run(member, forward(), world.paths, 1.0F);
+    }
+    CHECK(!member.swims());
+    CHECK(member.feet().y == doctest::Approx(rest));
+}
+
+TEST_CASE("one that is under water sinks, and one in lava stands on it") {
+    World world({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, -10, 4000}));
+    auto diver = world.member_at({0, -400.0F * units, 0});
+    Steering level_look;
+    level_look.look = -60.0F;
+    diver.update(frame, level_look, world.paths);
+    const float high = diver.feet().y;
+    run(diver, {}, world.paths, 1.0F);
+    CHECK(diver.feet().y == doctest::Approx(high - 500.0F).epsilon(0.01));
+
+    world.bsp.leaves[1].contents = -5;
+    auto member = world.member_at({0, 0, 0});
+    run(member, {}, world.paths, 2.0F);
+    CHECK(!member.swims());
+    CHECK(member.feet().y >= -10.0F * units);
+    CHECK(member.feet().y < 0.0F);
+}
+
+TEST_CASE("one just over the ground can still jump, and one that falls out of the level is put back") {
+    const World world({box({-4000, -64, -4000}, {0, 0, 4000})});
+    for (const float height_over_ground : {200.0F, 900.0F}) {
+        auto member = world.member_at({-100 * units, height_over_ground, 0});
+        member.update(frame, {}, world.paths);
+        CHECK(member.in_the_air());
+        Steering jumps;
+        jumps.jumps = true;
+        member.update(frame, jumps, world.paths);
+        CHECK((member.motion() == Motion::Jumps) == (height_over_ground < 256.0F));
+    }
+    auto member = world.member_at({-20 * units, rest, 0}, 256.0F);
+    float lowest = 0.0F;
+    for (int i = 0; i < 240; ++i) {
+        member.update(frame, forward(), world.paths);
+        lowest = std::min(lowest, member.feet().y);
+        if (lowest < -60000.0F && member.feet().y > -100.0F) {
+            break;
+        }
+    }
+    CHECK(lowest < -60000.0F);
+    CHECK(member.feet().y == doctest::Approx(rest));
+    CHECK(member.feet().x <= 0.0F);
+}
+
+TEST_CASE("a member walks round a creature that stands in its way, and is pushed by one that comes") {
+    World world({ground});
+    const auto body = simulation::member_at({}).body;
+    world.obstacles.set_creature(8, body, {2000, rest, 60});
+    auto member = world.member_at({0, rest, 0}, 256.0F);
+    float nearest = 1.0e9F;
+    for (int i = 0; i < 120; ++i) {
+        member.update(frame, forward(), world.paths);
+        nearest = std::min(nearest, std::hypot(member.feet().x - 2000.0F, member.feet().z - 60.0F));
+    }
+    CHECK(nearest > 2.0F * body.radius - 1.0F);
+    CHECK(member.feet().x > 3000.0F);
+
+    auto stands = world.member_at({0, rest, 0});
+    world.obstacles.set_creature(8, body, {-600, rest, 0});
+    stands.update(frame, {}, world.paths);
+    CHECK(stands.feet().x == doctest::Approx(2.0F * body.radius - 600.0F));
+}
+
+TEST_CASE("a member gets about on the overworld, and no further than its edge") {
+    const simulation::Paths paths([](const Vec3& feet, const simulation::Obstacles&) { return feet.x * 0.5F; },
+                                  [](const Vec3& place) { return place.z > 50000.0F && place.y < 40000.0F; });
+    PartyMovement member({20000, 10000, 20000}, 256.0F, simulation::member_at({}).body);
+    run(member, forward(), paths, 1.0F);
+    CHECK(member.feet().y == doctest::Approx(member.feet().x * 0.5F));
+    CHECK(member.motion() == Motion::Walks);
+    PartyMovement at_the_edge({1000, 500, 20000}, 768.0F, simulation::member_at({}).body);
+    run(at_the_edge, forward(), paths, 2.0F);
+    CHECK(at_the_edge.feet().x == 256.0F);
+    PartyMovement in_the_lake({20000, 10000, 60000}, 0.0F, simulation::member_at({}).body);
+    run(in_the_lake, {}, paths, 1.0F);
+    CHECK(in_the_lake.swims());
+}
+
+TEST_CASE("what a member plays follows from how it moves") {
+    using Way = data::ActionTable::Way;
+    namespace action = level::creature_action;
+    data::ActionTable table;
+    table.actions.resize(200);
+    const auto loops = [&](std::size_t number, std::uint8_t animation) {
+        table.actions[number].plays = {{Way::Loop, animation, animation, std::nullopt, 0.0F, 0.0F}};
+    };
+    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    loops(action::walk, 1);
+    loops(action::jump, 7);
+    table.actions[action::land].plays = {{Way::Once, 8, 8, std::uint8_t{0}, 0.0F, 0.0F}};
+    table.actions[action::land_hard].plays = {{Way::Once, 19, 19, std::uint8_t{0}, 0.0F, 0.0F}};
+    for (std::size_t i = 0; i < action::idle_count; ++i) {
+        table.actions[action::first_idle + i].plays = {{Way::Once, 70, 70, std::nullopt, 0.0F, 0.0F}};
+    }
+    const World world({ground});
+    simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table);
+    model::AnimationSet set;
+    for (const auto number : member.animations()) {
+        set.animations[number].duration = 1.0F;
+    }
+    CHECK(member.animations() == std::set<std::uint8_t>{0, 1, 7, 8, 19, 70, 170});
+    double now = 0.0;
+    member.start(set, now);
+    const auto plays_after = [&](const Steering& steering, float seconds) {
+        for (float left = seconds; left > frame / 2.0F; left -= frame) {
+            now += frame;
+            member.update(frame, now, steering, world.paths);
+        }
+        const auto* base = member.playing().find(model::Playback::Role::Base);
+        REQUIRE(base != nullptr);
+        return static_cast<int>(base->number);
+    };
+    CHECK(plays_after({}, 1.0F) == 0);
+    CHECK(plays_after(forward(), 0.5F) == 1);
+    CHECK(plays_after({}, 1.0F) == 0);
+    Steering jumps;
+    jumps.jumps = true;
+    CHECK(plays_after(jumps, frame) == 7);
+    CHECK(plays_after({}, 0.8F) == 8);
+    CHECK(plays_after({}, 1.5F) == 0);
+    CHECK(plays_after({}, 2.0F) == 70);
+    CHECK(member.drawn().body == 30);
+    CHECK(member.drawn().position == member.movement.feet());
+
+    member.movement.put({0, 3000, 0});
+    CHECK(plays_after({}, 0.9F) == 19);
+
+    const World lake({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, -10, 4000}));
+    simulation::PartyMember swimmer(30, {0, -100.0F * units, 0}, 0.0F, table);
+    swimmer.start(set, now);
+    for (int i = 0; i < 60; ++i) {
+        now += frame;
+        swimmer.update(frame, now, {}, lake.paths);
+    }
+    REQUIRE(swimmer.playing().find(model::Playback::Role::Base) != nullptr);
+    CHECK(swimmer.playing().find(model::Playback::Role::Base)->number == 170);
+}

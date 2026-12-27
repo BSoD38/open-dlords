@@ -11,7 +11,6 @@
 #include "engine/level/fog.h"
 #include "engine/level/lighting.h"
 #include "engine/level/moving_light.h"
-#include "engine/level/simulation.h"
 #include "engine/model/drawable.h"
 #include "engine/model/playback.h"
 #include "engine/render/device.h"
@@ -21,6 +20,7 @@
 #include "engine/scene/segment_logic.h"
 #include "engine/scene/sky.h"
 #include "engine/scene/view.h"
+#include "engine/simulation/simulation.h"
 #include "engine/sky/sky_models.h"
 
 #include <glm/glm.hpp>
@@ -52,14 +52,14 @@ public:
     // `level::Simulation::lead`. Once for a level, and not without tables and models.
     void lead(std::size_t body, const formats::Vec3& feet, float heading);
     // Has all go on for the last `seconds`, with a member of the party there or without.
-    void advance(float seconds, const glm::dvec3& camera, const std::optional<level::Member>& member);
+    void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
               const std::optional<LightBearer>& bearer);
 
     const assets::Level& level() const { return level_; }
-    level::Simulation& simulation() { return *simulation_; }
-    const level::Simulation& simulation() const { return *simulation_; }
+    simulation::Simulation& simulation() { return *simulation_; }
+    const simulation::Simulation& simulation() const { return *simulation_; }
     // For how long the scene has gone on, over all its levels.
     double seconds() const { return seconds_; }
     // Null without tables and models.
@@ -172,7 +172,7 @@ private:
     void show_active_props();
     void give_own_poses();
     // Null for a prop that never moves.
-    const level::ActiveProp* active_prop(std::uint32_t object) const;
+    const simulation::ActiveProp* active_prop(std::uint32_t object) const;
     const model::Pose* own_pose(std::size_t model, const model::Playback& playback);
     void find_lights_of(Lit& object) const;
     void find_lights_of_all();
@@ -212,7 +212,7 @@ private:
     bool under_the_sky_ = false;
     std::optional<SegmentLogic> logic_;
     // It reads the level, the logic and the models.
-    std::optional<level::Simulation> simulation_;
+    std::optional<simulation::Simulation> simulation_;
     double seconds_ = 0.0;
     std::minstd_rand flickering_;
     unsigned flicker_ = 0;

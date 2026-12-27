@@ -6,13 +6,13 @@
 #include "engine/assets/tables.h"
 #include "engine/effects/effect_lives.h"
 #include "engine/level/creatures.h"
-#include "engine/level/obstacles.h"
-#include "engine/level/party_member.h"
-#include "engine/level/scene_events.h"
-#include "engine/level/simulation.h"
-#include "engine/level/world_flags.h"
 #include "engine/model/animation.h"
 #include "engine/model/playback.h"
+#include "engine/simulation/obstacles.h"
+#include "engine/simulation/party_member.h"
+#include "engine/simulation/scene_events.h"
+#include "engine/simulation/simulation.h"
+#include "engine/simulation/world_flags.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -31,18 +31,18 @@ public:
     SegmentLogic(const SegmentLogic&) = delete;
     SegmentLogic& operator=(const SegmentLogic&) = delete;
 
-    level::WorldFlags& flags() { return flags_; }
+    simulation::WorldFlags& flags() { return flags_; }
     // Null where nothing happens.
-    level::SceneEvents* events() { return events_ ? &*events_ : nullptr; }
+    simulation::SceneEvents* events() { return events_ ? &*events_ : nullptr; }
 
 private:
-    level::WorldFlags flags_;
+    simulation::WorldFlags flags_;
     std::optional<assets::SceneLogic> logic_;
-    std::optional<level::SceneEvents> events_;
+    std::optional<simulation::SceneEvents> events_;
 };
 
 // What is met first of an obstacle and of the props among `obstacles`, which have to outlive it.
-effects::Obstacle nearest_of(effects::Obstacle obstacle, const level::Obstacles& obstacles);
+effects::Obstacle nearest_of(effects::Obstacle obstacle, const simulation::Obstacles& obstacles);
 
 // The creatures that act, as the game's files have them. All it is made from has to outlive it.
 class Cast {
@@ -51,8 +51,8 @@ public:
         : install_(&install), tables_(&tables), models_(&models) {}
 
     // Gives the index among the actors of the simulation of one that acts.
-    std::optional<std::size_t> add(level::Simulation& simulation, const level::Creature& creature);
-    void add(const level::PartyMember& member);
+    std::optional<std::size_t> add(simulation::Simulation& simulation, const level::Creature& creature);
+    void add(const simulation::PartyMember& member);
     // What those of a body that were added play, bound to a model on the body's skeleton.
     model::AnimationSet animations(std::size_t body, const model::Model& model) const;
 

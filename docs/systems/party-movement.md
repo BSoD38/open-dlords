@@ -7,8 +7,8 @@ Collector's Edition (1.5C); addresses are its own. The Steam release's was not c
 Lengths are in world units, 16 to a unit of a level's files, and angles in units of 1024 to
 the full turn. A member faces along (sin heading, 0, cos heading).
 
-- `odl::level::PartyMovement` and [`collision.h`](../../engine/level/collision.h) follow this
-  page, and the [game](#the-game-program) is played with them.
+- `odl::simulation::PartyMovement` and [`collision.h`](../../engine/simulation/collision.h)
+  follow this page, and the [game](#the-game-program) is played with them.
 - [The camera](camera.md#following-the-party) has a page of its own.
 
 ## The commands
@@ -123,10 +123,11 @@ What a creature does when it is hurt, and dies, is in
 
 ## What the code here does
 
-`odl::level::PartyMovement` moves one member by what the player asks for, which is a
-`Steering`. `odl::level::PartyMember` is one with the animations it plays, and
-`odl::level::Simulation` has one of them lead: it steers it, moves the doors with regard to
-who is in the way, and has creatures notice it. The same goes for a level and the overworld.
+`odl::simulation::PartyMovement` moves one member by what the player asks for, which is a
+`Steering`. `odl::simulation::PartyMember` is one with the animations it plays, and
+`odl::simulation::Simulation` has one of them lead: it steers it, moves the doors with regard
+to who is in the way, and has creatures notice it. The same goes for a level and the
+overworld.
 
 It goes by the time, not by the frame, in steps of a sixtieth of a second at most. So a jump
 goes equally far at any frame rate, and the mouse turns the member at once. A frame

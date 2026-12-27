@@ -69,7 +69,8 @@ The keys and the options are in
 | `engine/data` | The engine's own data files (`odl::data`) |
 | `engine/importer` | One-time import of the data that the original executables build in code (`odl::importer`) |
 | `engine/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
-| `engine/level` | What the game draws of a level's files, and what goes on in a level or on the overworld: the party, creatures, props, doors and scene logic (`odl::level`) |
+| `engine/level` | What the game draws of a level's files, with the props, items and monsters placed in it, its lights, its floors and its doors (`odl::level`) |
+| `engine/simulation` | What goes on in a level or on the overworld: the party and the creatures, how they move and collide, the props that turn, the scripts of characters and the scene logic (`odl::simulation`) |
 | `engine/terrain` | What the game draws of the overworld's files, and its ground for those that walk on it (`odl::terrain`) |
 | `engine/sky` | The stars, the moon and the clouds as the game makes them, and the rules of the Steam release's sky of models (`odl::sky`) |
 | `engine/assets` | Loading an installed game: its files, tables, models with their animations, levels as its segments place them, textures and scene logic (`odl::assets`) |

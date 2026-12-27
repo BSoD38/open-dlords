@@ -151,13 +151,13 @@ It does not touch the animation.
   the one queued behind it, and while the game eases it, the one before.
   `pose_at` gives the pose at a time. `holds_still` tells when that stays what it is, so that
   it is not computed again.
-- `odl::level::play_of` is the table of actions with the four eased kinds, and `act` has a
-  `Playback` do one. `PlacedProp::second_model` is the second model of a prop's kind.
-- `odl::level::ActiveProp` is a prop of a level that turns on and off or moves by itself. It
-  turns on with action 19 where the model has 101 and with 20 where it has 102 alone, and
-  back with 21 or 18 likewise. A prop with a second model shows that one while it is on, and
-  creatures no longer collide with it then.
-- `odl::level::Simulation` turns the props that the [scene
+- `odl::simulation::play_of` is the table of actions with the four eased kinds, and `act` has
+  a `Playback` do one. `PlacedProp::second_model` is the second model of a prop's kind.
+- `odl::simulation::ActiveProp` is a prop of a level that turns on and off or moves by
+  itself. It turns on with action 19 where the model has 101 and with 20 where it has 102
+  alone, and back with 21 or 18 likewise. A prop with a second model shows that one while it
+  is on, and creatures no longer collide with it then.
+- `odl::simulation::Simulation` turns the props that the [scene
   logic](scene-logic.md#what-the-code-here-does) says: switches with their rings, and
   containers once they are opened.
 - The [viewer](../viewer.md#levels) loops the animation that each prop starts in, in a level

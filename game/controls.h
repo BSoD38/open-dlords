@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/level/party_movement.h"
+#include "engine/simulation/party_movement.h"
 
 #include <SDL3/SDL.h>
 
@@ -17,7 +17,7 @@ public:
     Command handle(const SDL_Event& event);
 
     struct Input {
-        odl::level::Steering steering;
+        odl::simulation::Steering steering;
         // Of the camera round the leader, in units of angle.
         float swing = 0;
         bool holds_the_swing = false;

@@ -8,9 +8,7 @@
 #include "engine/effects/effect_lives.h"
 #include "engine/formats/terrain.h"
 #include "engine/formats/terrain_files.h"
-#include "engine/level/actor.h"
 #include "engine/level/fog.h"
-#include "engine/level/simulation.h"
 #include "engine/model/playback.h"
 #include "engine/render/device.h"
 #include "engine/render/scenery_renderer.h"
@@ -19,6 +17,8 @@
 #include "engine/scene/segment_logic.h"
 #include "engine/scene/sky.h"
 #include "engine/scene/view.h"
+#include "engine/simulation/actor.h"
+#include "engine/simulation/simulation.h"
 #include "engine/sky/sky_models.h"
 #include "engine/terrain/block_loader.h"
 #include "engine/terrain/land.h"
@@ -63,7 +63,7 @@ public:
     // without a simulation.
     void lead(std::size_t body, const formats::Vec3& feet, float heading);
     // Has all go on for the last `seconds`, with a member of the party there or without.
-    void advance(float seconds, const glm::dvec3& camera, const std::optional<level::Member>& member);
+    void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,
               const std::optional<LightBearer>& bearer);
@@ -72,8 +72,8 @@ public:
     const render::TerrainRenderer& ground() const { return renderer_; }
     const render::SceneryRenderer& scenery() const { return scenery_; }
     // Null without monsters that act.
-    level::Simulation* simulation() { return simulation_ ? &*simulation_ : nullptr; }
-    const level::Simulation* simulation() const { return simulation_ ? &*simulation_ : nullptr; }
+    simulation::Simulation* simulation() { return simulation_ ? &*simulation_ : nullptr; }
+    const simulation::Simulation* simulation() const { return simulation_ ? &*simulation_ : nullptr; }
     Effects& effects() { return effects_; }
     const Effects& effects() const { return effects_; }
     // The ground.
@@ -167,7 +167,7 @@ private:
     // Puts one where it is now, with the ground's shade there. `centre` is that of its bounding
     // sphere, in model space.
     void place(terrain::SceneryProp& monster, const level::Creature& creature, const glm::vec4& centre) const;
-    const level::Actor& actor_of(const Inhabitant& inhabitant) const {
+    const simulation::Actor& actor_of(const Inhabitant& inhabitant) const {
         return simulation_->actors()[inhabitant.actor];
     }
     std::optional<Effects::ModelLighting> lighting_of_an_effect(const formats::Vec3& centre, float radius) const;
@@ -197,7 +197,7 @@ private:
     std::vector<Inhabitant> inhabitants_;
     std::optional<SegmentLogic> logic_;
     // What the monsters collide with of the props are those of the loaded blocks.
-    std::optional<level::Simulation> simulation_;
+    std::optional<simulation::Simulation> simulation_;
     std::optional<Leader> leader_;
     // The monsters of the loaded blocks that inhabitants are placed on.
     std::map<std::uint32_t, terrain::Monsters> inhabited_;

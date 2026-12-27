@@ -7,15 +7,15 @@
 #include "engine/assets/tables.h"
 #include "engine/formats/data_tables.h"
 #include "engine/formats/terrain.h"
-#include "engine/level/acting_creature.h"
-#include "engine/level/active_prop.h"
-#include "engine/level/actor.h"
 #include "engine/level/creatures.h"
 #include "engine/level/lighting.h"
 #include "engine/level/props.h"
 #include "engine/scene/level_scene.h"
 #include "engine/scene/overworld_scene.h"
 #include "engine/scene/view.h"
+#include "engine/simulation/acting_creature.h"
+#include "engine/simulation/active_prop.h"
+#include "engine/simulation/actor.h"
 #include "engine/terrain/land.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -153,7 +153,7 @@ RELEASE_TEST_CASE("game data: a level scene shows the objects of its level, as t
         check_hides("light", &scene::LevelScene::lit, whole);
 
         const auto after = [&](const std::function<void(scene::LevelScene&)>& change,
-                               const std::optional<level::Member>& member = std::nullopt) {
+                               const std::optional<simulation::Member>& member = std::nullopt) {
             const auto changed = make();
             changed->load(level);
             change(*changed);
@@ -182,7 +182,8 @@ RELEASE_TEST_CASE("game data: a level scene shows the objects of its level, as t
         beside.x += 64.0F;
         auto far_away = beside;
         far_away.y += 1.0e6F;
-        CHECK(after(monsters_alone, level::member_at(beside)) != after(monsters_alone, level::member_at(far_away)));
+        CHECK(after(monsters_alone, simulation::member_at(beside)) !=
+              after(monsters_alone, simulation::member_at(far_away)));
         CHECK(graphics->validation_messages() == 0);
     }
 }
@@ -242,7 +243,7 @@ RELEASE_TEST_CASE("game data: the overworld scene has the blocks around the came
         CHECK(drawn() == usual);
 
         // Blocks come and go with the camera, those of the monster that is farthest off too.
-        const auto away = [&](const level::Actor& actor) {
+        const auto away = [&](const simulation::Actor& actor) {
             return std::hypot(actor.creature.position.x - here.x, actor.creature.position.z - here.z);
         };
         const auto monster = std::ranges::max_element(scene.simulation()->actors(), {}, away)->creature.position;

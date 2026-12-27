@@ -1,6 +1,6 @@
 #include "engine/terrain/land.h"
 
-#include "engine/level/walking.h"
+#include "engine/simulation/walking.h"
 #include "engine/terrain/ground.h"
 
 #include <algorithm>
@@ -75,10 +75,10 @@ std::optional<std::uint8_t> Land::shade_at(std::int32_t x, std::int32_t z) const
         .shade;
 }
 
-float Land::floor_under(const formats::Vec3& feet, const level::Obstacles& obstacles) const {
+float Land::floor_under(const formats::Vec3& feet, const simulation::Obstacles& obstacles) const {
     const auto ground = static_cast<float>(height_at(feet.x, feet.z));
     const bool on_a_prop =
-        feet.y - ground > level::Walk::highest_step && !obstacles.has_props(block_at(feet.x, feet.z));
+        feet.y - ground > simulation::Walk::highest_step && !obstacles.has_props(block_at(feet.x, feet.z));
     return on_a_prop ? feet.y : ground;
 }
 

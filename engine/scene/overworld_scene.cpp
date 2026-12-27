@@ -4,10 +4,10 @@
 #include "engine/assets/textures.h"
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
-#include "engine/level/obstacles.h"
 #include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/render/model_renderer.h"
+#include "engine/simulation/obstacles.h"
 #include "engine/sky/sky.h"
 #include "engine/terrain/day.h"
 
@@ -108,7 +108,7 @@ std::optional<terrain::ScenerySource> OverworldScene::scenery_source(const asset
 Cast OverworldScene::populate(const assets::ModelLibrary& models) {
     logic_.emplace(install_, segment);
     simulation_.emplace(
-        [this](const formats::Vec3& feet, const level::Obstacles& obstacles) {
+        [this](const formats::Vec3& feet, const simulation::Obstacles& obstacles) {
             return land_.floor_under(feet, obstacles);
         },
         [this](const formats::Vec3& feet) { return land_.under_water(feet); }, logic_->flags(), logic_->events());
@@ -240,14 +240,14 @@ void OverworldScene::add_emitters(const terrain::LoadedBlock& block) {
 }
 
 void OverworldScene::add_solids(const terrain::LoadedBlock& block) {
-    std::vector<level::SolidProp> solids;
+    std::vector<simulation::SolidProp> solids;
     for (const auto* scenery : {&block.scenery, &block.placed}) {
         for (const auto& prop : scenery->props) {
             // shortcut: one whose model moves blocks where it was at first, have it follow as in a
             // level once one stands in somebody's way.
             const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
             const auto& model = scenery_.model(prop.model);
-            if (auto solid = level::solid_prop(kind, prop.position, model, model.initial_pose(), prop.transform)) {
+            if (auto solid = simulation::solid_prop(kind, prop.position, model, model.initial_pose(), prop.transform)) {
                 solids.push_back(std::move(*solid));
             }
         }
@@ -291,7 +291,7 @@ void OverworldScene::settle(std::uint32_t block, terrain::Monsters monsters) {
     }
 }
 
-void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std::optional<level::Member>& member) {
+void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member) {
     seconds_ += std::max(seconds, 0.0F);
     if (simulation_) {
         simulation_->update(seconds, seconds_, member);

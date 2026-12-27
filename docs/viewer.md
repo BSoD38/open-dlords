@@ -669,10 +669,10 @@ have changed.
 | `odl::model::Drawable` | What the game draws of a Granny file: meshes, the bones they are bound to, batches of triangles, and each texture with its image and traits, and the leaves that the model table gives it. Gives the pose at a time of an animation, the skinning matrices of its bones, and the skinned vertices of a mesh and the positions of its leaves in a pose |
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model::AnimationSet`, `Playback`, `pose_at` | The animations that a model has by the game's numbers, those it plays at once with their weights and their easing, and the pose they blend to at a time |
-| `odl::level::act`, `update` | Have a creature do one of the game's actions, or a prop one of its own |
-| `odl::level::ActingCreature`, `CharacterScript` | What a creature does while nobody is near, and the script of a character as far as it bears on that |
-| `odl::level::Paths`, `Walk` | The waypoints of a level as creatures use them, or the open ground of the overworld, and a creature that turns and walks there |
-| `odl::level::Obstacles`, `solid_prop`, `body_of` | What the creatures collide with: each other and the props of a level or of the overworld |
+| `odl::simulation::act`, `update` | Have a creature do one of the game's actions, or a prop one of its own |
+| `odl::simulation::ActingCreature`, `CharacterScript` | What a creature does while nobody is near, and the script of a character as far as it bears on that |
+| `odl::simulation::Paths`, `Walk` | The waypoints of a level as creatures use them, or the open ground of the overworld, and a creature that turns and walks there |
+| `odl::simulation::Obstacles`, `solid_prop`, `body_of` | What the creatures collide with: each other and the props of a level or of the overworld |
 | `odl::level::solid_triangles`, `surface_at` | The triangles of a prop that creatures collide with, and the highest surface among them at a point |
 | `odl::model` draw rules | The order of the alpha-blended pass and of a batch's triangles, and the UV scrolling |
 | `odl::model::wind_at`, `leaf_sway_at` | The wind in the leaves at a time: how far they roll and the phase of their sway |
@@ -720,11 +720,11 @@ have changed.
 | `odl::camera::vertical_field_of_view` | The vertical field of view of the game's camera, by the zoom of a release and the frame's aspect ratio |
 | `tools/dlview` | The window, the cameras, the command line and the choice of what to show |
 
-`odl::model` and `odl::level` need no GPU, and neither do their tests. `odl_render_tests`
-renders made-up models and walls offscreen and checks the colours of the pixels, and with
-an install of the game a level and the overworld as `odl::scene` draws them; on a machine
-without a Vulkan device it checks nothing. `ODL_RENDER_TEST_DEVICE` names the device it
-should use.
+`odl::model`, `odl::level` and `odl::simulation` need no GPU, and neither do their tests.
+`odl_render_tests` renders made-up models and walls offscreen and checks the colours of the
+pixels, and with an install of the game a level and the overworld as `odl::scene` draws them;
+on a machine without a Vulkan device it checks nothing. `ODL_RENDER_TEST_DEVICE` names the
+device it should use.
 
 ## Timing
 

@@ -25,8 +25,6 @@ add_executable(odl_tests
     formats_test.cpp
     gr2_test.cpp
     gr2_texture_test.cpp
-    level_blocked_doors_test.cpp
-    level_collision_test.cpp
     level_doors_test.cpp
     level_floor_test.cpp
     level_gear_test.cpp
@@ -34,18 +32,20 @@ add_executable(odl_tests
     level_mesh_test.cpp
     level_lighting_test.cpp
     level_moving_light_test.cpp
-    level_obstacles_test.cpp
-    level_party_member_test.cpp
-    level_walking_test.cpp
     level_wall_light_test.cpp
     level_water_test.cpp
-    level_acting_creature_test.cpp
-    level_scene_events_test.cpp
-    level_simulation_test.cpp
-    level_character_script_test.cpp
-    level_creature_animation_test.cpp
-    level_prop_animation_test.cpp
     level_props_test.cpp
+    simulation_test.cpp
+    simulation_acting_creature_test.cpp
+    simulation_blocked_doors_test.cpp
+    simulation_character_script_test.cpp
+    simulation_collision_test.cpp
+    simulation_creature_animation_test.cpp
+    simulation_obstacles_test.cpp
+    simulation_party_member_test.cpp
+    simulation_prop_animation_test.cpp
+    simulation_scene_events_test.cpp
+    simulation_walking_test.cpp
     level_test.cpp
     model_playback_test.cpp
     model_test.cpp
@@ -63,7 +63,8 @@ add_executable(odl_tests
     game_data_test.cpp
 )
 target_link_libraries(odl_tests
-    PRIVATE odl::assets odl::model odl::level odl::terrain odl::effects odl::sky odl::camera odl::importer odl::data
+    PRIVATE odl::assets odl::model odl::level odl::simulation odl::terrain odl::effects odl::sky
+            odl::camera odl::importer odl::data
             odl::formats doctest::doctest odl_warnings
 )
 
@@ -117,7 +118,8 @@ if(TARGET odl_render)
         game_scene_test.cpp
     )
     target_link_libraries(odl_render_tests
-        PRIVATE odl_game odl::scene odl::render odl::assets odl::effects odl::level odl::terrain odl::importer odl::data
+        PRIVATE odl_game odl::scene odl::render odl::assets odl::effects odl::level odl::simulation
+                odl::terrain odl::importer odl::data
                 odl::formats doctest::doctest odl_warnings
     )
     add_test(NAME odl_render_tests COMMAND odl_render_tests "-tce=game data: *")

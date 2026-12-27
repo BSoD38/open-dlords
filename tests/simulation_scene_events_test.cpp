@@ -1,0 +1,505 @@
+#include "engine/simulation/scene_events.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <initializer_list>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace odl;
+using formats::EventScripts;
+using formats::SceneBounds;
+using formats::SceneObjectId;
+using formats::SceneRepeat;
+using formats::SceneSpecials;
+using formats::SceneSwitches;
+using formats::SceneTraps;
+using formats::SceneTriggers;
+using simulation::SceneEvents;
+using Watch = SceneBounds::Watch;
+using Condition = SceneTriggers::Condition;
+
+namespace {
+
+constexpr std::int32_t segment = 5;
+constexpr std::int32_t this_level = 2;
+constexpr SceneObjectId sleeper{200007};
+constexpr SceneObjectId prop{200020};
+
+EventScripts::Instruction instruction(std::uint16_t opcode, std::vector<std::uint16_t> arguments = {},
+                                      std::optional<std::size_t> jump = std::nullopt) {
+    return {opcode, false, std::move(arguments), jump};
+}
+
+// Every event does one thing with the arguments of its trigger.
+EventScripts events() {
+    EventScripts scripts;
+    const auto add = [&](std::string name, std::vector<EventScripts::Instruction> instructions) {
+        scripts.events.push_back({std::move(name), {}, {}, std::move(instructions)});
+    };
+    add("wake", {instruction(EventScripts::WakeCreatures, {0, 1, 2, 3}), instruction(EventScripts::End)});
+    add("set", {instruction(EventScripts::SetState, {0, 1})});
+    add("toggle", {instruction(EventScripts::ToggleState, {0})});
+    add("switch", {instruction(EventScripts::SetSwitch, {0, 1})});
+    add("turn", {instruction(EventScripts::ToggleSwitch, {0})});
+    add("trigger on", {instruction(EventScripts::EnableTrigger, {0})});
+    add("trigger off", {instruction(EventScripts::DisableTrigger, {0})});
+    add("area on", {instruction(EventScripts::EnableArea, {0})});
+    add("area off", {instruction(EventScripts::DisableArea, {0})});
+    add("switch on", {instruction(EventScripts::EnableSwitch, {0})});
+    add("switch off", {instruction(EventScripts::DisableSwitch, {0})});
+    add("run", {instruction(EventScripts::RunTrigger, {0})});
+    // Unless flag 0 is set, sets flag 1 and leaves early; then flag 2.
+    add("jump if set", {instruction(EventScripts::JumpIfState, {0}, 3), instruction(EventScripts::SetState, {1, 3}),
+                        instruction(EventScripts::Stop), instruction(EventScripts::SetState, {2, 3})});
+    add("jump if inside", {instruction(EventScripts::JumpIfPartyInArea, {0}, 3),
+                           instruction(EventScripts::SetState, {1, 3}), instruction(EventScripts::End),
+                           instruction(EventScripts::SetState, {2, 3})});
+    // Passes over what it does not know, and jumps on.
+    add("jump", {instruction(29, {0, 1}), instruction(EventScripts::Jump, {}, 3),
+                 instruction(EventScripts::SetState, {1, 3}), instruction(EventScripts::SetState, {2, 3})});
+    return scripts;
+}
+
+struct Scene {
+    simulation::SceneTables tables;
+    EventScripts scripts = events();
+    simulation::WorldFlags flags;
+    std::optional<SceneEvents> running;
+    std::vector<SceneEvents::Occupant> occupants;
+    std::set<std::uint32_t> gone;
+
+    // Each gives the number of the record.
+    std::int16_t trigger(std::string event, std::initializer_list<std::int32_t> arguments, std::int16_t state = 0,
+                         SceneRepeat repeat = SceneRepeat::Always, Condition condition = Condition::Always) {
+        SceneTriggers::Trigger made;
+        made.event = std::move(event);
+        made.state = state;
+        made.active = true;
+        made.repeat = repeat;
+        made.condition = condition;
+        std::copy(arguments.begin(), arguments.end(), made.arguments.begin());
+        tables.triggers.triggers.push_back(made);
+        return static_cast<std::int16_t>(tables.triggers.triggers.size());
+    }
+    // From 0 to 100 along every axis.
+    std::int16_t area(std::int16_t state, std::int16_t of_trigger, Watch watch = Watch::PartyMember,
+                      SceneRepeat repeat = SceneRepeat::Always) {
+        SceneBounds::Area made;
+        made.state = state;
+        made.level = this_level;
+        made.trigger = of_trigger;
+        made.active = true;
+        made.repeat = repeat;
+        made.watch = watch;
+        made.max = {100, 100, 100};
+        made.creature = sleeper;
+        tables.bounds.areas.push_back(made);
+        return static_cast<std::int16_t>(tables.bounds.areas.size());
+    }
+    std::int16_t add_switch(SceneObjectId object, std::int16_t target, std::uint32_t next = 0, bool on = false) {
+        SceneSwitches::Switch made;
+        made.object = object;
+        made.target = target;
+        made.next = next;
+        made.enabled = true;
+        made.on = on;
+        made.flags = SceneSwitches::Switch::turns_prop;
+        tables.switches.switches.push_back(made);
+        return static_cast<std::int16_t>(tables.switches.switches.size());
+    }
+
+    void start() { running.emplace(segment, tables, scripts, flags); }
+    void update(std::int32_t level = this_level) {
+        if (!running) {
+            start();
+        }
+        running->update(level, occupants, [&](SceneObjectId id) { return gone.contains(id.value); });
+    }
+    void member_at(float x) { occupants = {{{x, 50, 50}, std::nullopt}}; }
+    std::int32_t flag(std::int32_t number) const { return flags.get(segment, number); }
+    std::vector<std::uint32_t> woken() {
+        std::vector<std::uint32_t> ids;
+        for (const auto id : running->take_outcome().woken) {
+            ids.push_back(id.value);
+        }
+        return ids;
+    }
+    std::vector<std::pair<std::uint32_t, bool>> switched() {
+        std::vector<std::pair<std::uint32_t, bool>> props;
+        for (const auto& [object, on] : running->take_outcome().switched) {
+            props.emplace_back(object.value, on);
+        }
+        return props;
+    }
+};
+
+using Ids = std::vector<std::uint32_t>;
+
+} // namespace
+
+TEST_CASE("a member of the party who comes into an area wakes a creature") {
+    Scene scene;
+    scene.area(0, scene.trigger("wake", {200007, 0, 200009, -1}, 0, SceneRepeat::Once));
+    scene.update();
+    CHECK(scene.woken().empty());
+    scene.member_at(100);
+    scene.update();
+    CHECK(scene.woken().empty());
+    scene.member_at(0);
+    scene.update(this_level + 1);
+    CHECK(scene.woken().empty());
+    scene.update();
+    CHECK(scene.woken() == Ids{200007, 200009});
+    CHECK(scene.woken().empty());
+    // Once and for all.
+    scene.update();
+    CHECK(scene.woken().empty());
+}
+
+TEST_CASE("an area without a trigger has its flag say whether someone is inside") {
+    Scene scene;
+    scene.area(3, 0);
+    scene.area(4, 0, Watch::PartyMember, SceneRepeat::Once);
+    scene.trigger("wake", {200007}, 3, SceneRepeat::Always, Condition::Rising);
+    scene.trigger("wake", {200008}, 3, SceneRepeat::Always, Condition::Falling);
+    scene.trigger("wake", {200009}, 3);
+    scene.trigger("wake", {200010}, 3, SceneRepeat::Once);
+    scene.update();
+    CHECK(scene.woken().empty());
+    scene.member_at(50);
+    scene.update();
+    CHECK(scene.flag(3) == 1);
+    CHECK(scene.flag(4) == 1);
+    CHECK(scene.woken() == Ids{200007, 200009, 200010});
+    scene.update();
+    CHECK(scene.woken().empty());
+    scene.member_at(500);
+    scene.update();
+    CHECK(scene.flag(3) == 0);
+    // It is off since someone was inside.
+    CHECK(scene.flag(4) == 1);
+    CHECK(scene.woken() == Ids{200008, 200009});
+}
+
+TEST_CASE("whom an area watches") {
+    const auto occupied = [](Watch watch, std::optional<SceneObjectId> creature) {
+        Scene scene;
+        scene.area(3, 0, watch);
+        scene.occupants = {{{50, 50, 50}, creature}};
+        scene.update();
+        return scene.flag(3) != 0;
+    };
+    constexpr SceneObjectId another{200008};
+    for (const auto watch : {Watch::PartyMember, Watch::PlayerSlot, Watch::WholeParty}) {
+        CHECK(occupied(watch, std::nullopt));
+        CHECK(!occupied(watch, sleeper));
+    }
+    for (const auto watch : {Watch::Creature, Watch::CreatureUnfiltered}) {
+        CHECK(occupied(watch, std::nullopt));
+        CHECK(occupied(watch, sleeper));
+    }
+    CHECK(!occupied(Watch::OtherCreature, std::nullopt));
+    CHECK(occupied(Watch::OtherCreature, sleeper));
+    CHECK(!occupied(Watch::NamedCreature, std::nullopt));
+    CHECK(!occupied(Watch::NamedCreature, another));
+    CHECK(occupied(Watch::NamedCreature, sleeper));
+}
+
+TEST_CASE("an object without a level is of the terrain in segment 0, and of the first level in any other") {
+    CHECK(SceneObjectId::in_segment(0, 7).value == 7);
+    CHECK(SceneObjectId::in_segment(3, 7).value == 100007);
+    CHECK(SceneObjectId::in_segment(3, 200007).value == 200007);
+}
+
+TEST_CASE("an area runs its trigger for everyone inside, or for a member only as they come in") {
+    Scene scene;
+    scene.area(0, scene.trigger("wake", {1}), Watch::Creature);
+    scene.area(0, scene.trigger("wake", {2}, 0, SceneRepeat::Always, Condition::Rising));
+    scene.occupants = {{{50, 50, 50}, std::nullopt}, {{60, 50, 50}, sleeper}, {{600, 50, 50}, prop}};
+    scene.update();
+    CHECK(scene.woken() == Ids{100001, 100001, 100002});
+    scene.update();
+    CHECK(scene.woken() == Ids{100001, 100001});
+    scene.member_at(500);
+    scene.update();
+    CHECK(scene.woken().empty());
+    scene.member_at(50);
+    scene.update();
+    CHECK(scene.woken() == Ids{100001, 100002});
+}
+
+TEST_CASE("a special holds once every creature that it names is gone") {
+    Scene scene;
+    SceneSpecials::Special special;
+    special.kind = SceneSpecials::Kind::CreaturesGone;
+    special.active = true;
+    special.values = {200007, 200008, 0, 0};
+    special.state = 6;
+    scene.tables.specials.specials.push_back(special);
+    special.trigger = scene.trigger("wake", {200009});
+    special.once = true;
+    scene.tables.specials.specials.push_back(special);
+    special.kind = SceneSpecials::Kind::PartyItem;
+    scene.tables.specials.specials.push_back(special);
+    scene.gone = {200007};
+    scene.update();
+    CHECK(scene.flag(6) == 0);
+    CHECK(scene.woken().empty());
+    scene.gone.insert(200008);
+    scene.update();
+    CHECK(scene.flag(6) == 1);
+    CHECK(scene.woken() == Ids{200009});
+    scene.update();
+    CHECK(scene.woken().empty());
+}
+
+TEST_CASE("a switch has its flag follow it, or runs its trigger, and turns its ring with it") {
+    Scene scene;
+    const auto waking = scene.trigger("wake", {200007});
+    scene.trigger("wake", {200008}, 7, SceneRepeat::Always, Condition::Rising);
+    scene.add_switch(prop, 7, 2);
+    scene.add_switch({200021}, 8, 3);
+    scene.add_switch({200022}, 9, 1);
+    scene.add_switch({200023}, static_cast<std::int16_t>(-waking));
+    scene.start();
+
+    CHECK(!scene.running->can_operate({200099}));
+    CHECK(!scene.running->operate({200099}));
+    CHECK(scene.running->can_operate(prop));
+    CHECK(scene.running->operate(prop));
+    CHECK(scene.switched() == std::vector<std::pair<std::uint32_t, bool>>{{200020, true}, {200021, true}, {200022, true}});
+    CHECK(scene.flag(7) == 1);
+    CHECK(scene.flag(8) == 0);
+    scene.update();
+    CHECK(scene.woken() == Ids{200008});
+    CHECK(scene.running->operate({200021}));
+    CHECK(scene.flag(7) == 1);
+    CHECK(scene.switched().size() == 3);
+
+    CHECK(scene.running->operate({200023}));
+    CHECK(scene.woken() == Ids{200007});
+}
+
+TEST_CASE("a switch turns its prop only where its record says so") {
+    Scene scene;
+    scene.add_switch(prop, 7, 2);
+    scene.add_switch({200021}, 8, 1);
+    scene.tables.switches.switches[0].flags = 0x10;
+    scene.start();
+    CHECK(scene.running->operate(prop));
+    CHECK(scene.flag(7) == 1);
+    CHECK(scene.switched() == std::vector<std::pair<std::uint32_t, bool>>{{200021, true}});
+}
+
+TEST_CASE("a switch that starts on sets its flag, one that works once stays, and one that is off does nothing") {
+    Scene scene;
+    scene.add_switch(prop, 7, 0, true);
+    scene.add_switch({200021}, 8);
+    scene.tables.switches.switches[1].once = true;
+    scene.add_switch({200022}, 9);
+    scene.tables.switches.switches[2].enabled = false;
+    scene.trigger("wake", {200007}, 7);
+    scene.start();
+    CHECK(scene.flag(7) == 1);
+    scene.update();
+    CHECK(scene.woken() == Ids{200007});
+    CHECK(scene.running->operate({200021}));
+    CHECK(scene.running->operate({200021}));
+    CHECK(scene.switched().size() == 1);
+    CHECK(scene.flag(8) == 1);
+    CHECK(scene.running->operate({200022}));
+    CHECK(scene.switched().empty());
+}
+
+TEST_CASE("the trap of a prop that is opened sets its flag, once") {
+    Scene scene;
+    SceneTraps::Trap trap;
+    trap.object = prop;
+    trap.state = 5;
+    trap.armed = true;
+    scene.tables.traps.traps.push_back(trap);
+    trap.object = {200021};
+    trap.armed = false;
+    scene.tables.traps.traps.push_back(trap);
+    scene.trigger("wake", {200007}, 5, SceneRepeat::Once);
+    scene.update();
+    CHECK(scene.running->can_operate(prop));
+    CHECK(!scene.running->can_operate({200021}));
+    CHECK(!scene.running->operate({200021}));
+    CHECK(scene.flag(5) == 0);
+    CHECK(scene.running->operate(prop));
+    scene.update();
+    const auto outcome = scene.running->take_outcome();
+    CHECK(outcome.opened == std::vector{prop});
+    CHECK(outcome.woken == std::vector<SceneObjectId>{{200007}});
+    scene.flags.set(segment, 5, 0);
+    CHECK(!scene.running->can_operate(prop));
+    CHECK(!scene.running->operate(prop));
+    CHECK(scene.flag(5) == 0);
+}
+
+TEST_CASE("a switch that is a part of the level is no prop of the same number") {
+    Scene scene;
+    scene.add_switch(prop, 7);
+    scene.tables.switches.switches.back().level_part = true;
+    scene.start();
+    CHECK(!scene.running->can_operate(prop));
+    CHECK(!scene.running->operate(prop));
+}
+
+TEST_CASE("an event sets flags, and triggers that follow them run") {
+    Scene scene;
+    const auto first = scene.trigger("set", {10, 1});
+    scene.trigger("toggle", {11}, 10);
+    scene.trigger("run", {1}, 11, SceneRepeat::Once);
+    scene.trigger("wake", {200007}, 11);
+    scene.area(0, first, Watch::PartyMember, SceneRepeat::Once);
+    scene.member_at(50);
+    scene.update();
+    CHECK(scene.flag(10) == 1);
+    CHECK(scene.flag(11) == 1);
+    CHECK(scene.woken() == Ids{200007});
+    scene.update();
+    CHECK(scene.woken().empty());
+}
+
+TEST_CASE("a creature in an area runs a trigger again and again that a member runs only as they come in") {
+    Scene scene;
+    scene.area(0, scene.trigger("wake", {200007}, 0, SceneRepeat::Always, Condition::Rising), Watch::OtherCreature);
+    scene.occupants = {{{50, 50, 50}, sleeper}};
+    scene.update();
+    CHECK(scene.woken() == Ids{200007});
+    scene.update();
+    CHECK(scene.woken() == Ids{200007});
+}
+
+TEST_CASE("an area that works once runs its trigger once, and an event that runs a trigger uses that up too") {
+    Scene scene;
+    const auto waking = scene.trigger("wake", {200007}, 5, SceneRepeat::Once);
+    scene.area(0, scene.trigger("run", {waking}), Watch::PartyMember, SceneRepeat::Once);
+    scene.member_at(50);
+    scene.update();
+    CHECK(scene.woken() == Ids{200007});
+    scene.update();
+    CHECK(scene.woken().empty());
+    scene.flags.set(segment, 5, 1);
+    scene.update();
+    CHECK(scene.woken().empty());
+}
+
+TEST_CASE("an event jumps by a flag or by where the party is, and passes over what is not known") {
+    const auto sets = [](const std::string& event, bool flag_is_set, float member) {
+        Scene scene;
+        const auto one = scene.area(0, 0, Watch::NamedCreature);
+        CHECK(one == 1);
+        // The arguments are a flag or the area, and the two flags with what they are set to.
+        const auto called = scene.trigger(event, {1, 21, 22, 1});
+        scene.tables.bounds.areas.push_back(scene.tables.bounds.areas[0]);
+        scene.tables.bounds.areas[1].trigger = called;
+        scene.tables.bounds.areas[1].watch = Watch::PartyMember;
+        scene.tables.bounds.areas[1].min.x = -1000;
+        scene.flags.set(segment, 1, flag_is_set ? 1 : 0);
+        scene.member_at(member);
+        scene.update();
+        return std::pair(scene.flag(21), scene.flag(22));
+    };
+    CHECK(sets("jump if set", false, -500) == std::pair(1, 0));
+    CHECK(sets("jump if set", true, -500) == std::pair(0, 1));
+    CHECK(sets("jump if inside", false, -500) == std::pair(1, 0));
+    CHECK(sets("jump if inside", false, 50) == std::pair(0, 1));
+    CHECK(sets("jump", false, -500) == std::pair(0, 1));
+}
+
+TEST_CASE("an event turns records of the scene on and off") {
+    Scene scene;
+    const auto on = scene.trigger("trigger on", {4}, 1);
+    const auto off = scene.trigger("trigger off", {4}, 2);
+    CHECK(on + off == 3);
+    scene.trigger("area off", {1}, 3);
+    scene.trigger("wake", {200007}, 4);
+    scene.trigger("area on", {1}, 5);
+    scene.trigger("switch off", {1}, 6);
+    scene.trigger("switch on", {1}, 7);
+    scene.area(8, 0);
+    scene.add_switch(prop, 9);
+    scene.member_at(50);
+    const auto change = [&](std::int32_t flag, std::int32_t value) {
+        scene.flags.set(segment, flag, value);
+        scene.update();
+    };
+    scene.update();
+    change(2, 1);
+    change(4, 1);
+    CHECK(scene.woken().empty());
+    change(1, 1);
+    scene.update();
+    CHECK(scene.woken() == Ids{200007});
+
+    change(3, 1);
+    scene.member_at(500);
+    scene.update();
+    CHECK(scene.flag(8) == 1);
+    change(5, 1);
+    scene.update();
+    CHECK(scene.flag(8) == 0);
+
+    change(6, 1);
+    scene.running->operate(prop);
+    CHECK(scene.flag(9) == 0);
+    change(7, 1);
+    scene.running->operate(prop);
+    CHECK(scene.flag(9) == 1);
+}
+
+TEST_CASE("an event that sets a switch has the triggers of its flag run even if nothing changes") {
+    Scene scene;
+    scene.trigger("switch", {1, 1}, 1);
+    scene.trigger("turn", {1}, 2);
+    scene.trigger("wake", {200007}, 9, SceneRepeat::Always, Condition::Rising);
+    scene.add_switch(prop, 9, 0, true);
+    scene.update();
+    CHECK(scene.woken() == Ids{200007});
+    scene.flags.set(segment, 1, 1);
+    scene.update();
+    const auto outcome = scene.running->take_outcome();
+    CHECK(outcome.switched.empty());
+    CHECK(outcome.woken.size() == 1);
+    scene.flags.set(segment, 2, 1);
+    scene.update();
+    CHECK(scene.flag(9) == 0);
+    CHECK(scene.switched() == std::vector<std::pair<std::uint32_t, bool>>{{200020, false}});
+}
+
+TEST_CASE("scene logic that is broken or runs in circles comes to an end") {
+    Scene scene;
+    // One that calls itself, and others that name records that there are not.
+    scene.area(0, scene.trigger("run", {1}));
+    scene.area(0, 99);
+    scene.area(-7, 0);
+    scene.area(300, 0);
+    scene.trigger("no such event", {}, 0);
+    for (const auto* event : {"switch", "turn", "trigger on", "area off", "switch off", "run", "jump if inside"}) {
+        scene.area(0, scene.trigger(event, {-5, 1, 1, 1}));
+        scene.area(0, scene.trigger(event, {5000, 1, 1, 1}));
+    }
+    // A ring that never comes back to where it began.
+    scene.add_switch(prop, 7, 2);
+    scene.add_switch({200021}, 8, 3);
+    scene.add_switch({200022}, 8, 2);
+    scene.add_switch({200023}, -99, 77);
+    // Arguments past the last.
+    scene.scripts.events[0].instructions[0].arguments = {31, 32, 60000};
+    scene.area(0, scene.trigger("wake", {1}));
+    scene.member_at(50);
+    scene.update();
+    scene.running->operate(prop);
+    scene.running->operate({200023});
+    CHECK(scene.flag(7) == 1);
+    CHECK(scene.woken().empty());
+}

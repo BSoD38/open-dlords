@@ -1,5 +1,5 @@
 odl_module(terrain
-    USES level data formats
+    USES simulation level data formats
     SOURCES
         block_loader.cpp
         cover.cpp

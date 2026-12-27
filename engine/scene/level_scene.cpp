@@ -48,7 +48,7 @@ public:
     // With the lights and the emitters that they carry, and on the walls the light that they paint there.
     void add_props() {
         std::size_t left_out = level_.props.refused + level_.props.without_model;
-        std::vector<level::ModelledProp> made;
+        std::vector<simulation::ModelledProp> made;
         std::vector<ActiveModels> made_models;
         for (const auto& prop : level_.props.props) {
             const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
@@ -70,8 +70,8 @@ public:
                 &scene_.moving_props_);
             const auto shown_by = [&](Loaded& one) {
                 const auto number = number_of(one, &scene_.moving_props_);
-                return level::PropModel{&scene_.object_renderer_.drawable(number), &scene_.animations_of(number),
-                                        sphere_of(one)};
+                return simulation::PropModel{&scene_.object_renderer_.drawable(number), &scene_.animations_of(number),
+                                             sphere_of(one)};
             };
             made.push_back({prop, kind, shown_by(*model)});
             made_models.push_back({scene_.objects_.size() - 1, *model->number});
@@ -403,7 +403,7 @@ void LevelScene::lead(std::size_t body, const formats::Vec3& feet, float heading
     give_own_poses();
 }
 
-void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::optional<level::Member>& member) {
+void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member) {
     const auto flickers_before = static_cast<std::uint64_t>(seconds_ * flickers_per_second);
     seconds_ += std::max(seconds, 0.0F);
     if (static_cast<std::uint64_t>(seconds_ * flickers_per_second) != flickers_before) {
@@ -583,10 +583,10 @@ effects::Obstacle LevelScene::obstacle() const {
     };
 }
 
-const level::ActiveProp* LevelScene::active_prop(std::uint32_t object) const {
+const simulation::ActiveProp* LevelScene::active_prop(std::uint32_t object) const {
     const auto props = simulation_->props();
     const auto found =
-        std::ranges::find_if(props, [&](const level::ActiveProp& prop) { return prop.prop().object == object; });
+        std::ranges::find_if(props, [&](const simulation::ActiveProp& prop) { return prop.prop().object == object; });
     return found != props.end() ? &*found : nullptr;
 }
 
@@ -610,7 +610,7 @@ void LevelScene::use(std::uint32_t object) {
     }
     const auto props = simulation_->props();
     const auto found =
-        std::ranges::find_if(props, [&](const level::ActiveProp& prop) { return prop.prop().object == object; });
+        std::ranges::find_if(props, [&](const simulation::ActiveProp& prop) { return prop.prop().object == object; });
     if (found != props.end() && found->can_turn()) {
         found->turn(!found->on(), seconds_);
     }
@@ -620,7 +620,7 @@ camera::Barriers LevelScene::barriers() const {
     camera::Barriers barriers;
     barriers.obstacle = nearest_of(obstacle(), simulation_->obstacles());
     barriers.under_water = [&paths = simulation_->paths()](const formats::Vec3& place) {
-        return paths.liquid_at(place) != level::Liquid::None;
+        return paths.liquid_at(place) != simulation::Liquid::None;
     };
     return barriers;
 }

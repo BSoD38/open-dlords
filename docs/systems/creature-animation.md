@@ -170,9 +170,9 @@ such a piece the animation that its body is in.
   and their easing, as the four routines start them. It depends on the time alone, so that a
   pose can be had for any moment. `pose_at` gives that pose, blended by `blended_pose` as
   Granny does.
-- `odl::level::act` has a creature do an action by its body, whether it is mirrored and the
-  stance it is in, with what the game does before an action over the body; `update` takes it
-  back into its stance afterwards.
+- `odl::simulation::act` has a creature do an action by its body, whether it is mirrored and
+  the stance it is in, with what the game does before an action over the body; `update` takes
+  it back into its stance afterwards.
 - The [viewer](../viewer.md#actions) has a body do the actions one after another.
 
 Not as in the game: Granny keeps the four values of a curve as bytes, the code here as they

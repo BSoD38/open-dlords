@@ -15,7 +15,7 @@ SegmentLogic::SegmentLogic(const assets::Install& install, std::optional<std::si
     }
 }
 
-effects::Obstacle nearest_of(effects::Obstacle obstacle, const level::Obstacles& obstacles) {
+effects::Obstacle nearest_of(effects::Obstacle obstacle, const simulation::Obstacles& obstacles) {
     return [obstacle = std::move(obstacle), &obstacles](const formats::Vec3& from, const formats::Vec3& to) {
         const auto reached = obstacle(from, to);
         const auto prop = obstacles.meets_a_prop(from, reached.value_or(to));
@@ -23,7 +23,7 @@ effects::Obstacle nearest_of(effects::Obstacle obstacle, const level::Obstacles&
     };
 }
 
-std::optional<std::size_t> Cast::add(level::Simulation& simulation, const level::Creature& creature) {
+std::optional<std::size_t> Cast::add(simulation::Simulation& simulation, const level::Creature& creature) {
     const auto kind = formats::MonsterRecord::parse(tables_->monsters->record(creature.kind));
     const auto actor = simulation.add_creature(
         creature, kind, assets::character_script(*install_, *tables_, creature, kind), tables_->actions);
@@ -34,7 +34,7 @@ std::optional<std::size_t> Cast::add(level::Simulation& simulation, const level:
     return actor;
 }
 
-void Cast::add(const level::PartyMember& member) {
+void Cast::add(const simulation::PartyMember& member) {
     const auto numbers = member.animations();
     played_[member.body()].insert(numbers.begin(), numbers.end());
 }

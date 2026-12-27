@@ -1,20 +1,20 @@
 #pragma once
 
 #include "engine/formats/vec3.h"
-#include "engine/level/actor.h"
+#include "engine/simulation/actor.h"
 
 #include <optional>
 #include <span>
 
 // What the camera points at.
 struct Aimed {
-    odl::level::Actor* actor = nullptr;
+    odl::simulation::Actor* actor = nullptr;
     // From the eye.
     float distance = 0;
 };
 
 // The nearest creature that shows on the line of sight within `reach`, in world units.
-std::optional<Aimed> aimed_at(std::span<odl::level::Actor> actors, const odl::formats::Vec3& eye,
+std::optional<Aimed> aimed_at(std::span<odl::simulation::Actor> actors, const odl::formats::Vec3& eye,
                               const odl::formats::Vec3& ahead, float reach);
 
 // Whether the line of sight meets a sphere: how far along it the middle is.

@@ -1,5 +1,5 @@
 odl_module(assets
-    USES importer sky terrain level model data formats
+    USES importer sky terrain simulation level model data formats
     SOURCES
         effect_textures.cpp
         install.cpp

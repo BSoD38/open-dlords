@@ -13,10 +13,10 @@
 #include "engine/assets/tables.h"
 #include "engine/formats/io.h"
 #include "engine/formats/image.h"
-#include "engine/level/active_prop.h"
-#include "engine/level/actor.h"
+#include "engine/simulation/active_prop.h"
+#include "engine/simulation/actor.h"
 #include "engine/level/level_mesh.h"
-#include "engine/level/acting_creature.h"
+#include "engine/simulation/acting_creature.h"
 #include "engine/level/props.h"
 #include "engine/platform/window.h"
 #include "engine/render/targets.h"
@@ -155,7 +155,7 @@ public:
 
     void advance(float seconds) {
         scene.advance(seconds, camera.position,
-                      noticed ? std::optional(level::member_at(in_world_units(feet()))) : std::nullopt);
+                      noticed ? std::optional(simulation::member_at(in_world_units(feet()))) : std::nullopt);
     }
 
     void step_weather(bool forwards) {
@@ -198,7 +198,7 @@ public:
     void operate_every_prop() {
         const auto props = scene.simulation().props();
         const bool on = std::ranges::any_of(
-            props, [](const level::ActiveProp& prop) { return prop.can_turn() && !prop.on(); });
+            props, [](const simulation::ActiveProp& prop) { return prop.can_turn() && !prop.on(); });
         for (auto& prop : props) {
             if (prop.can_turn() && prop.on() != on) {
                 prop.turn(on, scene.seconds());
@@ -268,9 +268,9 @@ public:
                 }
             };
             const auto props = simulation.props();
-            if (const auto on = std::ranges::count_if(props, &level::ActiveProp::on); on != 0) {
+            if (const auto on = std::ranges::count_if(props, &simulation::ActiveProp::on); on != 0) {
                 shown += ", " + std::to_string(on) + " of " +
-                         std::to_string(std::ranges::count_if(props, &level::ActiveProp::can_turn)) + " turned on";
+                         std::to_string(std::ranges::count_if(props, &simulation::ActiveProp::can_turn)) + " turned on";
             }
             said(scene.monster_count(), "monster", "monsters", scene.monsters_shown);
             if (scene.monsters_shown && !scene.gear_shown && scene.has_gear()) {
@@ -291,7 +291,7 @@ public:
         }
         if (scene.monsters_shown && !simulation.actors().empty()) {
             const auto after_you = std::ranges::count_if(
-                simulation.actors(), [](const level::Actor& actor) { return actor.life.behaviour().has_target; });
+                simulation.actors(), [](const simulation::Actor& actor) { return actor.life.behaviour().has_target; });
             shown += !noticed ? ", unnoticed"
                      : after_you != 0
                          ? ", " + std::to_string(after_you) + (after_you == 1 ? " has" : " have") + " noticed you"

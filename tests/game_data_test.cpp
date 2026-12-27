@@ -42,10 +42,10 @@
 #include "engine/formats/terrain_files.h"
 #include "engine/formats/text_pak.h"
 #include "engine/importer/import.h"
-#include "engine/level/acting_creature.h"
-#include "engine/level/actor.h"
-#include "engine/level/character_script.h"
-#include "engine/level/creature_animation.h"
+#include "engine/simulation/acting_creature.h"
+#include "engine/simulation/actor.h"
+#include "engine/simulation/character_script.h"
+#include "engine/simulation/creature_animation.h"
 #include "engine/level/creatures.h"
 #include "engine/level/doors.h"
 #include "engine/level/floor.h"
@@ -55,13 +55,13 @@
 #include "engine/level/level_mesh.h"
 #include "engine/level/lighting.h"
 #include "engine/level/moving_light.h"
-#include "engine/level/prop_animation.h"
-#include "engine/level/obstacles.h"
-#include "engine/level/party_movement.h"
+#include "engine/simulation/prop_animation.h"
+#include "engine/simulation/obstacles.h"
+#include "engine/simulation/party_movement.h"
 #include "engine/level/props.h"
-#include "engine/level/scene_events.h"
-#include "engine/level/simulation.h"
-#include "engine/level/walking.h"
+#include "engine/simulation/scene_events.h"
+#include "engine/simulation/simulation.h"
+#include "engine/simulation/walking.h"
 #include "engine/level/water.h"
 #include "engine/model/animation.h"
 #include "engine/model/drawable.h"
@@ -328,7 +328,7 @@ bool leaves_see_themselves(const LevelBsp& bsp) {
     return valid;
 }
 
-using SceneSlot = odl::level::SceneTables;
+using SceneSlot = odl::simulation::SceneTables;
 
 SceneSlot load_scene_slot(const fs::path& directory, int slot) {
     const auto load = [&](const char* kind) {
@@ -434,10 +434,10 @@ odl::model::Drawable prop_drawable(const fs::path& folder, const odl::data::Mode
 }
 
 // Whether a step took a creature further into a creature or a prop than it was.
-bool steps_into(const odl::level::Obstacles& obstacles, std::uint32_t number, const odl::level::Body& body,
+bool steps_into(const odl::simulation::Obstacles& obstacles, std::uint32_t number, const odl::simulation::Body& body,
                 const odl::formats::Vec3& from, const odl::formats::Vec3& to) {
-    const auto near = obstacles.around(number, body, to, odl::level::Walk::highest_step, 0.0F);
-    return std::ranges::any_of(near, [&](const odl::level::Obstacle& obstacle) {
+    const auto near = obstacles.around(number, body, to, odl::simulation::Walk::highest_step, 0.0F);
+    return std::ranges::any_of(near, [&](const odl::simulation::Obstacle& obstacle) {
         const float distance = obstacle.distance_to(to);
         return distance < obstacle.radius + body.radius - 8.0F && distance < obstacle.distance_to(from) - 1.5F;
     });
@@ -2612,15 +2612,15 @@ RELEASE_TEST_CASE("game data: a creature goes from one action into the next with
         // The farthest that a vertex moves within a sixtieth of a second.
         const auto farthest_step = [&](const ActionTable& actions, Playback& playback) {
             constexpr double frame = 1.0 / 60.0;
-            const odl::level::Performer creature{wolf, false, odl::level::creature_stance::at_ease};
+            const odl::simulation::Performer creature{wolf, false, odl::simulation::creature_stance::at_ease};
             float farthest = 0.0F;
             std::vector<odl::model::Vertex> before;
             double now = 0.0;
             // Standing, walking, a leap at someone, being hit and dying.
             for (const std::size_t action : {0, 1, 41, 11, 12}) {
-                REQUIRE(odl::level::act(playback, set, actions, action, creature, now));
+                REQUIRE(odl::simulation::act(playback, set, actions, action, creature, now));
                 for (int i = 0; i < 40; ++i, now += frame) {
-                    odl::level::update(playback, set, actions, creature, now);
+                    odl::simulation::update(playback, set, actions, creature, now);
                     auto vertices = drawable.skinned_vertices(odl::model::pose_at(drawable, set, playback, now), 0);
                     for (std::size_t v = 0; v < before.size(); ++v) {
                         const auto& from = before[v].position;
@@ -2630,7 +2630,7 @@ RELEASE_TEST_CASE("game data: a creature goes from one action into the next with
                     before = std::move(vertices);
                 }
             }
-            odl::level::update(playback, set, actions, creature, now + 60.0);
+            odl::simulation::update(playback, set, actions, creature, now + 60.0);
             return farthest;
         };
         Playback playback;
@@ -2943,7 +2943,7 @@ RELEASE_TEST_CASE("game data: the animations that the model table lists play on 
                   "be turned on has those of it") {
     using odl::data::ModelTable;
     using odl::model::AnimationSet;
-    namespace numbers = odl::level::prop_animation;
+    namespace numbers = odl::simulation::prop_animation;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const bool steam = is_steam_edition(root);
@@ -3361,15 +3361,15 @@ public:
               read_file(imported_from(root) / odl::data::ModelTable::file_name))),
           folder_(find_file_ignoring_case(root, "grn_model").value()) {}
 
-    std::vector<odl::level::SolidProp> of(const LevelObjects& objects, const LevelBsp& bsp) {
-        std::vector<odl::level::SolidProp> solid;
+    std::vector<odl::simulation::SolidProp> of(const LevelObjects& objects, const LevelBsp& bsp) {
+        std::vector<odl::simulation::SolidProp> solid;
         for (const auto& prop : odl::level::placed_props(objects, kinds_, models_, bsp).props) {
             const auto& drawable = drawable_of(prop.model);
             if (prop.hidden || !drawable) {
                 continue;
             }
-            if (auto made = odl::level::solid_prop(PropRecord::parse(kinds_.record(prop.kind)), prop.position,
-                                                   *drawable, drawable->initial_pose(), prop.transform)) {
+            if (auto made = odl::simulation::solid_prop(PropRecord::parse(kinds_.record(prop.kind)), prop.position,
+                                                        *drawable, drawable->initial_pose(), prop.transform)) {
                 solid.push_back(std::move(*made));
             }
         }
@@ -3410,9 +3410,9 @@ RELEASE_TEST_CASE("game data: a member of the party gets about in every level, a
             CAPTURE(path.string());
             const auto bsp = LevelBsp::parse(read_file(path));
             const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
-            odl::level::Obstacles obstacles;
+            odl::simulation::Obstacles obstacles;
             obstacles.set_props(0, solid_props.of(LevelObjects::parse(read_companion(path, "bol")), bsp));
-            const odl::level::Paths paths(bsp, navigation, obstacles);
+            const odl::simulation::Paths paths(bsp, navigation, obstacles);
             const auto& world = bsp.models.front();
             std::minstd_rand random;
             for (std::size_t i = 0; i < navigation.nodes.size(); i += 1 + navigation.nodes.size() / 12) {
@@ -3425,13 +3425,13 @@ RELEASE_TEST_CASE("game data: a member of the party gets about in every level, a
                 }
                 CAPTURE(i);
                 const auto start = waypoint.position * world_units_per_level_unit;
-                odl::level::PartyMovement member(start, static_cast<float>(random() % 1024),
-                                                 odl::level::member_at(start).body);
+                odl::simulation::PartyMovement member(start, static_cast<float>(random() % 1024),
+                                                      odl::simulation::member_at(start).body);
                 ++starts;
                 bool in_a_wall = false;
                 float farthest = 0.0F;
                 float longest_step = 0.0F;
-                odl::level::Steering steering;
+                odl::simulation::Steering steering;
                 for (int step = 0; step < 600; ++step) {
                     if (step % 30 == 0) {
                         const auto wish = random() % 16;
@@ -3515,8 +3515,8 @@ RELEASE_TEST_CASE("game data: no door of a level shuts on a member of the party 
                     continue;
                 }
                 ++stood_in;
-                odl::level::WorldFlags flags;
-                odl::level::Simulation simulation(bsp, navigation, std::move(doors), 1, flags, nullptr);
+                odl::simulation::WorldFlags flags;
+                odl::simulation::Simulation simulation(bsp, navigation, std::move(doors), 1, flags, nullptr);
                 const auto start = floor.end * world_units_per_level_unit;
                 simulation.lead({30, start, 0.0F, actions});
                 simulation.open_doors(false);
@@ -3531,7 +3531,8 @@ RELEASE_TEST_CASE("game data: no door of a level shuts on a member of the party 
                 }
                 CHECK(!shut_on_it);
                 pushed += length(simulation.leader()->movement.feet() - start) > 1.0F;
-                kept_open += simulation.doors().placements() != std::vector<odl::level::ModelPlacement>(bsp.models.size());
+                kept_open +=
+                    simulation.doors().placements() != std::vector<odl::level::ModelPlacement>(bsp.models.size());
             }
         }
         CHECK(stood_in > 300);
@@ -3544,8 +3545,8 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
                   "and none gets stuck") {
     using odl::data::SegmentTable;
     using odl::formats::Vec3;
-    using odl::level::ActingCreature;
-    using odl::level::CharacterScript;
+    using odl::simulation::ActingCreature;
+    using odl::simulation::CharacterScript;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto& imported = imported_from(root);
@@ -3570,9 +3571,9 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
             const auto bsp = LevelBsp::parse(read_file(path));
             const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
             const auto objects = LevelObjects::parse(read_companion(path, "bol"));
-            odl::level::Obstacles obstacles;
+            odl::simulation::Obstacles obstacles;
             obstacles.set_props(0, solid_props.of(objects, bsp));
-            const odl::level::Paths paths(bsp, navigation, obstacles);
+            const odl::simulation::Paths paths(bsp, navigation, obstacles);
             std::int32_t number = 0;
             for (const auto& segment : segments.segments) {
                 for (std::size_t i = 0; number == 0 && i < segment.levels.size(); ++i) {
@@ -3583,7 +3584,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
             }
             const auto placed = odl::level::placed_creatures(objects, monsters, bodies, bsp, false);
             std::minstd_rand random;
-            odl::level::WorldFlags flags;
+            odl::simulation::WorldFlags flags;
             struct Alive {
                 ActingCreature acting;
                 std::uint32_t number = 0;
@@ -3604,7 +3605,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
                 if (creature.unseen) {
                     continue;
                 }
-                obstacles.set_creature(creature.number, odl::level::body_of(kind), creature.position);
+                obstacles.set_creature(creature.number, odl::simulation::body_of(kind), creature.position);
                 statues += creature.action != odl::level::creature_action::stand;
                 if (creature.dormant) {
                     ++dormant;
@@ -3620,7 +3621,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
                     // Nothing sends one out of its level, however it goes on.
                     auto alone = *script;
                     std::set<std::uint16_t> waypoints;
-                    odl::level::Behaviour behaviour;
+                    odl::simulation::Behaviour behaviour;
                     for (int i = 0; i < 300; ++i) {
                         alone.update(1.0F, {behaviour, flags, random, [&](float) { return i % 2 == 0; }, std::nullopt});
                         if (const auto& destination = alone.orders().destination) {
@@ -3691,8 +3692,8 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
 
 RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the events that name them, by somebody who "
                   "comes near or by being spoken to") {
-    using odl::level::Behaviour;
-    using odl::level::SceneEvents;
+    using odl::simulation::Behaviour;
+    using odl::simulation::SceneEvents;
     for (const auto& root : install_dirs<Release>()) {
         CAPTURE(root.string());
         const auto declarations = game_file(root, R"(events\.dcl)");
@@ -3725,7 +3726,7 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
             }
             // All that a party can do without a word: be in every area, kill whoever has to be, and
             // use every switch and every prop with a trap.
-            odl::level::WorldFlags flags;
+            odl::simulation::WorldFlags flags;
             SceneEvents running(segment, scene, events, flags);
             std::set<std::uint32_t> gone;
             std::set<std::uint32_t> woken;
@@ -3797,22 +3798,22 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
                 continue;
             }
             const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
-            const odl::level::Paths paths(bsp, navigation);
+            const odl::simulation::Paths paths(bsp, navigation);
             for (const auto& creature : placed.creatures) {
                 CAPTURE(creature.object);
                 if (!creature.dormant) {
                     continue;
                 }
                 const auto kind = MonsterRecord::parse(monsters.record(creature.kind));
-                std::optional<odl::level::CharacterScript> script;
+                std::optional<odl::simulation::CharacterScript> script;
                 if (kind.npc != 0) {
                     script.emplace(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
                                    static_cast<std::int32_t>(creature.instance), kind.npc);
                 }
-                odl::level::ActingCreature acting(creature, kind, 300.0F, std::move(script));
+                odl::simulation::ActingCreature acting(creature, kind, 300.0F, std::move(script));
                 // Somewhere near, in its sight.
-                std::optional<odl::level::Member> member;
-                const auto someone = odl::level::body_of(MonsterRecord{});
+                std::optional<odl::simulation::Member> member;
+                const auto someone = odl::simulation::body_of(MonsterRecord{});
                 for (int turn = 0; turn < 16 && !member; ++turn) {
                     const float angle = static_cast<float>(turn) * std::numbers::pi_v<float> / 8.0F;
                     const auto& from = creature.position;
@@ -3823,8 +3824,8 @@ RELEASE_TEST_CASE("game data: the dormant creatures of the levels wake by the ev
                     }
                 }
                 std::minstd_rand random;
-                odl::level::WorldFlags flags;
-                const auto live = [&](float seconds, const std::optional<odl::level::Member>& with) {
+                odl::simulation::WorldFlags flags;
+                const auto live = [&](float seconds, const std::optional<odl::simulation::Member>& with) {
                     constexpr float frame = 1.0F / 30.0F;
                     float until_up = std::numeric_limits<float>::infinity();
                     for (float now = 0.0F; now < seconds; now += frame) {
@@ -3937,18 +3938,19 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
         const odl::terrain::SceneryTables tables{
             props, models, [&](std::size_t) { return &no_vertices; }, {}, {}, nullptr, {}};
         const odl::terrain::ShadeAt no_shade = [](std::int32_t, std::int32_t) { return std::nullopt; };
-        odl::level::Obstacles obstacles;
+        odl::simulation::Obstacles obstacles;
         std::size_t solid_props = 0;
         for (std::size_t block = 0; block < blocks.size(); ++block) {
             const auto& grid = blocks[block].grid;
-            std::vector<odl::level::SolidProp> solid;
+            std::vector<odl::simulation::SolidProp> solid;
             for (const auto& scenery :
                  {odl::terrain::scenery_of(terrain.objects(block), block, grid, tables, no_shade),
                   odl::terrain::placed_scenery_of(placements, block, grid, tables, no_shade)}) {
                 for (const auto& prop : scenery.props) {
                     const auto& drawable = drawable_of(prop.model);
-                    if (auto made = odl::level::solid_prop(PropRecord::parse(props.record(prop.kind)), prop.position,
-                                                           drawable, drawable.initial_pose(), prop.transform)) {
+                    if (auto made = odl::simulation::solid_prop(PropRecord::parse(props.record(prop.kind)),
+                                                                prop.position, drawable, drawable.initial_pose(),
+                                                                prop.transform)) {
                         solid.push_back(std::move(*made));
                     }
                 }
@@ -3957,7 +3959,7 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
             obstacles.set_props(static_cast<std::uint32_t>(block), std::move(solid));
         }
         CHECK(solid_props > 20000);
-        const odl::level::Paths paths(
+        const odl::simulation::Paths paths(
             [&](const Vec3& feet, const auto&) { return ground_at(feet.x, feet.z); },
             [&](const Vec3& at) {
                 const auto [block, within_x, within_z] = place_at(at.x, at.z);
@@ -3972,7 +3974,7 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
         std::size_t left_their_blocks = 0;
         std::size_t steps_into_something = 0;
         struct Alive {
-            odl::level::ActingCreature acting;
+            odl::simulation::ActingCreature acting;
             std::minstd_rand random;
             std::uint32_t number = 0;
             const Block* block = nullptr;
@@ -3981,7 +3983,7 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
             float farthest = 0;
             std::size_t steps_in_water = 0;
         };
-        odl::level::WorldFlags flags;
+        odl::simulation::WorldFlags flags;
         std::vector<Alive> alive;
         for (const auto& [block, creature] : odl::terrain::placed_creatures_of(placements, monsters, bodies, nullptr,
                                                                                ground_at)) {
@@ -3990,23 +3992,24 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
                 continue;
             }
             const auto kind = MonsterRecord::parse(monsters.record(creature.kind));
-            obstacles.set_creature(creature.number, odl::level::body_of(kind), creature.position);
+            obstacles.set_creature(creature.number, odl::simulation::body_of(kind), creature.position);
             if (creature.dormant) {
                 continue;
             }
             ++(kind.npc != 0 ? characters : others);
             REQUIRE(kind.npc != 0);
-            odl::level::CharacterScript script(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
-                                               static_cast<std::int32_t>(creature.instance));
+            odl::simulation::CharacterScript script(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
+                                                    static_cast<std::int32_t>(creature.instance));
             std::minstd_rand random(creature.number);
             auto alone = script;
-            odl::level::Behaviour behaviour;
+            odl::simulation::Behaviour behaviour;
             for (int step = 0; step < 30; ++step) {
                 alone.update(1.0F / 30.0F, {behaviour, flags, random, [](float) { return false; }, std::nullopt});
             }
-            const bool strolls = behaviour.mode == odl::level::Behaviour::goes_about && !alone.orders().destination;
+            const bool strolls =
+                behaviour.mode == odl::simulation::Behaviour::goes_about && !alone.orders().destination;
             CHECK(!strolls);
-            alive.push_back({.acting = odl::level::ActingCreature(creature, kind, 300.0F, std::move(script)),
+            alive.push_back({.acting = odl::simulation::ActingCreature(creature, kind, 300.0F, std::move(script)),
                              .random = random,
                              .number = creature.number,
                              .block = &blocks[block],
@@ -4016,7 +4019,7 @@ RELEASE_TEST_CASE("game data: the scripts of the overworld's characters send the
         for (int step = 0; step < 30 * 120; ++step) {
             for (auto& one : alive) {
                 one.acting.update(1.0F / 30.0F,
-                                  {paths, odl::level::the_open, flags, one.random, std::nullopt});
+                                  {paths, odl::simulation::the_open, flags, one.random, std::nullopt});
                 const auto at = one.acting.position();
                 if (at.x != one.last.x || at.z != one.last.z) {
                     one.steps_in_water += in_water(at.x, at.z);
@@ -5769,7 +5772,7 @@ RELEASE_TEST_CASE("game data: every level loads as each segment has it, with the
                     wearing_something += creature.gear.empty() ? 0 : 1;
                     const auto kind = MonsterRecord::parse(game.tables.monsters->record(creature.kind));
                     const auto script = odl::assets::character_script(game.install, game.tables, creature, kind);
-                    CHECK(script.has_value() == (kind.npc != 0 && odl::level::acts(creature)));
+                    CHECK(script.has_value() == (kind.npc != 0 && odl::simulation::acts(creature)));
                 }
                 with_other_objects += lower(placed.objects) != lower(placed.name) ? 1 : 0;
                 placed_names.insert(lower(placed.name));

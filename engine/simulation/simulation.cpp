@@ -1,0 +1,280 @@
+#include "engine/simulation/simulation.h"
+
+#include "engine/level/floor.h"
+#include "engine/simulation/collision.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace odl::simulation {
+
+namespace {
+
+using formats::Vec3;
+
+constexpr float longest_step = 1.0F / 30.0F;
+// Between when creatures learn where the props that move are now.
+constexpr float time_between_moves_of_props = 0.1F;
+
+// The blocks of a level's obstacles: one for the props that never move, and one for each that does.
+constexpr std::uint32_t still_props = 0;
+constexpr std::uint32_t block_of(std::size_t moving) { return static_cast<std::uint32_t>(moving) + 1; }
+
+} // namespace
+
+Simulation::Simulation(const formats::LevelBsp& bsp, const formats::LevelNavigation& navigation,
+                       level::MovingDoors doors, std::uint32_t number, WorldFlags& flags, SceneEvents* events)
+    : flags_(&flags), events_(events), level_(static_cast<std::int32_t>(number)), doors_(std::move(doors)),
+      paths_(bsp, navigation, obstacles_) {
+    paths_.open_doors(doors_.are_open());
+    obstacles_.set_doors(doors_.placements());
+}
+
+Simulation::Simulation(GroundUnder ground, UnderWater under_water, WorldFlags& flags, SceneEvents* events)
+    : flags_(&flags), events_(events), paths_(std::move(ground), std::move(under_water), obstacles_) {}
+
+std::optional<std::size_t> Simulation::add_creature(const level::Creature& creature, const formats::MonsterRecord& kind,
+                                                    std::optional<CharacterScript> script,
+                                                    const data::ActionTable& actions) {
+    if (creature.dead) {
+        dead_.insert(creature.object);
+    }
+    if (!acts(creature)) {
+        return std::nullopt;
+    }
+    if (!creature.hides) {
+        obstacles_.set_creature(creature.number, body_of(kind), creature.position);
+    }
+    actors_.emplace_back(creature, kind, std::move(script), actions);
+    return actors_.size() - 1;
+}
+
+std::vector<std::size_t> Simulation::add_props(std::span<const ModelledProp> props) {
+    std::vector<std::size_t> indices;
+    std::vector<SolidProp> still;
+    for (std::size_t i = 0; i < props.size(); ++i) {
+        ActiveProp prop(props[i]);
+        auto solid = prop.solid(0.0);
+        const bool moves_in_the_way = solid && !solid->body && props[i].model.loops();
+        if (!prop.can_turn() && !moves_in_the_way) {
+            if (solid) {
+                still.push_back(std::move(*solid));
+            }
+            continue;
+        }
+        if (solid) {
+            obstacles_.set_props(block_of(props_.size()), {std::move(*solid)});
+        }
+        props_.push_back(std::move(prop));
+        indices.push_back(i);
+    }
+    obstacles_.set_props(still_props, std::move(still));
+    return indices;
+}
+
+formats::SceneObjectId Simulation::id_of(std::uint32_t object) const {
+    const auto level = level_ == the_open ? 0U : static_cast<std::uint32_t>(level_);
+    return {level * formats::SceneObjectId::ids_per_level + object};
+}
+
+void Simulation::lead(PartyMember leader) {
+    leader_ = std::move(leader);
+    obstacles_.set_creature(level::first_party_member, leader_->movement.body(), leader_->movement.feet());
+}
+
+void Simulation::update(float seconds, double now, const std::optional<Member>& member) {
+    doors_moved_ = false;
+    for (float left = seconds; left > 0.0F;) {
+        const float taken = std::min(left, longest_step);
+        left -= taken;
+        step(taken, now - left, leader_ ? std::optional(leader_->as_member()) : member);
+    }
+    for (auto& prop : props_) {
+        prop.update(now);
+    }
+    if (!doors_.moving()) {
+        paths_.open_doors(doors_.are_open());
+    }
+    move_solids(seconds, now);
+}
+
+// What a door touches: one who stands on it goes with it, and it pushes away one whom it meets.
+// One it cannot push blocks it, and is crushed. A door that rotates waits instead.
+level::Clearance Simulation::clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
+                                           const Vec3& by) {
+    constexpr float units = 1.0F / level::world_units_per_level_unit;
+    // How far under the feet it is that one stands on.
+    constexpr float underfoot = 2.0F;
+    struct Met {
+        // Nothing for the leader.
+        Actor* actor;
+        Vec3 feet;
+        Body body;
+        bool rides;
+    };
+    std::vector<Met> met;
+    const auto meet = [&](Actor* actor, const Vec3& feet, const Body& body) {
+        const auto at = feet * units;
+        const auto& now = doors_.placements()[door.model];
+        const bool rides = door.kind == level::Door::Kind::Sliding &&
+                           level::passes_through(*paths_.level(), door.model, now, at, {at.x, at.y - underfoot, at.z});
+        const Vec3 head{at.x, at.y + body.height * units, at.z};
+        if (rides || level::passes_through(*paths_.level(), door.model, next[door.model], at, head)) {
+            met.push_back({actor, feet, body, rides});
+        }
+    };
+    if (leader_) {
+        meet(nullptr, leader_->movement.feet(), leader_->movement.body());
+    }
+    for (auto& actor : actors_) {
+        if (actor.is_seen() && !actor.life.dead() && actor.life.body().radius > 0.0F) {
+            meet(&actor, actor.life.position(), actor.life.body());
+        }
+    }
+    if (met.empty()) {
+        return level::Clearance::Free;
+    }
+    if (door.kind == level::Door::Kind::Rotating) {
+        return level::Clearance::Waits;
+    }
+    obstacles_.set_doors(next);
+    bool blocked = false;
+    for (auto& who : met) {
+        const auto to = pushed(paths_, who.body, who.feet, by * level::world_units_per_level_unit);
+        // One who rides and is held up slips off, except between the door and a ceiling.
+        if (!to && !(who.rides && by.y <= 0.0F)) {
+            blocked = true;
+            // shortcut: the leader has no hit points to lose until characters can be made.
+            if (who.actor != nullptr) {
+                who.actor->crush(door.heavy);
+            }
+        }
+        who.feet = to.value_or(who.feet);
+    }
+    if (blocked) {
+        obstacles_.set_doors(doors_.placements());
+        return level::Clearance::Blocked;
+    }
+    for (const auto& who : met) {
+        if (who.actor != nullptr) {
+            who.actor->life.put(who.feet);
+        } else {
+            leader_->movement.put(who.feet);
+        }
+    }
+    return level::Clearance::Free;
+}
+
+void Simulation::move_doors(float seconds) {
+    const bool moved = doors_.update(
+        seconds, [&](const level::Door& door, const std::vector<level::ModelPlacement>& next, const Vec3& by) {
+            return clear_the_way(door, next, by);
+        });
+    if (moved) {
+        obstacles_.set_doors(doors_.placements());
+        doors_moved_ = true;
+    }
+}
+
+void Simulation::step(float seconds, double now, const std::optional<Member>& member) {
+    move_doors(seconds);
+    if (leader_) {
+        leader_->update(seconds, now, steering_, paths_);
+        steering_.turn = 0.0F;
+        steering_.look = 0.0F;
+        steering_.jumps = false;
+        obstacles_.set_creature(level::first_party_member, leader_->movement.body(), leader_->movement.feet());
+    }
+    if (events_ != nullptr) {
+        run_events(member);
+        see_to_the_outcome(now);
+    }
+    for (auto& actor : actors_) {
+        const bool had_moved = std::exchange(actor.moved, false);
+        actor.update(seconds, now, paths_, level_, *flags_, member);
+        if (actor.moved || had_moved) {
+            actor.stand_in_the_way(obstacles_);
+        }
+        actor.moved = actor.moved || had_moved;
+    }
+}
+
+void Simulation::run_events(const std::optional<Member>& member) {
+    std::vector<SceneEvents::Occupant> occupants;
+    if (member) {
+        occupants.push_back({member->middle(), std::nullopt});
+    }
+    for (const auto& actor : actors_) {
+        if (!actor.life.gone() && !actor.life.dead()) {
+            occupants.push_back({actor.middle(), id_of(actor.creature.object)});
+        }
+    }
+    events_->update(level_, occupants, [&](formats::SceneObjectId id) {
+        return id == id_of(id.record()) &&
+               (dead_.contains(id.record()) || std::ranges::any_of(actors_, [&](const Actor& actor) {
+                    return (actor.life.gone() || actor.life.dead()) && actor.creature.object == id.record();
+                }));
+    });
+}
+
+// Has the events of the segment take effect here.
+void Simulation::see_to_the_outcome(double now) {
+    const auto outcome = events_->take_outcome();
+    for (const auto id : outcome.woken) {
+        const auto found =
+            std::ranges::find_if(actors_, [&](const Actor& actor) { return id_of(actor.creature.object) == id; });
+        if (found != actors_.end()) {
+            found->life.wake();
+        }
+    }
+    for (const auto& [id, on] : outcome.switched) {
+        if (auto* prop = prop_that_turns(id); prop != nullptr && prop->on() != on) {
+            prop->turn(on, now);
+        }
+    }
+    for (const auto id : outcome.opened) {
+        if (auto* prop = prop_that_turns(id); prop != nullptr && !prop->on() &&
+                                              (prop->kind().flags & formats::PropRecord::Container) != 0) {
+            prop->turn(true, now);
+        }
+    }
+}
+
+ActiveProp* Simulation::prop_that_turns(formats::SceneObjectId id) {
+    const auto found = std::ranges::find_if(
+        props_, [&](const ActiveProp& prop) { return prop.can_turn() && id_of(prop.prop().object) == id; });
+    return found != props_.end() ? &*found : nullptr;
+}
+
+bool Simulation::use(std::uint32_t object, double now) {
+    if (events_ == nullptr || !events_->operate(id_of(object))) {
+        return false;
+    }
+    see_to_the_outcome(now);
+    return true;
+}
+
+bool Simulation::can_use(std::uint32_t object) const {
+    return events_ != nullptr && events_->can_operate(id_of(object));
+}
+
+// Has creatures collide with the props that move where those are now.
+void Simulation::move_solids(float seconds, double now) {
+    until_props_move_ -= seconds;
+    if (until_props_move_ > 0.0F) {
+        return;
+    }
+    until_props_move_ = time_between_moves_of_props;
+    for (std::size_t i = 0; i < props_.size(); ++i) {
+        if (!props_[i].take_changed()) {
+            continue;
+        }
+        if (auto solid = props_[i].solid(now)) {
+            obstacles_.set_props(block_of(i), {std::move(*solid)});
+        } else {
+            obstacles_.drop_props(block_of(i));
+        }
+    }
+}
+
+} // namespace odl::simulation

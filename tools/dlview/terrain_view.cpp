@@ -14,7 +14,7 @@
 #include "engine/formats/io.h"
 #include "engine/formats/image.h"
 #include "engine/formats/terrain.h"
-#include "engine/level/actor.h"
+#include "engine/simulation/actor.h"
 #include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
@@ -217,7 +217,7 @@ public:
     }
 
     void advance(float seconds) {
-        scene.advance(seconds, camera_position, noticed ? std::optional(level::member_at(feet())) : std::nullopt);
+        scene.advance(seconds, camera_position, noticed ? std::optional(simulation::member_at(feet())) : std::nullopt);
     }
 
     // After a frame was drawn: how many of the loaded blocks were visible, and of their props.
@@ -288,7 +288,7 @@ public:
         }
         if (const auto* simulation = scene.simulation();
             scene.monsters_shown && simulation != nullptr && !simulation->actors().empty()) {
-            const auto after_you = std::ranges::count_if(simulation->actors(), [](const level::Actor& actor) {
+            const auto after_you = std::ranges::count_if(simulation->actors(), [](const simulation::Actor& actor) {
                 return actor.life.behaviour().has_target;
             });
             shown += !noticed ? ", unnoticed"

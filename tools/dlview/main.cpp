@@ -13,13 +13,14 @@
 #include "engine/formats/io.h"
 #include "engine/formats/image.h"
 #include "engine/formats/text.h"
-#include "engine/level/creature_animation.h"
+#include "engine/level/creatures.h"
 #include "engine/model/playback.h"
 #include "engine/platform/window.h"
 #include "engine/render/device.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
 #include "engine/scene/view.h"
+#include "engine/simulation/creature_animation.h"
 #include "engine/sky/sky_models.h"
 
 #include <SDL3/SDL.h>
@@ -549,9 +550,9 @@ public:
             playback_.play(body_animations(), performer().stance, seconds);
         }
         action_ = action;
-        playback_.let_go(seconds, level::ease_of_letting_go);
-        level::act(playback_, body_animations(), tables_.actions, action, performer(), seconds,
-                   std::uniform_real_distribution<float>()(random_));
+        playback_.let_go(seconds, simulation::ease_of_letting_go);
+        simulation::act(playback_, body_animations(), tables_.actions, action, performer(), seconds,
+                        std::uniform_real_distribution<float>()(random_));
         report_action();
         update_poses();
         return true;
@@ -577,7 +578,7 @@ public:
 
     void update_poses() {
         if (action_) {
-            level::update(playback_, body_animations(), tables_.actions, performer(), seconds);
+            simulation::update(playback_, body_animations(), tables_.actions, performer(), seconds);
         }
         if (poses_.empty()) {
             renderer_.set_pose(pose(0));
@@ -625,7 +626,7 @@ private:
     // How long an animation played once stays at its end before the viewer starts it again.
     static constexpr float rest_at_end = 1.0F;
     // The number of a body's stance with its weapon in hand, which every style has its own of.
-    static constexpr std::uint8_t armed_stance = level::creature_stance::fighting;
+    static constexpr std::uint8_t armed_stance = simulation::creature_stance::fighting;
 
     static std::string name(const ModelFiles::Animations::Entry& entry) {
         return (entry.number ? std::to_string(*entry.number) + " " : "") + formats::text_of(entry.file.filename());
@@ -695,9 +696,9 @@ private:
         return *set_;
     }
 
-    level::Performer performer() {
+    simulation::Performer performer() {
         const bool can_fight = fighting_ && body_animations().find(armed_stance) != nullptr;
-        return {bodies_[body_], false, can_fight ? armed_stance : level::creature_stance::at_ease};
+        return {bodies_[body_], false, can_fight ? armed_stance : simulation::creature_stance::at_ease};
     }
 
     bool can_do(std::size_t action) {

@@ -1,10 +1,10 @@
 #include "play.h"
 
 #include "engine/camera/perspective.h"
-#include "engine/level/collision.h"
 #include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
 #include "engine/scene/view.h"
+#include "engine/simulation/collision.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -88,7 +88,7 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
         level_->load(game.levels.load(game.levels.find(*start.level)));
         const auto arrival = arrival_on(level_->level(), segments);
         auto [feet, heading] = arrival ? *arrival : first_linked_waypoint(level_->level());
-        if (const auto floor = level::floor_near(simulation().paths(), feet, 0.0F, farthest_floor)) {
+        if (const auto floor = simulation::floor_near(simulation().paths(), feet, 0.0F, farthest_floor)) {
             feet.y = floor->height;
         }
         level_->lead(leaders_body, feet, heading);
@@ -115,7 +115,7 @@ glm::dvec3 Play::camera_position() const {
 
 void Play::follow(float seconds, bool holds_the_swing) {
     const auto& movement = leader().movement;
-    using Motion = level::PartyMovement::Motion;
+    using Motion = simulation::PartyMovement::Motion;
     const camera::Followed whom{movement.drawn_feet(),
                                 movement.body().height,
                                 movement.heading(),
@@ -140,7 +140,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
 
 std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {
     const auto& movement = leader().movement;
-    const auto way = centre - level::member_at(movement.feet()).middle();
+    const auto way = centre - simulation::member_at(movement.feet()).middle();
     const float flat = std::hypot(way.x, way.z);
     const float away = length(way) - radius;
     const float heading = radians(movement.heading());
@@ -164,7 +164,7 @@ void Play::use_what_is_ahead() {
             }
         }
     }
-    level::Actor* character = nullptr;
+    simulation::Actor* character = nullptr;
     for (auto& actor : simulation().actors()) {
         if (actor.is_seen() && !actor.life.dead() &&
             is_nearest(in_reach(actor.middle(), actor.life.body().height / 2.0F))) {

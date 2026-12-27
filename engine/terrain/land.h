@@ -2,7 +2,7 @@
 
 #include "engine/formats/terrain.h"
 #include "engine/formats/vec3.h"
-#include "engine/level/obstacles.h"
+#include "engine/simulation/obstacles.h"
 
 #include <array>
 #include <cstddef>
@@ -36,7 +36,7 @@ public:
     std::optional<std::uint8_t> shade_at(std::int32_t x, std::int32_t z) const;
     // The ground for a creature that steps to `feet`. Where the props of a block are not among the
     // obstacles, one that is over the ground is on one of them, and stays as high.
-    float floor_under(const formats::Vec3& feet, const level::Obstacles& obstacles) const;
+    float floor_under(const formats::Vec3& feet, const simulation::Obstacles& obstacles) const;
 
 private:
     struct Loaded {

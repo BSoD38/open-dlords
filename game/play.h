@@ -7,11 +7,11 @@
 #include "engine/assets/model_library.h"
 #include "engine/assets/tables.h"
 #include "engine/camera/follow.h"
-#include "engine/level/party_member.h"
 #include "engine/render/device.h"
 #include "engine/render/targets.h"
 #include "engine/scene/level_scene.h"
 #include "engine/scene/overworld_scene.h"
+#include "engine/simulation/party_member.h"
 
 #include <filesystem>
 #include <optional>
@@ -54,14 +54,14 @@ public:
     void draw(VkCommandBuffer commands, VkExtent2D extent);
     odl::render::Colour clear_colour() const;
 
-    const odl::level::PartyMember& leader() const { return *simulation().leader(); }
+    const odl::simulation::PartyMember& leader() const { return *simulation().leader(); }
     const odl::camera::FollowCamera& camera() const { return camera_; }
-    const odl::level::Simulation& simulation() const {
+    const odl::simulation::Simulation& simulation() const {
         return level_ ? level_->simulation() : *overworld_->simulation();
     }
 
 private:
-    odl::level::Simulation& simulation() { return level_ ? level_->simulation() : *overworld_->simulation(); }
+    odl::simulation::Simulation& simulation() { return level_ ? level_->simulation() : *overworld_->simulation(); }
     void follow(float seconds, bool holds_the_swing);
     // How far in front of the leader a thing is that is within its reach, in world units.
     std::optional<float> in_reach(const odl::formats::Vec3& centre, float radius) const;

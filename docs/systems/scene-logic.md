@@ -161,16 +161,16 @@ each event, kept in `EVENTS.DCL`, says what it is for; `dltool events` prints th
 
 ## What the code here does
 
-`odl::level::SceneEvents` runs the logic of one segment on one of its levels: the
-areas, the specials that wait for deaths, switches with their rings, traps as far as their
-flag, and triggers with their events. Of what an event does it does all that concerns flags,
-the records of the tables and dormant creatures. An event goes on at once where the game
-would wait, and passes over every other instruction. `odl::level::WorldFlags` has the state
+`odl::simulation::SceneEvents` runs the logic of one segment on one of its levels: the areas,
+the specials that wait for deaths, switches with their rings, traps as far as their flag, and
+triggers with their events. Of what an event does it does all that concerns flags, the
+records of the tables and dormant creatures. An event goes on at once where the game would
+wait, and passes over every other instruction. `odl::simulation::WorldFlags` has the state
 flags, which the [scripts of characters](npc-scripts.md#state-a-script-can-read-and-write)
 share.
 
-`odl::level::Simulation` is a level or the overworld with all that goes on in it: the scene
-logic, the [creatures](creature-behaviour.md#what-the-code-here-does), the
+`odl::simulation::Simulation` is a level or the overworld with all that goes on in it: the
+scene logic, the [creatures](creature-behaviour.md#what-the-code-here-does), the
 [props](prop-animation.md#what-the-code-here-does) that turn or move and the
 [doors](level-drawing.md#doors). It wakes the creatures, turns the props and opens the
 containers that the scene logic says, and `use` has a member of the party use a prop. Which

@@ -1,0 +1,683 @@
+#include "script_builder.h"
+#include "walled_level.h"
+
+#include "engine/level/floor.h"
+#include "engine/simulation/creature_animation.h"
+#include "engine/simulation/prop_animation.h"
+#include "engine/simulation/simulation.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <initializer_list>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace odl;
+using formats::EventScripts;
+using formats::PropRecord;
+using formats::Vec3;
+using model::Playback;
+namespace action = level::creature_action;
+namespace animation = simulation::prop_animation;
+
+namespace {
+
+constexpr float units = formats::world_units_per_level_unit;
+constexpr float frame = 1.0F / 30.0F;
+constexpr std::int32_t segment = 5;
+constexpr std::uint32_t this_level = 2;
+// Instruction of a script.
+constexpr std::uint8_t plays_an_animation = 0x5E;
+
+// A wall of two triangles that stands on the ground, 1000 wide and as high, on a bone.
+model::Drawable wall() {
+    model::Drawable drawable;
+    drawable.models.push_back({"wall", {{"bone", std::nullopt, {}, model::identity}}});
+    model::Mesh mesh;
+    mesh.name = "wall";
+    mesh.bones = {0};
+    for (const auto& place : std::initializer_list<Vec3>{{0, 0, 0}, {1000, 0, 0}, {1000, 0, 1000}, {0, 0, 1000}}) {
+        mesh.vertices.push_back({place, {}, {}});
+    }
+    mesh.indices = {0, 1, 2, 0, 2, 3};
+    drawable.meshes.push_back(std::move(mesh));
+    return drawable;
+}
+
+// Takes the bone along x from place to place in a second.
+model::Animation slide(const std::vector<float>& places) {
+    model::Animation made;
+    made.duration = 1.0F;
+    formats::Gr2Scene::Curve position;
+    position.degree = 1;
+    for (const float place : places) {
+        position.knots.push_back(static_cast<float>(position.knots.size()) / static_cast<float>(places.size() - 1));
+        position.control_points.insert(position.control_points.end(), {place, 0.0F, 0.0F});
+    }
+    made.tracks.push_back(formats::Gr2Scene::TransformTrack{"bone", std::move(position), {}, {}});
+    return made;
+}
+
+model::AnimationSet sliding(std::initializer_list<std::uint8_t> numbers) {
+    model::AnimationSet set;
+    for (const auto number : numbers) {
+        set.animations[number] = number == animation::turning_on    ? slide({0, 3000})
+                                 : number == animation::on          ? slide({3000, 3000})
+                                 : number == animation::turning_off ? slide({3000, 0})
+                                                                    : slide({0, 0});
+    }
+    set.first = animation::off;
+    return set;
+}
+
+data::ActionTable table_of_actions() {
+    using Way = data::ActionTable::Way;
+    data::ActionTable table;
+    table.actions.resize(100);
+    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::walk].plays = {{Way::Loop, 1, 1, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::run].plays = {{Way::Loop, 2, 2, std::nullopt, 0.5F, 0.0F}};
+    table.actions[action::stalk].plays = {{Way::Loop, 40, 41, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::get_up].plays = {{Way::Once, 78, 78, std::nullopt, 0.0F, 0.0F}};
+    return table;
+}
+
+level::Creature creature_at(float x, float z, std::uint32_t object) {
+    level::Creature creature;
+    creature.position = {x * units, level::rest_before_a_plane * units, z * units};
+    creature.number = 100 + object;
+    creature.object = object;
+    return creature;
+}
+
+formats::MonsterRecord monster() {
+    formats::MonsterRecord kind;
+    kind.speed = 64;
+    return kind;
+}
+
+model::AnimationSet lasting_a_second(std::initializer_list<std::uint8_t> numbers) {
+    model::AnimationSet set;
+    for (const auto number : numbers) {
+        set.animations[number].duration = 1.0F;
+    }
+    return set;
+}
+
+std::uint8_t played_by(const model::Playback* playback) {
+    REQUIRE(playback != nullptr);
+    const auto* base = playback->find(Playback::Role::Base);
+    REQUIRE(base != nullptr);
+    return base->number;
+}
+
+struct World {
+    formats::LevelBsp bsp = walled_level();
+    formats::LevelNavigation waypoints = round_the_wall();
+    simulation::SceneTables tables;
+    EventScripts scripts;
+    simulation::WorldFlags flags;
+    std::optional<simulation::SceneEvents> events;
+    data::ActionTable actions = table_of_actions();
+    model::Drawable drawable = wall();
+    model::AnimationSet animations = sliding({animation::off, animation::turning_on, animation::on});
+    std::optional<simulation::Simulation> simulation;
+    std::optional<simulation::Member> member;
+    double now = 0.0;
+
+    World() {
+        scripts.events.push_back({"wake", {}, {}, {{EventScripts::WakeCreatures, false, {0, 1, 2, 3}, std::nullopt}}});
+    }
+    World(const World&) = delete;
+
+    void waking(std::int16_t state, std::int32_t creature) {
+        formats::SceneTriggers::Trigger trigger;
+        trigger.event = "wake";
+        trigger.active = true;
+        trigger.state = state;
+        trigger.arguments[0] = creature;
+        tables.triggers.triggers.push_back(trigger);
+    }
+    void add_switch(std::uint32_t object, std::int16_t state, std::uint8_t of_flags) {
+        formats::SceneSwitches::Switch made;
+        made.object = {this_level * 100000 + object};
+        made.target = state;
+        made.enabled = true;
+        made.flags = of_flags;
+        tables.switches.switches.push_back(made);
+    }
+    void add_trap(std::uint32_t object, std::int16_t state) {
+        formats::SceneTraps::Trap trap;
+        trap.object = {this_level * 100000 + object};
+        trap.state = state;
+        trap.armed = true;
+        tables.traps.traps.push_back(trap);
+    }
+    void start(level::MovingDoors doors = {}) {
+        events.emplace(segment, tables, scripts, flags);
+        simulation.emplace(bsp, waypoints, std::move(doors), this_level, flags, &*events);
+    }
+    simulation::Actor& add(const level::Creature& creature, std::optional<ScriptBuilder> script = std::nullopt,
+                           std::uint32_t speed = 64) {
+        auto kind = monster();
+        kind.speed = speed;
+        const auto added = simulation->add_creature(
+            creature, kind,
+            script ? std::optional(simulation::CharacterScript(script->code, 0, 0)) : std::nullopt, actions);
+        REQUIRE(added);
+        return simulation->actors()[*added];
+    }
+    simulation::ModelledProp prop(std::uint32_t object, std::uint32_t of_flags = 0) const {
+        simulation::ModelledProp made;
+        made.prop.object = object;
+        made.kind.flags = of_flags;
+        made.model = {&drawable, &animations, std::nullopt};
+        return made;
+    }
+    void live(float seconds, float at_once = frame) {
+        for (float left = seconds; left > at_once / 2; left -= at_once) {
+            now += double{at_once};
+            simulation->update(at_once, now, member);
+        }
+    }
+};
+
+// Where the one wall among the obstacles begins, for a creature that walks along z = 0.
+std::optional<float> wall_begins(simulation::Obstacles& obstacles) {
+    for (float x = -1000.0F; x < 6000.0F; x += 100.0F) {
+        if (!obstacles.around(1, {50.0F, 1600.0F}, {x, 0, 0}, 100.0F, 0.0F).empty()) {
+            return x;
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+TEST_CASE("the simulation has the creatures that act, and the others stand in no way or in the way") {
+    World world;
+    world.start();
+    auto dead = creature_at(-200, 0, 1);
+    dead.dead = true;
+    auto unseen = creature_at(-200, 0, 2);
+    unseen.unseen = true;
+    auto hiding = creature_at(-1000, 0, 3);
+    hiding.hides = true;
+    hiding.dormant = true;
+    auto& simulation = *world.simulation;
+    CHECK(!simulation.add_creature(dead, monster(), std::nullopt, world.actions));
+    CHECK(!simulation.add_creature(unseen, monster(), std::nullopt, world.actions));
+    CHECK(simulation.add_creature(hiding, monster(), std::nullopt, world.actions) == 0);
+    CHECK(simulation.add_creature(creature_at(-1500, 0, 4), monster(), std::nullopt, world.actions) == 1);
+    REQUIRE(simulation.actors().size() == 2);
+
+    const auto in_the_way_at = [&](float x) {
+        return !simulation.obstacles().around(1, {50.0F, 1600.0F}, creature_at(x, 0, 0).position, 100.0F, 0.0F).empty();
+    };
+    CHECK(!in_the_way_at(-200));
+    CHECK(!in_the_way_at(-1000));
+    CHECK(in_the_way_at(-1500));
+
+    SUBCASE("one that comes out of the ground is in the way from then on") {
+        CHECK(!simulation.actors()[0].is_seen());
+        simulation.actors()[0].life.wake();
+        world.live(5.0F);
+        const auto& risen = simulation.actors()[0];
+        CHECK(risen.is_seen());
+        CHECK(risen.moved);
+        CHECK(!simulation.obstacles().around(1, {50.0F, 1600.0F}, risen.creature.position, 100.0F, 0.0F).empty());
+    }
+}
+
+TEST_CASE("the animations of a creature are those of all that it may do") {
+    World world;
+    world.start();
+    CHECK(world.add(creature_at(-2000, 0, 1)).animations() == std::set<std::uint8_t>{0, 1, 2, 9, 40, 41});
+    auto lies = creature_at(-1000, 0, 2);
+    lies.action = action::get_up;
+    CHECK(world.add(lies).animations().contains(78));
+    const auto script = ScriptBuilder().then(plays_an_animation, {78});
+    CHECK(world.add(creature_at(-1000, 100, 3), script).animations().contains(78));
+}
+
+TEST_CASE("a creature plays what it does, once its model is there") {
+    World world;
+    world.start();
+    const auto set = lasting_a_second({0, 1, 2, 78});
+
+    SUBCASE("nothing while it stands") {
+        auto& actor = world.add(creature_at(-2000, 0, 1), std::nullopt, 0);
+        CHECK(actor.playing() == nullptr);
+        actor.start(set, 300.0F, world.now);
+        world.live(1.0F);
+        CHECK(actor.playing() == nullptr);
+        CHECK(!actor.moved);
+    }
+    SUBCASE("the action it is placed with, already eased in") {
+        auto runs = creature_at(-2000, 0, 1);
+        runs.action = action::run;
+        auto& actor = world.add(runs, std::nullopt, 0);
+        actor.start(set, 300.0F, 5.0);
+        CHECK(played_by(actor.playing()) == 2);
+        CHECK(actor.playing()->find(Playback::Role::Base)->eased(5.0) == 1.0F);
+    }
+    SUBCASE("what its script says, and then it stands") {
+        auto& actor = world.add(creature_at(-2000, 0, 1), ScriptBuilder().then(plays_an_animation, {78}), 0);
+        actor.start(set, 300.0F, world.now);
+        world.live(0.5F);
+        CHECK(played_by(actor.playing()) == 78);
+        world.live(1.0F);
+        CHECK(played_by(actor.playing()) == 0);
+    }
+    SUBCASE("getting up, which wakes it once that is done") {
+        auto lies = creature_at(-2000, 0, 1);
+        lies.dormant = true;
+        // It gets up when somebody is within 4 cells.
+        ScriptBuilder script;
+        script.then(0x21, {500}).then(0x2C, {0, 4}).when(ScriptBuilder::call(0x16), 1, -1).go_to(0);
+        script.then(plays_an_animation, {78});
+        auto& actor = world.add(lies, script);
+        actor.start(set, 300.0F, world.now);
+        world.live(2.0F);
+        CHECK(actor.playing() == nullptr);
+        world.member = simulation::member_at(creature_at(-2000, 100, 0).position);
+        SUBCASE("in short frames") {
+            world.live(1.0F);
+            CHECK(played_by(actor.playing()) == 78);
+            CHECK(actor.life.behaviour().mode == simulation::Behaviour::dormant);
+            world.live(1.0F);
+        }
+        SUBCASE("in a long one") { world.live(3.0F, 3.0F); }
+        CHECK(actor.life.behaviour().mode != simulation::Behaviour::dormant);
+    }
+}
+
+TEST_CASE("a creature whose body cannot stalk walks up to its target, and stands there as in a fight") {
+    const auto played_on_the_way = [](const model::AnimationSet& set) {
+        World world;
+        world.start();
+        auto sleeps = creature_at(-2000, 0, 1);
+        sleeps.dormant = true;
+        auto& actor = world.add(sleeps);
+        actor.start(set, 300.0F, world.now);
+        world.member = simulation::member_at(creature_at(-2000, 200, 0).position);
+        actor.life.wake();
+        std::set<std::uint8_t> played;
+        for (int i = 0; i < 180; ++i) {
+            world.live(frame);
+            if (actor.playing() != nullptr) {
+                played.insert(played_by(actor.playing()));
+            }
+        }
+        CHECK(actor.life.fights());
+        CHECK(played_by(actor.playing()) == 9);
+        return played;
+    };
+    CHECK(played_on_the_way(lasting_a_second({0, 1, 9})) == std::set<std::uint8_t>{1, 9});
+    CHECK(played_on_the_way(lasting_a_second({0, 1, 9, 40})) == std::set<std::uint8_t>{40, 9});
+}
+
+TEST_CASE("the radius of a creature's model is what it cuts corners by") {
+    const auto place_with = [](float radius) {
+        World world;
+        world.start();
+        auto& actor = world.add(creature_at(-200, 0, 1));
+        const auto set = lasting_a_second({0, 1});
+        actor.start(set, radius, world.now);
+        world.live(6.0F);
+        return actor.creature.position;
+    };
+    CHECK(place_with(100.0F) != place_with(1500.0F));
+}
+
+TEST_CASE("a creature has moved until somebody has seen to it, also when it turns or vanishes") {
+    World world;
+    world.start();
+    auto& actor = world.add(creature_at(-200, 0, 1), ScriptBuilder().then(0x21, {3000}).then(0x22, {0}), 0);
+    world.live(0.1F);
+    CHECK(!actor.moved);
+    actor.moved = true;
+    world.live(0.1F);
+    CHECK(actor.moved);
+    actor.moved = false;
+    const auto place = creature_at(-200, 0, 0).position;
+    const auto stands = [&] {
+        return !world.simulation->obstacles().around(1, {50.0F, 1600.0F}, place, 100.0F, 0.0F).empty();
+    };
+    CHECK(stands());
+    world.live(3.5F);
+    CHECK(actor.life.gone());
+    CHECK(!actor.is_seen());
+    CHECK(actor.moved);
+    CHECK(!stands());
+
+    auto& turns = world.add(creature_at(-1000, 0, 2), ScriptBuilder().then(0x5A, {256}), 0);
+    world.live(1.0F);
+    CHECK(turns.creature.position == creature_at(-1000, 0, 0).position);
+    CHECK(turns.moved);
+}
+
+TEST_CASE("the areas of a level have the member of the party and the creatures that are not gone") {
+    using formats::SceneBounds;
+    World world;
+    const auto feet = creature_at(-200, 0, 0).position;
+    SceneBounds::Area area;
+    area.level = static_cast<std::int16_t>(this_level);
+    area.active = true;
+    area.state = 3;
+    // The middle of a creature is in it, its feet are not.
+    area.min = feet + Vec3{-100.0F, 500.0F, -100.0F};
+    area.max = feet + Vec3{100.0F, 1500.0F, 100.0F};
+    area.watch = SceneBounds::Watch::NamedCreature;
+    area.creature = {this_level * 100000 + 7};
+    world.tables.bounds.areas.push_back(area);
+    area.watch = SceneBounds::Watch::PartyMember;
+    area.state = 4;
+    world.tables.bounds.areas.push_back(area);
+    formats::SceneSpecials::Special special;
+    special.kind = formats::SceneSpecials::Kind::CreaturesGone;
+    special.active = true;
+    special.values = {static_cast<std::int32_t>(this_level * 100000 + 7), 0, 0, 0};
+    special.state = 5;
+    world.tables.specials.specials = {special};
+    world.start();
+    const auto flag = [&](std::int16_t number) { return world.flags.get(segment, number); };
+
+    world.add(creature_at(-200, 0, 7), ScriptBuilder().then(0x21, {1000}).then(0x22, {0}), 0);
+    world.live(0.1F);
+    CHECK(flag(3) == 1);
+    CHECK(flag(4) == 0);
+    CHECK(flag(5) == 0);
+    world.member = simulation::member_at(feet);
+    world.live(1.5F);
+    CHECK(flag(3) == 0);
+    CHECK(flag(4) == 1);
+    CHECK(flag(5) == 1);
+}
+
+TEST_CASE("creatures go by the waypoints at the doors once those are open all the way") {
+    World world;
+    world.bsp.models.resize(2);
+    world.bsp.models[1].head_nodes.fill(formats::LevelBsp::ClipNode::empty);
+    world.waypoints = waypoints_at({{{-200, 64, 0}, {1}, 0x01}, {{-200, 64, 200}, {0}}});
+    // It takes 2.8 s to open.
+    const level::Door door{1, 0, level::Door::Kind::Sliding, 1, 320.0F, {}};
+    world.start(level::MovingDoors(world.bsp, {door}, 0.0F));
+    auto& simulation = *world.simulation;
+    const auto& actor = world.add(creature_at(-200, 0, 1));
+    const auto height = [&] { return simulation.obstacles().doors()[1].translation.y; };
+    CHECK(height() == 0.0F);
+    world.live(2.0F);
+    CHECK(!simulation.doors_moved());
+    simulation.open_doors(true);
+    world.live(2.0F);
+    CHECK(simulation.doors_moved());
+    CHECK(height() > 200.0F);
+    CHECK(height() < 320.0F);
+    CHECK(actor.creature.position == creature_at(-200, 0, 0).position);
+    world.live(4.0F);
+    CHECK(height() == 320.0F);
+    CHECK(actor.creature.position != creature_at(-200, 0, 0).position);
+}
+
+TEST_CASE("a creature that has died in another level is not the one of that number here") {
+    World world;
+    formats::SceneSpecials::Special special;
+    special.kind = formats::SceneSpecials::Kind::CreaturesGone;
+    special.active = true;
+    special.values = {static_cast<std::int32_t>(this_level * 100000 + 7), 0, 0, 0};
+    special.state = 6;
+    world.tables.specials.specials = {special};
+    SUBCASE("here") {
+        world.start();
+        auto dead = creature_at(-200, 0, 7);
+        dead.dead = true;
+        world.simulation->add_creature(dead, monster(), std::nullopt, world.actions);
+        world.live(frame);
+        CHECK(world.flags.get(segment, 6) == 1);
+    }
+    SUBCASE("in another") {
+        world.tables.specials.specials[0].values[0] = 300007;
+        world.start();
+        auto dead = creature_at(-200, 0, 7);
+        dead.dead = true;
+        world.simulation->add_creature(dead, monster(), std::nullopt, world.actions);
+        world.live(frame);
+        CHECK(world.flags.get(segment, 6) == 0);
+    }
+}
+
+TEST_CASE("a switch that is used turns its prop where its record says so, and wakes whom its events do") {
+    World world;
+    world.add_switch(1, 7, formats::SceneSwitches::Switch::turns_prop);
+    world.add_switch(2, 8, 0);
+    world.waking(8, static_cast<std::int32_t>(this_level * 100000 + 9));
+    world.start();
+    auto& simulation = *world.simulation;
+    auto sleeper = creature_at(-1000, 0, 9);
+    sleeper.dormant = true;
+    simulation.add_creature(sleeper, monster(), std::nullopt, world.actions);
+    const model::AnimationSet none;
+    auto still = world.prop(4);
+    still.model.animations = &none;
+    const std::vector given{still, world.prop(3), world.prop(1), world.prop(2)};
+    CHECK(simulation.add_props(given) == std::vector<std::size_t>{1, 2, 3});
+    const auto props = simulation.props();
+
+    CHECK(simulation.can_use(1));
+    CHECK(simulation.use(1, world.now));
+    CHECK(props[1].on());
+    CHECK(simulation.use(1, world.now));
+    CHECK(!props[1].on());
+
+    // On already, it does not do so again.
+    props[1].turn(true, world.now);
+    world.live(2.0F);
+    CHECK(simulation.use(1, world.now));
+    CHECK(played_by(props[1].playing()) == animation::on);
+
+    CHECK(simulation.use(2, world.now));
+    CHECK(!props[2].on());
+    world.live(frame);
+    CHECK(simulation.actors()[0].life.behaviour().mode != simulation::Behaviour::dormant);
+
+    CHECK(!simulation.can_use(3));
+    CHECK(!simulation.use(3, world.now));
+    CHECK(!props[0].on());
+}
+
+TEST_CASE("a container opens once, and another prop with a trap stays as it is") {
+    World world;
+    world.add_trap(1, 7);
+    world.add_trap(2, 8);
+    world.add_trap(3, 9);
+    world.start();
+    auto& simulation = *world.simulation;
+    const auto chest = world.prop(1, PropRecord::Container);
+    simulation.add_props(std::vector{chest, world.prop(2), world.prop(3, PropRecord::Container)});
+    simulation.props()[2].turn(true, world.now);
+    world.live(2.0F);
+    CHECK(simulation.use(3, world.now));
+    CHECK(played_by(simulation.props()[2].playing()) == animation::on);
+    CHECK(simulation.use(1, world.now));
+    CHECK(simulation.props()[0].on());
+    CHECK(world.flags.get(segment, 7) == 1);
+    CHECK(!simulation.can_use(1));
+    CHECK(!simulation.use(1, world.now));
+    CHECK(simulation.props()[0].on());
+
+    CHECK(simulation.use(2, world.now));
+    CHECK(world.flags.get(segment, 8) == 1);
+    CHECK(!simulation.props()[1].on());
+}
+
+TEST_CASE("creatures collide with a prop that moves where it is now, and with none that is in pieces") {
+    World world;
+    world.start();
+    auto& simulation = *world.simulation;
+    auto& obstacles = simulation.obstacles();
+    auto given = world.prop(1);
+
+    SUBCASE("one that turns on") {
+        simulation.add_props(std::vector{given});
+        const auto at_first = wall_begins(obstacles);
+        REQUIRE(at_first);
+        CHECK(*at_first <= 0.0F);
+        world.live(0.5F);
+        CHECK(wall_begins(obstacles) == at_first);
+        simulation.props()[0].turn(true, world.now);
+        world.live(0.5F);
+        const auto half_way = wall_begins(obstacles);
+        REQUIRE(half_way);
+        CHECK(*half_way > 1000.0F);
+        CHECK(*half_way < 2000.0F);
+        world.live(1.0F);
+        CHECK(wall_begins(obstacles) == *at_first + 3000.0F);
+        CHECK(played_by(simulation.props()[0].playing()) == animation::on);
+        // Without an animation for it, it is back at once.
+        simulation.props()[0].turn(false, world.now);
+        CHECK(simulation.props()[0].playing() == nullptr);
+        world.live(0.2F);
+        CHECK(wall_begins(obstacles) == at_first);
+    }
+    SUBCASE("one that moves by itself and has nothing to turn") {
+        auto swings = world.drawable;
+        swings.animation = slide({0, 3000, 0});
+        const model::AnimationSet none;
+        given.model = {&swings, &none, std::nullopt};
+        CHECK(simulation.add_props(std::vector{given}).size() == 1);
+        CHECK(!simulation.props()[0].can_turn());
+        world.live(0.5F);
+        const auto far = wall_begins(obstacles);
+        REQUIRE(far);
+        CHECK(*far > 2000.0F);
+        world.live(0.5F);
+        CHECK(wall_begins(obstacles).value_or(3000.0F) < 1000.0F);
+    }
+    SUBCASE("one that moves by itself is not turned by its switch") {
+        world.add_switch(1, 7, formats::SceneSwitches::Switch::turns_prop);
+        world.start();
+        auto swings = world.drawable;
+        swings.animation = slide({0, 3000, 0});
+        const model::AnimationSet none;
+        given.model = {&swings, &none, std::nullopt};
+        world.simulation->add_props(std::vector{given});
+        CHECK(world.simulation->use(1, world.now));
+        CHECK(!world.simulation->props()[0].on());
+    }
+    SUBCASE("one that never moves is none of the simulation's") {
+        const model::AnimationSet none;
+        given.model.animations = &none;
+        CHECK(simulation.add_props(std::vector{given}).empty());
+        CHECK(simulation.props().empty());
+        CHECK(wall_begins(obstacles));
+    }
+    SUBCASE("one that breaks") {
+        const auto pieces = wall();
+        given.second_model = simulation::PropModel{&pieces, &world.animations, std::nullopt};
+        simulation.add_props(std::vector{given});
+        auto& prop = simulation.props()[0];
+        CHECK(!prop.shows_second_model());
+        prop.turn(true, world.now);
+        CHECK(prop.shows_second_model());
+        CHECK(prop.shown().drawable == &pieces);
+        world.live(0.2F);
+        CHECK(!wall_begins(obstacles));
+        prop.turn(false, world.now);
+        CHECK(prop.shown().drawable == &world.drawable);
+        world.live(0.2F);
+        CHECK(wall_begins(obstacles));
+    }
+}
+
+TEST_CASE("a prop can be turned if it has something to show for it") {
+    World world;
+    const model::AnimationSet none;
+    auto made = world.prop(1);
+    CHECK(simulation::ActiveProp(made).can_turn());
+    for (const auto number : std::initializer_list<std::uint8_t>{animation::on, animation::turning_on}) {
+        const auto one = sliding({number});
+        made.model.animations = &one;
+        CHECK(simulation::ActiveProp(made).can_turn());
+    }
+    const auto off = sliding({animation::off, animation::turning_off});
+    made.model.animations = &off;
+    CHECK(!simulation::ActiveProp(made).can_turn());
+
+    made.model.animations = &none;
+    made.second_model = simulation::PropModel{&world.drawable, &world.animations, std::nullopt};
+    simulation::ActiveProp breaks(made);
+    CHECK(breaks.can_turn());
+    breaks.turn(true, 0.0);
+    CHECK(breaks.playing() != nullptr);
+    breaks.turn(false, 0.0);
+    CHECK(breaks.playing() == nullptr);
+}
+
+TEST_CASE("a prop that moves while it is off goes on with that from when it was turned off") {
+    World world;
+    world.animations.animations[animation::off] = slide({0, 100, 0});
+    simulation::ActiveProp prop(world.prop(1));
+    prop.turn(true, 0.0);
+    prop.turn(false, 5.3);
+    prop.update(6.0);
+    CHECK(played_by(prop.playing()) == animation::off);
+    CHECK(prop.playing()->find(Playback::Role::Base)->started == 5.3);
+}
+
+TEST_CASE("a prop that has an animation to turn off plays it before it is back in its model's pose") {
+    World world;
+    world.animations = sliding({animation::off, animation::turning_on, animation::on, animation::turning_off});
+    simulation::ActiveProp prop(world.prop(1));
+    CHECK(prop.can_turn());
+    CHECK(prop.playing() == nullptr);
+    prop.turn(true, 0.0);
+    REQUIRE(prop.playing() != nullptr);
+    CHECK(prop.playing()->find(Playback::Role::Base)->number == animation::turning_on);
+    prop.update(5.0);
+    CHECK(prop.playing()->find(Playback::Role::Base)->number == animation::on);
+    prop.turn(false, 5.0);
+    prop.update(5.5);
+    REQUIRE(prop.playing() != nullptr);
+    CHECK(prop.playing()->find(Playback::Role::Base)->number == animation::turning_off);
+    prop.update(6.5);
+    CHECK(prop.playing() == nullptr);
+    CHECK(!prop.on());
+}
+
+TEST_CASE("a long update is as many short ones") {
+    const auto place_after = [](float at_once) {
+        World world;
+        world.start();
+        world.simulation->add_creature(creature_at(-200, 0, 1), monster(), std::nullopt, world.actions);
+        world.live(4.0F, at_once);
+        return world.simulation->actors()[0].creature.position;
+    };
+    const auto short_ones = place_after(frame);
+    const auto long_ones = place_after(1.0F);
+    CHECK(std::hypot(short_ones.x + 200 * units, short_ones.z) > 1000.0F);
+    CHECK(std::hypot(short_ones.x - long_ones.x, short_ones.z - long_ones.z) < 100.0F);
+}
+
+TEST_CASE("on the overworld the scene logic has the creatures by their numbers alone") {
+    World world;
+    world.waking(3, 9);
+    world.events.emplace(0, world.tables, world.scripts, world.flags);
+    simulation::Simulation simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, {}, world.flags,
+                                      &*world.events);
+    auto sleeper = creature_at(-1000, 0, 9);
+    sleeper.dormant = true;
+    simulation.add_creature(sleeper, monster(), std::nullopt, world.actions);
+    simulation.update(frame, 0.0, std::nullopt);
+    CHECK(simulation.actors()[0].life.behaviour().mode == simulation::Behaviour::dormant);
+    world.flags.set(0, 3, 1);
+    simulation.update(frame, 0.1, std::nullopt);
+    CHECK(simulation.actors()[0].life.behaviour().mode != simulation::Behaviour::dormant);
+}
