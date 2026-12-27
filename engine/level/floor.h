@@ -4,6 +4,7 @@
 #include "engine/formats/vec3.h"
 #include "engine/level/doors.h"
 
+#include <cstddef>
 #include <optional>
 #include <span>
 
@@ -11,6 +12,27 @@ namespace odl::level {
 
 // In level units: how far short of the plane it hits a moving object comes to rest.
 inline constexpr float rest_before_a_plane = 1.0F / 32.0F;
+
+// How far something in the collision hull of an object as wide as a person gets on a straight way.
+struct Sweep {
+    formats::Vec3 end;
+    // What part of the way that is.
+    float share = 1.0F;
+    // Of the plane that stops it, towards where it comes from. Nothing when it gets all the way.
+    std::optional<formats::Vec3> normal;
+};
+// In level units. A model that it starts in does not stop it.
+Sweep sweep(const formats::LevelBsp& bsp, const formats::Vec3& from, const formats::Vec3& to,
+            std::span<const ModelPlacement> placements = {});
+
+// Whether a straight way passes through the solid of one model of a level, in that hull, where
+// `placement` has the model. In level units.
+bool passes_through(const formats::LevelBsp& bsp, std::size_t model, const ModelPlacement& placement,
+                    const formats::Vec3& from, const formats::Vec3& to);
+
+// The nearest place out of the solid of that hull, in level units: see `resting_position`.
+std::optional<formats::Vec3> out_of_the_solid(const formats::LevelBsp& bsp, const formats::Vec3& position,
+                                              std::span<const ModelPlacement> placements = {});
 
 // The position at which an object that the game sets down at `position` comes to rest, in level
 // units (1.5C `00416170`), in the collision hull of an object as wide as a person, with every

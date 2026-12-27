@@ -4,6 +4,7 @@
 #include "engine/assets/level_library.h"
 #include "engine/assets/model_library.h"
 #include "engine/assets/tables.h"
+#include "engine/camera/follow.h"
 #include "engine/data/model_table.h"
 #include "engine/effects/effect_lives.h"
 #include "engine/level/doors.h"
@@ -47,6 +48,9 @@ public:
 
     // Replaces the level it had. `doors` is how far open the doors are, from 0 for shut to 1.
     void load(assets::Level level, float doors = 0.0F);
+    // Puts the member there whom the player leads, `feet` being in world units: see
+    // `level::Simulation::lead`. Once for a level, and not without tables and models.
+    void lead(std::size_t body, const formats::Vec3& feet, float heading);
     // Has all go on for the last `seconds`, with a member of the party there or without.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<level::Member>& member);
     // To be called inside the render pass, once per frame.
@@ -63,6 +67,8 @@ public:
     const Effects* effects() const { return effects_ ? &*effects_ : nullptr; }
     // The walls and the doors, in world units.
     effects::Obstacle obstacle() const;
+    // For a camera, in world units: the props among them. Until something moves.
+    camera::Barriers barriers() const;
     // By the hour and the weather. A level that no segment has is without.
     std::optional<level::Fog> fog() const;
     bool under_the_sky() const { return under_the_sky_; }
@@ -76,10 +82,14 @@ public:
         std::optional<level::BoundingSphere> sphere;
     };
     std::span<const PlacedProp> placed_props() const { return placed_props_; }
+    // Those that a member of the party can use, with the spheres that they have now, in world units.
+    std::vector<PlacedProp> usable_props() const;
+    // Has the member use one. What it does not set off in the game turns on and off all the same.
+    void use(std::uint32_t object);
     // Of those that can be drawn.
     std::size_t prop_count() const { return first_monster_; }
     std::size_t monster_count() const { return first_item_ - first_monster_; }
-    std::size_t item_count() const { return objects_.size() - first_item_; }
+    std::size_t item_count() const { return end_of_items_ - first_item_; }
     // Whether a monster wears or holds anything.
     bool has_gear() const { return !pieces_.empty() || !bare_bodies_.empty(); }
     // Of the last frame.
@@ -113,10 +123,11 @@ private:
         std::vector<level::InReach> lit_by = {};
         std::vector<level::InReach> in_reach = {};
     };
-    // A monster that does more than stand.
+    // A monster that does more than stand, or the member whom the player leads.
     struct ActingMonster {
-        // Its index among the actors of the simulation, and in `objects_`.
-        std::size_t actor = 0;
+        // Its index among the actors of the simulation. Nothing for the leader.
+        std::optional<std::size_t> actor;
+        // Its index in `objects_`.
         std::size_t object = 0;
         // The centre of its bounding sphere, in model space.
         glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
@@ -157,8 +168,11 @@ private:
     const model::AnimationSet& animations_of(std::size_t model) const;
     void place_level_models();
     void place(const ActingMonster& monster);
+    bool is_seen(const ActingMonster& monster) const;
     void show_active_props();
     void give_own_poses();
+    // Null for a prop that never moves.
+    const level::ActiveProp* active_prop(std::uint32_t object) const;
     const model::Pose* own_pose(std::size_t model, const model::Playback& playback);
     void find_lights_of(Lit& object) const;
     void find_lights_of_all();
@@ -203,10 +217,12 @@ private:
     std::minstd_rand flickering_;
     unsigned flicker_ = 0;
 
-    // The props, from `first_monster_` on the monsters, and from `first_item_` on the items.
+    // The props, from `first_monster_` on the monsters, from `first_item_` on the items, and from
+    // `end_of_items_` on the member whom the player leads.
     std::vector<render::ModelRenderer::Instance> objects_;
     std::size_t first_monster_ = 0;
     std::size_t first_item_ = 0;
+    std::size_t end_of_items_ = 0;
     // One for each of `objects_`.
     std::vector<Lit> lit_objects_;
     // The renderer's indices of the models of props and of monsters that move without being told to.

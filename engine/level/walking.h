@@ -28,6 +28,8 @@ std::size_t random_below(std::minstd_rand& random, std::size_t count);
 // Which waypoints a creature uses.
 enum class Medium : std::uint8_t { Land, Water, Both };
 
+enum class Liquid : std::uint8_t { None, Water, Lava };
+
 // The height of the overworld's ground for a creature that steps to `feet`, in world units.
 using GroundUnder = std::function<float(const formats::Vec3& feet, const Obstacles& obstacles)>;
 // Whether a place of the overworld is under water.
@@ -52,6 +54,11 @@ public:
         : ground_(std::move(ground)), under_water_(std::move(under_water)), obstacles_(&obstacles) {}
 
     const Obstacles& obstacles() const { return *obstacles_; }
+    // Null on the overworld.
+    const formats::LevelBsp* level() const { return bsp_; }
+    // The height of the overworld's ground under one who stands at `feet`.
+    float ground(const formats::Vec3& feet) const { return ground_(feet, *obstacles_); }
+    Liquid liquid_at(const formats::Vec3& place) const;
     // Creatures go by the waypoints at the doors of the level only while those are open.
     void open_doors(bool open) { doors_open_ = open; }
 
@@ -133,6 +140,8 @@ struct Walk {
     // What it collides by, and its number among the obstacles, where it is one itself.
     Body body;
     std::uint32_t number = 0;
+    // That of the one it goes to, who is not in its way.
+    std::optional<std::uint32_t> goes_after;
     // In units of angle a second: see `turn_rate_of`.
     float turn_rate = 0;
     bool runs = false;

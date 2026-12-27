@@ -37,6 +37,7 @@ enum Opcode : std::uint8_t {
     SetGoodbyeRange = 0x3E,
     Goodbye = 0x3F,
     SetBitOfParty = 0x40,
+    BeVulnerable = 0x45,
     Blurb = 0x4D,
     OutMessage = 0x50,
     SetFacing = 0x5A,
@@ -343,6 +344,7 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
         }
         break;
     }
+    case BeVulnerable: orders_.cannot_be_hurt = operand(0) == 0; break;
     case Flee: orders_.flees = operand(0) != 0; break;
     case SetFacing: {
         const auto facing = operand(0);

@@ -436,6 +436,14 @@ std::optional<std::vector<std::size_t>> Paths::route(std::size_t from, std::size
     return std::nullopt;
 }
 
+Liquid Paths::liquid_at(const Vec3& place) const {
+    if (bsp_ == nullptr) {
+        return under_water_ && under_water_(place) ? Liquid::Water : Liquid::None;
+    }
+    const auto contents = contents_at(*bsp_, place * (1.0F / world_units_per_level_unit));
+    return contents == water_contents ? Liquid::Water : contents == lava_contents ? Liquid::Lava : Liquid::None;
+}
+
 bool Paths::clear(const Vec3& from, const Vec3& to) const {
     constexpr float units = 1.0F / world_units_per_level_unit;
     return has_line_of_sight(*bsp_, from * units, to * units, obstacles_->doors());
@@ -573,9 +581,12 @@ float Walk::reach_in(float seconds) const { return speed * speed_unit * (runs ? 
 
 void Walk::look_ahead(const Vec3& next, const Paths& paths) {
     until_look_ = time_between_looks;
-    const auto in_the_way =
-        as_wide_as_the_way(paths.obstacles().around(number, body, position, highest_step, looks_ahead), position,
-                           body.radius + margin, 0.0F);
+    auto obstacles = paths.obstacles();
+    if (goes_after) {
+        obstacles.drop_creature(*goes_after);
+    }
+    const auto in_the_way = as_wide_as_the_way(obstacles.around(number, body, position, highest_step, looks_ahead),
+                                               position, body.radius + margin, 0.0F);
     // This goes by the props and creatures at the height where it stands now. What holds it, or
     // what it goes round, may be further up or down, or water.
     if (!held() && !way_on_.detour && clear_of(in_the_way, position, towards(position, next, looks_ahead))) {
@@ -589,7 +600,7 @@ void Walk::look_ahead(const Vec3& next, const Paths& paths) {
         from = later;
     }
     until_way_ = time_to_search;
-    way_to_come_ = std::async([search = Search{number, body, medium, from, next, paths, paths.obstacles()}] {
+    way_to_come_ = std::async([search = Search{number, body, medium, from, next, paths, std::move(obstacles)}] {
         return way_on(search);
     });
 }

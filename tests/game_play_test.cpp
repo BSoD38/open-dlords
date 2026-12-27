@@ -1,0 +1,179 @@
+#include "drawing.h"
+#include "installs.h"
+
+#include "game/controls.h"
+#include "game/play.h"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <cstddef>
+#include <initializer_list>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+using namespace odl;
+
+namespace {
+
+SDL_Event key(SDL_Scancode scancode, bool down, bool repeat = false) {
+    SDL_Event event{};
+    event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    event.key.scancode = scancode;
+    event.key.down = down;
+    event.key.repeat = repeat;
+    return event;
+}
+
+SDL_Event mouse(float right, float down) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.xrel = right;
+    event.motion.yrel = down;
+    return event;
+}
+
+constexpr float frame = 1.0F / 60.0F;
+
+} // namespace
+
+TEST_CASE("the keys of the game steer the leader for as long as they are held") {
+    Controls controls;
+    CHECK(controls.handle(key(SDL_SCANCODE_W, true)) == Controls::Command::None);
+    controls.handle(key(SDL_SCANCODE_LEFT, true));
+    auto input = controls.take(frame);
+    CHECK(input.steering.forward);
+    CHECK(input.steering.left);
+    CHECK(!input.steering.back);
+    CHECK(!input.steering.right);
+    controls.handle(key(SDL_SCANCODE_W, false));
+    input = controls.take(frame);
+    CHECK(!input.steering.forward);
+    CHECK(input.steering.left);
+    // Another window has the keys now, and is told when they are let go.
+    SDL_Event lost{};
+    lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+    controls.handle(lost);
+    CHECK(!controls.take(frame).steering.left);
+}
+
+TEST_CASE("a jump is asked for once, and running until it is asked for again") {
+    Controls controls;
+    controls.handle(key(SDL_SCANCODE_SPACE, true));
+    controls.handle(key(SDL_SCANCODE_LSHIFT, true));
+    controls.handle(key(SDL_SCANCODE_LSHIFT, true, true));
+    controls.handle(key(SDL_SCANCODE_LSHIFT, false));
+    auto input = controls.take(frame);
+    CHECK(input.steering.jumps);
+    CHECK(input.steering.runs);
+    input = controls.take(frame);
+    CHECK(!input.steering.jumps);
+    CHECK(input.steering.runs);
+    controls.handle(key(SDL_SCANCODE_RSHIFT, true));
+    CHECK(!controls.take(frame).steering.runs);
+
+    CHECK(controls.handle(key(SDL_SCANCODE_RETURN, true)) == Controls::Command::Use);
+    CHECK(controls.handle(key(SDL_SCANCODE_F, true)) == Controls::Command::Doors);
+    CHECK(controls.handle(key(SDL_SCANCODE_F, true, true)) == Controls::Command::None);
+    CHECK(controls.handle(key(SDL_SCANCODE_ESCAPE, true)) == Controls::Command::Leave);
+}
+
+TEST_CASE("the mouse turns the leader, or the camera round it, and the keys do so more and more") {
+    Controls controls;
+    controls.handle(mouse(10.0F, -5.0F));
+    controls.handle(mouse(10.0F, 0.0F));
+    auto input = controls.take(frame);
+    CHECK(input.steering.turn == doctest::Approx(24.0F));
+    CHECK(input.steering.look == doctest::Approx(-3.0F));
+    CHECK(input.swing == 0.0F);
+    CHECK(controls.take(frame).steering.turn == 0.0F);
+
+    controls.handle(key(SDL_SCANCODE_LCTRL, true));
+    controls.handle(mouse(10.0F, 0.0F));
+    input = controls.take(frame);
+    CHECK(input.steering.turn == 0.0F);
+    CHECK(input.swing == doctest::Approx(12.0F));
+    CHECK(input.holds_the_swing);
+    controls.handle(key(SDL_SCANCODE_LCTRL, false));
+
+    controls.handle(key(SDL_SCANCODE_KP_4, true));
+    controls.handle(key(SDL_SCANCODE_PAGEDOWN, true));
+    float turned = 0.0F;
+    float looked = 0.0F;
+    for (int i = 0; i < 120; ++i) {
+        input = controls.take(frame);
+        turned += input.steering.turn;
+        looked += input.steering.look;
+    }
+    CHECK(turned < -300.0F);
+    CHECK(turned > -384.0F);
+    CHECK(looked == doctest::Approx(-turned * 128.0F / 192.0F));
+}
+
+RELEASE_TEST_CASE("game data: the play scene has the leader go about with the camera behind it") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        for (const auto& level : {std::optional<std::string>("Inn21"), std::optional<std::string>()}) {
+            CAPTURE(level.value_or("the overworld"));
+            Start start;
+            start.level = level;
+            start.blocked_doors_try_again = false;
+            const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
+            const auto drawn = [&] {
+                return target.render(
+                    [&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                    play->clear_colour()).rgba;
+            };
+            const auto placed = play->leader().movement.feet();
+            play->advance(frame, {});
+            CHECK(!play->leader().movement.in_the_air());
+            CHECK(length(play->leader().movement.feet() - placed) < 40.0F);
+            const auto from = play->leader().movement.feet();
+            const auto behind = [&] {
+                const auto way = play->leader().movement.feet() - play->camera().position();
+                const float heading = play->leader().movement.heading() * 6.2831853F / 1024.0F;
+                return way.x * std::sin(heading) + way.z * std::cos(heading);
+            };
+            CHECK(behind() > 500.0F);
+            CHECK(behind() < 2500.0F);
+            const auto before = drawn();
+
+            Controls::Input input;
+            input.steering.forward = true;
+            for (int i = 0; i < 45; ++i) {
+                play->advance(frame, input);
+            }
+            CHECK(length(play->leader().movement.feet() - from) > 1000.0F);
+            CHECK(behind() > 500.0F);
+            CHECK(behind() < 2600.0F);
+            CHECK(drawn() != before);
+
+            const auto* playing = play->leader().playing().find(model::Playback::Role::Base);
+            REQUIRE(playing != nullptr);
+            CHECK(playing->number != 0);
+            play->use_what_is_ahead();
+            play->move_doors();
+            play->advance(frame, {});
+            CHECK(std::as_const(*play).simulation().doors().are_open() == level.has_value());
+            // On the overworld nothing is in the camera's way here.
+            if (!level) {
+                input = {};
+                input.zoom = -100.0F;
+                play->advance(frame, input);
+                input.zoom = 0.0F;
+                for (int i = 0; i < 180; ++i) {
+                    play->advance(frame, input);
+                }
+                CHECK(behind() > 5000.0F);
+            }
+            CHECK(graphics->validation_messages() == 0);
+        }
+    }
+}

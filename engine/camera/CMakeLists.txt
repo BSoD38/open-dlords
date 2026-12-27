@@ -1,1 +1,6 @@
-odl_module(camera SOURCES perspective.cpp)
+odl_module(camera
+    USES formats
+    SOURCES
+        follow.cpp
+        perspective.cpp
+)

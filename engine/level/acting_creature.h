@@ -60,6 +60,12 @@ public:
     bool speak();
     // An event wakes it, if it is dormant.
     void wake();
+    // It loses its last hit point. It lies there for a while, and is gone.
+    void die();
+    // It loses others, and does nothing else for as long as it winces.
+    void flinch(float seconds);
+    // A door pushes or carries it to a place.
+    void put(const formats::Vec3& feet);
     // To be called when it has done an action to its end.
     void finish(std::size_t action);
 
@@ -70,8 +76,10 @@ public:
     const Behaviour& behaviour() const { return behaviour_; }
     // Whether it waits in the ground, and nothing shows of it.
     bool hidden() const { return hides_; }
-    // Whether its script has taken it away.
-    bool gone() const { return script_ && script_->orders().gone; }
+    bool dead() const { return until_gone_.has_value(); }
+    // Whether its script has taken it away, or its body no longer lies there.
+    bool gone() const { return (script_ && script_->orders().gone) || (until_gone_ && *until_gone_ <= 0.0F); }
+    bool can_be_hurt() const { return !dead() && !gone() && !(script_ && script_->orders().cannot_be_hurt); }
     // Whether it stands as in a fight.
     bool fights() const { return behaviour_.has_target && behaviour_.provoked; }
     // The action that it starts with this update, once.
@@ -111,6 +119,9 @@ private:
     float depth_ = 0;
     // The seconds until it has woken, once it does.
     float until_awake_ = 0;
+    // The seconds until a dead one is gone, and until it has got over a blow.
+    std::optional<float> until_gone_;
+    float until_recovered_ = 0;
     // What it knows of the member of the party: how far apart the two are, and by its last look
     // whether anything is in between.
     float distance_ = std::numeric_limits<float>::infinity();

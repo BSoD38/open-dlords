@@ -1,3 +1,4 @@
+#include "engine/camera/follow.h"
 #include "engine/camera/perspective.h"
 
 #include <doctest/doctest.h>
@@ -61,4 +62,145 @@ TEST_CASE("the horizontal field of view is the same at every landscape aspect ra
         CHECK(degrees(camera::vertical_field_of_view(camera::collectors_zoom, 9.0F / 16.0F)) ==
               doctest::Approx(77.32F).epsilon(0.0002));
     }
+}
+
+namespace {
+
+using formats::Vec3;
+
+// A wall across the world at a z, which stops what comes from in front of it.
+camera::Barriers wall_at(float z) {
+    camera::Barriers barriers;
+    barriers.obstacle = [z](const Vec3& from, const Vec3& to) -> std::optional<Vec3> {
+        if (from.z <= z || to.z >= z) {
+            return std::nullopt;
+        }
+        return from + (to - from) * ((from.z - z) / (from.z - to.z));
+    };
+    return barriers;
+}
+
+constexpr float frame = 1.0F / 60.0F;
+
+void run(camera::FollowCamera& follower, const camera::Followed& whom, const camera::Barriers& barriers,
+         float seconds, float each = frame) {
+    for (float left = seconds; left > each / 2.0F; left -= each) {
+        follower.update(each, whom, barriers);
+    }
+}
+
+} // namespace
+
+TEST_CASE("the camera is behind the member it follows, and looks over its shoulders at it") {
+    camera::FollowCamera follower;
+    camera::Followed member{{1000, 500, 2000}, 1648.0F, 256.0F};
+    follower.update(frame, member, {});
+    CHECK(follower.position().x == doctest::Approx(1000.0F - 2432.0F));
+    CHECK(follower.position().y == doctest::Approx(500.0F + 1580.0F));
+    CHECK(follower.position().z == doctest::Approx(2000.0F));
+    CHECK(follower.ahead().x > 0.99F);
+    CHECK(follower.ahead().y < 0.0F);
+    CHECK(length(follower.ahead()) == doctest::Approx(1.0F));
+
+    member.look = 128.0F;
+    run(follower, member, {}, 3.0F);
+    CHECK(follower.position().y == doctest::Approx(500.0F + 1580.0F + 2432.0F * std::sqrt(0.5F)).epsilon(0.001));
+    member.look = -128.0F;
+    run(follower, member, {}, 3.0F);
+    CHECK(follower.position().y < 500.0F + 1580.0F);
+    CHECK(follower.ahead().y > 0.0F);
+}
+
+TEST_CASE("the camera comes round the shorter way as the member turns, whatever the frame rate") {
+    std::vector<Vec3> places;
+    for (const float each : {1.0F / 30.0F, frame, 1.0F / 240.0F}) {
+        camera::FollowCamera follower;
+        camera::Followed member{{}, 1648.0F, 1000.0F};
+        follower.update(each, member, {});
+        member.heading = 24.0F;
+        run(follower, member, {}, 0.1F, each);
+        places.push_back(follower.position());
+        // Behind one who faces along z.
+        CHECK(follower.position().z < -2300.0F);
+        run(follower, member, {}, 3.0F, each);
+        CHECK(follower.position().x == doctest::Approx(-2432.0F * std::sin(24.0F * 6.2831853F / 1024.0F)));
+    }
+    CHECK(length(places[0] - places[1]) < 60.0F);
+    CHECK(length(places[2] - places[1]) < 60.0F);
+}
+
+TEST_CASE("the camera stays off the wall behind the member, and goes back when there is room") {
+    camera::FollowCamera follower;
+    const camera::Followed member{{0, 0, 0}, 1648.0F};
+    run(follower, member, wall_at(-1000.0F), 2.0F);
+    CHECK(follower.position().z > -900.0F);
+    CHECK(follower.position().z < -500.0F);
+    // It is raised, and looks down on the member.
+    CHECK(follower.position().y > 1580.0F + 300.0F);
+    run(follower, member, {}, 5.0F);
+    CHECK(follower.position().z == doctest::Approx(-2432.0F).epsilon(0.001));
+    CHECK(follower.position().y == doctest::Approx(1580.0F).epsilon(0.001));
+}
+
+TEST_CASE("the wheel sets how far off the camera is, within limits, and a swing turns it for a while") {
+    camera::FollowCamera follower;
+    const camera::Followed member{{0, 0, 0}, 1648.0F};
+    follower.zoom(100.0F);
+    run(follower, member, {}, 4.0F);
+    CHECK(follower.position().z == doctest::Approx(-1024.0F).epsilon(0.001));
+    follower.zoom(-100.0F);
+    run(follower, member, {}, 6.0F);
+    CHECK(follower.position().z == doctest::Approx(-8192.0F).epsilon(0.001));
+
+    follower.swing(256.0F);
+    for (int i = 0; i < 120; ++i) {
+        follower.update(frame, member, {}, true);
+    }
+    CHECK(follower.position().x < -8192.0F);
+    run(follower, member, {}, 5.0F);
+    CHECK(std::abs(follower.position().x) < 1.0F);
+}
+
+TEST_CASE("the camera stays over the ground, and on the member's side of the water") {
+    camera::FollowCamera follower;
+    camera::Followed member{{0, 0, 0}, 1648.0F, 0.0F, -192.0F};
+    camera::Barriers barriers;
+    barriers.ground = [](const Vec3& place) { return place.z < -1000.0F ? 1500.0F : 0.0F; };
+    run(follower, member, barriers, 3.0F);
+    CHECK(follower.position().y == 1756.0F);
+
+    barriers.ground = {};
+    barriers.under_water = [](const Vec3& place) { return place.y < 1500.0F; };
+    run(follower, member, barriers, 3.0F);
+    CHECK(follower.position().y == doctest::Approx(1700.0F).epsilon(0.01));
+    member.feet.y = -1000.0F;
+    member.look = 224.0F;
+    run(follower, member, barriers, 3.0F);
+    CHECK(follower.position().y == doctest::Approx(1300.0F).epsilon(0.01));
+}
+
+TEST_CASE("the camera stays under a ceiling, never goes through a wall, and is at once where the member goes far") {
+    camera::FollowCamera follower;
+    camera::Followed member{{0, 0, 0}, 1648.0F};
+    camera::Barriers barriers;
+    barriers.obstacle = [](const Vec3& from, const Vec3& to) -> std::optional<Vec3> {
+        if (from.y >= 1200.0F || to.y <= 1200.0F) {
+            return std::nullopt;
+        }
+        return from + (to - from) * ((1200.0F - from.y) / (to.y - from.y));
+    };
+    run(follower, member, barriers, 3.0F);
+    CHECK(follower.position().y == doctest::Approx(1000.0F));
+
+    // A wall comes between the two from one frame to the next.
+    camera::FollowCamera cut_off;
+    run(cut_off, member, {}, 1.0F);
+    CHECK(cut_off.position().z < -2000.0F);
+    cut_off.update(frame, member, wall_at(-1000.0F));
+    CHECK(cut_off.position().z > -1000.0F);
+
+    member.feet = {40000, 0, 0};
+    follower.update(frame, member, {});
+    CHECK(follower.position().x == doctest::Approx(40000.0F));
+    CHECK(follower.position().z == doctest::Approx(-2432.0F).epsilon(0.01));
 }

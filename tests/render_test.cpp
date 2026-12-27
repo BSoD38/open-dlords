@@ -46,13 +46,6 @@ using data::TextureTraits;
 using render::ModelRenderer;
 using Source = model::Texture::Source;
 
-// Mesa's drivers keep a little memory that they allocate once, or on threads of their own. They are
-// unloaded before the leak check of a sanitizer build runs, which then cannot see that the
-// memory was still in use. Nothing here starts a thread.
-extern "C" const char* __lsan_default_suppressions() {
-    return "leak:pthread_once\nleak:asan_thread_start\n";
-}
-
 namespace {
 
 std::unique_ptr<render::Device> shared_device;

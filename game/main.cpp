@@ -1,0 +1,186 @@
+#include "controls.h"
+#include "play.h"
+
+#include "engine/formats/image.h"
+#include "engine/formats/io.h"
+#include "engine/formats/text.h"
+#include "engine/platform/window.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <exception>
+#include <filesystem>
+#include <iostream>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace odl;
+
+namespace {
+
+// Seconds. A longer pause of the program does not have the leader walk on through it.
+constexpr float longest_frame = 0.1F;
+
+struct Options {
+    std::filesystem::path game_dir;
+    std::filesystem::path import_dir;
+    Start start;
+    VkExtent2D size{1280, 720};
+    render::DeviceOptions device;
+    std::optional<std::uint64_t> frames;
+};
+
+int usage() {
+    std::cerr << "usage: open-dlords <game-dir> [options]\n\n"
+                 "Plays the game that is installed in <game-dir>: so far, one member of the party walks\n"
+                 "about on the overworld or in a level.\n\n"
+                 "  --level <name>        Start in the level of that name, not on the overworld\n"
+                 "  --hour <0-24>         The hour of the day, 12 if not given\n"
+                 "  --doors-give-up       Have a door that somebody blocks go back and stay there. In the\n"
+                 "                        game it tries again and again, and may crush a creature to death\n"
+                 "  --size <W>x<H>        Size of the window, 1280x720 if not given\n"
+                 "  --import-dir <dir>    Where the data imported from the game's executable is kept\n"
+                 "  --device <name>       Part of the name of the GPU to use\n"
+                 "  --validate            Have Vulkan's validation layer check every call\n"
+                 "  --frames <n>          Leave after showing n frames\n\n"
+                 "Keys, by where they are on a QWERTY keyboard: W, S, A and D or the arrows to go forward,\n"
+                 "back, left and right, Shift to run and to walk again, Space to jump, the mouse to turn\n"
+                 "and to look up and down, Ctrl with the mouse to look round the leader, the wheel to have\n"
+                 "the camera nearer or farther, Enter or the left button to use what is ahead or to speak\n"
+                 "to the character there, F to open and to shut the doors of a level, Escape to leave.\n";
+    return 2;
+}
+
+template <typename Number>
+Number number(std::string_view text, const char* what) {
+    const auto value = formats::number_from<Number>(text);
+    if (!value) {
+        throw std::runtime_error(std::string("not ") + what + ": " + std::string(text));
+    }
+    return *value;
+}
+
+VkExtent2D size_from(std::string_view text) {
+    const auto x = text.find('x');
+    if (x == std::string_view::npos) {
+        throw std::runtime_error("a size is written like 1280x720");
+    }
+    const VkExtent2D size{number<std::uint32_t>(text.substr(0, x), "a width"),
+                          number<std::uint32_t>(text.substr(x + 1), "a height")};
+    if (std::min(size.width, size.height) == 0 ||
+        std::max(size.width, size.height) > formats::Image::max_dimension) {
+        throw std::runtime_error("a size that cannot be drawn");
+    }
+    return size;
+}
+
+std::optional<Options> parse(const std::vector<std::string_view>& args) {
+    Options options;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const auto arg = args[i];
+        const auto value = [&]() {
+            if (i + 1 >= args.size()) {
+                throw std::runtime_error(std::string(arg) + " needs a value");
+            }
+            return args[++i];
+        };
+        if (arg == "--level") {
+            options.start.level = value();
+        } else if (arg == "--hour") {
+            options.start.hour = std::clamp(number<float>(value(), "an hour"), 0.0F, 24.0F);
+        } else if (arg == "--doors-give-up") {
+            options.start.blocked_doors_try_again = false;
+        } else if (arg == "--size") {
+            options.size = size_from(value());
+        } else if (arg == "--import-dir") {
+            options.import_dir = std::filesystem::path(value());
+        } else if (arg == "--device") {
+            options.device.device_name = value();
+        } else if (arg == "--validate") {
+            options.device.validate = true;
+        } else if (arg == "--frames") {
+            options.frames = number<std::uint64_t>(value(), "a number of frames");
+        } else if (arg.starts_with("--") || !options.game_dir.empty()) {
+            return std::nullopt;
+        } else {
+            options.game_dir = std::filesystem::path(arg);
+        }
+    }
+    if (options.game_dir.empty()) {
+        return std::nullopt;
+    }
+    if (options.import_dir.empty()) {
+        options.import_dir = platform::default_import_dir();
+    }
+    return options;
+}
+
+int play(const Options& options) {
+    const Game game(options.game_dir, options.import_dir,
+                    [](const std::string& message) { std::cerr << "open-dlords: " << message << '\n'; });
+    const platform::Sdl sdl;
+    const platform::Window window("open-dlords", options.size);
+    const render::Device device(platform::for_window(options.device, window));
+    render::WindowTarget target(device, window.pixels());
+    Play play(device, target.render_pass(), game, options.start);
+    Controls controls;
+    SDL_SetWindowRelativeMouseMode(window.handle, true);
+
+    std::uint64_t shown = 0;
+    Uint64 last = SDL_GetTicksNS();
+    for (bool running = true; running;) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+                target.resize(window.pixels());
+            }
+            switch (controls.handle(event)) {
+            case Controls::Command::Use:
+                play.use_what_is_ahead();
+                break;
+            case Controls::Command::Doors:
+                play.move_doors();
+                break;
+            case Controls::Command::Leave:
+                running = false;
+                break;
+            case Controls::Command::None:
+                break;
+            }
+        }
+        const Uint64 now = SDL_GetTicksNS();
+        const float passed = std::min(static_cast<float>(now - last) * 1e-9F, longest_frame);
+        last = now;
+        play.advance(passed, controls.take(passed));
+        const bool drawn = target.render(
+            [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw(commands, extent); }, play.clear_colour());
+        if (!drawn) {
+            SDL_Delay(20);
+        }
+        if (drawn && options.frames && ++shown >= *options.frames) {
+            running = false;
+        }
+    }
+    device.wait_idle();
+    if (device.validation_messages() != 0) {
+        std::cerr << "open-dlords: Vulkan's validation layer found fault " << device.validation_messages()
+                  << " times\n";
+        return 3;
+    }
+    return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        const auto options = parse({argv + 1, argv + argc});
+        return options ? play(*options) : usage();
+    } catch (const std::exception& error) {
+        std::cerr << "open-dlords: " << error.what() << '\n';
+        return 1;
+    }
+}

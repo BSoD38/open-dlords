@@ -54,7 +54,8 @@ struct Obstacle {
     formats::Vec3 to;
     float radius = 0;
 
-    // From the line, over the ground.
+    // Of the line, over the ground.
+    formats::Vec3 nearest_to(const formats::Vec3& place) const;
     float distance_to(const formats::Vec3& place) const;
 };
 
@@ -79,6 +80,8 @@ public:
     std::span<const ModelPlacement> doors() const { return *doors_; }
     // The highest surface of a prop at a point, among those no higher than `most`.
     std::optional<float> surface_at(float x, float z, float most) const;
+    // Where a line from one place to another first meets a prop.
+    std::optional<formats::Vec3> meets_a_prop(const formats::Vec3& from, const formats::Vec3& to) const;
     // What a creature at `feet` would walk into within `reach` of its body. It steps onto what
     // reaches no higher than `highest_step` over its feet, or than half its radius if that is more.
     std::vector<Obstacle> around(std::uint32_t number, const Body& body, const formats::Vec3& feet,

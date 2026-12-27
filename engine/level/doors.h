@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <vector>
 
@@ -41,6 +42,8 @@ struct Door {
     float open_at = 0;
     // A point on the axis of rotation of a rotating door.
     formats::Vec3 hinge;
+    // One of the few that hurt those they crush more than others do.
+    bool heavy = false;
 
     // Such a door has no open and no shut: whichever it is moved towards, it rotates in the one
     // direction and its position stays within one turn.
@@ -59,13 +62,24 @@ struct Door {
 // cannot use.
 std::vector<Door> doors_of(const formats::LevelBsp& bsp);
 
+// The game's code names the heavy doors by their ids (1.5C `0045ae10`): six of one level.
+// `level` is counted from 1 in the segment.
+void mark_heavy(std::span<Door> doors, std::size_t segment, std::size_t level);
+
 // The transform of every model of a level when `positions[i]` is the position of `doors[i]`.
 std::vector<ModelPlacement> placements(const formats::LevelBsp& bsp, std::span<const Door> doors,
                                        std::span<const float> positions);
 
+// What becomes of a door's next move when somebody may be in its way.
+enum class Clearance : std::uint8_t { Free, Waits, Blocked };
+// Asked before each move: `next` has the models with the door moved, and `by` is how far one that
+// slides goes, in level units.
+using AskClearance = std::function<Clearance(const Door& door, const std::vector<ModelPlacement>& next,
+                                             const formats::Vec3& by)>;
+
 // The doors of a level where they are at the moment.
 // shortcut: they open and shut all at once, at the speed that most of the game's triggers give
-// one; have each go by itself, and mind who stands in its way, once events move them.
+// one; have each go by itself once events move them.
 class MovingDoors {
 public:
     MovingDoors() = default;
@@ -73,21 +87,32 @@ public:
     MovingDoors(const formats::LevelBsp& bsp, std::vector<Door> doors, float open);
 
     void open(bool wanted);
-    bool are_open() const { return open_; }
+    // Whether any is, or is to be.
+    bool are_open() const;
     // Whether any is still on its way. One that rotates endlessly never arrives, and does not count.
     bool moving() const { return moving_; }
     // False when none has moved.
-    bool update(float seconds);
+    bool update(float seconds, const AskClearance& ask = {});
 
     // None for a level without doors.
     const std::vector<ModelPlacement>& placements() const { return placements_; }
 
+    // A door that is blocked goes all the way back. In the game it then comes again, for as long
+    // as somebody is in its way, and can crush a creature to death; without this it stays there.
+    bool blocked_try_again = true;
+
 private:
-    const formats::LevelBsp* bsp_ = nullptr;
-    std::vector<Door> doors_;
-    std::vector<float> positions_;
+    enum class Course : std::uint8_t { Forth, Back, GaveUp, Stopped };
+    struct Moving {
+        Door door;
+        float position = 0;
+        bool opens = false;
+        Course course = Course::Forth;
+    };
+    void turn_back(Moving& moving) const;
+
+    std::vector<Moving> doors_;
     std::vector<ModelPlacement> placements_;
-    bool open_ = false;
     bool moving_ = false;
 };
 

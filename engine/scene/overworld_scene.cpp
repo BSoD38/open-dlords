@@ -5,6 +5,7 @@
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
 #include "engine/level/obstacles.h"
+#include "engine/level/props.h"
 #include "engine/level/water.h"
 #include "engine/render/model_renderer.h"
 #include "engine/sky/sky.h"
@@ -26,6 +27,10 @@ namespace {
 using formats::Terrain;
 
 constexpr double block_size = Terrain::block_size;
+// The scenery draws the member whom the player leads as the monster of a block beyond the last,
+// with a body of its own that no block brings.
+constexpr std::uint32_t leaders_block = Terrain::block_count;
+constexpr std::size_t leaders_body = std::numeric_limits<std::size_t>::max();
 // A block is unloaded only this far beyond the distance within which blocks are loaded.
 constexpr double unload_margin = block_size / 4.0;
 
@@ -66,7 +71,7 @@ glm::mat4 to_world(const model::Matrix& transform) {
 
 OverworldScene::OverworldScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                                const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery)
-    : install_(install), tables_(tables), steam_release_(install.is_steam_release()),
+    : install_(install), tables_(tables), models_(models), steam_release_(install.is_steam_release()),
       rules_(steam_release_ ? terrain::steam_rules : terrain::collectors_rules),
       party_light_(steam_release_ ? terrain::steam_party_light : terrain::collectors_party_light),
       settings_(overworld_settings(tables.segments)), files_(assets::overworld_files(install)),
@@ -291,6 +296,7 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
     if (simulation_) {
         simulation_->update(seconds, seconds_, member);
         show_inhabitants(camera);
+        show_leader();
     }
     effects_.advance(seconds, obstacle(), vec3(camera));
     scenery_.advance(seconds);
@@ -308,7 +314,11 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
             }
             const auto& actor = actor_of(inhabitant);
             const auto* playing = actor.playing();
-            place(monsters.monsters[*inhabitant.monster], inhabitant);
+            auto& monster = monsters.monsters[*inhabitant.monster];
+            place(monster, actor.creature, inhabitant.centre);
+            if (!actor.is_seen()) {
+                std::fill_n(monster.transform.begin(), 12, 0.0F);
+            }
             if (playing == nullptr || distance_to(actor.creature.position, camera) > view_distance) {
                 continue;
             }
@@ -325,15 +335,45 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
     }
 }
 
-// Puts a monster of a block where it has gone, with the ground's shade there.
-void OverworldScene::place(terrain::SceneryProp& monster, const Inhabitant& inhabitant) const {
-    const auto& actor = actor_of(inhabitant);
-    monster.position = actor.creature.position;
-    monster.transform = level::transform_of(actor.creature, tables_.bodies);
-    if (!actor.is_seen()) {
-        std::fill_n(monster.transform.begin(), 12, 0.0F);
+void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float heading) {
+    simulation_->lead({body, feet, heading, tables_.actions});
+    auto& member = *simulation_->leader();
+    auto drawable = models_->load_body(body);
+    if (!drawable || drawable->models.empty()) {
+        throw std::runtime_error("the game has no body " + std::to_string(body));
     }
-    const auto centre = to_world(monster.transform) * inhabitant.centre;
+    Cast cast(install_, tables_, *models_);
+    cast.add(member);
+    auto& leader = leader_.emplace();
+    leader.animations = cast.animations(body, drawable->models.front());
+    const auto transform = level::transform_of(member.drawn(), tables_.bodies);
+    if (const auto sphere = level::bounding_sphere_of(*drawable, drawable->initial_pose(), transform)) {
+        const auto centre = sphere->centre * level::world_units_per_level_unit;
+        leader.centre = glm::inverse(to_world(transform)) * glm::vec4(centre.x, centre.y, centre.z, 1.0F);
+        leader.shown.radius = sphere->radius * level::world_units_per_level_unit;
+    }
+    leader.shown.model = leaders_body;
+    scenery_.set_body(leaders_body, std::move(*drawable));
+    member.start(leader.animations, seconds_);
+    show_leader();
+}
+
+void OverworldScene::show_leader() {
+    if (!leader_) {
+        return;
+    }
+    const auto& member = *simulation_->leader();
+    place(leader_->shown, member.drawn(), leader_->centre);
+    leader_->pose =
+        model::pose_at(scenery_.body(leaders_body), leader_->animations, member.playing(), seconds_);
+    scenery_.set_monsters(leaders_block, {leader_->shown}, {}, {}, {{&leader_->pose}, {}});
+}
+
+void OverworldScene::place(terrain::SceneryProp& monster, const level::Creature& creature,
+                           const glm::vec4& centre_in_model) const {
+    monster.position = creature.position;
+    monster.transform = level::transform_of(creature, tables_.bodies);
+    const auto centre = to_world(monster.transform) * centre_in_model;
     monster.centre = {centre.x, centre.y, centre.z};
     monster.shade = terrain::smooth_shade_under(
         [&](std::int32_t x, std::int32_t z) { return land_.shade_at(x, z); }, centre.x, centre.z);
@@ -433,6 +473,16 @@ effects::Obstacle OverworldScene::obstacle() const {
         }
         return std::nullopt;
     };
+}
+
+camera::Barriers OverworldScene::barriers() const {
+    camera::Barriers barriers;
+    barriers.obstacle = simulation_ ? nearest_of(obstacle(), simulation_->obstacles()) : obstacle();
+    barriers.ground = [this](const formats::Vec3& place) {
+        return static_cast<float>(land_.height_at(place.x, place.z));
+    };
+    barriers.under_water = [this](const formats::Vec3& place) { return land_.under_water(place); };
+    return barriers;
 }
 
 data::SegmentSettings OverworldScene::settings_at(const glm::dvec3& camera) const {

@@ -15,6 +15,14 @@ SegmentLogic::SegmentLogic(const assets::Install& install, std::optional<std::si
     }
 }
 
+effects::Obstacle nearest_of(effects::Obstacle obstacle, const level::Obstacles& obstacles) {
+    return [obstacle = std::move(obstacle), &obstacles](const formats::Vec3& from, const formats::Vec3& to) {
+        const auto reached = obstacle(from, to);
+        const auto prop = obstacles.meets_a_prop(from, reached.value_or(to));
+        return prop ? prop : reached;
+    };
+}
+
 std::optional<std::size_t> Cast::add(level::Simulation& simulation, const level::Creature& creature) {
     const auto kind = formats::MonsterRecord::parse(tables_->monsters->record(creature.kind));
     const auto actor = simulation.add_creature(
@@ -24,6 +32,11 @@ std::optional<std::size_t> Cast::add(level::Simulation& simulation, const level:
         played_[creature.body].insert(numbers.begin(), numbers.end());
     }
     return actor;
+}
+
+void Cast::add(const level::PartyMember& member) {
+    const auto numbers = member.animations();
+    played_[member.body()].insert(numbers.begin(), numbers.end());
 }
 
 model::AnimationSet Cast::animations(std::size_t body, const model::Model& model) const {

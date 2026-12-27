@@ -25,6 +25,8 @@ add_executable(odl_tests
     formats_test.cpp
     gr2_test.cpp
     gr2_texture_test.cpp
+    level_blocked_doors_test.cpp
+    level_collision_test.cpp
     level_doors_test.cpp
     level_floor_test.cpp
     level_gear_test.cpp
@@ -33,6 +35,7 @@ add_executable(odl_tests
     level_lighting_test.cpp
     level_moving_light_test.cpp
     level_obstacles_test.cpp
+    level_party_member_test.cpp
     level_walking_test.cpp
     level_wall_light_test.cpp
     level_water_test.cpp
@@ -110,15 +113,16 @@ if(TARGET odl_render)
         main.cpp
         render_test.cpp
         drawn_scene_test.cpp
+        game_play_test.cpp
         game_scene_test.cpp
     )
     target_link_libraries(odl_render_tests
-        PRIVATE odl::scene odl::render odl::assets odl::effects odl::level odl::terrain odl::importer odl::data
+        PRIVATE odl_game odl::scene odl::render odl::assets odl::effects odl::level odl::terrain odl::importer odl::data
                 odl::formats doctest::doctest odl_warnings
     )
     add_test(NAME odl_render_tests COMMAND odl_render_tests "-tce=game data: *")
     set_tests_properties(odl_render_tests PROPERTIES SKIP_REGULAR_EXPRESSION "odl: skipped")
-    foreach(scene level overworld)
+    foreach(scene level overworld play)
         foreach(release Collector Steam)
             add_test(NAME odl_scene_${scene}_${release}
                 COMMAND odl_render_tests "-tc=game data: *${scene} scene*${release}*"

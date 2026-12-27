@@ -2,6 +2,7 @@
 
 #include "engine/level/creature_animation.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace odl::level {
@@ -10,21 +11,48 @@ namespace {
 
 const model::AnimationSet no_animations;
 
+// How a door crushes (1.5C `00497f80`).
+constexpr formats::Dice crushing{1, 5, 1};
+constexpr formats::Dice heavy_crushing{3, 6, 12};
+constexpr float time_between_crushes = 0.5F;
+// Within this of the last time, only what is much for it makes it flinch again (1.5C `0041ba50`).
+constexpr float time_of_steadiness = 3.0F;
+
+std::int32_t roll(const formats::Dice& dice, std::minstd_rand& random) {
+    auto sum = static_cast<std::int32_t>(dice.base);
+    for (std::uint32_t i = 0; i < dice.count; ++i) {
+        sum += static_cast<std::int32_t>(random_below(random, dice.sides)) + 1;
+    }
+    return sum;
+}
+
+// A roll of so many or more stands for one that is as good as unkillable (1.5C `00492b60`).
+std::int32_t hit_points_of(const formats::MonsterRecord& kind, std::minstd_rand& random) {
+    constexpr std::int32_t beyond_counting = 32500;
+    constexpr std::int32_t instead = 32000;
+    const auto rolled = std::max(roll(kind.hit_points, random), 1);
+    return rolled < beyond_counting ? rolled : instead + static_cast<std::int32_t>(random_below(random, 500));
+}
+
+// The harder the blow, the longer (1.5C `0041b760`).
+float time_to_flinch(std::int32_t lost) {
+    int thirds = 0;
+    for (; lost > 0 && thirds < 6; lost /= 3) {
+        ++thirds;
+    }
+    return static_cast<float>(5 * thirds + (thirds < 2 ? 5 : thirds < 4 ? 15 : 45)) * 0.02F;
+}
+
 std::set<std::uint8_t> animations_of(const Creature& creature, const std::optional<CharacterScript>& script,
                                      const data::ActionTable& table) {
     namespace action = creature_action;
-    std::set<std::size_t> actions{action::stand, action::walk, action::run, action::stalk, creature.action};
+    std::set<std::size_t> actions{action::stand, action::walk, action::run, action::stalk,
+                                  action::flinch, action::die, creature.action};
     if (script) {
         actions.merge(script->actions());
     }
-    std::set<std::uint8_t> numbers{creature_stance::fighting};
-    for (const auto number : actions) {
-        for (const auto& play : table.plays(number, creature.body)) {
-            const auto at_ease = creature_stance::at_ease;
-            numbers.insert(
-                {play.animation.value_or(at_ease), play.mirrored.value_or(at_ease), play.next.value_or(at_ease)});
-        }
-    }
+    auto numbers = level::animations_of(actions, creature.body, table);
+    numbers.insert(creature_stance::fighting);
     return numbers;
 }
 
@@ -37,6 +65,28 @@ Actor::Actor(const Creature& which, const formats::MonsterRecord& kind, std::opt
     : creature(which), life(creature, kind, 0.0F, script), actions_(&actions), animations_(&no_animations),
       numbers_(animations_of(creature, script, actions)), action_(which.action), random_(which.number) {
     creature.position = life.position();
+    hit_points_ = hit_points_of(kind, random_);
+}
+
+void Actor::crush(bool heavy) {
+    if (until_crushed_again_ <= 0.0F && life.can_be_hurt()) {
+        until_crushed_again_ = time_between_crushes;
+        lose(roll(heavy ? heavy_crushing : crushing, random_));
+    }
+}
+
+void Actor::lose(std::int32_t hit_points) {
+    hit_points_ -= hit_points;
+    if (hit_points_ <= 0) {
+        life.die();
+        moved = true;
+        return;
+    }
+    const auto steady = static_cast<std::int32_t>(random_below(random_, static_cast<std::size_t>(hit_points_))) + 2;
+    if (until_flinches_readily_ <= 0.0F || hit_points > steady) {
+        life.flinch(time_to_flinch(hit_points));
+    }
+    until_flinches_readily_ = time_of_steadiness;
 }
 
 void Actor::start(const model::AnimationSet& animations, float radius, double now) {
@@ -55,13 +105,16 @@ void Actor::start(const model::AnimationSet& animations, float radius, double no
 void Actor::update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                    const std::optional<Member>& member) {
     const bool was_seen = is_seen();
+    until_crushed_again_ -= seconds;
+    until_flinches_readily_ -= seconds;
     life.update(seconds, {paths, level, flags, random_, member});
     const Performer performer{creature.body, creature.mirrored,
                               life.fights() ? creature_stance::fighting : creature_stance::at_ease};
     if (const auto next = life.take_action()) {
         action_ = *next;
         const auto does = [&](std::size_t number) {
-            return act(playback_, *animations_, *actions_, number, performer, now);
+            const float chance = static_cast<float>(random_below(random_, 100)) / 100.0F;
+            return act(playback_, *animations_, *actions_, number, performer, now, chance);
         };
         // Most bodies have no animation for stalking.
         const bool played = does(action_) || (action_ == creature_action::stalk && does(creature_action::walk));
@@ -85,7 +138,7 @@ formats::Vec3 Actor::middle() const {
 }
 
 void Actor::stand_in_the_way(Obstacles& obstacles) const {
-    if (is_seen()) {
+    if (is_seen() && !life.dead()) {
         obstacles.set_creature(creature.number, life.body(), creature.position);
     } else {
         obstacles.drop_creature(creature.number);

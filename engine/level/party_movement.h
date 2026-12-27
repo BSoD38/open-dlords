@@ -1,0 +1,104 @@
+#pragma once
+
+#include "engine/formats/vec3.h"
+#include "engine/level/collision.h"
+#include "engine/level/obstacles.h"
+#include "engine/level/walking.h"
+
+#include <cstdint>
+#include <optional>
+
+namespace odl::level {
+
+// What the player has a member of the party do.
+struct Steering {
+    bool forward = false;
+    bool back = false;
+    bool left = false;
+    bool right = false;
+    bool runs = false;
+    // To be set once for each jump.
+    bool jumps = false;
+    // How far it turns to the right and how far its look goes down, both in units of angle.
+    float turn = 0;
+    float look = 0;
+};
+
+// How a member of the party gets about, in world units: walks, runs, jumps, falls and swims. How is
+// in docs/systems/party-movement.md.
+// shortcut: one without skills, who can neither dodge nor jump sideways; ask for the skill once
+// characters can be made.
+class PartyMovement {
+public:
+    enum class Motion : std::uint8_t { Stands, Walks, Runs, StepsBack, StepsLeft, StepsRight, Jumps, Falls, Swims };
+
+    static constexpr float highest_look = -192.0F;
+    static constexpr float lowest_look = 224.0F;
+
+    PartyMovement(const formats::Vec3& feet, float heading, const Body& body);
+
+    void update(float seconds, const Steering& steering, const Paths& paths);
+    // A door pushes or carries it to a place.
+    void put(const formats::Vec3& feet) { feet_ = feet; }
+
+    const formats::Vec3& feet() const { return feet_; }
+    const Body& body() const { return body_; }
+    // It faces along (sin heading, 0, cos heading), 1024 units being a full turn.
+    float heading() const { return heading_; }
+    // Where it is drawn: it comes up a step more slowly than its feet do.
+    formats::Vec3 drawn_feet() const { return {feet_.x, feet_.y - behind_, feet_.z}; }
+    // Above 0 it looks down.
+    float look() const { return look_; }
+    Motion motion() const { return motion_; }
+    bool swims() const { return swims_; }
+    bool in_the_air() const { return !swims_ && !grounded_; }
+    // How far it fell before it landed with the last update.
+    std::optional<float> landed_after() const { return landed_after_; }
+
+private:
+    void step(float seconds, const Steering& steering, const Paths& paths);
+    void ease_speeds(float seconds, const Steering& steering);
+    void walk(float seconds, const Paths& paths);
+    void fly(float seconds, const Paths& paths);
+    void swim(float seconds, float depth, const Paths& paths);
+    void take_off(const Steering& steering, const Paths& paths);
+    void leave_the_ground();
+    void land(const Floor& floor);
+    // Along the ground, and out of what stands in the way.
+    formats::Vec3 across(const formats::Vec3& by, float highest_step, const Paths& paths) const;
+    formats::Vec3 velocity() const;
+    // Of the liquid that it stands in: how far its surface is over the feet.
+    float depth_in(Liquid liquid, const Paths& paths) const;
+    Motion motion_now(const Steering& steering) const;
+
+    formats::Vec3 feet_;
+    Body body_;
+    float heading_ = 0;
+    float look_ = 60.0F;
+    // In world units a second.
+    float forward_speed_ = 0;
+    float sideways_speed_ = 0;
+    bool grounded_ = true;
+    formats::Vec3 floor_normal_{0.0F, 1.0F, 0.0F};
+    // How long it has been sliding down what is too steep to stand on.
+    float sliding_ = 0;
+    // Of a jump, until it is over or the head has hit something.
+    struct Jump {
+        float rise = 0;
+        float drag = 0;
+        float speed = 0;
+    };
+    std::optional<Jump> jump_;
+    float in_the_air_for_ = 0;
+    float highest_ = 0;
+    // How far it is drawn under its feet.
+    float behind_ = 0;
+    bool swims_ = false;
+    // What a jump in the water gives it.
+    float buoyed_up_ = 0;
+    Motion motion_ = Motion::Stands;
+    std::optional<float> landed_after_;
+    formats::Vec3 last_footing_;
+};
+
+} // namespace odl::level

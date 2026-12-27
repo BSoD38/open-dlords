@@ -18,6 +18,7 @@
 #include "engine/level/level_mesh.h"
 #include "engine/level/acting_creature.h"
 #include "engine/level/props.h"
+#include "engine/platform/window.h"
 #include "engine/render/targets.h"
 #include "engine/scene/level_scene.h"
 #include "engine/sky/sky_models.h"
@@ -145,10 +146,10 @@ public:
 
     void back_to_start() { camera = start_; }
 
-    render::Colour clear_colour() const { return ::clear_colour(scene.fog_shown ? scene.fog() : std::nullopt); }
+    render::Colour clear_colour() const { return scene::clear_colour(scene.fog_shown ? scene.fog() : std::nullopt); }
 
     void draw(VkCommandBuffer commands, VkExtent2D extent) {
-        scene.draw(commands, extent, {camera.view_projection(lens_, aspect(extent)), camera.position},
+        scene.draw(commands, extent, {camera.view_projection(lens_, platform::aspect(extent)), camera.position},
                    party_light_shown ? std::optional(scene::LightBearer{feet(), camera.yaw}) : std::nullopt);
     }
 
@@ -170,22 +171,14 @@ public:
     }
 
     // Uses the nearest prop that can be used and that the camera looks at from within reach, or
-    // speaks to a character that is nearer. A prop of which nothing comes in the game turns on
-    // and off all the same.
+    // speaks to a character that is nearer.
     void use_what_is_ahead() {
         auto& simulation = scene.simulation();
         const auto ahead = vec3(camera.ahead());
         float nearest = reach * level::world_units_per_level_unit;
         std::optional<std::uint32_t> found;
-        for (const auto& [object, sphere] : scene.placed_props()) {
-            const auto* prop = active_prop(object);
-            const bool turns = prop != nullptr && prop->can_turn();
-            const auto& shown = turns ? prop->shown().sphere : sphere;
-            if (!shown || !(turns || simulation.can_use(object))) {
-                continue;
-            }
-            const auto along = meets(eye(), ahead, in_world_units(shown->centre),
-                                     shown->radius * level::world_units_per_level_unit);
+        for (const auto& [object, sphere] : scene.usable_props()) {
+            const auto along = meets(eye(), ahead, sphere->centre, sphere->radius);
             if (along && *along < nearest) {
                 found = object;
                 nearest = *along;
@@ -195,9 +188,8 @@ public:
             scene.monsters_shown ? aimed_at(simulation.actors(), eye(), ahead, nearest) : std::nullopt;
         if (aimed) {
             aimed->actor->life.speak();
-        } else if (found && !simulation.use(*found, scene.seconds())) {
-            auto* prop = active_prop(*found);
-            prop->turn(!prop->on(), scene.seconds());
+        } else if (found) {
+            scene.use(*found);
         }
     }
 
@@ -344,13 +336,6 @@ private:
         return 0;
     }
 
-    level::ActiveProp* active_prop(std::uint32_t object) {
-        const auto props = scene.simulation().props();
-        const auto found = std::ranges::find_if(
-            props, [&](const level::ActiveProp& prop) { return prop.prop().object == object; });
-        return found != props.end() ? &*found : nullptr;
-    }
-
     // In world units.
     formats::Vec3 eye() const { return in_world_units(vec3(camera.position)); }
     // In level units.
@@ -398,9 +383,9 @@ int shoot_level(const LevelOptions& options) {
 int show_level(const LevelOptions& options) {
     const Game game(options);
     const auto index = first_level(game.levels, options);
-    const Sdl sdl;
-    const Window window(options.size);
-    const render::Device device(for_window(options.device, window));
+    const platform::Sdl sdl;
+    const platform::Window window("dlview", options.size);
+    const render::Device device(platform::for_window(options.device, window));
     std::cout << "drawing with " << device.name() << std::endl;
     render::WindowTarget target(device, window.pixels());
     Stage stage(device, target.render_pass(), game, options);

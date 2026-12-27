@@ -5,6 +5,7 @@ odl_module(level
         active_prop.cpp
         actor.cpp
         character_script.cpp
+        collision.cpp
         creature_animation.cpp
         creatures.cpp
         doors.cpp
@@ -16,6 +17,8 @@ odl_module(level
         lighting.cpp
         moving_light.cpp
         obstacles.cpp
+        party_member.cpp
+        party_movement.cpp
         prop_animation.cpp
         props.cpp
         scene_events.cpp

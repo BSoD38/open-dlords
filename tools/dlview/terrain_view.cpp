@@ -15,6 +15,7 @@
 #include "engine/formats/image.h"
 #include "engine/formats/terrain.h"
 #include "engine/level/actor.h"
+#include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
 #include "engine/scene/overworld_scene.h"
@@ -203,12 +204,12 @@ public:
     void stream() { scene.stream(camera_position, blocks_taken_a_frame); }
 
     render::Colour clear_colour() const {
-        return ::clear_colour(scene.fog_shown ? std::optional(scene.fog(camera_position)) : std::nullopt);
+        return scene::clear_colour(scene.fog_shown ? std::optional(scene.fog(camera_position)) : std::nullopt);
     }
 
     void draw(VkCommandBuffer commands, VkExtent2D extent) {
         const auto view_projection =
-            render::ModelRenderer::perspective(lens_.vertical_field_of_view(aspect(extent)), aspect(extent), nearest,
+            render::ModelRenderer::perspective(lens_.vertical_field_of_view(platform::aspect(extent)), platform::aspect(extent), nearest,
                                                static_cast<float>(scene.view_distance)) *
             glm::lookAtLH(glm::vec3(0.0F), look.ahead(), glm::vec3(0.0F, 1.0F, 0.0F));
         scene.draw(commands, extent, {view_projection, camera_position},
@@ -379,9 +380,9 @@ int show_terrain(const TerrainOptions& options) {
     constexpr double seconds_per_count = 0.5;
 
     const Game game(options);
-    const Sdl sdl;
-    const Window window(options.size);
-    const render::Device device(for_window(options.device, window));
+    const platform::Sdl sdl;
+    const platform::Window window("dlview", options.size);
+    const render::Device device(platform::for_window(options.device, window));
     std::cout << "drawing with " << device.name() << std::endl;
     render::WindowTarget target(device, window.pixels(), options.vsync);
     Stage stage(device, target.render_pass(), game, options);

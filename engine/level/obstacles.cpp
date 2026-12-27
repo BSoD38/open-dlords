@@ -73,6 +73,55 @@ void add_outlines(std::vector<Obstacle>& obstacles, std::span<const Vec3> triang
     }
 }
 
+// The shares below are of a line from `from` along `way`, at which it first meets something.
+std::optional<float> meets(const Vec3& from, const Vec3& way, const Vec3& a, const Vec3& b, const Vec3& c) {
+    const auto side = b - a;
+    const auto other_side = c - a;
+    const auto across = cross(way, other_side);
+    const float facing = dot(side, across);
+    if (facing == 0.0F) {
+        return std::nullopt;
+    }
+    const auto off = from - a;
+    const float u = dot(off, across) / facing;
+    const auto over = cross(off, side);
+    const float v = dot(way, over) / facing;
+    const float share = dot(other_side, over) / facing;
+    const bool within = u >= 0.0F && v >= 0.0F && u + v <= 1.0F && share >= 0.0F && share <= 1.0F;
+    return within ? std::optional(share) : std::nullopt;
+}
+
+// Of an upright cylinder that stands at `centre`. One that the line starts in does not count.
+std::optional<float> meets(const Vec3& from, const Vec3& way, const Body& body, const Vec3& centre) {
+    float enters = 0.0F;
+    float leaves = 1.0F;
+    const auto keep = [&](float first, float last) {
+        enters = std::max(enters, std::min(first, last));
+        leaves = std::min(leaves, std::max(first, last));
+    };
+    const float x = from.x - centre.x;
+    const float z = from.z - centre.z;
+    const float outside = x * x + z * z - body.radius * body.radius;
+    const float flat = way.x * way.x + way.z * way.z;
+    if (flat > 0.0F) {
+        const float half = x * way.x + z * way.z;
+        const float root = half * half - flat * outside;
+        if (root < 0.0F) {
+            return std::nullopt;
+        }
+        keep((-half - std::sqrt(root)) / flat, (-half + std::sqrt(root)) / flat);
+    } else if (outside > 0.0F) {
+        return std::nullopt;
+    }
+    const float top = centre.y + body.height;
+    if (way.y != 0.0F) {
+        keep((centre.y - from.y) / way.y, (top - from.y) / way.y);
+    } else if (from.y < centre.y || from.y > top) {
+        return std::nullopt;
+    }
+    return enters > 0.0F && enters <= leaves ? std::optional(enters) : std::nullopt;
+}
+
 } // namespace
 
 Body body_of(const MonsterRecord& kind) {
@@ -127,14 +176,16 @@ std::optional<SolidProp> solid_prop(const PropRecord& kind, const Vec3& position
     return prop;
 }
 
-float Obstacle::distance_to(const Vec3& place) const {
+Vec3 Obstacle::nearest_to(const Vec3& place) const {
     const float x = to.x - from.x;
     const float z = to.z - from.z;
     const float squared = x * x + z * z;
     const float part =
         squared > 0.0F ? std::clamp(((place.x - from.x) * x + (place.z - from.z) * z) / squared, 0.0F, 1.0F) : 0.0F;
-    return std::hypot(place.x - from.x - part * x, place.z - from.z - part * z);
+    return {from.x + part * x, from.y, from.z + part * z};
 }
+
+float Obstacle::distance_to(const Vec3& place) const { return flat_distance(place, nearest_to(place)); }
 
 void Obstacles::set_props(std::uint32_t block, std::vector<SolidProp> props) {
     constexpr float most = std::numeric_limits<float>::max();
@@ -171,6 +222,35 @@ std::optional<float> Obstacles::surface_at(float x, float z, float most) const {
         }
     }
     return highest;
+}
+
+std::optional<Vec3> Obstacles::meets_a_prop(const Vec3& from, const Vec3& to) const {
+    const auto way = to - from;
+    const Obstacle line{from, to};
+    std::optional<float> first;
+    const auto keep = [&](std::optional<float> share) {
+        if (share && (!first || *share < *first)) {
+            first = share;
+        }
+    };
+    for (const auto& [number, block] : blocks_) {
+        if (std::max(from.x, to.x) < block->low.x || std::min(from.x, to.x) > block->high.x ||
+            std::max(from.z, to.z) < block->low.z || std::min(from.z, to.z) > block->high.z) {
+            continue;
+        }
+        for (const auto& prop : block->props) {
+            if (line.distance_to(prop.centre) > prop.radius) {
+                continue;
+            }
+            if (prop.body) {
+                keep(meets(from, way, *prop.body, prop.centre));
+            }
+            for (std::size_t i = 0; i + 2 < prop.triangles.size(); i += 3) {
+                keep(meets(from, way, prop.triangles[i], prop.triangles[i + 1], prop.triangles[i + 2]));
+            }
+        }
+    }
+    return first ? std::optional(from + way * *first) : std::nullopt;
 }
 
 std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, const Vec3& feet, float highest_step,

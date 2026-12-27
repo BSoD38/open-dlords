@@ -49,6 +49,19 @@ void make_way(Playback& playback, const model::AnimationSet& set, const data::Ac
 
 } // namespace
 
+std::set<std::uint8_t> animations_of(const std::set<std::size_t>& actions, std::size_t body,
+                                     const data::ActionTable& table) {
+    std::set<std::uint8_t> numbers;
+    for (const auto action : actions) {
+        for (const auto& play : table.plays(action, body)) {
+            const auto at_ease = creature_stance::at_ease;
+            numbers.insert(
+                {play.animation.value_or(at_ease), play.mirrored.value_or(at_ease), play.next.value_or(at_ease)});
+        }
+    }
+    return numbers;
+}
+
 bool act(Playback& playback, const model::AnimationSet& set, const data::ActionTable& table, std::size_t action,
          const Performer& creature, double now, float chance) {
     const auto& plays = table.plays(action, creature.body);

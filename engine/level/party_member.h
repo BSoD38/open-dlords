@@ -1,0 +1,51 @@
+#pragma once
+
+#include "engine/data/action_table.h"
+#include "engine/level/acting_creature.h"
+#include "engine/level/creatures.h"
+#include "engine/level/party_movement.h"
+#include "engine/model/playback.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <random>
+#include <set>
+
+namespace odl::level {
+
+// A member of the party, and what it plays.
+class PartyMember {
+public:
+    // `body` is a number of the table of bodies. The table of actions has to outlive it.
+    PartyMember(std::size_t body, const formats::Vec3& feet, float heading, const data::ActionTable& actions);
+
+    // Has it play what it is doing, once its model is there. The animations have to outlive it.
+    void start(const model::AnimationSet& animations, double now);
+    // Has it go on for the last `seconds` before `now`.
+    void update(float seconds, double now, const Steering& steering, const Paths& paths);
+
+    // The numbers of the animations that it may play.
+    std::set<std::uint8_t> animations() const;
+    const model::Playback& playing() const { return playback_; }
+    // As those that draw it have it.
+    Creature drawn() const;
+    Member as_member() const { return {movement.feet(), movement.body()}; }
+    std::size_t body() const { return body_; }
+
+    PartyMovement movement;
+
+private:
+    std::size_t action_now() const;
+
+    std::size_t body_;
+    const data::ActionTable* actions_;
+    const model::AnimationSet* animations_;
+    model::Playback playback_;
+    // What it did last, of the actions that go on for as long as it moves so.
+    std::optional<std::size_t> action_;
+    float until_idle_;
+    std::minstd_rand random_;
+};
+
+} // namespace odl::level

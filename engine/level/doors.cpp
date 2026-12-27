@@ -171,45 +171,95 @@ std::vector<ModelPlacement> placements(const LevelBsp& bsp, std::span<const Door
     return made;
 }
 
-MovingDoors::MovingDoors(const formats::LevelBsp& bsp, std::vector<Door> doors, float open)
-    : bsp_(&bsp), doors_(std::move(doors)), open_(open >= 1.0F) {
-    for (const auto& door : doors_) {
-        positions_.push_back(door.rotates_endlessly() ? 0.0F : door.open_at * open);
+void mark_heavy(std::span<Door> doors, std::size_t segment, std::size_t level) {
+    constexpr std::size_t their_segment = 50;
+    constexpr std::size_t their_level = 1;
+    constexpr std::uint32_t first = 36;
+    constexpr std::uint32_t last = 41;
+    if (segment != their_segment || level != their_level) {
+        return;
     }
-    if (!doors_.empty()) {
-        placements_ = level::placements(bsp, doors_, positions_);
+    for (auto& door : doors) {
+        door.heavy = door.id >= first && door.id <= last;
+    }
+}
+
+MovingDoors::MovingDoors(const formats::LevelBsp& bsp, std::vector<Door> doors, float open) {
+    std::vector<float> positions;
+    for (const auto& door : doors) {
+        positions.push_back(door.rotates_endlessly() ? 0.0F : door.open_at * open);
+        const bool half_way = open > 0.0F && open < 1.0F;
+        doors_.push_back({door, positions.back(), open >= 1.0F, half_way ? Course::Stopped : Course::Forth});
+    }
+    if (!doors.empty()) {
+        placements_ = level::placements(bsp, doors, positions);
     }
 }
 
 void MovingDoors::open(bool wanted) {
-    open_ = wanted;
+    for (auto& moving : doors_) {
+        moving.opens = wanted;
+        moving.course = Course::Forth;
+    }
     moving_ = !doors_.empty();
 }
 
-bool MovingDoors::update(float seconds) {
-    const bool turning = open_ && std::ranges::any_of(doors_, &Door::rotates_endlessly);
-    if (seconds <= 0.0F || !(moving_ || turning)) {
+bool MovingDoors::are_open() const { return std::ranges::any_of(doors_, &Moving::opens); }
+
+void MovingDoors::turn_back(Moving& moving) const {
+    if (blocked_try_again) {
+        moving.course = moving.course == Course::Forth ? Course::Back : Course::Forth;
+    } else if (moving.course == Course::GaveUp) {
+        moving.course = Course::Stopped;
+    } else {
+        moving.opens = !moving.opens;
+        moving.course = Course::GaveUp;
+    }
+}
+
+bool MovingDoors::update(float seconds, const AskClearance& ask) {
+    if (seconds <= 0.0F) {
         return false;
     }
     constexpr float speed = 4.0F;
     const float amount = speed * seconds / seconds_per_door_speed;
     bool moved = false;
     moving_ = false;
-    for (std::size_t i = 0; i < doors_.size(); ++i) {
-        const auto& door = doors_[i];
+    for (auto& moving : doors_) {
+        const auto& door = moving.door;
         const bool endless = door.rotates_endlessly();
-        if (endless && !open_) {
+        if (moving.course == Course::Stopped || (endless && !moving.opens)) {
             continue;
         }
+        const bool towards_open = moving.opens != (moving.course == Course::Back);
         const float position =
-            open_ ? door.nearer_open(positions_[i], amount) : door.nearer_shut(positions_[i], amount);
-        const bool goes_on = position != positions_[i];
-        moved = moved || goes_on;
-        moving_ = moving_ || (goes_on && !endless);
-        positions_[i] = position;
-    }
-    if (moved) {
-        placements_ = level::placements(*bsp_, doors_, positions_);
+            towards_open ? door.nearer_open(moving.position, amount) : door.nearer_shut(moving.position, amount);
+        if (position == moving.position) {
+            if (moving.course == Course::Back) {
+                moving.course = Course::Forth;
+                moving_ = true;
+            }
+            continue;
+        }
+        moving_ = moving_ || !endless;
+        const auto placement = door.placement(position);
+        if (ask) {
+            auto next = placements_;
+            next[door.model] = placement;
+            const auto by = door.kind == Door::Kind::Sliding
+                                ? placement.translation - placements_[door.model].translation
+                                : Vec3{};
+            const auto clearance = ask(door, next, by);
+            if (clearance == Clearance::Blocked) {
+                turn_back(moving);
+            }
+            if (clearance != Clearance::Free) {
+                continue;
+            }
+        }
+        moving.position = position;
+        placements_[door.model] = placement;
+        moved = true;
     }
     return moved;
 }

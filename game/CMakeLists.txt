@@ -1,0 +1,11 @@
+add_library(odl_game
+    controls.cpp
+    play.cpp
+)
+target_link_libraries(odl_game
+    PUBLIC odl::scene odl::platform odl::assets odl::camera odl::level
+    PRIVATE odl_warnings
+)
+
+add_executable(open-dlords main.cpp)
+target_link_libraries(open-dlords PRIVATE odl_game odl_warnings)

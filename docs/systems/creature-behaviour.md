@@ -198,6 +198,27 @@ The game searches a way around what stands in between (`004d53c0`). Without one 
 creature waits half a second and looks again, and one that has walked against the same thing
 for half a second gives up its goal (`00496700`).
 
+## Hurt
+
+A creature starts with the hit points that its record of [the monster
+table](../formats/data-tables.md) has rolled (`00492b60`). A roll of 32,500 or more counts as
+32,000 and up to 499: such a creature is as good as unkillable. So far a
+[door](party-movement.md#doors) is all that takes some away here.
+
+One that is hurt flinches (`0041ba50`), which is action 76. It stands still for
+
+```
+0.02 × (5 × n + 5, 15 or 45) seconds
+```
+
+where `n` is how often the loss can be divided by three before nothing is left, 6 at most
+(`0041b760`), and the second number goes with an `n` under 2, under 4 and from there on.
+Within three seconds of the last time it only flinches when it lost more than a random number
+below what it has left, plus 2.
+
+One without hit points dies, with action 12, and is gone five seconds later. Nothing collides
+with a dead one. The script instruction `vulnerable 0` has a character lose none.
+
 ## On the overworld
 
 A stroll there goes to a place 32 to 63 cells of 1024 world units away along both axes, to
@@ -263,8 +284,9 @@ draws a number and names the next waypoint.
 - `odl::level::solid_triangles` gives the triangles of a prop that creatures collide with,
   and `surface_at` the highest surface among them at a point.
 
-The [viewer](../viewer.md#levels) has the creatures of a level and of the overworld do all
-this, with the camera for the one member of the party. On the overworld:
+The [game](party-movement.md#the-game-program) has the creatures of a level and of the
+overworld do all this, and so does the [viewer](../viewer.md#levels), with the camera for the
+one member of the party. On the overworld:
 
 - All 69 characters act from the start, wherever the camera is, so each is where its script
   has brought it by the time the camera comes there. The game moves only those of the blocks
@@ -297,17 +319,18 @@ Not as in the game:
   In the game it would forget them and notice them again, over and over.
 - The doors of a level open and shut all at once, and the waypoints at them with them.
   Creatures see and walk through the doors as those stand. In the game an event opens each
-  door by itself, and some doors stop for who is in their way or push them.
+  door by itself.
+- A dead creature is gone at once after its five seconds. The game fades it, and five bodies
+  go after a tenth of a second. Some big bodies do not flinch at a small loss.
 - Where a prop that moves is, creatures learn ten times a second, and as often they look
   whether anything is between them and the member of the party.
 
 It does not do:
 
 - Anything next to its target: it stands and faces them. There are no blows, no leaps and no
-  steps aside or back, and nobody is hurt.
+  steps aside or back, and nobody is hurt but by a door.
 - Noticing other creatures: monsters that fight each other in the game, or go for a
   character, leave each other alone.
-- Colliding with the member of the party.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.
 - Using the switches of the overworld.
 - The faster run of body 73.

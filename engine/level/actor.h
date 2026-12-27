@@ -33,6 +33,9 @@ public:
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                 const std::optional<Member>& member);
 
+    // A door crushes it, which costs it hit points at most twice a second.
+    void crush(bool heavy);
+
     // The numbers of the animations that it may play.
     const std::set<std::uint8_t>& animations() const { return numbers_; }
     // Null while it is in its model's pose, as creatures that only stand are.
@@ -48,6 +51,8 @@ public:
     bool moved = false;
 
 private:
+    void lose(std::int32_t hit_points);
+
     const data::ActionTable* actions_;
     const model::AnimationSet* animations_;
     std::set<std::uint8_t> numbers_;
@@ -57,6 +62,10 @@ private:
     model::Playback playback_;
     model::Playback as_made_;
     std::minstd_rand random_;
+    std::int32_t hit_points_ = 1;
+    // The seconds until it can be crushed again, and since when it has not flinched.
+    float until_crushed_again_ = 0;
+    float until_flinches_readily_ = 0;
 };
 
 } // namespace odl::level

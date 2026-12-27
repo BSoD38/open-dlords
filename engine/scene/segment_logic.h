@@ -4,7 +4,10 @@
 #include "engine/assets/model_library.h"
 #include "engine/assets/scene_logic.h"
 #include "engine/assets/tables.h"
+#include "engine/effects/effect_lives.h"
 #include "engine/level/creatures.h"
+#include "engine/level/obstacles.h"
+#include "engine/level/party_member.h"
 #include "engine/level/scene_events.h"
 #include "engine/level/simulation.h"
 #include "engine/level/world_flags.h"
@@ -38,6 +41,9 @@ private:
     std::optional<level::SceneEvents> events_;
 };
 
+// What is met first of an obstacle and of the props among `obstacles`, which have to outlive it.
+effects::Obstacle nearest_of(effects::Obstacle obstacle, const level::Obstacles& obstacles);
+
 // The creatures that act, as the game's files have them. All it is made from has to outlive it.
 class Cast {
 public:
@@ -46,6 +52,7 @@ public:
 
     // Gives the index among the actors of the simulation of one that acts.
     std::optional<std::size_t> add(level::Simulation& simulation, const level::Creature& creature);
+    void add(const level::PartyMember& member);
     // What those of a body that were added play, bound to a model on the body's skeleton.
     model::AnimationSet animations(std::size_t body, const model::Model& model) const;
 

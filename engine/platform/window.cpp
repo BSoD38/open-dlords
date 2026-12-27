@@ -1,0 +1,89 @@
+#include "engine/platform/window.h"
+
+#include "engine/formats/io.h"
+
+#include <SDL3/SDL_vulkan.h>
+
+#include <algorithm>
+#include <stdexcept>
+#include <string>
+
+// Mesa's drivers keep a little memory that they take once, or on threads of their own. They are
+// unloaded before the leak check of a sanitizer build runs, which then cannot see that the
+// memory was still in use. This hides what the engine's own threads leak too. SDL's X11 start-up
+// leaves some memory as well.
+extern "C" const char* __lsan_default_suppressions() {
+    return "leak:pthread_once\nleak:asan_thread_start\nleak:SDL_InitSubSystem\n";
+}
+
+namespace odl::platform {
+
+namespace {
+
+std::runtime_error sdl_error() {
+    return std::runtime_error(std::string("SDL: ") + SDL_GetError());
+}
+
+} // namespace
+
+Sdl::Sdl() {
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        throw sdl_error();
+    }
+}
+
+Sdl::~Sdl() {
+    SDL_Quit();
+}
+
+Window::Window(const char* title, VkExtent2D size)
+    : handle(SDL_CreateWindow(title, static_cast<int>(size.width), static_cast<int>(size.height),
+                              SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY)) {
+    if (handle == nullptr) {
+        throw sdl_error();
+    }
+}
+
+Window::~Window() {
+    SDL_DestroyWindow(handle);
+}
+
+VkExtent2D Window::pixels() const {
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSizeInPixels(handle, &width, &height);
+    return {static_cast<std::uint32_t>(std::max(width, 0)), static_cast<std::uint32_t>(std::max(height, 0))};
+}
+
+float aspect(VkExtent2D size) {
+    return size.height == 0 ? 1.0F : static_cast<float>(size.width) / static_cast<float>(size.height);
+}
+
+render::DeviceOptions for_window(render::DeviceOptions options, const Window& window) {
+    Uint32 extension_count = 0;
+    const char* const* extensions = SDL_Vulkan_GetInstanceExtensions(&extension_count);
+    if (extensions == nullptr) {
+        throw sdl_error();
+    }
+    options.instance_extensions.assign(extensions, extensions + extension_count);
+    options.make_surface = [&window](VkInstance instance) {
+        VkSurfaceKHR surface = VK_NULL_HANDLE;
+        if (!SDL_Vulkan_CreateSurface(window.handle, instance, nullptr, &surface)) {
+            throw sdl_error();
+        }
+        return surface;
+    };
+    return options;
+}
+
+std::filesystem::path default_import_dir() {
+    char* folder = SDL_GetPrefPath("", "open-dlords");
+    if (folder == nullptr) {
+        throw std::runtime_error("no folder for the imported data; give one with --import-dir");
+    }
+    const std::filesystem::path path = formats::path_of(folder) / "imported";
+    SDL_free(folder);
+    return path;
+}
+
+} // namespace odl::platform

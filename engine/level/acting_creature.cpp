@@ -53,6 +53,8 @@ constexpr float time_to_come_out = 1.0F;
 constexpr float hears_steps_within = 4096.0F;
 constexpr float hears_steps_in_the_open_within = 8192.0F;
 constexpr float time_to_come_to = 0.1F;
+// How long a dead one lies there (1.5C `0041ba50`).
+constexpr float time_to_lie = 5.0F;
 // Scripts that the game's code names (1.5C `00449fb0`): once the character has got up, the one
 // has it go about at once, and the other has it stay where it is.
 constexpr std::int32_t script_of_mimics = 139;
@@ -107,7 +109,29 @@ void ActingCreature::wake() {
     behaviour_.has_target = true;
 }
 
+void ActingCreature::die() {
+    until_gone_ = time_to_lie;
+    behaviour_.has_target = false;
+    walk_.stay();
+    gait_.reset();
+    start(creature_action::die);
+}
+
+void ActingCreature::flinch(float seconds) {
+    until_recovered_ = std::max(until_recovered_, seconds);
+    gait_.reset();
+    start(creature_action::flinch);
+}
+
+void ActingCreature::put(const Vec3& feet) {
+    walk_.position = feet;
+    height_ = feet.y;
+}
+
 bool ActingCreature::speak() {
+    if (dead()) {
+        return false;
+    }
     const float beside_it = distance_ - std::max(record_radius_ - least_radius, 0.0F);
     return script_ && script_->speak({beside_it, in_sight_});
 }
@@ -212,6 +236,7 @@ bool ActingCreature::is_near_enough(const Member& member) const {
 
 void ActingCreature::choose_way(const Surroundings& around, const std::optional<Vec3>& destination) {
     const auto& paths = around.paths;
+    walk_.goes_after = pursues_ ? std::optional(first_party_member) : std::nullopt;
     if (pursues_) {
         if (walk_.go_to(around.member->eyes(), paths)) {
             return;
@@ -263,6 +288,10 @@ std::size_t ActingCreature::gait() const {
 }
 
 void ActingCreature::update(float seconds, const Surroundings& around) {
+    if (until_gone_) {
+        *until_gone_ -= seconds;
+        return;
+    }
     if (gone() || (behaviour_.mode == Behaviour::dormant && !script_ && !comes_out_by_itself_)) {
         return;
     }
@@ -272,6 +301,10 @@ void ActingCreature::update(float seconds, const Surroundings& around) {
     }
     come_to(seconds, around);
     if (behaviour_.mode == Behaviour::dormant || behaviour_.mode == Behaviour::waking) {
+        return;
+    }
+    if (until_recovered_ > 0.0F) {
+        until_recovered_ -= seconds;
         return;
     }
     if (behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores && around.member) {

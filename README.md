@@ -1,3 +1,9 @@
+## AI usage disclaimer
+
+I have extensively used AI assistance (Specifically, Claude Fable 5.2 and Claude Opus 5.6) to decompile and analyse the original games and write the engine code.
+If knowing this makes you uncomfortable, feel free to ignore this project.
+This is a hobby project of mine about a somewhat obscure game from two decades ago that I wanted to understand and enhance.
+
 # open-dlords
 
 An open-source reimplementation of the engine behind *Dungeon Lords* (Heuristic Park, 2005),
@@ -7,7 +13,9 @@ Steam Edition.
 The goals are better performance, native Windows, macOS and Linux builds, the ability to mix
 parts of the two releases (rules, UI, content), and eventually better graphics and modding.
 
-**Status: early reverse-engineering.** Nothing is playable yet. See [docs/roadmap.md](docs/roadmap.md).
+**Status: early.** One member of the party can walk about in the game's world, with its
+creatures, doors and effects around it. There is no fighting, no dialogue and no sound yet.
+See [docs/roadmap.md](docs/roadmap.md).
 
 ## You need your own copy of the game
 
@@ -17,10 +25,10 @@ executables. Every tool here reads the files of a game install you own.
 
 ## Building
 
-Requirements: a C++20 compiler, CMake 3.24 or newer, and Ninja. The viewer also needs the
-Vulkan headers and loader, `glslc`, SDL 3 and GLM; without them everything else is built.
-CMake fetches the Vulkan Memory Allocator for the viewer and doctest for the tests, unless
-they are installed.
+Requirements: a C++20 compiler, CMake 3.24 or newer, and Ninja. The game and the viewer also
+need the Vulkan headers and loader, `glslc`, SDL 3 and GLM; without them everything else is
+built. CMake fetches the Vulkan Memory Allocator for those two and doctest for the tests,
+unless they are installed.
 
 ```sh
 cmake --preset dev
@@ -44,6 +52,15 @@ export DLORDS_STEAM_DIR="/path/to/steamapps/common/Dungeon Lords"
 ctest imports each install once for those tests, into the build directory, and removes the
 import when they are done.
 
+## Playing
+
+```sh
+build/dev/game/open-dlords "/path/to/Dungeon Lords"
+```
+
+The keys and the options are in
+[docs/systems/party-movement.md](docs/systems/party-movement.md#the-game-program).
+
 ## Layout
 
 | Path | Contents |
@@ -52,13 +69,15 @@ import when they are done.
 | `engine/data` | The engine's own data files (`odl::data`) |
 | `engine/importer` | One-time import of the data that the original executables build in code (`odl::importer`) |
 | `engine/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
-| `engine/level` | What the game draws of a level's files, and what goes on in a level or on the overworld: creatures, props, doors and scene logic (`odl::level`) |
+| `engine/level` | What the game draws of a level's files, and what goes on in a level or on the overworld: the party, creatures, props, doors and scene logic (`odl::level`) |
 | `engine/terrain` | What the game draws of the overworld's files, and its ground for those that walk on it (`odl::terrain`) |
 | `engine/sky` | The stars, the moon and the clouds as the game makes them, and the rules of the Steam release's sky of models (`odl::sky`) |
 | `engine/assets` | Loading an installed game: its files, tables, models with their animations, levels as its segments place them, textures and scene logic (`odl::assets`) |
-| `engine/camera` | The field of view of the game's camera (`odl::camera`) |
+| `engine/camera` | The game's camera: its field of view, and how it follows the party (`odl::camera`) |
 | `engine/render` | Drawing with Vulkan (`odl::render`) |
+| `engine/platform` | The window that is drawn in, by SDL (`odl::platform`) |
 | `engine/scene` | A level or the overworld as it goes on and as it is drawn: its lights, the poses of what moves, its effects and its sky, and the overworld's blocks as the camera nears them (`odl::scene`) |
+| `game` | The game itself, `open-dlords`: its keys, its options and what it plays |
 | `tools/dltool` | Command-line inspector and extractor built on the readers |
 | `tools/dlview` | Viewer that shows a model the way the game draws it and plays its animations, those of a creature's body included, or a level with its walls, their lightmaps, its props, monsters with what they wear and hold and the texture swaps on their bodies, and items in the level's light and the light the props paint on the walls, to fly through, or the ground, the water, the scenery, the towns, the monsters and the items of the overworld |
 | `tools/inventory.py` | Compares a Collector's Edition and a Steam install file by file |
@@ -82,7 +101,8 @@ module includes a header of a module it does not use.
 - [How the game draws a level](docs/systems/level-drawing.md)
 - [How the game draws the overworld](docs/systems/terrain-drawing.md)
 - [How the game draws the sky](docs/systems/sky-drawing.md)
-- [How the game's camera sees](docs/systems/camera.md)
+- [How the party gets about, and how to play](docs/systems/party-movement.md)
+- [How the game's camera sees, and how it follows the party](docs/systems/camera.md)
 - [How the game animates a creature](docs/systems/creature-animation.md)
 - [What a creature does by itself](docs/systems/creature-behaviour.md)
 - [How the game animates a prop](docs/systems/prop-animation.md)

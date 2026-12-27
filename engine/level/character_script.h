@@ -59,6 +59,7 @@ public:
         bool runs = false;
         bool flees = false;
         bool gone = false;
+        bool cannot_be_hurt = false;
     };
 
     // The member of the party, as the character has them before it.

@@ -3,6 +3,7 @@
 #include "engine/assets/install.h"
 #include "engine/assets/model_library.h"
 #include "engine/assets/tables.h"
+#include "engine/camera/follow.h"
 #include "engine/data/segment_table.h"
 #include "engine/effects/effect_lives.h"
 #include "engine/formats/terrain.h"
@@ -58,6 +59,9 @@ public:
     void stream(const glm::dvec3& camera, std::size_t most);
     // Waits for all of them.
     void load_whole_view(const glm::dvec3& camera);
+    // Puts the member there whom the player leads: see `level::Simulation::lead`. Once, and not
+    // without a simulation.
+    void lead(std::size_t body, const formats::Vec3& feet, float heading);
     // Has all go on for the last `seconds`, with a member of the party there or without.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<level::Member>& member);
     // To be called inside the render pass, once per frame.
@@ -72,7 +76,10 @@ public:
     const level::Simulation* simulation() const { return simulation_ ? &*simulation_ : nullptr; }
     Effects& effects() { return effects_; }
     const Effects& effects() const { return effects_; }
+    // The ground.
     effects::Obstacle obstacle() const;
+    // For a camera: the props of the loaded blocks among them. Until something moves.
+    camera::Barriers barriers() const;
     // By the hour and the weather, for a camera at a position.
     level::Fog fog(const glm::dvec3& camera) const;
     bool has_water() const { return has_water_; }
@@ -137,6 +144,14 @@ private:
         std::vector<Piece> pieces{};
     };
 
+    // The member whom the player leads, as it is drawn.
+    struct Leader {
+        terrain::SceneryProp shown;
+        glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
+        model::AnimationSet animations;
+        model::Pose pose{};
+    };
+
     std::optional<terrain::ScenerySource> scenery_source(const assets::ModelLibrary* models);
     // Makes the monsters that act, and gives what these play.
     Cast populate(const assets::ModelLibrary& models);
@@ -148,7 +163,10 @@ private:
     void settle(std::uint32_t block, terrain::Monsters monsters);
     // Shows the monsters where they are now.
     void show_inhabitants(const glm::dvec3& camera);
-    void place(terrain::SceneryProp& monster, const Inhabitant& inhabitant) const;
+    void show_leader();
+    // Puts one where it is now, with the ground's shade there. `centre` is that of its bounding
+    // sphere, in model space.
+    void place(terrain::SceneryProp& monster, const level::Creature& creature, const glm::vec4& centre) const;
     const level::Actor& actor_of(const Inhabitant& inhabitant) const {
         return simulation_->actors()[inhabitant.actor];
     }
@@ -159,6 +177,7 @@ private:
 
     const assets::Install& install_;
     const assets::Tables& tables_;
+    const assets::ModelLibrary* models_;
     const bool steam_release_;
     const terrain::Rules rules_;
     const terrain::PartyLight party_light_;
@@ -179,6 +198,7 @@ private:
     std::optional<SegmentLogic> logic_;
     // What the monsters collide with of the props are those of the loaded blocks.
     std::optional<level::Simulation> simulation_;
+    std::optional<Leader> leader_;
     // The monsters of the loaded blocks that inhabitants are placed on.
     std::map<std::uint32_t, terrain::Monsters> inhabited_;
     std::map<std::size_t, model::AnimationSet> body_animations_;

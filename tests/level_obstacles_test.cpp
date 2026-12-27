@@ -584,3 +584,37 @@ TEST_CASE("a creature that something stops stands, and tries again a second late
     CHECK(started.back() == level::creature_action::walk);
     CHECK(flat_distance(creature.position(), at) > 1000.0F);
 }
+
+TEST_CASE("a line stops at the side of a prop that is nearest, whichever way that faces") {
+    Obstacles obstacles;
+    SolidProp post;
+    post.body = Body{100.0F, 500.0F};
+    post.centre = {1000.0F, 0.0F, 0.0F};
+    post.radius = 100.0F;
+    SolidProp board;
+    board.triangles = {{2000.0F, 0.0F, -500.0F}, {2000.0F, 1000.0F, -500.0F}, {2000.0F, 0.0F, 500.0F}};
+    board.centre = {2000.0F, 0.0F, 0.0F};
+    board.radius = 500.0F;
+    const auto meets = [&](const Vec3& from, const Vec3& to) { return obstacles.meets_a_prop(from, to); };
+    for (const auto& props : {std::vector{board, post}, std::vector{post, board}}) {
+        obstacles.set_props(3, props);
+        const auto nearest = meets({0.0F, 200.0F, 0.0F}, {3000.0F, 200.0F, 0.0F});
+        REQUIRE(nearest);
+        CHECK(nearest->x == doctest::Approx(900.0F));
+        CHECK(nearest->y == doctest::Approx(200.0F));
+    }
+
+    // Over the post, and onto its top.
+    const auto at_the_board = meets({0.0F, 600.0F, -300.0F}, {3000.0F, 600.0F, -300.0F});
+    REQUIRE(at_the_board);
+    CHECK(at_the_board->x == doctest::Approx(2000.0F));
+    CHECK(meets({3000.0F, 600.0F, -300.0F}, {1500.0F, 600.0F, -300.0F}).has_value());
+    const auto on_the_top = meets({1000.0F, 900.0F, 0.0F}, {1000.0F, 100.0F, 0.0F});
+    REQUIRE(on_the_top);
+    CHECK(on_the_top->y == doctest::Approx(500.0F));
+
+    CHECK(!meets({0.0F, 900.0F, 400.0F}, {3000.0F, 900.0F, 400.0F}));
+    CHECK(!meets({0.0F, 200.0F, 0.0F}, {800.0F, 200.0F, 0.0F}));
+    CHECK(!meets({1000.0F, 200.0F, 0.0F}, {1500.0F, 200.0F, 0.0F}));
+    CHECK(!meets({1000.0F, 700.0F, 0.0F}, {1000.0F, 600.0F, 0.0F}));
+}

@@ -15,9 +15,11 @@
 #include "engine/formats/text.h"
 #include "engine/level/creature_animation.h"
 #include "engine/model/playback.h"
+#include "engine/platform/window.h"
 #include "engine/render/device.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/targets.h"
+#include "engine/scene/view.h"
 #include "engine/sky/sky_models.h"
 
 #include <SDL3/SDL.h>
@@ -257,16 +259,6 @@ glm::vec3 parse_position(std::string_view text) {
             number<float>(text.substr(second + 1), "a position")};
 }
 
-fs::path default_import_dir() {
-    char* folder = SDL_GetPrefPath("", "open-dlords");
-    if (folder == nullptr) {
-        throw std::runtime_error("no folder for the imported data; give one with --import-dir");
-    }
-    const fs::path path = formats::path_of(folder) / "imported";
-    SDL_free(folder);
-    return path;
-}
-
 std::optional<Options> parse(const std::vector<std::string_view>& args) {
     Options options;
     std::vector<std::string_view> names;
@@ -441,7 +433,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     options.game_dir = fs::path(names[0]);
     options.model = names.size() == 2 ? std::string(names[1]) : std::string();
     if (options.import_dir.empty() && !(options.level && options.no_props)) {
-        options.import_dir = default_import_dir();
+        options.import_dir = platform::default_import_dir();
     }
     return options;
 }
@@ -596,7 +588,7 @@ public:
     }
 
     void draw(VkCommandBuffer commands, VkExtent2D extent) const {
-        auto view = orbit_.view(aspect(extent));
+        auto view = orbit_.view(platform::aspect(extent));
         view.leaves = model::leaf_sway_at(wind_seconds);
         renderer_.draw(commands, extent, view, instances_);
     }
@@ -814,7 +806,7 @@ int shoot(const Options& options, const Models& models, std::size_t index,
         renderer.advance(still_frame);
     }
     const auto draw = [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); };
-    const auto image = target.render(draw, background);
+    const auto image = target.render(draw, scene::background);
     formats::write_file(*options.shot, formats::encode_png(image));
     std::cout << "wrote " << formats::text_of(*options.shot) << " with " << device.name() << '\n';
     if (options.frames) {
@@ -822,7 +814,7 @@ int shoot(const Options& options, const Models& models, std::size_t index,
             renderer.advance(seconds);
             stage.advance(seconds);
         };
-        time_frames(target, *options.frames, advance, draw, background);
+        time_frames(target, *options.frames, advance, draw, scene::background);
     }
     return finish(device);
 }
@@ -834,9 +826,9 @@ int show(const Options& options, const Models& models, std::size_t index,
     constexpr float zoom_per_notch = 1.1F;
     constexpr std::size_t page = 25;
 
-    const Sdl sdl;
-    const Window window(options.size);
-    const render::Device device(for_window(options.device, window));
+    const platform::Sdl sdl;
+    const platform::Window window("dlview", options.size);
+    const render::Device device(platform::for_window(options.device, window));
     std::cout << "drawing with " << device.name() << std::endl;
     render::WindowTarget target(device, window.pixels());
     render::ModelRenderer renderer(device, target.render_pass());
@@ -965,7 +957,7 @@ int show(const Options& options, const Models& models, std::size_t index,
         }
         last = now;
         const bool drawn = target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, background);
+            [&](VkCommandBuffer commands, VkExtent2D extent) { stage.draw(commands, extent); }, scene::background);
         if (!drawn) {
             SDL_Delay(20);
         }
@@ -978,13 +970,6 @@ int show(const Options& options, const Models& models, std::size_t index,
 }
 
 } // namespace
-
-// Mesa's drivers keep a little memory that they take once, or on threads of their own. They are
-// unloaded before the leak check of a sanitizer build runs, which then cannot see that the
-// memory was still in use. Nothing here starts a thread. SDL's X11 start-up leaves some as well.
-extern "C" const char* __lsan_default_suppressions() {
-    return "leak:pthread_once\nleak:asan_thread_start\nleak:SDL_InitSubSystem\n";
-}
 
 int main(int argc, char** argv) {
     try {

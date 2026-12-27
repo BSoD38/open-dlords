@@ -261,8 +261,14 @@
       one now, which is written again each time the other release is started
 - [x] Terrain and BSP rendering, animation, and the collision and pathfinding of creatures
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
-- [ ] Movement and collision of the party, and doors that push or stop for what is in their
-      way
+- [x] The game's own program, `open-dlords`, in which the player leads one member of the
+      party ([systems/party-movement.md](systems/party-movement.md#the-game-program))
+- [x] Movement and collision of the party, the camera that follows it, and doors that push,
+      crush or wait for who is in their way
+      ([systems/party-movement.md](systems/party-movement.md))
+- [ ] Ladders, ledges, and the moves of the party that take a skill
+- [ ] Going from level to level and to the overworld as the events have it, and events that
+      move doors one by one
 - [x] Seamless overworld: stream terrain segments on a background thread, so crossing a
       segment boundary never pauses play the way the original's "Loading" stall does
 - [ ] Script VM, dialogue, quests, inventory, saves
@@ -298,6 +304,10 @@
       towards its skeleton's own pose just before the change
       ([systems/creature-animation.md](systems/creature-animation.md#blending)). That was
       read from the code and is still to be seen in the running game
+- [ ] A setting that has a door that crushed somebody go back and stay there. In the original
+      it comes again and again, so a creature that is stuck in a doorway can be crushed to
+      death. The game's program can already do it, with the option `--doors-give-up`
+      ([systems/party-movement.md](systems/party-movement.md#doors))
 - [ ] A setting that has a model or a particle lit by the two strongest lights alone, chosen
       anew each frame, as the original does. Here every light in reach lights it
       ([systems/model-drawing.md](systems/model-drawing.md#what-the-code-here-does))

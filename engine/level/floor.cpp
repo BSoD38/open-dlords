@@ -108,15 +108,10 @@ std::optional<Met> first_solid(const LevelBsp& bsp, std::int32_t node, const Vec
     return first_solid(bsp, split.children[from_the_front ? 1 : 0], crossing, to, Crossed{plane, from_the_front});
 }
 
-// Where a trace through open space ends: where it hits the solid of a model, or at its end.
-struct Way {
-    Vec3 end;
-    bool hit_solid = false;
-};
+} // namespace
 
-Way trace_through(const LevelBsp& bsp, const Vec3& from, const Vec3& to, Placements placements) {
-    float share = 1.0F;
-    bool hit_solid = false;
+Sweep sweep(const LevelBsp& bsp, const Vec3& from, const Vec3& to, Placements placements) {
+    Sweep way{to, 1.0F, std::nullopt};
     for (std::size_t i = 0; i < bsp.models.size(); ++i) {
         const Vec3 start = in_the_hull(bsp, i, from, placements);
         const Vec3 end = in_the_hull(bsp, i, to, placements);
@@ -127,11 +122,25 @@ Way trace_through(const LevelBsp& bsp, const Vec3& from, const Vec3& to, Placeme
         const auto& plane = *met->plane->plane;
         const float at_start = dot(start, plane.normal) - plane.distance;
         const float at_end = dot(end, plane.normal) - plane.distance;
-        const float rest = met->plane->from_the_front ? rest_before_a_plane : -rest_before_a_plane;
-        share = std::min(share, std::clamp((rest - at_start) / (at_end - at_start), 0.0F, 1.0F));
-        hit_solid = true;
+        const float side = met->plane->from_the_front ? 1.0F : -1.0F;
+        const float share =
+            std::clamp((side * rest_before_a_plane - at_start) / (at_end - at_start), 0.0F, 1.0F);
+        if (!way.normal || share < way.share) {
+            const auto normal = plane.normal * side;
+            way.share = share;
+            way.normal = i < placements.size() ? placements[i].to_world(normal) - placements[i].translation : normal;
+        }
     }
-    return {between(from, to, share), hit_solid};
+    way.end = between(from, to, way.share);
+    return way;
+}
+
+bool passes_through(const LevelBsp& bsp, std::size_t model, const ModelPlacement& placement, const Vec3& from,
+                    const Vec3& to) {
+    const auto& origin = bsp.models[model].origin;
+    return first_solid(bsp, bsp.models[model].head_nodes[object_clip_hull], placement.to_model(from) - origin,
+                       placement.to_model(to) - origin, std::nullopt)
+        .has_value();
 }
 
 std::optional<Vec3> out_of_the_solid(const LevelBsp& bsp, const Vec3& position, Placements placements) {
@@ -154,8 +163,6 @@ std::optional<Vec3> out_of_the_solid(const LevelBsp& bsp, const Vec3& position, 
     return std::nullopt;
 }
 
-} // namespace
-
 bool in_open_space(const LevelBsp& bsp, const Vec3& point) {
     return !bsp.models.empty() &&
            contents_at(bsp, bsp.models.front().head_nodes[object_clip_hull], point, std::greater<>{}) ==
@@ -168,15 +175,14 @@ std::optional<Vec3> resting_position(const LevelBsp& bsp, const Vec3& position,
     if (!start) {
         return std::nullopt;
     }
-    const Vec3 lifted =
-        trace_through(bsp, *start, {start->x, start->y + lift_before_a_fall, start->z}, placements).end;
+    const Vec3 lifted = sweep(bsp, *start, {start->x, start->y + lift_before_a_fall, start->z}, placements).end;
     float lowest = std::numeric_limits<float>::max();
     for (const auto& model : bsp.models) {
         lowest = std::min(lowest, model.origin.y + model.mins.y);
     }
     const auto fall =
-        trace_through(bsp, lifted, {lifted.x, std::min(lowest, lifted.y) - under_the_level, lifted.z}, placements);
-    return fall.hit_solid ? std::optional(fall.end) : std::nullopt;
+        sweep(bsp, lifted, {lifted.x, std::min(lowest, lifted.y) - under_the_level, lifted.z}, placements);
+    return fall.normal ? std::optional(fall.end) : std::nullopt;
 }
 
 } // namespace odl::level

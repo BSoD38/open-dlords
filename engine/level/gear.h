@@ -28,6 +28,7 @@ enum Socket : std::uint8_t {
 
 // The game numbers the monsters it places from here, after the party.
 inline constexpr std::uint32_t first_placed_creature = 8;
+inline constexpr std::uint32_t first_party_member = 0;
 
 inline constexpr std::size_t max_worn = 10;
 inline constexpr std::size_t max_attachments = 16;

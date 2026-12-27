@@ -1,0 +1,195 @@
+# How the party gets about
+
+How a member of the party that the player leads walks, runs, jumps, falls and swims, what it
+collides with, and what a door does to those in its way. Read in the executable of the
+Collector's Edition (1.5C); addresses are its own. The Steam release's was not compared.
+
+Lengths are in world units, 16 to a unit of a level's files, and angles in units of 1024 to
+the full turn. A member faces along (sin heading, 0, cos heading).
+
+- `odl::level::PartyMovement` and [`collision.h`](../../engine/level/collision.h) follow this
+  page, and the [game](#the-game-program) is played with them.
+- [The camera](camera.md#following-the-party) has a page of its own.
+
+## The commands
+
+The game keeps a table of its commands (`00602ff8`), with the keys they are bound to unless
+the player changes them.
+
+| Command | Keys |
+|---|---|
+| Forward, back | W and S, Up and Down |
+| Left, right | A and D, Left and Right |
+| Turn to the left, to the right | Numpad 4 and 6 |
+| Look up, down | Page Up and Page Down |
+| Jump | Space, Numpad 0 |
+| Run | Either Shift: one press to run, another to walk (`00415810`) |
+| Action | Numpad 1 |
+| Block | Numpad 3 |
+| Swing the camera round the member | Delete, End; or the mouse with Control held |
+| Camera nearer, farther | Numpad +, −; or the wheel |
+
+Forward and back held together cancel each other, and so do left and right. Two presses of
+forward within 300 ms set a flag of their own, for a move that takes a skill.
+
+The mouse turns the member by 1.2 units for each count to the side, and its look by 0.6 for
+each count up or down (`004376d0`). The game shares a count out over the next seven frames.
+The keys turn it by 192 units a second, and its look by 128. The look goes from 192 units up
+to 224 down. A member that jumps does not turn until it lands.
+
+## On foot
+
+The speeds are of one that has no skill in it (`00490ad0`), in units a second:
+
+| | Speed |
+|---|---|
+| Forward | 2688 |
+| Forward, running | 4704 |
+| Back | 1056 |
+| Sideways | 1650 |
+| Sideways while going forward or back | 825 |
+
+A speed eases towards the one that is asked for: the difference shrinks by a factor of e in a
+fifth of a second. It starts at 480 at least, so that a member sets off at once.
+
+Going up a slope the way over the ground is shorter by the cosine of the slope. Going down it
+is so in a level, and not on the overworld. Ground steeper than 45 degrees does not hold a
+member, who slides down it, faster and faster over half a second, up to 5,800 a second.
+
+A step up of 768 or less is taken without slowing. The member is there at once, and is drawn
+up to 192 lower and catches up, so that stairs do not jolt it.
+
+## Jumps and falls
+
+A member that walks or stands rises by 2560 a second and goes forward at 2688, even one that
+stood. One that runs rises by 3200 and goes forward at 6350. The drop sets in with the jump:
+
+```
+drop after t seconds = C × 4/3 × t³
+```
+
+with `C` 3277 for a jump, 2662 for one from a run, and 12288 for a fall without a jump. A
+jump is therefore 750 units high, or 1170 from a run. While it rises, the member's speed
+eases towards that of the jump; after that, towards nothing. A head that meets something ends
+the jump, and a fall begins.
+
+A member can jump from the ground and from up to 256 above it. In the air it steps up onto
+what is no more than 384 over its feet.
+
+A fall looks like one, action 153's, once it is deeper than 512. A landing plays an action of
+its own, and a harder one after more than 2048.
+
+## In water
+
+A member swims where the water comes up to 0.8 of its height, at 0.66 of the speeds above,
+and goes up or down with its look. Under water it sinks by 500 a second, and at the surface
+it rises until 0.8 of it is under. A jump lifts it by 3072 a second, which shrinks by a
+factor of e in half a second.
+
+Lava holds a member up: it stands 16 over the surface.
+
+## Collisions
+
+Each frame the game moves every body by its speed and then sees where it may be
+(`00542dd0`):
+
+- **Walls.** In a level two lines go along the way, one from the feet and one from the top of
+  the head (`00416170`, `00406e90`). Where the first of them meets a wall the body slides on
+  along it, up to six planes to a step. So what sticks out between the feet and the head, or
+  is narrower than the body, does not stop it, and a shoulder goes into a wall that the
+  middle walks along.
+- **Props and creatures.** They have the solids that
+  [creatures](creature-behaviour.md#collisions) collide with. A body that is in one is pushed
+  out to the side: it is the one that moves that gives way.
+- **The overworld** has the ground instead of walls, and the party stays 256 from its edge.
+
+## Doors
+
+An event moves a door a little each frame (`0045ae10`), and before each move the game looks
+who would be in it (`00452400`, `0050be50`):
+
+- A door that **slides** takes along who stands on it, as a lift, and pushes who is in its
+  way. When there is no room to push somebody into, the door does not move: it has crushed
+  them. It goes all the way back, and then comes again, for as long as they stand there.
+- A door that **rotates** waits until its way is clear.
+
+Being crushed costs hit points, once in half a second at most (`00497f80`): a roll of one die
+of five sides, plus 1. Six doors of one level, which the code names by their ids, take three
+dice of six sides, plus 12. A creature that was placed with another option of its record
+loses 1000; which records have it was not settled. It goes for creatures and the party alike.
+
+What a creature does when it is hurt, and dies, is in
+[creature-behaviour.md](creature-behaviour.md#hurt).
+
+## What the code here does
+
+`odl::level::PartyMovement` moves one member by what the player asks for, which is a
+`Steering`. `odl::level::PartyMember` is one with the animations it plays, and
+`odl::level::Simulation` has one of them lead: it steers it, moves the doors with regard to
+who is in the way, and has creatures notice it. The same goes for a level and the overworld.
+
+It goes by the time, not by the frame, in steps of a sixtieth of a second at most. So a jump
+goes equally far at any frame rate, and the mouse turns the member at once. A frame
+counts for 100 ms at most, as in the game, so that a pause of the program moves nobody far.
+
+Not as in the game:
+
+- The leader has the body and the speeds of one without any skill, for as long as characters
+  cannot be made. It therefore cannot dodge, or jump back or sideways, and loses no hit
+  points.
+- It does not climb ladders, nor pull itself up a ledge. A jump in the water takes it onto a
+  bank instead, one that is no higher than the jump goes.
+- Its body does not turn while it goes sideways.
+- Somebody whom a door pushes does not push others.
+- The doors of a level still open and shut all at once.
+- The option `--doors-give-up` has a door that crushed somebody go back and stay there.
+  Without it a creature that is stuck in a doorway is crushed until it dies, as in the game.
+
+One that falls out of a level, through a crack between two of its walls, is put back where it
+last stood after 65,536 units.
+
+## The game program
+
+`open-dlords` plays the game that is installed in a folder. So far one member of the party
+walks about, on the overworld or in a level, with creatures, doors, scene logic and effects
+going on around it.
+
+```sh
+open-dlords "/path/to/Dungeon Lords"
+open-dlords "/path/to/Dungeon Lords" --level Inn21
+```
+
+Without `--level` it starts on the overworld, at the first of its
+[arrivals](../formats/segment-table.md). CMake builds it with
+[the viewer](../viewer.md#building), and it reads the same [import](../viewer.md#the-import).
+
+| Option | Does |
+|---|---|
+| `--level <name>` | Starts in a level of the game, by the name of its file without `.bsp` |
+| `--hour <0-24>` | The time of the day |
+| `--doors-give-up` | A door that somebody blocks goes back and stays there |
+| `--size <W>x<H>` | Size of the window |
+| `--import-dir <dir>` | Where the data imported from the game's executable is kept |
+| `--device <name>` | Part of the name of the GPU to use |
+| `--validate` | Has Vulkan's validation layer check every call |
+| `--frames <n>` | Exits after n frames |
+
+The keys are those of [the table](#the-commands), by where they are on a QWERTY keyboard. Of
+those that swing the camera or have it nearer it knows the mouse and the wheel alone, and
+there is no blocking yet. It has these besides:
+
+| Key | Does |
+|---|---|
+| Enter, left button | Uses what is ahead, or speaks to who is there |
+| F | Opens or shuts the doors of the level, all of them |
+| Escape | Leaves |
+
+Moving from level to level by the events is not built yet.
+
+## Open points
+
+- The Steam release's numbers.
+- The skills: what each adds to a speed, a jump or a fall, and the moves that take one.
+- What a fall costs.
+- Ladders and ledges.
+- Which creatures lose 1000 to a door.

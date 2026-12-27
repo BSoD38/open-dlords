@@ -136,6 +136,15 @@ public:
         report(left_out, "items left out, they cannot be made or their models shown");
     }
 
+    void add_leader() {
+        const auto& leader = *scene_.simulation_->leader();
+        cast_.add(leader);
+        if (auto* body = body_of(leader.body())) {
+            add(*body, level::transform_of(leader.drawn(), tables_.bodies), tables_.prop_lights.usual, nullptr);
+            start(std::nullopt, scene_.objects_.size() - 1);
+        }
+    }
+
 private:
     struct Loaded {
         // The whole drawable, until the renderer takes it.
@@ -253,7 +262,8 @@ private:
         }
     }
 
-    void start(std::size_t actor, std::size_t monster) {
+    // Without an actor, the leader.
+    void start(std::optional<std::size_t> actor, std::size_t monster) {
         const auto& sphere = scene_.lit_objects_[monster].sphere;
         const auto& object = scene_.objects_[monster];
         ActingMonster acting{actor, monster};
@@ -262,9 +272,13 @@ private:
             acting.centre = glm::inverse(render::ModelRenderer::axis_conversion() * object.transform) *
                             glm::vec4(centre.x, centre.y, centre.z, 1.0F);
         }
-        scene_.simulation_->actors()[actor].start(scene_.animations_of(object.model),
-                                                  sphere ? sphere->radius * level::world_units_per_level_unit : 0.0F,
-                                                  scene_.seconds_);
+        const auto& animations = scene_.animations_of(object.model);
+        if (actor) {
+            scene_.simulation_->actors()[*actor].start(
+                animations, sphere ? sphere->radius * level::world_units_per_level_unit : 0.0F, scene_.seconds_);
+        } else {
+            scene_.simulation_->leader()->start(animations, scene_.seconds_);
+        }
         scene_.acting_monsters_.push_back(std::move(acting));
     }
 
@@ -329,6 +343,9 @@ void LevelScene::load(assets::Level level, float doors) {
     simulation_.reset();
     level_ = std::move(level);
     const auto& place = level_.place;
+    if (place) {
+        level::mark_heavy(level_.doors, place->segment, place->number);
+    }
     logic_.emplace(install_, place ? std::optional(place->segment) : std::nullopt);
     simulation_.emplace(level_.bsp, level_.navigation, level::MovingDoors(level_.bsp, level_.doors, doors),
                         static_cast<std::uint32_t>(place ? place->number : 0), logic_->flags(), logic_->events());
@@ -352,6 +369,7 @@ void LevelScene::load_objects() {
     lit_objects_.clear();
     first_monster_ = 0;
     first_item_ = 0;
+    end_of_items_ = 0;
     moving_props_.clear();
     moving_monsters_.clear();
     animations_.clear();
@@ -370,10 +388,19 @@ void LevelScene::load_objects() {
         loading.add_monsters();
         first_item_ = objects_.size();
         loading.add_items();
+        end_of_items_ = objects_.size();
     }
     lasting_lights_ = lights_.size();
     find_lights_of_all();
     fade_lights(0.0F);
+}
+
+void LevelScene::lead(std::size_t body, const formats::Vec3& feet, float heading) {
+    simulation_->lead({body, feet, heading, tables_->actions});
+    Loading(*this).add_leader();
+    find_lights_of_all();
+    fade_lights(0.0F);
+    give_own_poses();
 }
 
 void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::optional<level::Member>& member) {
@@ -440,7 +467,7 @@ void LevelScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Camera&
 
     gather_lights(camera, bearer);
     if ((props_shown && prop_count() != 0) || (monsters_shown && monster_count() != 0) ||
-        (items_shown && item_count() != 0)) {
+        (items_shown && item_count() != 0) || objects_.size() != end_of_items_) {
         draw_objects(commands, extent, camera, to_clip, shown_fog);
     }
     if (water_shown) {
@@ -481,7 +508,7 @@ void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const
         }
     }
     for (const auto& monster : acting_monsters_) {
-        if (!simulation_->actors()[monster.actor].is_seen()) {
+        if (!is_seen(monster)) {
             visible[monster.object] = false;
         }
     }
@@ -494,7 +521,10 @@ void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const
     }
     drawn_.clear();
     for (std::size_t i = 0; i < objects_.size(); ++i) {
-        const bool wanted = i < first_monster_ ? props_shown : i < first_item_ ? monsters_shown : items_shown;
+        const bool wanted = i < first_monster_  ? props_shown
+                            : i < first_item_   ? monsters_shown
+                            : i < end_of_items_ ? items_shown
+                                                : true;
         if (!wanted || !visible[i]) {
             continue;
         }
@@ -551,6 +581,48 @@ effects::Obstacle LevelScene::obstacle() const {
         const auto reached = nearby(from * level_units_per_world_unit, end);
         return reached == end ? std::nullopt : std::optional(in_world_units(reached));
     };
+}
+
+const level::ActiveProp* LevelScene::active_prop(std::uint32_t object) const {
+    const auto props = simulation_->props();
+    const auto found =
+        std::ranges::find_if(props, [&](const level::ActiveProp& prop) { return prop.prop().object == object; });
+    return found != props.end() ? &*found : nullptr;
+}
+
+std::vector<LevelScene::PlacedProp> LevelScene::usable_props() const {
+    std::vector<PlacedProp> usable;
+    for (const auto& [object, sphere] : placed_props_) {
+        const auto* prop = active_prop(object);
+        const bool turns = prop != nullptr && prop->can_turn();
+        const auto& shown = turns ? prop->shown().sphere : sphere;
+        if (shown && (turns || std::as_const(*simulation_).can_use(object))) {
+            usable.push_back({object, level::BoundingSphere{in_world_units(shown->centre),
+                                                            shown->radius * level::world_units_per_level_unit}});
+        }
+    }
+    return usable;
+}
+
+void LevelScene::use(std::uint32_t object) {
+    if (simulation_->use(object, seconds_)) {
+        return;
+    }
+    const auto props = simulation_->props();
+    const auto found =
+        std::ranges::find_if(props, [&](const level::ActiveProp& prop) { return prop.prop().object == object; });
+    if (found != props.end() && found->can_turn()) {
+        found->turn(!found->on(), seconds_);
+    }
+}
+
+camera::Barriers LevelScene::barriers() const {
+    camera::Barriers barriers;
+    barriers.obstacle = nearest_of(obstacle(), simulation_->obstacles());
+    barriers.under_water = [&paths = simulation_->paths()](const formats::Vec3& place) {
+        return paths.liquid_at(place) != level::Liquid::None;
+    };
+    return barriers;
 }
 
 data::FogColour::Rgb LevelScene::fog_colour() const {
@@ -652,11 +724,12 @@ void LevelScene::place_level_models() {
 
 // Shows a monster where it has gone.
 void LevelScene::place(const ActingMonster& monster) {
-    auto& actor = simulation_->actors()[monster.actor];
-    if (!std::exchange(actor.moved, false)) {
+    if (monster.actor && !std::exchange(simulation_->actors()[*monster.actor].moved, false)) {
         return;
     }
-    const auto transform = glm::make_mat4(level::transform_of(actor.creature, tables_->bodies).data());
+    const auto creature =
+        monster.actor ? simulation_->actors()[*monster.actor].creature : simulation_->leader()->drawn();
+    const auto transform = glm::make_mat4(level::transform_of(creature, tables_->bodies).data());
     objects_[monster.object].transform = transform;
     auto& object = lit_objects_[monster.object];
     if (object.sphere) {
@@ -665,6 +738,10 @@ void LevelScene::place(const ActingMonster& monster) {
         object.sphere->centre = {centre.x, centre.y, centre.z};
         find_lights_of(object);
     }
+}
+
+bool LevelScene::is_seen(const ActingMonster& monster) const {
+    return !monster.actor || simulation_->actors()[*monster.actor].is_seen();
 }
 
 // Has the active props show the model that they do now.
@@ -709,7 +786,8 @@ void LevelScene::give_own_poses() {
         return playing != nullptr ? own_pose(model, *playing) : nullptr;
     };
     for (const auto& monster : acting_monsters_) {
-        const auto* playing = simulation_->actors()[monster.actor].playing();
+        const auto* playing = monster.actor ? simulation_->actors()[*monster.actor].playing()
+                                            : &simulation_->leader()->playing();
         auto& object = objects_[monster.object];
         object.pose = pose_of(playing, object.model);
         for (const auto index : monster.pieces) {

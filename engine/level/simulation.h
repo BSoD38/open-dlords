@@ -5,6 +5,7 @@
 #include "engine/level/active_prop.h"
 #include "engine/level/actor.h"
 #include "engine/level/doors.h"
+#include "engine/level/party_member.h"
 #include "engine/level/scene_events.h"
 #include "engine/level/walking.h"
 #include "engine/level/world_flags.h"
@@ -37,6 +38,14 @@ public:
     // Those of the level that are drawn. Gives for each of `props()` its index among them.
     std::vector<std::size_t> add_props(std::span<const ModelledProp> props);
 
+    // Puts the member there whom the player leads. The creatures then mind that one and no other.
+    void lead(PartyMember leader);
+    // What the leader is to do from the next update on. It turns and jumps once.
+    void steer(const Steering& steering) { steering_ = steering; }
+    // Null without one.
+    PartyMember* leader() { return leader_ ? &*leader_ : nullptr; }
+    const PartyMember* leader() const { return leader_ ? &*leader_ : nullptr; }
+
     // Has all go on for the last `seconds` before `now`, with a member of the party there or without.
     void update(float seconds, double now, const std::optional<Member>& member);
 
@@ -44,6 +53,8 @@ public:
     bool use(std::uint32_t object, double now);
     bool can_use(std::uint32_t object) const;
     void open_doors(bool open) { doors_.open(open); }
+    // See `MovingDoors::blocked_try_again`.
+    void set_blocked_doors_try_again(bool wanted) { doors_.blocked_try_again = wanted; }
 
     std::span<Actor> actors() { return actors_; }
     std::span<const Actor> actors() const { return actors_; }
@@ -54,9 +65,13 @@ public:
     bool doors_moved() const { return doors_moved_; }
     // What creatures collide with. The props of the overworld's blocks come and go here.
     Obstacles& obstacles() { return obstacles_; }
+    const Obstacles& obstacles() const { return obstacles_; }
+    const Paths& paths() const { return paths_; }
 
 private:
     void step(float seconds, double now, const std::optional<Member>& member);
+    void move_doors(float seconds);
+    Clearance clear_the_way(const Door& door, const std::vector<ModelPlacement>& next, const formats::Vec3& by);
     void run_events(const std::optional<Member>& member);
     void see_to_the_outcome(double now);
     void move_solids(float seconds, double now);
@@ -76,6 +91,8 @@ private:
     std::vector<ActiveProp> props_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
+    std::optional<PartyMember> leader_;
+    Steering steering_;
 };
 
 } // namespace odl::level

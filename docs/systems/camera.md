@@ -1,9 +1,10 @@
-# How the game's camera sees
+# How the game's camera sees, and how it follows the party
 
 Read in the executable of the Collector's Edition (1.5C); addresses are its own. The Steam
 release does the same with another number: [the two releases](#the-two-releases).
 
-`odl::camera` follows this page; [the viewer](../viewer.md#the-camera) looks through it.
+`odl::camera` follows this page; [the viewer](../viewer.md#the-camera) and
+[the game](party-movement.md#the-game-program) look through it.
 
 ## The perspective
 
@@ -46,6 +47,46 @@ not been read.
 | 16 to 10 | 77.3° | 53.1° |
 | 16 to 9 | 77.3° | 48.5° |
 
+## Following the party
+
+While the party walks the camera stays behind the member that the player leads and over it
+(`0051c1c0`). Lengths are in world units and angles in units of 1024 to the full turn. The
+Steam release's was not compared.
+
+It goes round a **focus**, 1580 over the member's feet, at the distance the player has set:
+2432 at first, and from 1024 to 8192. It is behind the member by the member's heading and
+over the focus by its look. When the member looks up, the camera goes down by half of that
+angle only, so that it does not end in the ground. It looks at the member, at 0.825 of its
+height.
+
+Nothing of that happens at once. Each part closes in on where it is to be, and the difference
+shrinks by a factor of e in this many seconds:
+
+| Part | Seconds |
+|---|---|
+| The direction it stands in | 0.125 |
+| How high it stands | 0.083 |
+| The distance the player sets | 0.13 |
+| The distance it has | 0.25; 0.07 on a lift |
+| Its place | 0.07; 0.036 on a lift |
+| How far up or down it looks | 0.04; 0.25 on the overworld's ground |
+
+On its first frame, and when the member is more than 16,384 from where it was, it is where it
+is to be at once.
+
+- **Something in the way.** The game goes along five lines from the focus to the camera's
+  place, one to the middle and one to each corner of what it sees, 200 off. Walls, doors and
+  props stop them, and the camera stays in front of the nearest hit. The nearer it is than it
+  is to be, the higher it and its focus go, by 768 at most, so that it looks over the
+  member's shoulder and not into its back.
+- **A ceiling** over the member lowers the focus: the way up to it is looked at from 512 over
+  the feet.
+- **The ground** of the overworld keeps it 256 above.
+- **Water.** It stays 200 from the surface, on the side of the focus.
+- **Swinging.** Keys, or the mouse with Control held, turn it round the member. Once they are
+  let go it swings back, by a tenth a frame. While it swings it is farther away, by 1024 at
+  most.
+
 ## The two releases
 
 The Steam release has the same arithmetic (`00476e40`) and a zoom of 1.3. Its loader
@@ -72,8 +113,10 @@ Nothing here widens the field of view on a wide screen. A setting that keeps the
 field of view of a 4 to 3 screen and shows more at the sides is for
 [later](../roadmap.md#phase-4-beyond-parity).
 
+`odl::camera::FollowCamera` follows a member of the party. What it does goes by the time,
+where some of the game's goes by the frame, so it moves alike at any frame rate. It does not
+yet know that a member is on a lift.
+
 ## Open points
 
-- Where the camera is and where it looks while the party walks: how far behind and above, how
-  it rotates, and what it does at a wall.
 - What sets the flag for the keys that change the zoom.

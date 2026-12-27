@@ -57,8 +57,10 @@
 #include "engine/level/moving_light.h"
 #include "engine/level/prop_animation.h"
 #include "engine/level/obstacles.h"
+#include "engine/level/party_movement.h"
 #include "engine/level/props.h"
 #include "engine/level/scene_events.h"
+#include "engine/level/simulation.h"
 #include "engine/level/walking.h"
 #include "engine/level/water.h"
 #include "engine/model/animation.h"
@@ -3348,9 +3350,198 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
     }
 }
 
+namespace {
+
+// What creatures collide with of the props of a game's levels.
+class SolidPropsOfLevels {
+public:
+    explicit SolidPropsOfLevels(const std::filesystem::path& root)
+        : kinds_(RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size)),
+          models_(odl::data::ModelTable::parse(
+              read_file(imported_from(root) / odl::data::ModelTable::file_name))),
+          folder_(find_file_ignoring_case(root, "grn_model").value()) {}
+
+    std::vector<odl::level::SolidProp> of(const LevelObjects& objects, const LevelBsp& bsp) {
+        std::vector<odl::level::SolidProp> solid;
+        for (const auto& prop : odl::level::placed_props(objects, kinds_, models_, bsp).props) {
+            const auto& drawable = drawable_of(prop.model);
+            if (prop.hidden || !drawable) {
+                continue;
+            }
+            if (auto made = odl::level::solid_prop(PropRecord::parse(kinds_.record(prop.kind)), prop.position,
+                                                   *drawable, drawable->initial_pose(), prop.transform)) {
+                solid.push_back(std::move(*made));
+            }
+        }
+        return solid;
+    }
+
+private:
+    const std::optional<odl::model::Drawable>& drawable_of(std::size_t model) {
+        const auto [found, is_new] = drawables_.try_emplace(model);
+        if (is_new &&
+            find_file_ignoring_case(folder_, odl::data::ModelTable::opened_file(models_.models[model].file))) {
+            found->second = prop_drawable(folder_, models_, model);
+        }
+        return found->second;
+    }
+
+    RecordTable kinds_;
+    odl::data::ModelTable models_;
+    std::filesystem::path folder_;
+    std::map<std::size_t, std::optional<odl::model::Drawable>> drawables_;
+};
+
+} // namespace
+
+RELEASE_TEST_CASE("game data: a member of the party gets about in every level, and never into its walls") {
+    using odl::formats::Vec3;
+    using odl::level::world_units_per_level_unit;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        SolidPropsOfLevels solid_props(root);
+        std::size_t starts = 0;
+        std::size_t moved = 0;
+        std::size_t jumps = 0;
+        std::size_t swims = 0;
+        std::size_t falls = 0;
+        std::size_t put_back = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
+            odl::level::Obstacles obstacles;
+            obstacles.set_props(0, solid_props.of(LevelObjects::parse(read_companion(path, "bol")), bsp));
+            const odl::level::Paths paths(bsp, navigation, obstacles);
+            const auto& world = bsp.models.front();
+            std::minstd_rand random;
+            for (std::size_t i = 0; i < navigation.nodes.size(); i += 1 + navigation.nodes.size() / 12) {
+                const auto& waypoint = navigation.nodes[i];
+                const Vec3 bottom{waypoint.position.x, world.mins.y, waypoint.position.z};
+                if (std::ranges::all_of(waypoint.links,
+                                        [](std::int16_t to) { return to == LevelNavigation::none; }) ||
+                    !odl::level::sweep(bsp, waypoint.position, bottom).normal) {
+                    continue;
+                }
+                CAPTURE(i);
+                const auto start = waypoint.position * world_units_per_level_unit;
+                odl::level::PartyMovement member(start, static_cast<float>(random() % 1024),
+                                                 odl::level::member_at(start).body);
+                ++starts;
+                bool in_a_wall = false;
+                float farthest = 0.0F;
+                float longest_step = 0.0F;
+                odl::level::Steering steering;
+                for (int step = 0; step < 600; ++step) {
+                    if (step % 30 == 0) {
+                        const auto wish = random() % 16;
+                        steering = {};
+                        steering.forward = wish < 12;
+                        steering.back = wish == 12;
+                        steering.left = wish % 5 == 0;
+                        steering.right = wish % 7 == 0;
+                        steering.runs = wish % 2 == 0;
+                        steering.jumps = wish % 3 == 0;
+                        steering.turn = static_cast<float>(random() % 400) - 200.0F;
+                        jumps += steering.jumps;
+                    }
+                    const auto before = member.feet();
+                    member.update(1.0F / 30.0F, steering, paths);
+                    steering.turn = 0.0F;
+                    steering.jumps = false;
+                    const auto feet = member.feet();
+                    // Here and there the hull has a crack beside a wall. One that falls out of the level is
+                    // put back where it stood.
+                    if (feet.y - before.y > 32768.0F) {
+                        ++put_back;
+                        continue;
+                    }
+                    longest_step = std::max(longest_step, std::hypot(feet.x - before.x, feet.z - before.z));
+                    farthest = std::max(farthest, length(feet - start));
+                    falls += member.landed_after().value_or(0.0F) > 512.0F;
+                    swims += member.swims();
+                    const auto at = feet * (1.0F / world_units_per_level_unit);
+                    in_a_wall = in_a_wall || odl::level::sweep(bsp, at, at).share == 0.0F;
+                }
+                const auto end = member.feet() * (1.0F / world_units_per_level_unit);
+                for (const int axis : {0, 1, 2}) {
+                    CHECK(component(end, axis) >= component(world.mins, axis));
+                    CHECK(component(end, axis) <= component(world.maxs, axis));
+                }
+                CAPTURE(start.x / world_units_per_level_unit);
+                CAPTURE(start.y / world_units_per_level_unit);
+                CAPTURE(start.z / world_units_per_level_unit);
+                CHECK(!in_a_wall);
+                CHECK(farthest > 512.0F);
+                // Out of a prop at the most.
+                CHECK(longest_step < 1500.0F);
+                moved += farthest > 2048.0F;
+            }
+        }
+        CHECK(starts > 400);
+        CHECK(moved > starts * 95 / 100);
+        CHECK(jumps > 1000);
+        CHECK(swims > 1000);
+        CHECK(falls > 1000);
+        CHECK(put_back <= 2);
+    }
+}
+
+RELEASE_TEST_CASE("game data: no door of a level shuts on a member of the party that stands in its way") {
+    using odl::formats::Vec3;
+    using odl::level::Door;
+    using odl::level::world_units_per_level_unit;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto actions = odl::data::ActionTable::parse(
+            read_file(imported_from(root) / odl::data::ActionTable::file_name));
+        std::size_t stood_in = 0;
+        std::size_t pushed = 0;
+        std::size_t kept_open = 0;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
+            for (const auto& door : odl::level::doors_of(bsp)) {
+                CAPTURE(door.model);
+                const auto& model = bsp.models[door.model];
+                const Vec3 middle{(model.mins.x + model.maxs.x) / 2.0F + model.origin.x,
+                                  (model.mins.y + model.maxs.y) / 2.0F + model.origin.y,
+                                  (model.mins.z + model.maxs.z) / 2.0F + model.origin.z};
+                odl::level::MovingDoors doors(bsp, {door}, 1.0F);
+                const auto open = doors.placements();
+                const auto floor = odl::level::sweep(bsp, middle, {middle.x, middle.y - 200.0F, middle.z}, open);
+                if (floor.share == 0.0F || !floor.normal) {
+                    continue;
+                }
+                ++stood_in;
+                odl::level::WorldFlags flags;
+                odl::level::Simulation simulation(bsp, navigation, std::move(doors), 1, flags, nullptr);
+                const auto start = floor.end * world_units_per_level_unit;
+                simulation.lead({30, start, 0.0F, actions});
+                simulation.open_doors(false);
+                double now = 0.0;
+                bool shut_on_it = false;
+                for (int i = 0; i < 300; ++i) {
+                    now += 1.0 / 30.0;
+                    simulation.update(1.0F / 30.0F, now, std::nullopt);
+                    const auto feet = simulation.leader()->movement.feet() * (1.0F / world_units_per_level_unit);
+                    shut_on_it = shut_on_it ||
+                                 odl::level::sweep(bsp, feet, feet, simulation.doors().placements()).share == 0.0F;
+                }
+                CHECK(!shut_on_it);
+                pushed += length(simulation.leader()->movement.feet() - start) > 1.0F;
+                kept_open += simulation.doors().placements() != std::vector<odl::level::ModelPlacement>(bsp.models.size());
+            }
+        }
+        CHECK(stood_in > 300);
+        CHECK(pushed > 100);
+        CHECK(kept_open > 200);
+    }
+}
+
 RELEASE_TEST_CASE("game data: the creatures of every level that are awake go about it, round all that is in their way, "
                   "and none gets stuck") {
-    using odl::data::ModelTable;
     using odl::data::SegmentTable;
     using odl::formats::Vec3;
     using odl::level::ActingCreature;
@@ -3363,18 +3554,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
         const auto segments = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
         const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
         const auto scripts = NpcPak::parse(read_file(root / "NPCDATA.PAK"));
-        const auto prop_kinds = RecordTable::parse(read_file(root / "D6PROP.DAT"), PropRecord::size);
-        const auto models = ModelTable::parse(read_file(imported / ModelTable::file_name));
-        const auto folder = find_file_ignoring_case(root, "grn_model");
-        REQUIRE(folder);
-        std::map<std::size_t, std::optional<odl::model::Drawable>> drawables;
-        const auto drawable_of = [&](std::size_t model) -> const std::optional<odl::model::Drawable>& {
-            const auto [found, is_new] = drawables.try_emplace(model);
-            if (is_new && find_file_ignoring_case(*folder, ModelTable::opened_file(models.models[model].file))) {
-                found->second = prop_drawable(*folder, models, model);
-            }
-            return found->second;
-        };
+        SolidPropsOfLevels solid_props(root);
 
         std::size_t dormant = 0;
         std::size_t statues = 0;
@@ -3391,18 +3571,7 @@ RELEASE_TEST_CASE("game data: the creatures of every level that are awake go abo
             const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
             const auto objects = LevelObjects::parse(read_companion(path, "bol"));
             odl::level::Obstacles obstacles;
-            std::vector<odl::level::SolidProp> solid;
-            for (const auto& prop : odl::level::placed_props(objects, prop_kinds, models, bsp).props) {
-                const auto& drawable = drawable_of(prop.model);
-                if (prop.hidden || !drawable) {
-                    continue;
-                }
-                if (auto made = odl::level::solid_prop(PropRecord::parse(prop_kinds.record(prop.kind)), prop.position,
-                                                       *drawable, drawable->initial_pose(), prop.transform)) {
-                    solid.push_back(std::move(*made));
-                }
-            }
-            obstacles.set_props(0, std::move(solid));
+            obstacles.set_props(0, solid_props.of(objects, bsp));
             const odl::level::Paths paths(bsp, navigation, obstacles);
             std::int32_t number = 0;
             for (const auto& segment : segments.segments) {

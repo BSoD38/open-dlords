@@ -328,8 +328,8 @@ whole steps: the amount is rounded to the nearest, and a door asked to move by l
 a step does not move at all, as a slow one is in every frame that is short enough. A rotating
 door whose `d6maxmove` is 1024 or −1024 rotates on by the amount whichever way it is asked to
 go, in the direction of the sign, and its place is wrapped into one turn. Before it moves a
-door the routine looks at the creatures and props near it: a door pushes some of them along
-and stops for others. That part was read in outline only.
+door the routine looks who is near it, and pushes them, takes them along or waits:
+[party-movement.md](party-movement.md#doors).
 
 What moves doors is the game's events, by a few
 [instructions](../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod) that are
@@ -633,13 +633,12 @@ It does not yet draw:
 
 - The moving lights of the objects that an event sets circling: no event is run yet.
 - Water as a device without shaders draws it.
-- Doors pushing what is in their way, or stopping for it.
 - Only what is visible: every wall of the level is drawn in every frame.
 
 ## Open points
 
 - How the game tells that a door is visible (`0040b960`).
-- What a door does to the creatures and props in its way, and which of them stop it.
+- What a door does to the props in its way.
 - A bit for each vertex of a face, kept with the level, which the face routine copies to the
   vertex before clipping.
 - What makes a level ask for the choice of a mip level.
