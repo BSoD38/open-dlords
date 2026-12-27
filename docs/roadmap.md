@@ -174,6 +174,12 @@
 - [x] Creatures colliding with each other and with the props, and finding their way around
       them on a thread of its own
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#collisions))
+- [x] Dormant creatures waking as in the game: by events, out of the ground, by their scripts
+      and by being spoken to
+      ([systems/creature-behaviour.md](systems/creature-behaviour.md#waking))
+- [x] Creatures noticing the party and going after it, with the camera of the standalone
+      viewer for the party
+      ([systems/creature-behaviour.md](systems/creature-behaviour.md#noticing))
 - [ ] A character with what it wears, each piece a model of its own attached to the body's
       bones
 - [x] Standalone viewer: the walls of a level with their textures

@@ -26,6 +26,8 @@ constexpr std::uint16_t right_shoulder = 8;
 constexpr std::uint16_t left_shoulder = 9;
 // The variant of the body that a pair of shoulder pieces worn on the upper arms shows.
 constexpr std::uint16_t on_the_upper_arms = 6;
+// Weapons of any other kind shoot or are thrown.
+constexpr std::uint16_t melee_weapon = 0;
 // The kind of key or special item that is a gem.
 constexpr std::uint16_t gem = 1;
 // The kind of jewellery that is a belt.
@@ -128,6 +130,19 @@ std::vector<std::uint16_t> rolled_gear(const MonsterRecord& record, const Roll& 
         items.resize(max_worn);
     }
     return items;
+}
+
+float weapon_reach(const MonsterRecord& record, std::span<const std::uint16_t> worn, const data::ItemTable& items) {
+    for (const auto& piece : record.gear) {
+        if ((piece.placement != in_the_right_hand && piece.placement != ranged) ||
+            std::ranges::find(worn, piece.item) == worn.end() || piece.item > items.count()) {
+            continue;
+        }
+        if (const auto& weapon = items.item(piece.item); weapon.category == ItemRecord::Weapon) {
+            return static_cast<float>(weapon.kind == melee_weapon ? weapon.reach : weapon.range);
+        }
+    }
+    return 0.0F;
 }
 
 std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<const std::uint16_t> worn,

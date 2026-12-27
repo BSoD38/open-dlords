@@ -2,6 +2,7 @@
 
 #include "engine/formats/data_tables.h"
 #include "engine/formats/vec3.h"
+#include "engine/level/doors.h"
 #include "engine/model/drawable.h"
 #include "engine/model/pose.h"
 
@@ -9,6 +10,8 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace odl::level {
@@ -23,6 +26,8 @@ struct Body {
 };
 
 Body body_of(const formats::MonsterRecord& kind);
+// Of one that collides with nothing too.
+float height_of(const formats::MonsterRecord& kind);
 Body body_of(const formats::PropRecord& kind);
 
 // A prop that creatures collide with, in world units.
@@ -36,9 +41,11 @@ struct SolidProp {
     float radius = 0;
 };
 
-// Nothing for a prop that nothing collides with. `transform` is its world transform.
+// Of a prop whose model is in `pose`. Nothing for one that nothing collides with. `transform` is
+// its world transform.
 std::optional<SolidProp> solid_prop(const formats::PropRecord& kind, const formats::Vec3& position,
-                                    const model::Drawable& drawable, const model::Matrix& transform);
+                                    const model::Drawable& drawable, const model::Pose& pose,
+                                    const model::Matrix& transform);
 
 // Part of the outline, seen from above, of what stands in a creature's way: all that is nearer
 // than `radius` to the line between two points.
@@ -51,23 +58,31 @@ struct Obstacle {
     float distance_to(const formats::Vec3& place) const;
 };
 
-// What the creatures of a level or of the overworld collide with: each other and the props. A
-// copy shares the props, so that a search on another thread can have one of its own.
+// What the creatures of a level or of the overworld collide with besides its walls: each other,
+// the props and the doors. A copy shares all but the creatures, so that a search on another
+// thread can have one of its own.
 class Obstacles {
 public:
     // The props of a level, or of a block of the overworld, in place of those it had.
     void set_props(std::uint32_t block, std::vector<SolidProp> props);
     void drop_props(std::uint32_t block) { blocks_.erase(block); }
     bool has_props(std::uint32_t block) const { return blocks_.contains(block); }
+    // Where the models of the level are, as `placements` gives them.
+    void set_doors(std::vector<ModelPlacement> placements) {
+        doors_ = std::make_shared<const std::vector<ModelPlacement>>(std::move(placements));
+    }
     // Puts the creature of a number at a position.
     void set_creature(std::uint32_t number, const Body& body, const formats::Vec3& position);
+    void drop_creature(std::uint32_t number) { creatures_.erase(number); }
 
+    // None while each model is where the file has it.
+    std::span<const ModelPlacement> doors() const { return *doors_; }
     // The highest surface of a prop at a point, among those no higher than `most`.
     std::optional<float> surface_at(float x, float z, float most) const;
     // What a creature at `feet` would walk into within `reach` of its body. It steps onto what
-    // reaches no higher than `highest_step` over its feet. Without `props` only the other creatures.
+    // reaches no higher than `highest_step` over its feet, or than half its radius if that is more.
     std::vector<Obstacle> around(std::uint32_t number, const Body& body, const formats::Vec3& feet,
-                                 float highest_step, float reach, bool props = true) const;
+                                 float highest_step, float reach) const;
 
 private:
     struct Block {
@@ -82,6 +97,7 @@ private:
     };
 
     std::map<std::uint32_t, std::shared_ptr<const Block>> blocks_;
+    std::shared_ptr<const std::vector<ModelPlacement>> doors_ = std::make_shared<const std::vector<ModelPlacement>>();
     std::map<std::uint32_t, Creature> creatures_;
 };
 

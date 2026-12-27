@@ -3,6 +3,9 @@
 #include "engine/level/creature_animation.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
 
 namespace odl::level {
 
@@ -12,11 +15,48 @@ using formats::MonsterRecord;
 using formats::Vec3;
 
 constexpr float time_between_choices = 1.0F;
+// Between when it finds no way to its target and when it looks for one again.
+constexpr float time_between_tries = 0.5F;
 // A creature that strolls sets out again before it is quite there.
 constexpr float almost_there = 1024.0F;
 constexpr float time_to_stand = 0.25F;
 // World units a second.
 constexpr float climbing_speed = 2048.0F;
+
+// What a creature sees (1.5C `004957e0`). Units of angle count to either side.
+constexpr float time_between_looks = 0.1F;
+constexpr std::uint32_t looks_at_once = 8;
+constexpr float farthest_seen = 49152.0F;
+constexpr float half_the_view = 288.0F;
+constexpr float noticed_from_behind = 4096.0F;
+// It forgets a target that is farther away and that it no longer notices when it finds no way there.
+constexpr float worth_waiting_for = 24576.0F;
+
+// It breaks into a run from this far away, and walks the rest.
+constexpr float runs_from = 4096.0F;
+constexpr float walks_from = 1536.0F;
+constexpr float time_between_runs = 4.0F;
+// A kind that never runs stalks its target only when it is nearer than this, a big one from twice as far.
+constexpr float stalks_from = 4096.0F;
+constexpr std::array<std::size_t, 14> big_bodies{8, 16, 25, 35, 36, 40, 44, 63, 69, 72, 73, 74, 79, 83};
+
+// How near it goes (1.5C `0053ae90`, and `0049a0b6` for one that only wants to talk).
+constexpr float least_radius = 512.0F;
+constexpr float hit_through = 1024.0F;
+constexpr float talking_distance = 2560.0F;
+constexpr float next_to_it = 64.0F;
+
+// One that hides is this far under the ground with its head, and rises by so many world units a second.
+constexpr float deep_enough = 512.0F;
+constexpr float rising_speed = 768.0F;
+constexpr float time_to_come_out = 1.0F;
+constexpr float hears_steps_within = 4096.0F;
+constexpr float hears_steps_in_the_open_within = 8192.0F;
+constexpr float time_to_come_to = 0.1F;
+// Scripts that the game's code names (1.5C `00449fb0`): once the character has got up, the one
+// has it go about at once, and the other has it stay where it is.
+constexpr std::int32_t script_of_mimics = 139;
+constexpr std::int32_t script_that_stays = 93;
 
 Medium medium_of(const MonsterRecord& kind) {
     if ((kind.flags & MonsterRecord::Amphibious) != 0) {
@@ -29,7 +69,16 @@ Medium medium_of(const MonsterRecord& kind) {
 
 ActingCreature::ActingCreature(const Creature& creature, const MonsterRecord& kind, float radius,
                                std::optional<CharacterScript> script)
-    : script_(std::move(script)), can_run_((kind.flags & MonsterRecord::NeverRuns) == 0) {
+    : script_(std::move(script)), tall_(height_of(kind)),
+      record_radius_(kind.radius > 0 ? static_cast<float>(kind.radius) : least_radius), reach_(creature.reach),
+      can_run_((kind.flags & MonsterRecord::NeverRuns) == 0),
+      stalks_from_afar_(std::ranges::find(big_bodies, creature.body) != big_bodies.end()),
+      hunts_((kind.flags & MonsterRecord::Hunts) != 0), hides_(creature.hides),
+      comes_out_by_itself_(creature.comes_out_by_itself), depth_(creature.hides ? tall_ + deep_enough : 0.0F),
+      until_look_(time_between_looks * static_cast<float>(creature.number % looks_at_once) / looks_at_once),
+      doing_(creature.action) {
+    behaviour_.mode = creature.dormant ? Behaviour::dormant : Behaviour::goes_about;
+    behaviour_.provoked = !script_;
     walk_.position = creature.position;
     height_ = creature.position.y;
     walk_.heading = creature.heading;
@@ -41,67 +90,222 @@ ActingCreature::ActingCreature(const Creature& creature, const MonsterRecord& ki
     walk_.medium = medium_of(kind);
 }
 
-std::optional<Vec3> ActingCreature::destination(const Paths& paths, std::int32_t level) const {
+void ActingCreature::start(std::size_t action) {
+    if (action != creature_action::stand || doing_ != action) {
+        doing_ = action;
+        action_ = action;
+    }
+}
+
+void ActingCreature::wake() {
+    if (behaviour_.mode != Behaviour::dormant) {
+        return;
+    }
+    hides_ = false;
+    behaviour_.mode = depth_ > 0.0F ? Behaviour::waking : Behaviour::goes_about;
+    behaviour_.stays_awake_in_place = false;
+    behaviour_.has_target = true;
+}
+
+bool ActingCreature::speak() {
+    const float beside_it = distance_ - std::max(record_radius_ - least_radius, 0.0F);
+    return script_ && script_->speak({beside_it, in_sight_});
+}
+
+void ActingCreature::finish(std::size_t action) {
+    if (action != creature_action::get_up || behaviour_.mode != Behaviour::dormant || !script_) {
+        return;
+    }
+    switch (script_->number()) {
+    case script_of_mimics:
+        behaviour_.mode = Behaviour::goes_about;
+        behaviour_.stays_awake_in_place = false;
+        break;
+    case script_that_stays: behaviour_.mode = Behaviour::stays; break;
+    default:
+        behaviour_.mode = Behaviour::waking;
+        until_awake_ = time_to_come_to;
+        break;
+    }
+}
+
+void ActingCreature::look(float seconds, const Surroundings& around) {
+    if (!around.member) {
+        distance_ = std::numeric_limits<float>::infinity();
+        in_sight_ = false;
+        in_front_ = false;
+        behaviour_.has_target = false;
+        return;
+    }
+    const Vec3 feet{walk_.position.x, height_, walk_.position.z};
+    distance_ = length(around.member->middle() - Vec3{feet.x, feet.y + tall_ / 2.0F, feet.z});
+    const float aside = heading_towards(feet, around.member->feet) - walk_.heading;
+    in_front_ = std::abs(std::remainder(aside, heading_units_per_turn)) < half_the_view;
+    until_look_ -= seconds;
+    if (until_look_ <= 0.0F) {
+        until_look_ = time_between_looks;
+        in_sight_ = distance_ <= farthest_seen &&
+                    around.paths.sees(feet, tall_, around.member->feet, around.member->body.height);
+    }
+}
+
+bool ActingCreature::notices() const { return in_sight_ && (in_front_ || distance_ < noticed_from_behind); }
+
+std::optional<Vec3> ActingCreature::destination(const Surroundings& around) const {
     const auto& destination = script_ ? script_->orders().destination : std::nullopt;
-    if (!destination || destination->level != level) {
+    if (!destination || destination->level != around.level) {
         return std::nullopt;
     }
     if (!destination->waypoint) {
         return destination->position;
     }
-    const auto waypoint = paths.with_id(*destination->waypoint);
-    return waypoint ? std::optional(paths.position(*waypoint)) : std::nullopt;
+    const auto waypoint = around.paths.with_id(*destination->waypoint);
+    return waypoint ? std::optional(around.paths.position(*waypoint)) : std::nullopt;
 }
 
-void ActingCreature::choose_way(const Paths& paths, const std::optional<Vec3>& destination, std::minstd_rand& random) {
+void ActingCreature::follow_script(float seconds, const Surroundings& around, const std::optional<Vec3>& sent_to) {
+    const bool sent_away = script_->orders().destination && !sent_to;
+    const auto at_destination = [&](float range) {
+        return !sent_away && (sent_to ? walk_.distance_to(*sent_to) : walk_.left_to_go()) <= range;
+    };
+    const auto member =
+        around.member ? std::optional(CharacterScript::Member{distance_, in_sight_, notices()}) : std::nullopt;
+    script_->update(seconds, {behaviour_, around.flags, around.random, at_destination, member});
+    if (!gait_) {
+        if (const auto asked = script_->take_action()) {
+            start(*asked);
+        }
+    }
+}
+
+void ActingCreature::come_to(float seconds, const Surroundings& around) {
+    const float hears_within =
+        around.level == the_open ? hears_steps_in_the_open_within : hears_steps_within;
+    if (behaviour_.mode == Behaviour::dormant && comes_out_by_itself_ && around.member &&
+        walk_.distance_to(around.member->feet) <= hears_within) {
+        wake();
+        until_awake_ = time_to_come_out;
+    }
+    if (behaviour_.mode != Behaviour::waking) {
+        return;
+    }
+    until_awake_ -= seconds;
+    depth_ = std::max(depth_ - rising_speed * seconds, 0.0F);
+    if (until_awake_ <= 0.0F && depth_ <= 0.0F) {
+        behaviour_.mode = behaviour_.stays_awake_in_place ? Behaviour::stays : Behaviour::goes_about;
+    }
+}
+
+bool ActingCreature::is_near_enough(const Member& member) const {
+    const float away = walk_.distance_to(member.feet);
+    if (!behaviour_.provoked) {
+        return away < talking_distance;
+    }
+    if (!in_sight_) {
+        return false;
+    }
+    const bool as_high = height_ - reach_ <= member.feet.y + member.body.height &&
+                         member.feet.y <= height_ + tall_ + reach_;
+    const float strikes_within = std::max(record_radius_, least_radius) + least_radius + reach_ - hit_through;
+    return (as_high && away < strikes_within) || away <= walk_.body.radius + member.body.radius + next_to_it;
+}
+
+void ActingCreature::choose_way(const Surroundings& around, const std::optional<Vec3>& destination) {
+    const auto& paths = around.paths;
+    if (pursues_) {
+        if (walk_.go_to(around.member->eyes(), paths)) {
+            return;
+        }
+        until_choice_ = time_between_tries;
+        behaviour_.has_target = distance_ <= worth_waiting_for || hunts_ || notices();
+        return;
+    }
     if (destination) {
         if (!walk_.on_its_way() && walk_.distance_to(*destination) > Walk::arrival) {
             walk_.go_to(*destination, paths);
         }
         return;
     }
-    const bool strolls =
-        !script_ || (script_->orders().mode == CharacterScript::goes_about && !script_->orders().destination);
+    const bool strolls = behaviour_.mode == Behaviour::goes_about && !behaviour_.has_target &&
+                         !(script_ && script_->orders().destination);
     if (!strolls || walk_.left_to_go() >= almost_there) {
         return;
     }
     const auto from = paths.nearest(walk_.eyes(), walk_.medium);
-    if (const auto to = from ? paths.stroll(*from, walk_.medium, random) : std::nullopt) {
+    if (const auto to = from ? paths.stroll(*from, walk_.medium, around.random) : std::nullopt) {
         walk_.go_to(paths.position(*to), paths);
     }
 }
 
-void ActingCreature::update(float seconds, const Paths& paths, std::int32_t level, std::minstd_rand& random) {
-    if (script_) {
-        const auto sent_to = destination(paths, level);
-        const bool sent_away = script_->orders().destination && !sent_to;
-        script_->update(
-            seconds,
-            [&](float range) {
-                return !sent_away && (sent_to ? walk_.distance_to(*sent_to) : walk_.left_to_go()) <= range;
-            },
-            random);
-        walk_.runs = can_run_ && script_->orders().runs;
-        if (!gait_) {
-            action_ = script_->take_action();
-        }
+void ActingCreature::choose_pace() {
+    if (!can_run_) {
+        return;
     }
+    if (script_ && (script_->orders().runs || script_->orders().flees)) {
+        walk_.runs = true;
+    } else if (!pursues_) {
+        walk_.runs = false;
+    } else if (!walk_.runs) {
+        walk_.runs = distance_ >= runs_from && until_running_ <= 0.0F;
+    } else if (distance_ < walks_from) {
+        walk_.runs = false;
+        until_running_ = time_between_runs;
+    }
+}
+
+std::size_t ActingCreature::gait() const {
+    if (walk_.runs) {
+        return creature_action::run;
+    }
+    const bool stalks =
+        fights() && (can_run_ || distance_ < (stalks_from_afar_ ? 2.0F * stalks_from : stalks_from));
+    return stalks ? creature_action::stalk : creature_action::walk;
+}
+
+void ActingCreature::update(float seconds, const Surroundings& around) {
+    if (gone() || (behaviour_.mode == Behaviour::dormant && !script_ && !comes_out_by_itself_)) {
+        return;
+    }
+    look(seconds, around);
+    if (script_) {
+        follow_script(seconds, around, destination(around));
+    }
+    come_to(seconds, around);
+    if (behaviour_.mode == Behaviour::dormant || behaviour_.mode == Behaviour::waking) {
+        return;
+    }
+    if (behaviour_.mode == Behaviour::goes_about && behaviour_.provoked && !behaviour_.ignores && around.member) {
+        const bool keeps_it = behaviour_.has_target && distance_ <= farthest_seen;
+        behaviour_.has_target = hunts_ || keeps_it || notices();
+    }
+    move(seconds, around, destination(around));
+}
+
+void ActingCreature::move(float seconds, const Surroundings& around, const std::optional<Vec3>& sent_to) {
+    const bool pursues = behaviour_.has_target && around.member && behaviour_.mode == Behaviour::goes_about &&
+                         (behaviour_.provoked || !sent_to);
     if (walk_.speed > 0.0F) {
-        const auto sent_to = destination(paths, level);
         until_choice_ -= seconds;
-        if (sent_to != sent_to_) {
+        until_running_ -= seconds;
+        if (sent_to != sent_to_ || pursues != pursues_) {
             sent_to_ = sent_to;
+            pursues_ = pursues;
             walk_.stay();
             until_choice_ = 0.0F;
         }
-        if (until_choice_ <= 0.0F) {
+        if (pursues && is_near_enough(*around.member)) {
+            walk_.stay();
+        } else if (until_choice_ <= 0.0F) {
             until_choice_ = time_between_choices;
-            choose_way(paths, sent_to, random);
+            choose_way(around, sent_to);
+        } else if (pursues) {
+            walk_.follow(around.member->eyes());
         }
+        choose_pace();
     }
     const bool on_its_way = walk_.on_its_way();
     if (on_its_way) {
-        const bool patient = walk_.update(seconds, paths);
+        const bool patient = walk_.update(seconds, around.paths);
         const float climbed = climbing_speed * seconds;
         height_ += std::clamp(walk_.position.y - height_, -climbed, climbed);
         if (!walk_.on_its_way()) {
@@ -109,10 +313,9 @@ void ActingCreature::update(float seconds, const Paths& paths, std::int32_t leve
         }
     }
     if (on_its_way && !walk_.held()) {
-        const auto gait = walk_.runs ? creature_action::run : creature_action::walk;
-        if (gait_ != gait) {
-            gait_ = gait;
-            action_ = gait;
+        if (gait_ != gait()) {
+            gait_ = gait();
+            start(*gait_);
         }
         until_standing_ = time_to_stand;
         return;
@@ -121,10 +324,15 @@ void ActingCreature::update(float seconds, const Paths& paths, std::int32_t leve
         until_standing_ -= seconds;
         if (until_standing_ <= 0.0F) {
             gait_.reset();
-            action_ = creature_action::stand;
+            start(creature_action::stand);
         }
     }
-    if (!on_its_way && script_ && script_->orders().facing) {
+    if (on_its_way) {
+        return;
+    }
+    if (behaviour_.has_target && around.member) {
+        walk_.turn_to(heading_towards(walk_.position, around.member->feet), seconds);
+    } else if (script_ && script_->orders().facing) {
         walk_.turn_to(*script_->orders().facing, seconds);
     }
 }

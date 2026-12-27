@@ -621,17 +621,18 @@ TEST_CASE("the monsters placed on a block are put on its ground, each as its kin
         CHECK(before.monsters[0].position.z == corner - 1);
         CHECK(terrain::placed_monsters_of(placements, 0, grid, tables, everywhere_40).monsters.empty());
     }
-    SUBCASE("one of a kind that is not seen, or that hides in the ground, is made and not drawn") {
+    SUBCASE("one of a kind that is not seen is made and not drawn, but one that hides in the ground may come out") {
         asked.clear();
         const auto hidden = terrain::placed_monsters_of(
             std::vector{placed_monster(2, {100, 0, 100}), placed_monster(3, {100, 0, 100}, {}, level::Hides),
                         placed_monster(3, {100, 0, 100}), placed_monster(1, {100, 0, 100}, {}, level::Hides)},
             block, grid, tables, everywhere_40);
-        CHECK(hidden.unseen == 2);
-        REQUIRE(hidden.monsters.size() == 2);
+        CHECK(hidden.unseen == 1);
+        REQUIRE(hidden.monsters.size() == 3);
         CHECK(hidden.monsters[0].kind == 3);
-        CHECK(hidden.monsters[1].kind == 1);
-        CHECK(asked == std::vector<std::size_t>{2, 1});
+        CHECK(hidden.monsters[1].kind == 3);
+        CHECK(hidden.monsters[2].kind == 1);
+        CHECK(asked == std::vector<std::size_t>{2, 2, 1});
     }
     SUBCASE("those the game's table lacks are refused, and those whose bodies cannot be had skipped") {
         const terrain::MonsterTables missing{monsters, bodies,

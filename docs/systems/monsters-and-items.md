@@ -33,8 +33,8 @@ That routine
 | `0x02` | It starts dead. No placed monster has the flag |
 | `0x04` | It fades in |
 | `0x08` | It stays where the record has it and is not set down |
-| `0x10` | It hides, if its record has flag `0x80000` and either spawn flag `0x40` is set or its segment has terrain: it is put under the ground, made unseen and started dormant |
-| `0x20` | On one that hides, leaves out a call that sets a time on the monster (`0048edc0`). What the time is for was not read |
+| `0x10` | It hides, if its record has flag `0x80000` and either spawn flag `0x40` is set or its segment has terrain: it is put under the ground, as deep as it is high and 512 world units more, made unseen and started dormant. It [comes out](creature-behaviour.md#waking) when somebody is near |
+| `0x20` | One that hides does not come out by itself (`0048edc0`), only by an event |
 | `0x40` | Lets a monster hide where there is no terrain |
 
 A monster whose record has flag `0x40` is made and not shown. The second option byte becomes
@@ -239,9 +239,9 @@ their own, on tables and floors of what is built there.
 `odl::level` has these rules:
 
 - `spawned` makes a creature of a record's numbers: its body, its position, its heading,
-  whether it is unseen, dormant or dead, and the action it starts with. `placed_creatures`
-  does so for the monsters of a level. Given the tables of the gear, both also say whether
-  the creature is mirrored and what it shows of what it wears.
+  whether it is unseen, hides, is dormant or dead, and the action it starts with.
+  `placed_creatures` does so for the monsters of a level. Given the tables of the gear, both
+  also say whether the creature is mirrored and what it shows of what it wears.
 - `rolled_gear` rolls the items of a record, `attachments_of` is the rule of the dressing
   with the hair of a body, `texture_swaps_of` that of the texture swaps on a body, and
   `mirrored` that of the mirroring. The game rolls with its own random numbers. Here the
@@ -276,8 +276,8 @@ goes without its textures. And a substitute keeps the full colour of its file, w
 game converts it to 16-bit colour. Both are limits of the game's memory and nothing that
 a player is meant to see.
 
-With the rolls of the code here, 123 of the 246 monsters that the levels of the
-Collector's Edition show wear something, 248 pieces in all, and 94 are mirrored. Three
+With the rolls of the code here, 129 of the 254 monsters that the levels of the
+Collector's Edition show wear something, 265 pieces in all, and 98 are mirrored. Three
 pieces are worn in place of hair, and four are the hair of a body. Every bone that a
 piece goes to is one that the body has, and every model is one that the game ships. Of
 the 92 monsters that the overworld shows, 48 wear 92 pieces, eight of them the hair of
@@ -297,8 +297,7 @@ dimensions of the one texture of the body that it replaces.
 - Whether the game lights a piece as it lights the body.
 - The way a monster holds its weapon goes by its body here, not by the weapon it has.
 - Whether a monster that is not mirrored looks left-handed in the game, as it does here.
-- Monsters that hide or are not shown are skipped here; how one comes out of the ground was
-  not read. Nor was how a dead one lies.
+- How a dead one lies was not read.
 - Whether the game draws a creature as far above the floor as it is set down. The feet of
   most bodies are within a few world units of the body's origin, where the model of a prop
   extends below its origin by about as much as the hull is offset above the floor

@@ -69,6 +69,35 @@ direction, the party member who provoked it, and which party members are "linked
    re-enters the script at offset 0 on the next update, which is why scripts start with a
    jump to their greeting code once initialised.
 
+## Who is greeted
+
+On each update the driver goes through the members of the party, for a character that is
+neither dormant nor in mode 17 and that nothing has provoked (`00493850`):
+
+- One within the greeting range, in a clear line, is **linked** and greeted: the script runs
+  from the top for them. The range is 4,096 world units until `encrange` sets another.
+- One that is linked and farther away than the goodbye range, 10,240 units until `byerange`
+  sets another, has gone away: the handler of event 1 runs, or without one the link ends.
+- Once `goodbye` has ended the link and nobody else is linked, the handler of event 11 runs.
+  The member is greeted anew the next time they are near.
+
+`bflag` 0 has the script greet when it is provoked as well. The code has exceptions by the
+number of the script: six greet in any mode, ten without a clear line, and six never notice
+that somebody has gone.
+
+## Who can be spoken to
+
+A player who uses a character raises event 12 (`act-inittalk`): the member is linked, and the
+handler runs. The one who is spoken to (`00494bf0`) is the best placed ahead of the member of
+those that
+
+- have a script, and are neither unseen nor in a conversation, nor have `bflag` 3 set;
+- are within 4,096 world units, one with a large radius from as much farther. A mimic (script
+  139) has to be within 2,048, from where a chest can be opened;
+- are in a clear line, but for ten scripts that the code names.
+
+It does not matter whether the character is dormant.
+
 ## Host and clients
 
 Scripts run on one machine. Where an instruction affects what a particular player sees, the
@@ -82,8 +111,7 @@ for messages and trade.
 - Angles: 1024 to a full turn. `facedir(-1)` means no preferred facing.
 - `findtarget` ranges are multiplied by 1024 to get world units.
 - `teleport` and `setdest` coordinates are in tenths of that: one step is 102.4 world units.
-- `encrange` and `byerange` are stored as given; scripts use values in the thousands, so
-  they look like plain world units **?**
+- `encrange` and `byerange` are in world units.
 - `delay` counts in the driver's frame-time unit, taken to be milliseconds since timers are
   set as seconds × 1000.
 
@@ -164,8 +192,8 @@ for messages and trade.
 
 | Keyword | Effect |
 |---|---|
-| `setmode(n)` | Sets the behaviour mode; only 0, 8, 9, 17 and −1 are accepted, and none while the NPC is dormant. In mode 0 it [strolls about](creature-behaviour.md#characters), in −1 it stays where it is; 8 and 9 are not mapped yet |
-| `ignore(n)` | Non-zero makes the NPC ignore others and drops its target |
+| `setmode(n)` | Sets the behaviour mode; only 0, 8, 9, 17 and −1 are accepted, and none while the NPC is dormant, but one that is given −1 then stays where it is [once it wakes](creature-behaviour.md#waking). In mode 0 it [strolls about](creature-behaviour.md#characters), in −1 it stays where it is; 8 and 9 are not mapped yet |
+| `ignore(n)` | Non-zero makes the NPC ignore others and drops its target, so that it [notices](creature-behaviour.md#noticing) nobody |
 | `passive` | Forgets who provoked it and drops its target |
 | `attack` | Turns hostile to the current party member |
 | `fightfoe` | Picks a foe and engages |
@@ -173,7 +201,7 @@ for messages and trade.
 | `castspell(spell)` | Casts at the current target |
 | `pcally(n)` | Positive makes the NPC an ally of the current party member, 0 of nobody; negative allies it with a creature of kind `−n` if one is alive |
 | `vulnerable(n)`, `run(n)`, `flee(n)`, `fly(n)`, `collide(n)` | Switch one behaviour bit each |
-| `encrange(n)`, `byerange(n)` | Set the distance at which the NPC engages a player and at which it breaks off |
+| `encrange(n)`, `byerange(n)` | Set the distance at which the NPC [greets](#who-is-greeted) a player and at which it lets them go |
 | `destnav(bsp)(nav)` | Sets the destination to a navigation point, by its id in a level counted from 1 in the segment; `nav` 0 clears it; `bsp` −1 uses the global navigation table |
 | `setdest(bsp)(x)(y)(z)` | Sets the destination to a position; `bsp` −2 clears it, other negative values mean outdoors |
 | `teleport(bsp)(x)(y)(z)(facing)` | Moves the NPC there at once |

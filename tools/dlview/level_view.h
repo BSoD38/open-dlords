@@ -32,6 +32,8 @@ struct LevelOptions {
     // What the monsters wear and hold.
     bool gear = true;
     bool items = true;
+    // Whether the creatures take the camera for a member of the party.
+    bool noticed = true;
     // How far open the doors are at first, from 0 for shut to 1 for open.
     float doors = 0.0F;
     // Whether the props that can be turned on are, from the moment the level is shown.

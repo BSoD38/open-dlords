@@ -130,22 +130,34 @@ TEST_CASE("a monster of a kind that is not seen, or one that hides, is made and 
     const auto unseen = [&](std::uint16_t monster, std::uint32_t flags, bool with_terrain) {
         return level::spawned({monster, {}, {}, flags}, monsters, bodies, with_terrain, nowhere)->unseen;
     };
+    const auto hides = [&](std::uint16_t monster, std::uint32_t flags, bool with_terrain) {
+        return level::spawned({monster, {}, {}, flags}, monsters, bodies, with_terrain, nowhere)->hides;
+    };
     CHECK(!unseen(1, 0, false));
     CHECK(unseen(2, 0, false));
     CHECK(unseen(2, level::KeepsPosition, true));
     CHECK(!unseen(4, 0, false));
 
     SUBCASE("it hides where there is terrain, and elsewhere when the record asks for that as well") {
-        CHECK(!unseen(3, 0, true));
-        CHECK(unseen(3, level::Hides, true));
-        CHECK(!unseen(3, level::Hides, false));
-        CHECK(unseen(3, level::Hides | level::HidesIndoors, false));
-        CHECK(!unseen(3, level::HidesIndoors, false));
-        CHECK(!unseen(3, level::HidesIndoors, true));
+        CHECK(!hides(3, 0, true));
+        CHECK(hides(3, level::Hides, true));
+        CHECK(!hides(3, level::Hides, false));
+        CHECK(hides(3, level::Hides | level::HidesIndoors, false));
+        CHECK(!hides(3, level::HidesIndoors, false));
+        CHECK(!hides(3, level::HidesIndoors, true));
+        CHECK(!unseen(3, level::Hides, true));
+    }
+    SUBCASE("and comes out by itself unless the record says that it does not") {
+        const auto comes_out = [&](std::uint32_t flags) {
+            return level::spawned({3, {}, {}, flags}, monsters, bodies, true, nowhere)->comes_out_by_itself;
+        };
+        CHECK(comes_out(level::Hides));
+        CHECK(!comes_out(level::Hides | level::HidesUntilWoken));
+        CHECK(!comes_out(0));
     }
     SUBCASE("only a kind that can hide does") {
-        CHECK(!unseen(1, level::Hides | level::HidesIndoors, true));
-        CHECK(!unseen(4, level::Hides, true));
+        CHECK(!hides(1, level::Hides | level::HidesIndoors, true));
+        CHECK(!hides(4, level::Hides, true));
     }
     SUBCASE("and a record can make it dead") {
         CHECK(level::spawned({1, {}, {}, level::Dead}, monsters, bodies, false, nowhere)->dead);
@@ -229,10 +241,10 @@ TEST_CASE("the monsters of a level stand on the floors of its hull") {
         asked.objects = {{Kind::Monster, 1, {}, {}, {level::Hides, 0, 0, 0}},
                          {Kind::Monster, 1, {}, {}, {0, level::Hides, level::Hides, level::Hides}}};
         const auto indoors = level::placed_creatures(asked, hiding, bodies, bsp, false);
-        CHECK(!indoors.creatures[0].unseen);
+        CHECK(!indoors.creatures[0].hides);
         const auto outdoors = level::placed_creatures(asked, hiding, bodies, bsp, true);
-        CHECK(outdoors.creatures[0].unseen);
-        CHECK(!outdoors.creatures[1].unseen);
+        CHECK(outdoors.creatures[0].hides);
+        CHECK(!outdoors.creatures[1].hides);
     }
 }
 

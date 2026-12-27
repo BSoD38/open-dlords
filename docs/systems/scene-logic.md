@@ -52,7 +52,8 @@ With a trigger, the game goes through the creatures inside and for each one:
 1. skips it if the trigger's repeat mode is 2 and this party member has already had its
    turn, or if the trigger is inactive;
 2. skips it if the trigger's condition is 1 and this party member was already inside on the
-   last update. The area remembers who is inside as one bit per party member;
+   last update. The area remembers who is inside as one bit per party member, so a creature
+   that is no party member runs the trigger on every update;
 3. runs the trigger's event with that creature as the actor;
 4. applies the repeat modes of the trigger and of the area: mode 1 switches the record off,
    mode 2 clears the party member's bit.
@@ -69,14 +70,19 @@ special marked `once`.
 
 For each active trigger the game compares its state flag with the value it saw last. On a
 change it runs the event, or with condition 1 only on a change to set, or with condition 2
-only on a change to clear. A trigger whose repeat mode is not 0 is then switched off.
+only on a change to clear. A trigger whose repeat mode is not 0 is then switched off. The
+value last seen is 0 when the segment is loaded, so a flag that a switch sets at that moment
+counts as a change.
 
 Every trigger takes part, including those that areas and switches run, so all of them hold
 a flag number. Those with no flag of their own hold 0, a flag nothing writes.
 
 ## Switches
 
-A switch record ties a prop to a state flag or a trigger. When a creature operates the prop:
+A switch record ties a prop to a state flag or a trigger. A member of the party can use any
+prop near them whose [record](../formats/data-tables.md) has flag `0x04` (`00417b50`), and it
+need not be drawn: 75 of the 368 switches of the levels never are, such as the lock of a
+door. When a creature operates the prop:
 
 1. A disabled switch does nothing.
 2. If the switch has a key and is not unlocked for good, the user must carry the key item.
@@ -95,7 +101,8 @@ A switch record ties a prop to a state flag or a trigger. When a creature operat
    Their state flags are not written and their triggers do not run.
 
 Events set and toggle switches through the same ring routine. It then also writes the state
-flag of the switch the event names; a trigger target is not run.
+flag of the switch the event names, and has the triggers that follow it take that for a
+change even if the flag was so before (`004549c0`); a trigger target is not run.
 
 When a segment loads, a switch that starts on sets its state flag.
 
@@ -138,6 +145,24 @@ caller, and its repeat mode is applied afterwards.
 
 The meanings of the opcodes read so far are in the format page. The editor's description of
 each event, kept in `EVENTS.DCL`, says what it is for; `dltool events` prints them.
+
+## What the code here does
+
+`odl::level::SceneEvents` runs the logic of one segment on the level that is shown: its
+areas, the specials that wait for deaths, switches with their rings, traps as far as their
+flag, and triggers with their events. Of what an event does it does all that concerns flags,
+the records of the tables and dormant creatures. An event goes on at once where the game
+would wait, and passes over every other instruction. `odl::level::WorldFlags` has the state
+flags, which the [scripts of characters](npc-scripts.md#state-a-script-can-read-and-write)
+share.
+
+Events that call each other in a circle, which no file has, end after 4,096 instructions.
+
+Not there: keys, specials about the clock and about items, the disarming of traps, and doors,
+messages, new monsters and everything else that events do.
+
+One rule of segment 45 is in the game's code and in no table: flag 137 is set once 126 and
+136 are. It is not there either.
 
 ## Not yet known
 

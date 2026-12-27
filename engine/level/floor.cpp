@@ -50,11 +50,21 @@ std::optional<std::int32_t> contents_at(const LevelBsp& bsp, std::int32_t node, 
     return node;
 }
 
-bool in_the_solid(const LevelBsp& bsp, const Vec3& point) {
-    return std::any_of(bsp.models.begin(), bsp.models.end(), [&](const LevelBsp::Model& model) {
-        return contents_at(bsp, model.head_nodes[object_clip_hull], point - model.origin, std::greater_equal<>{}) ==
-               LevelBsp::ClipNode::solid;
-    });
+using Placements = std::span<const ModelPlacement>;
+
+// Where a point is for the hull of a model that `placements` may have moved.
+Vec3 in_the_hull(const LevelBsp& bsp, std::size_t model, const Vec3& point, Placements placements) {
+    return (model < placements.size() ? placements[model].to_model(point) : point) - bsp.models[model].origin;
+}
+
+bool in_the_solid(const LevelBsp& bsp, const Vec3& point, Placements placements) {
+    for (std::size_t i = 0; i < bsp.models.size(); ++i) {
+        if (contents_at(bsp, bsp.models[i].head_nodes[object_clip_hull], in_the_hull(bsp, i, point, placements),
+                        std::greater_equal<>{}) == LevelBsp::ClipNode::solid) {
+            return true;
+        }
+    }
+    return false;
 }
 
 struct Crossed {
@@ -104,13 +114,13 @@ struct Way {
     bool hit_solid = false;
 };
 
-Way trace_through(const LevelBsp& bsp, const Vec3& from, const Vec3& to) {
+Way trace_through(const LevelBsp& bsp, const Vec3& from, const Vec3& to, Placements placements) {
     float share = 1.0F;
     bool hit_solid = false;
-    for (const auto& model : bsp.models) {
-        const Vec3 start = from - model.origin;
-        const Vec3 end = to - model.origin;
-        const auto met = first_solid(bsp, model.head_nodes[object_clip_hull], start, end, std::nullopt);
+    for (std::size_t i = 0; i < bsp.models.size(); ++i) {
+        const Vec3 start = in_the_hull(bsp, i, from, placements);
+        const Vec3 end = in_the_hull(bsp, i, to, placements);
+        const auto met = first_solid(bsp, bsp.models[i].head_nodes[object_clip_hull], start, end, std::nullopt);
         if (!met || !met->plane) {
             continue;
         }
@@ -124,8 +134,8 @@ Way trace_through(const LevelBsp& bsp, const Vec3& from, const Vec3& to) {
     return {between(from, to, share), hit_solid};
 }
 
-std::optional<Vec3> out_of_the_solid(const LevelBsp& bsp, const Vec3& position) {
-    if (!in_the_solid(bsp, position)) {
+std::optional<Vec3> out_of_the_solid(const LevelBsp& bsp, const Vec3& position, Placements placements) {
+    if (!in_the_solid(bsp, position, placements)) {
         return position;
     }
     for (float step = first_step_out_of_the_solid; step <= last_step_out_of_the_solid; step += step) {
@@ -136,7 +146,7 @@ std::optional<Vec3> out_of_the_solid(const LevelBsp& bsp, const Vec3& position) 
                                          {position.x, position.y + step, position.z},
                                          {position.x, position.y - step, position.z}}};
         const auto open = std::find_if(tried.begin(), tried.end(),
-                                       [&](const Vec3& point) { return !in_the_solid(bsp, point); });
+                                       [&](const Vec3& point) { return !in_the_solid(bsp, point, placements); });
         if (open != tried.end()) {
             return *open;
         }
@@ -152,17 +162,20 @@ bool in_open_space(const LevelBsp& bsp, const Vec3& point) {
                LevelBsp::ClipNode::empty;
 }
 
-std::optional<Vec3> resting_position(const LevelBsp& bsp, const Vec3& position) {
-    const auto start = out_of_the_solid(bsp, position);
+std::optional<Vec3> resting_position(const LevelBsp& bsp, const Vec3& position,
+                                     std::span<const ModelPlacement> placements) {
+    const auto start = out_of_the_solid(bsp, position, placements);
     if (!start) {
         return std::nullopt;
     }
-    const Vec3 lifted = trace_through(bsp, *start, {start->x, start->y + lift_before_a_fall, start->z}).end;
+    const Vec3 lifted =
+        trace_through(bsp, *start, {start->x, start->y + lift_before_a_fall, start->z}, placements).end;
     float lowest = std::numeric_limits<float>::max();
     for (const auto& model : bsp.models) {
         lowest = std::min(lowest, model.origin.y + model.mins.y);
     }
-    const auto fall = trace_through(bsp, lifted, {lifted.x, std::min(lowest, lifted.y) - under_the_level, lifted.z});
+    const auto fall =
+        trace_through(bsp, lifted, {lifted.x, std::min(lowest, lifted.y) - under_the_level, lifted.z}, placements);
     return fall.hit_solid ? std::optional(fall.end) : std::nullopt;
 }
 

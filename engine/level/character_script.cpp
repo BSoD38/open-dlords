@@ -1,8 +1,10 @@
 #include "engine/level/character_script.h"
 
+#include "engine/level/creature_animation.h"
 #include "engine/level/walking.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace odl::level {
 
@@ -15,28 +17,49 @@ enum Opcode : std::uint8_t {
     Message = 0x08,
     Question = 0x09,
     SetFlag = 0x0B,
+    Attack = 0x14,
+    HandleEvent = 0x18,
+    SetMemberBit = 0x1A,
+    SetWorldFlag = 0x1B,
     Delay = 0x21,
     Vanish = 0x22,
+    DropWaits = 0x24,
     GoToWaypoint = 0x25,
     SetMode = 0x26,
+    Ignore = 0x27,
+    BePassive = 0x29,
+    FightFoe = 0x2B,
+    FindTarget = 0x2C,
     Choose = 0x2D,
     AddToFlag = 0x2F,
     SubtractFromFlag = 0x30,
+    SetGreetingRange = 0x3D,
+    SetGoodbyeRange = 0x3E,
+    Goodbye = 0x3F,
+    SetBitOfParty = 0x40,
     Blurb = 0x4D,
     OutMessage = 0x50,
     SetFacing = 0x5A,
+    Greet = 0x5B,
+    Flee = 0x5D,
     PlayAction = 0x5E,
     UrgentQuestion = 0x61,
     Run = 0x68,
     SetBit = 0x69,
     GoToPosition = 0x6E,
     SetTimer = 0x72,
+    SetMemberFlag = 0x73,
+    AddToMemberFlag = 0x74,
+    SubtractFromMemberFlag = 0x75,
 };
 
 enum Function : std::uint8_t {
     Flag = 0x00,
     RandomBelow = 0x01,
+    MemberBit = 0x09,
+    WorldFlag = 0x0A,
     IsAtDestination = 0x13,
+    IsLinked = 0x14,
     Mode = 0x15,
     Target = 0x16,
     TargetRange = 0x18,
@@ -45,17 +68,50 @@ enum Function : std::uint8_t {
     Instance = 0x2D,
     PartyRange = 0x2F,
     Timer = 0x30,
+    MemberFlag = 0x31,
     Bit = 0x34,
 };
 
+// The events that a script has handlers for: the member has gone away, nobody is left, and the
+// member has spoken to the character.
+constexpr std::size_t member_gone = 1;
+constexpr std::size_t nobody_left = 11;
+constexpr std::size_t spoken_to = 12;
+constexpr std::size_t most_waits = 16;
+
+// The modes in which a character greets nobody, but for the scripts of `greets_in_any_mode`.
+constexpr std::int32_t passed_over = 17;
+
+// Scripts that the game's code names (1.5C `00493850`, `004937c0`, `004939a0`).
+bool greets_in_any_mode(std::int32_t script) {
+    return script == 8 || script == 22 || script == 81 || script == 83 || script == 86 || script == 93;
+}
+bool greets_unseen(std::int32_t script) {
+    constexpr std::array scripts{8, 15, 22, 25, 57, 81, 83, 86, 90, 137};
+    return std::ranges::find(scripts, script) != scripts.end();
+}
+// A mimic only from where a chest can be opened (1.5C `00494bf0`).
+float hears_within(std::int32_t script) { return script == 139 ? 2048.0F : 4096.0F; }
+bool hears_unseen(std::int32_t script) { return script != 8 && greets_unseen(script); }
+bool never_lets_go(std::int32_t script) {
+    return script == 7 || script == 9 || script == 52 || (script >= 101 && script <= 103);
+}
+
 // What the game answers for the distance to a target when there is none.
 constexpr std::int32_t range_without_target = 1000;
+// The bit of a character that does not listen.
+constexpr std::uint32_t deaf = 1U << 3U;
 // The party is there, and far away.
 constexpr std::int32_t party_range = 1'000'000;
+// Ranges are in cells.
+constexpr float range_unit = 1024.0F;
+// Whom `findtarget` looks for, besides kinds of creatures.
+constexpr std::int32_t party_member = 0;
+constexpr std::int32_t whoever_attacked = -2;
 constexpr std::int32_t no_destination = -2;
 constexpr std::int32_t no_facing = -1;
 // Positions are in tenths of a cell.
-constexpr float position_unit = 102.4F;
+constexpr float position_unit = range_unit / 10.0F;
 // One that runs on for longer without a wait goes on with the next update.
 constexpr int longest_run = 1000;
 
@@ -67,31 +123,103 @@ std::size_t action_of(const NpcInstruction& play_action) {
 
 } // namespace
 
-void CharacterScript::update(float seconds, const AtDestination& at_destination, std::minstd_rand& random) {
+void CharacterScript::update(float seconds, const Situation& situation) {
     for (auto& timer : timers_) {
         timer = std::max(timer - seconds, 0.0F);
     }
-    if (!next_) {
+    if (orders_.gone) {
         return;
     }
-    wait_ -= seconds;
-    if (wait_ <= 0.0F) {
-        wait_ = 0.0F;
-        run({at_destination, random});
+    if (std::exchange(alone_, false) && handlers_[nobody_left]) {
+        run(*handlers_[nobody_left], situation);
+    }
+    if (std::exchange(goes_, false)) {
+        waits_.clear();
+        if (handlers_[member_gone]) {
+            run(*handlers_[member_gone], situation);
+        } else {
+            said_goodbye_ = true;
+        }
+    }
+    if (std::exchange(spoken_to_, false) && handlers_[spoken_to]) {
+        left_ = left_ && linked_;
+        linked_ = true;
+        run(*handlers_[spoken_to], situation);
+    }
+    if (!waits_.empty()) {
+        waits_.front().seconds -= seconds;
+        if (const auto first = waits_.front(); first.greets || first.seconds <= 0.0F) {
+            waits_.erase(waits_.begin());
+            if (!first.greets || linked_) {
+                run(first.next, situation);
+            }
+        }
+    }
+    if (std::exchange(said_goodbye_, false)) {
+        linked_ = false;
+        left_ = false;
+        alone_ = true;
+        waits_.clear();
+        if (!situation.behaviour.provoked) {
+            situation.behaviour.has_target = false;
+        }
+    }
+    mind_member(situation);
+}
+
+bool CharacterScript::speak(const Member& member) {
+    spoken_to_ = !orders_.gone && (bits_ & deaf) == 0 && member.distance <= hears_within(number_) &&
+                 (member.in_sight || hears_unseen(number_));
+    return spoken_to_;
+}
+
+void CharacterScript::mind_member(const Situation& situation) {
+    const auto& behaviour = situation.behaviour;
+    const auto nobody = Member{std::numeric_limits<float>::infinity()};
+    const auto member = situation.member.value_or(nobody);
+    if (linked_) {
+        if (!left_ && member.distance > lets_go_beyond_ && !never_lets_go(number_)) {
+            left_ = true;
+            goes_ = true;
+        }
+        return;
+    }
+    const bool greets_in_this_mode = greets_in_any_mode(number_) ||
+                                     (behaviour.mode != Behaviour::dormant && behaviour.mode != passed_over);
+    const bool greets_provoked = (bits_ & 1U) != 0;
+    if (greets_in_this_mode && (!behaviour.provoked || greets_provoked) && member.distance < greets_within_ &&
+        (member.in_sight || greets_unseen(number_))) {
+        greet();
     }
 }
 
-void CharacterScript::run(const Surroundings& around) {
+void CharacterScript::greet() {
+    linked_ = true;
+    if (waits_.size() < most_waits) {
+        waits_.push_back({0, 0.0F, true});
+    }
+}
+
+void CharacterScript::wait(std::size_t next, float seconds) {
+    if (waits_.size() < most_waits) {
+        waits_.push_back({next, seconds, false});
+    }
+}
+
+void CharacterScript::run(std::size_t from, const Situation& situation) {
+    next_ = from;
     for (int steps = 0; steps < longest_run; ++steps) {
         if (!next_ || *next_ >= code_.size()) {
-            next_.reset();
             return;
         }
         const auto& instruction = code_[*next_];
         next_ = *next_ + 1;
-        if (!step(instruction, around)) {
+        if (!step(instruction, situation)) {
             return;
         }
+    }
+    if (next_) {
+        wait(*next_, 0.0F);
     }
 }
 
@@ -105,26 +233,28 @@ std::set<std::size_t> CharacterScript::actions() const {
     return actions;
 }
 
-bool CharacterScript::step(const NpcInstruction& instruction, const Surroundings& around) {
+bool CharacterScript::step(const NpcInstruction& instruction, const Situation& situation) {
     const auto& operands = instruction.operands;
-    const auto operand = [&](std::size_t i) { return value(operands[i], around); };
+    const auto operand = [&](std::size_t i) { return value(operands[i], situation); };
     const auto flag = [&] { return flags_.data() + (static_cast<std::uint32_t>(operand(0)) % flags_.size()); };
+    const auto member_flag = [&] {
+        return member_flags_.data() + (static_cast<std::uint32_t>(operand(0)) % member_flags_.size());
+    };
+    const auto set_bit = [&](std::uint32_t& bits) {
+        const auto bit = 1U << (static_cast<std::uint32_t>(operand(0)) % 32U);
+        bits = operand(1) != 0 ? bits | bit : bits & ~bit;
+    };
+    const auto jump = [&](std::int32_t offset) { next_ = index_of(offset); };
+    auto& behaviour = situation.behaviour;
     switch (instruction.opcode) {
     case formats::npc_opcode_end:
     case Message:
     case Question:
     case UrgentQuestion:
-    case OutMessage:
-        next_.reset();
-        return false;
-    case Blurb: return false;
-    case Vanish:
-        orders_.gone = true;
-        next_.reset();
-        return false;
-    case Delay:
-        wait_ = static_cast<float>(operand(0)) / 1000.0F;
-        return false;
+    case OutMessage: return false;
+    case Blurb: wait(*next_, 0.0F); return false;
+    case Vanish: orders_.gone = true; return false;
+    case Delay: wait(*next_, static_cast<float>(operand(0)) / 1000.0F); return false;
     case formats::npc_opcode_goto: jump(operand(0)); break;
     case formats::npc_opcode_if:
     case formats::npc_opcode_if_not: {
@@ -150,15 +280,70 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Surroundings
     case SetFlag: *flag() = operand(1); break;
     case AddToFlag: *flag() = wrapped(std::int64_t{*flag()} + operand(1)); break;
     case SubtractFromFlag: *flag() = wrapped(std::int64_t{*flag()} - operand(1)); break;
-    case SetBit: {
-        const auto bit = 1U << (static_cast<std::uint32_t>(operand(0)) % 32U);
-        bits_ = operand(1) != 0 ? bits_ | bit : bits_ & ~bit;
-        break;
-    }
+    case SetBit: set_bit(bits_); break;
+    case SetMemberBit:
+    case SetBitOfParty: set_bit(member_bits_); break;
     case SetTimer:
         timers_[static_cast<std::uint32_t>(operand(0)) % timers_.size()] = static_cast<float>(operand(1));
         break;
-    case SetMode: orders_.mode = operand(0); break;
+    case SetMemberFlag: *member_flag() = operand(1); break;
+    case AddToMemberFlag: *member_flag() = wrapped(std::int64_t{*member_flag()} + operand(1)); break;
+    case SubtractFromMemberFlag: *member_flag() = wrapped(std::int64_t{*member_flag()} - operand(1)); break;
+    case SetWorldFlag: situation.flags.set(operand(0), operand(1), operand(2)); break;
+    case HandleEvent:
+        if (const auto event = static_cast<std::uint32_t>(operand(0)); event < handlers_.size()) {
+            handlers_[event] = index_of(operand(1));
+        }
+        break;
+    // The others are of members that there are not.
+    case DropWaits:
+        if (const auto whose = operand(0); whose < 1 || whose > 7) {
+            waits_.clear();
+        }
+        break;
+    case SetGreetingRange: greets_within_ = static_cast<float>(operand(0)); break;
+    case SetGoodbyeRange: lets_go_beyond_ = static_cast<float>(operand(0)); break;
+    case Greet: greet(); break;
+    case Goodbye: said_goodbye_ = linked_; break;
+    case SetMode: {
+        const auto mode = operand(0);
+        behaviour.stays_awake_in_place = mode == Behaviour::stays;
+        if (behaviour.mode != Behaviour::dormant && behaviour.mode != Behaviour::waking && behaviour.mode != mode) {
+            behaviour.mode = mode;
+            action_ = creature_action::stand;
+        }
+        break;
+    }
+    case Attack:
+        if (situation.member) {
+            behaviour.provoked = true;
+            behaviour.ignores = false;
+            behaviour.has_target = true;
+        }
+        break;
+    case BePassive:
+        behaviour.provoked = false;
+        behaviour.has_target = false;
+        break;
+    case Ignore:
+        behaviour.ignores = operand(0) != 0;
+        behaviour.has_target = behaviour.has_target && !behaviour.ignores;
+        break;
+    case FightFoe: behaviour.has_target = situation.member.has_value(); break;
+    case FindTarget: {
+        const auto whom = operand(0);
+        const auto& member = situation.member;
+        if (whom == whoever_attacked) {
+            behaviour.ignores = false;
+            behaviour.provoked = behaviour.provoked || member;
+            behaviour.has_target = member && (behaviour.has_target || member->noticed);
+        } else {
+            behaviour.has_target = whom == party_member && member &&
+                                   member->distance < static_cast<float>(operand(1)) * range_unit;
+        }
+        break;
+    }
+    case Flee: orders_.flees = operand(0) != 0; break;
     case SetFacing: {
         const auto facing = operand(0);
         orders_.facing = facing != no_facing ? std::optional(static_cast<float>(facing)) : std::nullopt;
@@ -186,35 +371,46 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Surroundings
     return true;
 }
 
-void CharacterScript::jump(std::int32_t offset) {
+std::optional<std::size_t> CharacterScript::index_of(std::int32_t offset) const {
     const auto to = std::ranges::lower_bound(code_, static_cast<std::uint32_t>(offset), {}, &NpcInstruction::offset);
-    next_ = to != code_.end() && to->offset == static_cast<std::uint32_t>(offset)
-                ? std::optional(static_cast<std::size_t>(to - code_.begin()))
-                : std::nullopt;
+    return to != code_.end() && to->offset == static_cast<std::uint32_t>(offset)
+               ? std::optional(static_cast<std::size_t>(to - code_.begin()))
+               : std::nullopt;
 }
 
-std::int32_t CharacterScript::value(const NpcOperand& operand, const Surroundings& around) const {
-    return operand.kind == NpcOperand::Kind::Call ? call(operand, around) : operand.value;
+std::int32_t CharacterScript::value(const NpcOperand& operand, const Situation& situation) const {
+    return operand.kind == NpcOperand::Kind::Call ? call(operand, situation) : operand.value;
 }
 
-std::int32_t CharacterScript::call(const NpcOperand& function, const Surroundings& around) const {
-    const auto argument = [&] { return function.arguments.empty() ? 0 : std::int32_t{function.arguments.front()}; };
+std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& situation) const {
+    const auto argument = [&](std::size_t i = 0) {
+        return i < function.arguments.size() ? std::int32_t{function.arguments[i]} : 0;
+    };
     const auto index = static_cast<std::uint32_t>(argument());
+    const auto range_or = [&](bool known, std::int32_t otherwise) {
+        return known && situation.member ? static_cast<std::int32_t>(situation.member->distance / range_unit)
+                                         : otherwise;
+    };
     switch (function.function) {
     case Flag: return flags_[index % flags_.size()];
     case RandomBelow:
         return static_cast<std::int32_t>(
-            random_below(around.random, static_cast<std::size_t>(std::max(argument(), 0))));
-    case IsAtDestination: return around.at_destination(static_cast<float>(argument())) ? 1 : 0;
-    case Mode: return orders_.mode;
-    case Target:
+            random_below(situation.random, static_cast<std::size_t>(std::max(argument(), 0))));
+    case IsAtDestination: return situation.at_destination(static_cast<float>(argument())) ? 1 : 0;
+    case Mode: return situation.behaviour.mode;
+    case Target: return situation.behaviour.has_target ? 0 : -1;
     case WayToFlee: return -1;
     case HitPoints: return 1;
-    case TargetRange: return range_without_target;
-    case PartyRange: return party_range;
+    case TargetRange: return range_or(situation.behaviour.has_target, range_without_target);
+    case PartyRange: return range_or(true, party_range);
+    // Of any member for -1.
+    case IsLinked: return linked_ && argument() <= 0 ? 1 : 0;
+    case WorldFlag: return situation.flags.get(argument(0), argument(1));
+    case MemberFlag: return member_flags_[index % member_flags_.size()];
     case Instance: return instance_;
     case Timer: return static_cast<std::int32_t>(timers_[index % timers_.size()] * 1000.0F);
     case Bit: return static_cast<std::int32_t>((bits_ >> (index % 32U)) & 1U);
+    case MemberBit: return static_cast<std::int32_t>((member_bits_ >> (index % 32U)) & 1U);
     default: return 0;
     }
 }

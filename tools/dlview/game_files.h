@@ -1,6 +1,8 @@
 #pragma once
 
+#include "engine/formats/event_scripts.h"
 #include "engine/formats/image.h"
+#include "engine/level/scene_events.h"
 #include "engine/level/water.h"
 
 #include <cstddef>
@@ -22,6 +24,14 @@ std::vector<std::byte> read_in(const std::filesystem::path& game_dir, std::strin
 
 // The frames of an .al4 or .al8 file.
 std::vector<odl::formats::Image> frames_of(std::span<const std::byte> file);
+
+// The scene logic of a segment, and the scripts that it calls.
+struct SceneLogic {
+    odl::level::SceneTables tables;
+    odl::formats::EventScripts scripts;
+};
+// None, with a word on why, when a file of it cannot be read.
+std::optional<SceneLogic> scene_logic(const std::filesystem::path& game_dir, std::size_t segment);
 
 // Water that reflects the environment map of that name, or the one the game starts with where
 // the name is empty. None, with a word on why, when a texture cannot be read.

@@ -28,6 +28,8 @@ enum SpawnFlag : std::uint32_t {
     // Waits unseen under the ground, if its kind can: where there is terrain, and elsewhere
     // with HidesIndoors as well.
     Hides = 0x10,
+    // One that hides does not come out by itself when somebody is near.
+    HidesUntilWoken = 0x20,
     HidesIndoors = 0x40,
 };
 
@@ -42,18 +44,27 @@ struct Creature {
     float heading = 0;
     // The world transform (model-to-world matrix) of its body: see `model::world_transform`.
     model::Matrix transform = model::identity;
-    // The game makes it and does not draw it: of a kind that is never seen, or one that hides.
+    // The game makes it and does not draw it: it is of a kind that is never seen.
     bool unseen = false;
+    // It waits under the ground, unseen until it wakes.
+    bool hides = false;
+    // One that hides wakes when somebody is near.
+    bool comes_out_by_itself = false;
     bool dead = false;
     bool dormant = false;
     // Its number among the creatures.
     std::uint32_t number = first_placed_creature;
+    // Its number among the objects of its level or of the overworld, by which events name it:
+    // counted from 1, and 0 for a creature that is none of them.
+    std::uint32_t object = 0;
     // Tells apart the characters of one script, and the poses of statues.
     std::uint32_t instance = 0;
     // The number of the action it starts with.
     std::size_t action = creature_action::stand;
     // Drawn mirrored, its left and its right swapped, which `transform` then includes.
     bool mirrored = false;
+    // How far its weapon reaches, in world units.
+    float reach = 0;
     // The attachments drawn for what it wears and holds.
     std::vector<Attachment> gear;
     // The texture swaps applied to its body: see `texture_swaps_of`.

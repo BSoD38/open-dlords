@@ -212,13 +212,18 @@ std::optional<level::Creature> creature_of(const formats::TerrainPlacement& plac
     if (placement.number <= 0 || placement.number > 0xFFFF) {
         return std::nullopt;
     }
-    return level::spawned({static_cast<std::uint16_t>(placement.number), placement.position, placement.angles,
-                           static_cast<std::uint32_t>(placement.spawn_flags), number, placement.spawn_option},
-                          monsters, bodies, true,
-                          [&](const formats::Vec3& place) {
-                              return std::optional(formats::Vec3{place.x, ground(place.x, place.z), place.z});
-                          },
-                          gear);
+    auto creature = level::spawned({static_cast<std::uint16_t>(placement.number), placement.position,
+                                    placement.angles, static_cast<std::uint32_t>(placement.spawn_flags), number,
+                                    placement.spawn_option},
+                                   monsters, bodies, true,
+                                   [&](const formats::Vec3& place) {
+                                       return std::optional(formats::Vec3{place.x, ground(place.x, place.z), place.z});
+                                   },
+                                   gear);
+    if (creature) {
+        creature->object = static_cast<std::uint32_t>(std::max(placement.id, 0));
+    }
+    return creature;
 }
 
 } // namespace

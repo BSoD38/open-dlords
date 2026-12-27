@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
-#include <span>
 #include <utility>
 
 namespace odl::level {
@@ -20,6 +19,8 @@ using formats::Vec3;
 
 // Two objects touch at this part of the sum of their radii (1.5C `004681c0`).
 constexpr float touching = 0.7F;
+// The widest creatures step over more than others: dragons out of the nests they lie in.
+constexpr float step_for_its_width = 0.5F;
 constexpr float usual_radius = 512.0F;
 // Of a creature.
 constexpr float usual_height = 1648.0F;
@@ -81,8 +82,11 @@ Body body_of(const MonsterRecord& kind) {
     if (kind.radius == 0) {
         return {usual_radius * touching, usual_height};
     }
-    return {static_cast<float>(kind.radius) * touching,
-            kind.height > 0 ? static_cast<float>(kind.height) : usual_height};
+    return {static_cast<float>(kind.radius) * touching, height_of(kind)};
+}
+
+float height_of(const MonsterRecord& kind) {
+    return kind.radius != 0 && kind.height > 0 ? static_cast<float>(kind.height) : usual_height;
 }
 
 Body body_of(const PropRecord& kind) {
@@ -94,7 +98,7 @@ Body body_of(const PropRecord& kind) {
 }
 
 std::optional<SolidProp> solid_prop(const PropRecord& kind, const Vec3& position, const model::Drawable& drawable,
-                                    const model::Matrix& transform) {
+                                    const model::Pose& pose, const model::Matrix& transform) {
     const auto body = body_of(kind);
     if (body.radius <= 0.0F) {
         return std::nullopt;
@@ -104,7 +108,7 @@ std::optional<SolidProp> solid_prop(const PropRecord& kind, const Vec3& position
         // The game has the whole height, which reaches through the floors over some. Creatures go
         // round a low one all the same.
         float top = position.y + usual_height;
-        for (const auto& vertex : bounds_vertices(drawable, drawable.initial_pose())) {
+        for (const auto& vertex : bounds_vertices(drawable, pose)) {
             top = std::max(top, world_position(transform, vertex).y);
         }
         prop.body = Body{body.radius, std::min(body.height, top - position.y)};
@@ -112,7 +116,7 @@ std::optional<SolidProp> solid_prop(const PropRecord& kind, const Vec3& position
         prop.radius = body.radius;
         return prop;
     }
-    prop.triangles = solid_triangles(drawable, drawable.initial_pose(), transform);
+    prop.triangles = solid_triangles(drawable, pose, transform);
     if (prop.triangles.empty()) {
         return std::nullopt;
     }
@@ -170,7 +174,7 @@ std::optional<float> Obstacles::surface_at(float x, float z, float most) const {
 }
 
 std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, const Vec3& feet, float highest_step,
-                                        float reach, bool props) const {
+                                        float reach) const {
     std::vector<Obstacle> obstacles;
     if (body.radius <= 0.0F) {
         return obstacles;
@@ -187,10 +191,7 @@ std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, 
             add(creature.body, creature.position);
         }
     }
-    if (!props) {
-        return obstacles;
-    }
-    const float low = feet.y + highest_step;
+    const float low = feet.y + std::max(highest_step, body.radius * step_for_its_width);
     const float high = std::max(feet.y + body.height, low + 1.0F);
     for (const auto& [name, block] : blocks_) {
         if (feet.x < block->low.x - far || feet.x > block->high.x + far || feet.z < block->low.z - far ||

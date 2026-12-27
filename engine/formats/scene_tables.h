@@ -25,6 +25,11 @@ struct SceneObjectId {
 
     std::uint32_t value = 0;
 
+    // A number without a level is of the terrain in segment 0, and of the first level in any other.
+    static SceneObjectId in_segment(std::int32_t segment, std::uint32_t value) {
+        return {segment != 0 && value < ids_per_level ? ids_per_level + value : value};
+    }
+
     std::uint32_t level() const { return value / ids_per_level; }
     std::uint32_t record() const { return value % ids_per_level; }
     bool operator==(const SceneObjectId&) const = default;

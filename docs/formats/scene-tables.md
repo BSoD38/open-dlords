@@ -48,9 +48,11 @@ and the like).
   loader loads them, up to 15 (see [segment-table.md](segment-table.md)). Terrain is −1 in
   areas and 0 in object ids.
 - **Object id.** `level slot × 100000 + record number`, where the record number counts the
-  records of that level's `.bol` file from 1 (see [level.md](level.md#objects-bol)). Ids
-  below 100000 name objects placed on the terrain, whose file is not decoded yet. The game
-  also treats slot 16 as terrain.
+  records of that level's `.bol` file from 1 (see [level.md](level.md#objects-bol)). The
+  game also treats slot 16 as terrain. A number below 100000 names the object of that number
+  among all that are loaded (`0050ddf0`): one of the
+  [terrain](terrain.md#placed-objects-terrdatalst) in segment 0, and one of the first level in any
+  other, where one event of segment 49 names four creatures so.
 - **Repeat mode.** 0 keeps the record active, 1 switches it off after it has acted once, 2
   lets it act once for each party member. For mode 2 the `active` byte is a mask with one
   bit per party member, set to `0x3F` when the segment loads.
@@ -189,7 +191,7 @@ inactive triggers exist.
 | Condition | Run by an area | Following a flag |
 |---|---|---|
 | 0 | For every creature inside, every frame | On every change |
-| 1 | Only for a party member who has just entered | Only when the flag becomes set |
+| 1 | For a party member who has just entered, and for any other creature every frame | Only when the flag becomes set |
 | 2 | As 0 | Only when the flag becomes clear |
 
 The door instructions use the last two argument slots as working space, so an event with
@@ -258,6 +260,7 @@ read so far:
 | 14, 15 | Enable, disable an area | area |
 | 16, 17 | Enable, disable a switch | switch |
 | 35, 36 | Open, shut two doors together | door, door, speed, waypoint, sound |
+| 37 | [Wake](../systems/creature-behaviour.md#waking) dormant creatures | up to four object ids, 0 for none |
 | 43 | Jump if every player character slot in use is inside an area | area |
 | 55 | Run a trigger, unless the argument is 0 | trigger |
 
@@ -300,7 +303,7 @@ Record sizes, limits and the loading code are the same in both executables.
 | Read switches | `00453b40` | `00468900` |
 | Read traps | `0053c210` | `0056f470` |
 | Read waypoint links | `004d35f0` | |
-| Object id to object handle | `0050ddf0` | |
+| Object id to object handle | `0050ddf0` | `00531520` |
 
 Which levels a segment loads, and which object file each level gets, is written into the
 code of the segment loader. [segment-table.md](segment-table.md) lists them and describes
@@ -323,7 +326,6 @@ release.
 
 ## Open points
 
-- The objects placed on the terrain, which ids below 100000 refer to.
 - The other 82 event opcodes in use, among them 47 and 105, which move doors.
 - What the trap level feeds into.
 - Switch flags `0x04` and `0x40`.

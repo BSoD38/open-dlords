@@ -4,9 +4,11 @@
 #include "engine/level/character_script.h"
 #include "engine/level/creatures.h"
 #include "engine/level/walking.h"
+#include "engine/level/world_flags.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <random>
 #include <utility>
@@ -16,42 +18,111 @@ namespace odl::level {
 // The number that the scripts have for the overworld, in place of a level's.
 inline constexpr std::int32_t the_open = -1;
 
-// A creature that is awake, and what it does with nobody near: it strolls about by the waypoints
-// of its level, or does what its script has it do.
+// A member of the party as the creatures meet them, in world units.
+struct Member {
+    formats::Vec3 feet;
+    Body body;
+
+    // As high as a creature's eyes are, and halfway up.
+    formats::Vec3 eyes() const { return {feet.x, feet.y + Walk::eye_height, feet.z}; }
+    formats::Vec3 middle() const { return {feet.x, feet.y + body.height / 2.0F, feet.z}; }
+};
+
+// What a creature acts in.
+struct Surroundings {
+    const Paths& paths;
+    // The number that the scripts have for the level it is in, or `the_open`.
+    std::int32_t level = the_open;
+    WorldFlags& flags;
+    std::minstd_rand& random;
+    // shortcut: a party of one, and creatures mind no other creature; give each a list to choose
+    // from once there are more or creatures fight each other.
+    std::optional<Member> member;
+};
+
+// A creature and what it does by itself: it strolls about by the waypoints of its level or does
+// what its script has it do, wakes, notices the party, and goes after it. How is in
+// docs/systems/creature-behaviour.md.
+// shortcut: next to its target it stands and does nothing; have it attack once there is fighting.
 class ActingCreature {
 public:
     // `radius` is that of its bounding sphere, in world units.
     ActingCreature(const Creature& creature, const formats::MonsterRecord& kind, float radius,
                    std::optional<CharacterScript> script = std::nullopt);
 
-    // `level` is the number that the scripts have for the level it is in, or `the_open`.
-    void update(float seconds, const Paths& paths, std::int32_t level, std::minstd_rand& random);
+    void update(float seconds, const Surroundings& around);
+    // The member of the party speaks to it. False when it does not hear them.
+    bool speak();
+    // An event wakes it, if it is dormant.
+    void wake();
+    // To be called when it has done an action to its end.
+    void finish(std::size_t action);
 
-    formats::Vec3 position() const { return {walk_.position.x, height_, walk_.position.z}; }
+    // Under the ground while it hides there.
+    formats::Vec3 position() const { return {walk_.position.x, height_ - depth_, walk_.position.z}; }
     float heading() const { return walk_.heading; }
     const Body& body() const { return walk_.body; }
+    const Behaviour& behaviour() const { return behaviour_; }
+    // Whether it waits in the ground, and nothing shows of it.
+    bool hidden() const { return hides_; }
     // Whether its script has taken it away.
     bool gone() const { return script_ && script_->orders().gone; }
+    // Whether it stands as in a fight.
+    bool fights() const { return behaviour_.has_target && behaviour_.provoked; }
     // The action that it starts with this update, once.
     std::optional<std::size_t> take_action() { return std::exchange(action_, std::nullopt); }
 
 private:
+    void look(float seconds, const Surroundings& around);
+    bool notices() const;
+    void follow_script(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
+    void come_to(float seconds, const Surroundings& around);
+    void move(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
     // Where its script sends it, when that is in this level.
-    std::optional<formats::Vec3> destination(const Paths& paths, std::int32_t level) const;
-    void choose_way(const Paths& paths, const std::optional<formats::Vec3>& destination, std::minstd_rand& random);
+    std::optional<formats::Vec3> destination(const Surroundings& around) const;
+    // Whether it is as near its target as it wants to be.
+    bool is_near_enough(const Member& member) const;
+    void choose_way(const Surroundings& around, const std::optional<formats::Vec3>& destination);
+    void choose_pace();
+    std::size_t gait() const;
+    void start(std::size_t action);
 
     Walk walk_;
     // Follows that of the floor under it, which has steps.
     float height_ = 0;
     std::optional<CharacterScript> script_;
-    // Where it was sent with the last update.
-    std::optional<formats::Vec3> sent_to_;
+    Behaviour behaviour_;
+    // Of its body, whatever it collides by.
+    float tall_ = 0;
+    // As its record has it, and that of its weapon.
+    float record_radius_ = 0;
+    float reach_ = 0;
     bool can_run_ = false;
-    // The seconds until it looks again for where to go, and until it stands after a walk.
+    bool stalks_from_afar_ = false;
+    bool hunts_ = false;
+    bool hides_ = false;
+    bool comes_out_by_itself_ = false;
+    // How far under the ground it is.
+    float depth_ = 0;
+    // The seconds until it has woken, once it does.
+    float until_awake_ = 0;
+    // What it knows of the member of the party: how far apart the two are, and by its last look
+    // whether anything is in between.
+    float distance_ = std::numeric_limits<float>::infinity();
+    bool in_sight_ = false;
+    bool in_front_ = false;
+    float until_look_ = 0;
+    // Where it was sent with the last update, and whether it went after its target.
+    std::optional<formats::Vec3> sent_to_;
+    bool pursues_ = false;
+    // The seconds until it looks again for where to go, until it stands after a walk, and until
+    // it runs again.
     float until_choice_ = 0;
     float until_standing_ = 0;
-    // The action that it goes by, while it does.
+    float until_running_ = 0;
+    // The action that it goes by, while it does, and the one that it has started last.
     std::optional<std::size_t> gait_;
+    std::size_t doing_ = 0;
     std::optional<std::size_t> action_;
 };
 

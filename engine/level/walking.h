@@ -19,6 +19,9 @@ namespace odl::level {
 // A full turn in the game's units of angle, which a creature's heading is in.
 inline constexpr float heading_units_per_turn = 1024.0F;
 
+// Of one who looks from one place to another.
+float heading_towards(const formats::Vec3& from, const formats::Vec3& to);
+
 // From 0 to `count` - 1.
 std::size_t random_below(std::minstd_rand& random, std::size_t count);
 
@@ -49,6 +52,8 @@ public:
         : ground_(std::move(ground)), under_water_(std::move(under_water)), obstacles_(&obstacles) {}
 
     const Obstacles& obstacles() const { return *obstacles_; }
+    // Creatures go by the waypoints at the doors of the level only while those are open.
+    void open_doors(bool open) { doors_open_ = open; }
 
     std::optional<std::size_t> with_id(std::uint16_t id) const;
     const formats::Vec3& position(std::size_t waypoint) const { return waypoints_[waypoint].position; }
@@ -62,6 +67,10 @@ public:
     // The waypoints of the shortest way, the last first and `from` left out. Nothing without one.
     std::optional<std::vector<std::size_t>> route(std::size_t from, std::size_t to, Medium medium) const;
 
+    // Whether one who stands somewhere sees another (1.5C `0044e3a0`): in a level when nothing solid
+    // is between their middles or near their tops, on the overworld when the ground is not between
+    // their middles.
+    bool sees(const formats::Vec3& feet, float height, const formats::Vec3& others_feet, float others_height) const;
     // Whether the way straight from where a creature stands to `place` has a floor, and no wall.
     bool walkable(const formats::Vec3& feet, const formats::Vec3& place) const;
     // The height of the feet at a waypoint, which is as high over them as the eyes are.
@@ -86,13 +95,13 @@ private:
         formats::Vec3 position;
         std::vector<std::size_t> links;
         std::uint16_t id = 0;
-        // Behind a door that is shut.
-        bool blocked = false;
+        bool at_a_door = false;
         // Not picked on a stroll.
         bool avoided = false;
         bool in_water = false;
         bool in_lava = false;
     };
+    bool closed(const Waypoint& waypoint) const { return waypoint.at_a_door && !doors_open_; }
     static bool suits(const Waypoint& waypoint, Medium medium) {
         return medium == Medium::Both || waypoint.in_water == (medium == Medium::Water);
     }
@@ -103,6 +112,7 @@ private:
     UnderWater under_water_;
     const Obstacles* obstacles_ = &no_obstacles;
     std::vector<Waypoint> waypoints_;
+    bool doors_open_ = false;
 };
 
 // A creature that walks, in world units: 16 to the unit of a level.
@@ -130,6 +140,12 @@ struct Walk {
 
     // False, and it stays where it is, when there is no way.
     bool go_to(const formats::Vec3& place, const Paths& paths);
+    // Where it goes has moved a little. It keeps to its way.
+    void follow(const formats::Vec3& place) {
+        if (goal_) {
+            goal_ = place;
+        }
+    }
     void stay() { goal_.reset(); }
     // Whether it has somewhere to go to: it goes on until it is there or something stops it.
     bool on_its_way() const { return goal_.has_value(); }
@@ -155,7 +171,6 @@ private:
     // The waypoints on its way there, the last first.
     std::vector<std::size_t> route_;
     // Where it goes is so near that a prop there is where it belongs.
-    bool through_props_ = false;
     WayOn way_on_;
     float until_look_ = 0;
     // The next way on, from another thread. It is taken after a set time, so that how fast that

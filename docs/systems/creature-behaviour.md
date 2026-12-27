@@ -1,14 +1,18 @@
 # What a creature does by itself
 
-What a creature of a level or of the overworld does while no member of the party is near it:
-a monster strolls about, a character does what its script has it do, and both stand and walk
-by the actions of [creature-animation.md](creature-animation.md). Where a monster is placed
-and what it is drawn as is in [monsters-and-items.md](monsters-and-items.md).
+What a creature of a level or of the overworld does, up to the first blow. A monster strolls
+about, a character does what its script has it do, and both stand and walk by the actions of
+[creature-animation.md](creature-animation.md). Some are dormant until [something wakes
+them](#waking), and one that [notices](#noticing) a member of the party [goes after
+them](#going-after-somebody). Where a monster is placed and what it is drawn as is in
+[monsters-and-items.md](monsters-and-items.md).
 
 Read from `dlords.exe` 1.5C; addresses are of that file. The Steam executable has the same
 speeds, the same reach of a stroll and the same tests of a waypoint's flags (`004f2110`,
-`004b1d43`); the rest of it was not compared. What a creature does once it has seen somebody
-is not here.
+`004b1d43`), notices by the same ranges and angles (`004ab0f0`), and has the same rules for
+who can be spoken to (`004aa4a0`) and for one that has got up (`004ad3b0`). It adds two
+exceptions to whom a creature notices, about allies and about members that are unseen, which
+were not followed. The rest of it was not compared.
 
 ## Who does anything
 
@@ -16,8 +20,9 @@ The main loop (`0049b520`) goes through the creatures. A member of the party get
 of its own (`0049a4a0`), any other creature `00497f80`, by the state it is in:
 
 - **Dormant**, state 13: a creature placed with [spawn flag](monsters-and-items.md#a-monster)
-  `0x01`, and one that hides. It stands and is only tested for what wakes it. More than half
-  of the monsters that the levels show are dormant: 135 in each release.
+  `0x01`, and one that hides. It stands until something [wakes](#waking) it. More than half
+  of the monsters that the levels place are dormant: 143 in each release, of which eight
+  hide.
 - State 17: it is passed over. Only a script puts a character in it.
 - Otherwise it is awake: 111 creatures of the Collector's Edition and 113 of the Steam
   release, 93 and 94 of them characters with a script.
@@ -32,6 +37,90 @@ to 39), are those of the player's own character (`00490760`). No monster has the
 
 Ten monsters of one level are **statues**: a creature of body 35 with the instance number 99
 starts in action 81, and one with 98 in action 83, in the pose at once (`0049c220`).
+
+## Waking
+
+What wakes the 143 dormant creatures of the levels and the 23 of the overworld:
+
+| Levels | Overworld | Wake by |
+|---|---|---|
+| 113 | 8 | An [event](scene-logic.md#events) |
+| 6 | | Somebody who comes near: they hide in the ground |
+| 11 | 1 | Being spoken to: they are mimics, chests until then |
+| 3 | 14 | Their script, which waits for a flag of the world or for somebody near |
+| 10 | | Nothing that was found. All have a script, and five one that goes by dialogue and items |
+
+**An event** wakes up to four creatures that it names (instruction 37, `004575d0`). Each that
+is dormant is awake at once, with a member of the party picked at random for its target. The
+triggers of the game name 121 creatures. A party that enters
+every area, operates every switch, opens every chest and kills what comes wakes 114. The
+other seven wait for a flag that only a character sets, in the course of a conversation.
+
+**One that hides** is under the ground and unseen. It comes out once a member of the party is
+within 4,096 world units of it, or 8,192 on the overworld, seen from above. Spawn flag `0x20`
+leaves that out: such a one waits for an event. It rises by 768 units a second from as deep
+as it is high and 512 more, faces the member and goes after them once it is out, a second
+later at the earliest.
+
+**Its script** runs while a character is dormant as well. `setmode` does not wake it, but
+action 78, getting up, does: when it has ended (`00449fb0`) the character is awake a tenth of
+a second later, and stays where it is if the last `setmode` asked for −1. The code has two
+exceptions: a mimic (script 139) goes about at once, and the character of script 93 stays
+where it is.
+
+- Three characters of the levels lie or sit until a flag of their segment is set. Events set
+  two of these flags, and a blow to the third character sets its own.
+- On the overworld 13 walking trees stand rooted like any other tree (action 77). The eldest
+  gets up once somebody is within 4,096 units. The others and one more character wait for
+  flags that conversations set.
+- A mimic lies in wait in the form of a chest. Its script does nothing until somebody
+  [speaks to it](npc-scripts.md#who-can-be-spoken-to), which is what using the chest comes
+  to. It then turns on them and gets up.
+
+A creature that is hurt wakes as well, and so does one that a spell makes an ally. Neither
+was followed.
+
+## Noticing
+
+A creature that is awake, in mode 0 and out for a fight looks for a target again and again
+(`004957e0`). A monster always is. A character minds nobody until something **provokes**
+it: its script (`attack`, `findtarget(-2)`), or a blow.
+
+- It notices whoever is in front of it, up to 101 degrees to either side, within 49,152 world
+  units, in a clear line. Distances are between the middles of the two.
+- Behind it, it notices somebody within 4,096 units, in a clear line too.
+- One it has already it keeps, in sight or not, within 49,152 units.
+- One with flag `0x8000` in its record **hunts**: it goes for the nearest member of the party
+  however far away, seen or not. A number in its record can leave some members out, which was
+  not followed.
+
+A line is clear (`0044e3a0`) when it meets no solid of the level, doors among them, either
+from middle to middle or from near the top of the one to near the top of the other, at 0.85
+of their heights. Props do not count. On the overworld only the ground is in the way, and
+only the line between the middles counts.
+
+## Going after somebody
+
+A creature with a target goes to it by the [same way](#the-way-there) that it goes anywhere,
+and thinks again once a second. If it has no way to a target more than 24,576 units off, it
+forgets them; if they are nearer, it looks for a way again half a second later. A character
+that its script sends somewhere goes there first, unless it is provoked.
+
+**Pace.** From 4,096 units away it runs. Within 1,536 it walks, and does not run again for
+four seconds. As it walks up to its target it stalks, action 17, for which only seven bodies
+have an animation of their own. One that never runs, by flag `0x08` of its record, stalks
+within 4,096 units, 14 large bodies within 8,192, and walks when it is farther away.
+
+**How near.** It stops where it could strike (`0053ae90`): the distance seen from above is
+less than its radius and 0.75 of the other's, each taken as 512 at least, and the reach of
+its weapon, less 1,024; and the heights of the two are no farther apart than that reach. The
+reach is a field of the weapon, for one that shoots or is thrown the range (`0053ad20`). It
+also has to have a clear line. A character that is not provoked stops within 2,560 units.
+
+**Standing**, whatever it stands for, it turns to its target. One that stays where it is does
+so too: the ten statues of one level turn with whoever they were woken for. A creature that
+is out for a fight stands in animation 9, the [stance of a
+fight](creature-animation.md#the-idle-animation).
 
 ## Strolling
 
@@ -75,8 +164,9 @@ between, and the game slides it along walls.
 The routine that moves it (`00497f80`) goes by these rules:
 
 - It walks 28 world units a second for each unit of its record's
-  [speed](../formats/data-tables.md#d6monsdat), and runs 1.75 times as fast. One by itself
-  runs only when its script says so, and never when its record has flag `0x08`.
+  [speed](../formats/data-tables.md#d6monsdat), and runs 1.75 times as fast, body 73 three
+  times. It runs when its script says so or [after somebody](#going-after-somebody), and
+  never when its record has flag `0x08`.
 - It has arrived within 32 world units. It stands a quarter of a second later.
 - It turns towards its way as it walks (`00493560`), up to 1536 units of angle a second,
   where 1024 are a full turn. The speed grows from nothing to that in the first second of a
@@ -125,7 +215,8 @@ characters walk inside houses, up to 11,000 units over the ground.
 ## Characters
 
 A character has a [script](npc-scripts.md), which starts when the character is made and
-goes on after each `delay`. What bears on where it goes:
+goes on after each `delay`. It also goes on when somebody [comes near or goes
+away](npc-scripts.md#who-is-greeted). What bears on where the character goes:
 
 - `setmode` sets the state of the first section (`004c8f70`). In mode 0 the character
   strolls like a monster. In mode −1 it stays where it is.
@@ -133,6 +224,8 @@ goes on after each `delay`. What bears on where it goes:
   Clearing the destination sets it free again.
 - `facedir` has it turn that way while it stands, and −1 leaves it as it is.
 - `run` has it run, and `playanim` do an action.
+- `attack`, `fightfoe` and `findtarget` give it a target, `passive` and `ignore` take it
+  away.
 
 The level that `destnav` names is a number in the segment, counted from 1, and −1 is the
 overworld, where `setdest` gives a position. Every script names the level that its character
@@ -144,23 +237,27 @@ draws a number and names the next waypoint.
 ## What the code here does
 
 - `odl::level::Paths` has the waypoints and the solids of a level: the nearest waypoint, a
-  stroll and a route. For the overworld it is made of two functions, one that gives the
-  ground under a creature and one that says what is under water, and every route is a
-  straight line.
-- `odl::level::Obstacles` has what creatures collide with: each other and the props.
+  stroll, a route, and whether one creature sees another. For the overworld it is made of two
+  functions, one that gives the ground under a creature and one that says what is under
+  water, and every route is a straight line.
+- `odl::level::Obstacles` has what creatures collide with: each other, the props and the
+  doors, each where it is at the moment.
 - `odl::level::Walk` turns and moves a creature along a route, and [around what is in the
   way](#a-way-around).
-- `odl::level::CharacterScript` runs a character's script as if nobody were near and nothing
-  had happened in the world. It knows the instructions above, the flags and the timers, and
-  passes over all others.
-- `odl::level::ActingCreature` puts them together, and says which action starts when.
+- `odl::level::CharacterScript` runs a character's script. It knows the instructions above,
+  the flags of the character, of the member and of the world, and the timers. It greets the
+  member and hears them speak, and passes over all dialogue, items and quests.
+- `odl::level::SceneEvents` runs the [scene logic](scene-logic.md#what-the-code-here-does) of
+  a segment, whose events wake creatures.
+- `odl::level::ActingCreature` puts them together: it wakes, notices, goes after its target,
+  and says which action starts when.
 - `placed_creatures` tells which monsters are dormant, and with which action each starts,
   and `odl::terrain::placed_creatures_of` does so for the overworld.
 - `odl::level::solid_triangles` gives the triangles of a prop that creatures collide with,
   and `surface_at` the highest surface among them at a point.
 
 The [viewer](../viewer.md#levels) has the creatures of a level and of the overworld do all
-this. On the overworld:
+this, with the camera for the one member of the party. On the overworld:
 
 - All 69 characters act from the start, wherever the camera is, so each is where its script
   has brought it by the time the camera comes there. The game moves only those of the blocks
@@ -179,20 +276,33 @@ Not as in the game:
 - The cylinder of a round prop ends at the top of its model, where that is lower than its
   record says and the prop is higher than a creature. In the game some reach through the
   floors above them.
-- A creature that its script sends no further than its own radius goes there even into a
-  prop. Four characters of the overworld have their places in one.
+- In the game a creature stands on the highest thing anywhere under its body, and is lifted
+  by any triangle of a prop that is no steeper than 45 degrees (`004684d0`). Here it stands
+  on what is under its middle, and steps over what is no higher than 768 units or half its
+  radius. The second matters for the dragons, which climb out of their nests that way, and
+  for one creature of a level.
 - A creature goes straight to a place only where the floor goes there too; the game asks for
   a clear line alone, and leaves the rest to its collisions.
 - Some links cut a corner or cross a gap that neither the `.bsp` nor a prop has a floor for.
   There a creature keeps to the line between the two waypoints.
 - A creature without a way to where its script sends it stays, and looks again each second.
-- A waypoint at a shut door stays closed when the viewer opens the doors.
+- A creature forgets somebody it has no way to only when it does not notice them just then.
+  In the game it would forget them and notice them again, over and over.
+- The waypoints at doors are open while the viewer's doors are, all at once, and creatures
+  see and walk through the doors as those stand.
+- Where a prop that moves is, creatures learn ten times a second, and as often they look
+  whether anything is between them and the member of the party.
 
 It does not do:
 
-- Collisions with a prop that moves: a prop is solid as it is first placed.
+- Anything next to its target: it stands and faces them. There are no blows, no leaps and no
+  steps aside or back, and nobody is hurt.
+- Noticing other creatures: monsters that fight each other in the game, or go for a
+  character, leave each other alone.
+- Colliding with the member of the party.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.
-- What wakes a dormant creature, and all that a creature does about somebody it has seen.
+- Using the switches of the overworld.
+- The faster run of body 73.
 - Swimming and flying: the one creature that swims in a level moves on the floor. The one
   on the overworld is held in place by its script.
 

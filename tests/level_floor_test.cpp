@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <utility>
+#include <vector>
 
 using namespace odl;
 using formats::LevelBsp;
@@ -197,6 +198,17 @@ TEST_CASE("an object is set down on every model of the level, where the file has
     SUBCASE("and stored in it, it is moved out of it") {
         CHECK(rests(bsp, {150.0F, 104.0F, 0.0F}, {150.0F, 105.0F + rest, 0.0F}));
         CHECK(rests(bsp, {150.0F, 100.5F, 0.0F}, {150.0F, 10.0F + rest, 0.0F}));
+    }
+    SUBCASE("or on one that has moved, where it is now") {
+        std::vector<level::ModelPlacement> placements(2);
+        placements[1].translation = {80.0F, 50.0F, 0.0F};
+        const auto rested = [&](float x, float y) {
+            return level::resting_position(bsp, {x, y, 0.0F}, placements).value_or(formats::Vec3{}).y;
+        };
+        CHECK(rested(250.0F, 300.0F) == doctest::Approx(155.0F + rest));
+        CHECK(rested(150.0F, 120.0F) == doctest::Approx(10.0F + rest));
+        CHECK(rested(290.0F, 300.0F) == doctest::Approx(10.0F + rest));
+        CHECK(rested(250.0F, 154.0F) == doctest::Approx(155.0F + rest));
     }
     SUBCASE("a level's lowest model sets how far an object falls") {
         bsp.models[0].mins.y = 400.0F;

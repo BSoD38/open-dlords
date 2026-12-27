@@ -38,6 +38,8 @@ struct TerrainOptions {
     // What the monsters wear and hold.
     bool gear = true;
     bool items = true;
+    // Whether the creatures take the camera for a member of the party.
+    bool noticed = true;
     bool fog = true;
     // The light that a member of the party carries, which the camera carries here.
     bool party_light = true;

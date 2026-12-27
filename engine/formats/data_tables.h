@@ -110,6 +110,8 @@ struct MonsterRecord {
         Swims = 0x800,
         // Goes both in the water and out of it.
         Amphibious = 0x2000,
+        // Goes after the party from anywhere, without having seen it.
+        Hunts = 0x8000,
         // Can wait under the ground where a record that places it asks for that.
         HidesInTheGround = 0x80000,
     };

@@ -159,6 +159,27 @@ TEST_CASE("a monster starts with the pieces of its record's gear that its rolls 
     }
 }
 
+TEST_CASE("how far a monster strikes is the reach of its weapon, or how far that shoots") {
+    data::ItemTable items;
+    items.items = {item(ItemRecord::Weapon, 0, 1), item(ItemRecord::Weapon, 2, 1), item(ItemRecord::Shield, 0, 1)};
+    for (auto& one : items.items) {
+        one.reach = 1500;
+        one.range = 9000;
+    }
+    const auto reach = [&](std::vector<MonsterRecord::Gear> gear, std::vector<std::uint16_t> worn) {
+        return level::weapon_reach(record_with(std::move(gear)), worn, items);
+    };
+    CHECK(reach({{1, 100, 1}}, {1}) == 1500.0F);
+    CHECK(reach({{6, 100, 2}}, {2}) == 9000.0F);
+    CHECK(reach({{2, 100, 3}, {1, 100, 1}}, {3, 1}) == 1500.0F);
+    CHECK(reach({}, {}) == 0.0F);
+    // Its rolls have not brought it, it is no weapon, it is in the other hand, or there is no such item.
+    CHECK(reach({{1, 100, 1}}, {}) == 0.0F);
+    CHECK(reach({{1, 100, 3}}, {3}) == 0.0F);
+    CHECK(reach({{2, 100, 1}}, {1}) == 0.0F);
+    CHECK(reach({{1, 100, 9}}, {9}) == 0.0F);
+}
+
 TEST_CASE("seeded rolls are from 0 to 99 and the same for the same seed") {
     const auto one = level::seeded_roll(77);
     const auto same = level::seeded_roll(77);

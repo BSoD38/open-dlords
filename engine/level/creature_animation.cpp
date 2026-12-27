@@ -78,11 +78,12 @@ bool act(Playback& playback, const model::AnimationSet& set, const data::ActionT
 
 void update(Playback& playback, const model::AnimationSet& set, const data::ActionTable& table,
             const Performer& creature, double now) {
-    const bool was_acting = playback.find(Role::Over) != nullptr;
     playback.update(now);
     const auto* base = playback.find(Role::Base);
-    if (was_acting && playback.find(Role::Over) == nullptr && base != nullptr && base->number != creature.stance &&
-        among(base->number, {creature_stance::at_ease, creature_stance::hovering, creature_stance::swimming})) {
+    const bool acts_over_it = playback.find(Role::Over) != nullptr || playback.find(Role::Held) != nullptr;
+    if (!acts_over_it && base != nullptr && base->number != creature.stance &&
+        among(base->number, {creature_stance::at_ease, creature_stance::fighting, creature_stance::fighting_with_bow,
+                             creature_stance::hovering, creature_stance::swimming})) {
         act(playback, set, table, creature_action::stand, creature, now);
     }
 }

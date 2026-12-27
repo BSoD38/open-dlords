@@ -9,8 +9,10 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <vector>
 
 using namespace odl;
+using level::Behaviour;
 using level::CharacterScript;
 using Destination = CharacterScript::Destination;
 
@@ -19,6 +21,24 @@ namespace {
 enum Opcode : std::uint8_t {
     End = formats::npc_opcode_end,
     SetFlag = 0x0B,
+    Attack = 0x14,
+    HandleEvent = 0x18,
+    SetMemberBit = 0x1A,
+    SetWorldFlag = 0x1B,
+    DropWaits = 0x24,
+    Ignore = 0x27,
+    BePassive = 0x29,
+    FightFoe = 0x2B,
+    FindTarget = 0x2C,
+    SetGreetingRange = 0x3D,
+    SetGoodbyeRange = 0x3E,
+    Goodbye = 0x3F,
+    SetBitOfParty = 0x40,
+    Greet = 0x5B,
+    Flee = 0x5D,
+    SetMemberFlag = 0x73,
+    AddToMemberFlag = 0x74,
+    SubtractFromMemberFlag = 0x75,
     Delay = 0x21,
     Vanish = 0x22,
     GoToWaypoint = 0x25,
@@ -38,12 +58,33 @@ struct Running {
     CharacterScript script;
     float from_destination = 1e9F;
     std::minstd_rand random;
+    Behaviour behaviour;
+    level::WorldFlags flags;
+    // Nobody for a start.
+    std::optional<CharacterScript::Member> member;
 
-    explicit Running(const ScriptBuilder& builder, std::int32_t instance = 0) : script(builder.code, instance) {}
+    explicit Running(const ScriptBuilder& builder, std::int32_t instance = 0, std::int32_t number = 0)
+        : script(builder.code, instance, number) {}
 
     const CharacterScript::Orders& after(float seconds) {
-        script.update(seconds, [&](float range) { return from_destination <= range; }, random);
+        script.update(seconds, {behaviour, flags, random,
+                                [&](float range) { return from_destination <= range; }, member});
         return script.orders();
+    }
+    std::int32_t mode_after(float seconds) {
+        after(seconds);
+        return behaviour.mode;
+    }
+    // Every action that it asks for in so many updates.
+    std::vector<std::size_t> actions_in(int updates, float seconds = 0.1F) {
+        std::vector<std::size_t> actions;
+        for (int i = 0; i < updates; ++i) {
+            after(seconds);
+            if (const auto action = script.take_action()) {
+                actions.push_back(*action);
+            }
+        }
+        return actions;
     }
 };
 
@@ -54,7 +95,7 @@ std::int32_t mode_by(ScriptBuilder builder) {
         builder.when(ScriptBuilder::call(0x00, {0}), 0, value).go_to(set + 4 * (value + 3) + 4);
         builder.then(SetMode, {value}).then(End);
     }
-    return Running(builder).after(0.0F).mode;
+    return Running(builder).mode_after(0.0F);
 }
 
 } // namespace
@@ -62,24 +103,24 @@ std::int32_t mode_by(ScriptBuilder builder) {
 TEST_CASE("a character's script runs up to a delay, and goes on when that is over") {
     Running running(
         ScriptBuilder().then(SetMode, {-1}).then(Delay, {500}).then(SetMode, {8}).then(End).then(SetMode, {9}));
-    CHECK(running.script.orders().mode == CharacterScript::goes_about);
-    CHECK(running.after(0.0F).mode == -1);
-    CHECK(running.after(0.4F).mode == -1);
-    CHECK(running.after(0.2F).mode == 8);
-    CHECK(running.after(100.0F).mode == 8);
+    CHECK(running.behaviour.mode == Behaviour::goes_about);
+    CHECK(running.mode_after(0.0F) == -1);
+    CHECK(running.mode_after(0.4F) == -1);
+    CHECK(running.mode_after(0.2F) == 8);
+    CHECK(running.mode_after(100.0F) == 8);
 }
 
 TEST_CASE("a character's script waits for a player where it talks to one") {
     for (const std::uint8_t talk : std::array<std::uint8_t, 4>{0x08, 0x09, 0x50, 0x61}) {
         CAPTURE(talk);
         Running running(ScriptBuilder().then(talk, {0}).then(SetMode, {-1}));
-        CHECK(running.after(0.0F).mode == CharacterScript::goes_about);
-        CHECK(running.after(100.0F).mode == CharacterScript::goes_about);
+        CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
+        CHECK(running.mode_after(100.0F) == Behaviour::goes_about);
     }
     // What it says to nobody it says and goes on with, a moment later.
     Running aside(ScriptBuilder().then(0x4D, {0}).then(SetMode, {-1}));
-    CHECK(aside.after(0.0F).mode == CharacterScript::goes_about);
-    CHECK(aside.after(0.1F).mode == -1);
+    CHECK(aside.mode_after(0.0F) == Behaviour::goes_about);
+    CHECK(aside.mode_after(0.1F) == -1);
 }
 
 TEST_CASE("a character's script counts and compares, and jumps by it") {
@@ -178,7 +219,7 @@ TEST_CASE("a character's script draws every number below the one it gives") {
     Running running(builder);
     std::set<std::int32_t> drawn;
     for (int i = 0; i < 100; ++i) {
-        drawn.insert(running.after(0.1F).mode);
+        drawn.insert(running.mode_after(0.1F));
     }
     CHECK(drawn == std::set<std::int32_t>{0, 1, 2});
 }
@@ -227,10 +268,10 @@ TEST_CASE("a script that is broken ends, or goes on with the next update") {
     Running lost(ScriptBuilder().go_to(1).then(SetMode, {-1}));
     lost.script = CharacterScript({{0, 3, 0x07, {{formats::NpcOperand::Kind::Target, 7, 0, {}}}},
                                    {10, 3, 0x26, {{formats::NpcOperand::Kind::Word, -1, 0, {}}}}}, 0);
-    CHECK(lost.after(0.0F).mode == CharacterScript::goes_about);
-    CHECK(lost.after(1.0F).mode == CharacterScript::goes_about);
+    CHECK(lost.mode_after(0.0F) == Behaviour::goes_about);
+    CHECK(lost.mode_after(1.0F) == Behaviour::goes_about);
 
-    CHECK(Running(ScriptBuilder()).after(0.0F).mode == CharacterScript::goes_about);
+    CHECK(Running(ScriptBuilder()).mode_after(0.0F) == Behaviour::goes_about);
 
     // Never waits.
     Running endless(ScriptBuilder().then(AddToFlag, {0, std::numeric_limits<std::int32_t>::max()}).go_to(0));
@@ -239,5 +280,281 @@ TEST_CASE("a script that is broken ends, or goes on with the next update") {
     }
     // Flags past the last.
     CHECK(Running(ScriptBuilder().then(SetFlag, {-1, 1}).then(SetFlag, {4000, 1}).then(SetBit, {99, 1})
-                      .then(SetTimer, {-7, 1}).then(SetMode, {-1})).after(0.0F).mode == -1);
+                      .then(SetTimer, {-7, 1}).then(SetMode, {-1})).mode_after(0.0F) == -1);
+}
+
+namespace {
+
+using Actions = std::vector<std::size_t>;
+constexpr CharacterScript::Member near{1000.0F, true, true};
+constexpr CharacterScript::Member far_away{50000.0F, true, false};
+
+// Does action 1 and waits; does action 2 when the member is gone, and lets them go; does 3 once nobody is left.
+ScriptBuilder that_greets() {
+    ScriptBuilder script;
+    script.then(HandleEvent, {1, 60}).then(HandleEvent, {11, 90}).then(PlayAction, {1}).then(Delay, {30000});
+    script.then(PlayAction, {4}).then(End);
+    script.then(PlayAction, {2}).then(Goodbye).then(End);
+    script.then(PlayAction, {3}).then(End);
+    return script;
+}
+
+} // namespace
+
+TEST_CASE("a character's script starts over for a member of the party who comes near, and minds that they go") {
+    Running running(that_greets());
+    CHECK(running.actions_in(3) == Actions{1});
+    CHECK(!running.script.is_with_member());
+    running.member = near;
+    CHECK(running.actions_in(3).empty());
+    CHECK(running.script.is_with_member());
+    SUBCASE("once the wait before theirs is over") {
+        CHECK(running.actions_in(1, 30.0F) == Actions{4});
+        CHECK(running.actions_in(2) == Actions{1});
+    }
+    SUBCASE("which drops that wait") {
+        running.member = far_away;
+        CHECK(running.actions_in(3) == Actions{2, 3});
+        CHECK(!running.script.is_with_member());
+        CHECK(running.actions_in(400).empty());
+        running.member = near;
+        CHECK(running.actions_in(3) == Actions{1});
+    }
+    SUBCASE("even when they are nowhere") {
+        running.member.reset();
+        CHECK(running.actions_in(3) == Actions{2, 3});
+    }
+}
+
+TEST_CASE("whom a character's script greets depends on how near they are, and whether it sees them") {
+    const auto greets = [](CharacterScript::Member member, std::int32_t number = 0, Behaviour behaviour = {},
+                           const ScriptBuilder& script = that_greets()) {
+        Running running(script, 0, number);
+        running.behaviour = behaviour;
+        running.member = member;
+        running.after(0.0F);
+        running.after(0.0F);
+        return running.script.is_with_member();
+    };
+    CHECK(greets({4095.0F, true, false}));
+    CHECK(!greets({4096.0F, true, false}));
+    CHECK(!greets({1000.0F, false, false}));
+    CHECK(greets({1000.0F, false, false}, 90));
+    CHECK(greets({9000.0F, true, false}, 0, {}, ScriptBuilder().then(SetGreetingRange, {9001})));
+    CHECK(!greets(near, 0, {Behaviour::dormant}));
+    CHECK(greets(near, 81, {Behaviour::dormant}));
+    CHECK(!greets(near, 0, {17}));
+    CHECK(greets(near, 0, {Behaviour::stays}));
+    Behaviour provoked;
+    provoked.provoked = true;
+    CHECK(!greets(near, 0, provoked));
+    CHECK(greets(near, 0, provoked, ScriptBuilder().then(SetBit, {0, 1})));
+    // By asking for it.
+    CHECK(greets(far_away, 101, {}, ScriptBuilder().then(Greet)));
+}
+
+TEST_CASE("a character's script lets go of a member beyond its range, and some never do") {
+    const auto lets_go = [](float distance, std::int32_t number, const ScriptBuilder& script) {
+        Running running(script, 0, number);
+        running.member = near;
+        running.after(0.0F);
+        running.member->distance = distance;
+        running.after(0.0F);
+        return !running.script.is_with_member();
+    };
+    CHECK(lets_go(10241.0F, 0, {}));
+    CHECK(!lets_go(10240.0F, 0, {}));
+    CHECK(lets_go(3001.0F, 0, ScriptBuilder().then(SetGoodbyeRange, {3000})));
+    for (const auto number : {7, 9, 52, 101, 103}) {
+        CHECK(!lets_go(10241.0F, number, {}));
+    }
+}
+
+TEST_CASE("a character's script drops its waits when told to") {
+    const auto script = [](std::int32_t whose) {
+        return ScriptBuilder().then(DropWaits, {whose}).then(Delay, {100}).then(PlayAction, {1}).then(End);
+    };
+    // Its own, before the one that follows.
+    CHECK(Running(script(0)).actions_in(5) == Actions{1});
+    // The greeting, before it is given.
+    ScriptBuilder dropping;
+    dropping.then(PlayAction, {1}).then(Delay, {100}).then(DropWaits, {-1}).then(PlayAction, {2}).then(End);
+    Running running(dropping);
+    running.after(0.0F);
+    running.script.take_action();
+    running.member = near;
+    running.after(0.05F);
+    CHECK(running.script.is_with_member());
+    CHECK(running.actions_in(5) == Actions{2});
+    dropping.code[2].operands[0].value = 3;
+    Running of_another(dropping);
+    of_another.after(0.0F);
+    of_another.script.take_action();
+    of_another.member = near;
+    of_another.after(0.05F);
+    CHECK(of_another.actions_in(5) == Actions{2, 1, 2});
+}
+
+TEST_CASE("a character's script reads and sets what has happened in the world") {
+    Running running(ScriptBuilder()
+                        .then(Delay, {100})
+                        .when(ScriptBuilder::call(0x0A, {41, 7}), 0, 1)
+                        .go_to(0)
+                        .then(SetWorldFlag, {6, 11, 1})
+                        .then(PlayAction, {78}));
+    CHECK(running.actions_in(20).empty());
+    running.flags.set(41, 8, 1);
+    CHECK(running.actions_in(20).empty());
+    CHECK(running.flags.get(6, 11) == 0);
+    running.flags.set(41, 7, 1);
+    CHECK(running.actions_in(20) == Actions{78});
+    CHECK(running.flags.get(6, 11) == 1);
+
+    Running outside(ScriptBuilder().then(SetWorldFlag, {64, 0, 1}).then(SetWorldFlag, {-1, 256, 1}));
+    outside.after(0.0F);
+    CHECK(outside.flags.get(64, 0) == 0);
+    CHECK(outside.flags.get(-1, 256) == 0);
+}
+
+TEST_CASE("a character's script does not wake one that is dormant by its mode alone") {
+    for (const auto mode : {Behaviour::dormant, Behaviour::waking}) {
+        CAPTURE(mode);
+        Running running(ScriptBuilder().then(SetMode, {-1}).then(Delay, {100}).then(SetMode, {0}));
+        running.behaviour.mode = mode;
+        CHECK(running.mode_after(0.0F) == mode);
+        CHECK(running.behaviour.stays_awake_in_place);
+        CHECK(running.mode_after(0.2F) == mode);
+        CHECK(!running.behaviour.stays_awake_in_place);
+    }
+    // One that is awake stands up from what it does, when that changes its mode.
+    Running awake(ScriptBuilder().then(SetMode, {0}).then(Delay, {100}).then(SetMode, {-1}));
+    awake.after(0.0F);
+    CHECK(awake.script.take_action() == std::nullopt);
+    awake.after(0.2F);
+    CHECK(awake.script.take_action() == 0);
+}
+
+TEST_CASE("a character's script sets it on the member of the party, and calls it off") {
+    const auto after = [](const ScriptBuilder& script, std::optional<CharacterScript::Member> member,
+                          Behaviour behaviour = {}) {
+        // Out of the way of the greeting.
+        Running running(ScriptBuilder().then(End));
+        running.script = CharacterScript(script.code, 0, 0);
+        running.behaviour = behaviour;
+        running.member = member;
+        running.after(0.0F);
+        return running.behaviour;
+    };
+    Behaviour ignoring;
+    ignoring.ignores = true;
+    Behaviour fighting;
+    fighting.has_target = true;
+    fighting.provoked = true;
+
+    const auto attacks = after(ScriptBuilder().then(Attack), far_away, ignoring);
+    CHECK(attacks.has_target);
+    CHECK(attacks.provoked);
+    CHECK(!attacks.ignores);
+    CHECK(!after(ScriptBuilder().then(Attack), std::nullopt).provoked);
+
+    const auto passive = after(ScriptBuilder().then(BePassive), far_away, fighting);
+    CHECK(!passive.has_target);
+    CHECK(!passive.provoked);
+
+    const auto ignores = after(ScriptBuilder().then(Ignore, {1}), far_away, fighting);
+    CHECK(ignores.ignores);
+    CHECK(!ignores.has_target);
+    CHECK(!after(ScriptBuilder().then(Ignore, {0}), far_away, ignoring).ignores);
+    CHECK(after(ScriptBuilder().then(Ignore, {0}), far_away, fighting).has_target);
+
+    CHECK(after(ScriptBuilder().then(FightFoe), far_away).has_target);
+    CHECK(!after(ScriptBuilder().then(FightFoe), std::nullopt).has_target);
+    CHECK(Running(ScriptBuilder().then(Flee, {1})).after(0.0F).flees);
+
+    // Within so many cells, seen or not.
+    CHECK(after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5119.0F}).has_target);
+    CHECK(!after(ScriptBuilder().then(FindTarget, {0, 5}), CharacterScript::Member{5120.0F}, fighting).has_target);
+    CHECK(!after(ScriptBuilder().then(FindTarget, {12, 5}), near).has_target);
+    // Whoever is noticed.
+    const auto noticing = after(ScriptBuilder().then(FindTarget, {-2, 0}), near, ignoring);
+    CHECK(noticing.has_target);
+    CHECK(noticing.provoked);
+    CHECK(!noticing.ignores);
+    CHECK(!after(ScriptBuilder().then(FindTarget, {-2, 0}), far_away).has_target);
+    CHECK(after(ScriptBuilder().then(FindTarget, {-2, 0}), far_away, fighting).has_target);
+}
+
+TEST_CASE("a character's script asks about the member of the party") {
+    const auto answers = [](std::uint8_t function, std::vector<std::int16_t> arguments, std::int32_t expected,
+                            Behaviour behaviour = {}, const ScriptBuilder& before = {}) {
+        auto builder = before;
+        const auto start = static_cast<std::int32_t>(builder.code.size());
+        builder.when(ScriptBuilder::call(function, std::move(arguments)), 0, expected).go_to(start + 3);
+        builder.then(PlayAction, {5});
+        Running running(builder);
+        running.behaviour = behaviour;
+        running.member = CharacterScript::Member{5200.0F, true, true};
+        running.after(0.0F);
+        return running.script.take_action() == 5;
+    };
+    Behaviour fighting;
+    fighting.has_target = true;
+    CHECK(answers(0x2F, {}, 5));
+    CHECK(answers(0x18, {}, 1000));
+    CHECK(answers(0x18, {}, 5, fighting));
+    CHECK(answers(0x16, {}, 0, fighting));
+    CHECK(answers(0x15, {}, 13, {Behaviour::dormant}));
+    CHECK(answers(0x14, {0}, 0));
+    CHECK(answers(0x14, {0}, 1, {}, ScriptBuilder().then(Greet)));
+    CHECK(answers(0x14, {-1}, 1, {}, ScriptBuilder().then(Greet)));
+    CHECK(answers(0x14, {1}, 0, {}, ScriptBuilder().then(Greet)));
+    CHECK(answers(0x09, {3}, 1, {}, ScriptBuilder().then(SetMemberBit, {3, 1})));
+    CHECK(answers(0x09, {3}, 1, {}, ScriptBuilder().then(SetBitOfParty, {3, 1})));
+    CHECK(answers(0x09, {3}, 0, {}, ScriptBuilder().then(SetBit, {3, 1})));
+    CHECK(answers(0x31, {2}, 4, {}, ScriptBuilder().then(SetMemberFlag, {2, 3}).then(AddToMemberFlag, {2, 1})));
+    CHECK(answers(0x31, {2}, 2, {},
+                  ScriptBuilder().then(SetMemberFlag, {2, 3}).then(SubtractFromMemberFlag, {2, 1})));
+}
+
+TEST_CASE("a character hears a member who speaks to it in its reach and sight, unless it does not listen") {
+    const auto hears = [](CharacterScript::Member member, std::int32_t number = 0, const ScriptBuilder& before = {}) {
+        auto script = before;
+        const auto handler = static_cast<std::int32_t>(10 * script.code.size() + 30);
+        script.then(HandleEvent, {12, handler}).then(Delay, {30000}).then(End).then(PlayAction, {5}).then(End);
+        Running running(script, 0, number);
+        // Too far away to be greeted, but not gone.
+        running.member = CharacterScript::Member{5000.0F, true, false};
+        CHECK(running.actions_in(2).empty());
+        const bool heard = running.script.speak(member);
+        CHECK(running.actions_in(3) == (heard ? Actions{5} : Actions{}));
+        CHECK(running.script.is_with_member() == heard);
+        return heard;
+    };
+    CHECK(hears({4096.0F, true, false}));
+    CHECK(!hears({4097.0F, true, false}));
+    CHECK(!hears({1000.0F, false, false}));
+    CHECK(hears({1000.0F, false, false}, 90));
+    CHECK(!hears({1000.0F, false, false}, 8));
+    CHECK(hears({2048.0F, true, false}, 139));
+    CHECK(!hears({2049.0F, true, false}, 139));
+    CHECK(!hears(near, 0, ScriptBuilder().then(SetBit, {3, 1})));
+
+    // One with nothing to say takes no notice.
+    Running silent(ScriptBuilder().then(End));
+    silent.after(0.0F);
+    CHECK(silent.script.speak(near));
+    silent.after(0.0F);
+    CHECK(!silent.script.is_with_member());
+}
+
+TEST_CASE("a passive character minds nobody any more once it has said goodbye") {
+    for (const bool provoked : {false, true}) {
+        CAPTURE(provoked);
+        Running running(ScriptBuilder().then(Greet).then(FightFoe).then(Goodbye).then(End));
+        running.behaviour.provoked = provoked;
+        running.member = far_away;
+        running.after(0.0F);
+        CHECK(running.behaviour.has_target == provoked);
+        CHECK(!running.script.is_with_member());
+    }
 }

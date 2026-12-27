@@ -17,8 +17,10 @@
 #include "engine/level/gear.h"
 #include "engine/level/obstacles.h"
 #include "engine/level/props.h"
+#include "engine/level/scene_events.h"
 #include "engine/level/walking.h"
 #include "engine/level/water.h"
+#include "engine/level/world_flags.h"
 #include "engine/render/model_renderer.h"
 #include "engine/render/scenery_renderer.h"
 #include "engine/render/targets.h"
@@ -67,6 +69,8 @@ constexpr std::string_view character_scripts = "NPCDATA.PAK";
 
 // The overworld is the game's segment 0.
 constexpr std::size_t overworld_segment = 0;
+// The level that the scene logic knows its objects by.
+constexpr std::uint32_t on_the_terrain = 0;
 // As far over the ground as the camera of a level is over its floor at a waypoint. The camera
 // carries the light of a member of the party whose feet are this far under it.
 constexpr double camera_height_over_ground = 144.0 * 16.0;
@@ -195,7 +199,7 @@ public:
         : water_shown(options.water), cover_shown(options.cover), placed_shown(options.placed),
           monsters_shown(options.monsters), gear_shown(options.gear), items_shown(options.items),
           fog_shown(options.fog), party_light_shown(options.party_light),
-          sky_shown(options.sky),
+          sky_shown(options.sky), noticed(options.noticed),
           hour(std::clamp(options.hour, 0.0F, 24.0F)),
           steam_release_(is_steam_release(options.game_dir)),
           weather(steam_release_ ? std::min(options.weather, sky::weather_count - 1) : sky::fair_weather),
@@ -281,6 +285,23 @@ public:
         }
     }
 
+    // The nearest character that the camera looks at hears it, if that is near enough.
+    void speak() {
+        const auto ahead = look.ahead();
+        Inhabitant* spoken_to = nullptr;
+        float closest = std::numeric_limits<float>::infinity();
+        for (auto& inhabitant : inhabitants_) {
+            const auto along = inhabitant.actor.seen_along(camera_in_world_units(), {ahead.x, ahead.y, ahead.z});
+            if (monsters_shown && along && *along < closest) {
+                spoken_to = &inhabitant;
+                closest = *along;
+            }
+        }
+        if (spoken_to != nullptr) {
+            spoken_to->actor.life.speak();
+        }
+    }
+
     void launch(effects::EffectKind kind) {
         const auto ahead = look.ahead();
         effects_.launch(kind, camera_in_world_units(), {ahead.x, ahead.y, ahead.z}, ground_in_the_way());
@@ -299,6 +320,8 @@ public:
     bool fog_shown = true;
     bool party_light_shown = true;
     bool sky_shown = true;
+    // Whether the creatures take the camera for a member of the party.
+    bool noticed = true;
     float hour = 12.0F;
 
 private:
@@ -454,7 +477,10 @@ public:
                 for (const auto* scenery : {&block.scenery, &block.placed}) {
                     for (const auto& prop : scenery->props) {
                         const auto kind = formats::PropRecord::parse(prop_kinds_.record(prop.kind));
-                        if (auto made = level::solid_prop(kind, prop.position, scenery_.model(prop.model),
+                        // shortcut: one whose model moves blocks where it was at first, have it
+                        // follow as in a level once one stands in somebody's way.
+                        const auto& model = scenery_.model(prop.model);
+                        if (auto made = level::solid_prop(kind, prop.position, model, model.initial_pose(),
                                                           prop.transform)) {
                             solid.push_back(std::move(*made));
                         }
@@ -632,6 +658,15 @@ public:
         if (const auto particles = effects_.particles(); particles != 0) {
             shown += ", " + std::to_string(particles) + (particles == 1 ? " particle" : " particles");
         }
+        if (monsters_shown && !inhabitants_.empty()) {
+            const auto after_you = std::ranges::count_if(inhabitants_, [](const Inhabitant& inhabitant) {
+                return inhabitant.actor.life.behaviour().has_target;
+            });
+            shown += !noticed ? ", unnoticed"
+                     : after_you != 0
+                         ? ", " + std::to_string(after_you) + (after_you == 1 ? " has" : " have") + " noticed you"
+                         : "";
+        }
         if (!fog_shown) {
             shown += ", no fog";
         }
@@ -676,7 +711,6 @@ private:
         // That it is placed on, and its index among the monsters of that while it is loaded.
         std::uint32_t block = 0;
         Actor actor;
-        std::minstd_rand random;
         std::optional<std::size_t> monster = std::nullopt;
         // Of its body, from when that is first loaded.
         const model::AnimationSet* animations = nullptr;
@@ -716,16 +750,23 @@ private:
         for (const auto& [block, creature] :
              terrain::placed_creatures_of(files_.placements(), tables.monsters, tables.bodies, &gear,
                                           [this](float x, float z) { return static_cast<float>(ground_at(x, z)); })) {
-            if (!creature.dead && !creature.unseen) {
+            if (!creature.dead && !creature.unseen && !creature.hides) {
                 const auto kind = formats::MonsterRecord::parse(tables.monsters.record(creature.kind));
                 obstacles_.set_creature(creature.number, level::body_of(kind), creature.position);
+            }
+            if (creature.dead) {
+                dead_.insert(creature.object);
             }
             if (acts(creature)) {
                 auto script = script_of(creature, creature_tables, played[creature.body]);
                 inhabitants_.push_back({static_cast<std::uint32_t>(block),
-                                        Actor(creature, creature_tables, 0.0F, std::move(script)),
-                                        std::minstd_rand(creature.number)});
+                                        Actor(creature, creature_tables, 0.0F, std::move(script))});
             }
+        }
+        scene_ = scene_logic(options.game_dir, overworld_segment);
+        if (scene_) {
+            events_.emplace(static_cast<std::int32_t>(overworld_segment), std::move(scene_->tables), scene_->scripts,
+                            flags_);
         }
         tables.animations = [models = models_, played = std::move(played)](std::size_t body,
                                                                            const model::Model& model) {
@@ -803,15 +844,7 @@ private:
 
     // Has the monsters go on for the last `seconds`, and shows them where they are now.
     void act(float seconds) {
-        static const model::AnimationSet none;
-        for (auto& inhabitant : inhabitants_) {
-            auto& actor = inhabitant.actor;
-            if (actor.update(seconds, seconds_, paths_, level::the_open,
-                             inhabitant.animations != nullptr ? *inhabitant.animations : none, models_->actions(),
-                             inhabitant.random)) {
-                obstacles_.set_creature(actor.creature.number, actor.life->body(), actor.creature.position);
-            }
-        }
+        in_steps(seconds, seconds_, [&](float step, double now) { act(step, now); });
         for (auto& [block, monsters] : inhabited_) {
             render::SceneryRenderer::Poses poses;
             poses.monsters.resize(monsters.monsters.size());
@@ -839,11 +872,67 @@ private:
         }
     }
 
+    std::optional<level::Member> member() const {
+        auto feet = camera_in_world_units();
+        feet.y -= static_cast<float>(camera_height_over_ground);
+        return noticed ? std::optional(member_at(feet)) : std::nullopt;
+    }
+
+    // Has the monsters and the scene logic go on for the last `seconds` before `now`.
+    void act(float seconds, double now) {
+        static const model::AnimationSet none;
+        run_events();
+        for (auto& inhabitant : inhabitants_) {
+            auto& actor = inhabitant.actor;
+            const level::Surroundings around{paths_, level::the_open, flags_, actor.random, member()};
+            const bool was_seen = actor.is_seen();
+            const bool moved = actor.update(seconds, now, around,
+                                            inhabitant.animations != nullptr ? *inhabitant.animations : none,
+                                            models_->actions());
+            if (moved || actor.is_seen() != was_seen) {
+                actor.stand_in_the_way(obstacles_);
+            }
+        }
+    }
+
+    // shortcut: the switches of the overworld cannot be used here, have them once props can be.
+    void run_events() {
+        if (!events_) {
+            return;
+        }
+        std::vector<level::SceneEvents::Occupant> occupants;
+        if (const auto someone = member()) {
+            occupants.push_back({someone->middle(), std::nullopt});
+        }
+        for (const auto& inhabitant : inhabitants_) {
+            if (!inhabitant.actor.life.gone()) {
+                occupants.push_back(inhabitant.actor.occupant(on_the_terrain));
+            }
+        }
+        events_->update(formats::SceneBounds::terrain, occupants, [&](formats::SceneObjectId id) {
+            return id.level() == on_the_terrain && (dead_.contains(id.record()) ||
+                   std::ranges::any_of(inhabitants_, [&](const Inhabitant& inhabitant) {
+                       return inhabitant.actor.life.gone() && inhabitant.actor.creature.object == id.record();
+                   }));
+        });
+        for (const auto id : events_->take_outcome().woken) {
+            const auto found = std::ranges::find_if(inhabitants_, [&](const Inhabitant& inhabitant) {
+                return inhabitant.actor.id(on_the_terrain) == id;
+            });
+            if (found != inhabitants_.end()) {
+                found->actor.life.wake();
+            }
+        }
+    }
+
     // Puts a monster of a block where it has gone, with the ground's shade there.
     void place(terrain::SceneryProp& monster, const Inhabitant& inhabitant) const {
         const auto& creature = inhabitant.actor.creature;
         monster.position = creature.position;
         monster.transform = level::transform_of(creature, models_->bodies());
+        if (!inhabitant.actor.is_seen()) {
+            std::fill_n(monster.transform.begin(), 12, 0.0F);
+        }
         const auto centre = to_world(monster.transform) * inhabitant.centre;
         monster.centre = {centre.x, centre.y, centre.z};
         monster.shade = terrain::smooth_shade_under(
@@ -993,6 +1082,12 @@ private:
         [this](const formats::Vec3& feet, const level::Obstacles& obstacles) { return ground_under(feet, obstacles); },
         [this](const formats::Vec3& place) { return under_water(place); }, obstacles_};
     std::vector<Inhabitant> inhabitants_;
+    // The numbers of those that are dead from the start, among the objects of the overworld.
+    std::set<std::uint32_t> dead_;
+    // What has happened in the overworld, and what makes things happen there.
+    level::WorldFlags flags_;
+    std::optional<SceneLogic> scene_;
+    std::optional<level::SceneEvents> events_;
     formats::RecordTable prop_kinds_;
     // The monsters of the loaded blocks that inhabitants are placed on.
     std::map<std::uint32_t, terrain::Monsters> inhabited_;
@@ -1114,6 +1209,9 @@ int show_terrain(const TerrainOptions& options) {
                 case SDLK_K:
                     stage.show_or_hide_roads();
                     break;
+                case SDLK_0:
+                    stage.noticed = !stage.noticed;
+                    break;
                 case SDLK_H:
                     stage.water_shown = !stage.water_shown;
                     break;
@@ -1132,6 +1230,9 @@ int show_terrain(const TerrainOptions& options) {
                     break;
                 case SDLK_O:
                     stage.props_shown = !stage.props_shown;
+                    break;
+                case SDLK_RETURN:
+                    stage.speak();
                     break;
                 case SDLK_U:
                     stage.cover_shown = !stage.cover_shown;

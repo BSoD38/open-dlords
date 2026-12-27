@@ -31,6 +31,7 @@ struct EventScripts {
         DisableArea = 15,
         EnableSwitch = 16,
         DisableSwitch = 17,
+        WakeCreatures = 37,
         JumpIfPartyInArea = 43,
         RunTrigger = 55,
     };

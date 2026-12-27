@@ -37,6 +37,8 @@ constexpr float running = 1.75F;
 // It turns on the spot while it faces this far away from where it goes.
 constexpr float turns_on_the_spot = 128.0F;
 constexpr float between_footings = 128.0F;
+constexpr float between_looks_at_the_ground = 512.0F;
+constexpr float near_the_top = 0.85F;
 
 constexpr float time_between_looks = 0.25F;
 // It gives up when it has been held for so long (1.5C `00496700`).
@@ -64,11 +66,6 @@ constexpr float cost_of_the_dearer_side = 0.25F * cell_size;
 float flat_distance(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.z - b.z); }
 
 float distance(const Vec3& a, const Vec3& b) { return length(a - b); }
-
-float heading_towards(const Vec3& from, const Vec3& to) {
-    constexpr float units = heading_units_per_turn / (2.0F * std::numbers::pi_v<float>);
-    return heading_units_per_turn / 4.0F - std::atan2(to.z - from.z, to.x - from.x) * units;
-}
 
 // The place that is `distance` away on the way to another, or that other if it is nearer.
 Vec3 towards(const Vec3& from, const Vec3& to, float distance) {
@@ -117,9 +114,9 @@ bool clear_of(const std::vector<Obstacle>& obstacles, const Vec3& from, const Ve
 
 // Whether a step brings a creature nearer to an obstacle than it was, and than `clearance`.
 bool bumps(const Obstacles& obstacles, std::uint32_t number, const Body& body, const Vec3& from, const Vec3& to,
-           float clearance, bool props = true) {
+           float clearance) {
     const float slack = clearance > 0.0F ? 0.0F : slack_of_a_step;
-    return touches(as_wide_as_the_way(obstacles.around(number, body, to, Walk::highest_step, clearance, props), from,
+    return touches(as_wide_as_the_way(obstacles.around(number, body, to, Walk::highest_step, clearance), from,
                                       body.radius + clearance, slack),
                    to);
 }
@@ -314,6 +311,11 @@ std::int32_t contents_at(const formats::LevelBsp& bsp, const Vec3& point) {
 
 } // namespace
 
+float heading_towards(const Vec3& from, const Vec3& to) {
+    constexpr float units = heading_units_per_turn / (2.0F * std::numbers::pi_v<float>);
+    return heading_units_per_turn / 4.0F - std::atan2(to.z - from.z, to.x - from.x) * units;
+}
+
 std::size_t random_below(std::minstd_rand& random, std::size_t count) {
     return count == 0 ? 0 : (random() >> 8) % count;
 }
@@ -327,8 +329,8 @@ Paths::Paths(const formats::LevelBsp& bsp, const formats::LevelNavigation& navig
         Waypoint waypoint;
         waypoint.position = node.position * world_units_per_level_unit;
         waypoint.id = node.id;
-        waypoint.blocked = (node.flags & door_shut) != 0;
-        waypoint.avoided = (node.flags & not_picked) != 0;
+        waypoint.at_a_door = (node.flags & door_shut) != 0;
+        waypoint.avoided = (node.flags & not_picked & ~door_shut) != 0;
         const auto contents = contents_at(bsp, node.position);
         waypoint.in_water = contents == water_contents;
         waypoint.in_lava = contents == lava_contents || (node.flags & hazard) != 0;
@@ -368,7 +370,7 @@ std::optional<std::size_t> Paths::nearest(const Vec3& eyes, Medium medium) const
 }
 
 std::optional<std::size_t> Paths::stroll(std::size_t from, Medium medium, std::minstd_rand& random) const {
-    if (waypoints_[from].blocked) {
+    if (closed(waypoints_[from])) {
         return std::nullopt;
     }
     const bool through_hazards = waypoints_[from].in_lava;
@@ -380,7 +382,8 @@ std::optional<std::size_t> Paths::stroll(std::size_t from, Medium medium, std::m
         choices.clear();
         for (const auto link : waypoints_[here].links) {
             const auto& next = waypoints_[link];
-            if (!passed[link] && !next.avoided && suits(next, medium) && (!next.in_lava || through_hazards)) {
+            if (!passed[link] && !next.avoided && !closed(next) && suits(next, medium) &&
+                (!next.in_lava || through_hazards)) {
                 passed[link] = true;
                 choices.push_back(link);
             }
@@ -422,7 +425,8 @@ std::optional<std::vector<std::size_t>> Paths::route(std::size_t from, std::size
         for (const auto link : waypoints_[here].links) {
             const auto& next = waypoints_[link];
             const float along = covered[here] + distance(position(here), next.position);
-            if (!next.blocked && suits(next, medium) && (!next.in_lava || through_hazards) && along < covered[link]) {
+            if (!closed(next) && suits(next, medium) && (!next.in_lava || through_hazards) &&
+                along < covered[link]) {
                 covered[link] = along;
                 before[link] = here;
                 open.emplace(along + distance(next.position, position(to)), link);
@@ -434,7 +438,27 @@ std::optional<std::vector<std::size_t>> Paths::route(std::size_t from, std::size
 
 bool Paths::clear(const Vec3& from, const Vec3& to) const {
     constexpr float units = 1.0F / world_units_per_level_unit;
-    return has_line_of_sight(*bsp_, from * units, to * units);
+    return has_line_of_sight(*bsp_, from * units, to * units, obstacles_->doors());
+}
+
+bool Paths::sees(const Vec3& feet, float height, const Vec3& others_feet, float others_height) const {
+    const auto between = [&](float share) {
+        return std::pair(Vec3{feet.x, feet.y + height * share, feet.z},
+                         Vec3{others_feet.x, others_feet.y + others_height * share, others_feet.z});
+    };
+    const auto [from, to] = between(0.5F);
+    if (bsp_ != nullptr) {
+        const auto [top, others_top] = between(near_the_top);
+        return clear(from, to) || clear(top, others_top);
+    }
+    const auto steps = std::ceil(distance(from, to) / between_looks_at_the_ground);
+    for (float step = 1.0F; step < steps; ++step) {
+        const auto at = from + (to - from) * (step / steps);
+        if (ground_(at, *obstacles_) > at.y) {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool Paths::walkable(const Vec3& feet, const Vec3& place) const {
@@ -469,12 +493,17 @@ std::optional<Vec3> Paths::footing(const Vec3& feet, const Obstacles& obstacles)
         const float ground = ground_(feet, obstacles);
         return Vec3{feet.x, std::max(ground, surface.value_or(ground)), feet.z};
     }
-    const auto resting_position = resting_position_in(*bsp_);
+    constexpr float units = 1.0F / world_units_per_level_unit;
     // From inside a step the shortest way out may be sideways, so it is looked for from above as well.
     for (const float lift : {0.0F, Walk::highest_step}) {
-        const auto rest = resting_position({feet.x, feet.y + lift, feet.z});
-        if (rest && rest->x == feet.x && rest->z == feet.z && std::abs(rest->y - feet.y) <= Walk::highest_step) {
-            return Vec3{rest->x, std::max(rest->y, surface.value_or(rest->y)), rest->z};
+        const Vec3 from = Vec3{feet.x, feet.y + lift, feet.z} * units;
+        const auto rest = resting_position(*bsp_, from, obstacles.doors());
+        if (!rest || rest->x != from.x || rest->z != from.z) {
+            continue;
+        }
+        const float floor = rest->y * world_units_per_level_unit;
+        if (std::abs(floor - feet.y) <= Walk::highest_step) {
+            return Vec3{feet.x, std::max(floor, surface.value_or(floor)), feet.z};
         }
     }
     return surface && feet.y - *surface <= Walk::highest_step ? std::optional(Vec3{feet.x, *surface, feet.z})
@@ -495,27 +524,33 @@ bool Paths::in_the_open(const Vec3& feet, float height, Medium medium, const Obs
 }
 
 bool Walk::go_to(const Vec3& place, const Paths& paths) {
-    route_.clear();
-    goal_.reset();
-    way_on_ = {};
-    way_to_come_ = {};
-    until_look_ = 0.0F;
-    held_ = 0.0F;
+    std::vector<std::size_t> route;
     if (!paths.walkable(position, place)) {
         const auto from = paths.nearest(eyes(), medium);
         const auto to = paths.nearest(place, medium);
         auto way = from && to ? paths.route(*from, *to, medium) : std::nullopt;
         if (!way) {
+            goal_.reset();
             return false;
         }
-        route_ = std::move(*way);
+        route = std::move(*way);
         // The game goes to the first waypoint unless it can go straight to the next.
-        if (route_.empty() || !paths.walkable(position, paths.position(route_.back()))) {
-            route_.push_back(*from);
+        if (route.empty() || !paths.walkable(position, paths.position(route.back()))) {
+            route.push_back(*from);
         }
     }
+    const auto next = [](const std::vector<std::size_t>& way) {
+        return way.empty() ? std::nullopt : std::optional(way.back());
+    };
+    // What it knows of its way holds for as long as it goes to the same place next.
+    if (!goal_ || next(route) != next(route_)) {
+        way_on_ = {};
+        way_to_come_ = {};
+        until_look_ = 0.0F;
+        held_ = 0.0F;
+    }
+    route_ = std::move(route);
     goal_ = place;
-    through_props_ = route_.empty() && distance_to(place) <= body.radius;
     return true;
 }
 
@@ -538,9 +573,6 @@ float Walk::reach_in(float seconds) const { return speed * speed_unit * (runs ? 
 
 void Walk::look_ahead(const Vec3& next, const Paths& paths) {
     until_look_ = time_between_looks;
-    if (through_props_) {
-        return;
-    }
     const auto in_the_way =
         as_wide_as_the_way(paths.obstacles().around(number, body, position, highest_step, looks_ahead), position,
                            body.radius + margin, 0.0F);
@@ -604,7 +636,7 @@ bool Walk::update(float seconds, const Paths& paths) {
             const float climb = (paths.standing_height(next) - position.y) * std::min(step / distance, 1.0F);
             stands = Vec3{ahead.x, position.y + climb, ahead.z};
         }
-        if (!bumps(paths.obstacles(), number, body, position, *stands, 0.0F, !through_props_) &&
+        if (!bumps(paths.obstacles(), number, body, position, *stands, 0.0F) &&
             paths.allows(*stands, body.height, medium)) {
             position = *stands;
             held_ = 0.0F;

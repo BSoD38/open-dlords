@@ -16,6 +16,7 @@ odl_module(level
         obstacles.cpp
         prop_animation.cpp
         props.cpp
+        scene_events.cpp
         walking.cpp
         wall_light.cpp
         water.cpp

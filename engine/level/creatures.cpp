@@ -4,6 +4,8 @@
 #include "engine/level/props.h"
 #include "engine/model/world_transform.h"
 
+#include <utility>
+
 namespace odl::level {
 
 using formats::MonsterRecord;
@@ -56,15 +58,17 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
         creature.mirrored = mirrored(spawn.number, kind.body, gear->attachments);
         const auto roll = seeded_roll(spawn.number * 0x10001U + spawn.monster);
         const auto worn = rolled_gear(kind, roll);
+        creature.reach = weapon_reach(kind, worn, gear->items);
         creature.gear = attachments_of(kind, worn, *gear);
         creature.swaps = texture_swaps_of(kind, spawn.monster, worn, *gear);
     }
     creature.transform = transform_of(creature, bodies);
-    const bool hides = (spawn.flags & Hides) != 0 && ((spawn.flags & HidesIndoors) != 0 || with_terrain) &&
-                       (kind.flags & MonsterRecord::HidesInTheGround) != 0;
-    creature.unseen = hides || (kind.flags & MonsterRecord::Hidden) != 0;
+    creature.hides = (spawn.flags & Hides) != 0 && ((spawn.flags & HidesIndoors) != 0 || with_terrain) &&
+                     (kind.flags & MonsterRecord::HidesInTheGround) != 0;
+    creature.comes_out_by_itself = creature.hides && (spawn.flags & HidesUntilWoken) == 0;
+    creature.unseen = (kind.flags & MonsterRecord::Hidden) != 0;
     creature.dead = (spawn.flags & Dead) != 0;
-    creature.dormant = hides || (spawn.flags & Dormant) != 0;
+    creature.dormant = creature.hides || (spawn.flags & Dormant) != 0;
     return creature;
 }
 
@@ -82,14 +86,17 @@ PlacedCreatures placed_creatures(const formats::LevelObjects& objects, const for
     const auto resting_position = resting_position_in(bsp);
     PlacedCreatures placed;
     std::uint32_t number = first_number;
+    std::uint32_t object_number = 0;
     for (const auto& object : objects.objects) {
+        ++object_number;
         if (object.kind != formats::LevelObjects::Kind::Monster) {
             continue;
         }
         const Spawn spawn{object.number,     object.position, object.angles,
                           object.options[0], number++,        object.options[1]};
-        if (const auto creature = spawned(spawn, monsters, bodies, with_terrain, resting_position, gear)) {
-            placed.creatures.push_back(*creature);
+        if (auto creature = spawned(spawn, monsters, bodies, with_terrain, resting_position, gear)) {
+            creature->object = object_number;
+            placed.creatures.push_back(std::move(*creature));
         } else {
             ++placed.refused;
         }

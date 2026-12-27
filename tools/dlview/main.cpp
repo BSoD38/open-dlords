@@ -69,6 +69,7 @@ struct Options {
     bool no_monsters = false;
     bool no_gear = false;
     bool no_items = false;
+    bool unnoticed = false;
     bool no_cover = false;
     bool no_placed = false;
     std::optional<float> doors;
@@ -124,6 +125,9 @@ int usage() {
                  "                        as the models have them\n"
                  "  --no-items            Show a level or the overworld without the items that lie\n"
                  "                        there\n"
+                 "  --unnoticed           Have the creatures of a level or the overworld go about as if\n"
+                 "                        nobody were there. Otherwise they take the camera for a\n"
+                 "                        member of the party\n"
                  "  --no-cover            Show the overworld without the grass, scrub and flowers\n"
                  "                        on its ground\n"
                  "  --no-placed           Show the overworld without what is placed on it by hand:\n"
@@ -200,9 +204,10 @@ int usage() {
                  "to look around, N and P for the next and the previous waypoint, Page Up and Page\n"
                  "Down for the level before and after, R to go back to the start, L for the walls lit,\n"
                  "unlit and as light alone, M to move the lightmaps where their samples were taken and\n"
-                 "back, O for the props, X for the monsters, J for their gear, I for the items, F to\n"
-                 "open and to shut the doors, U to turn the prop ahead on and off, K for every prop\n"
-                 "that can be, H to hide and to show the water, T for the party's light, 1 to 5 to\n"
+                 "back, O for the props, X for the monsters, J for their gear, I for the items, 0 to\n"
+                 "go unnoticed and to be noticed again, F to open and to shut the doors, U or Enter to\n"
+                 "use the prop ahead or to speak to the character there, K to turn on and off every\n"
+                 "prop that can be, H to hide and to show the water, T for the party's light, 1 to 5 to\n"
                  "launch an effect, 6 for the emitter of --emit again, G for the fog, Y for the sky,\n"
                  "Home and End for the weather before and after, Escape to leave.\n\n"
                  "Over the overworld: the same keys to move and to look around, N and P for the next\n"
@@ -210,7 +215,8 @@ int usage() {
                  "go back to the start, L for the ground lit, unlit and as light alone, K for the\n"
                  "roads, H for the water, O for the scenery's props, U for the ground cover, B for the\n"
                  "placed props, X for the monsters, J for their gear, I for the items, T for the\n"
-                 "party's light, 1 to 5 to launch an effect, 6 for the emitter of --emit again, G for\n"
+                 "party's light, 0 to go unnoticed and to be noticed again, Enter to speak to the\n"
+                 "character ahead, 1 to 5 to launch an effect, 6 for the emitter of --emit again, G for\n"
                  "the fog, Y for the sky, Home and End for the weather before and after, V and C to\n"
                  "raise and to lower the view distance by a quarter, Escape to leave.\n";
     return 2;
@@ -313,6 +319,8 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.no_props = true;
         } else if (arg == "--no-monsters") {
             options.no_monsters = true;
+        } else if (arg == "--unnoticed") {
+            options.unnoticed = true;
         } else if (arg == "--no-gear") {
             options.no_gear = true;
         } else if (arg == "--no-items") {
@@ -399,6 +407,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
                                    options.no_fog || options.no_sky || options.hour || options.weather ||
                                    options.no_props ||
                                    options.no_monsters || options.no_gear || options.no_items ||
+                                   options.unnoticed ||
                                    options.field_of_view_degrees;
     const bool not_for_what_is_shown = (options.level && options.overworld) || (flying && names_a_model) ||
                                        (!options.level && for_a_level_only) ||
@@ -992,6 +1001,7 @@ int main(int argc, char** argv) {
             level.monsters = !options->no_monsters;
             level.gear = !options->no_gear;
             level.items = !options->no_items;
+            level.noticed = !options->unnoticed;
             level.doors = options->doors.value_or(0.0F);
             level.props_on = options->props_on;
             level.launch = options->launch;
@@ -1030,6 +1040,7 @@ int main(int argc, char** argv) {
             terrain.monsters = !options->no_monsters;
             terrain.gear = !options->no_gear;
             terrain.items = !options->no_items;
+            terrain.noticed = !options->unnoticed;
             terrain.fog = !options->no_fog;
             terrain.party_light = !options->no_party_light;
             terrain.launch = options->launch;

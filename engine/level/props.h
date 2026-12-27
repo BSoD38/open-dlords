@@ -44,6 +44,8 @@ struct PlacedProp {
     std::optional<std::size_t> second_model = std::nullopt;
     // The game stops the emitter of a prop that its record hides (1.5C `005100c0`).
     bool emitter_stopped = false;
+    // Its number among the objects of its level, by which the scene logic names it: counted from 1.
+    std::uint32_t object = 0;
 
     bool operator==(const PlacedProp&) const = default;
 };

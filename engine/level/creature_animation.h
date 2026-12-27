@@ -13,6 +13,10 @@ namespace creature_action {
 inline constexpr std::size_t stand = 0;
 inline constexpr std::size_t walk = 1;
 inline constexpr std::size_t run = 2;
+// Walks up to somebody whom it is about to fight, if its body has an animation for that.
+inline constexpr std::size_t stalk = 17;
+// Gets up from the ground: a dormant character that does so is awake at the end of it.
+inline constexpr std::size_t get_up = 78;
 // The poses of statues.
 inline constexpr std::size_t statue = 81;
 inline constexpr std::size_t second_statue = 83;
@@ -43,8 +47,8 @@ struct Performer {
 bool act(model::Playback& playback, const model::AnimationSet& set, const data::ActionTable& table, std::size_t action,
          const Performer& creature, double now, float chance = 0);
 
-// To be called for every frame: what a creature plays goes on to `now`, and one that has done
-// something over its body goes back into its stance (1.5C `00497cc0`).
+// To be called for every frame: what a creature plays goes on to `now`, and one that stands
+// goes into its stance (1.5C `00497cc0`).
 void update(model::Playback& playback, const model::AnimationSet& set, const data::ActionTable& table,
             const Performer& creature, double now);
 

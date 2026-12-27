@@ -69,11 +69,13 @@ TEST_CASE("placed_props gives each prop of an object file the model of its kind,
     CHECK(placed.without_model == 0);
     REQUIRE(placed.props.size() == 3);
     CHECK(placed.props[0] == level::PlacedProp{1, 2, {160, 32, -48}, {0, 256, 0},
-                                               model::world_transform({160, 32, -48}, {0, 256, 0}, 5.0F), false});
+                                               model::world_transform({160, 32, -48}, {0, 256, 0}, 5.0F), false,
+                                               std::nullopt, false, 1});
     CHECK(placed.props[1] == level::PlacedProp{2, 1, {16, 0, 0}, {10, 20, 30},
-                                               model::world_transform({16, 0, 0}, {10, 20, 30}, 3.0F), false});
+                                               model::world_transform({16, 0, 0}, {10, 20, 30}, 3.0F), false,
+                                               std::nullopt, false, 3});
     CHECK(placed.props[2] ==
-          level::PlacedProp{2, 1, {}, {}, model::world_transform({0, 0, 0}, {}, 3.0F), true, std::nullopt, true});
+          level::PlacedProp{2, 1, {}, {}, model::world_transform({0, 0, 0}, {}, 3.0F), true, std::nullopt, true, 5});
 }
 
 TEST_CASE("placed_props hides a prop of a kind that starts switched off, whatever its record says") {

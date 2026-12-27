@@ -165,7 +165,7 @@ TEST_CASE("a round prop is a cylinder no higher than its model or a creature, an
     kind.radius = 1000.0F;
     const auto height_for = [&](float height) {
         kind.height = height;
-        const auto prop = level::solid_prop(kind, position, drawable, transform);
+        const auto prop = level::solid_prop(kind, position, drawable, drawable.initial_pose(), transform);
         REQUIRE(prop);
         REQUIRE(prop->body);
         CHECK(prop->triangles.empty());
@@ -179,7 +179,7 @@ TEST_CASE("a round prop is a cylinder no higher than its model or a creature, an
     CHECK(height_for(9000.0F) == doctest::Approx(1648.0F));
 
     kind.flags = PropRecord::Sized;
-    const auto prop = level::solid_prop(kind, position, drawable, transform);
+    const auto prop = level::solid_prop(kind, position, drawable, drawable.initial_pose(), transform);
     REQUIRE(prop);
     CHECK(!prop->body);
     CHECK(prop->triangles.size() == 3);
@@ -187,9 +187,9 @@ TEST_CASE("a round prop is a cylinder no higher than its model or a creature, an
         CHECK(flat_distance(corner, prop->centre) <= prop->radius * 1.001F);
     }
     kind.flags = PropRecord::Sized | PropRecord::Passable;
-    CHECK(!level::solid_prop(kind, position, drawable, transform));
+    CHECK(!level::solid_prop(kind, position, drawable, drawable.initial_pose(), transform));
     kind.flags = PropRecord::Sized;
-    CHECK(!level::solid_prop(kind, position, model::Drawable{}, transform));
+    CHECK(!level::solid_prop(kind, position, model::Drawable{}, {}, transform));
 }
 
 TEST_CASE("a creature has in its way the others and the round props that are at its height") {
@@ -215,7 +215,6 @@ TEST_CASE("a creature has in its way the others and the round props that are at 
     CHECK(around(1, {0, -1601, 0}, 301).empty());
     CHECK(around(1, {0, -1599, 0}, 301).size() == 2);
     CHECK(obstacles.around(1, {}, {1000, 100, 0}, Walk::highest_step, 301).empty());
-    CHECK(obstacles.around(1, person, {0, 0, 0}, Walk::highest_step, 301, false).size() == 1);
 
     // It has moved.
     obstacles.set_creature(2, {200, 1000}, {0, 0, 5000});
@@ -241,7 +240,6 @@ TEST_CASE("a creature has in its way what of a prop's triangles is between what 
 
     // Within the box round this triangle, and far from its sides.
     CHECK(count(solid({{-2000, 1000, -2000}, {-2000, 1000, 3000}, {3000, 1000, -2000}}), 0) == 0);
-    CHECK(with({high}).around(1, person, {0, 0, 0}, Walk::highest_step, 0.0F, false).empty());
 
     // The outline of a triangle is cut at both heights: at 768 the gable is as wide as 232 / 1000 of
     // its base, and at 1600 the funnel as 1600 / 4000 of its top.
@@ -260,6 +258,44 @@ TEST_CASE("a creature has in its way what of a prop's triangles is between what 
     };
     CHECK(width_of(solid({{-1000, 0, 200}, {1000, 0, 200}, {0, 1000, 200}})) == doctest::Approx(464.0F));
     CHECK(width_of(solid({{-1000, 4000, 200}, {1000, 4000, 200}, {0, 0, 200}})) == doctest::Approx(800.0F));
+}
+
+TEST_CASE("a creature steps over what is no higher than half its radius") {
+    constexpr Body dragon{3000.0F, 2500.0F};
+    const auto count = [&](float height) {
+        const auto obstacles = with({box({300, 0, -100}, {2000, height, 100})});
+        return obstacles.around(1, dragon, {0, 0, 0}, Walk::highest_step, 0.0F).size();
+    };
+    CHECK(count(1500) == 0);
+    CHECK(count(1510) > 0);
+
+    // A nest with a rim that rises over a step's height all around it.
+    std::vector<Vec3> nest;
+    constexpr int sides = 16;
+    const auto corner = [](int side, float radius, float height) {
+        const float angle = 6.2831853F * static_cast<float>(side) / sides;
+        return Vec3{radius * std::cos(angle), height, radius * std::sin(angle)};
+    };
+    for (int i = 0; i < sides; ++i) {
+        for (const float foot : {1500.0F, 3900.0F}) {
+            nest.insert(nest.end(), {corner(i, foot, 0), corner(i, 2700, 1100), corner(i + 1, 2700, 1100),
+                                     corner(i, foot, 0), corner(i + 1, 2700, 1100), corner(i + 1, foot, 0)});
+        }
+    }
+    const auto obstacles = with({solid(std::move(nest))});
+    const level::Paths paths(
+        [](const Vec3& at, const Obstacles& props) {
+            return props.surface_at(at.x, at.z, at.y + Walk::highest_step).value_or(0.0F);
+        },
+        {}, obstacles);
+    auto walk = walker_at({0, 0, 0});
+    walk.body = dragon;
+    REQUIRE(walk.go_to({9000, 0, 0}, paths));
+    CHECK(!way_of(walk, paths).gave_up);
+    CHECK(flat_distance(walk.position, {9000, 0, 0}) <= Walk::arrival);
+    REQUIRE(walk.go_to({0, 0, 0}, paths));
+    CHECK(!way_of(walk, paths).gave_up);
+    CHECK(flat_distance(walk.position, {0, 0, 0}) <= Walk::arrival);
 }
 
 TEST_CASE("the distance to an obstacle is to the nearest point of its line, over the ground") {
@@ -450,29 +486,6 @@ TEST_CASE("a creature walks out of what it stands in") {
     CHECK(walk.distance_to({6000, 0, 0}) <= Walk::arrival);
 }
 
-TEST_CASE("a creature goes into a prop only when its place there is no further off than its own radius") {
-    const auto obstacles = with({box({1000, 0, -1000}, {3000, 2000, 1000})});
-    const auto paths = in_the_open(obstacles);
-    auto walk = walker_at({800, 0, 0});
-    REQUIRE(walk.go_to({1150, 0, 0}, paths));
-    CHECK(!way_of(walk, paths).gave_up);
-    CHECK(walk.distance_to({1150, 0, 0}) <= Walk::arrival);
-
-    walk = walker_at({0, 0, 0});
-    REQUIRE(walk.go_to({1150, 0, 0}, paths));
-    CHECK(way_of(walk, paths).gave_up);
-    CHECK(walk.position.x < 601.0F);
-
-    // Not into another creature.
-    Obstacles taken;
-    taken.set_creature(2, person, {1150, 0, 0});
-    const auto open = in_the_open(taken);
-    walk = walker_at({800, 0, 0});
-    REQUIRE(walk.go_to({1150, 0, 0}, open));
-    CHECK(way_of(walk, open).gave_up);
-    CHECK(walk.position == Vec3{800, 0, 0});
-}
-
 TEST_CASE("on the overworld a creature stays on its side of the water's edge") {
     Obstacles obstacles;
     // Knee-deep as far as 2000, then as deep as a person's chest, along a lake of 4000 by 3000.
@@ -542,6 +555,7 @@ TEST_CASE("a creature that something stops stands, and tries again a second late
     MonsterRecord kind;
     kind.speed = 64;
     std::minstd_rand random;
+    level::WorldFlags flags;
     // It strolls between two waypoints of a level, and is walled in at the first.
     const auto bsp = walled_level();
     constexpr float units = formats::world_units_per_level_unit;
@@ -554,7 +568,7 @@ TEST_CASE("a creature that something stops stands, and tries again a second late
     std::vector<std::size_t> started;
     const auto live = [&](float seconds) {
         for (float now = 0.0F; now < seconds; now += frame) {
-            creature.update(frame, paths, 2, random);
+            creature.update(frame, {paths, 2, flags, random, std::nullopt});
             obstacles.set_creature(made.number, creature.body(), creature.position());
             if (const auto action = creature.take_action()) {
                 started.push_back(*action);

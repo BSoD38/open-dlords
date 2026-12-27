@@ -106,6 +106,64 @@ TEST_CASE("a route is the shortest that the waypoints' flags allow") {
     CHECK(detour.route(0, 4, Medium::Land) == Route({4, 3, 2}));
 }
 
+TEST_CASE("a shut door is in the way of creatures and of what they see, and an open one is not") {
+    // The door closes the way past the end of the wall.
+    auto bsp = walled_level();
+    constexpr auto empty = formats::LevelBsp::ClipNode::empty;
+    constexpr auto solid = formats::LevelBsp::ClipNode::solid;
+    const auto clip = static_cast<std::int32_t>(bsp.clip_nodes.size());
+    bsp.clip_nodes.insert(bsp.clip_nodes.end(),
+                          {{0, {empty, clip + 1}}, {1, {clip + 2, empty}}, {2, {solid, empty}}});
+    const auto node = static_cast<std::int32_t>(bsp.nodes.size());
+    bsp.nodes.resize(bsp.nodes.size() + 3, bsp.nodes[0]);
+    const auto put = [&](std::int32_t at, std::int32_t plane, std::int32_t front, std::int32_t back) {
+        auto& made = bsp.nodes[static_cast<std::size_t>(at)];
+        made.plane = plane;
+        made.children = {front, back};
+    };
+    // Leaf 0 is solid and leaf 1 is empty.
+    put(node, 0, -2, node + 1);
+    put(node + 1, 1, node + 2, -2);
+    put(node + 2, 2, -1, -2);
+    auto door = bsp.models[0];
+    door.head_nodes = {node, clip, empty, empty};
+    bsp.models.push_back(door);
+
+    level::Obstacles obstacles;
+    level::Paths paths(bsp, waypoints_at({{{-200, 64, 200}, {1}}, {{0, 64, 200}, {0, 2}, behind_a_door},
+                                          {{200, 64, 200}, {1}}}), obstacles);
+    const auto here = on_the_floor(-200, 200);
+    const auto there = on_the_floor(200, 200);
+    const auto gets_there = [&] {
+        auto walk = walker_at(-200, 200);
+        walk.go_to({there.x, there.y + Walk::eye_height, there.z}, paths);
+        return way_of(walk, paths).back().x > there.x - 2.0F * Walk::arrival;
+    };
+    CHECK(!paths.sees(here, 1600.0F, there, 1600.0F));
+    CHECK(paths.route(0, 2, Medium::Land) == std::nullopt);
+    CHECK(!gets_there());
+
+    // It slides far along the wall.
+    obstacles.set_doors({level::ModelPlacement{}, level::ModelPlacement{.translation = {0, 0, 5000}}});
+    paths.open_doors(true);
+    CHECK(paths.sees(here, 1600.0F, there, 1600.0F));
+    CHECK(paths.route(0, 2, Medium::Land) == Route({2, 1}));
+    CHECK(gets_there());
+}
+
+TEST_CASE("what one creature sees of another is its middle or its top") {
+    const auto bsp = walled_level();
+    const level::Paths paths(bsp, round_the_wall());
+    CHECK(paths.sees(on_the_floor(-200, 0), 1600.0F, on_the_floor(-500, 0), 1600.0F));
+    CHECK(!paths.sees(on_the_floor(-200, 0), 1600.0F, on_the_floor(200, 0), 1600.0F));
+
+    // The ground of the overworld has a ridge that is 1000 high.
+    const level::Paths open([](const Vec3& at, const auto&) { return std::abs(at.x) < 500.0F ? 1000.0F : 0.0F; });
+    CHECK(!open.sees({-5000, 0, 0}, 1800.0F, {5000, 0, 0}, 1800.0F));
+    CHECK(open.sees({-5000, 0, 0}, 2200.0F, {5000, 0, 0}, 2200.0F));
+    CHECK(open.sees({-5000, 0, 0}, 1800.0F, {-1000, 0, 0}, 1800.0F));
+}
+
 TEST_CASE("what is in the water at a waypoint decides who uses it") {
     auto bsp = walled_level();
     // The far side of the wall is under water, and beyond its end there is lava.

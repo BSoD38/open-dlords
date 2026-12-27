@@ -190,18 +190,21 @@ The level's doors are shut, as its files have them, until F opens them: each the
 rotates the way the game moves it
 ([systems/level-drawing.md](systems/level-drawing.md#doors)), and a prop is lit by a light
 that an open door no longer occludes. In the game an event moves a door, each at the speed
-its trigger gives it. The viewer runs no events: it moves all the doors of a level together,
-at the speed that most of the game's triggers give, and a door that rotates without end
-rotates for as long as the doors are open.
+its trigger gives it. The events that the viewer runs move no doors: it moves all those of a
+level together, at the speed that most of the game's triggers give, and a door that rotates
+without end rotates for as long as the doors are open.
 
 A prop is off as the game makes it, a chest shut and a lever up, and loops the animation it
 starts in ([systems/prop-animation.md](systems/prop-animation.md)): the blades of a trap
-swing, a water wheel turns. U turns the prop ahead of the camera on, and off again: a chest
-opens, a lever goes down and comes back up, and a crate or a barrel falls apart as its
-second model. K does so for every prop of the level that can be turned on, and `--props-on`
-shows a level with all of them on. In the game it is the party, a switch or an event that
-does it; the viewer runs none of them, and puts a broken crate back whole, which the game
-never does.
+swing, a water wheel turns. U uses the prop ahead of the camera, which turns it on, and off
+again: a chest opens, a lever goes down and comes back up, and a crate or a barrel falls
+apart as its second model. It sets off what the game's [scene logic](systems/scene-logic.md)
+makes of it: other levers move with the first, and creatures wake. A switch that has nothing
+to show for it, or is not drawn at all, as the lock of a door, works too. No switch needs its
+key.
+K turns on every prop of the level that can be, and `--props-on` shows a level with all of
+them on; both only show the props that way, and nothing comes of it. The viewer puts a
+broken crate back whole, which the game never does.
 
 Water and lava are drawn as the game's shaders draw them
 ([systems/level-drawing.md](systems/level-drawing.md#water)): a reflection of the environment
@@ -230,15 +233,25 @@ The monsters that the level's object file places are where the game puts them
 ([systems/monsters-and-items.md](systems/monsters-and-items.md)): each as the body of its
 kind, with the heading it is placed with, and set down on the floor under it unless its
 record keeps it where it is. A monster plays the animation that the game starts a creature
-in, all those of one body in the same pose. One that is awake then does what it does while
-nobody is near ([systems/creature-behaviour.md](systems/creature-behaviour.md)): it strolls
-by the level's waypoints, or goes where its script sends it, as an innkeeper does behind the
-counter. It goes [around the props and the
-others](systems/creature-behaviour.md#a-way-around) on its way. The light on it changes
-smoothly as it goes. What it does is the same each time a level is shown first, and with a
-`--shot` after the same `--seconds`. The items lie at their stored positions, each as the
-model of its item. Both are lit by the level's lights as a prop without light factors of its
-own is. A monster that the game makes unseen is skipped.
+in, all those of one body in the same pose. One that is awake then strolls by the level's
+waypoints, or goes where its script sends it, as an innkeeper does behind the counter
+([systems/creature-behaviour.md](systems/creature-behaviour.md)). It goes [around the props
+and the others](systems/creature-behaviour.md#a-way-around) on its way. The light on it
+changes smoothly as it goes. What it does is the same each time a level is shown first, and
+with a `--shot` after the same `--seconds`. The items lie at their stored positions, each as
+the model of its item. Both are lit by the level's lights as a prop without light factors of
+its own is. A monster that the game makes unseen is skipped until it comes out.
+
+The creatures take the camera for a member of the party who stands under it, with the camera
+144 level units over the feet. A monster that
+[notices](systems/creature-behaviour.md#noticing) the camera comes after it, stops where it
+could strike, and stays with it. It does nothing else: there is no fighting yet. The camera
+can fly and go through walls, so a monster may have no way to it. Dormant ones [wake as in
+the game](systems/creature-behaviour.md#waking): by the events that the camera sets off as it
+enters an area or uses a prop, out of the ground as it comes near, or by their scripts.
+Characters greet it as far as they do without words, and U speaks to the one ahead, which
+turns a chest that is a mimic into what it is. 0, or `--unnoticed`, has all of them go about
+as if nobody were there.
 
 A monster has what it wears and holds
 ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds)):
@@ -262,6 +275,7 @@ another of the items its record allows than it does in a given game.
 | `--no-props` | Shows the walls alone, and imports nothing |
 | `--no-monsters`, `--no-items` | Shows every level without its monsters, without its items |
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
+| `--unnoticed` | Has the creatures go about as if nobody were there |
 | `--doors <0-1>` | Shows every level with its doors that far open: 0 for shut, 1 for open |
 | `--props-on` | Shows every level with the props that can be turned on turned on as it is shown: chests open, levers go down, crates break |
 | `--no-water` | Shows every level without its water |
@@ -293,7 +307,8 @@ another of the items its record allows than it does in a given game.
 | J | What the monsters wear and hold, with the texture swaps on their bodies, shown and hidden |
 | I | The items, shown and hidden |
 | F | Opens the level's doors, or shuts them |
-| U | Turns on the nearest prop that the camera looks at from within 640 level units, or turns it off |
+| 0 | The creatures no longer notice the camera, and notice it again |
+| U, Enter | Uses the nearest prop that the camera looks at from within 640 level units, which turns it on or off, or speaks to a character that is nearer |
 | K | Turns on every prop that can be, or turns them all off once they are all on |
 | H | The water, hidden and shown |
 | T | The light the party carries, off and on |
@@ -305,13 +320,12 @@ another of the items its record allows than it does in a given game.
 
 The window's title has the level's name, the number of faces drawn, what is shown of the
 light when that is not the game's, how many of the props were visible in the last frame, how
-many of those that can be are turned on, the
-number of monsters and of items and whether they are hidden, whether the monsters are without
-their gear, the number of doors and whether they are open, whether the level has water,
-whether the party's light or the fog is off, how many effects are alight and how many
-particles there are, whether the level
-is under the sky and, with the Steam release, in which weather, and the camera position,
-which `--at` takes.
+many of those that can be are turned on, the number of monsters and of items and whether they
+are hidden, how many monsters have noticed the camera or that none does, whether the monsters
+are without their gear, the number of doors and whether they are open, whether the level has
+water, whether the party's light or the fog is off, how many effects are alight and how many
+particles there are, whether the level is under the sky and, with the Steam release, in which
+weather, and the camera position, which `--at` takes.
 
 What is not there yet:
 
@@ -321,15 +335,17 @@ What is not there yet:
 - The game's colours for a camera under water.
 - Doors moved by the game's events, one at a time, and what is in a door's way: the viewer's
   doors go through anything.
-- What turns a prop on in the game: its switches, containers, events and traps.
+- What a chest holds, what a trap does, and most of what events do: of the scene logic the
+  viewer runs what [wakes creatures and moves
+  switches](systems/scene-logic.md#what-the-code-here-does).
 - The sprites that go with a prop. Its flame is drawn, as the [emitter](#effects) it
   carries, and so are the leaves of a tree in a pot.
-- Monsters that hide, those that wait to be woken, and what a monster does about somebody it
-  has seen: nobody is there but the camera.
+- What a monster does once it has reached somebody, what a character has to say, and
+  creatures that notice each other.
 
-Props the game makes without drawing them, or switched off, are skipped, but for the
+Props the game makes without drawing them, or switched off, are not drawn, but for the
 emitter of one that is switched off. A prop whose model the install has no file for is
-skipped too, and the viewer says how many: the Steam release has such props in its level
+skipped, and the viewer says how many: the Steam release has such props in its level
 `BSP_BLANK`.
 
 The monsters and the items that the viewer cannot make or draw are left out and counted the
@@ -372,7 +388,9 @@ what one in a level does, and every second one is mirrored. The characters go ab
 ([systems/creature-behaviour.md](systems/creature-behaviour.md#on-the-overworld)): patrols
 walk their rounds, and people walk about in their houses. They go around each other and
 around what stands there, and stop at water. All of them do so from the start,
-near the camera or not.
+near the camera or not. They take the camera for a member of the party as those of a level
+do: a few come after it from the start, and Enter speaks to the one ahead. The events of the
+overworld run as well, but its switches cannot be used.
 
 Between them grow the grass, the scrub and the flowers
 ([systems/terrain-drawing.md](systems/terrain-drawing.md#the-ground-cover)): vertical
@@ -432,6 +450,7 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | `--no-placed` | Leaves out the props that are placed by hand |
 | `--no-monsters`, `--no-items` | Leaves out the monsters, the items |
 | `--no-gear` | Shows the monsters without what they wear and hold, their bodies as the models have them |
+| `--unnoticed` | Has the creatures go about as if nobody were there |
 | `--no-party-light` | Shows the overworld without the light the party carries |
 | `--launch <effect>` | Launches an [effect](#effects) from the camera: `fire`, `bolt`, `shadow`, `orb` or `swirl`, or the game's number of a kind |
 | `--emit <kind>` | Makes a [particle emitter](#effects) of a kind of the effect table ahead of the camera |
@@ -457,6 +476,8 @@ ground a pale blue. The props near a lantern, a torch or a camp fire are lit by 
 | O | The scenery's props, hidden and shown |
 | U | The ground cover, hidden and shown |
 | B | The placed props, hidden and shown |
+| 0 | The creatures no longer notice the camera, and notice it again |
+| Enter | Speaks to the nearest character that the camera looks at, who hears it from within 4,096 world units |
 | X | The monsters, hidden and shown |
 | J | What the monsters wear and hold, with the texture swaps on their bodies, hidden and shown |
 | I | The items, hidden and shown |
