@@ -15,6 +15,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/settings.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
@@ -22,6 +23,7 @@
 #include "engine/formats/al_texture.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/code_file.h"
+#include "engine/formats/configuration.h"
 #include "engine/formats/data_tables.h"
 #include "engine/formats/event_scripts.h"
 #include "engine/formats/font.h"
@@ -43,6 +45,7 @@
 #include "engine/formats/terrain_files.h"
 #include "engine/formats/text_pak.h"
 #include "engine/importer/import.h"
+#include "engine/importer/settings_import.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/actor.h"
 #include "engine/simulation/character_script.h"
@@ -662,6 +665,59 @@ RELEASE_TEST_CASE("game data: data tables parse and their references stay inside
         for (std::size_t i = 1; i <= sounds.count(); ++i) {
             CHECK_NOTHROW(MonsterSoundRecord::parse(sounds.record(i)));
         }
+    }
+}
+
+RELEASE_TEST_CASE("game data: the options and the keys of the game read, and make the settings of its import") {
+    using odl::data::Settings;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        // The game writes this file when it first runs.
+        if (const auto file = find_file_ignoring_case(root, steam ? "config.dat" : "gameopt.dat")) {
+            const auto options = GameOptions::parse(read_file(*file));
+            CHECK(options.monster_difficulty <= (steam ? 3U : 2U));
+            CHECK(options.random_encounters <= 2);
+            for (const auto slider :
+                 {options.mouse_x_sensitivity, options.mouse_y_sensitivity, options.camera_smoothing, options.gamma,
+                  options.view_distance, options.tree_and_grass_detail, options.master_volume, options.music_volume,
+                  options.speech_volume, options.sound_volume, options.ambient_volume}) {
+                CHECK(slider <= 100);
+            }
+            CHECK(options.width >= 640);
+            CHECK(options.height >= 480);
+        }
+
+        const auto keys = KeyScript::parse(read_file(game_file(root, R"(default\.kbd)")));
+        CHECK(keys.executes.empty());
+        CHECK(keys.bindings.size() >= 20);
+        Settings unbound;
+        for (auto& [action, its_keys] : unbound.keys) {
+            its_keys.clear();
+        }
+        auto taken = unbound;
+        odl::importer::take_keys(taken, keys, steam);
+        for (const auto* action : {"forward", "back", "left", "right", "jump", "use", "menu"}) {
+            CAPTURE(action);
+            CHECK(!taken.keys[action].empty());
+        }
+        for (const auto& binding : keys.bindings) {
+            CAPTURE(binding.key_name);
+            CHECK(odl::importer::sdl_key_name(binding.key).has_value());
+        }
+
+        // The file that the game's start-up never runs, and the one it would have run.
+        const auto autoexec = KeyScript::parse(read_file(game_file(root, R"(autoexec\.kbd)")));
+        CHECK(autoexec.bindings.empty());
+        CHECK(autoexec.executes == std::vector<std::string>{"cheats.kbd"});
+        const auto cheats = KeyScript::parse(read_file(game_file(root, R"(cheats\.kbd)")));
+        CHECK(cheats.bindings.size() == 4);
+        taken = unbound;
+        odl::importer::take_keys(taken, cheats, steam);
+        CHECK(taken == unbound);
+
+        CHECK(Settings::parse(read_file(imported_from(root) / Settings::file_name)) ==
+              odl::importer::import_settings(root, steam));
     }
 }
 

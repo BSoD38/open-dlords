@@ -54,7 +54,10 @@
       running it for each level
 - [ ] Segment settings held elsewhere: the changes the frame routine makes by the party's
       position and under water, and the values the loader stores straight into globals
-- [ ] Configuration and key bindings
+- [x] Configuration and key bindings: the options of `gameopt.dat` and `config.dat`, the
+      console with its commands and the names of its keys, and the engine's own
+      `settings.json`, which the importer makes of them
+      ([formats/configuration.md](formats/configuration.md))
 - [x] Level files: BSP/BOL, TWD, NVS, LF/LS, LGT, INT, L2N, RGB
       ([formats/level.md](formats/level.md))
 - [x] How the game draws the walls of a level: which faces, their texture and lightmap

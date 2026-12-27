@@ -1,17 +1,21 @@
 #pragma once
 
+#include "engine/data/settings.h"
 #include "engine/simulation/party_movement.h"
 
 #include <SDL3/SDL.h>
 
 #include <array>
-#include <initializer_list>
+#include <cstdint>
 
-// What the keys and the mouse have the leader of the party and the camera do. The keys are the
-// game's own, by where they are on a QWERTY keyboard: docs/systems/party-movement.md.
+// What the keys and the mouse have the leader of the party and the camera do. The keys are those of
+// the settings, by where they are on the keyboard: docs/systems/party-movement.md.
 class Controls {
 public:
     enum class Command { None, Use, Doors, Leave };
+
+    // Refuses a key that SDL has no such name for.
+    explicit Controls(const odl::data::Settings& settings);
 
     // Gives what an event asks for at once, and keeps the rest for `take`.
     Command handle(const SDL_Event& event);
@@ -28,9 +32,28 @@ public:
     Input take(float seconds);
 
 private:
-    bool held(std::initializer_list<SDL_Scancode> keys) const;
+    enum class Action : std::uint8_t {
+        None,
+        Forward,
+        Back,
+        Left,
+        Right,
+        TurnLeft,
+        TurnRight,
+        LookUp,
+        LookDown,
+        Jump,
+        Use,
+        Camera,
+        CameraNearer,
+        CameraFarther,
+        Menu,
+    };
+
+    bool held(Action action) const;
     void turn(float by);
 
+    std::array<Action, SDL_SCANCODE_COUNT> action_of_{};
     std::array<bool, SDL_SCANCODE_COUNT> held_{};
     Input next_;
     // By the keys, in units of angle a second.

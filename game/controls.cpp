@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace {
@@ -15,21 +18,59 @@ constexpr float ease_of_keys = 5.0F;
 
 } // namespace
 
-bool Controls::held(std::initializer_list<SDL_Scancode> keys) const {
-    return std::ranges::any_of(keys, [this](SDL_Scancode key) { return held_[key]; });
+Controls::Controls(const odl::data::Settings& settings) {
+    constexpr std::array<std::pair<std::string_view, Action>, 14> actions{{
+        {"forward", Action::Forward},
+        {"back", Action::Back},
+        {"left", Action::Left},
+        {"right", Action::Right},
+        {"turn_left", Action::TurnLeft},
+        {"turn_right", Action::TurnRight},
+        {"look_up", Action::LookUp},
+        {"look_down", Action::LookDown},
+        {"jump", Action::Jump},
+        {"use", Action::Use},
+        {"camera", Action::Camera},
+        {"camera_nearer", Action::CameraNearer},
+        {"camera_farther", Action::CameraFarther},
+        {"menu", Action::Menu},
+    }};
+    for (const auto& [name, action] : actions) {
+        const auto keys = settings.keys.find(name);
+        if (keys == settings.keys.end()) {
+            continue;
+        }
+        for (const auto& key : keys->second) {
+            const auto scancode = SDL_GetScancodeFromName(key.c_str());
+            if (scancode == SDL_SCANCODE_UNKNOWN) {
+                throw std::runtime_error("the settings give " + std::string(name) + " a key that there is not: " + key);
+            }
+            action_of_[scancode] = action;
+        }
+    }
+}
+
+bool Controls::held(Action action) const {
+    for (std::size_t key = 0; key < held_.size(); ++key) {
+        if (held_[key] && action_of_[key] == action) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Controls::turn(float by) {
-    (held({SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL}) ? next_.swing : next_.steering.turn) += by;
+    (held(Action::Camera) ? next_.swing : next_.steering.turn) += by;
 }
 
 Controls::Command Controls::handle(const SDL_Event& event) {
     switch (event.type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-        if (event.key.scancode < SDL_SCANCODE_COUNT) {
-            held_[event.key.scancode] = event.key.down;
+        if (event.key.scancode >= SDL_SCANCODE_COUNT) {
+            return Command::None;
         }
+        held_[event.key.scancode] = event.key.down;
         break;
     case SDL_EVENT_MOUSE_MOTION:
         turn(event.motion.xrel * turn_of_a_count);
@@ -52,20 +93,22 @@ Controls::Command Controls::handle(const SDL_Event& event) {
     if (!event.key.down || event.key.repeat) {
         return Command::None;
     }
-    switch (event.key.scancode) {
-    case SDL_SCANCODE_SPACE:
-    case SDL_SCANCODE_KP_0:
+    if (event.key.scancode == SDL_SCANCODE_F) {
+        return Command::Doors;
+    }
+    switch (action_of_[event.key.scancode]) {
+    case Action::Jump:
         next_.steering.jumps = true;
         return Command::None;
-    case SDL_SCANCODE_LSHIFT:
-    case SDL_SCANCODE_RSHIFT:
-        next_.steering.runs = !next_.steering.runs;
-        return Command::None;
-    case SDL_SCANCODE_RETURN:
+    case Action::Use:
         return Command::Use;
-    case SDL_SCANCODE_F:
-        return Command::Doors;
-    case SDL_SCANCODE_ESCAPE:
+    case Action::CameraNearer:
+        next_.zoom += 1.0F;
+        return Command::None;
+    case Action::CameraFarther:
+        next_.zoom -= 1.0F;
+        return Command::None;
+    case Action::Menu:
         return Command::Leave;
     default:
         return Command::None;
@@ -73,21 +116,19 @@ Controls::Command Controls::handle(const SDL_Event& event) {
 }
 
 Controls::Input Controls::take(float seconds) {
-    const auto rate = [&](float& now, float most, std::initializer_list<SDL_Scancode> more,
-                          std::initializer_list<SDL_Scancode> less) {
+    const auto rate = [&](float& now, float most, Action more, Action less) {
         const float wanted = (held(more) ? most : 0.0F) - (held(less) ? most : 0.0F);
         now = wanted + (now - wanted) * std::exp(-ease_of_keys * seconds);
         return now * seconds;
     };
-    turn(rate(turn_rate_, turn_by_keys, {SDL_SCANCODE_KP_6}, {SDL_SCANCODE_KP_4}));
-    next_.steering.look += rate(look_rate_, look_by_keys, {SDL_SCANCODE_PAGEDOWN}, {SDL_SCANCODE_PAGEUP});
-    next_.steering.forward = held({SDL_SCANCODE_W, SDL_SCANCODE_UP});
-    next_.steering.back = held({SDL_SCANCODE_S, SDL_SCANCODE_DOWN});
-    next_.steering.left = held({SDL_SCANCODE_A, SDL_SCANCODE_LEFT});
-    next_.steering.right = held({SDL_SCANCODE_D, SDL_SCANCODE_RIGHT});
-    next_.holds_the_swing = held({SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL});
-
-    Input after;
-    after.steering.runs = next_.steering.runs;
-    return std::exchange(next_, after);
+    turn(rate(turn_rate_, turn_by_keys, Action::TurnRight, Action::TurnLeft));
+    next_.steering.look += rate(look_rate_, look_by_keys, Action::LookDown, Action::LookUp);
+    next_.steering.forward = held(Action::Forward);
+    next_.steering.back = held(Action::Back);
+    next_.steering.left = held(Action::Left);
+    next_.steering.right = held(Action::Right);
+    // No key has a member walk: docs/systems/party-movement.md.
+    next_.steering.runs = true;
+    next_.holds_the_swing = held(Action::Camera);
+    return std::exchange(next_, {});
 }

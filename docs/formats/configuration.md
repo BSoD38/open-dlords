@@ -1,0 +1,311 @@
+# Configuration
+
+What the game keeps of the player's choices, in its own folder:
+
+- the **options**, an array of numbers: `gameopt.dat` in the Collector's Edition (1.5C),
+  `config.dat` in the Steam release;
+- the **keys**, `default.kbd`, a script for the game's console;
+- `SSPATH.DAT` and, in the Steam release, `language.txt`.
+
+The engine reads none of them while it runs. The importer makes
+[its own settings](#what-the-code-here-does) of them once.
+
+## Options
+
+Both files are an array of u32 and nothing else: 21 of them in `gameopt.dat`, 84 bytes, and
+25 in `config.dat`, 100 bytes.
+
+The game reads the file when it starts (1.5C `004333e0`, Steam `00442a00`) and takes a table
+of defaults when there is none (1.5C `00601e30`, Steam `00752848`). It writes the whole array
+back each time the player leaves the options screen, and `default.kbd` with it (1.5C
+`004333a0`, Steam `00440010`).
+
+A slider goes from 0 to 100. "In the settings" is the name of the option in the engine's
+[`settings.json`](#what-the-code-here-does).
+
+### `gameopt.dat`, Collector's Edition
+
+| Index | On the screen | In the settings | Default | What the game does with it |
+|---|---|---|---|---|
+| 0 | MONSTER DIFFICULTY: 0 easy, 1 normal, 2 hard | `monster_difficulty` | 1 | Sets a factor to 0.65, 1 or 1.75 (`00434970`, kept at `00603be8`). The routine that sets a monster up reads it (`00492b60`, by way of `00603be4`) |
+| 1 | RANDOM ENCOUNTERS: 0 less, 1 normal, 2 more | `random_encounters` | 1 | Sets four numbers (`006a3384` to `006a3390`, `004349c0`): 5120, 120000, 5000 and 120000 for less, nothing for normal, −3072, −60000, −2000 and −60000 for more. The [segment loader](segment-table.md) reads two of them (`004653f0`), `00442420` and `00442a80` the others |
+| 2 | TARGET CONE | `target_cone` | 0 | Asked for by way of `00434a40` |
+| 3 | COMPASS | `compass` | 1 | Kept at `00601ddc` |
+| 4 | MOUSE X SENSITIVITY | `mouse_x_sensitivity` | 50 | Times 0.030003, kept between 0.1 and 3 (`00434ad0`): how far the [mouse](#the-mouse) turns the member |
+| 5 | MOUSE Y SENSITIVITY | `mouse_y_sensitivity` | 25 | The same for its look |
+| 6 | MOUSE X INVERT | `mouse_x_inverted` | 0 | The mouse turns the member the other way |
+| 7 | MOUSE Y INVERT | `mouse_y_inverted` | 0 | The same for its look |
+| 8 | MOUSE Y AXIS LOCK | `mouse_y_locked` | 0 | The mouse does not change the look, unless the key of the camera is held |
+| 9 | CAMERA SMOOTHING | `camera_smoothing` | 50 | How fast the [follow camera](../systems/camera.md#following-the-party) closes in |
+| 10 | The size of the screen | `width`, `height` | 2 | 1 to 7: 640×480, 800×600, 1024×768, 1280×960, 1280×1024, 1600×1200, 2048×1536. The screen offers 2, 3, 5, 6 and 7 |
+| 11 | GAMMA | `gamma` | 25 | Passed on as v × 0.015 + v² × 0.0002 + 0.5, which is 1 for 25 (`00434ce0`, to `00413190`) |
+| 12 | SHADOWS | `shadows` | 1 | Kept at `006166b4` |
+| 13 | | | 0 | Read by nothing |
+| 14 | VIEW DISTANCE | `view_distance` | 50 | See below |
+| 15 | TREE & GRASS DETAIL | `tree_and_grass_detail` | 100 | See below |
+| 16 | MASTER VOLUME | `master_volume` | 100 | A hundredth of it is the volume (`00434bb0`) |
+| 17 | MUSIC VOLUME | `music_volume` | 75 | |
+| 18 | SPEECH VOLUME | `speech_volume` | 100 | |
+| 19 | SOUND EFFECTS VOLUME | `sound_volume` | 100 | |
+| 20 | AMBIENT VOLUME | `ambient_volume` | 100 | Below 1 it turns the ambient sound off |
+
+The game keeps the view distance and the detail of trees and grass (`006a3290`,
+`006a3294`), and the one instruction that reads them puts them back on the screen. What they
+change in what is drawn was not found.
+
+### `config.dat`, Steam release
+
+| Index | On the screen | In the settings | Default | What the game does with it |
+|---|---|---|---|---|
+| 0 | Difficulty: 0 novice, 1 normal, 2 advanced, 3 elite | `monster_difficulty` | 1 | A factor of 0.65, 1, 2 or 3 (`00440170`) |
+| 1 | Random encounters: 0 less, 1 normal, 2 more | `random_encounters` | 1 | The same four numbers as in 1.5C (`004401f0`) |
+| 2 | Target cone | `target_cone` | 1 | |
+| 3 | TOON SHADER | `toon_shader` | 0 | Kept at `007cf154` |
+| 4, 5 | Mouse X and Y sensitivity | `mouse_x_sensitivity`, `mouse_y_sensitivity` | 50, 50 | A fiftieth of it, kept between 0.1 and 2 (`004402c0`) |
+| 6, 7 | Mouse X and Y invert | `mouse_x_inverted`, `mouse_y_inverted` | 0 | |
+| 8 | | `mouse_y_locked` | 0 | Not on the screen. Kept at `007d18e4`, which nothing reads |
+| 9 | Camera smoothing | `camera_smoothing` | 50 | |
+| 10, 11, 12 | The size of the screen and its refresh rate | `width`, `height`, `refresh_rate` | 1280, 1024, 60 | Without a `config.dat` the game takes the size of the desktop |
+| 13 | POINT&CLICK MODE | `point_and_click` | 0 | Kept at `007dab10` |
+| 14 | SHIELD BLOCK MODE | `shield_block` | 1 | Kept at `00752490` |
+| 15 | Gamma | `gamma` | 25 | |
+| 16 | Shadows | `shadows` | 1 | |
+| 17 | Auto-swap melee and range weapon | `auto_swap_weapon` | 0 | Kept at `007d1924` |
+| 18, 19 | View distance, tree and grass detail | `view_distance`, `tree_and_grass_detail` | 50, 100 | |
+| 20 to 24 | Master, music, speech, sound effects and ambient volume | as in 1.5C | 100, 50, 100, 100, 100 | A hundredth of each (`00440380`) |
+
+### The mouse
+
+The Collector's Edition takes the mouse's counts in one routine (`0049d6a0`). A count to the
+side is turned round if the option says so, multiplied by the sensitivity, shared out over
+the next seven frames, and multiplied by 0.8; one up or down likewise, unless the lock drops
+it. So the member turns by 1.2 units for a count at a sensitivity of 50, and its look
+changes by 0.6 at one of 25. The Steam release's was not read.
+
+## The console
+
+`default.kbd` is a script of the game's console, which both releases have. A line is a
+command and its arguments (1.5C `004366b0`):
+
+- words are parted by spaces, tabs and double quotes, so a quoted word cannot hold a space;
+- there are 15 arguments at most, and a word of more than 48 characters is dropped;
+- names are matched as they are written: `Bind` is not `bind`;
+- a line that names no command is passed over.
+
+In a file a line has 255 characters at most, and what follows a `#` is a comment.
+
+Four commands are the console's own. All others are [the game's](#commands).
+
+| Command | Does |
+|---|---|
+| `bind <key> <command>` | Has the key run the command (1.5C `004150b0`). Words after the command are joined to it with spaces. A key has one command, and binding it again replaces that; a command can have any number of keys, up to 128 bindings in all. A command whose name begins with `+` is run again when the key is let go, by its second routine |
+| `unbind <key>` | Takes the key's command away |
+| `unbindall` | Takes every key's command away |
+| `exec <file>` | Runs the lines of a file. Whatever extension is given, `.kbd` is read |
+
+### Key names
+
+A key is named as in a table that both releases hold (1.5C `00603c60`, Steam `00753fb8`): 140
+names of 16 characters at most, each with the DirectInput code of its key.
+
+| Names | Keys |
+|---|---|
+| `a` to `z`, `A` to `Z` | The letters. Either case names the same key |
+| `1` to `0`, and `!` `@` `#` `$` `%` `^` `&` `*` `(` `)` | The digits of the top row |
+| `-` `_`, `=` `+` | The two keys after them |
+| `K_F1` to `K_F12` | |
+| `K_ESCAPE`, `K_TILDE`, `K_TAB`, `K_CAPSLOCK`, `K_BACKSPACE`, `K_RETURN`, `K_SPACE` | `K_TILDE` is the key left of 1 |
+| `K_LSHIFT`, `K_RSHIFT`, `K_LCONTROL`, `K_RCONTROL`, `K_LALT`, `K_RALT` | |
+| `K_LBRACKET`, `K_RBRACKET`, `K_SEMICOLON`, `K_APOSTROPHE`, `K_BACKSLASH`, `K_COMMA`, `K_PERIOD` | |
+| `?`, `K_QUESTION`, `K_SLASH` | One key, the slash |
+| `K_INS`, `K_DEL`, `K_HOME`, `K_END`, `K_PGUP`, `K_PGDN` | |
+| `K_UP`, `K_DOWN`, `K_LEFT`, `K_RIGHT` | |
+| `K_NUMPAD0` to `K_NUMPAD9`, `K_ADD`, `K_SUBTRACT`, `K_MULTIPLY`, `K_DIVIDE`, `K_DECIMAL`, `K_ENTER` | The numeric keypad. `K_ENTER` is its Enter |
+| `MOUSE1`, `MOUSE2`, `MOUSE3` | The buttons of the mouse, with codes `0xf0` to `0xf2` |
+
+The keys are by their place on the keyboard: `a` is the key that a QWERTY keyboard has A on.
+
+### `default.kbd`
+
+When it starts, the game clears its keys and runs `exec default.kbd`, and nothing else
+(1.5C `00551210`). Nothing else binds a key then.
+
+The game writes the file itself, with the options (1.5C `00437c00`, Steam `004443d0`): a
+header of comments, then a `bind` line for each key that has a command. It leaves out the
+keys of `fly`, `debug`, `genenc` and `mon_freeze` in both releases, and those of
+`remote_off`, `remote_cyc`, `mon_passive`, `weather` and `+d_modelmip` besides in 1.5C. The
+Collector's Edition adds two lines, `mouse_X_axis "LOOK"` and `mouse_Y_axis "LOOK"`, for two
+commands that do nothing.
+
+The keyboard screen (1.5C `004361c0`) shows the 30 commands of a table (1.5C `00602558`,
+Steam `00752e50`). A record of it is 72 bytes:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | u32 | Number of the record |
+| 4 | u32 | Label: string 4200 + this of [`D6STRING.DAT`](text-and-scripts.md#string-table) |
+| 8 | char[32] | The command, in double quotes |
+| 40 | char[16] × 2 | The names of two keys, the second often empty |
+
+The two keys are the ones the game ships with, and the screen binds them anew when asked to
+(1.5C `00435330`). When the screen saves, it clears every key and binds what it shows (1.5C
+`00435280`). So a key that a line added to the file bound to any other command is lost
+then.
+
+### The other scripts
+
+Both installs have an `autoexec.kbd`, which runs `cheats.kbd`, and a `CHEATS.KBD` that binds
+four keys to `debug`, `genenc`, `mon_freeze` and `fly`. Neither executable has the name
+`autoexec` in it, and each runs `default.kbd` alone. The two files are read by nothing, and
+the four commands [do nothing](#commands).
+
+### Commands
+
+A command is a name of 31 characters at most and two routines, one for the key going down
+and one for its going up (1.5C `00602ff8`, 65 commands; Steam `007537e0`, 46). The label is
+the one on the keyboard screen, and the keys are those of that screen's table.
+
+The Collector's Edition kept the names of commands and gave them other work. `run_toggle`
+uses what is ahead, and `+cam_swingleft` brings the camera nearer.
+
+**Collector's Edition**
+
+| Command | Label | Keys | Does |
+|---|---|---|---|
+| `+forward` | FORWARD | W, Up | Goes forward, and [runs](../systems/party-movement.md#the-commands) (`004152f0`) |
+| `+back` | BACKSTEP | S, Down | Goes back |
+| `+moveleft`, `+moveright` | STRAFE LEFT, RIGHT | A, Left; D, Right | Goes sideways |
+| `+lookleft`, `+lookright` | LOOK LEFT, RIGHT | Numpad 4; Numpad 6 | Turns the member |
+| `+lookup`, `+lookdown` | LOOK UP, DOWN | Page Up; Page Down | Changes its look |
+| `jump` | JUMP | Space, Numpad 0 | |
+| `+actionbutton` | ACTION BUTTON | Numpad 1 | |
+| `+blockbutton` | BLOCK BUTTON | Numpad 3 | |
+| `run_toggle` | GET-ACTIVATE-TALK | Left and right Shift | Uses what is ahead (`00415810`, answered by `00443640`) |
+| `realtime_turnbase` | EQUIP & INVENTORY | E | |
+| `group_party` | CHARACTER STATS | C | |
+| `cam_swinglock` | QUEST LOG | L | |
+| `attack_mode` | QUICK WEAPON | Q | |
+| `split_party` | FAST MAGIC MENU | F | |
+| `pc_kill` | REVIVE | R | |
+| `hotkey_talk` | CHAT (MULTIPLAYER) | Return | |
+| `quit_game` | OPTIONS MENU | Escape | |
+| `devstats` | HELP DISPLAY | ? | |
+| `mouse_menu` | AUTOMAP TOGGLE | M | |
+| `cam_toggle` | MOUSE MENU | V | |
+| `+safemode_override` | CAMERA CONTROL | Left and right Control | While held, the mouse [swings the camera](../systems/camera.md#following-the-party) |
+| `+cam_swingleft`, `+cam_swingright` | ZOOM IN, OUT | Delete; End | Camera nearer, farther |
+| `centerview` | CENTER VIEW | The key left of 1 | |
+| `cam_move` | Y-AXIS LOCK | Z | Turns the lock of option 8 on or off, and says so (`00415910`) |
+| `+viewdistin`, `+viewdistout` | VIEW DISTANCE IN, OUT | Numpad −; Numpad + | Doubles, or halves, the scale of the automap, between 0.5 and 4 (`0049ca10`) |
+| `+cam_zoomin`, `+cam_zoomout` | | | Lowers, or raises, a height of the follow camera by 128, between 0 and 16,384 (`00661078`) |
+| `movearrows_on`, `pc_aimode`, `option_menu`, `save_menu` | | | Not read |
+| `mouse_X_axis`, `mouse_Y_axis`, `pause`, `viewres`, `fly`, `remote_cyc`, `remote_off`, `mon_passive`, `weather`, `debug`, `genenc`, `mon_freeze`, `+X_axis_toggle`, `+Y_axis_toggle`, `wizardeye`, `hotkey_fight`, `hotkey_spell`, `hotkey_use`, `hotkey_give`, `hotkey_drag`, `hotkey_thief`, `hotkey_sneak`, `+d_modelmip`, `+run`, `cam_style` | | | Nothing: all have one empty routine (`004ad530`) |
+
+**Steam release**
+
+| Command | Label | Keys | Does |
+|---|---|---|---|
+| `+forward` | FORWARD | W, Up | |
+| `+back` | BACKSTEP | S, Down | |
+| `+moveleft`, `+moveright` | MOVE/TURN LEFT, RIGHT | A, Left; D, Right | Goes sideways, or turns the member in point-and-click mode |
+| `+lookleft`, `+lookright` | | | Turns the member |
+| `+lookup`, `+lookdown` | LOOK UP, DOWN | Page Up; Page Down | |
+| `jump` | JUMP | Space, Numpad 0 | |
+| `combat_mode` | POINT&CLICK MODE TOGGLE | Left and right Control | |
+| `+actionbutton` | ATTACK/ACTION BUTTON | Numpad 1 | |
+| `+blockbutton` | SHIELD BLOCK MODE | Left and right Shift | In point-and-click mode, turns the shield block mode on or off (`0041af70`) |
+| `run_lock` | RUNLOCK TOGGLE | Caps Lock | Holds forward for the player (`0041b060`) |
+| `object_action` | GET-ACTIVATE-TALK | E | Uses what is ahead |
+| `target_cycle` | TARGET ENEMY CYCLE | Tab | |
+| `pc_revive` | REVIVE | R | |
+| `equip_page` | CHARACTER STATS & EQUIPMENT | C | |
+| `magic_display` | SPELLBOOK | B | |
+| `pcstat_page` | CHARACTER CLASS & SKILLS | V | |
+| `quest_log` | QUEST LOG | L | |
+| `automap_display` | AUTOMAP ON/OFF | M | |
+| `game_menu` | SAVEGAME & QUIT MENU | Escape | |
+| `mouse_menu` | INVENTORY TOGGLE | I | |
+| `chat_mode` | CHAT (MULTIPLAYER) | Return | |
+| `swap_weapon` | SWAP MELEE/RANGE WEAPON | Q | |
+| `centerview` | CENTER VIEW | The key left of 1, Numpad 5 | |
+| `+map_zoomin`, `+map_zoomout` | MAP ZOOM IN, OUT | Numpad −; Numpad + | |
+| `+cam_zoomin`, `+cam_zoomout` | ZOOM IN, OUT | Delete; End | |
+| `+cam_viewdistin`, `+cam_viewdistout` | VIEW DISTANCE IN, OUT | Numpad /; Numpad * | |
+| `+vanity_camera`, `camera_lock`, `help_page`, `fly`, `debug`, `genenc`, `mon_freeze`, `+run`, `sneak_mode`, `pause_game` | | | Nothing: all have one empty routine (`004abee0`) |
+
+## `SSPATH.DAT`
+
+Lines of a name and a folder: `CD-ROM`, `NARRATOR`, `SPEECH`, `MUSIC` and `MOVIE`. The game
+writes the file each time it starts, from values that are in its code (1.5C `004463b0`,
+Steam `00458a30`), and never reads it. Its table of names has five more that it writes no
+line for: `INSTALL`, `MODEL-MONSTER`, `MODEL-PROP`, `MODEL-ITEM` and `MODEL-REFPAL`.
+
+## `language.txt`
+
+Only the Steam release has it. The first letter of the file sets the language (`00584d20`):
+E, F, G, I, R or S. The language decides the letter that the names of its
+[data files](README.md) begin with.
+
+## What the code here does
+
+`odl::formats::GameOptions` reads either options file and tells them apart by their size.
+`odl::formats::KeyScript` reads a console script: the keys it leaves bound, the files it
+runs, and its other lines. `odl::formats::key_code` gives the code of a key's name.
+
+```sh
+dltool config gameopt.dat
+dltool config default.kbd
+```
+
+The first prints the options as JSON, the second a line for each key with its command.
+
+The engine keeps its own settings in one file, `settings.json`, beside the tables that the
+[importer](../viewer.md#the-import) writes. `odl::data::Settings` reads and writes it:
+
+```json
+{
+  "options": {
+    "monster_difficulty": 1,
+    "mouse_x_sensitivity": 50,
+    "width": 800,
+    "height": 600
+  },
+  "keys": {
+    "forward": ["W", "Up"],
+    "use": ["Left Shift", "Right Shift"]
+  }
+}
+```
+
+- `options` has the options of both tables above, under the names given there. The size of
+  the screen is always a width and a height.
+- `keys` lists the keys of each action. A key is named as SDL names its place on the
+  keyboard: `W`, `Left Shift`, `Keypad 4`, `PageUp`.
+- What the file leaves out keeps the value the Collector's Edition ships with. An action
+  that the engine does not have is an error, and so is a key that SDL has no name for.
+
+The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `look_up`,
+`look_down`, `jump`, `use`, `camera`, `camera_nearer`, `camera_farther` and `menu`.
+
+The importer writes the file when there is none (`odl::importer::import_settings`): the
+options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`
+binds to the command of that release. After that the file is the player's, and an import
+leaves it alone. Not taken over:
+
+- an action that `default.kbd` gives no key keeps the engine's;
+- the Steam release has no command for `camera`, which keeps Control;
+- the buttons of the mouse.
+
+The [game program](../systems/party-movement.md#the-game-program) takes its keys from the
+file. It does nothing with the options yet.
+
+## Open points
+
+- What the view distance and the detail of trees and grass change in the Collector's
+  Edition. No routine was found that reads the two numbers; to see it, the game has to be
+  run with each slider at both ends.
+- What the difficulty's factor multiplies and how the four numbers of the encounters are
+  used belong with the formulas of [Phase 2](../roadmap.md).
+- The routines behind the commands that open a screen were not read, nor the Steam
+  release's mouse and its `+cam_viewdistin` and `+cam_viewdistout`.
+- The engine does nothing with the options, and has no screen to change them or the keys.

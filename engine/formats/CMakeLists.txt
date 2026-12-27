@@ -2,6 +2,7 @@ odl_module(formats
     SOURCES
         al_texture.cpp
         code_file.cpp
+        configuration.cpp
         data_tables.cpp
         event_scripts.cpp
         font.cpp

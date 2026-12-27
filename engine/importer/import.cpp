@@ -7,6 +7,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/settings.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
@@ -24,6 +25,7 @@
 #include "engine/importer/pe_image.h"
 #include "engine/importer/prop_light_extraction.h"
 #include "engine/importer/segment_extraction.h"
+#include "engine/importer/settings_import.h"
 #include "engine/importer/effect_extraction.h"
 #include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/sprite_extraction.h"
@@ -32,6 +34,7 @@
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -83,7 +86,8 @@ fs::path find_game_executable(const fs::path& game_dir) {
 }
 
 void import_game(const fs::path& game_dir, const fs::path& output_dir) {
-    auto executable = formats::read_file(find_game_executable(game_dir));
+    const auto executable_path = find_game_executable(game_dir);
+    auto executable = formats::read_file(executable_path);
     const auto source = data::SourceId::of(executable);
     const auto image = PeImage::parse(std::move(executable));
     auto items = decode_item_table(extract_item_table(image));
@@ -127,11 +131,19 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
                           std::move(models), std::move(item_models), std::move(textures), std::move(bodies),
                           std::move(prop_lights), std::move(attachments), std::move(body_textures),
                           std::move(sky_models), std::move(effects), std::move(actions));
+
+    // The settings are the player's once they are there.
+    if (const auto settings = output_dir / data::Settings::file_name; !fs::exists(settings)) {
+        const bool steam = formats::lower(formats::text_of(executable_path.filename())) == "dlsteamedition.exe";
+        const auto text = import_settings(game_dir, steam).serialize();
+        formats::write_file(settings, std::as_bytes(std::span(text)));
+    }
 }
 
 bool import_needed(const fs::path& game_dir, const fs::path& output_dir) {
     const auto files = imported_files();
-    if (std::any_of(files.begin(), files.end(), [&](auto name) { return !fs::exists(output_dir / name); })) {
+    if (std::any_of(files.begin(), files.end(), [&](auto name) { return !fs::exists(output_dir / name); }) ||
+        !fs::exists(output_dir / data::Settings::file_name)) {
         return true;
     }
     const auto source = data::SourceId::of(formats::read_file(find_game_executable(game_dir)));

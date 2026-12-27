@@ -658,7 +658,8 @@ level, or the overworld, which needs the segments' settings
 the rest of what the importer takes out of the executable. Without `--import-dir` the
 imported files go into a folder `imported` in the per-user data folder that SDL gives for
 `open-dlords`. They are written again only when the executable is another one or the formats
-have changed.
+have changed. The engine's [settings](formats/configuration.md#what-the-code-here-does) are
+written there too, once, and are the player's from then on.
 
 ## Parts
 

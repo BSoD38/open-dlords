@@ -37,8 +37,10 @@ The zoom is 1.6. The loader sets it with every segment it loads (`0043a630`, by 
 
 A copy of it is kept at `00604a58`. One routine alone writes there (`0049ca10`): it answers
 keys that change settings of the view by steps, and while a flag is set (`006a3470`) two of
-them take a tenth off the zoom, no lower than a tenth, or add one. What sets the flag has
-not been read.
+them take a tenth off the zoom, no lower than a tenth, or add one. No routine was found that
+sets the flag, and the two keys' [commands](../formats/configuration.md#commands),
+`+cam_zoomin` and `+cam_zoomout`, have no key unless the player binds one by hand. So the
+zoom does not change in play.
 
 | Aspect ratio | Horizontal field of view | Vertical field of view |
 |---|---|---|
@@ -54,10 +56,10 @@ While the party walks the camera stays behind the member that the player leads a
 Steam release's was not compared.
 
 It goes round a **focus**, 1580 over the member's feet, at the distance the player has set:
-2432 at first, and from 1024 to 8192. It is behind the member by the member's heading and
-over the focus by its look. When the member looks up, the camera goes down by half of that
-angle only, so that it does not end in the ground. It looks at the member, at 0.825 of its
-height.
+2432 at first, and from 1024 to 8192, by 256 for a press of Delete or End or a notch of the
+wheel (`0049c910`). It is behind the member by the member's heading and over the focus by
+its look. When the member looks up, the camera goes down by half of that angle only, so that
+it does not end in the ground. It looks at the member, at 0.825 of its height.
 
 Nothing of that happens at once. Each part closes in on where it is to be, and the difference
 shrinks by a factor of e in this many seconds:
@@ -74,6 +76,11 @@ shrinks by a factor of e in this many seconds:
 On its first frame, and when the member is more than 16,384 from where it was, it is where it
 is to be at once.
 
+The times are those of the option [camera smoothing](../formats/configuration.md#options) at
+50, which the game ships with. With `s` = (100 − smoothing) / 50, the first two rows are
+divided by (1 + `s`) / 2 from 50 up, and by `s`⁵ below 50: twice as long at 100, and next to
+nothing at 0. Below 50 the last row is divided by 1 + 4 × (50 − smoothing) / 50 as well.
+
 - **Something in the way.** The game goes along five lines from the focus to the camera's
   place, one to the middle and one to each corner of what it sees, 200 off. Walls, doors and
   props stop them, and the camera stays in front of the nearest hit. The nearer it is than it
@@ -83,8 +90,8 @@ is to be at once.
   the feet.
 - **The ground** of the overworld keeps it 256 above.
 - **Water.** It stays 200 from the surface, on the side of the focus.
-- **Swinging.** Keys, or the mouse with Control held, turn it round the member. Once they are
-  let go it swings back, by a tenth a frame. While it swings it is farther away, by 1024 at
+- **Swinging.** The mouse with Control held turns it round the member. Once Control is let
+  go it swings back, by a tenth a frame. While it swings it is farther away, by 1024 at
   most.
 
 ## The two releases
@@ -119,4 +126,4 @@ yet know that a member is on a lift.
 
 ## Open points
 
-- What sets the flag for the keys that change the zoom.
+- The follow camera here has the times of a smoothing of 50, whatever the settings say.

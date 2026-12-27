@@ -13,8 +13,8 @@ the full turn. A member faces along (sin heading, 0, cos heading).
 
 ## The commands
 
-The game keeps a table of its commands (`00602ff8`), with the keys they are bound to unless
-the player changes them.
+A key does what the game's console has it [bound to](../formats/configuration.md#commands).
+These are the commands that move a member, with the keys the game ships with:
 
 | Command | Keys |
 |---|---|
@@ -23,19 +23,25 @@ the player changes them.
 | Turn to the left, to the right | Numpad 4 and 6 |
 | Look up, down | Page Up and Page Down |
 | Jump | Space, Numpad 0 |
-| Run | Either Shift: one press to run, another to walk (`00415810`) |
+| Use what is ahead, or speak to who is there | Either Shift (`00415810`, `00443640`) |
 | Action | Numpad 1 |
 | Block | Numpad 3 |
-| Swing the camera round the member | Delete, End; or the mouse with Control held |
-| Camera nearer, farther | Numpad +, −; or the wheel |
+| Camera nearer, farther | Delete, End; or the wheel |
+| Swing the camera round the member | The mouse with Control held |
+
+No key has a member walk. Each press of forward sets the flag that has it run (`004152f0`,
+`00697b57`) and no command clears it, so a member that goes forward runs (`00491be0`). The
+command of the Shift keys is named after a run toggle and uses what is ahead.
 
 Forward and back held together cancel each other, and so do left and right. Two presses of
 forward within 300 ms set a flag of their own, for a move that takes a skill.
 
 The mouse turns the member by 1.2 units for each count to the side, and its look by 0.6 for
-each count up or down (`004376d0`). The game shares a count out over the next seven frames.
-The keys turn it by 192 units a second, and its look by 128. The look goes from 192 units up
-to 224 down. A member that jumps does not turn until it lands.
+each count up or down, at the sensitivities the game ships with
+([the options](../formats/configuration.md#the-mouse), `0049d6a0`). The game shares a count
+out over the next seven frames. The keys turn it by 192 units a second, and its look by 128.
+The look goes from 192 units up to 224 down. A member that jumps does not turn until it
+lands.
 
 ## On foot
 
@@ -174,13 +180,14 @@ Without `--level` it starts on the overworld, at the first of its
 | `--validate` | Has Vulkan's validation layer check every call |
 | `--frames <n>` | Exits after n frames |
 
-The keys are those of [the table](#the-commands), by where they are on a QWERTY keyboard. Of
-those that swing the camera or have it nearer it knows the mouse and the wheel alone, and
-there is no blocking yet. It has these besides:
+The keys are those of `settings.json`, which the importer makes of
+[the game's own](../formats/configuration.md#what-the-code-here-does): those of
+[the table](#the-commands) unless the player has others, by where they are on a QWERTY
+keyboard. There is no action and no blocking yet. It has these besides:
 
 | Key | Does |
 |---|---|
-| Enter, left button | Uses what is ahead, or speaks to who is there |
+| Left button | Uses what is ahead, or speaks to who is there |
 | F | Opens or shuts the doors of the level, all of them |
 | Escape | Leaves |
 

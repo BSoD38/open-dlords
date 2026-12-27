@@ -1,7 +1,8 @@
 # Third-party notices
 
-open-dlords contains no third-party code. A renderer built from it does: the
-[Vulkan Memory Allocator](#vulkan-memory-allocator), which CMake brings in.
+open-dlords contains no third-party code. What is built from it does, two libraries that
+CMake brings in: the [Vulkan Memory Allocator](#vulkan-memory-allocator) in the renderer, and
+[JSON for Modern C++](#json-for-modern-c) wherever the engine's settings are read.
 
 The decoders for the two packings of Granny files,
 `engine/formats/gr2_oodle0.cpp` and `engine/formats/gr2_oodle1.cpp`, were written for
@@ -101,4 +102,35 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+## JSON for Modern C++
+
+<https://github.com/nlohmann/json>
+
+It reads and writes the engine's settings file. It is not in this repository: CMake takes an
+installed one or fetches version 3.12.0, and compiles it into the engine's data module.
+
+```
+MIT License
+
+Copyright (c) 2013-2025 Niels Lohmann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```

@@ -46,11 +46,13 @@ int usage() {
                  "  --device <name>       Part of the name of the GPU to use\n"
                  "  --validate            Have Vulkan's validation layer check every call\n"
                  "  --frames <n>          Leave after showing n frames\n\n"
-                 "Keys, by where they are on a QWERTY keyboard: W, S, A and D or the arrows to go forward,\n"
-                 "back, left and right, Shift to run and to walk again, Space to jump, the mouse to turn\n"
-                 "and to look up and down, Ctrl with the mouse to look round the leader, the wheel to have\n"
-                 "the camera nearer or farther, Enter or the left button to use what is ahead or to speak\n"
-                 "to the character there, F to open and to shut the doors of a level, Escape to leave.\n";
+                 "The keys are those of settings.json in the import folder, which is made of the game's own\n"
+                 "options and keys when it is not there. With the Collector's Edition's, by where they are\n"
+                 "on a QWERTY keyboard: W, S, A and D or the arrows to go forward, back, left and right,\n"
+                 "Space to jump, Shift to use what is ahead or to speak to the character there, Delete and\n"
+                 "End to have the camera nearer or farther, Escape to leave. The mouse turns and looks up\n"
+                 "and down, and round the leader with Ctrl held; its wheel has the camera nearer or farther\n"
+                 "and its left button uses what is ahead. F opens and shuts the doors of a level.\n";
     return 2;
 }
 
@@ -126,7 +128,8 @@ int play(const Options& options) {
     const render::Device device(platform::for_window(options.device, window));
     render::WindowTarget target(device, window.pixels());
     Play play(device, target.render_pass(), game, options.start);
-    Controls controls;
+    Controls controls(
+        data::Settings::parse(formats::read_file(options.import_dir / data::Settings::file_name)));
     SDL_SetWindowRelativeMouseMode(window.handle, true);
 
     std::uint64_t shown = 0;

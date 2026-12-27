@@ -1,6 +1,7 @@
 #include "drawing.h"
 #include "installs.h"
 
+#include "engine/importer/settings_import.h"
 #include "game/controls.h"
 #include "game/play.h"
 
@@ -8,9 +9,11 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -40,7 +43,7 @@ constexpr float frame = 1.0F / 60.0F;
 } // namespace
 
 TEST_CASE("the keys of the game steer the leader for as long as they are held") {
-    Controls controls;
+    Controls controls{data::Settings()};
     CHECK(controls.handle(key(SDL_SCANCODE_W, true)) == Controls::Command::None);
     controls.handle(key(SDL_SCANCODE_LEFT, true));
     auto input = controls.take(frame);
@@ -59,29 +62,53 @@ TEST_CASE("the keys of the game steer the leader for as long as they are held") 
     CHECK(!controls.take(frame).steering.left);
 }
 
-TEST_CASE("a jump is asked for once, and running until it is asked for again") {
-    Controls controls;
+TEST_CASE("a jump is asked for once, a leader always runs, and a key does what the settings give it") {
+    Controls controls{data::Settings()};
     controls.handle(key(SDL_SCANCODE_SPACE, true));
-    controls.handle(key(SDL_SCANCODE_LSHIFT, true));
-    controls.handle(key(SDL_SCANCODE_LSHIFT, true, true));
-    controls.handle(key(SDL_SCANCODE_LSHIFT, false));
     auto input = controls.take(frame);
     CHECK(input.steering.jumps);
     CHECK(input.steering.runs);
     input = controls.take(frame);
     CHECK(!input.steering.jumps);
     CHECK(input.steering.runs);
-    controls.handle(key(SDL_SCANCODE_RSHIFT, true));
-    CHECK(!controls.take(frame).steering.runs);
 
-    CHECK(controls.handle(key(SDL_SCANCODE_RETURN, true)) == Controls::Command::Use);
+    CHECK(controls.handle(key(SDL_SCANCODE_LSHIFT, true)) == Controls::Command::Use);
+    CHECK(controls.handle(key(SDL_SCANCODE_LSHIFT, true, true)) == Controls::Command::None);
     CHECK(controls.handle(key(SDL_SCANCODE_F, true)) == Controls::Command::Doors);
     CHECK(controls.handle(key(SDL_SCANCODE_F, true, true)) == Controls::Command::None);
     CHECK(controls.handle(key(SDL_SCANCODE_ESCAPE, true)) == Controls::Command::Leave);
+    controls.handle(key(SDL_SCANCODE_DELETE, true));
+    controls.handle(key(SDL_SCANCODE_END, true));
+    controls.handle(key(SDL_SCANCODE_DELETE, false));
+    controls.handle(key(SDL_SCANCODE_DELETE, true));
+    CHECK(controls.take(frame).zoom == 1.0F);
+
+    data::Settings settings;
+    settings.keys["use"] = {"E"};
+    settings.keys["forward"] = {"Keypad 8"};
+    Controls others(settings);
+    CHECK(others.handle(key(SDL_SCANCODE_E, true)) == Controls::Command::Use);
+    CHECK(others.handle(key(SDL_SCANCODE_LSHIFT, true)) == Controls::Command::None);
+    others.handle(key(SDL_SCANCODE_W, true));
+    CHECK(!others.take(frame).steering.forward);
+    others.handle(key(SDL_SCANCODE_KP_8, true));
+    CHECK(others.take(frame).steering.forward);
+
+    settings.keys["jump"] = {"Spacebar"};
+    CHECK_THROWS_WITH_AS(Controls{settings}, doctest::Contains("Spacebar"), std::runtime_error);
+}
+
+TEST_CASE("every key the importer can name is one that SDL knows") {
+    for (unsigned code = 0; code < formats::first_mouse_button_code; ++code) {
+        if (const auto name = importer::sdl_key_name(static_cast<std::uint8_t>(code))) {
+            CAPTURE(*name);
+            CHECK(SDL_GetScancodeFromName(std::string(*name).c_str()) != SDL_SCANCODE_UNKNOWN);
+        }
+    }
 }
 
 TEST_CASE("the mouse turns the leader, or the camera round it, and the keys do so more and more") {
-    Controls controls;
+    Controls controls{data::Settings()};
     controls.handle(mouse(10.0F, -5.0F));
     controls.handle(mouse(10.0F, 0.0F));
     auto input = controls.take(frame);

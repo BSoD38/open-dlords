@@ -94,6 +94,10 @@ tools/ghidra/ghidra.sh steam Decompile 00533420 > local/re/pathmap.c
   [formats/segment-table.md](formats/segment-table.md#getting-the-table). The stub has to
   take the arguments off the stack when the real routine would, which the operand of that
   routine's `RET` tells, and has to answer what keeps the caller on the path of interest.
+- `Xrefs` knows the references of analysed functions alone. A routine that is reached only
+  through a pointer, such as the handler of a console command, is not one, and what it reads
+  and writes is missing from the list. Decompile those before saying that nothing writes a
+  value.
 - Two routines that follow each other closely can both seem to use a string when code is
   searched by distance from an entry. Read instruction by instruction and stop at the
   first `RET`.

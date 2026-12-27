@@ -3,6 +3,7 @@
 #include "engine/formats/al_texture.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/code_file.h"
+#include "engine/formats/configuration.h"
 #include "engine/formats/font.h"
 #include "engine/formats/npc_pak.h"
 #include "engine/formats/string_table.h"
@@ -11,6 +12,8 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -278,5 +281,147 @@ TEST_CASE("AtlasFont") {
         auto cut = file('A', 0, 1);
         cut.pop_back();
         CHECK_THROWS_AS(AtlasFont::parse(cut), FormatError);
+    }
+}
+
+namespace {
+
+ByteBuilder options_file(std::initializer_list<std::uint32_t> values) {
+    ByteBuilder file;
+    for (const auto value : values) {
+        file.u32(value);
+    }
+    return file;
+}
+
+} // namespace
+
+TEST_CASE("GameOptions") {
+    SUBCASE("the 84 bytes of the Collector's Edition") {
+        const auto options = GameOptions::parse(
+            options_file({2, 0, 1, 0, 80, 60, 1, 0, 1, 30, 5, 40, 0, 99, 70, 90, 10, 20, 30, 45, 55}).bytes);
+        CHECK(options.monster_difficulty == 2);
+        CHECK(options.random_encounters == 0);
+        CHECK(options.target_cone);
+        CHECK(!options.compass);
+        CHECK(options.mouse_x_sensitivity == 80);
+        CHECK(options.mouse_y_sensitivity == 60);
+        CHECK(options.mouse_x_inverted);
+        CHECK(!options.mouse_y_inverted);
+        CHECK(options.mouse_y_locked);
+        CHECK(options.camera_smoothing == 30);
+        CHECK(options.width == 1280);
+        CHECK(options.height == 1024);
+        CHECK(options.gamma == 40);
+        CHECK(!options.shadows);
+        CHECK(options.view_distance == 70);
+        CHECK(options.tree_and_grass_detail == 90);
+        CHECK(options.master_volume == 10);
+        CHECK(options.music_volume == 20);
+        CHECK(options.speech_volume == 30);
+        CHECK(options.sound_volume == 45);
+        CHECK(options.ambient_volume == 55);
+        // What only the Steam release keeps is as it is at first.
+        CHECK(options.toon_shader == GameOptions().toon_shader);
+        CHECK(options.shield_block == GameOptions().shield_block);
+    }
+    SUBCASE("a screen that the Collector's Edition does not have is its 800 by 600") {
+        for (const std::uint32_t screen : {0U, 8U, 0xFFFFFFFFU}) {
+            const auto options = GameOptions::parse(
+                options_file({1, 1, 0, 1, 50, 25, 0, 0, 0, 50, screen, 25, 1, 0, 50, 100, 100, 75, 100, 100, 100}).bytes);
+            CHECK(options.width == 800);
+            CHECK(options.height == 600);
+        }
+    }
+    SUBCASE("the 100 bytes of the Steam release") {
+        const auto options = GameOptions::parse(options_file({3,  2,  0,  1,  10, 20, 0,  1,  0,  35, 1920, 1080, 144,
+                                                              1,  0,  45, 1,  1,  65, 85, 11, 22, 33,   44,   66})
+                                                    .bytes);
+        CHECK(options.monster_difficulty == 3);
+        CHECK(options.random_encounters == 2);
+        CHECK(!options.target_cone);
+        CHECK(options.toon_shader);
+        CHECK(options.compass == GameOptions().compass);
+        CHECK(options.mouse_x_sensitivity == 10);
+        CHECK(options.mouse_y_sensitivity == 20);
+        CHECK(!options.mouse_x_inverted);
+        CHECK(options.mouse_y_inverted);
+        CHECK(!options.mouse_y_locked);
+        CHECK(options.camera_smoothing == 35);
+        CHECK(options.width == 1920);
+        CHECK(options.height == 1080);
+        CHECK(options.refresh_rate == 144);
+        CHECK(options.point_and_click);
+        CHECK(!options.shield_block);
+        CHECK(options.gamma == 45);
+        CHECK(options.shadows);
+        CHECK(options.auto_swap_weapon);
+        CHECK(options.view_distance == 65);
+        CHECK(options.tree_and_grass_detail == 85);
+        CHECK(options.master_volume == 11);
+        CHECK(options.music_volume == 22);
+        CHECK(options.speech_volume == 33);
+        CHECK(options.sound_volume == 44);
+        CHECK(options.ambient_volume == 66);
+    }
+    SUBCASE("a file of another size is neither") {
+        CHECK_THROWS_AS(GameOptions::parse(ByteBuilder().fill(88, 0).bytes), FormatError);
+        CHECK_THROWS_AS(GameOptions::parse({}), FormatError);
+    }
+}
+
+TEST_CASE("KeyScript") {
+    SUBCASE("binds a command to a key, by any of the key's names") {
+        const auto script = KeyScript::parse(ByteBuilder()
+                                                 .text("#\r\n# A comment\r\n\r\n"
+                                                       "bind w \"+forward\"\r\n"
+                                                       "bind K_UP\t\t\"+forward\"   # and the rest of a line\r\n"
+                                                       "bind K_F9 say  hello there\n"
+                                                       "bind W jump")
+                                                 .bytes);
+        REQUIRE(script.bindings.size() == 3);
+        CHECK(script.bindings[0] == KeyScript::Binding{0x11, "w", "jump"});
+        CHECK(script.bindings[1] == KeyScript::Binding{0xc8, "K_UP", "+forward"});
+        CHECK(script.bindings[2] == KeyScript::Binding{0x43, "K_F9", "say hello there"});
+        CHECK(script.executes.empty());
+        CHECK(script.others.empty());
+    }
+    SUBCASE("unbinds one key or all of them") {
+        const auto script = KeyScript::parse(
+            ByteBuilder().text("bind a x\nbind b y\nbind c z\nunbind B\nunbind K_F1\nunbind\n").bytes);
+        REQUIRE(script.bindings.size() == 2);
+        CHECK(script.bindings[0].key_name == "a");
+        CHECK(script.bindings[1].key_name == "c");
+        CHECK(KeyScript::parse(ByteBuilder().text("bind a x\nunbindall\nbind b y\n").bytes).bindings.size() == 1);
+    }
+    SUBCASE("leaves out a line that the game would do nothing with") {
+        const auto script = KeyScript::parse(
+            ByteBuilder().text("bind\nbind a\nbind K_NOKEY jump\nbind k_up jump\nBIND a jump\n").bytes);
+        CHECK(script.bindings.empty());
+        REQUIRE(script.others.size() == 1);
+        CHECK(script.others[0] == std::vector<std::string>{"BIND", "a", "jump"});
+    }
+    SUBCASE("names the files it runs with .kbd, and keeps its other lines") {
+        const auto script = KeyScript::parse(
+            ByteBuilder().text("exec cheats.kbd\nexec mine\nexec keys/other.txt\nexec\nmouse_X_axis \"LOOK\"\n").bytes);
+        CHECK(script.executes == std::vector<std::string>{"cheats.kbd", "mine.kbd", "keys/other.kbd"});
+        REQUIRE(script.others.size() == 1);
+        CHECK(script.others[0] == std::vector<std::string>{"mouse_X_axis", "LOOK"});
+    }
+    SUBCASE("knows the keys by the game's names") {
+        CHECK(key_code("a") == 0x1e);
+        CHECK(key_code("Z") == 0x2c);
+        CHECK(key_code("1") == 0x02);
+        CHECK(key_code("!") == 0x02);
+        CHECK(key_code("0") == 0x0b);
+        CHECK(key_code("+") == 0x0d);
+        CHECK(key_code("?") == 0x35);
+        CHECK(key_code("K_SLASH") == 0x35);
+        CHECK(key_code("K_RALT") == 0xb8);
+        CHECK(key_code("MOUSE1") == first_mouse_button_code);
+        for (const auto* name : {"", "k_up", "K_", "aa", ".", "K_F13"}) {
+            CAPTURE(name);
+            CHECK(!key_code(name));
+        }
     }
 }

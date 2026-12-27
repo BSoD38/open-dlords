@@ -22,6 +22,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/settings.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
@@ -1941,7 +1942,26 @@ TEST_CASE("import") {
             CHECK(!import_needed(game.path, imported.path));
         }
         const std::filesystem::directory_iterator written(imported.path);
-        CHECK(std::distance(begin(written), end(written)) == std::ssize(imported_files()));
+        CHECK(std::distance(begin(written), end(written)) == std::ssize(imported_files()) + 1);
+    }
+    SUBCASE("makes the settings of the game's keys, and leaves those that are there alone") {
+        using odl::data::Settings;
+        const auto settings_of = [&] {
+            return Settings::parse(odl::formats::read_file(imported.path / Settings::file_name));
+        };
+        odl::formats::write_file(game.path / "default.kbd", ByteBuilder().text("bind e run_toggle\n").bytes);
+        import_game(game.path, imported.path);
+        CHECK(settings_of().keys["use"] == std::vector<std::string>{"E"});
+
+        odl::formats::write_file(game.path / "default.kbd", ByteBuilder().text("bind u run_toggle\n").bytes);
+        import_game(game.path, imported.path);
+        CHECK(settings_of().keys["use"] == std::vector<std::string>{"E"});
+
+        std::filesystem::remove(imported.path / Settings::file_name);
+        CHECK(import_needed(game.path, imported.path));
+        import_game(game.path, imported.path);
+        CHECK(settings_of().keys["use"] == std::vector<std::string>{"U"});
+        CHECK(!import_needed(game.path, imported.path));
     }
     SUBCASE("fails when a body has hair that is no item of the table") {
         TestAttachments attachments;

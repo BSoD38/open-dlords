@@ -39,15 +39,6 @@ The record tables (`D6NPC`, `D6MONS`, `D6TREAS`, `D6TRLIST`, `D6MONSND`, `D6PROP
 | `ROSTER.DAT` | 95,732 | Steam only |
 | `ROADBRID.DAT` | 3,101 | Plain text describing road and bridge pieces |
 
-## Configuration
-
-- `*.kbd` are text console scripts in the Quake style: `bind <key> "<command>"`,
-  `exec <file>`, `#` comments. `autoexec.kbd` runs first and executes `cheats.kbd`.
-- `gameopt.dat` (1.5C, 84 bytes) and `config.dat` (Steam, 100 bytes) are arrays of u32
-  options.
-- `SSPATH.DAT` is text mapping `SPEECH`, `MUSIC`, `MOVIE` and `CD-ROM` to directories.
-- `language.txt` (Steam) names the language, for example `FRENCH`.
-
 ## Caches written by the game
 
 These are produced at run time and need no reader:

@@ -1,0 +1,144 @@
+#include "byte_builder.h"
+#include "temporary_directory.h"
+
+#include "engine/data/settings.h"
+#include "engine/formats/byte_reader.h"
+#include "engine/formats/configuration.h"
+#include "engine/formats/io.h"
+#include "engine/importer/settings_import.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using odl::data::Settings;
+using odl::formats::FormatError;
+using odl::formats::KeyScript;
+using Keys = std::vector<std::string>;
+
+namespace {
+
+Settings parsed(std::string_view json) {
+    return Settings::parse(std::as_bytes(std::span(json)));
+}
+
+KeyScript script(std::string_view text) {
+    return KeyScript::parse(std::as_bytes(std::span(text)));
+}
+
+} // namespace
+
+TEST_CASE("Settings") {
+    SUBCASE("have a key list for every action") {
+        const Settings settings;
+        CHECK(settings.keys.size() == Settings::actions().size());
+        for (const auto action : Settings::actions()) {
+            CAPTURE(action);
+            CHECK(settings.keys.contains(action));
+        }
+        CHECK(settings.keys.find("forward")->second == Keys{"W", "Up"});
+    }
+    SUBCASE("come back from their JSON as they were") {
+        Settings settings;
+        settings.options.monster_difficulty = 3;
+        settings.options.compass = false;
+        settings.options.music_volume = 12;
+        settings.keys["use"] = {"E"};
+        settings.keys["camera"] = {};
+        const auto json = settings.serialize();
+        CHECK(parsed(json) == settings);
+        // In the order of the actions, for whoever reads the file.
+        CHECK(json.find("\"forward\"") < json.find("\"back\""));
+        CHECK(json.find("\"options\"") < json.find("\"keys\""));
+    }
+    SUBCASE("keep what a file leaves out") {
+        CHECK(parsed("{}") == Settings());
+        const auto settings = parsed(R"({"options": {"gamma": 60}, "keys": {"jump": ["J"]}})");
+        CHECK(settings.options.gamma == 60);
+        CHECK(settings.options.view_distance == Settings().options.view_distance);
+        CHECK(settings.keys.find("jump")->second == Keys{"J"});
+        CHECK(settings.keys.find("forward")->second == Keys{"W", "Up"});
+    }
+    SUBCASE("refuse a file that is not theirs") {
+        CHECK_THROWS_WITH_AS(parsed(R"({"keys": {"fly": ["F"]}})"), "settings: no action is called fly", FormatError);
+        for (const std::string json : {"", "{", "[]", "7", R"({"keys": []})", R"({"keys": {"jump": "J"}})",
+                                       R"({"options": {"gamma": "bright"}})", R"({"options": 3})"}) {
+            CAPTURE(json);
+            CHECK_THROWS_AS(parsed(json), FormatError);
+        }
+    }
+}
+
+TEST_CASE("the keys of the game become those of the engine's actions") {
+    using odl::importer::take_keys;
+    SUBCASE("by what a command does in the Collector's Edition, whatever its name") {
+        Settings settings;
+        take_keys(settings,
+                  script("bind e run_toggle\nbind K_NUMPAD8 +forward\nbind K_HOME +cam_swingleft\n"
+                         "bind K_INS +cam_zoomin\nbind q quit_game\nbind K_TILDE +safemode_override\n"),
+                  false);
+        CHECK(settings.keys["use"] == Keys{"E"});
+        CHECK(settings.keys["forward"] == Keys{"Keypad 8"});
+        CHECK(settings.keys["camera_nearer"] == Keys{"Home"});
+        CHECK(settings.keys["menu"] == Keys{"Q"});
+        CHECK(settings.keys["camera"] == Keys{"`"});
+        // Nothing gave these a key.
+        CHECK(settings.keys["back"] == Settings().keys["back"]);
+        CHECK(settings.keys["camera_farther"] == Settings().keys["camera_farther"]);
+    }
+    SUBCASE("by what a command does in the Steam release") {
+        Settings settings;
+        take_keys(settings,
+                  script("bind e object_action\nbind K_DEL +cam_zoomin\nbind K_ESCAPE game_menu\n"
+                         "bind K_LSHIFT run_toggle\nbind K_LCONTROL +safemode_override\nbind K_END +cam_swingright\n"),
+                  true);
+        CHECK(settings.keys["use"] == Keys{"E"});
+        CHECK(settings.keys["camera_nearer"] == Keys{"Delete"});
+        CHECK(settings.keys["menu"] == Keys{"Escape"});
+        CHECK(settings.keys["camera"] == Settings().keys["camera"]);
+        CHECK(settings.keys["camera_farther"] == Settings().keys["camera_farther"]);
+    }
+    SUBCASE("all the keys of an action, and none of the mouse") {
+        Settings settings;
+        take_keys(settings, script("bind w +forward\nbind K_UP +forward\nbind MOUSE2 +forward\nbind MOUSE1 jump\n"),
+                  false);
+        CHECK(settings.keys["forward"] == Keys{"W", "Up"});
+        CHECK(settings.keys["jump"] == Settings().keys["jump"]);
+    }
+    SUBCASE("every key the game can name is one of SDL's, but the buttons of the mouse") {
+        for (const auto* name : {"K_TILDE", "K_QUESTION", "K_ENTER", "K_DIVIDE", "K_RALT", "K_F12", "K_DECIMAL", "0"}) {
+            CAPTURE(name);
+            CHECK(odl::importer::sdl_key_name(*odl::formats::key_code(name)));
+        }
+        CHECK(!odl::importer::sdl_key_name(*odl::formats::key_code("MOUSE3")));
+    }
+}
+
+TEST_CASE("the settings are made of the game's own files") {
+    using odl::importer::import_settings;
+    const TemporaryDirectory game;
+    CHECK(import_settings(game.path, false) == Settings());
+    CHECK(import_settings(game.path, true) == Settings());
+
+    ByteBuilder options;
+    for (const std::uint32_t value : {0U, 1U, 0U, 1U, 50U, 25U, 0U, 0U, 0U, 50U, 3U, 25U, 1U, 0U, 50U, 100U, 100U, 5U,
+                                      100U, 100U, 100U}) {
+        options.u32(value);
+    }
+    odl::formats::write_file(game.path / "GameOpt.DAT", options.bytes);
+    odl::formats::write_file(game.path / "DEFAULT.KBD", ByteBuilder().text("bind e \"run_toggle\"\r\n").bytes);
+    const auto settings = import_settings(game.path, false);
+    CHECK(settings.options.monster_difficulty == 0);
+    CHECK(settings.options.width == 1024);
+    CHECK(settings.options.music_volume == 5);
+    CHECK(settings.keys.find("use")->second == Keys{"E"});
+    // The Steam release has its options in another file.
+    CHECK(import_settings(game.path, true).options == Settings().options);
+
+    odl::formats::write_file(game.path / "GameOpt.DAT", ByteBuilder().fill(10, 0).bytes);
+    CHECK_THROWS_AS(import_settings(game.path, false), FormatError);
+}

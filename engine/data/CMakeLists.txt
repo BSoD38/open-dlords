@@ -11,8 +11,10 @@ odl_module(data
         model_table.cpp
         prop_light_table.cpp
         segment_table.cpp
+        settings.cpp
         sky_model_table.cpp
         source_id.cpp
         sprite_kind_table.cpp
         texture_rules.cpp
 )
+target_link_libraries(odl_data PRIVATE nlohmann_json::nlohmann_json)

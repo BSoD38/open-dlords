@@ -20,6 +20,7 @@ installs under test.
 | Bytecode inside `NPCDATA.PAK` | NPC behaviour and dialogue logic | [npc-script.md](npc-script.md) | `disassemble_npc_script` |
 | `*.al8`, `*.al4` | Effect, sprite and sky textures | [al-texture.md](al-texture.md) | `AlTexture` |
 | `DAKFNTnn.FNT`, `D6FNT49.FNT`, `dakfntnn.p16`, `DEEP6.PAL`, `Fonts/DLII_Fontnn.FNT` | Fonts and their palettes | [fonts.md](fonts.md) | `BitmapFont`, `FontPalette`, `AtlasFont` |
+| `gameopt.dat`, `config.dat`, `*.kbd`, `SSPATH.DAT`, `language.txt` | The player's options and keys, and the console scripts that bind them | [configuration.md](configuration.md) | `GameOptions`, `KeyScript` |
 | `D6NPC.DAT`, `D6MONS.DAT`, `D6TREAS.DAT`, `D6TRLIST.DAT`, `D6MONSND.DAT` | NPCs, monsters, treasure and monster sounds | [data-tables.md](data-tables.md) | `RecordTable` and one type per table |
 | `*.bsp` | Level geometry, collision, visibility, entities | [level.md](level.md#geometry-bsp) | `LevelBsp` |
 | `*.twd` | Level textures | [level.md](level.md#textures-twd) | `LevelTextures` |

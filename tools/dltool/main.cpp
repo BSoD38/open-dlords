@@ -7,6 +7,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/segment_table.h"
+#include "engine/data/settings.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
@@ -14,6 +15,7 @@
 #include "engine/formats/al_texture.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/code_file.h"
+#include "engine/formats/configuration.h"
 #include "engine/formats/data_tables.h"
 #include "engine/formats/font.h"
 #include "engine/formats/io.h"
@@ -157,6 +159,28 @@ int cmd_altex(std::span<const std::string> args) {
             write_tga(fs::path(args[1]) / (stem + suffix), texture.width, texture.height,
                       texture.frame_as_bgra8888(i));
         }
+    }
+    return 0;
+}
+
+int cmd_config(std::span<const std::string> args) {
+    const auto data = read_file(args[0]);
+    if (!same_ignoring_case(text_of(fs::path(args[0]).extension()), ".kbd")) {
+        std::cout << odl::data::options_json(GameOptions::parse(data));
+        return 0;
+    }
+    const auto script = KeyScript::parse(data);
+    for (const auto& binding : script.bindings) {
+        std::cout << "bind\t" << binding.key_name << '\t' << binding.command << '\n';
+    }
+    for (const auto& file : script.executes) {
+        std::cout << "exec\t" << file << '\n';
+    }
+    for (const auto& words : script.others) {
+        for (std::size_t i = 0; i < words.size(); ++i) {
+            std::cout << (i == 0 ? "" : "\t") << words[i];
+        }
+        std::cout << '\n';
     }
     return 0;
 }
@@ -819,6 +843,8 @@ constexpr Command commands[] = {
     {"font", "<file.FNT> [out.tga]",
      "List the glyphs of a font, optionally writing them out: the atlas of a Fonts/DLII font, a sheet of 16 to a row otherwise",
      cmd_font},
+    {"config", "<file>",
+     "List the options of gameopt.dat or config.dat, or what the lines of a .kbd file bind and run", cmd_config},
     {"import", "<game-dir> <out-dir>",
      "Import what the game keeps inside its executable into the engine's own files", cmd_import},
     {"items", "<items.odl> [iname.dat]", "List an imported item table", cmd_items},
