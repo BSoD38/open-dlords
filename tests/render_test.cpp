@@ -4819,12 +4819,12 @@ TEST_CASE("a scenery prop is lit besides the sun by the lights that props carry 
         check_colour(drawn, -0.5F, 0.5F, by_the_lamp);
         check_colour(drawn, 0.5F, 0.5F, in_the_sun);
     }
-    SUBCASE("of the lights in reach it takes the two that are the most intense at its centre") {
+    SUBCASE("it takes every light in reach") {
         const std::vector<terrain::ObjectLight> lamps{over(near, {0.0F, 0.0F, 0.2F}), over(near, {0.5F, 0.0F, 0.0F}),
                                                       over(near, {0.0F, 0.4F, 0.0F})};
         scene.renderer.set_block(0, {near, apart}, lamps);
-        // A third of red and four fifteenths of green more.
-        check_colour(scene.draw(), -0.5F, 0.5F, {195, 91, 32});
+        // A third of red, four fifteenths of green and two of blue more.
+        check_colour(scene.draw(), -0.5F, 0.5F, {195, 91, 39});
     }
     SUBCASE("the monsters and the items are lit as the props are") {
         scene.renderer.set_body(4, sheet(1.0F, 1.0F));
@@ -4846,7 +4846,14 @@ TEST_CASE("a scenery prop is lit besides the sun by the lights that props carry 
         dim.factors = data::LightFactors{0.5F, 0.0F, 0.0F};
         scene.renderer.set_block(0, {dim, apart}, a_lamp);
         // Half of 0.45235 and of the lamp's light, and 0.18775 ambient.
-        check_colour(scene.draw(), -0.5F, 0.5F, {103, 61, 36});
+        const Rgb dimly{103, 61, 36};
+        check_colour(scene.draw(), -0.5F, 0.5F, dimly);
+        auto dim_too = apart;
+        dim_too.factors = dim.factors;
+        scene.renderer.set_block(0, {dim, dim_too}, std::vector{a_lamp.front(), over(apart, {0.3F, 0.6F, 0.9F})});
+        drawn = scene.draw();
+        check_colour(drawn, -0.5F, 0.5F, dimly);
+        check_colour(drawn, 0.5F, 0.5F, dimly);
     }
     SUBCASE("without the day's lighting the lights light nothing") {
         scene.renderer.lit = false;
@@ -4900,14 +4907,14 @@ TEST_CASE("a special light of the frame is a scenery prop's main light, and the 
         scene.renderer.object_lights = {over(near, false)};
         check_colour(scene.draw(), -0.5F, 0.5F, {98, 69, 45});
     }
-    SUBCASE("with a special light a prop has one other light") {
+    SUBCASE("with a special light a prop has the others too") {
         auto red = over(near, false);
         red.colour = {0.3F, 0.0F, 0.0F};
-        auto dimmer = red;
-        dimmer.colour = {0.0F, 0.15F, 0.0F};
-        scene.renderer.set_block(0, {near, apart, dull}, std::vector{dimmer, red});
-        // 0.2 of red more, and nothing of the green.
-        check_colour(scene.draw(), -0.5F, 0.5F, {172, 128, 124});
+        auto green = red;
+        green.colour = {0.0F, 0.15F, 0.0F};
+        scene.renderer.set_block(0, {near, apart, dull}, std::vector{green, red});
+        // 0.2 of red more, and 0.1 of green.
+        check_colour(scene.draw(), -0.5F, 0.5F, {172, 138, 124});
     }
     SUBCASE("a prop with its own light factors takes it by them") {
         auto own = near;

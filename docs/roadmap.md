@@ -271,20 +271,20 @@
       the renderer and the viewer can already do. The second: a level's lightmaps shifted by
       the quarter of a sample between where the game draws them and where they were computed
       ([systems/level-drawing.md](systems/level-drawing.md#coordinates)), which they can do
-      too. A third to weigh: every light that reaches an object lighting it, where the game
-      keeps the two strongest
-      ([systems/model-drawing.md](systems/model-drawing.md#the-lights-of-an-object)). A
-      fourth: the light a prop paints on walls kept from the far side of a wall, and painted
-      where the samples are drawn, not half a step from there
+      too. A third to weigh: the light a prop paints on walls kept from the far side of a
+      wall, and painted where the samples are drawn, not half a step from there
       ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint)). A
-      fifth: the moon and the stars over the levels under the sky, and their clouds in the
+      fourth: the moon and the stars over the levels under the sky, and their clouds in the
       light of the day, which the Collector's Edition takes away by a rule meant for the
       overworld ([systems/sky-drawing.md](systems/sky-drawing.md#where-there-is-a-sky)). A
-      sixth: what follows an animation that is eased out eased in over the same time, where
+      fifth: what follows an animation that is eased out eased in over the same time, where
       13 actions of creatures and the talk of props ask for no easing and the model sinks
       towards its skeleton's own pose just before the change
       ([systems/creature-animation.md](systems/creature-animation.md#blending)). That was
       read from the code and is still to be seen in the running game
+- [ ] A setting that has a model or a particle lit by the two strongest lights alone, chosen
+      anew each frame, as the original does. Here every light in reach lights it
+      ([systems/model-drawing.md](systems/model-drawing.md#what-the-code-here-does))
 - [ ] A sun in the sky by day, off unless the player turns it on. Neither release draws
       one, though both come with the textures of one that their code never names
       ([systems/sky-drawing.md](systems/sky-drawing.md#no-sun)). To weigh: where it goes,

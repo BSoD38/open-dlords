@@ -565,13 +565,13 @@ makes that list from the level's object file ([level.md](../formats/level.md#pro
 alpha-blended groups of all props are deferred to one pass after everything else, as in the
 game. What is not the game's:
 
-- A prop is lit by the lights of the level's files and by the lights that props carry, chosen
-  and summed as the game does ([model-drawing.md](model-drawing.md#the-light)). A kind of
-  prop that has light factors of its own is lit like any other. Of the 2,995 props drawn in
-  the 40 levels of the Collector's Edition, 2,118 have two lights, 586 one, and 291 none:
-  those are black here, as the game draws a model that no light reaches. 858 take the light
-  of a prop. 234 have lights that reach their bounding sphere and not its centre, so that
-  only the surfaces facing those lights are lit.
+- A prop is lit by every light of the level's files and of its props that reaches it, where
+  the game keeps two ([model-drawing.md](model-drawing.md#what-the-code-here-does)). A kind
+  of prop that has light factors of its own is lit like any other. Of the 2,995 props drawn
+  in the 40 levels of the Collector's Edition, 1,504 have more than two lights, 30 at most,
+  and 298 none: those are black here, as the game draws a model that no light reaches. 1,072
+  take the light of a prop. 235 have lights that reach their bounding sphere and not its
+  centre, so that only the surfaces facing those lights are lit.
 - The walls take the light that props paint on them
   ([above](#the-light-that-props-paint)). In the 40 levels of the Collector's Edition 314
   props paint, in 33 of the levels, and raise 187,522 samples, 13 of them on water; 16 of

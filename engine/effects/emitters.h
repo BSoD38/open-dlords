@@ -110,7 +110,7 @@ struct ParticleLighting {
     // The colour of a particle that no light reaches, out of 255. Where there is terrain, the
     // light of the day.
     std::array<float, 3> least{64.0F, 64.0F, 64.0F};
-    // The two lights that are the most intense at the emitter, a special one first.
+    // Those that reach the emitter. A particle takes in each channel the most that one gives it.
     std::vector<level::PointLight> lights;
 };
 

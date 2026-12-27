@@ -583,6 +583,9 @@ This is what differs from the game:
   that is. Here the emitters take 60 steps a second whatever the frame rate, which shows
   what the game shows at 60 frames a second. Between two steps a particle is drawn where
   its speed takes it, so that it moves with every frame drawn.
+- **Every light that reaches the emitter lights its particles**, not two of them, so that
+  nothing changes at once where another light becomes the brighter. A particle is still as
+  bright as the brightest of them.
 - **Effects, sprites and trails move with the frame**, in slices of a sixtieth of a second
   at the most, so that a long frame leaves its puffs and its particles all along the path.
 - **No limits.** There are as many emitters, particles and puffs as are made, where the

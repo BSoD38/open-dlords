@@ -329,14 +329,14 @@ std::optional<SceneryRenderer::Beside> SceneryRenderer::lights_beside_the_sun(co
         lights_in_reach_,
         {static_cast<float>(prop.centre.x), static_cast<float>(prop.centre.y), static_cast<float>(prop.centre.z)},
         prop.radius, of_the_prop);
-    if (found.count == 0) {
+    if (found.lights.empty()) {
         return std::nullopt;
     }
     Beside beside;
-    for (const auto& light : found.all()) {
+    for (const auto& light : found.lights) {
         const auto& at = lights_in_reach_[light.source].position;
-        beside.lights[beside.count++] = {glm::vec3(glm::dvec3(at.x, at.y, at.z) - camera_position), light.range,
-                                         glm::make_vec3(light.colour.data())};
+        beside.lights.push_back({glm::vec3(glm::dvec3(at.x, at.y, at.z) - camera_position), light.range,
+                                 glm::make_vec3(light.colour.data())});
     }
     beside.first_is_main = found.special_main;
     beside.ambient = glm::make_vec3(found.ambient.data());
@@ -395,8 +395,8 @@ void SceneryRenderer::add_instances(const Props& props, const glm::mat4& view_pr
         }
         if (const auto beside = lights_beside_the_sun(prop, of_the_prop, camera_position)) {
             const auto& kept = beside_.emplace_back(*beside);
-            instance.sunlit->beside = &lighting_beside_.emplace_back(
-                Lighting{std::span(kept.lights).first(kept.count), kept.ambient, kept.specular});
+            instance.sunlit->beside =
+                &lighting_beside_.emplace_back(Lighting{kept.lights, kept.ambient, kept.specular});
             instance.sunlit->beside_is_main = kept.first_is_main;
         }
     }
@@ -454,7 +454,12 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
         }
     }
     own_suns_.clear();
-    own_suns_.reserve(own_lit_.size() * (1 + terrain::BesideTheSun::max_lights));
+    std::size_t light_count = own_lit_.size();
+    for (const auto& own : own_lit_) {
+        light_count += own.beside ? own.beside->lights.size() : 0;
+    }
+    // The instances keep spans of it, so it must not grow.
+    own_suns_.reserve(light_count);
     for (const auto& own : own_lit_) {
         const glm::vec3 centre(own.prop->centre - camera_position);
         const auto sun = terrain::sunlight(rules, day.ground, hour, {centre.x, centre.y, centre.z}, own.prop->radius,
@@ -465,8 +470,8 @@ void SceneryRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const gl
         if (!own.beside) {
             own_suns_.push_back(of_the_sun);
         } else {
-            const auto beside = std::span(own.beside->lights).first(own.beside->count);
-            const std::size_t before_the_sun = own.beside->first_is_main ? 1 : 0;
+            const auto& beside = own.beside->lights;
+            const std::ptrdiff_t before_the_sun = own.beside->first_is_main ? 1 : 0;
             own_suns_.insert(own_suns_.end(), beside.begin(), beside.begin() + before_the_sun);
             own_suns_.push_back(of_the_sun);
             own_suns_.insert(own_suns_.end(), beside.begin() + before_the_sun, beside.end());

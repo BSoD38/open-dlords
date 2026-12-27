@@ -16,7 +16,6 @@
 
 #include <glm/glm.hpp>
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -204,8 +203,7 @@ private:
                      const char* what, std::span<const terrain::ObjectLight> lights = {}) const;
     // What lights an object besides the sun, relative to the camera.
     struct Beside {
-        std::array<Light, terrain::BesideTheSun::max_lights> lights{};
-        std::size_t count = 0;
+        std::vector<Light> lights;
         bool first_is_main = false;
         glm::vec3 ambient{0.0F};
         glm::vec3 specular{0.0F};

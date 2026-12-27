@@ -259,6 +259,10 @@ level's files is special: [the light the party
 carries](level-drawing.md#the-light-the-party-carries) is, and the light of an
 [effect](effect-lights.md#what-it-lights). That makes three lights at most.
 
+The lights are chosen anew for each frame and nothing is kept of the last one, so the light
+on a creature that walks changes at once when another lamp becomes the brighter or a wall
+comes between.
+
 Outdoors the game puts [the sun](#the-sun) before these, as one more light. The lights
 there are those that props carry and what a frame registers: the terrain has no lights of
 a file.
@@ -385,11 +389,13 @@ from the gate, while the player is at a lower z than it.
 `odl::terrain::sun_of` computes the part of the sun that is the same for every object, for
 either release, and `odl::terrain::sunlight` the light that one object gets from it.
 `odl::level::bounding_sphere_of` computes the bounding sphere of a placed model,
-`odl::level::lighting_of` chooses the lights of an object in a level by the rules above, with
-`odl::level::has_line_of_sight` for the occlusion by walls, and `odl::level::point_lights`
-makes the lights of a level's files. `odl::level::carried_lights` makes the lights of a
-placed prop from the imported table
-([prop-lights.md](../formats/prop-lights.md#getting-the-table)), with
+`odl::level::lights_in_reach` finds the lights of an object in a level, with
+`odl::level::has_line_of_sight` for the occlusion by walls, `odl::level::fade` eases a light
+that a wall cuts off or lets through, and `odl::level::lighting_by` weights the lights for
+the object. `odl::level::lighting_of` is the first and the last of these at once, for an
+object that keeps nothing between frames. `odl::level::point_lights` makes the lights of a
+level's files. `odl::level::carried_lights` makes the lights of a placed prop from the
+imported table ([prop-lights.md](../formats/prop-lights.md#getting-the-table)), with
 `odl::level::bone_world_position` for the world-space position of a bone.
 `PropLightTable::factors_of` of that table gives the factors of a prop, by its kind and its
 model, as the game has them where there is no terrain.
@@ -402,29 +408,31 @@ without a highlight. The factors of that sun are the usual ones. A prop of the o
 whose kind takes the factors of its model is given a lighting of its own instead, with its
 sun as the one light ([terrain-drawing.md](terrain-drawing.md#what-the-code-here-does)).
 
-`odl::terrain::lights_beside_the_sun` chooses what else lights an object outdoors, from the
-lights in reach of its bounding sphere: the special light that is the most intense at its
-centre, and of the others, the other special lights among them, the two most intense, or one
-beside a special light. An instance
-in the sun is given them as a lighting beside the sun, and the shaders sum them with the
-sun's light as above: the sun as the main light, or after a special one.
+`odl::terrain::lights_beside_the_sun` gives what else lights an object outdoors: every light
+in reach of its bounding sphere, the special one that is the most intense at its centre
+first. An instance in the sun is given them as a lighting beside the sun, and the shaders
+sum them with the sun's light as above: the sun as the main light, or after a special one.
 
 - All of it is computed per pixel, with `N`, `L` and `V` normalised there. A surface of few
   triangles is lit more evenly than in the game. [Leaves](#leaves) are lit per vertex.
-- A model takes as many lights as it is given; the two that the game keeps are a rule of
-  `lighting_of`, not of the renderer.
+- **Every light in reach lights an object**, not the two brightest, and one that a wall cuts
+  off or lets through fades over 0.4 seconds. So the light on whatever moves changes
+  smoothly. Along the walks of the 43 creatures that go about in the levels of the
+  Collector's Edition, 2,017 seconds in all, the light on one jumps by more than a tenth of
+  full from a frame to the next 98 times, where two lights and no fade give 572. A walking
+  creature is typically a tenth brighter for it.
+- The ambient light takes in each channel the most that one light leaves at the object's
+  centre, where the game takes the colour of the brightest light there: that one changes at
+  once.
 - The grid is not kept. A light whose range is larger than a cell reaches an object here that
   the game's search around the object would miss: 897 of the 6,265 lights of the Collector's
   Edition have such a range.
-- Lights of equal intensity are ranked in the order of the level's file; the game ranks them
-  in the order its grid gives them.
 - A prop's bounding sphere is computed once, in the pose at the start of its model's own
   animation, and so is the position of the bone that a light is at.
 - A light at a bone that the model does not have is skipped. The game's files
   have no such prop.
-- The lights of a level are chosen for an object once, and anew when a door moves. Those of
-  a frame, the party's and the effects', are ranked with the ones chosen as each frame is
-  drawn (`odl::level::lighting_with`), which gives what choosing among them all would.
+- The lights of a level that reach an object are found once, and anew when it or a door
+  moves. Those of a frame, the party's and the effects', join them as each frame is drawn.
 - Outdoors a light is searched for among those whose range reaches the bounding box of a
   block's props, and no count limits the lights of a frame or of the props.
 - The fog is computed per pixel, and for a leaf per vertex.

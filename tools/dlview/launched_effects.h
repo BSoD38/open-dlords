@@ -61,10 +61,9 @@ public:
         glm::vec3 ambient{0.0F};
         glm::vec3 specular{0.0F};
 
-        // `chosen` has the indices of `lights`, and past their end those of `more`.
-        static ModelLighting of(const odl::level::ObjectLighting& chosen,
-                                std::span<const odl::level::PointLight> lights,
-                                std::span<const odl::level::PointLight> more = {});
+        // `lighting` has the indices of `lights`.
+        static ModelLighting of(const odl::level::ObjectLighting& lighting,
+                                std::span<const odl::level::PointLight> lights);
     };
     // For a bounding sphere in the units of the view. Nothing for the light of the view itself.
     using ModelLightingAt =

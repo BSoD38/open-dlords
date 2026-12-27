@@ -42,7 +42,6 @@
 #include <map>
 #include <memory>
 #include <random>
-#include <ranges>
 #include <set>
 #include <span>
 #include <stdexcept>
@@ -302,25 +301,8 @@ public:
         }
         give_own_poses();
         sky_.advance(seconds);
-        const bool turning_on = doors_open_ && std::ranges::any_of(level_.doors, &level::Door::rotates_endlessly);
-        if (seconds <= 0.0F || !(doors_moving_ || turning_on)) {
-            return;
-        }
-        const float amount = door_speed * seconds / level::seconds_per_door_speed;
-        doors_moving_ = false;
-        for (std::size_t i = 0; i < level_.doors.size(); ++i) {
-            const auto& door = level_.doors[i];
-            if (door.rotates_endlessly()) {
-                door_positions_[i] = doors_open_ ? door.nearer_open(door_positions_[i], amount) : door_positions_[i];
-                continue;
-            }
-            const float position = doors_open_ ? door.nearer_open(door_positions_[i], amount)
-                                               : door.nearer_shut(door_positions_[i], amount);
-            doors_moving_ = doors_moving_ || position != door_positions_[i];
-            door_positions_[i] = position;
-        }
-        place_models();
-        choose_lights_of_props();
+        move_doors(seconds);
+        fade_lights(seconds);
     }
 
     void step_weather(bool forwards) {
@@ -356,7 +338,7 @@ public:
         if (found != nullptr) {
             operate(*found, !found->on);
             give_own_poses();
-            choose_lights_of_props();
+            find_lights_of_props();
         }
     }
 
@@ -369,7 +351,7 @@ public:
             }
         }
         give_own_poses();
-        choose_lights_of_props();
+        find_lights_of_props();
     }
 
     void move_lightmaps() {
@@ -547,6 +529,7 @@ private:
         props_in_the_viewers_light_.clear();
         lit_props_.clear();
         lights_.clear();
+        lasting_lights_ = 0;
         prop_lights_.clear();
         moving_.clear();
         moving_props_.clear();
@@ -730,7 +713,9 @@ private:
         }
         report(left_out, "items left out, they cannot be made or their models shown");
         props_ = props_in_the_viewers_light_;
-        choose_lights_of_props();
+        lasting_lights_ = lights_.size();
+        find_lights_of_props();
+        fade_lights(0.0F);
     }
 
     float hour() const { return std::clamp(options_.hour, 0.0F, 24.0F); }
@@ -756,32 +741,27 @@ private:
 
     // The lights that join those of the level for a frame: the party's and those of the effects.
     void gather_the_lights_of_the_frame() {
-        lights_of_the_frame_.clear();
+        lights_.resize(lasting_lights_);
         if (party_light_shown) {
             const formats::Vec3 at{camera.position.x, camera.position.y, camera.position.z};
-            lights_of_the_frame_.push_back(party_light_.on_objects(
+            lights_.push_back(party_light_.on_objects(
                 level_.solids, {at.x, at.y - camera_height_over_feet, at.z}, at, placements_));
         }
         if (effects_) {
             for (const auto& lit : effects_->lights()) {
-                lights_of_the_frame_.push_back(lit.light.on_level_objects(lit.position));
+                lights_.push_back(lit.light.on_level_objects(lit.position));
             }
         }
-    }
-
-    level::ObjectLighting lighting_now(const formats::Vec3& centre, float radius, const data::LightFactors& factors) {
-        gather_the_lights_of_the_frame();
-        const auto of_the_level = level::lighting_of(lights_, level_.solids, centre, radius, factors, placements_);
-        return level::lighting_with(lights_of_the_frame_, lights_, of_the_level, level_.solids, centre, radius,
-                                    factors, placements_);
     }
 
     std::optional<LaunchedEffects::ModelLighting> lighting_of_an_effect(const formats::Vec3& centre, float radius) {
         if (!renderer_.lit) {
             return std::nullopt;
         }
-        const auto chosen = lighting_now(centre, radius, models_->prop_lights().usual);
-        return LaunchedEffects::ModelLighting::of(chosen, lights_, lights_of_the_frame_);
+        gather_the_lights_of_the_frame();
+        return LaunchedEffects::ModelLighting::of(
+            level::lighting_of(lights_, level_.solids, centre, radius, models_->prop_lights().usual, placements_),
+            lights_);
     }
 
     effects::ParticleLighting lighting_of_particles(const formats::Vec3& emitter) {
@@ -790,27 +770,55 @@ private:
             lighting.least = {255.0F, 255.0F, 255.0F};
             return lighting;
         }
-        // shortcut: the lights of an object stand in for the game's own choice for an emitter,
-        // which leaves out every special light but the most intense; write that choice out if
-        // two special lights on one emitter ever show.
-        const auto chosen = lighting_now(emitter * (1.0F / level::world_units_per_level_unit),
-                                         1.0F / level::world_units_per_level_unit, {});
-        for (const auto& light : chosen.lights | std::views::take(2)) {
-            lighting.lights.push_back(light.source < lights_.size()
-                                          ? lights_[light.source]
-                                          : lights_of_the_frame_[light.source - lights_.size()]);
+        gather_the_lights_of_the_frame();
+        constexpr float world_unit = 1.0F / level::world_units_per_level_unit;
+        // shortcut: a door cuts a light off or lets it through at once, fade it as for the props
+        // when a lit emitter stands near one.
+        for (const auto& light :
+             level::lights_in_reach(lights_, level_.solids, emitter * world_unit, world_unit, placements_)) {
+            if (light.share > 0.0F) {
+                lighting.lights.push_back(lights_[light.source]);
+            }
         }
         return lighting;
     }
 
-    // The game chooses the lights of an object anew whenever it draws the object, so what a door
-    // occludes changes as the door moves. The lights of the level are chosen here, and the
-    // party's light, which the game keeps besides, joins them as the frame is drawn.
-    void choose_lights_of_props() {
-        lightings_.clear();
-        lightings_.reserve(lit_props_.size());
-        for (const auto& prop : lit_props_) {
-            lightings_.push_back(level_lights_on(prop));
+    void move_doors(float seconds) {
+        const bool turning_on = doors_open_ && std::ranges::any_of(level_.doors, &level::Door::rotates_endlessly);
+        if (seconds <= 0.0F || !(doors_moving_ || turning_on)) {
+            return;
+        }
+        const float amount = door_speed * seconds / level::seconds_per_door_speed;
+        doors_moving_ = false;
+        for (std::size_t i = 0; i < level_.doors.size(); ++i) {
+            const auto& door = level_.doors[i];
+            if (door.rotates_endlessly()) {
+                door_positions_[i] = doors_open_ ? door.nearer_open(door_positions_[i], amount) : door_positions_[i];
+                continue;
+            }
+            const float position = doors_open_ ? door.nearer_open(door_positions_[i], amount)
+                                               : door.nearer_shut(door_positions_[i], amount);
+            doors_moving_ = doors_moving_ || position != door_positions_[i];
+            door_positions_[i] = position;
+        }
+        place_models();
+        find_lights_of_props();
+    }
+
+    // What a door occludes changes as the door moves.
+    void find_lights_of_props() {
+        for (auto& prop : lit_props_) {
+            find_lights_of(prop);
+        }
+    }
+
+    void fade_lights(float seconds) {
+        for (auto& prop : lit_props_) {
+            if (prop.lit_by != prop.in_reach) {
+                auto lit_by = prop.in_reach;
+                level::fade(lit_by, prop.lit_by, seconds);
+                prop.lit_by = std::move(lit_by);
+            }
         }
     }
 
@@ -921,7 +929,7 @@ private:
             const auto centre = glm::vec3(render::ModelRenderer::axis_conversion() * transform * actor.centre) /
                                 level::world_units_per_level_unit;
             prop.sphere->centre = {centre.x, centre.y, centre.z};
-            lightings_[actor.monster] = level_lights_on(prop);
+            find_lights_of(prop);
         }
     }
 
@@ -945,10 +953,6 @@ private:
 
     // Those culled are not drawn, and are left unlit.
     void light_props(const std::vector<bool>& visible) {
-        const auto as_drawn = [](const level::PointLight& light, const level::ObjectLighting::Light& chosen) {
-            return render::Light{{light.position.x, light.position.y, light.position.z}, chosen.range,
-                                 glm::make_vec3(chosen.colour.data())};
-        };
         prop_lights_.clear();
         struct Lit {
             std::size_t light_count = 0;
@@ -963,21 +967,21 @@ private:
                 continue;
             }
             const auto& prop = lit_props_[i];
-            const auto* chosen = &lightings_[i];
-            level::ObjectLighting with_the_frame;
-            if (!lights_of_the_frame_.empty() && prop.sphere) {
-                with_the_frame = level::lighting_with(lights_of_the_frame_, lights_, *chosen, level_.solids,
-                                                      prop.sphere->centre, prop.sphere->radius, prop.factors,
-                                                      placements_);
-                chosen = &with_the_frame;
+            level::ObjectLighting lighting;
+            if (prop.sphere) {
+                const auto& [centre, radius] = *prop.sphere;
+                auto lit_by = prop.lit_by;
+                for (const auto& light :
+                     level::lights_in_reach(lights_of_the_frame(), level_.solids, centre, radius, placements_)) {
+                    lit_by.push_back({lasting_lights_ + light.source, light.share});
+                }
+                lighting = level::lighting_by(lit_by, lights_, centre, radius, prop.factors);
             }
-            for (const auto& light : chosen->lights) {
-                const auto& source = light.source < lights_.size()
-                                         ? lights_[light.source]
-                                         : lights_of_the_frame_[light.source - lights_.size()];
-                prop_lights_.push_back(as_drawn(source, light));
+            for (const auto& light : lighting.lights) {
+                const auto& at = lights_[light.source].position;
+                prop_lights_.push_back({{at.x, at.y, at.z}, light.range, glm::make_vec3(light.colour.data())});
             }
-            lit.push_back({chosen->lights.size(), chosen->ambient, chosen->specular});
+            lit.push_back({lighting.lights.size(), lighting.ambient, lighting.specular});
         }
         std::size_t first_light = 0;
         for (std::size_t i = 0; i < props_.size(); ++i) {
@@ -1177,20 +1181,26 @@ private:
     std::unordered_map<std::size_t, std::size_t> bare_bodies_;
     std::vector<render::ModelRenderer::Instance> held_;
     std::vector<render::Light> prop_lights_;
-    // Every light of the level and of what its props carry.
+    // Every light of the level and of what its props carry, and after those the ones of the
+    // frame: the party's and those of the effects.
     std::vector<level::PointLight> lights_;
-    // On the objects: the party's and those of the effects.
-    std::vector<level::PointLight> lights_of_the_frame_;
-    // What each of `props_` has of those lights.
-    std::vector<level::ObjectLighting> lightings_;
+    std::size_t lasting_lights_ = 0;
     struct LitProp {
         std::optional<level::BoundingSphere> sphere;
         data::LightFactors factors;
+        // Of the lasting lights: what it is lit by, and what that is to become.
+        std::vector<level::InReach> lit_by = {};
+        std::vector<level::InReach> in_reach = {};
     };
-    level::ObjectLighting level_lights_on(const LitProp& prop) const {
-        return prop.sphere ? level::lighting_of(lights_, level_.solids, prop.sphere->centre, prop.sphere->radius,
-                                                prop.factors, placements_)
-                           : level::ObjectLighting{};
+    std::span<const level::PointLight> lasting_lights() const { return std::span(lights_).first(lasting_lights_); }
+    std::span<const level::PointLight> lights_of_the_frame() const {
+        return std::span(lights_).subspan(lasting_lights_);
+    }
+    void find_lights_of(LitProp& prop) const {
+        if (prop.sphere) {
+            prop.in_reach = level::lights_in_reach(lasting_lights(), level_.solids, prop.sphere->centre,
+                                                   prop.sphere->radius, placements_);
+        }
     }
 
     // One for each of `props_`.

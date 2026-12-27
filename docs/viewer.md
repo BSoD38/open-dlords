@@ -177,11 +177,11 @@ case-insensitively. The viewer shows the walls of the level with their textures 
 of the level's lightmaps, both mapped as the game maps them
 ([systems/level-drawing.md](systems/level-drawing.md)), the props that the level's object
 file places in it, each with the transform the game gives it
-([systems/model-drawing.md](systems/model-drawing.md#the-transform-of-a-prop)) and lit by the
-level's lights as the game lights a model of its kind in the release that is shown
-([systems/model-drawing.md](systems/model-drawing.md#the-light)), the level's monsters and
-items, and a camera that flies through them. The walls have the light that props such as
-torches paint on them
+([systems/model-drawing.md](systems/model-drawing.md#the-transform-of-a-prop)) and lit by all
+the lights of the level that reach it
+([systems/model-drawing.md](systems/model-drawing.md#what-the-code-here-does)), the level's
+monsters and items, and a camera that flies through them. The walls have the light that props
+such as torches paint on them
 ([systems/level-drawing.md](systems/level-drawing.md#the-light-that-props-paint)). The props
 need [the import](#the-import); with `--no-props` the viewer needs nothing of it, and shows
 the walls as the level's files light them.
@@ -233,9 +233,9 @@ record keeps it where it is. A monster plays the animation that the game starts 
 in, all those of one body in the same pose. One that is awake then does what it does while
 nobody is near ([systems/creature-behaviour.md](systems/creature-behaviour.md)): it strolls
 by the level's waypoints, or goes where its script sends it, as an innkeeper does behind the
-counter. Its lights are chosen anew as it goes. What it does is the same each time a level is
-shown first, and with a `--shot` after the same `--seconds`. The items lie at their stored
-positions, each as the model of its item. Both are lit by the level's lights as a prop
+counter. The light on it changes smoothly as it goes. What it does is the same each time a
+level is shown first, and with a `--shot` after the same `--seconds`. The items lie at their
+stored positions, each as the model of its item. Both are lit by the level's lights as a prop
 without light factors of its own is. A monster that the game makes unseen is skipped.
 
 A monster has what it wears and holds

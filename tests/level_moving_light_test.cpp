@@ -180,7 +180,7 @@ TEST_CASE("trace gives how far a straight segment gets through a level") {
     }
 }
 
-TEST_CASE("lighting_of keeps a special light besides the two most intense, as the main light") {
+TEST_CASE("lighting_of has a special light as the main light, before those that are more intense") {
     const LevelBsp open;
     std::vector<PointLight> lights{
         {{100, 0, 0}, 200.0F, {1.0F, 1.0F, 1.0F}},
@@ -190,25 +190,26 @@ TEST_CASE("lighting_of keeps a special light besides the two most intense, as th
     };
 
     const auto lighting = level::lighting_of(lights, open, {0, 0, 0}, 0.0F, usual);
-    REQUIRE(lighting.lights.size() == 3);
+    REQUIRE(lighting.lights.size() == 4);
     CHECK(lighting.lights[0].source == 3);
     CHECK(lighting.lights[0].range == 400.0F);
     check_colour(lighting.lights[0].colour, times(warm, 1.33F));
     CHECK(lighting.lights[1].source == 2);
     CHECK(lighting.lights[2].source == 0);
+    CHECK(lighting.lights[3].source == 1);
     // A quarter of the special light is left at the centre. It gives 0.7 of the ambient light
-    // that another main light would, besides what the most intense of the others gives, and the
-    // highlight is the second factor of that quarter.
+    // that another main light would, besides the most that the others leave there in each
+    // channel, and the highlight is the second factor of that quarter.
     const float share = 0.33F * 0.5F;
     const float lesser = share * 0.7F;
-    check_colour(lighting.ambient, {0.25F * lesser + 0.975F * share, 0.125F * lesser, 0.0625F * lesser});
+    check_colour(lighting.ambient, {0.25F * lesser + 0.975F * share, 0.125F * lesser + 0.5F * share, 0.0625F * lesser + 0.5F * share});
     check_colour(lighting.specular, times(warm, 0.25F * 0.5F));
 
     SUBCASE("without a special light there is no specular highlight") {
         lights.pop_back();
         const auto plain = level::lighting_of(lights, open, {0, 0, 0}, 0.0F, usual);
-        CHECK(plain.lights.size() == 2);
-        check_colour(plain.ambient, {0.975F * share, 0.0F, 0.0F});
+        CHECK(plain.lights.size() == 3);
+        check_colour(plain.ambient, {0.975F * share, 0.5F * share, 0.5F * share});
         CHECK(plain.specular == level::Colour{});
     }
     SUBCASE("a special light alone gives its smaller share of ambient light") {
@@ -217,25 +218,25 @@ TEST_CASE("lighting_of keeps a special light besides the two most intense, as th
         check_colour(alone.ambient, times(warm, 0.25F * share * 0.7F));
         check_colour(alone.specular, times(warm, 0.25F * 0.5F));
     }
-    SUBCASE("a special light whose range does not reach the object is not kept") {
+    SUBCASE("a special light whose range does not reach the object is left out") {
         lights.back().position = {0, 0, 500};
         const auto out_of_reach = level::lighting_of(lights, open, {0, 0, 0}, 0.0F, usual);
-        REQUIRE(out_of_reach.lights.size() == 2);
+        REQUIRE(out_of_reach.lights.size() == 3);
         CHECK(out_of_reach.lights[0].source == 2);
         CHECK(out_of_reach.specular == level::Colour{});
     }
     SUBCASE("one that reaches only the object's bounding sphere is the main light with no intensity left") {
         lights.back().position = {0, 0, 420};
         const auto at_the_edge = level::lighting_of(lights, open, {0, 0, 0}, 50.0F, usual);
-        REQUIRE(at_the_edge.lights.size() == 3);
+        REQUIRE(at_the_edge.lights.size() == 4);
         CHECK(at_the_edge.lights[0].source == 3);
-        check_colour(at_the_edge.ambient, {0.975F * share, 0.0F, 0.0F});
+        check_colour(at_the_edge.ambient, {0.975F * share, 0.5F * share, 0.5F * share});
         CHECK(at_the_edge.specular == level::Colour{});
     }
     SUBCASE("of two special lights the more intense is the main one and the other is ranked with the rest") {
         lights.push_back({{0, 0, 100}, 400.0F, warm, false, true});
         const auto chosen = level::lighting_of(lights, open, {0, 0, 0}, 0.0F, usual);
-        REQUIRE(chosen.lights.size() == 3);
+        REQUIRE(chosen.lights.size() == 5);
         CHECK(chosen.lights[0].source == 4);
         CHECK(chosen.lights[1].source == 2);
         CHECK(chosen.lights[2].source == 0);

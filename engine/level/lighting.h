@@ -130,23 +130,33 @@ struct ObjectLighting {
     bool operator==(const ObjectLighting&) const = default;
 };
 
-// The game lights an object by the most intense lights that are in range of it and have line of
-// sight to its centre, and by a special light besides.
-inline constexpr std::size_t max_lights_per_object = 2;
+// A light in range of an object's bounding sphere, and how much of it gets past the walls.
+struct InReach {
+    // Index into the lights given.
+    std::size_t source = 0;
+    // 1 with line of sight to the object's centre, 0 without.
+    float share = 1.0F;
 
-// Selects the lights of an object by its bounding sphere, as the game does before it draws the
-// object. Among lights of equal intensity the earlier of the level comes first. Of the special
-// lights the most intense is kept as such.
+    bool operator==(const InReach&) const = default;
+};
+
+std::vector<InReach> lights_in_reach(std::span<const PointLight> lights, const formats::LevelBsp& bsp,
+                                     const formats::Vec3& centre, float radius,
+                                     std::span<const ModelPlacement> placements = {});
+
+// Has the shares go from what they were to what they are now within `seconds_to_fade`, for a wall
+// comes between a light and an object at once. A light that `before` lacks keeps its share: it
+// has just come in range, where it is dim.
+inline constexpr float seconds_to_fade = 0.4F;
+void fade(std::vector<InReach>& now, std::span<const InReach> before, float seconds);
+
+// The lighting of an object by all the lights in its reach, the most intense at its centre first,
+// but for the main light: the most intense special one, if there is any.
+ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const PointLight> lights,
+                           const formats::Vec3& centre, float radius, const data::LightFactors& factors);
+
 ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp,
                            const formats::Vec3& centre, float radius, const data::LightFactors& factors,
                            std::span<const ModelPlacement> placements = {});
-
-// The same once the lights of a frame have joined those of the level, of which `chosen` is what
-// `lighting_of` gave the object. A source past the level's lights is one of `of_the_frame`,
-// counted from the level's last.
-ObjectLighting lighting_with(std::span<const PointLight> of_the_frame, std::span<const PointLight> lights,
-                             const ObjectLighting& chosen, const formats::LevelBsp& bsp, const formats::Vec3& centre,
-                             float radius, const data::LightFactors& factors,
-                             std::span<const ModelPlacement> placements = {});
 
 } // namespace odl::level

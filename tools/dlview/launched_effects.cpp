@@ -48,16 +48,15 @@ LaunchedEffects::LaunchedEffects(const std::filesystem::path& game_dir, const st
     : library_(game_dir, import_dir), effects_(library_.table(), library_.frames_of_texture()), renderer_(renderer),
       model_renderer_(model_renderer), models_(models) {}
 
-LaunchedEffects::ModelLighting LaunchedEffects::ModelLighting::of(const level::ObjectLighting& chosen,
-                                                                  std::span<const level::PointLight> lights,
-                                                                  std::span<const level::PointLight> more) {
-    ModelLighting lighting{{}, glm::make_vec3(chosen.ambient.data()), glm::make_vec3(chosen.specular.data())};
-    for (const auto& light : chosen.lights) {
-        const auto& at =
-            light.source < lights.size() ? lights[light.source].position : more[light.source - lights.size()].position;
-        lighting.lights.push_back({{at.x, at.y, at.z}, light.range, glm::make_vec3(light.colour.data())});
+LaunchedEffects::ModelLighting LaunchedEffects::ModelLighting::of(const level::ObjectLighting& lighting,
+                                                                  std::span<const level::PointLight> lights) {
+    ModelLighting of_the_model{
+        {}, glm::make_vec3(lighting.ambient.data()), glm::make_vec3(lighting.specular.data())};
+    for (const auto& light : lighting.lights) {
+        const auto& at = lights[light.source].position;
+        of_the_model.lights.push_back({{at.x, at.y, at.z}, light.range, glm::make_vec3(light.colour.data())});
     }
-    return lighting;
+    return of_the_model;
 }
 
 formats::Vec3 LaunchedEffects::staying(const formats::Vec3& camera, const formats::Vec3& ahead,

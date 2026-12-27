@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <ranges>
 #include <utility>
 
 namespace odl::level {
@@ -264,77 +265,84 @@ std::optional<LightAtCentre> light_at(const Vec3& position, float range, const C
     return light;
 }
 
-ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp, const Vec3& centre,
-                           float radius, const data::LightFactors& factors,
-                           std::span<const ModelPlacement> placements) {
-    struct InRange {
-        std::size_t source = 0;
-        LightAtCentre light;
-    };
-    std::vector<InRange> in_range;
+std::vector<InReach> lights_in_reach(std::span<const PointLight> lights, const formats::LevelBsp& bsp,
+                                     const Vec3& centre, float radius, std::span<const ModelPlacement> placements) {
+    std::vector<InReach> in_reach;
     for (std::size_t i = 0; i < lights.size(); ++i) {
         const auto& light = lights[i];
-        const auto found = light_at(light.position, light.range, light.colour, centre, radius, min_range);
-        if (found && (!light.occluded_by_walls || has_line_of_sight(bsp, light.position, centre, placements))) {
-            in_range.push_back({i, *found});
+        if (light_at(light.position, light.range, light.colour, centre, radius, min_range)) {
+            const bool sees = !light.occluded_by_walls || has_line_of_sight(bsp, light.position, centre, placements);
+            in_reach.push_back({i, sees ? 1.0F : 0.0F});
         }
     }
-    std::stable_sort(in_range.begin(), in_range.end(),
-                     [](const InRange& a, const InRange& b) { return a.light.strength > b.light.strength; });
-    const auto special = std::find_if(in_range.begin(), in_range.end(),
-                                      [&](const InRange& found) { return lights[found.source].special; });
-    const bool special_main = special != in_range.end();
-    if (special_main) {
-        std::rotate(in_range.begin(), special, special + 1);
-    }
-    in_range.resize(std::min(in_range.size(), max_lights_per_object + (special_main ? 1 : 0)));
+    return in_reach;
+}
 
+void fade(std::vector<InReach>& now, std::span<const InReach> before, float seconds) {
+    const float step = seconds / seconds_to_fade;
+    for (auto& light : now) {
+        if (const auto was = std::ranges::find(before, light.source, &InReach::source); was != before.end()) {
+            light.share = std::clamp(light.share, was->share - step, was->share + step);
+        }
+    }
+}
+
+ObjectLighting lighting_by(std::span<const InReach> in_reach, std::span<const PointLight> lights, const Vec3& centre,
+                           float radius, const data::LightFactors& factors) {
+    struct Reaching {
+        std::size_t source = 0;
+        Colour colour{};
+        LightAtCentre at_centre;
+        bool special = false;
+    };
+    std::vector<Reaching> reaching;
+    for (const auto& [source, share] : in_reach) {
+        const auto& light = lights[source];
+        const Colour colour{light.colour[0] * share, light.colour[1] * share, light.colour[2] * share};
+        const auto found = light_at(light.position, light.range, colour, centre, radius, min_range);
+        if (found && share > 0.0F) {
+            reaching.push_back({source, colour, *found, light.special});
+        }
+    }
     ObjectLighting lighting;
-    for (const auto& found : in_range) {
-        const auto& colour = lights[found.source].colour;
+    if (reaching.empty()) {
+        return lighting;
+    }
+    std::ranges::stable_sort(reaching, std::ranges::greater{},
+                             [](const Reaching& light) { return light.at_centre.strength; });
+    if (const auto special = std::ranges::find(reaching, true, &Reaching::special); special != reaching.end()) {
+        std::rotate(reaching.begin(), special, special + 1);
+    }
+    for (const auto& [source, colour, at_centre, special] : reaching) {
         lighting.lights.push_back(
-            {found.source, found.light.range,
+            {source, at_centre.range,
              {colour[0] * factors.diffuse, colour[1] * factors.diffuse, colour[2] * factors.diffuse}});
     }
-    // The most intense of the lights that are not special gives its share of ambient light, and
-    // a special main light a smaller one besides.
-    const float share = main_light_in_ambient * factors.ambient;
-    const auto add_ambient = [&lighting](const Colour& at_centre, float of_it) {
+    // A special main light gives a smaller share of ambient light, besides that of the others.
+    // Of the others each channel takes the most that one of them gives, not what the most
+    // intense gives, so that nothing jumps where another becomes the most intense.
+    const auto& first = reaching.front();
+    Colour most{};
+    for (const auto& light : reaching | std::views::drop(first.special ? 1 : 0)) {
         for (std::size_t channel = 0; channel < 3; ++channel) {
-            lighting.ambient[channel] += at_centre[channel] * of_it;
+            most[channel] = std::max(most[channel], light.at_centre.colour[channel]);
         }
-    };
-    if (special_main) {
-        const auto& main = in_range.front().light.colour;
-        add_ambient(main, share * ambient_under_a_special_light);
-        lighting.specular = {main[0] * factors.specular, main[1] * factors.specular, main[2] * factors.specular};
     }
-    if (in_range.size() > (special_main ? 1U : 0U)) {
-        add_ambient(in_range[special_main ? 1 : 0].light.colour, share);
+    const float share = main_light_in_ambient * factors.ambient;
+    for (std::size_t channel = 0; channel < 3; ++channel) {
+        lighting.ambient[channel] = most[channel] * share;
+        if (first.special) {
+            lighting.ambient[channel] += first.at_centre.colour[channel] * share * ambient_under_a_special_light;
+            lighting.specular[channel] = first.at_centre.colour[channel] * factors.specular;
+        }
     }
     return lighting;
 }
 
-ObjectLighting lighting_with(std::span<const PointLight> of_the_frame, std::span<const PointLight> lights,
-                             const ObjectLighting& chosen, const formats::LevelBsp& bsp, const Vec3& centre,
-                             float radius, const data::LightFactors& factors,
-                             std::span<const ModelPlacement> placements) {
-    if (of_the_frame.empty()) {
-        return chosen;
-    }
-    // No light of the level that was not chosen can be among the most intense now.
-    std::vector<PointLight> candidates(of_the_frame.begin(), of_the_frame.end());
-    for (const auto& light : chosen.lights) {
-        candidates.push_back(lights[light.source]);
-        // It was tested when the light was chosen.
-        candidates.back().occluded_by_walls = false;
-    }
-    auto lighting = lighting_of(candidates, bsp, centre, radius, factors, placements);
-    for (auto& light : lighting.lights) {
-        light.source = light.source < of_the_frame.size() ? lights.size() + light.source
-                                                          : chosen.lights[light.source - of_the_frame.size()].source;
-    }
-    return lighting;
+ObjectLighting lighting_of(std::span<const PointLight> lights, const formats::LevelBsp& bsp, const Vec3& centre,
+                           float radius, const data::LightFactors& factors,
+                           std::span<const ModelPlacement> placements) {
+    return lighting_by(lights_in_reach(lights, bsp, centre, radius, placements), lights, centre, radius, factors);
 }
 
 } // namespace odl::level

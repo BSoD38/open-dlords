@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -233,7 +234,7 @@ TEST_CASE("sees terminates on a file whose tree is malformed") {
     }
 }
 
-TEST_CASE("lighting_of keeps the two most intense lights at the centre of an object, the most intense first") {
+TEST_CASE("lighting_of takes every light in reach of an object, the most intense at its centre first") {
     const LevelBsp open;
     const std::vector<PointLight> lights{
         {{100, 0, 0}, 200.0F, grey(1.0F)},       // attenuated to half its intensity: 0.5 in each channel
@@ -242,7 +243,7 @@ TEST_CASE("lighting_of keeps the two most intense lights at the centre of an obj
     };
 
     const auto lighting = lighting_of(lights, open, {0, 0, 0}, 0.0F, usual);
-    REQUIRE(lighting.lights.size() == 2);
+    REQUIRE(lighting.lights.size() == 3);
     CHECK(lighting.lights[0].source == 2);
     CHECK(lighting.lights[0].range == 400.0F);
     CHECK(lighting.lights[0].colour[0] == doctest::Approx(1.33F));
@@ -250,10 +251,12 @@ TEST_CASE("lighting_of keeps the two most intense lights at the centre of an obj
     CHECK(lighting.lights[1].source == 0);
     CHECK(lighting.lights[1].range == 200.0F);
     CHECK(lighting.lights[1].colour == level::Colour{1.33F, 1.33F, 1.33F});
-    // A third of the main light's attenuated intensity at the centre, times the ambient factor of a half.
+    CHECK(lighting.lights[2].source == 1);
+    CHECK(lighting.lights[2].colour == level::Colour{0.665F, 0.665F, 0.665F});
+    // In each channel a third of the most that one light leaves there, times the ambient factor of a half.
     CHECK(lighting.ambient[0] == doctest::Approx(0.975F * 0.33F * 0.5F));
-    CHECK(lighting.ambient[1] == 0.0F);
-    CHECK(lighting.ambient[2] == 0.0F);
+    CHECK(lighting.ambient[1] == doctest::Approx(0.5F * 0.33F * 0.5F));
+    CHECK(lighting.ambient[2] == doctest::Approx(0.5F * 0.33F * 0.5F));
 
     SUBCASE("an object takes of its lights what its factors say") {
         const auto dim = lighting_of(lights, open, {0, 0, 0}, 0.0F, {0.6F, 0.0F, 1.9F});
@@ -265,9 +268,10 @@ TEST_CASE("lighting_of keeps the two most intense lights at the centre of an obj
         const std::vector<PointLight> twins{
             {{0, 0, 30}, 60.0F, grey(1.0F)}, {{0, 30, 0}, 60.0F, grey(1.0F)}, {{30, 0, 0}, 60.0F, grey(1.0F)}};
         const auto chosen = lighting_of(twins, open, {0, 0, 0}, 0.0F, usual);
-        REQUIRE(chosen.lights.size() == 2);
+        REQUIRE(chosen.lights.size() == 3);
         CHECK(chosen.lights[0].source == 0);
         CHECK(chosen.lights[1].source == 1);
+        CHECK(chosen.lights[2].source == 2);
     }
     SUBCASE("nothing is lit where there are no lights") {
         CHECK(lighting_of({}, open, {0, 0, 0}, 50.0F, usual) == level::ObjectLighting{});
@@ -338,6 +342,86 @@ TEST_CASE("lighting_of takes a light that a prop carries through a wall") {
     CHECK(lighting.lights[1].source == 2);
 
     CHECK(lighting_of(lights, bsp, {-5, 10, 0}, 30.0F, usual).lights.size() == 1);
+}
+
+TEST_CASE("fade moves the share of a light that a wall cuts off or lets through within the time it takes") {
+    const auto bsp = level_with_a_wall();
+    const std::vector<PointLight> lights{
+        {{-30, 0, 0}, 500.0F, grey(1.0F)}, // behind the wall
+        {{60, 0, 0}, 500.0F, grey(0.2F)},
+        {{9000, 0, 0}, 500.0F, grey(1.0F)}, // out of range
+    };
+    const formats::Vec3 centre{20, 0, 0};
+    const auto now = level::lights_in_reach(lights, bsp, centre, 0.0F);
+    CHECK(now == std::vector<level::InReach>{{0, 0.0F}, {1, 1.0F}});
+
+    const std::vector<level::InReach> before{{0, 1.0F}, {1, 0.0F}};
+    const auto after = [&](float seconds) {
+        auto fading = now;
+        level::fade(fading, before, seconds);
+        return fading;
+    };
+    CHECK(after(0.0F) == before);
+    CHECK(after(level::seconds_to_fade / 4)[0].share == doctest::Approx(0.75F));
+    CHECK(after(level::seconds_to_fade / 4)[1].share == doctest::Approx(0.25F));
+    CHECK(after(level::seconds_to_fade) == now);
+    CHECK(after(10.0F) == now);
+
+    SUBCASE("a light that has just come in range is at its share at once, and one that has left is gone") {
+        auto fading = now;
+        level::fade(fading, std::vector<level::InReach>{{2, 1.0F}}, 0.0F);
+        CHECK(fading == now);
+    }
+    SUBCASE("an object takes of a light, and of its part in the ambient light, what its share says") {
+        const auto lit = [&](std::vector<level::InReach> by) {
+            return level::lighting_by(by, lights, centre, 0.0F, usual);
+        };
+        CHECK(lit(now) == lighting_of(lights, bsp, centre, 0.0F, usual));
+        const auto half = lit({{0, 0.5F}, {1, 1.0F}});
+        REQUIRE(half.lights.size() == 2);
+        CHECK(half.lights[0].source == 0);
+        CHECK(half.lights[0].range == 500.0F);
+        CHECK(half.lights[0].colour[0] == doctest::Approx(1.33F / 2));
+        CHECK(half.ambient[0] == doctest::Approx(0.5F * 0.9F * 0.33F * 0.5F));
+        // Dimmer than the other by now.
+        CHECK(lit({{0, 0.1F}, {1, 1.0F}}).lights[0].source == 1);
+        // The object has moved out of its range since.
+        CHECK(lit({{2, 1.0F}}).lights.empty());
+    }
+}
+
+TEST_CASE("the light on an object changes smoothly as it moves among lights that no wall occludes") {
+    const LevelBsp open;
+    const std::vector<PointLight> lights{{{0, 0, 40}, 200.0F, {1.0F, 0.2F, 0.0F}},
+                                         {{150, 0, 40}, 180.0F, {0.0F, 0.3F, 1.0F}},
+                                         {{300, 0, 40}, 220.0F, {0.7F, 0.7F, 0.1F}},
+                                         {{450, 0, 40}, 160.0F, {0.4F, 0.0F, 0.6F}}};
+    // The sum of what reaches the centre, and the ambient light.
+    const auto at = [&](float x) {
+        const auto lighting = lighting_of(lights, open, {x, 0, 0}, 20.0F, usual);
+        auto sum = lighting.ambient;
+        for (const auto& light : lighting.lights) {
+            const auto reached = level::light_at(lights[light.source].position, light.range, light.colour, {x, 0, 0},
+                                                 20.0F, 1.0F);
+            REQUIRE(reached);
+            for (std::size_t channel = 0; channel < 3; ++channel) {
+                sum[channel] += reached->colour[channel];
+            }
+        }
+        return sum;
+    };
+    auto before = at(-250.0F);
+    float most = 0.0F;
+    for (float x = -249.0F; x < 700.0F; x += 1.0F) {
+        const auto now = at(x);
+        for (std::size_t channel = 0; channel < 3; ++channel) {
+            most = std::max(most, std::abs(now[channel] - before[channel]));
+        }
+        before = now;
+    }
+    // Four lights change by less than their factor over their range in a step, and so does the ambient light.
+    CHECK(most < 0.03F);
+    CHECK(most > 0.0F);
 }
 
 TEST_CASE("carried_lights creates the lights of a prop's kind at the positions the game gives them") {
@@ -501,61 +585,3 @@ TEST_CASE("carried_emitter is the emitter that a prop's record names, where the 
     }
 }
 
-TEST_CASE("lighting_with ranks the lights of a frame with those that an object has of its level") {
-    const auto bsp = level_with_a_wall();
-    const std::vector<PointLight> lights{
-        {{-30, 0, 0}, 500.0F, grey(1.0F)}, // behind the wall
-        {{120, 0, 0}, 200.0F, grey(1.0F)},
-        {{20, 150, 0}, 200.0F, grey(0.5F)},
-        {{20, 0, 180}, 200.0F, grey(0.4F)},
-    };
-    const formats::Vec3 centre{20, 0, 0};
-    const auto chosen = lighting_of(lights, bsp, centre, 0.0F, usual);
-    REQUIRE(chosen.lights.size() == 2);
-    CHECK(chosen.lights[0].source == 1);
-    CHECK(chosen.lights[1].source == 2);
-
-    const PointLight carried{{20, 0, -90}, 100.0F, {1.0F, 0.8F, 0.6F}, false, true};
-    const PointLight flare{{-40, 20, 0}, 180.0F, {1.0F, 0.75F, 0.25F}, false, true};
-    const PointLight far_flare{{20, -170, 0}, 180.0F, {0.5F, 0.0F, 1.0F}, false, true};
-
-    const auto with = [&](const std::vector<PointLight>& of_the_frame) {
-        const auto lighting = level::lighting_with(of_the_frame, lights, chosen, bsp, centre, 0.0F, usual);
-        // As when the object's lights are chosen among them all at once.
-        std::vector<PointLight> all = lights;
-        all.insert(all.end(), of_the_frame.begin(), of_the_frame.end());
-        CHECK(lighting == lighting_of(all, bsp, centre, 0.0F, usual));
-        return lighting;
-    };
-
-    SUBCASE("without any the object keeps what it had") {
-        CHECK(with({}) == chosen);
-    }
-    SUBCASE("a special one becomes the main light, before the two of the level, however dim it is") {
-        const auto lighting = with({carried});
-        REQUIRE(lighting.lights.size() == 3);
-        CHECK(lighting.lights[0].source == 4);
-        CHECK(lighting.lights[1].source == 1);
-        CHECK(lighting.lights[2].source == 2);
-        CHECK(lighting.specular[0] == doctest::Approx(0.1F * 0.5F));
-    }
-    SUBCASE("of several special ones the most intense at the centre is the main light, and the others are ranked "
-            "with the rest") {
-        // The flare is past the wall, which occludes no light of a frame.
-        const auto lighting = with({carried, far_flare, flare});
-        REQUIRE(lighting.lights.size() == 3);
-        CHECK(lighting.lights[0].source == 6);
-        CHECK(lighting.lights[1].source == 1);
-        CHECK(lighting.lights[2].source == 2);
-
-        const auto nearer = with({carried, {{20, -40, 0}, 180.0F, {0.5F, 0.0F, 1.0F}, false, true}, flare});
-        REQUIRE(nearer.lights.size() == 3);
-        CHECK(nearer.lights[0].source == 5);
-        CHECK(nearer.lights[1].source == 1);
-        // The flare, in the place of the level's second light.
-        CHECK(nearer.lights[2].source == 6);
-    }
-    SUBCASE("one that is out of reach changes nothing") {
-        CHECK(with({{{20, 0, -500}, 100.0F, grey(1.0F), false, true}}) == chosen);
-    }
-}

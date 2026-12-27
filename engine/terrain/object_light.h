@@ -4,9 +4,9 @@
 #include "engine/formats/vec3.h"
 #include "engine/level/lighting.h"
 
-#include <array>
 #include <cstddef>
 #include <span>
+#include <vector>
 
 namespace odl::terrain {
 
@@ -23,15 +23,10 @@ struct ObjectLight {
     bool operator==(const ObjectLight&) const = default;
 };
 
-// The lights of an object of the overworld besides its sunlight, as the game chooses them before
-// it draws the object (1.5C `0048d480`, `00412500`, `00412820`): the two most intense at the
-// object's centre, or the most intense special light and the most intense of the others, the
-// other special lights among them. They are summed as docs/systems/model-drawing.md has it, with
-// the sun before them.
+// The lights of an object of the overworld besides its sunlight: all that reach it, the most
+// intense special light first. They are summed as docs/systems/model-drawing.md has it, with the
+// sun before them, or after a special light.
 struct BesideTheSun {
-    // With the sun an object has three lights.
-    static constexpr std::size_t max_lights = 2;
-
     struct Light {
         // Index into the lights given.
         std::size_t source = 0;
@@ -42,8 +37,7 @@ struct BesideTheSun {
         bool operator==(const Light&) const = default;
     };
 
-    std::array<Light, max_lights> lights{};
-    std::size_t count = 0;
+    std::vector<Light> lights;
     // The first of `lights` is a special light, and the object's main light in the sun's place.
     bool special_main = false;
     // What a special main light adds to the ambient light of the sun, and the colour of the
@@ -51,12 +45,11 @@ struct BesideTheSun {
     level::Colour ambient{};
     level::Colour specular{};
 
-    std::span<const Light> all() const { return std::span(lights).first(count); }
     bool operator==(const BesideTheSun&) const = default;
 };
 
 // `centre` and `radius` are the object's bounding sphere in world units. Nothing occludes a
-// light of the overworld. Among lights of equal intensity the earlier comes first.
+// light of the overworld.
 BesideTheSun lights_beside_the_sun(std::span<const ObjectLight> lights, const formats::Vec3& centre, float radius,
                                    const data::LightFactors& factors);
 

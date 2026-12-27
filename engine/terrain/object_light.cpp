@@ -1,5 +1,8 @@
 #include "engine/terrain/object_light.h"
 
+#include <algorithm>
+#include <cstddef>
+
 namespace odl::terrain {
 
 namespace {
@@ -10,63 +13,35 @@ constexpr float min_range = 1.0F;
 constexpr float in_ambient = 0.33F;
 constexpr float ambient_under_a_special_light = 0.7F;
 
-struct InRange {
-    std::size_t source = 0;
-    level::LightAtCentre light{0.0F, {}, -1.0F};
-};
-
 } // namespace
 
 BesideTheSun lights_beside_the_sun(std::span<const ObjectLight> lights, const formats::Vec3& centre, float radius,
                                    const data::LightFactors& factors) {
-    const auto in_range = [&](std::size_t i) {
-        const auto& light = lights[i];
-        const auto found = level::light_at(light.position, light.range, light.colour, centre, radius, min_range);
-        return found ? InRange{i, *found} : InRange{};
-    };
-    InRange special;
+    BesideTheSun beside;
+    std::size_t main = 0;
+    level::LightAtCentre special{0.0F, {}, -1.0F};
     for (std::size_t i = 0; i < lights.size(); ++i) {
-        if (lights[i].special) {
-            if (const auto found = in_range(i); found.light.strength > special.light.strength) {
-                special = found;
-            }
-        }
-    }
-    const bool special_main = special.light.strength >= 0.0F;
-    std::array<InRange, BesideTheSun::max_lights> others{};
-    for (std::size_t i = 0; i < lights.size(); ++i) {
-        if (special_main && i == special.source) {
+        const auto& [position, range, colour, is_special] = lights[i];
+        const auto found = level::light_at(position, range, colour, centre, radius, min_range);
+        if (!found) {
             continue;
         }
-        const auto found = in_range(i);
-        if (found.light.strength > others[0].light.strength) {
-            others[1] = others[0];
-            others[0] = found;
-        } else if (found.light.strength > others[1].light.strength) {
-            others[1] = found;
+        if (is_special && found->strength > special.strength) {
+            special = *found;
+            main = beside.lights.size();
+            beside.special_main = true;
         }
+        beside.lights.push_back(
+            {i, found->range,
+             {colour[0] * factors.diffuse, colour[1] * factors.diffuse, colour[2] * factors.diffuse}});
     }
-
-    BesideTheSun beside;
-    const auto take = [&](const InRange& found) {
-        const auto& colour = lights[found.source].colour;
-        beside.lights[beside.count++] = {found.source,
-                                         found.light.range,
-                                         {colour[0] * factors.diffuse, colour[1] * factors.diffuse,
-                                          colour[2] * factors.diffuse}};
-    };
-    if (special_main) {
-        beside.special_main = true;
-        take(special);
+    if (beside.special_main) {
+        const auto first = beside.lights.begin();
+        const auto of_main = first + static_cast<std::ptrdiff_t>(main);
+        std::rotate(first, of_main, of_main + 1);
         for (std::size_t part = 0; part < 3; ++part) {
-            beside.ambient[part] =
-                special.light.colour[part] * in_ambient * factors.ambient * ambient_under_a_special_light;
-            beside.specular[part] = special.light.colour[part] * factors.specular;
-        }
-    }
-    for (const auto& found : others) {
-        if (found.light.strength >= 0.0F && beside.count < beside.lights.size()) {
-            take(found);
+            beside.ambient[part] = special.colour[part] * in_ambient * factors.ambient * ambient_under_a_special_light;
+            beside.specular[part] = special.colour[part] * factors.specular;
         }
     }
     return beside;

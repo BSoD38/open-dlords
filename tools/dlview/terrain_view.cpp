@@ -514,8 +514,8 @@ public:
         for (const auto& light : scenery_.object_lights) {
             lights.push_back({light.position, light.range, light.colour, false, light.special});
         }
-        const auto chosen = level::lighting_of(lights, {}, centre, radius, models_->prop_lights().usual);
-        return LaunchedEffects::ModelLighting::of(chosen, lights);
+        return LaunchedEffects::ModelLighting::of(
+            level::lighting_of(lights, {}, centre, radius, models_->prop_lights().usual), lights);
     }
 
     // After a frame was drawn: how many of the loaded blocks were visible, and of their props.

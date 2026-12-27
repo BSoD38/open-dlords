@@ -4007,9 +4007,11 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
         };
 
         std::size_t levels = 0;
-        std::array<std::size_t, odl::level::max_lights_per_object + 1> props_by_lights{};
+        std::size_t in_no_light = 0;
+        std::size_t in_more_than_two_lights = 0;
+        std::size_t most_lights = 0;
         std::size_t lit_at_their_edge_alone = 0;
-        std::size_t fire_logs_in_two_lights = 0;
+        std::size_t lit_fire_logs = 0;
         std::size_t carried = 0;
         std::size_t emitters = 0;
         std::size_t emitters_left_out = 0;
@@ -4124,8 +4126,9 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
                 const auto factors = prop_lights.factors_of(prop.kind, table.models[prop.model]);
                 lit_by_their_models += std::ranges::binary_search(prop_lights.lit_by_their_models, prop.kind);
                 const auto lighting = odl::level::lighting_of(lights, bsp, sphere->centre, sphere->radius, factors);
-                REQUIRE(lighting.lights.size() <= odl::level::max_lights_per_object);
-                ++props_by_lights[lighting.lights.size()];
+                in_no_light += lighting.lights.empty();
+                in_more_than_two_lights += lighting.lights.size() > 2;
+                most_lights = std::max(most_lights, lighting.lights.size());
                 bool by_a_prop = false;
                 for (const auto& light : lighting.lights) {
                     REQUIRE(light.source < lights.size());
@@ -4141,7 +4144,7 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
                 CHECK((!has_ambient || !lighting.lights.empty()));
                 // The logs in the two fireplaces of the inn, in the light of their own fire.
                 if (path.stem() == "Inn21" && table.models[prop.model].file == "firelogsA.grn") {
-                    fire_logs_in_two_lights += lighting.lights.size() == 2 && has_ambient;
+                    lit_fire_logs += lighting.lights.size() >= 2 && has_ambient;
                 }
             }
         }
@@ -4157,17 +4160,17 @@ RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most 
         }
         CHECK(models_measured_in_part == 0);
         CHECK(levels == (steam ? 42 : 40));
-        CHECK(fire_logs_in_two_lights == 2);
+        CHECK(lit_fire_logs == 2);
         CHECK(carried == (steam ? 581 : 567));
         CHECK(emitters == (steam ? 428 : 417));
         CHECK(emitters_left_out == 0);
         CHECK(left_out == 0);
         CHECK(lights_at_a_bone == (steam ? 278 : 268));
         CHECK(bones_outside_their_prop == 0);
-        CHECK(lit_by_a_prop == (steam ? 879 : 857));
-        CHECK(props_by_lights[0] == (steam ? 299 : 298));
-        CHECK(props_by_lights[1] == (steam ? 588 : 587));
-        CHECK(props_by_lights[2] == (steam ? 2187 : 2110));
+        CHECK(lit_by_a_prop == (steam ? 1107 : 1072));
+        CHECK(in_no_light == (steam ? 299 : 298));
+        CHECK(in_more_than_two_lights == (steam ? 1567 : 1504));
+        CHECK(most_lights == 30);
         CHECK(lit_at_their_edge_alone == 235);
         CHECK(painted == (steam ? 325 : 314));
         CHECK(painted_to_no_effect == (steam ? 21 : 16));
