@@ -32,7 +32,15 @@ Nothing of it writes depth, and none of it is in the fog. What is drawn later co
 where nothing is drawn, the sky shows. The far ground fades to the colour of the fog, which
 is the colour behind the sky, so the sky has no edge at the horizon.
 
-None of it is drawn while the camera is taken to be under water (`006b01e4`).
+None of it is drawn while [the camera is under water](#under-water).
+
+### Under water
+
+The camera is under water while the member it follows is: one that is in water deep enough to
+swim, with its feet at least its height below the surface. The follow camera (`0051c1c0`,
+Steam `00540370`) says so anew each frame in a flag (`006b01e4`, Steam `007f0f2c`), which the
+routines of the sky test, and the frame routine [for the
+fog](../formats/segment-table.md#changes-while-a-segment-runs).
 
 ### The game's perspective
 
@@ -252,7 +260,27 @@ executable, by the sky and the weather.
 **The weather** is a number from 0 to 3, fair when a segment is loaded. Whenever the hour
 of the clock changes, the game takes [a random number](#random-numbers) below 12, and at 0
 it takes a new weather below 4. Weather 3 is overcast: it also changes the light on the
-dome and the colour of the fog, below. Nothing else was found to go by the weather.
+dome and the colour of the fog, below.
+
+That is all the weather does. Six instructions of the executable touch the number (Steam
+`008c0088`): the loader sets it to 0 in two places (Steam `0044e0b0`), the routine of the
+dome draws it anew and reads it for the model, the routine of the dome's light (Steam
+`004a4800`) and that of the fog's colour (Steam `004455c0`) compare it with 3. There is no
+rain, no snow, no thunder and no sound of any of them: the executable names no such file and
+the install holds none. The number is not saved and not sent to the other players of a game.
+
+The dice are cast in the routine that draws the dome, so only under a sky, and once however
+many hours have gone by since it last ran.
+
+Both releases keep what is left of an older weather, which does nothing either. The event
+script `@SETWEATHER` of [`EVENTS.DCL`](../formats/scene-tables.md), "Set Weather Conditions
+0-Clear 1-Rain 2-Snow", has one opcode of its own, 25, which stores its argument in a number
+(`006921e4`, Steam `007c9944`). The routine that scatters the stars when the game starts
+(`004014a0`, Steam `00401f30`) sets that number to 0, with a few more beside it and a time
+drawn at random (`00401530`, Steam `00401e80`). Nothing reads any of them, and no trigger of
+either release runs the event. The Collector's Edition also has a console command `weather`
+that [does nothing](../formats/configuration.md#commands); the Steam release does not have
+the command.
 
 **The fade.** The routine holds two models, the one in place and one coming in. When the sky
 or the weather asks for another model than the one it is heading for, the new one starts
@@ -296,6 +324,12 @@ where N is the normal, which points into the dome, and L the direction to the pa
 party is nearer the zenith than the centre of the sphere is, so N · L is 1 overhead and 0.7
 at eye level: the sky is the brighter the higher one looks, and never brighter than its
 texture.
+
+While [the camera is under water](#under-water) the dome is drawn all the same, the only part
+of the sky that is. The colour of its light is then that of [the fog under
+water](../formats/segment-table.md#the-colour-of-the-fog), rule 4, times 3, 1.35 and 0.5 for
+red, green and blue and times 1.9: 45.6, 61.56 and 26.6 of 255 at every hour and in every
+weather, a dim green.
 
 The Steam release's routines that hand a light to the shaders match those of the
 Collector's Edition, and the sums are taken to be the same. The shaders themselves were
@@ -379,13 +413,10 @@ hour, without the fade from the fair sky of the day that starts a segment in the
 
 Not built:
 
-- Skipping the sky under water.
+- Skipping the stars, the moon and the clouds [under water](#under-water), and the dome's
+  light there. Nothing here says yet that the camera is under water.
 - The game's clock, which would change the weather.
 
 ## Open points
 
 - Whether the texture of the moon is meant to be mirrored: it is how the routine maps it.
-- Whether the weather of the Steam release changes anything but the model of the sky, its
-  light and the colour of the fog: no rain and no sound were looked for.
-- A mode of the Steam release's model lighting that the sky's branch tests (`007f0f2c`) and
-  that was not identified.

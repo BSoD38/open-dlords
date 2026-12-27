@@ -503,7 +503,6 @@ What is not there yet:
 - Monsters that hide, those that wait to be woken, and what a monster does about somebody it
   has seen, as in a level.
 - The fading of a prop, a monster or an item near the view distance: it is drawn or not.
-- The Steam release's weather beyond [its sky and the colour of its fog](#the-sky).
 - The camera goes through the ground and under the water, which it sees from below.
 
 ## The sky

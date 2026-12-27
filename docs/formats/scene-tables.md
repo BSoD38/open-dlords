@@ -259,6 +259,7 @@ read so far:
 | 12, 13 | Enable, disable a trigger | trigger |
 | 14, 15 | Enable, disable an area | area |
 | 16, 17 | Enable, disable a switch | switch |
+| 25 | Store a weather, from clear to rain and snow, that [nothing reads](../systems/sky-drawing.md#the-steam-releases-sky-of-models) | weather |
 | 35, 36 | Open, shut two doors together | door, door, speed, waypoint, sound |
 | 37 | [Wake](../systems/creature-behaviour.md#waking) dormant creatures | up to four object ids, 0 for none |
 | 42 | Go to another segment | segment, level, switch, its position, area, x, y, z |
@@ -346,7 +347,7 @@ release.
 
 ## Open points
 
-- The other 77 event opcodes in use.
+- The other 76 event opcodes in use.
 - The table of door sounds.
 - What the trap level feeds into.
 - Switch flags `0x04` and `0x40`.

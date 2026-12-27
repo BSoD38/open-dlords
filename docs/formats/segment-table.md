@@ -261,8 +261,9 @@ The Steam release adds two things to the routine, neither of which is imported:
 - Under rules 0 and 1, while `008c0088` is 3, the colour is a grey: 0.384, 0.504 and 0.552
   of what the blue would have been. That global holds a number from 0 to 3, which
   `00533680` draws anew at random when the hour changes, one time in twelve. A routine that
-  makes a colour for a light (`004a4800`) turns grey with it as well. It looks like a kind
-  of weather and has not been read further.
+  makes a colour for a light (`004a4800`) turns grey with it as well. It is [the
+  weather](../systems/sky-drawing.md#the-steam-releases-sky-of-models), and 3 is an overcast
+  sky.
 - Rules 7 and 8 blend their colour with that of rule 0 by a weight from 0 to 255
   (`007dadac`). The fog routine sets the weight to 255 for these two rules and a countdown
   to 10000 (`00754a98`), which the colour routine lowers by the time of a frame
@@ -294,10 +295,9 @@ fog routine that take the numbers alone.
 | Any with levels | While the flag below is set | Colour rule 4, fog 0 to 640, Direct3D fog −25600 to 25600, opacity 170 | The same |
 | 0 to 3 | While the flag below is set | Colour rule 4, fog 0 to 640, Direct3D fog −7072 to 7072 | Colour rule 4, fog 0 to 1728, Direct3D fog 0 to half the loader's end |
 
-The flag is `006b01e4` in the Collector's Edition and `007f0f2c` in the Steam release. The
-camera routine sets it from a height and a flag of the position it looks at (1.5C
-`0051c39a`). The colour of rule 4 suggests the camera being under water; this has not been
-read further.
+The flag is `006b01e4` in the Collector's Edition and `007f0f2c` in the Steam release, and
+says that [the camera is under water](../systems/sky-drawing.md#under-water): the follow
+camera sets it while the member it follows is wholly under the surface.
 
 The rows of segments 45, 47 and 50 are imported, as settings of the levels they hold for:
 levels 2 to 13 of segment 45 and level 2 of segments 47 and 50. `dltool segments` lists

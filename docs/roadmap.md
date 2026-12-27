@@ -135,7 +135,9 @@
 - [x] How the Steam release draws its models of the sky, with the table of their names
       imported ([systems/sky-drawing.md](systems/sky-drawing.md#the-steam-releases-sky-of-models),
       [formats/sky-model-table.md](formats/sky-model-table.md))
-- [ ] The weather of the Steam release beyond the model of its sky and the colour of its fog
+- [x] The weather of the Steam release beyond the model of its sky and the colour of its fog:
+      there is none, and the dome's light under water
+      ([systems/sky-drawing.md](systems/sky-drawing.md#the-steam-releases-sky-of-models))
 - [x] The game's camera: its perspective projection and the zoom of each release
       ([systems/camera.md](systems/camera.md))
 - [x] Where the game's camera is placed and how it follows the party
