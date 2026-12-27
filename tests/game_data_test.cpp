@@ -842,6 +842,9 @@ RELEASE_TEST_CASE("game data: the files of every level parse and agree with each
         const auto levels = files_matching(root, R"(.*\.bsp)");
         CHECK(levels.size() >= 40);
         std::size_t objects_placed = 0;
+        std::map<std::int32_t, std::size_t> leaves_by_contents;
+        std::size_t marked_as_kept_to = 0;
+        std::size_t kept_to = 0;
         for (const auto& path : levels) {
             CAPTURE(path.string());
             const auto bsp = LevelBsp::parse(read_file(path));
@@ -875,6 +878,16 @@ RELEASE_TEST_CASE("game data: the files of every level parse and agree with each
             CHECK(navigation.leaf_nodes.size() == bsp.leaves.size());
             CHECK(navigation.next_id >= navigation.nodes.size());
             CHECK(std::all_of(navigation.nodes.begin(), navigation.nodes.end(), [&](const auto& node) { return inside_world_model(bsp, node.position); }));
+            for (const auto& leaf : bsp.leaves) {
+                ++leaves_by_contents[leaf.contents];
+            }
+            const odl::simulation::Paths paths(bsp, navigation);
+            for (std::size_t i = 0; i < navigation.nodes.size(); ++i) {
+                if ((navigation.nodes[i].flags & 0x08) != 0) {
+                    ++marked_as_kept_to;
+                    kept_to += paths.kept_to(i);
+                }
+            }
 
             objects_placed += objects.objects.size();
             bool objects_fit = true;
@@ -899,6 +912,13 @@ RELEASE_TEST_CASE("game data: the files of every level parse and agree with each
             CHECK(objects_fit);
         }
         CHECK(objects_placed > 3000);
+        // No leaf is lava, and the game asks for no other liquid than water and lava.
+        CHECK(leaves_by_contents[-3] == 2877);
+        CHECK(leaves_by_contents[-4] == 11);
+        CHECK(leaves_by_contents[-5] == 0);
+        // All but one are in the water of one level, which takes the flag away.
+        CHECK(marked_as_kept_to == 50);
+        CHECK(kept_to == 1);
     }
 }
 

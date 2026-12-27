@@ -22,6 +22,10 @@ using formats::Vec3;
 // Bits of a waypoint's flags in the file. The game skips one with any of `not_picked` on a stroll.
 constexpr std::uint16_t door_shut = 0x01;
 constexpr std::uint16_t hazard = 0x02;
+// A creature goes all the way to a waypoint with either before it turns off its way. Water takes
+// the first away.
+constexpr std::uint16_t kept_to_when_dry = 0x08;
+constexpr std::uint16_t kept_to_always = 0x10;
 constexpr std::uint16_t not_picked = 0x31;
 
 constexpr std::int32_t water_contents = -3;
@@ -335,6 +339,10 @@ Paths::Paths(const formats::LevelBsp& bsp, const formats::LevelNavigation& navig
         const auto contents = contents_at(bsp, node.position);
         waypoint.in_water = contents == water_contents;
         waypoint.in_lava = contents == lava_contents || (node.flags & hazard) != 0;
+        // shortcut: the game lets water take the flag away in level 2 of segment 47 alone, the one
+        // level that has it in water; tell the levels apart if another ever does.
+        waypoint.kept_to =
+            (node.flags & kept_to_always) != 0 || ((node.flags & kept_to_when_dry) != 0 && !waypoint.in_water);
         for (const auto link : node.links) {
             if (link == formats::LevelNavigation::none) {
                 break;
@@ -546,8 +554,9 @@ bool Paths::in_the_open(const Vec3& feet, float height, Medium medium, const Obs
 
 bool Walk::go_to(const Vec3& place, const Paths& paths) {
     std::vector<std::size_t> route;
-    if (!paths.walkable(position, place)) {
-        const auto from = paths.nearest(eyes(), medium);
+    const bool keeps_on = goal_ && !route_.empty() && paths.kept_to(route_.back());
+    if (keeps_on || !paths.walkable(position, place)) {
+        const auto from = keeps_on ? std::optional(route_.back()) : paths.nearest(eyes(), medium);
         const auto to = paths.nearest(place, medium);
         auto way = from && to ? paths.route(*from, *to, medium) : std::nullopt;
         if (!way) {
@@ -556,7 +565,7 @@ bool Walk::go_to(const Vec3& place, const Paths& paths) {
         }
         route = std::move(*way);
         // The game goes to the first waypoint unless it can go straight to the next.
-        if (route.empty() || !paths.walkable(position, paths.position(route.back()))) {
+        if (route.empty() || paths.kept_to(*from) || !paths.walkable(position, paths.position(route.back()))) {
             route.push_back(*from);
         }
     }

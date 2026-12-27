@@ -142,9 +142,10 @@ It goes by the waypoints' flags:
 | Flag | Meaning |
 |---|---|
 | `0x01` | At a door that is shut. No stroll starts there, and none goes there |
-| `0x02` | In lava. Only a creature that starts from such a waypoint uses it. The loader sets it for one whose leaf of the `.bsp` is lava as well (`0050fba0`) |
+| `0x02` | In lava. Only a creature that starts from such a waypoint uses it. The loader sets it for one whose leaf of the `.bsp` is lava as well (`0050fba0`), which [no level has](../formats/level.md#leaf) |
 | `0x04` | In water, set by the loader and never in a file. A creature whose record has flag `0x800` uses these alone, one with `0x2000` all, and any other none of them |
-| `0x10`, `0x20` | Not picked on a stroll, but used on the way to somewhere. The loader sets the second where the first is |
+| `0x08` | Kept to on [the way somewhere](#the-way-there). The loader takes it from a waypoint in water in level 2 of segment 47 (`0050fba0`) |
+| `0x10`, `0x20` | Not picked on a stroll, but used on the way to somewhere, where the first is kept to as `0x08` is. The loader sets the second where the first is |
 
 A fourth number of a waypoint, 0 in every file, would keep out what is wider than it.
 
@@ -160,6 +161,18 @@ one after when it is within its own radius and 512 world units of it, and at lea
 by the events of the level alone, and the few that any creature sets off are in places where
 none walks by itself. It goes around the [creatures and props](#collisions) that stand in
 between, and the game slides it along walls.
+
+It leaves the links where it can (`004d6b80`). With a clear line to where it is going it goes
+straight there, and it passes over the first waypoint of its route when it can go straight to
+the second. A waypoint with flag `0x08` or `0x10` is **kept to**: a creature whose route
+starts there goes there first, and one on its way there goes on until it has come there,
+whatever it has a clear line to. The Steam release tests the two flags in the same two
+places (`004f2830`).
+
+Flag `0x08` is on 50 waypoints of the files, 49 of them in `NAGA_CHAMBER_FINAL26`. That is
+level 2 of segment 47, where the loader takes the flag from every waypoint in water (Steam
+`005320a0`), and all 49 are in water. So one waypoint of the game is kept to by it: id 30 of
+`KHADSCHAMBER34`, on the way between two others.
 
 The routine that moves it (`00497f80`) goes by these rules:
 
@@ -314,6 +327,8 @@ Not as in the game:
   a clear line alone, and leaves the rest to its collisions.
 - Some links cut a corner or cross a gap that neither the `.bsp` nor a prop has a floor for.
   There a creature keeps to the line between the two waypoints.
+- Water takes flag `0x08` from a waypoint of any level. In the game it does so in one level
+  alone, the only one that has the flag on a waypoint in water.
 - A creature without a way to where its script sends it stays, and looks again each second.
 - A creature forgets somebody it has no way to only when it does not notice them just then.
   In the game it would forget them and notice them again, over and over.
@@ -355,5 +370,4 @@ up, stands, and tries again after a second.
 
 ## Open points
 
-- Waypoint flag `0x08`, which 50 waypoints have.
 - What a creature does in modes 8 and 9.

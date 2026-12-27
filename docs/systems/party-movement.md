@@ -92,7 +92,8 @@ and goes up or down with its look. Under water it sinks by 500 a second, and at 
 it rises until 0.8 of it is under. A jump lifts it by 3072 a second, which shrinks by a
 factor of e in half a second.
 
-Lava holds a member up: it stands 16 over the surface.
+Lava holds a member up: it stands 16 over the surface. Lava is a leaf of contents −5 for
+the game, and [no level has one](../formats/level.md#leaf).
 
 ## Collisions
 

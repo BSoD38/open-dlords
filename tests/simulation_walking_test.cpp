@@ -23,6 +23,7 @@ constexpr float units = formats::world_units_per_level_unit;
 constexpr float frame = 1.0F / 30.0F;
 constexpr std::uint16_t behind_a_door = 0x01;
 constexpr std::uint16_t hazard = 0x02;
+constexpr std::uint16_t kept_to_when_dry = 0x08;
 constexpr std::uint16_t not_picked = 0x10;
 
 constexpr float height_of_the_floor = level::rest_before_a_plane * units;
@@ -185,6 +186,23 @@ TEST_CASE("what is in the water at a waypoint decides who uses it") {
     CHECK(paths.stroll(0, Medium::Both, random) == 1);
 }
 
+TEST_CASE("a waypoint is kept to by either of two flags, one of which the water takes away") {
+    auto bsp = walled_level();
+    // The far side of the wall is under water.
+    bsp.leaves.resize(3);
+    bsp.leaves[2].contents = -3;
+    bsp.nodes[0].children[0] = -3;
+    const simulation::Paths paths(bsp, waypoints_at({{{-100, 64, 200}, {}, kept_to_when_dry},
+                                                     {{100, 64, 200}, {}, kept_to_when_dry},
+                                                     {{100, 64, 200}, {}, not_picked},
+                                                     {{-100, 64, 200}, {}, behind_a_door | hazard}}));
+    CHECK(paths.kept_to(0));
+    CHECK(!paths.kept_to(1));
+    CHECK(paths.kept_to(2));
+    CHECK(!paths.kept_to(3));
+    CHECK(!paths.kept_to(4));
+}
+
 TEST_CASE("a stroll goes from link to link, and ends where it is far enough or cannot go on") {
     const auto bsp = walled_level();
     std::minstd_rand random;
@@ -304,6 +322,36 @@ TEST_CASE("a creature walks to where it sees and has a floor, and round what is 
             return std::abs(at.x) > 10 * units || at.z > 100 * units;
         }));
         CHECK(!walk.on_its_way());
+    }
+    SUBCASE("by the nearest waypoint all the same when that one is kept to") {
+        auto kept = round_the_wall();
+        kept.nodes[0].flags = kept_to_when_dry;
+        const simulation::Paths keeping(bsp, kept);
+        auto walk = walker_at(-200, 90);
+        REQUIRE(walk.go_to(on_the_floor(200, 20), keeping));
+        CHECK(std::ranges::any_of(way_of(walk, keeping),
+                                  [](const Vec3& at) { return at.x < 0.0F && at.z < 60 * units; }));
+        CHECK(!walk.on_its_way());
+    }
+    SUBCASE("on to a waypoint that is kept to, even once it could go straight") {
+        const auto farthest_along_the_wall = [&](std::uint16_t flags) {
+            auto kept = round_the_wall();
+            kept.nodes[1].flags = flags;
+            const simulation::Paths keeping(bsp, kept);
+            auto walk = walker_at(-200, 20);
+            REQUIRE(walk.go_to(on_the_floor(200, 20), keeping));
+            walk.update(frame, keeping);
+            REQUIRE(walk.go_to(on_the_floor(-100, 20), keeping));
+            float farthest = 0.0F;
+            for (const auto& at : way_of(walk, keeping)) {
+                farthest = std::max(farthest, at.z);
+            }
+            CHECK(walk.distance_to(on_the_floor(-100, 20)) <= Walk::arrival);
+            return farthest;
+        };
+        CHECK(farthest_along_the_wall(0) < 30 * units);
+        CHECK(farthest_along_the_wall(kept_to_when_dry) > 140 * units);
+        CHECK(farthest_along_the_wall(not_picked) > 140 * units);
     }
     SUBCASE("not at all without a way, and it forgets where it was going") {
         const simulation::Paths apart(bsp, waypoints_at({{{-200, 64, 0}, {}}, {{200, 64, 0}, {}}}));

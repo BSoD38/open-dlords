@@ -110,7 +110,7 @@ Higher bits of the texture field are flags:
 
 | Bit | Seen on | What the game does |
 |---|---|---|
-| `0x1000`, `0x4000`, `0x10000` | `0x1000` on 3 records | Cleared when the level is loaded |
+| `0x1000`, `0x4000`, `0x10000` | `0x1000` on 3 records: hot coals and mercury in `moors79`, rubble in `oldkeep79` | Cleared when the level is loaded. The faces with `0x1000` lie on the [leaves of contents −4](#leaf) |
 | `0x2000`, `0x8000` | `0x8000` on 58 records: water, lava, `grey` and a few others | The face is skipped when textures are bound, and is not drawn as a wall. With `0x8000` and a side field of 0 it makes [a water surface](../systems/level-drawing.md#water), which does not show the texture the record names. Such faces come in pairs, one of each side on the same vertices |
 | `0x20000` | 20 records: stained-glass windows and `bluishstonelght` | The texture is [stretched](../systems/level-drawing.md#stretched-textures): the longer its axes, the larger it is laid |
 
@@ -145,7 +145,7 @@ straight edge.
 
 | Offset | Type | Meaning |
 |---|---|---|
-| 0 | i32 | Contents: −1 open, −2 solid, −3 and −4 liquids |
+| 0 | i32 | Contents: −1 open, −2 solid, −3 water, −4 see below, −5 lava |
 | 4 | i32 | Offset of the leaf's visibility data in lump 4, or −1 |
 | 8 | 3 × i16 | Bounding box minimum |
 | 14 | 3 × i16 | Bounding box maximum |
@@ -154,8 +154,23 @@ straight edge.
 | 28 | 4 × u8 | See [open points](#open-points) |
 
 Leaf 0 is the one solid leaf: every solid side of a node points to it, and every other leaf
-is the child of exactly one node. Contents −3 marks 2,877 leaves and −4 marks 11; which
-liquid each stands for has not been checked against the game.
+is the child of exactly one node. Contents −3 marks 2,877 leaves, −4 marks 11 and −5 none.
+
+The game asks what a point is in (`00405470`, Steam `00407c90`), and of the liquids it knows
+two: −3 is water and −5 is lava. No level has a leaf of lava. The lava of the two levels that
+have any, `dungc193` and `KhadsChamber34`, lies in leaves of contents −3 as water does.
+
+The 11 leaves of contents −4 are in two levels: a bed of hot coals and a pool of mercury in
+`moors79`, and the rubble that lies across `oldkeep79`. The faces on top of each have
+[texture flag `0x1000`](#texture-info), and come in pairs as the faces of water do with
+`0x8000`. It is the value that Quake's format has for slime, a third liquid of the level
+compiler. Neither release asks for it anywhere: every caller of the routine above compares
+with −3, −5 or −1. So a body in such a leaf is in the open, and does not swim, and a
+[waypoint](#waypoints-nvs-and-l2n) there gets no flag. Only two line traces meet these
+leaves, by what they are not. The one that ends at whatever is not open (`00406280`), which
+the effects ask for (`00416f10`), ends at one as at water. The one that goes through a
+liquid to where it ends (`00406430`), by which the game finds the surface of water
+(`004172f0`), goes through one as through water.
 
 ### Visibility
 
@@ -541,6 +556,5 @@ The Steam executable opens the same extensions.
 - What texture flag `0x2000` was for. The game takes a face that has it for a liquid of a
   second kind and makes no water surface of it; no shipped face has it.
 - The third field of an `.int` record.
-- Waypoint flag `0x08`.
 - What the game does with a door's `d6flags` and `d6string`.
 - The `B` objects, and the option bytes of props beyond the bits listed.

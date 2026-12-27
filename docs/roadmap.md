@@ -107,7 +107,10 @@
       ([systems/effect-launching.md](systems/effect-launching.md))
 - [x] Level files: the waypoints' flags for doors, water and lava, the last two of which come
       from the liquid leaves ([systems/creature-behaviour.md](systems/creature-behaviour.md#strolling))
-- [ ] Level files: waypoint flag `0x08`, and what the leaves of contents −4 are
+- [x] Level files: waypoint flag `0x08`, which keeps a creature on its way to the waypoint,
+      and the leaves of contents −4, which are open space to the game
+      ([systems/creature-behaviour.md](systems/creature-behaviour.md#the-way-there),
+      [formats/level.md](formats/level.md#leaf))
 - [x] Overworld terrain: heights, water, quadtree, textures, scenery and placed objects
       ([formats/terrain.md](formats/terrain.md))
 - [x] Sprite kinds, imported from the table in the executables

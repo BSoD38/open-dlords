@@ -66,6 +66,10 @@ public:
 
     std::optional<std::size_t> with_id(std::uint16_t id) const;
     const formats::Vec3& position(std::size_t waypoint) const { return waypoints_[waypoint].position; }
+    // Whether a creature goes all the way to a waypoint before it turns off its way (1.5C `004d6b80`).
+    bool kept_to(std::size_t waypoint) const {
+        return waypoint < waypoints_.size() && waypoints_[waypoint].kept_to;
+    }
 
     // The waypoint a creature starts from (1.5C `004d6a00`): of the three nearest the first with
     // a clear line to it, or else the nearest. Nothing in a level without any for `medium`.
@@ -108,6 +112,7 @@ private:
         bool shut = false;
         // Not picked on a stroll.
         bool avoided = false;
+        bool kept_to = false;
         bool in_water = false;
         bool in_lava = false;
     };
