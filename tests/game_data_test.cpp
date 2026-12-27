@@ -3408,6 +3408,8 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         std::set<std::size_t> bodies_made;
         std::size_t lying = 0;
         std::set<std::size_t> models_lain_as;
+        std::map<std::uint16_t, std::size_t> emitters_of_items;
+        std::size_t smoking_by_their_records = 0;
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto objects_path = find_file_ignoring_case(path.parent_path(), path.stem().string() + ".bol");
@@ -3457,7 +3459,7 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
             }
             CHECK(creature == placed.creatures.end());
 
-            const auto its_items = odl::level::placed_items(objects, items, item_models, bsp);
+            const auto its_items = odl::level::placed_items(objects, items, item_models);
             CHECK(its_items.refused == 0);
             CHECK(its_items.without_model == 0);
             auto item = its_items.items.begin();
@@ -3468,8 +3470,10 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
                 REQUIRE(item != its_items.items.end());
                 ++lying;
                 models_lain_as.insert(item->model);
-                // None is set down.
-                CHECK((object.options[0] & odl::level::SetDown) == 0);
+                if (item->emitter) {
+                    ++emitters_of_items[item->emitter->textures[0].value_or(0)];
+                }
+                smoking_by_their_records += (object.options[0] & odl::level::item_smokes) != 0;
                 CHECK(item->position == object.position);
                 CHECK(item->angles == object.angles);
                 ++item;
@@ -3490,6 +3494,10 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
         CHECK(farthest_fall == doctest::Approx(7358.76F).epsilon(0.001));
         CHECK(bodies_made.size() == 74);
         CHECK(lying == (steam ? 40 : 33));
+        // By their texture: blue stars over keys, gems and the like, and the smoke of the one
+        // crystal whose record asks for it.
+        CHECK(emitters_of_items == std::map<std::uint16_t, std::size_t>{{107, 14}, {128, 1}});
+        CHECK(smoking_by_their_records == 1);
         CHECK(models_lain_as.size() == (steam ? 30 : 23));
         const auto body_has_a_file = [&](std::size_t body) {
             const auto& file = bodies.body(body).model.file;
@@ -4306,6 +4314,7 @@ RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its 
                                                                  shade_at);
             CHECK(its_items.refused == 0);
             CHECK(its_items.without_model == 0);
+            CHECK(its_items.emitters.empty());
             for (const auto& item : its_items.items) {
                 ++lying;
                 CHECK(item.radius > 0.0F);

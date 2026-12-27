@@ -298,7 +298,36 @@ TEST_CASE("an item lies in the world as the model its record names") {
     }
 }
 
-TEST_CASE("an item of a level stays where its record has it unless the record sets it down") {
+TEST_CASE("an item lies with the emitter that the game gives its model or its number, a little over it") {
+    data::ItemTable items;
+    items.items.resize(566);
+    data::ItemModelTable models;
+    models.models.assign(349, {"thing.gr2", 1.0F});
+    const auto emitter_of = [&](std::uint16_t item, std::uint16_t model) {
+        items.items[item - 1U].world_model = model;
+        return level::lying(item, {}, {}, items, models).item->emitter;
+    };
+    const auto stars = [](std::uint16_t texture) {
+        return std::optional(data::PropEmitterSetup{40, 1.0F, {{texture}}});
+    };
+    CHECK(!emitter_of(1, 11));
+    CHECK(emitter_of(1, 12) == stars(107));
+    CHECK(emitter_of(1, 141) == stars(107));
+    CHECK(!emitter_of(1, 142));
+    CHECK(!emitter_of(262, 12));
+    CHECK(emitter_of(546, 11) == stars(107));
+    CHECK(emitter_of(566, 11) == stars(107));
+    CHECK(emitter_of(1, 146) == std::optional(level::smoke_of_an_item));
+    CHECK(emitter_of(1, 348) == stars(120));
+
+    items.items[0].world_model = 348;
+    const auto vial = *level::lying(1, {10.0F, 20.0F, 30.0F}, {}, items, models).item;
+    CHECK(level::carried_emitter(vial) == level::CarriedEmitter{{10.0F, 84.0F, 30.0F}, *stars(120)});
+    items.items[0].world_model = 11;
+    CHECK(!level::carried_emitter(*level::lying(1, {}, {}, items, models).item));
+}
+
+TEST_CASE("an item stays where it is stored unless whatever makes it sets it down") {
     const formats::Vec3 stored{50.0F, 400.0F, 70.0F};
     CHECK(level::set_down_in_a_level(stored, 0, rests_at(100.0F)) == stored);
     CHECK(level::set_down_in_a_level(stored, level::MayRise, rests_at(100.0F)) == stored);
@@ -323,25 +352,26 @@ TEST_CASE("an item of a level stays where its record has it unless the record se
     }
 }
 
-TEST_CASE("the items of a level lie where its object file has them") {
-    const auto bsp = level_with_floor_at(12.0F);
+TEST_CASE("the items of a level lie where its object file has them, and smoke where it says so") {
     const auto items = items_of({1, 0, 9});
     const auto models = item_models_of({{"", 0.0F}, {"cup.gr2", 5.5F}});
     LevelObjects objects;
     objects.objects = {{Kind::Item, 1, {320.0F, 800.0F, -160.0F}, {0.0F, 256.0F, 32.0F}, {0, 0, 0, 0}},
                        {Kind::Monster, 1, {0.0F, 800.0F, 0.0F}, {}, {}},
-                       {Kind::Item, 1, {0.0F, 800.0F, 0.0F}, {}, {level::SetDown, 0, 0, 0}},
+                       {Kind::Item, 1, {0.0F, 800.0F, 0.0F}, {}, {level::SetDown | level::item_smokes, 0, 0, 0}},
                        {Kind::Item, 2, {0.0F, 800.0F, 0.0F}, {}, {}},
                        {Kind::Item, 3, {0.0F, 800.0F, 0.0F}, {}, {}},
                        {Kind::Item, 4, {0.0F, 800.0F, 0.0F}, {}, {}},
-                       {Kind::Item, 1, {0.0F, 800.0F, 0.0F}, {}, {0, level::SetDown, level::SetDown, level::SetDown}}};
+                       {Kind::Item, 1, {0.0F, 800.0F, 0.0F}, {}, {0, level::item_smokes, 0xFF, 0xFF}}};
 
-    const auto placed = level::placed_items(objects, items, models, bsp);
+    const auto placed = level::placed_items(objects, items, models);
     CHECK(placed.without_model == 1);
     CHECK(placed.refused == 2);
     REQUIRE(placed.items.size() == 3);
     CHECK(placed.items[0].position == formats::Vec3{320.0F, 800.0F, -160.0F});
     CHECK(placed.items[0].transform == model::world_transform({320.0F, 800.0F, -160.0F}, {0.0F, 256.0F, 32.0F}, 5.5F));
-    CHECK(placed.items[1].position.y == doctest::Approx((12.0F + rest) * units + 1.0F));
-    CHECK(placed.items[2].position.y == 800.0F);
+    CHECK(!placed.items[0].emitter);
+    CHECK(placed.items[1].position.y == 800.0F);
+    CHECK(placed.items[1].emitter == std::optional(level::smoke_of_an_item));
+    CHECK(!placed.items[2].emitter);
 }

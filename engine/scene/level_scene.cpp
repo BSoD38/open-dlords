@@ -53,12 +53,26 @@ public:
         for (const auto& prop : level_.props.props) {
             const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
             auto* model = model_of(prop.model);
-            add_lights_of(prop, kind, model);
+            Showable showable{prop.object};
+            showable.emitter = add_lights_of(prop, kind, model);
+            if (showable.emitter && !prop.emitter_stopped) {
+                showable.emitting = scene_.effects_->add_emitter(*showable.emitter);
+            }
 
             const auto sphere_of = [&](const Loaded& one) {
                 return level::bounding_sphere_of(one.shape, one.pose, prop.transform);
             };
             scene_.placed_props_.push_back({prop.object, model != nullptr ? sphere_of(*model) : std::nullopt});
+            if (model != nullptr) {
+                add(*model, prop.transform,
+                    tables_.prop_lights.factors_of(prop.kind, tables_.models.model(prop.model)), &scene_.moving_props_);
+                showable.drawn_as = scene_.objects_.size() - 1;
+                showable.shown = !prop.hidden;
+            }
+            scene_.showable_props_.push_back(showable);
+            // shortcut: a prop that starts hidden never turns, moves or stands in the way, also once
+            // an event has shown it. Hand it to the simulation once it is known whether the game
+            // has what it does not draw collide.
             if (prop.hidden) {
                 continue;
             }
@@ -66,8 +80,6 @@ public:
                 ++left_out;
                 continue;
             }
-            add(*model, prop.transform, tables_.prop_lights.factors_of(prop.kind, tables_.models.model(prop.model)),
-                &scene_.moving_props_);
             const auto shown_by = [&](Loaded& one) {
                 const auto number = number_of(one, &scene_.moving_props_);
                 return simulation::PropModel{&scene_.object_renderer_.drawable(number), &scene_.animations_of(number),
@@ -127,6 +139,9 @@ public:
     void add_items() {
         std::size_t left_out = level_.items.refused + level_.items.without_model;
         for (const auto& item : level_.items.items) {
+            if (const auto emitter = level::carried_emitter(item)) {
+                scene_.effects_->add_emitter(*emitter);
+            }
             if (auto* model = item_model_of(item.model)) {
                 add(*model, item.transform, tables_.prop_lights.usual, nullptr);
             } else {
@@ -247,7 +262,9 @@ private:
         scene_.lit_objects_.push_back({level::bounding_sphere_of(model.shape, model.pose, transform), factors});
     }
 
-    void add_lights_of(const level::PlacedProp& prop, const formats::PropRecord& kind, const Loaded* model) {
+    // Gives the emitter that the prop carries.
+    std::optional<level::CarriedEmitter> add_lights_of(const level::PlacedProp& prop, const formats::PropRecord& kind,
+                                                       const Loaded* model) {
         const auto bone_position = [&](std::string_view bone) {
             return model != nullptr ? level::bone_world_position(model->shape, model->pose, prop.transform, bone)
                                     : std::nullopt;
@@ -257,9 +274,7 @@ private:
         for (const auto& light : level::wall_lights(tables_.prop_lights, prop, kind, bone_position)) {
             level::paint(level_.mesh, level_.bsp, light);
         }
-        if (const auto emitter = level::carried_emitter(tables_.prop_lights, prop, kind, bone_position)) {
-            scene_.effects_->add_emitter(*emitter);
-        }
+        return level::carried_emitter(tables_.prop_lights, prop, kind, bone_position);
     }
 
     // Without an actor, the leader.
@@ -377,6 +392,7 @@ void LevelScene::load_objects() {
     moving_monsters_.clear();
     animations_.clear();
     placed_props_.clear();
+    showable_props_.clear();
     active_props_.clear();
     acting_monsters_.clear();
     pieces_.clear();
@@ -433,6 +449,7 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
         place(monster);
     }
     show_active_props();
+    show_what_events_say();
     give_own_poses();
     sky_.advance(seconds);
     if (simulation_->doors_moved()) {
@@ -494,6 +511,11 @@ void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const
         view.fog = render::Fog{glm::make_vec3(fog->colour.data()), fog->start, fog->end};
     }
     auto visible = object_renderer_.visible(view, objects_);
+    for (const auto& prop : showable_props_) {
+        if (prop.drawn_as && !prop.shown) {
+            visible[*prop.drawn_as] = false;
+        }
+    }
     visible_props_ = static_cast<std::size_t>(
         std::count(visible.begin(), visible.begin() + static_cast<std::ptrdiff_t>(first_monster_), true));
     const bool dressed = monsters_shown && gear_shown;
@@ -747,6 +769,27 @@ void LevelScene::place(const ActingMonster& monster) {
 
 bool LevelScene::is_seen(const ActingMonster& monster) const {
     return !monster.actor || simulation_->actors()[*monster.actor].is_seen();
+}
+
+std::size_t LevelScene::prop_count() const {
+    return first_monster_ - static_cast<std::size_t>(std::ranges::count_if(
+                                showable_props_, [](const Showable& prop) { return prop.drawn_as && !prop.shown; }));
+}
+
+void LevelScene::show_what_events_say() {
+    for (const auto& [object, shown] : simulation_->take_shown_props()) {
+        const auto prop = std::ranges::find(showable_props_, object, &Showable::object);
+        if (prop == showable_props_.end()) {
+            continue;
+        }
+        if (!prop->emitter) {
+            prop->shown = shown;
+        } else if (shown && !prop->emitting) {
+            prop->emitting = effects_->add_emitter(*prop->emitter);
+        } else if (!shown && prop->emitting) {
+            effects_->remove_emitter(*std::exchange(prop->emitting, std::nullopt));
+        }
+    }
 }
 
 // Has the active props show the model that they do now.

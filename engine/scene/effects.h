@@ -76,6 +76,8 @@ public:
     unsigned burst_frames() const { return effects_.burst_frames(); }
     std::size_t alive() const { return effects_.alive().size(); }
     std::size_t particles() const { return effects_.emitters().particle_count(); }
+    // The emitters that have not been stopped and have time left.
+    std::size_t emitting() const;
     // To be called inside the render pass, after what the effects are drawn over.
     void draw(VkCommandBuffer commands, VkExtent2D extent, const render::BillboardRenderer::View& view,
               const std::optional<level::Fog>& fog, const ModelLightingAt& lighting_at,

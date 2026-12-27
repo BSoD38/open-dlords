@@ -86,8 +86,8 @@
 - [x] The emitters of props, the flames of torches and fires and the columns of shadow:
       which emitter a kind of prop carries and where, imported from the executables
       ([formats/prop-lights.md](formats/prop-lights.md#the-emitter-of-a-kind))
-- [ ] The emitters that items and creatures carry, and the events that stop and start the
-      emitter of a prop
+- [x] The emitters that items and creatures carry, and the events that stop and start the
+      emitter of a prop ([systems/carried-emitters.md](systems/carried-emitters.md))
 - [x] The particles that circle their emitter, those drawn as rings of sprites, and those
       that are lit or drawn in order of depth
       ([systems/effect-drawing.md](systems/effect-drawing.md#emitters-and-particles))

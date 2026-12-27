@@ -254,8 +254,8 @@ void OverworldScene::use(std::uint32_t object) {
 }
 
 void OverworldScene::add_emitters(const terrain::LoadedBlock& block) {
-    for (const auto* scenery : {&block.scenery, &block.placed}) {
-        for (const auto& emitter : scenery->emitters) {
+    for (const auto* emitters : {&block.scenery.emitters, &block.placed.emitters, &block.items.emitters}) {
+        for (const auto& emitter : *emitters) {
             if (const auto id = effects_.add_emitter(emitter)) {
                 effects_.warm_up(*id, obstacle());
                 block_emitters_[block.number].push_back(*id);

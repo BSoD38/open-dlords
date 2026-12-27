@@ -131,7 +131,7 @@ Level LevelLibrary::read(const std::string& name, const std::string& objects_nam
             level.creatures = level::placed_creatures(objects, *tables_->monsters, tables_->bodies, level.bsp,
                                                       settings != nullptr && settings->terrain, &gear);
         }
-        level.items = level::placed_items(objects, tables_->items, tables_->item_models, level.bsp);
+        level.items = level::placed_items(objects, tables_->items, tables_->item_models);
     }
     return level;
 }

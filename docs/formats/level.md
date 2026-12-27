@@ -415,11 +415,11 @@ Options:
 |---|---|---|
 | Prop | 0 | Non-zero hides the prop: the game makes it and does not draw it. 64 props |
 | Prop | 1 | Non-zero sets object flag `0x20000` |
-| Prop | 2 | Non-zero sets object flag `0x40000` |
+| Prop | 2 | Non-zero sets object flag `0x40000`: a container with it [cannot be used](../systems/carried-emitters.md#the-changes) |
 | Prop | 3 | Bit `0x01` sets object flag `0x100000`. Bit `0x02` keeps the prop from being set down on the ground, see below |
 | Monster | 0 | [Spawn flags](../systems/monsters-and-items.md#a-monster): `0x01` has the monster wait, `0x08` keeps it where it is stored, `0x10` has it hide |
 | Monster | 1 | Its instance number: 0 to 5, or 98 and 99 for [statues](../systems/creature-behaviour.md#who-does-anything) |
-| Item | 0 | [Flags](../systems/monsters-and-items.md#an-item): `0x01` sets the item down, `0x02` lets it end higher than it is stored. One item of each release has 2, the others 0 |
+| Item | 0 | Bit `0x02` gives an item that has no emitter of its own [a column of smoke](../systems/carried-emitters.md#an-item-that-lies-in-the-world). One item of each release has 2, the others 0 |
 
 The props, monsters and items of all levels: 3,200, 254 and 33 in the Collector's Edition;
 3,290, 256 and 40 in the Steam release, the difference being its two extra levels. Counted

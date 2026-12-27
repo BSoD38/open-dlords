@@ -2,7 +2,36 @@
 
 #include "engine/model/world_transform.h"
 
+#include <algorithm>
+#include <array>
+
 namespace odl::level {
+
+namespace {
+
+// What the game gives an item as it makes it lie in the world, by the item's model or its number
+// (1.5C `0050e1b0`, Steam `00531a40`): stars over what is small and matters, a key, a ring, a
+// gem, and smoke over one crystal.
+std::optional<data::PropEmitterSetup> emitter_of(std::uint16_t item, std::size_t model) {
+    constexpr std::array<std::size_t, 13> with_blue_stars{12, 17, 21, 22, 23, 26, 54, 55, 64, 134, 137, 139, 141};
+    const auto stars = [](std::uint16_t texture) { return data::PropEmitterSetup{40, 1.0F, {{texture}}}; };
+    if (std::ranges::binary_search(with_blue_stars, model) || item == 546 || item == 566) {
+        return item == 262 ? std::nullopt : std::optional(stars(107));
+    }
+    if (model == 146) {
+        return smoke_of_an_item;
+    }
+    return model == 348 ? std::optional(stars(120)) : std::nullopt;
+}
+
+} // namespace
+
+std::optional<CarriedEmitter> carried_emitter(const LyingItem& item) {
+    if (!item.emitter) {
+        return std::nullopt;
+    }
+    return CarriedEmitter{item.position + formats::Vec3{0.0F, item_emitter_height, 0.0F}, *item.emitter};
+}
 
 Lying lying(std::int32_t item, const formats::Vec3& position, const formats::Vec3& angles,
             const data::ItemTable& items, const data::ItemModelTable& models) {
@@ -18,7 +47,9 @@ Lying lying(std::int32_t item, const formats::Vec3& position, const formats::Vec
     if (entry == nullptr) {
         return {std::nullopt, Lying::Refused::NothingToDraw};
     }
-    return {LyingItem{number, model, position, angles, model::world_transform(position, angles, entry->scale)}, {}};
+    return {LyingItem{number, model, position, angles, model::world_transform(position, angles, entry->scale),
+                      emitter_of(number, model)},
+            {}};
 }
 
 formats::Vec3 set_down_in_a_level(const formats::Vec3& position, std::uint32_t flags,
@@ -36,18 +67,18 @@ formats::Vec3 set_down_in_a_level(const formats::Vec3& position, std::uint32_t f
 }
 
 PlacedItems placed_items(const formats::LevelObjects& objects, const data::ItemTable& items,
-                         const data::ItemModelTable& models, const formats::LevelBsp& bsp) {
-    const auto resting_position = resting_position_in(bsp);
+                         const data::ItemModelTable& models) {
     PlacedItems placed;
     for (const auto& object : objects.objects) {
         if (object.kind != formats::LevelObjects::Kind::Item) {
             continue;
         }
-        const auto made = lying(object.number,
-                                set_down_in_a_level(object.position, object.options[0], resting_position),
-                                object.angles, items, models);
+        const auto made = lying(object.number, object.position, object.angles, items, models);
         if (made.item) {
             placed.items.push_back(*made.item);
+            if (auto& emitter = placed.items.back().emitter; !emitter && (object.options[0] & item_smokes) != 0) {
+                emitter = smoke_of_an_item;
+            }
         } else if (made.refused == Lying::Refused::NothingToDraw) {
             ++placed.without_model;
         } else {

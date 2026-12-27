@@ -40,6 +40,13 @@ public:
         formats::SceneObjectId prop;
         bool on = false;
     };
+    // A prop that an event shows or hides. One with an emitter emits or not instead.
+    struct ShownProp {
+        formats::SceneObjectId prop;
+        bool shown = false;
+
+        bool operator==(const ShownProp&) const = default;
+    };
     // A door on its way: what `level::MovingDoors::send` takes.
     struct SentDoor {
         formats::SceneObjectId door;
@@ -95,6 +102,7 @@ public:
         std::vector<formats::SceneObjectId> stopped;
         std::vector<DoorWaypoint> waypoints;
         std::vector<Moved> moved;
+        std::vector<ShownProp> shown;
     };
 
     // `scripts` and `flags` have to outlive it.

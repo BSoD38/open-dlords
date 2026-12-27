@@ -79,6 +79,7 @@ EventScripts events() {
     add("go", {instruction(EventScripts::MoveActor, {0, 1, 2, 3, 4})});
     add("all go", {instruction(EventScripts::MoveParty, {0, 1, 2, 3, 4})});
     add("leave", {instruction(EventScripts::ChangeSegment, {0, 1, 2, 3, 4, 5, 6, 7})});
+    add("change", {instruction(EventScripts::ChangeProp, {0, 1, 2, 3})});
     return scripts;
 }
 
@@ -637,6 +638,26 @@ TEST_CASE("an event puts whoever set it off elsewhere in the segment, or the who
     scene.change(10);
     CHECK(scene.running->take_party_move() ==
           SceneEvents::Moved{std::nullopt, SceneBounds::terrain, {1, 2, 3}, false});
+}
+
+TEST_CASE("an event shows and hides a prop of its level, and no other change to a prop is carried out") {
+    Scene scene;
+    scene.trigger("change", {200020, 1, 0, 0}, 9);
+    scene.trigger("change", {200020, 1, 7, 0}, 10);
+    scene.trigger("change", {300004, 1, 1, 0}, 11);
+    for (const std::int32_t change : {0, 2, 3, 4, 5, 6, 7, 8, 9}) {
+        scene.trigger("change", {200020, change, 1, 1}, 12);
+    }
+    scene.trigger("change", {0, 1, 1, 0}, 12);
+    using Shown = std::vector<SceneEvents::ShownProp>;
+
+    scene.change(9);
+    scene.change(10);
+    scene.change(11);
+    scene.change(12);
+    CHECK(scene.running->take_outcome(this_level).shown == Shown{{prop, false}, {prop, true}});
+    CHECK(scene.running->take_outcome(this_level).shown.empty());
+    CHECK(scene.running->take_outcome(3).shown == Shown{{SceneObjectId{300004}, true}});
 }
 
 TEST_CASE("an event sends the party to another segment, where a switch takes a position as it arrives") {

@@ -206,7 +206,7 @@ std::vector<WallLight> wall_lights(const data::PropLightTable& table, const Plac
 std::optional<CarriedEmitter> carried_emitter(const data::PropLightTable& table, const PlacedProp& prop,
                                               const formats::PropRecord& kind, const BonePosition& bone_position) {
     const auto setup = table.emitter_setup(kind.emitter);
-    if (!setup || prop.emitter_stopped) {
+    if (!setup) {
         return std::nullopt;
     }
     const auto position = position_of(table.emitter_anchor(prop.kind), prop, kind, bone_position);

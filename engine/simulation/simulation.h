@@ -15,6 +15,7 @@
 #include <optional>
 #include <set>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace odl::simulation {
@@ -57,6 +58,10 @@ public:
     // See `MovingDoors::blocked_try_again`.
     void set_blocked_doors_try_again(bool wanted) { doors_.blocked_try_again = wanted; }
 
+    // The props that the events have shown or hidden since this was last asked, by their numbers
+    // in the level and in that order.
+    std::vector<std::pair<std::uint32_t, bool>> take_shown_props() { return std::exchange(shown_props_, {}); }
+
     std::span<Actor> actors() { return actors_; }
     std::span<const Actor> actors() const { return actors_; }
     std::span<ActiveProp> props() { return props_; }
@@ -93,6 +98,7 @@ private:
     // The numbers of the creatures that are dead from the start, among the objects of the level.
     std::set<std::uint32_t> dead_;
     std::vector<ActiveProp> props_;
+    std::vector<std::pair<std::uint32_t, bool>> shown_props_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
     std::optional<PartyMember> leader_;

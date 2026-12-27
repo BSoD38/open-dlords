@@ -354,6 +354,9 @@ Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std
             position.y = height_at(grid, position.x - corner.x, position.z - corner.z) + level::item_over_the_ground;
         }
         const auto made_item = level::lying(placement.number, position, placement.angles, tables.items, tables.models);
+        if (const auto emitter = made_item.item ? level::carried_emitter(*made_item.item) : std::nullopt) {
+            items.emitters.push_back(*emitter);
+        }
         const auto* bounds_vertices = made_item.item ? tables.bounds_vertices(made_item.item->model) : nullptr;
         if (bounds_vertices == nullptr) {
             ++(made_item.item || made_item.refused == level::Lying::Refused::NothingToDraw ? items.without_model

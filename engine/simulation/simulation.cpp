@@ -251,6 +251,9 @@ void Simulation::see_to_the_outcome(double now) {
             prop->turn(true, now);
         }
     }
+    for (const auto& [id, shown] : outcome.shown) {
+        shown_props_.emplace_back(id.record(), shown);
+    }
     for (const auto& sent : outcome.doors) {
         if (const auto door = doors_.with_id(sent.door.record())) {
             doors_.send(*door, {sent.open, sent.speed, sent.at_most, sent.on_and_on},

@@ -92,8 +92,9 @@ where:
 
 The routine that casts a spell (`00421550`) takes the first number of the spell's record and
 has a case for each. A spell with a missile queues it, and the missile carries the spell to
-where it ends. Most cases also put an emitter on one or both hands of the caster for the
-time of the cast; those are emitters of a creature, which the code here does not have.
+where it ends. Sixteen cases also put an emitter on one or both hands of the caster for the
+time of the cast ([carried-emitters.md](carried-emitters.md#a-spell-that-is-cast)); those
+are emitters of a creature, which the code here does not have.
 
 | First number of the record | Kinds queued |
 |---|---|
@@ -237,7 +238,8 @@ status.
 | 10 | 13 | | 28 | 40 and 38, at the shield |
 | | | | 29 | 38, at the shield |
 
-The other statuses put nothing on the creature.
+The other statuses put no effect on the creature. Statuses 21 and 22 keep an
+[emitter on its hand](carried-emitters.md#two-statuses).
 
 The routine that hurts a creature by a type of harm puts a kind on it too (`0041dae0`):
 12 for type 0, 16 for 1, 10 for 2, 18 for 8 and 30 for 13.
@@ -343,5 +345,4 @@ nothing in the game starts it. An event or a script could name any of them.
 - The numbers that a weapon that shoots magic is given, and where the number of a hit
   effect comes from in each case.
 - The sounds that go with the effects.
-- The emitters that a cast puts on the hands of the caster.
 - Event opcodes 54 and 94, and what fills the records that launch an effect on a timer.

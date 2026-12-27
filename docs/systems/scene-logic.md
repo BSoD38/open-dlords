@@ -222,12 +222,13 @@ segment stay as they were.
 party is: the areas, the specials that wait for deaths, switches with their rings, traps as
 far as their flag, and triggers with their events. Of what an event does it does all that
 concerns flags, the records of the tables and dormant creatures, the waits, the doors of
-opcodes 5, 6, 35, 36, 47 and 105, and the moves of opcodes 42, 59 and 111. Opcode 105 is
-there for the sake of the whole, as no trigger uses it. It passes over every other
-instruction. What waits is on a queue as in the game, without its limit. What the
+opcodes 5, 6, 35, 36, 47 and 105, the moves of opcodes 42, 59 and 111, and of opcode 41 the
+[change](carried-emitters.md#an-event-changes-a-prop) that shows and hides a prop or starts
+and stops its emitter. Opcode 105 is there for the sake of the whole, as no trigger uses it.
+It passes over every other instruction. What waits is on a queue as in the game, without its limit. What the
 events cannot do themselves they hand on: the doors to move, the waypoints to open or shut
-and the creatures to put elsewhere go to the level that they are on, and where the party is
-to go goes to [the program](party-movement.md#the-game-program).
+the creatures to put elsewhere and the props to show go to the level that they are on, and
+where the party is to go goes to [the program](party-movement.md#the-game-program).
 `odl::simulation::WorldFlags` has the state flags, which the [scripts of
 characters](npc-scripts.md#state-a-script-can-read-and-write) share.
 

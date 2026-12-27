@@ -62,8 +62,9 @@ struct CarriedEmitter {
     bool operator==(const CarriedEmitter&) const = default;
 };
 
-// Nothing for a prop whose kind names no emitter that `table` has, for one whose emitter is
-// stopped, and for an emitter at a bone that the prop's model does not have.
+// Nothing for a prop whose kind names no emitter that `table` has, and for an emitter at a bone
+// that the prop's model does not have. One with `PlacedProp::emitter_stopped` does not emit until
+// an event has it do so.
 std::optional<CarriedEmitter> carried_emitter(const data::PropLightTable& table, const PlacedProp& prop,
                                               const formats::PropRecord& kind, const BonePosition& bone_position);
 

@@ -200,6 +200,8 @@ std::vector<PlacedCreature> placed_creatures_of(std::span<const formats::Terrain
 // item models. See `level::lying`.
 struct Items {
     std::vector<SceneryProp> items;
+    // Of every item that carries one, drawn or not.
+    std::vector<level::CarriedEmitter> emitters;
     // Items that the game's table does not have.
     std::size_t refused = 0;
     // Items with nothing to draw: without a model, or of a model that cannot be had.

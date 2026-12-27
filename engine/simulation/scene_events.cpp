@@ -209,7 +209,8 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.doors, level, &SentDoor::door),
             on_level(outcome_.stopped, level, std::identity{}),
             on_level(outcome_.waypoints, level, &DoorWaypoint::door),
-            on_level(outcome_.moved, level, [](const Moved& moved) { return *moved.creature; })};
+            on_level(outcome_.moved, level, [](const Moved& moved) { return *moved.creature; }),
+            on_level(outcome_.shown, level, &ShownProp::prop)};
 }
 
 bool SceneEvents::operate(SceneObjectId prop) {
@@ -402,6 +403,15 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
                 if (operand(i) > 0) {
                     outcome_.woken.push_back(SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(i))));
                 }
+            }
+            break;
+        case EventScripts::ChangeProp:
+            // shortcut: of the changes to a prop only the first, which shows and hides it
+            // (docs/systems/carried-emitters.md#an-event-changes-a-prop). Add each of the others
+            // with what it needs: collisions, opacity, what can be used.
+            if (operand(1) == 1 && operand(0) > 0) {
+                outcome_.shown.push_back(
+                    {SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(0))), operand(2) != 0});
             }
             break;
         case EventScripts::MoveActor:

@@ -186,6 +186,36 @@ RELEASE_TEST_CASE("game data: a level scene shows the objects of its level, as t
     }
 }
 
+RELEASE_TEST_CASE("game data: a level scene stops the emitters of nine gates of the shadow ruins as its events say, "
+                  "and starts one again") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        constexpr std::size_t segment = 45;
+        render::OffscreenTarget target(*graphics, picture_size);
+        scene::LevelScene scene(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+        scene::SegmentLogic logic(game.install, segment);
+        scene.load(game.levels.load(assets::LevelPlace{segment, 1}), 0.0F, &logic);
+        const auto emitting_after_a_frame = [&](const std::optional<simulation::Member>& member) {
+            scene.advance(1.0F / 30.0F, {}, member);
+            return scene.effects()->emitting();
+        };
+        const auto at_first = emitting_after_a_frame(std::nullopt);
+        const auto drawn = scene.prop_count();
+        // An area about where the party arrives sets the state that stops them. The gates are
+        // emitters without a model: none is drawn before or after.
+        const auto arrived = simulation::member_at({5120.0F, 0.0F, 0.0F});
+        CHECK(emitting_after_a_frame(arrived) == at_first - 9);
+        logic.flags().set(segment, 6, 1);
+        CHECK(emitting_after_a_frame(arrived) == at_first - 8);
+        CHECK(scene.prop_count() == drawn);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: the overworld scene has the blocks around the camera, with what is on them") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();

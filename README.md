@@ -110,6 +110,7 @@ module includes a header of a module it does not use.
 - [How the game's effects light what is around them](docs/systems/effect-lights.md)
 - [How the game draws its effects](docs/systems/effect-drawing.md)
 - [What launches an effect](docs/systems/effect-launching.md)
+- [The emitters that items and creatures carry, and the changes to a prop](docs/systems/carried-emitters.md)
 - [Monsters and items: where the game puts them, and what a monster wears](docs/systems/monsters-and-items.md)
 - [NPC script behaviour](docs/systems/npc-scripts.md)
 - [Treasure and shop stock](docs/systems/treasure.md)

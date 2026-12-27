@@ -88,8 +88,8 @@ public:
     std::vector<PlacedProp> usable_props() const;
     // Has the member use one. What it does not set off in the game turns on and off all the same.
     void use(std::uint32_t object);
-    // Of those that can be drawn.
-    std::size_t prop_count() const { return first_monster_; }
+    // Of those that are drawn now.
+    std::size_t prop_count() const;
     std::size_t monster_count() const { return first_item_ - first_monster_; }
     std::size_t item_count() const { return end_of_items_ - first_item_; }
     // Whether a monster wears or holds anything.
@@ -147,6 +147,18 @@ private:
         std::size_t model = 0;
         std::size_t second_model = 0;
     };
+    // What an event shows and hides of a prop: the emitter of one that carries one, the model of
+    // any other.
+    struct Showable {
+        // Its number among the objects of the level.
+        std::uint32_t object = 0;
+        // Its index in `objects_`. Nothing for one without a model.
+        std::optional<std::size_t> drawn_as = std::nullopt;
+        bool shown = true;
+        std::optional<level::CarriedEmitter> emitter = std::nullopt;
+        // While it emits.
+        std::optional<effects::Emitters::Id> emitting = std::nullopt;
+    };
     // An object that a monster wears or holds.
     struct Piece {
         // The index in `objects_` of the monster.
@@ -175,6 +187,7 @@ private:
     void place(const ActingMonster& monster);
     bool is_seen(const ActingMonster& monster) const;
     void show_active_props();
+    void show_what_events_say();
     void give_own_poses();
     // Null for a prop that never moves.
     const simulation::ActiveProp* active_prop(std::uint32_t object) const;
@@ -236,6 +249,8 @@ private:
     // By the renderer's index of each model that has any.
     std::unordered_map<std::size_t, model::AnimationSet> animations_;
     std::vector<PlacedProp> placed_props_;
+    // One for each prop of the level.
+    std::vector<Showable> showable_props_;
     std::vector<ActiveModels> active_props_;
     std::vector<ActingMonster> acting_monsters_;
     std::vector<Piece> pieces_;

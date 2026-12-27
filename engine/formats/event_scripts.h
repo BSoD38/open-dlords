@@ -37,6 +37,7 @@ struct EventScripts {
         OpenDoors = 35,
         ShutDoors = 36,
         WakeCreatures = 37,
+        ChangeProp = 41,
         ChangeSegment = 42,
         JumpIfPartyInArea = 43,
         MoveDoor = 47,

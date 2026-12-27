@@ -72,6 +72,11 @@ void Effects::remove_emitter(effects::Emitters::Id id) {
     effects_.emitters().stop(id);
 }
 
+std::size_t Effects::emitting() const {
+    return static_cast<std::size_t>(std::ranges::count_if(
+        effects_.emitters().alive(), [](const effects::Emitter& emitter) { return emitter.seconds_left > 0.0F; }));
+}
+
 void Effects::clear() {
     effects_.clear();
     flickers_.clear();

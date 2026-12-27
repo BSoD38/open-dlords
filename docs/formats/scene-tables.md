@@ -262,14 +262,18 @@ read so far:
 | 25 | Store a weather, from clear to rain and snow, that [nothing reads](../systems/sky-drawing.md#the-steam-releases-sky-of-models) | weather |
 | 35, 36 | Open, shut two doors together | door, door, speed, waypoint, sound |
 | 37 | [Wake](../systems/creature-behaviour.md#waking) dormant creatures | up to four object ids, 0 for none |
+| 41 | [Change a prop](../systems/carried-emitters.md#an-event-changes-a-prop): show or hide it, stop or start its emitter, fade it and more | prop, change, value, second number |
 | 42 | Go to another segment | segment, level, switch, its position, area, x, y, z |
 | 43 | Jump if every player character slot in use is inside an area | area |
 | 47 | Move a door a limited way | door, speed, waypoint, distance, distance so far, direction, sound |
 | 55 | Run a trigger, unless the argument is 0 | trigger |
 | 59 | Put the actor elsewhere | x, y, z, level, onto the ground |
+| 88 | Say whether a prop can be used | prop, 0 for one that cannot |
 | 104 | Turn the [random encounters](segment-table.md#the-random-encounters) on or off, and give a level another table of them | 1 for on and 0 for off, table, level; −1 leaves either as it is |
 | 105 | Move a door while a state flag is set | door, speed, flag, direction, sound |
+| 110 | Say whether an item that an event placed can be used | its slot, 0 for one that cannot |
 | 111 | Put the whole party elsewhere | x, y, z, level, onto the ground |
+| 112 | Swap in the second model of a prop, as for a crate that breaks | prop |
 
 The door instructions take time: the game moves the door a little each frame until it has
 arrived (`0045ae10`), as [scene-logic.md](../systems/scene-logic.md#doors) describes. The
@@ -348,7 +352,7 @@ release.
 
 ## Open points
 
-- The other 75 event opcodes in use.
+- The other 71 event opcodes in use.
 - The table of door sounds.
 - What the trap level feeds into.
 - Switch flags `0x04` and `0x40`.

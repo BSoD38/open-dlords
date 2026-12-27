@@ -344,7 +344,8 @@ What is not there yet:
   creatures that notice each other.
 
 Props the game makes without drawing them, or switched off, are not drawn, but for the
-emitter of one that is switched off. A prop whose model the install has no file for is
+emitter of one that is switched off. An [event](systems/carried-emitters.md#an-event-changes-a-prop)
+shows one of the first sort, and hides it again. A prop whose model the install has no file for is
 skipped, and the viewer says how many: the Steam release has such props in its level
 `BSP_BLANK`.
 
@@ -572,8 +573,12 @@ column of shadow, for the props of a level and for those of the overworld's load
 ([formats/prop-lights.md](formats/prop-lights.md#the-emitter-of-a-kind)). A level's emitters
 are run for 3 seconds before its first frame, and those of a block of the overworld as it is
 loaded, as the game runs each when it makes its prop. A prop that starts switched off shows
-its emitter without its model, and one that its level's record hides has none. The emitters
-stay when the props are hidden with their key; `--no-props` leaves them out with the props.
+its emitter without its model, and one that its level's record hides has its emitter stopped
+until an event starts it. An item that lies in a level or on the overworld has the emitter
+that the game gives it, stars or smoke
+([systems/carried-emitters.md](systems/carried-emitters.md#an-item-that-lies-in-the-world)).
+The emitters stay when the props are hidden with their key; `--no-props` leaves them out
+with the props.
 
 `--emit` with the number of a kind of the [effect table](formats/effect-table.md), 0 to 89,
 makes an emitter of that kind 2,048 world units ahead of the camera, or where something
@@ -614,8 +619,7 @@ What is not there yet:
 
 - The kinds of effect that need creatures
   ([systems/effect-drawing.md](systems/effect-drawing.md#every-kind-of-effect)).
-- The emitter of a prop being stopped and started as an event hides and shows the prop,
-  and the emitters of items and creatures.
+- The emitters of creatures, and the other changes that an event makes to a prop.
 - Props and creatures stopping what flies, which goes through them.
 
 ## The camera

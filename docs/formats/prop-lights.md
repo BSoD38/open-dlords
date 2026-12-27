@@ -211,7 +211,12 @@ Such an emitter is not as one that an [effect](../systems/effect-drawing.md) mak
 A kind with flag `0x40000` [starts switched off](level.md#props). With an emitter that means
 that the prop's model is not drawn, and the emitter emits all the same (`0050bc10`). The
 game stops the emitter of a prop that its level's record hides (`005100c0`, `0050bae0`), and
-starts it when something shows the prop (`004a7f90`).
+starts it when [an event shows the prop](../systems/carried-emitters.md#the-changes)
+(`004a7f90`).
+
+The game makes emitters of this sort for other things too: an item that lies in the world,
+and the hand or the weapon of a creature
+([carried-emitters.md](../systems/carried-emitters.md)).
 
 One kind, 26, gets its emitter only one time in two, at one of two bones, both by the
 game's random numbers. Neither release places a prop of that kind in a level or on the
@@ -380,11 +385,9 @@ Imported files are original data and stay out of the repository.
 
 ## Open points
 
-- The other routines that make an emitter of this sort (`0053b260`, `00529520`, `004a7f90`),
-  among them the one for an item that lies in the world. They were not read.
 - The number 32 or 0 that every light is made with.
-- One more routine (`004575d0`, Steam `0046f3f0`) keeps a light and paints one, with numbers
-  it computes. It was not read.
+- The routine that runs events (`004575d0`, Steam `0046f3f0`) keeps a light and paints one,
+  with numbers it computes. The opcode that does so was not read.
 - The bone's position is taken once, as the prop is made. Whether the game moves the light
   of a prop that moves afterwards was not read.
 - How the game dims the sun of one gate by the player's position, in a segment with terrain.

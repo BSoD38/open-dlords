@@ -573,7 +573,7 @@ TEST_CASE("carried_emitter is the emitter that a prop's record names, where the 
               level::CarriedEmitter{{10, -12, 30}, table.emitter_setups[1]});
         CHECK(!level::carried_emitter(table, prop, kind, no_bones));
     }
-    SUBCASE("none for a record that names none or one that the table lacks, and for a prop whose emitter is stopped") {
+    SUBCASE("none for a record that names none or one that the table lacks; a stopped one is there to be started") {
         kind.emitter = 0;
         CHECK(!level::carried_emitter(table, prop, kind, no_bones));
         kind.emitter = 3;
@@ -581,6 +581,6 @@ TEST_CASE("carried_emitter is the emitter that a prop's record names, where the 
         kind.emitter = 1;
         CHECK(level::carried_emitter(table, prop, kind, no_bones));
         prop.emitter_stopped = true;
-        CHECK(!level::carried_emitter(table, prop, kind, no_bones));
+        CHECK(level::carried_emitter(table, prop, kind, no_bones));
     }
 }

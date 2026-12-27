@@ -213,8 +213,8 @@ numbers.
 ## An item
 
 The loader hands an `I` record to the routine that makes an item lie in the world
-(`0050e1b0`; Steam `00531a40`), with its number, its position, its three angles and its
-first option byte.
+(`0050e1b0`; Steam `00531a40`), with its number, its position, its three angles and no
+flags.
 
 - The number is an item's, from 1 to the number of items of the
   [item table](../formats/item-table.md).
@@ -224,15 +224,22 @@ first option byte.
 - It lies at the record's position, rotated by all three of its angles, as a
   [prop](model-drawing.md#the-transform-of-a-prop) is.
 
+Whatever calls the routine gives it flags:
+
 | Flag | Meaning |
 |---|---|
 | `0x01` | The item is set down. On the overworld only one whose height is exactly 0, which then lies 128 units over the ground. In a level it comes to rest one world unit over where an object is [set down](#setting-an-object-down) |
 | `0x02` | In a level, an item that is set down may end higher than it is stored. Without the flag such an item is put back where it is stored |
 
-No item that a level places has flag `0x01`, so each lies where it is stored. The overworld's
-items are made with both flags (`00510660`), but for two records of the list that the code
-names by their id and number, which are made with none. All six are stored at a height of
-their own, on tables and floors of what is built there.
+The loader of a level gives none (`005100c0`; Steam `005352a0`), so each item of a level
+lies where it is stored. What it reads of the record's first option byte is bit `0x02`,
+which gives the item [a column of smoke](carried-emitters.md#an-item-that-lies-in-the-world).
+The overworld's items are made with both flags (`00510660`), but for two records of the list
+that the code names by their id and number, which are made with none. All six are stored at
+a height of their own, on tables and floors of what is built there.
+
+An item of some models, and a few items by their number, lie with a particle emitter over
+them: [carried-emitters.md](carried-emitters.md#an-item-that-lies-in-the-world).
 
 ## What the code here does
 
@@ -249,8 +256,9 @@ their own, on tables and floors of what is built there.
   place looks the same each time it is loaded.
 - `resting_position` is where an object comes to rest in a level, by the three steps above.
   The props of a level are set down by it as well.
-- `lying` makes an item of its number, and `set_down_in_a_level` is the rule of its flags.
-  `placed_items` does both for the items of a level.
+- `lying` makes an item of its number, with the emitter that the game gives it, and
+  `set_down_in_a_level` is the rule of its flags. `placed_items` makes the items of a level,
+  each where it is stored.
 
 `odl::terrain::placed_monsters_of` and `placed_items_of` do the same for the part of the
 overworld's list that lies on a block, with the height of the ground for the monsters that
@@ -303,7 +311,6 @@ dimensions of the one texture of the body that it replaces.
   extends below its origin by about as much as the hull is offset above the floor
   ([level.md](../formats/level.md#props)).
 - The fading in of a monster, and on the overworld the fading of both with distance.
-- An emitter that an item's kind may carry.
 - A monster of a level that is placed outside the level on its segment's terrain. The code
   here sets every monster of a level down in the level.
 - The creature numbers that the game gives: counted on through the levels of a segment,
