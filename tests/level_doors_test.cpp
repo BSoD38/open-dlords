@@ -198,3 +198,57 @@ TEST_CASE("placements gives every model of a level its transform, those that are
     CHECK_THROWS_AS(level::placements(bsp, doors, std::vector<float>{16.0F}), std::invalid_argument);
     CHECK_THROWS_AS(level::placements(level_of(world, 2), doors, std::vector<float>{16.0F, 256.0F}), std::out_of_range);
 }
+
+TEST_CASE("the doors of a level open and shut together, and are on their way until all have arrived") {
+    const auto bsp = level_of(world);
+    const Door slides{1, 0, Door::Kind::Sliding, 1, 40.0F, {}};
+    const Door further{2, 0, Door::Kind::Sliding, 1, 80.0F, {}};
+    level::MovingDoors doors(bsp, {slides, further}, 0.0F);
+    const auto heights = [&] {
+        return std::vector{doors.placements()[1].translation.y, doors.placements()[2].translation.y};
+    };
+    // They move 4 units in 35 ms.
+    constexpr float step = 0.035F;
+    REQUIRE(doors.placements().size() == 3);
+    CHECK(!doors.update(step));
+    doors.open(true);
+    CHECK(doors.are_open());
+    CHECK(doors.moving());
+    CHECK(doors.update(step * 5.0F));
+    CHECK(heights() == std::vector{20.0F, 20.0F});
+    CHECK(!doors.update(0.0F));
+    CHECK(doors.update(step * 10.0F));
+    CHECK(heights() == std::vector{40.0F, 60.0F});
+    CHECK(doors.update(step * 10.0F));
+    CHECK(doors.moving());
+    CHECK(!doors.update(step * 10.0F));
+    CHECK(!doors.moving());
+    CHECK(heights() == std::vector{40.0F, 80.0F});
+    doors.open(false);
+    CHECK(doors.update(step * 100.0F));
+    CHECK(heights() == std::vector{0.0F, 0.0F});
+}
+
+TEST_CASE("doors can start open, and one that rotates endlessly does so while they are") {
+    const auto bsp = level_of(world);
+    const auto endless = turning(1, 1024.0F);
+    level::MovingDoors doors(bsp, {endless}, 1.0F);
+    CHECK(doors.are_open());
+    CHECK(!doors.moving());
+    const auto at_first = doors.placements()[1];
+    CHECK(at_first == level::MovingDoors(bsp, {endless}, 0.0F).placements()[1]);
+    CHECK(doors.update(0.35F));
+    CHECK(!doors.moving());
+    const auto later = doors.placements()[1];
+    CHECK(later != at_first);
+    doors.open(false);
+    CHECK(!doors.update(0.35F));
+    CHECK(doors.placements()[1] == later);
+
+    const Door slides{1, 0, Door::Kind::Sliding, 1, 40.0F, {}};
+    CHECK(level::MovingDoors(bsp, {slides}, 0.5F).placements()[1].translation.y == 20.0F);
+    level::MovingDoors none(bsp, {}, 1.0F);
+    CHECK(none.placements().empty());
+    none.open(false);
+    CHECK(!none.moving());
+}

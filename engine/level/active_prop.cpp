@@ -1,0 +1,74 @@
+#include "engine/level/active_prop.h"
+
+#include "engine/level/prop_animation.h"
+
+#include <cstdint>
+#include <utility>
+
+namespace odl::level {
+
+namespace {
+
+bool has(const PropModel& model, std::uint8_t animation) { return model.animations->find(animation) != nullptr; }
+
+} // namespace
+
+ActiveProp::ActiveProp(const ModelledProp& made) : made_(made), moves_(made.model.loops()) {
+    const auto& animations = *made_.model.animations;
+    if (animations.first) {
+        playback_.play(animations, *animations.first, 0.0);
+    }
+}
+
+bool ActiveProp::can_turn() const {
+    return made_.second_model || has(made_.model, prop_animation::on) || has(made_.model, prop_animation::turning_on);
+}
+
+// By the actions that open and shut it, or straight to how it is then where the model has no
+// animation in between. The game never mends what shows its second model.
+void ActiveProp::turn(bool on, double now) {
+    on_ = on;
+    changed_ = true;
+    turned_ = on || !made_.second_model;
+    if (!turned_) {
+        playback_ = {};
+        moves_ = made_.model.loops();
+        return;
+    }
+    const auto& model = shown();
+    const auto animation = on ? prop_animation::turning_on : prop_animation::turning_off;
+    const auto action = on ? PropAction::TurnOn : PropAction::TurnOff;
+    const auto without = on ? PropAction::StayOn : PropAction::StayOff;
+    act(playback_, *model.animations, has(model, animation) ? action : without, made_.prop.kind, now);
+    update(now);
+}
+
+void ActiveProp::update(double now) {
+    if (!turned_) {
+        return;
+    }
+    const auto& animations = *shown().animations;
+    playback_.update(now);
+    moves_ = !playback_.holds_still(animations);
+    const auto* playing = playback_.find(model::Playback::Role::Base);
+    // Back in the pose that its model is in by itself.
+    if (!on_ && !moves_ && playing != nullptr && playing->number == animations.first) {
+        turned_ = false;
+        moves_ = made_.model.loops();
+    }
+}
+
+std::optional<SolidProp> ActiveProp::solid(double now) const {
+    if (shows_second_model()) {
+        return std::nullopt;
+    }
+    const auto& [drawable, animations, sphere] = made_.model;
+    const auto pose = turned_ ? model::pose_at(*drawable, *animations, playback_, now)
+                      : made_.model.loops() ? drawable->pose(&*drawable->animation, static_cast<float>(now))
+                                            : drawable->initial_pose();
+    return solid_prop(made_.kind, made_.prop.position, *drawable, pose, made_.prop.transform);
+}
+
+bool ActiveProp::take_changed() { return std::exchange(changed_, moves_) || moves_; }
+
+} // namespace odl::level

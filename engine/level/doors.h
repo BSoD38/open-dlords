@@ -63,4 +63,32 @@ std::vector<Door> doors_of(const formats::LevelBsp& bsp);
 std::vector<ModelPlacement> placements(const formats::LevelBsp& bsp, std::span<const Door> doors,
                                        std::span<const float> positions);
 
+// The doors of a level where they are at the moment.
+// shortcut: they open and shut all at once, at the speed that most of the game's triggers give
+// one; have each go by itself, and mind who stands in its way, once events move them.
+class MovingDoors {
+public:
+    MovingDoors() = default;
+    // `open` goes from 0 for shut to 1. The level has to outlive it.
+    MovingDoors(const formats::LevelBsp& bsp, std::vector<Door> doors, float open);
+
+    void open(bool wanted);
+    bool are_open() const { return open_; }
+    // Whether any is still on its way. One that rotates endlessly never arrives, and does not count.
+    bool moving() const { return moving_; }
+    // False when none has moved.
+    bool update(float seconds);
+
+    // None for a level without doors.
+    const std::vector<ModelPlacement>& placements() const { return placements_; }
+
+private:
+    const formats::LevelBsp* bsp_ = nullptr;
+    std::vector<Door> doors_;
+    std::vector<float> positions_;
+    std::vector<ModelPlacement> placements_;
+    bool open_ = false;
+    bool moving_ = false;
+};
+
 } // namespace odl::level

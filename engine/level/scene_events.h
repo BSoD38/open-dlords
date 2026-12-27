@@ -43,7 +43,10 @@ public:
     // What the events have done to the objects of the segment.
     struct Outcome {
         std::vector<formats::SceneObjectId> woken;
+        // The props that turn on or off with their switches.
         std::vector<SwitchedProp> switched;
+        // The props whose traps have been dealt with, or have turned out harmless.
+        std::vector<formats::SceneObjectId> opened;
     };
 
     // `scripts` and `flags` have to outlive it.
@@ -53,10 +56,10 @@ public:
     // whether a creature is dead or no longer there.
     void update(std::int32_t level, std::span<const Occupant> occupants,
                 const std::function<bool(formats::SceneObjectId)>& gone);
-    // The member of the party uses a prop, and with it whatever trap it has. False when it is no
-    // switch: only the outcome tells how one that is one stands.
+    // The member of the party uses a prop, and with it the trap that it has the first time. False
+    // when it is no switch either.
     bool operate(formats::SceneObjectId prop);
-    // Whether that is a switch or has a trap.
+    // Whether that is a switch or has a trap that has not been dealt with.
     bool can_operate(formats::SceneObjectId prop) const;
     // What has happened since the last call.
     Outcome take_outcome() { return std::exchange(outcome_, {}); }

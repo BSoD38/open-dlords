@@ -1,7 +1,11 @@
 #pragma once
 
+#include "engine/formats/data_tables.h"
 #include "engine/formats/event_scripts.h"
 #include "engine/formats/image.h"
+#include "engine/formats/npc_pak.h"
+#include "engine/level/character_script.h"
+#include "engine/level/creatures.h"
 #include "engine/level/scene_events.h"
 #include "engine/level/water.h"
 
@@ -32,6 +36,12 @@ struct SceneLogic {
 };
 // None, with a word on why, when a file of it cannot be read.
 std::optional<SceneLogic> scene_logic(const std::filesystem::path& game_dir, std::size_t segment);
+
+// The script of a creature that acts. None, with a word on why, when it cannot be read, and none
+// for a creature or a game without one.
+std::optional<odl::level::CharacterScript> script_of(const odl::level::Creature& creature,
+                                                     const odl::formats::MonsterRecord& kind,
+                                                     const std::optional<odl::formats::NpcPak>& scripts);
 
 // Water that reflects the environment map of that name, or the one the game starts with where
 // the name is empty. None, with a word on why, when a texture cannot be read.

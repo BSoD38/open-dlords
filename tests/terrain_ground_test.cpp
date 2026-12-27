@@ -1,6 +1,7 @@
 #include "engine/formats/byte_reader.h"
 #include "engine/terrain/day.h"
 #include "engine/terrain/ground.h"
+#include "engine/terrain/land.h"
 #include "engine/terrain/rules.h"
 
 #include <doctest/doctest.h>
@@ -11,6 +12,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <vector>
 
 using namespace odl;
@@ -586,4 +588,46 @@ TEST_CASE("the fog of a longer view distance starts and ends as many times as fa
     CHECK(terrain::stretched(fog, 4.0F) == level::Fog{fog.colour, 102400.0F, 261600.0F, 102400.0F, 261600.0F});
     CHECK(terrain::stretched(fog, 0.5F) == level::Fog{fog.colour, 12800.0F, 32700.0F, 12800.0F, 32700.0F});
     CHECK(terrain::stretched(fog, 1.0F) == fog);
+}
+
+TEST_CASE("the land has each block's ground where the block is, read once") {
+    constexpr float side = formats::Terrain::block_size;
+    constexpr std::size_t second_of_the_third_row = 2 * formats::Terrain::blocks_per_side + 1;
+    std::vector<std::size_t> read;
+    const terrain::Land land([&](std::size_t block) {
+        read.push_back(block);
+        if (block == 0) {
+            throw std::runtime_error("it cannot be read");
+        }
+        auto tree = bare_tiles();
+        tree.tiles[0].water = true;
+        return terrain::Land::Block{sloping_grid(), tree};
+    });
+    CHECK(terrain::Land::block_at(side * 1.5, side * 2.1) == second_of_the_third_row);
+    CHECK(terrain::Land::block_at(-5.0, 1e9) == 15 * formats::Terrain::blocks_per_side);
+
+    CHECK(land.height_at(side + 7 * 1024.0, 2 * side + 12 * 1024.0) == double{height_at(7, 12)});
+    CHECK(land.shade_at(128 + 7, 256 + 12) == shade_at(7, 12));
+    CHECK(!land.shade_at(-1, 0));
+    CHECK(!land.shade_at(0, 128 * 16));
+    // The first tile's water is 500 over the ground and more.
+    CHECK(land.under_water({side + 1024.0F, 400.0F, 2 * side + 1024.0F}));
+    CHECK(!land.under_water({side + 1024.0F, 600.0F, 2 * side + 1024.0F}));
+    CHECK(!land.under_water({side + 9 * 1024.0F, -400.0F, 2 * side + 1024.0F}));
+    CHECK(read == std::vector{second_of_the_third_row});
+
+    CHECK(land.height_at(1000.0, 1000.0) == 0.0);
+    CHECK(!land.under_water({1000.0F, -10.0F, 1000.0F}));
+    CHECK(read == std::vector<std::size_t>{second_of_the_third_row, 0});
+
+    SUBCASE("a creature high over the ground is on a prop as long as the props are not there") {
+        level::Obstacles obstacles;
+        const formats::Vec3 high{side + 1024.0F, 5000.0F, 2 * side + 1024.0F};
+        const formats::Vec3 low{high.x, 500.0F, high.z};
+        const auto ground = static_cast<float>(land.height_at(high.x, high.z));
+        CHECK(land.floor_under(high, obstacles) == 5000.0F);
+        CHECK(land.floor_under(low, obstacles) == ground);
+        obstacles.set_props(second_of_the_third_row, {});
+        CHECK(land.floor_under(high, obstacles) == ground);
+    }
 }

@@ -1,0 +1,62 @@
+#pragma once
+
+#include "engine/data/action_table.h"
+#include "engine/formats/data_tables.h"
+#include "engine/level/acting_creature.h"
+#include "engine/level/character_script.h"
+#include "engine/level/creatures.h"
+#include "engine/level/obstacles.h"
+#include "engine/model/playback.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <random>
+#include <set>
+
+namespace odl::level {
+
+// Whether a creature is ever more than a body: awake, or to be woken.
+bool acts(const Creature& creature);
+
+// A creature that acts, and what it plays.
+class Actor {
+public:
+    // The table has to outlive it.
+    Actor(const Creature& creature, const formats::MonsterRecord& kind, std::optional<CharacterScript> script,
+          const data::ActionTable& actions);
+
+    // Has it play what it is doing, once its model is there. The animations have to outlive it.
+    // `radius` is that of its bounding sphere, in world units.
+    void start(const model::AnimationSet& animations, float radius, double now);
+    // Has it go on for the last `seconds` before `now`.
+    void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
+                const std::optional<Member>& member);
+
+    // The numbers of the animations that it may play.
+    const std::set<std::uint8_t>& animations() const { return numbers_; }
+    // Null while it is in its model's pose, as creatures that only stand are.
+    const model::Playback* playing() const { return playback_ == as_made_ ? nullptr : &playback_; }
+    bool is_seen() const { return !life.hidden() && !life.gone(); }
+    formats::Vec3 middle() const;
+    // Puts it among the obstacles where it is, or takes it from them.
+    void stand_in_the_way(Obstacles& obstacles) const;
+
+    Creature creature;
+    ActingCreature life;
+    // Whether it has moved, appeared or vanished since somebody last cleared this.
+    bool moved = false;
+
+private:
+    const data::ActionTable* actions_;
+    const model::AnimationSet* animations_;
+    std::set<std::uint8_t> numbers_;
+    // The action that it does or did last, and when that comes to its end, for one that does.
+    std::size_t action_ = 0;
+    std::optional<double> done_at_;
+    model::Playback playback_;
+    model::Playback as_made_;
+    std::minstd_rand random_;
+};
+
+} // namespace odl::level

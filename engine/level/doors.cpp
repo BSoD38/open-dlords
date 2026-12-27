@@ -171,4 +171,47 @@ std::vector<ModelPlacement> placements(const LevelBsp& bsp, std::span<const Door
     return made;
 }
 
+MovingDoors::MovingDoors(const formats::LevelBsp& bsp, std::vector<Door> doors, float open)
+    : bsp_(&bsp), doors_(std::move(doors)), open_(open >= 1.0F) {
+    for (const auto& door : doors_) {
+        positions_.push_back(door.rotates_endlessly() ? 0.0F : door.open_at * open);
+    }
+    if (!doors_.empty()) {
+        placements_ = level::placements(bsp, doors_, positions_);
+    }
+}
+
+void MovingDoors::open(bool wanted) {
+    open_ = wanted;
+    moving_ = !doors_.empty();
+}
+
+bool MovingDoors::update(float seconds) {
+    const bool turning = open_ && std::ranges::any_of(doors_, &Door::rotates_endlessly);
+    if (seconds <= 0.0F || !(moving_ || turning)) {
+        return false;
+    }
+    constexpr float speed = 4.0F;
+    const float amount = speed * seconds / seconds_per_door_speed;
+    bool moved = false;
+    moving_ = false;
+    for (std::size_t i = 0; i < doors_.size(); ++i) {
+        const auto& door = doors_[i];
+        const bool endless = door.rotates_endlessly();
+        if (endless && !open_) {
+            continue;
+        }
+        const float position =
+            open_ ? door.nearer_open(positions_[i], amount) : door.nearer_shut(positions_[i], amount);
+        const bool goes_on = position != positions_[i];
+        moved = moved || goes_on;
+        moving_ = moving_ || (goes_on && !endless);
+        positions_[i] = position;
+    }
+    if (moved) {
+        placements_ = level::placements(*bsp_, doors_, positions_);
+    }
+    return moved;
+}
+
 } // namespace odl::level

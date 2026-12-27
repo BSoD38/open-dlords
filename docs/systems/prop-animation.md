@@ -153,10 +153,15 @@ It does not touch the animation.
   it is not computed again.
 - `odl::level::play_of` is the table of actions with the four eased kinds, and `act` has a
   `Playback` do one. `PlacedProp::second_model` is the second model of a prop's kind.
+- `odl::level::ActiveProp` is a prop of a level that turns on and off or moves by itself. It
+  turns on with action 19 where the model has 101 and with 20 where it has 102 alone, and
+  back with 21 or 18 likewise. A prop with a second model shows that one while it is on, and
+  creatures no longer collide with it then.
+- `odl::level::Simulation` turns the props that the [scene
+  logic](scene-logic.md#what-the-code-here-does) says: switches with their rings, and
+  containers once they are opened.
 - The [viewer](../viewer.md#levels) loops the animation that each prop starts in, in a level
-  and over the overworld, all props of a model in one pose. In a level it can turn a prop on
-  and off: with action 19 where the model has 101 and 20 where it has 102 alone, and back
-  with 21 or 18 likewise. A prop with a second model shows that one while it is on.
+  and over the overworld, all props of a model in one pose.
 
 71 kinds of 1.5C and 69 of the Steam release can be turned on so, and 1,178 and 1,180 props
 of their levels are of them.
@@ -164,10 +169,9 @@ of their levels are of them.
 It does not do:
 
 - The rest pose of the records with flag `0x200000`.
-- What asks for an action: the switches and their rings, containers, events, the device
-  that turns a prop, and the traps' hits. The viewer's keys stand in for them, and it makes
-  whole again what it broke, which the game never does.
-- The radius and the bounds that the game gives a prop once it shows its second model.
+- The rest of what asks for an action: a blow of the party, events, the device that turns a
+  prop, and the traps' hits. The viewer's keys stand in for them, and it makes whole again
+  what it broke, which the game never does.
 
 ## Open points
 

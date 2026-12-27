@@ -188,7 +188,9 @@ with nothing.
 **Props** are solid in the levels and on the overworld (`00542dd0`, `004d1a50`): a kind with
 [flag `0x800`](../formats/data-tables.md#d6propdat) as an upright cylinder of its radius,
 which is taken times 0.7 as well, any other by the triangles of its model (`004684a0`), but
-for the meshes and models named `NOCOLL_`. Nothing collides with a kind with flag `0x80000`.
+for the meshes and models named `NOCOLL_`. Nothing collides with a kind with flag `0x80000`,
+nor with a prop once it shows its [second model](prop-animation.md#the-second-model), as a
+broken crate does.
 What reaches no more than a step of 768 units over the creature's feet does not stop it. So a
 creature walks over a bridge and on the floors of a house, which are props on the overworld.
 
@@ -251,6 +253,11 @@ draws a number and names the next waypoint.
   a segment, whose events wake creatures.
 - `odl::level::ActingCreature` puts them together: it wakes, notices, goes after its target,
   and says which action starts when.
+- `odl::level::Actor` is a creature with that and the animations it plays, and
+  `odl::level::Simulation` has all those of a level or of the overworld, with the props, the
+  doors and the scene logic.
+- `odl::terrain::Land` has the ground and the water of the whole overworld, each block read
+  when something on it is first asked for.
 - `placed_creatures` tells which monsters are dormant, and with which action each starts,
   and `odl::terrain::placed_creatures_of` does so for the overworld.
 - `odl::level::solid_triangles` gives the triangles of a prop that creatures collide with,
@@ -288,8 +295,9 @@ Not as in the game:
 - A creature without a way to where its script sends it stays, and looks again each second.
 - A creature forgets somebody it has no way to only when it does not notice them just then.
   In the game it would forget them and notice them again, over and over.
-- The waypoints at doors are open while the viewer's doors are, all at once, and creatures
-  see and walk through the doors as those stand.
+- The doors of a level open and shut all at once, and the waypoints at them with them.
+  Creatures see and walk through the doors as those stand. In the game an event opens each
+  door by itself, and some doors stop for who is in their way or push them.
 - Where a prop that moves is, creatures learn ten times a second, and as often they look
   whether anything is between them and the member of the party.
 

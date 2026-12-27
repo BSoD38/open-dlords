@@ -12,6 +12,8 @@ record sizes, and its run-time routines were not compared.
 | Run triggers whose state flag changed | `0045c090` |
 | Run an event | `004575d0` |
 | Resume an event after a timed action | `00456190` |
+| Find what a creature can use | `00442700`, `00494bf0` |
+| Open a prop | `0053c3a0` |
 | Operate a switch | `00454d50` |
 | Set a switch and its ring | `00454830`, `00454a20` |
 | Does a creature carry an item | `0044c3a0` |
@@ -77,12 +79,22 @@ counts as a change.
 Every trigger takes part, including those that areas and switches run, so all of them hold
 a flag number. Those with no flag of their own hold 0, a flag nothing writes.
 
+## Using a prop
+
+A member of the party can use any prop near them whose
+[record](../formats/data-tables.md) has flag `0x04` (`00417b50`), and it need not be drawn:
+75 of the 368 switches of the levels never are, such as the lock of a door. The reach is
+2,048 world units, and 4,096 to speak to a character. Of those in reach with a clear line to
+them, the game takes the one with the smallest sum of distance and angle from where the
+member looks.
+
+The prop then does what its records say: its [trap](#traps) first, as long as that is
+armed, or else its [switch](#switches). Nothing comes of using one with neither. That goes
+for 19 of the 324 chests of 1.5C's levels, which never open.
+
 ## Switches
 
-A switch record ties a prop to a state flag or a trigger. A member of the party can use any
-prop near them whose [record](../formats/data-tables.md) has flag `0x04` (`00417b50`), and it
-need not be drawn: 75 of the 368 switches of the levels never are, such as the lock of a
-door. When a creature operates the prop:
+A switch record ties a prop to a state flag or a trigger. When a creature operates the prop:
 
 1. A disabled switch does nothing.
 2. If the switch has a key and is not unlocked for good, the user must carry the key item.
@@ -123,8 +135,9 @@ parameters, and a record marked as wearing out gives way after going off more th
 its level.
 
 When the trap is dealt with, the state flag is set and the prop does what it is for,
-according to its `D6PROP.DAT` record: a container (flag `0x10` at offset 0x20) drops the
-treasure record beside it, and a switch prop (flag `0x01`) is operated.
+according to its `D6PROP.DAT` record: a container (flag `0x10` at offset 0x20) opens and
+drops the treasure record beside it, and a switch prop (flag `0x01`) is operated. The record
+is done with then: it sets its flag once, and what has opened stays open.
 
 ## Events
 
@@ -148,13 +161,21 @@ each event, kept in `EVENTS.DCL`, says what it is for; `dltool events` prints th
 
 ## What the code here does
 
-`odl::level::SceneEvents` runs the logic of one segment on the level that is shown: its
+`odl::level::SceneEvents` runs the logic of one segment on one of its levels: the
 areas, the specials that wait for deaths, switches with their rings, traps as far as their
 flag, and triggers with their events. Of what an event does it does all that concerns flags,
 the records of the tables and dormant creatures. An event goes on at once where the game
 would wait, and passes over every other instruction. `odl::level::WorldFlags` has the state
 flags, which the [scripts of characters](npc-scripts.md#state-a-script-can-read-and-write)
 share.
+
+`odl::level::Simulation` is a level or the overworld with all that goes on in it: the scene
+logic, the [creatures](creature-behaviour.md#what-the-code-here-does), the
+[props](prop-animation.md#what-the-code-here-does) that turn or move and the
+[doors](level-drawing.md#doors). It wakes the creatures, turns the props and opens the
+containers that the scene logic says, and `use` has a member of the party use a prop. Which
+prop that is, it leaves to the caller. A long frame is run in steps of a thirtieth of a
+second.
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 

@@ -116,6 +116,9 @@ struct SceneSwitches {
     };
 
     struct Switch {
+        // Of `flags`: its prop turns on and off with it.
+        static constexpr std::uint8_t turns_prop = 0x01;
+
         SceneObjectId object;
         // The next switch of a ring that changes together, or 0.
         std::uint32_t next = 0;
@@ -144,6 +147,7 @@ struct SceneTraps {
         SceneObjectId object;
         // One bit per effect. The game picks one of the set bits; effect 0 does nothing.
         std::uint32_t effects = 0;
+        // Not yet dealt with.
         bool armed = false;
         std::int16_t treasure = 0; // D6TREAS.DAT record, 0 for none
         std::int16_t state = 0;    // above 0: the state flag set once the trap is dealt with

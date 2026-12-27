@@ -201,10 +201,10 @@ again: a chest opens, a lever goes down and comes back up, and a crate or a barr
 apart as its second model. It sets off what the game's [scene logic](systems/scene-logic.md)
 makes of it: other levers move with the first, and creatures wake. A switch that has nothing
 to show for it, or is not drawn at all, as the lock of a door, works too. No switch needs its
-key.
-K turns on every prop of the level that can be, and `--props-on` shows a level with all of
-them on; both only show the props that way, and nothing comes of it. The viewer puts a
-broken crate back whole, which the game never does.
+key. A prop that nothing comes of in the game, or that is done with, such as an open chest,
+turns on and off all the same. K turns on every prop of the level that can be, and
+`--props-on` shows a level with all of them on; both only show the props that way, and
+nothing comes of it. The viewer puts a broken crate back whole, which the game never does.
 
 Water and lava are drawn as the game's shaders draw them
 ([systems/level-drawing.md](systems/level-drawing.md#water)): a reflection of the environment

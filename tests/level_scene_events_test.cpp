@@ -109,6 +109,7 @@ struct Scene {
         made.next = next;
         made.enabled = true;
         made.on = on;
+        made.flags = SceneSwitches::Switch::turns_prop;
         tables.switches.switches.push_back(made);
         return static_cast<std::int16_t>(tables.switches.switches.size());
     }
@@ -285,6 +286,17 @@ TEST_CASE("a switch has its flag follow it, or runs its trigger, and turns its r
     CHECK(scene.woken() == Ids{200007});
 }
 
+TEST_CASE("a switch turns its prop only where its record says so") {
+    Scene scene;
+    scene.add_switch(prop, 7, 2);
+    scene.add_switch({200021}, 8, 1);
+    scene.tables.switches.switches[0].flags = 0x10;
+    scene.start();
+    CHECK(scene.running->operate(prop));
+    CHECK(scene.flag(7) == 1);
+    CHECK(scene.switched() == std::vector<std::pair<std::uint32_t, bool>>{{200021, true}});
+}
+
 TEST_CASE("a switch that starts on sets its flag, one that works once stays, and one that is off does nothing") {
     Scene scene;
     scene.add_switch(prop, 7, 0, true);
@@ -305,19 +317,31 @@ TEST_CASE("a switch that starts on sets its flag, one that works once stays, and
     CHECK(scene.switched().empty());
 }
 
-TEST_CASE("the trap of a prop that is opened sets its flag") {
+TEST_CASE("the trap of a prop that is opened sets its flag, once") {
     Scene scene;
     SceneTraps::Trap trap;
     trap.object = prop;
     trap.state = 5;
+    trap.armed = true;
+    scene.tables.traps.traps.push_back(trap);
+    trap.object = {200021};
+    trap.armed = false;
     scene.tables.traps.traps.push_back(trap);
     scene.trigger("wake", {200007}, 5, SceneRepeat::Once);
     scene.update();
     CHECK(scene.running->can_operate(prop));
-    // What the prop itself does is not for the scene logic to say.
-    CHECK(!scene.running->operate(prop));
+    CHECK(!scene.running->can_operate({200021}));
+    CHECK(!scene.running->operate({200021}));
+    CHECK(scene.flag(5) == 0);
+    CHECK(scene.running->operate(prop));
     scene.update();
-    CHECK(scene.woken() == Ids{200007});
+    const auto outcome = scene.running->take_outcome();
+    CHECK(outcome.opened == std::vector{prop});
+    CHECK(outcome.woken == std::vector<SceneObjectId>{{200007}});
+    scene.flags.set(segment, 5, 0);
+    CHECK(!scene.running->can_operate(prop));
+    CHECK(!scene.running->operate(prop));
+    CHECK(scene.flag(5) == 0);
 }
 
 TEST_CASE("a switch that is a part of the level is no prop of the same number") {

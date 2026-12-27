@@ -52,8 +52,8 @@ import when they are done.
 | `engine/data` | The engine's own data files (`odl::data`) |
 | `engine/importer` | One-time import of the data that the original executables build in code (`odl::importer`) |
 | `engine/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
-| `engine/level` | What the game draws of a level's files (`odl::level`) |
-| `engine/terrain` | What the game draws of the overworld's files (`odl::terrain`) |
+| `engine/level` | What the game draws of a level's files, and what goes on in a level or on the overworld: creatures, props, doors and scene logic (`odl::level`) |
+| `engine/terrain` | What the game draws of the overworld's files, and its ground for those that walk on it (`odl::terrain`) |
 | `engine/sky` | The stars, the moon and the clouds as the game makes them, and the rules of the Steam release's sky of models (`odl::sky`) |
 | `engine/camera` | The field of view of the game's camera (`odl::camera`) |
 | `engine/render` | Drawing with Vulkan (`odl::render`) |

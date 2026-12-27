@@ -2,6 +2,8 @@
 
 #include "engine/formats/al_texture.h"
 #include "engine/formats/io.h"
+#include "engine/formats/npc_script.h"
+#include "engine/level/actor.h"
 
 #include <exception>
 #include <iostream>
@@ -56,6 +58,20 @@ std::optional<SceneLogic> scene_logic(const fs::path& game_dir, std::size_t segm
                           formats::EventScripts::parse(read("EVENTS.DCL"), read("EVENTS.COD"))};
     } catch (const std::exception& error) {
         std::cerr << "dlview: nothing happens in segment " << segment << ", " << error.what() << '\n';
+        return std::nullopt;
+    }
+}
+
+std::optional<level::CharacterScript> script_of(const level::Creature& creature, const formats::MonsterRecord& kind,
+                                                const std::optional<formats::NpcPak>& scripts) {
+    if (!level::acts(creature) || kind.npc == 0 || !scripts) {
+        return std::nullopt;
+    }
+    try {
+        return level::CharacterScript(formats::disassemble_npc_script(scripts->bytecode(kind.npc)),
+                                      static_cast<std::int32_t>(creature.instance), kind.npc);
+    } catch (const std::exception& error) {
+        std::cerr << "dlview: the script of monster " << creature.kind << ": " << error.what() << '\n';
         return std::nullopt;
     }
 }

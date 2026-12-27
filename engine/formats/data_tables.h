@@ -166,6 +166,8 @@ struct PropRecord {
     enum Flag : std::uint32_t {
         // `radius` and `height` are the prop's; 512 each without it.
         Sized = 0x02,
+        // Opens to drop its treasure, once.
+        Container = 0x10,
         // Set down on the ground when it is put in the open.
         Grounded = 0x20,
         // Creatures collide with a cylinder round it, and with its triangles without it.

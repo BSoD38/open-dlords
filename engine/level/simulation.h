@@ -1,0 +1,81 @@
+#pragma once
+
+#include "engine/formats/level_bsp.h"
+#include "engine/formats/level_navigation.h"
+#include "engine/level/active_prop.h"
+#include "engine/level/actor.h"
+#include "engine/level/doors.h"
+#include "engine/level/scene_events.h"
+#include "engine/level/walking.h"
+#include "engine/level/world_flags.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <set>
+#include <span>
+#include <vector>
+
+namespace odl::level {
+
+// What goes on in a level or on the overworld: its creatures, the props that turn or move, its
+// doors, and what the scene logic makes of them. Whatever it is made from has to outlive it.
+class Simulation {
+public:
+    // Of a level, `number` being its number in the segment. `events` is null where the segment has none.
+    Simulation(const formats::LevelBsp& bsp, const formats::LevelNavigation& navigation, MovingDoors doors,
+               std::uint32_t number, WorldFlags& flags, SceneEvents* events);
+    // Of the overworld.
+    Simulation(GroundUnder ground, UnderWater under_water, WorldFlags& flags, SceneEvents* events);
+    // The creatures look for ways by its paths.
+    Simulation(const Simulation&) = delete;
+    Simulation& operator=(const Simulation&) = delete;
+
+    // Gives the index in `actors()` of one that acts.
+    std::optional<std::size_t> add_creature(const Creature& creature, const formats::MonsterRecord& kind,
+                                            std::optional<CharacterScript> script, const data::ActionTable& actions);
+    // Those of the level that are drawn. Gives for each of `props()` its index among them.
+    std::vector<std::size_t> add_props(std::span<const ModelledProp> props);
+
+    // Has all go on for the last `seconds` before `now`, with a member of the party there or without.
+    void update(float seconds, double now, const std::optional<Member>& member);
+
+    // The member of the party uses the prop of a number of the level. False when nothing can come of it.
+    bool use(std::uint32_t object, double now);
+    bool can_use(std::uint32_t object) const;
+    void open_doors(bool open) { doors_.open(open); }
+
+    std::span<Actor> actors() { return actors_; }
+    std::span<const Actor> actors() const { return actors_; }
+    std::span<ActiveProp> props() { return props_; }
+    std::span<const ActiveProp> props() const { return props_; }
+    const MovingDoors& doors() const { return doors_; }
+    // Whether a door moved with the last update.
+    bool doors_moved() const { return doors_moved_; }
+    // What creatures collide with. The props of the overworld's blocks come and go here.
+    Obstacles& obstacles() { return obstacles_; }
+
+private:
+    void step(float seconds, double now, const std::optional<Member>& member);
+    void run_events(const std::optional<Member>& member);
+    void see_to_the_outcome(double now);
+    void move_solids(float seconds, double now);
+    formats::SceneObjectId id_of(std::uint32_t object) const;
+    ActiveProp* prop_that_turns(formats::SceneObjectId id);
+
+    WorldFlags* flags_;
+    SceneEvents* events_;
+    // `the_open` for the overworld.
+    std::int32_t level_ = the_open;
+    MovingDoors doors_;
+    bool doors_moved_ = false;
+    Obstacles obstacles_;
+    Paths paths_;
+    // The numbers of the creatures that are dead from the start, among the objects of the level.
+    std::set<std::uint32_t> dead_;
+    std::vector<ActiveProp> props_;
+    float until_props_move_ = 0;
+    std::vector<Actor> actors_;
+};
+
+} // namespace odl::level

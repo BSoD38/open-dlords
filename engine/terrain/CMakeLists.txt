@@ -6,6 +6,7 @@ odl_module(terrain
         day.cpp
         ground.cpp
         ground_light.cpp
+        land.cpp
         object_light.cpp
         party_light.cpp
         scenery.cpp

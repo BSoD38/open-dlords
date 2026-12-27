@@ -28,6 +28,10 @@ struct Member {
     formats::Vec3 middle() const { return {feet.x, feet.y + body.height / 2.0F, feet.z}; }
 };
 
+// A member of the usual size who stands at `feet`.
+// shortcut: those of one race are half as wide again; ask for the race once there is a party.
+inline Member member_at(const formats::Vec3& feet) { return {feet, body_of(formats::MonsterRecord{})}; }
+
 // What a creature acts in.
 struct Surroundings {
     const Paths& paths;
@@ -49,6 +53,7 @@ public:
     // `radius` is that of its bounding sphere, in world units.
     ActingCreature(const Creature& creature, const formats::MonsterRecord& kind, float radius,
                    std::optional<CharacterScript> script = std::nullopt);
+    void set_radius(float radius) { walk_.radius = radius; }
 
     void update(float seconds, const Surroundings& around);
     // The member of the party speaks to it. False when it does not hear them.

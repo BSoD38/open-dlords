@@ -1,6 +1,6 @@
 add_executable(dlview
     main.cpp
-    actor.cpp
+    aim.cpp
     effect_library.cpp
     fly.cpp
     game_files.cpp

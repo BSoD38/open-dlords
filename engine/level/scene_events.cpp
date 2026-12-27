@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 namespace odl::level {
 
@@ -139,16 +140,19 @@ void SceneEvents::follow_flags() {
 
 bool SceneEvents::operate(SceneObjectId prop) {
     steps_left_ = most_steps;
-    for (const auto& trap : tables_.traps.traps) {
-        if (trap.object == prop && trap.state > 0) {
-            set_flag(trap.state, 1);
+    const auto trap = std::ranges::find(tables_.traps.traps, prop, &formats::SceneTraps::Trap::object);
+    const bool opens = trap != tables_.traps.traps.end() && std::exchange(trap->armed, false);
+    if (opens) {
+        if (trap->state > 0) {
+            set_flag(trap->state, 1);
         }
+        outcome_.opened.push_back(prop);
     }
     const auto found = std::ranges::find_if(tables_.switches.switches, [&](const auto& candidate) {
         return !candidate.level_part && candidate.object == prop;
     });
     if (found == tables_.switches.switches.end()) {
-        return false;
+        return opens;
     }
     if (found->enabled) {
         turn(static_cast<std::int32_t>(found - tables_.switches.switches.begin()) + 1, !found->on);
@@ -160,10 +164,11 @@ bool SceneEvents::operate(SceneObjectId prop) {
 }
 
 bool SceneEvents::can_operate(SceneObjectId prop) const {
-    const auto is_it = [&](const auto& record) { return record.object == prop; };
-    return std::ranges::any_of(tables_.traps.traps, is_it) ||
-           std::ranges::any_of(tables_.switches.switches,
-                               [&](const auto& candidate) { return !candidate.level_part && is_it(candidate); });
+    return std::ranges::any_of(tables_.traps.traps,
+                               [&](const auto& trap) { return trap.armed && trap.object == prop; }) ||
+           std::ranges::any_of(tables_.switches.switches, [&](const auto& candidate) {
+               return !candidate.level_part && candidate.object == prop;
+           });
 }
 
 void SceneEvents::turn(std::int32_t number, bool on) {
@@ -179,7 +184,7 @@ void SceneEvents::turn(std::int32_t number, bool on) {
         if (one->on != on) {
             one->on = on;
             one->enabled = one->enabled && !one->once;
-            if (!one->level_part) {
+            if (!one->level_part && (one->flags & formats::SceneSwitches::Switch::turns_prop) != 0) {
                 outcome_.switched.push_back({one->object, on});
             }
         }
