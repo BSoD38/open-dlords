@@ -265,9 +265,14 @@ std::size_t ModelLibrary::file_of_body(std::size_t body) const {
 }
 
 model::AnimationSet ModelLibrary::body_animations(std::size_t body, std::optional<std::uint8_t> style,
-                                                  const model::Model& model) const {
+                                                  const model::Model& model,
+                                                  const std::set<std::uint8_t>& numbers) const {
     data::Model entry;
     entry.animations = bodies_.animations(bodies_.body(body), style);
+    if (!numbers.empty()) {
+        std::erase_if(entry.animations,
+                      [&](const data::Model::Animation& listed) { return !numbers.contains(listed.number); });
+    }
     return model::AnimationSet::of(entry, model, scenes());
 }
 

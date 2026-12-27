@@ -268,7 +268,7 @@ A u32 count, 910 in both releases, then that many records of 52 bytes:
 | 4 | i32 | −1. In memory, the handle of the object while it exists |
 | 8 | i32 | Id, counted from 1. The game keeps the object's handle in a table under it |
 | 12 | i32 | Number: a `D6PROP.DAT` record, an item, or a `D6MONS.DAT` record |
-| 16 | u16 | Monsters: the second option of a level's monster record. 0 to 6 |
+| 16 | u16 | Monsters: the instance number, the second option of a level's monster record. 0 to 6 |
 | 18 | u16 | Flags, below |
 | 20 | i32 | Monsters: [spawn flags](../systems/monsters-and-items.md#a-monster). 0, 1, 4, 5, 8, 9 or 12 |
 | 24 | 3 × f32 | Position in world units. A height of 0 stands for the ground's, as in `TERRDATA.OBJ`: 48 monsters have it, and no prop or item |

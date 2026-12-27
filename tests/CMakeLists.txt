@@ -31,8 +31,11 @@ add_executable(odl_tests
     level_mesh_test.cpp
     level_lighting_test.cpp
     level_moving_light_test.cpp
+    level_walking_test.cpp
     level_wall_light_test.cpp
     level_water_test.cpp
+    level_acting_creature_test.cpp
+    level_character_script_test.cpp
     level_creature_animation_test.cpp
     level_prop_animation_test.cpp
     level_props_test.cpp

@@ -230,9 +230,13 @@ The monsters that the level's object file places are where the game puts them
 ([systems/monsters-and-items.md](systems/monsters-and-items.md)): each as the body of its
 kind, with the heading it is placed with, and set down on the floor under it unless its
 record keeps it where it is. A monster plays the animation that the game starts a creature
-in, all those of one body in the same pose. The items lie at their stored positions, each as
-the model of its item. Both are lit by the level's lights as a prop without light factors of
-its own is. A monster that the game makes unseen is skipped.
+in, all those of one body in the same pose. One that is awake then does what it does while
+nobody is near ([systems/creature-behaviour.md](systems/creature-behaviour.md)): it strolls
+by the level's waypoints, or goes where its script sends it, as an innkeeper does behind the
+counter. Its lights are chosen anew as it goes. What it does is the same each time a level is
+shown first, and with a `--shot` after the same `--seconds`. The items lie at their stored
+positions, each as the model of its item. Both are lit by the level's lights as a prop
+without light factors of its own is. A monster that the game makes unseen is skipped.
 
 A monster has what it wears and holds
 ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-monster-wears-and-holds)):
@@ -318,7 +322,8 @@ What is not there yet:
 - What turns a prop on in the game: its switches, containers, events and traps.
 - The sprites that go with a prop. Its flame is drawn, as the [emitter](#effects) it
   carries, and so are the leaves of a tree in a pot.
-- Monsters that hide, and what the game has a monster do.
+- Monsters that hide, those that wait to be woken, and what a monster does about somebody it
+  has seen: nobody is there but the camera.
 
 Props the game makes without drawing them, or switched off, are skipped, but for the
 emitter of one that is switched off. A prop whose model the install has no file for is
@@ -636,6 +641,8 @@ have changed.
 | `odl::model::Animation`, `sample` | An animation tied to a model's bones as Granny ties it, and the value of a curve at a time |
 | `odl::model::AnimationSet`, `Playback`, `pose_at` | The animations that a model has by the game's numbers, those it plays at once with their weights and their easing, and the pose they blend to at a time |
 | `odl::level::act`, `update` | Have a creature do one of the game's actions, or a prop one of its own |
+| `odl::level::ActingCreature`, `CharacterScript` | What a creature of a level does while nobody is near, and the script of a character as far as it bears on that |
+| `odl::level::Paths`, `Walk` | The waypoints of a level as creatures use them, and a creature that turns and walks along them |
 | `odl::model` draw rules | The order of the alpha-blended pass and of a batch's triangles, and the UV scrolling |
 | `odl::model::wind_at`, `leaf_sway_at` | The wind in the leaves at a time: how far they roll and the phase of their sway |
 | `odl::formats::alpha_tested_mip_levels` | The mip levels of an alpha-tested texture, each passing the alpha test over as large a share as the base level |
@@ -701,7 +708,9 @@ model on the GPU, and a pose for each instance.
 ## Limits
 
 - There is no root motion to move a model along with its animation.
-- The creatures of a level stand; only a single body does the game's actions.
+- The creatures of a level only stand, walk and run, besides the poses of statues and what
+  scripts ask for; a single body does all of the game's actions. Those of the overworld
+  stand.
 - A model shown by itself is lit by one distant light of the viewer's own.
 - An instance of a model in a pose of its own is drawn even when it is outside
   the view frustum.

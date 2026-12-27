@@ -29,17 +29,17 @@ That routine
 
 | Spawn flag | Meaning |
 |---|---|
-| `0x01` | The monster starts in state 13 of the game's states of a creature, which one that hides starts in as well. What the state has it do was not read |
+| `0x01` | The monster starts dormant, in state 13 of the game's states of a creature: it [stands until something wakes it](creature-behaviour.md#who-does-anything) |
 | `0x02` | It starts dead. No placed monster has the flag |
 | `0x04` | It fades in |
 | `0x08` | It stays where the record has it and is not set down |
-| `0x10` | It hides, if its record has flag `0x80000` and either spawn flag `0x40` is set or its segment has terrain: it is put under the ground, made unseen and started in state 13 |
+| `0x10` | It hides, if its record has flag `0x80000` and either spawn flag `0x40` is set or its segment has terrain: it is put under the ground, made unseen and started dormant |
 | `0x20` | On one that hides, leaves out a call that sets a time on the monster (`0048edc0`). What the time is for was not read |
 | `0x40` | Lets a monster hide where there is no terrain |
 
-A monster whose record has flag `0x40` is made and not shown. The second option byte goes
-to the routine that copies the record's numbers into the creature (`00492b60`); what it
-does there was not read.
+A monster whose record has flag `0x40` is made and not shown. The second option byte becomes
+the creature's instance number (`00492b60`), which tells the characters of one script apart
+(`myinstance`) and picks the [pose of a statue](creature-behaviour.md#who-does-anything).
 
 The overworld's list is read by another routine (`00530c70`), which makes its monsters by
 the same one (`00510720` calls it). Their spawn flags and their option are fields of their
@@ -238,10 +238,10 @@ their own, on tables and floors of what is built there.
 
 `odl::level` has these rules:
 
-- `spawned` makes a creature of a record's numbers: its body, its position, its heading and
-  whether it is unseen or dead. `placed_creatures` does so for the monsters of a level.
-  Given the tables of the gear, both also say whether the creature is mirrored and what it
-  shows of what it wears.
+- `spawned` makes a creature of a record's numbers: its body, its position, its heading,
+  whether it is unseen, dormant or dead, and the action it starts with. `placed_creatures`
+  does so for the monsters of a level. Given the tables of the gear, both also say whether
+  the creature is mirrored and what it shows of what it wears.
 - `rolled_gear` rolls the items of a record, `attachments_of` is the rule of the dressing
   with the hair of a body, `texture_swaps_of` that of the texture swaps on a body, and
   `mirrored` that of the mirroring. The game rolls with its own random numbers. Here the
@@ -263,7 +263,8 @@ of the overworld from 8 in the order of its list. The game counts on through the
 a segment, and numbers the monsters of the overworld as it makes them.
 
 The [viewer](../viewer.md#levels) draws the monsters and the items of a level and of the
-overworld. A monster plays animation 0 of its body, all those of one body in the same pose.
+overworld. A monster plays animation 0 of its body, all those of one body in the same pose,
+and in a level one that is awake [goes about](creature-behaviour.md) in a pose of its own.
 Both are lit as a prop without light factors of its own is. A piece that a monster holds is
 drawn at its bone in the body's pose, lit as the body is, and is culled on its own.
 `ModelRenderer` draws an instance whose world transform mirrors its model with the front-face
@@ -296,13 +297,12 @@ dimensions of the one texture of the body that it replaces.
 - Whether the game lights a piece as it lights the body.
 - The way a monster holds its weapon goes by its body here, not by the weapon it has.
 - Whether a monster that is not mirrored looks left-handed in the game, as it does here.
-- Monsters that hide or are not shown are skipped here; how one comes out of the ground, and
-  what state 13 does, was not read. Nor was how a dead one lies.
+- Monsters that hide or are not shown are skipped here; how one comes out of the ground was
+  not read. Nor was how a dead one lies.
 - Whether the game draws a creature as far above the floor as it is set down. The feet of
   most bodies are within a few world units of the body's origin, where the model of a prop
   extends below its origin by about as much as the hull is offset above the floor
   ([level.md](../formats/level.md#props)).
-- The second option of a monster.
 - The fading in of a monster, and on the overworld the fading of both with distance.
 - An emitter that an item's kind may carry.
 - A monster of a level that is placed outside the level on its segment's terrain. The code

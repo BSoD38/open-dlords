@@ -180,10 +180,11 @@ are; and all animations play at their own speed.
 
 It does not do:
 
-- What asks for an action. The creatures of a level stand as they are loaded.
+- What asks for an action, but for the walks, the poses of statues and the actions of
+  scripts that a creature [by itself](creature-behaviour.md) does in a level.
 - The choice of a creature's stance, by whether it is in a fight, hovers or swims.
 - The gear of a creature: `act` is for one model, and the head piece worn in place of hair
-  has to be given the same `Playback`.
+  has to be given the same `Playback`, as the viewer does.
 
 ## Open points
 

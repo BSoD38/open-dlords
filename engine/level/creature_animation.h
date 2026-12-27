@@ -12,6 +12,10 @@ namespace odl::level {
 namespace creature_action {
 inline constexpr std::size_t stand = 0;
 inline constexpr std::size_t walk = 1;
+inline constexpr std::size_t run = 2;
+// The poses of statues.
+inline constexpr std::size_t statue = 81;
+inline constexpr std::size_t second_statue = 83;
 } // namespace creature_action
 
 // The animations that a creature stands in while it does nothing.

@@ -1,6 +1,8 @@
 odl_module(level
     USES data formats model
     SOURCES
+        acting_creature.cpp
+        character_script.cpp
         creature_animation.cpp
         creatures.cpp
         doors.cpp
@@ -13,6 +15,7 @@ odl_module(level
         moving_light.cpp
         prop_animation.cpp
         props.cpp
+        walking.cpp
         wall_light.cpp
         water.cpp
 )

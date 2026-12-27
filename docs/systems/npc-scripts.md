@@ -164,7 +164,7 @@ for messages and trade.
 
 | Keyword | Effect |
 |---|---|
-| `setmode(n)` | Sets the behaviour mode; only 0, 8, 9, 17 and −1 are accepted. What each mode does is not mapped yet |
+| `setmode(n)` | Sets the behaviour mode; only 0, 8, 9, 17 and −1 are accepted, and none while the NPC is dormant. In mode 0 it [strolls about](creature-behaviour.md#characters), in −1 it stays where it is; 8 and 9 are not mapped yet |
 | `ignore(n)` | Non-zero makes the NPC ignore others and drops its target |
 | `passive` | Forgets who provoked it and drops its target |
 | `attack` | Turns hostile to the current party member |
@@ -174,7 +174,7 @@ for messages and trade.
 | `pcally(n)` | Positive makes the NPC an ally of the current party member, 0 of nobody; negative allies it with a creature of kind `−n` if one is alive |
 | `vulnerable(n)`, `run(n)`, `flee(n)`, `fly(n)`, `collide(n)` | Switch one behaviour bit each |
 | `encrange(n)`, `byerange(n)` | Set the distance at which the NPC engages a player and at which it breaks off |
-| `destnav(bsp)(nav)` | Sets the destination to a navigation point; `nav` 0 clears it; `bsp` −1 uses the global navigation table |
+| `destnav(bsp)(nav)` | Sets the destination to a navigation point, by its id in a level counted from 1 in the segment; `nav` 0 clears it; `bsp` −1 uses the global navigation table |
 | `setdest(bsp)(x)(y)(z)` | Sets the destination to a position; `bsp` −2 clears it, other negative values mean outdoors |
 | `teleport(bsp)(x)(y)(z)(facing)` | Moves the NPC there at once |
 | `facedir(n)`, `setdir(n)` | Set the facing the NPC returns to, and its facing now |
@@ -208,10 +208,10 @@ for messages and trade.
 | `haveitem(item)`, `partyhaveitem(item)` | Whether the current party member, or anyone taking part, has the item |
 | `inventory(n)` | With `n` below 1, how much the NPC stocks; otherwise whether it stocks item `n` |
 | `actitem` | The item of the action being handled |
-| `mymode`, `myinstance` | The NPC's behaviour mode and instance number |
+| `mymode`, `myinstance` | The NPC's behaviour mode, and its instance number: the second option of the [record that places it](../formats/level.md#objects-bol) |
 | `mytarget` | −1 without a target, 0 when the target is a player, otherwise the kind of creature targeted |
 | `targetrange`, `pcrange` | Distance to the target, or to the current party member; 1000 when there is none |
-| `atdest(range)` | 1 when the NPC is within `range` of its destination |
+| `atdest(range)` | 1 when the NPC is within `range` world units of its destination, as seen from above |
 | `pclink(who)` | 1 when that party member is linked to the NPC and able to act; −1 asks about anyone |
 | `incombat(who)` | 1 when that party member is in combat |
 | `isally` | 1 when the NPC is allied with a player |
@@ -251,7 +251,7 @@ The scripts differ too: Steam's `NPCDATA.PAK` is about 5% larger than the Collec
 
 ## Not yet known
 
-- The behaviour modes, and the leaf routines behind the entries marked **?**.
+- Behaviour modes 8 and 9, and the leaf routines behind the entries marked **?**.
 - Whether the routines the interpreters call differ between the releases.
 - Which of this state is written to save games.
 - The 31 opcodes and 17 functions no shipped script uses. They are deferred until modding

@@ -364,9 +364,9 @@ Then 32 bytes per waypoint:
 | Offset | Type | Meaning |
 |---|---|---|
 | 0 | 3 floats | Position, in level units |
-| 12 | u32 | 0 |
+| 12 | f32 | 0. Any other number would keep out creatures wider than it |
 | 16 | 6 × i16 | Linked waypoints by index, −1 for an unused slot |
-| 28 | u16 | Flags; bits `0x01`, `0x02`, `0x08`, `0x10`, `0x20` occur. An event that moves a [door](#doors) sets bit `0x01` of the waypoint it names when the door has shut and clears it when the door has opened (`0045ae10`); the others are not decoded |
+| 28 | u16 | Flags; bits `0x01`, `0x02`, `0x08`, `0x10`, `0x20` occur. [creature-behaviour.md](../systems/creature-behaviour.md#strolling) has what creatures do by them. An event that moves a [door](#doors) sets bit `0x01` of the waypoint it names when the door has shut and clears it when the door has opened (`0045ae10`) |
 | 30 | u16 | Id, unique in the level and below 20,000. The game builds a table from id to waypoint, by which the events that move doors find theirs |
 
 `.l2n` has one i32 per leaf of the `.bsp`: the index of that leaf's waypoint, or −1.
@@ -402,8 +402,8 @@ Options:
 | Prop | 1 | Non-zero sets object flag `0x20000` |
 | Prop | 2 | Non-zero sets object flag `0x40000` |
 | Prop | 3 | Bit `0x01` sets object flag `0x100000`. Bit `0x02` keeps the prop from being set down on the ground, see below |
-| Monster | 0 | [Spawn flags](../systems/monsters-and-items.md#a-monster): `0x08` keeps the monster where it is stored, `0x10` has it hide |
-| Monster | 1 | A second spawn parameter: 0 to 5, 98 or 99. Not decoded |
+| Monster | 0 | [Spawn flags](../systems/monsters-and-items.md#a-monster): `0x01` has the monster wait, `0x08` keeps it where it is stored, `0x10` has it hide |
+| Monster | 1 | Its instance number: 0 to 5, or 98 and 99 for [statues](../systems/creature-behaviour.md#who-does-anything) |
 | Item | 0 | [Flags](../systems/monsters-and-items.md#an-item): `0x01` sets the item down, `0x02` lets it end higher than it is stored. One item of each release has 2, the others 0 |
 
 The props, monsters and items of all levels: 3,200, 254 and 33 in the Collector's Edition;
@@ -541,7 +541,6 @@ The Steam executable opens the same extensions.
 - What texture flag `0x2000` was for. The game takes a face that has it for a liquid of a
   second kind and makes no water surface of it; no shipped face has it.
 - The third field of an `.int` record.
-- Waypoint flags other than `0x01`, and what the game's path finding does with that one.
+- Waypoint flag `0x08`.
 - What the game does with a door's `d6flags` and `d6string`.
-- The `B` objects, the option bytes of props beyond the bits listed, and the second option
-  of a monster.
+- The `B` objects, and the option bytes of props beyond the bits listed.

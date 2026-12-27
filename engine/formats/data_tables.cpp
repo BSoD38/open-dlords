@@ -105,8 +105,8 @@ MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
 
     reader.seek(0x26);
     monster.height = reader.read<std::int16_t>();
+    monster.speed = reader.read<std::uint32_t>();
 
-    reader.seek(0x2C);
     for (auto& attribute : monster.attributes) {
         attribute = reader.read<std::uint16_t>();
     }

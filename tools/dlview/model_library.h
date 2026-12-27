@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -71,9 +72,10 @@ public:
     // weapon over them. Those whose file the game does not have are left out.
     Animations animations_of_body(std::size_t body, std::optional<std::uint8_t> style) const;
 
-    // The same bound to `model`, the first of the body's file.
+    // The same bound to `model`, the first of the body's file: those of `numbers` alone, or all without any.
     odl::model::AnimationSet body_animations(std::size_t body, std::optional<std::uint8_t> style,
-                                             const odl::model::Model& model) const;
+                                             const odl::model::Model& model,
+                                             const std::set<std::uint8_t>& numbers = {}) const;
     // What creatures play for each action.
     const odl::data::ActionTable& actions() const { return actions_; }
 

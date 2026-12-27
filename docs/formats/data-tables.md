@@ -67,7 +67,7 @@ names for records 385 and up; the lower records have only the name stored here.
 | 0x1C | u16 | Race, as scripts read it | code |
 | 0x20 | u16 | Returned by script function 5; 0, 50 or 100 | code |
 | 0x26 | i16 | Height of the creature, in world units, for the bounding sphere it has until its bounds are computed from its model's vertices | code |
-| 0x28 | u32 | Becomes a float of the creature; up to 240 | code |
+| 0x28 | u32 | Speed: the creature [walks](../systems/creature-behaviour.md#the-way-there) 28 world units a second for each unit. 0 for one that stays where it is, up to 240 | code |
 | 0x2C | 6 × u16 | Attributes | code |
 | 0x4C | 6 × u16 | Percentages stored next to the attributes, probably resistances | code, values |
 | 0x6C | 3 × u32 | Hit points as a roll: count, sides, base | code |
@@ -81,7 +81,7 @@ names for records 385 and up; the lower records have only the name stored here.
 | 0xB4 | i16 | When not 0, the eyes of such a body get the variant of its face. 0 in every record of one | code |
 | 0xBC | 16 × 4 bytes | Gear: u8 placement, u8 chance in percent, u16 item number | values |
 | 0x128 | u32 | Scaled with the difficulty setting; up to 6000 | code |
-| 0x130 | u32 | Flags. `0x40`: the creature is made and not shown. `0x80000`: it can [hide in the ground](../systems/monsters-and-items.md#a-monster). `0x100000` exempts the creature from difficulty scaling | code |
+| 0x130 | u32 | Flags. `0x08`: the creature never runs. `0x40`: it is made and not shown. `0x800`: it stays in the water. `0x2000`: it goes in the water and out of it. `0x80000`: it can [hide in the ground](../systems/monsters-and-items.md#a-monster). `0x100000` exempts the creature from difficulty scaling | code |
 | 0x14E | i16 | Sound set: a `D6MONSND.DAT` record | code |
 | 0x150 | u32 | 0 in the file; pointer to the loaded sound set at run time | code |
 

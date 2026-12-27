@@ -153,6 +153,44 @@ TEST_CASE("a monster of a kind that is not seen, or one that hides, is made and 
     }
 }
 
+TEST_CASE("a monster is dormant when its record says so, or while it hides") {
+    const auto monsters = monsters_of({{1}, {1, MonsterRecord::HidesInTheGround}});
+    const auto bodies = bodies_of({1.0F, 2.0F});
+    const auto dormant = [&](std::uint16_t monster, std::uint32_t flags, bool with_terrain) {
+        return level::spawned({monster, {}, {}, flags}, monsters, bodies, with_terrain, nowhere)->dormant;
+    };
+    CHECK(dormant(1, level::Dormant, false));
+    CHECK(!dormant(1, 0xFF & ~level::Dormant, true));
+    CHECK(dormant(2, level::Hides, true));
+    CHECK(!dormant(2, level::Hides, false));
+}
+
+TEST_CASE("a statue starts in the pose that its record picks, and any other monster by standing") {
+    const auto monsters = monsters_of({{35}, {34}});
+    const auto bodies = bodies_of({1.0F});
+    const auto starts_with = [&](std::uint16_t monster, std::uint32_t instance) {
+        const auto creature = level::spawned({monster, {}, {}, 0, 8, instance}, monsters, bodies, false, nowhere);
+        CHECK(creature->instance == instance);
+        return creature->action;
+    };
+    CHECK(starts_with(1, 99) == level::creature_action::statue);
+    CHECK(starts_with(1, 98) == level::creature_action::second_statue);
+    CHECK(starts_with(1, 1) == level::creature_action::stand);
+    CHECK(starts_with(2, 99) == level::creature_action::stand);
+}
+
+TEST_CASE("a creature that has moved gets the transform that it would have been made with there") {
+    const auto bodies = bodies_of({1.0F, 7.5F});
+    level::Creature creature;
+    creature.body = 1;
+    creature.position = {100.0F, 20.0F, -40.0F};
+    creature.heading = 300.0F;
+    const auto transform = model::world_transform(creature.position, {0.0F, 300.0F, 0.0F}, 7.5F);
+    CHECK(level::transform_of(creature, bodies) == transform);
+    creature.mirrored = true;
+    CHECK(level::transform_of(creature, bodies) == model::mirrored(transform));
+}
+
 TEST_CASE("the monsters of a level stand on the floors of its hull") {
     const auto bsp = level_with_floor_at(12.0F);
     const auto monsters = monsters_of({{1}, {0, MonsterRecord::Hidden}});
@@ -174,6 +212,7 @@ TEST_CASE("the monsters of a level stand on the floors of its hull") {
     CHECK(placed.creatures[0].position.y == doctest::Approx(floor));
     CHECK(placed.creatures[0].position.z == -160.0F);
     CHECK(placed.creatures[0].heading == 256.0F);
+    CHECK(placed.creatures[0].instance == 3);
     CHECK(placed.creatures[0].transform ==
           model::world_transform(placed.creatures[0].position, {0.0F, 256.0F, 0.0F}, 2.0F));
     CHECK(placed.creatures[1].position.y == 800.0F);

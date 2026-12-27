@@ -101,8 +101,13 @@ struct MonsterRecord {
     };
 
     enum Flag : std::uint32_t {
+        NeverRuns = 0x08,
         // Starts hidden: the game does not draw it until something shows it.
         Hidden = 0x40,
+        // Stays in the water.
+        Swims = 0x800,
+        // Goes both in the water and out of it.
+        Amphibious = 0x2000,
         // Can wait under the ground where a record that places it asks for that.
         HidesInTheGround = 0x80000,
     };
@@ -123,6 +128,8 @@ struct MonsterRecord {
     // where that is above 0. A radius below 0 stands for none.
     std::int16_t height = 0;
     std::int32_t radius = 0;
+    // 0 for one that stays where it is.
+    std::uint32_t speed = 0;
     // What it is drawn as: a number in the table of bodies that the game builds in code.
     std::int16_t body = 0;
     std::vector<Gear> gear;

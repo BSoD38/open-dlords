@@ -82,6 +82,7 @@ module includes a header of a module it does not use.
 - [How the game draws the sky](docs/systems/sky-drawing.md)
 - [How the game's camera sees](docs/systems/camera.md)
 - [How the game animates a creature](docs/systems/creature-animation.md)
+- [What a creature does by itself](docs/systems/creature-behaviour.md)
 - [How the game animates a prop](docs/systems/prop-animation.md)
 - [How the game's effects light what is around them](docs/systems/effect-lights.md)
 - [How the game draws its effects](docs/systems/effect-drawing.md)

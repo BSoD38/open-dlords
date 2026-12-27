@@ -5,6 +5,7 @@
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_objects.h"
 #include "engine/formats/vec3.h"
+#include "engine/level/creature_animation.h"
 #include "engine/level/gear.h"
 #include "engine/model/pose.h"
 
@@ -19,6 +20,8 @@ namespace odl::level {
 // What the record that places a monster asks of the game as it makes the monster (1.5C
 // `0049c220`): the first option of a level's record, the spawn flags of the overworld's.
 enum SpawnFlag : std::uint32_t {
+    // Stands where it is until something wakes it, as does one that hides.
+    Dormant = 0x01,
     Dead = 0x02,
     // Stays where the record has it. Any other monster is set down on the ground.
     KeepsPosition = 0x08,
@@ -42,8 +45,13 @@ struct Creature {
     // The game makes it and does not draw it: of a kind that is never seen, or one that hides.
     bool unseen = false;
     bool dead = false;
+    bool dormant = false;
     // Its number among the creatures.
     std::uint32_t number = first_placed_creature;
+    // Tells apart the characters of one script, and the poses of statues.
+    std::uint32_t instance = 0;
+    // The number of the action it starts with.
+    std::size_t action = creature_action::stand;
     // Drawn mirrored, its left and its right swapped, which `transform` then includes.
     bool mirrored = false;
     // The attachments drawn for what it wears and holds.
@@ -61,7 +69,12 @@ struct Spawn {
     formats::Vec3 angles;
     std::uint32_t flags = 0;
     std::uint32_t number = first_placed_creature;
+    // The second option of a level's record.
+    std::uint32_t instance = 0;
 };
+
+// The world transform of a creature's body.
+model::Matrix transform_of(const Creature& creature, const data::BodyTable& bodies);
 
 // The position at which an object that the game sets down at a point comes to rest, in world
 // units. Nothing where the game leaves the object as it is.

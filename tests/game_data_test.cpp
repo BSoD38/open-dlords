@@ -34,6 +34,8 @@
 #include "engine/formats/terrain_files.h"
 #include "engine/formats/text_pak.h"
 #include "engine/importer/import.h"
+#include "engine/level/acting_creature.h"
+#include "engine/level/character_script.h"
 #include "engine/level/creature_animation.h"
 #include "engine/level/creatures.h"
 #include "engine/level/doors.h"
@@ -46,6 +48,7 @@
 #include "engine/level/moving_light.h"
 #include "engine/level/prop_animation.h"
 #include "engine/level/props.h"
+#include "engine/level/walking.h"
 #include "engine/level/water.h"
 #include "engine/model/animation.h"
 #include "engine/model/drawable.h"
@@ -3401,6 +3404,126 @@ RELEASE_TEST_CASE("game data: every level's monsters are placed where the game s
                 .has_value();
         };
         CHECK(std::all_of(models_lain_as.begin(), models_lain_as.end(), item_model_has_a_file));
+    }
+}
+
+RELEASE_TEST_CASE("game data: the creatures of every level that are awake go about it, and none gets stuck") {
+    using odl::data::SegmentTable;
+    using odl::formats::Vec3;
+    using odl::level::ActingCreature;
+    using odl::level::CharacterScript;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto bodies = odl::data::BodyTable::parse(read_file(imported / odl::data::BodyTable::file_name));
+        const auto actions = odl::data::ActionTable::parse(read_file(imported / odl::data::ActionTable::file_name));
+        const auto segments = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
+        const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
+        const auto scripts = NpcPak::parse(read_file(root / "NPCDATA.PAK"));
+
+        std::size_t dormant = 0;
+        std::size_t statues = 0;
+        std::size_t characters = 0;
+        std::size_t others = 0;
+        std::size_t walked = 0;
+        std::size_t sent = 0;
+        std::size_t sent_to_no_waypoint = 0;
+        std::set<std::size_t> started;
+        for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
+            CAPTURE(path.string());
+            const auto bsp = LevelBsp::parse(read_file(path));
+            const auto navigation = LevelNavigation::parse(read_companion(path, "nvs"), read_companion(path, "l2n"));
+            const odl::level::Paths paths(bsp, navigation);
+            std::int32_t number = 0;
+            for (const auto& segment : segments.segments) {
+                for (std::size_t i = 0; number == 0 && i < segment.levels.size(); ++i) {
+                    if (lower(segment.levels[i].name) == lower(path.stem().string())) {
+                        number = static_cast<std::int32_t>(i + 1);
+                    }
+                }
+            }
+            const auto placed = odl::level::placed_creatures(LevelObjects::parse(read_companion(path, "bol")), monsters,
+                                                             bodies, bsp, false);
+            std::minstd_rand random;
+            for (const auto& creature : placed.creatures) {
+                const auto kind = MonsterRecord::parse(monsters.record(creature.kind));
+                CAPTURE(creature.kind);
+                if (creature.unseen) {
+                    continue;
+                }
+                statues += creature.action != odl::level::creature_action::stand;
+                if (creature.dormant) {
+                    ++dormant;
+                    continue;
+                }
+                std::optional<CharacterScript> script;
+                if (kind.npc != 0) {
+                    script.emplace(odl::formats::disassemble_npc_script(scripts.bytecode(kind.npc)),
+                                   static_cast<std::int32_t>(creature.instance));
+                    for (const auto action : script->actions()) {
+                        CHECK(!actions.plays(action, creature.body).empty());
+                    }
+                    // Nothing sends one out of its level, however it goes on.
+                    auto alone = *script;
+                    std::set<std::uint16_t> waypoints;
+                    for (int i = 0; i < 300; ++i) {
+                        alone.update(1.0F, [&](float) { return i % 2 == 0; }, random);
+                        if (const auto& destination = alone.orders().destination) {
+                            CHECK(destination->level == number);
+                            waypoints.insert(destination->waypoint.value_or(0));
+                        }
+                    }
+                    waypoints.erase(0);
+                    sent += !waypoints.empty();
+                    sent_to_no_waypoint += static_cast<std::size_t>(
+                        std::ranges::count_if(waypoints, [&](std::uint16_t id) { return !paths.with_id(id); }));
+                }
+                ++(script ? characters : others);
+
+                ActingCreature acting(creature, kind, 300.0F, std::move(script));
+                constexpr float frame = 1.0F / 30.0F;
+                const float stride = static_cast<float>(kind.speed) * 28.0F * 1.75F * frame * 1.01F;
+                Vec3 last = creature.position;
+                float farthest = 0.0F;
+                float longest_step = 0.0F;
+                float still = 0.0F;
+                float longest_still = 0.0F;
+                bool walks = false;
+                for (float now = 0.0F; now < 60.0F; now += frame) {
+                    acting.update(frame, paths, number, random);
+                    if (const auto action = acting.take_action()) {
+                        started.insert(*action);
+                        walks = *action == odl::level::creature_action::walk ||
+                                *action == odl::level::creature_action::run;
+                    }
+                    const auto at = acting.position();
+                    const float step = std::hypot(at.x - last.x, at.z - last.z);
+                    still = walks && step == 0.0F ? still + frame : 0.0F;
+                    longest_still = std::max(longest_still, still);
+                    longest_step = std::max(longest_step, step);
+                    farthest = std::max(farthest, std::hypot(at.x - creature.position.x, at.z - creature.position.z));
+                    last = at;
+                }
+                CHECK(longest_step <= stride);
+                CHECK(longest_still < 2.0F);
+                for (const int axis : {0, 1, 2}) {
+                    const auto& world = bsp.models.front();
+                    const float in_level_units = component(last, axis) / odl::level::world_units_per_level_unit;
+                    CHECK(in_level_units >= component(world.mins, axis));
+                    CHECK(in_level_units <= component(world.maxs, axis));
+                }
+                walked += farthest > 1024.0F;
+            }
+        }
+        const bool steam = is_steam_edition(root);
+        CHECK(dormant == 135);
+        CHECK(statues == 10);
+        CHECK(characters == (steam ? 94 : 93));
+        CHECK(others == (steam ? 19 : 18));
+        CHECK(sent > 40);
+        CHECK(sent_to_no_waypoint == 1);
+        CHECK(walked > 30);
+        CHECK(started == std::set<std::size_t>{0, 1, 77});
     }
 }
 

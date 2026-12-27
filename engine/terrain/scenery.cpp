@@ -204,7 +204,7 @@ Monsters placed_monsters_of(std::span<const formats::TerrainPlacement> placement
             placement.number <= 0 || placement.number > 0xFFFF
                 ? std::nullopt
                 : level::spawned({static_cast<std::uint16_t>(placement.number), placement.position, placement.angles,
-                                  static_cast<std::uint32_t>(placement.spawn_flags), number},
+                                  static_cast<std::uint32_t>(placement.spawn_flags), number, placement.spawn_option},
                                  tables.monsters, tables.bodies, true, on_the_ground, tables.gear);
         if (!creature) {
             ++monsters.refused;

@@ -8,6 +8,8 @@
 #include "engine/formats/data_tables.h"
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/image.h"
+#include "engine/formats/level_navigation.h"
+#include "engine/formats/npc_pak.h"
 #include "engine/level/creatures.h"
 #include "engine/level/doors.h"
 #include "engine/level/items.h"
@@ -37,6 +39,8 @@ struct Level {
     bool has_lightmaps = false;
     std::vector<std::vector<odl::formats::Image>> textures;
     std::vector<Waypoint> waypoints;
+    // The file that they are of.
+    odl::formats::LevelNavigation navigation;
     // Those of the level's object file; none in a library made without the game's models.
     odl::level::PlacedProps props;
     // Likewise its monsters and its items, none in a library made without the tables of both.
@@ -95,6 +99,10 @@ public:
     Level load(std::size_t index) const;
     // The game's table of prop kinds, if the library was made with the game's models.
     const std::optional<odl::formats::RecordTable>& prop_kinds() const { return prop_kinds_; }
+    // Likewise its table of monsters, if with those of what they are made by, and the scripts of
+    // its characters.
+    const std::optional<odl::formats::RecordTable>& monsters() const { return monsters_; }
+    const std::optional<odl::formats::NpcPak>& scripts() const { return scripts_; }
     const odl::data::SegmentTable* segments() const { return segments_; }
     // Which release the install is of, by the name of its executable.
     bool steam_release() const { return steam_release_; }
@@ -105,6 +113,7 @@ private:
     const odl::data::SegmentTable* segments_ = nullptr;
     std::optional<odl::formats::RecordTable> prop_kinds_;
     std::optional<odl::formats::RecordTable> monsters_;
+    std::optional<odl::formats::NpcPak> scripts_;
     std::vector<std::string> names_;
     bool steam_release_ = false;
 };

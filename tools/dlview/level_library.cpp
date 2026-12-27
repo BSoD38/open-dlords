@@ -66,6 +66,9 @@ LevelLibrary::LevelLibrary(fs::path game_dir, LevelTables tables, const data::Se
     if (const auto monsters = formats::find_file_ignoring_case(game_dir_, "D6MONS.DAT");
         tables_.bodies != nullptr && monsters) {
         monsters_ = formats::RecordTable::parse(formats::read_file(*monsters), formats::MonsterRecord::size);
+        if (const auto scripts = formats::find_file_ignoring_case(game_dir_, "NPCDATA.PAK")) {
+            scripts_ = formats::NpcPak::parse(formats::read_file(*scripts));
+        }
     }
     for (const auto& entry : fs::directory_iterator(game_dir_)) {
         if (entry.is_regular_file() && same_ignoring_case(formats::text_of(entry.path().extension()), ".bsp")) {
@@ -122,8 +125,8 @@ Level LevelLibrary::load(std::size_t index) const {
     }
 
     if (const auto nodes = file(".nvs"), leaves = file(".l2n"); nodes && leaves) {
-        const auto navigation = formats::LevelNavigation::parse(formats::read_file(*nodes), formats::read_file(*leaves));
-        for (const auto& node : navigation.nodes) {
+        level.navigation = formats::LevelNavigation::parse(formats::read_file(*nodes), formats::read_file(*leaves));
+        for (const auto& node : level.navigation.nodes) {
             Level::Waypoint waypoint{{node.position.x, node.position.y, node.position.z}, {}};
             for (const auto link : node.links) {
                 if (link != formats::LevelNavigation::none) {
