@@ -212,6 +212,11 @@ RELEASE_TEST_CASE("game data: a level scene stops the emitters of nine gates of 
         logic.flags().set(segment, 6, 1);
         CHECK(emitting_after_a_frame(arrived) == at_first - 8);
         CHECK(scene.prop_count() == drawn);
+        // The plume of protection is not drawn either, and stands in the way: a cylinder of 0.7 of its 2,048.
+        const formats::Vec3 plume{143360.0F, 1000.0F, -1855.0F};
+        const auto met = scene.simulation().obstacles().meets_a_prop({plume.x - 4096.0F, plume.y, plume.z}, plume);
+        REQUIRE(met);
+        CHECK(plume.x - met->x == doctest::Approx(0.7F * 2048.0F).epsilon(0.01));
         CHECK(graphics->validation_messages() == 0);
     }
 }

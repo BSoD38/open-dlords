@@ -323,7 +323,7 @@ one: the gates are the way the level opens up.
 - An item in a level's object file is placed with no flags, so `level::set_down_in_a_level`
   is the rule of the item maker's flags and nothing here calls it for a level.
 
-A prop that starts hidden does not turn, move or stand in anybody's way once it is shown.
+A prop that is not drawn turns, moves and stands in the way as the game's does.
 
 Not there:
 

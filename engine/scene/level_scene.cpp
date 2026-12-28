@@ -71,12 +71,6 @@ public:
                 showable.shown = !prop.hidden;
             }
             scene_.showable_props_.push_back(showable);
-            // shortcut: a prop that starts hidden never turns, moves or stands in the way, also once
-            // an event has shown it. Hand it to the simulation once it is known whether the game
-            // has what it does not draw collide.
-            if (prop.hidden) {
-                continue;
-            }
             if (model == nullptr) {
                 ++left_out;
                 continue;
