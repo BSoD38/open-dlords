@@ -3,6 +3,7 @@
 #include "engine/camera/perspective.h"
 #include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
+#include "engine/rules/making.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/collision.h"
 
@@ -22,8 +23,6 @@ using simulation::SceneEvents;
 
 namespace {
 
-// shortcut: a human man of the game's table of bodies leads until characters can be made.
-constexpr std::size_t leaders_body = 30;
 constexpr float level_units_per_world_unit = 1.0F / level::world_units_per_level_unit;
 constexpr float nearest = 32.0F;
 constexpr float farthest_in_a_level = 960000.0F;
@@ -85,6 +84,7 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
     : device_(device), render_pass_(render_pass), game_(game),
       blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_release_(game.install.is_steam_release()) {
     const auto& segments = game.tables.segments;
+    character_ = new_member();
     if (start.save) {
         load(*start.save);
     } else if (start.level) {
@@ -97,6 +97,10 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
         const auto [feet, heading] = arrival_on_the_overworld(segments);
         stand({feet, heading}, true);
     }
+}
+
+data::Character Play::new_member() {
+    return rules::new_character(game_.tables.character_rules, steam_release_, {.name = "Adventurer"}, random_);
 }
 
 SceneEvents* Play::events() {
@@ -137,10 +141,10 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     if (auto* leader = simulation().leader()) {
         leader->movement.put(spot.feet);
         leader->movement.face(spot.heading);
-    } else if (level_ != nullptr) {
-        level_->lead(leaders_body, spot.feet, spot.heading);
+    } else if (const auto body = data::party_body(character_.race, character_.woman); level_ != nullptr) {
+        level_->lead(body, spot.feet, spot.heading);
     } else {
-        overworld_->lead(leaders_body, spot.feet, spot.heading);
+        overworld_->lead(body, spot.feet, spot.heading);
     }
     if (level_ == nullptr) {
         overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
@@ -214,7 +218,7 @@ data::Save Play::save() const {
         save.level = place->number;
     }
     save.hour = hour_;
-    save.members = {{leader().movement.feet(), leader().movement.heading()}};
+    save.members = {{leader().movement.feet(), leader().movement.heading(), character_}};
     for (std::int32_t segment = 0; segment < std::int32_t{simulation::WorldFlags::segments}; ++segment) {
         for (std::int32_t flag = 0; flag < std::int32_t{formats::scene_state_count}; ++flag) {
             if (const auto value = flags_.get(segment, flag); value != 0) {
@@ -238,8 +242,16 @@ void Play::load(const data::Save& save) {
         flags_.set(flag.segment, flag.number, flag.value);
     }
     hour_ = save.hour;
+    const auto& member = save.members.front();
+    character_ = member.character ? *member.character : new_member();
     change_segment(std::move(level));
-    stand({save.members.front().position, save.members.front().heading}, true);
+    stand({member.position, member.heading}, true);
+}
+
+void Play::play_as(data::Character character) {
+    auto here = save();
+    here.members.front().character = std::move(character);
+    load(here);
 }
 
 float Play::scene_units() const { return level_ != nullptr ? level_units_per_world_unit : 1.0F; }

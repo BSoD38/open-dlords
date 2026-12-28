@@ -1,6 +1,7 @@
 #include "engine/data/save.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/text.h"
 
 #include <nlohmann/json.hpp>
 
@@ -15,9 +16,6 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Vec3, x, y, z)
 
 namespace odl::data {
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Save::Member, position, heading)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Save::Flag, segment, number, value)
-
 namespace {
 
 using Json = nlohmann::ordered_json;
@@ -26,6 +24,7 @@ constexpr std::int32_t seconds_per_hour = 3600;
 constexpr std::int32_t hours_per_day = 24;
 // Beyond any place of the game's world, and small enough for every sum that is made with it.
 constexpr float farthest_place = 16'777'216.0F;
+constexpr std::int32_t version_without_characters = 1;
 
 const char* release_name(bool steam) { return steam ? "steam" : "collectors"; }
 
@@ -35,12 +34,140 @@ bool is_a_place(const Save::Member& member) {
            near_enough(member.heading);
 }
 
+// A number of a list that has `count` of them.
+std::size_t one_of(const Json& number, std::size_t count, const char* what) {
+    const auto value = number.get<std::size_t>();
+    if (value >= count) {
+        throw formats::FormatError(std::string("saved game: no ") + what + " has the number " + std::to_string(value));
+    }
+    return value;
+}
+
+} // namespace
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Save::Flag, segment, number, value)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Carried, item, amount, worn)
+
+void to_json(Json& json, const Character& character) {
+    json["name"] = character.name;
+    json["race"] = character.race;
+    json["woman"] = character.woman;
+    json["classes"] = character.classes;
+    auto& heraldries = json["heraldries"] = Json::array();
+    for (std::size_t number = 0; number < Character::heraldry_count; ++number) {
+        if ((character.heraldries >> number & 1U) != 0) {
+            heraldries.push_back(number);
+        }
+    }
+    json["attributes"] = character.attributes;
+    auto& skills = json["skills"] = Json::array();
+    for (const auto& [skill, level] : character.skills) {
+        skills.push_back({{"skill", skill}, {"level", level}});
+    }
+    json["level"] = character.level;
+    json["experience"] = character.experience;
+    json["points"] = character.points;
+    json["attribute_points"] = character.attribute_points;
+    json["hit_points"] = character.hit_points;
+    json["mana"] = character.mana;
+    json["gold"] = character.gold;
+    json["carried"] = character.carried;
+    auto& quests = json["quests"] = Json::array();
+    for (std::size_t quest = 0; quest < character.quests.size(); ++quest) {
+        if (character.quests[quest] != 0) {
+            quests.push_back({{"quest", quest}, {"value", character.quests[quest]}});
+        }
+    }
+    auto& acquaintances = json["acquaintances"] = Json::array();
+    for (const auto& [script, known] : character.acquaintances) {
+        acquaintances.push_back({{"script", script}, {"flags", known.flags}, {"topics", known.topics}});
+    }
+}
+
+void from_json(const Json& json, Character& character) {
+    character = {};
+    json.at("name").get_to(character.name);
+    character.race = static_cast<std::uint8_t>(one_of(json.at("race"), CharacterRules::race_count, "race"));
+    json.at("woman").get_to(character.woman);
+    json.at("classes").get_to(character.classes);
+    for (const auto& heraldry : json.at("heraldries")) {
+        character.heraldries |= std::uint64_t{1} << one_of(heraldry, Character::heraldry_count, "heraldry");
+    }
+    json.at("attributes").get_to(character.attributes);
+    for (const auto& skill : json.at("skills")) {
+        const auto number = one_of(skill.at("skill"), CharacterRules::max_skills, "skill");
+        skill.at("level").get_to(character.skills[static_cast<std::uint8_t>(number)]);
+    }
+    json.at("level").get_to(character.level);
+    json.at("experience").get_to(character.experience);
+    json.at("points").get_to(character.points);
+    json.at("attribute_points").get_to(character.attribute_points);
+    json.at("hit_points").get_to(character.hit_points);
+    json.at("mana").get_to(character.mana);
+    json.at("gold").get_to(character.gold);
+    json.at("carried").get_to(character.carried);
+    for (const auto& quest : json.at("quests")) {
+        quest.at("value").get_to(character.quests[one_of(quest.at("quest"), Character::quest_count, "quest")]);
+    }
+    for (const auto& known : json.at("acquaintances")) {
+        auto& acquaintance = character.acquaintances[known.at("script").get<std::int32_t>()];
+        known.at("flags").get_to(acquaintance.flags);
+        known.at("topics").get_to(acquaintance.topics);
+    }
+}
+
+void to_json(Json& json, const Save::Member& member) {
+    json["position"] = member.position;
+    json["heading"] = member.heading;
+    if (member.character) {
+        json["character"] = *member.character;
+    }
+}
+
+void from_json(const Json& json, Save::Member& member) {
+    json.at("position").get_to(member.position);
+    json.at("heading").get_to(member.heading);
+    member.character.reset();
+    if (const auto character = json.find("character"); character != json.end()) {
+        member.character = character->get<Character>();
+    }
+}
+
+namespace {
+
+// shortcut: without the skills, the heraldries, the quests and what the characters know of the
+// member, which the reader of the original's saved games passes over; read them there once a game
+// of the original is to go on where it was.
+Character character_of(const formats::SavedGame::Member& member) {
+    Character character;
+    character.name = formats::utf8_of(member.name);
+    character.race = static_cast<std::uint8_t>(
+        std::clamp<std::int32_t>(member.race, 0, std::int32_t{CharacterRules::race_count} - 1));
+    character.woman = member.gender != 0;
+    character.classes = member.classes;
+    std::ranges::transform(member.attributes, character.attributes.begin(),
+                           &formats::SavedGame::Attribute::without_gear);
+    character.level = member.level;
+    character.experience = member.experience;
+    character.points = member.skill_points;
+    character.attribute_points = member.attribute_points;
+    character.hit_points = member.hit_points;
+    character.mana = member.mana;
+    character.gold = member.gold;
+    for (const auto& item : member.items) {
+        character.carried.push_back(
+            {item.number, std::max(item.count, 1), (item.flags & formats::SavedGame::Item::worn) != 0});
+    }
+    return character;
+}
+
 } // namespace
 
 Save Save::parse(std::span<const std::byte> json) {
     try {
         const auto file = Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
-        if (const auto of_the_file = file.at("version").get<std::int32_t>(); of_the_file != version) {
+        if (const auto of_the_file = file.at("version").get<std::int32_t>();
+            of_the_file != version && of_the_file != version_without_characters) {
             throw formats::FormatError("saved game: version " + std::to_string(of_the_file) +
                                        ", and this program reads version " + std::to_string(version));
         }
@@ -94,7 +221,8 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
         position.x -= static_cast<float>(on->x) * SegmentLevel::cell_size;
         position.z -= static_cast<float>(on->z) * SegmentLevel::cell_size;
     }
-    save.members = {{position, std::fmod(member->heading, float{SegmentArrival::heading_units_per_turn})}};
+    save.members = {{position, std::fmod(member->heading, float{SegmentArrival::heading_units_per_turn}),
+                     character_of(*member)}};
     if (!is_a_place(save.members.front())) {
         throw formats::FormatError("saved game: its members are nowhere");
     }

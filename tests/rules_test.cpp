@@ -3,10 +3,14 @@
 #include "character_rules_data.h"
 
 #include "engine/rules/collectors_rules.h"
+#include "engine/rules/making.h"
 #include "engine/rules/steam_rules.h"
 
 #include <array>
 #include <cstdint>
+#include <map>
+#include <random>
+#include <stdexcept>
 #include <vector>
 
 using odl::data::Attribute;
@@ -148,4 +152,89 @@ TEST_CASE("steam rules: what a skill and a spell cost") {
     CHECK(mana_cost(10, 1, 1) == 8);
     CHECK(mana_cost(10, 1, 9) == 8);
     CHECK(mana_cost(10, 11, 1) == 15);
+}
+
+TEST_CASE("a new member of the Collector's Edition has its race's attributes and 10,000 points to spend") {
+    auto rules = test_character_rules();
+    rules.races[4].attributes = {20, 8, 9, 9, 20, 10};
+    std::minstd_rand random;
+    const auto urgoth = odl::rules::new_character(rules, false, {"Grak", 4, false, 2, 3}, random);
+    CHECK(urgoth.name == "Grak");
+    CHECK(urgoth.race == 4);
+    CHECK(!urgoth.woman);
+    CHECK(urgoth.classes == std::array<std::int8_t, 5>{2, 0, 0, 0, 0});
+    CHECK(urgoth.heraldries == 8);
+    CHECK(urgoth.attributes == std::array<std::int16_t, 6>{20, 8, 9, 9, 20, 10});
+    CHECK(urgoth.skills.empty());
+    CHECK(urgoth.level == 1);
+    CHECK(urgoth.experience == 0);
+    CHECK(urgoth.points == 10000);
+    CHECK(urgoth.attribute_points == 0);
+    CHECK(urgoth.hit_points == 60);
+    CHECK(urgoth.mana == 0);
+    CHECK(urgoth.gold == 0);
+    CHECK(urgoth.carried.empty());
+    CHECK(urgoth.quests == decltype(urgoth.quests){});
+    CHECK(urgoth.acquaintances.empty());
+
+    // A woman is weaker and less hardy, cleverer and nimbler.
+    const auto woman = odl::rules::new_character(rules, false, {"Mara", 4, true}, random);
+    CHECK(woman.woman);
+    CHECK(woman.attributes == std::array<std::int16_t, 6>{18, 10, 9, 10, 19, 10});
+    CHECK(woman.hit_points == 58);
+    CHECK(woman.classes[0] == 1);
+    CHECK(woman.heraldries == 1);
+
+    CHECK_THROWS_AS(odl::rules::new_character(rules, false, {"", 8}, random), std::out_of_range);
+}
+
+TEST_CASE("a new member of the Steam release has rolled points, the skills of its class and the first quest") {
+    auto rules = test_character_rules(true);
+    rules.races[0].attributes = {15, 12, 13, 12, 14, 10};
+    // Skills 1, 5, 9, 13 and 17 are for classes alone; class 1 has 1 and 8, class 4 has 4 and 11.
+    using odl::data::SkillGroup;
+    rules.skills[1].group = SkillGroup::Weapons;
+    rules.skills[2].group = SkillGroup::Magic;
+    rules.skills[3].group = SkillGroup::General;
+    rules.skills[4].group = SkillGroup::Thief;
+    rules.skills[5].group = SkillGroup::Weapons;
+    for (std::size_t skill = 6; skill < rules.skills.size(); ++skill) {
+        rules.skills[skill].group = skill == 11 ? SkillGroup::Thief : SkillGroup::General;
+    }
+    std::minstd_rand random;
+    const auto fighter = odl::rules::new_character(rules, true, {"Bran", 0, false, 1, 0}, random);
+    CHECK(fighter.skills == std::map<std::uint8_t, std::int32_t>{{1, 1}, {2, 1}});
+    CHECK(fighter.points == 0);
+    CHECK(fighter.hit_points == 10 + 2 * 14 + 10);
+    CHECK(fighter.mana == 12 - 2 + 7 + 30);
+    CHECK(fighter.quests[82] == 1);
+    CHECK(std::ranges::count(fighter.quests, 0) == 255);
+    const auto rogue = odl::rules::new_character(rules, true, {"Nim", 0, false, 4, 0}, random);
+    CHECK(rogue.skills == std::map<std::uint8_t, std::int32_t>{{2, 1}, {4, 1}, {11, 1}});
+    CHECK(rogue.hit_points == 10 + 2 * 14 + 9);
+
+    // Twice 3 to 6, and seldom a third time.
+    int thrice = 0;
+    for (int i = 0; i < 2000; ++i) {
+        const int points = odl::rules::new_character(rules, true, {}, random).attribute_points;
+        CHECK(points >= 6);
+        CHECK(points <= 18);
+        thrice += points > 12;
+    }
+    CHECK(thrice > 20);
+    CHECK(thrice < 120);
+}
+
+TEST_CASE("a member of the party has the body of its race and sex") {
+    using odl::data::party_body;
+    CHECK(party_body(0, false) == 30);
+    CHECK(party_body(0, true) == 32);
+    CHECK(party_body(1, false) == 65);
+    CHECK(party_body(1, true) == 66);
+    CHECK(party_body(2, true) == 49);
+    CHECK(party_body(3, false) == 64);
+    CHECK(party_body(4, false) == 33);
+    CHECK(party_body(5, false) == 76);
+    CHECK(party_body(6, true) == 75);
+    CHECK(party_body(7, true) == 66);
 }

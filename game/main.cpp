@@ -39,9 +39,10 @@ struct Options {
 int usage() {
     std::cerr << "usage: open-dlords <game-dir> [options]\n\n"
                  "Plays the game that is installed in <game-dir>: so far, one member of the party walks\n"
-                 "about on the overworld or in a level.\n\n"
+                 "about on the overworld or in a level. A new game starts with a human Fighter.\n\n"
                  "  --load <file>         Go on from a saved game: one of this program, or one of the game's\n"
-                 "                        own, of which it takes the place, the hour and the state flags.\n"
+                 "                        own, of which it takes the member that is played, the place, the\n"
+                 "                        hour and the state flags.\n"
                  "                        --level and --hour then change nothing\n"
                  "  --level <name>        Start in the level of that name, not on the overworld\n"
                  "  --hour <0-24>         The hour of the day, 12 if not given\n"

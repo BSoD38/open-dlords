@@ -5,6 +5,7 @@
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/body_texture_table.h"
+#include "engine/data/character_rules.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
@@ -30,6 +31,7 @@ struct Tables {
     data::AttachmentTable attachments;
     data::BodyTable bodies;
     data::BodyTextureTable body_textures;
+    data::CharacterRules character_rules;
     data::EffectTable effects;
     data::ItemModelTable item_models;
     data::ItemTable items;

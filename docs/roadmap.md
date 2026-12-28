@@ -319,7 +319,9 @@
       engine's own format, and loading a saved game of either release into it
       ([formats/engine-saves.md](formats/engine-saves.md))
 - [ ] The rest of a saved game, as the engine comes to have it: what became of each segment,
-      the characters and what they carry, a list of saved games
+      the characters and what they carry, a list of saved games. The member that is played is
+      in it with what it is, has and knows
+      ([formats/engine-saves.md](formats/engine-saves.md#the-character-of-a-member))
 - [ ] Script VM, dialogue, quests, inventory
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe)
 - [ ] Audio and video playback

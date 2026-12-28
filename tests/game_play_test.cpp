@@ -8,6 +8,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -286,5 +287,59 @@ RELEASE_TEST_CASE("game data: in the play scene the goblin by Fargrove's gate co
             nearest = std::min(nearest, away());
         }
         CHECK(nearest < 1024.0F);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, and another can take its place") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        const bool steam = game.install.is_steam_release();
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto first = play->character();
+        CHECK(first.name == "Adventurer");
+        CHECK(first.race == 0);
+        CHECK(!first.woman);
+        CHECK(first.classes == std::array<std::int8_t, 5>{1, 0, 0, 0, 0});
+        CHECK(first.heraldries == 1);
+        CHECK(first.attributes == std::array<std::int16_t, 6>{15, 12, 13, 12, 14, 10});
+        CHECK(first.hit_points == 48);
+        CHECK(first.points == (steam ? 0 : 10000));
+        CHECK((first.attribute_points >= 6) == steam);
+        CHECK(first.skills.empty() == !steam);
+        CHECK(first.quests[82] == (steam ? 1 : 0));
+        CHECK(play->leader().body() == 30);
+        auto saved = play->save();
+        CHECK(saved.members.front().character == first);
+
+        auto elf = first;
+        elf.name = "Elwen";
+        elf.race = 1;
+        elf.woman = true;
+        elf.carried = {{120, 1, false}};
+        elf.quests[83] = 1;
+        elf.acquaintances[37].flags = 2;
+        const auto feet = play->leader().movement.feet();
+        play->play_as(elf);
+        CHECK(play->character() == elf);
+        CHECK(play->leader().body() == 66);
+        CHECK(length(play->leader().movement.feet() - feet) < 40.0F);
+        const auto json = play->save().serialize();
+        play->load(saved);
+        CHECK(play->character() == first);
+        play->load(data::Save::parse(std::as_bytes(std::span(json))));
+        CHECK(play->character() == elf);
+        CHECK(play->leader().body() == 66);
+
+        // A game from before there were characters.
+        saved.members.front().character.reset();
+        play->load(saved);
+        CHECK(play->character().name == "Adventurer");
+        CHECK(play->leader().body() == 30);
+        CHECK(graphics->validation_messages() == 0);
     }
 }

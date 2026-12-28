@@ -21,6 +21,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 
 // What is read of the installed game.
@@ -64,7 +65,12 @@ public:
     // Refuses a level that no segment has.
     odl::data::Save save() const;
     // Refuses a game of the other release, or one in a level that cannot be read, and goes on as it was.
+    // A member that the game has no character for gets the one that a new game starts with.
     void load(const odl::data::Save& save);
+    // The member that the player leads.
+    const odl::data::Character& character() const { return character_; }
+    // Another in its place, where it stands. The segment begins anew, as when a game is loaded.
+    void play_as(odl::data::Character character);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent);
     odl::render::Colour clear_colour() const;
@@ -86,6 +92,8 @@ private:
     odl::simulation::Simulation& simulation() {
         return level_ != nullptr ? level_->simulation() : *overworld_->simulation();
     }
+    // The member that a new game starts with.
+    odl::data::Character new_member();
     // Null where nothing happens.
     odl::simulation::SceneEvents* events();
     // Has the party be on a level that it has not been on since it came to the segment.
@@ -110,6 +118,8 @@ private:
     const bool blocked_doors_try_again_;
     float hour_;
     const bool steam_release_;
+    std::minstd_rand random_{std::random_device{}()};
+    odl::data::Character character_;
     odl::simulation::WorldFlags flags_;
     // Of the segment that the party is in, unless that is the overworld.
     std::optional<odl::scene::SegmentLogic> logic_;

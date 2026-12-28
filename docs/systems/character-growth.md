@@ -352,7 +352,17 @@ do not count towards the level. In the Steam release they go to the bank.
 `odl::data::CharacterRules` holds the races, the skills and the classes. The experience of a
 level, the prices, the hit points, the mana and the time between two blows are functions of
 `engine/rules`, a set for each release: `odl::rules::collectors` and `odl::rules::steam`.
-Nothing in the engine calls them yet.
+
+`odl::data::Character` is a member of the party, and
+[a saved game has it](../formats/engine-saves.md#the-character-of-a-member).
+`odl::rules::new_character` makes one as either release does, with its points unspent and
+without the kit. The game program starts with a human man, a Fighter with The Lady & the
+Lion, who is drawn as [the body](../formats/body-table.md#the-bodies) of his race and sex
+(`004d7e90`, Steam `004f3d30`): 30 and 32 for a man and a woman of the humans, 65 and 66 of
+the elves, 49 for a Dwarf, 64 for a Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a
+Thrall.
+
+Nothing spends a point yet, and nothing reads an attribute or a skill.
 
 ## Oddities of the original
 

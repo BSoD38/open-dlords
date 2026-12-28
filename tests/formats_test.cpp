@@ -425,3 +425,11 @@ TEST_CASE("KeyScript") {
         }
     }
 }
+
+TEST_CASE("the game's texts become UTF-8") {
+    using odl::formats::utf8_of;
+    CHECK(utf8_of("plain") == "plain");
+    CHECK(utf8_of("Gr\xFCn caf\xE9") == "Gr\xC3\xBCn caf\xC3\xA9");
+    CHECK(utf8_of("it\x92s \x85 \x80") == "it\xE2\x80\x99s \xE2\x80\xA6 \xE2\x82\xAC");
+    CHECK(utf8_of("\x81") == "\xC2\x81");
+}

@@ -17,6 +17,7 @@
 #include <type_traits>
 #include <vector>
 
+using odl::data::Character;
 using odl::data::Save;
 using odl::data::SegmentTable;
 using odl::formats::FormatError;
@@ -27,13 +28,37 @@ namespace {
 
 Save parsed(std::string_view json) { return Save::parse(std::as_bytes(std::span(json))); }
 
+Character some_character() {
+    Character character;
+    character.name = "Ælfwynn";
+    character.race = 6;
+    character.woman = true;
+    character.classes = {2, -17, 0, 0, 0};
+    character.heraldries = std::uint64_t{1} << 39 | 2;
+    character.attributes = {10, 16, 16, 17, 9, -3};
+    character.skills = {{5, 2}, {63, 1}};
+    character.level = 4;
+    character.experience = 4800;
+    character.points = 1250;
+    character.attribute_points = 7;
+    character.hit_points = 31;
+    character.mana = 55;
+    character.gold = 12;
+    character.carried = {{120, 1, false}, {60, 3, false}, {165, 1, true}};
+    character.quests[82] = 2;
+    character.quests[255] = -1;
+    character.acquaintances[37] = {0x80000002, {"Letter", "Fargrove"}};
+    character.acquaintances[88] = {30, {}};
+    return character;
+}
+
 Save some_save() {
     Save save;
     save.steam_release = true;
     save.segment = 7;
     save.level = 2;
     save.hour = 21.25F;
-    save.members = {{{1.5F, -200.125F, 3000}, 700.5F}, {{4, 5, 6}, 0}};
+    save.members = {{{1.5F, -200.125F, 3000}, 700.5F, some_character()}, {{4, 5, 6}, 0, Character()}};
     save.flags = {{0, 3, 1}, {63, 255, -2}};
     return save;
 }
@@ -60,6 +85,21 @@ SavedGame original(std::int32_t segment, Vec3 position) {
     game.members[1].slot = 6;
     game.members[1].position = position;
     game.members[1].heading = 1024 + 256;
+    game.members[1].name = "Gr\xFCn";
+    game.members[1].gender = 1;
+    game.members[1].race = 1;
+    game.members[1].classes = {3, -9, 0, 0, 0};
+    game.members[1].attributes = {{{14, 12}, {17, 17}, {15, 15}, {15, 15}, {9, 9}, {10, 10}}};
+    game.members[1].hit_points = 30;
+    game.members[1].mana = 44;
+    game.members[1].gold = 250;
+    game.members[1].experience = 2600;
+    game.members[1].skill_points = 4;
+    game.members[1].attribute_points = 3;
+    game.members[1].level = 3;
+    game.members[1].items = {{.place = 0, .number = 120, .flags = 0, .count = 0},
+                             {.place = 9, .number = 165, .flags = SavedGame::Item::worn | 4, .count = 1},
+                             {.place = 30, .number = 60, .flags = 0, .count = 3}};
     return game;
 }
 
@@ -77,6 +117,31 @@ TEST_CASE("a saved game of this engine comes back from its JSON as it was") {
     CHECK(parsed(json) == save);
 }
 
+TEST_CASE("a saved game from before there were characters has members without one") {
+    const auto save = parsed(R"({"version": 1, "release": "collectors", "segment": 0, "level": 0, "hour": 9.5,
+        "members": [{"position": {"x": 1.0, "y": 2.0, "z": 3.0}, "heading": 512.0}], "flags": []})");
+    CHECK(save.hour == 9.5F);
+    CHECK(save.members == std::vector<Save::Member>{{{1, 2, 3}, 512, std::nullopt}});
+}
+
+TEST_CASE("a character of a saved game has to be one that the game could have") {
+    const auto json = some_save().serialize();
+    const auto with = [&](std::string_view old, std::string_view fresh) {
+        auto changed = json;
+        const auto at = changed.find(old);
+        REQUIRE(at != std::string::npos);
+        return changed.replace(at, old.size(), fresh);
+    };
+    for (const auto& wrong :
+         {with(R"("race": 6)", R"("race": 8)"), with(R"("race": 6)", R"("race": -1)"), with("39", "40"),
+          with(R"("skill": 63)", R"("skill": 64)"), with(R"("quest": 255)", R"("quest": 256)"),
+          with(R"("name")", R"("title")"), with("-17,", ""), with(R"("flags": 30)", R"("flags": "all")"),
+          with(R"("woman": true)", R"("woman": 1)")}) {
+        CAPTURE(wrong);
+        CHECK_THROWS_AS(parsed(wrong), FormatError);
+    }
+}
+
 TEST_CASE("a saved game that this engine did not make, or of another version, is refused") {
     const auto json = some_save().serialize();
     const auto with = [&](std::string_view old, std::string_view fresh) {
@@ -85,8 +150,8 @@ TEST_CASE("a saved game that this engine did not make, or of another version, is
         REQUIRE(at != std::string::npos);
         return changed.replace(at, old.size(), fresh);
     };
-    CHECK_THROWS_WITH_AS(parsed(with(R"("version": 1)", R"("version": 2)")),
-                         "saved game: version 2, and this program reads version 1", FormatError);
+    CHECK_THROWS_WITH_AS(parsed(with(R"("version": 2)", R"("version": 3)")),
+                         "saved game: version 3, and this program reads version 2", FormatError);
     for (const auto& wrong :
          {std::string(), std::string("{"), std::string("[]"), std::string("{}"), json.substr(0, json.size() / 2),
           with(R"("steam")", R"("other")"), with("21.25", "24.5"), with("21.25", "-1"), with("21.25", R"("late")"),
@@ -107,8 +172,27 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     CHECK(save.segment == 0);
     CHECK(save.level == 0);
     CHECK(save.hour == 21.25F);
-    CHECK(save.members == std::vector<Save::Member>{{{500000, 0, 600000}, 256}});
+    REQUIRE(save.members.size() == 1);
+    CHECK(save.members[0].position == Vec3{500000, 0, 600000});
+    CHECK(save.members[0].heading == 256.0F);
     CHECK(save.flags == std::vector<Save::Flag>{{7, 12, -1}});
+
+    // The member as its sheet has it without its gear, and its texts in UTF-8.
+    Character character;
+    character.name = "Gr\xC3\xBCn";
+    character.race = 1;
+    character.woman = true;
+    character.classes = {3, -9, 0, 0, 0};
+    character.attributes = {12, 17, 15, 15, 9, 10};
+    character.level = 3;
+    character.experience = 2600;
+    character.points = 4;
+    character.attribute_points = 3;
+    character.hit_points = 30;
+    character.mana = 44;
+    character.gold = 250;
+    character.carried = {{120, 1, false}, {165, 1, true}, {60, 3, false}};
+    CHECK(save.members[0].character == character);
 
     // The footprint of the second and the third begins a cell before their origin, where the first ends.
     save = Save::from_original(original(7, {13.5F * 1024, -300, 21 * 1024}), table);

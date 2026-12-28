@@ -1,11 +1,13 @@
 #pragma once
 
+#include "engine/data/character.h"
 #include "engine/data/segment_table.h"
 #include "engine/formats/saved_game.h"
 #include "engine/formats/vec3.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -16,12 +18,14 @@ namespace odl::data {
 // A game saved by this engine, as JSON (docs/formats/engine-saves.md). It has what differs from the
 // files of the game, and the original cannot read it.
 struct Save {
-    static constexpr std::int32_t version = 1;
+    static constexpr std::int32_t version = 2;
 
     struct Member {
         // In world units from the origin of the level, or on the overworld from its corner.
         formats::Vec3 position;
         float heading = 0; // 1024 to a full turn
+        // None in a file of version 1: who loads it makes one.
+        std::optional<Character> character;
 
         bool operator==(const Member&) const = default;
     };
@@ -44,7 +48,7 @@ struct Save {
     std::vector<Flag> flags;
 
     static Save parse(std::span<const std::byte> json);
-    // Of the original's, only what this engine has a use for so far.
+    // Of the original's, only what this engine has a use for so far and its reader gives.
     static Save from_original(const formats::SavedGame& game, const SegmentTable& segments);
     // Reads either, whichever the file is.
     static Save read(std::span<const std::byte> file, const SegmentTable& segments);

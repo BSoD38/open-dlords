@@ -1,0 +1,72 @@
+#include "engine/rules/making.h"
+
+#include "engine/rules/collectors_rules.h"
+#include "engine/rules/steam_rules.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+
+namespace odl::rules {
+
+namespace {
+
+using data::SkillGroup;
+
+constexpr std::array<std::int16_t, data::attribute_count> of_a_woman{-2, 2, 0, 1, -1, 0};
+constexpr std::int32_t points_of_the_collectors_edition = 10000;
+constexpr std::uint8_t rogue = 4;
+// The Steam release's quest of the messenger, which is open from the start.
+constexpr std::size_t messenger_quest = 82;
+
+// Steam `004f6620`: twice 3 to 6, and one time in twenty a third such roll.
+std::int32_t rolled_attribute_points(std::minstd_rand& random) {
+    const auto below = [&](std::uint32_t count) { return static_cast<std::int32_t>((random() >> 8) % count); };
+    const auto roll = [&] { return 3 + below(4); };
+    const auto points = roll() + roll();
+    return below(20) == 0 ? points + roll() : points;
+}
+
+// Steam `004fe0b0`.
+bool starts_with(const data::CharacterRules& rules, std::uint8_t first_class, std::size_t skill) {
+    const auto& [price, required, level, group, of_classes] = rules.skills[skill];
+    const bool of_its_class = first_class < rules.classes.size() &&
+                              std::ranges::count(rules.classes[first_class].skills, skill) != 0;
+    return group != SkillGroup::Hidden && group != SkillGroup::General &&
+           (group != SkillGroup::Thief || first_class == rogue) && (!of_classes || of_its_class);
+}
+
+} // namespace
+
+data::Character new_character(const data::CharacterRules& rules, bool steam_release, const Choice& choice,
+                              std::minstd_rand& random) {
+    data::Character character;
+    character.name = choice.name;
+    character.race = choice.race;
+    character.woman = choice.woman;
+    character.classes[0] = static_cast<std::int8_t>(choice.first_class);
+    character.heraldries = std::uint64_t{1} << (choice.heraldry % data::Character::heraldry_count);
+    const auto& race = rules.races.at(choice.race);
+    for (std::size_t i = 0; i < data::attribute_count; ++i) {
+        character.attributes[i] = static_cast<std::int16_t>(race.attributes[i] + (choice.woman ? of_a_woman[i] : 0));
+    }
+    const int vitality = character.attributes[data::Vitality];
+    if (!steam_release) {
+        character.points = points_of_the_collectors_edition;
+        character.hit_points = collectors::most_hit_points(vitality);
+        return character;
+    }
+    character.attribute_points = rolled_attribute_points(random);
+    for (std::size_t skill = 0; skill < rules.skills.size(); ++skill) {
+        if (starts_with(rules, choice.first_class, skill)) {
+            character.skills[static_cast<std::uint8_t>(skill)] = 1;
+        }
+    }
+    const steam::Classes classes{choice.first_class, 0};
+    character.hit_points = steam::most_hit_points(classes, character.level, vitality);
+    character.mana = steam::most_mana(classes, character.level, character.attributes[data::Intellect]);
+    character.quests[messenger_quest] = 1;
+    return character;
+}
+
+} // namespace odl::rules
