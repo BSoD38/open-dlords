@@ -13,7 +13,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'A'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 2;
+constexpr std::uint32_t format_version = 3;
 constexpr std::uint8_t no_socket = 0xFF;
 
 bool within(const AttachmentTable& table, const AttachmentTable::BodyRules& rules) {
@@ -27,7 +27,8 @@ void require_whole(const AttachmentTable& table) {
     }
     if (table.sockets.size() > AttachmentTable::max_sockets || table.bodies.size() > AttachmentTable::max_bodies ||
         table.replacements.size() > AttachmentTable::max_replacements ||
-        table.shoulder_pairs.size() > AttachmentTable::max_replacements) {
+        table.shoulder_pairs.size() > AttachmentTable::max_replacements ||
+        table.picked_hair.size() > AttachmentTable::max_bodies) {
         throw FormatError("attachment table: more than the table takes");
     }
     if (!std::all_of(table.sockets.begin(), table.sockets.end(), AttachmentTable::valid_socket)) {
@@ -89,6 +90,12 @@ std::int32_t AttachmentTable::shown_as(std::int32_t body, std::int32_t model) co
     return found != replacements.end() ? found->shown_as : model;
 }
 
+const AttachmentTable::Hair& AttachmentTable::hair(std::int32_t body, Look look) const {
+    const auto found = std::find_if(picked_hair.begin(), picked_hair.end(),
+                                    [body](const PickedHair& picked) { return picked.body == body; });
+    return found != picked_hair.end() && look.valid() ? found->of_a_look[look.number()] : rules(body).hair;
+}
+
 const AttachmentTable::ShoulderPair* AttachmentTable::shoulder_pair(std::int32_t body, std::int32_t model) const {
     const auto found = std::find_if(shoulder_pairs.begin(), shoulder_pairs.end(),
                                     [&](const ShoulderPair& pair) { return pair.body == body && pair.model == model; });
@@ -126,6 +133,15 @@ AttachmentTable AttachmentTable::parse(std::span<const std::byte> file) {
         pair.right = reader.read<std::int32_t>();
         pair.left = reader.read<std::int32_t>();
     }
+    table.picked_hair.resize(read_count(reader, max_bodies));
+    for (auto& picked : table.picked_hair) {
+        picked.body = reader.read<std::int32_t>();
+        for (auto& hair : picked.of_a_look) {
+            for (auto& item : hair) {
+                item = reader.read<std::uint16_t>();
+            }
+        }
+    }
     if (!reader.at_end()) {
         throw FormatError("attachment table: more data than the table takes");
     }
@@ -158,6 +174,15 @@ std::vector<std::byte> AttachmentTable::serialize() const {
         append(file, number(pair.model), 4);
         append(file, number(pair.right), 4);
         append(file, number(pair.left), 4);
+    }
+    append(file, picked_hair.size(), 4);
+    for (const auto& picked : picked_hair) {
+        append(file, number(picked.body), 4);
+        for (const auto& hair : picked.of_a_look) {
+            for (const auto item : hair) {
+                append(file, item, 2);
+            }
+        }
     }
     return file;
 }

@@ -68,6 +68,7 @@ using odl::data::ItemModel;
 using odl::data::ItemModelTable;
 using odl::data::ItemTable;
 using odl::data::LightFactors;
+using odl::data::Look;
 using odl::data::Model;
 using odl::data::ModelTable;
 using odl::data::PropAnchor;
@@ -851,6 +852,22 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
     for (const auto& pair : attachments.pairs) {
         table.shoulder_pairs.push_back({pair.body, pair.model, pair.right, pair.left});
     }
+    for (const auto& hair : attachments.hair) {
+        if (hair.body != attachments.hair_by_the_looks || hair.body >= body_count) {
+            continue;
+        }
+        AttachmentTable::PickedHair picked{static_cast<std::int32_t>(hair.body), {}};
+        for (std::size_t number = 0; number < picked.of_a_look.size(); ++number) {
+            const auto look = Look::numbered(number);
+            for (std::size_t helm = 0; helm < hair.items.size(); ++helm) {
+                if (hair.items[helm] != 0) {
+                    picked.of_a_look[number][helm] = static_cast<std::uint16_t>(
+                        hair.items[helm] + look.skin + 2U * look.hair_style + 3U * look.hair_colour);
+                }
+            }
+        }
+        table.picked_hair.push_back(picked);
+    }
     return table;
 }
 
@@ -892,6 +909,44 @@ BodyTextureTable body_textures_as_imported(const TestAttachments& attachments, s
             std::copy(named.substitutes.begin(), named.substitutes.end(), variants.slots[slot].substitutes.begin());
         }
         table.variants.push_back(std::move(variants));
+    }
+    // A set by its number in the code: 0 is that of the other bodies.
+    const auto swap_named = [&](std::size_t set, std::size_t kind, std::size_t part) {
+        const char letter = set == 0 ? attachments.armour_letter : attachments.armour_bodies[set - 1].letter;
+        const auto folder = set == 0 ? attachments.armour_folder : attachments.armour_bodies[set - 1].folder;
+        auto substitute =
+            kind == 0 && part == 0 ? std::string(attachments.bare_torso) : test_armour_substitute(kind, part);
+        substitute.front() = letter;
+        return odl::data::TextureSwap{letter + std::string(test_armour_parts[part]), std::string(folder),
+                                      substitute};
+    };
+    for (const auto body : attachments.members) {
+        if (body >= body_count) {
+            continue;
+        }
+        const auto own = std::find_if(attachments.armour_bodies.begin(), attachments.armour_bodies.end(),
+                                      [&](const TestArmourBody& listed) { return listed.body == body; });
+        const auto sets = attachments.armour_bodies.size();
+        const auto own_set = own != attachments.armour_bodies.end()
+                                 ? static_cast<std::size_t>(own - attachments.armour_bodies.begin()) + 1
+                                 : 0;
+        const std::array<std::size_t, Look::skins> set_of_a_skin = {own_set, sets, sets - 1};
+        BodyTextureTable::Member member;
+        member.body = static_cast<std::int32_t>(body);
+        for (std::size_t skin = 0; skin < Look::skins; ++skin) {
+            for (std::size_t kind = 0; kind <= BodyTextureTable::armour_kinds; ++kind) {
+                for (std::size_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
+                    member.armour[skin][kind][part] = swap_named(set_of_a_skin[skin], kind, part);
+                }
+            }
+            for (std::size_t colour = 0; colour < Look::hair_colours; ++colour) {
+                const std::string folder(test_head_folder);
+                member.head[skin][colour] = {
+                    {std::string(test_face_texture), folder, std::string(attachments.faces[skin])},
+                    {std::string(test_scalp_texture), folder, std::string(attachments.scalps[colour])}};
+            }
+        }
+        table.members.push_back(std::move(member));
     }
     return table;
 }
@@ -1557,6 +1612,7 @@ TEST_CASE("extract_attachments") {
         CHECK(table.other_bodies == expected.other_bodies);
         CHECK(table.replacements == expected.replacements);
         CHECK(table.shoulder_pairs == expected.shoulder_pairs);
+        CHECK(table.picked_hair == expected.picked_hair);
 
         CHECK(table.rules(1) == AttachmentTable::BodyRules{true, std::uint8_t{3}, 6, 5, {30, 31, 0, 30, 0, 30}});
         CHECK(table.rules(2) == AttachmentTable::BodyRules{false, std::uint8_t{2}, 6, 5, {}});
@@ -1567,6 +1623,28 @@ TEST_CASE("extract_attachments") {
         CHECK(table.replacements.size() == 3);
         CHECK(table.shown_as(1, 40) == 41);
         CHECK(table.shoulder_pairs[1] == AttachmentTable::ShoulderPair{3, 20, 23, 24});
+    }
+    SUBCASE("reads the hair of every look of a body whose hair goes by what a member of the party picks") {
+        const auto table = extract_attachments(image_with_attachments(attachments), body_count);
+        REQUIRE(table.picked_hair.size() == 1);
+        CHECK(table.picked_hair[0].body == 5);
+        CHECK(table.rules(5).hair == AttachmentTable::Hair{4, 0, 9, 0, 0, 0});
+        CHECK(table.hair(5, {}) == table.rules(5).hair);
+        CHECK(table.hair(5, {1, 0, 0}) == AttachmentTable::Hair{5, 0, 10, 0, 0, 0});
+        CHECK(table.hair(5, {0, 1, 0}) == AttachmentTable::Hair{6, 0, 11, 0, 0, 0});
+        CHECK(table.hair(5, {0, 0, 1}) == AttachmentTable::Hair{7, 0, 12, 0, 0, 0});
+        CHECK(table.hair(5, {2, 6, 3}) == AttachmentTable::Hair{27, 0, 32, 0, 0, 0});
+        CHECK(table.hair(1, {2, 6, 3}) == table.rules(1).hair);
+
+        auto by_no_looks = attachments;
+        by_no_looks.hair_by_the_looks = 2;
+        CHECK(extract_attachments(image_with_attachments(by_no_looks), body_count).picked_hair.empty());
+        CHECK(extract_attachments(image_with_attachments(attachments), 5).picked_hair.empty());
+
+        auto no_item = attachments;
+        no_item.hair.back().items[0] = 0xFFFF;
+        CHECK_THROWS_WITH_AS(extract_attachments(image_with_attachments(no_item), body_count),
+                             "attachments: a look with hair that is no item", FormatError);
     }
     SUBCASE("finds a creature's body in memory that the image does not hold") {
         const auto table =
@@ -1707,6 +1785,54 @@ TEST_CASE("extract_body_textures") {
         REQUIRE(longer.variants.size() == 3);
         CHECK(*longer.variant(26, BodyTextureTable::Eyes, 1) ==
               TextureSwap{"owleyes", "grn_texture/monster/", "owleyesshut"});
+    }
+    SUBCASE("reads what the bodies of a member of the party take by its skin and the colour of its hair") {
+        const auto table = extract_body_textures(image_with_attachments(attachments), body_count);
+        CHECK(table.members == body_textures_as_imported(attachments, body_count).members);
+
+        REQUIRE(table.members.size() == 2);
+        CHECK(table.member(0) == nullptr);
+        const auto* man = table.member(1);
+        const auto* woman = table.member(5);
+        REQUIRE(man != nullptr);
+        REQUIRE(woman != nullptr);
+        CHECK(man->armour[0][0][BodyTextureTable::Torso] == TextureSwap{"mTorso", "armour/man/", "mK00Torso"});
+        CHECK(woman->armour[0][0][BodyTextureTable::Waist] == TextureSwap{"wWaist", "armour/woman/", "wK00Waist"});
+        CHECK(man->armour[0][18] == table.armour_sets[0][17]);
+        CHECK(man->armour[1][7][BodyTextureTable::Hands] == TextureSwap{"eHands", "armour/elf/", "eK07Hands"});
+        CHECK(man->armour[2][7][BodyTextureTable::Hands] == TextureSwap{"wHands", "armour/woman/", "wK07Hands"});
+        // The head is named again only with what changed, so each look is asked for after another.
+        CHECK(man->head[0][0] ==
+              std::vector<TextureSwap>{{"Face", "heads/", "FaceFair"}, {"Scalp", "heads/", "ScalpBlack"}});
+        CHECK(woman->head[2][3] ==
+              std::vector<TextureSwap>{{"Face", "heads/", "FaceGrey"}, {"Scalp", "heads/", "ScalpRed"}});
+        CHECK(extract_body_textures(image_with_attachments(attachments), 4).members.size() == 1);
+    }
+    SUBCASE("fails where no routine, or more than one, names the textures of a member's head") {
+        const char* none = "body textures: no routine in the executable names the textures of a member's head";
+        TestAttachmentCode shape;
+        shape.members_name_heads = false;
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(attachments, shape), body_count), none,
+                             FormatError);
+        auto no_members = attachments;
+        no_members.members.clear();
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_members), body_count), none,
+                             FormatError);
+        shape = {};
+        shape.heads_named_twice = true;
+        CHECK_THROWS_WITH_AS(
+            extract_body_textures(image_with_attachments(attachments, shape), body_count),
+            "body textures: more than one routine names the textures of a member's head", FormatError);
+    }
+    SUBCASE("fails where a look of a member takes a texture that is no name") {
+        auto no_face = attachments;
+        no_face.faces[2] = "face/grey";
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_face), body_count),
+                             "body textures: a head without the textures of a look", FormatError);
+        auto no_torso = attachments;
+        no_torso.bare_torso = "?bare/torso";
+        CHECK_THROWS_WITH_AS(extract_body_textures(image_with_attachments(no_torso), body_count),
+                             "body textures: a member without the textures of a skin", FormatError);
     }
     SUBCASE("reads as many bodies as it is asked for") {
         CHECK(extract_body_textures(image_with_attachments(attachments), 4).armour_set_of ==
@@ -1966,6 +2092,12 @@ TEST_CASE("import") {
     SUBCASE("fails when a body has hair that is no item of the table") {
         TestAttachments attachments;
         attachments.hair.back().items[0] = item_count + 1;
+        odl::formats::write_file(game.path / "DLords.EXE",
+                                 game_executable(test_models(), test_bodies(), model_of_the_third_item, attachments));
+        CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),
+                             "import: a body has hair that the game does not have", FormatError);
+        // The hair of its looks, where a member of the party picks them.
+        attachments.hair.back().items[0] = item_count;
         odl::formats::write_file(game.path / "DLords.EXE",
                                  game_executable(test_models(), test_bodies(), model_of_the_third_item, attachments));
         CHECK_THROWS_WITH_AS(import_game(game.path, imported.path),

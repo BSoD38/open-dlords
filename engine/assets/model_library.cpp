@@ -96,12 +96,20 @@ std::optional<model::Drawable> ModelLibrary::load_dressed_body(std::size_t body,
                                                                std::span<const data::TextureSwap> swaps) const {
     auto drawable = load_body(body);
     if (drawable && !swaps.empty()) {
-        // The table's folders end in a slash.
-        drawable->swap_textures(swaps, [this](const data::TextureSwap& swap) {
-            return image_in(*install_, swap.folder + swap.substitute + ".bmp", formats::read_bmp);
-        });
+        drawable->swap_textures(swaps, substitutes());
     }
     return drawable;
+}
+
+std::size_t ModelLibrary::dress_member(model::Drawable& body, std::span<const data::TextureSwap> swaps) const {
+    return body.swap_textures(swaps, substitutes(), model::Drawable::SubstituteGives::Colours);
+}
+
+model::Drawable::SwapSource ModelLibrary::substitutes() const {
+    // The table's folders end in a slash.
+    return [this](const data::TextureSwap& swap) {
+        return image_in(*install_, swap.folder + swap.substitute + ".bmp", formats::read_bmp);
+    };
 }
 
 std::optional<model::Drawable> ModelLibrary::load_worn(std::size_t item_model, std::size_t body) const {

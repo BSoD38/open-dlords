@@ -174,6 +174,97 @@ holds the weapon of socket 0 in the hand that looks like its left, and a mirrore
 hand that looks like its right. This follows from the code and the files and was not compared
 with the game on the screen.
 
+## The looks of a member of the party
+
+The player makes a member of the party on a screen of its own (`004da510`), which has
+six things to pick. Each is a number in the member's record. A record is 0x8094 bytes,
+and that of the first member is at `0311d820`.
+
+| Pick | Choices | In the record |
+|---|---|---|
+| The people and the sex | 9 | The sex, a u16 at `+0x28`; the people, a u16 at `+0x2a`; and the body, a u16 at `+0x39` |
+| The class | 4 | A byte at `+0x2e` |
+| The hand | 2 | A byte at `+0x3d`: 1 for the left |
+| The skin | 3 | A byte at `+0x3e` |
+| The way the hair is worn | 7 for a man of the humans or the elves, 3 for the others | A byte at `+0x3f` |
+| The colour of the hair | 4 | A byte at `+0x40` |
+
+The peoples are numbered 0 the humans, 1 the elves, 2 the dwarves, 3 the wylvan, 4 the
+urgoth, 5 the zaur and 6 the thralls. A people and a sex make a body of the
+[body table](../formats/body-table.md) (`004d7e90`): 30 and 32 the man and the woman of
+the humans, 65 and 66 those of the elves, 49 the dwarf, 64 the wylvan, 33 the urgoth,
+76 the zaur and 75 the thrall.
+
+A new record (`004d7f10`) has skin 0, the first way to wear the hair and the right hand.
+The colour of its hair is 1 for a woman of the humans and a man of the elves, 2 for a
+woman of the elves and for a dwarf, and 0 for the others.
+
+The hand is the mirroring of a member. The routine that makes a creature's object
+(`0047dff0`) marks the object of a member as mirrored when that byte is set, as it marks
+an odd [monster](#mirrored-monsters).
+
+### The textures of a member
+
+The routine that dresses a member (`004825a0`; Steam `00498fb0`) notes the kind of
+armour on each of the five parts of the body from what the member wears, as the dresser
+of a creature does. A kind that is not from 0 to 18 counts as 0, a part that wears
+nothing. For each part it asks the routine that names the texture of a kind of armour
+for the member's body, its skin, the kind and the part, and has the file
+`<folder><name>.bmp` put in the place of the texture
+([body-texture-table.md](../formats/body-texture-table.md#the-textures-of-a-member-of-the-party)).
+It then has a second routine (`00481390`; Steam `00497db0`) do the same for the
+textures of the head, by the body, the skin and the colour of the hair.
+
+Both remember what they last named. The dresser keeps the kind of each part of each
+member (`03117820`), and the routine of the head three numbers for each member
+(`03117680`). A part or a head that has not changed is left alone. Another routine
+(`0043d5e0`) sets all of them to -1, so every part is named once at the least, a bare
+one too: the skin of a member always comes from a loose file, and never from the
+texture inside its model.
+
+A member's substitute does not go through the list of swaps that a creature's object
+has. The game writes the image into the texture of the member's model itself
+(`00472bd0`; Steam `00486830`): into every texture whose name starts with the name it
+is given. So of two substitutes for one texture the later is seen. The routine knows the
+eyes of two bodies by other names than the routine of the head asks for:
+
+- Asked for `PCHF_DEFAULT_EYES_O`, it writes into `PCHF_DEFAULT_FACE_EYES_O`.
+- Asked for `PCUM_DEFAULT_EYES_O`, it writes into the texture whose name starts with
+  `PCUM_DEFAULT_FACEA_EYES_`.
+- The name of a face is also the start of those names. Asked for the face, it leaves
+  those two textures of the eyes alone.
+
+The two releases put the image in differently.
+
+- **The Collector's Edition** loads the file in 16-bit colour (`004024e0`) and copies
+  all of it (`00472990`), with black as the colour key of a masked texture, as for a
+  [creature's swap](model-drawing.md#texture-swaps). The beard of the urgoth and the
+  mane of the wylvan go another way: the file is loaded in 32-bit colour (`00402b40`),
+  and a second routine (`00472d90`, `00472ae0`) writes its colours and leaves the
+  alpha of the texture as it was.
+- **The Steam release** has one loader (`004045f0`) and one copy (`004866f0`), which
+  always writes the colours and leaves the alpha.
+
+The beard and the mane, the two textures whose names start with `MASK_`, are the only
+textures with alpha that a substitute of a member goes into. So both releases show the
+same.
+
+### The hair of a member
+
+The routine that gives a creature the hair of its body (`00482500`) reads the skin, the
+way and the colour from the record of a creature whose number is below 8, a member of
+the party, and takes three zeros for any other. The routine that picks the hair gives
+an item by them
+([attachment-table.md](../formats/attachment-table.md#the-hair-of-a-look)), and the game
+attaches it as it does [the hair of a monster's body](#the-hair-of-a-body).
+
+### The figure on the screen
+
+The screen on which a member is made shows the body with the looks picked so far
+(`004e2c60`). Its own dresser (`004e2a00`; Steam `004fca30`) gives the figure armour of
+kind 2 on the torso, the legs, the feet and the waist and bare hands, and calls the
+same routines for the textures, the head and the hair.
+
 ## Setting an object down
 
 A routine (`00445d80`) puts an object on the ground under it and then raises it by a height
@@ -254,6 +345,11 @@ them: [carried-emitters.md](carried-emitters.md#an-item-that-lies-in-the-world).
   `mirrored` that of the mirroring. The game rolls with its own random numbers. Here the
   rolls of a monster come from a seed made of its creature number and its kind, so a
   place looks the same each time it is loaded.
+- `texture_swaps_of_member` gives the texture swaps of a member of the party by its
+  body, its looks (`odl::data::Look`) and the kind of armour on each part, and `hair_of`
+  the hair of a look. The swaps come in the order that `Drawable::swap_textures` takes,
+  the first for a texture counting, with the eyes of the two bodies under the names of
+  their textures.
 - `resting_position` is where an object comes to rest in a level, by the three steps above.
   The props of a level are set down by it as well.
 - `lying` makes an item of its number, with the emitter that the game gives it, and
@@ -284,6 +380,15 @@ goes without its textures. And a substitute keeps the full colour of its file, w
 game converts it to 16-bit colour. Both are limits of the game's memory and nothing that
 a player is meant to see.
 
+Nothing here makes a party yet. The [viewer](../viewer.md#bodies) shows a body with the
+looks given on its command line: `ModelLibrary::dress_member` puts the substitutes of a
+member in a body's textures, each with its colours alone, so a texture keeps its alpha
+as in both releases. For the thirteen bodies with the textures of a member, every
+substitute of a bare part and of a head is a file that the game ships and replaces one
+texture of the body's model, whatever the skin and the colour. The exceptions are those
+of the [table](../formats/body-texture-table.md#the-textures-of-a-member-of-the-party):
+a few kinds of armour without a file, and the thrall guard's own model.
+
 With the rolls of the code here, 129 of the 254 monsters that the levels of the
 Collector's Edition show wear something, 265 pieces in all, and 98 are mirrored. Three
 pieces are worn in place of hair, and four are the hair of a body. Every bone that a
@@ -296,8 +401,16 @@ dimensions of the one texture of the body that it replaces.
 
 ## Open points
 
-- The texture swaps on the body of a member of the party, which go by the skin the
-  player picked, and the hair the player picked.
+- A party. No code here keeps a member's record, so the looks reach nothing but the
+  viewer's options, and the mark of a left-handed member mirrors nothing yet.
+- What a member shows on a part whose kind of armour has no file: the gloves of kind 2
+  on five peoples and the torso of kind 12 on all but the women. The game's loader
+  reports the file and gives nothing. Whether the texture then stays was not read; here
+  it does.
+- When the game calls the routine that dresses a member, and when the one that sets
+  its memory of the last looks back to -1.
+- The looks were compared with the names in the code and the files, not with the game
+  on the screen.
 - The face and the eyes of body 25, which the game takes from the monster's record. No
   record of that body has them.
 - Two flags that the attaching routine sets on some pieces, `0x10000` and `0x80000` of the

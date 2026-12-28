@@ -13,7 +13,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'X'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t format_version = 2;
 
 bool whole(const TextureSwap& swap) {
     const bool named = BodyTextureTable::valid_name(swap.original) && BodyTextureTable::valid_name(swap.substitute) &&
@@ -32,7 +32,8 @@ bool whole(const BodyTextureTable::Variants::Slot& slot) {
 void require_whole(const BodyTextureTable& table) {
     if (table.armour_sets.size() > BodyTextureTable::max_armour_sets ||
         table.armour_set_of.size() > BodyTextureTable::max_bodies ||
-        table.variants.size() > BodyTextureTable::max_bodies) {
+        table.variants.size() > BodyTextureTable::max_bodies ||
+        table.members.size() > BodyTextureTable::max_bodies) {
         throw FormatError("body texture table: more than the table takes");
     }
     const auto has_its_set = [&table](std::uint16_t set) { return set < table.armour_sets.size(); };
@@ -58,6 +59,38 @@ void require_whole(const BodyTextureTable& table) {
             throw FormatError("body texture table: a variant without the names it takes");
         }
     }
+    const auto named = [](const TextureSwap& swap) { return whole(swap); };
+    for (const auto& member : table.members) {
+        for (std::size_t skin = 0; skin < Look::skins; ++skin) {
+            for (const auto& kind : member.armour[skin]) {
+                if (!std::all_of(kind.begin(), kind.end(), named)) {
+                    throw FormatError("body texture table: a texture of a member without the names it takes");
+                }
+            }
+            for (const auto& swaps : member.head[skin]) {
+                if (swaps.size() > BodyTextureTable::max_head_swaps ||
+                    !std::all_of(swaps.begin(), swaps.end(), [&](const TextureSwap& swap) {
+                        return named(swap) && !swap.substitute.empty();
+                    })) {
+                    throw FormatError("body texture table: a texture of a head without the names it takes");
+                }
+            }
+        }
+    }
+}
+
+void append_swap(std::vector<std::byte>& file, const TextureSwap& swap) {
+    append_text(file, swap.original);
+    append_text(file, swap.folder);
+    append_text(file, swap.substitute);
+}
+
+TextureSwap read_swap(ByteReader& reader) {
+    TextureSwap swap;
+    swap.original = read_text(reader);
+    swap.folder = read_text(reader);
+    swap.substitute = read_text(reader);
+    return swap;
 }
 
 std::uint32_t read_count(ByteReader& reader, std::size_t most) {
@@ -82,6 +115,12 @@ const TextureSwap* BodyTextureTable::armour(std::int32_t body, std::size_t kind,
     }
     const auto& swap = armour_sets[set][kind - 1][part];
     return swap.substitute.empty() ? nullptr : &swap;
+}
+
+const BodyTextureTable::Member* BodyTextureTable::member(std::int32_t body) const {
+    const auto found = std::find_if(members.begin(), members.end(),
+                                    [body](const Member& member) { return member.body == body; });
+    return found != members.end() ? &*found : nullptr;
 }
 
 std::optional<TextureSwap> BodyTextureTable::variant(std::int32_t body, VariantSlot slot, std::size_t variant) const {
@@ -127,9 +166,7 @@ BodyTextureTable BodyTextureTable::parse(std::span<const std::byte> file) {
     for (auto& set : table.armour_sets) {
         for (auto& kind : set) {
             for (auto& swap : kind) {
-                swap.original = read_text(reader);
-                swap.folder = read_text(reader);
-                swap.substitute = read_text(reader);
+                swap = read_swap(reader);
             }
         }
     }
@@ -149,6 +186,23 @@ BodyTextureTable BodyTextureTable::parse(std::span<const std::byte> file) {
             }
         }
     }
+    table.members.resize(read_count(reader, max_bodies));
+    for (auto& member : table.members) {
+        member.body = reader.read<std::int32_t>();
+        for (std::size_t skin = 0; skin < Look::skins; ++skin) {
+            for (auto& kind : member.armour[skin]) {
+                for (auto& swap : kind) {
+                    swap = read_swap(reader);
+                }
+            }
+            for (auto& swaps : member.head[skin]) {
+                swaps.resize(read_count(reader, max_head_swaps));
+                for (auto& swap : swaps) {
+                    swap = read_swap(reader);
+                }
+            }
+        }
+    }
     if (!reader.at_end()) {
         throw FormatError("body texture table: more data than the table takes");
     }
@@ -163,9 +217,7 @@ std::vector<std::byte> BodyTextureTable::serialize() const {
     for (const auto& set : armour_sets) {
         for (const auto& kind : set) {
             for (const auto& swap : kind) {
-                append_text(file, swap.original);
-                append_text(file, swap.folder);
-                append_text(file, swap.substitute);
+                append_swap(file, swap);
             }
         }
     }
@@ -182,6 +234,23 @@ std::vector<std::byte> BodyTextureTable::serialize() const {
             append_text(file, slot.original);
             for (const auto& substitute : slot.substitutes) {
                 append_text(file, substitute);
+            }
+        }
+    }
+    append(file, members.size(), 4);
+    for (const auto& member : members) {
+        append(file, static_cast<std::uint32_t>(member.body), 4);
+        for (std::size_t skin = 0; skin < Look::skins; ++skin) {
+            for (const auto& kind : member.armour[skin]) {
+                for (const auto& swap : kind) {
+                    append_swap(file, swap);
+                }
+            }
+            for (const auto& swaps : member.head[skin]) {
+                append(file, swaps.size(), 4);
+                for (const auto& swap : swaps) {
+                    append_swap(file, swap);
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/look.h"
 #include "engine/data/source_id.h"
 
 #include <array>
@@ -25,6 +26,9 @@ struct AttachmentTable {
     // What a helm leaves of the hair: a number that the helm's item holds, below this.
     static constexpr std::size_t helm_kinds = 6;
 
+    // By the kind of helm.
+    using Hair = std::array<std::uint16_t, helm_kinds>;
+
     struct BodyRules {
         // Every creature of the body whose number is odd is drawn mirrored.
         bool mirrored_when_odd = true;
@@ -34,9 +38,19 @@ struct AttachmentTable {
         std::uint8_t right_shoulder = 0;
         // The item that is the hair of a creature which has not picked its hair, by the kind of
         // the helm it wears: 0 for none. The first is for a bare head.
-        std::array<std::uint16_t, helm_kinds> hair{};
+        Hair hair{};
 
         bool operator==(const BodyRules&) const = default;
+    };
+
+    // The hair of a body whose creature picked its looks, where any look gives it other hair
+    // than a creature has that picked none.
+    struct PickedHair {
+        std::int32_t body = 0;
+        // By `Look::number`.
+        std::array<Hair, Look::count> of_a_look{};
+
+        bool operator==(const PickedHair&) const = default;
     };
 
     // The model a creature of a body shows in place of the one that an item names.
@@ -68,8 +82,11 @@ struct AttachmentTable {
     BodyRules other_bodies;
     std::vector<Replacement> replacements;
     std::vector<ShoulderPair> shoulder_pairs;
+    std::vector<PickedHair> picked_hair;
 
     const BodyRules& rules(std::int32_t body) const;
+    // The item that is the hair of a member of the party, by the kind of its helm: 0 for none.
+    const Hair& hair(std::int32_t body, Look look) const;
     // The model itself where the code has none in its place. The first that fits counts.
     std::int32_t shown_as(std::int32_t body, std::int32_t model) const;
     const ShoulderPair* shoulder_pair(std::int32_t body, std::int32_t model) const;

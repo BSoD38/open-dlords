@@ -19,6 +19,7 @@ a few small tables in the executable.
 | Bodies | 162 | 162 |
 | Bodies that are never mirrored | 51 | 51 |
 | Bodies with hair of their own | 7 | 7 |
+| Bodies whose hair goes by the looks of a member | 7 | 7 |
 | Models shown in place of an item's | 15 | 15 |
 | Pairs of shoulder pieces | 7 | 7 |
 
@@ -67,11 +68,39 @@ A body is a number of the [body table](body-table.md).
   17 and 16.
 - **The hair.** A fourth routine gives the item that is the hair of a creature, by its
   body and by what its helm leaves of the hair: a number from 0 to 5 that the helm's item
-  keeps in its field `stance`, 0 for a bare head. It takes three more numbers, what a
-  member of the party picked for its hair, which are 0 for any other creature. With
+  keeps in its field `stance`, 0 for a bare head. It takes three more numbers, the looks
+  that a member of the party picked: its skin, the way it wears its hair and the colour
+  of its hair. They are 0 for any other creature. With
   those at 0, seven bodies have hair: an item for a bare head, most of them another
   under a helm of kind 1, and none under a helm of kind 4. The game gives this hair to
   the creatures that it [dresses as the party](../systems/monsters-and-items.md#the-hair-of-a-body).
+
+## The hair of a look
+
+The player picks the skin of a member of the party, one of seven or three ways to wear
+its hair, and one of four colours
+([monsters-and-items.md](../systems/monsters-and-items.md#the-looks-of-a-member-of-the-party)).
+The routine that picks the hair gives other items for them on seven bodies:
+
+| Body | Hair |
+|---|---|
+| 30, 65: the men of the humans and the elves | None the first way. Each of the six other ways has an item for each colour |
+| 32, 66: their women; 49: the dwarf | An item for each of three ways and each colour |
+| 64: the wylvan; 81: the monsters' wylvan | A mane by the skin, the same whatever else is picked |
+
+Each of those is an item for a bare head and for the helms of kinds 3 and 5, and
+another under a helm of kind 1. The dwarf has a third under a helm of kind 2. The first
+way of the women and of the dwarf has cases of their own in the code: one of its four
+colours has items from elsewhere in the item table, and the woman of the
+humans has four more items for it under a helm of kind 5. That colour is the one that a
+new member of the body starts with.
+
+The urgoth and the zaur have no hair, and the thrall has the hair of its body whatever
+is picked. For a way past those that the player is offered, the routine's arithmetic
+still gives items.
+
+In both releases every item that a look gives has a model that the game ships, 196
+items on bodies in all.
 
 ## Models shown in place of an item's
 
@@ -94,7 +123,7 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>              # writes <out-dir>/attachments.odl among others
-dltool attachments <out-dir>/attachments.odl    # the sockets, each body's rules, the models
+dltool attachments <out-dir>/attachments.odl    # the sockets, each body's rules, the models, the hair of the looks
 ```
 
 The importer (`extract_attachments`) works without fixed addresses:
@@ -115,7 +144,9 @@ The importer (`extract_attachments`) works without fixed addresses:
    dresser calls. Among those the importer looks for the ones that take 12 bytes off the
    stack, and runs each for every body and every kind of helm from 0 to 5 with three zeros
    on the stack. The one that gives 16-bit numbers, not the same for all bodies, and none
-   for a body past the table is the routine.
+   for a body past the table is the routine. The importer then runs it for every body
+   with each of the 84 looks on the stack: 3 skins, 7 ways and 4 colours. It keeps the
+   hair of the looks of a body where some look gives other hair than three zeros do.
 5. The routine that makes a creature's object is one that calls the set-up of a body, which
    the import of the [body table](body-table.md#getting-the-table) has found, in two places
    or more. The importer runs it for an odd creature and an even one of each body, with
@@ -132,12 +163,12 @@ The importer (`extract_attachments`) works without fixed addresses:
 
 ### The imported file
 
-`attachments.odl` is little-endian: a 24-byte header, then the four parts.
+`attachments.odl` is little-endian: a 24-byte header, then the five parts.
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLA` |
-| 0x04 | u32 | Format version, 2. A file of another version is imported again |
+| 0x04 | u32 | Format version, 3. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 
@@ -148,6 +179,7 @@ The importer (`extract_attachments`) works without fixed addresses:
 | Rules of the bodies | u32 count, then 16 bytes for each body in order of its number |
 | Models shown in place of an item's | u32 count, then three i32 each: body, model, model shown |
 | Pairs of shoulder pieces | u32 count, then four i32 each: body, model, right piece, left piece |
+| Hair of the looks | u32 count, then for each body an i32 number and 84 looks of 6 × u16: the item by the kind of helm, as in the rules of a body. A look's place is (skin × 7 + way) × 4 + colour |
 
 The rules of a body:
 
@@ -161,6 +193,6 @@ The rules of a body:
 
 A file holds at most 64 sockets, 1,024 bodies and 1,024 records of either table of models,
 and a socket of a body has to be one of the file's. The import refuses hair that is no
-item of the [item table](item-table.md).
+item of the [item table](item-table.md), that of a look too.
 
 Imported files are original data and stay out of the repository.

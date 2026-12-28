@@ -141,7 +141,14 @@ struct Drawable {
     // texture keeps its traits, and black is the colour key of the substitute of an alpha-tested
     // one (1.5C `00472990`). It stays as it is when the substitute is missing or not of the same
     // dimensions. Gives how many textures were replaced.
-    std::size_t swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& substitutes);
+    std::size_t swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& substitutes) {
+        return swap_textures(swaps, substitutes, SubstituteGives::All);
+    }
+    // What the game takes of a substitute: all of it, or for a member of the party its colours
+    // alone, which leaves the texture its alpha (1.5C `00472ae0`, Steam `004866f0`).
+    enum class SubstituteGives { All, Colours };
+    std::size_t swap_textures(std::span<const data::TextureSwap> swaps, const SwapSource& substitutes,
+                              SubstituteGives gives);
 
     // Gives every model its leaves as the game draws them: one of `first` at each bone whose name
     // starts with LeafBase and, where there is a `second`, one of it at each whose name starts with

@@ -51,6 +51,12 @@ constexpr std::array<MarkedLook, 3> marked_looks{{
     {{155, 0}, 814, {{{"PCWM_DEFAULT_TORSO", "PCWM_Maloke_Torso"}, {}}}},
     {{0, 0}, 813, {{{"PCZM_DEFAULT_TORSO", "PCZM_DarkLeather_Torso"}, {}}}},
 }};
+// The routine that replaces a texture of a member of the party (1.5C `00472bd0`) knows the eyes
+// of two bodies by other names than the ones it is asked for.
+constexpr std::array<std::array<std::string_view, 2>, 2> eyes_named_otherwise{{
+    {"PCHF_DEFAULT_EYES_O", "PCHF_DEFAULT_FACE_EYES_O"},
+    {"PCUM_DEFAULT_EYES_O", "PCUM_DEFAULT_FACEA_EYES_"},
+}};
 // The placements of a record's gear that say which hand a weapon is for, and the one of a
 // weapon that is not held.
 constexpr std::uint8_t in_the_right_hand = 1;
@@ -217,14 +223,29 @@ std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<co
             break;
         }
     });
-    if (dressed_as_the_party(body) && helm_kind < rules.hair.size()) {
-        if (const auto number = rules.hair[helm_kind]; number != 0 && number <= tables.items.count()) {
-            const auto& item = tables.items.item(number);
-            attach(number, item,
-                   item.has(ItemRecord::WornInPlaceOfHair) ? std::nullopt : std::optional<std::uint8_t>(Hair));
+    if (dressed_as_the_party(body) && shown.size() < max_attachments) {
+        if (const auto own = hair_of(body, {}, helm_kind, tables)) {
+            shown.push_back(*own);
         }
     }
     return shown;
+}
+
+std::optional<Attachment> hair_of(std::int32_t body, data::Look look, std::size_t helm_kind, const GearTables& tables) {
+    const auto& by_helm = tables.attachments.hair(body, look);
+    const auto number = helm_kind < by_helm.size() ? by_helm[helm_kind] : std::uint16_t{0};
+    if (number == 0 || number > tables.items.count()) {
+        return std::nullopt;
+    }
+    const auto& item = tables.items.item(number);
+    const auto model = tables.attachments.shown_as(body, item.world_model);
+    const bool in_place = item.has(ItemRecord::WornInPlaceOfHair);
+    if (model < 1 || tables.models.find(static_cast<std::size_t>(model)) == nullptr ||
+        (!in_place && Hair >= tables.attachments.sockets.size())) {
+        return std::nullopt;
+    }
+    return Attachment{number, static_cast<std::uint16_t>(model),
+                      in_place ? std::nullopt : std::optional<std::uint8_t>(Hair)};
 }
 
 bool dressed_as_the_party(std::int32_t body) {
@@ -292,6 +313,31 @@ std::vector<data::TextureSwap> texture_swaps_of(const MonsterRecord& record, std
                 swaps.push_back(std::move(*swap));
             }
         }
+    }
+    return swaps;
+}
+
+std::vector<data::TextureSwap> texture_swaps_of_member(std::int32_t body, data::Look look, const WornArmour& armour,
+                                                       const data::BodyTextureTable& textures) {
+    const auto* member = textures.member(body);
+    if (member == nullptr || !look.valid()) {
+        return {};
+    }
+    // The game replaces the textures of the parts and then those of the head, one after another:
+    // of two for one texture the later counts there.
+    std::vector<data::TextureSwap> swaps;
+    const auto& head = member->head[look.skin][look.hair_colour];
+    for (auto named = head.rbegin(); named != head.rend(); ++named) {
+        swaps.push_back(*named);
+        for (const auto& [asked, known_as] : eyes_named_otherwise) {
+            if (named->original == asked) {
+                swaps.back().original = known_as;
+            }
+        }
+    }
+    for (std::size_t part = armour.size(); part-- > 0;) {
+        const std::size_t kind = armour[part] <= data::BodyTextureTable::armour_kinds ? armour[part] : 0;
+        swaps.push_back(member->armour[look.skin][kind][part]);
     }
     return swaps;
 }

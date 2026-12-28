@@ -85,6 +85,21 @@ bool dressed_as_the_party(std::int32_t body);
 std::vector<data::TextureSwap> texture_swaps_of(const formats::MonsterRecord& record, std::uint16_t kind,
                                                 std::span<const std::uint16_t> worn, const GearTables& tables);
 
+// The kind of armour that a member of the party wears on each part of its body: 0 on a part
+// that wears none.
+using WornArmour = std::array<std::uint8_t, data::BodyTextureTable::armour_parts>;
+
+// The texture swaps of the body of a member of the party, by its looks and its armour (1.5C
+// `004825a0`, `00481390`): of two for one texture, the first counts. None for a body that no
+// member has.
+std::vector<data::TextureSwap> texture_swaps_of_member(std::int32_t body, data::Look look, const WornArmour& armour,
+                                                       const data::BodyTextureTable& textures);
+
+// The hair of a creature of a body (1.5C `00482500`), by what the helm it shows leaves of the
+// hair and, for a member of the party, by its looks. Nothing where the game has no hair, no
+// model or no socket for it.
+std::optional<Attachment> hair_of(std::int32_t body, data::Look look, std::size_t helm_kind, const GearTables& tables);
+
 // Whether the game draws a monster mirrored (1.5C `0047dff0`): one of an odd number, unless
 // its body is one that the code leaves as it is. A member of the party, whose number is below
 // those of the monsters, is mirrored by a mark of its own and not by this.

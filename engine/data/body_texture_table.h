@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/look.h"
 #include "engine/data/source_id.h"
 
 #include <array>
@@ -61,6 +62,19 @@ struct BodyTextureTable {
         bool operator==(const Variants&) const = default;
     };
 
+    // The textures of a body that a member of the party can have (1.5C `004825a0`).
+    struct Member {
+        std::int32_t body = 0;
+        // By the skin, the kind of armour and the part. Kind 0 is a part that wears nothing.
+        std::array<std::array<std::array<TextureSwap, armour_parts>, armour_kinds + 1>, Look::skins> armour;
+        // What the head shows by the skin and the colour of the hair, with what else of the
+        // body goes by the skin (1.5C `00481390`).
+        std::array<std::array<std::vector<TextureSwap>, Look::hair_colours>, Look::skins> head;
+
+        bool operator==(const Member&) const = default;
+    };
+    static constexpr std::size_t max_head_swaps = 16;
+
     SourceId source;
     std::vector<ArmourSet> armour_sets;
     // Which of them a body has, by the number of the body.
@@ -70,7 +84,10 @@ struct BodyTextureTable {
     // The folder of the substitutes of every body's variants.
     std::string variant_folder;
     std::vector<Variants> variants;
+    std::vector<Member> members;
 
+    // Nothing for a body that no member of the party has.
+    const Member* member(std::int32_t body) const;
     // Nothing for a kind of armour that the table does not have, or one without a substitute.
     const TextureSwap* armour(std::int32_t body, std::size_t kind, ArmourPart part) const;
     // Nothing for a body without variants, or for a variant that has no substitute.

@@ -49,6 +49,9 @@ public:
     // The body with a monster's texture swaps applied, which the game reads from the folders
     // the swaps name.
     std::optional<model::Drawable> load_dressed_body(std::size_t body, std::span<const data::TextureSwap> swaps) const;
+    // Applies the texture swaps of a member of the party to the model of its body. Gives how
+    // many textures were replaced.
+    std::size_t dress_member(model::Drawable& body, std::span<const data::TextureSwap> swaps) const;
     // An item as a body wears it in place of hair: on a skeleton of its own, which the animation
     // that a monster of the body stands in poses as it poses the body's.
     std::optional<model::Drawable> load_worn(std::size_t item_model, std::size_t body) const;
@@ -81,6 +84,8 @@ private:
     // Gives `drawable` the animation that a monster of a body stands in, where the game has the
     // file and Granny plays it on the drawable's first model.
     void bind_standing_animation(model::Drawable& drawable, const data::Body& body) const;
+    // Reads a substitute texture from the folder its swap names.
+    model::Drawable::SwapSource substitutes() const;
 
     const Install* install_;
     const Tables* tables_;

@@ -195,34 +195,67 @@ std::optional<std::vector<std::optional<std::uint8_t>>> shields_picked_by(const 
     return all_alike ? std::nullopt : std::optional(picked);
 }
 
-using Hair = std::array<std::uint16_t, AttachmentTable::helm_kinds>;
+using Hair = AttachmentTable::Hair;
 
-// What a routine that picks the hair of a creature returns for each body and each kind of helm,
-// for a creature that has picked nothing: an item, and none for a body that the game does not
-// know. Its three stack arguments are what a creature of the party has picked.
-std::optional<std::vector<Hair>> hair_picked_by(const PeImage& image, std::uint32_t entry,
-                                                const std::vector<std::uint32_t>& bodies) {
-    const auto nothing_picked = [](X86Machine& machine) {
+// What a routine that picks the hair of a creature returns for a body and each kind of helm: an
+// item. Its three stack arguments are what a creature of the party has picked.
+std::optional<Hair> hair_picked_by(const PeImage& image, std::uint32_t entry, std::uint32_t body, data::Look look) {
+    const auto picked = [look](X86Machine& machine) {
         const auto stack = machine.reg(X86Machine::ESP) - hair_stack_bytes;
         machine.set_reg(X86Machine::ESP, stack);
-        for (std::uint32_t at = 0; at < hair_stack_bytes; at += 4) {
-            machine.write_u32(stack + at, 0);
-        }
+        machine.write_u32(stack, look.skin);
+        machine.write_u32(stack + 4, look.hair_style);
+        machine.write_u32(stack + 8, look.hair_colour);
     };
+    Hair hair{};
+    for (std::uint32_t helm = 0; helm < hair.size(); ++helm) {
+        const auto item = run_in_the_image(image, entry, body, helm, picked);
+        if (!item || item->result > 0xFFFF) {
+            return std::nullopt;
+        }
+        hair[helm] = static_cast<std::uint16_t>(item->result);
+    }
+    return hair;
+}
+
+// The same for each body, for a creature that has picked nothing: none for a body that the game
+// does not know.
+std::optional<std::vector<Hair>> hair_picked_by(const PeImage& image, std::uint32_t entry,
+                                                const std::vector<std::uint32_t>& bodies) {
     std::vector<Hair> picked;
     for (const auto body : bodies) {
-        Hair hair{};
-        for (std::uint32_t helm = 0; helm < hair.size(); ++helm) {
-            const auto item = run_in_the_image(image, entry, body, helm, nothing_picked);
-            if (!item || item->result > 0xFFFF) {
-                return std::nullopt;
-            }
-            hair[helm] = static_cast<std::uint16_t>(item->result);
+        const auto hair = hair_picked_by(image, entry, body, data::Look{});
+        if (!hair) {
+            return std::nullopt;
         }
-        picked.push_back(hair);
+        picked.push_back(*hair);
     }
     const bool all_alike = std::adjacent_find(picked.begin(), picked.end(), std::not_equal_to<>()) == picked.end();
     return all_alike || picked.back() != Hair{} ? std::nullopt : std::optional(picked);
+}
+
+// The bodies that some look gives other hair than a creature has that picked none.
+std::vector<AttachmentTable::PickedHair> hair_of_the_looks(const PeImage& image, std::uint32_t picker,
+                                                           const std::vector<Hair>& unpicked) {
+    std::vector<AttachmentTable::PickedHair> picked;
+    // The last is the body past the table.
+    for (std::size_t body = 0; body + 1 < unpicked.size(); ++body) {
+        AttachmentTable::PickedHair of_the_body{static_cast<std::int32_t>(body), {}};
+        bool differs = false;
+        for (std::size_t number = 0; number < data::Look::count; ++number) {
+            const auto hair =
+                hair_picked_by(image, picker, static_cast<std::uint32_t>(body), data::Look::numbered(number));
+            if (!hair) {
+                throw FormatError("attachments: a look with hair that is no item");
+            }
+            of_the_body.of_a_look[number] = *hair;
+            differs = differs || *hair != unpicked[body];
+        }
+        if (differs) {
+            picked.push_back(of_the_body);
+        }
+    }
+    return picked;
 }
 
 // The one among `candidates` that `picked_by` takes for what is sought.
@@ -506,9 +539,16 @@ AttachmentTable extract_attachments(const PeImage& image, std::size_t body_count
     const auto shields = picked_by_one_of<std::vector<std::optional<std::uint8_t>>>(
         pickers, [&](std::uint32_t entry) { return shields_picked_by(image, entry, bodies, table.sockets.size()); },
         "picks the socket of a body's shield");
+    std::uint32_t hair_picker = 0;
     const auto hair = picked_by_one_of<std::vector<Hair>>(
-        hair_pickers(code, pickers), [&](std::uint32_t entry) { return hair_picked_by(image, entry, bodies); },
+        hair_pickers(code, pickers),
+        [&](std::uint32_t entry) {
+            auto picked = hair_picked_by(image, entry, bodies);
+            hair_picker = picked ? entry : hair_picker;
+            return picked;
+        },
         "picks a body's hair");
+    table.picked_hair = hair_of_the_looks(image, hair_picker, hair);
     const auto mirrored = mirrored_bodies(code, bodies);
     const auto rules_of = [&](std::size_t i) {
         return AttachmentTable::BodyRules{mirrored[i], shields[i], shoulders[i].left, shoulders[i].right, hair[i]};

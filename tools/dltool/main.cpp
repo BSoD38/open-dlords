@@ -699,6 +699,22 @@ int cmd_attachments(std::span<const std::string> args) {
         std::cout << "body " << pair.body << "\tpair " << pair.model << "\tright " << pair.right << "\tleft "
                   << pair.left << '\n';
     }
+    // The hair of a look, where it is not the hair of the same skin and colour worn the way before.
+    for (const auto& picked : table.picked_hair) {
+        for (std::size_t number = 0; number < picked.of_a_look.size(); ++number) {
+            const auto look = odl::data::Look::numbered(number);
+            if (look.hair_style > 0 &&
+                picked.of_a_look[number] == picked.of_a_look[number - odl::data::Look::hair_colours]) {
+                continue;
+            }
+            std::cout << "body " << picked.body << "\tskin " << int{look.skin} << "\thair style "
+                      << int{look.hair_style} << "\thair colour " << int{look.hair_colour} << "\thair";
+            for (const auto item : picked.of_a_look[number]) {
+                std::cout << ' ' << item;
+            }
+            std::cout << '\n';
+        }
+    }
     return 0;
 }
 
@@ -733,6 +749,27 @@ int cmd_bodytextures(std::span<const std::string> args) {
                 }
             }
             std::cout << '\n';
+        }
+    }
+    // A member's textures by its skin: of the armour, those that are not the ones of skin 0.
+    for (const auto& member : table.members) {
+        for (std::size_t skin = 0; skin < member.armour.size(); ++skin) {
+            for (std::size_t kind = 0; kind < member.armour[skin].size(); ++kind) {
+                for (std::size_t part = 0; part < member.armour[skin][kind].size(); ++part) {
+                    const auto& swap = member.armour[skin][kind][part];
+                    if (kind == 0 || swap != member.armour[0][kind][part]) {
+                        std::cout << "member of body " << member.body << "\tskin " << skin << "\tkind " << kind
+                                  << "\tpart " << part << '\t' << swap.original << '\t' << swap.folder
+                                  << swap.substitute << '\n';
+                    }
+                }
+            }
+            for (std::size_t colour = 0; colour < member.head[skin].size(); ++colour) {
+                for (const auto& swap : member.head[skin][colour]) {
+                    std::cout << "head of body " << member.body << "\tskin " << skin << "\thair colour " << colour
+                              << '\t' << swap.original << '\t' << swap.folder << swap.substitute << '\n';
+                }
+            }
         }
     }
     return 0;

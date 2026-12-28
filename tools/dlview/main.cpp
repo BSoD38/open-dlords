@@ -14,6 +14,8 @@
 #include "engine/formats/image.h"
 #include "engine/formats/text.h"
 #include "engine/level/creatures.h"
+#include "engine/level/gear.h"
+#include "engine/model/world_transform.h"
 #include "engine/model/playback.h"
 #include "engine/platform/window.h"
 #include "engine/render/device.h"
@@ -57,6 +59,8 @@ struct Options {
     std::string animation;
     std::optional<std::size_t> body;
     std::optional<std::uint8_t> style;
+    // What a member of the party of that body has picked of its looks.
+    std::optional<data::Look> look;
     std::optional<std::size_t> action;
     std::optional<std::string> level;
     bool overworld = false;
@@ -174,6 +178,10 @@ int usage() {
                  "  --body <number>       Show the model of a creature's body, by its number in the\n"
                  "                        game's table, with the animations the game plays on it\n"
                  "  --style <0-6>         Give a body the animations of a way of holding a weapon\n"
+                 "  --skin <0-2>          Give a body that a member of the party can have the skin that\n"
+                 "                        the player picks, with the textures of its head\n"
+                 "  --hair-style <0-6>    Give it the hair worn that way\n"
+                 "  --hair-colour <0-3>   Give it hair of that colour\n"
                  "  --action <number>     Have a body do an action of the game's table\n"
                  "  --shot <out.png>      Render one frame to that file and leave, without a window\n"
                  "  --size <W>x<H>        Size of the window or the image, 1280x720 if not given\n"
@@ -360,6 +368,10 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             options.body = number<std::size_t>(value(), "a body's number");
         } else if (arg == "--style") {
             options.style = number<std::uint8_t>(value(), "a style's number");
+        } else if (arg == "--skin" || arg == "--hair-style" || arg == "--hair-colour") {
+            auto& look = options.look.emplace(options.look.value_or(data::Look{}));
+            (arg == "--skin" ? look.skin : arg == "--hair-style" ? look.hair_style : look.hair_colour) =
+                number<std::uint8_t>(value(), "a number of the look");
         } else if (arg == "--action") {
             options.action = number<std::size_t>(value(), "an action's number");
         } else if (arg == "--seconds") {
@@ -410,6 +422,7 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
                                        (!options.level && for_a_level_only) ||
                                        (!options.overworld && for_the_overworld_only) ||
                                        (!flying && for_a_flight_only) || (flying && options.crowd) ||
+                                       (flying && options.look) || (options.look && !options.look->valid()) ||
                                        (options.arrival && options.position) || (options.no_vsync && options.shot);
     const bool bad_view_distance = options.view_distance &&
         !(*options.view_distance > 0.0F && *options.view_distance <= 4096.0F);
@@ -454,9 +467,10 @@ struct Models {
 class Stage {
 public:
     // Draws `crowd` instances of every model.
-    Stage(render::ModelRenderer& renderer, Orbit& orbit, const Models& models, std::size_t crowd)
+    Stage(render::ModelRenderer& renderer, Orbit& orbit, const Models& models, std::size_t crowd,
+          std::optional<data::Look> look = {})
         : renderer_(renderer), orbit_(orbit), files_(models.files), tables_(models.tables), library_(models.library),
-          crowd_(crowd), poses_(crowd > 1 ? crowd : 0) {}
+          crowd_(crowd), look_(look), poses_(crowd > 1 ? crowd : 0) {}
 
     std::size_t index() const { return index_; }
     float seconds = 0;
@@ -489,16 +503,26 @@ public:
         index_ = wanted;
         std::cout << formats::text_of(files_.files()[index_].filename()) << " (" << index_ + 1 << " of " << count
                   << "): " << description;
-        renderer_.load(std::move(drawable));
         bodies_ = files_.bodies_of(index_);
         const auto found = body ? std::find(bodies_.begin(), bodies_.end(), *body) : bodies_.begin();
-        take_body(found == bodies_.end() ? 0 : static_cast<std::size_t>(found - bodies_.begin()));
+        const auto shown = found == bodies_.end() ? 0 : static_cast<std::size_t>(found - bodies_.begin());
+        const bool has_looks =
+            look_ && !bodies_.empty() && !drawable.models.empty() && give_looks(drawable, bodies_[shown]);
+        renderer_.load(std::move(drawable));
+        hair_.reset();
+        if (has_looks) {
+            wear_hair(bodies_[shown]);
+        }
+        take_body(shown);
         orbit_.frame(renderer_.drawable(), pose(0));
         place_in_grid();
     }
 
+    // A look is of one body, so with one the model is made anew.
     void next_body() {
-        if (bodies_.size() > 1) {
+        if (bodies_.size() > 1 && look_) {
+            show(index_, 0, bodies_[(body_ + 1) % bodies_.size()]);
+        } else if (bodies_.size() > 1) {
             take_body((body_ + 1) % bodies_.size());
         }
     }
@@ -580,18 +604,35 @@ public:
         if (action_) {
             simulation::update(playback_, body_animations(), tables_.actions, performer(), seconds);
         }
+        const bool hair_in_place = hair_ && !hair_->bone;
         if (poses_.empty()) {
             renderer_.set_pose(pose(0));
+            if (hair_in_place) {
+                renderer_.set_pose(hair_pose(0), hair_->model);
+            }
         }
         for (std::size_t i = 0; i < poses_.size(); ++i) {
             poses_[i] = pose(i);
+            if (hair_in_place) {
+                hair_->poses[i] = hair_pose(i);
+            }
         }
     }
 
     void draw(VkCommandBuffer commands, VkExtent2D extent) const {
         auto view = orbit_.view(platform::aspect(extent));
         view.leaves = model::leaf_sway_at(wind_seconds);
-        renderer_.draw(commands, extent, view, instances_);
+        auto drawn = instances_;
+        for (std::size_t i = 0; hair_ && i < instances_.size(); ++i) {
+            if (hair_->bone) {
+                drawn.push_back(renderer_.attached(instances_[i], hair_->model, *hair_->bone, hair_->scale));
+            } else {
+                drawn.push_back(instances_[i]);
+                drawn.back().model = hair_->model;
+                drawn.back().pose = hair_->poses.empty() ? nullptr : &hair_->poses[i];
+            }
+        }
+        renderer_.draw(commands, extent, view, drawn);
     }
 
     void advance(float passed) {
@@ -632,6 +673,62 @@ private:
         return (entry.number ? std::to_string(*entry.number) + " " : "") + formats::text_of(entry.file.filename());
     }
 
+    // The hair that the look gives the body, as the game attaches it: at the bone of its socket,
+    // or on a skeleton of its own that takes the body's pose.
+    struct Hair {
+        std::size_t model = 0;
+        std::optional<std::size_t> bone;
+        float scale = 1.0F;
+        std::optional<model::Animation> other;
+        std::optional<model::AnimationSet> set;
+        std::vector<model::Pose> poses;
+    };
+
+    // False for a body that no member of the party has.
+    bool give_looks(model::Drawable& drawable, std::size_t body) const {
+        const auto swaps = level::texture_swaps_of_member(static_cast<std::int32_t>(body), *look_, {},
+                                                          tables_.body_textures);
+        std::cout << "  body " << body;
+        if (swaps.empty()) {
+            std::cout << " is not one that a member of the party has: it keeps its looks\n";
+            return false;
+        }
+        std::cout << " with skin " << int{look_->skin} << ", hair style " << int{look_->hair_style}
+                  << " and hair colour " << int{look_->hair_colour} << ": "
+                  << library_.dress_member(drawable, swaps) << " textures replaced\n";
+        return true;
+    }
+
+    void wear_hair(std::size_t body) {
+        const auto worn = level::hair_of(static_cast<std::int32_t>(body), *look_, 0, tables_.gear());
+        if (!worn) {
+            std::cout << "  no hair\n";
+            return;
+        }
+        std::cout << "  hair: item " << worn->item << ", model " << worn->model << '\n';
+        try {
+            Hair hair;
+            std::optional<model::Drawable> drawable;
+            if (worn->socket) {
+                hair.bone = renderer_.drawable().bone_of(tables_.attachments.sockets[*worn->socket]);
+                hair.scale = model::size_against_body(tables_.item_models.find(worn->model)->scale,
+                                                      tables_.bodies.body(body).model.scale);
+                drawable = hair.bone ? library_.load_item_model(worn->model) : std::nullopt;
+            } else {
+                drawable = library_.load_worn(worn->model, body);
+                hair.poses.resize(poses_.size());
+            }
+            if (!drawable || drawable->models.empty()) {
+                std::cout << "  the hair cannot be shown\n";
+                return;
+            }
+            hair.model = renderer_.add(std::move(*drawable));
+            hair_ = std::move(hair);
+        } catch (const std::exception& error) {
+            std::cout << "  the hair cannot be shown: " << error.what() << '\n';
+        }
+    }
+
     void take_body(std::size_t index) {
         body_ = index;
         style_ = bodies_.empty() ? std::nullopt : tables_.bodies.body(bodies_[index]).style;
@@ -643,6 +740,9 @@ private:
     // table the first of them.
     void list_animations(std::uint8_t first) {
         set_.reset();
+        if (hair_) {
+            hair_->set.reset();
+        }
         if (bodies_.empty()) {
             others_ = files_.animations_of(index_);
             play(others_.listed && !others_.entries.empty() ? 1 : 0);
@@ -676,12 +776,22 @@ private:
     }
 
     model::Pose pose(std::size_t one_of_the_crowd) const {
+        return pose_of(renderer_.drawable(), other_, set_, one_of_the_crowd);
+    }
+
+    model::Pose hair_pose(std::size_t one_of_the_crowd) const {
+        return pose_of(renderer_.drawable(hair_->model), hair_->other, hair_->set, one_of_the_crowd);
+    }
+
+    model::Pose pose_of(const model::Drawable& drawable, const std::optional<model::Animation>& other,
+                        const std::optional<model::AnimationSet>& set, std::size_t one_of_the_crowd) const {
         constexpr float seconds_apart = 0.137F;
         const float moment = seconds + static_cast<float>(one_of_the_crowd) * seconds_apart;
-        if (action_) {
-            return model::pose_at(renderer_.drawable(), *set_, playback_, moment);
+        if (action_ && set) {
+            return model::pose_at(drawable, *set, playback_, moment);
         }
-        return renderer_.drawable().pose(animation(), moment, once ? 1 : 0);
+        const auto& playing = playing_ != 0 ? other : drawable.animation;
+        return drawable.pose(playing ? &*playing : nullptr, moment, once ? 1 : 0);
     }
 
     const model::Animation* animation() const {
@@ -692,6 +802,10 @@ private:
     const model::AnimationSet& body_animations() {
         if (!set_) {
             set_ = library_.body_animations(bodies_[body_], style_, renderer_.drawable().models.front());
+            if (hair_ && !hair_->bone) {
+                hair_->set = library_.body_animations(bodies_[body_], style_,
+                                                      renderer_.drawable(hair_->model).models.front());
+            }
         }
         return *set_;
     }
@@ -726,12 +840,18 @@ private:
         playing_ = choice;
         action_.reset();
         other_.reset();
+        if (hair_) {
+            hair_->other.reset();
+        }
         seconds = 0;
         if (choice != 0 && !renderer_.drawable().models.empty()) {
             const auto& entry = others_.entries[choice - 1];
             std::cout << "  playing " << name(entry) << ": ";
             try {
                 other_ = library_.animation(entry.file, renderer_.drawable().models.front());
+                if (hair_ && !hair_->bone) {
+                    hair_->other = library_.animation(entry.file, renderer_.drawable(hair_->model).models.front());
+                }
                 std::cout << (other_ ? std::to_string(other_->duration) + " s\n" : "it has nothing for this model\n");
             } catch (const std::exception& error) {
                 std::cout << "cannot be read: " << error.what() << '\n';
@@ -748,6 +868,8 @@ private:
     const assets::Tables& tables_;
     const assets::ModelLibrary& library_;
     std::size_t crowd_;
+    std::optional<data::Look> look_;
+    std::optional<Hair> hair_;
     // Of each instance of a crowd; a single instance uses the renderer's pose.
     std::vector<model::Pose> poses_;
     std::vector<render::ModelRenderer::Instance> instances_;
@@ -798,7 +920,7 @@ int shoot(const Options& options, const Models& models, std::size_t index,
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
     Orbit orbit = options.orbit;
-    Stage stage(renderer, orbit, models, options.crowd.value_or(1));
+    Stage stage(renderer, orbit, models, options.crowd.value_or(1), options.look);
     open(stage, options, models, index, animation);
     stage.seconds = options.seconds;
     stage.wind_seconds = options.seconds;
@@ -835,7 +957,7 @@ int show(const Options& options, const Models& models, std::size_t index,
     render::ModelRenderer renderer(device, target.render_pass());
     apply(options, renderer);
     Orbit orbit = options.orbit;
-    Stage stage(renderer, orbit, models, options.crowd.value_or(1));
+    Stage stage(renderer, orbit, models, options.crowd.value_or(1), options.look);
     const auto name_window = [&]() { SDL_SetWindowTitle(window.handle, stage.title().c_str()); };
     const std::size_t count = models.files.files().size();
     const auto show_model = [&](std::size_t steps, bool forwards) {

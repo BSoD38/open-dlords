@@ -400,6 +400,77 @@ TEST_CASE("a monster of a body that the game dresses as the party has the hair o
     }
 }
 
+TEST_CASE("a member of the party has the hair of its looks") {
+    auto made = wardrobe();
+    AttachmentTable::PickedHair picked;
+    picked.body = 78;
+    picked.of_a_look.fill(made.attachments.bodies[78].hair);
+    picked.of_a_look[data::Look{1, 2, 3}.number()] = {Braids, 0, Locks, 0, 0, Mark + 1};
+    made.attachments.picked_hair = {picked};
+    const auto gear = made.gear();
+    const std::optional<Attachment> in_place = Attachment{Braids, 4, std::nullopt};
+    const std::optional<Attachment> at_the_socket = Attachment{Locks, 5, level::Hair};
+
+    CHECK(level::hair_of(78, {1, 2, 3}, 0, gear) == in_place);
+    CHECK(level::hair_of(78, {1, 2, 3}, 2, gear) == at_the_socket);
+    CHECK(level::hair_of(78, {1, 2, 3}, 1, gear) == std::nullopt);
+    CHECK(level::hair_of(78, {1, 2, 3}, 5, gear) == std::nullopt);
+    CHECK(level::hair_of(78, {1, 2, 3}, 6, gear) == std::nullopt);
+    CHECK(level::hair_of(78, {}, 0, gear) == at_the_socket);
+    CHECK(level::hair_of(78, {1, 2, 2}, 1, gear) == in_place);
+    // Looks that the game does not offer, and a body whose hair goes by no looks.
+    CHECK(level::hair_of(78, {3, 2, 3}, 0, gear) == at_the_socket);
+    CHECK(level::hair_of(81, {1, 2, 3}, 0, gear) == in_place);
+    CHECK(level::hair_of(80, {1, 2, 3}, 0, gear) == std::nullopt);
+}
+
+TEST_CASE("a member of the party swaps textures on its body by its looks and its armour") {
+    using data::TextureSwap;
+    auto made = wardrobe();
+    data::BodyTextureTable::Member member;
+    member.body = 30;
+    for (std::size_t skin = 0; skin < member.armour.size(); ++skin) {
+        for (std::size_t kind = 0; kind < member.armour[skin].size(); ++kind) {
+            for (std::size_t part = 0; part < member.armour[skin][kind].size(); ++part) {
+                member.armour[skin][kind][part] = {"part" + std::to_string(part), "skin" + std::to_string(skin) + "/",
+                                                   "kind" + std::to_string(kind)};
+            }
+        }
+    }
+    member.head[1][2] = {{"face", "heads/", "tanned"},
+                         {"PCHF_DEFAULT_EYES_O", "heads/", "hers"},
+                         {"PCUM_DEFAULT_EYES_O", "heads/", "tusked"},
+                         {"pchf_default_eyes_o", "heads/", "other"},
+                         {"face", "heads/", "later"}};
+    made.textures.members = {member};
+
+    SUBCASE("the later of the game's first, with the eyes of two bodies by the names of their textures") {
+        const auto swaps = level::texture_swaps_of_member(30, {1, 6, 2}, {2, 0, 19, 18, 1}, made.textures);
+        CHECK(swaps == std::vector<TextureSwap>{{"face", "heads/", "later"},
+                                                {"pchf_default_eyes_o", "heads/", "other"},
+                                                {"PCUM_DEFAULT_FACEA_EYES_", "heads/", "tusked"},
+                                                {"PCHF_DEFAULT_FACE_EYES_O", "heads/", "hers"},
+                                                {"face", "heads/", "tanned"},
+                                                {"part4", "skin1/", "kind1"},
+                                                {"part3", "skin1/", "kind18"},
+                                                {"part2", "skin1/", "kind0"},
+                                                {"part1", "skin1/", "kind0"},
+                                                {"part0", "skin1/", "kind2"}});
+    }
+    SUBCASE("of a head that takes no textures, those of its armour alone") {
+        const auto swaps = level::texture_swaps_of_member(30, {}, {}, made.textures);
+        REQUIRE(swaps.size() == 5);
+        CHECK(swaps[0] == TextureSwap{"part4", "skin0/", "kind0"});
+        CHECK(swaps[4] == TextureSwap{"part0", "skin0/", "kind0"});
+    }
+    SUBCASE("none for a body that no member has, and none for looks that the game does not offer") {
+        CHECK(level::texture_swaps_of_member(31, {1, 0, 2}, {}, made.textures).empty());
+        CHECK(level::texture_swaps_of_member(30, {3, 0, 0}, {}, made.textures).empty());
+        CHECK(level::texture_swaps_of_member(30, {0, 7, 0}, {}, made.textures).empty());
+        CHECK(level::texture_swaps_of_member(30, {0, 0, 4}, {}, made.textures).empty());
+    }
+}
+
 TEST_CASE("a monster swaps textures on its body by what it wears") {
     using data::TextureSwap;
     using Swaps = std::vector<TextureSwap>;

@@ -8,14 +8,20 @@ executable.
 | | Collector's Edition (1.5C) | Steam Edition |
 |---|---|---|
 | Dresses a creature | `0047e580` | `004994a0` |
+| Dresses a member of the party | `004825a0` | `00498fb0` |
+| Dresses the figure of the screen on which a member is made | `004e2a00` | `004fca30` |
 | Names the texture of a kind of armour | `0047efe0` | `00495a10` |
+| Names the textures of a member's head | `00481390` | `00497db0` |
 | Table of the variants of a body | `00617874` | `0075a058` |
 | Kinds of armour | 18 | 18 |
 | Sets of armour textures | 9 | 9 |
 | Bodies in the table of variants | 2 | 2 |
+| Bodies with the textures of a member | 13 | 13 |
 
 Both releases name the same textures for every body. How the game uses them is in
-[monsters-and-items.md](../systems/monsters-and-items.md#texture-swaps-on-a-body).
+[monsters-and-items.md](../systems/monsters-and-items.md#texture-swaps-on-a-body), and
+for a member of the party in
+[the section on its looks](../systems/monsters-and-items.md#the-looks-of-a-member-of-the-party).
 
 ## A swap
 
@@ -46,9 +52,68 @@ row the substitutes of one kind of armour. For another body the routine changes 
 of those names and picks another folder, so each people of the party has textures of its
 own. A body that is not one of them gets the names as the table has them.
 
-The importer keeps what the routine gives for skin 0. For the 162 bodies that is 9 sets:
-one that 150 bodies share, and eight for the twelve others, four of them for two bodies
-each.
+For the creatures the importer keeps what the routine gives for skin 0. For the 162
+bodies that is 9 sets: one that 150 bodies share, and eight for the twelve others, four
+of them for two bodies each.
+
+The game ships no file for some of those names. Kinds 9, 11, 12 and 16 have a torso and
+no other part, and no item puts them on another part. Two names that an item does call
+for are missing: the gloves of kind 2 for the urgoth, the dwarf, the wylvan, the zaur
+and the thrall, and the torso of kind 12 for every body but the two women's.
+
+## The textures of a member of the party
+
+The player picks one of three skins for a member of the party, and one of four colours
+of hair ([monsters-and-items.md](../systems/monsters-and-items.md#the-looks-of-a-member-of-the-party)).
+Two routines name textures by them: the one above, by the skin, and one for the head.
+
+**The parts of the body.** For a member the routine above is asked for kind 0 too: a
+part that wears nothing. For skin 0 it then names the body's own texture, so
+`PCHM_DEFAULT_TORSO` is replaced by `grn_texture/pchm/PCHM_DEFAULT_TORSO.bmp`. For
+another skin it puts the name of the skin in the place of `DEFAULT`:
+`PCHM_BLACK_TORSO`. The torso, the legs, the hands and the feet of every body go by the
+skin. The waist does for the women and for the zaur alone.
+
+| Bodies | Skin 0 | Skin 1 | Skin 2 |
+|---|---|---|---|
+| 30, 32 humans; 49 dwarf | `DEFAULT` | `BLACK` | `ASIAN` |
+| 65, 66 elves | `DEFAULT` | `FATHIEN` | `ASIAN` |
+| 33, 80 urgoth | `DEFAULT` | `DARK` | `GREY` |
+| 64, 81 wylvan | `DEFAULT` | `DARK` | `ORANGE` |
+| 76, 82 zaur | `DEFAULT` | `BROWN` | `GREY` |
+| 75, 78 thrall | `DEFAULT` | `BROWN` | `GREEN` |
+
+A kind of armour that leaves skin bare has a texture for each skin, such as
+`PCHM_BLACK_CHAINA_TORSO`. Those are the torso of up to six kinds and the gloves of
+kinds 3 and 6, and for the zaur the legs of fourteen kinds as well. Every other kind
+and part is named as for skin 0.
+
+**The head.** The second routine takes a body, a skin and a colour of hair, and has the
+game replace up to four textures:
+
+| Texture | Substitute | Bodies |
+|---|---|---|
+| `<body>_DEFAULT_FACE` | `<body>_<skin>_FACE` | All |
+| `<body>_DEFAULT_EYES_O` | `<body>_<skin>_EYES_O` | Humans, elves, urgoth |
+| `<body>_DEFAULT_HEAD` | `<body>_<skin>_HEADHAIR<colour>`, with `BLACK`, `BLONDE`, `BROWN` or `RED` | Humans, elves, dwarf |
+| `<body>_DEFAULT_HEAD` | `<body>_<skin>_HEAD` | Wylvan, zaur, thrall |
+| `<body>_DEFAULT_TAIL` | `<body>_<skin>_TAIL` | Wylvan, zaur |
+| `MASK_PCUM_DEFAULT_BEARDTEETHA` | `PCUM_<skin>_BEARDTEETH` | Urgoth |
+| `MASK_WYLVANMANEB` | `PCWM_<skin>_WYLVANMANE` | Wylvan |
+
+`<body>` is the four letters of the body, such as `PCHM`, and the substitutes lie in
+the folder of the body. So the colour of the hair is a texture of the scalp, and only
+three peoples have one. The hair itself is an item
+([attachment-table.md](attachment-table.md#the-hair-of-a-look)).
+
+Thirteen bodies have these textures: the nine that the player picks from, and bodies
+78, 80, 81 and 82, which monsters have and which the routines name as the thrall, the
+urgoth, the wylvan and the zaur. Body 78 is a thrall guard with a model of its own. Of
+the textures named for it that model has the boots and the belt, so nothing else of it
+would change.
+
+But for the names without a file above, every substitute is a file that the game ships,
+with the dimensions of the one texture of the body's model that it replaces.
 
 ## The variants of a body
 
@@ -82,7 +147,7 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>                  # writes <out-dir>/body_textures.odl among others
-dltool bodytextures <out-dir>/body_textures.odl     # the sets of armour and the variants
+dltool bodytextures <out-dir>/body_textures.odl     # the sets of armour, the variants and a member's textures
 ```
 
 The importer (`extract_body_textures`) works without fixed addresses:
@@ -98,6 +163,18 @@ The importer (`extract_body_textures`) works without fixed addresses:
    the table of pointers that the dresser picks from with a register and whose first
    pointer leads to a name. It ends at the smallest address that the dresser compares
    something with and that lies a whole number of blocks past its start.
+4. The routine of step 2 has other callers: the routine that dresses a member of the
+   party and the one that dresses the figure of the screen on which a member is made.
+   The routine of the head is one that both call and that takes 12 bytes off the stack.
+   The importer runs each such routine with every routine it calls replaced. The call
+   that is handed the format `%s%s.bmp` gives the folder and the substitute, and the
+   next call that takes one argument on the stack gives the name of the texture. The
+   game names a head again only where the skin or the colour changed since it last did,
+   so the importer asks for another look first. One routine and no more has to name
+   something for some body.
+5. A body for which that routine names something is a body of a member. For each the
+   importer keeps the head of every skin and colour, and what the routine of step 2
+   gives for every skin, every kind from 0 on and every part.
 
 A name is a file's name without folders, and a folder has to stay inside the game's. An
 executable that names anything else is refused.
@@ -112,7 +189,7 @@ a u8 length and that many characters.
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLX` |
-| 0x04 | u32 | Format version, 1. A file of another version is imported again |
+| 0x04 | u32 | Format version, 2. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 
@@ -123,15 +200,15 @@ a u8 length and that many characters.
 | Set of each body | u32 count, then a u16 for each body in order of its number |
 | Folder of the variants | A string |
 | Variants | u32 count, then for each body an i32 number and 8 slots, each a string for the texture and 8 strings for the substitutes |
+| Members | u32 count, then for each body an i32 number and its three skins. A skin is 19 kinds of 5 parts, from kind 0 on, each three strings as above, and then four heads, one for each colour of hair: a u32 count and that many swaps of three strings, in the order in which the game replaces them |
 
-A file holds at most 256 sets and 1,024 bodies. A name has 62 characters at the most.
+A file holds at most 256 sets and 1,024 bodies, and a head at most 16 swaps. A name has
+62 characters at the most.
 
 Imported files are original data and stay out of the repository.
 
 ## Not decoded
 
-- The skins: what the routine names for a member of the party, by the skin the player
-  picked.
 - The eyes of a body with variants. The dresser takes the variant of the face, and with
   it that of the eyes, from two numbers of the
   [monster's record](data-tables.md#d6monsdat), and leaves the slot of the eyes out when

@@ -658,6 +658,11 @@ of its file, and the colour key of a masked texture is exact black. No swap of a
 monster replaces a masked texture, so the key shows nowhere yet. The viewer loads a body
 with its swaps as a model of its own.
 
+The substitutes of a member of the party go into the model's textures another way
+([monsters-and-items.md](monsters-and-items.md#the-textures-of-a-member)). For those
+`swap_textures` takes the colours alone of a substitute and leaves the texture its
+alpha.
+
 ## Textures drawn by an alpha they do not have
 
 29 textures in the files of 1.5C have a name that makes them masked or blended, and no alpha

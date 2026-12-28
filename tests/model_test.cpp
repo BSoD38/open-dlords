@@ -408,6 +408,14 @@ TEST_CASE("Drawable::swap_textures replaces each texture that a swap names") {
         CHECK(drawable.swap_textures(dim, substitutes) == 1);
         CHECK(drawable.textures[2].image == formats::Image{2, 1, true, pixels({0, 1, 0, 255, 0, 0, 1, 255})});
     }
+    SUBCASE("with the colours alone of its substitute, a texture keeps its alpha") {
+        drawable.textures[2].image = formats::Image{2, 1, true, pixels({50, 50, 50, 0, 50, 50, 50, 200})};
+        const std::vector<TextureSwap> swaps{{"ogre_head", "a/", "grey"}, {"ogre_hair", "a/", "dark"}};
+        CHECK(drawable.swap_textures(swaps, substitutes, Drawable::SubstituteGives::Colours) == 2);
+        CHECK(drawable.textures[0].image == formats::Image{2, 1, false, pixels({90, 91, 92, 50, 93, 94, 95, 50})});
+        CHECK(drawable.textures[2].image == formats::Image{2, 1, true, pixels({0, 0, 0, 0, 1, 0, 0, 200})});
+        CHECK(drawable.textures[2].traits == before[2].traits);
+    }
     SUBCASE("leaves a texture as it is when the game has no such substitute or one of other dimensions") {
         const std::vector<TextureSwap> swaps{{"ogre_head", "a/", "none"}, {"ogre_body", "a/", "wide"},
                                              {"ogre_hair", "a/", "tall"}, {"ogre_head", "a/", "grey"}};

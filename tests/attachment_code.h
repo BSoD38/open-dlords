@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 struct TestReplacement {
@@ -44,12 +45,16 @@ struct TestVariantSlot {
 
 inline constexpr std::array<std::string_view, 5> test_armour_parts = {"Torso", "Legs", "Hands", "Feet", "Waist"};
 inline constexpr std::size_t test_armour_kinds = 18;
+// What the routine that names the textures of a head replaces, and where the substitutes lie.
+inline constexpr std::string_view test_face_texture = "Face";
+inline constexpr std::string_view test_scalp_texture = "Scalp";
+inline constexpr std::string_view test_head_folder = "heads/";
 inline constexpr std::size_t test_variant_slots = 8;
 inline constexpr std::size_t test_variants_of_a_slot = 8;
 inline constexpr std::uint32_t first_body_with_variants = 24;
 
 // The texture of a kind of armour on a part of a body, before a body's letter takes the place
-// of its first.
+// of its first. Kind 0 is a part that wears nothing.
 inline std::string test_armour_substitute(std::size_t kind, std::size_t part) {
     return "?K" + std::to_string(kind / 10) + std::to_string(kind % 10) + std::string(test_armour_parts[part]);
 }
@@ -73,7 +78,16 @@ struct TestAttachments {
     std::vector<TestReplacement> replacements = {{1, 40, 41}, {3, 40, 43}, {3, 12, 13}, {1, 40, 99}};
     std::vector<TestShoulderPair> pairs = {{0, 20, 21, 22}, {3, 20, 23, 24}};
     // The bodies that have hair when their creature has picked none.
-    std::vector<TestHair> hair = {{1, {30, 31, 0, 30, 0, 30}}, {4, {32, 0, 0, 33, 0, 0}}};
+    std::vector<TestHair> hair = {{1, {30, 31, 0, 30, 0, 30}}, {4, {32, 0, 0, 33, 0, 0}}, {5, {4, 0, 9, 0, 0, 0}}};
+    // The body whose hair goes by what its creature has picked: the skin, twice the way the hair
+    // is worn and three times its colour are added to each item.
+    std::uint32_t hair_by_the_looks = 5;
+    // The bodies that a member of the party can have, and what their heads take by the skin and
+    // by the colour of the hair.
+    std::vector<std::uint32_t> members = {1, 5};
+    std::array<std::string_view, 3> faces = {"FaceFair", "FaceTan", "FaceGrey"};
+    std::array<std::string_view, 4> scalps = {"ScalpBlack", "ScalpBlond", "ScalpBrown", "ScalpRed"};
+    std::string_view bare_torso = "?K00Torso";
     // The bodies whose armour is not named as that of the others is.
     char armour_letter = 'm';
     std::string_view armour_folder = "armour/man/";
@@ -100,22 +114,36 @@ struct TestAttachmentCode {
     bool armour_named_twice = false;
     bool dresser_reads_variants = true;
     std::string_view variant_folder = "grn_texture/monster/";
+    // The two routines that dress a member of the party call the one that names the textures of
+    // its head, and a second that names them as the first does.
+    bool members_name_heads = true;
+    bool heads_named_twice = false;
 };
 
 inline constexpr std::uint32_t attachment_replacements_at = 0x80;
 inline constexpr std::uint32_t attachment_pairs_at = 0x140;
+// What the head of the member was last named with, and the substitutes of a face by the skin
+// and of a scalp by the colour of the hair.
+inline constexpr std::uint32_t head_named_last_at = 0x180;
+inline constexpr std::uint32_t head_faces_at = 0x188;
+inline constexpr std::uint32_t head_scalps_at = 0x194;
 inline constexpr std::uint32_t attachment_message_at = 0x1C0;
 inline constexpr std::uint32_t attachment_names_at = 0x200;
+inline constexpr std::uint32_t head_path_format_at = 0x270;
+inline constexpr std::uint32_t head_folder_at = 0x280;
+inline constexpr std::uint32_t head_face_at = 0x290;
+inline constexpr std::uint32_t head_scalp_at = 0x2A0;
+inline constexpr std::uint32_t head_path_at = 0x2B0;
 // A table of the items of each body that has hair, by the kind of helm.
 inline constexpr std::uint32_t attachment_hair_at = 0x300;
 inline constexpr std::uint32_t attachment_hair_size = 4 * 6;
 inline constexpr std::uint32_t variant_folder_at = 0x360;
 // The names of the textures of the parts, the folders and the letters of the sets of armour,
-// and the names of the substitutes by kind and part.
+// and the names of the substitutes by kind and part, from kind 0 on.
 inline constexpr std::uint32_t armour_textures_at = 0x380;
 inline constexpr std::uint32_t armour_folders_at = 0x3A0;
-inline constexpr std::uint32_t armour_letters_at = 0x3C0;
-inline constexpr std::uint32_t armour_substitutes_at = 0x3D0;
+inline constexpr std::uint32_t armour_letters_at = 0x3B4;
+inline constexpr std::uint32_t armour_substitutes_at = 0x3BC;
 inline constexpr std::uint32_t variant_bodies_room = 4;
 inline constexpr std::uint32_t variants_at = 0x540;
 inline constexpr std::uint32_t variants_of_a_body_size = 4 * (1 + 8) * 8;
@@ -129,7 +157,7 @@ inline constexpr std::uint32_t mirrored_mark_at = 0x64;
 // What `build_attachment_code` reads: the table of the bones that items are attached to, the
 // two tables of the models shown in place of an item's, the message of the routine that
 // attaches, the names of the bones, the hair of the bodies, and the names of the textures that
-// a body shows by what its creature wears.
+// a body shows by what its creature wears and by the looks of a member of the party.
 inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const TestAttachments& attachments,
                                                     const TestAttachmentCode& shape = {}) {
     Assembler data(address);
@@ -143,6 +171,12 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
             data.u8(static_cast<std::uint8_t>(c));
         }
         data.u8(0);
+    };
+    std::vector<std::pair<std::string, std::string>> names;
+    const auto name = [&](std::string_view characters) {
+        const auto label = "name" + std::to_string(names.size());
+        names.emplace_back(label, characters);
+        data.absolute(label);
     };
     for (std::size_t i = 0; i < attachments.sockets.size(); ++i) {
         data.absolute("socket" + std::to_string(i));
@@ -158,6 +192,13 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
         data.u32(static_cast<std::uint32_t>(pair.body)).u32(static_cast<std::uint32_t>(pair.model));
         data.u32(static_cast<std::uint32_t>(pair.right)).u32(static_cast<std::uint32_t>(pair.left));
     }
+    pad_to(head_faces_at);
+    for (const auto face : attachments.faces) {
+        name(face);
+    }
+    for (const auto scalp : attachments.scalps) {
+        name(scalp);
+    }
     pad_to(attachment_message_at);
     text(shape.message);
     pad_to(attachment_names_at);
@@ -165,6 +206,14 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
         data.label("socket" + std::to_string(i));
         text(attachments.sockets[i]);
     }
+    pad_to(head_path_format_at);
+    text("%s%s.bmp");
+    pad_to(head_folder_at);
+    text(test_head_folder);
+    pad_to(head_face_at);
+    text(test_face_texture);
+    pad_to(head_scalp_at);
+    text(test_scalp_texture);
     pad_to(attachment_hair_at);
     for (const auto& hair : attachments.hair) {
         for (const auto item : hair.items) {
@@ -173,13 +222,6 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
     }
     pad_to(variant_folder_at);
     text(shape.variant_folder);
-
-    std::vector<std::pair<std::string, std::string>> names;
-    const auto name = [&](std::string_view characters) {
-        const auto label = "name" + std::to_string(names.size());
-        names.emplace_back(label, characters);
-        data.absolute(label);
-    };
     pad_to(armour_textures_at);
     for (const auto part : test_armour_parts) {
         name("?" + std::string(part));
@@ -195,9 +237,9 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
         data.u8(static_cast<std::uint8_t>(body.letter));
     }
     pad_to(armour_substitutes_at);
-    for (std::size_t kind = 1; kind <= test_armour_kinds; ++kind) {
+    for (std::size_t kind = 0; kind <= test_armour_kinds; ++kind) {
         for (std::size_t part = 0; part < test_armour_parts.size(); ++part) {
-            name(test_armour_substitute(kind, part));
+            name(kind == 0 && part == 0 ? std::string(attachments.bare_torso) : test_armour_substitute(kind, part));
         }
     }
     pad_to(variants_at);
@@ -224,8 +266,10 @@ inline std::vector<std::byte> build_attachment_data(std::uint32_t address, const
 // attaches an item to it, each shaped like the game's, with the routines they call: those that
 // pick the sockets of a body's shoulders and of its shield, those that look up the model shown
 // in place of an item's, the one that picks a body's hair and the one that names the texture
-// of a kind of armour. `data` is the address of `build_attachment_data`'s bytes, `set_up` that
-// of the routine that sets up the model of a body, and `creatures` that of the creature records.
+// of a kind of armour. Two more routines dress a member of the party, and call the one that
+// names the textures of its head. `data` is the address of `build_attachment_data`'s bytes,
+// `set_up` that of the routine that sets up the model of a body, and `creatures` that of the
+// creature records.
 inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::uint32_t data, std::uint32_t set_up,
                                                     std::uint32_t creatures, const TestAttachments& attachments,
                                                     const TestAttachmentCode& shape = {}) {
@@ -258,7 +302,7 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         code.label(name + "_missed").hex("8B C2  C3");
     };
 
-    code.call("make").call("dress").hex("C3");
+    code.call("make").call("dress").call("dress_member").call("dress_figure").hex("C3");
 
     // ESI = creature, EDI = body. A member of the party is never marked.
     code.label("make").hex("56 57  8B F1  8B FA  83 FE 08  0F 8D").relative("monster");
@@ -308,31 +352,89 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     }
     code.hex("5E  C3");
 
-    // ECX = body, EDX = the kind of helm, and on the stack what a creature of the party picked
+    // ECX = body, EDX = the kind of helm, and on the stack what a creature of the party picked:
+    // its skin, the way it wears its hair and the colour of its hair
     code.label("wear_hair").hex("6A 00  6A 00  6A 00").call("pick_hair").hex("C3");
-    // CMP dword ptr [ESP + 4], 0 / JE / MOV EAX, [ESP + 4] / RET 12
-    code.label("pick_hair").hex("83 7C 24 04 00  74 07  8B 44 24 04  C2 0C 00");
+    code.label("pick_hair");
     for (std::size_t i = 0; i < attachments.hair.size(); ++i) {
         code.hex("81 F9").u32(attachments.hair[i].body).hex("0F 84").relative("hair" + std::to_string(i));
     }
     code.hex("33 C0  C2 0C 00");
     for (std::size_t i = 0; i < attachments.hair.size(); ++i) {
-        // MOV EAX, [EDX * 4 + table] / RET 12
+        // MOV EAX, [EDX * 4 + table]
         code.label("hair" + std::to_string(i)).hex("8B 04 95");
-        code.u32(data + attachment_hair_at + attachment_hair_size * static_cast<std::uint32_t>(i)).hex("C2 0C 00");
+        code.u32(data + attachment_hair_at + attachment_hair_size * static_cast<std::uint32_t>(i));
+        if (attachments.hair[i].body == attachments.hair_by_the_looks) {
+            // TEST EAX, EAX / JZ / ADD EAX, [ESP + 4] / ADD EAX, [ESP + 8], twice /
+            // ADD EAX, [ESP + 0xC], three times
+            code.hex("85 C0  74 18  03 44 24 04  03 44 24 08  03 44 24 08  03 44 24 0C  03 44 24 0C  03 44 24 0C");
+        }
+        code.hex("C2 0C 00");
     }
+
+    // ECX = member. Each names the textures of the armour and of the head, and picks the hair.
+    for (const auto* dresser : {"dress_member", "dress_figure"}) {
+        code.label(dresser).hex("56  8B F1");
+        code.hex("6A 00  6A 00  6A 00  6A 00  6A 00  33 D2  8B CE").call("name_armour");
+        if (shape.members_name_heads) {
+            code.hex("6A 00  6A 00  6A 00  33 D2  8B CE").call("name_head");
+        }
+        if (shape.heads_named_twice) {
+            code.hex("6A 00  6A 00  6A 00  33 D2  8B CE").call("name_head_again");
+        }
+        code.hex("6A 00  6A 00  6A 00  33 D2  8B CE").call("pick_hair");
+        code.hex("5E  C3");
+    }
+
+    // ECX = member, EDX = its object, and on the stack the body, the skin and the colour of the
+    // hair. It replaces the face when the skin is not the one it was last called with, and the
+    // scalp when the colour is not.
+    const auto name_head = [&](const std::string& label) {
+        // MOV EAX, [ESP + 4]
+        code.label(label).hex("8B 44 24 04");
+        for (const auto body : attachments.members) {
+            code.hex("3D").u32(body).hex("0F 84").relative(label + "_of_a_member");
+        }
+        code.hex("C2 0C 00");
+        code.label(label + "_of_a_member").hex("56");
+        // MOV ESI, [ESP + pick] / CMP ESI, [last] / JE / MOV [last], ESI /
+        // PUSH [ESI * 4 + substitutes] / PUSH folder / PUSH format / PUSH path / CALL format /
+        // ADD ESP, 16 / CALL load / PUSH texture / CALL replace / CALL free
+        const auto replace = [&](std::uint8_t pick, std::uint32_t last, std::uint32_t substitutes,
+                                 std::uint32_t texture, const std::string& after) {
+            code.hex("8B 74 24").u8(pick).hex("3B 35").u32(data + last).hex("0F 84").relative(after);
+            code.hex("89 35").u32(data + last).hex("FF 34 B5").u32(data + substitutes);
+            code.hex("68").u32(data + head_folder_at).hex("68").u32(data + head_path_format_at);
+            code.hex("68").u32(data + head_path_at).call("format_path").hex("83 C4 10").call("load_image");
+            code.hex("68").u32(data + texture).call("replace_texture").call("free_image");
+            code.label(after);
+        };
+        replace(0x0C, head_named_last_at, head_faces_at, head_face_at, label + "_scalp");
+        replace(0x10, head_named_last_at + 4, head_scalps_at, head_scalp_at, label + "_named");
+        code.hex("5E  C2 0C 00");
+    };
+    name_head("name_head");
+    if (shape.heads_named_twice) {
+        name_head("name_head_again");
+    }
+    code.label("format_path").hex("C3");
+    code.label("load_image").hex("C3");
+    code.label("replace_texture").hex("C2 04 00");
+    code.label("free_image").hex("C3");
 
     // ECX = body, EDX = skin, and on the stack the kind of armour, the part of the body and the
     // output buffers for the names of the texture, of the folder and of the substitute. EAX = the
-    // set of the body, which for a skin other than 0 is the last one whatever the body.
+    // set of the body, which for skin 1 is the last one and for skin 2 the one before, whatever
+    // the body.
     const auto name_armour = [&](const std::string& label) {
         code.label(label).hex("53 56 57  33 C0");
         for (std::size_t i = 0; i < attachments.armour_bodies.size(); ++i) {
             code.hex("81 F9").u32(attachments.armour_bodies[i].body);
             code.hex("75 05  B8").u32(static_cast<std::uint32_t>(i + 1));
         }
-        // TEST EDX, EDX / JZ / MOV EAX, the last set
-        code.hex("85 D2  74 05  B8").u32(static_cast<std::uint32_t>(attachments.armour_bodies.size()));
+        // TEST EDX, EDX / JZ / MOV EAX, past the last set / SUB EAX, EDX
+        code.hex("85 D2  74 07  B8").u32(static_cast<std::uint32_t>(attachments.armour_bodies.size() + 1));
+        code.hex("2B C2");
         // MOV BL, [EAX + letters] / MOV [EDI], BL
         const auto write_the_letter = [&] { code.hex("8A 98").u32(data + armour_letters_at).hex("88 1F"); };
         // MOV EDX, [ESP + 0x14] / MOV ESI, [EDX * 4 + textures] / MOV EDI, [ESP + 0x18]
@@ -341,8 +443,8 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
         write_the_letter();
         // MOV ESI, [EAX * 4 + folders] / MOV EDI, [ESP + 0x1C]
         code.hex("8B 34 85").u32(data + armour_folders_at).hex("8B 7C 24 1C").call("copy_name");
-        // MOV ECX, [ESP + 0x10] / DEC ECX / LEA ECX, [ECX + ECX * 4] / ADD ECX, EDX
-        code.hex("8B 4C 24 10  49  8D 0C 89  03 CA");
+        // MOV ECX, [ESP + 0x10] / LEA ECX, [ECX + ECX * 4] / ADD ECX, EDX
+        code.hex("8B 4C 24 10  8D 0C 89  03 CA");
         // MOV ESI, [ECX * 4 + substitutes] / MOV EDI, [ESP + 0x20]
         code.hex("8B 34 8D").u32(data + armour_substitutes_at).hex("8B 7C 24 20").call("copy_name");
         code.hex("8B 7C 24 20");

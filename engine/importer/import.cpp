@@ -105,11 +105,18 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     auto prop_lights = extract_prop_lights(image);
     auto attachments = extract_attachments(image, bodies.bodies.size());
     const auto is_an_item = [&](std::uint16_t item) { return item <= items.count(); };
+    const auto is_known_hair = [&](const data::AttachmentTable::Hair& hair) {
+        return std::all_of(hair.begin(), hair.end(), is_an_item);
+    };
     const auto has_known_hair = [&](const data::AttachmentTable::BodyRules& rules) {
-        return std::all_of(rules.hair.begin(), rules.hair.end(), is_an_item);
+        return is_known_hair(rules.hair);
     };
     if (!has_known_hair(attachments.other_bodies) ||
-        !std::all_of(attachments.bodies.begin(), attachments.bodies.end(), has_known_hair)) {
+        !std::all_of(attachments.bodies.begin(), attachments.bodies.end(), has_known_hair) ||
+        !std::all_of(attachments.picked_hair.begin(), attachments.picked_hair.end(),
+                     [&](const data::AttachmentTable::PickedHair& picked) {
+                         return std::all_of(picked.of_a_look.begin(), picked.of_a_look.end(), is_known_hair);
+                     })) {
         throw FormatError("import: a body has hair that the game does not have");
     }
     auto body_textures = extract_body_textures(image, bodies.bodies.size());

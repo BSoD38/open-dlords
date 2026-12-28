@@ -43,6 +43,7 @@ names a model by a creature's body instead.
 | `--yaw <degrees>`, `--pitch <degrees>`, `--zoom <factor>` | Where the camera starts |
 | `--body <number>` | Shows the model of a creature's [body](#bodies), with the animations the game gives it |
 | `--style <0-6>` | Gives the body the animations of a way to hold a weapon |
+| `--skin <0-2>`, `--hair-style <0-6>`, `--hair-colour <0-3>` | Give the body the [looks](#bodies) that the player picks for a member of the party |
 | `--action <number>` | Has the body do an [action](#actions) of the game |
 | `--animation <file>` | Plays the animation of another file of `grn_model` on the model |
 | `--once` | Plays the animation once and holds its last pose, instead of looping |
@@ -119,6 +120,7 @@ for it, each under a number ([formats/body-table.md](formats/body-table.md)).
 ```sh
 dlview "/path/to/Dungeon Lords" --body 41
 dlview "/path/to/Dungeon Lords" --body 30 --style 2
+dlview "/path/to/Dungeon Lords" --body 30 --skin 1 --hair-style 3 --hair-colour 1
 ```
 
 - `--body` shows the model of a body. Going to a model with Left and Right shows it as
@@ -133,6 +135,15 @@ dlview "/path/to/Dungeon Lords" --body 30 --style 2
   another: the style's animations take the place of those under the same numbers, and the
   viewer starts the one with the number 9, the stance with the weapon in hand. The styles
   are those of people. On an animal they are animations with nothing for its model.
+- `--skin`, `--hair-style` and `--hair-colour` give a body the looks that the player
+  picks for a member of the party
+  ([systems/monsters-and-items.md](systems/monsters-and-items.md#the-looks-of-a-member-of-the-party)).
+  Each that is left out is 0. The body gets the textures of a member that wears no
+  armour: its skin on every part, and its head by the skin and the colour of the hair.
+  It gets the hair of the look as well, in the pose of the body. The viewer prints how
+  many textures were replaced and which item the hair is. A body that no member has
+  keeps its looks. The viewer takes each of the seven ways to wear the hair for every
+  body, where the game offers most bodies three.
 - Four numbers are no body, and three bodies name a model that the game has no file for.
   For those `--body` ends with a message.
 
@@ -142,7 +153,8 @@ The viewer shows what the files hold, not what the game makes of them:
   pose of the skeleton. The game plays it over the animation the body is in
   ([systems/creature-animation.md](systems/creature-animation.md#four-ways-to-play)).
 - The model is not drawn at the body's scale: the camera frames every model the same.
-- The models of the party's bodies are shown without what a character wears.
+- The models of the party's bodies are shown without what a character wears, and with
+  the textures inside the model unless a look is asked for.
 
 ### Actions
 
@@ -765,7 +777,8 @@ model on the GPU, and a pose for each instance.
 - An instance of a model in a pose of its own is drawn even when it is outside
   the view frustum.
 - Each file is shown by itself: not in a level, no attachments, none of the texture
-  swaps on a character.
+  swaps on a character. A body with the looks of a member of the party is the
+  exception.
 - What a level is shown without is listed [above](#levels), and what the overworld is
   shown without [there](#the-overworld).
 - The rest is listed in [systems/model-drawing.md](systems/model-drawing.md#what-the-code-here-does-not-do).

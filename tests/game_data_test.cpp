@@ -4339,6 +4339,22 @@ RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its 
     }
 }
 
+namespace {
+
+// The image that a texture swap puts in place of a texture, where the game has it.
+std::optional<Image> substitute_in(const std::filesystem::path& root, const odl::data::TextureSwap& swap) {
+    auto directory = std::optional(root);
+    for (std::size_t start = 0; directory && start < swap.folder.size();) {
+        const auto end = swap.folder.find('/', start);
+        directory = find_file_ignoring_case(*directory, swap.folder.substr(start, end - start));
+        start = end + 1;
+    }
+    const auto path = directory ? find_file_ignoring_case(*directory, swap.substitute + ".bmp") : std::nullopt;
+    return path ? std::optional(read_bmp(read_file(*path))) : std::nullopt;
+}
+
+} // namespace
+
 RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overworld wear has a bone of their bodies and "
                   "a model, and each of their texture swaps a texture") {
     using odl::data::AttachmentTable;
@@ -4445,17 +4461,7 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             const auto path = find_file_ignoring_case(*cache_dir, name);
             return path ? std::optional(read_image(read_file(*path))) : std::nullopt;
         };
-        const auto substitute_of = [&](const TextureSwap& swap) -> std::optional<Image> {
-            auto directory = std::optional(root);
-            for (std::size_t start = 0; directory && start < swap.folder.size();) {
-                const auto end = swap.folder.find('/', start);
-                directory = find_file_ignoring_case(*directory, swap.folder.substr(start, end - start));
-                start = end + 1;
-            }
-            const auto path =
-                directory ? find_file_ignoring_case(*directory, swap.substitute + ".bmp") : std::nullopt;
-            return path ? std::optional(read_bmp(read_file(*path))) : std::nullopt;
-        };
+        const auto substitute_of = [&](const TextureSwap& swap) { return substitute_in(root, swap); };
         std::map<std::pair<std::size_t, std::vector<TextureSwap>>, bool> looks;
         const auto can_be_dressed = [&](std::size_t body, const std::vector<TextureSwap>& swaps) {
             const auto [found, is_new] = looks.try_emplace({body, swaps}, false);
@@ -4627,6 +4633,194 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
     }
 }
 
+RELEASE_TEST_CASE("game data: every look that a member of the party picks has its textures on the body, and its hair "
+                  "a model") {
+    using odl::data::AttachmentTable;
+    using odl::data::BodyTable;
+    using odl::data::BodyTextureTable;
+    using odl::data::ItemModelTable;
+    using odl::data::ItemTable;
+    using odl::data::Look;
+    using odl::data::ModelTable;
+    using odl::data::TextureSwap;
+    using odl::model::Drawable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        const auto item_models = ItemModelTable::parse(read_file(imported / ItemModelTable::file_name));
+        const auto attachments = AttachmentTable::parse(read_file(imported / AttachmentTable::file_name));
+        const auto textures = BodyTextureTable::parse(read_file(imported / BodyTextureTable::file_name));
+        const auto rules = odl::data::TextureRules::parse(read_file(imported / odl::data::TextureRules::file_name));
+        const odl::level::GearTables gear{items, item_models, attachments, textures};
+        const auto folder = find_file_ignoring_case(root, "grn_model");
+        const auto cache_dir = find_file_ignoring_case(root, "CacheTex");
+        REQUIRE(folder);
+        REQUIRE(cache_dir);
+        const auto cached = [&](std::string_view name) -> std::optional<Image> {
+            const auto path = find_file_ignoring_case(*cache_dir, name);
+            return path ? std::optional(read_image(read_file(*path))) : std::nullopt;
+        };
+        const auto scene_of = [&](const std::string& name) {
+            const auto file = find_file_ignoring_case(*folder, ModelTable::opened_file(name));
+            REQUIRE(file);
+            return Gr2Scene::parse(read_file(*file));
+        };
+
+        // The nine bodies that the player picks from, and the four of the monsters that the game
+        // dresses as the party.
+        std::vector<std::int32_t> with_looks;
+        for (const auto& member : textures.members) {
+            with_looks.push_back(member.body);
+        }
+        CHECK(with_looks == std::vector<std::int32_t>{30, 32, 33, 49, 64, 65, 66, 75, 76, 78, 80, 81, 82});
+
+        std::map<std::string, std::optional<Image>> substitutes;
+        const auto substitute_of = [&](const TextureSwap& swap) {
+            const auto [found, is_new] = substitutes.try_emplace(swap.folder + swap.substitute);
+            if (is_new) {
+                found->second = substitute_in(root, swap);
+            }
+            return found->second;
+        };
+        // The thrall guard is named as a thrall of the party is, and of those textures its model
+        // has the boots and the belt alone.
+        constexpr std::int32_t thrall_guard = 78;
+        // The kind and the part that each item of armour puts a texture on, by what a monster
+        // of a body that the game dresses as the party shows of it.
+        std::set<std::pair<std::size_t, std::size_t>> worn_as;
+        const auto* dressed_as_the_party = textures.member(80);
+        REQUIRE(dressed_as_the_party != nullptr);
+        MonsterRecord wearer;
+        wearer.body = 80;
+        for (std::size_t item = 1; item <= items.count(); ++item) {
+            const std::array<std::uint16_t, 1> worn{static_cast<std::uint16_t>(item)};
+            for (const auto& swap : odl::level::texture_swaps_of(wearer, 0, worn, gear)) {
+                for (std::size_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
+                    for (std::size_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
+                        if (dressed_as_the_party->armour[0][kind][part] == swap) {
+                            worn_as.insert({kind, part});
+                        }
+                    }
+                }
+            }
+        }
+        std::size_t looks = 0;
+        std::set<int> kinds_without_a_file;
+        std::set<std::pair<std::size_t, std::size_t>> worn_without_a_file;
+        for (const auto& member : textures.members) {
+            CAPTURE(member.body);
+            auto drawable = Drawable::build(scene_of(bodies.body(static_cast<std::size_t>(member.body)).model.file),
+                                            rules, cached);
+            const auto before = drawable.textures;
+            // The game puts the colours alone of a substitute in two masks, and in nothing else
+            // that is not opaque all over.
+            std::vector<bool> opaque;
+            for (const auto& texture : before) {
+                bool all_over = !texture.traits.has(odl::data::TextureTraits::AlphaTested);
+                for (std::size_t at = 3; all_over && at < texture.image.rgba.size(); at += 4) {
+                    all_over = texture.image.rgba[at] == std::byte{255};
+                }
+                opaque.push_back(all_over);
+            }
+            const auto dressed_with = [&](std::span<const TextureSwap> swaps) {
+                const auto swapped = drawable.swap_textures(swaps, substitute_of, Drawable::SubstituteGives::Colours);
+                for (std::size_t i = 0; i < before.size(); ++i) {
+                    if (drawable.textures[i].image != before[i].image) {
+                        CHECK((opaque[i] || before[i].name.starts_with("MASK_")));
+                        drawable.textures[i].image = before[i].image;
+                    }
+                }
+                ++looks;
+                return swapped;
+            };
+            const auto has_a_file = [&](const TextureSwap& swap) { return substitute_of(swap).has_value(); };
+            const auto to_replace = [&](std::span<const TextureSwap> swaps) {
+                return static_cast<std::size_t>(std::count_if(swaps.begin(), swaps.end(), [&](const TextureSwap& swap) {
+                    return has_a_file(swap) && (member.body != thrall_guard || swap.original.ends_with("_BOOTS") ||
+                                                swap.original.ends_with("_BELT"));
+                }));
+            };
+            for (std::uint8_t skin = 0; skin < Look::skins; ++skin) {
+                CAPTURE(int{skin});
+                for (std::uint8_t colour = 0; colour < Look::hair_colours; ++colour) {
+                    CAPTURE(int{colour});
+                    const auto bare =
+                        odl::level::texture_swaps_of_member(member.body, {skin, 0, colour}, {}, textures);
+                    CHECK(std::all_of(bare.begin(), bare.end(), has_a_file));
+                    CHECK(dressed_with(bare) == to_replace(bare));
+                }
+                for (std::uint8_t kind = 1; kind <= BodyTextureTable::armour_kinds; ++kind) {
+                    CAPTURE(int{kind});
+                    const auto swaps = odl::level::texture_swaps_of_member(member.body, {skin, 0, 0},
+                                                                           {kind, kind, kind, kind, kind}, textures);
+                    const auto armour = std::span(swaps).last(BodyTextureTable::armour_parts);
+                    for (std::size_t i = 0; i < armour.size(); ++i) {
+                        // The parts come last first.
+                        const std::pair<std::size_t, std::size_t> worn{kind, armour.size() - 1 - i};
+                        if (!has_a_file(armour[i])) {
+                            kinds_without_a_file.insert(kind);
+                            if (worn_as.contains(worn)) {
+                                worn_without_a_file.insert(worn);
+                            }
+                        }
+                    }
+                    CHECK(dressed_with(armour) == to_replace(armour));
+                }
+            }
+        }
+        CHECK(looks == 13 * 3 * 22);
+        // The game has the torso alone of four kinds of armour, or less.
+        CHECK(kinds_without_a_file == std::set<int>{2, 9, 11, 12, 16});
+        // Of what an item puts on a body, the gloves of kind 2 have no file for five of the
+        // peoples, and the torso of kind 12 has one for the women alone.
+        CHECK(worn_as.size() == 74);
+        CHECK(worn_without_a_file == std::set<std::pair<std::size_t, std::size_t>>{{2, BodyTextureTable::Hands},
+                                                                                   {12, BodyTextureTable::Torso}});
+
+        std::vector<std::int32_t> with_hair_to_pick;
+        std::map<std::pair<std::int32_t, std::uint16_t>, bool> hair_had;
+        std::size_t without_a_model = 0;
+        for (const auto& picked : attachments.picked_hair) {
+            CAPTURE(picked.body);
+            with_hair_to_pick.push_back(picked.body);
+            const auto& body = bodies.body(static_cast<std::size_t>(picked.body));
+            for (std::size_t number = 0; number < picked.of_a_look.size(); ++number) {
+                for (std::size_t helm = 0; helm < AttachmentTable::helm_kinds; ++helm) {
+                    const auto item = picked.of_a_look[number][helm];
+                    if (item == 0) {
+                        continue;
+                    }
+                    const auto [found, is_new] = hair_had.try_emplace({picked.body, item}, false);
+                    if (is_new) {
+                        const auto hair = odl::level::hair_of(picked.body, Look::numbered(number), helm, gear);
+                        if (hair) {
+                            const auto worn =
+                                Drawable::build(scene_of(item_models.find(hair->model)->file), {}, nullptr);
+                            found->second = !worn.meshes.empty();
+                            // Hair in place of the body's own is skinned to the body's skeleton.
+                            for (const auto& animation : bodies.animations(body, body.style)) {
+                                if (!hair->socket && animation.number == 0) {
+                                    found->second = !worn.models.empty() &&
+                                                    odl::model::Animation::bind(scene_of(animation.file), 0,
+                                                                                worn.models.front())
+                                                        .has_value();
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    without_a_model += !found->second;
+                }
+            }
+        }
+        CHECK(with_hair_to_pick == std::vector<std::int32_t>{30, 32, 49, 64, 65, 66, 81});
+        CHECK(without_a_model == 0);
+        CHECK(hair_had.size() == 196);
+    }
+}
+
 TEST_CASE("game data: the two releases dress their creatures alike") {
     using odl::data::AttachmentTable;
     using odl::data::BodyTextureTable;
@@ -4644,6 +4838,7 @@ TEST_CASE("game data: the two releases dress their creatures alike") {
     CHECK(attachments.other_bodies == other_attachments.other_bodies);
     CHECK(attachments.replacements == other_attachments.replacements);
     CHECK(attachments.shoulder_pairs == other_attachments.shoulder_pairs);
+    CHECK(attachments.picked_hair == other_attachments.picked_hair);
 
     const auto textures = BodyTextureTable::parse(read_file(imported / BodyTextureTable::file_name));
     const auto other_textures = BodyTextureTable::parse(read_file(other / BodyTextureTable::file_name));
@@ -4652,6 +4847,7 @@ TEST_CASE("game data: the two releases dress their creatures alike") {
     CHECK(textures.armour_set_of_other_bodies == other_textures.armour_set_of_other_bodies);
     CHECK(textures.variant_folder == other_textures.variant_folder);
     CHECK(textures.variants == other_textures.variants);
+    CHECK(textures.members == other_textures.members);
 }
 
 RELEASE_TEST_CASE("game data: the lights of a level and of its props reach most of the props placed in it, and its "

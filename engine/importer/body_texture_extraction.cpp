@@ -2,18 +2,22 @@
 
 #include "engine/formats/byte_reader.h"
 #include "engine/importer/attachment_extraction.h"
+#include "engine/importer/code.h"
 #include "engine/importer/code_search.h"
 #include "engine/importer/x86_decode.h"
 #include "engine/importer/x86_machine.h"
 
 #include <algorithm>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace odl::importer {
 
 using data::BodyTextureTable;
+using data::Look;
 using data::TextureSwap;
 using formats::FormatError;
 
@@ -33,17 +37,25 @@ constexpr std::uint32_t other_body = 0x7FF0;
 constexpr std::uint32_t naming_stack_bytes = 20;
 constexpr std::uint32_t texts_at = 0x60000000;
 constexpr std::uint32_t text_room = 0x100;
+// The routine that names the textures of a head takes a body, a skin and a colour of hair on the
+// stack, and the one that replaces a texture the texture's name.
+constexpr std::uint32_t head_stack_bytes = 12;
+constexpr std::uint32_t replacing_stack_bytes = 4;
+constexpr std::uint64_t head_step_limit = 1'000'000;
+// What the game makes the path of a substitute with.
+constexpr std::string_view path_format = "%s%s.bmp";
 
-// What the routine at `entry` names for a kind of armour and a part of a body, for a creature
-// that is not of the party: nothing when it is not one that names the texture, the folder and
-// the substitute. A routine of the Steam release calls its stack check as it returns.
+// What the routine at `entry` names for a kind of armour and a part of a body, by the skin, which
+// is 0 for a creature that is not of the party: nothing when it is not one that names the
+// texture, the folder and the substitute. A routine of the Steam release calls its stack check
+// as it returns.
 std::optional<TextureSwap> named_by(const PeImage& image, std::uint32_t entry, std::uint32_t body,
-                                    std::uint32_t kind, std::uint32_t part) {
+                                    std::uint32_t kind, std::uint32_t part, std::uint32_t skin = 0) {
     try {
         X86Machine machine(image);
         machine.map(texts_at, 3 * text_room);
         machine.set_reg(X86Machine::ECX, body);
-        machine.set_reg(X86Machine::EDX, 0);
+        machine.set_reg(X86Machine::EDX, skin);
         const auto stack = machine.reg(X86Machine::ESP) - naming_stack_bytes;
         machine.set_reg(X86Machine::ESP, stack);
         machine.write_u32(stack, kind);
@@ -81,7 +93,9 @@ std::optional<BodyTextureTable::ArmourSet> armour_named_by(const PeImage& image,
     return set;
 }
 
-void read_armour(const PeImage& image, const X86Flow& dresser, std::size_t body_count, BodyTextureTable& table) {
+// Returns the routine that names them.
+std::uint32_t read_armour(const PeImage& image, const X86Flow& dresser, std::size_t body_count,
+                          BodyTextureTable& table) {
     auto candidates = dresser.call_targets;
     std::sort(candidates.begin(), candidates.end());
     candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
@@ -123,6 +137,145 @@ void read_armour(const PeImage& image, const X86Flow& dresser, std::size_t body_
     table.armour_set_of_other_bodies = set_of(other_body);
     for (std::size_t body = 0; body < body_count; ++body) {
         table.armour_set_of.push_back(set_of(static_cast<std::uint32_t>(body)));
+    }
+    return *naming;
+}
+
+// What the routine at `entry` has the game put on the head of a member of the party, in the
+// game's order: nothing when it is not one that names textures so. Each routine it calls is
+// replaced. The one that is handed the format of a path gets the folder and the substitute, and
+// one that takes a single argument on the stack gets the name of the texture to replace. The
+// game names again only what changed since it last did, so another look goes first.
+std::optional<std::vector<TextureSwap>> head_named_by(Code& code, std::uint32_t entry, std::uint32_t body,
+                                                      std::uint32_t skin, std::uint32_t colour) {
+    const auto text_at = [](const X86Machine& machine, std::uint32_t pointer) {
+        return machine.pointed_text(pointer, BodyTextureTable::max_name);
+    };
+    try {
+        X86Machine machine(code.image());
+        machine.map(texts_at, text_room);
+        std::vector<TextureSwap> swaps;
+        TextureSwap named;
+        bool as_expected = true;
+        bool kept = false;
+        machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
+            const auto stack = m.reg(X86Machine::ESP);
+            const auto release = code.stack_release_of(target);
+            if (m.pointed_text(stack + 4, path_format.size()) == path_format) {
+                named.folder = text_at(m, stack + 8).value_or("");
+                named.substitute = text_at(m, stack + 12).value_or("");
+            } else if (release == replacing_stack_bytes) {
+                named.original = text_at(m, stack).value_or("");
+                as_expected = as_expected && !named.original.empty() && !named.substitute.empty() &&
+                              BodyTextureTable::valid_name(named.original) &&
+                              BodyTextureTable::valid_name(named.substitute) &&
+                              BodyTextureTable::valid_folder(named.folder);
+                if (kept) {
+                    swaps.push_back(std::exchange(named, {}));
+                }
+            } else if (release != 0) {
+                as_expected = false;
+            }
+            m.set_reg(X86Machine::ESP, stack + release);
+            // What a routine that loads an image hands back.
+            m.set_reg(X86Machine::EAX, texts_at);
+            return true;
+        });
+        const auto name = [&](std::uint32_t of_skin, std::uint32_t of_colour) {
+            const auto stack = machine.reg(X86Machine::ESP) - head_stack_bytes;
+            machine.set_reg(X86Machine::ESP, stack);
+            machine.write_u32(stack, body);
+            machine.write_u32(stack + 4, of_skin);
+            machine.write_u32(stack + 8, of_colour);
+            machine.set_reg(X86Machine::ECX, 0);
+            machine.set_reg(X86Machine::EDX, texts_at);
+            machine.call(entry, head_step_limit);
+        };
+        name((skin + 1) % Look::skins, (colour + 1) % Look::hair_colours);
+        kept = true;
+        name(skin, colour);
+        return as_expected ? std::optional(swaps) : std::nullopt;
+    } catch (const FormatError&) {
+        return std::nullopt;
+    }
+}
+
+// The textures of the bodies that a member of the party can have. The routine that dresses a
+// member and the one that dresses the figure of the screen on which a member is made both call
+// the routine that names the textures of armour, and both call one that names those of the head.
+void read_members(Code& code, std::uint32_t dresser, std::uint32_t naming, std::size_t body_count,
+                  BodyTextureTable& table) {
+    std::optional<std::set<std::uint32_t>> shared;
+    for (const auto& [caller, calls] : code.callers_of(naming)) {
+        if (caller == dresser) {
+            continue;
+        }
+        const auto called = code.routines_called_by(caller);
+        std::set<std::uint32_t> kept;
+        for (const auto routine : called) {
+            if (!shared || shared->contains(routine)) {
+                kept.insert(routine);
+            }
+        }
+        shared = std::move(kept);
+    }
+    std::vector<std::uint32_t> candidates;
+    for (const auto routine : shared.value_or(std::set<std::uint32_t>{})) {
+        if (code.stack_release_of(routine) == head_stack_bytes) {
+            candidates.push_back(routine);
+        }
+    }
+    const auto& image = code.image();
+    std::optional<std::uint32_t> head;
+    for (const auto entry : candidates) {
+        for (std::size_t body = 0; body < body_count; ++body) {
+            const auto named = head_named_by(code, entry, static_cast<std::uint32_t>(body), 0, 0);
+            if (!named) {
+                break;
+            }
+            if (named->empty()) {
+                continue;
+            }
+            if (head) {
+                throw FormatError("body textures: more than one routine names the textures of a member's head");
+            }
+            head = entry;
+            break;
+        }
+    }
+    if (!head) {
+        throw FormatError("body textures: no routine in the executable names the textures of a member's head");
+    }
+    for (std::size_t body = 0; body < body_count; ++body) {
+        const auto number = static_cast<std::uint32_t>(body);
+        BodyTextureTable::Member member;
+        member.body = static_cast<std::int32_t>(body);
+        bool has_a_head = false;
+        for (std::uint32_t skin = 0; skin < Look::skins; ++skin) {
+            for (std::uint32_t colour = 0; colour < Look::hair_colours; ++colour) {
+                auto named = head_named_by(code, *head, number, skin, colour);
+                if (!named || named->size() > BodyTextureTable::max_head_swaps) {
+                    throw FormatError("body textures: a head without the textures of a look");
+                }
+                has_a_head = has_a_head || !named->empty();
+                member.head[skin][colour] = std::move(*named);
+            }
+        }
+        if (!has_a_head) {
+            continue;
+        }
+        for (std::uint32_t skin = 0; skin < Look::skins; ++skin) {
+            for (std::uint32_t kind = 0; kind <= BodyTextureTable::armour_kinds; ++kind) {
+                for (std::uint32_t part = 0; part < BodyTextureTable::armour_parts; ++part) {
+                    auto named = named_by(image, naming, number, kind, part, skin);
+                    if (!named) {
+                        throw FormatError("body textures: a member without the textures of a skin");
+                    }
+                    member.armour[skin][kind][part] = std::move(*named);
+                }
+            }
+        }
+        table.members.push_back(std::move(member));
     }
 }
 
@@ -208,8 +361,10 @@ BodyTextureTable extract_body_textures(const PeImage& image, std::size_t body_co
     const auto routine = dress_routine(image);
     const auto dresser = x86_follow_routine(image, routine);
     BodyTextureTable table;
-    read_armour(image, dresser, body_count, table);
+    const auto naming = read_armour(image, dresser, body_count, table);
     read_variants(image, routine, dresser, table);
+    Code code(image);
+    read_members(code, routine, naming, body_count, table);
     return table;
 }
 

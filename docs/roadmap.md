@@ -243,7 +243,12 @@
 - [x] Standalone viewer: the light the party carries over the overworld, on the ground, the
       water, the ground cover and what stands there, and the lights that the placed props
       carry ([viewer.md](viewer.md#the-overworld))
-- [ ] The skins, the faces and the hair that the player picks for a member of the party
+- [x] The skins, the faces and the hair that the player picks for a member of the party:
+      the textures and the hair of every look imported, the rules of the two, and the
+      viewer's body view with a look
+      ([systems/monsters-and-items.md](systems/monsters-and-items.md#the-looks-of-a-member-of-the-party),
+      [formats/body-texture-table.md](formats/body-texture-table.md#the-textures-of-a-member-of-the-party),
+      [formats/attachment-table.md](formats/attachment-table.md#the-hair-of-a-look))
 - [x] Renderer: skinning in the vertex shader, so that a model's vertices never change and
       lie in GPU memory, where those of the terrain and of a level's walls are, and each
       instance of a model has a pose of its own
