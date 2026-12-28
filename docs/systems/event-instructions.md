@@ -299,9 +299,9 @@ a row of four squares, go to and fro along it.
   anew, and the members of the party are put on eight places before the board, each with
   effect 123 where it was and where it comes to.
 
-The men do not walk to the board. Once flag 67 is set, their script, 42, has each fade out
-and teleports it to a place 2,509 units before the first square of its row, with effect 123
-at both ends.
+The men do not walk to the board. Once flag 67 is set, their script, 42, teleports each to a
+place 2,509 units before the first square of its row, where it fades in, with effect 123 at
+both ends.
 
 The squares, the starting places and the places of the party are tables of positions of the
 first level: `00611f28`, `00611e98` and `00611ec8` (Steam `007563d8`, `00756348` and

@@ -205,7 +205,7 @@ for messages and trade.
 | `setdest(bsp)(x)(y)(z)` | Sets the destination to a position; `bsp` −2 clears it, other negative values mean outdoors |
 | `teleport(bsp)(x)(y)(z)(facing)` | Moves the NPC there at once |
 | `facedir(n)`, `setdir(n)` | Set the facing the NPC returns to, and its facing now |
-| `setfade(n)` | 0 fades the NPC in, non-zero fades it out |
+| `setfade(n)` | 0 fades the NPC out until it is unseen, non-zero makes it unseen at once and fades it in |
 | `vanish(n)` | Removes the NPC; suspends |
 | `suicide` | Kills the NPC |
 | `playanim(n)` | Plays an animation on the NPC |
@@ -290,7 +290,8 @@ Smaller differences:
 - `goodbye` in 1.5C records the party member when any member sharing an unidentified grouping
   byte with them is linked to the NPC; on Steam only when that member is.
 - `setpcdata` field 2 on Steam also caps maximum hit points at 65535.
-- `setfade` to fade out has a special case on Steam for creature kind 147.
+- `setfade` to fade in starts from how far a creature of kind 147 has faded, on Steam, and not
+  from unseen (`004ebaf7`; 1.5C `004ce542`).
 - The Steam driver has a hardcoded case for buying from NPCs 50 and 51, and links the party
   member to the NPC on every `act-inittalk`.
 - Records are larger on Steam: 1764 bytes per creature against 1224, 47806 per party member
