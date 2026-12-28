@@ -11,7 +11,7 @@ the Steam executable and behave the same there.
 | Pick an item from the lists of one entry | `0053ca80` | `0056fca0` |
 | Read slot `n` of a list, for shop stock | `0053cc30` | `0056fef0` |
 | Treasure of a container | `0053b420` | `0056e610` |
-| Treasure dropped beside a prop | `0053b860` | |
+| Treasure dropped beside a prop | `0053b860` | `0056eaa0` |
 | Items a creature carries | `00492930`, `00492810` | |
 | Pick one entry of a creature's first treasure | `0053e270` | |
 | Stock of a shop | `004cfbc0` | |
@@ -97,3 +97,5 @@ continues up to the capacity, or 1 slot short of it for list items.
 - The condition for the second roll.
 - Whether the Steam routines for creatures and shops differ from the Collector's Edition ones. Their record
   sizes do: a stock entry is 20 bytes in 1.5C and 48 on Steam.
+- What the Steam routine that drops treasure beside a prop does with the level of the prop's
+  [lock or trap](scene-logic.md#traps), which it is given and the Collector's Edition's is not.

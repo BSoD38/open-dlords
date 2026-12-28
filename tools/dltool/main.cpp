@@ -10,6 +10,7 @@
 #include "engine/data/settings.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
+#include "engine/data/scene_rules.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
@@ -525,6 +526,59 @@ int cmd_segments(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_scene_rules(std::span<const std::string> args) {
+    using odl::data::SceneRules;
+    const auto rules = SceneRules::parse(read_file(args[0]));
+    const auto print_hazards = [](const char* title, const std::vector<odl::data::Hazard>& hazards,
+                                  std::span<const char* const> kinds) {
+        std::cout << title << '\n';
+        for (std::size_t row = 0; row < hazards.size(); ++row) {
+            const auto& hazard = hazards[row];
+            std::cout << "  " << row << '\t' << kinds[hazard.kind] << "\tlevel " << int{hazard.level} << '\t'
+                      << hazard.harm.count << 'd' << hazard.harm.sides << '+' << hazard.harm.base << "\tevery "
+                      << hazard.interval << " ms\n";
+        }
+    };
+    const auto print_places = [](const char* title, std::span<const Vec3> places) {
+        std::cout << title << '\n';
+        for (const auto& place : places) {
+            std::cout << "  " << place.x << ' ' << place.y << ' ' << place.z << '\n';
+        }
+    };
+    constexpr std::array<const char*, odl::data::pool_kinds> pool_names{"heals", "hurts", "poisons"};
+    constexpr std::array<const char*, odl::data::fire_kinds> fire_names{"burns", "heals", "burns at any distance",
+                                                                        "poisons", "kills"};
+    print_hazards("pools:", rules.pools, pool_names);
+    print_hazards("fires:", rules.fires, fire_names);
+    std::cout << "symbols of the traps by effect:\n";
+    for (std::size_t effect = 1; effect < rules.trap_symbols.size(); ++effect) {
+        std::cout << "  " << effect << '\t';
+        for (std::size_t symbol = 0; symbol < SceneRules::symbols; ++symbol) {
+            if ((rules.trap_symbols[effect] >> symbol & 1U) != 0) {
+                std::cout << ' ' << symbol;
+            }
+        }
+        std::cout << '\n';
+    }
+    std::cout << "beams:\n";
+    for (std::size_t row = 0; row < rules.beams.size(); ++row) {
+        const auto& beam = rules.beams[row];
+        std::cout << "  " << row << "\thalf width " << beam.half_width << "\tcolour " << int{beam.colour[0]} << ' '
+                  << int{beam.colour[1]} << ' ' << int{beam.colour[2]} << "\topacity " << int{beam.opacity} << '\n';
+    }
+    std::cout << "sounds of doors, for the way and the arrival:\n";
+    for (std::size_t row = 0; row < rules.door_sounds.size(); ++row) {
+        std::cout << "  " << row << '\t' << rules.door_sounds[row].way << '\t' << rules.door_sounds[row].arrival
+                  << '\n';
+    }
+    print_places("chessmen, where they start:", rules.chess.men_start);
+    print_places("the party before the board:", rules.chess.party_start);
+    for (const auto& row : rules.chess.squares) {
+        print_places("squares of a man:", row);
+    }
+    return 0;
+}
+
 int cmd_encounters(std::span<const std::string> args) {
     if (args.empty() || args.size() > 2) {
         throw std::runtime_error("expected <encounters.odl> [mname.dat]");
@@ -990,6 +1044,8 @@ constexpr Command commands[] = {
     {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table", cmd_segments},
     {"encounters", "<encounters.odl> [mname.dat]",
      "List the boxes, the tables of the places and the tables of monsters of the random encounters", cmd_encounters},
+    {"scenerules", "<scene_rules.odl>",
+     "List the pools, fires, beams, sounds of doors and other tables that the events of a scene go by", cmd_scene_rules},
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
     {"actions", "<actions.odl>", "List what creatures play for each action of an imported table", cmd_actions},
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",

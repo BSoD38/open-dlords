@@ -114,6 +114,7 @@ module includes a header of a module it does not use.
 - [Monsters and items: where the game puts them, and what a monster wears](docs/systems/monsters-and-items.md)
 - [NPC script behaviour](docs/systems/npc-scripts.md)
 - [Treasure and shop stock](docs/systems/treasure.md)
+- [What the instructions of an event do](docs/systems/event-instructions.md)
 - [Random encounters: which creatures the game makes around the party, how many and where](docs/systems/random-encounters.md)
 - [Collector's Edition vs Steam inventory](docs/inventory.md)
 - [Reverse-engineering guide](docs/reverse-engineering.md)

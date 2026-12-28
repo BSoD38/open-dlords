@@ -270,7 +270,9 @@ Within three seconds of the last time it only flinches when it lost more than a 
 below what it has left, plus 2.
 
 One without hit points dies, with action 12, and is gone five seconds later. Nothing collides
-with a dead one. The script instruction `vulnerable 0` has a character lose none.
+with a dead one. The script instruction `vulnerable` with an operand other than 0 has a
+character lose none (`004cd452`), the other way round from its name, and so has [an
+instruction of an event](event-instructions.md#what-cannot-be-hurt).
 
 ## On the overworld
 

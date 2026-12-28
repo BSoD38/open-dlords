@@ -415,9 +415,9 @@ Options:
 | Kind | Byte | Meaning |
 |---|---|---|
 | Prop | 0 | Non-zero hides the prop: the game makes it and does not draw it. 64 props |
-| Prop | 1 | Non-zero sets object flag `0x20000` |
+| Prop | 1 | Non-zero sets object flag `0x20000`: the prop can only be [used](../systems/scene-logic.md#using-a-prop) from its front |
 | Prop | 2 | Non-zero sets object flag `0x40000`: a container with it [cannot be used](../systems/carried-emitters.md#the-changes) |
-| Prop | 3 | Bit `0x01` sets object flag `0x100000`. Bit `0x02` keeps the prop from being set down on the ground, see below |
+| Prop | 3 | Bit `0x01` sets object flag `0x100000`: using the prop takes no clear line. Bit `0x02` keeps the prop from being set down on the ground, see below |
 | Monster | 0 | [Spawn flags](../systems/monsters-and-items.md#a-monster): `0x01` has the monster wait, `0x08` keeps it where it is stored, `0x10` has it hide |
 | Monster | 1 | Its instance number: 0 to 5, or 98 and 99 for [statues](../systems/creature-behaviour.md#who-does-anything) |
 | Item | 0 | Bit `0x02` gives an item that has no emitter of its own [a column of smoke](../systems/carried-emitters.md#an-item-that-lies-in-the-world). One item of each release has 2, the others 0 |

@@ -11,6 +11,7 @@
 #include "engine/data/body_table.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
+#include "engine/data/scene_rules.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -2012,6 +2013,63 @@ RELEASE_TEST_CASE("game data: every block of the overworld builds a ground mesh,
         // The water of the overworld slopes with the ground: hardly a water quad has its corners
         // at one height.
         CHECK(level_water_quads == (steam ? 615 : 0));
+    }
+}
+
+RELEASE_TEST_CASE("game data: the imported scene rules have the rows that the triggers name") {
+    using odl::data::SceneRules;
+    // The instructions that name a row of a table, and which of their arguments does.
+    const std::map<std::uint16_t, std::size_t> door_sound{{EventScripts::OpenDoor, 3},   {EventScripts::ShutDoor, 3},
+                                                          {EventScripts::OpenDoors, 4},  {EventScripts::ShutDoors, 4},
+                                                          {EventScripts::MoveDoor, 6}, {EventScripts::RotateDoor, 4}};
+    constexpr std::uint16_t pool = 39;
+    constexpr std::uint16_t fire = 40;
+    constexpr std::uint16_t beam = 103;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto rules = SceneRules::parse(read_file(imported_from(root) / SceneRules::file_name));
+        CHECK(rules.pools.size() == 3);
+        CHECK(rules.fires.size() == 6);
+        CHECK(rules.beams.size() == 2);
+        CHECK(rules.door_sounds.size() == (steam ? 6 : 90));
+        CHECK(rules.chess.squares[0][1].z - rules.chess.squares[0][0].z == doctest::Approx(-2560.0F));
+
+        const auto declarations = game_file(root, R"(events\.dcl)");
+        const auto code = find_file_ignoring_case(declarations.parent_path(), "EVENTS.COD");
+        REQUIRE(code.has_value());
+        const auto events = EventScripts::parse(read_file(declarations), read_file(*code));
+        std::set<std::int32_t> pools;
+        std::set<std::int32_t> fires;
+        std::set<std::int32_t> beams;
+        std::set<std::int32_t> sounds;
+        for (std::int32_t segment = 0; segment < 64; ++segment) {
+            const auto scene = load_scene_slot(declarations.parent_path(), segment);
+            for (const auto& trigger : scene.triggers.triggers) {
+                const auto* event = events.find(trigger.event);
+                if (event == nullptr) {
+                    continue;
+                }
+                for (const auto& instruction : event->instructions) {
+                    const auto value = [&](std::size_t argument) {
+                        return static_cast<std::int32_t>(trigger.arguments.at(instruction.arguments.at(argument)));
+                    };
+                    if (instruction.opcode == pool) {
+                        pools.insert(value(0));
+                    } else if (instruction.opcode == fire) {
+                        fires.insert(value(0));
+                    } else if (instruction.opcode == beam) {
+                        beams.insert(value(0));
+                    } else if (const auto door = door_sound.find(instruction.opcode); door != door_sound.end()) {
+                        sounds.insert(value(door->second));
+                    }
+                }
+            }
+        }
+        CHECK(pools == std::set<std::int32_t>{1});
+        CHECK(fires == std::set<std::int32_t>{1, 3, 4, 5});
+        CHECK(beams == std::set<std::int32_t>{0, 1});
+        CHECK(sounds == std::set<std::int32_t>{0, 1, 2, 3, 4, 5, 34});
     }
 }
 

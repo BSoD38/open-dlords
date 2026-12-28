@@ -79,8 +79,8 @@ never be occupied.
 
 | Watch | Who counts |
 |---|---|
-| 0 | A member of the party list |
-| 1 | A creature in slots 0 to 7, the slots of player characters |
+| 0 | A member of the party. In segment 6 of the Steam release, only those of the player at this machine |
+| 1 | A creature in slots 0 to 7, which are the members of the party [as well](../systems/scene-logic.md#areas) |
 | 2 | Any creature |
 | 3 | A creature in slot 8 or above |
 | 4 | The one creature named by the object id |
@@ -131,18 +131,18 @@ All 20 specials in the files are of kind 2.
 |---|---|
 | `0x01` | The prop plays its animation when the switch changes |
 | `0x02` | The key is taken from the player |
-| `0x04` | Read when a player switches it off; not traced |
+| `0x04` | The user is given the key back when the switch goes off. One switch has it |
 | `0x08` | The key item is placed on the prop while the switch is on and removed when it goes off |
 | `0x10` | Once opened with the key, the switch needs no key again |
 | `0x20` | The key is needed to switch it off as well |
-| `0x40` | Skips the key check when the calling routine asks for it; not traced |
+| `0x40` | Dealing with the lock or the trap of the prop stands in for the key. Eleven switches have it, all with `0x10` |
 
 Ten switches are blank records, all zero.
 
 ## Traps: `D6TRAPnn.DAT`
 
 Despite the name this is the table of props that open, mostly chests: what they yield, and
-the trap on them if any. Trap numbers start at 0, so file record 1 is trap 0.
+the lock or the trap on them if any. Trap numbers start at 0, so file record 1 is trap 0.
 
 | Offset | Type | Field | |
 |---|---|---|---|
@@ -152,8 +152,8 @@ the trap on them if any. Trap numbers start at 0, so file record 1 is trap 0.
 | 12 | i16 | status | 1 armed, 0 done; 2 at run time once the trap has been rolled |
 | 14 | i16 | treasure | `D6TREAS.DAT` record dropped beside the prop when it opens, 0 for none |
 | 16 | i16 | state | Above 0: flag set once the trap is dealt with |
-| 18 | i16 | | 0 in the files; at run time, how often the trap has gone off |
-| 20 | i8 | level | Strength of the trap and difficulty of disarming it |
+| 18 | i16 | | 0 in the files; at run time, how often the trap has gone off, or −1 for a lock that is jammed |
+| 20 | i8 | level | Level of the lock or the trap: how hard it is to open, and the level its spell is cast at |
 | 21 | u8 | wears out | When set, the trap gives way after going off more than twice its level |
 | 22 | 6 bytes | | 0 in the files; cleared again at run time |
 | 28 | i8 | harmless chance | Percent chance that there is no trap after all |
@@ -162,11 +162,13 @@ the trap on them if any. Trap numbers start at 0, so file record 1 is trap 0.
 | 32 | u8 | flags | Bit 0 raises the spot where the ambush appears |
 | 33 | 3 bytes | | 0 |
 
-Effect 0 does nothing, so a mask of `0x0001` marks a prop that only holds treasure. The
-other effects fall into four groups by the routine they end in (1, 2, 13; 3 to 6; 7, 10, 12;
-8, 9, 11), each of which [launches a missile with a spell of its
+Effect 0 is [a lock](../systems/scene-logic.md#traps): a mask of `0x0001` with a harmless
+chance of 100 marks a prop that only holds treasure, and one with no such chance a prop to
+pick. The other effects fall into four groups by the routine they end in (1, 2, 13; 3 to
+6; 7, 10, 12; 8, 9, 11), each of which [launches a missile with a spell of its
 own](../systems/effect-launching.md#props-and-places). The largest treasure number in the
-files, 293, is the last record of `D6TREAS.DAT`.
+files, 293, is the last record of `D6TREAS.DAT`. The two releases have the same records but
+for the level of 105 of them.
 
 ## Triggers: `D6TRIGnn.DAT`
 
@@ -225,8 +227,9 @@ Both files are identical in the two releases and define 182 events.
 
 The game reads the first five tables and stops at offset 55300. The rest serves the editor
 the tables were made with: a sentence describing each event and a name for each argument.
-An argument name starting with `!` marks a reference: `!STATE…`, `!XSTATE` and `!WOCC…` a
-state flag, `!SWITCH…` a switch, `!EVENT…` a trigger, `!BOUNDNUM` an area, `!ITEM…` an item.
+An argument name starting with `!` marks a reference: `!STATE…` and `!XSTATE` a state flag,
+`!WOCC…` one of eight [slots for an item](../systems/event-instructions.md#items), `!SWITCH…` a
+switch, `!EVENT…` a trigger, `!BOUNDNUM` an area, `!ITEM…` an item.
 Every such argument in the shipped triggers is inside its table.
 
 `EVENTS.COD` is the code of all events end to end, with no header. An instruction is:
@@ -241,8 +244,11 @@ Every such argument in the shipped triggers is inside its table.
 
 The jump opcodes are 3, 4, 30, 43, 44, 50, 51, 60, 67, 81, 85 and 106. Every event ends with
 opcode 1. Walking all 182 events with these rules covers the file exactly, byte for byte,
-and every jump lands on an instruction of its own event. The files use 103 opcodes. Those
-read so far:
+and every jump lands on an instruction of its own event. The files use 103 opcodes, 31 of
+them only in events that no trigger of either release calls. What each does is in
+[scene-logic.md](../systems/scene-logic.md) and
+[event-instructions.md](../systems/event-instructions.md), which also has [the ones missing
+here](../systems/event-instructions.md#instructions-that-no-trigger-runs):
 
 | Opcode | | Arguments |
 |---|---|---|
@@ -259,22 +265,64 @@ read so far:
 | 12, 13 | Enable, disable a trigger | trigger |
 | 14, 15 | Enable, disable an area | area |
 | 16, 17 | Enable, disable a switch | switch |
+| 18 | Drop an item near a spot; no trigger runs it | item, x, y, z, level |
+| 23 | Give the actor [hit points, an attribute, a heraldry or a skill](../systems/event-instructions.md#a-gift) | what, value, quest value |
 | 25 | Store a weather, from clear to rain and snow, that [nothing reads](../systems/sky-drawing.md#the-steam-releases-sky-of-models) | weather |
 | 27 | [Make creatures](../systems/random-encounters.md#who-asks-for-creatures) at a spot, as a random encounter does | monster, x, y, z, level, spawn flags, cells, count, 0 for a spot set on the ground |
+| 28 | Show a [text](../systems/event-instructions.md#the-text-and-the-end) | text, a time that is not read |
+| 30 | Jump if the actor carries an [item](../systems/event-instructions.md#items) | item |
 | 35, 36 | Open, shut two doors together | door, door, speed, waypoint, sound |
 | 37 | [Wake](../systems/creature-behaviour.md#waking) dormant creatures | up to four object ids, 0 for none |
+| 38 | Launch an [effect](../systems/event-instructions.md#effects-sounds-and-lights) at a prop | effect, sound, spell, prop, height |
+| 39, 40 | Have a [pool or a fire](../systems/event-instructions.md#pools-and-fires) act on the actor | its row, level, radius, x, y, z |
 | 41 | [Change a prop](../systems/carried-emitters.md#an-event-changes-a-prop): show or hide it, stop or start its emitter, fade it and more | prop, change, value, second number |
 | 42 | Go to another segment | segment, level, switch, its position, area, x, y, z |
 | 43 | Jump if every player character slot in use is inside an area | area |
 | 47 | Move a door a limited way | door, speed, waypoint, distance, distance so far, direction, sound |
+| 48, 49 | Take an [item](../systems/event-instructions.md#items) from the actor | item |
+| 50 | Jump if a [slot for an item](../systems/event-instructions.md#items) is free | slot |
+| 51 | Jump if a slot holds an item | slot, item or −1 for any |
+| 52 | Place an item and keep it in a slot; no trigger runs it | item, x, y, z, level, slot, angle, whether it stays where it is |
+| 53 | Take the item of a slot out of the world | slot |
+| 54, 75 | Launch an effect from a place to a prop; no trigger runs them | effect, sound, spell, prop, height, x, y, z, level |
 | 55 | Run a trigger, unless the argument is 0 | trigger |
+| 58 | Set a flag if four others make a [number](../systems/event-instructions.md#tests-of-flags) | flag, flag, flag, flag, number, flag, value |
 | 59 | Put the actor elsewhere | x, y, z, level, onto the ground |
+| 64 | Have a [prop](../systems/event-instructions.md#props) play an action | prop, action |
+| 65 | Swap the places of two props | prop, prop |
+| 66 | Launch an effect from a prop at the actor; no trigger runs it | effect, sound, spell, prop, height |
+| 67 | Jump if a switch is on | switch |
+| 68 | Play a [sound](../systems/event-instructions.md#effects-sounds-and-lights) that has no place | sound |
+| 72 | Place an item at a prop and keep it in a slot | item, prop, x, y, z, slot, angle, whether it stays where it is |
+| 76 | Make a [creature](../systems/event-instructions.md#made-by-an-event) | monster, x, y, z, level, angle, radius, spawn flags, sound, instance |
+| 78 | Launch an effect from a place to another | effect, sound, spell, x, y, z, x, y, z, level |
+| 80 | Swap an item of the actor's for another | item, item |
+| 83 | Change a [quest value](../systems/event-instructions.md#quests) of the actor | value's number, old, new |
+| 84 | [End the game](../systems/event-instructions.md#the-text-and-the-end) | a number that is not read |
+| 86 | Send a prop [on a walk](../systems/event-instructions.md#objects-that-move) | prop, x, y, z, level or −2 for an offset, speed |
 | 88 | Say whether a prop can be used | prop, 0 for one that cannot |
+| 89 | Push the actor [out of an area](../systems/event-instructions.md#out-of-the-doorway) while a door moves | door, area, speed, direction |
+| 90 | Give a prop with an emitter a [light](../systems/event-instructions.md#effects-sounds-and-lights) | prop, radius, red, green, blue |
+| 91 | Send a prop [round a point](../systems/event-instructions.md#objects-that-move) | prop, x, y, z, level, speed, radius, angle |
+| 93 | Say whether a creature [can be hurt](../systems/event-instructions.md#what-cannot-be-hurt) | creature, 0 for one that can |
+| 94 | Start a [spawner](../systems/event-instructions.md#spawners) | area, monster, x, y, z, level, angle, radius, spawn flags, sound, effect, its sound, prop, height, delay, pause, flag, limit, whether it counts |
+| 95 | Move the box of an area to the [height of a prop](../systems/event-instructions.md#an-area-that-goes-with-a-prop) | prop, area, height |
+| 96 | Set a flag if one of the first few of five is not 1 | how many, flag × 5, flag, value |
+| 97 | Launch an effect from a bone of a prop along an angle | effect, sound, spell, prop, angle |
+| 98 | Move a [chessman](../systems/event-instructions.md#the-chessmen) | creature, which of four, a number that is not read |
+| 99 | Make an item at a [bone of a prop](../systems/event-instructions.md#items) | item, prop, socket, an angle that is not read |
+| 100 | Put the chessmen back | creature × 4 |
+| 101 | Hand on the one set of [five flags](../systems/event-instructions.md#tests-of-flags), or start again | which of them, flag × 5 |
+| 103 | Join two props with a [beam of light](../systems/event-instructions.md#effects-sounds-and-lights), or end one | type or −1 to end, its number, prop, socket, prop, socket, height |
 | 104 | Turn the [random encounters](segment-table.md#the-random-encounters) on or off, and give a level another table of them | 1 for on and 0 for off, table, level; −1 leaves either as it is |
 | 105 | Move a door while a state flag is set | door, speed, flag, direction, sound |
+| 106 | Jump if a quest value of the actor is a number | value's number, number |
+| 108 | [Blast](../systems/event-instructions.md#a-blast) who is near a point away | x, y, z, level, radius, value, a creature that is spared |
+| 109 | Set the [status of the game](../systems/event-instructions.md#the-text-and-the-end) | what, value |
 | 110 | Say whether an item that an event placed can be used | its slot, 0 for one that cannot |
 | 111 | Put the whole party elsewhere | x, y, z, level, onto the ground |
 | 112 | Swap in the second model of a prop, as for a crate that breaks | prop |
+| 113 | Play a sound at a prop | sound, prop |
 
 The door instructions take time: the game moves the door a little each frame until it has
 arrived (`0045ae10`), as [scene-logic.md](../systems/scene-logic.md#doors) describes. The
@@ -325,6 +373,29 @@ levels each of these names a level. All 8 that move the party are of the overwor
 `EventScripts::parse` joins the two files, turns jump offsets into instruction indices and
 refuses code that uses an argument its event does not declare.
 
+## Tables of the executable
+
+What some instructions and the screen of a trap go by is in no file of the install but in
+tables of the executable:
+
+| Table | 1.5C | Steam | Layout |
+|---|---|---|---|
+| [The pools](../systems/event-instructions.md#pools-and-fires) | `00611218` | `007558e8` | 32 rows of 20 bytes, 3 of them used |
+| The fires | `00611498` | `00755b68` | 32 rows of 20 bytes, 6 of them used |
+| [The symbols of the traps](../systems/scene-logic.md#the-screen-of-a-lock-or-a-trap) | `0068374c` | `007aeee4` | A u16 for each of 14 effects, a bit for each of nine symbols |
+| [The beams of light](../systems/event-instructions.md#effects-sounds-and-lights) | `00611fe8` | `00756498` | 2 rows of 20 bytes: half the width and three parts of the colour as floats, the opacity as a byte and 3 bytes of 0; −1 ends them |
+| [The sounds of doors](#the-sounds-of-doors) | `00611718` | `007558bc` | Rows of three i16 |
+| [The places of the chessmen](../systems/event-instructions.md#the-chessmen) | `00611e98` | `00756348` | 28 positions of three floats: 4 where the men start, 8 for the party, 4 squares for each of the men |
+
+But for the sounds of doors the two releases have the same rows. The importer finds each
+table by the shape of its rows and takes it only where the code holds its address, and
+writes them all to `scene_rules.odl`. It stops at an executable in which one of them is
+missing or could be in two places.
+
+The file starts as every [imported file](README.md) does, with the magic `ODLR`. Then come
+the pools and the fires, the symbols, the beams, the sounds of doors and the places. Each
+table but the symbols and the places starts with the number of its rows as a u16.
+
 ## Differences between the releases
 
 Of the 384 table files, 365 are identical. The Steam release:
@@ -368,14 +439,8 @@ levels, so nothing in the game reaches them.
 dltool events <folder>            # every event with its description
 dltool events <folder> <event>    # one event: arguments and instructions
 dltool scene <folder> <segment>   # the five tables of a segment, triggers with named arguments
+dltool scenerules <scene_rules.odl>   # the tables of the executable
 ```
 
 `<folder>` is the install root of the Collector's Edition or `SceneData` of the Steam
 release.
-
-## Open points
-
-- The other 71 event opcodes in use.
-- What the trap level feeds into.
-- Switch flags `0x04` and `0x40`.
-- The difference between the party list and creature slots 0 to 7 in the watch modes.

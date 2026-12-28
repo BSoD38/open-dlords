@@ -327,7 +327,8 @@ A prop that is not drawn turns, moves and stands in the way as the game's does.
 
 Not there:
 
-- Changes 2 to 9, and opcodes 52, 72, 88, 110 and 112.
+- Changes 2 to 9, and opcodes 52, 72, 88, 110 and 112, which are on
+  [event-instructions.md](event-instructions.md).
 - Opcode 41 on the overworld: three props of segment 0 are named by its triggers.
 - The emitters of creatures. Nothing here casts a spell or strikes with a weapon yet, and
   what does will ask for them. Where a socket of a body is in a frame is there for them:

@@ -201,14 +201,14 @@ a member of the party does.
 
 #### The lights of what circles
 
-An event can set an object circling round a point (opcode `0x5b` of `004575d0`, which lists
-it by `00454270`; the list holds 128 objects that events move). Every frame `00453e30` takes
+An event can set an object [circling round a point](event-instructions.md#objects-that-move)
+(opcode 91 of `004575d0`, which lists it by `00454270`). Every frame `00453e30` takes
 each one on along its circle, by the speed the event gave, and in two segments gives it a
 moving light at its new position, with a radius of 360 and a widening of 32:
 
 - in segment 40, every circling object, of the colour 224, 224, 255;
-- in segment 45, a circling prop of kind 212 that has one flag of its object (`0x40000000`)
-  and not another (`0x8000000`), of the colour 200, 128, 255.
+- in segment 45, a circling item of number 212, the Shadow Crystal, of the colour 200, 128,
+  255.
 
 It registers no special light, so the models are not lit by it.
 

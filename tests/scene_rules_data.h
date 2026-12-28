@@ -1,0 +1,105 @@
+#pragma once
+
+#include "byte_builder.h"
+
+#include "engine/data/scene_rules.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+inline odl::data::SceneRules test_scene_rules() {
+    using namespace odl::data;
+    SceneRules rules;
+    rules.pools = {{PoolHeals, 0, 4000, {}}, {PoolPoisons, 9, 1500, {2, 8, 3}}};
+    rules.fires = {{FireBurns, 0, 700, {1, 5, 0}}, {FireHeals, 0, 100, {4, 2, 1}}, {FireKills, 0, 300, {0, 0, 40}}};
+    for (std::size_t effect = 1; effect < rules.trap_symbols.size(); ++effect) {
+        rules.trap_symbols[effect] = effect % 2 == 0 ? 0b1'1001'0101 : 0b0'0111'0110;
+    }
+    rules.beams = {{12.0F, {250, 20, 0}, 90}, {3.0F, {0, 0, 255}, 255}, {40.0F, {1, 2, 3}, 1}};
+    rules.door_sounds = {{0, 0}, {11, 12}, {13, 14}, {11, 15}, {16, 16}, {1023, 1}, {0, 0}, {17, 0}};
+    for (std::size_t man = 0; man < ChessPuzzle::men; ++man) {
+        const float x = 900.0F - 64.0F * static_cast<float>(man);
+        rules.chess.men_start[man] = {x, 8.0F, -700.0F};
+        for (std::size_t square = 0; square < ChessPuzzle::squares_per_man; ++square) {
+            rules.chess.squares[man][square] = {x, 24.0F, -400.0F + 48.0F * static_cast<float>(square)};
+        }
+    }
+    for (std::size_t member = 0; member < rules.chess.party_start.size(); ++member) {
+        rules.chess.party_start[member] = {500.0F + static_cast<float>(member), 8.0F, 33.0F};
+    }
+    return rules;
+}
+
+// The tables as the game keeps them, and the code that names them.
+struct TestSceneRulesImage {
+    std::vector<std::byte> code;
+    std::vector<std::byte> data;
+};
+
+inline TestSceneRulesImage build_scene_rules(std::uint32_t data_address, const odl::data::SceneRules& rules) {
+    ByteBuilder data;
+    ByteBuilder code;
+    const auto start_table = [&] {
+        // MOV EAX, address
+        code.u8(0xB8).u32(data_address + static_cast<std::uint32_t>(data.bytes.size()));
+    };
+    const auto end_table = [&] { data.fill(4, 0xEE); };
+    const auto hazards = [&](const std::vector<odl::data::Hazard>& rows) {
+        constexpr std::size_t row_size = 20;
+        for (const auto& row : rows) {
+            data.u32(row.harm.count).u32(row.harm.sides).u32(row.harm.base);
+            data.u16(row.kind).u16(row.level).u32(row.interval);
+        }
+        data.fill((32 - rows.size()) * row_size, 0);
+    };
+    const auto place = [&](const odl::formats::Vec3& position) {
+        data.f32(position.x).f32(position.y).f32(position.z);
+    };
+
+    end_table();
+    start_table();
+    hazards(rules.pools);
+    hazards(rules.fires);
+    end_table();
+
+    start_table();
+    for (const auto set : rules.trap_symbols) {
+        data.u16(set);
+    }
+    end_table();
+
+    start_table();
+    for (const auto& beam : rules.beams) {
+        data.f32(beam.half_width);
+        for (const auto channel : beam.colour) {
+            data.f32(channel);
+        }
+        data.u32(beam.opacity);
+    }
+    data.u32(0xFFFFFFFF);
+    end_table();
+
+    start_table();
+    for (const auto& sounds : rules.door_sounds) {
+        data.u16(sounds.way).u16(0).u16(sounds.arrival);
+    }
+    data.fill(12, 0);
+    end_table();
+
+    start_table();
+    for (const auto& position : rules.chess.men_start) {
+        place(position);
+    }
+    for (const auto& position : rules.chess.party_start) {
+        place(position);
+    }
+    for (const auto& row : rules.chess.squares) {
+        for (const auto& position : row) {
+            place(position);
+        }
+    }
+    end_table();
+    code.u8(0xC3);
+    return {code.bytes, data.bytes};
+}

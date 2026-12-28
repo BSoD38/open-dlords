@@ -1,5 +1,6 @@
 #include "byte_builder.h"
 #include "encounter_code.h"
+#include "scene_rules_data.h"
 
 #include "engine/data/action_table.h"
 #include "engine/data/attachment_table.h"
@@ -11,6 +12,7 @@
 #include "engine/data/prop_light_table.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
+#include "engine/data/scene_rules.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/source_id.h"
 #include "engine/data/sprite_kind_table.h"
@@ -1448,6 +1450,59 @@ TEST_CASE("EffectTable file") {
         table.emitters[0].gravity = std::numeric_limits<float>::infinity();
         CHECK_THROWS_WITH_AS(table.serialize(), "effects: a kind of emitter with a number that is not finite",
                              FormatError);
+    }
+}
+
+TEST_CASE("SceneRules file") {
+    using odl::data::SceneRules;
+    auto rules = test_scene_rules();
+    rules.source = {8642, 0x1020304050607080ULL};
+    const auto file = rules.serialize();
+    constexpr std::size_t start = 24;
+    constexpr std::size_t hazard = 18;
+
+    SUBCASE("survives a round trip") {
+        CHECK(file.size() == start + (2 + 2 * hazard) + (2 + 3 * hazard) + 14 * 2 + (2 + 3 * 8) + (2 + 8 * 4) + 28 * 12);
+        CHECK(SceneRules::parse(file) == rules);
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(SceneRules::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(SceneRules::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(SceneRules::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(SceneRules::parse(longer), "scene rules: more data than the tables take", FormatError);
+        auto endless = file;
+        endless[start + 1] = std::byte{0xFF};
+        CHECK_THROWS_WITH_AS(SceneRules::parse(endless), "scene rules: a table with too many rows", FormatError);
+    }
+    SUBCASE("holds only tables that make sense") {
+        const auto refused = [&](auto change, const char* why) {
+            auto senseless = rules;
+            change(senseless);
+            CHECK_THROWS_WITH_AS(senseless.serialize(), why, FormatError);
+        };
+        auto unknown_pool = file;
+        unknown_pool[start + 2] = std::byte{odl::data::pool_kinds};
+        CHECK_THROWS_WITH_AS(SceneRules::parse(unknown_pool), "scene rules: a pool or a fire that makes no sense",
+                             FormatError);
+        refused([](SceneRules& r) { r.fires[0].interval = 0; }, "scene rules: a pool or a fire that makes no sense");
+        refused([](SceneRules& r) { r.fires[0].harm.sides = 0x8000; },
+                "scene rules: a pool or a fire that makes no sense");
+        refused([](SceneRules& r) { r.trap_symbols[0] = 0b11111; }, "scene rules: a trap without five symbols");
+        refused([](SceneRules& r) { r.trap_symbols[3] = 0b10'0000'1111; }, "scene rules: a trap without five symbols");
+        refused([](SceneRules& r) { r.beams[1].half_width = 0; }, "scene rules: a beam without a width");
+        refused([](SceneRules& r) { r.door_sounds.clear(); }, "scene rules: sounds of doors that make no sense");
+        refused([](SceneRules& r) { r.door_sounds[2].way = 1024; }, "scene rules: sounds of doors that make no sense");
+        refused([](SceneRules& r) { r.chess.squares[3][3].y = std::numeric_limits<float>::infinity(); },
+                "scene rules: a place of the chessmen that makes no sense");
+        refused([](SceneRules& r) { r.pools.resize(257, r.pools[0]); }, "scene rules: a table with too many rows");
     }
 }
 

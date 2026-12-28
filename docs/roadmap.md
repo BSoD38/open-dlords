@@ -272,7 +272,9 @@
 - [x] Treasure rolls and shop stock ([systems/treasure.md](systems/treasure.md))
 - [x] Scene logic, first pass: areas, specials, switches, traps, triggers and how events
       run ([systems/scene-logic.md](systems/scene-logic.md))
-- [ ] Scene logic, second pass: the event opcodes, trap effects and disarming
+- [x] Scene logic, second pass: the locks, the traps and their screen
+      ([systems/scene-logic.md](systems/scene-logic.md#traps)), and what every instruction of
+      an event does ([systems/event-instructions.md](systems/event-instructions.md))
 - [x] Random encounters: the tables of the executable they are made from, and the routine
       that makes them ([systems/random-encounters.md](systems/random-encounters.md),
       [formats/encounter-table.md](formats/encounter-table.md); when the game decides on
@@ -338,8 +340,16 @@
       encounter in a level takes the width of its cells and its limit on bystanders from
       the first monster's record only once a creature of the kind was made, where the Steam
       release has loaded the monsters of the place ahead
-      ([systems/random-encounters.md](systems/random-encounters.md#the-cells)). Of the second
-      kind so far: the door that crushes again and again, below
+      ([systems/random-encounters.md](systems/random-encounters.md#the-cells)). And one
+      that the Steam release put right: a trap that the member opens by the automatic
+      attempt still goes off in the Collector's Edition, where the Steam release's forced
+      trap does not ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)).
+      Of the second kind so far: the door that crushes again and again, below. To weigh of
+      that kind, read from the code and still to be seen in the running game: a blast that
+      pushes less far at a higher frame rate
+      ([systems/event-instructions.md](systems/event-instructions.md#a-blast)), and the Totem
+      of the Tree, which its event may no longer find once the party was away
+      ([systems/event-instructions.md](systems/event-instructions.md#items))
 - [ ] A view distance on the overworld longer than the game's, off unless the player asks
       for it: the viewer can already draw the ground and the water to any distance, with the
       fog stretched as far

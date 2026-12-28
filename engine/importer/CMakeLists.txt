@@ -17,6 +17,7 @@ odl_module(importer
         model_extraction.cpp
         pe_image.cpp
         prop_light_extraction.cpp
+        scene_rules_extraction.cpp
         segment_extraction.cpp
         settings_import.cpp
         sky_model_extraction.cpp

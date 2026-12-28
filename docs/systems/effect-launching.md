@@ -273,26 +273,29 @@ entries gives for the number at 0x32 of the prop's
 for the first and nothing for the second, each with a sound.
 
 **An event** of a level launches the effect that its trigger names
-([scene tables](../formats/scene-tables.md)). Five opcodes take an effect, a sound and a
-spell among their arguments and launch it as they run (`004545a0`):
+([scene tables](../formats/scene-tables.md)). Six opcodes take an effect, a sound and a
+spell among their arguments and [launch it as they
+run](event-instructions.md#effects-sounds-and-lights) (`004545a0`):
 
 | Opcode | Where |
 |---|---|
 | 38 | At a prop, a number of units above it |
-| 66 | From a prop at a monster |
-| 75 | From a place to a prop |
+| 66 | From a prop at the actor |
+| 54, 75 | From a place to a prop |
 | 78 | From a place to another |
-| 97 | From a prop, 8,192 units along an angle |
+| 97 | From a prop, 2,048 units along an angle |
 
-Opcodes 54 and 94 take an effect too and launch nothing as they run. Three routines launch
+Opcode 94 takes an effect too and launches nothing as it runs. Three routines launch
 the effect that a record of theirs names, on a timer (`0045cec0`, `0045f260`, `0045f560`).
+The first is that of the [spawners](event-instructions.md#spawners) of opcode 94.
 The records of the third are [a table of the
 executable](carried-emitters.md#what-else-sends-a-change), three devices of segment 46 that
 launch kind 136; what fills those of the other two was not followed.
 
 The triggers of the game name eight kinds: 113 and 121 with opcode 38, 33 and 123 with 78,
-121 and 123 with 94, and 25, 124, 134 and 136 with 97. Opcodes 39 and 40 hurt what is
-around a place through the same routine as a spell, and do not ask for kind 102.
+121 and 123 with 94, and 25, 124, 134 and 136 with 97. Opcodes 39 and 40, the
+[pools and fires](event-instructions.md#pools-and-fires), hurt the actor through the same
+routine as a spell, and do not ask for kind 102.
 
 **An NPC script** launches an effect at its NPC with [one of its
 commands](npc-scripts.md). Every script of the game that does names kind 123.

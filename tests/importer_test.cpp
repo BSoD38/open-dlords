@@ -9,6 +9,7 @@
 #include "segment_loader_code.h"
 #include "effect_code.h"
 #include "encounter_code.h"
+#include "scene_rules_data.h"
 #include "sky_model_code.h"
 #include "sprite_kind_code.h"
 #include "temporary_directory.h"
@@ -41,6 +42,7 @@
 #include "engine/importer/prop_light_extraction.h"
 #include "engine/importer/effect_extraction.h"
 #include "engine/importer/encounter_extraction.h"
+#include "engine/importer/scene_rules_extraction.h"
 #include "engine/importer/action_extraction.h"
 #include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/sprite_extraction.h"
@@ -751,6 +753,9 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
     const auto effect_models = build_item_model_code(0x42C000, 0x42D000, test_effect_models(), effect_model_code());
     const auto attachment_code =
         build_attachment_code(0x425000, 0x426000, 0x41A000 + body_set_up_at, 0x427000, attachments);
+    constexpr std::uint32_t encounters_at = 0x2F000 + test_action_memory_size;
+    constexpr std::uint32_t scene_rules_at = encounters_at + 0x1000;
+    const auto scene_rules = build_scene_rules(image_base + scene_rules_at + 0x1000, test_scene_rules());
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(third_items_model), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
@@ -777,10 +782,10 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".bss7", 0x2D000, 0x1000, {}, false},
                                  {".text13", 0x2E000, 0x1000, build_action_code(0x42E000, 0x42F000), true},
                                  {".bss8", 0x2F000, test_action_memory_size, {}, false},
-                                 {".text14", 0x2F000 + test_action_memory_size, 0x1000,
-                                  build_encounter_code(image_base + 0x2F000 + test_action_memory_size,
-                                                       test_encounters()),
-                                  true}});
+                                 {".text14", encounters_at, 0x1000,
+                                  build_encounter_code(image_base + encounters_at, test_encounters()), true},
+                                 {".text15", scene_rules_at, 0x1000, scene_rules.code, true},
+                                 {".rdata3", scene_rules_at + 0x1000, 0x1000, scene_rules.data, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -1218,6 +1223,56 @@ TEST_CASE("extract_encounters") {
         negative.tables[2][3][1] = 0x8000;
         CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(negative)),
                              "encounters: a table with a monster that makes no sense", FormatError);
+    }
+}
+
+TEST_CASE("extract_scene_rules") {
+    using odl::data::SceneRules;
+    using odl::importer::extract_scene_rules;
+    const auto image_with = [](const TestSceneRulesImage& built, const TestSceneRulesImage& more = {}) {
+        return PeImage::parse(build_pe(image_base, {{".text", 0x1000, 0x1000, built.code, true},
+                                                    {".rdata", 0x2000, 0x1000, built.data, false},
+                                                    {".text2", 0x3000, 0x1000, more.code, true},
+                                                    {".rdata2", 0x4000, 0x1000, more.data, false}}));
+    };
+    const auto rules = test_scene_rules();
+    const auto built = build_scene_rules(0x402000, rules);
+
+    SUBCASE("finds each table by its rows") {
+        CHECK(extract_scene_rules(image_with(built)) == rules);
+    }
+    SUBCASE("takes only a table that the code names") {
+        const auto copy = build_scene_rules(0x404000, rules);
+        CHECK(extract_scene_rules(image_with(built, {{}, copy.data})) == rules);
+        CHECK_THROWS_WITH_AS(extract_scene_rules(image_with(built, copy)),
+                             "scene rules: more than one place in the executable looks like the pools and the fires",
+                             FormatError);
+        CHECK_THROWS_WITH_AS(extract_scene_rules(image_with({{}, built.data})),
+                             "scene rules: nothing in the executable looks like the pools and the fires", FormatError);
+    }
+    SUBCASE("refuses a game whose tables have other rows") {
+        const auto refused = [&](const SceneRules& other, const std::string& table) {
+            CHECK_THROWS_WITH_AS(extract_scene_rules(image_with(build_scene_rules(0x402000, other))),
+                                 ("scene rules: nothing in the executable looks like " + table).c_str(), FormatError);
+        };
+        auto unknown_fire = rules;
+        unknown_fire.fires[1].kind = odl::data::fire_kinds;
+        refused(unknown_fire, "the pools and the fires");
+        auto gap = rules;
+        gap.pools[0] = {};
+        refused(gap, "the pools and the fires");
+        auto four_symbols = rules;
+        four_symbols.trap_symbols[13] = 0b1111;
+        refused(four_symbols, "the symbols of the traps");
+        auto unseen = rules;
+        unseen.beams[2].opacity = 0;
+        refused(unseen, "the kinds of beam");
+        auto one_way = rules;
+        one_way.door_sounds[5].arrival = 0;
+        refused(one_way, "the sounds of the doors");
+        auto crooked = rules;
+        crooked.chess.squares[2][3].x += 1.0F;
+        refused(crooked, "the places of the chessmen");
     }
 }
 
@@ -2136,6 +2191,11 @@ TEST_CASE("import") {
         encounters.source = odl::data::SourceId::of(executable);
         CHECK(odl::data::EncounterTable::parse(
                   odl::formats::read_file(imported.path / odl::data::EncounterTable::file_name)) == encounters);
+
+        auto scene_rules = test_scene_rules();
+        scene_rules.source = odl::data::SourceId::of(executable);
+        CHECK(odl::data::SceneRules::parse(
+                  odl::formats::read_file(imported.path / odl::data::SceneRules::file_name)) == scene_rules);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);

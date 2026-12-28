@@ -8,9 +8,10 @@ beside these: [they do the same](#the-steam-release).
 
 | Routine | 1.5C | Steam |
 |---|---|---|
-| Scan the areas | `0045c170` | |
-| Test the specials | `0045c630` | |
-| Run triggers whose state flag changed | `0045c090` | |
+| Each update: areas, specials, triggers, queue | `0045d250` | `00475e40` |
+| Scan the areas | `0045c170` | `00472e50` |
+| Test the specials | `0045c630` | `00474110` |
+| Run triggers whose state flag changed | `0045c090` | `00472d60` |
 | Run an event | `004575d0` | `0046f3f0` |
 | Queue an instruction that takes time | `00455d40` | `0046a3d0` |
 | Carry out the queued instructions | `0045ae10` | `00474c20` |
@@ -20,15 +21,20 @@ beside these: [they do the same](#the-steam-release).
 | Put the actor elsewhere | `00457060` | `0046b300` |
 | Put the party elsewhere | `004571b0` | `0046b470` |
 | Change segment | `004442f0` | `00452730` |
-| Find what a creature can use | `00442700`, `00494bf0` | |
-| Open a prop | `0053c3a0` | |
-| Operate a switch | `00454d50` | |
-| Set a switch and its ring | `00454830`, `00454a20` | |
-| Does a creature carry an item | `0044c3a0` | |
-| Roll a trap when first touched | `0053be80` | |
-| A trap goes off | `0053c0e0`, `0053bd30` | |
-| A trap is dealt with | `0053c130` | |
-| Treasure dropped beside a prop | `0053b860` | |
+| Find what a creature can use | `00442700`, `00494bf0` | `0044b450`, `004aa4a0` |
+| Open a prop | `0053c3a0` | `0056f620` |
+| Operate a switch | `00454d50` | `00474740` |
+| Has the user the key of a switch | `00454ba0` | `00469730` |
+| Has the user the key of the switch on a locked prop | `004551c0` | `00469890` |
+| Set the ring of a switch, for a user and for an event | `00454830`, `00454a20` | `004693a0`, `00469590` |
+| Does a creature carry an item | `0044c3a0` | `0045ec50` |
+| Roll a trap when first touched | `0053be80` | `0056f0b0` |
+| A trap goes off | `0053c0e0`, `0053bd30` | `0056f340`, `0056ef70` |
+| A trap is dealt with | `0053c130` | `0056f390` |
+| The screen of a lock or a trap | `0043f9c0` | `004530d0` |
+| The symbols of that screen | `0043eda0` | `0044cb80` |
+| An attempt has ended, at the host | `0053c650`, `0053c7a0` | `0056f8b0`, `0056f9f0` |
+| Treasure dropped beside a prop | `0053b860` | `0056eaa0` |
 
 ## The pieces
 
@@ -53,6 +59,14 @@ triggers following a flag.
 For each active area the game lists the watched creatures inside the box. In most watch
 modes a creature counts only while its condition word is 0; a special of kind 2 treats a
 creature as gone once that word reaches 3. What the values stand for is not traced.
+
+Watch modes 0 and 1 come to the same. The eight sheets of the party's members and the first
+eight creature slots have the same numbers, a member who joins gets the first free one
+(`0049fe80`), and the party list has the numbers in use in the order of joining. So the
+only difference is which of two members inside runs the trigger first.
+
+In segment 45 a member counts whatever its condition for the areas 255 to 266. That is in
+the code and in no table.
 
 Without a trigger, the area's state flag is set to whether anyone is inside. If someone is
 and the repeat mode is not 0, the area switches itself off.
@@ -94,7 +108,14 @@ A member of the party can use any prop near them whose
 75 of the 368 switches of the levels never are, such as the lock of a door. The reach is
 2,048 world units, and 4,096 to speak to a character. Of those in reach with a clear line to
 them, the game takes the one with the smallest sum of distance and angle from where the
-member looks.
+member looks, 1,024 to a full turn. Three things change that (`00494bf0`):
+
+- An item on the ground less than 512 units away goes before everything else.
+- A prop with object flag `0x20000` can only be used from its front: from up to 90° to
+  either side of where it faces, or up to 34° in segment 46.
+- A prop with object flag `0x100000` needs no clear line.
+
+Both flags come from [the options of a placed prop](../formats/level.md#props).
 
 The prop then does what its records say: its [trap](#traps) first, as long as that is
 armed, or else its [switch](#switches). Nothing comes of using one with neither. That goes
@@ -106,10 +127,15 @@ A switch record ties a prop to a state flag or a trigger. When a creature operat
 
 1. A disabled switch does nothing.
 2. If the switch has a key and is not unlocked for good, the user must carry the key item.
-   This applies when switching on, and with flag `0x20` when switching off too.
+   This applies when switching on, and with flag `0x20` when switching off too. A user who
+   got here by dealing with the [lock or the trap](#traps) of the prop needs no key where
+   the switch has flag `0x40`.
 3. The switch changes position.
 4. With flag `0x02` the key is used up: one is taken from a stack, or the item is removed.
-   If flag `0x10` is set as well, the switch stays unlocked from then on.
+   If flag `0x10` is set as well, the switch stays unlocked from then on, and so it does
+   when flag `0x40` has stood in for the key. With flag `0x04` the user is given the key
+   item back when the switch goes off (message `0x2b`), unless a lock or a trap was dealt
+   with to get here. One switch of the files has that flag, and eleven have `0x40`.
 5. The prop takes the animation of its new position, where the switch has flag `0x01`: it
    [turns on or off](prop-animation.md#actions). Without flag `0x10`, a prop with a second
    model shows that one while the switch is on. With flag `0x08` the key item just taken
@@ -128,24 +154,101 @@ When a segment loads, a switch that starts on sets its state flag.
 
 ## Traps
 
-A trap record belongs to a prop, mostly a chest. The first time a creature opens the prop
-the game rolls the record:
+A record of the trap table belongs to a prop, mostly a chest, and makes it a plain
+container, a locked one or a trapped one. A member who is free to act uses the prop, and
+the host of a network game answers (`0053c3a0`). It is asked for a member who opens a
+container, operates a switch or picks an item up, so no other creature sets a trap off. The first time, it rolls the record
+(`0053be80`):
 
-1. With the harmless chance the trap is removed: its effect mask is cleared.
-2. If there is no trap, the state flag of the record is set. Then, with the ambush chance,
+1. With the harmless chance the effect mask is cleared.
+2. With no effect left, the state flag of the record is set. Then, with the ambush chance,
    and if an ambush monster is given, the treasure drops, the monster appears at the prop
    and the record is done.
 3. Otherwise one of the effects in the mask is picked at random and kept.
 
-A prop with a trap then goes through the disarming code, which was read only in part: the
-trap can go off against the creature, with the effect picked and the trap's level as
-parameters, and a record marked as wearing out gives way after going off more than twice
-its level.
+A record with no effect left is dealt with at once. One whose effect is 0 is **a lock**, and
+any other effect is **a trap**: the member bends over the prop (`0053c350`) and
+[the screen](#the-screen-of-a-lock-or-a-trap) opens with the effect, the level of the
+record and whether the lock is jammed. Of the 398 records of each release, 54 are plain
+containers, with effect 0 alone and a harmless chance of 100; 28 are locks, with effect 0
+alone, no harmless chance and a level from 1 to 10; 315 are traps, and one has no effect.
 
-When the trap is dealt with, the state flag is set and the prop does what it is for,
-according to its `D6PROP.DAT` record: a container (flag `0x10` at offset 0x20) opens and
-drops the treasure record beside it, and a switch prop (flag `0x01`) is operated. The record
-is done with then: it sets its flag once, and what has opened stays open.
+A member who carries the key of the switch on the prop does not see the lock or the trap:
+the record is dealt with at once and the switch is operated with the key (`004551c0`).
+
+When the record is dealt with (`0053c130`), its effect mask and its count are cleared, the
+state flag is set and the prop does what it is for, according to its `D6PROP.DAT` record: a
+container (flag `0x10` at offset 0x20) opens and drops the treasure record beside it, and a
+switch prop (flag `0x01`) is operated. The record is done with then: it sets its flag once,
+and what has opened stays open.
+
+One rule is in the code and in no table: in segment 6, while state flag 21 is clear, the
+props with the object ids 100,005 to 100,010 do not open.
+
+### The screen of a lock or a trap
+
+The screen (`0043f9c0`) shows a ring of seven places, each with one of nine symbols, all
+different, and the symbols to find among them:
+
+- **How many** goes by the level of the record: one at level 1 or less, two at 2 and 3,
+  three at 4 to 6, four at 7 to 10 and five above. For a lock they are drawn at random.
+  Each effect of a trap has five symbols of its own, of which the first ones are taken, so
+  a kind of trap always asks for the same (`0043eda0`; [the
+  table](../formats/scene-tables.md#tables-of-the-executable) has a word of nine bits for
+  each effect).
+- **The chance** of the member is 25 for each level that its skill is above the record's,
+  and 50 more: Pick Locks (23) for a lock and Disarm Trap (25) for a trap. Three
+  heraldries add to it (`004eb3e0`): 10 for the Thief (17), 10 for the Jester (27) and 5
+  for the Knave of Cups (39). A
+  [lockpick](../formats/item-table.md#kinds) chosen on the screen adds 25 for each of its
+  levels. The chance is held between 0 and 100.
+- **The pointer.** Three seconds after the player starts, a pointer runs along the ring, by
+  120 units a second less 1.12 for each point of the chance, and by 16 at the least. The
+  ring is 195 units long: 1.6 seconds at a chance of 0 and 12 at a chance of 100.
+- Until then the symbols of the ring show through by a second chance, counted the same way
+  from Inspect (24).
+- A click on a symbol to find, while the pointer is on its place in the ring, finds it.
+  All found is outcome 0.
+- A click on one whose place the pointer is not on ends the attempt, and so does the
+  pointer at the end of the ring. For a trap that is outcome 2. For a lock a number below
+  the chance is drawn: above the level and 5 more it is outcome 1, otherwise outcome 2.
+- **The automatic attempt** has the member try by itself. Its chance is the member's
+  Intellect, and 5, and twice what its Strength is above five times the level; between 1
+  and 90. Of the two numbers that a member has for each attribute, these are the second ones
+  (0x49 and 0x45 of its sheet). The pointer starts at once at the speed of that chance, and
+  each symbol to find that it comes to is found with that chance in percent. All found is
+  outcome 4. The first one missed ends the attempt with outcome 3; for a lock it is outcome
+  2 unless a number drawn below the chance is above the level and 5 more.
+- Leaving the screen has no outcome, and the record stays as it is.
+
+The numbers of the skills and the heraldries are those of [their names in
+`D6STRING.DAT`](event-instructions.md#a-gift).
+
+### What an attempt comes to
+
+The outcome goes to the host with the object, the effect and the lockpick that was chosen
+(message `0x8b`, sent by `004ac8d0`), which answers it (`0053c650` for outcome 0,
+`0053c7a0` for the others):
+
+| Outcome | A trap | A lock |
+|---|---|---|
+| 0 | It is dealt with. Disarm Trap and Inspect each gain a number of points from the level and 5 up to twice that less one, as long as the skill is below the level and 2 more (`004eb2d0`) | It is dealt with |
+| 1 | | Nothing |
+| 2 | It goes off. A record that wears out counts it | The lock jams |
+| 3 | It goes off | Nothing |
+| 4 | It goes off, and is dealt with | It is dealt with |
+
+A trap that goes off (`0053c0e0`) launches [a missile with a spell of its
+effect](effect-launching.md#props-and-places) at the member, from 512 units above the
+prop. The spell is cast at the level of the record, 1 at the least, which the missile
+carries as a negative number; what a spell makes of it is with the formulas. The trap
+stays armed.
+
+A record that wears out is dealt with when it goes off by outcome 2 with a count above
+twice its level, which is the time after it has done so twice its level and once more.
+
+A lock that is jammed has a count of −1. The screen then offers nothing but to leave, so
+the prop stays shut.
 
 ## Events
 
@@ -171,8 +274,10 @@ record. Each frame the game carries out every entry, and an event goes on in the
 which its instruction is done. A wait (opcode 7) is done in the frame whose time is at least
 what is left of it.
 
-The meanings of the opcodes read so far are in the format page. The editor's description of
-each event, kept in `EVENTS.DCL`, says what it is for; `dltool events` prints them.
+What the instructions do that work neither doors nor flags is in
+[event-instructions.md](event-instructions.md), and the format page has [a
+table](../formats/scene-tables.md#event-scripts-eventsdcl-and-eventscod) of them all. The
+editor's description of each event, kept in `EVENTS.DCL`, says what it is for; `dltool events` prints them.
 
 ## Doors
 
@@ -257,8 +362,9 @@ of doors, messages, new monsters and everything else that events do. A door of o
 goes as far as it does in the game at 35 ms a frame, at any frame rate. A creature that an
 event sends to another level stays where it is.
 
-One rule of segment 45 is in the game's code and in no table: flag 137 is set once 126 and
-136 are. It is not there either.
+Two rules of segment 45 are in the game's code and in no table: flag 137 is set once 126
+and 136 are, and [some areas](#areas) count a member whatever its condition. Neither is
+there.
 
 ## The Steam release
 
@@ -266,8 +372,35 @@ The Steam routines of the table at the top were read beside the Collector's Edit
 queue, carry out and drop the same instructions case by case, search for a free spot in the
 same steps (from 128 units out, 128 at a time, up to 4,096), put the party round a circle of
 1,280 units in the same order, and change segment in the same sequence. The interpreter has
-the same 113 opcodes, and those that the engine runs do the same. What differs:
+the same 113 opcodes, and those that the engine runs do the same. The routines for the
+areas, the specials, the triggers of a state flag, the use of a prop and the switches do the
+same but for the first two of these points. What differs:
 
+- **Areas of segment 6.** Watch mode 0 counts only the members of the player whose machine
+  asks. The Steam release has two areas there with that mode where the Collector's Edition
+  has mode 1.
+- **Specials of kind 2.** An object id that no creature of the level has is looked for among
+  the creatures of the overworld in segment 0 alone in the Collector's Edition, and in
+  segments 0 to 3 in the Steam release.
+
+- **A trap that is forced.** The automatic attempt is gone. In its place the player forces
+  the lock or the trap, press after press, with a chance of 25 and 15 for each level that
+  Bash (36) is above the record's, between 5 and 95. A press adds to a progress half the
+  chance and a number below that half, divided by the number of symbols. Past 75 the
+  attempt succeeds when a number below 25 is under what the progress is above 75: that is
+  outcome 4, and Bash gains from the level and 2 up to twice that less one. Otherwise
+  the attempt ends as the automatic one does when it misses, with 10 chances in the chance
+  and 40 more. At the host outcome 4 deals with a trap and **does not set it off**, and
+  outcome 3 counts for wearing out as outcome 2 does (`0056f9f0`).
+- **The screen** (`004530d0`) holds the chance between 1 and 99, takes the lockpick from
+  three places on the screen itself, has a ring 272 units long, and ends when the member's
+  state says so. The skills are the same, by other
+  numbers: 29 for a lock, 30 for a trap and 28 for the second chance. How it shows a jammed lock
+  (`03412760`) was not read.
+- **The levels of the records.** 105 of the 398 trap records have another level in the
+  Steam release, 99 of them a lower one.
+- **The treasure** dropped beside the prop is given the level of the record as well
+  (`0056eaa0`). What it does with it was not read.
 - **Who rides a lift.** For a door that slides, both look for what stands on it with a probe
   down from the feet, 4 level units long. The Steam release does otherwise for a door that
   slides up and down: its probe starts 1 level unit above the feet and reaches 32 below
@@ -281,9 +414,8 @@ the same 113 opcodes, and those that the engine runs do the same. What differs:
 
 ## Not yet known
 
-- Most event opcodes. The interpreter is one routine with a case for each.
 - Whether the sound for the way of a door loops.
-- The disarming sequence of traps. What a trap launches when it goes off is with [the
-  effects](effect-launching.md#props-and-places).
-- The Steam routines that scan the areas, test the specials, run the triggers of a state
-  flag, and those of the switches, the traps and the opcodes that the engine does not run.
+- Of the screen of a lock or a trap: the look of it, which the routine that draws it has
+  (`0043f0b0`, Steam `0044cf50`), the width of a place of the ring in the Collector's
+  Edition, which is that of an image and was taken for 28 from the ring's length, and
+  whether a lockpick wears out: the host puts the item back as it came.
