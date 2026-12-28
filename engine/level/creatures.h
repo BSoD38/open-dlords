@@ -86,7 +86,8 @@ struct Creature {
     std::size_t action = creature_action::stand;
     // Drawn mirrored, its left and its right swapped, which `transform` then includes.
     bool mirrored = false;
-    // How far its weapon reaches, in world units.
+    // The item that it fights with, 0 for none, and how far that reaches, in world units.
+    std::uint16_t weapon = 0;
     float reach = 0;
     // The attachments drawn for what it wears and holds.
     std::vector<Attachment> gear;

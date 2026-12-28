@@ -388,9 +388,10 @@ Not as in the game:
 
 It does not do:
 
-- Anything next to its target: it stands and faces them. There are no blows, no leaps and no
-  steps aside or back, and nobody is hurt but by a door. The chances that the game rolls for
-  each are in the [record of the kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
+- Anything next to its target but [strike](combat.md#what-the-code-here-does): there are no
+  leaps, no steps aside or back, no raised shields, no shots and no spells. The chances that
+  the game rolls for each are in the
+  [record of the kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
 - Noticing other creatures: monsters that fight each other in the game, or go for a
   character, leave each other alone.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.

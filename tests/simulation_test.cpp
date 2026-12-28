@@ -324,6 +324,77 @@ TEST_CASE("a creature whose body cannot stalk walks up to its target, and stands
     CHECK(played_on_the_way(lasting_a_second({0, 1, 9, 40})) == std::set<std::uint8_t>{40, 9});
 }
 
+TEST_CASE("the blows of a creature cost the leader hit points and have it reel, and the last of them its life") {
+    using Way = data::ActionTable::Way;
+    constexpr std::uint8_t blow = 10;
+    World world;
+    for (const std::size_t number : {std::size_t{blow}, action::flinch, action::die}) {
+        const auto animation = static_cast<std::uint8_t>(number);
+        world.actions.actions[number].plays = {{Way::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
+    }
+    world.start();
+    world.simulation->fight_by(rules::Fights(false));
+    const auto animations = lasting_a_second({0, 1, 9, blow, 12, 76});
+    world.simulation->lead({30, creature_at(-2000, 200, 0).position, 0.0F, world.actions});
+    auto& leader = *world.simulation->leader();
+    leader.start(animations, world.now);
+
+    auto kind = monster();
+    kind.attack = 100;
+    kind.chances.strike = 100;
+    kind.delay = 500;
+    data::ItemRecord club;
+    club.damage = {0, 0, 3};
+    auto made = creature_at(-2000, 0, 1);
+    made.reach = 1536.0F;
+    const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions, &club);
+    REQUIRE(added);
+    auto& actor = world.simulation->actors()[*added];
+    CHECK(actor.animations().contains(blow));
+    actor.start(animations, 300.0F, world.now);
+
+    // One without a character is struck at, and loses nothing.
+    world.live(5.0F);
+    CHECK(!leader.dead());
+
+    data::Character character;
+    character.hit_points = 12;
+    leader.character = &character;
+    std::vector<double> struck;
+    std::set<std::uint8_t> played;
+    const auto place = leader.movement.feet();
+    while (!leader.dead()) {
+        const auto before = character.hit_points;
+        world.live(frame);
+        REQUIRE(world.now < 30.0);
+        if (character.hit_points != before) {
+            // The club does 3, and a creature up to 1 less to a member.
+            CHECK((before - character.hit_points >= 2 || leader.dead()));
+            CHECK(before - character.hit_points <= 3);
+            struck.push_back(world.now);
+        }
+        played.insert(played_by(&leader.playing()));
+    }
+    CHECK(character.hit_points == 0);
+    REQUIRE(struck.size() >= 4);
+    for (std::size_t i = 1; i < struck.size(); ++i) {
+        // Half a second, and the wait of its kind.
+        CHECK(struck[i] - struck[i - 1] >= 1.0 - double{frame});
+    }
+    CHECK(played.contains(76));
+
+    // Nobody minds a dead one, and it goes nowhere.
+    simulation::Steering steering;
+    steering.forward = true;
+    world.simulation->steer(steering);
+    world.live(frame);
+    CHECK(played_by(&leader.playing()) == 12);
+    world.live(3.0F);
+    CHECK(leader.movement.feet() == place);
+    CHECK(!actor.life.fights());
+    CHECK(character.hit_points == 0);
+}
+
 TEST_CASE("the radius of a creature's model is what it cuts corners by") {
     const auto place_with = [](float radius) {
         World world;

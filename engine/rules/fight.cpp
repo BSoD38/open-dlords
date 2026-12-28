@@ -1,0 +1,165 @@
+#include "engine/rules/fight.h"
+
+#include "engine/rules/collectors_rules.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+namespace odl::rules {
+
+namespace {
+
+using formats::MonsterRecord;
+
+// The wait of every creature after a blow, on top of that of its record (1.5C `0042cbb0`).
+constexpr double wait_of_a_blow_ms = 500.0;
+
+int below(std::minstd_rand& random, int count) {
+    return count > 0 ? static_cast<int>((random() >> 8) % static_cast<std::uint32_t>(count)) : 0;
+}
+
+double percent(std::minstd_rand& random) { return below(random, 10000) / 100.0; }
+
+int roll(const formats::Dice& dice, std::minstd_rand& random) {
+    auto sum = static_cast<int>(dice.base);
+    for (std::uint32_t i = 0; i < dice.count; ++i) {
+        sum += below(random, static_cast<int>(dice.sides)) + (dice.sides > 0 ? 1 : 0);
+    }
+    return sum;
+}
+
+// The factor of the normal difficulty in the Steam release, drawn anew at each use (`0047a790`).
+double difficulty(std::minstd_rand& random) {
+    double factor = 1.25;
+    factor += below(random, 10) == 0 ? 0.25 : 0.0;
+    factor += below(random, 20) == 0 ? 0.25 : 0.0;
+    return factor;
+}
+
+// 1.5C `00426d60`: one number serves the parry and the armour.
+Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) {
+    const int drawn = below(random, 100);
+    if (drawn > collectors::chance_to_hit(attacker.strike, target.parry)) {
+        return {Blow::End::Parried};
+    }
+    int harm = roll(weapon.harm, random);
+    if (const int share = harm * attacker.more_harm; share != 0) {
+        harm += share / 100;
+        // The rest of the share is the chance of one more.
+        if (below(random, 100) < std::abs(share) % 100) {
+            harm += share < 0 ? -1 : 1;
+        }
+    }
+    if (drawn > collectors::chance_to_hit(attacker.strike + 2 * weapon.accuracy, target.armour)) {
+        return {Blow::End::Stopped};
+    }
+    if (!attacker.member && target.member && harm > 1) {
+        harm -= below(random, 2);
+    }
+    return harm > 0 ? Blow{Blow::End::Hit, harm} : Blow{Blow::End::Stopped};
+}
+
+// Steam `0042b0d0`, and `00427eb0` for what the armour takes off.
+Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) {
+    const int apart = attacker.level - target.level;
+    const double gap = apart + 10 * (apart / 3);
+    const double factor = difficulty(random);
+    double base = 90.0;
+    if (attacker.member != target.member) {
+        base += attacker.member ? -5.0 * factor : 5.0 * factor;
+    }
+    // A creature whose record has a parry below 0 is easier to strike by as much.
+    const int easier = !target.member && target.agility < 0 ? -target.agility : 0;
+    const double aim = 0.2 * (attacker.dexterity + attacker.skill + easier) / (1.0 + (attacker.level - 1) / 100.0);
+    if (percent(random) < std::clamp(100.0 - (base + gap + aim), 0.0, 95.0)) {
+        return {Blow::End::Missed};
+    }
+    const double dodge = 0.2 * target.agility / (1.0 + (target.level - 1) / 100.0) - gap / 5.0;
+    if (percent(random) < dodge) {
+        return {Blow::End::Dodged};
+    }
+
+    const int quality = std::max(weapon.quality, 1);
+    double harm = roll(weapon.harm, random) + static_cast<int>(attacker.strength / 10.0 * quality) - quality;
+    if (attacker.member && below(random, 10000) < 300 + 100 * attacker.dexterity / 7) {
+        harm *= 2.0;
+    }
+    if (!attacker.member && target.member) {
+        harm *= factor;
+    }
+    auto left = static_cast<int>(harm);
+
+    const int keeps = static_cast<int>(difficulty(random) + 0.5);
+    const int armour_quality = std::clamp(target.member ? 1 - keeps : target.level / 5 + keeps, 1, 10);
+    const double armour = target.armour * (1.0 + std::max(-5.0 * weapon.accuracy, -75.0) / 100.0);
+    const double share =
+        std::clamp(armour / (1.0 + target.level / 10.0) / (1.0 + armour_quality / 10.0) - gap, 0.0, 75.0);
+    const auto off = static_cast<int>(std::floor(left * share / 100.0));
+    left -= off > 0 ? off : below(random, 2);
+    return left > 0 ? Blow{Blow::End::Hit, left} : Blow{Blow::End::Stopped};
+}
+
+} // namespace
+
+Fighter Fights::creature(const MonsterRecord& kind, std::minstd_rand& random) const {
+    Fighter fighter;
+    fighter.level = static_cast<int>(kind.hit_points.count);
+    fighter.strike = kind.attack;
+    fighter.parry = kind.defences[0];
+    fighter.armour = kind.defences[1];
+    if (steam_release_) {
+        const bool scaled = (kind.flags & MonsterRecord::Unscaled) == 0;
+        const int tougher = scaled ? static_cast<int>((difficulty(random) - 1.0) * 10.0 + 0.5) : 0;
+        fighter.agility = kind.defences[0] + tougher;
+        fighter.armour += tougher;
+        fighter.strength = fighter.level / 4 + 10 + below(random, 3);
+        fighter.dexterity = fighter.level / 4 + 10 + below(random, 3);
+        fighter.skill = fighter.level / 5 + 1;
+    }
+    return fighter;
+}
+
+Fighter Fights::member(const data::Character& character) const {
+    Fighter fighter;
+    fighter.member = true;
+    fighter.level = character.level;
+    fighter.strength = character.attributes[data::Strength];
+    fighter.dexterity = character.attributes[data::Dexterity];
+    fighter.agility = character.attributes[data::Agility];
+    fighter.strike = fighter.dexterity;
+    fighter.parry = collectors::parry(fighter.dexterity, fighter.agility);
+    fighter.more_harm = fighter.strength - 25;
+    return fighter;
+}
+
+Weapon Fights::weapon(const data::ItemRecord& item) const {
+    return {item.damage, item.accuracy, steam_release_ ? std::max<int>(item.lowest_rolled_quality, 1) : 1};
+}
+
+std::int32_t Fights::hit_points(const MonsterRecord& kind, std::int32_t rolled, std::minstd_rand& random) const {
+    const bool tougher = steam_release_ && (kind.flags & MonsterRecord::Unscaled) == 0;
+    return tougher ? static_cast<std::int32_t>(rolled * difficulty(random)) : rolled;
+}
+
+float Fights::wait_after_a_blow(const MonsterRecord& kind, std::minstd_rand& random) const {
+    const bool quicker = steam_release_ && (kind.flags & MonsterRecord::Unscaled) == 0;
+    const double of_its_record = kind.delay / (quicker ? difficulty(random) : 1.0);
+    return static_cast<float>((wait_of_a_blow_ms + of_its_record) / 1000.0);
+}
+
+Blow Fights::blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
+                  std::minstd_rand& random) const {
+    return steam_release_ ? steam_blow(attacker, weapon, target, random)
+                          : collectors_blow(attacker, weapon, target, random);
+}
+
+float seconds_of_reeling(std::int32_t lost) {
+    int thirds = 0;
+    for (; lost > 0 && thirds < 6; lost /= 3) {
+        ++thirds;
+    }
+    return static_cast<float>(5 * thirds + (thirds < 2 ? 5 : thirds < 4 ? 15 : 45)) * 0.02F;
+}
+
+} // namespace odl::rules

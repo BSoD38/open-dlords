@@ -138,17 +138,27 @@ std::vector<std::uint16_t> rolled_gear(const MonsterRecord& record, const Roll& 
     return items;
 }
 
-float weapon_reach(const MonsterRecord& record, std::span<const std::uint16_t> worn, const data::ItemTable& items) {
+std::uint16_t weapon_of(const MonsterRecord& record, std::span<const std::uint16_t> worn,
+                        const data::ItemTable& items) {
     for (const auto& piece : record.gear) {
         if ((piece.placement != in_the_right_hand && piece.placement != ranged) ||
             std::ranges::find(worn, piece.item) == worn.end() || piece.item > items.count()) {
             continue;
         }
-        if (const auto& weapon = items.item(piece.item); weapon.category == ItemRecord::Weapon) {
-            return static_cast<float>(weapon.kind == melee_weapon ? weapon.reach : weapon.range);
+        if (items.item(piece.item).category == ItemRecord::Weapon) {
+            return piece.item;
         }
     }
-    return 0.0F;
+    return 0;
+}
+
+float weapon_reach(const MonsterRecord& record, std::span<const std::uint16_t> worn, const data::ItemTable& items) {
+    const auto number = weapon_of(record, worn, items);
+    if (number == 0) {
+        return 0.0F;
+    }
+    const auto& weapon = items.item(number);
+    return static_cast<float>(weapon.kind == melee_weapon ? weapon.reach : weapon.range);
 }
 
 std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<const std::uint16_t> worn,

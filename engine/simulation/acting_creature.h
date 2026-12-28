@@ -46,16 +46,32 @@ struct Surroundings {
     std::optional<Member> member;
 };
 
+// The action of a blow, how long after its start the blow lands, and how long after it the creature
+// strikes again, in seconds.
+struct Striking {
+    std::size_t action = 0;
+    float lands_after = 0;
+    float wait = 0;
+};
+
+// How a creature of a body strikes, the wait left out (1.5C `0042cbb0`).
+// shortcut: the blow of the goblins and the plain one that most bodies have; the game's routine has rows
+// of blows and blows of their own for some sixty bodies, to be imported as the table of actions is.
+Striking blow_of(std::size_t body);
+
 // A creature and what it does by itself: it strolls about by the waypoints of its level or does
-// what its script has it do, wakes, notices the party, and goes after it. How is in
+// what its script has it do, wakes, notices the party, goes after it, and strikes at it. How is in
 // docs/systems/creature-behaviour.md.
-// shortcut: next to its target it stands and does nothing; have it attack once there is fighting.
+// shortcut: next to its target it does nothing but strike; have it step aside or back, raise its
+// shield, leap, shoot and cast as its record has the chances for.
 class ActingCreature {
 public:
     // `radius` is that of its bounding sphere, in world units.
     ActingCreature(const level::Creature& creature, const formats::MonsterRecord& kind, float radius,
                    std::optional<CharacterScript> script = std::nullopt);
     void set_radius(float radius) { walk_.radius = radius; }
+    // From now on it strikes at a target that it fights.
+    void strike(const Striking& how) { strikes_ = how; }
 
     void update(float seconds, const Surroundings& around);
     // The member of the party speaks to it. False when it does not hear them.
@@ -92,6 +108,10 @@ public:
     bool fights() const { return behaviour_.has_target && behaviour_.provoked; }
     // The action that it starts with this update, once.
     std::optional<std::size_t> take_action() { return std::exchange(action_, std::nullopt); }
+    // Whether a blow of its lands with this update, once.
+    bool take_blow() { return std::exchange(blow_lands_, false); }
+    // Whether a blow of its would meet the member (1.5C `00417e90`).
+    bool reaches(const Member& member) const;
 
 private:
     void look(float seconds, const Surroundings& around);
@@ -130,6 +150,11 @@ private:
     // The seconds until a dead one is gone, and until it has got over a blow.
     std::optional<float> until_gone_;
     float until_recovered_ = 0;
+    std::optional<Striking> strikes_;
+    // The seconds until it may strike again, and until the blow that it has started lands.
+    float until_ready_ = 0;
+    std::optional<float> until_blow_;
+    bool blow_lands_ = false;
     // What it knows of the member of the party: how far apart the two are, and by its last look
     // whether anything is in between.
     float distance_ = std::numeric_limits<float>::infinity();

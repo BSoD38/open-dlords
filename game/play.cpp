@@ -3,6 +3,8 @@
 #include "engine/camera/perspective.h"
 #include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
+#include "engine/rules/collectors_rules.h"
+#include "engine/rules/steam_rules.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/collision.h"
 
@@ -101,6 +103,17 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
 
 data::Character Play::new_member() {
     return rules::new_character(game_.tables.character_rules, steam_release_, {.name = "Adventurer"}, random_);
+}
+
+std::int32_t Play::most_hit_points() const {
+    const int vitality = character_.attributes[data::Vitality];
+    if (!steam_release_) {
+        return rules::collectors::most_hit_points(vitality);
+    }
+    const auto taken = [&](std::size_t slot) {
+        return static_cast<std::uint8_t>(std::max<int>(character_.classes[slot], 0));
+    };
+    return rules::steam::most_hit_points({taken(0), taken(1)}, character_.level, vitality);
 }
 
 SceneEvents* Play::events() {
@@ -212,6 +225,9 @@ void Play::travel(const SceneEvents::Journey& journey) {
 }
 
 data::Save Play::save() const {
+    if (leader().dead()) {
+        throw std::runtime_error("the game cannot be saved once " + character_.name + " is dead");
+    }
     data::Save save;
     save.steam_release = steam_release_;
     if (level_ != nullptr) {
@@ -389,6 +405,9 @@ std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {
 }
 
 void Play::use_what_is_ahead() {
+    if (leader().dead()) {
+        return;
+    }
     float nearest_so_far = std::numeric_limits<float>::infinity();
     const auto is_nearest = [&](const std::optional<float>& away) {
         const bool nearer = away && *away < nearest_so_far;

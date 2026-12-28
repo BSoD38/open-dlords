@@ -1,10 +1,13 @@
 #include "engine/simulation/party_member.h"
 
+#include "engine/rules/fight.h"
 #include "engine/simulation/creature_animation.h"
 #include "engine/simulation/walking.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace odl::simulation {
 
@@ -21,6 +24,8 @@ constexpr std::size_t more_milliseconds_until_idle = 2000;
 // The actions that pass the time, in the order of a row; after a row comes either of the two at random
 // (1.5C `00490760`).
 constexpr std::array<std::array<std::size_t, 4>, 2> idles{{{32, 37, 33, 39}, {38, 33, 32, 39}}};
+// Within this of the last time, only what is much for it makes it reel again (1.5C `0041ba50`).
+constexpr float time_of_steadiness = 3.0F;
 // shortcut: no member holds anything, and the game passes over these two for one with an empty hand; ask
 // the member once it can hold an item.
 constexpr bool needs_a_full_hand(std::size_t idle) {
@@ -37,7 +42,7 @@ PartyMember::PartyMember(std::size_t body, const formats::Vec3& feet, float head
 std::set<std::uint8_t> PartyMember::animations() const {
     std::set<std::size_t> does{action::stand,     action::walk, action::run,  action::step_right, action::step_left,
                                action::step_back, action::jump, action::land, action::swim,       action::land_hard,
-                               action::fall};
+                               action::fall,      action::flinch, action::die};
     for (const auto& row : idles) {
         does.insert(row.begin(), row.end());
     }
@@ -82,16 +87,38 @@ std::size_t PartyMember::action_now() const {
     return action::stand;
 }
 
+void PartyMember::lose(std::int32_t hit_points) {
+    if (character == nullptr || dead() || hit_points <= 0) {
+        return;
+    }
+    character->hit_points = std::max(character->hit_points - hit_points, 0);
+    if (dead()) {
+        return;
+    }
+    const auto left = static_cast<std::size_t>(character->hit_points);
+    if (until_reels_readily_ <= 0.0F || hit_points > static_cast<std::int32_t>(random_below(random_, left)) + 2) {
+        reels_ = true;
+        until_recovered_ = std::max(until_recovered_, rules::seconds_of_reeling(hit_points));
+    }
+    until_reels_readily_ = time_of_steadiness;
+}
+
 void PartyMember::update(float seconds, double now, const Steering& steering, const Paths& paths) {
-    movement.update(seconds, steering, paths);
+    until_reels_readily_ -= seconds;
+    until_recovered_ -= seconds;
+    const bool reels_on = until_recovered_ > 0.0F && !dead();
+    movement.update(seconds, dead() || reels_on ? Steering{} : steering, paths);
     const Performer performer{body_, false,
                               movement.swims() ? creature_stance::swimming : creature_stance::at_ease};
     const auto does = [&](std::size_t number) {
         return act(playback_, *animations_, *actions_, number, performer, now);
     };
-    const auto next = action_now();
+    const auto next = dead() ? action::die : action_now();
     const auto landed_after = movement.landed_after();
-    if (next != action_ || (landed_after && next == action::stand)) {
+    if (std::exchange(reels_, false)) {
+        does(action::flinch);
+        action_.reset();
+    } else if (!reels_on && (next != action_ || (landed_after && next == action::stand))) {
         const bool lands = landed_after && next == action::stand;
         const auto number = !lands ? next : *landed_after > hard_landing ? action::land_hard : action::land;
         if (!does(number)) {

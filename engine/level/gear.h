@@ -64,8 +64,10 @@ Roll seeded_roll(std::uint32_t seed);
 // It rolls once for every piece that has a placement.
 std::vector<std::uint16_t> rolled_gear(const formats::MonsterRecord& record, const Roll& roll);
 
-// How far a monster strikes with the weapon that it fights with, or shoots with one for that, in
-// world units (1.5C `0053ad20`). 0 without one.
+// The number of the item that a monster fights with, 0 for none (1.5C `0053ad20`).
+std::uint16_t weapon_of(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
+                        const data::ItemTable& items);
+// How far it strikes with that, or shoots with one for that, in world units. 0 without one.
 float weapon_reach(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
                    const data::ItemTable& items);
 

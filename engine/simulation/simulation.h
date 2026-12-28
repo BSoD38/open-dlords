@@ -3,6 +3,7 @@
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_navigation.h"
 #include "engine/level/doors.h"
+#include "engine/rules/fight.h"
 #include "engine/simulation/active_prop.h"
 #include "engine/simulation/actor.h"
 #include "engine/simulation/party_member.h"
@@ -33,9 +34,12 @@ public:
     Simulation(const Simulation&) = delete;
     Simulation& operator=(const Simulation&) = delete;
 
-    // Gives the index in `actors()` of one that acts.
+    // The rules that blows go by, for the creatures that are added from now on. Without them nobody strikes.
+    void fight_by(const rules::Fights& rules) { fights_ = rules; }
+    // Gives the index in `actors()` of one that acts. `weapon` is the item that it fights with, null for none.
     std::optional<std::size_t> add_creature(const level::Creature& creature, const formats::MonsterRecord& kind,
-                                            std::optional<CharacterScript> script, const data::ActionTable& actions);
+                                            std::optional<CharacterScript> script, const data::ActionTable& actions,
+                                            const data::ItemRecord* weapon = nullptr);
     // Those of the level that are drawn. Gives for each of `props()` its index among them.
     std::vector<std::size_t> add_props(std::span<const ModelledProp> props);
 
@@ -82,6 +86,8 @@ public:
 
 private:
     void step(float seconds, double now, const std::optional<Member>& member);
+    // The blow of a creature lands.
+    void strike(Actor& actor);
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                    const formats::Vec3& by);
@@ -93,6 +99,7 @@ private:
 
     WorldFlags* flags_;
     SceneEvents* events_;
+    std::optional<rules::Fights> fights_;
     // `the_open` for the overworld.
     std::int32_t level_ = the_open;
     level::MovingDoors doors_;

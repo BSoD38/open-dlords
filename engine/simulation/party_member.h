@@ -31,6 +31,9 @@ public:
     // As those that draw it have it.
     level::Creature drawn() const;
     Member as_member() const { return {movement.feet(), movement.body(), character}; }
+    // It loses hit points and reels, or dies when none are left. One without a character loses none.
+    void lose(std::int32_t hit_points);
+    bool dead() const { return character != nullptr && character->hit_points <= 0; }
     std::size_t body() const { return body_; }
 
     PartyMovement movement;
@@ -51,6 +54,10 @@ private:
     std::size_t idle_row_ = 0;
     std::size_t idle_ = 0;
     std::minstd_rand random_;
+    // The seconds until it has got over a blow, and those in which only a hard one has it reel again.
+    float until_recovered_ = 0;
+    float until_reels_readily_ = 0;
+    bool reels_ = false;
 };
 
 } // namespace odl::simulation

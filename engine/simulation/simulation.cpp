@@ -37,7 +37,8 @@ Simulation::Simulation(GroundUnder ground, UnderWater under_water, WorldFlags& f
 
 std::optional<std::size_t> Simulation::add_creature(const level::Creature& creature, const formats::MonsterRecord& kind,
                                                     std::optional<CharacterScript> script,
-                                                    const data::ActionTable& actions) {
+                                                    const data::ActionTable& actions,
+                                                    const data::ItemRecord* weapon) {
     if (creature.dead) {
         dead_.insert(creature.object);
     }
@@ -48,6 +49,9 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
         obstacles_.set_creature(creature.number, body_of(kind), creature.position);
     }
     actors_.emplace_back(creature, kind, std::move(script), actions);
+    if (fights_) {
+        actors_.back().arm(*fights_, kind, weapon);
+    }
     return actors_.size() - 1;
 }
 
@@ -100,7 +104,9 @@ void Simulation::update(float seconds, double now, const std::optional<Member>& 
     for (float left = seconds; left > 0.0F;) {
         const float taken = std::min(left, longest_step);
         left -= taken;
-        step(taken, now - left, leader_ ? std::optional(leader_->as_member()) : member);
+        // Nobody minds a leader that is dead.
+        const auto alive = leader_ && !leader_->dead() ? std::optional(leader_->as_member()) : std::nullopt;
+        step(taken, now - left, leader_ ? alive : member);
     }
     for (auto& prop : props_) {
         prop.update(now);
@@ -216,11 +222,22 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
     for (auto& actor : actors_) {
         const bool had_moved = std::exchange(actor.moved, false);
         actor.update(seconds, now, paths_, level_, *flags_, member);
+        if (actor.life.take_blow()) {
+            strike(actor);
+        }
         if (actor.moved || had_moved) {
             actor.stand_in_the_way(obstacles_);
         }
         actor.moved = actor.moved || had_moved;
     }
+}
+
+void Simulation::strike(Actor& actor) {
+    if (!fights_ || !leader_ || leader_->character == nullptr || leader_->dead() ||
+        !actor.life.reaches(leader_->as_member())) {
+        return;
+    }
+    leader_->lose(actor.strike(*fights_, fights_->member(*leader_->character)).harm);
 }
 
 void Simulation::run_events(float seconds, const std::optional<Member>& member) {

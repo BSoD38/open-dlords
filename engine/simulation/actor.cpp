@@ -34,15 +34,6 @@ std::int32_t hit_points_of(const formats::MonsterRecord& kind, std::minstd_rand&
     return rolled < beyond_counting ? rolled : instead + static_cast<std::int32_t>(random_below(random, 500));
 }
 
-// The harder the blow, the longer (1.5C `0041b760`).
-float time_to_flinch(std::int32_t lost) {
-    int thirds = 0;
-    for (; lost > 0 && thirds < 6; lost /= 3) {
-        ++thirds;
-    }
-    return static_cast<float>(5 * thirds + (thirds < 2 ? 5 : thirds < 4 ? 15 : 45)) * 0.02F;
-}
-
 std::set<std::uint8_t> animations_of(const level::Creature& creature, const std::optional<CharacterScript>& script,
                                      const data::ActionTable& table) {
     namespace action = level::creature_action;
@@ -68,6 +59,20 @@ Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, s
     hit_points_ = hit_points_of(kind, random_);
 }
 
+void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon) {
+    constexpr std::uint16_t for_blows = 0;
+    fighter_ = fights.creature(kind, random_);
+    hit_points_ = fights.hit_points(kind, hit_points_, random_);
+    if (weapon == nullptr || weapon->kind != for_blows || kind.chances.strike <= 0) {
+        return;
+    }
+    weapon_ = fights.weapon(*weapon);
+    auto how = blow_of(creature.body);
+    how.wait = fights.wait_after_a_blow(kind, random_);
+    life.strike(how);
+    numbers_.merge(simulation::animations_of({how.action}, creature.body, *actions_));
+}
+
 void Actor::crush(bool heavy) {
     if (until_crushed_again_ <= 0.0F && life.can_be_hurt()) {
         until_crushed_again_ = time_between_crushes;
@@ -84,7 +89,7 @@ void Actor::lose(std::int32_t hit_points) {
     }
     const auto steady = static_cast<std::int32_t>(random_below(random_, static_cast<std::size_t>(hit_points_))) + 2;
     if (until_flinches_readily_ <= 0.0F || hit_points > steady) {
-        life.flinch(time_to_flinch(hit_points));
+        life.flinch(rules::seconds_of_reeling(hit_points));
     }
     until_flinches_readily_ = time_of_steadiness;
 }

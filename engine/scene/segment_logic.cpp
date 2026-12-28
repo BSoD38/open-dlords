@@ -27,8 +27,10 @@ effects::Obstacle nearest_of(effects::Obstacle obstacle, const simulation::Obsta
 
 std::optional<std::size_t> Cast::add(simulation::Simulation& simulation, const level::Creature& creature) {
     const auto kind = formats::MonsterRecord::parse(tables_->monsters->record(creature.kind));
+    const auto& items = tables_->items;
     const auto actor = simulation.add_creature(
-        creature, kind, assets::character_script(*install_, *tables_, creature, kind), tables_->actions);
+        creature, kind, assets::character_script(*install_, *tables_, creature, kind), tables_->actions,
+        creature.weapon != 0 && creature.weapon <= items.count() ? &items.item(creature.weapon) : nullptr);
     if (actor) {
         const auto& numbers = simulation.actors()[*actor].animations();
         played_[creature.body].insert(numbers.begin(), numbers.end());

@@ -431,7 +431,7 @@ TEST_CASE("what a member plays follows from how it moves") {
     loops(action::jump, 7);
     table.actions[action::land].plays = {{Way::Once, 8, 8, std::uint8_t{0}, 0.0F, 0.0F}};
     table.actions[action::land_hard].plays = {{Way::Once, 19, 19, std::uint8_t{0}, 0.0F, 0.0F}};
-    for (const std::uint8_t idle : {32, 33, 37, 38, 39}) {
+    for (const std::uint8_t idle : std::array<std::uint8_t, 5>{32, 33, 37, 38, 39}) {
         const auto animation = static_cast<std::uint8_t>(idle + 100);
         table.actions[idle].plays = {{Way::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
     }

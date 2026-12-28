@@ -4,6 +4,7 @@
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
 #include "engine/model/playback.h"
+#include "engine/rules/fight.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/character_script.h"
 #include "engine/simulation/obstacles.h"
@@ -33,6 +34,13 @@ public:
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                 const std::optional<Member>& member);
 
+    // Has it fight by the rules of a release, with the item that it fights with: null for none.
+    // shortcut: only one with a weapon for blows strikes; have the others shoot and throw.
+    void arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon);
+    // What a blow of its does to a member.
+    rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member) {
+        return fights.blow(fighter_, weapon_, member, random_);
+    }
     // A door crushes it, which costs it hit points at most twice a second.
     void crush(bool heavy);
 
@@ -63,6 +71,8 @@ private:
     model::Playback as_made_;
     std::minstd_rand random_;
     std::int32_t hit_points_ = 1;
+    rules::Fighter fighter_;
+    rules::Weapon weapon_;
     // The seconds until it can be crushed again, and since when it has not flinched.
     float until_crushed_again_ = 0;
     float until_flinches_readily_ = 0;

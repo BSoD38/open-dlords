@@ -123,6 +123,7 @@ void Ui::show(Play& play) {
     const auto* talk = play.talk();
     talks_ = talk != nullptr;
     show_asides(play);
+    show_hit_points(play);
     if (talk != nullptr) {
         show_talk(*talk, play);
     } else {
@@ -265,6 +266,23 @@ void Ui::show_items(const data::Character& member) {
     ImGui::Text("Gold: %d", member.gold);
     ImGui::End();
     window_ = open ? window_ : Window::None;
+}
+
+void Ui::show_hit_points(const Play& play) const {
+    const auto& display = ImGui::GetIO().DisplaySize;
+    const auto& member = play.character();
+    auto text = member.name + ": " + std::to_string(member.hit_points) + " of " +
+                std::to_string(play.most_hit_points()) + " hit points";
+    if (play.leader().dead()) {
+        text += ". Dead: F9 goes back to the saved game.";
+    }
+    const auto size = ImGui::CalcTextSize(text.c_str());
+    const ImVec2 corner{2.0F * aside_padding, display.y - size.y - 2.0F * aside_padding};
+    auto* behind = ImGui::GetBackgroundDrawList();
+    behind->AddRectFilled({corner.x - aside_padding, corner.y - aside_padding},
+                          {corner.x + size.x + aside_padding, corner.y + size.y + aside_padding},
+                          IM_COL32(0, 0, 0, 170), 4.0F);
+    behind->AddText(corner, play.leader().dead() ? IM_COL32(255, 96, 96, 255) : IM_COL32_WHITE, text.c_str());
 }
 
 void Ui::show_asides(const Play& play) const {

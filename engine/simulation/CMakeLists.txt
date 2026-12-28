@@ -1,5 +1,5 @@
 odl_module(simulation
-    USES level model data formats
+    USES level model data formats rules
     SOURCES
         acting_creature.cpp
         active_prop.cpp

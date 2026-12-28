@@ -100,8 +100,17 @@ damage in percent on top, with the fraction as a chance of one more. Bare hands 
 from 1 to Kung Fu + 1 and half of Kung Fu. A creature's blow on a member does 1 less half
 the time.
 
-A blow lands a moment after it starts, so its target can move away. Its reach is 0x4E of the
-item in a cone of 51 degrees to each side.
+A blow lands a moment after it starts, so its target can move away. The routine that starts
+one (`0042cbb0`) has blows of its own for some sixty bodies, by the number of the body: the
+action that plays, when the blow lands, and for some a second blow or a row of them. A
+creature of any other body plays action 10, and its blow lands 0.35 seconds later. The
+goblins, body 20, play action 70, and theirs lands after 0.45.
+
+When it lands the game looks anew for whom it meets (`00417e90`). Its reach is 0x4E of the
+item, and what the attacker's radius is above 512, up to the edge of the target, in a cone of
+51 degrees to each side of where the attacker faces: 144 units of angle. The two must be no
+farther apart in height than the reach, with nothing between them. Of several it meets the
+one with the least distance and twice the angle.
 
 ### A missile
 
@@ -306,5 +315,29 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 
 ## What the code here does
 
-`odl::rules::collectors::chance_to_hit` is the chance above. The rest waits for fights in the
-engine.
+`odl::rules::collectors::chance_to_hit` is the chance above. `odl::rules::Fights` has the
+rules of a blow for either release: what a creature and a member bring to it, and how it
+ends. `odl::simulation::ActingCreature` has a creature start its blows, and
+`odl::simulation::Simulation` lands them on the member that the player leads.
+
+What counts so far:
+
+- **The Collector's Edition**: the strike, the parry and the armour of the two, the accuracy
+  of the weapon, the roll of its harm, the Strength of a member, and the 1 less of a
+  creature's blow on a member.
+- **The Steam release**: the levels, the miss and the dodge, the quality of the weapon with
+  the Strength, a member's critical blow, the harm of a creature on a member, and what armour
+  takes off. A creature is made with the attributes, the hit points and the wait of that
+  release.
+
+Not as in the game:
+
+- No skill, status, heraldry, shield or worn thing counts, and a member wears nothing. The
+  style of a blow adds nothing, a hit adds no effect, and there is no killing blow, no push
+  and no wear.
+- The difficulty is the normal one, whatever the settings say.
+- A creature strikes with a weapon for blows alone: one with a bow, a thrown weapon or a
+  spell does nothing. It strikes as soon as its wait is over, with the plain blow or that of
+  the goblins: the blows that the game has for the other bodies are not read yet.
+- A member reels by the rule of the Collector's Edition in both releases, as creatures do.
+- Nothing is hurt by a missile or by harm round a point.

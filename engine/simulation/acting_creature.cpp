@@ -45,6 +45,8 @@ constexpr float least_radius = 512.0F;
 constexpr float hit_through = 1024.0F;
 constexpr float talking_distance = 2560.0F;
 constexpr float next_to_it = 64.0F;
+// A blow meets what is no farther than this to either side of where the creature faces (1.5C `00417e90`).
+constexpr float half_the_arc_of_a_blow = 144.0F;
 
 // One that hides is this far under the ground with its head, and rises by so many world units a second.
 constexpr float deep_enough = 512.0F;
@@ -68,6 +70,11 @@ Medium medium_of(const MonsterRecord& kind) {
 }
 
 } // namespace
+
+Striking blow_of(std::size_t body) {
+    constexpr std::size_t goblin = 20;
+    return body == goblin ? Striking{70, 0.45F} : Striking{10, 0.35F};
+}
 
 ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRecord& kind, float radius,
                                std::optional<CharacterScript> script)
@@ -111,6 +118,7 @@ void ActingCreature::wake() {
 
 void ActingCreature::die() {
     until_gone_ = time_to_lie;
+    until_blow_.reset();
     behaviour_.has_target = false;
     walk_.stay();
     gait_.reset();
@@ -235,6 +243,16 @@ bool ActingCreature::is_near_enough(const Member& member) const {
     return (as_high && away < strikes_within) || away <= walk_.body.radius + member.body.radius + next_to_it;
 }
 
+bool ActingCreature::reaches(const Member& member) const {
+    const float reach = reach_ + std::max(record_radius_ - least_radius, 0.0F);
+    const bool as_high = height_ - reach <= member.feet.y + member.body.height &&
+                         member.feet.y <= height_ + tall_ + reach;
+    const float aside =
+        std::remainder(heading_towards(walk_.position, member.feet) - walk_.heading, heading_units_per_turn);
+    return in_sight_ && as_high && std::abs(aside) < half_the_arc_of_a_blow &&
+           walk_.distance_to(member.feet) - least_radius <= reach;
+}
+
 void ActingCreature::choose_way(const Surroundings& around, const std::optional<Vec3>& destination) {
     const auto& paths = around.paths;
     walk_.goes_after = pursues_ ? std::optional(level::first_party_member) : std::nullopt;
@@ -295,6 +313,11 @@ void ActingCreature::update(float seconds, const Surroundings& around) {
     }
     if (gone() || (behaviour_.mode == Behaviour::dormant && !script_ && !comes_out_by_itself_)) {
         return;
+    }
+    until_ready_ -= seconds;
+    if (until_blow_ && (*until_blow_ -= seconds) <= 0.0F) {
+        until_blow_.reset();
+        blow_lands_ = true;
     }
     look(seconds, around);
     if (script_) {
@@ -366,6 +389,11 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
     }
     if (behaviour_.has_target && around.member) {
         walk_.turn_to(heading_towards(walk_.position, around.member->feet), seconds);
+        if (strikes_ && fights() && !gait_ && until_ready_ <= 0.0F && reaches(*around.member)) {
+            until_ready_ = strikes_->wait;
+            until_blow_ = strikes_->lands_after;
+            start(strikes_->action);
+        }
     } else if (script_ && script_->orders().facing) {
         walk_.turn_to(*script_->orders().facing, seconds);
     }

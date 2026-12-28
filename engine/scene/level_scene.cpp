@@ -362,6 +362,7 @@ void LevelScene::load(assets::Level level, float doors, SegmentLogic* logic) {
     }
     simulation_.emplace(level_.bsp, level_.navigation, level::MovingDoors(level_.bsp, level_.doors, doors),
                         static_cast<std::uint32_t>(place ? place->number : 0), logic->flags(), logic->events());
+    simulation_->fight_by(rules::Fights(install_.is_steam_release()));
     if (effects_) {
         effects_->clear();
     }

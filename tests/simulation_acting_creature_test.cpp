@@ -59,6 +59,8 @@ struct Living {
     std::optional<simulation::Member> member;
     // The time of each action that it has started, and the action.
     std::vector<std::pair<float, std::size_t>> actions;
+    // When each of its blows landed.
+    std::vector<float> blows;
     float now = 0.0F;
 
     Living(const level::Creature& made, const MonsterRecord& kind, std::optional<ScriptBuilder> script = std::nullopt,
@@ -75,6 +77,9 @@ struct Living {
             creature.update(frame, {paths, this_level, flags, random, member});
             if (const auto started = creature.take_action()) {
                 actions.emplace_back(now, *started);
+            }
+            if (creature.take_blow()) {
+                blows.push_back(now);
             }
         }
     }
@@ -413,6 +418,63 @@ TEST_CASE("how far a monster's weapon reaches decides how near it goes") {
     };
     CHECK(is_near(goes_as_near_as(1536.0F), 1536.0F, 60.0F));
     CHECK(is_near(goes_as_near_as(8192.0F), 8192.0F, 120.0F));
+}
+
+TEST_CASE("a monster strikes at whom it fights once it stands in reach, and again after its wait") {
+    constexpr std::size_t blow = 10;
+    auto made = creature_at(-1000, 300);
+    made.heading = 256.0F;
+    made.reach = 1536.0F;
+    Living living(made, kind_of(64));
+    living.member = member_at(-200, 300);
+    living.live(20.0F);
+    CHECK(std::ranges::count(living.started(), blow) == 0);
+    CHECK(living.blows.empty());
+
+    living.creature.strike({blow, 0.35F, 1.5F});
+    living.actions.clear();
+    living.live(4.0F);
+    std::vector<float> starts;
+    for (const auto& [time, number] : living.actions) {
+        REQUIRE(number == blow);
+        starts.push_back(time);
+    }
+    REQUIRE(starts.size() == 3);
+    REQUIRE(living.blows.size() == 3);
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        CHECK(is_near(living.blows[i] - starts[i], 0.35F, frame));
+        CHECK((i == 0 || is_near(starts[i] - starts[i - 1], 1.5F, frame)));
+    }
+    CHECK(living.creature.reaches(*living.member));
+
+    // The blow that it has started lands, though nobody is there any more.
+    living.live(1.6F - (living.now - starts.back()));
+    REQUIRE(living.actions.size() == 4);
+    const auto at = living.creature.position();
+    living.member->feet = {at.x - 600.0F, at.y, at.z};
+    CHECK(!living.creature.reaches(*living.member));
+    living.live(0.5F);
+    CHECK(living.blows.size() == 4);
+    living.member->feet = {at.x + 9000.0F, at.y, at.z};
+    CHECK(!living.creature.reaches(*living.member));
+    living.member->feet = {at.x + 1200.0F, at.y + 4000.0F, at.z};
+    CHECK(!living.creature.reaches(*living.member));
+}
+
+TEST_CASE("a dead monster's blow does not land") {
+    auto made = creature_at(-1000, 300);
+    made.heading = 256.0F;
+    made.reach = 1536.0F;
+    Living living(made, kind_of(64));
+    living.creature.strike({10, 0.35F, 1.5F});
+    living.member = member_at(-200, 300);
+    while (living.started().empty() || living.started().back() != 10) {
+        living.live(frame);
+        REQUIRE(living.now < 30.0F);
+    }
+    living.creature.die();
+    living.live(1.0F);
+    CHECK(living.blows.empty());
 }
 
 TEST_CASE("a long weapon does not reach somebody out of sight or high above") {

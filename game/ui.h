@@ -12,7 +12,7 @@
 
 // What the game shows the player of its state, drawn with Dear ImGui between `begin_frame` and
 // `draw` of an `odl::platform::Overlay`: who the new member of the party is, a conversation, the
-// quests, what the member carries, and what characters say over their heads.
+// quests, what the member carries, its hit points, and what characters say over their heads.
 // shortcut: stand-ins in English with nothing of the game's own interface; the UI layer of
 // docs/roadmap.md takes their place.
 class Ui {
@@ -38,6 +38,7 @@ private:
     void show_quests(const odl::data::Character& member);
     void show_items(const odl::data::Character& member);
     void show_asides(const Play& play) const;
+    void show_hit_points(const Play& play) const;
 
     // In UTF-8, by their numbers in the game's files.
     Names strings_;

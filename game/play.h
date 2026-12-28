@@ -92,13 +92,14 @@ public:
     std::optional<glm::vec2> on_screen(const odl::formats::Vec3& place, float aspect) const;
     // The quest that a character has shown the leader since this was last asked.
     std::optional<std::int32_t> take_shown_quest() { return std::exchange(shown_quest_, std::nullopt); }
-    // Refuses a level that no segment has.
+    // Refuses a level that no segment has, and a leader that is dead.
     odl::data::Save save() const;
     // Refuses a game of the other release, or one in a level that cannot be read, and goes on as it was.
     // A member that the game has no character for gets the one that a new game starts with.
     void load(const odl::data::Save& save);
-    // The member that the player leads.
+    // The member that the player leads, and the most hit points that it can have.
     const odl::data::Character& character() const { return character_; }
+    std::int32_t most_hit_points() const;
     // Another in its place, where it stands. The segment begins anew, as when a game is loaded.
     void play_as(odl::data::Character character);
     // One that is made as a new game makes it. Throws std::out_of_range for a race that there is not.

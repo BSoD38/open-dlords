@@ -640,6 +640,60 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strike a member that waits for them dead, "
+                  "and nobody else strikes it") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const int whole = play->most_hit_points();
+        CHECK(whole > 20);
+        CHECK(play->character().hit_points == whole);
+        const auto wait = [&](float seconds, const Controls::Input& input = {}) {
+            for (int i = 0; i < static_cast<int>(seconds * 60.0F); ++i) {
+                play->advance(frame, input);
+            }
+        };
+        // Beside the messenger, where a new game begins.
+        wait(10.0F);
+        CHECK(play->character().hit_points == whole);
+
+        // Before the gate of the sewer, prop 331, with the state that the goblins attack in.
+        auto before_the_gate = play->save();
+        before_the_gate.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_the_gate.flags.push_back({0, 7, 1});
+        play->load(before_the_gate);
+        std::vector<int> losses;
+        for (float waited = 0.0F; !play->leader().dead(); waited += 0.5F) {
+            REQUIRE(waited < 120.0F);
+            const int before = play->character().hit_points;
+            wait(0.5F);
+            if (play->character().hit_points != before) {
+                losses.push_back(before - play->character().hit_points);
+            }
+        }
+        CHECK(play->character().hit_points == 0);
+        CHECK(losses.size() > 3);
+        CHECK(std::ranges::all_of(losses, [](int lost) { return lost > 0; }));
+
+        // A dead member goes nowhere and saves no game, and a saved game brings it back.
+        const auto fell_at = play->leader().movement.feet();
+        Controls::Input forward;
+        forward.steering.forward = true;
+        wait(2.0F, forward);
+        CHECK(play->leader().movement.feet().x == fell_at.x);
+        CHECK(play->leader().movement.feet().z == fell_at.z);
+        CHECK_THROWS(play->save());
+        play->load(before_the_gate);
+        CHECK(!play->leader().dead());
+        CHECK(play->character().hit_points == whole);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut gate of the sewer, or under the "
                   "vault behind it, stays where a body can be") {
     for (const auto& root : install_dirs<Release>()) {

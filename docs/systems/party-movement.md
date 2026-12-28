@@ -193,9 +193,12 @@ that the vault stands on.
 
 Not as in the game:
 
-- The leader has the body and the speeds of one without any skill, for as long as characters
-  cannot be made. It therefore cannot dodge, or jump back or sideways, and loses no hit
-  points.
+- The leader has the body and the speeds of one without any skill. It therefore cannot dodge,
+  or jump back or sideways.
+- It loses hit points to [the blows of creatures](combat.md#what-the-code-here-does) alone:
+  not to a fall, to water or to a door. One that is struck reels for as long as a creature
+  would, and stands meanwhile. Without hit points it dies and stays where it fell, and no
+  creature minds it any more.
 - It has nothing in its hand, so that it never passes the time with actions 37 and 38.
 - It does not climb ladders, nor pull itself up a ledge. A jump in the water takes it onto a
   bank instead, one that is no higher than the jump goes.
@@ -270,6 +273,8 @@ English, that take nothing from it:
 - **The quests** that have a value, with the text that the Steam release has for each, and
   those whose value is not 1 in grey with it. A script that shows a quest opens the list.
 - **What the member carries**, with its gold.
+- **The hit points** of the member, at the lower left. Once it is dead that says so: F9 goes
+  back to the saved game, and F5 saves none.
 - What a character says over its head stays there for five seconds.
 
 While a window is open it has the mouse and the keys, and the leader stands. They are drawn

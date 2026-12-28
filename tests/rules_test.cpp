@@ -3,14 +3,18 @@
 #include "character_rules_data.h"
 
 #include "engine/rules/collectors_rules.h"
+#include "engine/rules/fight.h"
 #include "engine/rules/making.h"
 #include "engine/rules/steam_rules.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <random>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 using odl::data::Attribute;
@@ -78,6 +82,210 @@ TEST_CASE("collectors rules: the numbers of a fighter") {
     // Past 100 the second part of the formula takes away.
     CHECK(chance_to_hit(200, 40) == 82);
     CHECK(chance_to_hit(300, 0) == 5);
+}
+
+namespace {
+
+// How 10,000 blows end, and the least and the most harm of those that get through.
+struct Tally {
+    std::map<odl::rules::Blow::End, int> ends;
+    int least = 1 << 30;
+    int most = 0;
+
+    int of(odl::rules::Blow::End end) const { return ends.contains(end) ? ends.at(end) : 0; }
+};
+
+Tally tally(const odl::rules::Fights& fights, const odl::rules::Fighter& attacker, const odl::rules::Weapon& weapon,
+            const odl::rules::Fighter& target) {
+    std::minstd_rand random(1);
+    Tally all;
+    for (int i = 0; i < 10000; ++i) {
+        const auto blow = fights.blow(attacker, weapon, target, random);
+        ++all.ends[blow.end];
+        CHECK((blow.harm > 0) == (blow.end == odl::rules::Blow::End::Hit));
+        if (blow.harm > 0) {
+            all.least = std::min(all.least, blow.harm);
+            all.most = std::max(all.most, blow.harm);
+        }
+    }
+    return all;
+}
+
+bool about(int count, int expected) { return std::abs(count - expected) <= 200; }
+
+} // namespace
+
+TEST_CASE("a blow of the Collector's Edition gets through by the smaller of its two chances") {
+    using End = odl::rules::Blow::End;
+    const odl::rules::Fights fights(false);
+    odl::rules::Fighter creature;
+    creature.strike = 20;
+    odl::rules::Fighter member;
+    member.member = true;
+    member.parry = 20;
+    const odl::rules::Weapon sword{{1, 4, 1}, 0, 1};
+
+    // The chance against the parry is 50, so 51 numbers of the hundred get through, and all of them
+    // get through the armour, against which it is 68.
+    const auto warded = tally(fights, creature, sword, member);
+    CHECK(about(warded.of(End::Parried), 4900));
+    CHECK(warded.of(End::Stopped) == 0);
+    CHECK(warded.of(End::Missed) + warded.of(End::Dodged) == 0);
+    // The roll is from 2 to 5, and a creature does up to 1 less to a member.
+    CHECK(warded.least == 1);
+    CHECK(warded.most == 5);
+
+    member.parry = 0;
+    member.armour = 40;
+    const auto stopped = tally(fights, creature, sword, member);
+    CHECK(about(stopped.of(End::Parried), 3100));
+    CHECK(about(stopped.of(End::Stopped), 2800));
+    // The accuracy of the weapon counts twice against the armour: 45 in place of 40.
+    const auto aimed = tally(fights, creature, {{1, 4, 1}, 5, 1}, member);
+    CHECK(about(aimed.of(End::Stopped), 2300));
+}
+
+TEST_CASE("the Strength of a member of the Collector's Edition adds to the harm in percent, the rest as a chance") {
+    const odl::rules::Fights fights(false);
+    odl::rules::Fighter member;
+    member.member = true;
+    member.strike = 100;
+    const odl::rules::Weapon club{{0, 0, 3}, 0, 1};
+    const auto harm_with = [&](int more) {
+        member.more_harm = more;
+        const auto all = tally(fights, member, club, {});
+        return std::pair(all.least, all.most);
+    };
+    CHECK(harm_with(0) == std::pair(3, 3));
+    CHECK(harm_with(100) == std::pair(6, 6));
+    CHECK(harm_with(50) == std::pair(4, 5));
+    CHECK(harm_with(-50) == std::pair(1, 2));
+}
+
+TEST_CASE("a blow of the Steam release goes by the levels, and a creature does more harm to a member") {
+    using End = odl::rules::Blow::End;
+    const odl::rules::Fights fights(true);
+    odl::rules::Fighter creature;
+    creature.level = 2;
+    creature.strength = 10;
+    creature.dexterity = 11;
+    creature.skill = 1;
+    odl::rules::Fighter member;
+    member.member = true;
+    const odl::rules::Weapon club{{0, 0, 10}, 0, 1};
+
+    // One level above its target a creature all but never misses. Its 10 are taken times the
+    // difficulty, 1.25 to 1.75, and without armour up to 1 comes off.
+    const auto sure = tally(fights, creature, club, member);
+    CHECK(sure.of(End::Missed) < 100);
+    CHECK(sure.of(End::Dodged) == 0);
+    CHECK(sure.least == 11);
+    CHECK(sure.most == 17);
+
+    member.agility = 50;
+    CHECK(about(tally(fights, creature, club, member).of(End::Dodged), 980));
+
+    // A member six levels under a creature misses four times in ten.
+    member.dexterity = 14;
+    odl::rules::Fighter ogre;
+    ogre.level = 7;
+    const auto unsure = tally(fights, member, club, ogre);
+    CHECK(unsure.of(End::Missed) > 3700);
+    CHECK(unsure.of(End::Missed) < 4500);
+}
+
+TEST_CASE("armour of the Steam release takes up to three quarters off a blow, less from an accurate weapon") {
+    const odl::rules::Fights fights(true);
+    odl::rules::Fighter member;
+    member.member = true;
+    member.strength = 10;
+    odl::rules::Fighter armoured;
+    armoured.armour = 100;
+    // A member's blow does twice the harm now and then.
+    const auto blunt = tally(fights, member, {{0, 0, 100}, 0, 1}, armoured);
+    CHECK(blunt.least == 25);
+    CHECK(blunt.most == 50);
+    const auto keen = tally(fights, member, {{0, 0, 100}, 20, 1}, armoured);
+    CHECK(keen.least >= 80);
+    CHECK(keen.least <= 82);
+}
+
+TEST_CASE("a creature fights with the numbers of its record, which the Steam release makes tougher") {
+    odl::formats::MonsterRecord kind;
+    kind.hit_points = {2, 3, 4};
+    kind.attack = 18;
+    kind.defences = {2, 6};
+    kind.delay = 1000;
+    std::minstd_rand random(3);
+
+    const odl::rules::Fights collectors(false);
+    const auto plain = collectors.creature(kind, random);
+    CHECK(plain.level == 2);
+    CHECK(plain.strike == 18);
+    CHECK(plain.parry == 2);
+    CHECK(plain.armour == 6);
+    CHECK(!plain.member);
+    CHECK(collectors.hit_points(kind, 100, random) == 100);
+    CHECK(collectors.wait_after_a_blow(kind, random) == doctest::Approx(1.5F));
+
+    const odl::rules::Fights steam(true);
+    for (int i = 0; i < 100; ++i) {
+        const auto tough = steam.creature(kind, random);
+        CHECK(tough.level == 2);
+        CHECK((tough.agility == 5 || tough.agility == 7 || tough.agility == 10));
+        CHECK(tough.armour == tough.agility + 4);
+        CHECK(tough.strength >= 10);
+        CHECK(tough.strength <= 12);
+        CHECK(tough.dexterity >= 10);
+        CHECK(tough.dexterity <= 12);
+        CHECK(tough.skill == 1);
+        const auto hit_points = steam.hit_points(kind, 100, random);
+        CHECK((hit_points == 125 || hit_points == 150 || hit_points == 175));
+        const float wait = steam.wait_after_a_blow(kind, random);
+        CHECK(wait >= 0.5F + 1.0F / 1.75F - 0.001F);
+        CHECK(wait <= 1.3F);
+    }
+    kind.flags = odl::formats::MonsterRecord::Unscaled;
+    CHECK(steam.creature(kind, random).agility == 2);
+    CHECK(steam.hit_points(kind, 100, random) == 100);
+    CHECK(steam.wait_after_a_blow(kind, random) == doctest::Approx(1.5F));
+}
+
+TEST_CASE("a member fights with its attributes, and a creature with the dice of its weapon") {
+    odl::data::Character character;
+    character.level = 3;
+    character.attributes[Attribute::Strength] = 30;
+    character.attributes[Attribute::Dexterity] = 13;
+    character.attributes[Attribute::Agility] = 12;
+    const auto member = odl::rules::Fights(false).member(character);
+    CHECK(member.member);
+    CHECK(member.level == 3);
+    CHECK(member.strike == 13);
+    CHECK(member.parry == 1);
+    CHECK(member.more_harm == 5);
+    CHECK(member.armour == 0);
+    CHECK(member.strength == 30);
+    CHECK(member.agility == 12);
+
+    odl::data::ItemRecord sword;
+    sword.damage = {1, 4, 1};
+    sword.accuracy = 2;
+    sword.lowest_rolled_quality = 3;
+    CHECK(odl::rules::Fights(false).weapon(sword).harm == sword.damage);
+    CHECK(odl::rules::Fights(false).weapon(sword).accuracy == 2);
+    CHECK(odl::rules::Fights(false).weapon(sword).quality == 1);
+    CHECK(odl::rules::Fights(true).weapon(sword).quality == 3);
+    sword.lowest_rolled_quality = 0;
+    CHECK(odl::rules::Fights(true).weapon(sword).quality == 1);
+}
+
+TEST_CASE("the harder a blow, the longer its target reels") {
+    using odl::rules::seconds_of_reeling;
+    CHECK(seconds_of_reeling(1) == doctest::Approx(0.2F));
+    CHECK(seconds_of_reeling(3) == doctest::Approx(0.5F));
+    CHECK(seconds_of_reeling(9) == doctest::Approx(0.6F));
+    CHECK(seconds_of_reeling(27) == doctest::Approx(1.3F));
+    CHECK(seconds_of_reeling(100000) == doctest::Approx(1.5F));
 }
 
 TEST_CASE("collectors rules: a spell grows with the skill over its level and shrinks below it") {
