@@ -185,6 +185,12 @@ It goes by the time, not by the frame, in steps of a sixtieth of a second at mos
 goes equally far at any frame rate, and the mouse turns the member at once. A frame
 counts for 100 ms at most, as in the game, so that a pause of the program moves nobody far.
 
+On the overworld a prop is all that a head can meet: a jump ends under one that is over the
+middle of the member, within what it would rise in that step. A push out of a prop does not
+take a member across a wall, unless it was inside that wall by more than half its radius, as
+under a gate that came down on it. So a jump under a vault does not put it behind the wall
+that the vault stands on.
+
 Not as in the game:
 
 - The leader has the body and the speeds of one without any skill, for as long as characters

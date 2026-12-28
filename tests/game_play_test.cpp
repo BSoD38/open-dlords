@@ -640,6 +640,56 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut gate of the sewer, or under the "
+                  "vault behind it, stays where a body can be") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        // Prop 331, in a wall along x, from which a passage 1,500 wide leads on along z.
+        const formats::Vec3 gate{1074438.0F, 0.0F, 1352257.0F};
+        // Gives where the member ends, from the gate.
+        const auto runs_and_jumps = [&](const formats::Vec3& from, float heading, float seconds, float frame_time) {
+            auto save = play->save();
+            save.members.front().position = gate + from;
+            save.members.front().heading = heading;
+            play->load(save);
+            const float ground = play->leader().movement.feet().y;
+            for (int i = 0; i < static_cast<int>(seconds / frame_time); ++i) {
+                Controls::Input input;
+                input.steering.forward = true;
+                input.steering.jumps = i % 7 == 3;
+                play->advance(frame_time, input);
+            }
+            const auto feet = play->leader().movement.feet();
+            CHECK(feet.y > ground - 1024.0F);
+            return feet - gate;
+        };
+        const float towards_the_gate = 512.0F;
+        for (const float aside : {0.0F, 600.0F, -600.0F, 1200.0F, -1200.0F}) {
+            CAPTURE(aside);
+            const auto outside = runs_and_jumps({aside, 0.0F, 2500.0F}, towards_the_gate, 5.0F, frame);
+            CHECK(outside.z > 0.0F);
+            CHECK(std::abs(outside.x) < 2048.0F);
+        }
+        const auto down_the_passage = runs_and_jumps({250.0F, 0.0F, -1500.0F}, towards_the_gate, 1.5F, frame);
+        CHECK(down_the_passage.z < -3000.0F);
+        CHECK(down_the_passage.z > -8500.0F);
+        CHECK(std::abs(down_the_passage.x) < 1024.0F);
+        for (const float frame_time : {frame, 1.0F / 30.0F, 1.0F / 144.0F}) {
+            CAPTURE(frame_time);
+            const auto inside = runs_and_jumps({250.0F, 0.0F, -1500.0F}, 0.0F, 5.0F, frame_time);
+            CHECK(inside.z < 0.0F);
+            CHECK(inside.z > -1500.0F);
+            CHECK(std::abs(inside.x) < 1024.0F);
+        }
+    }
+}
+
 RELEASE_TEST_CASE("game data: the windows over the play scene take the keys while they are open, and give them back") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();

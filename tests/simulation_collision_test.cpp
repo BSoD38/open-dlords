@@ -93,6 +93,27 @@ TEST_CASE("a body goes under a lintel that it could not go under if it were lift
     CHECK(simulation::headroom(world.paths, body, {0, rest, 0}, 800.0F) == 800.0F);
 }
 
+TEST_CASE("on the overworld the head stops under a prop, and nothing else is over it") {
+    simulation::Obstacles obstacles;
+    simulation::SolidProp slab;
+    for (const auto& corner : std::initializer_list<Vec3>{
+             {-500, 2000, -500}, {500, 2000, -500}, {500, 2000, 500},
+             {-500, 500, -500}, {500, 500, 500}, {-500, 500, 500}}) {
+        slab.triangles.push_back(corner);
+    }
+    slab.radius = 800.0F;
+    obstacles.set_props(0, {slab});
+    const simulation::Paths paths([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, {}, obstacles);
+
+    // The head is at 1,600: a rise of 300 stays under the half of the slab at 2,000, and one of 400 would not.
+    CHECK(simulation::headroom(paths, body, {200, 0, -200}, 300.0F) == 300.0F);
+    CHECK(simulation::headroom(paths, body, {200, 0, -200}, 400.0F) == 0.0F);
+    CHECK(simulation::headroom(paths, body, {200, 0, -200}, -50.0F) == 0.0F);
+    // The other half goes through the body, and beside the slab the sky is open.
+    CHECK(simulation::headroom(paths, body, {-200, 0, 200}, 5000.0F) == 5000.0F);
+    CHECK(simulation::headroom(paths, body, {900, 0, 0}, 5000.0F) == 5000.0F);
+}
+
 TEST_CASE("the floor near a body is that of the level or the top of a prop, and has a slope") {
     const float lean = std::sqrt(0.5F);
     World world({{ground, {{{-lean, lean, 0}, -200.0F * lean, 3}, {{1, 0, 0}, 400, 0}}}});
@@ -137,6 +158,35 @@ TEST_CASE("a body is pushed out of what stands beside it, or has no room") {
     CHECK(simulation::out_of_the_way(world.paths, 0, body, {760, rest, 0}, {700, rest, 0}, step));
     world.obstacles.set_creature(9, body, {200, rest, 0});
     CHECK(!simulation::out_of_the_way(world.paths, 0, body, {780, rest, 700}, {780, rest, 100}, step));
+}
+
+TEST_CASE("a body is pushed across a wall only when it is well inside it") {
+    // Away from the edge of the overworld.
+    const Vec3 wall{50000, 0, 50000};
+    simulation::Obstacles obstacles;
+    simulation::SolidProp prop;
+    // So high that the body is beside one of its two triangles only.
+    for (const auto& corner : std::initializer_list<Vec3>{
+             {0, 0, -4000}, {0, 0, 4000}, {0, 20000, 4000},
+             {0, 0, -4000}, {0, 20000, 4000}, {0, 20000, -4000}}) {
+        prop.triangles.push_back(wall + corner);
+    }
+    prop.centre = wall;
+    prop.radius = 4100.0F;
+    obstacles.set_props(0, {prop});
+    const simulation::Paths paths([](const Vec3&, const simulation::Obstacles&) { return 0.0F; }, {}, obstacles);
+    const auto pushed_from = [&](float from, float to) {
+        return simulation::out_of_the_way(paths, 0, body, wall + Vec3{from, 0, 0}, wall + Vec3{to, 0, 0}, step);
+    };
+
+    const auto back = pushed_from(-400, -100);
+    REQUIRE(back);
+    check_near(*back, wall + Vec3{-body.radius, 0, 0});
+    // A step that ends behind the wall is not made good on its far side.
+    CHECK(!pushed_from(-400, 10));
+    const auto out = pushed_from(-100, 10);
+    REQUIRE(out);
+    check_near(*out, wall + Vec3{body.radius, 0, 0});
 }
 
 TEST_CASE("a door pushes a body as far as it goes, or not at all") {

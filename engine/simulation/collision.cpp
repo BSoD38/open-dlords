@@ -117,8 +117,15 @@ Vec3 slide(const Paths& paths, const Body& body, const Vec3& feet, const Vec3& b
 }
 
 float headroom(const Paths& paths, const Body& body, const Vec3& feet, float rise) {
-    if (paths.level() == nullptr || rise <= 0.0F) {
-        return std::max(rise, 0.0F);
+    if (rise <= 0.0F) {
+        return 0.0F;
+    }
+    if (paths.level() == nullptr) {
+        // shortcut: under a prop the head stops up to one rise short of it, sweep the triangles for
+        // where it touches once that shows.
+        const float head = feet.y + body.height;
+        const auto over = paths.obstacles().surface_at(feet.x, feet.z, head + rise);
+        return over && *over > head ? 0.0F : rise;
     }
     const auto head = raised(feet, body.height) * units;
     return level::sweep(*paths.level(), head, raised(head, rise * units), paths.obstacles().doors()).share * rise;
@@ -157,6 +164,14 @@ Vec3 fallen(const Paths& paths, const Vec3& feet, float drop) {
     return slide_through(paths, feet * units, {}, {0.0F, -drop * units, 0.0F}) * world_units_per_level_unit;
 }
 
+// Whether two lines cross each other, seen from above.
+bool cross_each_other(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d) {
+    const auto side = [](const Vec3& from, const Vec3& to, const Vec3& of) {
+        return (to.x - from.x) * (of.z - from.z) - (to.z - from.z) * (of.x - from.x);
+    };
+    return side(a, b, c) * side(a, b, d) < 0.0F && side(c, d, a) * side(c, d, b) < 0.0F;
+}
+
 std::optional<Vec3> out_of_the_way(const Paths& paths, std::uint32_t number, const Body& body, const Vec3& from,
                                    const Vec3& to, float highest_step) {
     const auto obstacles = paths.obstacles().around(number, body, to, highest_step, body.radius);
@@ -189,11 +204,15 @@ std::optional<Vec3> out_of_the_way(const Paths& paths, std::uint32_t number, con
         return to;
     }
     place = slide(paths, body, to, place - to, highest_step);
-    const bool worse_than_before = std::ranges::any_of(obstacles, [&](const Obstacle& obstacle) {
+    const bool refused = std::ranges::any_of(obstacles, [&](const Obstacle& obstacle) {
         constexpr float slack = 1.0F;
-        return depth_in(obstacle, place) > std::max(depth_in(obstacle, from), 0.0F) + slack;
+        const float before = depth_in(obstacle, from);
+        // Only a body that is well inside a wall is pushed across its line: out of a gate that came down on it.
+        const bool through_it =
+            before < body.radius * 0.5F && cross_each_other(from, place, obstacle.from, obstacle.to);
+        return through_it || depth_in(obstacle, place) > std::max(before, 0.0F) + slack;
     });
-    return worse_than_before ? std::nullopt : std::optional(place);
+    return refused ? std::nullopt : std::optional(place);
 }
 
 std::optional<Vec3> pushed(const Paths& paths, const Body& body, const Vec3& feet, const Vec3& by) {
