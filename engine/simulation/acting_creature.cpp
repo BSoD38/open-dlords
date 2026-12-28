@@ -263,17 +263,29 @@ std::optional<float> ActingCreature::away_from_a_blow(const Member& member, floa
     const float aside =
         std::abs(std::remainder(heading_towards(member.feet, feet) - heading, heading_units_per_turn));
     const float away = std::max(walk_.distance_to(member.feet) - record_radius_, 0.0F);
-    if (!can_be_hurt() || hidden() || !as_high || aside >= half_the_arc_of_a_blow || away > within ||
+    if (dead() || gone() || hidden() || !as_high || aside >= half_the_arc_of_a_blow || away > within ||
         !paths.sees(member.feet, member.body.height, feet, tall_)) {
         return std::nullopt;
     }
     return 2.0F * aside + away;
 }
 
-void ActingCreature::be_struck() {
-    wake();
+bool ActingCreature::be_struck() {
+    const bool struck = !script_ || script_->can_be_struck();
+    // Its script hears of every blow that cannot strike it, and of the one that provokes it.
+    if (script_ && !(struck && behaviour_.provoked)) {
+        script_->be_attacked();
+    }
+    if (!struck) {
+        return false;
+    }
     behaviour_.provoked = true;
     behaviour_.has_target = true;
+    if (!can_be_hurt()) {
+        return false;
+    }
+    wake();
+    return true;
 }
 
 void ActingCreature::choose_way(const Surroundings& around, const std::optional<Vec3>& destination) {

@@ -97,6 +97,21 @@ those that
 
 It does not matter whether the character is dormant.
 
+## Who is told of a blow
+
+A blow of a member's that meets a living character with a script raises event 0
+(`act-attack`) before anything is rolled (`0041cdc0`; Steam `00421470`): the member is
+linked, and the handler runs.
+
+- With `bflag` 2 set, no blow strikes the character (`00418600`; Steam `0041e4a0`): it takes
+  no harm, does not flinch and takes no target, and the event is raised for every blow.
+- Without it the character takes the member for its target, and the event is raised only if
+  nothing had provoked it: the member is the one who did from then on, until `passive`. This
+  goes for one that `vulnerable` keeps from harm as well.
+
+The handler is all that such a character does about a blow. That of the messenger of the
+opening has him say that he means no harm.
+
 ## Host and clients
 
 Scripts run on one machine. Where an instruction affects what a particular player sees, the
@@ -331,6 +346,8 @@ A member without one has nothing, and nothing is kept of them.
   `race` and `class` read and write that sheet. `showquest` says which quest to show.
 - `setfade` makes the character unseen or seen at once: it is not drawn, is in nobody's way
   and cannot be spoken to while unseen.
+- A blow of the member's [tells the character](#who-is-told-of-a-blow), and does nothing else
+  to one with `bflag` 2.
 
 The game shows the lines and the topics in [a window](party-movement.md#the-windows). Still
 passed over: `qa` and `priorityqa`, whose questions wait for ever, `enablelexiop` and

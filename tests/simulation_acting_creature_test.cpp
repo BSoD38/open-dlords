@@ -10,9 +10,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <random>
 #include <set>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -545,7 +547,7 @@ TEST_CASE("a blow wakes a creature and provokes a character") {
     auto made = creature_at(-1000, 300);
     made.dormant = true;
     Living asleep(made, kind_of(64));
-    asleep.creature.be_struck();
+    CHECK(asleep.creature.be_struck());
     CHECK(asleep.creature.behaviour().mode == simulation::Behaviour::goes_about);
     CHECK(asleep.creature.fights());
 
@@ -553,8 +555,33 @@ TEST_CASE("a blow wakes a creature and provokes a character") {
     held.member = member_at(-200, 300);
     held.live(1.0F);
     CHECK(!held.creature.fights());
-    held.creature.be_struck();
+    CHECK(held.creature.be_struck());
     CHECK(held.creature.fights());
+}
+
+TEST_CASE("a character's script hears of the blow that provokes it, and of each that cannot strike it") {
+    constexpr std::uint8_t end = 0x01;
+    constexpr std::uint8_t attack = 0x14;
+    constexpr std::uint8_t handle_event = 0x18;
+    constexpr std::uint8_t be_vulnerable = 0x45;
+    constexpr std::uint8_t set_bit = 0x69;
+    // Whether a blow harms it, whether it fights then, and whether its handler of blows has held it in place.
+    const auto struck = [&](std::uint8_t first, std::initializer_list<std::int32_t> words) {
+        ScriptBuilder script;
+        script.then(handle_event, {0, 40}).then(first, words).then(delay, {30000}).then(end).then(set_mode, {-1});
+        Living living(creature_at(-1000, 300), kind_of(64), script);
+        living.member = member_at(-200, 300);
+        living.live(1.0F);
+        const bool harmed = living.creature.be_struck();
+        const bool fights = living.creature.fights();
+        living.live(0.1F);
+        return std::tuple(harmed, fights, living.creature.behaviour().mode == simulation::Behaviour::stays);
+    };
+    CHECK(struck(set_bit, {1, 1}) == std::tuple(true, true, true));
+    CHECK(struck(be_vulnerable, {1}) == std::tuple(false, true, true));
+    CHECK(struck(set_bit, {2, 1}) == std::tuple(false, false, true));
+    // One that its script has set on the party already.
+    CHECK(struck(attack, {}) == std::tuple(true, true, false));
 }
 
 TEST_CASE("a long weapon does not reach somebody out of sight or high above") {

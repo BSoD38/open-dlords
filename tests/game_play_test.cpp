@@ -24,6 +24,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -710,6 +711,48 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         play->load(before_the_gate);
         CHECK(!play->leader().dead());
         CHECK(play->character().hit_points == whole);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of Fargrove take no harm of a member's "
+                  "blows, and only tell them off") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const formats::Vec3 by_the_gate{10258.0F * 102.4F - 1200.0F, 0.0F, 13418.0F * 102.4F - 1200.0F};
+        const auto struck = [&](std::int32_t script, std::string_view answer) {
+            CAPTURE(script);
+            stand_before(*play, script);
+            const auto actors = std::as_const(*play).simulation().actors();
+            const auto whom = std::ranges::find_if(actors, [&](const auto& actor) {
+                return actor.life.script() != nullptr && actor.life.script()->number() == script;
+            });
+            REQUIRE(whom != actors.end());
+            bool answered = false;
+            for (float fought = 0.0F; fought < 4.0F; fought += frame) {
+                Controls::Input input;
+                input.steering.strikes = true;
+                play->advance(frame, input);
+                const auto asides = play->asides();
+                answered = answered || std::ranges::find(asides, answer, &Play::Aside::text) != asides.end();
+            }
+            CHECK(!whom->life.behaviour().provoked);
+            CHECK(!whom->life.fights());
+            CHECK(!whom->life.dead());
+            return answered;
+        };
+        CHECK(struck(37, "I mean you no harm!"));
+        auto save = play->save();
+        save.members.front().position = by_the_gate;
+        play->load(save);
+        play->advance(frame, {});
+        CHECK(struck(87, "Do not raise your sword against me, knave!"));
+        CHECK(graphics->validation_messages() == 0);
     }
 }
 

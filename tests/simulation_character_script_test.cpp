@@ -677,6 +677,37 @@ TEST_CASE("what a character says over its head it goes on from by itself") {
     CHECK(kept.back() == Line{"b", true});
 }
 
+TEST_CASE("a character's script is told of each blow of the member's, and can have none strike it") {
+    ScriptBuilder script;
+    script.then(HandleEvent, {0, 40}).then(SetBit, {2, 1}).then(Delay, {30000}).then(End);
+    script.then(BePassive).then(Blurb, {message(0)}).then(End);
+    Running running(script, 0, 0, {{"I mean you no harm!"}, {}});
+    // Too far away to be greeted.
+    running.member = CharacterScript::Member{5000.0F, true, false};
+    CHECK(running.script.can_be_struck());
+    running.after(0.0F);
+    CHECK(!running.script.can_be_struck());
+    CHECK(!running.script.is_with_member());
+    for (int blow = 0; blow < 2; ++blow) {
+        running.behaviour.has_target = true;
+        running.script.be_attacked();
+        running.after(0.0F);
+        CHECK(running.script.take_lines() == Lines{{"I mean you no harm!", true}});
+        CHECK(!running.behaviour.has_target);
+        CHECK(running.script.is_with_member());
+        running.after(0.1F);
+        CHECK(running.script.take_lines().empty());
+    }
+
+    // One without a handler takes no notice.
+    Running silent(ScriptBuilder().then(Delay, {30000}));
+    silent.member = running.member;
+    silent.script.be_attacked();
+    silent.after(0.0F);
+    CHECK(silent.script.can_be_struck());
+    CHECK(!silent.script.is_with_member());
+}
+
 TEST_CASE("a member asks a character about what it has spoken of, and ends the conversation") {
     ScriptBuilder script;
     script.then(HandleEvent, {12, 70})

@@ -98,8 +98,10 @@ enum Function : std::uint8_t {
     Bit = 0x34,
 };
 
-// The events that a script has handlers for: the member has gone away, asks about a topic, nobody
-// is left, the member has spoken to the character, and has ended the conversation.
+// The events that a script has handlers for: a blow of the member's has met the character, the
+// member has gone away, asks about a topic, nobody is left, the member has spoken to the
+// character, and has ended the conversation.
+constexpr std::size_t attacked = 0;
 constexpr std::size_t member_gone = 1;
 constexpr std::size_t asked_about = 9;
 constexpr std::size_t nobody_left = 11;
@@ -132,7 +134,8 @@ bool never_lets_go(std::int32_t script) {
 
 // What the game answers for the distance to a target when there is none.
 constexpr std::int32_t range_without_target = 1000;
-// The bit of a character that does not listen.
+// The bits of a character that no blow strikes, and of one that does not listen.
+constexpr std::uint32_t unstruck = 1U << 2U;
 constexpr std::uint32_t deaf = 1U << 3U;
 // The party is there, and far away.
 constexpr std::int32_t party_range = 1'000'000;
@@ -184,9 +187,12 @@ void CharacterScript::update(float seconds, const Situation& situation) {
             said_goodbye_ = true;
         }
     }
+    if (std::exchange(attacked_, false) && handlers_[attacked]) {
+        link();
+        run(*handlers_[attacked], situation);
+    }
     if (std::exchange(spoken_to_, false) && handlers_[spoken_to]) {
-        left_ = left_ && linked_;
-        linked_ = true;
+        link();
         run(*handlers_[spoken_to], situation);
     }
     if (std::exchange(read_, false) && awaits_) {
@@ -225,6 +231,13 @@ void CharacterScript::update(float seconds, const Situation& situation) {
         }
     }
     mind_member(situation);
+}
+
+bool CharacterScript::can_be_struck() const { return (bits_ & unstruck) == 0; }
+
+void CharacterScript::link() {
+    left_ = left_ && linked_;
+    linked_ = true;
 }
 
 bool CharacterScript::speak(const Member& member) {

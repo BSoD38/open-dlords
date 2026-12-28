@@ -119,6 +119,10 @@ public:
     void update(float seconds, const Situation& situation);
     // The member speaks to the character. False when they are out of its reach or it does not listen.
     bool speak(const Member& member);
+    // Whether a blow can strike it. One that none can is still told of each (1.5C `00418600`).
+    bool can_be_struck() const;
+    // A blow of the member's has met it.
+    void be_attacked() { attacked_ = true; }
     // The member has read what it said last, and it goes on.
     void read_on() { read_ = waits_to_be_read(); }
     // The member asks about one of `topics`, having read what was said.
@@ -163,6 +167,8 @@ private:
     // Greets the member once they are near, and notes when they have gone away again.
     void mind_member(const Situation& situation);
     void greet();
+    // Has the member take part in what the character does, as an event of theirs does.
+    void link();
     void wait(std::size_t next, float seconds);
     // Goes on from an instruction until one suspends the script.
     void run(std::size_t from, const Situation& situation);
@@ -196,6 +202,7 @@ private:
     bool goes_ = false;
     bool alone_ = false;
     bool spoken_to_ = false;
+    bool attacked_ = false;
     bool said_goodbye_ = false;
     std::array<std::int32_t, 32> flags_{};
     std::array<std::int32_t, 8> member_flags_{};

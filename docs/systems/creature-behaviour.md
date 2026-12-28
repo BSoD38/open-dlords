@@ -124,7 +124,8 @@ was followed.
 
 A creature that is awake, in mode 0 and out for a fight looks for a target again and again
 (`004957e0`). A monster always is. A character minds nobody until something **provokes**
-it: its script (`attack`, `findtarget(-2)`), or a blow.
+it: its script (`attack`, `findtarget(-2)`), or a blow, unless its script lets [none strike
+it](npc-scripts.md#who-is-told-of-a-blow).
 
 - It notices whoever is in front of it, up to 101 degrees to either side, within 49,152 world
   units, in a clear line. Distances are between the middles of the two.

@@ -76,7 +76,9 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
 }
 
 bool Actor::be_struck(const rules::Fights& fights, const rules::Fighter& member, const rules::Weapon& weapon) {
-    life.be_struck();
+    if (!life.be_struck()) {
+        return false;
+    }
     if (const auto blow = fights.blow(member, weapon, fighter_, random_); blow.harm > 0) {
         lose(blow.harm);
     }

@@ -122,8 +122,9 @@ public:
     // the blow does not reach.
     std::optional<float> away_from_a_blow(const Member& member, float heading, float reach,
                                           const Paths& paths) const;
-    // A blow has met it: it wakes and turns on the party, whatever its script had it do.
-    void be_struck();
+    // A blow of the member's has met it (1.5C `0041cdc0`): its script is told, and it turns on the
+    // party unless no blow strikes it. False when the blow does it no harm.
+    bool be_struck();
 
 private:
     void look(float seconds, const Surroundings& around);

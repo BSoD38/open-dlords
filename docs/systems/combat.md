@@ -16,6 +16,7 @@ the code and nothing was tried in the running games.
 | Harm is done | `0041ba50` | `00427eb0` |
 | What armour takes off | none | `00426150` |
 | What resistance takes off | `00418a10` | `0041ec60` |
+| A character is told of a blow | `0041cdc0` | `00421470` |
 | The flinch | `0041b760` | `00427b00` |
 | The push | `00426890` | `00425d20` |
 | Harm round a point | `0041cf30`, `0041d300` | `0042ee40`, `0042f340` |
@@ -163,6 +164,10 @@ item, and what the attacker's radius is above 512, up to the edge of the target,
 51 degrees to each side of where the attacker faces: 144 units of angle. The two must be no
 farther apart in height than the reach, with nothing between them. Of several it meets the
 one with the least distance and twice the angle.
+
+A character with a script [is told of the blow](npc-scripts.md#who-is-told-of-a-blow) before
+anything is rolled, and one with `bflag` 2 is not struck at all. One that cannot be hurt is
+met like any other, so that a blow ends with it.
 
 ### A missile
 
@@ -378,8 +383,8 @@ ends. `odl::simulation::ActingCreature` has a creature start its blows and
 `odl::simulation::PartyMember` the member that the player leads, on the left button of the
 mouse or the key of `attack` in the settings, in the row of its way of holding
 (`odl::rules::way_of_holding`). `odl::simulation::Simulation` lands them: a
-creature's on that member, and the member's on the creature that it meets, which it provokes
-and which the member is paid for when it dies of it
+creature's on that member, and the member's on the creature that it meets, whose script it
+tells, which it provokes and which the member is paid for when it dies of it
 ([what a kill is worth](character-growth.md#what-a-kill-is-worth)).
 
 What counts so far:
