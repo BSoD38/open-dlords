@@ -8,6 +8,7 @@
 #include "prop_light_code.h"
 #include "segment_loader_code.h"
 #include "effect_code.h"
+#include "encounter_code.h"
 #include "sky_model_code.h"
 #include "sprite_kind_code.h"
 #include "temporary_directory.h"
@@ -39,6 +40,7 @@
 #include "engine/importer/pe_image.h"
 #include "engine/importer/prop_light_extraction.h"
 #include "engine/importer/effect_extraction.h"
+#include "engine/importer/encounter_extraction.h"
 #include "engine/importer/action_extraction.h"
 #include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/sprite_extraction.h"
@@ -675,6 +677,16 @@ TEST_CASE("x86 decoding") {
         std::ranges::sort(consulted);
         CHECK(consulted == std::vector<std::uint32_t>{0x402400, 0x402500, 0x402600, 0x402700, 0x402b00});
     }
+    SUBCASE("notes the tables of two-byte entries apart from those of four") {
+        // movsx edx,word [eax*2+0x402100]; mov ax,[ecx*2+0x402200]; mov eax,[ecx*4+0x402300];
+        // movsx eax,word [ebx+eax*2+0x10]; ret
+        const auto flow = x86_follow_routine(
+            image_with("0f bf 14 45 00 21 40 00 66 8b 04 4d 00 22 40 00 8b 04 8d 00 23 40 00 0f bf 44 43 10 c3"),
+            code_address);
+        CHECK(flow.whole);
+        CHECK(flow.indexed_word_tables == std::vector<std::uint32_t>{0x402100, 0x402200});
+        CHECK(flow.indexed_tables == std::vector<std::uint32_t>{0x402300});
+    }
 }
 
 namespace {
@@ -764,7 +776,11 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".text12", 0x2C000, 0x1000, effect_models, true},
                                  {".bss7", 0x2D000, 0x1000, {}, false},
                                  {".text13", 0x2E000, 0x1000, build_action_code(0x42E000, 0x42F000), true},
-                                 {".bss8", 0x2F000, test_action_memory_size, {}, false}});
+                                 {".bss8", 0x2F000, test_action_memory_size, {}, false},
+                                 {".text14", 0x2F000 + test_action_memory_size, 0x1000,
+                                  build_encounter_code(image_base + 0x2F000 + test_action_memory_size,
+                                                       test_encounters()),
+                                  true}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -1135,6 +1151,73 @@ TEST_CASE("extract_sky_models") {
         other_times.start_of_night = 2100;
         CHECK(extract_sky_models(image_with_sky(test_sky_models(), other_times)).files.empty());
         CHECK(extract_sky_models(image_with_sky({})).files.empty());
+    }
+}
+
+namespace {
+
+PeImage image_with_encounters(const odl::data::EncounterTable& table, const TestEncounterCode& shape = {}) {
+    return PeImage::parse(
+        build_pe(image_base, {{".text", 0x1000, 0x1000, build_encounter_code(code_address, table, shape), true}}));
+}
+
+} // namespace
+
+TEST_CASE("extract_encounters") {
+    using odl::importer::extract_encounters;
+    constexpr auto no_maker = "encounters: no routine in the executable makes the creatures of a random encounter";
+
+    SUBCASE("finds the tables through the routine that takes the cells in their order") {
+        CHECK(extract_encounters(image_with_encounters(test_encounters())) == test_encounters());
+        TestEncounterCode from_second_cell;
+        from_second_cell.reads_order_from_second_cell = true;
+        CHECK(extract_encounters(image_with_encounters(test_encounters(), from_second_cell)) == test_encounters());
+    }
+    SUBCASE("reads as many tables as the places name") {
+        auto fewer = test_encounters();
+        fewer.overworld.fill(1);
+        fewer.levels[2].table = 1;
+        const auto table = extract_encounters(image_with_encounters(fewer));
+        CHECK(table.tables.size() == 2);
+        CHECK(table.tables[1] == test_encounters().tables[1]);
+    }
+    SUBCASE("refuses a game without such a routine, or one that goes by other tables") {
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_code(from_hex("C3"))), no_maker, FormatError);
+        TestEncounterCode no_water;
+        no_water.reads_water_tables = false;
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(test_encounters(), no_water)), no_maker,
+                             FormatError);
+        TestEncounterCode no_quiet_boxes;
+        no_quiet_boxes.asks_for_quiet_boxes = false;
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(test_encounters(), no_quiet_boxes)), no_maker,
+                             FormatError);
+        TestEncounterCode boxed_level;
+        boxed_level.first_level_boxed = 1;
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(test_encounters(), boxed_level)), no_maker,
+                             FormatError);
+
+        auto twice_a_cell = test_encounters();
+        twice_a_cell.cell_order[4] = twice_a_cell.cell_order[5];
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(twice_a_cell)), no_maker, FormatError);
+        auto flat_box = test_encounters();
+        flat_box.empty_boxes[0].max.y = flat_box.empty_boxes[0].min.y;
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(flat_box)), no_maker, FormatError);
+        auto unknown_segment = test_encounters();
+        unknown_segment.levels[1].segment = 64;
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(unknown_segment)), no_maker, FormatError);
+    }
+    SUBCASE("refuses tables of monsters that it cannot tell apart or make sense of") {
+        constexpr auto unknown_layout = "encounters: tables of monsters laid out in a way the importer does not know";
+        auto used_first_table = test_encounters();
+        used_first_table.tables[0][0][0] = 5;
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(used_first_table)), unknown_layout, FormatError);
+        auto empty_water = test_encounters();
+        empty_water.water_tables = {};
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(empty_water)), unknown_layout, FormatError);
+        auto negative = test_encounters();
+        negative.tables[2][3][1] = 0x8000;
+        CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(negative)),
+                             "encounters: a table with a monster that makes no sense", FormatError);
     }
 }
 
@@ -2048,6 +2131,11 @@ TEST_CASE("import") {
         CHECK(effects.emitters == test_emitter_kinds());
         REQUIRE(effects.models.size() == 3);
         CHECK(effects.models[1] == Model{"HaloBlue.GR2", 14.0F, {}, {}, {}, {}});
+
+        auto encounters = test_encounters();
+        encounters.source = odl::data::SourceId::of(executable);
+        CHECK(odl::data::EncounterTable::parse(
+                  odl::formats::read_file(imported.path / odl::data::EncounterTable::file_name)) == encounters);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);

@@ -9,6 +9,7 @@
 #include "engine/data/segment_table.h"
 #include "engine/data/settings.h"
 #include "engine/data/effect_table.h"
+#include "engine/data/encounter_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
@@ -27,6 +28,7 @@
 #include "engine/importer/segment_extraction.h"
 #include "engine/importer/settings_import.h"
 #include "engine/importer/effect_extraction.h"
+#include "engine/importer/encounter_extraction.h"
 #include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/sprite_extraction.h"
 #include "engine/importer/texture_extraction.h"
@@ -67,7 +69,7 @@ struct Tables {
 using ImportedTables =
     Tables<data::ItemTable, data::SegmentTable, data::SpriteKindTable, data::ModelTable, data::ItemModelTable,
            data::TextureRules, data::BodyTable, data::PropLightTable, data::AttachmentTable, data::BodyTextureTable,
-           data::SkyModelTable, data::EffectTable, data::ActionTable>;
+           data::SkyModelTable, data::EffectTable, data::ActionTable, data::EncounterTable>;
 
 } // namespace
 
@@ -124,6 +126,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     auto sky_models = extract_sky_models(image);
     auto effects = extract_effects(image);
     effects.models = extract_effect_models(image);
+    auto encounters = extract_encounters(image);
     const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
     const auto has_known_leaves = [&](const data::Model& model) {
         return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
@@ -137,7 +140,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     ImportedTables::write(output_dir, source, std::move(items), std::move(segments), std::move(sprites),
                           std::move(models), std::move(item_models), std::move(textures), std::move(bodies),
                           std::move(prop_lights), std::move(attachments), std::move(body_textures),
-                          std::move(sky_models), std::move(effects), std::move(actions));
+                          std::move(sky_models), std::move(effects), std::move(actions), std::move(encounters));
 
     // The settings are the player's once they are there.
     if (const auto settings = output_dir / data::Settings::file_name; !fs::exists(settings)) {

@@ -1,4 +1,5 @@
 #include "byte_builder.h"
+#include "encounter_code.h"
 
 #include "engine/data/action_table.h"
 #include "engine/data/attachment_table.h"
@@ -9,6 +10,7 @@
 #include "engine/data/model_table.h"
 #include "engine/data/prop_light_table.h"
 #include "engine/data/effect_table.h"
+#include "engine/data/encounter_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/source_id.h"
 #include "engine/data/sprite_kind_table.h"
@@ -1446,5 +1448,129 @@ TEST_CASE("EffectTable file") {
         table.emitters[0].gravity = std::numeric_limits<float>::infinity();
         CHECK_THROWS_WITH_AS(table.serialize(), "effects: a kind of emitter with a number that is not finite",
                              FormatError);
+    }
+}
+
+TEST_CASE("EncounterTable file") {
+    auto table = test_encounters();
+    table.source = {8642, 0x1020304050607080ULL};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip") {
+        CHECK(file.size() == 24 + 25 + (4 + 2 * 26) + (4 + 26) + 256 + 8 + 4 * 3 + 3 * 36 + 72);
+        CHECK(EncounterTable::parse(file) == table);
+        EncounterTable bare;
+        bare.cell_order = table.cell_order;
+        CHECK(EncounterTable::parse(bare.serialize()) == bare);
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(EncounterTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(EncounterTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(EncounterTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(EncounterTable::parse(longer), "encounters: more data than the tables take", FormatError);
+        auto endless = file;
+        endless[24 + 25 + 2] = std::byte{1};
+        CHECK_THROWS_WITH_AS(EncounterTable::parse(endless), "encounters: too many boxes, levels or tables",
+                             FormatError);
+    }
+    SUBCASE("holds each cell once, boxes with sides, and places that the game and the table have") {
+        const auto refused = [](const EncounterTable& senseless, const char* why) {
+            CHECK_THROWS_WITH_AS(senseless.serialize(), why, FormatError);
+        };
+        auto twice = table;
+        twice.cell_order[0] = twice.cell_order[1];
+        refused(twice, "encounters: the cells are not taken once each");
+        auto past_the_cells = file;
+        past_the_cells[24] = std::byte{25};
+        CHECK_THROWS_WITH_AS(EncounterTable::parse(past_the_cells), "encounters: the cells are not taken once each",
+                             FormatError);
+
+        constexpr auto senseless_box = "encounters: a box that makes no sense";
+        auto inside_out = table;
+        inside_out.quiet_boxes[1].min.z = 0.0F;
+        refused(inside_out, senseless_box);
+        auto endless_box = table;
+        endless_box.empty_boxes[0].max.x = std::numeric_limits<float>::infinity();
+        refused(endless_box, senseless_box);
+        auto unknown_segment = table;
+        unknown_segment.empty_boxes[0].segment = 64;
+        refused(unknown_segment, senseless_box);
+        auto unknown_level = table;
+        unknown_level.quiet_boxes[1].level = 16;
+        refused(unknown_level, senseless_box);
+
+        constexpr auto missing_table = "encounters: a place with a table that is not there";
+        auto missing_block = table;
+        missing_block.overworld[100] = 3;
+        refused(missing_block, missing_table);
+        auto missing_level = table;
+        missing_level.levels[3].table = 3;
+        refused(missing_level, missing_table);
+        auto level_nowhere = table;
+        level_nowhere.levels[0].segment = 64;
+        refused(level_nowhere, missing_table);
+    }
+}
+
+TEST_CASE("EncounterTable gives a place its table") {
+    auto table = test_encounters();
+    constexpr float block = EncounterTable::block_size;
+
+    SUBCASE("on the overworld by the block, from the highest z down") {
+        CHECK(table.table_at(0, std::nullopt, 0.0F, 0.0F) == 1);
+        CHECK(table.table_at(0, std::nullopt, 5.0F, 15.0F * block + 5.0F) == 2);
+        CHECK(table.table_at(0, std::nullopt, 1.5F * block, 14.5F * block) == 0);
+        CHECK(table.table_at(0, std::nullopt, 15.5F * block, 100.0F) == 2);
+        // A level of the overworld's segment goes by the block it stands on.
+        CHECK(table.table_at(0, 4, 1.5F * block, 14.5F * block) == 0);
+        // Past the blocks the overworld is a segment like the others.
+        table.overworld.fill(2);
+        CHECK(table.table_at(0, std::nullopt, 16.0F * block, 0.0F) == 1);
+        CHECK(table.table_at(0, std::nullopt, 0.0F, 16.0F * block) == 1);
+    }
+    SUBCASE("elsewhere by the last entry of the segment that is for the level or for every level") {
+        CHECK(table.table_at(7, std::nullopt, 0.0F, 0.0F) == 0);
+        CHECK(table.table_at(7, 1, 0.0F, 0.0F) == 0);
+        CHECK(table.table_at(7, 2, 0.0F, 0.0F) == 2);
+        CHECK(table.table_at(7, 3, 0.0F, 0.0F) == 1);
+        CHECK(table.table_at(9, 1, 0.0F, 0.0F) == 0);
+        table.levels.push_back({7, std::nullopt, 2});
+        CHECK(table.table_at(7, 3, 0.0F, 0.0F) == 2);
+        CHECK(table.table_at(7, std::nullopt, 0.0F, 0.0F) == 2);
+    }
+    SUBCASE("takes the common monster of a row six times in ten and the rare one once") {
+        CHECK(EncounterTable::column_for(0) == 0);
+        CHECK(EncounterTable::column_for(59) == 0);
+        CHECK(EncounterTable::column_for(60) == 1);
+        CHECK(EncounterTable::column_for(89) == 1);
+        CHECK(EncounterTable::column_for(90) == 2);
+        CHECK(EncounterTable::column_for(99) == 2);
+    }
+    SUBCASE("has a table of the water for two segments and one for the others") {
+        CHECK(EncounterTable::water_table_of(44) == 0);
+        CHECK(EncounterTable::water_table_of(49) == 1);
+        CHECK(EncounterTable::water_table_of(0) == 2);
+        CHECK(EncounterTable::water_table_of(45) == 2);
+    }
+    SUBCASE("keeps a box to its level, with its low sides inside and its high sides outside") {
+        constexpr float cell = 1024.0F;
+        CHECK(any_box_holds(table.quiet_boxes, 0, std::nullopt, {10.0F * cell, -4.0F * cell, 20.0F * cell}));
+        CHECK(any_box_holds(table.quiet_boxes, 0, std::nullopt, {12.4F * cell, 3.9F * cell, 25.9F * cell}));
+        CHECK(!any_box_holds(table.quiet_boxes, 0, std::nullopt, {12.5F * cell, 0.0F, 21.0F * cell}));
+        CHECK(!any_box_holds(table.quiet_boxes, 0, std::nullopt, {11.0F * cell, 4.0F * cell, 21.0F * cell}));
+        CHECK(!any_box_holds(table.quiet_boxes, 0, std::nullopt, {11.0F * cell, 0.0F, 19.9F * cell}));
+        CHECK(any_box_holds(table.quiet_boxes, 7, 2, {0.0F, 100.0F, -2000.0F}));
+        CHECK(!any_box_holds(table.quiet_boxes, 7, 1, {0.0F, 100.0F, -2000.0F}));
+        CHECK(!any_box_holds(table.quiet_boxes, 7, std::nullopt, {0.0F, 100.0F, -2000.0F}));
+        CHECK(!any_box_holds(table.empty_boxes, 7, 2, {0.0F, 100.0F, -2000.0F}));
+        CHECK(!any_box_holds({}, 0, std::nullopt, {}));
     }
 }

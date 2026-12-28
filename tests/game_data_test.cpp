@@ -10,6 +10,7 @@
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/effect_table.h"
+#include "engine/data/encounter_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -2011,6 +2012,107 @@ RELEASE_TEST_CASE("game data: every block of the overworld builds a ground mesh,
         // The water of the overworld slopes with the ground: hardly a water quad has its corners
         // at one height.
         CHECK(level_water_quads == (steam ? 615 : 0));
+    }
+}
+
+TEST_CASE("game data: the imported encounters name monsters and levels of the game") {
+    using odl::data::EncounterTable;
+    using odl::data::SegmentTable;
+    std::vector<EncounterTable> tables;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto table = EncounterTable::parse(read_file(imported / EncounterTable::file_name));
+        const auto segments = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
+        const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
+
+        // A spiral from the middle of the square outwards.
+        CHECK(table.cell_order.front() == 12);
+        for (std::size_t i = 1; i < table.cell_order.size(); ++i) {
+            const int from = table.cell_order[i - 1];
+            const int to = table.cell_order[i];
+            CHECK(std::abs(from % 5 - to % 5) + std::abs(from / 5 - to / 5) == 1);
+        }
+
+        const auto has_place = [&](std::uint8_t segment, std::optional<std::uint8_t> level) {
+            return !level || *level <= segments.segment(segment).levels.size();
+        };
+        REQUIRE(table.quiet_boxes.size() == 4);
+        REQUIRE(table.empty_boxes.size() == 2);
+        for (const auto* boxes : {&table.quiet_boxes, &table.empty_boxes}) {
+            for (const auto& box : *boxes) {
+                CHECK(has_place(box.segment, box.level));
+                CHECK(segments.segment(box.segment).settings.has_value());
+            }
+        }
+        CHECK(table.empty_boxes[1].segment == 45);
+        CHECK(table.empty_boxes[1].level == 1);
+
+        REQUIRE(table.tables.size() == 46);
+        CHECK(table.levels.size() == 64);
+        std::set<std::uint8_t> named(table.overworld.begin(), table.overworld.end());
+        std::set<std::uint8_t> with_a_table;
+        std::multiset<std::uint8_t> without_the_level;
+        for (const auto& level : table.levels) {
+            named.insert(level.table);
+            if (level.table != 0) {
+                with_a_table.insert(level.segment);
+            }
+            if (!has_place(level.segment, level.level)) {
+                without_the_level.insert(level.segment);
+            }
+        }
+        // The list has levels that the loader reads none of.
+        CHECK(without_the_level == std::multiset<std::uint8_t>{32, 33, 39, 39});
+        // Four segments that the loader leaves to their encounters have no table: nothing is made on their land.
+        std::set<std::uint8_t> on_without_a_table;
+        for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
+            if (segments.segment(number).encounters.on && !with_a_table.contains(static_cast<std::uint8_t>(number))) {
+                on_without_a_table.insert(static_cast<std::uint8_t>(number));
+            }
+        }
+        CHECK(on_without_a_table == std::set<std::uint8_t>{1, 2, 3, 34});
+        // Table 13 is one that only an event gives a place.
+        CHECK(named.size() == 45);
+        CHECK(!named.contains(13));
+
+        const auto is_a_monster = [&](std::uint16_t number) {
+            return number < monsters.count() && !MonsterRecord::parse(monsters.record(number)).name.empty();
+        };
+        for (const auto number : named) {
+            CAPTURE(int{number});
+            // Three tables have nothing in them, for the places without creatures. Table 12 has no
+            // common monster: six rolls in ten make nothing there.
+            const bool empty = number == 0 || number == 2 || number == 3;
+            for (const auto& row : table.tables[number]) {
+                for (std::size_t column = 0; column < row.size(); ++column) {
+                    const bool none = empty || (number == 12 && column == 0);
+                    CHECK((row[column] == 0) == none);
+                    CHECK((none || is_a_monster(row[column])));
+                }
+            }
+        }
+        for (const auto& water : table.water_tables) {
+            for (const auto& row : water) {
+                CHECK(std::all_of(row.begin(), row.end(), is_a_monster));
+            }
+        }
+        // Past its blocks the overworld has the table of its own entry.
+        CHECK(table.table_at(0, std::nullopt, 17.0F * EncounterTable::block_size, 0.0F) == 1);
+        tables.push_back(table);
+    }
+    if (tables.size() == 2) {
+        // The Steam release has other monsters in five tables and nothing else changed.
+        std::vector<std::size_t> changed;
+        for (std::size_t number = 0; number < tables[0].tables.size(); ++number) {
+            if (tables[0].tables[number] != tables[1].tables[number]) {
+                changed.push_back(number);
+            }
+        }
+        CHECK(changed == std::vector<std::size_t>{14, 15, 16, 17, 20});
+        tables[1].tables = tables[0].tables;
+        tables[1].source = tables[0].source;
+        CHECK(tables[0] == tables[1]);
     }
 }
 

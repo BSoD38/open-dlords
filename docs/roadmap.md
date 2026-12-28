@@ -273,9 +273,10 @@
 - [x] Scene logic, first pass: areas, specials, switches, traps, triggers and how events
       run ([systems/scene-logic.md](systems/scene-logic.md))
 - [ ] Scene logic, second pass: the event opcodes, trap effects and disarming
-- [ ] Random encounters: the tables of the executable they are made from, and the routine
-      that makes them
-      ([formats/segment-table.md](formats/segment-table.md#the-random-encounters))
+- [x] Random encounters: the tables of the executable they are made from, and the routine
+      that makes them ([systems/random-encounters.md](systems/random-encounters.md),
+      [formats/encounter-table.md](formats/encounter-table.md); when the game decides on
+      one is in [formats/segment-table.md](formats/segment-table.md#the-random-encounters))
 - [ ] Combat, spell, skill and levelling formulas of both releases, as two rulesets
 - [ ] Save game format
 - [ ] Behaviour comparison against the original running under Wine
@@ -332,7 +333,12 @@
       weigh among what else the Steam release does otherwise, as it was not settled which
       of it is a fix: turning by the keys at once and not eased, and a lift that looks for
       its rider from 1 level unit above the feet to 32 below, not 4 below
-      ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)). Of the second
+      ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)). Another to
+      weigh, read from the code and still to be seen in the running game: a random
+      encounter in a level takes the width of its cells and its limit on bystanders from
+      the first monster's record only once a creature of the kind was made, where the Steam
+      release has loaded the monsters of the place ahead
+      ([systems/random-encounters.md](systems/random-encounters.md#the-cells)). Of the second
       kind so far: the door that crushes again and again, below
 - [ ] A view distance on the overworld longer than the game's, off unless the player asks
       for it: the viewer can already draw the ground and the water to any distance, with the

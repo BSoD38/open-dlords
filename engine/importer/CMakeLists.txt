@@ -8,6 +8,7 @@ odl_module(importer
         code.cpp
         code_search.cpp
         effect_extraction.cpp
+        encounter_extraction.cpp
         fog_colours.cpp
         import.cpp
         item_decoding.cpp

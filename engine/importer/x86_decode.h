@@ -54,6 +54,8 @@ struct X86Flow {
     // Tables of four-byte entries that an instruction indexes with a register, once for
     // each instruction that does.
     std::vector<std::uint32_t> indexed_tables;
+    // The same of tables of two-byte entries.
+    std::vector<std::uint32_t> indexed_word_tables;
     // Immediates that a CMP compares something with.
     std::vector<std::uint32_t> compared_numbers;
     // Addresses whose content a MOV loads into a 32-bit register or a CMP compares with an

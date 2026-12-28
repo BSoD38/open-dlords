@@ -1,0 +1,228 @@
+# Random encounters
+
+How the game makes creatures around the party: which monsters, how many and where. When it
+decides to make them is in
+[../formats/segment-table.md](../formats/segment-table.md#the-random-encounters), and the
+tables it draws from are in [../formats/encounter-table.md](../formats/encounter-table.md).
+Everything here was read from the Collector's Edition executable and set beside the Steam
+one, which differs where [the last section](#the-steam-release) says.
+
+| Routine | 1.5C | Steam |
+|---|---|---|
+| Decides on an encounter | `004653f0` | `0047b810` |
+| Makes the creatures | `00464540` | `0047a870` |
+| Counts the creatures made this way | `004637e0` | `004799e0` |
+| The table of a place | `00463350` | `00479430` |
+| Whether a box where no encounter starts holds the party | `00463690` | `00479840` |
+| Whether a box where none is put holds a spot | `00463540` | `004796a0` |
+| A spot on the overworld | `004641f0` | `0047a3c0` |
+| A spot in a level | `004d5b60` | `004f2fd0` |
+| Whether a spot is free | `00463bb0` | `00479d80` |
+| Whether a spot is in water | `004644d0` | `0047a6c0` |
+| A living member of the party at random | `00463f30` | `0047a100` |
+| Makes one creature | `00510720` | `005323f0` |
+
+"Random below `n`" means an integer from 0 to `n − 1`, each equally likely.
+
+## Who asks for creatures
+
+Two callers hand the routine a member of the party, a position, a monster, the
+[spawn flags](monsters-and-items.md#a-monster) of the creatures, a number of cells and a
+count.
+
+| | A random encounter | Event opcode 27 |
+|---|---|---|
+| Member | The one the encounter is for | A living member at random |
+| Position | Chosen by the routine | The event's, in world units from the origin of its level, or of the world for level −1 |
+| Monster | Drawn from the tables | The event's |
+| Spawn flags | `0x10` | The event's, and `0x10` |
+| Cells | 25 | The event's; 0 stands for 25 |
+| Count | None | The event's; 0 stands for none |
+| Set on the ground | Yes | Unless the event's last argument is not 0 |
+
+Opcode 27 is the script `@MAKEMONSTER` of `EVENTS.DCL`, "Generate Monsters": 195 triggers
+of the Collector's Edition run it, in 13 segments, 53 of them on the overworld. Its
+arguments are the monster, the position, the level, the spawn flags, the cells, the count
+and the flag that leaves the position as it is.
+
+In a network game only the host makes creatures.
+
+## Where they are put
+
+**In a level** the routine takes a [waypoint](../formats/level.md#waypoints-nvs-and-l2n) of
+the level the member is in. It starts at the waypoint nearest to the member that the member
+has a clear line to (`004d6a00`), and goes from waypoint to waypoint by their links
+(`004d58a0`), over those that creatures may use and that are 512 wide or have no width. A
+waypoint is good (`00464410`) when [its spot is free](#a-free-spot) and no living member
+within 28,672 world units of it has a [clear line](creature-behaviour.md) to it. The routine
+keeps the good waypoints that are linked to a good one, 10 at the most, and takes one of
+them at random. With none there is no encounter. The creatures face the member.
+
+**On the overworld**, and wherever the member is in no level, the spot is 36,864 world
+units from the member, in the direction it faces or else at 128, −128, −256, 256, 384, −384
+and 512 units of angle from it, of 1024 to a turn, in that order. The first is taken that
+lies at least 4,096 units inside the four by four blocks of terrain that are loaded, is
+free within 1,024 units once set on the ground, and has no member within 28,672 units. With
+none there is no encounter.
+
+A monster with [flag `0x80000`](../formats/data-tables.md#the-flags-of-a-creature), which
+can hide in the ground, comes nearer on the overworld: a second spot is looked for in the
+same way at 10,240 units, with no least distance from the members, and is taken when there
+is one and no box keeps creatures out of it.
+
+An event gives the spot itself, and the creatures face against the member's heading.
+
+Then, for both:
+
+- A spot inside one of [the boxes where none is put](../formats/encounter-table.md#the-boxes)
+  ends the encounter.
+- The spot is set on the ground, unless the event says not to.
+- Whether the spot is in water is noted, and counts only in segments 0, 44, 45, 47, 48 and
+  49. Every creature of the encounter is then put in water if the spot is, and out of it
+  otherwise.
+
+### A free spot
+
+A spot is free for a creature (`00463bb0`, with a radius of 544) when:
+
+- it is on the map, on the overworld;
+- the level there is the one the encounter is in, or there is none on the overworld, and
+  the spot is inside the level's solid;
+- on the overworld, it is not within the bounds of a prop, unless the prop has
+  [flag `0x8000000`](../formats/data-tables.md#the-flags-of-a-prop) and its path map leaves
+  room there (`00463a80`, `00463960`);
+- no object of the cells around it is in the way: a prop that collides, or a creature that
+  is not dead, within the sum of the radii and at a height near it.
+
+## Which monster
+
+A number below 100 is drawn for the column of the table: below 60 the first, below 90 the
+second, otherwise the third. Then:
+
+- **In water**, one of the four rows of [a table of the water](../formats/encounter-table.md#the-tables)
+  is drawn: table 0 in segment 44, table 1 in segment 49 and table 2 in the others.
+- **Elsewhere**, the place has [a table](../formats/encounter-table.md#the-table-of-a-place):
+  the block of the overworld, or the level of the segment. One of its six rows is drawn.
+  Table 0, or one past 45, ends the encounter.
+
+A row without a monster in the column that was drawn ends the encounter.
+
+## How many
+
+The routine first draws the *strength* of the encounter:
+
+1. 1 with two chances in three, otherwise 0.
+2. One more with one chance in ten. For an event, where that fails, one more with 9
+   chances in 100.
+3. The *size* of the party is the number of its members plus a third, rounded down, of the
+   creatures that members summoned (`00463900`).
+4. Above a size of 1, a number below 2 is added. Above 2, and again above 4, the same is
+   added one time in two.
+5. Below a [difficulty](../formats/configuration.md#gameoptdat-collectors-edition) factor
+   of 1 the strength is halved, rounded down. Above 1 it gains one.
+
+A count above 1 that an event asks for gains a number below the size of the party.
+
+Without a count, an encounter makes 12 creatures at the most. On the overworld, for a
+member of level 1 or 2, it makes at most the member's level, plus a number below 2, plus
+the member's experience divided by 500, plus a number below the number of members, plus one
+above a difficulty factor of 1: at least 1, and 12 when that sum is 12 or more. One more is
+allowed, up to 12, when the first monster is drawn as [body](../formats/body-table.md) 21,
+the rat.
+
+The creatures come in groups. For each group:
+
+1. The first creature of the monster takes the next free cell.
+2. The monster's [roll for how many come at once](../formats/data-tables.md#d6monsdat) is
+   made. If the most it can give is above 1 and the strength is above 1, one is added, and
+   a number below the strength; above a strength of 2, also a number below the strength
+   plus the number of members.
+3. The others of the group take the cells that follow, each for a living member drawn at
+   random, until the group is whole. It ends early at the count or the limit above, at the
+   last cell, and at 25 creatures made this way that are about.
+4. Above a strength of 2, the strength loses a number below 2.
+5. Without a count, the encounter ends once the groups made are more than the strength. With
+   one, it ends once that many creatures are made.
+6. Another group comes with the monster's chance for it, in percent: 10 more for each group
+   that the strength is ahead of those made, 10 fewer for each that it is behind, and no
+   change to a chance of 100 or of 0. A number below 100 has to be under it. The new group is of the monster that the record names, or
+   one time in two of the second it names. Where the chance fails, an encounter with a count
+   goes on with the same monster, and one without ends.
+
+An encounter of strength 0 is therefore one group, and one of strength 2 up to three.
+
+### The cells
+
+The creatures stand in a square of five cells by five around the spot, which is the middle
+of its middle cell. A cell is 1,280 world units wide, or the monster's radius and 256 more
+where that is larger. They take the cells in
+[the order the executable gives](../formats/encounter-table.md#the-order-of-the-cells), a
+spiral from the middle outwards.
+
+A cell is passed over when its spot, set on the ground from 512 units above, is not
+[free](#a-free-spot) or is in water where the encounter is not, or the reverse. For a
+creature after the first of a group in a level, the spot also has to have a
+[clear line](creature-behaviour.md) to the spot of the encounter. An event's number of
+cells ends the encounter at that many cells tried.
+
+The width of the cells, the rat's extra creature and the limit on bystanders below are
+taken from the first monster's record only where the game already holds it in memory: on
+the overworld always, elsewhere when a creature of the kind was made before.
+
+### Each creature
+
+- The factor that [scales a monster with the difficulty](../formats/configuration.md#gameoptdat-collectors-edition)
+  is raised for the creature by a tenth of a number below the strength plus one
+  (`00603be4`, read by `00492b60`). What it scales belongs with
+  [the formulas](../roadmap.md#phase-2-reverse-engineer-the-logic).
+- It gets flag `0x4000000`, by which the game counts the creatures made this way, and a
+  routine sets it up as one that has noticed the party (`00463880`).
+- On the overworld it joins the list of the overworld's creatures (`00530350`), so that it
+  is taken away when the party is far.
+- In a network game the host tells the others of it (`004a64b0`).
+- The name of the first creature of each group is kept in a list (`030b4d60`, 23 bytes a
+  name, counted at `006b0194`) that nothing was found to read.
+
+A monster with [flag `0x800000`](../formats/data-tables.md#the-flags-of-a-creature), a
+bystander, starts no encounter while more than two bystanders made this way are about.
+
+## The Steam release
+
+The Steam routine is the same but for this:
+
+- **The size of the party** is the number of its members, and one more with one chance in
+  five for a member above level 4. Summoned creatures do not count.
+- **The difficulty** has four factors there: 0.65, 1, 2 and 3. The strength gains one above
+  1 and one more above 2. As the host of a network game the routine goes by the setting of
+  the session instead (`0047a720`).
+- **Water** counts in segment 1 as well, which gives that segment its only encounters: it
+  has [no table for its land](../formats/encounter-table.md#the-table-of-a-place).
+- **A monster that hides in the ground** comes nearer in segments 0 to 3, not in segment 0
+  alone, and the creatures of those four segments join the list of the overworld's.
+- **Five tables** have other monsters: see
+  [the tables](../formats/encounter-table.md#the-tables).
+- **The monsters are loaded ahead.** When a block of terrain is loaded, the Steam release
+  loads every monster of the block's table and of table 2 of the water (`0047c070`); when a
+  segment with levels is, every monster of the tables of its levels and of its table of the
+  water (`0047c130`). The Collector's Edition loads a monster when the first creature of
+  its kind is made, in the middle of play.
+
+## What the code here does
+
+Nothing makes creatures at random yet: that comes with the fights of
+[Phase 3](../roadmap.md#phase-3-playable-engine). The tables are imported, and
+`odl::data::EncounterTable` answers what the game asks of them: the table of a place
+(`table_at`), the column for a number below 100 (`column_for`), the table of the water of a
+segment (`water_table_of`), and whether a box holds a position (`any_box_holds`).
+
+## Open points
+
+- The member's number that is divided by 500 (`+0xAD` of its record, 1.5C `0311d8cd`) is
+  taken for its experience. [The formulas](../roadmap.md#phase-2-reverse-engineer-the-logic)
+  settle it.
+- What the routine after the making sets up in a creature (`00463880`) was not read
+  further than its calls.
+- Whether the first group of an encounter in a level can stand out of sight of the spot:
+  only the creatures after the first of a group are held to a clear line.
+- The level's solid at a spot (`004173f0`) was taken for "inside the level" from its use,
+  not read.

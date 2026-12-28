@@ -120,6 +120,7 @@ struct Decoded {
     bool two_byte_opcode = false;
     std::uint32_t immediate = 0;
     std::optional<std::uint32_t> indexed_table;
+    std::optional<std::uint32_t> indexed_word_table;
     bool jumps_through_table = false;
     std::optional<std::uint32_t> loaded_global;
     std::optional<std::uint32_t> compared_global;
@@ -166,7 +167,11 @@ Decoded decode(const PeImage& image, std::uint32_t address) {
         if (mode != 3 && rm == 4) {
             const std::uint8_t sib = image.byte_at(at++);
             if (mode == 0 && (sib & 7) == 5) {
-                const bool index_times_four = (sib >> 6) == 2 && ((sib >> 3) & 7) != 4;
+                const bool has_index = ((sib >> 3) & 7) != 4;
+                const bool index_times_four = (sib >> 6) == 2 && has_index;
+                if ((sib >> 6) == 1 && has_index) {
+                    decoded.indexed_word_table = image.number_at(at);
+                }
                 if (index_times_four) {
                     decoded.indexed_table = image.number_at(at);
                     decoded.jumps_through_table = !decoded.two_byte_opcode && opcode == 0xFF && ((modrm >> 3) & 7) == 4;
@@ -299,6 +304,9 @@ X86Flow x86_follow_routine(const PeImage& image, std::uint32_t entry) {
             const int operation = instruction.modrm ? (*instruction.modrm >> 3) & 7 : 0;
             if (instruction.indexed_table) {
                 flow.indexed_tables.push_back(*instruction.indexed_table);
+            }
+            if (instruction.indexed_word_table) {
+                flow.indexed_word_tables.push_back(*instruction.indexed_word_table);
             }
             for (const auto& consulted : {instruction.loaded_global, instruction.compared_global}) {
                 if (consulted) {

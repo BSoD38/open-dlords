@@ -9,6 +9,7 @@
 #include "engine/data/segment_table.h"
 #include "engine/data/settings.h"
 #include "engine/data/effect_table.h"
+#include "engine/data/encounter_table.h"
 #include "engine/data/sky_model_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
@@ -524,6 +525,70 @@ int cmd_segments(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_encounters(std::span<const std::string> args) {
+    if (args.empty() || args.size() > 2) {
+        throw std::runtime_error("expected <encounters.odl> [mname.dat]");
+    }
+    using odl::data::EncounterTable;
+    const auto table = EncounterTable::parse(read_file(args[0]));
+    StringTable names;
+    if (args.size() == 2) {
+        names = StringTable::parse(read_file(args[1]));
+    }
+    const auto print_place = [](std::uint8_t segment, std::optional<std::uint8_t> level) {
+        std::cout << "  segment " << int{segment} << '\t';
+        if (level) {
+            std::cout << "level " << int{*level};
+        } else {
+            std::cout << "no level";
+        }
+    };
+    const auto print_boxes = [&](const char* title, const std::vector<odl::data::EncounterBox>& boxes) {
+        std::cout << title << '\n';
+        for (const auto& box : boxes) {
+            print_place(box.segment, box.level);
+            std::cout << "\tx " << box.min.x << " to " << box.max.x << "\ty " << box.min.y << " to " << box.max.y
+                      << "\tz " << box.min.z << " to " << box.max.z << '\n';
+        }
+    };
+    const auto print_rows = [&](const auto& rows) {
+        for (const auto& row : rows) {
+            std::cout << ' ';
+            for (const auto monster : row) {
+                const auto* name = names.find(monster);
+                std::cout << '\t' << monster << (name != nullptr ? " " + *name : "");
+            }
+            std::cout << '\n';
+        }
+    };
+
+    std::cout << "cells in the order they are taken:";
+    for (const auto cell : table.cell_order) {
+        std::cout << ' ' << int{cell};
+    }
+    print_boxes("\nno encounter starts while the party is in, cells from the level's origin:", table.quiet_boxes);
+    print_boxes("no encounter is put in:", table.empty_boxes);
+    std::cout << "tables of the overworld's blocks, from the highest z down:\n";
+    for (std::size_t block = 0; block < table.overworld.size(); ++block) {
+        std::cout << (block % EncounterTable::blocks_per_side == 0 ? "  " : " ") << int{table.overworld[block]}
+                  << ((block + 1) % EncounterTable::blocks_per_side == 0 ? "\n" : "");
+    }
+    std::cout << "tables of the levels, the last that fits a place:\n";
+    for (const auto& level : table.levels) {
+        print_place(level.segment, level.level);
+        std::cout << (level.level ? "" : " or any") << "\ttable " << int{level.table} << '\n';
+    }
+    for (std::size_t number = 1; number < table.tables.size(); ++number) {
+        std::cout << "table " << number << ", a line for each of 6 rolls: 60%, 30%, 10%\n";
+        print_rows(table.tables[number]);
+    }
+    for (std::size_t number = 0; number < table.water_tables.size(); ++number) {
+        std::cout << "water table " << number << ", a line for each of 4 rolls: 60%, 30%, 10%\n";
+        print_rows(table.water_tables[number]);
+    }
+    return 0;
+}
+
 int cmd_sprites(std::span<const std::string> args) {
     if (args.size() != 1) {
         throw std::runtime_error("expected <sprites.odl>");
@@ -923,6 +988,8 @@ constexpr Command commands[] = {
     {"items", "<items.odl> [iname.dat]", "List an imported item table", cmd_items},
     {"item", "<items.odl> <number>", "Print every field of one item", cmd_item},
     {"segments", "<segments.odl>", "List the segments, fog colours and daylight of an imported segment table", cmd_segments},
+    {"encounters", "<encounters.odl> [mname.dat]",
+     "List the boxes, the tables of the places and the tables of monsters of the random encounters", cmd_encounters},
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
     {"actions", "<actions.odl>", "List what creatures play for each action of an imported table", cmd_actions},
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",

@@ -399,8 +399,8 @@ Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
     bystanders](data-tables.md#the-flags-of-a-creature).
   - In segment 0, for a member of level 1 or 2: no more of them fight than the member has
     levels.
-  - The party is in none of the boxes that a table of the executable gives for the level
-    (`00615028`, read by `00463690`).
+  - The party is in none of [the boxes](encounter-table.md#the-boxes) that a table of the
+    executable gives for the level (`00615028`, read by `00463690`).
   - Where n of them that fight are still about: a number drawn below (8 − members) × n is
     0, which is one chance in that product. The number of members of the party is
     `0319efe4`, 8 at the most.
@@ -408,10 +408,10 @@ Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
     35 in a level, and on the terrain below four times (15 − members), which is 56 for a
     party of one and 28 for one of eight.
 
-  `00464540` makes the creatures. Two more tables of the executable belong to it: one that
-  gives a level of a segment its table of encounters (`006154c8`) and one that was not read
-  (`00615ef0`). The rest is then number 4, and the wait 0. The Steam routine has the same
-  tests with the same numbers.
+  `00464540` makes the creatures: [random-encounters.md](../systems/random-encounters.md)
+  has how, and [encounter-table.md](encounter-table.md) the tables of the executable that
+  it draws them from. The rest is then number 4, and the wait 0. The Steam routine has the
+  same tests with the same numbers.
 - The routine that moves the party (`00442420`) adds up how far it went (`006a3574`). Past
   number 2 it starts again from 0 and calls the encounter routine in a way that passes
   over the wait.
@@ -439,17 +439,20 @@ An event can change the flag and the tables: [opcode
 104](scene-tables.md#event-scripts-eventsdcl-and-eventscod) of `EVENTS.DCL`, whose script is
 `@SETGENENCSTATUS`, "Set Gen Enc Status and Table#". Its first argument turns the encounters
 on with 1 and off with 0, and −1 leaves them as they are; the second, unless it is −1, is
-written into the table of `006154c8` for the level that the third names, or for every level
-of the segment when that is −1 (`00463310`). Nine triggers of each release run it. The
-engine does not run it yet, and has no encounters to turn off: they are [for
-later](../roadmap.md#phase-2-reverse-engineer-the-logic).
+written into [the list of the levels' tables](encounter-table.md#the-table-of-a-place)
+(`006154c8`) for the level that the third names, or for every level of the segment when
+that is −1 (`00463310`). Nine triggers of each release run it. The engine does not run it
+yet, and has no encounters to turn off: they come with the fights of
+[Phase 3](../roadmap.md#phase-3-playable-engine).
 
 The game keeps the flag and the four numbers with the state of the segment. The routine
 that writes a segment's own state file when the party leaves it, and for a saved game
 (`00515f20`), ends in one that writes the segment's number and then these five (`00515020`,
 Steam `00538860`); the one that reads the file (`00515fd0`) reads them back (`005156b0`,
 Steam `00538ed0`). The loader reads that file after its own stores. So what an event or a
-pick-up has changed holds when the party comes back, and in a saved game.
+pick-up has changed holds when the party comes back, and in a saved game. The tables that
+an event gave the levels are kept apart, and [only those of two
+segments](encounter-table.md#the-table-of-a-place) come back from a saved game.
 
 ### Settings that are not imported
 

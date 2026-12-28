@@ -260,6 +260,7 @@ read so far:
 | 14, 15 | Enable, disable an area | area |
 | 16, 17 | Enable, disable a switch | switch |
 | 25 | Store a weather, from clear to rain and snow, that [nothing reads](../systems/sky-drawing.md#the-steam-releases-sky-of-models) | weather |
+| 27 | [Make creatures](../systems/random-encounters.md#who-asks-for-creatures) at a spot, as a random encounter does | monster, x, y, z, level, spawn flags, cells, count, 0 for a spot set on the ground |
 | 35, 36 | Open, shut two doors together | door, door, speed, waypoint, sound |
 | 37 | [Wake](../systems/creature-behaviour.md#waking) dormant creatures | up to four object ids, 0 for none |
 | 41 | [Change a prop](../systems/carried-emitters.md#an-event-changes-a-prop): show or hide it, stop or start its emitter, fade it and more | prop, change, value, second number |
