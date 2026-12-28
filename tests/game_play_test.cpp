@@ -757,7 +757,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of F
 }
 
 RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins of the opening dead with the "
-                  "weapon of its kit, and earns what they are worth") {
+                  "weapon of its kit, which bleed, reel and fall of its blows, and earns what they are worth") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -786,15 +786,28 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         };
         REQUIRE(dead() == 0);
         constexpr std::size_t goblin = 20;
+        // A goblin advances on somebody with its whole body, and holds nothing over it.
+        const auto& stalks = game.tables.actions.plays(level::creature_action::stalk, goblin);
+        REQUIRE(stalks.size() == 1);
+        CHECK(stalks.front().way == data::ActionTable::Way::Loop);
+        CHECK(stalks.front().animation == std::optional<std::uint8_t>(46));
         // The animations of its row of three swings, and of the two chops of a goblin.
         std::set<int> swung;
         std::set<int> chopped;
-        const auto over = [](const model::Playback* playback) {
-            const auto* layer = playback != nullptr ? playback->find(model::Playback::Role::Over) : nullptr;
+        using Role = model::Playback::Role;
+        const auto layer_of = [](const model::Playback* playback, Role role) {
+            return playback != nullptr ? playback->find(role) : nullptr;
+        };
+        const auto over = [&](const model::Playback* playback) {
+            const auto* layer = layer_of(playback, Role::Over);
             return layer != nullptr ? int{layer->number} : -1;
         };
+        // What the goblins do with their whole bodies, since when each lies on its back, and whose blood shows.
+        std::set<int> done;
+        std::vector<std::optional<double>> fell(actors.size());
+        std::set<std::uint32_t> bled;
         float fought = 0.0F;
-        for (; dead() < 2; fought += frame) {
+        for (; dead() < 3; fought += frame) {
             REQUIRE(fought < 240.0F);
             // It turns to the nearest goblin that lives and swings.
             const auto& leader = play->leader();
@@ -815,16 +828,60 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
             }
             play->advance(frame, input);
             swung.insert(over(&play->leader().playing()));
-            for (const auto& actor : actors) {
-                if (actor.creature.body == goblin) {
-                    chopped.insert(over(actor.playing()));
+            for (std::size_t i = 0; i < actors.size(); ++i) {
+                const auto& actor = actors[i];
+                if (actor.creature.body != goblin) {
+                    continue;
+                }
+                chopped.insert(over(actor.playing()));
+                // None holds an animation over its body: one that did would be seen in it whatever else it does.
+                CHECK(layer_of(actor.playing(), Role::Held) == nullptr);
+                const auto* base = layer_of(actor.playing(), Role::Base);
+                if (base == nullptr) {
+                    continue;
+                }
+                done.insert(base->number);
+                if (actor.life.dead() && actor.is_seen()) {
+                    CHECK((base->number == 50 || base->number == 51 || base->number == 55 || base->number == 56));
+                }
+                constexpr int on_its_back = 41;
+                if (base->number == on_its_back) {
+                    fell[i] = base->started;
+                }
+                // One on its back starts no chop for 1.75 seconds.
+                const auto* chop = layer_of(actor.playing(), Role::Over);
+                if (fell[i] && chop != nullptr && chop->started > *fell[i]) {
+                    CHECK(chop->started - *fell[i] >= 1.75 - 2.0 * double{frame});
+                }
+            }
+            REQUIRE(play->effects() != nullptr);
+            for (const auto& effect : play->effects()->launched()) {
+                const bool is_blood = std::ranges::find(simulation::kinds_of_blood, effect.kind.number) !=
+                                      simulation::kinds_of_blood.end();
+                if (is_blood && effect.bound.target) {
+                    bled.insert(*effect.bound.target);
                 }
             }
         }
+        // A light blow shows over its body as well.
+        constexpr int winces = 42;
         swung.erase(-1);
+        swung.erase(winces);
         chopped.erase(-1);
         CHECK(swung == std::set<int>{175, 176, 177});
         CHECK(chopped == std::set<int>{121, 122});
+        // They take a blow, are thrown on their backs, and die in either way.
+        constexpr int takes_a_blow = 40;
+        constexpr int falls = 41;
+        CHECK(done.contains(takes_a_blow));
+        CHECK(done.contains(falls));
+        CHECK((done.contains(50) || done.contains(51)));
+        CHECK(std::ranges::any_of(fell, [](const auto& when) { return when.has_value(); }));
+        // The leader bleeds as well as the goblins that died.
+        CHECK(bled.contains(level::first_party_member));
+        CHECK(std::ranges::count_if(actors, [&](const auto& actor) {
+                  return actor.life.dead() && bled.contains(actor.creature.number);
+              }) == dead());
         CHECK(play->character().experience > 0);
         CHECK(play->character().points - before_the_gate.members.front().character->points ==
               (game.install.is_steam_release() ? 0 : play->character().experience));

@@ -25,6 +25,15 @@ namespace odl::simulation {
 // doors, and what the scene logic makes of them. Whatever it is made from has to outlive it.
 class Simulation {
 public:
+    // The effect that somebody shows who is hurt: its kind, from where to where it is launched, and the
+    // number of the creature that it stays with.
+    struct Blood {
+        std::uint8_t kind = 0;
+        formats::Vec3 from;
+        formats::Vec3 to;
+        std::uint32_t creature = 0;
+    };
+
     // Of a level, `number` being its number in the segment. `events` is null where the segment has none.
     Simulation(const formats::LevelBsp& bsp, const formats::LevelNavigation& navigation, level::MovingDoors doors,
                std::uint32_t number, WorldFlags& flags, SceneEvents* events);
@@ -75,6 +84,8 @@ public:
     // update. The scene has what is drawn and what is solid of them follow.
     formats::Vec3 prop_offset(std::uint32_t object) const;
     std::span<const std::uint32_t> walked_props() const { return walked_props_; }
+    // Of those hurt with the last update.
+    std::span<const Blood> blood() const { return blood_; }
 
     std::span<Actor> actors() { return actors_; }
     std::span<const Actor> actors() const { return actors_; }
@@ -93,6 +104,7 @@ private:
     // The blow of a creature lands, and that of the leader.
     void strike(Actor& actor);
     void strike_ahead();
+    void show_blood(std::uint8_t kind, std::uint32_t creature, const formats::Vec3& feet, float tall, float heading);
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                    const formats::Vec3& by);
@@ -119,6 +131,7 @@ private:
     std::vector<ActiveProp> props_;
     std::vector<std::pair<std::uint32_t, bool>> shown_props_;
     std::vector<std::uint32_t> walked_props_;
+    std::vector<Blood> blood_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
     std::optional<PartyMember> leader_;

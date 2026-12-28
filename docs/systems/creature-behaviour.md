@@ -147,10 +147,11 @@ and thinks again once a second. If it has no way to a target more than 24,576 un
 forgets them; if they are nearer, it looks for a way again half a second later. A character
 that its script sends somewhere goes there first, unless it is provoked.
 
-**Pace.** From 4,096 units away it runs. Within 1,536 it walks, and does not run again for
-four seconds. As it walks up to its target it stalks, action 17, for which only seven bodies
-have an animation of their own. One that never runs, by flag `0x08` of its record, stalks
-within 4,096 units, 14 large bodies within 8,192, and walks when it is farther away.
+**Pace.** From 4,096 units away it runs. Within 1,536 it walks, and does not run again for four
+seconds. As it walks up to its target it stalks: its movement is of kind 17, for which the game
+asks for state 63, the advance of a fight, animation 46 (`00497f80`, Steam `004b2f90`). A body
+without that animation walks. One that never runs, by flag `0x08` of its record, stalks within
+4,096 units, 14 large bodies within 8,192, and walks when it is farther away.
 
 **How near.** It stops where it could strike (`0053ae90`): the distance seen from above is
 less than its radius and 0.75 of the other's, each taken as 512 at least, and the reach of
@@ -266,18 +267,12 @@ table](../formats/data-tables.md) has rolled (`00492b60`). A roll of 32,500 or m
 [door](party-movement.md#doors) and [the blows of the member](combat.md#what-the-code-here-does)
 that the player leads take some away here.
 
-One that is hurt flinches (`0041ba50`), which is action 76. It stands still for
+One that is hurt [flinches](combat.md#the-flinch) (`0041ba50`, `0041b760`), which is action
+11, and stands still for as long as it reels. The blow that it had on its way does not land.
+A few bodies are thrown on their backs instead, which is action 76.
 
-```
-0.02 × (5 × n + 5, 15 or 45) seconds
-```
-
-where `n` is how often the loss can be divided by three before nothing is left, 6 at most
-(`0041b760`), and the second number goes with an `n` under 2, under 4 and from there on.
-Within three seconds of the last time it only flinches when it lost more than a random number
-below what it has left, plus 2.
-
-One without hit points dies, with action 12, and is gone five seconds later. Nothing collides
+One without hit points dies, with action 12, lets go of what it holds over its body, and is
+gone five seconds later. Nothing collides
 with a dead one. The script instruction `vulnerable` with an operand other than 0 has a
 character lose none (`004cd452`), the other way round from its name, and so has [an
 instruction of an event](event-instructions.md#what-cannot-be-hurt).

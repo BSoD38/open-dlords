@@ -113,6 +113,10 @@ public:
     const odl::simulation::Simulation& simulation() const {
         return level_ != nullptr ? level_->simulation() : *overworld_->simulation();
     }
+    // What is launched where the party is. Null on a level that shows none.
+    const odl::scene::Effects* effects() const {
+        return level_ != nullptr ? level_->effects() : &overworld_->effects();
+    }
     // The level that the party is on. Null on the overworld.
     const odl::assets::Level* level() const { return level_ != nullptr ? &level_->level() : nullptr; }
 

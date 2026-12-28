@@ -209,9 +209,9 @@ the spell that the weapon carries. A shot or thrown item that lands does the sam
 A creature with status 28 that blocks a blow hurts the one that struck, which shows kind 95
 on it.
 
-**A creature that is hurt** (`0041ba50`) shows a kind 212 units in front of its body, by a
-number in its record: 107 for 0, 108 for 1, 112 for 2, and nothing for any
-other. Four causes of harm show nothing.
+**A creature that is hurt** (`0041ba50`) shows a kind three quarters up its body and 212
+units in front of it, by a number in its record: 107 for 0, 108 for 1, 112 for 2, and nothing
+for any other. A member of the party shows 107. Four causes of harm show nothing.
 
 **A creature that dies** queues kind 113 for the moments its body comes down, for some
 kinds of creature: once or twice, between 0.75 and 4.03 seconds later. One kind of monster

@@ -454,6 +454,11 @@ void LevelScene::advance(float seconds, const glm::dvec3& camera, const std::opt
         play(moving_monsters_);
     }
     simulation_->update(seconds, seconds_, member);
+    for (const auto& blood : simulation_->blood()) {
+        if (effects_) {
+            effects_->launch(effects::EffectKind{blood.kind}, blood.from, blood.to, {{}, blood.creature});
+        }
+    }
     for (const auto& monster : acting_monsters_) {
         place(monster);
     }

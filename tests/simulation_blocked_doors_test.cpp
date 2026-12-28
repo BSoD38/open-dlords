@@ -227,9 +227,9 @@ TEST_CASE("a door hurts a creature twice a second at most, which flinches, unles
     namespace action = level::creature_action;
     auto actions = no_actions();
     actions.actions[action::flinch].plays = {
-        {data::ActionTable::Way::Once, 76, 76, std::nullopt, 0.0F, 0.0F}};
+        {data::ActionTable::Way::Once, 40, 40, std::nullopt, 0.0F, 0.0F}};
     model::AnimationSet animations;
-    animations.animations[76].duration = 0.3F;
+    animations.animations[40].duration = 0.3F;
     const auto bsp = solid_level({{ground}});
     const simulation::Obstacles obstacles;
     const simulation::Paths paths(bsp, {}, obstacles);
@@ -259,6 +259,8 @@ TEST_CASE("a door hurts a creature twice a second at most, which flinches, unles
             actor.crush(false);
         }
         CHECK(!actor.life.dead());
+        CHECK(actor.take_blood() == (can_be_hurt ? std::optional<std::uint8_t>(107) : std::nullopt));
+        CHECK(!actor.take_blood());
         live(frame);
         CHECK((actor.playing() != nullptr) == can_be_hurt);
         for (int i = 0; i < 4; ++i) {
@@ -268,8 +270,10 @@ TEST_CASE("a door hurts a creature twice a second at most, which flinches, unles
         CHECK(actor.life.dead() == can_be_hurt);
     }
 
-    // Of a creature with hit points to spare a second blow at once takes too little to flinch at.
+    // Of a creature with hit points to spare a second blow at once takes too little to flinch at. Its kind
+    // shows nothing when it is hurt.
     kind.hit_points.base = 30000;
+    kind.blood = 3;
     simulation::Actor giant(creature, kind, std::nullopt, actions);
     giant.start(animations, 0.0F, now);
     int flinches = 0;
@@ -282,6 +286,7 @@ TEST_CASE("a door hurts a creature twice a second at most, which flinches, unles
         giant.update(0.6F, now, paths, 1, flags, std::nullopt);
     }
     CHECK(flinches == 1);
+    CHECK(!giant.take_blood());
 }
 
 TEST_CASE("a door that rotates waits until nobody is in its way") {

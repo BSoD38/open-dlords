@@ -11,8 +11,12 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <cmath>
+#include <cstddef>
 #include <map>
+#include <optional>
 #include <random>
+#include <set>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -288,6 +292,8 @@ TEST_CASE("a member waits by its Agility after a blow, swings quicker with its l
     for (const bool steam : {false, true}) {
         const odl::rules::Fights fights(steam);
         CHECK(fights.wait_after_a_blow(character) == doctest::Approx(0.61F));
+        CHECK(fights.most_hit_points(character) ==
+              (steam ? odl::rules::steam::most_hit_points({0, 0}, 5, 0) : odl::rules::collectors::most_hit_points(0)));
         CHECK(fights.quickness_of_swings(character, 0) == doctest::Approx(steam ? 1.1F : 1.0F));
         // Two daggers are slower.
         CHECK(fights.quickness_of_swings(character, 3) == doctest::Approx(steam ? 0.88F : 1.0F));
@@ -299,13 +305,66 @@ TEST_CASE("a member waits by its Agility after a blow, swings quicker with its l
     }
 }
 
-TEST_CASE("the harder a blow, the longer its target reels") {
-    using odl::rules::seconds_of_reeling;
-    CHECK(seconds_of_reeling(1) == doctest::Approx(0.2F));
-    CHECK(seconds_of_reeling(3) == doctest::Approx(0.5F));
-    CHECK(seconds_of_reeling(9) == doctest::Approx(0.6F));
-    CHECK(seconds_of_reeling(27) == doctest::Approx(1.3F));
-    CHECK(seconds_of_reeling(100000) == doctest::Approx(1.5F));
+TEST_CASE("the harder a blow, the worse and the longer its target reels, by the measure of each release") {
+    using odl::rules::Fights;
+    using odl::rules::Harm;
+    using How = odl::rules::Reeling::How;
+    // Each way that it comes out over many rolls, with its milliseconds.
+    using Ways = std::set<std::pair<std::optional<How>, long>>;
+    std::minstd_rand random(1);
+    // Of a human body, unless another is given.
+    const auto ways = [&](bool steam, const Harm& harm, bool shaken = false, std::size_t body = 30) {
+        Ways seen;
+        for (int i = 0; i < 200; ++i) {
+            const auto reeling = Fights(steam).reeling(harm, shaken, body, random);
+            seen.insert(reeling ? std::pair{std::optional(reeling->how), std::lround(reeling->seconds * 1000.0F)}
+                                : std::pair{std::optional<How>(), 0L});
+        }
+        return seen;
+    };
+    const Ways steadily{{std::nullopt, 0}};
+
+    SUBCASE("the Collector's Edition, by how often the harm divides by 3") {
+        const auto of = [&](std::int32_t lost) { return ways(false, {lost, 1000, 1000}); };
+        CHECK(of(2) == Ways{{How::Lightly, 200}});
+        CHECK(of(3) == Ways{{How::Lightly, 300}, {How::Plainly, 500}});
+        CHECK(of(9) == Ways{{How::Plainly, 600}, {How::Hard, 1200}});
+        CHECK(of(27) == Ways{{How::Hard, 1300}});
+        CHECK(of(100000) == Ways{{How::Hard, 1500}});
+        // One hurt a moment before reels of what is much for the hit points that it has left alone.
+        CHECK(ways(false, {2, 1000, 1000}, true) == steadily);
+        CHECK(ways(false, {1003, 1000, 5000}, true) == Ways{{How::Hard, 1500}});
+        CHECK(Fights(false).seconds_shaken() == 3.0F);
+    }
+    SUBCASE("the Steam release, by the twentieths of its most hit points") {
+        const auto of = [&](std::int32_t lost) { return ways(true, {lost, 50, 100}); };
+        CHECK(of(9) == steadily);
+        CHECK(of(10) == Ways{{How::Lightly, 300}});
+        CHECK(of(15) == Ways{{How::Plainly, 600}});
+        CHECK(of(20) == Ways{{How::Plainly, 700}, {How::Hard, 1300}});
+        CHECK(of(25) == Ways{{How::Hard, 1400}});
+        CHECK(of(99) == Ways{{How::Hard, 1500}});
+        CHECK(ways(true, {99, 50, 100}, true) == steadily);
+        CHECK(Fights(true).seconds_shaken() == 0.1F);
+    }
+    SUBCASE("a blow that is not the lightest throws a goblin on its back one time in two, and a hard one a borloth") {
+        constexpr std::size_t borloth = 73;
+        for (const bool steam : {false, true}) {
+            CAPTURE(steam);
+            const Harm light{steam ? 10 : 2, 1000, 100};
+            const Harm harder{steam ? 15 : 3, 1000, 100};
+            const Harm hard{steam ? 20 : 27, 1000, 100};
+            for (const std::size_t goblin : {20U, 31U, 155U}) {
+                CAPTURE(goblin);
+                CHECK(ways(steam, harder, false, goblin).contains({How::ThrownDown, 1750}));
+                CHECK(ways(steam, harder, false, goblin).size() > 1);
+                CHECK(ways(steam, light, false, goblin).contains({How::ThrownDown, 1750}) == steam);
+            }
+            CHECK(ways(steam, hard, false, borloth).contains({How::ThrownDown, 4000}));
+            CHECK(ways(steam, harder, false, borloth) == ways(steam, harder));
+            CHECK(ways(steam, harder) == ways(steam, harder, false, 41));
+        }
+    }
 }
 
 TEST_CASE("collectors rules: a spell grows with the skill over its level and shrinks below it") {

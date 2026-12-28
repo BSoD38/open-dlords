@@ -511,6 +511,82 @@ TEST_CASE("a member swings in the row of its way of holding, and each blow lands
     CHECK(is(swung[5], 175, 0.43F, 256.0F));
 }
 
+TEST_CASE("a light blow keeps a member from striking and shows over what it does, and a hard one stops it") {
+    using Way = data::ActionTable::Way;
+    using Role = model::Playback::Role;
+    namespace action = level::creature_action;
+    constexpr float wait = 0.5F;
+    data::ActionTable table;
+    table.actions.resize(200);
+    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::walk].plays = {{Way::Loop, 1, 1, std::nullopt, 0.0F, 0.0F}};
+    table.actions[101].plays = {{Way::Over, 175, 175, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::wince].plays = {{Way::Over, 42, 42, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::stagger].plays = {{Way::Once, 43, 43, std::uint8_t{0}, 0.0F, 0.0F}};
+    const World world({ground});
+    const rules::Fights fights(false);
+    data::Character character;
+    character.hit_points = 1000;
+    simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table);
+    member.character = &character;
+    CHECK(member.animations().contains(42));
+    CHECK(member.animations().contains(43));
+    model::AnimationSet set;
+    for (const auto number : member.animations()) {
+        set.animations[number].duration = 0.5F;
+    }
+    double now = 0.0;
+    member.start(set, now);
+    const auto blow_lands_within = [&](float seconds, const Steering& steering = {}) {
+        bool lands = false;
+        for (float left = seconds; left > frame / 2.0F; left -= frame) {
+            now += frame;
+            member.update(frame, now, steering, world.paths);
+            lands = member.take_blow() || lands;
+        }
+        return lands;
+    };
+    const auto plays = [&](Role role) {
+        const auto* played = member.playing().find(role);
+        return played != nullptr ? static_cast<int>(played->number) : -1;
+    };
+
+    // The swing of an empty hand lands after 0.65 seconds, unless harm comes first: here such as divides
+    // by 3 once, with which it walks on.
+    member.strike(wait, 1.0F);
+    CHECK(!blow_lands_within(0.3F));
+    member.lose(2, fights);
+    CHECK(character.hit_points == 998);
+    auto from = member.movement.feet();
+    CHECK(!blow_lands_within(0.1F, forward()));
+    CHECK(plays(Role::Over) == 42);
+    CHECK(plays(Role::Base) == 1);
+    CHECK(length(member.movement.feet() - from) > 10.0F);
+    CHECK(!blow_lands_within(1.0F));
+
+    // For 0.2 seconds after such a blow it does not swing.
+    blow_lands_within(3.0F);
+    member.lose(2, fights);
+    member.strike(wait, 1.0F);
+    CHECK(!blow_lands_within(1.0F));
+    member.strike(wait, 1.0F);
+    CHECK(blow_lands_within(0.7F));
+
+    // Harm that divides by 3 four times stops it for 1.3 seconds.
+    blow_lands_within(3.0F);
+    member.strike(wait, 1.0F);
+    CHECK(!blow_lands_within(0.3F));
+    member.lose(27, fights);
+    from = member.movement.feet();
+    CHECK(!blow_lands_within(frame, forward()));
+    CHECK(plays(Role::Base) == 43);
+    member.strike(wait, 1.0F);
+    CHECK(!blow_lands_within(1.2F, forward()));
+    CHECK(length(member.movement.feet() - from) < 1.0F);
+    blow_lands_within(0.3F, forward());
+    CHECK(length(member.movement.feet() - from) > 10.0F);
+}
+
 TEST_CASE("what a member plays follows from how it moves") {
     using Way = data::ActionTable::Way;
     namespace action = level::creature_action;

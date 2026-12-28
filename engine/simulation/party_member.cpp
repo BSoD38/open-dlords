@@ -25,8 +25,6 @@ constexpr std::size_t more_milliseconds_until_idle = 2000;
 // The actions that pass the time, in the order of a row; after a row comes either of the two at random
 // (1.5C `00490760`).
 constexpr std::array<std::array<std::size_t, 4>, 2> idles{{{32, 37, 33, 39}, {38, 33, 32, 39}}};
-// Within this of the last time, only what is much for it makes it reel again (1.5C `0041ba50`).
-constexpr float time_of_steadiness = 3.0F;
 // The game passes over these two for one with an empty hand.
 constexpr bool needs_a_full_hand(std::size_t idle) {
     return idle == 37 || idle == 38;
@@ -79,9 +77,9 @@ PartyMember::PartyMember(std::size_t body, const formats::Vec3& feet, float head
       animations_(&no_animations), until_idle_(least_time_until_idle) {}
 
 std::set<std::uint8_t> PartyMember::animations() const {
-    std::set<std::size_t> does{action::stand,     action::walk, action::run,  action::step_right, action::step_left,
-                               action::step_back, action::jump, action::land, action::swim,       action::land_hard,
-                               action::fall,      action::flinch, action::die};
+    std::set<std::size_t> does{action::stand,     action::walk,   action::run,   action::step_right, action::step_left,
+                               action::step_back, action::jump,   action::land,  action::swim,       action::land_hard,
+                               action::fall,      action::flinch, action::wince, action::stagger,    action::die};
     for (const auto& row : idles) {
         does.insert(row.begin(), row.end());
     }
@@ -129,7 +127,9 @@ std::size_t PartyMember::action_now() const {
     return action::stand;
 }
 
-void PartyMember::lose(std::int32_t hit_points) {
+// 1.5C `0041b760`: a light blow only keeps it from striking, and shows over what it does.
+void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights) {
+    using How = rules::Reeling::How;
     if (character == nullptr || dead() || hit_points <= 0) {
         return;
     }
@@ -138,12 +138,20 @@ void PartyMember::lose(std::int32_t hit_points) {
         until_blow_.reset();
         return;
     }
-    const auto left = static_cast<std::size_t>(character->hit_points);
-    if (until_reels_readily_ <= 0.0F || hit_points > static_cast<std::int32_t>(random_below(random_, left)) + 2) {
-        reels_ = true;
-        until_recovered_ = std::max(until_recovered_, rules::seconds_of_reeling(hit_points));
+    const bool shaken = std::exchange(until_steady_, fights.seconds_shaken()) > 0.0F;
+    const auto reeling = fights.reeling({hit_points, character->hit_points, fights.most_hit_points(*character)},
+                                        shaken, body_, random_);
+    if (!reeling) {
+        return;
     }
-    until_reels_readily_ = time_of_steadiness;
+    until_blow_.reset();
+    if (reeling->how == How::Lightly) {
+        reels_ = action::wince;
+        until_ready_ = std::max(until_ready_, reeling->seconds);
+        return;
+    }
+    reels_ = reeling->how == How::Hard ? action::stagger : action::flinch;
+    until_recovered_ = std::max(until_recovered_, reeling->seconds);
 }
 
 // 1.5C `00443af0` for the click, `0048ed70` for who is able to, and `0049a4a0` for the times of a row.
@@ -172,7 +180,7 @@ void PartyMember::strike(float wait, float quickness) {
 }
 
 void PartyMember::update(float seconds, double now, const Steering& steering, const Paths& paths) {
-    until_reels_readily_ -= seconds;
+    until_steady_ -= seconds;
     until_recovered_ -= seconds;
     until_ready_ -= seconds;
     if (until_swung_ > 0.0F) {
@@ -197,8 +205,11 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         does(*swing);
         until_idle_ = least_time_until_idle;
     }
-    if (std::exchange(reels_, false)) {
-        does(action::flinch);
+    const auto reels = std::exchange(reels_, std::nullopt);
+    if (reels) {
+        does(*reels);
+    }
+    if (reels && *reels != action::wince) {
         action_.reset();
     } else if (!reels_on && (next != action_ || (landed_after && next == action::stand))) {
         const bool lands = landed_after && next == action::stand;

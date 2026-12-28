@@ -3,9 +3,7 @@
 #include "engine/camera/perspective.h"
 #include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
-#include "engine/rules/collectors_rules.h"
 #include "engine/rules/fight.h"
-#include "engine/rules/steam_rules.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/collision.h"
 
@@ -107,16 +105,7 @@ data::Character Play::new_member() {
                                 {.name = "Adventurer"}, random_);
 }
 
-std::int32_t Play::most_hit_points() const {
-    const int vitality = character_.attributes[data::Vitality];
-    if (!steam_release_) {
-        return rules::collectors::most_hit_points(vitality);
-    }
-    const auto taken = [&](std::size_t slot) {
-        return static_cast<std::uint8_t>(std::max<int>(character_.classes[slot], 0));
-    };
-    return rules::steam::most_hit_points({taken(0), taken(1)}, character_.level, vitality);
-}
+std::int32_t Play::most_hit_points() const { return rules::Fights(steam_release_).most_hit_points(character_); }
 
 SceneEvents* Play::events() {
     if (level_ == nullptr) {

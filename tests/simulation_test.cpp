@@ -276,6 +276,22 @@ TEST_CASE("a creature plays what it does, once its model is there") {
         world.live(1.0F);
         CHECK(played_by(actor.playing()) == 0);
     }
+    SUBCASE("its death, with which it lets go of what it holds over its body") {
+        using Way = data::ActionTable::Way;
+        constexpr std::size_t block = 30;
+        world.actions.actions[block].plays = {{Way::Held, 25, 25, std::nullopt, 0.0F, 0.0F}};
+        world.actions.actions[action::die].plays = {{Way::Once, 50, 50, std::uint8_t{55}, 0.0F, 0.0F}};
+        const auto held = lasting_a_second({0, 25, 50, 55});
+        auto& actor = world.add(creature_at(-2000, 0, 1), ScriptBuilder().then(plays_an_animation, {block}), 0);
+        actor.start(held, 300.0F, world.now);
+        world.live(0.5F);
+        REQUIRE(actor.playing()->find(Playback::Role::Held) != nullptr);
+        actor.life.die();
+        world.live(0.5F);
+        CHECK(actor.playing()->find(Playback::Role::Held) == nullptr);
+        CHECK(actor.playing()->find(Playback::Role::Leaving) == nullptr);
+        CHECK(played_by(actor.playing()) == 50);
+    }
     SUBCASE("getting up, which wakes it once that is done") {
         auto lies = creature_at(-2000, 0, 1);
         lies.dormant = true;
@@ -328,14 +344,15 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
     using Way = data::ActionTable::Way;
     constexpr std::uint8_t blow = 10;
     World world;
-    for (const std::size_t number : {std::size_t{blow}, action::flinch, action::die}) {
+    world.actions.actions.resize(action::stagger + 1);
+    for (const std::size_t number : {std::size_t{blow}, action::stagger, action::die}) {
         const auto animation = static_cast<std::uint8_t>(number);
         world.actions.actions[number].plays = {{Way::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
     }
     world.start();
     const data::ItemTable no_items;
     world.simulation->fight_by(rules::Fights(false), no_items);
-    const auto animations = lasting_a_second({0, 1, 9, blow, 12, 76});
+    const auto animations = lasting_a_second({0, 1, 9, blow, 12, 139});
     world.simulation->lead({30, creature_at(-2000, 200, 0).position, 0.0F, world.actions});
     auto& leader = *world.simulation->leader();
     leader.start(animations, world.now);
@@ -345,7 +362,7 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
     kind.chances.strike = 100;
     kind.delay = 500;
     data::ItemRecord club;
-    club.damage = {0, 0, 3};
+    club.damage = {0, 0, 30};
     auto made = creature_at(-2000, 0, 1);
     made.reach = 1536.0F;
     const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions, &club);
@@ -359,7 +376,7 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
     CHECK(!leader.dead());
 
     data::Character character;
-    character.hit_points = 12;
+    character.hit_points = 120;
     leader.character = &character;
     std::vector<double> struck;
     std::set<std::uint8_t> played;
@@ -368,11 +385,21 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
         const auto before = character.hit_points;
         world.live(frame);
         REQUIRE(world.now < 30.0);
+        const auto blood = world.simulation->blood();
+        REQUIRE(blood.size() == (character.hit_points != before ? 1 : 0));
         if (character.hit_points != before) {
-            // The club does 3, and a creature up to 1 less to a member.
-            CHECK((before - character.hit_points >= 2 || leader.dead()));
-            CHECK(before - character.hit_points <= 3);
+            // The club does 30, and a creature up to 1 less to a member.
+            CHECK((before - character.hit_points >= 29 || leader.dead()));
+            CHECK(before - character.hit_points <= 30);
             struck.push_back(world.now);
+            // Three quarters up its body, and 212 units in front of it: it looks along the z axis.
+            const auto up_its_body = place + formats::Vec3{0.0F, 0.75F * leader.movement.body().height, 0.0F};
+            CHECK(blood.front().kind == 107);
+            CHECK(blood.front().creature == level::first_party_member);
+            CHECK(blood.front().from == up_its_body);
+            CHECK(blood.front().to.x == doctest::Approx(up_its_body.x));
+            CHECK(blood.front().to.y == up_its_body.y);
+            CHECK(blood.front().to.z == doctest::Approx(up_its_body.z + 212.0F));
         }
         played.insert(played_by(&leader.playing()));
     }
@@ -382,7 +409,8 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
         // Half a second, and the wait of its kind.
         CHECK(struck[i] - struck[i - 1] >= 1.0 - double{frame});
     }
-    CHECK(played.contains(76));
+    // Harm that divides by 3 four times has it stagger.
+    CHECK(played.contains(139));
 
     // Nobody minds a dead one, and it goes nowhere.
     simulation::Steering steering;
@@ -409,7 +437,7 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     fist.reach = 1536;
     fist.damage = {0, 0, 4};
     world.simulation->fight_by(rules::Fights(false), items);
-    const auto animations = lasting_a_second({0, 1, 9, 12, 76});
+    const auto animations = lasting_a_second({0, 1, 9, 11, 12});
     auto place = creature_at(-2000, 0, 0).position;
     place.z += 1200.0F;
     // It looks down the z axis.
@@ -426,6 +454,7 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     kind.speed = 0;
     kind.experience = 70;
     kind.hit_points = {0, 0, 10};
+    kind.blood = 1;
     const auto add = [&](const level::Creature& made) {
         const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
         REQUIRE(added);
@@ -454,15 +483,27 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     leader.character = &character;
     const double from = world.now;
     std::set<std::uint8_t> played;
+    std::vector<simulation::Simulation::Blood> bled;
     while (!actors[ahead].life.dead()) {
         strike_for(frame);
         played.insert(played_by(actors[ahead].playing()));
+        bled.insert(bled.end(), world.simulation->blood().begin(), world.simulation->blood().end());
         REQUIRE(world.now - from < 30.0);
     }
     // Each of its blows takes 4 of the 10 hit points, and the third lands after the wait of the second:
     // 0.8 seconds for the first swing, 0.61 for one with this Agility, and 0.65 until it lands.
     CHECK(world.now - from >= 2.06 - 2.0 * double{frame});
-    CHECK(played.contains(76));
+    CHECK(played.contains(11));
+    // Each blow shows the blood of its kind, between it and the leader whom it has turned to by the last.
+    REQUIRE(bled.size() == 3);
+    const auto& last = bled.back();
+    const auto feet = actors[ahead].creature.position;
+    CHECK(last.kind == 108);
+    CHECK(last.creature == actors[ahead].creature.number);
+    CHECK(last.from == feet + formats::Vec3{0.0F, 0.75F * actors[ahead].life.tall(), 0.0F});
+    CHECK(last.to.y == last.from.y);
+    CHECK(last.to.x == doctest::Approx(last.from.x).epsilon(0.001));
+    CHECK(last.to.z == doctest::Approx(last.from.z + 212.0F).epsilon(0.001));
     CHECK(character.experience == 70);
     CHECK(character.points == 70);
     CHECK(character.hit_points == 20);

@@ -3,6 +3,7 @@
 #include "engine/data/action_table.h"
 #include "engine/level/creatures.h"
 #include "engine/model/playback.h"
+#include "engine/rules/fight.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/party_movement.h"
 
@@ -34,8 +35,9 @@ public:
     // As those that draw it have it.
     level::Creature drawn() const;
     Member as_member() const { return {movement.feet(), movement.body(), character}; }
-    // It loses hit points and reels, or dies when none are left. One without a character loses none.
-    void lose(std::int32_t hit_points);
+    // It loses hit points and reels by the rules of a release, or dies when none are left. One without a
+    // character loses none.
+    void lose(std::int32_t hit_points, const rules::Fights& fights);
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
     // Has it swing at what is ahead, if it is on its feet and its wait is over. It waits `wait` seconds
     // after a blow at the least, and the times of its swings are divided by `quickness` (rules::Fights).
@@ -66,10 +68,11 @@ private:
     std::size_t idle_row_ = 0;
     std::size_t idle_ = 0;
     std::minstd_rand random_;
-    // The seconds until it has got over a blow, and those in which only a hard one has it reel again.
+    // The seconds until it has got over a blow and over the harm done to it last, and the action that it
+    // reels with from the next update on.
     float until_recovered_ = 0;
-    float until_reels_readily_ = 0;
-    bool reels_ = false;
+    float until_steady_ = 0;
+    std::optional<std::size_t> reels_;
     // The swing of its row that comes next, and the one that it starts with the next update.
     std::size_t next_swing_ = 0;
     std::optional<std::size_t> starts_swing_;

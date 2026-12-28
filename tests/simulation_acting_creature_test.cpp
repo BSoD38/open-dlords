@@ -479,6 +479,32 @@ TEST_CASE("a dead monster's blow does not land") {
     CHECK(living.blows.empty());
 }
 
+TEST_CASE("the blow of a monster that reels does not land, and it strikes again once it is over that") {
+    namespace action = level::creature_action;
+    auto made = creature_at(-1000, 300);
+    made.heading = 256.0F;
+    made.reach = 1536.0F;
+    Living living(made, kind_of(64));
+    living.creature.strike({{10, 0.35F}, 1.5F});
+    living.member = member_at(-200, 300);
+    while (living.started().empty() || living.started().back() != 10) {
+        living.live(frame);
+        REQUIRE(living.now < 30.0F);
+    }
+    const float fell = living.now;
+    living.creature.flinch(1.75F, true);
+    living.live(1.7F);
+    CHECK(living.blows.empty());
+    CHECK(living.started().back() == action::fall_down);
+    living.live(1.0F);
+    REQUIRE(living.blows.size() == 1);
+    CHECK(living.blows.front() - fell >= 1.75F + 0.35F - 2.0F * frame);
+
+    living.creature.flinch(0.3F);
+    living.live(frame);
+    CHECK(living.started().back() == action::flinch);
+}
+
 TEST_CASE("the second blow of a row follows the first two times in three, once that has taken its time") {
     constexpr std::size_t first = 10;
     constexpr std::size_t second = 11;

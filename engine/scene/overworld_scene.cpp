@@ -357,6 +357,9 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
     seconds_ += std::max(seconds, 0.0F);
     if (simulation_) {
         simulation_->update(seconds, seconds_, member);
+        for (const auto& blood : simulation_->blood()) {
+            effects_.launch(effects::EffectKind{blood.kind}, blood.from, blood.to, {{}, blood.creature});
+        }
         const auto walked = simulation_->walked_props();
         for (const auto& [block, placed] : placed_) {
             if (std::ranges::find_first_of(placed.props, walked, {}, &terrain::SceneryProp::object) !=

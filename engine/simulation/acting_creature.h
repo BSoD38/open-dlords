@@ -86,8 +86,8 @@ public:
     void wake();
     // It loses its last hit point. It lies there for a while, and is gone.
     void die();
-    // It loses others, and does nothing else for as long as it winces.
-    void flinch(float seconds);
+    // It loses others, and does nothing else for as long as it reels: its blow that is on its way never lands.
+    void flinch(float seconds, bool thrown_down = false);
     // A door pushes or carries it to a place.
     void put(const formats::Vec3& feet);
     // To be called when it has done an action to its end.

@@ -225,11 +225,29 @@ A creature waits 500 ms + field 0x128 of its record for a blow, 1,166 + that for
 
 ### The flinch
 
-Harm makes its target reel, and that breaks off a spell. Not within three seconds of the
-last time when the harm is small (not above random below the hit points left, + 2). Iron
-Will takes random below the skill + 2 off first. The time grows with how often the harm can
-be divided by 3, from 100 ms to 1.5 seconds. A big creature takes no notice of less than 5
-to 9, and its own blows always get through.
+Harm makes its target reel, and that breaks off a spell and the blow that it has on its way.
+Not within three seconds of the last harm when the harm is small (not above random below the
+hit points left, + 2). Iron Will takes random below the skill + 2 off first. A big creature
+takes no notice of less than 5 to 9, and its own blows always get through.
+
+How hard it reels goes by n, how often the harm can be divided by 3 before nothing is left,
+6 at the most:
+
+| n | It reels | For |
+|---|---|---|
+| 0, 1 | lightly | 100 × (n + 1) ms |
+| 2 | lightly or plainly, one time in two each | 300 or 500 ms |
+| 3 | plainly or hard, one time in two each | 600 or 1,200 ms |
+| 4 to 6 | hard | 100 × (n + 9) ms |
+
+A creature does nothing else for that time, and takes the blow with action 11 however hard
+it is. A member that reels lightly goes on as it was: the blow shows over what it does, action
+138, and it waits as long before its next blow. One that reels plainly takes the blow as a
+creature does, and one that reels hard staggers, action 139.
+
+**Thrown on its back.** A goblin or a goblin mage (bodies 20, 31 and 155) that reels with an n
+above 1 falls on its back one time in two, action 76, and lies for 1.75 seconds. A borloth
+(body 73) does with an n of 4 or more one time in three, for 4 seconds.
 
 ### The push
 
@@ -343,8 +361,11 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 
 ### Other rules in Steam
 
-- **The flinch** asks for harm above a twentieth of the most hit points. A spell that is being
-  cast is not lost: harm puts it off by up to 30 % of its time, then 20, then 10.
+- **The flinch** comes no sooner than 100 ms after the last harm, and n is 20 × the harm /
+  the most hit points: nothing below 2, lightly at 2 for 300 ms, plainly at 3 for 600 ms, at
+  4 plainly for 700 ms or hard for 1,300 one time in two each, and hard from 5 on. The same
+  bodies are thrown on their backs. One that casts a spell does not reel and the spell is not
+  lost: harm puts it off by up to 30 % of its time, then 20, then 10.
 - **Weapons wear** from level 5 on, and so does armour, which then gives less with its
   condition. At 0 a piece stays and does nothing.
 - The push is the same.
@@ -385,7 +406,9 @@ mouse or the key of `attack` in the settings, in the row of its way of holding
 (`odl::rules::way_of_holding`). `odl::simulation::Simulation` lands them: a
 creature's on that member, and the member's on the creature that it meets, whose script it
 tells, which it provokes and which the member is paid for when it dies of it
-([what a kill is worth](character-growth.md#what-a-kill-is-worth)).
+([what a kill is worth](character-growth.md#what-a-kill-is-worth)). Who is hurt reels by
+`odl::rules::Fights::reeling`, in each release by its own rule, and the simulation says whose
+[blood](effect-launching.md#blows-and-what-they-do) shows, which the scenes launch.
 
 What counts so far:
 
@@ -413,5 +436,6 @@ Not as in the game:
 - A creature strikes with a weapon for blows alone: one with a bow, a thrown weapon or a
   spell does nothing. It strikes as soon as its wait is over, with the plain blow or those of
   the goblins: the blows that the game has for the other bodies are not read yet.
-- A member reels by the rule of the Collector's Edition in both releases, as creatures do.
+- Iron Will counts for nothing when one reels, a big creature reels like any other, and one
+  that takes harm steadily does not strike back the sooner for it.
 - Nothing is hurt by a missile or by harm round a point.

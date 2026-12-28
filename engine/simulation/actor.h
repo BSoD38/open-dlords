@@ -9,16 +9,22 @@
 #include "engine/simulation/character_script.h"
 #include "engine/simulation/obstacles.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <random>
 #include <set>
+#include <utility>
 
 namespace odl::simulation {
 
 // Whether a creature is ever more than a body: awake, or to be woken.
 bool acts(const level::Creature& creature);
+
+// The kinds of the effect that one who is hurt shows, by the number in the record of its kind; a member
+// shows the first (1.5C `0041ba50`).
+inline constexpr std::array<std::uint8_t, 3> kinds_of_blood{107, 108, 112};
 
 // A creature that acts, and what it plays.
 class Actor {
@@ -47,6 +53,9 @@ public:
     std::int32_t worth() const { return worth_; }
     // A door crushes it, which costs it hit points at most twice a second.
     void crush(bool heavy);
+    // The kind of the effect that it shows of the harm done to it since this was last asked. Nothing for
+    // none, and for a kind that shows none.
+    std::optional<std::uint8_t> take_blood() { return std::exchange(hurt_, false) ? blood_ : std::nullopt; }
 
     // The numbers of the animations that it may play.
     const std::set<std::uint8_t>& animations() const { return numbers_; }
@@ -75,12 +84,16 @@ private:
     model::Playback as_made_;
     std::minstd_rand random_;
     std::int32_t hit_points_ = 1;
+    std::int32_t most_hit_points_ = 1;
+    std::optional<std::uint8_t> blood_;
+    bool hurt_ = false;
     std::int32_t worth_ = 0;
+    rules::Fights rules_{false};
     rules::Fighter fighter_;
     rules::Weapon weapon_;
-    // The seconds until it can be crushed again, and since when it has not flinched.
+    // The seconds until it can be crushed again, and until it is over the harm done to it last.
     float until_crushed_again_ = 0;
-    float until_flinches_readily_ = 0;
+    float until_steady_ = 0;
 };
 
 } // namespace odl::simulation

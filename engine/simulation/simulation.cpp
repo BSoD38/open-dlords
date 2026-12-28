@@ -4,7 +4,9 @@
 #include "engine/simulation/collision.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+#include <numbers>
 #include <utility>
 
 namespace odl::simulation {
@@ -102,6 +104,7 @@ void Simulation::lead(PartyMember leader) {
 void Simulation::update(float seconds, double now, const std::optional<Member>& member) {
     doors_moved_ = false;
     walked_props_.clear();
+    blood_.clear();
     for (float left = seconds; left > 0.0F;) {
         const float taken = std::min(left, longest_step);
         left -= taken;
@@ -234,6 +237,10 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         if (actor.life.take_blow()) {
             strike(actor);
         }
+        if (const auto blood = actor.take_blood()) {
+            show_blood(*blood, actor.creature.number, actor.creature.position, actor.life.tall(),
+                       actor.creature.heading);
+        }
         if (actor.moved || had_moved) {
             actor.stand_in_the_way(obstacles_);
         }
@@ -246,7 +253,23 @@ void Simulation::strike(Actor& actor) {
         !actor.life.reaches(leader_->as_member())) {
         return;
     }
-    leader_->lose(actor.strike(*fights_, fights_->member(*leader_->character)).harm);
+    const auto harm = actor.strike(*fights_, fights_->member(*leader_->character)).harm;
+    if (harm > 0) {
+        leader_->lose(harm, *fights_);
+        const auto& movement = leader_->movement;
+        show_blood(kinds_of_blood.front(), level::first_party_member, movement.drawn_feet(), movement.body().height,
+                   movement.heading());
+    }
+}
+
+// 1.5C `0041b340`, as `0041ba50` calls it.
+void Simulation::show_blood(std::uint8_t kind, std::uint32_t creature, const formats::Vec3& feet, float tall,
+                            float heading) {
+    constexpr float up_its_body = 0.75F;
+    constexpr float before_it = 212.0F;
+    const float angle = heading * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
+    const auto from = feet + formats::Vec3{0.0F, up_its_body * tall, 0.0F};
+    blood_.push_back({kind, from, from + formats::Vec3{std::sin(angle), 0.0F, std::cos(angle)} * before_it, creature});
 }
 
 // 1.5C `00417e90` for whom it meets.

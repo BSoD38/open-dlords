@@ -4,7 +4,9 @@
 #include "engine/data/item_table.h"
 #include "engine/formats/data_tables.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
 
 // A blow, from the roll to the harm that it does (docs/systems/combat.md).
@@ -45,6 +47,24 @@ struct Blow {
     bool operator==(const Blow&) const = default;
 };
 
+// How one that is hurt reels, and for how long it does nothing else.
+struct Reeling {
+    // A member only waits when it reels lightly. `ThrownDown` is for the few bodies that fall.
+    enum class How : std::uint8_t { Lightly, Plainly, Hard, ThrownDown };
+
+    How how = How::Lightly;
+    float seconds = 0;
+
+    bool operator==(const Reeling&) const = default;
+};
+
+// What it lost, of how many hit points that it has left and that it has at the most.
+struct Harm {
+    std::int32_t lost = 0;
+    std::int32_t left = 0;
+    std::int32_t most = 0;
+};
+
 // The rules of one release.
 // shortcut: the normal difficulty, and no skill, status, heraldry, shield or worn thing counts; add each
 // with what gives it to a fighter.
@@ -55,6 +75,7 @@ public:
     // As it is made. The Steam release rolls its attributes, and makes it tougher by the difficulty.
     Fighter creature(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
     Fighter member(const data::Character& character) const;
+    std::int32_t most_hit_points(const data::Character& member) const;
     // What a creature strikes with.
     Weapon weapon(const data::ItemRecord& item) const;
     // Of a creature, from those that its record rolled.
@@ -70,6 +91,11 @@ public:
     void pay(data::Character& member, std::int32_t worth) const;
 
     Blow blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) const;
+    // How one of a body reels of harm (1.5C `0041ba50` and `0041b760`, Steam `00427eb0` and `00427b00`).
+    // Nothing when it takes it steadily: `shaken` is whether it was hurt within `seconds_shaken` before.
+    // shortcut: the big bodies reel like any other, and Iron Will counts for nothing.
+    std::optional<Reeling> reeling(const Harm& harm, bool shaken, std::size_t body, std::minstd_rand& random) const;
+    float seconds_shaken() const { return steam_release_ ? 0.1F : 3.0F; }
 
 private:
     bool steam_release_;
@@ -81,8 +107,5 @@ const data::ItemRecord* weapon_in_hand(const data::Character& member, const data
 // Steam `00498fb0`): as that weapon is held, or as two daggers with a second weapon for blows that shows.
 // shortcut: no skill counts, so that the empty hands of one that knows Kung Fu are fists like any other.
 std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items);
-
-// How long one reels that lost so many hit points (1.5C `0041b760`).
-float seconds_of_reeling(std::int32_t lost);
 
 } // namespace odl::rules

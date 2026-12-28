@@ -126,10 +126,12 @@ void ActingCreature::die() {
     start(level::creature_action::die);
 }
 
-void ActingCreature::flinch(float seconds) {
+void ActingCreature::flinch(float seconds, bool thrown_down) {
     until_recovered_ = std::max(until_recovered_, seconds);
+    until_blow_.reset();
+    until_second_.reset();
     gait_.reset();
-    start(level::creature_action::flinch);
+    start(thrown_down ? level::creature_action::fall_down : level::creature_action::flinch);
 }
 
 void ActingCreature::put(const Vec3& feet) {

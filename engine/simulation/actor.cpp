@@ -15,8 +15,6 @@ const model::AnimationSet no_animations;
 constexpr formats::Dice crushing{1, 5, 1};
 constexpr formats::Dice heavy_crushing{3, 6, 12};
 constexpr float time_between_crushes = 0.5F;
-// Within this of the last time, only what is much for it makes it flinch again (1.5C `0041ba50`).
-constexpr float time_of_steadiness = 3.0F;
 
 std::int32_t roll(const formats::Dice& dice, std::minstd_rand& random) {
     auto sum = static_cast<std::int32_t>(dice.base);
@@ -37,8 +35,8 @@ std::int32_t hit_points_of(const formats::MonsterRecord& kind, std::minstd_rand&
 std::set<std::uint8_t> animations_of(const level::Creature& creature, const std::optional<CharacterScript>& script,
                                      const data::ActionTable& table) {
     namespace action = level::creature_action;
-    std::set<std::size_t> actions{action::stand, action::walk, action::run, action::stalk,
-                                  action::flinch, action::die, creature.action};
+    std::set<std::size_t> actions{action::stand,  action::walk,      action::run, action::stalk,
+                                  action::flinch, action::fall_down, action::die, creature.action};
     if (script) {
         actions.merge(script->actions());
     }
@@ -56,14 +54,18 @@ Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, s
     : creature(which), life(creature, kind, 0.0F, script), actions_(&actions), animations_(&no_animations),
       numbers_(animations_of(creature, script, actions)), action_(which.action), random_(which.number) {
     creature.position = life.position();
-    hit_points_ = hit_points_of(kind, random_);
+    hit_points_ = most_hit_points_ = hit_points_of(kind, random_);
+    if (kind.blood < kinds_of_blood.size()) {
+        blood_ = kinds_of_blood[kind.blood];
+    }
 }
 
 void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon) {
     constexpr std::uint16_t for_blows = 0;
     fighter_ = fights.creature(kind, random_);
     worth_ = static_cast<std::int32_t>(kind.experience);
-    hit_points_ = fights.hit_points(kind, hit_points_, random_);
+    rules_ = fights;
+    hit_points_ = most_hit_points_ = fights.hit_points(kind, hit_points_, random_);
     if (weapon == nullptr || weapon->kind != for_blows || kind.chances.strike <= 0) {
         return;
     }
@@ -94,16 +96,17 @@ void Actor::crush(bool heavy) {
 
 void Actor::lose(std::int32_t hit_points) {
     hit_points_ -= hit_points;
+    hurt_ = true;
     if (hit_points_ <= 0) {
         life.die();
         moved = true;
         return;
     }
-    const auto steady = static_cast<std::int32_t>(random_below(random_, static_cast<std::size_t>(hit_points_))) + 2;
-    if (until_flinches_readily_ <= 0.0F || hit_points > steady) {
-        life.flinch(rules::seconds_of_reeling(hit_points));
+    const bool shaken = std::exchange(until_steady_, rules_.seconds_shaken()) > 0.0F;
+    if (const auto reeling = rules_.reeling({hit_points, hit_points_, most_hit_points_}, shaken, creature.body,
+                                            random_)) {
+        life.flinch(reeling->seconds, reeling->how == rules::Reeling::How::ThrownDown);
     }
-    until_flinches_readily_ = time_of_steadiness;
 }
 
 void Actor::start(const model::AnimationSet& animations, float radius, double now) {
@@ -123,17 +126,20 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
                    const std::optional<Member>& member) {
     const bool was_seen = is_seen();
     until_crushed_again_ -= seconds;
-    until_flinches_readily_ -= seconds;
+    until_steady_ -= seconds;
     life.update(seconds, {paths, level, flags, random_, member});
     const Performer performer{creature.body, creature.mirrored,
                               life.fights() ? creature_stance::fighting : creature_stance::at_ease};
     if (const auto next = life.take_action()) {
         action_ = *next;
+        if (action_ == level::creature_action::die) {
+            playback_.let_go(now, ease_of_letting_go);
+        }
         const auto does = [&](std::size_t number) {
             const float chance = static_cast<float>(random_below(random_, 100)) / 100.0F;
             return act(playback_, *animations_, *actions_, number, performer, now, chance);
         };
-        // Most bodies have no animation for stalking.
+        // Some bodies have no animation for stalking.
         const bool played = does(action_) || (action_ == level::creature_action::stalk &&
                                               does(level::creature_action::walk));
         const auto* base = playback_.find(model::Playback::Role::Base);

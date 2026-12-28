@@ -1,8 +1,10 @@
 #include "engine/rules/fight.h"
 
 #include "engine/rules/collectors_rules.h"
+#include "engine/rules/steam_rules.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 
@@ -133,6 +135,17 @@ Fighter Fights::member(const data::Character& character) const {
     return fighter;
 }
 
+std::int32_t Fights::most_hit_points(const data::Character& member) const {
+    const int vitality = member.attributes[data::Vitality];
+    if (!steam_release_) {
+        return collectors::most_hit_points(vitality);
+    }
+    const auto taken = [&](std::size_t slot) {
+        return static_cast<std::uint8_t>(std::max<int>(member.classes[slot], 0));
+    };
+    return steam::most_hit_points({taken(0), taken(1)}, member.level, vitality);
+}
+
 Weapon Fights::weapon(const data::ItemRecord& item) const {
     return {item.damage, item.accuracy, steam_release_ ? std::max<int>(item.lowest_rolled_quality, 1) : 1};
 }
@@ -216,12 +229,47 @@ std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable
     return shows_a_second ? two_daggers : held->stance < ways ? static_cast<std::uint8_t>(held->stance) : fists;
 }
 
-float seconds_of_reeling(std::int32_t lost) {
-    int thirds = 0;
-    for (; lost > 0 && thirds < 6; lost /= 3) {
-        ++thirds;
+std::optional<Reeling> Fights::reeling(const Harm& harm, bool shaken, std::size_t body,
+                                       std::minstd_rand& random) const {
+    using How = Reeling::How;
+    int hardness = 0;
+    if (steam_release_) {
+        hardness = shaken ? 0 : static_cast<int>(std::int64_t{harm.lost} * 20 / std::max(harm.most, 1));
+        if (hardness < 2) {
+            return std::nullopt;
+        }
+    } else {
+        if (shaken && harm.lost <= below(random, harm.left) + 2) {
+            return std::nullopt;
+        }
+        for (auto lost = harm.lost; lost > 0; lost /= 3) {
+            ++hardness;
+        }
     }
-    return static_cast<float>(5 * thirds + (thirds < 2 ? 5 : thirds < 4 ? 15 : 45)) * 0.02F;
+    hardness = std::min(hardness, 6);
+    // The goblins and one beast are thrown on their backs.
+    constexpr std::size_t goblin = 20;
+    constexpr std::size_t goblin_mage = 31;
+    constexpr std::size_t goblin_mage_of_flame = 155;
+    constexpr std::size_t borloth = 73;
+    if ((body == goblin || body == goblin_mage || body == goblin_mage_of_flame) && hardness > 1 &&
+        below(random, 2) == 0) {
+        return Reeling{How::ThrownDown, 1.75F};
+    }
+    if (body == borloth && hardness >= 4 && below(random, 3) == 0) {
+        return Reeling{How::ThrownDown, 4.0F};
+    }
+    // Where one way borders on the next, a coin decides.
+    const bool coin = below(random, 2) != 0;
+    const int plain = steam_release_ ? 3 : 2;
+    auto how = How::Hard;
+    if (hardness < plain || (!steam_release_ && hardness == plain && coin)) {
+        how = How::Lightly;
+    } else if (hardness == plain || (hardness == plain + 1 && coin)) {
+        how = How::Plainly;
+    }
+    constexpr std::array<int, 3> more_tenths{1, 3, 9};
+    return Reeling{how, static_cast<float>(hardness + more_tenths[static_cast<std::size_t>(how)]) / 10.0F};
 }
 
 } // namespace odl::rules
