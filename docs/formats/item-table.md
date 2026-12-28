@@ -14,7 +14,8 @@ lists and monster gear all index this table.
 | Table in memory, record 0 | `030e0980` | `03311080` |
 | Record size | 204 | 236 |
 | Last item number | 948 | 955 |
-| Items that exist | 845 | 865 |
+| Items that exist | 938 | 946 |
+| Of them without a model in the world | 93 | 81 |
 | Name loader | `00437f80` | `00444690` |
 
 The builder is straight-line code, about 20,000 instructions in the Collector's Edition:
@@ -186,7 +187,7 @@ best witness, because it prints most fields next to a label.
 | 0x26 | u16 | Small icon, used in the quick slots. 0 to 153 | code |
 | 0x28 | u16 | Inventory icon. 0 to 670 | code |
 | 0x2A | u16 | Icon shown instead while the item is worn, when not 0 | code |
-| 0x2C | u16 | Model of the item as an object in the world, a number of the [item-model table](item-model-table.md). An item with 0 cannot be dropped, and shops skip it. Not 0 for every item that exists | code |
+| 0x2C | u16 | Model of the item as an object in the world, a number of the [item-model table](item-model-table.md). An item with 0 cannot be dropped, and shops skip it. 0 for the natural attacks of creatures, and for some spells and crystals | code |
 | 0x2E | u16 | Which variant of the body part the character shows while wearing this armour or belt: a kind of armour of the [body-texture table](body-texture-table.md), or for hair a variant of the head | code |
 | 0x30 | float | Weight of one unit. The game adds these up, but every item of both releases has 0 | code |
 | 0x34 | u32 | [Use effect](#use-effects): what using the item does | code |
@@ -321,7 +322,8 @@ Bits of the u32 at 0x86.
 
 | Bit | Meaning |
 |---|---|
-| 0x4, 0x8 | Tested by the routine that starts an attack (`1.5C` `0042cbb0`), which branches on the creature type. No item sets them |
+| 0x4 | A bite or a sting. The routine that starts an attack (`1.5C` `0042cbb0`) picks the movement of some kinds of creature by it. Set on 26 natural attacks |
+| 0x8 | A claw: as 0x4. Set on 17 natural attacks |
 | 0x100 | Axe. A Dwarf wielding one gets +1 strike and 10 points more damage percentage; any other player character gets −2 strike. Set on 16 weapons |
 
 ## Categories
@@ -330,8 +332,8 @@ The game's own list. Its names are strings 9400 onwards of `D6STRING.DAT`.
 
 | Category | Name | Notes |
 |---|---|---|
-| 0 | Special | Natural attacks of monsters and a few specials |
-| 1 | Weapon | |
+| 0 | Special | A few specials |
+| 1 | Weapon | Also the natural attacks of creatures, 57 items without a model in the world |
 | 2 | Utility | No items |
 | 3 | Ammo | |
 | 4 | Armor | Also hair and faces of character models |

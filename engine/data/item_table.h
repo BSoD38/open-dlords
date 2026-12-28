@@ -65,6 +65,8 @@ struct ItemRecord {
     };
 
     enum AttackFlag : std::uint32_t {
+        Bite = 0x4,
+        Claw = 0x8,
         Axe = 0x100,
     };
 
@@ -161,7 +163,8 @@ struct ItemRecord {
 
     static constexpr std::uint16_t rolled_quality = 6;
 
-    bool exists() const { return world_model != 0; }
+    // The natural attacks of creatures exist too, and have no model.
+    bool exists() const { return *this != ItemRecord{}; }
     bool has(Flag flag) const { return (flags & flag) != 0; }
     bool has(AttackFlag flag) const { return (attack_flags & flag) != 0; }
 

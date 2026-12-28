@@ -701,6 +701,9 @@ std::uint32_t test_value(std::uint32_t item) {
     return item * 1000 + 7;
 }
 
+// The game clears its record and fills nothing in.
+constexpr std::uint32_t undefined_item = 9;
+
 // What the third item lies in the world as; every other one that exists as model 1.
 constexpr std::uint32_t model_of_the_third_item = 3;
 
@@ -716,12 +719,15 @@ std::vector<std::byte> builder_code(std::uint32_t third_items_model = model_of_t
             // The address bytes of this store read as a CALL into the middle of the routine.
             code.u8(0x66).u8(0xC7).u8(0x05).u32(0x0040E800).u16(0);
         }
+        if (item == undefined_item) {
+            continue;
+        }
         const auto store_word = [&](std::uint32_t offset, std::uint32_t value) {
             code.u8(0x66).u8(0xC7).u8(0x05).u32(record + offset).u16(static_cast<std::uint16_t>(value));
         };
         store_word(0x20, item % 5);
         store_word(0x22, item % 3);
-        store_word(0x2C, item == 9 ? 0 : item == 3 ? third_items_model : 1);
+        store_word(0x2C, item == 3 ? third_items_model : 1);
         for (std::uint32_t offset = 0x60; offset < 0x6A; offset += 2) {
             store_word(offset, item);
         }
@@ -999,7 +1005,7 @@ TEST_CASE("extract_item_table") {
         CHECK(second.kind == 2);
         CHECK(second.value == test_value(2));
         CHECK(second.flags == 0x11);
-        CHECK(!decode_item_record(table.record(9)).exists());
+        CHECK(!decode_item_record(table.record(undefined_item)).exists());
         CHECK(decode_item_record(table.record(item_count)).value == test_value(item_count));
         CHECK_THROWS_AS(table.record(0), FormatError);
         CHECK_THROWS_AS(table.record(item_count + 1), FormatError);
@@ -2102,7 +2108,7 @@ TEST_CASE("import") {
         REQUIRE(table.count() == item_count);
         CHECK(table.item(2).value == test_value(2));
         CHECK(table.item(3).world_model == 3);
-        CHECK(!table.item(9).exists());
+        CHECK(!table.item(undefined_item).exists());
 
         const auto item_models =
             ItemModelTable::parse(odl::formats::read_file(imported.path / ItemModelTable::file_name));

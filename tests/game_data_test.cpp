@@ -766,6 +766,9 @@ RELEASE_TEST_CASE("game data: the imported item table covers every item the data
         std::size_t existing = 0;
         std::size_t bows = 0;
         std::size_t spells_with_mana_cost = 0;
+        std::size_t bites = 0;
+        std::size_t claws = 0;
+        std::size_t axes = 0;
         bool numbers_in_range = true;
         bool bows_fire_ammunition = true;
         bool gold_amounts_ordered = true;
@@ -806,7 +809,10 @@ RELEASE_TEST_CASE("game data: the imported item table covers every item the data
                 flags_fit_categories &= item.category == ItemRecord::Weapon || item.category == ItemRecord::Ammunition;
             }
             if (item.attack_flags != 0) {
-                flags_fit_categories &= item.attack_flags == ItemRecord::Axe && item.category == ItemRecord::Weapon;
+                flags_fit_categories &= item.category == ItemRecord::Weapon;
+                bites += item.attack_flags == ItemRecord::Bite;
+                claws += item.attack_flags == ItemRecord::Claw;
+                axes += item.attack_flags == ItemRecord::Axe;
             }
             if (item.has(ItemRecord::ReflectsProjectiles)) {
                 flags_fit_categories &= item.category == ItemRecord::Shield;
@@ -823,7 +829,10 @@ RELEASE_TEST_CASE("game data: the imported item table covers every item the data
                 steam_fields_fit_release &= item.weight == 0 && item.cooldown_ms == 0 && item.quality == 0;
             }
         }
-        CHECK(existing > 800);
+        CHECK(existing == (steam ? 946 : 938));
+        CHECK(bites == 26);
+        CHECK(claws == 17);
+        CHECK(axes == 16);
         CHECK(bows > 10);
         CHECK(numbers_in_range);
         CHECK(bows_fire_ammunition);
@@ -3545,18 +3554,18 @@ RELEASE_TEST_CASE("game data: the imported item models name files of the game an
         CHECK(largest == 65.5F);
 
         std::set<std::size_t> lain_as;
-        std::size_t undefined = 0;
+        std::size_t without_a_place = 0;
         for (const auto& item : items.items) {
-            if (item.exists()) {
+            if (item.world_model != 0) {
                 CHECK(table.find(item.world_model) != nullptr);
                 lain_as.insert(item.world_model);
             } else {
-                ++undefined;
+                ++without_a_place;
             }
         }
         const bool steam = is_steam_edition(root);
         CHECK(lain_as.size() == (steam ? 619 : 618));
-        CHECK(undefined == (steam ? 90 : 103));
+        CHECK(without_a_place == (steam ? 90 : 103));
     }
 }
 
