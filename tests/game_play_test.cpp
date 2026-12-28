@@ -109,11 +109,14 @@ TEST_CASE("every key the importer can name is one that SDL knows") {
 
 TEST_CASE("the mouse turns the leader, or the camera round it, and the keys do so more and more") {
     Controls controls{data::Settings()};
+    // Seven frames of a count, each half of the one before, a seventh of their sum and 0.8 of that.
+    constexpr float of_a_count = 0.8F * 127.0F / 64.0F / 7.0F;
     controls.handle(mouse(10.0F, -5.0F));
     controls.handle(mouse(10.0F, 0.0F));
     auto input = controls.take(frame);
-    CHECK(input.steering.turn == doctest::Approx(24.0F));
-    CHECK(input.steering.look == doctest::Approx(-3.0F));
+    CHECK(input.steering.turn == doctest::Approx(20.0F * 1.5F * of_a_count));
+    CHECK(input.steering.turn == doctest::Approx(6.80357F));
+    CHECK(input.steering.look == doctest::Approx(-5.0F * 0.75F * of_a_count));
     CHECK(input.swing == 0.0F);
     CHECK(controls.take(frame).steering.turn == 0.0F);
 
@@ -121,7 +124,7 @@ TEST_CASE("the mouse turns the leader, or the camera round it, and the keys do s
     controls.handle(mouse(10.0F, 0.0F));
     input = controls.take(frame);
     CHECK(input.steering.turn == 0.0F);
-    CHECK(input.swing == doctest::Approx(12.0F));
+    CHECK(input.swing == doctest::Approx(10.0F * 1.5F * of_a_count));
     CHECK(input.holds_the_swing);
     controls.handle(key(SDL_SCANCODE_LCTRL, false));
 

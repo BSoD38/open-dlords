@@ -9,9 +9,12 @@
 
 namespace {
 
+// What a count of the mouse comes to over the seven frames that the game spreads it over, each
+// half of the one before (1.5C `0049d6a0`).
+constexpr float share_of_a_count = 0.8F * (2.0F - 1.0F / 64.0F) / 7.0F;
 // In units of angle, 1024 to a full turn.
-constexpr float turn_of_a_count = 1.2F;
-constexpr float look_of_a_count = 0.6F;
+constexpr float turn_of_a_count = 1.5F * share_of_a_count;
+constexpr float look_of_a_count = 0.75F * share_of_a_count;
 constexpr float turn_by_keys = 192.0F;
 constexpr float look_by_keys = 128.0F;
 constexpr float ease_of_keys = 5.0F;
