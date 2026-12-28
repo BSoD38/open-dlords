@@ -892,6 +892,31 @@ AttachmentTable attachments_as_imported(const TestAttachments& attachments, std:
     for (const auto& pair : attachments.pairs) {
         table.shoulder_pairs.push_back({pair.body, pair.model, pair.right, pair.left});
     }
+    const auto members_models = [](const std::vector<TestMembersModel>& models, const auto& shown) {
+        std::vector<AttachmentTable::MembersModel> imported;
+        for (const auto& model : models) {
+            if (std::any_of(imported.begin(), imported.end(),
+                            [&](const auto& earlier) { return earlier.model == model.model; })) {
+                continue;
+            }
+            imported.push_back({model.model, {}});
+            for (std::size_t people = 0; people < AttachmentTable::peoples; ++people) {
+                for (std::size_t sex = 0; sex < 2; ++sex) {
+                    imported.back().shown_as[people][sex] = static_cast<std::int32_t>(shown(model.row, people, sex));
+                }
+            }
+        }
+        return imported;
+    };
+    table.members_helms = members_models(attachments.members_helms, test_members_helm);
+    table.members_right_shoulders =
+        members_models(attachments.members_shoulders, [](std::uint32_t row, std::size_t people, std::size_t sex) {
+            return test_members_shoulder(false, row, people, sex);
+        });
+    table.members_left_shoulders =
+        members_models(attachments.members_shoulders, [](std::uint32_t row, std::size_t people, std::size_t sex) {
+            return test_members_shoulder(true, row, people, sex);
+        });
     for (const auto& hair : attachments.hair) {
         if (hair.body != attachments.hair_by_the_looks || hair.body >= body_count) {
             continue;
@@ -1898,6 +1923,35 @@ TEST_CASE("extract_attachments") {
         CHECK(table.replacements.size() == 3);
         CHECK(table.shown_as(1, 40) == 41);
         CHECK(table.shoulder_pairs[1] == AttachmentTable::ShoulderPair{3, 20, 23, 24});
+    }
+    SUBCASE("reads the models that a member of the party shows of a helm and of shoulder pieces") {
+        const auto table = extract_attachments(image_with_attachments(attachments), body_count);
+        const auto expected = attachments_as_imported(attachments, body_count);
+        CHECK(table.members_helms == expected.members_helms);
+        CHECK(table.members_right_shoulders == expected.members_right_shoulders);
+        CHECK(table.members_left_shoulders == expected.members_left_shoulders);
+        // The second record of a model is never reached.
+        REQUIRE(table.members_helms.size() == 2);
+        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, 3, true) == test_members_helm(0, 3, 1));
+        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 52, 0, false) == test_members_helm(1, 0, 0));
+        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 51, 0, false) == 51);
+        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, AttachmentTable::peoples, false) == 50);
+        CHECK(AttachmentTable::shown_on_a_member(table.members_right_shoulders, 20, 2, false) ==
+              test_members_shoulder(false, 1, 2, 0));
+        CHECK(AttachmentTable::shown_on_a_member(table.members_left_shoulders, 60, 15, true) ==
+              test_members_shoulder(true, 0, 15, 1));
+
+        TestAttachmentCode shape;
+        shape.members_have_models_of_their_own = false;
+        CHECK_THROWS_WITH_AS(
+            extract_attachments(image_with_attachments(attachments, shape), body_count),
+            "attachments: no routines in the executable give the models that a member of the party shows",
+            FormatError);
+        shape.members_have_models_of_their_own = true;
+        shape.looks_up_members_left_shoulders = false;
+        CHECK_THROWS_WITH_AS(
+            extract_attachments(image_with_attachments(attachments, shape), body_count),
+            "attachments: more tables of a member's models than the importer knows what to do with", FormatError);
     }
     SUBCASE("reads the hair of every look of a body whose hair goes by what a member of the party picks") {
         const auto table = extract_attachments(image_with_attachments(attachments), body_count);

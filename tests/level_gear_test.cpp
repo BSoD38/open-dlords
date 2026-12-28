@@ -424,6 +424,81 @@ TEST_CASE("a member of the party has the hair of its looks") {
     CHECK(level::hair_of(80, {1, 2, 3}, 0, gear) == std::nullopt);
 }
 
+TEST_CASE("a member of the party shows what it wears by rules of its own") {
+    auto made = tables();
+    const std::uint32_t shown_flags = ItemRecord::ShownOnCharacter;
+    const std::uint16_t bow = 18, wand = 19, staff = 20, crown = 21;
+    made.items.items.push_back(item(ItemRecord::Weapon, 1, 1));
+    made.items.items.push_back(item(ItemRecord::Weapon, 3, 1));
+    made.items.items.push_back(item(ItemRecord::Weapon, 3, 1, shown_flags | ItemRecord::MagicWeaponUsableInMelee));
+    made.items.items.push_back(item(ItemRecord::Armour, 5, 3, shown_flags | ItemRecord::WornInPlaceOfHair));
+    made.items.items[2].stance = 2;
+    AttachmentTable::MembersModel helm{3, {}};
+    AttachmentTable::MembersModel right{6, {}};
+    AttachmentTable::MembersModel left{6, {}};
+    helm.shown_as[2] = {12, 15};
+    right.shown_as[2] = {13, 13};
+    left.shown_as[2] = {14, 14};
+    made.attachments.members_helms = {helm};
+    made.attachments.members_right_shoulders = {right};
+    made.attachments.members_left_shoulders = {left};
+    AttachmentTable::PickedHair picked{0, {}};
+    picked.of_a_look[0] = {0, 0, 5, 0, 0, 0};
+    made.attachments.picked_hair = {picked};
+    for (std::size_t i = made.attachments.sockets.size(); i <= level::Hair; ++i) {
+        made.attachments.sockets.push_back("Socket" + std::to_string(i));
+    }
+    const auto gear = made.gear();
+    const auto worn_by = [&](std::vector<std::uint16_t> worn, std::uint8_t people = 2, bool woman = false) {
+        return level::attachments_of_member(0, {people, woman, {}, worn}, gear);
+    };
+
+    SUBCASE("a helm and shoulder pieces as its people and its sex show them, and the hair that the helm leaves") {
+        CHECK(worn_by({3, 6}) == std::vector<Attachment>{{3, 12, level::Helm},
+                                                         {6, 13, level::RightShoulder},
+                                                         {6, 14, level::LeftShoulder},
+                                                         {5, 5, level::Hair}});
+        CHECK(worn_by({3}, 2, true).front() == Attachment{3, 15, level::Helm});
+        CHECK(worn_by({7}) ==
+              std::vector<Attachment>{{7, 13, level::RightUpperArm}, {7, 14, level::LeftUpperArm}});
+        // A people that the table gives no model.
+        CHECK(worn_by({6}, 0).empty());
+    }
+    SUBCASE("a helm worn in place of its hair after everything else") {
+        CHECK(worn_by({crown, 2}) ==
+              std::vector<Attachment>{{2, 2, level::MembersShield}, {crown, 12, std::nullopt}});
+    }
+    SUBCASE("its shield at a socket of its own, whatever its body, and a light in its other hand") {
+        CHECK(level::attachments_of_member(1, {2, false, {}, std::vector<std::uint16_t>{2, 12}}, gear) ==
+              std::vector<Attachment>{{2, 2, level::MembersShield}, {12, 10, level::LeftHand}});
+    }
+    SUBCASE("the first weapon for blows in one hand, the second in the other, and no other") {
+        CHECK(worn_by({bow, 1, wand, staff, 1}) ==
+              std::vector<Attachment>{{1, 1, level::RightHand}, {staff, 1, level::LeftHand}});
+        CHECK(worn_by({13, 17}).empty());
+    }
+    SUBCASE("nothing of what a monster alone shows") {
+        CHECK(worn_by({8, 9, 5, 4, 10, 11, 14, 15}).empty());
+    }
+}
+
+TEST_CASE("a member of the party wears a kind of armour on each part of its body") {
+    auto made = tables();
+    made.items.items = {item(ItemRecord::Armour, 0, 1, 0, 2),    item(ItemRecord::Armour, 1, 1, 0, 3),
+                        item(ItemRecord::Armour, 3, 1, 0, 19),   item(ItemRecord::Armour, 4, 1, 0, 18),
+                        item(ItemRecord::Jewellery, 2, 1, 0, 7), item(ItemRecord::Armour, 0, 1, 0, 9),
+                        item(ItemRecord::Jewellery, 1, 1, 0, 4), item(ItemRecord::Armour, 5, 1, 0, 6)};
+    const auto gear = made.gear();
+    const auto armour = [&](std::vector<std::uint16_t> worn) { return level::armour_of_member(worn, gear); };
+
+    CHECK(armour({}) == level::WornArmour{});
+    CHECK(armour({1, 2, 4, 5}) == level::WornArmour{2, 3, 0, 18, 7});
+    // Of two on one part the later, and none for a kind past those the game has.
+    CHECK(armour({1, 6, 3}) == level::WornArmour{9, 0, 0, 0, 0});
+    // A ring and a helm cover no part.
+    CHECK(armour({7, 8, 9}) == level::WornArmour{});
+}
+
 TEST_CASE("a member of the party swaps textures on its body by its looks and its armour") {
     using data::TextureSwap;
     auto made = wardrobe();

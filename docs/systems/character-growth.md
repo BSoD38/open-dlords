@@ -379,8 +379,8 @@ the elves, 49 for a Dwarf, 64 for a Wylvan, 33 for an Urgoth, 76 for a Zaur and 
 Thrall.
 
 Nothing spends a point yet, and nothing reads a skill. A member cannot put anything on or
-take it off, and what it wears is not drawn: only [its blows](combat.md#what-the-code-here-does)
-go by the weapon in its hand.
+take it off. What it wears is [drawn on it](monsters-and-items.md#what-a-member-wears-and-holds),
+and [its blows](combat.md#what-the-code-here-does) go by the weapon in its hand.
 
 ## Oddities of the original
 

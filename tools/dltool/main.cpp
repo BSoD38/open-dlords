@@ -1010,6 +1010,19 @@ int cmd_attachments(std::span<const std::string> args) {
             std::cout << '\n';
         }
     }
+    // A model as a man and as a woman of each people show it.
+    const auto list = [](const char* what, const std::vector<odl::data::AttachmentTable::MembersModel>& models) {
+        for (const auto& of_a_model : models) {
+            std::cout << "member's " << what << ' ' << of_a_model.model << "\tshown as";
+            for (const auto& [man, woman] : of_a_model.shown_as) {
+                std::cout << ' ' << man << '/' << woman;
+            }
+            std::cout << '\n';
+        }
+    };
+    list("helm", table.members_helms);
+    list("right shoulder", table.members_right_shoulders);
+    list("left shoulder", table.members_left_shoulders);
     return 0;
 }
 

@@ -399,8 +399,7 @@ Not as in the game:
   moves: a row never gets to the blow that ends it, the second weapon of a pair deals none,
   and one that knows Kung Fu has fists like any other. The style of a blow adds its reach
   and nothing else, a hit adds no effect, and there is no killing blow, no push and no wear.
-- A member cannot put a weapon on or take it off, shoots and throws nothing, and its weapon
-  is not drawn in its hand.
+- A member cannot put a weapon on or take it off, and shoots and throws nothing.
 - A member does not stand as in a fight, and cannot block.
 - The level of a member stays what it is, whatever it has earned.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt

@@ -6,6 +6,7 @@
 #include <random>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace odl::level {
 
@@ -239,6 +240,93 @@ std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<co
         }
     }
     return shown;
+}
+
+std::vector<Attachment> attachments_of_member(std::int32_t body, const MembersDress& dress,
+                                              const GearTables& tables) {
+    constexpr std::uint16_t magic_weapon = 3;
+    const auto& table = tables.attachments;
+    std::vector<Attachment> shown;
+    const auto attach = [&](std::uint16_t number, std::int32_t model, std::optional<std::uint8_t> socket) {
+        if (shown.size() < max_attachments && (!socket || *socket < table.sockets.size()) && model >= 1 &&
+            tables.models.find(static_cast<std::size_t>(model)) != nullptr) {
+            shown.push_back({number, static_cast<std::uint16_t>(model), socket});
+        }
+    };
+    const auto of_its_people = [&](const std::vector<data::AttachmentTable::MembersModel>& models,
+                                   const ItemRecord& item) {
+        return data::AttachmentTable::shown_on_a_member(models, item.world_model, dress.people, dress.woman);
+    };
+    std::uint16_t helm_kind = 0;
+    // The game attaches it after the hair.
+    std::optional<std::pair<std::uint16_t, std::int32_t>> helm_in_place_of_hair;
+    std::size_t held = 0;
+    each_worn(dress.worn, tables, [&](std::uint16_t number, const ItemRecord& item) {
+        if (!item.has(ItemRecord::ShownOnCharacter)) {
+            return;
+        }
+        switch (item.category) {
+        case ItemRecord::Armour:
+            if (item.kind == helm) {
+                helm_kind = item.stance;
+                const auto model = of_its_people(table.members_helms, item);
+                if (item.has(ItemRecord::WornInPlaceOfHair)) {
+                    helm_in_place_of_hair = {number, model};
+                } else {
+                    attach(number, model, Helm);
+                }
+            } else if (item.kind == shoulder_pair) {
+                const bool high = item.body_variant == on_the_upper_arms;
+                attach(number, of_its_people(table.members_right_shoulders, item),
+                       high ? RightUpperArm : RightShoulder);
+                attach(number, of_its_people(table.members_left_shoulders, item),
+                       high ? LeftUpperArm : LeftShoulder);
+            }
+            break;
+        case ItemRecord::Weapon:
+            if ((item.kind == melee_weapon ||
+                 (item.kind == magic_weapon && item.has(ItemRecord::MagicWeaponUsableInMelee))) &&
+                held < 2) {
+                attach(number, item.world_model, held++ == 0 ? RightHand : LeftHand);
+            }
+            break;
+        case ItemRecord::Shield:
+            attach(number, item.world_model, MembersShield);
+            break;
+        case ItemRecord::Light:
+            attach(number, item.world_model, LeftHand);
+            break;
+        default:
+            break;
+        }
+    });
+    if (const auto own = hair_of(body, dress.look, helm_kind, tables); own && shown.size() < max_attachments) {
+        shown.push_back(*own);
+    }
+    if (helm_in_place_of_hair) {
+        attach(helm_in_place_of_hair->first, helm_in_place_of_hair->second, std::nullopt);
+    }
+    return shown;
+}
+
+WornArmour armour_of_member(std::span<const std::uint16_t> worn, const GearTables& tables) {
+    using Table = data::BodyTextureTable;
+    WornArmour armour{};
+    each_worn(worn, tables, [&](std::uint16_t, const ItemRecord& item) {
+        const auto kind = static_cast<std::uint8_t>(item.body_variant <= Table::armour_kinds ? item.body_variant : 0);
+        if (item.category == ItemRecord::Armour && item.kind == body_armour) {
+            armour[Table::Torso] = kind;
+        } else if (item.category == ItemRecord::Armour && item.kind == leg_armour) {
+            armour[Table::Legs] = kind;
+        } else if (item.category == ItemRecord::Armour && item.kind == gloves) {
+            armour[Table::Hands] = kind;
+        } else if (item.category == ItemRecord::Armour && item.kind == boots) {
+            armour[Table::Feet] = kind;
+        } else if (item.category == ItemRecord::Jewellery && item.kind == belt) {
+            armour[Table::Waist] = kind;
+        }
+    });
+    return armour;
 }
 
 std::optional<Attachment> hair_of(std::int32_t body, data::Look look, std::size_t helm_kind, const GearTables& tables) {

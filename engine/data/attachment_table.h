@@ -25,6 +25,8 @@ struct AttachmentTable {
     static constexpr std::size_t max_socket_name = 63;
     // What a helm leaves of the hair: a number that the helm's item holds, below this.
     static constexpr std::size_t helm_kinds = 6;
+    // The peoples that a row of the game's tables of a member's models has room for.
+    static constexpr std::size_t peoples = 16;
 
     // By the kind of helm.
     using Hair = std::array<std::uint16_t, helm_kinds>;
@@ -73,6 +75,15 @@ struct AttachmentTable {
         bool operator==(const ShoulderPair&) const = default;
     };
 
+    // The models that a member of the party shows in place of the one that an item names, by its
+    // people and by whether it is a woman.
+    struct MembersModel {
+        std::int32_t model = 0;
+        std::array<std::array<std::int32_t, 2>, peoples> shown_as{};
+
+        bool operator==(const MembersModel&) const = default;
+    };
+
     SourceId source;
     // The name of the bone that each socket is, by the socket's number.
     std::vector<std::string> sockets;
@@ -83,6 +94,10 @@ struct AttachmentTable {
     std::vector<Replacement> replacements;
     std::vector<ShoulderPair> shoulder_pairs;
     std::vector<PickedHair> picked_hair;
+    // Of a helm, and of the right and the left piece of a pair of shoulder pieces.
+    std::vector<MembersModel> members_helms;
+    std::vector<MembersModel> members_right_shoulders;
+    std::vector<MembersModel> members_left_shoulders;
 
     const BodyRules& rules(std::int32_t body) const;
     // The item that is the hair of a member of the party, by the kind of its helm: 0 for none.
@@ -90,6 +105,9 @@ struct AttachmentTable {
     // The model itself where the code has none in its place. The first that fits counts.
     std::int32_t shown_as(std::int32_t body, std::int32_t model) const;
     const ShoulderPair* shoulder_pair(std::int32_t body, std::int32_t model) const;
+    // The model itself where `models` has none in its place. The first that fits counts.
+    static std::int32_t shown_on_a_member(std::span<const MembersModel> models, std::int32_t model,
+                                          std::size_t people, bool woman);
 
     static bool valid_socket(std::string_view name);
     static AttachmentTable parse(std::span<const std::byte> file);

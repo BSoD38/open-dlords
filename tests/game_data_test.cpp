@@ -4678,6 +4678,35 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
             }
             return found->second;
         };
+        // What a member of each people that the player can pick shows of a helm and of shoulder pieces is
+        // a model that the game has, and its body has the bones of all that it can show.
+        constexpr std::size_t peoples_to_pick = 7;
+        CHECK(attachments.members_helms.size() == 24);
+        CHECK(attachments.members_right_shoulders.size() == 16);
+        CHECK(attachments.members_left_shoulders.size() == 16);
+        for (const auto* models : {&attachments.members_helms, &attachments.members_right_shoulders,
+                                   &attachments.members_left_shoulders}) {
+            for (const auto& of_a_model : *models) {
+                for (std::size_t people = 0; people < peoples_to_pick; ++people) {
+                    for (const auto model : of_a_model.shown_as[people]) {
+                        CHECK(item_models.find(static_cast<std::size_t>(model)) != nullptr);
+                    }
+                }
+            }
+        }
+        for (std::size_t people = 0; people < peoples_to_pick; ++people) {
+            for (const bool woman : {false, true}) {
+                const auto& body = body_of(odl::data::party_body(people, woman));
+                for (const auto socket :
+                     {odl::level::RightHand, odl::level::LeftHand, odl::level::Helm, odl::level::MembersShield,
+                      odl::level::RightShoulder, odl::level::LeftShoulder, odl::level::RightUpperArm,
+                      odl::level::LeftUpperArm}) {
+                    CAPTURE(people);
+                    CAPTURE(socket);
+                    CHECK(body.bone_of(attachments.sockets[socket]));
+                }
+            }
+        }
         // Whether the model of an item can be had, attached to a socket or worn on its own
         // skeleton: the latter has to bind to the body's animation number 0.
         std::map<std::pair<std::size_t, std::optional<std::size_t>>, bool> pieces_had;
@@ -5105,6 +5134,9 @@ TEST_CASE("game data: the two releases dress their creatures alike") {
     CHECK(attachments.replacements == other_attachments.replacements);
     CHECK(attachments.shoulder_pairs == other_attachments.shoulder_pairs);
     CHECK(attachments.picked_hair == other_attachments.picked_hair);
+    CHECK(attachments.members_helms == other_attachments.members_helms);
+    CHECK(attachments.members_right_shoulders == other_attachments.members_right_shoulders);
+    CHECK(attachments.members_left_shoulders == other_attachments.members_left_shoulders);
 
     const auto textures = BodyTextureTable::parse(read_file(imported / BodyTextureTable::file_name));
     const auto other_textures = BodyTextureTable::parse(read_file(other / BodyTextureTable::file_name));

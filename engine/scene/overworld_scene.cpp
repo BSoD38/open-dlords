@@ -6,6 +6,7 @@
 #include "engine/level/creatures.h"
 #include "engine/level/props.h"
 #include "engine/level/water.h"
+#include "engine/model/world_transform.h"
 #include "engine/render/model_renderer.h"
 #include "engine/simulation/obstacles.h"
 #include "engine/sky/sky.h"
@@ -403,16 +404,44 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
     }
 }
 
-void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style) {
+// shortcut: what it wears in place of its hair is left out, which takes a pose of its own; add it once a
+// member has looks.
+void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
+                          const level::MembersDress& dress) {
     simulation_->lead({body, feet, heading, tables_.actions, style});
     auto& member = *simulation_->leader();
-    auto drawable = models_->load_body(body);
+    const auto gear = tables_.gear();
+    const auto number = static_cast<std::int32_t>(body);
+    const auto swaps =
+        level::texture_swaps_of_member(number, dress.look, level::armour_of_member(dress.worn, gear),
+                                       tables_.body_textures);
+    auto drawable = swaps.empty() ? std::nullopt : models_->load_dressed_body(body, swaps);
+    if (!drawable) {
+        drawable = models_->load_body(body);
+    }
     if (!drawable || drawable->models.empty()) {
         throw std::runtime_error("the game has no body " + std::to_string(body));
+    }
+    std::vector<terrain::WornPiece> pieces;
+    for (const auto& attachment : level::attachments_of_member(number, dress, gear)) {
+        const auto bone =
+            attachment.socket ? drawable->bone_of(tables_.attachments.sockets[*attachment.socket]) : std::nullopt;
+        auto model = bone ? models_->load_item_model(attachment.model) : std::nullopt;
+        if (!model) {
+            ++left_out_.pieces;
+            continue;
+        }
+        // Numbers of its own, which no block gives a model.
+        const auto own_number = leaders_body - pieces.size();
+        scenery_.set_item_model(own_number, std::move(*model));
+        pieces.push_back({0, own_number, bone,
+                          model::size_against_body(tables_.item_models.find(attachment.model)->scale,
+                                                   tables_.bodies.body(body).model.scale)});
     }
     Cast cast(install_, tables_, *models_);
     cast.add(member);
     auto& leader = leader_.emplace();
+    leader.pieces = std::move(pieces);
     leader.animations = cast.animations(body, drawable->models.front());
     const auto transform = level::transform_of(member.drawn(), tables_.bodies);
     if (const auto sphere = level::bounding_sphere_of(*drawable, drawable->initial_pose(), transform)) {
@@ -434,7 +463,7 @@ void OverworldScene::show_leader() {
     place(leader_->shown, member.drawn(), leader_->centre);
     leader_->pose =
         model::pose_at(scenery_.body(leaders_body), leader_->animations, member.playing(), seconds_);
-    scenery_.set_monsters(leaders_block, {leader_->shown}, {}, {}, {{&leader_->pose}, {}});
+    scenery_.set_monsters(leaders_block, {leader_->shown}, leader_->pieces, {}, {{&leader_->pose}, {}});
 }
 
 void OverworldScene::place(terrain::SceneryProp& monster, const level::Creature& creature,

@@ -9,6 +9,7 @@
 #include "engine/formats/terrain.h"
 #include "engine/formats/terrain_files.h"
 #include "engine/level/fog.h"
+#include "engine/level/gear.h"
 #include "engine/model/playback.h"
 #include "engine/render/device.h"
 #include "engine/render/scenery_renderer.h"
@@ -61,8 +62,10 @@ public:
     // Waits for all of them.
     void load_whole_view(const glm::dvec3& camera);
     // Puts the member there whom the player leads, `style` being the way in which it holds what is in its
-    // hands: see `simulation::Simulation::lead`. Once, and not without a simulation.
-    void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style);
+    // hands and `dress` what it is dressed by: see `simulation::Simulation::lead`. Once, and not without a
+    // simulation.
+    void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
+              const level::MembersDress& dress = {});
     // Has all go on for the last `seconds`, with a member of the party there or without.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
     // To be called inside the render pass, once per frame.
@@ -166,6 +169,8 @@ private:
         glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
         model::AnimationSet animations;
         model::Pose pose{};
+        // What it holds and wears at a bone.
+        std::vector<terrain::WornPiece> pieces;
     };
 
     std::optional<terrain::ScenerySource> scenery_source(const assets::ModelLibrary* models);

@@ -330,8 +330,9 @@
       opening runs from the messenger to the sewer under Fargrove. A new member has the kit
       of its class ([systems/character-growth.md](systems/character-growth.md#the-kit)). The
       goblins on the way strike it, and it dies of that or strikes them dead with the weapon
-      of that kit, which is not drawn yet
-      ([systems/combat.md](systems/combat.md#what-the-code-here-does))
+      of that kit ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is
+      drawn in what it wears and holds
+      ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe). Until
       then the game program has [plain windows](systems/party-movement.md#the-windows) for a
       new member, a conversation, the quests and what is carried

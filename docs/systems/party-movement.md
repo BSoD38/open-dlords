@@ -202,8 +202,8 @@ Not as in the game:
 - It [swings](combat.md#what-the-code-here-does) the weapon of its kit, or its fists, at what
   is ahead, and plays that over what its legs do. It has no stance of a fight and no block.
 - It stands and swings in the way of holding of the weapon that it has when the scene is
-  made, and that weapon is not drawn. One with empty hands never passes the time with
-  actions 37 and 38.
+  made, and is [dressed](monsters-and-items.md#what-a-member-wears-and-holds) in what it
+  wears then. One with empty hands never passes the time with actions 37 and 38.
 - It does not climb ladders, nor pull itself up a ledge. A jump in the water takes it onto a
   bank instead, one that is no higher than the jump goes.
 - Somebody whom a door pushes does not push others.

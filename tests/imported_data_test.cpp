@@ -734,11 +734,18 @@ TEST_CASE("AttachmentTable file") {
     const odl::data::Look curly_red{1, 6, 3};
     picked.of_a_look[curly_red.number()] = {900, 901, 0, 900, 0, 900};
     table.picked_hair = {picked};
+    AttachmentTable::MembersModel helm{50, {}};
+    helm.shown_as[0] = {51, 52};
+    helm.shown_as[AttachmentTable::peoples - 1] = {53, 54};
+    table.members_helms = {helm, {60, {}}};
+    table.members_right_shoulders = {{20, {{{21, 23}}}}};
+    table.members_left_shoulders = {{20, {{{22, 24}}}}};
     const auto file = table.serialize();
 
     SUBCASE("survives a round trip") {
         CHECK(file.size() == 24 + 4 + (1 + 9) + (1 + 9) + (1 + 12) + (1 + 8) + 16 + 4 + 2 * 16 + 4 + 3 * 12 + 4 +
-                                 2 * 16 + 4 + (4 + odl::data::Look::count * 6 * 2));
+                                 2 * 16 + 4 + (4 + odl::data::Look::count * 6 * 2) + 3 * 4 +
+                                 4 * (4 + AttachmentTable::peoples * 2 * 4));
         const auto loaded = AttachmentTable::parse(file);
         CHECK(loaded.picked_hair == table.picked_hair);
         CHECK(loaded.bodies[0].hair == std::array<std::uint16_t, 6>{317, 318, 0, 317, 0, 65535});
@@ -748,6 +755,17 @@ TEST_CASE("AttachmentTable file") {
         CHECK(loaded.other_bodies == table.other_bodies);
         CHECK(loaded.replacements == table.replacements);
         CHECK(loaded.shoulder_pairs == table.shoulder_pairs);
+        CHECK(loaded.members_helms == table.members_helms);
+        CHECK(loaded.members_right_shoulders == table.members_right_shoulders);
+        CHECK(loaded.members_left_shoulders == table.members_left_shoulders);
+    }
+    SUBCASE("has for a member of the party the model of its people and its sex, and the item's own without one") {
+        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, 0, false) == 51);
+        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, 0, true) == 52);
+        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, AttachmentTable::peoples - 1, true) == 54);
+        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 50, AttachmentTable::peoples, true) == 50);
+        CHECK(AttachmentTable::shown_on_a_member(table.members_helms, 70, 0, false) == 70);
+        CHECK(AttachmentTable::shown_on_a_member(table.members_left_shoulders, 20, 0, true) == 24);
     }
     SUBCASE("has for a body past its list what the code has for any other") {
         CHECK(table.rules(1) == table.bodies[1]);
@@ -861,6 +879,9 @@ TEST_CASE("AttachmentTable file") {
         CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
         changed.shoulder_pairs.pop_back();
         changed.picked_hair.assign(AttachmentTable::max_bodies + 1, {});
+        CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
+        changed.picked_hair.clear();
+        changed.members_left_shoulders.assign(AttachmentTable::max_replacements + 1, {});
         CHECK_THROWS_WITH_AS(changed.serialize(), too_many.c_str(), FormatError);
     }
 }

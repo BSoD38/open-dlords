@@ -20,6 +20,10 @@ enum Socket : std::uint8_t {
     RightHand = 0,
     LeftHand = 1,
     Helm = 10,
+    // Where a member of the party carries its shield, and its shoulder pieces.
+    MembersShield = 15,
+    RightShoulder = 16,
+    LeftShoulder = 17,
     RightUpperArm = 18,
     LeftUpperArm = 19,
     Gem = 20,
@@ -90,6 +94,28 @@ std::vector<data::TextureSwap> texture_swaps_of(const formats::MonsterRecord& re
 // The kind of armour that a member of the party wears on each part of its body: 0 on a part
 // that wears none.
 using WornArmour = std::array<std::uint8_t, data::BodyTextureTable::armour_parts>;
+
+// What the game dresses a member of the party by, besides its body.
+struct MembersDress {
+    std::uint8_t people = 0;
+    bool woman = false;
+    data::Look look{};
+    // The items it wears, in their order.
+    std::span<const std::uint16_t> worn{};
+};
+
+// What a member of the party shows of the items it wears (1.5C `004825a0`, `00510920`), with the hair of
+// its looks. A helm and a pair of shoulder pieces have the model of its people and its sex, and any other
+// piece its own. The first weapon for blows is in the hand of socket 0 and the second in the other, and
+// one to shoot or to throw with in neither.
+// shortcut: the first `max_worn` items alone, as for a monster; lift that with the first member that
+// wears more.
+std::vector<Attachment> attachments_of_member(std::int32_t body, const MembersDress& dress,
+                                              const GearTables& tables);
+
+// The kind of armour on each part of a member's body, by what it wears: of two items on one part, that
+// of the later.
+WornArmour armour_of_member(std::span<const std::uint16_t> worn, const GearTables& tables);
 
 // The texture swaps of the body of a member of the party, by its looks and its armour (1.5C
 // `004825a0`, `00481390`): of two for one texture, the first counts. None for a body that no

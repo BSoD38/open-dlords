@@ -172,7 +172,8 @@ left: the matrix takes model space into a left-handed world without negating an 
 ([model-drawing.md](model-drawing.md#the-world-transform)). So a monster that is not mirrored
 holds the weapon of socket 0 in the hand that looks like its left, and a mirrored one in the
 hand that looks like its right. This follows from the code and the files and was not compared
-with the game on the screen.
+with the game on the screen. The game's own text for [the hand of a
+member](#the-looks-of-a-member-of-the-party) agrees with it.
 
 ## The looks of a member of the party
 
@@ -184,7 +185,7 @@ and that of the first member is at `0311d820`.
 |---|---|---|
 | The people and the sex | 9 | The sex, a u16 at `+0x28`; the people, a u16 at `+0x2a`; and the body, a u16 at `+0x39` |
 | The class | 4 | A byte at `+0x2e` |
-| The hand | 2 | A byte at `+0x3d`: 1 for the left |
+| The hand | 2 | A byte at `+0x3d`: 0 for the left and 1 for the right |
 | The skin | 3 | A byte at `+0x3e` |
 | The way the hair is worn | 7 for a man of the humans or the elves, 3 for the others | A byte at `+0x3f` |
 | The colour of the hair | 4 | A byte at `+0x40` |
@@ -195,13 +196,17 @@ urgoth, 5 the zaur and 6 the thralls. A people and a sex make a body of the
 the humans, 65 and 66 those of the elves, 49 the dwarf, 64 the wylvan, 33 the urgoth,
 76 the zaur and 75 the thrall.
 
-A new record (`004d7f10`) has skin 0, the first way to wear the hair and the right hand.
+A new record (`004d7f10`) has skin 0, the first way to wear the hair and the left hand.
 The colour of its hair is 1 for a woman of the humans and a man of the elves, 2 for a
 woman of the elves and for a dwarf, and 0 for the others.
 
 The hand is the mirroring of a member. The routine that makes a creature's object
 (`0047dff0`) marks the object of a member as mirrored when that byte is set, as it marks
-an odd [monster](#mirrored-monsters).
+an odd [monster](#mirrored-monsters). The routine that writes a member's picks on the
+screen (`004d9070`) shows the game's text 5171, `LEFT-HANDED`, for a byte of 0 and the
+text after it, `RIGHT-HANDED`, for 1. So the member that is not mirrored is the
+left-handed one, and the screen starts with it: a member is left-handed until the player
+picks the other hand.
 
 ### The textures of a member
 
@@ -242,6 +247,32 @@ The figure of the screen where a character is made sets the head's memory of mem
 -1 itself before each call (`004e2a00`). The Steam release has the same shape, with a
 routine before the dresser that works the member out again (`00509410`); its two resets
 are `004516b0` and `004addb0`.
+
+### What a member wears and holds
+
+The same routine attaches what the member shows of the items it wears, those with the
+flag `0x200`, by rules of its own:
+
+| Item | Where |
+|---|---|
+| A weapon | Socket 0 for the one in the member's hand slot, socket 1 for the one in its second-hand slot. A weapon in neither, as one to shoot with, is not shown |
+| A shield | Socket 15, whatever the body (`00425f00`; Steam `00425a70`): the routine that picks the socket by the body of a monster gives 15 for a member, and 3 for a member whose body is 1 |
+| Armour of kind 5, a helm | Socket 10. One with the item flag `0x80000` is worn in the place of the hair instead, and is attached after the hair |
+| Armour of kind 7, a pair of shoulder pieces | Sockets 16 and 17, the right first. A pair whose record names variant 6 goes to sockets 18 and 19 on the upper arms |
+| A light | Socket 1 |
+
+A member shows no single shoulder piece, no hair that is an item it wears, no key and no
+gem. Once the items are attached, the routine gives the member [the hair of its
+looks](../formats/attachment-table.md#the-hair-of-a-look) by what its helm leaves of the
+hair. A member whose body is 1 has no armour on its body and no shoulder pieces.
+
+The routine that attaches a piece does not look the model of a member's piece up by the
+body. A helm and a shoulder piece have a model for each people and each sex
+([attachment-table.md](../formats/attachment-table.md#the-models-of-a-member-of-the-party)),
+which three routines give (`00510860`, `005108a0`, `005108e0`; Steam `00532560`,
+`005325a0`, `005325e0`): the model that the item names is the one that lies in the world,
+and the one of the people fits the head and the shoulders of its body. Any other piece
+has the model that its item names.
 
 A member's substitute does not go through the list of swaps that a creature's object
 has. The game writes the image into the texture of the member's model itself
@@ -366,6 +397,11 @@ them: [carried-emitters.md](carried-emitters.md#an-item-that-lies-in-the-world).
   `mirrored` that of the mirroring. The game rolls with its own random numbers. Here the
   rolls of a monster come from a seed made of its creature number and its kind, so a
   place looks the same each time it is loaded.
+- `attachments_of_member` is the rule of what a member of the party shows of what it
+  wears, by its people, its sex and its looks, and `armour_of_member` gives the kind of
+  armour on each part of its body. A member here has no slots for its hands: the first
+  weapon for blows that it wears is in the hand of socket 0 and the second in the other.
+  The first ten items count, as for a monster.
 - `texture_swaps_of_member` gives the texture swaps of a member of the party by its
   body, its looks (`odl::data::Look`) and the kind of armour on each part, and `hair_of`
   the hair of a look. The swaps come in the order that `Drawable::swap_textures` takes,
@@ -422,8 +458,11 @@ dimensions of the one texture of the body that it replaces.
 
 ## Open points
 
-- A party. No code here keeps a member's record, so the looks reach nothing but the
-  viewer's options, and the mark of a left-handed member mirrors nothing yet.
+- The looks of the party. The member that the game program plays is dressed in what it
+  wears, in a level and on the overworld, but no code here keeps its looks or its hand:
+  it has the first looks and is left-handed, as a new member of the game is. On the
+  overworld a piece worn in place of its hair is left out. A member whose body is 1 is
+  dressed as any other.
 - Whether a script, an event or the console can give [the one item that would end the
   game](../formats/body-texture-table.md#armour-textures) by the file
   it asks for. The shops, the treasures and what the monsters carry do not.
@@ -436,6 +475,7 @@ dimensions of the one texture of the body that it replaces.
 - Whether the game lights a piece as it lights the body.
 - The way a monster holds its weapon goes by its body here, not by the weapon it has.
 - Whether a monster that is not mirrored looks left-handed in the game, as it does here.
+  The game's text calls the member that is not mirrored left-handed, which fits.
 - How a dead one lies was not read.
 - Whether the game draws a creature as far above the floor as it is set down. The feet of
   most bodies are within a few world units of the body's origin, where the model of a prop

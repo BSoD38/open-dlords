@@ -14,6 +14,8 @@ a few small tables in the executable.
 | Picks the socket of a body's shield | `00425f00` | `00425a70` |
 | Gives a creature the hair of its body | `00482500` | `00498f30` |
 | Picks the hair of a body | `00482050` | `00498ab0` |
+| Picks the helm of a member's people | `00510860` | `00532560` |
+| Picks the right and the left shoulder piece of a member's people | `005108a0`, `005108e0` | `005325a0`, `005325e0` |
 | Table of sockets | `00610748` | `007557c0` |
 | Sockets | 28 | 28 |
 | Bodies | 162 | 162 |
@@ -22,6 +24,8 @@ a few small tables in the executable.
 | Bodies whose hair goes by the looks of a member | 7 | 7 |
 | Models shown in place of an item's | 15 | 15 |
 | Pairs of shoulder pieces | 7 | 7 |
+| Helms with models for the peoples of the party | 24 | 24 |
+| Pairs of shoulder pieces with such models | 16 | 16 |
 
 Both releases have the same sockets, the same rules for every body and the same tables of
 models. How the game uses them is in
@@ -116,6 +120,26 @@ looks that model up for the creature's body before it loads it.
   The item of a pair names one model for both pieces, and a body that is not in the table
   shows that one on both shoulders.
 
+## The models of a member of the party
+
+For a member of the party the attaching routine looks up neither of those tables. It
+asks three routines of its own for the model of a helm and for those of the two pieces
+of a pair of shoulder pieces, each with the model that the item names, the member's
+people and its sex
+([monsters-and-items.md](../systems/monsters-and-items.md#what-a-member-wears-and-holds)).
+
+- A list of 24 models of helms, each with the number of a row, and a table of rows: 16
+  peoples to the row, and for each a model for a man and one for a woman.
+- A list of 16 models of pairs with their rows, and rows of 16 peoples with a right and
+  a left piece for a man and for a woman. One routine gives the right piece and one the
+  left.
+
+The first record of a list that has the model counts, and a model that is in neither list
+is shown as it is. The seven peoples that the player can pick have models of their own
+for most helms and pairs, and the women of the humans and the elves others than the men.
+No member is of a people of the nine other places of a row, which hold models of the
+humans. Both releases have the same lists and rows.
+
 ## Getting the table
 
 The running engine never opens the executable. The import step that writes the
@@ -123,7 +147,7 @@ The running engine never opens the executable. The import step that writes the
 
 ```sh
 dltool import <game-dir> <out-dir>              # writes <out-dir>/attachments.odl among others
-dltool attachments <out-dir>/attachments.odl    # the sockets, each body's rules, the models, the hair of the looks
+dltool attachments <out-dir>/attachments.odl    # the sockets, each body's rules, the models, the hair of the looks, a member's models
 ```
 
 The importer (`extract_attachments`) works without fixed addresses:
@@ -159,16 +183,23 @@ The importer (`extract_attachments`) works without fixed addresses:
    where the routine reads the body, the model and what it gives. One table has to be read
    by a single routine and one by two, which is the table of the pairs.
 
+7. Among the routines that the attaching routine calls it also looks for those that take
+   four bytes off the stack and give a model back unchanged for a number that no table
+   holds. What such a routine reads on the way is its list of models. The importer runs
+   it with each of them for 16 peoples and both sexes, and what it gives has to be what
+   it read last. One list has to be read by a single routine, the helms, and one by two,
+   of which the one that reads its answer from the lower address gives the right piece.
+
 `odl::data::AttachmentTable` reads the imported file.
 
 ### The imported file
 
-`attachments.odl` is little-endian: a 24-byte header, then the five parts.
+`attachments.odl` is little-endian: a 24-byte header, then the parts.
 
 | Offset | Type | Meaning |
 |---|---|---|
 | 0x00 | char[4] | `ODLA` |
-| 0x04 | u32 | Format version, 3. A file of another version is imported again |
+| 0x04 | u32 | Format version, 4. A file of another version is imported again |
 | 0x08 | u64 | Size of the executable the table came from |
 | 0x10 | u64 | 64-bit FNV-1a hash of that executable |
 
@@ -180,6 +211,9 @@ The importer (`extract_attachments`) works without fixed addresses:
 | Models shown in place of an item's | u32 count, then three i32 each: body, model, model shown |
 | Pairs of shoulder pieces | u32 count, then four i32 each: body, model, right piece, left piece |
 | Hair of the looks | u32 count, then for each body an i32 number and 84 looks of 6 × u16: the item by the kind of helm, as in the rules of a body. A look's place is (skin × 7 + way) × 4 + colour |
+| Helms of a member | u32 count, then for each an i32 model and 16 peoples of two i32: the model that a man and that a woman of the people show |
+| Right shoulder pieces of a member | The same |
+| Left shoulder pieces of a member | The same |
 
 The rules of a body:
 
@@ -191,7 +225,7 @@ The rules of a body:
 | u8 | Socket of the right shoulder |
 | 6 × u16 | The item that is the body's hair, by the kind of helm from 0 to 5; 0 for none |
 
-A file holds at most 64 sockets, 1,024 bodies and 1,024 records of either table of models,
+A file holds at most 64 sockets, 1,024 bodies and 1,024 records of each table of models,
 and a socket of a body has to be one of the file's. The import refuses hair that is no
 item of the [item table](item-table.md), that of a look too.
 

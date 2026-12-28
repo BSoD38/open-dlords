@@ -146,13 +146,28 @@ public:
         report(left_out, "items left out, they cannot be made or their models shown");
     }
 
-    void add_leader() {
+    void add_leader(const level::MembersDress& dress) {
         const auto& leader = *scene_.simulation_->leader();
         cast_.add(leader);
-        if (auto* body = body_of(leader.body())) {
-            add(*body, level::transform_of(leader.drawn(), tables_.bodies), tables_.prop_lights.usual, nullptr);
-            start(std::nullopt, scene_.objects_.size() - 1);
+        const auto gear = tables_.gear();
+        auto creature = leader.drawn();
+        const auto number = static_cast<std::int32_t>(creature.body);
+        creature.swaps =
+            level::texture_swaps_of_member(number, dress.look, level::armour_of_member(dress.worn, gear),
+                                           tables_.body_textures);
+        auto* body = creature.swaps.empty() ? nullptr : dressed_body_of(creature);
+        body = body != nullptr ? body : body_of(creature.body);
+        if (body == nullptr) {
+            return;
         }
+        add(*body, level::transform_of(creature, tables_.bodies), tables_.prop_lights.usual, nullptr);
+        const std::size_t monster = scene_.objects_.size() - 1;
+        start(std::nullopt, monster);
+        std::size_t pieces_skipped = 0;
+        for (const auto& attachment : level::attachments_of_member(number, dress, gear)) {
+            pieces_skipped += add_piece(attachment, creature, *body, monster, true) ? 0 : 1;
+        }
+        report(pieces_skipped, "pieces of what the member wears left out");
     }
 
 private:
@@ -410,9 +425,10 @@ void LevelScene::load_objects() {
     fade_lights(0.0F);
 }
 
-void LevelScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style) {
+void LevelScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
+                      const level::MembersDress& dress) {
     simulation_->lead({body, feet, heading, tables_->actions, style});
-    Loading(*this).add_leader();
+    Loading(*this).add_leader(dress);
     find_lights_of_all();
     fade_lights(0.0F);
     give_own_poses();

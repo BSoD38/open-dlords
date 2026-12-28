@@ -9,6 +9,7 @@
 #include "engine/effects/effect_lives.h"
 #include "engine/level/doors.h"
 #include "engine/level/fog.h"
+#include "engine/level/gear.h"
 #include "engine/level/lighting.h"
 #include "engine/level/moving_light.h"
 #include "engine/model/drawable.h"
@@ -50,10 +51,11 @@ public:
     // `logic` is that of the level's segment where other levels of it go by it too, and has to
     // outlive the level; without it the scene has one of its own.
     void load(assets::Level level, float doors = 0.0F, SegmentLogic* logic = nullptr);
-    // Puts the member there whom the player leads, `feet` being in world units and `style` the way in
-    // which it holds what is in its hands: see `simulation::Simulation::lead`. Once for a level, and not
-    // without tables and models.
-    void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style);
+    // Puts the member there whom the player leads, `feet` being in world units, `style` the way in which
+    // it holds what is in its hands and `dress` what it is dressed by: see `simulation::Simulation::lead`.
+    // Once for a level, and not without tables and models.
+    void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
+              const level::MembersDress& dress = {});
     // Has all go on for the last `seconds`, with a member of the party there or without.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
     // To be called inside the render pass, once per frame.

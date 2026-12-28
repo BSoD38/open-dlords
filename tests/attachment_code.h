@@ -2,6 +2,7 @@
 
 #include "x86_assembly.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -23,6 +24,23 @@ struct TestShoulderPair {
     std::int32_t right = 0;
     std::int32_t left = 0;
 };
+
+// A model that a member of the party shows otherwise, and its row in the table of what it shows.
+struct TestMembersModel {
+    std::int32_t model = 0;
+    std::uint32_t row = 0;
+};
+
+inline constexpr std::size_t test_peoples = 16;
+
+// What a member of a people and a sex shows of the helm of a row, and of the right or the left piece of
+// the pair of a row.
+inline std::uint32_t test_members_helm(std::uint32_t row, std::size_t people, std::size_t sex) {
+    return static_cast<std::uint32_t>(100 + row * 40 + people * 2 + sex);
+}
+inline std::uint32_t test_members_shoulder(bool left, std::uint32_t row, std::size_t people, std::size_t sex) {
+    return static_cast<std::uint32_t>((left ? 600 : 300) + row * 64 + people * 2 + sex);
+}
 
 struct TestHair {
     std::uint32_t body = 0;
@@ -77,6 +95,10 @@ struct TestAttachments {
     // The last is behind the first, which is of the same body and model.
     std::vector<TestReplacement> replacements = {{1, 40, 41}, {3, 40, 43}, {3, 12, 13}, {1, 40, 99}};
     std::vector<TestShoulderPair> pairs = {{0, 20, 21, 22}, {3, 20, 23, 24}};
+    // The helms and the pairs of shoulder pieces that a member of the party shows by its people and its
+    // sex. The last helm is behind the first, which is of the same model.
+    std::vector<TestMembersModel> members_helms = {{50, 0}, {52, 1}, {50, 1}};
+    std::vector<TestMembersModel> members_shoulders = {{20, 1}, {60, 0}};
     // The bodies that have hair when their creature has picked none.
     std::vector<TestHair> hair = {{1, {30, 31, 0, 30, 0, 30}}, {4, {32, 0, 0, 33, 0, 0}}, {5, {4, 0, 9, 0, 0, 0}}};
     // The body whose hair goes by what its creature has picked: the skin, twice the way the hair
@@ -108,6 +130,10 @@ struct TestAttachmentCode {
     // The attaching routine looks a model up in the table of shoulder pieces for the left
     // side too.
     bool looks_up_left_shoulders = true;
+    // The attaching routine looks the model of a helm and of each shoulder piece up for a member of the
+    // party.
+    bool members_have_models_of_their_own = true;
+    bool looks_up_members_left_shoulders = true;
     bool dresser_picks_hair = true;
     bool dresser_names_armour = true;
     // The dresser calls a second routine that names the textures as the first does.
@@ -481,11 +507,71 @@ inline std::vector<std::byte> build_attachment_code(std::uint32_t address, std::
     if (shape.looks_up_left_shoulders) {
         code.hex("8B D0  8B CE").call("left_shoulder");
     }
+    if (shape.members_have_models_of_their_own) {
+        // PUSH 0 / XOR EDX, EDX / MOV ECX, EAX / CALL
+        for (const auto* routine : {"members_helm", "members_right_shoulder", "members_left_shoulder"}) {
+            if (shape.looks_up_members_left_shoulders || std::string_view(routine) != "members_left_shoulder") {
+                code.hex("6A 00  33 D2  8B C8").call(routine);
+            }
+        }
+    }
     code.hex("5E  C2 04 00");
+
+    // A loop over the models of a table, which returns a field of the row of the model in ECX for the
+    // people in EDX and the sex on the stack, and the model where there is none.
+    const auto members_lookup = [&code](const std::string& name, const std::string& models, std::size_t count,
+                                        std::string_view load_the_field, const std::string& rows,
+                                        std::uint32_t given_at) {
+        code.label(name).hex("33 C0");
+        code.label(name + "_next").hex("81 F8").u32(static_cast<std::uint32_t>(count * 8));
+        code.hex("0F 8D").relative(name + "_missed");
+        code.hex("39 88").absolute(models).hex("0F 85").relative(name + "_skip");
+        // MOV EAX, [EAX + models + 4] / SHL EAX, 4 / ADD EAX, EDX / ADD EAX, EAX / ADD EAX, [ESP + 4]
+        code.hex("8B 80").absolute(models, 4).hex("C1 E0 04  03 C2  03 C0  03 44 24 04");
+        code.hex(load_the_field).absolute(rows, given_at).hex("C2 04 00");
+        code.label(name + "_skip").hex("83 C0 08").jump(name + "_next");
+        code.label(name + "_missed").hex("8B C1  C2 04 00");
+    };
+    // MOV EAX, [EAX * 4 + rows], and MOV EAX, [EAX * 8 + rows]
+    members_lookup("members_helm", "members_helm_models", attachments.members_helms.size(), "8B 04 85",
+                   "members_helm_rows", 0);
+    members_lookup("members_right_shoulder", "members_shoulder_models", attachments.members_shoulders.size(),
+                   "8B 04 C5", "members_shoulder_rows", 0);
+    members_lookup("members_left_shoulder", "members_shoulder_models", attachments.members_shoulders.size(),
+                   "8B 04 C5", "members_shoulder_rows", 4);
 
     lookup("shown_as", data + attachment_replacements_at, 12, attachments.replacements.size(), 8);
     lookup("right_shoulder", data + attachment_pairs_at, 16, attachments.pairs.size(), 8);
     lookup("left_shoulder", data + attachment_pairs_at, 16, attachments.pairs.size(), 12);
     code.label("complain").hex("C3");
+
+    const auto rows_of = [](const std::vector<TestMembersModel>& models) {
+        std::uint32_t rows = 0;
+        for (const auto& model : models) {
+            rows = std::max(rows, model.row + 1);
+        }
+        return rows;
+    };
+    const auto models_of = [&code](const std::string& name, const std::vector<TestMembersModel>& models) {
+        code.label(name);
+        for (const auto& model : models) {
+            code.u32(static_cast<std::uint32_t>(model.model)).u32(model.row);
+        }
+    };
+    models_of("members_helm_models", attachments.members_helms);
+    code.label("members_helm_rows");
+    for (std::uint32_t row = 0; row < rows_of(attachments.members_helms); ++row) {
+        for (std::size_t i = 0; i < test_peoples * 2; ++i) {
+            code.u32(test_members_helm(row, i / 2, i % 2));
+        }
+    }
+    models_of("members_shoulder_models", attachments.members_shoulders);
+    code.label("members_shoulder_rows");
+    for (std::uint32_t row = 0; row < rows_of(attachments.members_shoulders); ++row) {
+        for (std::size_t i = 0; i < test_peoples * 2; ++i) {
+            code.u32(test_members_shoulder(false, row, i / 2, i % 2));
+            code.u32(test_members_shoulder(true, row, i / 2, i % 2));
+        }
+    }
     return code.build();
 }

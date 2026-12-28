@@ -163,10 +163,18 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     } else {
         const auto body = data::party_body(character_.race, character_.woman);
         const auto style = rules::way_of_holding(character_, game_.tables.items);
+        std::vector<std::uint16_t> worn;
+        for (const auto& carried : character_.carried) {
+            if (carried.worn && carried.item > 0) {
+                worn.push_back(static_cast<std::uint16_t>(carried.item));
+            }
+        }
+        // shortcut: every member has the looks that come first; take them from the member once it has any.
+        const level::MembersDress dress{character_.race, character_.woman, {}, worn};
         if (level_ != nullptr) {
-            level_->lead(body, spot.feet, spot.heading, style);
+            level_->lead(body, spot.feet, spot.heading, style, dress);
         } else {
-            overworld_->lead(body, spot.feet, spot.heading, style);
+            overworld_->lead(body, spot.feet, spot.heading, style, dress);
         }
     }
     simulation().leader()->character = &character_;

@@ -13,7 +13,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'A'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 3;
+constexpr std::uint32_t format_version = 4;
 constexpr std::uint8_t no_socket = 0xFF;
 
 bool within(const AttachmentTable& table, const AttachmentTable::BodyRules& rules) {
@@ -28,7 +28,10 @@ void require_whole(const AttachmentTable& table) {
     if (table.sockets.size() > AttachmentTable::max_sockets || table.bodies.size() > AttachmentTable::max_bodies ||
         table.replacements.size() > AttachmentTable::max_replacements ||
         table.shoulder_pairs.size() > AttachmentTable::max_replacements ||
-        table.picked_hair.size() > AttachmentTable::max_bodies) {
+        table.picked_hair.size() > AttachmentTable::max_bodies ||
+        table.members_helms.size() > AttachmentTable::max_replacements ||
+        table.members_right_shoulders.size() > AttachmentTable::max_replacements ||
+        table.members_left_shoulders.size() > AttachmentTable::max_replacements) {
         throw FormatError("attachment table: more than the table takes");
     }
     if (!std::all_of(table.sockets.begin(), table.sockets.end(), AttachmentTable::valid_socket)) {
@@ -76,6 +79,31 @@ std::uint32_t read_count(ByteReader& reader, std::size_t most) {
     return count;
 }
 
+void append_members_models(std::vector<std::byte>& file, const std::vector<AttachmentTable::MembersModel>& models) {
+    append(file, models.size(), 4);
+    for (const auto& of_a_model : models) {
+        append(file, static_cast<std::uint32_t>(of_a_model.model), 4);
+        for (const auto& of_a_people : of_a_model.shown_as) {
+            for (const auto shown : of_a_people) {
+                append(file, static_cast<std::uint32_t>(shown), 4);
+            }
+        }
+    }
+}
+
+std::vector<AttachmentTable::MembersModel> read_members_models(ByteReader& reader) {
+    std::vector<AttachmentTable::MembersModel> models(read_count(reader, AttachmentTable::max_replacements));
+    for (auto& of_a_model : models) {
+        of_a_model.model = reader.read<std::int32_t>();
+        for (auto& of_a_people : of_a_model.shown_as) {
+            for (auto& shown : of_a_people) {
+                shown = reader.read<std::int32_t>();
+            }
+        }
+    }
+    return models;
+}
+
 } // namespace
 
 const AttachmentTable::BodyRules& AttachmentTable::rules(std::int32_t body) const {
@@ -100,6 +128,13 @@ const AttachmentTable::ShoulderPair* AttachmentTable::shoulder_pair(std::int32_t
     const auto found = std::find_if(shoulder_pairs.begin(), shoulder_pairs.end(),
                                     [&](const ShoulderPair& pair) { return pair.body == body && pair.model == model; });
     return found != shoulder_pairs.end() ? &*found : nullptr;
+}
+
+std::int32_t AttachmentTable::shown_on_a_member(std::span<const MembersModel> models, std::int32_t model,
+                                                std::size_t people, bool woman) {
+    const auto found = std::find_if(models.begin(), models.end(),
+                                    [model](const MembersModel& of_a_model) { return of_a_model.model == model; });
+    return found != models.end() && people < peoples ? found->shown_as[people][woman ? 1 : 0] : model;
 }
 
 bool AttachmentTable::valid_socket(std::string_view name) {
@@ -142,6 +177,9 @@ AttachmentTable AttachmentTable::parse(std::span<const std::byte> file) {
             }
         }
     }
+    table.members_helms = read_members_models(reader);
+    table.members_right_shoulders = read_members_models(reader);
+    table.members_left_shoulders = read_members_models(reader);
     if (!reader.at_end()) {
         throw FormatError("attachment table: more data than the table takes");
     }
@@ -184,6 +222,9 @@ std::vector<std::byte> AttachmentTable::serialize() const {
             }
         }
     }
+    append_members_models(file, members_helms);
+    append_members_models(file, members_right_shoulders);
+    append_members_models(file, members_left_shoulders);
     return file;
 }
 
