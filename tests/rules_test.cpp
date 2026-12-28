@@ -261,7 +261,7 @@ TEST_CASE("a member fights with its attributes, and a creature with the dice of 
     character.attributes[Attribute::Strength] = 30;
     character.attributes[Attribute::Dexterity] = 13;
     character.attributes[Attribute::Agility] = 12;
-    const auto member = odl::rules::Fights(false).member(character);
+    const auto member = odl::rules::Fights(false).member(character, {});
     CHECK(member.member);
     CHECK(member.level == 3);
     CHECK(member.strike == 13);
@@ -281,6 +281,109 @@ TEST_CASE("a member fights with its attributes, and a creature with the dice of 
     CHECK(odl::rules::Fights(true).weapon(sword).quality == 3);
     sword.lowest_rolled_quality = 0;
     CHECK(odl::rules::Fights(true).weapon(sword).quality == 1);
+}
+
+TEST_CASE("what a member wears is armour to it and adds to its parry, by the rule of each release") {
+    using odl::data::ItemRecord;
+    // 1 a doublet, 2 a belt, 3 a shield, 4 and 5 swords, 6 bracers, 7 a ring and 8 a helm.
+    odl::data::ItemTable items;
+    items.items.resize(8);
+    const auto item = [&](std::size_t number) -> ItemRecord& { return items.items[number - 1]; };
+    struct Made {
+        std::uint16_t category;
+        std::uint16_t kind;
+        std::int16_t armour;
+        std::int16_t armour_bonus;
+        std::int16_t parry_bonus;
+    };
+    const std::array<Made, 8> made{{{ItemRecord::Armour, 0, 4, 1, 2},
+                                    {ItemRecord::Jewellery, 2, 1, 0, 0},
+                                    {ItemRecord::Shield, 0, 2, 1, 3},
+                                    {ItemRecord::Weapon, 0, 0, 2, 1},
+                                    {ItemRecord::Weapon, 0, 0, 0, 10},
+                                    {ItemRecord::Jewellery, 4, 3, 0, 0},
+                                    {ItemRecord::Jewellery, 0, 7, 1, 0},
+                                    {ItemRecord::Armour, 0, 5, 0, 5}}};
+    for (std::size_t i = 0; i < made.size(); ++i) {
+        items.items[i].category = made[i].category;
+        items.items[i].kind = made[i].kind;
+        items.items[i].armour = made[i].armour;
+        items.items[i].armour_bonus = made[i].armour_bonus;
+        items.items[i].parry_bonus = made[i].parry_bonus;
+    }
+    item(1).skill = 12;
+    item(1).lowest_rolled_quality = 2;
+    odl::data::Character character;
+    character.attributes[Attribute::Dexterity] = 13;
+    character.attributes[Attribute::Agility] = 12;
+    for (std::int32_t worn = 1; worn <= 7; ++worn) {
+        character.carried.push_back({worn, 1, true});
+    }
+    // What is carried and not worn, and what the table does not have, count for nothing.
+    character.carried.push_back({8, 1, false});
+    character.carried.push_back({9, 1, true});
+
+    // The Collector's Edition: the rating of armour and of a belt, and what each thing adds. Of the
+    // weapons the one in the hand alone adds anything, and the shield's rating waits for a raised guard.
+    const auto plain = odl::rules::Fights(false).member(character, items);
+    CHECK(plain.armour == 4 + 1 + (1 + 1 + 2 + 1));
+    CHECK(plain.parry == 1 + 2 + 3 + 1);
+    CHECK(plain.dodge == 0);
+    CHECK(plain.armour_skill == 1.0);
+    // Two of one sword are one in the hand.
+    character.carried.push_back({4, 1, true});
+    CHECK(odl::rules::Fights(false).member(character, items).parry == plain.parry);
+    character.carried.pop_back();
+
+    // The Steam release: a shield and bracers are armour too, every weapon adds what it has, and what
+    // adds to the parry there adds to the dodge here.
+    const odl::rules::Fights steam(true);
+    const auto unskilled = steam.member(character, items);
+    CHECK(unskilled.armour == 4 + 1 + 2 + 3 + (1 + 1 + 2 + 1));
+    CHECK(unskilled.parry == 1);
+    CHECK(unskilled.dodge == 2 + 3 + 1 + 10);
+    // The doublet, the belt and the bracers are of the qualities 2, 1 and 1.
+    CHECK(unskilled.armour_quality == 1);
+    // Leather that it has no skill with takes its quality off, twice two hundredths for the second
+    // skill of armour.
+    CHECK(unskilled.armour_skill == doctest::Approx(0.9 - 0.04 * 2));
+    // Its skill with leather counts whole, and those next to it by half: 3 and 2 of 4, less the quality.
+    character.skills = {{11, 1}, {12, 3}, {13, 4}};
+    CHECK(steam.member(character, items).armour_skill == doctest::Approx(0.9 + 0.04 * 1.5));
+    // Half of what it knows counts, 5 at the most, and the whole is from a quarter to one and a half.
+    item(2).skill = 15;
+    item(6).skill = 15;
+    character.skills[15] = 40;
+    CHECK(steam.member(character, items).armour_skill == 1.5);
+    character.skills.clear();
+    item(1).lowest_rolled_quality = 20;
+    CHECK(steam.member(character, items).armour_skill == 0.25);
+    CHECK(steam.member(character, items).armour_quality == (20 + 1 + 1) / 3);
+    CHECK(steam.member({}, items).armour_quality == 0);
+}
+
+TEST_CASE("a member of the Steam release dodges by what it wears, and its armour takes off by its skill with "
+          "it and less for the quality of the pieces") {
+    using End = odl::rules::Blow::End;
+    const odl::rules::Fights fights(true);
+    odl::rules::Fighter striker;
+    striker.member = true;
+    striker.strength = 10;
+    striker.dexterity = 50;
+    odl::rules::Fighter member;
+    member.member = true;
+    member.armour = 40;
+    const odl::rules::Weapon club{{0, 0, 100}, 0, 1};
+    // 40 by 1.1 for its level and by 1.1 for the quality: a third comes off.
+    CHECK(tally(fights, striker, club, member).least == 67);
+    member.armour_skill = 0.5;
+    CHECK(tally(fights, striker, club, member).least == 84);
+    // The difficulty takes 1 or 2 off the quality, which counts up to 10: then the half that is left.
+    member.armour_quality = 12;
+    CHECK(tally(fights, striker, club, member).least == 91);
+    CHECK(tally(fights, striker, club, member).of(End::Dodged) == 0);
+    member.dodge = 10;
+    CHECK(about(tally(fights, striker, club, member).of(End::Dodged), 1000));
 }
 
 TEST_CASE("a member waits by its Agility after a blow, swings quicker with its level in the Steam release alone, "

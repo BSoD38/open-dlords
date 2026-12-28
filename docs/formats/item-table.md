@@ -353,7 +353,7 @@ The game's own list. Its names are strings 9400 onwards of `D6STRING.DAT`.
 |---|---|
 | Weapon | 0 melee, 1 thrown, 2 bow, 3 magic |
 | Armor | 0 torso, 1 legs, 2 robes, 3 gloves, 4 boots, 5 helmet, 6 hair, 7 shoulders, 8 right shoulder, 9 left shoulder |
-| Jewelry | 0 trinket, 1 ring, 2 belt. A belt counts as armour |
+| Jewelry | 0 trinket, 1 ring, 2 belt. A belt counts as armour. The Steam release has 3, charms and necklaces, and 4, bracers, which count as armour there too |
 
 ### Names of the other numbers
 

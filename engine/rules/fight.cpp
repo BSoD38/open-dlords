@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 
 namespace odl::rules {
 
@@ -37,6 +38,44 @@ double difficulty(std::minstd_rand& random) {
     factor += below(random, 10) == 0 ? 0.25 : 0.0;
     factor += below(random, 20) == 0 ? 0.25 : 0.0;
     return factor;
+}
+
+template <typename Use>
+void each_worn(const data::Character& member, const data::ItemTable& items, Use use) {
+    for (const auto& carried : member.carried) {
+        if (carried.worn && carried.item > 0 && static_cast<std::size_t>(carried.item) <= items.count()) {
+            use(items.item(static_cast<std::size_t>(carried.item)));
+        }
+    }
+}
+
+template <typename Use>
+void each_worn_weapon_for_blows(const data::Character& member, const data::ItemTable& items, Use use) {
+    using data::ItemRecord;
+    each_worn(member, items, [&](const ItemRecord& item) {
+        const bool for_blows =
+            item.kind == 0 || (item.kind == 3 && (item.flags & ItemRecord::MagicWeaponUsableInMelee) != 0);
+        if (item.category == ItemRecord::Weapon && for_blows) {
+            use(item);
+        }
+    });
+}
+
+// Steam `0041e5a0`: what a piece adds to the factor of a member's armour, by the five skills of armour.
+// One with a skill near that of the piece counts for less the further off it is.
+double skill_with(const data::ItemRecord& piece, int quality, const data::Character& member) {
+    constexpr int cloth = 11;
+    constexpr int plate = 15;
+    const int asked = piece.skill;
+    if (asked < cloth || asked > plate) {
+        return 0.0;
+    }
+    int known = -quality;
+    for (int skill = cloth; skill <= plate; ++skill) {
+        const auto has = member.skills.find(static_cast<std::uint8_t>(skill));
+        known += (has != member.skills.end() ? has->second : 0) / (std::abs(asked - skill) + 1);
+    }
+    return 0.02 * (asked - 10) * (known <= 0 ? known : std::min(known * 0.5, 5.0));
 }
 
 // 1.5C `00426d60`: one number serves the parry and the armour.
@@ -77,7 +116,7 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     if (percent(random) < std::clamp(100.0 - (base + gap + aim), 0.0, 95.0)) {
         return {Blow::End::Missed};
     }
-    const double dodge = 0.2 * target.agility / (1.0 + (target.level - 1) / 100.0) - gap / 5.0;
+    const double dodge = 0.2 * target.agility / (1.0 + (target.level - 1) / 100.0) - gap / 5.0 + target.dodge;
     if (percent(random) < dodge) {
         return {Blow::End::Dodged};
     }
@@ -93,8 +132,10 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     auto left = static_cast<int>(harm);
 
     const int keeps = static_cast<int>(difficulty(random) + 0.5);
-    const int armour_quality = std::clamp(target.member ? 1 - keeps : target.level / 5 + keeps, 1, 10);
-    const double armour = target.armour * (1.0 + std::max(-5.0 * weapon.accuracy, -75.0) / 100.0);
+    const int armour_quality =
+        std::clamp(target.member ? target.armour_quality - keeps : target.level / 5 + keeps, 1, 10);
+    const double armour =
+        std::max(target.armour * (1.0 + std::max(-5.0 * weapon.accuracy, -75.0) / 100.0) * target.armour_skill, 0.0);
     const double share =
         std::clamp(armour / (1.0 + target.level / 10.0) / (1.0 + armour_quality / 10.0) - gap, 0.0, 75.0);
     const auto off = static_cast<int>(std::floor(left * share / 100.0));
@@ -122,7 +163,10 @@ Fighter Fights::creature(const MonsterRecord& kind, std::minstd_rand& random) co
     return fighter;
 }
 
-Fighter Fights::member(const data::Character& character) const {
+Fighter Fights::member(const data::Character& character, const data::ItemTable& items) const {
+    using data::ItemRecord;
+    constexpr std::uint16_t belt = 2;
+    constexpr std::uint16_t bracers = 4;
     Fighter fighter;
     fighter.member = true;
     fighter.level = character.level;
@@ -132,6 +176,38 @@ Fighter Fights::member(const data::Character& character) const {
     fighter.strike = fighter.dexterity;
     fighter.parry = collectors::parry(fighter.dexterity, fighter.agility);
     fighter.more_harm = fighter.strength - 25;
+
+    const auto* in_hand = weapon_in_hand(character, items);
+    bool hand_counted = false;
+    int pieces = 0;
+    int qualities = 0;
+    double skill = 0.9;
+    each_worn(character, items, [&](const ItemRecord& item) {
+        // In the Collector's Edition the one weapon in the hand adds what it has, and no other.
+        if (!steam_release_ && item.category == ItemRecord::Weapon &&
+            (&item != in_hand || std::exchange(hand_counted, true))) {
+            return;
+        }
+        const bool piece = item.category == ItemRecord::Armour ||
+                           (item.category == ItemRecord::Jewellery &&
+                            (item.kind == belt || (steam_release_ && item.kind == bracers)));
+        // A shield that is not raised is armour in the Steam release alone.
+        if (piece || (steam_release_ && item.category == ItemRecord::Shield)) {
+            fighter.armour += item.armour;
+        }
+        fighter.armour += item.armour_bonus;
+        (steam_release_ ? fighter.dodge : fighter.parry) += item.parry_bonus;
+        if (steam_release_ && piece) {
+            const int quality = std::max<int>(item.lowest_rolled_quality, 1);
+            ++pieces;
+            qualities += quality;
+            skill += skill_with(item, quality, character);
+        }
+    });
+    if (steam_release_) {
+        fighter.armour_skill = std::clamp(skill, 0.25, 1.5);
+        fighter.armour_quality = pieces > 0 ? qualities / pieces : 0;
+    }
     return fighter;
 }
 
@@ -184,26 +260,6 @@ Blow Fights::blow(const Fighter& attacker, const Weapon& weapon, const Fighter& 
     return steam_release_ ? steam_blow(attacker, weapon, target, random)
                           : collectors_blow(attacker, weapon, target, random);
 }
-
-namespace {
-
-template <typename Use>
-void each_worn_weapon_for_blows(const data::Character& member, const data::ItemTable& items, Use use) {
-    using data::ItemRecord;
-    for (const auto& carried : member.carried) {
-        if (!carried.worn || carried.item <= 0 || static_cast<std::size_t>(carried.item) > items.count()) {
-            continue;
-        }
-        const auto& item = items.item(static_cast<std::size_t>(carried.item));
-        const bool for_blows =
-            item.kind == 0 || (item.kind == 3 && (item.flags & ItemRecord::MagicWeaponUsableInMelee) != 0);
-        if (item.category == ItemRecord::Weapon && for_blows) {
-            use(item);
-        }
-    }
-}
-
-} // namespace
 
 const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items) {
     const data::ItemRecord* held = nullptr;

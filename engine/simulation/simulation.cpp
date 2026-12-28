@@ -253,7 +253,7 @@ void Simulation::strike(Actor& actor) {
         !actor.life.reaches(leader_->as_member())) {
         return;
     }
-    const auto harm = actor.strike(*fights_, fights_->member(*leader_->character)).harm;
+    const auto harm = actor.strike(*fights_, fights_->member(*leader_->character, *items_)).harm;
     if (harm > 0) {
         leader_->lose(harm, *fights_);
         const auto& movement = leader_->movement;
@@ -291,7 +291,7 @@ void Simulation::strike_ahead() {
             met = &actor;
         }
     }
-    if (met != nullptr && met->be_struck(*fights_, fights_->member(*leader_->character), fights_->weapon(held))) {
+    if (met != nullptr && met->be_struck(*fights_, fights_->member(*leader_->character, *items_), fights_->weapon(held))) {
         fights_->pay(*leader_->character, met->worth());
     }
 }

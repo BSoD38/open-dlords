@@ -67,6 +67,14 @@ The totals:
 - **Armour**: the sheet's + what the gear adds − the attacker's skill with the weapon, + 5 with
   status 9, + 5 with status 12, + 10 in vines.
 
+**What a member wears** (`004defe0`). The sheet's armour is the rating, 0x6A of
+[the item](../formats/item-table.md), of the armour and the belt that it wears. The rating of
+a shield is kept apart, for the guard that is held up. What the gear adds to the armour, the
+strike, the parry, the damage and the wait is the sum of 0xA6 to 0xAE over everything worn,
+and of the weapons the one in the hand alone adds anything.
+[Gear that asks for more than its wearer has](character-growth.md#what-the-attributes-give)
+takes its shortfall off the strike and the parry.
+
 S is the sum of these, and beside it the damage in percent:
 
 | What | S | Damage |
@@ -334,6 +342,16 @@ damage + 100 + 5 × Sneak %, and from behind + Backstab and + 25 + 10 × Backsta
 
 The harm of spells and of what burns goes through the armour as well.
 
+**The armour of a member** (`004fae80`). T is the rating of the armour, the belt, the bracers
+and the shield that it wears, each less with its condition, and what the gear adds. **The
+shield need not be raised for that.** T is taken times f (`0041e5a0`), from 0.25 to 1.5: 0.9,
+and for each piece whose skill n is one of the five of armour, 11 for cloth to 15 for plate,
+0.02 × (n − 10) × e more. With x the sum of the member's level in each of the five, divided by
+1 + how far that skill is from n and cut to a whole number, less the quality of the piece, e
+is x when that is not above 0, else half of x and 5 at the most. Q is the mean quality of the
+pieces (`0041e520`), less the difficulty rounded when that is above 1, from 1 to 10. What the
+gear adds to the parry adds to the dodge.
+
 A missile does (1 + La / 10) times its roll, and a shield always stops it.
 
 ### What a hit may add in Steam
@@ -395,6 +413,12 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - What sets the object flags `0x8000` and `0x9000`: the first gives an attacker S −5, and who has either of
   the second's is not pushed and does not reel. In the air, by the look of it.
 - In the Steam release, the range of a missile's speed and whether it learns that it hit.
+- In the Steam release, the quality of an item of a kit: the routine that gives one (`0052cf40`) sets it
+  to 1, or to 2 for an item whose lowest quality is above 2, when the item is of those that roll theirs.
+  What an item that is found rolls was not read.
+- In the Steam release, which nine of the twenty places for what is worn the quality and the skills of
+  armour are read from (`0041e520`, `0041e5a0`): the first nine, with the torso, the belt, the legs and
+  the boots among them. Whether bracers lie there was not read.
 
 ## What the code here does
 
@@ -419,14 +443,21 @@ What counts so far:
   the Strength, a member's critical blow, the harm of a creature on a member, and what armour
   takes off. A creature is made with the attributes, the hit points and the wait of that
   release.
+- **What a member wears** (`odl::rules::Fights::member`): the ratings of its armour and what
+  its gear adds to the armour and to the parry, which is the dodge in the Steam release;
+  there the rating of its shield, its skills of armour and the quality of the pieces as well.
 
 Not as in the game:
 
-- No skill, status, heraldry, shield or armour counts. A member strikes with the weapon for
-  blows that it wears, or with its fists, in the row of its way of holding whichever way it
-  moves: a row never gets to the blow that ends it, the second weapon of a pair deals none,
-  and one that knows Kung Fu has fists like any other. The style of a blow adds its reach
-  and nothing else, a hit adds no effect, and there is no killing blow, no push and no wear.
+- No status, no heraldry and no shield that is raised counts, and of the skills only those
+  of armour in the Steam release. What a member wears adds nothing to its strike, its harm
+  and its wait, and a piece that asks for more than its wearer has takes nothing off. A
+  piece is of the lowest quality that its kind is made with, and of its whole condition.
+- A member strikes with the weapon for blows that it wears, or with its fists, in the row of
+  its way of holding whichever way it moves: a row never gets to the blow that ends it, the
+  second weapon of a pair deals none, and one that knows Kung Fu has fists like any other.
+  The style of a blow adds its reach and nothing else, a hit adds no effect, and there is no
+  killing blow, no push and no wear.
 - A member cannot put a weapon on or take it off, and shoots and throws nothing.
 - A member does not stand as in a fight, and cannot block.
 - The level of a member stays what it is, whatever it has earned.

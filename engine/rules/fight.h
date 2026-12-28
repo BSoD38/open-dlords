@@ -28,6 +28,11 @@ struct Fighter {
     int dexterity = 0;
     int agility = 0;
     int skill = 0;
+    // Of a member of the Steam release: what it wears adds to its chance of a dodge, in percent, its
+    // armour is taken times its skill with the pieces, and their quality lessens what the armour takes off.
+    int dodge = 0;
+    double armour_skill = 1.0;
+    int armour_quality = 1;
 };
 
 struct Weapon {
@@ -66,15 +71,19 @@ struct Harm {
 };
 
 // The rules of one release.
-// shortcut: the normal difficulty, and no skill, status, heraldry, shield or worn thing counts; add each
-// with what gives it to a fighter.
+// shortcut: the normal difficulty, and no status, heraldry or raised shield counts, and of the skills
+// only those of armour in the Steam release; add each with what gives it to a fighter.
 class Fights {
 public:
     explicit Fights(bool steam_release) : steam_release_(steam_release) {}
 
     // As it is made. The Steam release rolls its attributes, and makes it tougher by the difficulty.
     Fighter creature(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
-    Fighter member(const data::Character& character) const;
+    // With what it wears to protect it (1.5C `004defe0`, Steam `004fae80`, `0041e5a0` and `0041e520`).
+    // shortcut: what it wears adds nothing to its strike, its harm and its wait, a piece that asks for more
+    // than its wearer has takes nothing off (1.5C `004def50`), and a piece is of the lowest quality of its
+    // kind; add the first two with a member that grows, and the third with items that keep their own.
+    Fighter member(const data::Character& character, const data::ItemTable& items) const;
     std::int32_t most_hit_points(const data::Character& member) const;
     // What a creature strikes with.
     Weapon weapon(const data::ItemRecord& item) const;

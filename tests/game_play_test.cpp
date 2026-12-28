@@ -774,6 +774,9 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         REQUIRE(held != nullptr);
         CHECK(held->reach > 0);
         CHECK(play->leader().style() == 1);
+        // What it wears of that kit is armour to it.
+        const rules::Fights fights(game.install.is_steam_release());
+        CHECK(fights.member(play->character(), game.tables.items).armour > 0);
         // Before the gate of the sewer with the state that the goblins attack in, and as one that outlasts them.
         auto before_the_gate = play->save();
         before_the_gate.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
