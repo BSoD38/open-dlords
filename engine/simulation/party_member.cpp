@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <span>
 #include <utility>
 
 namespace odl::simulation {
@@ -26,8 +27,7 @@ constexpr std::size_t more_milliseconds_until_idle = 2000;
 constexpr std::array<std::array<std::size_t, 4>, 2> idles{{{32, 37, 33, 39}, {38, 33, 32, 39}}};
 // Within this of the last time, only what is much for it makes it reel again (1.5C `0041ba50`).
 constexpr float time_of_steadiness = 3.0F;
-// shortcut: no member holds anything, and the game passes over these two for one with an empty hand; ask
-// the member once it can hold an item.
+// The game passes over these two for one with an empty hand.
 constexpr bool needs_a_full_hand(std::size_t idle) {
     return idle == 37 || idle == 38;
 }
@@ -41,17 +41,42 @@ struct Swing {
     float followed_within = 0;
     float more_reach = 0;
 };
-// The row of an empty hand (1.5C `0042cbb0`, styles 0x15 and 0x16; the Steam release has the same numbers).
-// shortcut: the rows of the ways of holding a weapon, of a member that steps aside or back and of one that
-// knows Kung Fu are in the same routine; add them with what a member can hold and learn.
+// The rows by the way of holding (1.5C `0042cbb0`, styles 0x15 to 0x18; the Steam release has the same
+// numbers): of an empty hand, of one hand, of both hands, of a weapon in each hand, and of a staff or a pole.
+// shortcut: no skill counts, so that the blow that ends a row for one with 5 in the skill of its weapon
+// never comes, and the second weapon of a pair deals none; the rows of a member that steps aside or back
+// and of one that knows Kung Fu are in the same routine. Add them with what a member can learn.
 constexpr std::array<Swing, 2> punches{{{101, 0.65F, 0.8F, 0.3F, 256.0F}, {102, 0.5F, 0.0F, 0.0F, 0.0F}}};
+constexpr std::array<Swing, 3> one_handed{
+    {{101, 0.43F, 0.4F, 0.4F, 256.0F}, {102, 0.36F, 0.4F, 0.4F, 0.0F}, {103, 0.33F, 0.5F, 0.4F, 0.0F}}};
+constexpr std::array<Swing, 4> two_handed{{{101, 0.5F, 0.75F, 0.35F, 256.0F},
+                                           {102, 0.3F, 0.5F, 0.4F, 0.0F},
+                                           {103, 0.36F, 0.5F, 0.4F, 0.0F},
+                                           {104, 0.36F, 0.5F, 0.4F, 0.0F}}};
+constexpr std::array<Swing, 3> paired{
+    {{101, 0.3F, 0.8F, 0.3F, 256.0F}, {102, 0.2F, 0.65F, 0.3F, 0.0F}, {103, 0.36F, 0.4F, 0.3F, 0.0F}}};
+constexpr std::array<Swing, 4> with_a_pole{{{101, 0.66F, 0.7F, 0.4F, 256.0F},
+                                            {102, 0.76F, 0.7F, 0.4F, 0.0F},
+                                            {103, 0.66F, 0.8F, 0.4F, 0.0F},
+                                            {104, 0.53F, 0.6F, 0.4F, 0.0F}}};
+
+constexpr std::span<const Swing> row_of(std::uint8_t style) {
+    switch (style) {
+    case 0: return punches;
+    case 2: return two_handed;
+    case 3:
+    case 4: return paired;
+    case 5: return with_a_pole;
+    default: return one_handed;
+    }
+}
 
 } // namespace
 
 PartyMember::PartyMember(std::size_t body, const formats::Vec3& feet, float heading,
-                         const data::ActionTable& actions)
-    : movement(feet, heading, member_at(feet).body), body_(body), actions_(&actions), animations_(&no_animations),
-      until_idle_(least_time_until_idle) {}
+                         const data::ActionTable& actions, std::uint8_t style)
+    : movement(feet, heading, member_at(feet).body), body_(body), style_(style), actions_(&actions),
+      animations_(&no_animations), until_idle_(least_time_until_idle) {}
 
 std::set<std::uint8_t> PartyMember::animations() const {
     std::set<std::size_t> does{action::stand,     action::walk, action::run,  action::step_right, action::step_left,
@@ -60,7 +85,7 @@ std::set<std::uint8_t> PartyMember::animations() const {
     for (const auto& row : idles) {
         does.insert(row.begin(), row.end());
     }
-    for (const auto& swing : punches) {
+    for (const auto& swing : row_of(style_)) {
         does.insert(swing.action);
     }
     auto numbers = animations_of(does, body_, *actions_);
@@ -82,7 +107,7 @@ std::size_t PartyMember::next_idle() {
             idle_ = 0;
             idle_row_ = random_below(random_, idles.size());
         }
-        if (!needs_a_full_hand(idle)) {
+        if (style_ != 0 || !needs_a_full_hand(idle)) {
             return idle;
         }
     }
@@ -135,9 +160,10 @@ void PartyMember::strike(float wait, float quickness) {
     if (until_ready_ > 0.0F) {
         return;
     }
-    const auto& swing = punches[next_swing_];
+    const auto row = row_of(style_);
+    const auto& swing = row[next_swing_];
     starts_swing_ = swing.action;
-    next_swing_ = (next_swing_ + 1) % punches.size();
+    next_swing_ = (next_swing_ + 1) % row.size();
     until_swung_ = swing.takes / quickness;
     until_row_ends_ = swing.followed_within;
     until_ready_ = std::max(wait, until_swung_);

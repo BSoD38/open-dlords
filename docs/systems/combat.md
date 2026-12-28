@@ -121,14 +121,38 @@ takes when that is longer. A click after that time, while the next can still fol
 the wait away, so that the next swing of the row starts at once (`0049a4a0` counts both
 times down).
 
-A hand that holds nothing holds item 1, the fist: 1 to 2 of harm, a reach of 1,536, the skill
-Fist. Its member stands in the first of the seven ways of holding a weapon, where the row is
-two punches. Kung Fu adds nothing to them: it counts for the rows of one that knows it.
+**What it strikes with** is the weapon in its hand. A hand that holds nothing holds item 1,
+the fist: 1 to 2 of harm, a reach of 1,536, the skill Fist.
 
-| Swing | Style | Action | Lands after | Takes | The next can follow for | Adds to the reach |
-|---|---|---|---|---|---|---|
-| The first | 0x15 | 101 | 0.65 s | 0.8 s | 0.3 s | 256 |
-| The second | 0x16 | 102 | 0.5 s | no time | no time | nothing |
+**The way of holding** is one of the seven [styles of a body](../formats/body-table.md#styles),
+and the game works it out whenever it dresses a member (`004825a0`, Steam `00498fb0`). It is
+the stance, 0x24 of the item, of the first weapon it wears that is for blows: of kind 0, or
+a magic weapon of kind 3 with flag `0x20000`. It is 3, two daggers, when a weapon that shows
+is in the second hand, whatever the two are. With no weapon it is 0, the fists, or 6 for one
+that knows Kung Fu.
+
+**The row** starts with style 0x15, and goes on with 0x16 and 0x17. After that comes the
+blow that ends a row, 0x1a, in the ways of holding 1, 3 and 4; in the others 0x18 comes
+first. Only a member with 5 or more in the skill of its weapon gets to the blow that ends a
+row: for any other the row is over before it. The row of the fists is over after 0x16, and
+Kung Fu adds nothing to it: it counts for the rows of the way of holding 6, which are other
+styles. A member that steps aside starts with 0x1b and one that steps back strikes with
+style 1.
+
+Each swing plays its action, 101 for 0x15 to 104 for 0x18, and 0x15 adds 256 to the reach.
+The times are the seconds after which the blow lands, those that the swing takes, and those
+in which the next can follow:
+
+| Way of holding | 0x15 | 0x16 | 0x17 | 0x18 |
+|---|---|---|---|---|
+| 0, fists | 0.65, 0.8, 0.3 | 0.5, none, none | | |
+| 1, one hand | 0.43, 0.4, 0.4 | 0.36, 0.4, 0.4 | 0.33, 0.5, 0.4 | |
+| 2, both hands | 0.5, 0.75, 0.35 | 0.3, 0.5, 0.4 | 0.36, 0.5, 0.4 | 0.36, 0.5, 0.4 |
+| 3 and 4, a weapon in each hand | 0.3, 0.8, 0.3 | 0.2, 0.65, 0.3 | 0.36, 0.4, 0.3 | |
+| 5, a staff or a pole | 0.66, 0.7, 0.4 | 0.76, 0.7, 0.4 | 0.66, 0.8, 0.4 | 0.53, 0.6, 0.4 |
+
+With a weapon in each hand the second one strikes too, 0.73, 0.5 and 0.4 seconds after the
+swing starts.
 
 The Steam release has the same numbers, and divides the time after which a blow lands and
 the time that a swing takes by 1 + 0.02 × the level of the member: by 0.8 of that in the way
@@ -336,8 +360,10 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 
 ## Open points
 
-- How long the other styles of a blow take: the times are in the routine that starts one, and only those
-  above were read. Which way of holding goes with which pair of weapons.
+- The times of the blow that ends a row, of the rows of a member that steps aside and of those of Kung
+  Fu: they are in the routine that starts a blow, and are not written out here.
+- What gives a member the way of holding 4, two swords: the routine that dresses it sets 3 for any second
+  weapon, so only the stance of an item could.
 - What the action button does with a prop whose kind has flag `0x4000` in front of the member: it calls
   `004acd10` in place of a swing.
 - What sets the object flags `0x8000` and `0x9000`: the first gives an attacker S −5, and who has either of
@@ -350,7 +376,8 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 rules of a blow for either release: what a creature and a member bring to it, and how it
 ends. `odl::simulation::ActingCreature` has a creature start its blows and
 `odl::simulation::PartyMember` the member that the player leads, on the left button of the
-mouse or the key of `attack` in the settings. `odl::simulation::Simulation` lands them: a
+mouse or the key of `attack` in the settings, in the row of its way of holding
+(`odl::rules::way_of_holding`). `odl::simulation::Simulation` lands them: a
 creature's on that member, and the member's on the creature that it meets, which it provokes
 and which the member is paid for when it dies of it
 ([what a kill is worth](character-growth.md#what-a-kill-is-worth)).
@@ -367,10 +394,13 @@ What counts so far:
 
 Not as in the game:
 
-- No skill, status, heraldry, shield or worn thing counts, and a member wears and holds
-  nothing: it has its fists alone, and their row of two whichever way it moves. The style of
-  a blow adds its reach and nothing else, a hit adds no effect, and there is no killing blow,
-  no push and no wear.
+- No skill, status, heraldry, shield or armour counts. A member strikes with the weapon for
+  blows that it wears, or with its fists, in the row of its way of holding whichever way it
+  moves: a row never gets to the blow that ends it, the second weapon of a pair deals none,
+  and one that knows Kung Fu has fists like any other. The style of a blow adds its reach
+  and nothing else, a hit adds no effect, and there is no killing blow, no push and no wear.
+- A member cannot put a weapon on or take it off, shoots and throws nothing, and its weapon
+  is not drawn in its hand.
 - A member does not stand as in a fight, and cannot block.
 - The level of a member stays what it is, whatever it has earned.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt

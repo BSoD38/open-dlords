@@ -4,6 +4,7 @@
 #include "engine/importer/settings_import.h"
 #include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
+#include "engine/rules/fight.h"
 #include "game/controls.h"
 #include "game/play.h"
 #include "game/ui.h"
@@ -443,6 +444,8 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         const auto topics = play->talk()->topics;
         CHECK(std::ranges::find(topics, "Letter", &simulation::CharacterScript::Topic::text) != topics.end());
         CHECK(!play->character().carries(120));
+        auto with_the_letter = play->character().carried;
+        with_the_letter.push_back({120, 1, false});
         play->ask("Letter");
         wait();
         CHECK(play->talk()->said.size() == 2);
@@ -452,7 +455,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         play->ask("Letter");
         wait();
         CHECK(play->talk()->said.size() == 3);
-        CHECK(play->character().carried == std::vector<data::Character::Carried>{{120, 1, false}});
+        CHECK(play->character().carried == with_the_letter);
         play->end_talk();
         wait();
         CHECK(play->talk() == nullptr);
@@ -463,7 +466,7 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         REQUIRE(play->talk() != nullptr);
         play->ask("Letter");
         wait();
-        CHECK(play->character().carried == std::vector<data::Character::Carried>{{120, 1, false}});
+        CHECK(play->character().carried == with_the_letter);
 
         go_near(by_the_gate);
         speak_to(87);
@@ -710,8 +713,8 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
     }
 }
 
-RELEASE_TEST_CASE("game data: in the play scene a member strikes the goblins of the opening dead with its fists, "
-                  "and earns what they are worth") {
+RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins of the opening dead with the "
+                  "weapon of its kit, and earns what they are worth") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -720,6 +723,14 @@ RELEASE_TEST_CASE("game data: in the play scene a member strikes the goblins of 
         const Game game(root, imported_from(root), [](const std::string&) {});
         render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        // The fighter that a game starts with wears its kit, and holds the weapon of it in one hand.
+        const auto worn = std::ranges::count_if(play->character().carried, [](const auto& each) { return each.worn; });
+        CHECK(worn >= 5);
+        CHECK(worn < std::ssize(play->character().carried));
+        const auto* held = rules::weapon_in_hand(play->character(), game.tables.items);
+        REQUIRE(held != nullptr);
+        CHECK(held->reach > 0);
+        CHECK(play->leader().style() == 1);
         // Before the gate of the sewer with the state that the goblins attack in, and as one that outlasts them.
         auto before_the_gate = play->save();
         before_the_gate.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
@@ -732,7 +743,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member strikes the goblins of 
         };
         REQUIRE(dead() == 0);
         constexpr std::size_t goblin = 20;
-        // The animations of a punch, and of the two chops of a goblin.
+        // The animations of its row of three swings, and of the two chops of a goblin.
         std::set<int> swung;
         std::set<int> chopped;
         const auto over = [](const model::Playback* playback) {
@@ -769,7 +780,7 @@ RELEASE_TEST_CASE("game data: in the play scene a member strikes the goblins of 
         }
         swung.erase(-1);
         chopped.erase(-1);
-        CHECK(swung == std::set<int>{175, 176});
+        CHECK(swung == std::set<int>{175, 176, 177});
         CHECK(chopped == std::set<int>{121, 122});
         CHECK(play->character().experience > 0);
         CHECK(play->character().points - before_the_gate.members.front().character->points ==

@@ -4,6 +4,7 @@
 #include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
 #include "engine/rules/collectors_rules.h"
+#include "engine/rules/fight.h"
 #include "engine/rules/steam_rules.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/collision.h"
@@ -102,7 +103,8 @@ Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& g
 }
 
 data::Character Play::new_member() {
-    return rules::new_character(game_.tables.character_rules, steam_release_, {.name = "Adventurer"}, random_);
+    return rules::new_character(game_.tables.character_rules, game_.tables.items, steam_release_,
+                                {.name = "Adventurer"}, random_);
 }
 
 std::int32_t Play::most_hit_points() const {
@@ -158,10 +160,14 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     if (auto* leader = simulation().leader()) {
         leader->movement.put(spot.feet);
         leader->movement.face(spot.heading);
-    } else if (const auto body = data::party_body(character_.race, character_.woman); level_ != nullptr) {
-        level_->lead(body, spot.feet, spot.heading);
     } else {
-        overworld_->lead(body, spot.feet, spot.heading);
+        const auto body = data::party_body(character_.race, character_.woman);
+        const auto style = rules::way_of_holding(character_, game_.tables.items);
+        if (level_ != nullptr) {
+            level_->lead(body, spot.feet, spot.heading, style);
+        } else {
+            overworld_->lead(body, spot.feet, spot.heading, style);
+        }
     }
     simulation().leader()->character = &character_;
     talking_.reset();
@@ -276,7 +282,7 @@ void Play::play_as(data::Character character) {
 }
 
 void Play::play_as(const rules::Choice& choice) {
-    play_as(rules::new_character(game_.tables.character_rules, steam_release_, choice, random_));
+    play_as(rules::new_character(game_.tables.character_rules, game_.tables.items, steam_release_, choice, random_));
 }
 
 float Play::scene_units() const { return level_ != nullptr ? level_units_per_world_unit : 1.0F; }

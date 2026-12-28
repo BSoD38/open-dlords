@@ -37,6 +37,18 @@ struct Skill {
     bool operator==(const Skill&) const = default;
 };
 
+// An item that a new member is given.
+struct KitItem {
+    std::uint16_t item = 0;
+    // How many of it, or its charges: 0 for one of an item that is not counted.
+    std::int32_t amount = 0;
+    // The Steam release: where it is put, a place among what is worn for what can be worn and a quick slot
+    // for what can be used. -1 for nowhere, so that it is carried and no more.
+    std::int16_t placement = 0;
+
+    bool operator==(const KitItem&) const = default;
+};
+
 struct CharacterClass {
     struct LeastSkill {
         std::uint8_t skill = 0;
@@ -56,6 +68,10 @@ struct CharacterClass {
     std::vector<LeastSkill> least_skills;
     std::vector<FavouredSkill> favoured_skills;
     std::vector<std::uint8_t> skills;
+    // What a new member of the class is given on top of the kit of everyone, once it has taken off these
+    // items of that kit.
+    std::vector<KitItem> kit;
+    std::vector<std::uint16_t> takes_off;
 
     bool operator==(const CharacterClass&) const = default;
 };
@@ -77,6 +93,8 @@ struct CharacterRules {
     // The numbers of the skills as the game lists them.
     std::vector<std::uint8_t> skill_order;
     std::vector<CharacterClass> classes;
+    // What every new member is given.
+    std::vector<KitItem> kit;
 
     static CharacterRules parse(std::span<const std::byte> file);
     std::vector<std::byte> serialize() const;

@@ -288,7 +288,9 @@ TEST_CASE("a member waits by its Agility after a blow, swings quicker with its l
     for (const bool steam : {false, true}) {
         const odl::rules::Fights fights(steam);
         CHECK(fights.wait_after_a_blow(character) == doctest::Approx(0.61F));
-        CHECK(fights.quickness_of_swings(character) == doctest::Approx(steam ? 1.1F : 1.0F));
+        CHECK(fights.quickness_of_swings(character, 0) == doctest::Approx(steam ? 1.1F : 1.0F));
+        // Two daggers are slower.
+        CHECK(fights.quickness_of_swings(character, 3) == doctest::Approx(steam ? 0.88F : 1.0F));
         auto paid = character;
         fights.pay(paid, 70);
         CHECK(paid.experience == 70);
@@ -384,11 +386,12 @@ TEST_CASE("a new member of the Collector's Edition has its race's attributes and
     auto rules = test_character_rules();
     rules.races[4].attributes = {20, 8, 9, 9, 20, 10};
     std::minstd_rand random;
-    const auto urgoth = odl::rules::new_character(rules, false, {"Grak", 4, false, 2, 3}, random);
+    const odl::data::ItemTable no_items;
+    const auto urgoth = odl::rules::new_character(rules, no_items, false, {"Grak", 4, false, 3, 3}, random);
     CHECK(urgoth.name == "Grak");
     CHECK(urgoth.race == 4);
     CHECK(!urgoth.woman);
-    CHECK(urgoth.classes == std::array<std::int8_t, 5>{2, 0, 0, 0, 0});
+    CHECK(urgoth.classes == std::array<std::int8_t, 5>{3, 0, 0, 0, 0});
     CHECK(urgoth.heraldries == 8);
     CHECK(urgoth.attributes == std::array<std::int16_t, 6>{20, 8, 9, 9, 20, 10});
     CHECK(urgoth.skills.empty());
@@ -399,19 +402,85 @@ TEST_CASE("a new member of the Collector's Edition has its race's attributes and
     CHECK(urgoth.hit_points == 60);
     CHECK(urgoth.mana == 0);
     CHECK(urgoth.gold == 0);
-    CHECK(urgoth.carried.empty());
     CHECK(urgoth.quests == decltype(urgoth.quests){});
     CHECK(urgoth.acquaintances.empty());
 
     // A woman is weaker and less hardy, cleverer and nimbler.
-    const auto woman = odl::rules::new_character(rules, false, {"Mara", 4, true}, random);
+    const auto woman = odl::rules::new_character(rules, no_items, false, {"Mara", 4, true}, random);
     CHECK(woman.woman);
     CHECK(woman.attributes == std::array<std::int16_t, 6>{18, 10, 9, 10, 19, 10});
     CHECK(woman.hit_points == 58);
     CHECK(woman.classes[0] == 1);
     CHECK(woman.heraldries == 1);
 
-    CHECK_THROWS_AS(odl::rules::new_character(rules, false, {"", 8}, random), std::out_of_range);
+    CHECK_THROWS_AS(odl::rules::new_character(rules, no_items, false, {"", 8}, random), std::out_of_range);
+}
+
+TEST_CASE("a new member is given the kit of everyone and that of its class, and wears what can be worn") {
+    using odl::data::Character;
+    using odl::data::ItemRecord;
+    // Of the kits of the test: 12 a potion, 14 a second sword that does not show, 15 a crystal, 21 to 23
+    // armour, 30 a sword, 31 a staff, 32 a dagger and 33 a knife to throw.
+    odl::data::ItemTable items;
+    items.items.resize(33);
+    const auto item = [&](std::size_t number) -> ItemRecord& { return items.items[number - 1]; };
+    item(12).category = ItemRecord::Potion;
+    item(15).category = ItemRecord::Crystal;
+    for (const std::size_t armour : {21, 22, 23}) {
+        item(armour).category = ItemRecord::Armour;
+    }
+    for (const std::size_t weapon : {14, 30, 31, 32, 33}) {
+        item(weapon).category = ItemRecord::Weapon;
+        item(weapon).stance = 1;
+    }
+    item(31).stance = 5;
+    item(32).flags = ItemRecord::ShownOnCharacter;
+    item(33).kind = 1;
+    std::minstd_rand random;
+    using Carried = std::vector<Character::Carried>;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const auto rules = test_character_rules(steam);
+        const auto of_class = [&](std::uint8_t number) {
+            return odl::rules::new_character(rules, items, steam, {"", 0, false, number}, random);
+        };
+        // It takes the first armour off for that of its class, and the Steam release puts the second
+        // sword nowhere.
+        const auto fighter = of_class(1);
+        CHECK(fighter.carried ==
+              Carried{{21, 1, false}, {22, 1, true}, {12, 3, false}, {30, 1, true}, {23, 1, true}, {14, 1, !steam}});
+        CHECK(odl::rules::weapon_in_hand(fighter, items) == &item(30));
+        CHECK(odl::rules::way_of_holding(fighter, items) == 1);
+
+        const auto mage = of_class(2);
+        CHECK(mage.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {31, 1, true}, {15, 200, false}});
+        CHECK(odl::rules::way_of_holding(mage, items) == 5);
+
+        // A class without a kit has that of everyone, and its fists.
+        const auto adept = of_class(3);
+        CHECK(adept.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}});
+        CHECK(odl::rules::weapon_in_hand(adept, items) == nullptr);
+        CHECK(odl::rules::way_of_holding(adept, items) == 0);
+
+        // A second weapon for blows that shows is in the other hand; one to throw is in neither.
+        auto rogue = of_class(4);
+        CHECK(rogue.carried == Carried{{21, 1, true}, {22, 1, true}, {12, 3, false}, {32, 1, true}, {32, 1, true},
+                                       {33, 50, true}});
+        CHECK(odl::rules::weapon_in_hand(rogue, items) == &item(32));
+        CHECK(odl::rules::way_of_holding(rogue, items) == 3);
+        rogue.carried[4].worn = false;
+        CHECK(odl::rules::way_of_holding(rogue, items) == 1);
+        // A weapon held in a way that no body has is none to go by.
+        item(32).stance = 7;
+        CHECK(odl::rules::way_of_holding(rogue, items) == 0);
+        item(32).stance = 1;
+
+        // An item that the table does not have is carried and no more.
+        auto fewer = items;
+        fewer.items.resize(22);
+        CHECK(odl::rules::new_character(rules, fewer, steam, {"", 0, false, 1}, random).carried ==
+              Carried{{21, 1, false}, {22, 1, true}, {12, 3, false}, {30, 1, false}, {23, 1, false}, {14, 1, !steam}});
+    }
 }
 
 TEST_CASE("a new member of the Steam release has rolled points, the skills of its class and the first quest") {
@@ -428,21 +497,22 @@ TEST_CASE("a new member of the Steam release has rolled points, the skills of it
         rules.skills[skill].group = skill == 11 ? SkillGroup::Thief : SkillGroup::General;
     }
     std::minstd_rand random;
-    const auto fighter = odl::rules::new_character(rules, true, {"Bran", 0, false, 1, 0}, random);
+    const odl::data::ItemTable no_items;
+    const auto fighter = odl::rules::new_character(rules, no_items, true, {"Bran", 0, false, 1, 0}, random);
     CHECK(fighter.skills == std::map<std::uint8_t, std::int32_t>{{1, 1}, {2, 1}});
     CHECK(fighter.points == 0);
     CHECK(fighter.hit_points == 10 + 2 * 14 + 10);
     CHECK(fighter.mana == 12 - 2 + 7 + 30);
     CHECK(fighter.quests[82] == 1);
     CHECK(std::ranges::count(fighter.quests, 0) == 255);
-    const auto rogue = odl::rules::new_character(rules, true, {"Nim", 0, false, 4, 0}, random);
+    const auto rogue = odl::rules::new_character(rules, no_items, true, {"Nim", 0, false, 4, 0}, random);
     CHECK(rogue.skills == std::map<std::uint8_t, std::int32_t>{{2, 1}, {4, 1}, {11, 1}});
     CHECK(rogue.hit_points == 10 + 2 * 14 + 9);
 
     // Twice 3 to 6, and seldom a third time.
     int thrice = 0;
     for (int i = 0; i < 2000; ++i) {
-        const int points = odl::rules::new_character(rules, true, {}, random).attribute_points;
+        const int points = odl::rules::new_character(rules, no_items, true, {}, random).attribute_points;
         CHECK(points >= 6);
         CHECK(points <= 18);
         thrice += points > 12;

@@ -50,9 +50,10 @@ public:
     // `logic` is that of the level's segment where other levels of it go by it too, and has to
     // outlive the level; without it the scene has one of its own.
     void load(assets::Level level, float doors = 0.0F, SegmentLogic* logic = nullptr);
-    // Puts the member there whom the player leads, `feet` being in world units: see
-    // `simulation::Simulation::lead`. Once for a level, and not without tables and models.
-    void lead(std::size_t body, const formats::Vec3& feet, float heading);
+    // Puts the member there whom the player leads, `feet` being in world units and `style` the way in
+    // which it holds what is in its hands: see `simulation::Simulation::lead`. Once for a level, and not
+    // without tables and models.
+    void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style);
     // Has all go on for the last `seconds`, with a member of the party there or without.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
     // To be called inside the render pass, once per frame.

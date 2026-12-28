@@ -135,6 +135,14 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     auto encounters = extract_encounters(image);
     auto scene_rules = extract_scene_rules(image);
     auto character_rules = extract_character_rules(image);
+    const auto is_a_kit = [&](const std::vector<data::KitItem>& kit) {
+        return std::all_of(kit.begin(), kit.end(), [&](const data::KitItem& given) { return is_an_item(given.item); });
+    };
+    if (!is_a_kit(character_rules.kit) ||
+        !std::all_of(character_rules.classes.begin(), character_rules.classes.end(),
+                     [&](const data::CharacterClass& each) { return is_a_kit(each.kit); })) {
+        throw FormatError("import: a new member is given an item that the game does not have");
+    }
     auto spells = extract_spells(image);
     const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
     const auto has_known_leaves = [&](const data::Model& model) {

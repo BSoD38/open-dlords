@@ -618,6 +618,13 @@ int cmd_character_rules(std::span<const std::string> args) {
             std::cout << ' ' << int{number};
         }
     };
+    const auto print_kit = [](const char* title, const std::vector<odl::data::KitItem>& kit) {
+        std::cout << title;
+        for (const auto& given : kit) {
+            std::cout << " item " << given.item << " x " << given.amount << " at " << given.placement << ',';
+        }
+        std::cout << '\n';
+    };
     std::cout << "races, by strength, intellect, dexterity, agility, vitality and honor:\n";
     for (std::size_t number = 0; number < rules.races.size(); ++number) {
         const auto& race = rules.races[number];
@@ -658,7 +665,12 @@ int cmd_character_rules(std::span<const std::string> args) {
             std::cout << ' ' << name(skill_names, favoured.skill) << " x " << favoured.price_factor << ',';
         }
         std::cout << '\n';
+        if (!each.kit.empty()) {
+            print_numbers("starts without the items", each.takes_off);
+            print_kit("\tand with", each.kit);
+        }
     }
+    print_kit("everyone starts with", rules.kit);
     return 0;
 }
 

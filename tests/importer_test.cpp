@@ -1304,8 +1304,30 @@ TEST_CASE("extract_character_rules") {
         shorter.skill_order.pop_back();
         CHECK_THROWS_WITH_AS(extract_character_rules(image_with_tables(build_character_rules(0x402000, shorter))),
                              "character rules: not a price for each skill", FormatError);
+    }    SUBCASE("takes the kit of a new member from the one routine that gives one by the class") {
+        const auto no_kit = "character rules: no routine in the executable gives a new member a kit";
+        auto without = rules;
+        without.kit.clear();
+        CHECK_THROWS_WITH_AS(extract_character_rules(image_with_tables(build_character_rules(0x402000, without))),
+                             no_kit, FormatError);
+        auto for_everyone_alone = rules;
+        for (auto& each : for_everyone_alone.classes) {
+            each.kit.clear();
+            each.takes_off.clear();
+        }
+        CHECK_THROWS_WITH_AS(
+            extract_character_rules(image_with_tables(build_character_rules(0x402000, for_everyone_alone))), no_kit,
+            FormatError);
+
+        auto other = rules;
+        other.classes[2].kit.front().amount = 7;
+        const auto second = build_kit_code(other, false);
+        CHECK_THROWS_WITH_AS(extract_character_rules(image_with_tables(built, {second, {}})),
+                             "character rules: more than one routine in the executable gives a new member a kit",
+                             FormatError);
     }
 }
+
 
 TEST_CASE("extract_spells") {
     using odl::data::SpellTable;

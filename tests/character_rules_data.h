@@ -1,6 +1,7 @@
 #pragma once
 
 #include "byte_builder.h"
+#include "x86_assembly.h"
 
 #include "engine/data/character_rules.h"
 
@@ -8,9 +9,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <string>
 #include <vector>
 
-// The Steam release has no prices for its skills, no favoured ones and nothing that a class asks for.
+// The Steam release has no prices for its skills, no favoured ones and nothing that a class asks for, and
+// it alone says where an item of a kit is put.
 inline odl::data::CharacterRules test_character_rules(bool steam = false) {
     using namespace odl::data;
     CharacterRules rules;
@@ -53,7 +56,56 @@ inline odl::data::CharacterRules test_character_rules(bool steam = false) {
             each.least_skills = {{1, 3}, {2, number}, {4, 7}, {number, 2}};
         }
     }
+    const auto placed = [&](std::int16_t placement) { return steam ? placement : std::int16_t{0}; };
+    rules.kit = {{21, 0, placed(123)}, {22, 0, placed(125)}, {12, 3, placed(10)}};
+    rules.classes[1].kit = {{30, 0, placed(131)}, {23, 0, placed(123)}, {14, 1, placed(-1)}};
+    rules.classes[1].takes_off = {21};
+    rules.classes[2].kit = {{31, 0, placed(131)}, {15, 200, placed(2)}};
+    rules.classes[4].kit = {{32, 0, placed(131)}, {32, 0, placed(132)}, {33, 50, placed(133)}};
     return rules;
+}
+
+// A caller and a routine shaped like the game's, which gives the member in ECX the kit of everyone when
+// EDX is 0 and else that of its class, the byte at 0x2E of the member; then the routine that gives an
+// item, the one that looks for an item and the one that works out the member's numbers. It can lie anywhere.
+inline std::vector<std::byte> build_kit_code(const odl::data::CharacterRules& rules, bool steam) {
+    Assembler code(0);
+    const auto give = [&](const std::vector<odl::data::KitItem>& kit) {
+        for (const auto& given : kit) {
+            if (steam) {
+                code.u8(0x68).u32(static_cast<std::uint32_t>(std::int32_t{given.placement}));
+            }
+            code.u8(0x68).u32(static_cast<std::uint32_t>(given.amount));
+            // MOV EDX, item; MOV ECX, ESI
+            code.u8(0xBA).u32(given.item).hex("8B CE").call("gives");
+        }
+    };
+    code.call("kit").hex("C3");
+    // PUSH ESI; MOV ESI, ECX; TEST EDX, EDX; JNE
+    code.label("kit").hex("56  8B F1  85 D2  0F 85").relative("classes");
+    give(rules.kit);
+    code.hex("5E C3");
+    // MOVSX EAX, BYTE [ESI + 0x2E]
+    code.label("classes").hex("0F BE 46 2E");
+    for (std::size_t number = 0; number < rules.classes.size(); ++number) {
+        const auto& each = rules.classes[number];
+        if (each.kit.empty()) {
+            continue;
+        }
+        const auto next = "after class " + std::to_string(number);
+        // CMP EAX, number; JNE
+        code.hex("83 F8").u8(static_cast<std::uint8_t>(number)).hex("0F 85").relative(next);
+        for (const auto item : each.takes_off) {
+            code.u8(0xBA).u32(item).hex("8B CE").call("looks");
+        }
+        give(each.kit);
+        code.jump("counted").label(next);
+    }
+    code.label("counted").hex("8B CE").call("counts").hex("5E C3");
+    code.label("gives").hex(steam ? "C2 08 00" : "C2 04 00");
+    code.label("looks").hex("31 C0 C3");
+    code.label("counts").hex("C3");
+    return code.build();
 }
 
 struct TestTables {
@@ -138,5 +190,9 @@ inline TestTables build_character_rules(std::uint32_t data_address, const odl::d
     }
     data.fill(16, 0xEE);
     code.u8(0xC3);
+    if (!rules.kit.empty()) {
+        const auto kit = build_kit_code(rules, steam);
+        code.bytes.insert(code.bytes.end(), kit.begin(), kit.end());
+    }
     return {code.bytes, data.bytes};
 }

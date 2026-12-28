@@ -403,8 +403,8 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
     }
 }
 
-void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float heading) {
-    simulation_->lead({body, feet, heading, tables_.actions});
+void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style) {
+    simulation_->lead({body, feet, heading, tables_.actions, style});
     auto& member = *simulation_->leader();
     auto drawable = models_->load_body(body);
     if (!drawable || drawable->models.empty()) {

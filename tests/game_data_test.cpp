@@ -2108,6 +2108,26 @@ RELEASE_TEST_CASE("game data: the imported skills and spells are the ones that i
         });
         CHECK(asks == (steam ? 0 : 30));
 
+        // The kit of a new member: every item of it is one of the game, and each of the four classes that a
+        // member starts as adds a weapon for blows to that of everyone, which has none.
+        const auto weapons_of = [&](const std::vector<odl::data::KitItem>& kit) {
+            return std::count_if(kit.begin(), kit.end(), [&](const odl::data::KitItem& given) {
+                REQUIRE(given.item >= 1);
+                REQUIRE(given.item <= items.count());
+                const auto& item = items.item(given.item);
+                return item.category == ItemRecord::Weapon && item.kind == 0;
+            });
+        };
+        CHECK(rules.kit.size() == 6);
+        CHECK(weapons_of(rules.kit) == 0);
+        for (std::size_t number = 0; number < rules.classes.size(); ++number) {
+            CAPTURE(number);
+            const bool starts = number >= 1 && number <= 4;
+            CHECK(rules.classes[number].kit.empty() == !starts);
+            CHECK((weapons_of(rules.classes[number].kit) >= 1) == starts);
+            CHECK(rules.classes[number].takes_off.size() == (number == 1 ? 1 : 0));
+        }
+
         for (std::size_t number = 1; number <= items.count(); ++number) {
             CAPTURE(number);
             const auto& item = items.item(number);

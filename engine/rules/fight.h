@@ -61,9 +61,10 @@ public:
     std::int32_t hit_points(const formats::MonsterRecord& kind, std::int32_t rolled, std::minstd_rand& random) const;
     // The seconds that a creature waits after a blow.
     float wait_after_a_blow(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
-    // Those that a member waits at the least, and what the times of its swings are divided by.
+    // Those that a member waits at the least, and what the times of its swings are divided by when it
+    // holds what is in its hands in the way `holding`.
     float wait_after_a_blow(const data::Character& member) const;
-    float quickness_of_swings(const data::Character& member) const;
+    float quickness_of_swings(const data::Character& member, std::uint8_t holding) const;
     // What a kill is worth to the one member of a party.
     // shortcut: its level stays as it is; work it out where the game does once a member can rise.
     void pay(data::Character& member, std::int32_t worth) const;
@@ -73,6 +74,13 @@ public:
 private:
     bool steam_release_;
 };
+
+// What a member strikes with: the first weapon for blows that it wears. Null for its fists.
+const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items);
+// How it holds what is in its hands, of the seven ways that a body has animations for (1.5C `004825a0`,
+// Steam `00498fb0`): as that weapon is held, or as two daggers with a second weapon for blows that shows.
+// shortcut: no skill counts, so that the empty hands of one that knows Kung Fu are fists like any other.
+std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items);
 
 // How long one reels that lost so many hit points (1.5C `0041b760`).
 float seconds_of_reeling(std::int32_t lost);

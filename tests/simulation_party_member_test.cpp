@@ -418,7 +418,7 @@ TEST_CASE("a member gets about on the overworld, and no further than its edge") 
     CHECK(in_the_lake.swims());
 }
 
-TEST_CASE("a member swings its fists in a row of two, and each blow lands after its time") {
+TEST_CASE("a member swings in the row of its way of holding, and each blow lands after its time") {
     using Way = data::ActionTable::Way;
     namespace action = level::creature_action;
     constexpr float wait = 0.5F;
@@ -428,9 +428,10 @@ TEST_CASE("a member swings its fists in a row of two, and each blow lands after 
     table.actions[action::jump].plays = {{Way::Loop, 7, 7, std::nullopt, 0.0F, 0.0F}};
     table.actions[101].plays = {{Way::Over, 175, 175, std::nullopt, 0.0F, 0.0F}};
     table.actions[102].plays = {{Way::Over, 176, 176, std::nullopt, 0.0F, 0.0F}};
+    table.actions[103].plays = {{Way::Over, 177, 177, std::nullopt, 0.0F, 0.0F}};
     const World world({ground});
     model::AnimationSet set;
-    for (const std::uint8_t number : std::array<std::uint8_t, 4>{0, 7, 175, 176}) {
+    for (const std::uint8_t number : std::array<std::uint8_t, 5>{0, 7, 175, 176, 177}) {
         set.animations[number].duration = 0.5F;
     }
     struct Swung {
@@ -439,10 +440,12 @@ TEST_CASE("a member swings its fists in a row of two, and each blow lands after 
         float more_reach = 0;
     };
     // What a click after `seconds` brings: nothing while the member is not ready.
-    const auto fight = [&](float quickness, std::vector<float> clicks, bool jumps = false) {
-        simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table);
+    const auto fight = [&](float quickness, std::vector<float> clicks, bool jumps = false, std::uint8_t style = 0) {
+        simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table, style);
+        CHECK(member.style() == style);
         CHECK(member.animations().contains(175));
         CHECK(member.animations().contains(176));
+        CHECK(member.animations().contains(177) == (style != 0));
         double now = 0.0;
         member.start(set, now);
         std::vector<std::optional<Swung>> swung;
@@ -495,6 +498,17 @@ TEST_CASE("a member swings its fists in a row of two, and each blow lands after 
     CHECK(is(swung[2], 176, 0.25F, 0.0F));
 
     CHECK(!fight(1.0F, {0.1F}, true)[0]);
+
+    // With a weapon in one hand the row is of three, each of which keeps it for less than its wait: a
+    // click after 0.4 seconds has the next follow, and the one after the third waits like the first.
+    swung = fight(1.0F, {0.1F, 0.3F, 0.15F, 0.45F, 0.45F, 0.2F}, false, 1);
+    REQUIRE(swung.size() == 6);
+    CHECK(is(swung[0], 175, 0.43F, 256.0F));
+    CHECK(!swung[1]);
+    CHECK(is(swung[2], 176, 0.36F, 0.0F));
+    CHECK(is(swung[3], 177, 0.33F, 0.0F));
+    CHECK(!swung[4]);
+    CHECK(is(swung[5], 175, 0.43F, 256.0F));
 }
 
 TEST_CASE("what a member plays follows from how it moves") {
@@ -561,6 +575,16 @@ TEST_CASE("what a member plays follows from how it moves") {
         const std::vector<int> row{idles[i], idles[i + 1], idles[i + 2]};
         CHECK((row == std::vector<int>{132, 133, 139} || row == std::vector<int>{133, 132, 139}));
     }
+    // One that holds something passes the time with what takes a full hand as well.
+    simulation::PartyMember armed(30, {0, rest, 0}, 0.0F, table, 1);
+    armed.start(set, 0.0);
+    std::set<int> of_the_armed;
+    for (double then = frame; then < 30.0; then += frame) {
+        armed.update(frame, then, {}, world.paths);
+        of_the_armed.insert(armed.playing().find(model::Playback::Role::Base)->number);
+    }
+    CHECK(of_the_armed.contains(137));
+
     CHECK(member.drawn().body == 30);
     CHECK(member.drawn().position == member.movement.feet());
     // It is drawn turned as its body is, here to the left of where it heads.

@@ -36,10 +36,26 @@ bool starts_with(const data::CharacterRules& rules, std::uint8_t first_class, st
            (group != SkillGroup::Thief || first_class == rogue) && (!of_classes || of_its_class);
 }
 
+// 1.5C `00509fe0`, Steam `0052cf40`: armour, a weapon, a shield and a belt are put on, in the Steam release
+// unless the kit places them nowhere.
+void give(data::Character& character, const std::vector<data::KitItem>& kit, const data::ItemTable& items) {
+    using data::ItemRecord;
+    constexpr std::uint16_t belt = 2;
+    for (const auto& given : kit) {
+        bool worn = false;
+        if (given.placement != -1 && given.item != 0 && given.item <= items.count()) {
+            const auto& item = items.item(given.item);
+            worn = item.category == ItemRecord::Armour || item.category == ItemRecord::Weapon ||
+                   item.category == ItemRecord::Shield || (item.category == ItemRecord::Jewellery && item.kind == belt);
+        }
+        character.carried.push_back({given.item, std::max(given.amount, 1), worn});
+    }
+}
+
 } // namespace
 
-data::Character new_character(const data::CharacterRules& rules, bool steam_release, const Choice& choice,
-                              std::minstd_rand& random) {
+data::Character new_character(const data::CharacterRules& rules, const data::ItemTable& items, bool steam_release,
+                              const Choice& choice, std::minstd_rand& random) {
     data::Character character;
     character.name = choice.name;
     character.race = choice.race;
@@ -49,6 +65,14 @@ data::Character new_character(const data::CharacterRules& rules, bool steam_rele
     const auto& race = rules.races.at(choice.race);
     for (std::size_t i = 0; i < data::attribute_count; ++i) {
         character.attributes[i] = static_cast<std::int16_t>(race.attributes[i] + (choice.woman ? of_a_woman[i] : 0));
+    }
+    give(character, rules.kit, items);
+    if (choice.first_class < rules.classes.size()) {
+        const auto& of_its_class = rules.classes[choice.first_class];
+        for (auto& carried : character.carried) {
+            carried.worn = carried.worn && std::ranges::count(of_its_class.takes_off, carried.item) == 0;
+        }
+        give(character, of_its_class.kit, items);
     }
     const int vitality = character.attributes[data::Vitality];
     if (!steam_release) {

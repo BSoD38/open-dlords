@@ -212,7 +212,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
     if (leader_) {
         if (steering_.strikes && fights_ && leader_->character != nullptr) {
             leader_->strike(fights_->wait_after_a_blow(*leader_->character),
-                            fights_->quickness_of_swings(*leader_->character));
+                            fights_->quickness_of_swings(*leader_->character, leader_->style()));
         }
         leader_->update(seconds, now, steering_, paths_);
         steering_.turn = 0.0F;
@@ -252,12 +252,12 @@ void Simulation::strike(Actor& actor) {
 // 1.5C `00417e90` for whom it meets.
 void Simulation::strike_ahead() {
     // The item that the game has an empty hand hold.
-    // shortcut: no member holds anything; take what is in its hand once it can.
     constexpr std::size_t empty_hand = 1;
     if (!fights_ || leader_->character == nullptr || leader_->dead() || items_->count() < empty_hand) {
         return;
     }
-    const auto& held = items_->item(empty_hand);
+    const auto* in_hand = rules::weapon_in_hand(*leader_->character, *items_);
+    const auto& held = in_hand != nullptr ? *in_hand : items_->item(empty_hand);
     const float reach = static_cast<float>(held.reach) + leader_->more_reach();
     Actor* met = nullptr;
     float nearest = std::numeric_limits<float>::infinity();

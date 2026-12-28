@@ -467,6 +467,25 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     CHECK(character.points == 70);
     CHECK(character.hit_points == 20);
     CHECK(!actors[behind].life.dead());
+
+    // What it wears for blows strikes in place of its fists: here once, for all 10 hit points.
+    auto& sword = items.items.emplace_back();
+    sword.category = data::ItemRecord::Weapon;
+    sword.reach = 1536;
+    sword.damage = {0, 0, 10};
+    character.carried.push_back({2, 1, true});
+    kind.hit_points = {0, 0, 10};
+    const auto next = add(creature_at(-2000, 0, 3));
+    const double armed_from = world.now;
+    while (!world.simulation->actors()[next].life.dead()) {
+        simulation::Steering steering;
+        steering.strikes = true;
+        world.simulation->steer(steering);
+        world.live(frame);
+        REQUIRE(world.now - armed_from < 5.0);
+    }
+    CHECK(world.now - armed_from < 1.6);
+    CHECK(character.experience == 140);
 }
 
 TEST_CASE("the radius of a creature's model is what it cuts corners by") {

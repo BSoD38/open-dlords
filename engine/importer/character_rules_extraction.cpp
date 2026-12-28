@@ -1,7 +1,10 @@
 #include "engine/importer/character_rules_extraction.h"
 
 #include "engine/formats/byte_reader.h"
+#include "engine/importer/code.h"
+#include "engine/importer/code_search.h"
 #include "engine/importer/table_search.h"
+#include "engine/importer/x86_machine.h"
 
 #include <algorithm>
 #include <array>
@@ -14,6 +17,7 @@ namespace odl::importer {
 using data::attribute_count;
 using data::CharacterClass;
 using data::CharacterRules;
+using data::KitItem;
 using data::Race;
 using data::Skill;
 using data::SkillGroup;
@@ -232,6 +236,132 @@ std::optional<Requirements> read_requirements(ByteReader& reader) {
     return found;
 }
 
+// Where a member stands in for the one that a routine is run for, and how much of it there is.
+constexpr std::uint32_t member_at = 0x70000000;
+constexpr std::uint32_t member_size = 0x2000;
+constexpr std::uint64_t kit_step_limit = 4096;
+constexpr std::uint32_t most_item = 0xFFFF;
+// What tells a routine to give the kit of the member's class, and is no item.
+constexpr std::uint32_t of_its_class = 0x80000000;
+
+struct Kit {
+    std::vector<KitItem> items;
+    std::vector<std::uint16_t> takes_off;
+    // The routine that gives an item: it takes the member in ECX, the item in EDX, and on the stack the
+    // amount and, in the Steam release, the placement.
+    std::uint32_t giver = 0;
+
+    bool operator==(const Kit&) const = default;
+};
+
+// What the routine at `entry` gives a member through `giver`, or through whatever it calls first when
+// there is none yet: the kit of everyone with no class, else that of the class, which the routine reads
+// from a member whose every byte is the number of the class. A class may first look for an item that
+// the member has, to take it off; what a routine calls after that works out the member's numbers, and
+// ends the kit. Nothing for a routine that does anything else.
+std::optional<Kit> kit_given_by(Code& code, std::uint32_t entry, std::uint8_t of_class, std::uint32_t giver,
+                                const std::vector<KitItem>& had) {
+    X86Machine machine(code.image());
+    machine.map(member_at, member_size);
+    for (std::uint32_t at = 0; of_class != 0 && at < member_size; at += 4) {
+        machine.write_u32(member_at + at, of_class * 0x01010101U);
+    }
+    Kit kit{{}, {}, giver};
+    bool astray = false;
+    machine.replace_calls([&](X86Machine& m, std::uint32_t target) {
+        const auto item = m.reg(X86Machine::EDX);
+        const auto stack = m.reg(X86Machine::ESP);
+        const auto release = code.stack_release_of(target);
+        const bool names_an_item = m.reg(X86Machine::ECX) == member_at && item != 0 && item <= most_item;
+        const auto is_it = [&](const KitItem& given) { return given.item == item; };
+        if (names_an_item && release >= 4 && (kit.giver == 0 || kit.giver == target)) {
+            kit.giver = target;
+            kit.items.push_back(
+                {static_cast<std::uint16_t>(item), static_cast<std::int32_t>(m.read_u32(stack)),
+                 release >= 8 ? static_cast<std::int16_t>(static_cast<std::int32_t>(m.read_u32(stack + 4)))
+                              : std::int16_t{0}});
+        } else if (of_class != 0 && names_an_item &&
+                   (std::ranges::any_of(had, is_it) || std::ranges::any_of(kit.items, is_it))) {
+            kit.takes_off.push_back(static_cast<std::uint16_t>(item));
+        } else {
+            astray = of_class == 0;
+            m.stop();
+            return true;
+        }
+        // A callee keeps none of these, and what looks for an item answers with where it is.
+        m.set_reg(X86Machine::ESP, stack + release);
+        m.set_reg(X86Machine::EAX, 0);
+        m.set_reg(X86Machine::ECX, 0);
+        m.set_reg(X86Machine::EDX, 0);
+        return true;
+    });
+    machine.set_reg(X86Machine::ECX, member_at);
+    machine.set_reg(X86Machine::EDX, of_class != 0 ? of_its_class : 0);
+    try {
+        machine.call(entry, kit_step_limit);
+    } catch (const FormatError&) {
+        return std::nullopt;
+    }
+    return astray ? std::nullopt : std::optional(kit);
+}
+
+struct StartingKit {
+    Kit of_everyone;
+    // By the number of the class.
+    std::vector<Kit> of_classes;
+
+    bool operator==(const StartingKit&) const = default;
+};
+
+// Nothing for a routine that gives every class the same.
+std::optional<StartingKit> starting_kit_given_by(Code& code, std::uint32_t entry) {
+    const auto of_everyone = kit_given_by(code, entry, 0, 0, {});
+    if (!of_everyone || of_everyone->items.empty()) {
+        return std::nullopt;
+    }
+    StartingKit kit{*of_everyone, {}};
+    std::optional<Kit> of_the_first;
+    bool goes_by_the_class = false;
+    for (std::size_t number = 1; number < CharacterRules::max_classes; ++number) {
+        const auto of_class =
+            kit_given_by(code, entry, static_cast<std::uint8_t>(number), of_everyone->giver, of_everyone->items);
+        if (!of_class) {
+            return std::nullopt;
+        }
+        goes_by_the_class = goes_by_the_class || (of_the_first && *of_class != *of_the_first);
+        of_the_first = of_the_first ? of_the_first : of_class;
+        if (!of_class->items.empty()) {
+            kit.of_classes.resize(number + 1);
+            kit.of_classes[number] = *of_class;
+        }
+    }
+    return goes_by_the_class ? std::optional(kit) : std::nullopt;
+}
+
+// The kit of the one routine that gives one to everyone and another to each of some classes.
+StartingKit find_starting_kit(const PeImage& image) {
+    Code code(image);
+    std::optional<StartingKit> found;
+    for (const auto& section : image.sections()) {
+        if (!section.executable) {
+            continue;
+        }
+        for (const auto entry : call_targets_in(image, section)) {
+            const auto kit = starting_kit_given_by(code, entry);
+            if (kit && found && *kit != *found) {
+                throw FormatError("character rules: more than one routine in the executable gives a new member a kit");
+            }
+            if (kit) {
+                found = kit;
+            }
+        }
+    }
+    if (!found) {
+        throw FormatError("character rules: no routine in the executable gives a new member a kit");
+    }
+    return *found;
+}
+
 } // namespace
 
 CharacterRules extract_character_rules(const PeImage& image) {
@@ -273,6 +403,12 @@ CharacterRules extract_character_rules(const PeImage& image) {
         for (const auto& row : requirements.skills) {
             class_at(row.of_class).least_skills.push_back({row.skill, row.value});
         }
+    }
+    const auto kit = find_starting_kit(image);
+    rules.kit = kit.of_everyone.items;
+    for (std::size_t number = 0; number < kit.of_classes.size(); ++number) {
+        class_at(number).kit = kit.of_classes[number].items;
+        class_at(number).takes_off = kit.of_classes[number].takes_off;
     }
     rules.require_sense();
     return rules;

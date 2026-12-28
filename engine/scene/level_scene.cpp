@@ -410,8 +410,8 @@ void LevelScene::load_objects() {
     fade_lights(0.0F);
 }
 
-void LevelScene::lead(std::size_t body, const formats::Vec3& feet, float heading) {
-    simulation_->lead({body, feet, heading, tables_->actions});
+void LevelScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style) {
+    simulation_->lead({body, feet, heading, tables_->actions, style});
     Loading(*this).add_leader();
     find_lights_of_all();
     fade_lights(0.0F);

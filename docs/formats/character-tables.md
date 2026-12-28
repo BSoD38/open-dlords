@@ -17,6 +17,9 @@ What the game does with them is in
 | [The reagents](#what-a-spell-is-made-of) | `00663b18` | `0078f978` | `004dc8d0`, `00424a10` |
 | [The stones of the runes](#what-a-spell-is-made-of) | `00663d68` | none | `0052a830` |
 
+[The kit of a new member](#the-kit-of-a-new-member) is no table: a routine gives it item by
+item (`0050a0c0`, Steam `0052d040`).
+
 Numbers are of four bytes unless it says otherwise. The names are strings of `D6STRING.DAT`:
 the attributes from 1100, the races from 1300, the classes from 1400, the skills from 1800 and
 the spells from 9000. A skill's number is another skill in the other release.
@@ -75,6 +78,21 @@ A class has a number; 1 to 4 are the first ones, Fighter, Mage, Adept and Rogue.
 
 30 classes of the Collector's Edition ask for skills.
 
+## The kit of a new member
+
+One routine gives a member what it starts with. It takes the member and a flag: with 0 it
+gives the kit of everyone, six items, which the making of a member does; with anything else
+the kit of the member's first class, which the screen that makes a character does when the
+player is done. Only the four first classes have one.
+
+It gives an item by a call of a second routine (`00509fe0`, Steam `0052cf40`) with the
+member, the item and an amount, 0 for one of an item that is not counted. The Steam release
+passes a placement too: a place among what is worn, a quick slot, or −1 for neither. Before
+its armour the Fighter looks for the armour of everyone's kit, with a third routine, and
+takes it off. What follows the kit works the member's numbers out anew.
+
+What is put on is in [the making of a member](../systems/character-growth.md#the-kit).
+
 ## Spells
 
 141 spells in rows of 52 bytes, and 145 in rows of 56 in the Steam release. Two-byte numbers
@@ -132,6 +150,16 @@ place reads as it; rows further on in the same table read as one too, and are pa
 executable with none or with two stops the import. The release is told by the length of the
 rows of the skill list and of the spells.
 
+The kit it gets by running code. It runs every routine that something calls, with a member of
+its own and a flag of 0, and stops one that calls anything but a single routine with that
+member, an item and at least one argument on the stack: what is left gives the kit of
+everyone. Each of those it runs again for every class number, with another flag and a member
+whose every byte is the number of the class, so that the routine reads the class wherever it
+keeps it. A call of another routine with an item that the member was given is the look for
+what it takes off, and any other call ends the kit. The routine that gives one class another
+kit than the next is the one; the many that call one routine with one item whatever the class
+are not. None or two of them stop the import, and so does an item that the game does not have.
+
 `odl::data::CharacterRules` and `odl::data::SpellTable` read the imported files.
 
 ### character_rules.odl
@@ -146,9 +174,14 @@ with `ODLH`, then:
 | u8, skills | Number of skills, 64 at the most; for each the factor (float), the skill it builds on, the level asked for, the group (0 hidden, 1 weapons, 2 defence, 3 magic, 4 thief, 5 general, 6 special) and whether only a class starts it, a byte each |
 | bytes | The numbers of the skills in the order of the list |
 | u8, classes | Number of classes, 64 at the most, from class 0 on |
+| u8, kit | The kit of everyone |
 
-A class is 6 × u8 for the least attributes and then three lists, each with its number in a
-byte: least skills (skill, level), favoured skills (skill, factor as a float) and its skills.
+A class is 6 × u8 for the least attributes and then five lists, each with its number in a
+byte: least skills (skill, level), favoured skills (skill, factor as a float), its skills, its
+kit, and the items that it takes off (u16 each).
+
+An item of a kit is the item (u16), the amount (i32) and the placement (i16), which is 0 in an
+import of the Collector's Edition. The version of the layout is 2.
 
 ### spells.odl
 

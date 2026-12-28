@@ -18,8 +18,10 @@ namespace odl::simulation {
 // A member of the party, and what it plays.
 class PartyMember {
 public:
-    // `body` is a number of the table of bodies. The table of actions has to outlive it.
-    PartyMember(std::size_t body, const formats::Vec3& feet, float heading, const data::ActionTable& actions);
+    // `body` is a number of the table of bodies, and `style` the way in which it holds what is in its hands
+    // (rules::way_of_holding). The table of actions has to outlive it.
+    PartyMember(std::size_t body, const formats::Vec3& feet, float heading, const data::ActionTable& actions,
+                std::uint8_t style = 0);
 
     // Has it play what it is doing, once its model is there. The animations have to outlive it.
     void start(const model::AnimationSet& animations, double now);
@@ -41,9 +43,8 @@ public:
     // Whether a blow of its lands with this update, once, and what its swing adds to the reach of its weapon.
     bool take_blow() { return std::exchange(blow_lands_, false); }
     float more_reach() const { return more_reach_; }
-    // The way of holding a weapon that its animations are those of: the one of an empty hand.
-    // shortcut: no member holds anything; take the way of the item in its hand once it can.
-    std::uint8_t style() const { return 0; }
+    // The way of holding a weapon that its animations and its swings are those of.
+    std::uint8_t style() const { return style_; }
     std::size_t body() const { return body_; }
 
     PartyMovement movement;
@@ -55,6 +56,7 @@ private:
     std::size_t next_idle();
 
     std::size_t body_;
+    std::uint8_t style_;
     const data::ActionTable* actions_;
     const model::AnimationSet* animations_;
     model::Playback playback_;

@@ -15,7 +15,7 @@ namespace {
 
 constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'H'}};
 // Raise whenever the layout or the meaning of a field changes.
-constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t format_version = 2;
 
 template <typename Numbers>
 void read_bytes_into(ByteReader& reader, Numbers& numbers) {
@@ -29,6 +29,16 @@ void append_bytes(std::vector<std::byte>& file, const Numbers& numbers) {
     for (const auto number : numbers) {
         append(file, static_cast<std::uint8_t>(number), 1);
     }
+}
+
+std::vector<KitItem> read_kit(ByteReader& reader) {
+    std::vector<KitItem> kit(reader.read<std::uint8_t>());
+    for (auto& given : kit) {
+        given.item = reader.read<std::uint16_t>();
+        given.amount = reader.read<std::int32_t>();
+        given.placement = reader.read<std::int16_t>();
+    }
+    return kit;
 }
 
 bool is_a_factor(float factor) {
@@ -109,7 +119,13 @@ CharacterRules CharacterRules::parse(std::span<const std::byte> file) {
         }
         each.skills.resize(reader.read<std::uint8_t>());
         read_bytes_into(reader, each.skills);
+        each.kit = read_kit(reader);
+        each.takes_off.resize(reader.read<std::uint8_t>());
+        for (auto& item : each.takes_off) {
+            item = reader.read<std::uint16_t>();
+        }
     }
+    rules.kit = read_kit(reader);
     if (!reader.at_end()) {
         throw FormatError("character rules: more data than the tables take");
     }
@@ -138,9 +154,17 @@ std::vector<std::byte> CharacterRules::serialize() const {
     append(file, classes.size(), 1);
     const auto append_count = [&](std::size_t count) {
         if (count > std::numeric_limits<std::uint8_t>::max()) {
-            throw FormatError("character rules: a class with too many skills");
+            throw FormatError("character rules: a class with too many skills or a kit of too many items");
         }
         append(file, count, 1);
+    };
+    const auto append_kit = [&](const std::vector<KitItem>& items) {
+        append_count(items.size());
+        for (const auto& given : items) {
+            append(file, given.item, 2);
+            append(file, static_cast<std::uint32_t>(given.amount), 4);
+            append(file, static_cast<std::uint16_t>(given.placement), 2);
+        }
     };
     for (const auto& each : classes) {
         append_bytes(file, each.least_attributes);
@@ -156,7 +180,13 @@ std::vector<std::byte> CharacterRules::serialize() const {
         }
         append_count(each.skills.size());
         append_bytes(file, each.skills);
+        append_kit(each.kit);
+        append_count(each.takes_off.size());
+        for (const auto item : each.takes_off) {
+            append(file, item, 2);
+        }
     }
+    append_kit(kit);
     return file;
 }
 

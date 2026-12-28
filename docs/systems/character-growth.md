@@ -128,8 +128,20 @@ raises only the number of the attribute that is in use, not the one kept without
   never offered. A woman has Strength −2, Intellect +2, Agility +1 and Vitality −1.
 - One of the first four classes, 10,000 points to spend, and no skill.
 - One of the first five [heraldries](#the-heraldries).
-- A kit by the class, written in the code (`0050a0c0`): clothes, three potions and a weapon
-  or two.
+- [A kit](#the-kit): that of everyone and that of the class.
+
+#### The kit
+
+Every new member is given clothes, a belt, three potions that heal and one against poison
+(`0050a0c0` with a flag of 0, which the making of a member calls). When the player is done
+with the screen the same routine gives the kit of the first class: a weapon for each, and
+with it armour and a shield, spells, crystals or what a thief needs. The Fighter takes the
+doublet of everyone's kit off for a better one.
+
+The routine that gives an item (`00509fe0`) puts it on if it is armour, a weapon, a shield or
+a belt: it sets the bit of the item that says worn, and takes nothing off for it. A weapon
+for blows goes to the hand, one to shoot or to throw with to the place of those. The amount
+that the kit names is how many there are, and the charges of a spell, a rune or a crystal.
 
 ### What the attributes give
 
@@ -237,7 +249,10 @@ The figures, the races and their attributes are those of the Collector's Edition
 - **Points for attributes** are drawn: twice 3 + random below 4, and one time in twenty a
   third such roll. So 6 to 12, seldom up to 18, and a button on the screen draws them again.
 - The skills of the first class start at 1. There are no points for skills.
-- One heraldry of the first five, and a kit by the class (`0052d040`).
+- One heraldry of the first five, and a kit as above (`0052d040`), with more in that of a
+  class. The kit names a place for each item (`0052cf40`): armour, a weapon, a shield and a
+  belt are put on there, in place of what was there; a potion or a spell goes to a quick
+  slot; and −1 has an item carried and no more. The Rogue gets a dagger for each hand.
 
 ### What the attributes give in Steam
 
@@ -356,13 +371,16 @@ level, the prices, the hit points, the mana and the time between two blows are f
 `odl::data::Character` is a member of the party, and
 [a saved game has it](../formats/engine-saves.md#the-character-of-a-member).
 `odl::rules::new_character` makes one as either release does, with its points unspent and
-without the kit. The game program starts with a human man, a Fighter with The Lady & the
+with its kit, of which it wears what the game puts on; the quick slots of the Steam release
+are not kept. The game program starts with a human man, a Fighter with The Lady & the
 Lion, who is drawn as [the body](../formats/body-table.md#the-bodies) of his race and sex
 (`004d7e90`, Steam `004f3d30`): 30 and 32 for a man and a woman of the humans, 65 and 66 of
 the elves, 49 for a Dwarf, 64 for a Wylvan, 33 for an Urgoth, 76 for a Zaur and 75 for a
 Thrall.
 
-Nothing spends a point yet, and nothing reads an attribute or a skill.
+Nothing spends a point yet, and nothing reads a skill. A member cannot put anything on or
+take it off, and what it wears is not drawn: only [its blows](combat.md#what-the-code-here-does)
+go by the weapon in its hand.
 
 ## Oddities of the original
 

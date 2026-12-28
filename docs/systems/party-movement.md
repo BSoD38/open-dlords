@@ -199,9 +199,11 @@ Not as in the game:
   not to a fall, to water or to a door. One that is struck reels for as long as a creature
   would, and stands meanwhile. Without hit points it dies and stays where it fell, and no
   creature minds it any more.
-- It [swings its fists](combat.md#what-the-code-here-does) at what is ahead, and plays that
-  over what its legs do. It has no stance of a fight and no block.
-- It has nothing in its hand, so that it never passes the time with actions 37 and 38.
+- It [swings](combat.md#what-the-code-here-does) the weapon of its kit, or its fists, at what
+  is ahead, and plays that over what its legs do. It has no stance of a fight and no block.
+- It stands and swings in the way of holding of the weapon that it has when the scene is
+  made, and that weapon is not drawn. One with empty hands never passes the time with
+  actions 37 and 38.
 - It does not climb ladders, nor pull itself up a ledge. A jump in the water takes it onto a
   bank instead, one that is no higher than the jump goes.
 - Somebody whom a door pushes does not push others.

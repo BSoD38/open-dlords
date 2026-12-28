@@ -153,8 +153,10 @@ float Fights::wait_after_a_blow(const data::Character& member) const {
 }
 
 // Steam `004389d0`.
-float Fights::quickness_of_swings(const data::Character& member) const {
-    return steam_release_ ? 1.0F + 0.02F * static_cast<float>(member.level) : 1.0F;
+float Fights::quickness_of_swings(const data::Character& member, std::uint8_t holding) const {
+    constexpr std::uint8_t two_daggers = 3;
+    const float of_the_level = 1.0F + 0.02F * static_cast<float>(member.level);
+    return !steam_release_ ? 1.0F : holding == two_daggers ? 0.8F * of_the_level : of_the_level;
 }
 
 void Fights::pay(data::Character& member, std::int32_t worth) const {
@@ -168,6 +170,50 @@ Blow Fights::blow(const Fighter& attacker, const Weapon& weapon, const Fighter& 
                   std::minstd_rand& random) const {
     return steam_release_ ? steam_blow(attacker, weapon, target, random)
                           : collectors_blow(attacker, weapon, target, random);
+}
+
+namespace {
+
+template <typename Use>
+void each_worn_weapon_for_blows(const data::Character& member, const data::ItemTable& items, Use use) {
+    using data::ItemRecord;
+    for (const auto& carried : member.carried) {
+        if (!carried.worn || carried.item <= 0 || static_cast<std::size_t>(carried.item) > items.count()) {
+            continue;
+        }
+        const auto& item = items.item(static_cast<std::size_t>(carried.item));
+        const bool for_blows =
+            item.kind == 0 || (item.kind == 3 && (item.flags & ItemRecord::MagicWeaponUsableInMelee) != 0);
+        if (item.category == ItemRecord::Weapon && for_blows) {
+            use(item);
+        }
+    }
+}
+
+} // namespace
+
+const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items) {
+    const data::ItemRecord* held = nullptr;
+    each_worn_weapon_for_blows(member, items, [&](const data::ItemRecord& item) {
+        held = held != nullptr ? held : &item;
+    });
+    return held;
+}
+
+std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items) {
+    constexpr std::uint8_t fists = 0;
+    constexpr std::uint8_t two_daggers = 3;
+    constexpr std::uint16_t ways = 7;
+    const data::ItemRecord* held = nullptr;
+    bool shows_a_second = false;
+    each_worn_weapon_for_blows(member, items, [&](const data::ItemRecord& item) {
+        shows_a_second = shows_a_second || (held != nullptr && (item.flags & data::ItemRecord::ShownOnCharacter) != 0);
+        held = held != nullptr ? held : &item;
+    });
+    if (held == nullptr) {
+        return fists;
+    }
+    return shows_a_second ? two_daggers : held->stance < ways ? static_cast<std::uint8_t>(held->stance) : fists;
 }
 
 float seconds_of_reeling(std::int32_t lost) {
