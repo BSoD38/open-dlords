@@ -22,7 +22,10 @@ constexpr float ease_of_keys = 5.0F;
 } // namespace
 
 Controls::Controls(const odl::data::Settings& settings) : runs_diagonally_(settings.fixes.run_diagonally) {
-    constexpr std::array<std::pair<std::string_view, Action>, 14> actions{{
+    constexpr std::array<std::pair<std::string_view, Action>, 16> actions{{
+        // Before the others, which win a key that a player has for both: the game's own keys know neither.
+        {"quick_save", Action::QuickSave},
+        {"quick_load", Action::QuickLoad},
         {"forward", Action::Forward},
         {"back", Action::Back},
         {"left", Action::Left},
@@ -113,6 +116,10 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         return Command::None;
     case Action::Menu:
         return Command::Leave;
+    case Action::QuickSave:
+        return Command::Save;
+    case Action::QuickLoad:
+        return Command::Load;
     default:
         return Command::None;
     }

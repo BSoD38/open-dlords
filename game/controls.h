@@ -12,7 +12,7 @@
 // the settings, by where they are on the keyboard: docs/systems/party-movement.md.
 class Controls {
 public:
-    enum class Command { None, Use, Doors, Leave };
+    enum class Command { None, Use, Doors, Save, Load, Leave };
 
     // Refuses a key that SDL has no such name for.
     explicit Controls(const odl::data::Settings& settings);
@@ -48,6 +48,8 @@ private:
         CameraNearer,
         CameraFarther,
         Menu,
+        QuickSave,
+        QuickLoad,
     };
 
     bool held(Action action) const;

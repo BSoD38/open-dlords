@@ -82,10 +82,12 @@ Arrival arrival_on_the_overworld(const data::SegmentTable& segments) {
 } // namespace
 
 Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start)
-    : device_(device), render_pass_(render_pass), game_(game), start_(start),
-      steam_release_(game.install.is_steam_release()) {
+    : device_(device), render_pass_(render_pass), game_(game),
+      blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_release_(game.install.is_steam_release()) {
     const auto& segments = game.tables.segments;
-    if (start.level) {
+    if (start.save) {
+        load(*start.save);
+    } else if (start.level) {
         enter(game.levels.load(game.levels.find(*start.level)));
         const auto arrival = arrival_on(level_->level(), segments);
         const auto [feet, heading] = arrival ? *arrival : first_linked_waypoint(level_->level());
@@ -110,9 +112,9 @@ void Play::enter(assets::Level level) {
     }
     auto& scene = levels_[level.place ? level.place->number : 0];
     scene = std::make_unique<scene::LevelScene>(device_, render_pass_, game_.install, &game_.tables, &game_.models);
-    scene->hour = start_.hour;
+    scene->hour = hour_;
     scene->load(std::move(level), 0.0F, logic_ ? &*logic_ : nullptr);
-    scene->simulation().set_blocked_doors_try_again(start_.blocked_doors_try_again);
+    scene->simulation().set_blocked_doors_try_again(blocked_doors_try_again_);
     level_ = scene.get();
 }
 
@@ -121,7 +123,7 @@ void Play::enter_the_overworld() {
     if (overworld_->simulation() == nullptr) {
         throw std::runtime_error("the overworld needs the game's props and monsters");
     }
-    overworld_->hour = start_.hour;
+    overworld_->hour = hour_;
 }
 
 void Play::stand(Spot spot, bool onto_the_ground) {
@@ -166,6 +168,18 @@ void Play::move(const SceneEvents::Moved& moved) {
     stand({moved.position, heading}, moved.onto_the_ground);
 }
 
+void Play::change_segment(std::optional<assets::Level> level) {
+    level_ = nullptr;
+    levels_.clear();
+    logic_.reset();
+    overworld_.reset();
+    if (level) {
+        enter(std::move(*level));
+    } else {
+        enter_the_overworld();
+    }
+}
+
 void Play::travel(const SceneEvents::Journey& journey) {
     const auto& segments = game_.tables.segments.segments;
     const auto segment = static_cast<std::size_t>(journey.segment);
@@ -181,19 +195,51 @@ void Play::travel(const SceneEvents::Journey& journey) {
             return;
         }
     }
-    level_ = nullptr;
-    levels_.clear();
-    logic_.reset();
-    overworld_.reset();
-    if (level) {
-        enter(std::move(*level));
-    } else {
-        enter_the_overworld();
-    }
+    change_segment(std::move(level));
     stand({journey.position, heading}, true);
     if (auto* there = events(); there != nullptr && journey.turned) {
         there->turn_switch(*journey.turned, journey.on);
     }
+}
+
+data::Save Play::save() const {
+    data::Save save;
+    save.steam_release = steam_release_;
+    if (level_ != nullptr) {
+        const auto& place = level_->level().place;
+        if (!place) {
+            throw std::runtime_error("the game cannot be saved in " + level_->level().name + ", which no segment has");
+        }
+        save.segment = place->segment;
+        save.level = place->number;
+    }
+    save.hour = hour_;
+    save.members = {{leader().movement.feet(), leader().movement.heading()}};
+    for (std::int32_t segment = 0; segment < std::int32_t{simulation::WorldFlags::segments}; ++segment) {
+        for (std::int32_t flag = 0; flag < std::int32_t{formats::scene_state_count}; ++flag) {
+            if (const auto value = flags_.get(segment, flag); value != 0) {
+                save.flags.push_back({segment, flag, value});
+            }
+        }
+    }
+    return save;
+}
+
+void Play::load(const data::Save& save) {
+    if (save.steam_release != steam_release_) {
+        throw std::runtime_error("the saved game is of the other release of the game");
+    }
+    std::optional<assets::Level> level;
+    if (save.level != 0 || save.segment != scene::OverworldScene::segment) {
+        level = game_.levels.load(assets::LevelPlace{save.segment, save.level});
+    }
+    flags_ = {};
+    for (const auto& flag : save.flags) {
+        flags_.set(flag.segment, flag.number, flag.value);
+    }
+    hour_ = save.hour;
+    change_segment(std::move(level));
+    stand({save.members.front().position, save.members.front().heading}, true);
 }
 
 float Play::scene_units() const { return level_ != nullptr ? level_units_per_world_unit : 1.0F; }

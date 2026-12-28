@@ -225,6 +225,7 @@ Without `--level` it starts on the overworld, at the first of its
 
 | Option | Does |
 |---|---|
+| `--load <file>` | Goes on from [a saved game](../formats/engine-saves.md), of this program or of the original, whatever `--level` and `--hour` say |
 | `--level <name>` | Starts in a level of the game, by the name of its file without `.bsp` |
 | `--hour <0-24>` | The time of the day |
 | `--doors-give-up` | A door that somebody blocks goes back and stays there |
@@ -245,6 +246,7 @@ has these besides:
 |---|---|
 | Left button | Uses what is ahead, or speaks to who is there |
 | F | Opens or shuts the doors of the level, all of them |
+| F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what was saved |
 | Escape | Leaves |
 
 The [events](scene-logic.md#going-elsewhere) take the party from level to level, into

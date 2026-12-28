@@ -330,5 +330,5 @@ ask for versions 130 and 560 further on, after they have refused every file that
 The reader refuses a file with a version it does not know, with a part that is not where the
 header says, or with a byte left over. It gives out the title, the party, the picture, the
 flags and timers of the world, which segments the party has been in and how much each holds,
-and what is known of each member. The game program does not load or save yet: that is
-[Phase 3](../roadmap.md#phase-3-playable-engine).
+and what is known of each member. The engine saves in [a format of its own](engine-saves.md),
+which such a file can be loaded into.

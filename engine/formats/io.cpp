@@ -58,6 +58,13 @@ void write_file(const std::filesystem::path& path, std::span<const std::byte> by
     }
 }
 
+void replace_file(const std::filesystem::path& path, std::span<const std::byte> bytes) {
+    auto unfinished = path;
+    unfinished += ".new";
+    write_file(unfinished, bytes);
+    std::filesystem::rename(unfinished, path);
+}
+
 std::optional<std::filesystem::path> find_file_ignoring_case(const std::filesystem::path& directory, std::string_view name) {
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(directory, error)) {

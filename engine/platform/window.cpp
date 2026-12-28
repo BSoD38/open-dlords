@@ -76,14 +76,24 @@ render::DeviceOptions for_window(render::DeviceOptions options, const Window& wi
     return options;
 }
 
-std::filesystem::path default_import_dir() {
+namespace {
+
+std::filesystem::path in_the_players_folder(const char* name, const char* without_one) {
     char* folder = SDL_GetPrefPath("", "open-dlords");
     if (folder == nullptr) {
-        throw std::runtime_error("no folder for the imported data; give one with --import-dir");
+        throw std::runtime_error(without_one);
     }
-    const std::filesystem::path path = formats::path_of(folder) / "imported";
+    const std::filesystem::path path = formats::path_of(folder) / name;
     SDL_free(folder);
     return path;
 }
+
+} // namespace
+
+std::filesystem::path default_import_dir() {
+    return in_the_players_folder("imported", "no folder for the imported data; give one with --import-dir");
+}
+
+std::filesystem::path save_dir() { return in_the_players_folder("saves", "no folder for the saved games"); }
 
 } // namespace odl::platform

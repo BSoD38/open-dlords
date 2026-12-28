@@ -29,8 +29,8 @@ struct DefaultKeys {
     std::vector<std::string> keys;
 };
 
-const std::array<DefaultKeys, 14>& default_keys() {
-    static const std::array<DefaultKeys, 14> keys{{
+const std::array<DefaultKeys, 16>& default_keys() {
+    static const std::array<DefaultKeys, 16> keys{{
         {"forward", {"W", "Up"}},
         {"back", {"S", "Down"}},
         {"left", {"A", "Left"}},
@@ -45,6 +45,8 @@ const std::array<DefaultKeys, 14>& default_keys() {
         {"camera_nearer", {"Delete"}},
         {"camera_farther", {"End"}},
         {"menu", {"Escape"}},
+        {"quick_save", {"F5"}},
+        {"quick_load", {"F9"}},
     }};
     return keys;
 }
@@ -53,7 +55,7 @@ const std::array<DefaultKeys, 14>& default_keys() {
 
 std::span<const std::string_view> Settings::actions() {
     static const auto names = [] {
-        std::array<std::string_view, 14> all;
+        std::array<std::string_view, 16> all;
         for (std::size_t i = 0; i < all.size(); ++i) {
             all[i] = default_keys()[i].action;
         }

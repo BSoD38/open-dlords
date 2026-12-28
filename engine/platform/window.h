@@ -34,5 +34,7 @@ render::DeviceOptions for_window(render::DeviceOptions options, const Window& wi
 
 // Where the data imported from the game's executable is kept, among the user's own files.
 std::filesystem::path default_import_dir();
+// Where the player's saved games are kept, among the same.
+std::filesystem::path save_dir();
 
 } // namespace odl::platform

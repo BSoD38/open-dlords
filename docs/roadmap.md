@@ -16,6 +16,8 @@
   in `docs/`. Players never need it.
 - **Import once.** Data that the original keeps inside its executable is imported into the
   engine's own files at first run. The running engine never opens the executable.
+- **Saved games** have a [format of the engine's own](formats/engine-saves.md). Those of the
+  original can be loaded, and the original does not have to read the engine's.
 
 ## Phase 0: tooling and groundwork
 
@@ -313,7 +315,12 @@
       [systems/party-movement.md](systems/party-movement.md#the-game-program))
 - [x] Seamless overworld: stream terrain segments on a background thread, so crossing a
       segment boundary never pauses play the way the original's "Loading" stall does
-- [ ] Script VM, dialogue, quests, inventory, saves
+- [x] Saving and loading the place of the party, the hour and the state flags, in the
+      engine's own format, and loading a saved game of either release into it
+      ([formats/engine-saves.md](formats/engine-saves.md))
+- [ ] The rest of a saved game, as the engine comes to have it: what became of each segment,
+      the characters and what they carry, a list of saved games
+- [ ] Script VM, dialogue, quests, inventory
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe)
 - [ ] Audio and video playback
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an

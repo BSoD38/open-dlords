@@ -7,6 +7,7 @@
 #include "engine/assets/model_library.h"
 #include "engine/assets/tables.h"
 #include "engine/camera/follow.h"
+#include "engine/data/save.h"
 #include "engine/render/device.h"
 #include "engine/render/targets.h"
 #include "engine/scene/level_scene.h"
@@ -36,6 +37,8 @@ struct Game {
 };
 
 struct Start {
+    // Goes before the level and the hour.
+    std::optional<odl::data::Save> save;
     // The name of a level; without one, the overworld.
     std::optional<std::string> level;
     // From 0 to 24.
@@ -46,9 +49,9 @@ struct Start {
 
 // The game as it is played: the leader of the party in a level or on the overworld, going from one
 // to another as the events have it, and the camera that follows. All it is made from has to outlive it.
-// shortcut: a segment begins anew each time the party comes to it, and nothing goes on in those of
-// its levels that the party is not on; keep what was in a segment once games can be saved, and
-// have every level that is loaded go on.
+// shortcut: a segment begins anew each time the party comes to it or a saved game is loaded, and
+// nothing goes on in those of its levels that the party is not on; keep what was in a segment, in
+// saved games too, once fights and items change it for good, and have every level that is loaded go on.
 class Play {
 public:
     Play(const odl::render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start);
@@ -58,6 +61,10 @@ public:
     void use_what_is_ahead();
     // Opens or shuts every door of the level.
     void move_doors();
+    // Refuses a level that no segment has.
+    odl::data::Save save() const;
+    // Refuses a game of the other release, or one in a level that cannot be read, and goes on as it was.
+    void load(const odl::data::Save& save);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent);
     odl::render::Colour clear_colour() const;
@@ -88,6 +95,8 @@ private:
     void stand(Spot spot, bool onto_the_ground);
     void move(const odl::simulation::SceneEvents::Moved& moved);
     void travel(const odl::simulation::SceneEvents::Journey& journey);
+    // Leaves everything of the segment behind. Without a level, for the overworld.
+    void change_segment(std::optional<odl::assets::Level> level);
     void follow(float seconds, bool holds_the_swing);
     // How far in front of the leader a thing is that is within its reach, in world units.
     std::optional<float> in_reach(const odl::formats::Vec3& centre, float radius) const;
@@ -98,7 +107,8 @@ private:
     const odl::render::Device& device_;
     const VkRenderPass render_pass_;
     const Game& game_;
-    const Start start_;
+    const bool blocked_doors_try_again_;
+    float hour_;
     const bool steam_release_;
     odl::simulation::WorldFlags flags_;
     // Of the segment that the party is in, unless that is the overworld.

@@ -1,6 +1,7 @@
 #include "controls.h"
 #include "play.h"
 
+#include "engine/data/save.h"
 #include "engine/formats/image.h"
 #include "engine/formats/io.h"
 #include "engine/formats/text.h"
@@ -12,6 +13,7 @@
 #include <filesystem>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -27,6 +29,7 @@ constexpr float longest_frame = 0.1F;
 struct Options {
     std::filesystem::path game_dir;
     std::filesystem::path import_dir;
+    std::filesystem::path load;
     Start start;
     VkExtent2D size{1280, 720};
     render::DeviceOptions device;
@@ -37,6 +40,9 @@ int usage() {
     std::cerr << "usage: open-dlords <game-dir> [options]\n\n"
                  "Plays the game that is installed in <game-dir>: so far, one member of the party walks\n"
                  "about on the overworld or in a level.\n\n"
+                 "  --load <file>         Go on from a saved game: one of this program, or one of the game's\n"
+                 "                        own, of which it takes the place, the hour and the state flags.\n"
+                 "                        --level and --hour then change nothing\n"
                  "  --level <name>        Start in the level of that name, not on the overworld\n"
                  "  --hour <0-24>         The hour of the day, 12 if not given\n"
                  "  --doors-give-up       Have a door that somebody blocks go back and stay there. In the\n"
@@ -52,7 +58,8 @@ int usage() {
                  "Space to jump, Shift to use what is ahead or to speak to the character there, Delete and\n"
                  "End to have the camera nearer or farther, Escape to leave. The mouse turns and looks up\n"
                  "and down, and round the leader with Ctrl held; its wheel has the camera nearer or farther\n"
-                 "and its left button uses what is ahead. F opens and shuts the doors of a level.\n\n"
+                 "and its left button uses what is ahead. F opens and shuts the doors of a level. F5\n"
+                 "saves the game and F9 goes back to where it was saved.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release.\n";
     return 2;
@@ -91,7 +98,9 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
             }
             return args[++i];
         };
-        if (arg == "--level") {
+        if (arg == "--load") {
+            options.load = std::filesystem::path(value());
+        } else if (arg == "--level") {
             options.start.level = value();
         } else if (arg == "--hour") {
             options.start.hour = std::clamp(number<float>(value(), "an hour"), 0.0F, 24.0F);
@@ -122,6 +131,20 @@ std::optional<Options> parse(const std::vector<std::string_view>& args) {
     return options;
 }
 
+data::Save saved_in(const std::filesystem::path& file, const Game& game) {
+    return data::Save::read(formats::read_file(file), game.tables.segments);
+}
+
+// A game that cannot be saved or loaded goes on.
+template <typename Work>
+void or_say_why_not(const Work& work) {
+    try {
+        work();
+    } catch (const std::exception& error) {
+        std::cerr << "open-dlords: " << error.what() << '\n';
+    }
+}
+
 int play(const Options& options) {
     const Game game(options.game_dir, options.import_dir,
                     [](const std::string& message) { std::cerr << "open-dlords: " << message << '\n'; });
@@ -129,7 +152,13 @@ int play(const Options& options) {
     const platform::Window window("open-dlords", options.size);
     const render::Device device(platform::for_window(options.device, window));
     render::WindowTarget target(device, window.pixels());
-    Play play(device, target.render_pass(), game, options.start);
+    auto start = options.start;
+    if (!options.load.empty()) {
+        start.save = saved_in(options.load, game);
+    }
+    Play play(device, target.render_pass(), game, start);
+    const auto quick_save =
+        platform::save_dir() / (game.install.is_steam_release() ? "quick-steam.json" : "quick-collectors.json");
     Controls controls(
         data::Settings::parse(formats::read_file(options.import_dir / data::Settings::file_name)));
     SDL_SetWindowRelativeMouseMode(window.handle, true);
@@ -148,6 +177,16 @@ int play(const Options& options) {
                 break;
             case Controls::Command::Doors:
                 play.move_doors();
+                break;
+            case Controls::Command::Save:
+                or_say_why_not([&] {
+                    const auto json = play.save().serialize();
+                    std::filesystem::create_directories(quick_save.parent_path());
+                    formats::replace_file(quick_save, std::as_bytes(std::span(json)));
+                });
+                break;
+            case Controls::Command::Load:
+                or_say_why_not([&] { play.load(saved_in(quick_save, game)); });
                 break;
             case Controls::Command::Leave:
                 running = false;

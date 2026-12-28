@@ -13,6 +13,7 @@
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -77,6 +78,8 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     CHECK(controls.handle(key(SDL_SCANCODE_F, true)) == Controls::Command::Doors);
     CHECK(controls.handle(key(SDL_SCANCODE_F, true, true)) == Controls::Command::None);
     CHECK(controls.handle(key(SDL_SCANCODE_ESCAPE, true)) == Controls::Command::Leave);
+    CHECK(controls.handle(key(SDL_SCANCODE_F5, true)) == Controls::Command::Save);
+    CHECK(controls.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Load);
     controls.handle(key(SDL_SCANCODE_DELETE, true));
     controls.handle(key(SDL_SCANCODE_END, true));
     controls.handle(key(SDL_SCANCODE_DELETE, false));
@@ -86,7 +89,9 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     data::Settings settings;
     settings.keys["use"] = {"E"};
     settings.keys["forward"] = {"Keypad 8"};
+    settings.keys["menu"] = {"F9"};
     Controls others(settings);
+    CHECK(others.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Leave);
     CHECK(others.handle(key(SDL_SCANCODE_E, true)) == Controls::Command::Use);
     CHECK(others.handle(key(SDL_SCANCODE_LSHIFT, true)) == Controls::Command::None);
     others.handle(key(SDL_SCANCODE_W, true));
@@ -191,6 +196,25 @@ RELEASE_TEST_CASE("game data: the play scene has the leader go about with the ca
             const auto* playing = play->leader().playing().find(model::Playback::Role::Base);
             REQUIRE(playing != nullptr);
             CHECK(playing->number != 0);
+
+            const auto saved = play->save();
+            const auto feet = play->leader().movement.feet();
+            const float faced = play->leader().movement.heading();
+            CHECK(saved.level == (level ? play->level()->place->number : 0));
+            const auto json = saved.serialize();
+            play->load(data::Save::parse(std::as_bytes(std::span(json))));
+            CHECK(length(play->leader().movement.feet() - feet) < 40.0F);
+            CHECK(play->leader().movement.heading() == faced);
+            CHECK(play->save().flags == saved.flags);
+            auto elsewhere = saved;
+            elsewhere.steam_release = !saved.steam_release;
+            CHECK_THROWS_AS(play->load(elsewhere), std::runtime_error);
+            elsewhere = saved;
+            elsewhere.segment = 63;
+            elsewhere.level = 1;
+            CHECK_THROWS_AS(play->load(elsewhere), std::runtime_error);
+            CHECK(play->save().members == saved.members);
+
             play->move_doors();
             play->advance(frame, {});
             CHECK(std::as_const(*play).simulation().doors().are_open() == level.has_value());

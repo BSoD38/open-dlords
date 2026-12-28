@@ -12,6 +12,7 @@ odl_module(data
         item_table.cpp
         model_table.cpp
         prop_light_table.cpp
+        save.cpp
         scene_rules.cpp
         segment_table.cpp
         settings.cpp
