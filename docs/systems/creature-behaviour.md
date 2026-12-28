@@ -341,14 +341,16 @@ Not as in the game:
 It does not do:
 
 - Anything next to its target: it stands and faces them. There are no blows, no leaps and no
-  steps aside or back, and nobody is hurt but by a door.
+  steps aside or back, and nobody is hurt but by a door. The chances that the game rolls for
+  each are in the [record of the kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
 - Noticing other creatures: monsters that fight each other in the game, or go for a
   character, leave each other alone.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.
 - Using the switches of the overworld.
 - The faster run of body 73.
 - Swimming and flying: the one creature that swims in a level moves on the floor. The one
-  on the overworld is held in place by its script.
+  on the overworld is held in place by its script. The height that a flyer keeps and the
+  [flags](../formats/data-tables.md#the-flags-of-a-creature) for it are read and not used.
 
 ### A way around
 

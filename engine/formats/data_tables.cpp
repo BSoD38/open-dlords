@@ -96,6 +96,17 @@ TreasureRecord TreasureRecord::parse(std::span<const std::byte> record) {
 
 MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
     auto reader = reader_for(record, size, "monster table");
+    const auto dice = [&reader](const char* error) {
+        Dice roll;
+        roll.count = reader.read<std::uint32_t>();
+        roll.sides = reader.read<std::uint32_t>();
+        roll.base = reader.read<std::uint32_t>();
+        if (std::max({roll.count, roll.sides, roll.base}) > Dice::most) {
+            throw FormatError(error);
+        }
+        return roll;
+    };
+
     MonsterRecord monster;
     monster.name = c_string(reader.read_bytes(22));
     monster.type = reader.read<std::uint16_t>();
@@ -103,7 +114,8 @@ MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
     monster.gender = reader.read<std::uint16_t>();
     monster.race = reader.read<std::uint16_t>();
 
-    reader.seek(0x26);
+    reader.seek(0x24);
+    monster.weight = reader.read<std::int16_t>();
     monster.height = reader.read<std::int16_t>();
     monster.speed = reader.read<std::uint32_t>();
 
@@ -111,19 +123,34 @@ MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
         attribute = reader.read<std::uint16_t>();
     }
 
-    reader.seek(0x6C);
-    monster.hit_points.count = reader.read<std::uint32_t>();
-    monster.hit_points.sides = reader.read<std::uint32_t>();
-    monster.hit_points.base = reader.read<std::uint32_t>();
-    if (std::max({monster.hit_points.count, monster.hit_points.sides, monster.hit_points.base}) > Dice::most) {
-        throw FormatError("monster table: hit points that cannot be rolled");
+    reader.seek(0x4C);
+    for (auto& resistance : monster.resistances) {
+        resistance = reader.read<std::uint16_t>();
     }
 
-    reader.seek(0x98);
+    reader.seek(0x6C);
+    monster.hit_points = dice("monster table: hit points that cannot be rolled");
+
+    reader.seek(0x7A);
+    monster.attack = reader.read<std::int16_t>();
+    for (auto& defence : monster.defences) {
+        defence = reader.read<std::int16_t>();
+    }
+
+    reader.seek(0x82);
+    monster.blood = reader.read<std::uint16_t>();
+
+    reader.seek(0x8A);
+    monster.flying_height = reader.read<std::int16_t>();
+
+    reader.seek(0x90);
+    for (auto& entry : monster.near_spells) {
+        entry.spell = reader.read<std::uint16_t>();
+    }
+    monster.near_spells[0].range = reader.read<std::uint32_t>();
     monster.radius = reader.read<std::int32_t>();
     monster.experience = reader.read<std::uint32_t>();
-
-    reader.seek(0xA2);
+    monster.quest = reader.read<std::uint16_t>();
     for (auto& treasure : monster.treasures) {
         treasure = reader.read<std::int16_t>();
     }
@@ -142,10 +169,38 @@ MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
         }
     }
 
-    reader.seek(0x130);
+    for (auto& magic : monster.magic) {
+        magic = reader.read<std::uint16_t>();
+    }
+    for (int i = 0; i < 16; ++i) {
+        if (const auto spell = reader.read<std::uint8_t>(); spell != 0) {
+            monster.spells.push_back(spell);
+        }
+    }
+
+    monster.chances.strike = reader.read<std::int8_t>();
+    monster.chances.cast = reader.read<std::int8_t>();
+    monster.chances.leap = reader.read<std::int8_t>();
+    for (auto& entry : monster.near_spells) {
+        entry.chance = reader.read<std::int8_t>();
+    }
+    monster.chances.steal = reader.read<std::int8_t>();
+    monster.chances.raise_shield = reader.read<std::int8_t>();
+    monster.chances.step_aside = reader.read<std::int8_t>();
+    monster.chances.step_back = reader.read<std::int8_t>();
+    monster.chances.fly = reader.read<std::int8_t>();
+
+    reader.seek(0x128);
+    monster.delay = reader.read<std::uint32_t>();
+    monster.near_spells[1].range = reader.read<std::uint32_t>();
     monster.flags = reader.read<std::uint32_t>();
 
-    reader.seek(0x14E);
+    reader.seek(0x13C);
+    monster.group = dice("monster table: a group that cannot be rolled");
+    monster.companion_chance = reader.read<std::int16_t>();
+    for (auto& companion : monster.companions) {
+        companion = reader.read<std::int16_t>();
+    }
     monster.sound_set = reader.read<std::int16_t>();
     return monster;
 }
@@ -181,7 +236,11 @@ PropRecord PropRecord::parse(std::span<const std::byte> record) {
     prop.flags = reader.read<std::uint32_t>();
     prop.radius = reader.read<float>();
     prop.height = reader.read<float>();
-    reader.seek(0x3C);
+    reader.seek(0x32);
+    prop.breaking = reader.read<std::int16_t>();
+    prop.sound = reader.read<std::int16_t>();
+    reader.seek(0x38);
+    prop.sound_range = reader.read<std::int32_t>();
     prop.emitter = reader.read<std::int16_t>();
     return prop;
 }

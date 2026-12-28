@@ -38,7 +38,9 @@
 - [x] Item table: field meanings read from the routines that use them
 - [x] Item table: remaining fields and flags, and one record layout in `items.odl` for both
       releases
-- [ ] Remaining fields of the monster and prop tables
+- [x] Remaining fields of the monster and prop tables: every byte of a record named with
+      the routines that read it, or listed as read by nothing
+      ([formats/data-tables.md](formats/data-tables.md#d6monsdat))
 - [x] Scene tables of each segment and the event scripts they call: layouts and readers
       ([formats/scene-tables.md](formats/scene-tables.md))
 - [x] Segment table, which the executables hold as code: the levels of each segment and

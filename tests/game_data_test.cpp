@@ -630,7 +630,7 @@ RELEASE_TEST_CASE("game data: data tables parse and their references stay inside
         const auto treasures = load_table(root, R"(d6treas\.dat)", TreasureRecord::size);
         const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
         const auto sounds = load_table(root, R"(d6monsnd\.dat)", MonsterSoundRecord::size);
-        CHECK(load_table(root, R"(d6prop\.dat)", 64).count() > 0);
+        const auto props = load_table(root, R"(d6prop\.dat)", PropRecord::size);
 
         for (std::size_t i = 1; i <= npcs.count(); ++i) {
             for (const auto treasure : NpcRecord::parse(npcs.record(i)).stock_treasures) {
@@ -653,6 +653,7 @@ RELEASE_TEST_CASE("game data: data tables parse and their references stay inside
         }
         CHECK(treasure_references_valid);
         bool monster_references_valid = true;
+        bool monster_values_valid = true;
         for (std::size_t i = 1; i <= monsters.count(); ++i) {
             const auto monster = MonsterRecord::parse(monsters.record(i));
             for (const auto treasure : monster.treasures) {
@@ -660,8 +661,30 @@ RELEASE_TEST_CASE("game data: data tables parse and their references stay inside
             }
             monster_references_valid &= monster.npc <= npcs.count();
             monster_references_valid &= monster.sound_set >= 0 && static_cast<std::size_t>(monster.sound_set) <= sounds.count();
+            for (const auto companion : monster.companions) {
+                monster_references_valid &= companion >= 0 && static_cast<std::size_t>(companion) <= monsters.count();
+            }
+            monster_references_valid &= monster.companions[0] != 0 ||
+                                        (monster.companion_chance == 0 && monster.companions[1] == 0);
+            monster_values_valid &= monster.type < 16 && std::ranges::max(monster.resistances) <= 100;
+            monster_values_valid &= monster.companion_chance >= 0 && monster.companion_chance <= 100;
+            const auto& chances = monster.chances;
+            for (const auto chance : {chances.strike, chances.cast, chances.leap, chances.steal, chances.raise_shield,
+                                      chances.step_aside, chances.step_back, chances.fly, monster.near_spells[0].chance,
+                                      monster.near_spells[1].chance}) {
+                monster_values_valid &= chance >= 0 && chance <= 100;
+            }
         }
         CHECK(monster_references_valid);
+        CHECK(monster_values_valid);
+        std::size_t breaking = 0;
+        for (std::size_t i = 1; i <= props.count(); ++i) {
+            const auto prop = PropRecord::parse(props.record(i));
+            CHECK((prop.breaking != 0) == ((prop.flags & PropRecord::Breakable) != 0));
+            CHECK((prop.sound > 0 || prop.sound_range == 0));
+            breaking += prop.breaking == 1;
+        }
+        CHECK(breaking == 4);
         for (std::size_t i = 1; i <= sounds.count(); ++i) {
             CHECK_NOTHROW(MonsterSoundRecord::parse(sounds.record(i)));
         }

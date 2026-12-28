@@ -258,8 +258,9 @@ the kind and the spell that the missile carries:
 | 8, 9, 11 | 115 | 2 |
 
 **A container that opens** to drop its treasure launches the kind that a table of two
-entries gives for its kind of prop, 512 units above it (`0053b420`): kind 113 for the first
-and nothing for the second, each with a sound.
+entries gives for the number at 0x32 of the prop's
+[record](../formats/data-tables.md#d6propdat), 512 units above it (`0053b420`): kind 113
+for the first and nothing for the second, each with a sound.
 
 **An event** of a level launches the effect that its trigger names
 ([scene tables](../formats/scene-tables.md)). Five opcodes take an effect, a sound and a

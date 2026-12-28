@@ -42,7 +42,7 @@ TEST_CASE("NpcRecord") {
 TEST_CASE("PropRecord") {
     const auto data = ByteBuilder()
                           .fixed_text("Wardrobe", 22).i16(88).i16(-1).pad_to(0x20).u32(0x26).f32(768.0F).f32(1536.0F)
-                          .pad_to(0x3C).i16(17).pad_to(64).bytes;
+                          .pad_to(0x32).i16(2).i16(585).pad_to(0x38).i32(4096).i16(17).pad_to(64).bytes;
     const auto prop = PropRecord::parse(data);
     CHECK(prop.name == "Wardrobe");
     CHECK(prop.model == 88);
@@ -52,6 +52,9 @@ TEST_CASE("PropRecord") {
     CHECK((prop.flags & PropRecord::Sized) != 0);
     CHECK(prop.radius == 768.0F);
     CHECK(prop.height == 1536.0F);
+    CHECK(prop.breaking == 2);
+    CHECK(prop.sound == 585);
+    CHECK(prop.sound_range == 4096);
     CHECK(prop.emitter == 17);
     CHECK_THROWS_AS(PropRecord::parse(std::span(data).first(63)), FormatError);
 }
@@ -97,12 +100,19 @@ TEST_CASE("TreasureRecord") {
 namespace {
 
 std::vector<std::byte> monster_record(const Dice& hit_points) {
-    auto builder = ByteBuilder().fixed_text("Troll", 22).u16(1).u16(23).u16(1).u16(3).pad_to(0x26).i16(-120).u32(56);
-    builder.pad_to(0x2C).u16(48).u16(10).u16(20).u16(24).u16(74).u16(5).pad_to(0x6C);
+    auto builder = ByteBuilder().fixed_text("Troll", 22).u16(1).u16(23).u16(1).u16(3).pad_to(0x24).i16(150);
+    builder.i16(-120).u32(56).u16(48).u16(10).u16(20).u16(24).u16(74).u16(5);
+    builder.pad_to(0x4C).u16(10).u16(20).u16(30).u16(40).u16(50).u16(100).pad_to(0x6C);
     builder.u32(hit_points.count).u32(hit_points.sides).u32(hit_points.base);
-    builder.pad_to(0x98).i32(-96).u32(47008).pad_to(0xA2).u16(74).u16(0).pad_to(0xB0).u16(25).pad_to(0xBC);
+    builder.pad_to(0x7A).i16(35).i16(-2).i16(40).pad_to(0x82).u16(2).pad_to(0x8A).i16(900);
+    builder.pad_to(0x90).u16(31).u16(77).u32(5120).i32(-96).u32(47008).u16(12).u16(74).u16(0);
+    builder.pad_to(0xB0).u16(25).pad_to(0xBC);
     builder.u8(1).u8(100).u16(111).u8(0).u8(0).u16(0).u8(4).u8(15).u16(64);
-    return builder.pad_to(0x130).u32(0x400000).pad_to(0x14E).u16(28).pad_to(340).bytes;
+    builder.pad_to(0xFC).u16(100).u16(200).u16(300).u16(400).u16(500).u16(600).u8(5).u8(9);
+    builder.pad_to(0x118).u8(100).u8(11).u8(12).u8(13).u8(14).u8(15).u8(16).u8(17).u8(18).u8(19);
+    builder.pad_to(0x128).u32(1500).u32(10240).u32(0x400000);
+    builder.pad_to(0x13C).u32(2).u32(3).u32(1).u16(40).u16(500).u16(501).u16(28);
+    return builder.pad_to(340).bytes;
 }
 
 } // namespace
@@ -125,7 +135,35 @@ TEST_CASE("MonsterRecord") {
     CHECK(monster.treasures == std::array<std::int16_t, 2>{74, 0});
     CHECK(monster.body == 25);
     CHECK(monster.flags == 0x400000);
+    CHECK((monster.flags & MonsterRecord::Stays) != 0);
     CHECK(monster.sound_set == 28);
+    CHECK(monster.weight == 150);
+    CHECK(monster.resistances == std::array<std::uint16_t, 6>{10, 20, 30, 40, 50, 100});
+    CHECK(monster.attack == 35);
+    CHECK(monster.defences == std::array<std::int16_t, 2>{-2, 40});
+    CHECK(monster.blood == 2);
+    CHECK(monster.flying_height == 900);
+    CHECK(monster.quest == 12);
+    CHECK(monster.near_spells[0].spell == 31);
+    CHECK(monster.near_spells[0].range == 5120);
+    CHECK(monster.near_spells[0].chance == 13);
+    CHECK(monster.near_spells[1].spell == 77);
+    CHECK(monster.near_spells[1].range == 10240);
+    CHECK(monster.near_spells[1].chance == 14);
+    CHECK(monster.magic == std::array<std::uint16_t, 6>{100, 200, 300, 400, 500, 600});
+    CHECK(monster.spells == std::vector<std::uint8_t>{5, 9});
+    CHECK(monster.chances.strike == 100);
+    CHECK(monster.chances.cast == 11);
+    CHECK(monster.chances.leap == 12);
+    CHECK(monster.chances.steal == 15);
+    CHECK(monster.chances.raise_shield == 16);
+    CHECK(monster.chances.step_aside == 17);
+    CHECK(monster.chances.step_back == 18);
+    CHECK(monster.chances.fly == 19);
+    CHECK(monster.delay == 1500);
+    CHECK(monster.group == Dice{2, 3, 1});
+    CHECK(monster.companion_chance == 40);
+    CHECK(monster.companions == std::array<std::int16_t, 2>{500, 501});
     REQUIRE(monster.gear.size() == 2);
     CHECK(monster.gear[0].item == 111);
     CHECK(monster.gear[1].placement == 4);

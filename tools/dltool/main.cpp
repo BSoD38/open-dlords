@@ -235,7 +235,7 @@ int cmd_font(std::span<const std::string> args) {
 
 int cmd_table(std::span<const std::string> args) {
     if (args.size() != 2) {
-        throw std::runtime_error("expected <npcs|lists|treasures|monsters|sounds> <file>");
+        throw std::runtime_error("expected <npcs|lists|treasures|monsters|sounds|props> <file>");
     }
     const auto& kind = args[0];
     const auto data = read_file(args[1]);
@@ -285,18 +285,50 @@ int cmd_table(std::span<const std::string> args) {
     } else if (kind == "monsters") {
         each(MonsterRecord::size, [](auto record) {
             const auto monster = MonsterRecord::parse(record);
+            const auto roll = [](const Dice& dice) {
+                std::cout << dice.count << 'd' << dice.sides << '+' << dice.base;
+            };
+            const auto list = [](std::string_view title, const auto& values) {
+                std::cout << '\t' << title;
+                for (const auto value : values) {
+                    std::cout << ' ' << int{value};
+                }
+            };
             std::cout << monster.name << "\ttype " << monster.type << "\tnpc " << monster.npc << "\tbody "
-                      << monster.body << "\thp "
-                      << monster.hit_points.count << 'd' << monster.hit_points.sides << '+' << monster.hit_points.base
-                      << "\texp " << monster.experience << "\tattributes";
-            for (const auto attribute : monster.attributes) {
-                std::cout << ' ' << attribute;
+                      << monster.body << "\tflags " << std::hex << monster.flags << std::dec << "\thp ";
+            roll(monster.hit_points);
+            std::cout << "\texp " << monster.experience;
+            list("attributes", monster.attributes);
+            list("resistances", monster.resistances);
+            std::cout << "\tattack " << monster.attack << "\tdefences " << monster.defences[0] << ' '
+                      << monster.defences[1] << "\tweight " << monster.weight << "\tblood " << monster.blood
+                      << "\tflies at " << monster.flying_height << "\tquest " << monster.quest << "\tdelay "
+                      << monster.delay << "\tgroup ";
+            roll(monster.group);
+            std::cout << "\tcompanions " << monster.companions[0] << ' ' << monster.companions[1] << '@'
+                      << monster.companion_chance << '%';
+            const auto& chances = monster.chances;
+            list("chances", std::array{chances.strike, chances.cast, chances.leap, chances.steal, chances.raise_shield,
+                                       chances.step_aside, chances.step_back, chances.fly});
+            std::cout << "\tnear spells";
+            for (const auto& entry : monster.near_spells) {
+                std::cout << ' ' << entry.spell << '<' << entry.range << '@' << int{entry.chance} << '%';
             }
+            list("magic", monster.magic);
+            list("spells", monster.spells);
             std::cout << "\ttreasures " << monster.treasures[0] << ' ' << monster.treasures[1] << "\tsounds "
                       << monster.sound_set << "\tgear";
             for (const auto& gear : monster.gear) {
                 std::cout << ' ' << int{gear.placement} << ':' << gear.item << '@' << int{gear.chance} << '%';
             }
+        });
+    } else if (kind == "props") {
+        each(PropRecord::size, [](auto record) {
+            const auto prop = PropRecord::parse(record);
+            std::cout << prop.name << "\tmodels " << prop.model << ' ' << prop.second_model << "\tflags " << std::hex
+                      << prop.flags << std::dec << "\tradius " << prop.radius << "\theight " << prop.height
+                      << "\tbreaking " << prop.breaking << "\tsound " << prop.sound << '<' << prop.sound_range
+                      << "\temitter " << prop.emitter;
         });
     } else if (kind == "sounds") {
         each(MonsterSoundRecord::size, [](auto record) {
@@ -921,7 +953,7 @@ constexpr Command commands[] = {
      cmd_textures},
     {"rawitems", "<game-dir> <out-file>",
      "Save the item table in the executable's own record layout, for studying a release", cmd_rawitems},
-    {"table", "<npcs|lists|treasures|monsters|sounds> <file>",
+    {"table", "<npcs|lists|treasures|monsters|sounds|props> <file>",
      "List D6NPC.DAT, D6TRLIST.DAT, D6TREAS.DAT, D6MONS.DAT or D6MONSND.DAT", cmd_table},
     {"level", "<file.bsp>", "Summarise a level from its .bsp and the files beside it", cmd_level},
     {"levelobj", "<file.bsp> <out-dir>", "Export a level's geometry and textures as Wavefront OBJ, MTL and TGA", cmd_levelobj},
