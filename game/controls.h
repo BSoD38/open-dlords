@@ -45,6 +45,7 @@ private:
         LookUp,
         LookDown,
         Jump,
+        Attack,
         Use,
         Camera,
         CameraNearer,

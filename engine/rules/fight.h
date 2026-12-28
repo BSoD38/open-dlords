@@ -61,6 +61,12 @@ public:
     std::int32_t hit_points(const formats::MonsterRecord& kind, std::int32_t rolled, std::minstd_rand& random) const;
     // The seconds that a creature waits after a blow.
     float wait_after_a_blow(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
+    // Those that a member waits at the least, and what the times of its swings are divided by.
+    float wait_after_a_blow(const data::Character& member) const;
+    float quickness_of_swings(const data::Character& member) const;
+    // What a kill is worth to the one member of a party.
+    // shortcut: its level stays as it is; work it out where the game does once a member can rise.
+    void pay(data::Character& member, std::int32_t worth) const;
 
     Blow blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) const;
 

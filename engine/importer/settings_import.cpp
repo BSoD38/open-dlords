@@ -29,6 +29,7 @@ constexpr std::array commands{
     Command{"look_up", "+lookup", "+lookup"},
     Command{"look_down", "+lookdown", "+lookdown"},
     Command{"jump", "jump", "jump"},
+    Command{"attack", "+actionbutton", "+actionbutton"},
     Command{"use", "run_toggle", "object_action"},
     Command{"camera", "+safemode_override", ""},
     Command{"camera_nearer", "+cam_swingleft", "+cam_zoomin"},

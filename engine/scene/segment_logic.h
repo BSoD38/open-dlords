@@ -65,6 +65,8 @@ private:
     const assets::ModelLibrary* models_;
     // By the body.
     std::map<std::size_t, std::set<std::uint8_t>> played_;
+    // The way of holding a weapon of the members' bodies, which their table gives none.
+    std::map<std::size_t, std::uint8_t> styles_;
 };
 
 } // namespace odl::scene

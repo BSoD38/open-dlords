@@ -261,8 +261,9 @@ another creature only steps away from it.
 
 A creature starts with the hit points that its record of [the monster
 table](../formats/data-tables.md) has rolled (`00492b60`). A roll of 32,500 or more counts as
-32,000 and up to 499: such a creature is as good as unkillable. So far a
-[door](party-movement.md#doors) is all that takes some away here.
+32,000 and up to 499: such a creature is as good as unkillable. A
+[door](party-movement.md#doors) and [the blows of the member](combat.md#what-the-code-here-does)
+that the player leads take some away here.
 
 One that is hurt flinches (`0041ba50`), which is action 76. It stands still for
 

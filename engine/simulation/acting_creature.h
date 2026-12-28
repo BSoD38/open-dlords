@@ -46,19 +46,25 @@ struct Surroundings {
     std::optional<Member> member;
 };
 
-// The action of a blow, how long after its start the blow lands, and how long after it the creature
-// strikes again, in seconds.
+// How a creature strikes, in seconds.
 struct Striking {
-    std::size_t action = 0;
-    float lands_after = 0;
+    // The action of a blow, and how long after its start the blow lands.
+    struct Blow {
+        std::size_t action = 0;
+        float lands_after = 0;
+    };
+    Blow blow;
+    // How long after a blow the creature strikes again.
     float wait = 0;
+    // For a body with two blows in a row: two times in three the second follows once the first has taken
+    // from `first_takes` to a tenth of a second more, if the creature still reaches its target then.
+    std::optional<Blow> second = std::nullopt;
+    float first_takes = 0;
 };
-
-// How a creature of a body strikes, the wait left out (1.5C `0042cbb0`).
-// shortcut: the blow of the goblins and the plain one that most bodies have; the game's routine has rows
+// How a creature of a body strikes, the wait left out (1.5C `0042cbb0`, and `00498090` for the second).
+// shortcut: the blows of the goblins and the plain one that most bodies have; the game's routine has rows
 // of blows and blows of their own for some sixty bodies, to be imported as the table of actions is.
 Striking blow_of(std::size_t body);
-
 // A creature and what it does by itself: it strolls about by the waypoints of its level or does
 // what its script has it do, wakes, notices the party, goes after it, and strikes at it. How is in
 // docs/systems/creature-behaviour.md.
@@ -112,6 +118,12 @@ public:
     bool take_blow() { return std::exchange(blow_lands_, false); }
     // Whether a blow of its would meet the member (1.5C `00417e90`).
     bool reaches(const Member& member) const;
+    // How far it is from a blow of a member's that reaches so far: the least is met. Nothing for one that
+    // the blow does not reach.
+    std::optional<float> away_from_a_blow(const Member& member, float heading, float reach,
+                                          const Paths& paths) const;
+    // A blow has met it: it wakes and turns on the party, whatever its script had it do.
+    void be_struck();
 
 private:
     void look(float seconds, const Surroundings& around);
@@ -151,9 +163,12 @@ private:
     std::optional<float> until_gone_;
     float until_recovered_ = 0;
     std::optional<Striking> strikes_;
-    // The seconds until it may strike again, and until the blow that it has started lands.
+    // The seconds until it may strike again, until the blow that it has started lands, and until the
+    // second blow of a row is due.
     float until_ready_ = 0;
     std::optional<float> until_blow_;
+    std::optional<float> until_second_;
+    bool second_is_due_ = false;
     bool blow_lands_ = false;
     // What it knows of the member of the party: how far apart the two are, and by its last look
     // whether anything is in between.

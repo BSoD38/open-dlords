@@ -4,6 +4,7 @@
 #include "engine/simulation/collision.h"
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace odl::simulation {
@@ -209,11 +210,19 @@ void Simulation::open_doors(bool open) {
 void Simulation::step(float seconds, double now, const std::optional<Member>& member) {
     move_doors(seconds);
     if (leader_) {
+        if (steering_.strikes && fights_ && leader_->character != nullptr) {
+            leader_->strike(fights_->wait_after_a_blow(*leader_->character),
+                            fights_->quickness_of_swings(*leader_->character));
+        }
         leader_->update(seconds, now, steering_, paths_);
         steering_.turn = 0.0F;
         steering_.look = 0.0F;
         steering_.jumps = false;
+        steering_.strikes = false;
         obstacles_.set_creature(level::first_party_member, leader_->movement.body(), leader_->movement.feet());
+        if (leader_->take_blow()) {
+            strike_ahead();
+        }
     }
     if (events_ != nullptr) {
         run_events(seconds, member);
@@ -238,6 +247,30 @@ void Simulation::strike(Actor& actor) {
         return;
     }
     leader_->lose(actor.strike(*fights_, fights_->member(*leader_->character)).harm);
+}
+
+// 1.5C `00417e90` for whom it meets.
+void Simulation::strike_ahead() {
+    // The item that the game has an empty hand hold.
+    // shortcut: no member holds anything; take what is in its hand once it can.
+    constexpr std::size_t empty_hand = 1;
+    if (!fights_ || leader_->character == nullptr || leader_->dead() || items_->count() < empty_hand) {
+        return;
+    }
+    const auto& held = items_->item(empty_hand);
+    const float reach = static_cast<float>(held.reach) + leader_->more_reach();
+    Actor* met = nullptr;
+    float nearest = std::numeric_limits<float>::infinity();
+    for (auto& actor : actors_) {
+        const auto away = actor.life.away_from_a_blow(leader_->as_member(), leader_->movement.heading(), reach, paths_);
+        if (away && *away < nearest) {
+            nearest = *away;
+            met = &actor;
+        }
+    }
+    if (met != nullptr && met->be_struck(*fights_, fights_->member(*leader_->character), fights_->weapon(held))) {
+        fights_->pay(*leader_->character, met->worth());
+    }
 }
 
 void Simulation::run_events(float seconds, const std::optional<Member>& member) {

@@ -62,6 +62,7 @@ Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, s
 void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon) {
     constexpr std::uint16_t for_blows = 0;
     fighter_ = fights.creature(kind, random_);
+    worth_ = static_cast<std::int32_t>(kind.experience);
     hit_points_ = fights.hit_points(kind, hit_points_, random_);
     if (weapon == nullptr || weapon->kind != for_blows || kind.chances.strike <= 0) {
         return;
@@ -70,7 +71,16 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     auto how = blow_of(creature.body);
     how.wait = fights.wait_after_a_blow(kind, random_);
     life.strike(how);
-    numbers_.merge(simulation::animations_of({how.action}, creature.body, *actions_));
+    numbers_.merge(simulation::animations_of({how.blow.action, how.second.value_or(how.blow).action}, creature.body,
+                                             *actions_));
+}
+
+bool Actor::be_struck(const rules::Fights& fights, const rules::Fighter& member, const rules::Weapon& weapon) {
+    life.be_struck();
+    if (const auto blow = fights.blow(member, weapon, fighter_, random_); blow.harm > 0) {
+        lose(blow.harm);
+    }
+    return life.dead();
 }
 
 void Actor::crush(bool heavy) {

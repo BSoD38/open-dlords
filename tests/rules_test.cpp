@@ -279,6 +279,24 @@ TEST_CASE("a member fights with its attributes, and a creature with the dice of 
     CHECK(odl::rules::Fights(true).weapon(sword).quality == 1);
 }
 
+TEST_CASE("a member waits by its Agility after a blow, swings quicker with its level in the Steam release alone, "
+          "and is paid for a kill") {
+    odl::data::Character character;
+    character.level = 5;
+    character.points = 100;
+    character.attributes[Attribute::Agility] = 20;
+    for (const bool steam : {false, true}) {
+        const odl::rules::Fights fights(steam);
+        CHECK(fights.wait_after_a_blow(character) == doctest::Approx(0.61F));
+        CHECK(fights.quickness_of_swings(character) == doctest::Approx(steam ? 1.1F : 1.0F));
+        auto paid = character;
+        fights.pay(paid, 70);
+        CHECK(paid.experience == 70);
+        // The Collector's Edition spends what a kill brings.
+        CHECK(paid.points == (steam ? 100 : 170));
+    }
+}
+
 TEST_CASE("the harder a blow, the longer its target reels") {
     using odl::rules::seconds_of_reeling;
     CHECK(seconds_of_reeling(1) == doctest::Approx(0.2F));

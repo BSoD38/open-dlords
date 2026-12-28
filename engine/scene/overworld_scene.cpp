@@ -115,7 +115,7 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models) {
             return land_.floor_under(feet, obstacles);
         },
         [this](const formats::Vec3& feet) { return land_.under_water(feet); }, logic_->flags(), logic_->events());
-    simulation_->fight_by(rules::Fights(install_.is_steam_release()));
+    simulation_->fight_by(rules::Fights(install_.is_steam_release()), tables_.items);
     Cast cast(install_, tables_, models);
     const auto gear = tables_.gear();
     const auto ground = [this](float x, float z) { return static_cast<float>(land_.height_at(x, z)); };

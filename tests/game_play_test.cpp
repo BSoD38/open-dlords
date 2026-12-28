@@ -19,6 +19,7 @@
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -94,6 +95,21 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     input = controls.take(frame);
     CHECK(!input.steering.jumps);
     CHECK(input.steering.runs);
+
+    // The left button and the action key strike, once for each time they go down.
+    SDL_Event click{};
+    click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    click.button.button = SDL_BUTTON_LEFT;
+    CHECK(controls.handle(click) == Controls::Command::None);
+    CHECK(controls.take(frame).steering.strikes);
+    CHECK(!controls.take(frame).steering.strikes);
+    click.button.button = SDL_BUTTON_RIGHT;
+    controls.handle(click);
+    CHECK(!controls.take(frame).steering.strikes);
+    controls.handle(key(SDL_SCANCODE_KP_1, true));
+    controls.handle(key(SDL_SCANCODE_KP_1, true, true));
+    CHECK(controls.take(frame).steering.strikes);
+    CHECK(!controls.take(frame).steering.strikes);
 
     CHECK(controls.handle(key(SDL_SCANCODE_LSHIFT, true)) == Controls::Command::Use);
     CHECK(controls.handle(key(SDL_SCANCODE_LSHIFT, true, true)) == Controls::Command::None);
@@ -691,6 +707,73 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         play->load(before_the_gate);
         CHECK(!play->leader().dead());
         CHECK(play->character().hit_points == whole);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a member strikes the goblins of the opening dead with its fists, "
+                  "and earns what they are worth") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        // Before the gate of the sewer with the state that the goblins attack in, and as one that outlasts them.
+        auto before_the_gate = play->save();
+        before_the_gate.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_the_gate.members.front().character->hit_points = 30000;
+        before_the_gate.flags.push_back({0, 7, 1});
+        play->load(before_the_gate);
+        const auto actors = std::as_const(*play).simulation().actors();
+        const auto dead = [&] {
+            return std::ranges::count_if(actors, [](const auto& actor) { return actor.life.dead(); });
+        };
+        REQUIRE(dead() == 0);
+        constexpr std::size_t goblin = 20;
+        // The animations of a punch, and of the two chops of a goblin.
+        std::set<int> swung;
+        std::set<int> chopped;
+        const auto over = [](const model::Playback* playback) {
+            const auto* layer = playback != nullptr ? playback->find(model::Playback::Role::Over) : nullptr;
+            return layer != nullptr ? int{layer->number} : -1;
+        };
+        float fought = 0.0F;
+        for (; dead() < 2; fought += frame) {
+            REQUIRE(fought < 240.0F);
+            // It turns to the nearest goblin that lives and swings.
+            const auto& leader = play->leader();
+            const auto feet = leader.movement.feet();
+            const simulation::Actor* nearest = nullptr;
+            for (const auto& actor : actors) {
+                const bool is_one = actor.creature.body == goblin && actor.is_seen() && actor.life.can_be_hurt();
+                if (is_one && (nearest == nullptr || length(actor.life.position() - feet) <
+                                                         length(nearest->life.position() - feet))) {
+                    nearest = &actor;
+                }
+            }
+            Controls::Input input;
+            input.steering.strikes = true;
+            if (nearest != nullptr) {
+                input.steering.turn = std::remainder(
+                    simulation::heading_towards(feet, nearest->life.position()) - leader.movement.heading(), 1024.0F);
+            }
+            play->advance(frame, input);
+            swung.insert(over(&play->leader().playing()));
+            for (const auto& actor : actors) {
+                if (actor.creature.body == goblin) {
+                    chopped.insert(over(actor.playing()));
+                }
+            }
+        }
+        swung.erase(-1);
+        chopped.erase(-1);
+        CHECK(swung == std::set<int>{175, 176});
+        CHECK(chopped == std::set<int>{121, 122});
+        CHECK(play->character().experience > 0);
+        CHECK(play->character().points - before_the_gate.members.front().character->points ==
+              (game.install.is_steam_release() ? 0 : play->character().experience));
     }
 }
 

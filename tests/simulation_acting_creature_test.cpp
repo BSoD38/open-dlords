@@ -431,7 +431,7 @@ TEST_CASE("a monster strikes at whom it fights once it stands in reach, and agai
     CHECK(std::ranges::count(living.started(), blow) == 0);
     CHECK(living.blows.empty());
 
-    living.creature.strike({blow, 0.35F, 1.5F});
+    living.creature.strike({{blow, 0.35F}, 1.5F});
     living.actions.clear();
     living.live(4.0F);
     std::vector<float> starts;
@@ -466,7 +466,7 @@ TEST_CASE("a dead monster's blow does not land") {
     made.heading = 256.0F;
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
-    living.creature.strike({10, 0.35F, 1.5F});
+    living.creature.strike({{10, 0.35F}, 1.5F});
     living.member = member_at(-200, 300);
     while (living.started().empty() || living.started().back() != 10) {
         living.live(frame);
@@ -475,6 +475,86 @@ TEST_CASE("a dead monster's blow does not land") {
     living.creature.die();
     living.live(1.0F);
     CHECK(living.blows.empty());
+}
+
+TEST_CASE("the second blow of a row follows the first two times in three, once that has taken its time") {
+    constexpr std::size_t first = 10;
+    constexpr std::size_t second = 11;
+    CHECK(simulation::blow_of(20).blow.action == 71);
+    CHECK(simulation::blow_of(20).second->action == 72);
+    CHECK(!simulation::blow_of(1).second);
+
+    auto made = creature_at(-1000, 300);
+    made.heading = 256.0F;
+    made.reach = 1536.0F;
+    Living living(made, kind_of(64));
+    living.member = member_at(-200, 300);
+    living.creature.strike({{first, 0.35F}, 2.0F, simulation::Striking::Blow{second, 0.25F}, 0.6F});
+    living.live(600.0F);
+    std::erase_if(living.actions,
+                  [&](const auto& started) { return started.second != first && started.second != second; });
+    int firsts = 0;
+    int seconds = 0;
+    for (std::size_t i = 1; i < living.actions.size(); ++i) {
+        const auto& [time, number] = living.actions[i];
+        const auto& [time_before, number_before] = living.actions[i - 1];
+        ++(number == first ? firsts : seconds);
+        if (number == second) {
+            REQUIRE(number_before == first);
+            CHECK(time - time_before >= 0.6F - frame);
+            CHECK(time - time_before <= 0.7F + 2.0F * frame);
+        } else {
+            CHECK(is_near(time - time_before, 2.0F, 2.0F * frame));
+        }
+    }
+    REQUIRE(firsts > 150);
+    CHECK(seconds * 100 > firsts * 55);
+    CHECK(seconds * 100 < firsts * 78);
+    // The last may not have landed yet.
+    CHECK(living.blows.size() + 1 >= living.actions.size());
+}
+
+TEST_CASE("a member's blow meets a creature that is in front of it, in reach, at its height and in sight") {
+    Living living(creature_at(-1000, 300), kind_of(64));
+    const auto at = living.creature.position();
+    const auto away = [&](float west, float up, float heading, float reach) {
+        auto member = member_at(0, 0);
+        member.feet = {at.x - west, at.y + up, at.z};
+        return living.creature.away_from_a_blow(member, heading, reach, living.paths);
+    };
+    // To its edge, and twice the angle in units of 1024 to a turn.
+    REQUIRE(away(1500.0F, 0.0F, 256.0F, 1536.0F));
+    CHECK(is_near(*away(1500.0F, 0.0F, 256.0F, 1536.0F), 988.0F, 1.0F));
+    CHECK(is_near(*away(1500.0F, 0.0F, 356.0F, 1536.0F), 1188.0F, 1.0F));
+    CHECK(away(1500.0F, 0.0F, 256.0F, 988.0F));
+    CHECK(!away(1500.0F, 0.0F, 256.0F, 980.0F));
+    CHECK(away(1500.0F, 0.0F, 399.0F, 1536.0F));
+    CHECK(!away(1500.0F, 0.0F, 401.0F, 1536.0F));
+    CHECK(!away(1500.0F, 0.0F, 768.0F, 1536.0F));
+    CHECK(!away(1500.0F, 4000.0F, 256.0F, 1536.0F));
+    CHECK(!away(1500.0F, -4000.0F, 256.0F, 1536.0F));
+
+    Living behind_the_wall(creature_at(200, 0), kind_of(64));
+    CHECK(!behind_the_wall.creature.away_from_a_blow(member_at(-200, 0), 256.0F, 8192.0F, behind_the_wall.paths));
+
+    living.creature.die();
+    CHECK(!away(1500.0F, 0.0F, 256.0F, 1536.0F));
+}
+
+TEST_CASE("a blow wakes a creature and provokes a character") {
+    auto made = creature_at(-1000, 300);
+    made.dormant = true;
+    Living asleep(made, kind_of(64));
+    asleep.creature.be_struck();
+    CHECK(asleep.creature.behaviour().mode == simulation::Behaviour::goes_about);
+    CHECK(asleep.creature.fights());
+
+    Living held(creature_at(-1000, 300), kind_of(64), ScriptBuilder().then(set_mode, {-1}));
+    held.member = member_at(-200, 300);
+    held.live(1.0F);
+    CHECK(!held.creature.fights());
+    held.creature.be_struck();
+    CHECK(held.creature.fights());
 }
 
 TEST_CASE("a long weapon does not reach somebody out of sight or high above") {

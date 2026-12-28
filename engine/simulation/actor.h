@@ -41,6 +41,10 @@ public:
     rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member) {
         return fights.blow(fighter_, weapon_, member, random_);
     }
+    // A blow of a member's meets it, and provokes it. Whether it dies of it.
+    bool be_struck(const rules::Fights& fights, const rules::Fighter& member, const rules::Weapon& weapon);
+    // What its death is worth to those who brought it about.
+    std::int32_t worth() const { return worth_; }
     // A door crushes it, which costs it hit points at most twice a second.
     void crush(bool heavy);
 
@@ -71,6 +75,7 @@ private:
     model::Playback as_made_;
     std::minstd_rand random_;
     std::int32_t hit_points_ = 1;
+    std::int32_t worth_ = 0;
     rules::Fighter fighter_;
     rules::Weapon weapon_;
     // The seconds until it can be crushed again, and since when it has not flinched.

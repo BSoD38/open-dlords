@@ -196,8 +196,8 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 | `+lookleft`, `+lookright` | LOOK LEFT, RIGHT | Numpad 4; Numpad 6 | Turns the member |
 | `+lookup`, `+lookdown` | LOOK UP, DOWN | Page Up; Page Down | Changes its look |
 | `jump` | JUMP | Space, Numpad 0 | |
-| `+actionbutton` | ACTION BUTTON | Numpad 1 | |
-| `+blockbutton` | BLOCK BUTTON | Numpad 3 | |
+| `+actionbutton` | ACTION BUTTON | Numpad 1 | [Swings at what is ahead](../systems/combat.md#a-blow) (`00443af0`). The left button of the mouse does the same |
+| `+blockbutton` | BLOCK BUTTON | Numpad 3 | The right button of the mouse does the same |
 | `run_toggle` | GET-ACTIVATE-TALK | Left and right Shift | Uses what is ahead (`00415810`, answered by `00443640`) |
 | `realtime_turnbase` | EQUIP & INVENTORY | E | |
 | `group_party` | CHARACTER STATS | C | |
@@ -326,9 +326,10 @@ The engine keeps its own settings in one file, `settings.json`, beside the table
   that the engine does not have is an error, and so is a key that SDL has no name for.
 
 The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `look_up`,
-`look_down`, `jump`, `use`, `camera`, `camera_nearer`, `camera_farther`, `menu`, `quick_save` and
-`quick_load`. The game has no command for the last two, which are F5 and F9 unless the file
-says otherwise, and a key that has another action as well does that one.
+`look_down`, `jump`, `attack`, `use`, `camera`, `camera_nearer`, `camera_farther`, `menu`,
+`quick_save` and `quick_load`. `attack` is the action button. The game has no command for the
+last two, which are F5 and F9 unless the file says otherwise, and a key that has another
+action as well does that one.
 
 The importer writes the file when there is none (`odl::importer::import_settings`): the
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`

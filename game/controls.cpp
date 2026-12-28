@@ -22,7 +22,7 @@ constexpr float ease_of_keys = 5.0F;
 } // namespace
 
 Controls::Controls(const odl::data::Settings& settings) : runs_diagonally_(settings.fixes.run_diagonally) {
-    constexpr std::array<std::pair<std::string_view, Action>, 16> actions{{
+    constexpr std::array<std::pair<std::string_view, Action>, 17> actions{{
         // Before the others, which win a key that a player has for both: the game's own keys know neither.
         {"quick_save", Action::QuickSave},
         {"quick_load", Action::QuickLoad},
@@ -35,6 +35,7 @@ Controls::Controls(const odl::data::Settings& settings) : runs_diagonally_(setti
         {"look_up", Action::LookUp},
         {"look_down", Action::LookDown},
         {"jump", Action::Jump},
+        {"attack", Action::Attack},
         {"use", Action::Use},
         {"camera", Action::Camera},
         {"camera_nearer", Action::CameraNearer},
@@ -86,7 +87,8 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         next_.zoom += event.wheel.y;
         return Command::None;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        return event.button.button == SDL_BUTTON_LEFT ? Command::Use : Command::None;
+        next_.steering.strikes = next_.steering.strikes || event.button.button == SDL_BUTTON_LEFT;
+        return Command::None;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         let_go();
         return Command::None;
@@ -105,6 +107,9 @@ Controls::Command Controls::handle(const SDL_Event& event) {
     switch (action_of_[event.key.scancode]) {
     case Action::Jump:
         next_.steering.jumps = true;
+        return Command::None;
+    case Action::Attack:
+        next_.steering.strikes = true;
         return Command::None;
     case Action::Use:
         return Command::Use;

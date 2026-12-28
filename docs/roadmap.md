@@ -328,7 +328,8 @@
       played: messages, topics, items given and taken, quest values
       ([systems/npc-scripts.md](systems/npc-scripts.md#what-the-code-here-does)). With that the
       opening runs from the messenger to the sewer under Fargrove. The goblins on the way
-      strike the member, which dies of it, and cannot be struck yet
+      strike the member, which dies of it or strikes them dead with its fists: it holds no
+      weapon yet
       ([systems/combat.md](systems/combat.md#what-the-code-here-does))
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe). Until
       then the game program has [plain windows](systems/party-movement.md#the-windows) for a

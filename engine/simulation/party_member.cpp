@@ -32,6 +32,20 @@ constexpr bool needs_a_full_hand(std::size_t idle) {
     return idle == 37 || idle == 38;
 }
 
+// A swing: its action, the seconds after which its blow lands, those for which it keeps the member, those
+// after them in which a click has the next of the row follow at once, and what it adds to the reach.
+struct Swing {
+    std::size_t action = 0;
+    float lands_after = 0;
+    float takes = 0;
+    float followed_within = 0;
+    float more_reach = 0;
+};
+// The row of an empty hand (1.5C `0042cbb0`, styles 0x15 and 0x16; the Steam release has the same numbers).
+// shortcut: the rows of the ways of holding a weapon, of a member that steps aside or back and of one that
+// knows Kung Fu are in the same routine; add them with what a member can hold and learn.
+constexpr std::array<Swing, 2> punches{{{101, 0.65F, 0.8F, 0.3F, 256.0F}, {102, 0.5F, 0.0F, 0.0F, 0.0F}}};
+
 } // namespace
 
 PartyMember::PartyMember(std::size_t body, const formats::Vec3& feet, float heading,
@@ -45,6 +59,9 @@ std::set<std::uint8_t> PartyMember::animations() const {
                                action::fall,      action::flinch, action::die};
     for (const auto& row : idles) {
         does.insert(row.begin(), row.end());
+    }
+    for (const auto& swing : punches) {
+        does.insert(swing.action);
     }
     auto numbers = animations_of(does, body_, *actions_);
     numbers.insert({creature_stance::at_ease, creature_stance::swimming});
@@ -93,6 +110,7 @@ void PartyMember::lose(std::int32_t hit_points) {
     }
     character->hit_points = std::max(character->hit_points - hit_points, 0);
     if (dead()) {
+        until_blow_.reset();
         return;
     }
     const auto left = static_cast<std::size_t>(character->hit_points);
@@ -103,9 +121,43 @@ void PartyMember::lose(std::int32_t hit_points) {
     until_reels_readily_ = time_of_steadiness;
 }
 
+// 1.5C `00443af0` for the click, `0048ed70` for who is able to, and `0049a4a0` for the times of a row.
+void PartyMember::strike(float wait, float quickness) {
+    using Motion = PartyMovement::Motion;
+    const auto motion = movement.motion();
+    const bool on_its_feet = motion != Motion::Jumps && motion != Motion::Falls && motion != Motion::Swims;
+    if (dead() || until_recovered_ > 0.0F || !on_its_feet) {
+        return;
+    }
+    if (next_swing_ != 0 && until_swung_ <= 0.0F) {
+        until_ready_ = 0.0F;
+    }
+    if (until_ready_ > 0.0F) {
+        return;
+    }
+    const auto& swing = punches[next_swing_];
+    starts_swing_ = swing.action;
+    next_swing_ = (next_swing_ + 1) % punches.size();
+    until_swung_ = swing.takes / quickness;
+    until_row_ends_ = swing.followed_within;
+    until_ready_ = std::max(wait, until_swung_);
+    until_blow_ = swing.lands_after / quickness;
+    more_reach_ = swing.more_reach;
+}
+
 void PartyMember::update(float seconds, double now, const Steering& steering, const Paths& paths) {
     until_reels_readily_ -= seconds;
     until_recovered_ -= seconds;
+    until_ready_ -= seconds;
+    if (until_swung_ > 0.0F) {
+        until_swung_ -= seconds;
+    } else if (next_swing_ != 0 && (until_row_ends_ -= seconds) <= 0.0F) {
+        next_swing_ = 0;
+    }
+    if (until_blow_ && (*until_blow_ -= seconds) <= 0.0F) {
+        until_blow_.reset();
+        blow_lands_ = true;
+    }
     const bool reels_on = until_recovered_ > 0.0F && !dead();
     movement.update(seconds, dead() || reels_on ? Steering{} : steering, paths);
     const Performer performer{body_, false,
@@ -115,6 +167,10 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     };
     const auto next = dead() ? action::die : action_now();
     const auto landed_after = movement.landed_after();
+    if (const auto swing = std::exchange(starts_swing_, std::nullopt)) {
+        does(*swing);
+        until_idle_ = least_time_until_idle;
+    }
     if (std::exchange(reels_, false)) {
         does(action::flinch);
         action_.reset();

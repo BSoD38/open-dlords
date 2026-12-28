@@ -41,6 +41,7 @@ std::optional<std::size_t> Cast::add(simulation::Simulation& simulation, const l
 void Cast::add(const simulation::PartyMember& member) {
     const auto numbers = member.animations();
     played_[member.body()].insert(numbers.begin(), numbers.end());
+    styles_[member.body()] = member.style();
 }
 
 model::AnimationSet Cast::animations(std::size_t body, const model::Model& model) const {
@@ -49,7 +50,12 @@ model::AnimationSet Cast::animations(std::size_t body, const model::Model& model
         return {};
     }
     try {
-        return models_->body_animations(body, tables_->bodies.body(body).style, model, numbers->second);
+        const auto& bodies = tables_->bodies;
+        const auto of_a_member = styles_.find(body);
+        const bool has_styles = bodies.body(body).style_set < bodies.style_sets.size();
+        const auto style =
+            of_a_member != styles_.end() && has_styles ? std::optional(of_a_member->second) : bodies.body(body).style;
+        return models_->body_animations(body, style, model, numbers->second);
     } catch (const std::exception& error) {
         install_->report("the animations of body " + std::to_string(body) + ": " + error.what());
         return {};

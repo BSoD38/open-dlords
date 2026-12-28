@@ -104,7 +104,35 @@ A blow lands a moment after it starts, so its target can move away. The routine 
 one (`0042cbb0`) has blows of its own for some sixty bodies, by the number of the body: the
 action that plays, when the blow lands, and for some a second blow or a row of them. A
 creature of any other body plays action 10, and its blow lands 0.35 seconds later. The
-goblins, body 20, play action 70, and theirs lands after 0.45.
+goblins, body 20, play action 71, and theirs lands after 0.45; their second, action 72, lands
+after 0.25.
+
+**A row of blows.** A blow of a row sets two times: how long it takes, and how long after
+that the next of the row can still follow. For the first chop of a goblin they are 0.6 to 0.7
+seconds and 0.2. Once the first has run out a creature goes on with its next blow two times
+in three, in that same turn of the loop and so only if it still reaches its target; else the
+row is over, and its next blow is the first again (`00497f80`).
+
+**A member** swings on the action button (`00443af0`), which the left button of the mouse
+presses as well (`00443e00`); the right one is the block button. A click starts a swing when
+the member stands or walks and its wait is over (`0048ed70`), and one that comes too early
+is lost. The wait after a swing is the time between two blows, or the time that the swing
+takes when that is longer. A click after that time, while the next can still follow, takes
+the wait away, so that the next swing of the row starts at once (`0049a4a0` counts both
+times down).
+
+A hand that holds nothing holds item 1, the fist: 1 to 2 of harm, a reach of 1,536, the skill
+Fist. Its member stands in the first of the seven ways of holding a weapon, where the row is
+two punches. Kung Fu adds nothing to them: it counts for the rows of one that knows it.
+
+| Swing | Style | Action | Lands after | Takes | The next can follow for | Adds to the reach |
+|---|---|---|---|---|---|---|
+| The first | 0x15 | 101 | 0.65 s | 0.8 s | 0.3 s | 256 |
+| The second | 0x16 | 102 | 0.5 s | no time | no time | nothing |
+
+The Steam release has the same numbers, and divides the time after which a blow lands and
+the time that a swing takes by 1 + 0.02 × the level of the member: by 0.8 of that in the way
+of holding number 3, and by 1.35 times it for a member with flag `0x80` (`004389d0`).
 
 When it lands the game looks anew for whom it meets (`00417e90`). Its reach is 0x4E of the
 item, and what the attacker's radius is above 512, up to the edge of the target, in a cone of
@@ -308,7 +336,10 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 
 ## Open points
 
-- How long each style of a blow takes, and which stance goes with which pair of weapons.
+- How long the other styles of a blow take: the times are in the routine that starts one, and only those
+  above were read. Which way of holding goes with which pair of weapons.
+- What the action button does with a prop whose kind has flag `0x4000` in front of the member: it calls
+  `004acd10` in place of a swing.
 - What sets the object flags `0x8000` and `0x9000`: the first gives an attacker S −5, and who has either of
   the second's is not pushed and does not reel. In the air, by the look of it.
 - In the Steam release, the range of a missile's speed and whether it learns that it hit.
@@ -317,8 +348,12 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 
 `odl::rules::collectors::chance_to_hit` is the chance above. `odl::rules::Fights` has the
 rules of a blow for either release: what a creature and a member bring to it, and how it
-ends. `odl::simulation::ActingCreature` has a creature start its blows, and
-`odl::simulation::Simulation` lands them on the member that the player leads.
+ends. `odl::simulation::ActingCreature` has a creature start its blows and
+`odl::simulation::PartyMember` the member that the player leads, on the left button of the
+mouse or the key of `attack` in the settings. `odl::simulation::Simulation` lands them: a
+creature's on that member, and the member's on the creature that it meets, which it provokes
+and which the member is paid for when it dies of it
+([what a kill is worth](character-growth.md#what-a-kill-is-worth)).
 
 What counts so far:
 
@@ -332,12 +367,17 @@ What counts so far:
 
 Not as in the game:
 
-- No skill, status, heraldry, shield or worn thing counts, and a member wears nothing. The
-  style of a blow adds nothing, a hit adds no effect, and there is no killing blow, no push
-  and no wear.
+- No skill, status, heraldry, shield or worn thing counts, and a member wears and holds
+  nothing: it has its fists alone, and their row of two whichever way it moves. The style of
+  a blow adds its reach and nothing else, a hit adds no effect, and there is no killing blow,
+  no push and no wear.
+- A member does not stand as in a fight, and cannot block.
+- The level of a member stays what it is, whatever it has earned.
+- The four characters that the game lets nobody hurt, or only with one item, can be hurt
+  like any other.
 - The difficulty is the normal one, whatever the settings say.
 - A creature strikes with a weapon for blows alone: one with a bow, a thrown weapon or a
-  spell does nothing. It strikes as soon as its wait is over, with the plain blow or that of
+  spell does nothing. It strikes as soon as its wait is over, with the plain blow or those of
   the goblins: the blows that the game has for the other bodies are not read yet.
 - A member reels by the rule of the Collector's Edition in both releases, as creatures do.
 - Nothing is hurt by a missile or by harm round a point.

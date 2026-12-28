@@ -418,6 +418,85 @@ TEST_CASE("a member gets about on the overworld, and no further than its edge") 
     CHECK(in_the_lake.swims());
 }
 
+TEST_CASE("a member swings its fists in a row of two, and each blow lands after its time") {
+    using Way = data::ActionTable::Way;
+    namespace action = level::creature_action;
+    constexpr float wait = 0.5F;
+    data::ActionTable table;
+    table.actions.resize(200);
+    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::jump].plays = {{Way::Loop, 7, 7, std::nullopt, 0.0F, 0.0F}};
+    table.actions[101].plays = {{Way::Over, 175, 175, std::nullopt, 0.0F, 0.0F}};
+    table.actions[102].plays = {{Way::Over, 176, 176, std::nullopt, 0.0F, 0.0F}};
+    const World world({ground});
+    model::AnimationSet set;
+    for (const std::uint8_t number : std::array<std::uint8_t, 4>{0, 7, 175, 176}) {
+        set.animations[number].duration = 0.5F;
+    }
+    struct Swung {
+        int animation = 0;
+        float lands_after = 0;
+        float more_reach = 0;
+    };
+    // What a click after `seconds` brings: nothing while the member is not ready.
+    const auto fight = [&](float quickness, std::vector<float> clicks, bool jumps = false) {
+        simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table);
+        CHECK(member.animations().contains(175));
+        CHECK(member.animations().contains(176));
+        double now = 0.0;
+        member.start(set, now);
+        std::vector<std::optional<Swung>> swung;
+        for (const float seconds : clicks) {
+            Steering steering;
+            steering.jumps = jumps;
+            for (float left = seconds; left > frame / 2.0F; left -= frame) {
+                now += frame;
+                member.update(frame, now, std::exchange(steering, {}), world.paths);
+                member.take_blow();
+            }
+            member.strike(wait, quickness);
+            now += frame;
+            member.update(frame, now, {}, world.paths);
+            const auto* over = member.playing().find(model::Playback::Role::Over);
+            if (over == nullptr || over->started < now - frame / 2.0) {
+                swung.emplace_back();
+                continue;
+            }
+            auto ahead = member;
+            float after = frame;
+            for (double then = now; !ahead.take_blow(); after += frame) {
+                REQUIRE(after < 2.0F);
+                ahead.update(frame, then += frame, {}, world.paths);
+            }
+            swung.push_back(Swung{over->number, after, ahead.more_reach()});
+        }
+        return swung;
+    };
+    const auto is = [](const std::optional<Swung>& swung, int animation, float lands_after, float more_reach) {
+        return swung && swung->animation == animation && swung->more_reach == more_reach &&
+               std::abs(swung->lands_after - lands_after) <= 2.0F * frame;
+    };
+    // The first keeps it for 0.8 seconds; a click in the 0.3 after them has the second follow, and one
+    // after those the first again.
+    auto swung = fight(1.0F, {0.1F, 0.4F, 0.5F, 0.3F, 0.4F, 1.3F});
+    REQUIRE(swung.size() == 6);
+    CHECK(is(swung[0], 175, 0.65F, 256.0F));
+    CHECK(!swung[1]);
+    CHECK(is(swung[2], 176, 0.5F, 0.0F));
+    // The second keeps it for its wait alone.
+    CHECK(!swung[3]);
+    CHECK(is(swung[4], 175, 0.65F, 256.0F));
+    CHECK(is(swung[5], 175, 0.65F, 256.0F));
+
+    // Twice as quick, by which the wait is no shorter.
+    swung = fight(2.0F, {0.1F, 0.3F, 0.2F});
+    CHECK(is(swung[0], 175, 0.325F, 256.0F));
+    CHECK(!swung[1]);
+    CHECK(is(swung[2], 176, 0.25F, 0.0F));
+
+    CHECK(!fight(1.0F, {0.1F}, true)[0]);
+}
+
 TEST_CASE("what a member plays follows from how it moves") {
     using Way = data::ActionTable::Way;
     namespace action = level::creature_action;

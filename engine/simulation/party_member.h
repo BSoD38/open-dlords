@@ -11,6 +11,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <utility>
 
 namespace odl::simulation {
 
@@ -34,6 +35,15 @@ public:
     // It loses hit points and reels, or dies when none are left. One without a character loses none.
     void lose(std::int32_t hit_points);
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
+    // Has it swing at what is ahead, if it is on its feet and its wait is over. It waits `wait` seconds
+    // after a blow at the least, and the times of its swings are divided by `quickness` (rules::Fights).
+    void strike(float wait, float quickness);
+    // Whether a blow of its lands with this update, once, and what its swing adds to the reach of its weapon.
+    bool take_blow() { return std::exchange(blow_lands_, false); }
+    float more_reach() const { return more_reach_; }
+    // The way of holding a weapon that its animations are those of: the one of an empty hand.
+    // shortcut: no member holds anything; take the way of the item in its hand once it can.
+    std::uint8_t style() const { return 0; }
     std::size_t body() const { return body_; }
 
     PartyMovement movement;
@@ -58,6 +68,17 @@ private:
     float until_recovered_ = 0;
     float until_reels_readily_ = 0;
     bool reels_ = false;
+    // The swing of its row that comes next, and the one that it starts with the next update.
+    std::size_t next_swing_ = 0;
+    std::optional<std::size_t> starts_swing_;
+    // The seconds until its wait is over, for which its swing still keeps it, and after those in which the
+    // next of the row follows; then those until its blow lands, and what the swing adds to its reach.
+    float until_ready_ = 0;
+    float until_swung_ = 0;
+    float until_row_ends_ = 0;
+    std::optional<float> until_blow_;
+    float more_reach_ = 0;
+    bool blow_lands_ = false;
 };
 
 } // namespace odl::simulation

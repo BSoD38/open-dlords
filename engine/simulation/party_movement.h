@@ -19,8 +19,9 @@ struct Steering {
     bool runs = false;
     // Forward and sideways together go at 45 degrees, as in the Steam release.
     bool runs_diagonally = false;
-    // To be set once for each jump.
+    // To be set once for each jump, and once for each swing at what is ahead.
     bool jumps = false;
+    bool strikes = false;
     // How far it turns to the right and how far its look goes down, both in units of angle.
     float turn = 0;
     float look = 0;

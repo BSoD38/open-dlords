@@ -242,7 +242,7 @@ TEST_CASE("a door hurts a creature twice a second at most, which flinches, unles
     double now = 0.0;
 
     ScriptBuilder unhurt;
-    unhurt.then(0x45, {0}).then(0x01, {1000});
+    unhurt.then(0x45, {1}).then(0x01, {1000});
     for (const bool can_be_hurt : {true, false}) {
         CAPTURE(can_be_hurt);
         simulation::Actor actor(creature, kind,

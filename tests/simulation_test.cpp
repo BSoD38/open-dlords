@@ -333,7 +333,8 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
         world.actions.actions[number].plays = {{Way::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
     }
     world.start();
-    world.simulation->fight_by(rules::Fights(false));
+    const data::ItemTable no_items;
+    world.simulation->fight_by(rules::Fights(false), no_items);
     const auto animations = lasting_a_second({0, 1, 9, blow, 12, 76});
     world.simulation->lead({30, creature_at(-2000, 200, 0).position, 0.0F, world.actions});
     auto& leader = *world.simulation->leader();
@@ -393,6 +394,79 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
     CHECK(leader.movement.feet() == place);
     CHECK(!actor.life.fights());
     CHECK(character.hit_points == 0);
+}
+
+TEST_CASE("the blows of the leader meet the creature ahead until it is dead, which it is paid for") {
+    using Way = data::ActionTable::Way;
+    World world;
+    for (const std::size_t number : {action::flinch, action::die}) {
+        const auto animation = static_cast<std::uint8_t>(number);
+        world.actions.actions[number].plays = {{Way::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
+    }
+    world.start();
+    data::ItemTable items;
+    auto& fist = items.items.emplace_back();
+    fist.reach = 1536;
+    fist.damage = {0, 0, 4};
+    world.simulation->fight_by(rules::Fights(false), items);
+    const auto animations = lasting_a_second({0, 1, 9, 12, 76});
+    auto place = creature_at(-2000, 0, 0).position;
+    place.z += 1200.0F;
+    // It looks down the z axis.
+    world.simulation->lead({30, place, 512.0F, world.actions});
+    auto& leader = *world.simulation->leader();
+    leader.start(animations, world.now);
+    data::Character character;
+    character.hit_points = 20;
+    character.attributes[data::Strength] = 25;
+    character.attributes[data::Dexterity] = 60;
+    character.attributes[data::Agility] = 20;
+
+    auto kind = monster();
+    kind.speed = 0;
+    kind.experience = 70;
+    kind.hit_points = {0, 0, 10};
+    const auto add = [&](const level::Creature& made) {
+        const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
+        REQUIRE(added);
+        world.simulation->actors()[*added].start(animations, 300.0F, world.now);
+        return *added;
+    };
+    const auto ahead = add(creature_at(-2000, 0, 1));
+    auto made = creature_at(-2000, 0, 2);
+    made.position.z += 2400.0F;
+    kind.hit_points = {0, 0, 1};
+    const auto behind = add(made);
+    const auto& actors = world.simulation->actors();
+
+    const auto strike_for = [&](float seconds) {
+        for (float left = seconds; left > frame / 2 && !actors[ahead].life.dead(); left -= frame) {
+            simulation::Steering steering;
+            steering.strikes = true;
+            world.simulation->steer(steering);
+            world.live(frame);
+        }
+    };
+    // One that the scripts keep nothing of strikes nobody.
+    strike_for(3.0F);
+    CHECK(!actors[ahead].life.dead());
+
+    leader.character = &character;
+    const double from = world.now;
+    std::set<std::uint8_t> played;
+    while (!actors[ahead].life.dead()) {
+        strike_for(frame);
+        played.insert(played_by(actors[ahead].playing()));
+        REQUIRE(world.now - from < 30.0);
+    }
+    // Each of its blows takes 4 of the 10 hit points, and the third lands after the wait of the second:
+    // 0.8 seconds for the first swing, 0.61 for one with this Agility, and 0.65 until it lands.
+    CHECK(world.now - from >= 2.06 - 2.0 * double{frame});
+    CHECK(played.contains(76));
+    CHECK(character.experience == 70);
+    CHECK(character.points == 70);
+    CHECK(character.hit_points == 20);
+    CHECK(!actors[behind].life.dead());
 }
 
 TEST_CASE("the radius of a creature's model is what it cuts corners by") {

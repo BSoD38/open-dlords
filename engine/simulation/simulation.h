@@ -34,8 +34,12 @@ public:
     Simulation(const Simulation&) = delete;
     Simulation& operator=(const Simulation&) = delete;
 
-    // The rules that blows go by, for the creatures that are added from now on. Without them nobody strikes.
-    void fight_by(const rules::Fights& rules) { fights_ = rules; }
+    // The rules that blows go by, for the creatures that are added from now on, and the items that the
+    // leader strikes with, which have to outlive it. Without them nobody strikes.
+    void fight_by(const rules::Fights& rules, const data::ItemTable& items) {
+        fights_ = rules;
+        items_ = &items;
+    }
     // Gives the index in `actors()` of one that acts. `weapon` is the item that it fights with, null for none.
     std::optional<std::size_t> add_creature(const level::Creature& creature, const formats::MonsterRecord& kind,
                                             std::optional<CharacterScript> script, const data::ActionTable& actions,
@@ -86,8 +90,9 @@ public:
 
 private:
     void step(float seconds, double now, const std::optional<Member>& member);
-    // The blow of a creature lands.
+    // The blow of a creature lands, and that of the leader.
     void strike(Actor& actor);
+    void strike_ahead();
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                    const formats::Vec3& by);
@@ -100,6 +105,7 @@ private:
     WorldFlags* flags_;
     SceneEvents* events_;
     std::optional<rules::Fights> fights_;
+    const data::ItemTable* items_ = nullptr;
     // `the_open` for the overworld.
     std::int32_t level_ = the_open;
     level::MovingDoors doors_;

@@ -73,7 +73,7 @@ Medium medium_of(const MonsterRecord& kind) {
 
 Striking blow_of(std::size_t body) {
     constexpr std::size_t goblin = 20;
-    return body == goblin ? Striking{70, 0.45F} : Striking{10, 0.35F};
+    return body == goblin ? Striking{{71, 0.45F}, 0.0F, Striking::Blow{72, 0.25F}, 0.6F} : Striking{{10, 0.35F}};
 }
 
 ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRecord& kind, float radius,
@@ -119,6 +119,7 @@ void ActingCreature::wake() {
 void ActingCreature::die() {
     until_gone_ = time_to_lie;
     until_blow_.reset();
+    until_second_.reset();
     behaviour_.has_target = false;
     walk_.stay();
     gait_.reset();
@@ -253,6 +254,28 @@ bool ActingCreature::reaches(const Member& member) const {
            walk_.distance_to(member.feet) - least_radius <= reach;
 }
 
+std::optional<float> ActingCreature::away_from_a_blow(const Member& member, float heading, float reach,
+                                                      const Paths& paths) const {
+    const Vec3 feet = position();
+    const float within = reach + std::max(member.body.radius - least_radius, 0.0F);
+    const bool as_high =
+        member.feet.y - within <= feet.y + tall_ && feet.y <= member.feet.y + member.body.height + within;
+    const float aside =
+        std::abs(std::remainder(heading_towards(member.feet, feet) - heading, heading_units_per_turn));
+    const float away = std::max(walk_.distance_to(member.feet) - record_radius_, 0.0F);
+    if (!can_be_hurt() || hidden() || !as_high || aside >= half_the_arc_of_a_blow || away > within ||
+        !paths.sees(member.feet, member.body.height, feet, tall_)) {
+        return std::nullopt;
+    }
+    return 2.0F * aside + away;
+}
+
+void ActingCreature::be_struck() {
+    wake();
+    behaviour_.provoked = true;
+    behaviour_.has_target = true;
+}
+
 void ActingCreature::choose_way(const Surroundings& around, const std::optional<Vec3>& destination) {
     const auto& paths = around.paths;
     walk_.goes_after = pursues_ ? std::optional(level::first_party_member) : std::nullopt;
@@ -315,6 +338,10 @@ void ActingCreature::update(float seconds, const Surroundings& around) {
         return;
     }
     until_ready_ -= seconds;
+    second_is_due_ = until_second_ && (*until_second_ -= seconds) <= 0.0F;
+    if (second_is_due_) {
+        until_second_.reset();
+    }
     if (until_blow_ && (*until_blow_ -= seconds) <= 0.0F) {
         until_blow_.reset();
         blow_lands_ = true;
@@ -389,10 +416,14 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
     }
     if (behaviour_.has_target && around.member) {
         walk_.turn_to(heading_towards(walk_.position, around.member->feet), seconds);
-        if (strikes_ && fights() && !gait_ && until_ready_ <= 0.0F && reaches(*around.member)) {
+        if (strikes_ && fights() && !gait_ && (until_ready_ <= 0.0F || second_is_due_) && reaches(*around.member)) {
+            const auto& blow = second_is_due_ ? *strikes_->second : strikes_->blow;
             until_ready_ = strikes_->wait;
-            until_blow_ = strikes_->lands_after;
-            start(strikes_->action);
+            until_blow_ = blow.lands_after;
+            start(blow.action);
+            if (!second_is_due_ && strikes_->second && random_below(around.random, 3) != 0) {
+                until_second_ = strikes_->first_takes + static_cast<float>(random_below(around.random, 100)) / 1000.0F;
+            }
         }
     } else if (script_ && script_->orders().facing) {
         walk_.turn_to(*script_->orders().facing, seconds);

@@ -512,7 +512,7 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
         }
         break;
     }
-    case BeVulnerable: orders_.cannot_be_hurt = operand(0) == 0; break;
+    case BeVulnerable: orders_.cannot_be_hurt = operand(0) != 0; break;
     case Flee: orders_.flees = operand(0) != 0; break;
     case SetFacing: {
         const auto facing = operand(0);

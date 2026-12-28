@@ -148,6 +148,22 @@ float Fights::wait_after_a_blow(const MonsterRecord& kind, std::minstd_rand& ran
     return static_cast<float>((wait_of_a_blow_ms + of_its_record) / 1000.0);
 }
 
+float Fights::wait_after_a_blow(const data::Character& member) const {
+    return static_cast<float>(collectors::blow_interval_ms(member.attributes[data::Agility])) / 1000.0F;
+}
+
+// Steam `004389d0`.
+float Fights::quickness_of_swings(const data::Character& member) const {
+    return steam_release_ ? 1.0F + 0.02F * static_cast<float>(member.level) : 1.0F;
+}
+
+void Fights::pay(data::Character& member, std::int32_t worth) const {
+    member.experience += worth;
+    if (!steam_release_) {
+        member.points += worth;
+    }
+}
+
 Blow Fights::blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target,
                   std::minstd_rand& random) const {
     return steam_release_ ? steam_blow(attacker, weapon, target, random)

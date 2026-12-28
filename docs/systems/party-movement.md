@@ -199,6 +199,8 @@ Not as in the game:
   not to a fall, to water or to a door. One that is struck reels for as long as a creature
   would, and stands meanwhile. Without hit points it dies and stays where it fell, and no
   creature minds it any more.
+- It [swings its fists](combat.md#what-the-code-here-does) at what is ahead, and plays that
+  over what its legs do. It has no stance of a fight and no block.
 - It has nothing in its hand, so that it never passes the time with actions 37 and 38.
 - It does not climb ladders, nor pull itself up a ledge. A jump in the water takes it onto a
   bank instead, one that is no higher than the jump goes.
@@ -248,12 +250,12 @@ The keys are those of `settings.json`, which the importer makes of
 [the game's own](../formats/configuration.md#what-the-code-here-does): those of
 [the table](#the-commands) unless the player has others, by where they are on a QWERTY
 keyboard. The same file has the fixes that the player turns on, so far
-[`run_diagonally`](#what-the-code-here-does). There is no action and no blocking yet. It
-has these besides:
+[`run_diagonally`](#what-the-code-here-does). The action button is `attack` there, and there
+is no blocking yet. It has these besides:
 
 | Key | Does |
 |---|---|
-| Left button | Uses what is ahead, or speaks to who is there |
+| Left button | Swings at what is ahead, as the action button does |
 | F | Opens or shuts the doors of the level, all of them |
 | F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what was saved |
 | L, I | Open and shut the list of quests, and of what the member carries |
