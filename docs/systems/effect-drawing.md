@@ -899,7 +899,11 @@ What is not done:
   launches](effect-launching.md#the-kinds-that-nothing-launches), kinds 39 and 51 to 55
   among them.
 - Of the Steam release, the routines of the missiles, the streams, the clouds, the beams and
-  the lightning were not compared, nor what gives a status or a harm its kind. Those of the
+  the lightning were not compared, nor what gives a status or a harm its kind. One
+  difference was seen in them: a routine of its flights (`005420f0`) asks, for the kinds
+  with bit 1 in a table by kind (`006e1cb0`), whether the place is in water or lava
+  (`0041c980`). Nothing in the Collector's Edition's effects asks what a point is in
+  (`00405470`). Those of the
   effects on a creature were: the models (`005442c0`, `00544890`, `00543ca0`, `00543b70`),
   the sockets (`00542880`, `005427b0`, `0055f890`), kind 30 (`00544a10`, `00544bf0`), kinds
   60 to 65 (`00544c50`, `00544d50`), the rings that rise (`00544e30`, `005451e0`), the

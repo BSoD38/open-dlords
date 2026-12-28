@@ -314,6 +314,19 @@
 
 - [ ] Per-feature switches between Collector's Edition and Steam rules, UI, levelling and
       content
+- [ ] Fixes for what is broken, janky or awkward to play in the original, each a setting of
+      its own that is off unless the player turns it on. Of two kinds. The first is what
+      the Collector's Edition has wrong and the Steam release put right: the fix is the
+      Steam release's rule, read from its routines, which a player of the Collector's
+      Edition can then turn on by itself. The second is what both releases have wrong: the
+      fix is our own, and its page says what the original does and what the setting does
+      in its place. A candidate is written down here as the reading comes across it. To
+      weigh among what the Steam release does otherwise, as it was not settled which of it
+      is a fix: turning by the keys at once and not eased, and a lift that looks for its
+      rider from 1 level unit above the feet to 32 below, not 4 below
+      ([systems/party-movement.md](systems/party-movement.md#the-steam-release),
+      [systems/scene-logic.md](systems/scene-logic.md#the-steam-release)). Of the second
+      kind so far: the door that crushes again and again, below
 - [ ] A view distance on the overworld longer than the game's, off unless the player asks
       for it: the viewer can already draw the ground and the water to any distance, with the
       fog stretched as far

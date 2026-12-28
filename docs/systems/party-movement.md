@@ -98,7 +98,9 @@ factor of e in half a second.
 Lava holds a member up: it stands 16 over the surface. Lava is a leaf of contents −5 for
 the game, and [no level has one](../formats/level.md#leaf). The routines that ask for such a
 leaf hold the body up and stop its fall (`005419f0`), mark it as in a liquid (`0048f570`)
-and give the leader a sound of its own (`00490760`); none of them hurts.
+and give the leader a sound of its own (`00490760`); none of them hurts. A creature that
+lava holds up is drawn lower by half of its height, which it eases down to (`00497f80`,
+`0049a4a0`; the draw routine `0048e030` adds the number to its height).
 
 The lava of `dungc193` and `KhadsChamber34` is water to the game: two pools 384 and 768
 units deep in the first, and two of 1,024 and 1,536 in the second. A member wades or swims
@@ -107,6 +109,15 @@ being in it: no area of the segment lies over a pool, no object is placed in or 
 and no trigger of the segment runs an event that harms. What is left is what any water
 does. A member whose head is under and whose breath is gone loses hit points every four
 seconds (`00496ac0`).
+
+In the Steam release that lava is water too. Its level files are those of the
+Collector's Edition byte for byte, and so are the five scene tables of segment 50, which
+has both levels. Its routines ask for a leaf of lava in the same places and do the same
+there, with the same numbers but one: `00575b10` holds the body up, `004a6940` and `004a6b20` say
+what liquid a creature is in, `004af370` picks the leader's sound, `004b1470` and
+`004b3ab0` ease the creature lower, and `004ac530` is the breath under water. The last
+differs in one number: where the head is goes by the leader's look over 248, not over 256,
+as [its look](#the-steam-release) reaches 248.
 
 ## Collisions
 
@@ -254,8 +265,9 @@ numbers for the same `C`. It also takes a member up to a creature that it is tol
 and eases the camera, in the routine of the speeds.
 
 Not set beside each other: the speed of a jump from a run, the heights of a step, the test
-of the walls, the test of the water, the slope of the overworld, and what the Steam release
-does with a member that goes sideways, which looks like turning its body to run that way.
+of the walls, how deep the water is where a member starts to swim, the slope of the
+overworld, and what the Steam release does with a member that goes sideways, which looks
+like turning its body to run that way. [What a liquid does](#in-water) was: the same.
 
 ## Open points
 
