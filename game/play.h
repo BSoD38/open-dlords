@@ -10,6 +10,7 @@
 #include "engine/data/save.h"
 #include "engine/render/device.h"
 #include "engine/render/targets.h"
+#include "engine/rules/making.h"
 #include "engine/scene/level_scene.h"
 #include "engine/scene/overworld_scene.h"
 #include "engine/simulation/party_member.h"
@@ -86,6 +87,9 @@ public:
     void ask(const std::string& topic);
     void end_talk();
     std::vector<Aside> asides() const;
+    // Where a place of the world is in a picture as wide as `aspect` times its height, from 0 at
+    // the left and the top to 1. Nothing for one that is not in it.
+    std::optional<glm::vec2> on_screen(const odl::formats::Vec3& place, float aspect) const;
     // The quest that a character has shown the leader since this was last asked.
     std::optional<std::int32_t> take_shown_quest() { return std::exchange(shown_quest_, std::nullopt); }
     // Refuses a level that no segment has.
@@ -97,6 +101,8 @@ public:
     const odl::data::Character& character() const { return character_; }
     // Another in its place, where it stands. The segment begins anew, as when a game is loaded.
     void play_as(odl::data::Character character);
+    // One that is made as a new game makes it. Throws std::out_of_range for a race that there is not.
+    void play_as(const odl::rules::Choice& choice);
     // To be called inside the render pass, once per frame.
     void draw(VkCommandBuffer commands, VkExtent2D extent);
     odl::render::Colour clear_colour() const;
@@ -141,6 +147,7 @@ private:
     // In the units of the scene that is on show, from world units.
     float scene_units() const;
     glm::dvec3 camera_position() const;
+    odl::scene::Camera view(float aspect) const;
 
     const odl::render::Device& device_;
     const VkRenderPass render_pass_;

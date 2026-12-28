@@ -42,6 +42,24 @@ if(ODL_BUILD_VIEWER)
         FIND_PACKAGE_ARGS 3.1 CONFIG
     )
     FetchContent_MakeAvailable(VulkanMemoryAllocator)
+    FetchContent_Declare(imgui
+        GIT_REPOSITORY https://github.com/ocornut/imgui.git
+        GIT_TAG v1.93.1
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(imgui)
+    # Dear ImGui has no build files of its own. Its headers are system headers, so that its code
+    # is not held to this project's warnings.
+    add_library(odl_imgui STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp
+    )
+    target_include_directories(odl_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+    target_link_libraries(odl_imgui PUBLIC Vulkan::Vulkan SDL3::SDL3)
 endif()
 
 add_subdirectory(engine)

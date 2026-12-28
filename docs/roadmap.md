@@ -7,7 +7,7 @@
 - **C++20**, CMake, SDL3 for windowing and input, Vulkan for rendering (MoltenVK on macOS),
   OpenAL Soft or miniaudio for sound.
 - **Established libraries** for low-level work, such as the Vulkan Memory Allocator for GPU
-  memory, in place of code of our own.
+  memory, in place of code of our own. Dear ImGui draws the windows of developers' tools.
 - **Platforms.** Windows, macOS and Linux are first-class. Console homebrew and other
   unofficial ports are bonuses once everything else is complete.
 - **Layering.** Data, rules and rendering stay separate, so a ruleset (Collector's Edition
@@ -325,7 +325,9 @@
 - [ ] Script VM, dialogue, quests, inventory. The characters talk with the member that is
       played: messages, topics, items given and taken, quest values
       ([systems/npc-scripts.md](systems/npc-scripts.md#what-the-code-here-does))
-- [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe)
+- [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe). Until
+      then the game program has [plain windows](systems/party-movement.md#the-windows) for a
+      new member, a conversation, the quests and what is carried
 - [ ] Audio and video playback
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.

@@ -3,7 +3,6 @@
 #include "engine/camera/perspective.h"
 #include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
-#include "engine/rules/making.h"
 #include "engine/scene/view.h"
 #include "engine/simulation/collision.h"
 
@@ -259,6 +258,10 @@ void Play::play_as(data::Character character) {
     load(here);
 }
 
+void Play::play_as(const rules::Choice& choice) {
+    play_as(rules::new_character(game_.tables.character_rules, steam_release_, choice, random_));
+}
+
 float Play::scene_units() const { return level_ != nullptr ? level_units_per_world_unit : 1.0F; }
 
 glm::dvec3 Play::camera_position() const {
@@ -423,16 +426,28 @@ void Play::use_what_is_ahead() {
 
 void Play::move_doors() { simulation().open_doors(!simulation().doors().are_open()); }
 
-void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
-    const float aspect = platform::aspect(extent);
+scene::Camera Play::view(float aspect) const {
     const float farthest = level_ != nullptr ? farthest_in_a_level : static_cast<float>(overworld_->view_distance);
     const auto ahead = camera_.ahead();
-    const scene::Camera camera{
-        render::ModelRenderer::perspective(
-            camera::vertical_field_of_view(steam_release_ ? camera::steam_zoom : camera::collectors_zoom, aspect),
-            aspect, nearest * scene_units(), farthest * scene_units()) *
-            glm::lookAtLH(glm::vec3(0.0F), glm::vec3(ahead.x, ahead.y, ahead.z), glm::vec3(0.0F, 1.0F, 0.0F)),
-        camera_position()};
+    return {render::ModelRenderer::perspective(
+                camera::vertical_field_of_view(steam_release_ ? camera::steam_zoom : camera::collectors_zoom, aspect),
+                aspect, nearest * scene_units(), farthest * scene_units()) *
+                glm::lookAtLH(glm::vec3(0.0F), glm::vec3(ahead.x, ahead.y, ahead.z), glm::vec3(0.0F, 1.0F, 0.0F)),
+            camera_position()};
+}
+
+std::optional<glm::vec2> Play::on_screen(const Vec3& place, float aspect) const {
+    const auto camera = view(aspect);
+    const auto from_camera = glm::dvec3(place.x, place.y, place.z) * static_cast<double>(scene_units()) - camera.position;
+    const auto clip = camera.view_projection * glm::vec4(glm::vec3(from_camera), 1.0F);
+    if (clip.w <= 0.0F || std::abs(clip.x) > clip.w || std::abs(clip.y) > clip.w) {
+        return std::nullopt;
+    }
+    return glm::vec2(clip.x, clip.y) / clip.w * 0.5F + 0.5F;
+}
+
+void Play::draw(VkCommandBuffer commands, VkExtent2D extent) {
+    const auto camera = view(platform::aspect(extent));
     const auto& movement = leader().movement;
     const scene::LightBearer bearer{movement.drawn_feet() * scene_units(), radians(movement.heading())};
     if (level_ != nullptr) {

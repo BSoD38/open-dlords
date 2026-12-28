@@ -1,10 +1,12 @@
 #include "controls.h"
 #include "play.h"
+#include "ui.h"
 
 #include "engine/data/save.h"
 #include "engine/formats/image.h"
 #include "engine/formats/io.h"
 #include "engine/formats/text.h"
+#include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
 
 #include <algorithm>
@@ -17,6 +19,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace odl;
@@ -39,7 +42,8 @@ struct Options {
 int usage() {
     std::cerr << "usage: open-dlords <game-dir> [options]\n\n"
                  "Plays the game that is installed in <game-dir>: so far, one member of the party walks\n"
-                 "about on the overworld or in a level. A new game starts with a human Fighter.\n\n"
+                 "about on the overworld or in a level, and talks with the characters there. A new game\n"
+                 "asks who the member is.\n\n"
                  "  --load <file>         Go on from a saved game: one of this program, or one of the game's\n"
                  "                        own, of which it takes the member that is played, the place, the\n"
                  "                        hour and the state flags.\n"
@@ -60,7 +64,8 @@ int usage() {
                  "End to have the camera nearer or farther, Escape to leave. The mouse turns and looks up\n"
                  "and down, and round the leader with Ctrl held; its wheel has the camera nearer or farther\n"
                  "and its left button uses what is ahead. F opens and shuts the doors of a level. F5\n"
-                 "saves the game and F9 goes back to where it was saved.\n\n"
+                 "saves the game and F9 goes back to where it was saved. L shows the quests and I what\n"
+                 "the member carries. Escape shuts a window or ends a conversation before it leaves.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release.\n";
     return 2;
@@ -162,7 +167,13 @@ int play(const Options& options) {
         platform::save_dir() / (game.install.is_steam_release() ? "quick-steam.json" : "quick-collectors.json");
     Controls controls(
         data::Settings::parse(formats::read_file(options.import_dir / data::Settings::file_name)));
-    SDL_SetWindowRelativeMouseMode(window.handle, true);
+    platform::Overlay overlay(window.handle, device, target.render_pass());
+    Ui ui(game);
+    if (!start.save) {
+        ui.make_a_member();
+    }
+    // The mouse turns the leader, unless a window has it.
+    bool mouse_is_free = true;
 
     std::uint64_t shown = 0;
     Uint64 last = SDL_GetTicksNS();
@@ -171,6 +182,10 @@ int play(const Options& options) {
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
                 target.resize(window.pixels());
+            }
+            overlay.handle(event);
+            if (ui.handle(event, play)) {
+                continue;
             }
             switch (controls.handle(event)) {
             case Controls::Command::Use:
@@ -200,8 +215,18 @@ int play(const Options& options) {
         const float passed = std::min(static_cast<float>(now - last) * 1e-9F, longest_frame);
         last = now;
         play.advance(passed, controls.take(passed));
+        overlay.begin_frame();
+        ui.show(play);
+        if (std::exchange(mouse_is_free, ui.is_open()) != ui.is_open()) {
+            SDL_SetWindowRelativeMouseMode(window.handle, !mouse_is_free);
+            controls.let_go();
+        }
         const bool drawn = target.render(
-            [&](VkCommandBuffer commands, VkExtent2D extent) { play.draw(commands, extent); }, play.clear_colour());
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                play.draw(commands, extent);
+                overlay.draw(commands);
+            },
+            play.clear_colour());
         if (!drawn) {
             SDL_Delay(20);
         }

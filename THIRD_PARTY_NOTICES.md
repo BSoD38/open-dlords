@@ -1,8 +1,9 @@
 # Third-party notices
 
-open-dlords contains no third-party code. What is built from it does, two libraries that
-CMake brings in: the [Vulkan Memory Allocator](#vulkan-memory-allocator) in the renderer, and
-[JSON for Modern C++](#json-for-modern-c) wherever the engine's settings are read.
+open-dlords contains no third-party code. What is built from it does, three libraries that
+CMake brings in: the [Vulkan Memory Allocator](#vulkan-memory-allocator) in the renderer,
+[JSON for Modern C++](#json-for-modern-c) wherever the engine's settings are read, and
+[Dear ImGui](#dear-imgui) in the game and the viewer.
 
 The decoders for the two packings of Granny files,
 `engine/formats/gr2_oodle0.cpp` and `engine/formats/gr2_oodle1.cpp`, were written for
@@ -115,6 +116,38 @@ installed one or fetches version 3.12.0, and compiles it into the engine's data 
 MIT License
 
 Copyright (c) 2013-2025 Niels Lohmann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Dear ImGui
+
+<https://github.com/ocornut/imgui>
+
+It draws windows over a frame: the tools of developers, and what the game shows the player
+until it has an interface of its own. It is not in this repository: CMake fetches version
+1.93.1, and compiles it into the game and the viewer with its backends for SDL 3 and Vulkan.
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2014-2026 Omar Cornut
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

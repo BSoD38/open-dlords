@@ -1,0 +1,289 @@
+#include "ui.h"
+
+#include "engine/formats/string_table.h"
+#include "engine/formats/text.h"
+#include "engine/formats/text_pak.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <exception>
+#include <string_view>
+
+using namespace odl;
+
+namespace {
+
+// The strings of D6STRING.DAT that name the races, the classes, the sexes and the heraldries.
+constexpr std::uint32_t first_race = 1300;
+constexpr std::uint32_t first_class = 1400;
+constexpr std::uint32_t first_sex = 1500;
+constexpr std::uint32_t first_heraldry = 2400;
+// What a new member can be of them: docs/systems/character-growth.md.
+constexpr std::uint8_t races_offered = 7;
+constexpr std::uint8_t classes_offered = 4;
+constexpr std::uint8_t heraldries_offered = 5;
+// The text pak has ten numbers for each quest from here: its title, and in the Steam release
+// what is to be done two after that.
+constexpr std::uint32_t first_quest_text = 10000;
+constexpr std::uint32_t texts_of_a_quest = 10;
+constexpr std::uint32_t task_of_a_quest = 2;
+constexpr std::int8_t quest_open = 1;
+
+constexpr float aside_width = 360.0F;
+constexpr float aside_padding = 6.0F;
+constexpr ImGuiWindowFlags in_its_place = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
+                                          ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
+
+// A text pak marks its texts: `@` begins a paragraph, `]` a line, and `%` is around a title.
+std::string unmarked(std::string_view text) {
+    std::string plain;
+    for (const char letter : text) {
+        if (letter == '@' || letter == ']') {
+            plain += plain.empty() ? "" : "\n";
+        } else if (letter != '%') {
+            plain += letter;
+        }
+    }
+    return plain;
+}
+
+template <typename Table>
+std::map<std::uint32_t, std::string> names_in(const Game& game, std::string_view file) {
+    std::map<std::uint32_t, std::string> names;
+    try {
+        for (const auto& entry : Table::parse(game.install.read(file)).entries) {
+            names[entry.id] = unmarked(formats::utf8_of(entry.text));
+        }
+    } catch (const std::exception& error) {
+        game.install.report("the windows have numbers for names: " + std::string(error.what()));
+    }
+    return names;
+}
+
+std::string name_of(const std::map<std::uint32_t, std::string>& names, std::uint32_t number) {
+    const auto found = names.find(number);
+    return found != names.end() ? found->second : "#" + std::to_string(number);
+}
+
+// A choice among things that the game names one after another.
+void choose(const char* label, std::uint8_t& chosen, std::uint8_t first, std::uint8_t count,
+            const std::map<std::uint32_t, std::string>& names, std::uint32_t first_name) {
+    if (!ImGui::BeginCombo(label, name_of(names, first_name + chosen).c_str())) {
+        return;
+    }
+    for (auto one = first; one < first + count; ++one) {
+        if (ImGui::Selectable(name_of(names, first_name + one).c_str(), one == chosen)) {
+            chosen = one;
+        }
+    }
+    ImGui::EndCombo();
+}
+
+bool has_women(std::uint8_t race) { return data::party_body(race, true) != data::party_body(race, false); }
+
+} // namespace
+
+Ui::Ui(const Game& game)
+    : strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
+      items_(names_in<formats::StringTable>(game, "iname.dat")),
+      monsters_(names_in<formats::StringTable>(game, "mname.dat")),
+      quests_(names_in<formats::TextPak>(game, game.install.is_steam_release() ? "QUESTTEXT.PAK" : "TEXTPAK.000")) {}
+
+bool Ui::handle(const SDL_Event& event, Play& play) {
+    const bool was_open = is_open();
+    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !ImGui::GetIO().WantTextInput) {
+        const auto key = event.key.scancode;
+        const auto asked_for = key == SDL_SCANCODE_L ? Window::Quests : key == SDL_SCANCODE_I ? Window::Items : Window::None;
+        if (key == SDL_SCANCODE_ESCAPE && window_ != Window::None) {
+            window_ = Window::None;
+        } else if (key == SDL_SCANCODE_ESCAPE) {
+            play.end_talk();
+        } else if (asked_for != Window::None && window_ != Window::NewMember) {
+            window_ = window_ == asked_for ? Window::None : asked_for;
+            return true;
+        }
+    }
+    switch (event.type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+    case SDL_EVENT_TEXT_INPUT:
+    case SDL_EVENT_MOUSE_MOTION:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+    case SDL_EVENT_MOUSE_WHEEL: return was_open;
+    default: return false;
+    }
+}
+
+void Ui::show(Play& play) {
+    if (play.take_shown_quest() && window_ == Window::None) {
+        window_ = Window::Quests;
+    }
+    const auto* talk = play.talk();
+    talks_ = talk != nullptr;
+    show_asides(play);
+    if (talk != nullptr) {
+        show_talk(*talk, play);
+    } else {
+        lines_shown_ = 0;
+    }
+    switch (window_) {
+    case Window::NewMember: show_new_member(play); break;
+    case Window::Quests: show_quests(play.character()); break;
+    case Window::Items: show_items(play.character()); break;
+    case Window::None: break;
+    }
+}
+
+void Ui::show_new_member(Play& play) {
+    const auto& display = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({display.x / 2.0F, display.y / 2.0F}, ImGuiCond_Always, {0.5F, 0.5F});
+    ImGui::Begin("A new member of the party", nullptr, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::PushItemWidth(240.0F);
+    ImGui::InputText("Name", name_.data(), name_.size());
+    choose("Race", choice_.race, 0, races_offered, strings_, first_race);
+    ImGui::BeginDisabled(!has_women(choice_.race));
+    if (ImGui::RadioButton(name_of(strings_, first_sex).c_str(), !choice_.woman)) {
+        choice_.woman = false;
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton(name_of(strings_, first_sex + 1).c_str(), choice_.woman)) {
+        choice_.woman = true;
+    }
+    ImGui::EndDisabled();
+    choose("Class", choice_.first_class, 1, classes_offered, strings_, first_class);
+    choose("Heraldry", choice_.heraldry, 0, heraldries_offered, strings_, first_heraldry);
+    ImGui::PopItemWidth();
+    ImGui::Spacing();
+    if (ImGui::Button("Play")) {
+        auto choice = choice_;
+        choice.name = name_.front() != '\0' ? name_.data() : play.character().name;
+        choice.woman = choice.woman && has_women(choice.race);
+        play.play_as(choice);
+        window_ = Window::None;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Play as a human Fighter")) {
+        window_ = Window::None;
+    }
+    ImGui::End();
+}
+
+void Ui::show_talk(const Play::Talk& talk, Play& play) {
+    const auto& display = ImGui::GetIO().DisplaySize;
+    const auto& style = ImGui::GetStyle();
+    ImGui::SetNextWindowPos({display.x / 2.0F, display.y - 16.0F}, ImGuiCond_Always, {0.5F, 1.0F});
+    ImGui::SetNextWindowSize({std::min(display.x - 32.0F, 760.0F), display.y * 0.45F}, ImGuiCond_Always);
+    const auto who = monsters_.find(talk.kind);
+    ImGui::Begin(((who != monsters_.end() ? who->second : "A conversation") + "###talk").c_str(), nullptr, in_its_place);
+
+    ImGui::BeginChild("said", {0.0F, -3.0F * ImGui::GetFrameHeightWithSpacing()}, ImGuiChildFlags_Borders);
+    for (const auto& line : talk.said) {
+        ImGui::TextWrapped("%s", line.c_str());
+        ImGui::Spacing();
+    }
+    if (std::exchange(lines_shown_, talk.said.size()) != talk.said.size()) {
+        ImGui::SetScrollHereY(1.0F);
+    }
+    ImGui::EndChild();
+
+    if (talk.more_to_read) {
+        if (ImGui::Button("Continue") || ImGui::IsKeyPressed(ImGuiKey_Space, false) ||
+            ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
+            play.read_on();
+        }
+    } else {
+        const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        for (std::size_t i = 0; i < talk.topics.size(); ++i) {
+            const auto& topic = talk.topics[i];
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::PushStyleColor(ImGuiCol_Text, style.Colors[topic.asked ? ImGuiCol_TextDisabled : ImGuiCol_Text]);
+            if (ImGui::Button(topic.text.c_str())) {
+                play.ask(topic.text);
+            }
+            ImGui::PopStyleColor();
+            ImGui::PopID();
+            if (i + 1 < talk.topics.size()) {
+                const float next = ImGui::CalcTextSize(talk.topics[i + 1].text.c_str()).x + 2.0F * style.FramePadding.x;
+                if (ImGui::GetItemRectMax().x + style.ItemSpacing.x + next < right) {
+                    ImGui::SameLine();
+                }
+            }
+        }
+    }
+    ImGui::SetCursorPosY(ImGui::GetWindowHeight() - ImGui::GetFrameHeightWithSpacing() - style.WindowPadding.y / 2.0F);
+    if (ImGui::Button("Goodbye")) {
+        play.end_talk();
+    }
+    ImGui::End();
+}
+
+void Ui::show_quests(const data::Character& member) {
+    bool open = true;
+    ImGui::SetNextWindowSize({520.0F, 360.0F}, ImGuiCond_Appearing);
+    ImGui::Begin("Quests", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+    bool any = false;
+    for (std::uint32_t quest = 0; quest < member.quests.size(); ++quest) {
+        const auto value = member.quests[quest];
+        if (value == 0) {
+            continue;
+        }
+        any = true;
+        const auto title = first_quest_text + texts_of_a_quest * quest;
+        if (value != quest_open) {
+            ImGui::TextDisabled("%s (%d)", name_of(quests_, title).c_str(), value);
+            continue;
+        }
+        ImGui::TextWrapped("%s", name_of(quests_, title).c_str());
+        if (const auto task = quests_.find(title + task_of_a_quest); task != quests_.end()) {
+            ImGui::Indent();
+            ImGui::TextWrapped("%s", task->second.c_str());
+            ImGui::Unindent();
+        }
+    }
+    if (!any) {
+        ImGui::TextDisabled("None yet.");
+    }
+    ImGui::End();
+    window_ = open ? window_ : Window::None;
+}
+
+void Ui::show_items(const data::Character& member) {
+    bool open = true;
+    ImGui::SetNextWindowSize({360.0F, 300.0F}, ImGuiCond_Appearing);
+    ImGui::Begin((member.name + " carries###items").c_str(), &open,
+                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
+    for (const auto& carried : member.carried) {
+        ImGui::Text("%d x %s%s", carried.amount, name_of(items_, static_cast<std::uint32_t>(carried.item)).c_str(),
+                    carried.worn ? " (worn)" : "");
+    }
+    if (member.carried.empty()) {
+        ImGui::TextDisabled("Nothing.");
+    }
+    ImGui::Separator();
+    ImGui::Text("Gold: %d", member.gold);
+    ImGui::End();
+    window_ = open ? window_ : Window::None;
+}
+
+void Ui::show_asides(const Play& play) const {
+    const auto& display = ImGui::GetIO().DisplaySize;
+    if (display.y <= 0.0F) {
+        return;
+    }
+    auto* behind = ImGui::GetBackgroundDrawList();
+    for (const auto& aside : play.asides()) {
+        const auto at = play.on_screen(aside.above, display.x / display.y);
+        if (!at) {
+            continue;
+        }
+        const auto size = ImGui::CalcTextSize(aside.text.c_str(), nullptr, false, aside_width);
+        const ImVec2 corner{at->x * display.x - size.x / 2.0F, at->y * display.y - size.y - 2.0F * aside_padding};
+        behind->AddRectFilled({corner.x - aside_padding, corner.y - aside_padding},
+                              {corner.x + size.x + aside_padding, corner.y + size.y + aside_padding},
+                              IM_COL32(0, 0, 0, 170), 4.0F);
+        behind->AddText(ImGui::GetFont(), ImGui::GetFontSize(), corner, IM_COL32_WHITE, aside.text.c_str(), nullptr,
+                        aside_width);
+    }
+}

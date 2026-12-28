@@ -332,12 +332,12 @@ A member without one has nothing, and nothing is kept of them.
 - `setfade` makes the character unseen or seen at once: it is not drawn, is in nobody's way
   and cannot be spoken to while unseen.
 
-The game shows the lines and the topics in [a window of its
-own](party-movement.md#the-game-program). Still passed over: `qa` and `priorityqa`, whose
-questions wait for ever, `enablelexiop` and `disablelexiop`, gold, trade and training, what a
-script does to the member's body and classes, `equipitem`, and every instruction about
-another creature. Nothing of a script's state is in a [saved
-game](../formats/engine-saves.md) yet: a segment begins anew when the party comes to it.
+The game shows the lines and the topics in [a window](party-movement.md#the-windows). Still
+passed over: `qa` and `priorityqa`, whose questions wait for ever, `enablelexiop` and
+`disablelexiop`, gold, trade and training, what a script does to the member's body and
+classes, `equipitem`, and every instruction about another creature. Nothing of a script's
+state is in a [saved game](../formats/engine-saves.md) yet: a segment begins anew when the
+party comes to it.
 
 ## Not yet known
 

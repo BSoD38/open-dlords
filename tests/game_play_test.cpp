@@ -2,10 +2,14 @@
 #include "installs.h"
 
 #include "engine/importer/settings_import.h"
+#include "engine/platform/overlay.h"
+#include "engine/platform/window.h"
 #include "game/controls.h"
 #include "game/play.h"
+#include "game/ui.h"
 
 #include <doctest/doctest.h>
+#include <imgui.h>
 
 #include <algorithm>
 #include <array>
@@ -43,6 +47,21 @@ SDL_Event mouse(float right, float down) {
 }
 
 constexpr float frame = 1.0F / 60.0F;
+
+// Has the leader stand in front of the character with a script, facing it.
+void stand_before(Play& play, std::int32_t script) {
+    const auto actors = std::as_const(play).simulation().actors();
+    const auto whom = std::ranges::find_if(actors, [&](const auto& actor) {
+        return actor.life.script() != nullptr && actor.life.script()->number() == script;
+    });
+    REQUIRE(whom != actors.end());
+    const float faces = whom->creature.heading * 6.2831853F / 1024.0F;
+    auto save = play.save();
+    save.members.front().position =
+        whom->creature.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 900.0F;
+    save.members.front().heading = std::fmod(whom->creature.heading + 512.0F, 1024.0F);
+    play.load(save);
+}
 
 } // namespace
 
@@ -325,6 +344,13 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         elf.quests[83] = 1;
         elf.acquaintances[37].flags = 2;
         const auto feet = play->leader().movement.feet();
+        play->play_as(rules::Choice{"Brom", 2, false, 4, 3});
+        CHECK(play->character().name == "Brom");
+        CHECK(play->character().classes.front() == 4);
+        CHECK(play->character().heraldries == 8);
+        CHECK(play->leader().body() == 49);
+        CHECK_THROWS_AS(play->play_as(rules::Choice{"Nobody", 8}), std::out_of_range);
+        CHECK(play->character().name == "Brom");
         play->play_as(elf);
         CHECK(play->character() == elf);
         CHECK(play->leader().body() == 66);
@@ -367,19 +393,8 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
             play->load(save);
             wait();
         };
-        // Has the leader stand in front of the character with a script, and speak to it.
         const auto speak_to = [&](std::int32_t script) {
-            const auto actors = std::as_const(*play).simulation().actors();
-            const auto whom = std::ranges::find_if(actors, [&](const auto& actor) {
-                return actor.life.script() != nullptr && actor.life.script()->number() == script;
-            });
-            REQUIRE(whom != actors.end());
-            const float faces = whom->creature.heading * 6.2831853F / 1024.0F;
-            auto save = play->save();
-            save.members.front().position =
-                whom->creature.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 900.0F;
-            save.members.front().heading = std::fmod(whom->creature.heading + 512.0F, 1024.0F);
-            play->load(save);
+            stand_before(*play, script);
             wait();
             play->use_what_is_ahead();
             wait();
@@ -443,6 +458,99 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
         wait();
         CHECK(play->talk() == nullptr);
         CHECK(sent_away());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the windows over the play scene take the keys while they are open, and give them back") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        // A window that no screen shows: the frames go to a target of their own.
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+        const platform::Sdl sdl;
+        const std::unique_ptr<SDL_Window, void (*)(SDL_Window*)> window(
+            SDL_CreateWindow("", 640, 360, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
+        REQUIRE(window != nullptr);
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {640, 360});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        platform::Overlay overlay(window.get(), *graphics, target.render_pass());
+        Ui ui(game);
+        Controls controls{data::Settings()};
+        // As the game program has it: a window takes an event before the game does.
+        const auto taken = [&](SDL_Scancode scancode, bool down = true) {
+            auto event = key(scancode, down);
+            event.key.windowID = SDL_GetWindowID(window.get());
+            event.key.key = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
+            overlay.handle(event);
+            const bool by_a_window = ui.handle(event, *play);
+            if (!by_a_window) {
+                controls.handle(event);
+            }
+            return by_a_window;
+        };
+        // Gives the number of windows on show.
+        const auto shown_after = [&](int frames) {
+            for (int i = 0; i < frames; ++i) {
+                play->advance(frame, controls.take(frame));
+                overlay.begin_frame();
+                ui.show(*play);
+                target.render(
+                    [&](VkCommandBuffer commands, VkExtent2D extent) {
+                        play->draw(commands, extent);
+                        overlay.draw(commands);
+                    },
+                    play->clear_colour());
+            }
+            return ImGui::GetIO().MetricsRenderWindows;
+        };
+        CHECK(!ui.is_open());
+        CHECK(shown_after(1) == 0);
+
+        ui.make_a_member();
+        CHECK(ui.is_open());
+        CHECK(shown_after(2) > 0);
+        CHECK(taken(SDL_SCANCODE_W));
+        CHECK(!controls.take(frame).steering.forward);
+        CHECK(taken(SDL_SCANCODE_L));
+        CHECK(taken(SDL_SCANCODE_ESCAPE));
+        CHECK(!ui.is_open());
+        CHECK(shown_after(1) == 0);
+        CHECK(!taken(SDL_SCANCODE_W));
+        CHECK(controls.take(frame).steering.forward);
+        CHECK(!taken(SDL_SCANCODE_W, false));
+
+        for (const auto opens : {SDL_SCANCODE_L, SDL_SCANCODE_I}) {
+            CAPTURE(opens);
+            CHECK(taken(opens));
+            CHECK(ui.is_open());
+            CHECK(shown_after(2) > 0);
+            CHECK(taken(opens));
+            CHECK(!ui.is_open());
+            CHECK(shown_after(1) == 0);
+        }
+
+        // A conversation opens its window by itself. Space reads on, and Escape ends it.
+        stand_before(*play, 37);
+        shown_after(3);
+        play->use_what_is_ahead();
+        CHECK(shown_after(3) > 0);
+        CHECK(ui.is_open());
+        REQUIRE(play->talk() != nullptr);
+        CHECK(play->talk()->more_to_read);
+        CHECK(taken(SDL_SCANCODE_SPACE));
+        CHECK(taken(SDL_SCANCODE_SPACE, false));
+        shown_after(4);
+        REQUIRE(play->talk() != nullptr);
+        CHECK(!play->talk()->more_to_read);
+        CHECK(!play->leader().movement.in_the_air());
+        CHECK(taken(SDL_SCANCODE_ESCAPE));
+        CHECK(shown_after(4) == 0);
+        CHECK(play->talk() == nullptr);
+        CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
     }
 }

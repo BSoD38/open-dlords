@@ -88,7 +88,7 @@ Controls::Command Controls::handle(const SDL_Event& event) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         return event.button.button == SDL_BUTTON_LEFT ? Command::Use : Command::None;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-        held_ = {};
+        let_go();
         return Command::None;
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:

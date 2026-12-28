@@ -21,7 +21,7 @@ The viewer is built with the rest when CMake finds what it needs:
 - SDL 3
 - GLM
 
-CMake fetches the Vulkan Memory Allocator itself, unless one is installed.
+CMake fetches the Vulkan Memory Allocator itself, unless one is installed, and Dear ImGui.
 
 Without them CMake says that the viewer is left out and builds everything else. Pass
 `-DODL_BUILD_VIEWER=OFF` to leave it out on purpose. On macOS, Vulkan is MoltenVK.
@@ -701,6 +701,7 @@ written there too, once, and are the player's from then on.
 | `odl::model::wind_at`, `leaf_sway_at` | The wind in the leaves at a time: how far they roll and the phase of their sway |
 | `odl::formats::alpha_tested_mip_levels` | The mip levels of an alpha-tested texture, each passing the alpha test over as large a share as the base level |
 | `odl::render::Device`, `OffscreenTarget`, `WindowTarget` | Vulkan: a device, an offscreen render target, a window's swapchain. GPU memory is sub-allocated from large blocks by the Vulkan Memory Allocator. Uploads are recorded and submitted with the next frame, without a wait, and a buffer or an image that is released lives until the GPU has finished with it. Depth is reversed: 1 at the near plane and 0 at the far one, so that a float depth buffer stays precise far away. The projection of `ModelRenderer::perspective` has it so |
+| `odl::platform::Overlay` | Dear ImGui over what a window shows: its context, fed with SDL's events and drawn in the render pass of a frame. For debug windows, and for [what the game shows the player](systems/party-movement.md#the-windows) until it has an interface |
 | `odl::render::ModelRenderer` | Draws one `Drawable` or many, any number of instances of each with their world transforms, with the game's passes and states, and each in its own lights or in the view's sun, summed as the game's shaders sum them. Skins on the GPU, each instance in a pose of its own. Culls the instances outside a `Frustum`, draws the others front to back by their `DepthSlices`, and instances the rigid meshes and the leaves of a model |
 | `odl::assets::Install`, `Tables` | The files of an installed game, found without regard to case, and its tables, those that the importer writes and those of its own files |
 | `odl::assets::ModelLibrary`, `LevelLibrary`, `EffectTextures` | The models of a game with their textures and animations, its levels as a segment has them or by name, and the textures of its effects |

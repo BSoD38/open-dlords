@@ -247,7 +247,28 @@ has these besides:
 | Left button | Uses what is ahead, or speaks to who is there |
 | F | Opens or shuts the doors of the level, all of them |
 | F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what was saved |
-| Escape | Leaves |
+| L, I | Open and shut the list of quests, and of what the member carries |
+| Escape | Shuts a window or ends a conversation, and leaves when there is none |
+
+### The windows
+
+The game's own interface is not made yet. In its place the program has plain windows, in
+English, that take nothing from it:
+
+- **A new member.** A game that is not loaded begins with the choice of a name, a race, a
+  sex where the race has two, one of the first four classes and one of the first five
+  heraldries, or of the human Fighter that is there already. The world goes on behind it.
+- **A conversation** opens when a character has something to say to the member: what it has
+  said, then *Continue* (Space or Enter) while there is more to read, or the topics that the
+  member can ask about, those asked before in grey, and *Goodbye*.
+- **The quests** that have a value, with the text that the Steam release has for each, and
+  those whose value is not 1 in grey with it. A script that shows a quest opens the list.
+- **What the member carries**, with its gold.
+- What a character says over its head stays there for five seconds.
+
+While a window is open it has the mouse and the keys, and the leader stands. They are drawn
+with Dear ImGui by `odl::platform::Overlay`, which the debug windows of the programs are to
+share.
 
 The [events](scene-logic.md#going-elsewhere) take the party from level to level, into
 another segment and to the overworld and back: through the door of an inn that it uses, or

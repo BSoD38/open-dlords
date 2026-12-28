@@ -30,6 +30,8 @@ public:
     };
     // What the last `seconds` are to bring.
     Input take(float seconds);
+    // No key is held any more, as far as it knows: something else has the keys.
+    void let_go() { held_ = {}; }
 
 private:
     enum class Action : std::uint8_t {

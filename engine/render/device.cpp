@@ -166,7 +166,7 @@ void Device::make_instance(const DeviceOptions& options) {
     VkApplicationInfo application{};
     application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     application.pApplicationName = "open-dlords";
-    application.apiVersion = VK_API_VERSION_1_1;
+    application.apiVersion = api_version;
 
     auto messenger = messenger_info(validation_messages_);
     constexpr auto synchronization = VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT;
@@ -527,7 +527,7 @@ void Device::release_all() const {
 std::vector<std::string> Device::device_names() {
     VkApplicationInfo application{};
     application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    application.apiVersion = VK_API_VERSION_1_1;
+    application.apiVersion = api_version;
     VkInstanceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     info.pApplicationInfo = &application;

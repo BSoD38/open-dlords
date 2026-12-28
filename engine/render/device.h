@@ -47,15 +47,20 @@ struct MemoryUse {
 
 class Device {
 public:
+    // The version of Vulkan that it asks the instance for.
+    static constexpr std::uint32_t api_version = VK_API_VERSION_1_1;
+
     explicit Device(const DeviceOptions& options);
     ~Device();
     Device(const Device&) = delete;
     Device& operator=(const Device&) = delete;
 
+    VkInstance instance() const { return instance_; }
     VkPhysicalDevice physical() const { return physical_; }
     VkDevice handle() const { return device_; }
     VkSurfaceKHR surface() const { return surface_; }
     VkQueue queue() const { return queue_; }
+    std::uint32_t queue_family() const { return queue_family_; }
     VkCommandPool command_pool() const { return command_pool_; }
     // Allocates the memory of buffers and images. Thread-safe.
     VmaAllocator allocator() const { return allocator_; }

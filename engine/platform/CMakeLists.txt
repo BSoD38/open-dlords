@@ -1,6 +1,7 @@
 odl_module(platform
     USES render formats
     SOURCES
+        overlay.cpp
         window.cpp
 )
-target_link_libraries(odl_platform PUBLIC SDL3::SDL3)
+target_link_libraries(odl_platform PUBLIC SDL3::SDL3 odl_imgui)
