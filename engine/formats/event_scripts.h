@@ -43,6 +43,8 @@ struct EventScripts {
         MoveDoor = 47,
         RunTrigger = 55,
         MoveActor = 59,
+        WalkProp = 86,
+        MoveAreaToProp = 95,
         RotateDoor = 105,
         MoveParty = 111,
     };

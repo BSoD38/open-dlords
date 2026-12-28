@@ -336,7 +336,9 @@ segment stay as they were.
 party is: the areas, the specials that wait for deaths, switches with their rings, traps as
 far as their flag, and triggers with their events. Of what an event does it does all that
 concerns flags, the records of the tables and dormant creatures, the waits, the doors of
-opcodes 5, 6, 35, 36, 47 and 105, the moves of opcodes 42, 59 and 111, and of opcode 41 the
+opcodes 5, 6, 35, 36, 47 and 105, the moves of opcodes 42, 59 and 111, the
+[walk](event-instructions.md#objects-that-move) of opcode 86, the
+[area](event-instructions.md#an-area-that-goes-with-a-prop) of opcode 95, and of opcode 41 the
 [change](carried-emitters.md#an-event-changes-a-prop) that shows and hides a prop or starts
 and stops its emitter. Opcode 105 is there for the sake of the whole, as no trigger uses it.
 It passes over every other instruction. What waits is on a queue as in the game, without its limit. What the
@@ -356,10 +358,20 @@ event sends at the speed of that event, alone or with a second door, and the sim
 tells the events when one has arrived. A long frame is run in steps of a thirtieth of a
 second.
 
+A prop on a walk is kept as how far it is from where it was made
+(`SceneEvents::prop_offset`), and the scene that has the prop says where that is. The
+overworld draws a prop that is placed by hand where its walk has it, and has it block there:
+the party goes under a gate that has gone up. A walk does not take the lights and the
+emitters of its prop along. On a level the walk is counted and the prop stays, and as nobody
+says where the props of a level were made, opcode 95 and a walk to a place of the level do
+nothing there. As [a loaded segment begins
+anew](../formats/engine-saves.md#what-the-game-program-does), a prop whose flag is still set
+walks again from where it was made.
+
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 
 Not there: keys, specials about the clock and about items, the disarming of traps, the sounds
-of doors, messages, new monsters and everything else that events do. A door of opcode 47
+of doors and of props, messages, new monsters and everything else that events do. A door of opcode 47
 goes as far as it does in the game at 35 ms a frame, at any frame rate. A creature that an
 event sends to another level stays where it is.
 

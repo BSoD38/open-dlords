@@ -822,6 +822,9 @@ std::size_t LevelScene::prop_count() const {
 }
 
 void LevelScene::show_what_events_say() {
+    // shortcut: a prop that an event sends on a walk stays where the level has it, and nobody
+    // says where the props of a level were made; follow `Simulation::walked_props` as the
+    // overworld does once the party gets to a level that has one.
     for (const auto& [object, shown] : simulation_->take_shown_props()) {
         const auto prop = std::ranges::find(showable_props_, object, &Showable::object);
         if (prop == showable_props_.end()) {

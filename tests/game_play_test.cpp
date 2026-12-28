@@ -462,6 +462,73 @@ RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter o
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up when the goblins attack, and the lever "
+                  "behind it takes the party down there") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
+        // Facing the way from the gate into the hall.
+        const auto go_near = [&](const formats::Vec3& place, bool with_the_attack) {
+            auto save = play->save();
+            save.members.front().position = place;
+            save.members.front().heading = 512.0F;
+            if (with_the_attack) {
+                save.flags.push_back({0, 7, 1});
+            }
+            play->load(save);
+            play->advance(frame, {});
+        };
+        const auto wait = [&] {
+            for (int i = 0; i < 90; ++i) {
+                play->advance(frame, {});
+            }
+        };
+        // Prop 331, and prop 25 on a wall of the hall behind it.
+        const formats::Vec3 gate{1074438.0F, 0.0F, 1352257.0F};
+        const formats::Vec3 lever{1070453.0F, 0.0F, 1332444.0F};
+        const formats::Vec3 outside = gate + formats::Vec3{0.0F, 0.0F, 3000.0F};
+        const auto in_the_gateway = [&] {
+            const auto& leader = play->leader().movement;
+            const auto all = there().obstacles().around(0, leader.body(), {gate.x, leader.feet().y, gate.z},
+                                                        simulation::Walk::highest_step, 0.0F);
+            return std::ranges::count(all, false, &simulation::Obstacle::alive);
+        };
+
+        go_near(outside, false);
+        wait();
+        CHECK(there().prop_offset(331) == formats::Vec3{});
+        CHECK(in_the_gateway() > 0);
+
+        go_near(outside, true);
+        wait();
+        CHECK(there().prop_offset(331) == formats::Vec3{0.0F, 2048.0F, 0.0F});
+        CHECK(in_the_gateway() == 0);
+
+        // A saved game keeps the party on the floor of the hall, which is a prop, far over the ground.
+        const formats::Vec3 by_the_lever = lever + formats::Vec3{0.0F, 0.0F, 1500.0F};
+        const auto roof = there().obstacles().surface_at(by_the_lever.x, by_the_lever.z, 0.0F);
+        REQUIRE(roof);
+        const auto floor = there().obstacles().surface_at(by_the_lever.x, by_the_lever.z, *roof - 1.0F);
+        REQUIRE(floor);
+        go_near({by_the_lever.x, *floor, by_the_lever.z}, false);
+        CHECK(play->leader().movement.feet().y == doctest::Approx(*floor));
+        go_near(play->leader().movement.feet(), false);
+        CHECK(play->leader().movement.feet().y == doctest::Approx(*floor));
+        CHECK(play->level() == nullptr);
+
+        play->use_what_is_ahead();
+        wait();
+        REQUIRE(play->level() != nullptr);
+        CHECK(play->level()->place == assets::LevelPlace{44, 1});
+    }
+}
+
 RELEASE_TEST_CASE("game data: the windows over the play scene take the keys while they are open, and give them back") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
@@ -475,7 +542,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             SDL_CreateWindow("", 640, 360, SDL_WINDOW_HIDDEN), SDL_DestroyWindow);
         REQUIRE(window != nullptr);
         const Game game(root, imported_from(root), [](const std::string&) {});
-        render::OffscreenTarget target(*graphics, {640, 360});
+        render::OffscreenTarget target(*graphics, {320, 180});
         const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
         platform::Overlay overlay(window.get(), *graphics, target.render_pass());
         Ui ui(game);

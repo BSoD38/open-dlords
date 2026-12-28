@@ -79,6 +79,16 @@ formats::SceneObjectId Simulation::id_of(std::uint32_t object) const {
     return {level * formats::SceneObjectId::ids_per_level + object};
 }
 
+void Simulation::place_prop(std::uint32_t object, const formats::Vec3& position) {
+    if (events_ != nullptr) {
+        events_->place_prop(id_of(object), position);
+    }
+}
+
+formats::Vec3 Simulation::prop_offset(std::uint32_t object) const {
+    return events_ != nullptr ? events_->prop_offset(id_of(object)) : formats::Vec3{};
+}
+
 void Simulation::lead(PartyMember leader) {
     leader_ = std::move(leader);
     obstacles_.set_creature(level::first_party_member, leader_->movement.body(), leader_->movement.feet());
@@ -86,6 +96,7 @@ void Simulation::lead(PartyMember leader) {
 
 void Simulation::update(float seconds, double now, const std::optional<Member>& member) {
     doors_moved_ = false;
+    walked_props_.clear();
     for (float left = seconds; left > 0.0F;) {
         const float taken = std::min(left, longest_step);
         left -= taken;
@@ -253,6 +264,9 @@ void Simulation::see_to_the_outcome(double now) {
     }
     for (const auto& [id, shown] : outcome.shown) {
         shown_props_.emplace_back(id.record(), shown);
+    }
+    for (const auto id : outcome.walked) {
+        walked_props_.push_back(id.record());
     }
     for (const auto& sent : outcome.doors) {
         if (const auto door = doors_.with_id(sent.door.record())) {

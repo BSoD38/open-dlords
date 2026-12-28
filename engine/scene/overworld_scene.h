@@ -175,6 +175,10 @@ private:
     void take(terrain::LoadedBlock block, bool in_range);
     void add_emitters(const terrain::LoadedBlock& block);
     void add_solids(const terrain::LoadedBlock& block);
+    std::optional<simulation::SolidProp> solid_of(const terrain::SceneryProp& prop) const;
+    // Draws those placed by hand on a block, and has them stand in the way, where the events have
+    // taken them.
+    void show_placed(std::uint32_t block);
     // Finds the monsters that act among those of a block that has been loaded.
     void settle(std::uint32_t block, terrain::Monsters monsters);
     // Shows the monsters where they are now.
@@ -227,8 +231,12 @@ private:
     Effects effects_;
     // The emitters of the props of each block that has any.
     std::map<std::uint32_t, std::vector<effects::Emitters::Id>> block_emitters_;
-    // Of each loaded block.
-    std::map<std::uint32_t, std::vector<PlacedProp>> placed_props_;
+    // Those placed by hand on each loaded block, where the block has them.
+    struct Placed {
+        std::vector<terrain::SceneryProp> props;
+        std::vector<terrain::ObjectLight> lights;
+    };
+    std::map<std::uint32_t, Placed> placed_;
 };
 
 } // namespace odl::scene

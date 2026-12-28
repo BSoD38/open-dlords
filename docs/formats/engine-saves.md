@@ -117,4 +117,6 @@ going on stays.
 
 A loaded segment begins anew, as [one that the party comes back
 to](../systems/party-movement.md#the-game-program) does: doors, props and creatures are as the
-game's files have them.
+game's files have them. On the overworld the member is put on the ground, or on the prop
+that is under its saved height and no more than 4,096 units below it: the floor of a
+building that stands over the ground.

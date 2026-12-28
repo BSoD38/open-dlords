@@ -80,6 +80,8 @@ EventScripts events() {
     add("all go", {instruction(EventScripts::MoveParty, {0, 1, 2, 3, 4})});
     add("leave", {instruction(EventScripts::ChangeSegment, {0, 1, 2, 3, 4, 5, 6, 7})});
     add("change", {instruction(EventScripts::ChangeProp, {0, 1, 2, 3})});
+    add("walk", {instruction(EventScripts::WalkProp, {0, 1, 2, 3, 4, 5})});
+    add("area to prop", {instruction(EventScripts::MoveAreaToProp, {0, 1, 2})});
     return scripts;
 }
 
@@ -506,7 +508,8 @@ TEST_CASE("scene logic that is broken or runs in circles comes to an end") {
     scene.area(-7, 0);
     scene.area(300, 0);
     scene.trigger("no such event", {}, 0);
-    for (const auto* event : {"switch", "turn", "trigger on", "area off", "switch off", "run", "jump if inside"}) {
+    for (const auto* event : {"switch", "turn", "trigger on", "area off", "switch off", "run", "jump if inside", "walk",
+                              "area to prop"}) {
         scene.area(0, scene.trigger(event, {-5, 1, 1, 1}));
         scene.area(0, scene.trigger(event, {5000, 1, 1, 1}));
     }
@@ -658,6 +661,80 @@ TEST_CASE("an event shows and hides a prop of its level, and no other change to 
     CHECK(scene.running->take_outcome(this_level).shown == Shown{{prop, false}, {prop, true}});
     CHECK(scene.running->take_outcome(this_level).shown.empty());
     CHECK(scene.running->take_outcome(3).shown == Shown{{SceneObjectId{300004}, true}});
+}
+
+TEST_CASE("an event sends a prop on a walk, from where it is or from where its walk would end") {
+    Scene scene;
+    // 30 up at 10 a second.
+    scene.trigger("walk", {200020, 0, 30, 0, -2, 10}, 9);
+    scene.trigger("walk", {0, 0, 30, 0, -2, 10}, 9);
+    const auto up = [&] { return doctest::Approx(scene.running->prop_offset(prop).y); };
+
+    scene.change(9);
+    CHECK(up() == 0);
+    scene.update(this_level, 1.0F);
+    CHECK(up() == 10);
+    CHECK(scene.running->take_outcome(1).walked.empty());
+    CHECK(scene.running->take_outcome(this_level).walked == std::vector{prop});
+
+    scene.change(9);
+    scene.update(this_level, 4.0F);
+    CHECK(up() == 50);
+    // With less than one unit left it is there.
+    scene.update(this_level, 0.95F);
+    CHECK(scene.running->prop_offset(prop) == formats::Vec3{0, 60, 0});
+    scene.running->take_outcome(this_level);
+    scene.update(this_level, 1.0F);
+    CHECK(scene.running->take_outcome(this_level).walked.empty());
+
+    scene.change(9);
+    scene.update(this_level, 100.0F);
+    CHECK(scene.running->prop_offset(prop) == formats::Vec3{0, 90, 0});
+    CHECK(scene.running->prop_offset({200021}) == formats::Vec3{});
+}
+
+TEST_CASE("a prop walks to a place of the level once the scene has said where it was made") {
+    Scene scene;
+    scene.trigger("walk", {200020, 100, 200, 300, 2, 1000}, 9);
+    scene.change(9);
+    scene.update(this_level, 1.0F);
+    CHECK(scene.running->prop_offset(prop) == formats::Vec3{});
+
+    scene.running->place_prop(prop, {100, 150, 320});
+    scene.change(9);
+    scene.update(this_level, 1.0F);
+    CHECK(scene.running->prop_offset(prop) == formats::Vec3{0, 50, -20});
+}
+
+TEST_CASE("an event takes the box of an area to a height over a prop, and the box stays as high as it was") {
+    Scene scene;
+    CHECK(scene.area(0, 0, Watch::NamedCreature) == 1);
+    scene.trigger("walk", {200020, 0, 100, 0, -2, 1000}, 8);
+    // The box, and then flag 21 for a member outside of it or 22 for one inside.
+    scene.trigger("area to prop", {200020, 1, -20}, 9);
+    scene.trigger("jump if inside", {1, 21, 22, 1}, 9);
+    const auto member_is_inside = [&](float height) {
+        scene.occupants = {{{50, height, 50}, std::nullopt}};
+        scene.flags.set(segment, 21, 0);
+        scene.flags.set(segment, 22, 0);
+        scene.change(9);
+        CHECK(scene.flag(21) + scene.flag(22) == 1);
+        return scene.flag(22) == 1;
+    };
+    scene.start();
+
+    // Nobody has said where the prop is: the box stays from 0 to 100.
+    CHECK(member_is_inside(50));
+    scene.running->place_prop(prop, {0, 500, 0});
+    CHECK_FALSE(member_is_inside(50));
+    CHECK(member_is_inside(480));
+    CHECK_FALSE(member_is_inside(580));
+
+    scene.change(8);
+    scene.update(this_level, 1.0F);
+    CHECK_FALSE(member_is_inside(570));
+    CHECK(member_is_inside(580));
+    CHECK(member_is_inside(679));
 }
 
 TEST_CASE("an event sends the party to another segment, where a switch takes a position as it arrives") {

@@ -132,11 +132,15 @@ void Play::enter_the_overworld() {
 
 void Play::stand(Spot spot, bool onto_the_ground) {
     if (level_ == nullptr) {
-        spot.feet.y = static_cast<float>(overworld_->land().height_at(spot.feet.x, spot.feet.z));
-    } else if (const auto floor = onto_the_ground
-                                      ? simulation::floor_near(simulation().paths(), spot.feet, 0.0F, farthest_floor)
-                                      : std::nullopt) {
+        // The props that one can stand on come with their blocks.
+        overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
+    }
+    if (const auto floor = onto_the_ground || level_ == nullptr
+                               ? simulation::floor_near(simulation().paths(), spot.feet, 0.0F, farthest_floor)
+                               : std::nullopt) {
         spot.feet.y = floor->height;
+    } else if (level_ == nullptr) {
+        spot.feet.y = static_cast<float>(overworld_->land().height_at(spot.feet.x, spot.feet.z));
     }
     if (auto* leader = simulation().leader()) {
         leader->movement.put(spot.feet);
@@ -150,9 +154,6 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     talking_.reset();
     talk_.reset();
     asides_.clear();
-    if (level_ == nullptr) {
-        overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
-    }
     camera_.jump();
     follow(0.0F, false);
 }

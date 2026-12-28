@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <utility>
@@ -26,8 +27,8 @@ struct SceneTables {
 
 // Runs the scene logic of a segment: docs/systems/scene-logic.md.
 // shortcut: of what an event does, only what concerns flags, records of the scene tables, dormant
-// creatures, doors and where the party is gets done; specials about the clock and about items
-// never hold, and a switch needs no key. Add each with what it needs.
+// creatures, doors, props that walk and where the party is gets done; specials about the clock and
+// about items never hold, and a switch needs no key. Add each with what it needs.
 class SceneEvents {
 public:
     struct Occupant {
@@ -103,6 +104,8 @@ public:
         std::vector<DoorWaypoint> waypoints;
         std::vector<Moved> moved;
         std::vector<ShownProp> shown;
+        // The props that have gone on along their walks: `prop_offset` says how far.
+        std::vector<formats::SceneObjectId> walked;
     };
 
     // `scripts` and `flags` have to outlive it.
@@ -121,6 +124,11 @@ public:
     void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end);
     // As an event sets a switch: for the one that the party's arrival in the segment turns.
     void turn_switch(std::int32_t number, bool on) { turn_by_event(number, on); }
+    // Says where a prop was made, in world units from the origin of its level, for the events that
+    // go by where it is. One that nobody has told of walks all the same.
+    void place_prop(formats::SceneObjectId prop, const formats::Vec3& position);
+    // How far the events have taken a prop from where it was made.
+    formats::Vec3 prop_offset(formats::SceneObjectId prop) const;
     // What has happened since the last call to the objects of a level, which is 0 for the terrain.
     Outcome take_outcome(std::uint32_t level);
     std::optional<Moved> take_party_move() { return std::exchange(party_move_, std::nullopt); }
@@ -148,7 +156,18 @@ private:
         std::optional<std::int32_t> while_set = {};
     };
 
+    // A prop that an event goes by or has moved.
+    struct Prop {
+        std::optional<formats::Vec3> made_at;
+        // From where it was made: where it is, and where its walk ends.
+        formats::Vec3 offset;
+        formats::Vec3 walks_to;
+        // In world units a second. It stands still at 0.
+        float speed = 0;
+    };
+
     void pass_time(float seconds);
+    void walk_props(float seconds);
     void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
     // Runs a trigger as one that is not to run again, if its record says so.
     void fire(Trigger& trigger, const Actor& actor);
@@ -175,6 +194,8 @@ private:
     std::optional<Occupant> member_;
     int steps_left_ = 0;
     std::vector<Waiting> waiting_;
+    // By the values of their ids.
+    std::map<std::uint32_t, Prop> props_;
     Outcome outcome_;
     std::optional<Moved> party_move_;
     std::optional<Journey> journey_;

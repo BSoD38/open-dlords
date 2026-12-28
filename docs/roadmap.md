@@ -310,8 +310,10 @@
       for the models of the statuses on a creature
       ([systems/effect-drawing.md](systems/effect-drawing.md#models)) and for the fog after a
       change of its view distance ([formats/segment-table.md](formats/segment-table.md#open-points))
-- [x] Going from level to level and to the overworld as the events have it, and events that
-      move doors one by one ([systems/scene-logic.md](systems/scene-logic.md#doors),
+- [x] Going from level to level and to the overworld as the events have it, events that
+      move doors one by one, and events that send a prop of the overworld on a walk
+      ([systems/scene-logic.md](systems/scene-logic.md#doors),
+      [systems/scene-logic.md](systems/scene-logic.md#what-the-code-here-does),
       [systems/party-movement.md](systems/party-movement.md#the-game-program))
 - [x] Seamless overworld: stream terrain segments on a background thread, so crossing a
       segment boundary never pauses play the way the original's "Loading" stall does

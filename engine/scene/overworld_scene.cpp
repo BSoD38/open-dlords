@@ -33,6 +33,8 @@ constexpr std::uint32_t leaders_block = Terrain::block_count;
 constexpr std::size_t leaders_body = std::numeric_limits<std::size_t>::max();
 // A block is unloaded only this far beyond the distance within which blocks are loaded.
 constexpr double unload_margin = block_size / 4.0;
+// Among the obstacles, those placed by hand on a block are apart from its scenery.
+constexpr std::uint32_t placed_solids = 0x80000000;
 
 data::SegmentSettings overworld_settings(const data::SegmentTable& segments) {
     const auto& settings = segments.segment(OverworldScene::segment).settings;
@@ -170,8 +172,9 @@ void OverworldScene::drop(std::uint32_t block) {
     inhabited_.erase(block);
     if (simulation_) {
         simulation_->obstacles().drop_props(block);
+        simulation_->obstacles().drop_props(block | placed_solids);
     }
-    placed_props_.erase(block);
+    placed_.erase(block);
     if (const auto dropped = block_emitters_.extract(block)) {
         for (const auto id : dropped.mapped()) {
             effects_.remove_emitter(id);
@@ -219,12 +222,13 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
     const auto corner = corner_of(block.number);
     renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
     scenery_.set_block(block.number, block.scenery.props, block.scenery.lights);
-    scenery_.set_placed(block.number, block.placed.props, block.placed.lights);
-    auto& placed = placed_props_[block.number];
-    placed.clear();
-    for (const auto& prop : block.placed.props) {
-        placed.push_back({prop.object, prop.centre, prop.radius});
+    placed_[block.number] = {block.placed.props, block.placed.lights};
+    if (simulation_) {
+        for (const auto& prop : block.placed.props) {
+            simulation_->place_prop(prop.object, prop.position);
+        }
     }
+    show_placed(block.number);
     scenery_.set_monsters(block.number, block.monsters.monsters, block.monsters.pieces, block.monsters.dressed);
     scenery_.set_items(block.number, block.items.items);
     scenery_.set_cover(block.number, block.cover.sprites);
@@ -235,12 +239,41 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
     }
 }
 
+void OverworldScene::show_placed(std::uint32_t block) {
+    const auto& placed = placed_.at(block);
+    if (!simulation_) {
+        scenery_.set_placed(block, placed.props, placed.lights);
+        return;
+    }
+    auto props = placed.props;
+    std::vector<simulation::SolidProp> solids;
+    for (auto& prop : props) {
+        const auto by = simulation_->prop_offset(prop.object);
+        prop.position = prop.position + by;
+        prop.centre = prop.centre + by;
+        // The transform is in the axes of the model files, Z up.
+        prop.transform[12] += by.x;
+        prop.transform[13] -= by.z;
+        prop.transform[14] += by.y;
+        if (auto solid = solid_of(prop)) {
+            solids.push_back(std::move(*solid));
+        }
+    }
+    // shortcut: the lights and the emitters of a prop that the events take elsewhere stay where
+    // they were made, have them follow once one that has any walks.
+    scenery_.set_placed(block, props, placed.lights);
+    simulation_->obstacles().set_props(block | placed_solids, std::move(solids));
+}
+
 std::vector<OverworldScene::PlacedProp> OverworldScene::usable_props() const {
     std::vector<PlacedProp> usable;
-    for (const auto& [block, props] : placed_props_) {
-        for (const auto& prop : props) {
-            if (simulation_ && simulation_->can_use(prop.object)) {
-                usable.push_back(prop);
+    if (!simulation_) {
+        return usable;
+    }
+    for (const auto& [block, placed] : placed_) {
+        for (const auto& prop : placed.props) {
+            if (simulation_->can_use(prop.object)) {
+                usable.push_back({prop.object, prop.centre + simulation_->prop_offset(prop.object), prop.radius});
             }
         }
     }
@@ -264,18 +297,19 @@ void OverworldScene::add_emitters(const terrain::LoadedBlock& block) {
     }
 }
 
+std::optional<simulation::SolidProp> OverworldScene::solid_of(const terrain::SceneryProp& prop) const {
+    // shortcut: one whose model moves blocks where it was at first, have it follow as in a level
+    // once one stands in somebody's way.
+    const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
+    const auto& model = scenery_.model(prop.model);
+    return simulation::solid_prop(kind, prop.position, model, model.initial_pose(), prop.transform, prop.widening);
+}
+
 void OverworldScene::add_solids(const terrain::LoadedBlock& block) {
     std::vector<simulation::SolidProp> solids;
-    for (const auto* scenery : {&block.scenery, &block.placed}) {
-        for (const auto& prop : scenery->props) {
-            // shortcut: one whose model moves blocks where it was at first, have it follow as in a
-            // level once one stands in somebody's way.
-            const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
-            const auto& model = scenery_.model(prop.model);
-            if (auto solid = simulation::solid_prop(kind, prop.position, model, model.initial_pose(), prop.transform,
-                                                    prop.widening)) {
-                solids.push_back(std::move(*solid));
-            }
+    for (const auto& prop : block.scenery.props) {
+        if (auto solid = solid_of(prop)) {
+            solids.push_back(std::move(*solid));
         }
     }
     simulation_->obstacles().set_props(block.number, std::move(solids));
@@ -321,6 +355,13 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
     seconds_ += std::max(seconds, 0.0F);
     if (simulation_) {
         simulation_->update(seconds, seconds_, member);
+        const auto walked = simulation_->walked_props();
+        for (const auto& [block, placed] : placed_) {
+            if (std::ranges::find_first_of(placed.props, walked, {}, &terrain::SceneryProp::object) !=
+                placed.props.end()) {
+                show_placed(block);
+            }
+        }
         show_inhabitants(camera);
         show_leader();
     }

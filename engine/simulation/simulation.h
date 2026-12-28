@@ -61,6 +61,12 @@ public:
     // The props that the events have shown or hidden since this was last asked, by their numbers
     // in the level and in that order.
     std::vector<std::pair<std::uint32_t, bool>> take_shown_props() { return std::exchange(shown_props_, {}); }
+    // Says where a prop of a number of the level was made, for the events that go by where it is.
+    void place_prop(std::uint32_t object, const formats::Vec3& position);
+    // How far the events have taken a prop from there, and those that they moved with the last
+    // update. The scene has what is drawn and what is solid of them follow.
+    formats::Vec3 prop_offset(std::uint32_t object) const;
+    std::span<const std::uint32_t> walked_props() const { return walked_props_; }
 
     std::span<Actor> actors() { return actors_; }
     std::span<const Actor> actors() const { return actors_; }
@@ -99,6 +105,7 @@ private:
     std::set<std::uint32_t> dead_;
     std::vector<ActiveProp> props_;
     std::vector<std::pair<std::uint32_t, bool>> shown_props_;
+    std::vector<std::uint32_t> walked_props_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
     std::optional<PartyMember> leader_;

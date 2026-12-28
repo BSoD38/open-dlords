@@ -22,6 +22,9 @@ namespace {
 // Instructions that one update or one use of a prop runs at most: triggers can call each other in a circle.
 constexpr int most_steps = 4096;
 
+// For the level of a walk: its place is counted from where the prop is.
+constexpr std::int32_t from_where_it_is = -2;
+
 // The record of that number, counted from 1.
 template <typename Record>
 Record* record_of(std::vector<Record>& records, std::int32_t number) {
@@ -88,6 +91,7 @@ void SceneEvents::update(float seconds, std::int32_t level, std::span<const Occu
     const auto member = std::ranges::find_if(occupants, [](const Occupant& occupant) { return !occupant.creature; });
     member_ = member != occupants.end() ? std::optional(*member) : std::nullopt;
     steps_left_ = most_steps;
+    walk_props(seconds);
     pass_time(seconds);
     test_areas(occupants);
     test_specials(gone);
@@ -181,6 +185,32 @@ void SceneEvents::pass_time(float seconds) {
     }
 }
 
+void SceneEvents::walk_props(float seconds) {
+    // A walk is over when less than this is left of it.
+    constexpr float near_enough = 1.0F;
+    for (auto& [id, prop] : props_) {
+        if (prop.speed <= 0.0F) {
+            continue;
+        }
+        const auto left = prop.walks_to - prop.offset;
+        const float step = prop.speed * seconds;
+        if (length(left) - step < near_enough) {
+            prop.offset = prop.walks_to;
+            prop.speed = 0.0F;
+        } else {
+            prop.offset = prop.offset + left * (step / length(left));
+        }
+        outcome_.walked.push_back(SceneObjectId{id});
+    }
+}
+
+void SceneEvents::place_prop(SceneObjectId prop, const Vec3& position) { props_[prop.value].made_at = position; }
+
+Vec3 SceneEvents::prop_offset(SceneObjectId prop) const {
+    const auto found = props_.find(prop.value);
+    return found != props_.end() ? found->second.offset : Vec3{};
+}
+
 void SceneEvents::door_arrived(SceneObjectId door, bool open, bool at_the_end) {
     const auto found = std::ranges::find(waiting_, std::optional(door), &Waiting::door);
     if (found == waiting_.end()) {
@@ -210,7 +240,8 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
             on_level(outcome_.stopped, level, std::identity{}),
             on_level(outcome_.waypoints, level, &DoorWaypoint::door),
             on_level(outcome_.moved, level, [](const Moved& moved) { return *moved.creature; }),
-            on_level(outcome_.shown, level, &ShownProp::prop)};
+            on_level(outcome_.shown, level, &ShownProp::prop),
+            on_level(outcome_.walked, level, std::identity{})};
 }
 
 bool SceneEvents::operate(SceneObjectId prop) {
@@ -414,6 +445,31 @@ void SceneEvents::run(Trigger& trigger, const Actor& actor, std::size_t from) {
                     {SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(0))), operand(2) != 0});
             }
             break;
+        case EventScripts::WalkProp:
+            if (operand(0) > 0) {
+                auto& prop = props_[SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(0))).value];
+                if (operand(4) == from_where_it_is) {
+                    prop.walks_to = (prop.speed > 0.0F ? prop.walks_to : prop.offset) + place(1);
+                } else if (prop.made_at) {
+                    prop.walks_to = place(1) - *prop.made_at;
+                } else {
+                    break;
+                }
+                prop.speed = static_cast<float>(operand(5));
+            }
+            break;
+        case EventScripts::MoveAreaToProp: {
+            auto* area = record_of(tables_.bounds.areas, operand(1));
+            const auto found =
+                props_.find(SceneObjectId::in_segment(segment_, static_cast<std::uint32_t>(operand(0))).value);
+            if (area != nullptr && found != props_.end() && found->second.made_at) {
+                const auto& prop = found->second;
+                const float height = area->max.y - area->min.y;
+                area->min.y = prop.made_at->y + prop.offset.y + static_cast<float>(operand(2));
+                area->max.y = area->min.y + height;
+            }
+            break;
+        }
         case EventScripts::MoveActor:
             if (actor && actor->creature) {
                 outcome_.moved.push_back({actor->creature, operand(3), place(0), operand(4) != 0});
