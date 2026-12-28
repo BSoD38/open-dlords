@@ -424,6 +424,77 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
     CHECK(character.hit_points == 0);
 }
 
+TEST_CASE("a leader with a shield takes no harm of the blows that come at its raised guard, and stands as in a "
+          "fight before one who fights it") {
+    using Way = data::ActionTable::Way;
+    constexpr std::uint8_t blow = 10;
+    constexpr float towards_it = 512.0F;
+    World world;
+    world.actions.actions.resize(action::stagger + 1);
+    world.actions.actions[blow].plays = {{Way::Once, blow, blow, std::nullopt, 0.0F, 0.0F}};
+    world.actions.actions[action::guard].plays = {{Way::Loop, 21, 21, std::nullopt, 0.0F, 0.0F}};
+    world.actions.actions[action::stagger].plays = {{Way::Once, 139, 139, std::nullopt, 0.0F, 0.0F}};
+    world.start();
+    data::ItemTable items;
+    items.items.resize(1);
+    items.items[0].category = data::ItemRecord::Shield;
+    items.items[0].armour = 1;
+    world.simulation->fight_by(rules::Fights(false), items);
+    const auto animations = lasting_a_second({0, 1, 9, blow, 21, 139});
+    world.simulation->lead({30, creature_at(-2000, 200, 0).position, towards_it, world.actions});
+    auto& leader = *world.simulation->leader();
+    leader.start(animations, world.now);
+    data::Character character;
+    character.hit_points = 10000;
+    character.carried.push_back({1, 1, true});
+    leader.character = &character;
+
+    auto kind = monster();
+    kind.attack = 100;
+    kind.chances.strike = 100;
+    kind.delay = 500;
+    data::ItemRecord club;
+    club.damage = {0, 0, 30};
+    auto made = creature_at(-2000, 0, 1);
+    made.reach = 1536.0F;
+    const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions, &club);
+    REQUIRE(added);
+    world.simulation->actors()[*added].start(animations, 300.0F, world.now);
+
+    // Only one that it faces is one to fight.
+    world.live(2.0F * frame);
+    CHECK(played_by(&leader.playing()) == 9);
+    leader.movement.face(0.0F);
+    world.live(2.0F * frame);
+    CHECK(played_by(&leader.playing()) == 0);
+
+    // The guard wards off what comes from within an eighth of a turn of where the leader faces.
+    simulation::Steering steering;
+    steering.blocks = true;
+    world.simulation->steer(steering);
+    for (const float turned : {0.0F, 100.0F, -100.0F}) {
+        leader.movement.face(towards_it + turned);
+        world.live(4.0F);
+        CHECK(leader.guards());
+        CHECK(played_by(&leader.playing()) == 21);
+        CHECK(character.hit_points == 10000);
+    }
+    leader.movement.face(towards_it + 200.0F);
+    world.live(4.0F);
+    CHECK(character.hit_points < 10000);
+    CHECK(!leader.guards());
+
+    // Without a shield the guard stops nothing.
+    character.carried.clear();
+    leader.movement.face(towards_it);
+    world.simulation->steer({});
+    world.live(3.0F);
+    const auto before = character.hit_points;
+    world.simulation->steer(steering);
+    world.live(4.0F);
+    CHECK(character.hit_points < before);
+}
+
 TEST_CASE("the blows of the leader meet the creature ahead until it is dead, which it is paid for") {
     using Way = data::ActionTable::Way;
     World world;

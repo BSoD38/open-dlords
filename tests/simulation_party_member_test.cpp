@@ -587,6 +587,190 @@ TEST_CASE("a light blow keeps a member from striking and shows over what it does
     CHECK(length(member.movement.feet() - from) > 10.0F);
 }
 
+TEST_CASE("a member holds its guard up while the button is held, goes slowly behind it and stands as in a fight") {
+    using Way = data::ActionTable::Way;
+    using Role = model::Playback::Role;
+    namespace action = level::creature_action;
+    constexpr float wait = 0.5F;
+    data::ActionTable table;
+    table.actions.resize(200);
+    const auto loops = [&](std::size_t number, std::uint8_t animation) {
+        table.actions[number].plays = {{Way::Loop, animation, animation, std::nullopt, 0.0F, 0.0F}};
+    };
+    table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
+    loops(action::walk, 1);
+    loops(action::run, 2);
+    loops(action::jump, 7);
+    loops(action::guard, 21);
+    loops(action::guard_to_the_right, 27);
+    loops(action::guard_to_the_left, 28);
+    loops(action::guard_back, 29);
+    loops(action::guard_forward, 45);
+    table.actions[101].plays = {{Way::Over, 175, 175, std::nullopt, 0.0F, 0.0F}};
+    table.actions[action::wince].plays = {{Way::Over, 42, 42, std::nullopt, 0.0F, 0.0F}};
+    for (const std::uint8_t idle : std::array<std::uint8_t, 5>{32, 33, 37, 38, 39}) {
+        const auto animation = static_cast<std::uint8_t>(idle + 100);
+        table.actions[idle].plays = {{Way::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
+    }
+    const World world({ground});
+    const rules::Fights collectors(false);
+    const rules::Fights steam(true);
+
+    struct Fighting {
+        Fighting(const data::ActionTable& actions, const World& in)
+            : member(30, {0, rest, 0}, 0.0F, actions), world(&in) {
+            character.hit_points = 1000;
+            member.character = &character;
+            for (const auto number : member.animations()) {
+                set.animations[number].duration = 0.5F;
+            }
+            member.start(set, now);
+        }
+        // Whether a blow of its lands within the seconds.
+        bool live(float seconds, const rules::Guard& rules, Steering steering = {}) {
+            bool lands = false;
+            for (float left = seconds; left > frame / 2.0F; left -= frame) {
+                now += frame;
+                member.hold_guard(steering.blocks, rules);
+                member.update(frame, now, steering, world->paths);
+                steering.jumps = false;
+                lands = member.take_blow() || lands;
+            }
+            return lands;
+        }
+        int plays(Role role = Role::Base) const {
+            const auto* played = member.playing().find(role);
+            return played != nullptr ? static_cast<int>(played->number) : -1;
+        }
+        float speed(const rules::Guard& rules, const Steering& steering) {
+            live(2.0F, rules, steering);
+            const auto from = member.movement.feet();
+            live(1.0F, rules, steering);
+            return length(member.movement.feet() - from);
+        }
+
+        data::Character character;
+        simulation::PartyMember member;
+        const World* world;
+        model::AnimationSet set;
+        double now = 0.0;
+    };
+    Steering blocks;
+    blocks.blocks = true;
+    const auto going = [&](bool Steering::* way, bool Steering::* other = nullptr) {
+        auto steering = blocks;
+        steering.runs = true;
+        steering.*way = true;
+        if (other != nullptr) {
+            steering.*other = true;
+        }
+        return steering;
+    };
+
+    SUBCASE("in the Collector's Edition") {
+        const auto rules = collectors.guard();
+        Fighting fighting(table, world);
+        auto& member = fighting.member;
+        CHECK(member.animations().contains(21));
+        CHECK(member.animations().contains(45));
+        fighting.live(frame, rules, blocks);
+        CHECK(member.guards());
+        CHECK(fighting.plays() == 21);
+
+        // It walks behind it at 0.45 of its speed, steps aside at 0.6 and back as ever, and does not jump.
+        CHECK(fighting.speed(rules, going(&Steering::forward)) == doctest::Approx(2688.0F * 0.45F).epsilon(0.02));
+        CHECK(fighting.plays() == 45);
+        CHECK(fighting.speed(rules, going(&Steering::right)) == doctest::Approx(1650.0F * 0.6F).epsilon(0.02));
+        CHECK(fighting.plays() == 27);
+        CHECK(fighting.speed(rules, going(&Steering::left)) == doctest::Approx(1650.0F * 0.6F).epsilon(0.02));
+        CHECK(fighting.plays() == 28);
+        CHECK(fighting.speed(rules, going(&Steering::back)) == doctest::Approx(1056.0F).epsilon(0.02));
+        CHECK(fighting.plays() == 29);
+        fighting.live(1.0F, rules, blocks);
+        CHECK(fighting.plays() == 21);
+        fighting.live(frame, rules, going(&Steering::jumps));
+        CHECK(!member.movement.in_the_air());
+
+        // No swing starts behind it.
+        member.strike(wait, 1.0F);
+        CHECK(!fighting.live(1.0F, rules, blocks));
+        CHECK(member.guards());
+
+        // It comes down with the button, and the member goes as before.
+        fighting.live(frame, rules);
+        CHECK(!member.guards());
+        CHECK(fighting.plays() == 0);
+        CHECK(fighting.speed(rules, forward(true)) == doctest::Approx(4704.0F).epsilon(0.02));
+        fighting.live(1.0F, rules);
+
+        // A press while it swings has the guard go up when its wait is over.
+        member.strike(wait, 1.0F);
+        fighting.live(0.4F, rules, blocks);
+        CHECK(!member.guards());
+        CHECK(fighting.live(0.3F, rules, blocks));
+        CHECK(!member.guards());
+        fighting.live(0.2F, rules, blocks);
+        CHECK(member.guards());
+
+        // Who reels loses it, and has to press again.
+        member.lose(2, collectors);
+        fighting.live(1.0F, rules, blocks);
+        CHECK(!member.guards());
+        fighting.live(frame, rules);
+        fighting.live(frame, rules, blocks);
+        CHECK(member.guards());
+
+        // Without the rules of a fight nobody asks for it.
+        Fighting peaceful(table, world);
+        peaceful.member.update(frame, frame, blocks, world.paths);
+        CHECK(!peaceful.member.guards());
+    }
+
+    SUBCASE("in the Steam release") {
+        const auto rules = steam.guard();
+        Fighting fighting(table, world);
+        auto& member = fighting.member;
+        fighting.live(frame, rules, blocks);
+        CHECK(member.guards());
+        CHECK(fighting.speed(rules, going(&Steering::forward)) == doctest::Approx(2688.0F * 0.75F).epsilon(0.02));
+        CHECK(fighting.speed(rules, going(&Steering::right)) == doctest::Approx(1650.0F * 0.75F).epsilon(0.02));
+        CHECK(fighting.speed(rules, going(&Steering::back)) == doctest::Approx(1056.0F * 0.9F).epsilon(0.02));
+        fighting.live(1.0F, rules, blocks);
+
+        // A swing takes it down, and it is up again once the wait is over while the button is held.
+        member.strike(wait, 1.0F);
+        fighting.live(frame, rules, blocks);
+        CHECK(!member.guards());
+        CHECK(fighting.plays(Role::Over) == 175);
+        CHECK(fighting.live(0.7F, rules, blocks));
+        fighting.live(0.2F, rules, blocks);
+        CHECK(member.guards());
+
+        // So it is after it has reeled.
+        member.lose(100, steam);
+        fighting.live(frame, rules, blocks);
+        CHECK(!member.guards());
+        fighting.live(2.0F, rules, blocks);
+        CHECK(member.guards());
+    }
+
+    SUBCASE("one to fight ahead has it stand as in a fight, and pass no time") {
+        Fighting fighting(table, world);
+        auto& member = fighting.member;
+        CHECK(member.animations().contains(simulation::creature_stance::fighting));
+        member.face_a_fight(true);
+        for (int i = 0; i < 600; ++i) {
+            fighting.live(frame, collectors.guard());
+            REQUIRE(fighting.plays() == 9);
+        }
+        fighting.live(0.5F, collectors.guard(), forward());
+        CHECK(fighting.plays() == 1);
+        member.face_a_fight(false);
+        fighting.live(1.0F, collectors.guard());
+        CHECK(fighting.plays() == 0);
+    }
+}
+
 TEST_CASE("what a member plays follows from how it moves") {
     using Way = data::ActionTable::Way;
     namespace action = level::creature_action;
@@ -611,7 +795,7 @@ TEST_CASE("what a member plays follows from how it moves") {
     for (const auto number : member.animations()) {
         set.animations[number].duration = 1.0F;
     }
-    CHECK(member.animations() == std::set<std::uint8_t>{0, 1, 7, 8, 19, 132, 133, 137, 138, 139, 170});
+    CHECK(member.animations() == std::set<std::uint8_t>{0, 1, 7, 8, 9, 19, 132, 133, 137, 138, 139, 170});
     double now = 0.0;
     member.start(set, now);
     const auto plays_after = [&](const Steering& steering, float seconds) {

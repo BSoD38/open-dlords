@@ -22,6 +22,10 @@ struct Steering {
     // To be set once for each jump, and once for each swing at what is ahead.
     bool jumps = false;
     bool strikes = false;
+    // For as long as the button for its guard is held.
+    bool blocks = false;
+    // What its speeds on the ground are taken times.
+    float pace = 1;
     // How far it turns to the right and how far its look goes down, both in units of angle.
     float turn = 0;
     float look = 0;

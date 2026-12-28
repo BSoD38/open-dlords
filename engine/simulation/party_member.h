@@ -42,6 +42,12 @@ public:
     // Has it swing at what is ahead, if it is on its feet and its wait is over. It waits `wait` seconds
     // after a blow at the least, and the times of its swings are divided by `quickness` (rules::Fights).
     void strike(float wait, float quickness);
+    // Has it hold its guard up by the rules of a release while the button for it is `held`: the guard
+    // goes up once it is on its feet and its wait is over, and who reels loses it.
+    void hold_guard(bool held, const rules::Guard& rules);
+    bool guards() const { return guards_; }
+    // Whether one to fight is ahead, which has it stand as in a fight.
+    void face_a_fight(bool faces) { in_a_fight_ = faces; }
     // Whether a blow of its lands with this update, once, and what its swing adds to the reach of its weapon.
     bool take_blow() { return std::exchange(blow_lands_, false); }
     float more_reach() const { return more_reach_; }
@@ -55,6 +61,7 @@ public:
 
 private:
     std::size_t action_now() const;
+    bool on_its_feet() const;
     std::size_t next_idle();
 
     std::size_t body_;
@@ -84,6 +91,12 @@ private:
     std::optional<float> until_blow_;
     float more_reach_ = 0;
     bool blow_lands_ = false;
+    // Whether its guard is up, is to go up once it can, and whether the button was held at the last call.
+    bool guards_ = false;
+    bool raises_guard_ = false;
+    bool held_guard_ = false;
+    rules::Guard guard_;
+    bool in_a_fight_ = false;
 };
 
 } // namespace odl::simulation

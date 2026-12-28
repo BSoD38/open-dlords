@@ -143,6 +143,8 @@ void PartyMovement::ease_speeds(float seconds, const Steering& steering) {
             const float speed = diagonal ? forward : sideways_speed * (on_the_move ? sideways_on_the_move : nimbleness);
             sideways = steering.right ? speed : -speed;
         }
+        forward *= steering.pace;
+        sideways *= steering.pace;
     }
     const auto ease_one = [&](float& speed, float target) {
         speed = eased(speed, target, ease, seconds);

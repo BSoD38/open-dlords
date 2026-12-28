@@ -330,6 +330,8 @@ TEST_CASE("what a member wears is armour to it and adds to its parry, by the rul
     CHECK(plain.parry == 1 + 2 + 3 + 1);
     CHECK(plain.dodge == 0);
     CHECK(plain.armour_skill == 1.0);
+    CHECK(plain.shield == 2);
+    CHECK(!plain.guards);
     // Two of one sword are one in the hand.
     character.carried.push_back({4, 1, true});
     CHECK(odl::rules::Fights(false).member(character, items).parry == plain.parry);
@@ -342,6 +344,7 @@ TEST_CASE("what a member wears is armour to it and adds to its parry, by the rul
     CHECK(unskilled.armour == 4 + 1 + 2 + 3 + (1 + 1 + 2 + 1));
     CHECK(unskilled.parry == 1);
     CHECK(unskilled.dodge == 2 + 3 + 1 + 10);
+    CHECK(unskilled.shield == 2);
     // The doublet, the belt and the bracers are of the qualities 2, 1 and 1.
     CHECK(unskilled.armour_quality == 1);
     // Leather that it has no skill with takes its quality off, twice two hundredths for the second
@@ -384,6 +387,51 @@ TEST_CASE("a member of the Steam release dodges by what it wears, and its armour
     CHECK(tally(fights, striker, club, member).of(End::Dodged) == 0);
     member.dodge = 10;
     CHECK(about(tally(fights, striker, club, member).of(End::Dodged), 1000));
+}
+
+TEST_CASE("a shield wards off every blow that gets to one who holds its guard up towards it") {
+    using End = odl::rules::Blow::End;
+    odl::rules::Fighter creature;
+    creature.strike = 20;
+    creature.dexterity = 10;
+    odl::rules::Fighter member;
+    member.member = true;
+    member.parry = 20;
+    member.agility = 50;
+    const odl::rules::Weapon sword{{1, 4, 1}, 0, 1};
+    for (const bool steam : {false, true}) {
+        const odl::rules::Fights fights(steam);
+        const auto open = tally(fights, creature, sword, member);
+        REQUIRE(open.of(End::Hit) > 3000);
+        CHECK(open.of(End::Blocked) == 0);
+
+        // A parry, a miss and a dodge come first, as often as without it.
+        auto behind_it = member;
+        behind_it.shield = 1;
+        behind_it.guards = true;
+        const auto blocked = tally(fights, creature, sword, behind_it);
+        CHECK(blocked.of(End::Hit) + blocked.of(End::Stopped) == 0);
+        CHECK(about(blocked.of(End::Blocked), open.of(End::Hit) + open.of(End::Stopped)));
+        CHECK(about(blocked.of(End::Parried), open.of(End::Parried)));
+        CHECK(about(blocked.of(End::Missed), open.of(End::Missed)));
+
+        // A guard without a shield stops nothing, and neither does a shield that is not held up.
+        behind_it.shield = 0;
+        CHECK(tally(fights, creature, sword, behind_it).of(End::Blocked) == 0);
+        behind_it.shield = 1;
+        behind_it.guards = false;
+        CHECK(tally(fights, creature, sword, behind_it).of(End::Blocked) == 0);
+    }
+    // Behind it a member of the Collector's Edition goes forward at 0.45 of its speed and never swings; one
+    // of the Steam release swings, which takes the guard down for as long.
+    CHECK(odl::rules::Fights(false).guard().forward == 0.45F);
+    CHECK(odl::rules::Fights(false).guard().sideways == 0.6F);
+    CHECK(odl::rules::Fights(false).guard().back == 1.0F);
+    CHECK(!odl::rules::Fights(false).guard().while_held);
+    CHECK(odl::rules::Fights(true).guard().forward == 0.75F);
+    CHECK(odl::rules::Fights(true).guard().sideways == 0.75F);
+    CHECK(odl::rules::Fights(true).guard().back == 0.9F);
+    CHECK(odl::rules::Fights(true).guard().while_held);
 }
 
 TEST_CASE("a member waits by its Agility after a blow, swings quicker with its level in the Steam release alone, "

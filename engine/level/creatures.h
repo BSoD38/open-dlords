@@ -44,6 +44,12 @@ inline constexpr std::size_t jump = 6;
 inline constexpr std::size_t land = 8;
 inline constexpr std::size_t die = 12;
 inline constexpr std::size_t flinch = 11;
+// Holds its guard up where it stands, and behind it steps to the right, to the left and back, and goes on.
+inline constexpr std::size_t guard = 13;
+inline constexpr std::size_t guard_to_the_right = 42;
+inline constexpr std::size_t guard_to_the_left = 43;
+inline constexpr std::size_t guard_back = 44;
+inline constexpr std::size_t guard_forward = 62;
 // Advances on somebody whom it is about to fight, if its body has an animation for that.
 inline constexpr std::size_t stalk = 63;
 // Is thrown on its back by a blow, as a few bodies are.

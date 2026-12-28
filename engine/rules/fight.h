@@ -33,6 +33,9 @@ struct Fighter {
     int dodge = 0;
     double armour_skill = 1.0;
     int armour_quality = 1;
+    // The rating of the shield that it wears, and whether it holds its guard up towards the one that strikes.
+    int shield = 0;
+    bool guards = false;
 };
 
 struct Weapon {
@@ -43,7 +46,7 @@ struct Weapon {
 };
 
 struct Blow {
-    enum class End : std::uint8_t { Missed, Parried, Dodged, Stopped, Hit };
+    enum class End : std::uint8_t { Missed, Parried, Dodged, Blocked, Stopped, Hit };
 
     End end = End::Hit;
     // The hit points that it takes off.
@@ -70,9 +73,20 @@ struct Harm {
     std::int32_t most = 0;
 };
 
+// How a member holds up its guard (1.5C `00443e00` and `00442420`, Steam `0044bf70` and `0044ab40`).
+struct Guard {
+    // What its speed is taken times as it goes forward, sideways and back.
+    float forward = 1;
+    float sideways = 1;
+    float back = 1;
+    // It is up for as long as the button is held, and a swing takes it down. Else it goes up at a press,
+    // no swing starts behind it, and one that reels has to press again.
+    bool while_held = false;
+};
+
 // The rules of one release.
-// shortcut: the normal difficulty, and no status, heraldry or raised shield counts, and of the skills
-// only those of armour in the Steam release; add each with what gives it to a fighter.
+// shortcut: the normal difficulty, and no status or heraldry counts, and of the skills only those of
+// armour in the Steam release; add each with what gives it to a fighter.
 class Fights {
 public:
     explicit Fights(bool steam_release) : steam_release_(steam_release) {}
@@ -105,6 +119,11 @@ public:
     // shortcut: the big bodies reel like any other, and Iron Will counts for nothing.
     std::optional<Reeling> reeling(const Harm& harm, bool shaken, std::size_t body, std::minstd_rand& random) const;
     float seconds_shaken() const { return steam_release_ ? 0.1F : 3.0F; }
+    Guard guard() const { return steam_release_ ? Guard{0.75F, 0.75F, 0.9F, true} : Guard{0.45F, 0.6F, 1.0F, false}; }
+    // How far ahead, and how far to either side in units of angle, a member looks for one to fight, which
+    // has it stand as in a fight (1.5C `00494910` as `00442700` calls it, Steam `004a9e60` and `0044b450`).
+    float reach_of_a_fight() const { return steam_release_ ? 32768.0F : 24576.0F; }
+    float arc_of_a_fight() const { return steam_release_ ? 192.0F : 128.0F; }
 
 private:
     bool steam_release_;

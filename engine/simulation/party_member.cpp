@@ -77,9 +77,26 @@ PartyMember::PartyMember(std::size_t body, const formats::Vec3& feet, float head
       animations_(&no_animations), until_idle_(least_time_until_idle) {}
 
 std::set<std::uint8_t> PartyMember::animations() const {
-    std::set<std::size_t> does{action::stand,     action::walk,   action::run,   action::step_right, action::step_left,
-                               action::step_back, action::jump,   action::land,  action::swim,       action::land_hard,
-                               action::fall,      action::flinch, action::wince, action::stagger,    action::die};
+    std::set<std::size_t> does{action::stand,
+                               action::walk,
+                               action::run,
+                               action::step_right,
+                               action::step_left,
+                               action::step_back,
+                               action::jump,
+                               action::land,
+                               action::swim,
+                               action::land_hard,
+                               action::fall,
+                               action::flinch,
+                               action::wince,
+                               action::stagger,
+                               action::die,
+                               action::guard,
+                               action::guard_to_the_right,
+                               action::guard_to_the_left,
+                               action::guard_back,
+                               action::guard_forward};
     for (const auto& row : idles) {
         does.insert(row.begin(), row.end());
     }
@@ -87,7 +104,7 @@ std::set<std::uint8_t> PartyMember::animations() const {
         does.insert(swing.action);
     }
     auto numbers = animations_of(does, body_, *actions_);
-    numbers.insert({creature_stance::at_ease, creature_stance::swimming});
+    numbers.insert({creature_stance::at_ease, creature_stance::fighting, creature_stance::swimming});
     return numbers;
 }
 
@@ -111,8 +128,25 @@ std::size_t PartyMember::next_idle() {
     }
 }
 
+bool PartyMember::on_its_feet() const {
+    using Motion = PartyMovement::Motion;
+    const auto motion = movement.motion();
+    return motion != Motion::Jumps && motion != Motion::Falls && motion != Motion::Swims;
+}
+
 std::size_t PartyMember::action_now() const {
     using Motion = PartyMovement::Motion;
+    if (guards_) {
+        switch (movement.motion()) {
+        case Motion::Stands: return action::guard;
+        case Motion::Walks:
+        case Motion::Runs: return action::guard_forward;
+        case Motion::StepsBack: return action::guard_back;
+        case Motion::StepsLeft: return action::guard_to_the_left;
+        case Motion::StepsRight: return action::guard_to_the_right;
+        default: break;
+        }
+    }
     switch (movement.motion()) {
     case Motion::Walks: return action::walk;
     case Motion::Runs: return action::run;
@@ -145,6 +179,8 @@ void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights) {
         return;
     }
     until_blow_.reset();
+    guards_ = false;
+    raises_guard_ = false;
     if (reeling->how == How::Lightly) {
         reels_ = action::wince;
         until_ready_ = std::max(until_ready_, reeling->seconds);
@@ -156,12 +192,10 @@ void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights) {
 
 // 1.5C `00443af0` for the click, `0048ed70` for who is able to, and `0049a4a0` for the times of a row.
 void PartyMember::strike(float wait, float quickness) {
-    using Motion = PartyMovement::Motion;
-    const auto motion = movement.motion();
-    const bool on_its_feet = motion != Motion::Jumps && motion != Motion::Falls && motion != Motion::Swims;
-    if (dead() || until_recovered_ > 0.0F || !on_its_feet) {
+    if (dead() || until_recovered_ > 0.0F || !on_its_feet() || (guards_ && !guard_.while_held)) {
         return;
     }
+    guards_ = false;
     if (next_swing_ != 0 && until_swung_ <= 0.0F) {
         until_ready_ = 0.0F;
     }
@@ -179,6 +213,13 @@ void PartyMember::strike(float wait, float quickness) {
     more_reach_ = swing.more_reach;
 }
 
+void PartyMember::hold_guard(bool held, const rules::Guard& rules) {
+    guard_ = rules;
+    raises_guard_ = held && (raises_guard_ || rules.while_held || !held_guard_);
+    guards_ = guards_ && held;
+    held_guard_ = held;
+}
+
 void PartyMember::update(float seconds, double now, const Steering& steering, const Paths& paths) {
     until_steady_ -= seconds;
     until_recovered_ -= seconds;
@@ -193,9 +234,23 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         blow_lands_ = true;
     }
     const bool reels_on = until_recovered_ > 0.0F && !dead();
-    movement.update(seconds, dead() || reels_on ? Steering{} : steering, paths);
+    // 1.5C `00424d70`, which the game calls once the member can act (`0048ed70`).
+    const bool can_guard = !dead() && !reels_on && on_its_feet();
+    guards_ = can_guard && (guards_ || (raises_guard_ && until_ready_ <= 0.0F));
+    raises_guard_ = raises_guard_ && !guards_;
+    auto steered = dead() || reels_on ? Steering{} : steering;
+    if (guards_) {
+        steered.runs = false;
+        steered.jumps = false;
+        steered.pace = steered.forward && !steered.back    ? guard_.forward
+                       : steered.left != steered.right ? guard_.sideways
+                                                       : guard_.back;
+    }
+    movement.update(seconds, steered, paths);
     const Performer performer{body_, false,
-                              movement.swims() ? creature_stance::swimming : creature_stance::at_ease};
+                              movement.swims() ? creature_stance::swimming
+                              : in_a_fight_    ? creature_stance::fighting
+                                               : creature_stance::at_ease};
     const auto does = [&](std::size_t number) {
         return act(playback_, *animations_, *actions_, number, performer, now);
     };

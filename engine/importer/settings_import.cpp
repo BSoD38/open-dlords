@@ -29,6 +29,8 @@ constexpr std::array commands{
     Command{"look_up", "+lookup", "+lookup"},
     Command{"look_down", "+lookdown", "+lookdown"},
     Command{"jump", "jump", "jump"},
+    // In the Steam release it turns a mode of point and click on and off, and the mouse alone blocks.
+    Command{"block", "+blockbutton", ""},
     Command{"attack", "+actionbutton", "+actionbutton"},
     Command{"use", "run_toggle", "object_action"},
     Command{"camera", "+safemode_override", ""},

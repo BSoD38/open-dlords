@@ -200,7 +200,8 @@ Not as in the game:
   would, and stands meanwhile. Without hit points it dies and stays where it fell, and no
   creature minds it any more.
 - It [swings](combat.md#what-the-code-here-does) the weapon of its kit, or its fists, at what
-  is ahead, and plays that over what its legs do. It has no stance of a fight and no block.
+  is ahead, and plays that over what its legs do. It holds its [guard](combat.md#a-blow) up
+  and stands as in a fight by the rule of each release.
 - It stands and swings in the way of holding of the weapon that it has when the scene is
   made, and is [dressed](monsters-and-items.md#what-a-member-wears-and-holds) in what it
   wears then. One with empty hands never passes the time with actions 37 and 38.
@@ -252,12 +253,13 @@ The keys are those of `settings.json`, which the importer makes of
 [the game's own](../formats/configuration.md#what-the-code-here-does): those of
 [the table](#the-commands) unless the player has others, by where they are on a QWERTY
 keyboard. The same file has the fixes that the player turns on, so far
-[`run_diagonally`](#what-the-code-here-does). The action button is `attack` there, and there
-is no blocking yet. It has these besides:
+[`run_diagonally`](#what-the-code-here-does). The action button is `attack` there and the
+block button `block`. It has these besides:
 
 | Key | Does |
 |---|---|
 | Left button | Swings at what is ahead, as the action button does |
+| Right button | Holds the guard up, as the block button does |
 | F | Opens or shuts the doors of the level, all of them |
 | F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what was saved |
 | L, I | Open and shut the list of quests, and of what the member carries |

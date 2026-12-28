@@ -84,6 +84,9 @@ Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighte
     if (drawn > collectors::chance_to_hit(attacker.strike, target.parry)) {
         return {Blow::End::Parried};
     }
+    if (target.guards && target.shield > 0) {
+        return {Blow::End::Blocked};
+    }
     int harm = roll(weapon.harm, random);
     if (const int share = harm * attacker.more_harm; share != 0) {
         harm += share / 100;
@@ -119,6 +122,11 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     const double dodge = 0.2 * target.agility / (1.0 + (target.level - 1) / 100.0) - gap / 5.0 + target.dodge;
     if (percent(random) < dodge) {
         return {Blow::End::Dodged};
+    }
+    // shortcut: a shield of its whole condition, which blocks every blow; one that is worn lets some of
+    // the harm through by its rating. Roll for it once an item has a condition of its own.
+    if (target.guards && target.shield > 0) {
+        return {Blow::End::Blocked};
     }
 
     const int quality = std::max(weapon.quality, 1);
@@ -194,6 +202,9 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
         // A shield that is not raised is armour in the Steam release alone.
         if (piece || (steam_release_ && item.category == ItemRecord::Shield)) {
             fighter.armour += item.armour;
+        }
+        if (item.category == ItemRecord::Shield) {
+            fighter.shield = item.armour;
         }
         fighter.armour += item.armour_bonus;
         (steam_release_ ? fighter.dodge : fighter.parry) += item.parry_bonus;

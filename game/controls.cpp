@@ -22,7 +22,7 @@ constexpr float ease_of_keys = 5.0F;
 } // namespace
 
 Controls::Controls(const odl::data::Settings& settings) : runs_diagonally_(settings.fixes.run_diagonally) {
-    constexpr std::array<std::pair<std::string_view, Action>, 17> actions{{
+    constexpr std::array<std::pair<std::string_view, Action>, 18> actions{{
         // Before the others, which win a key that a player has for both: the game's own keys know neither.
         {"quick_save", Action::QuickSave},
         {"quick_load", Action::QuickLoad},
@@ -36,6 +36,7 @@ Controls::Controls(const odl::data::Settings& settings) : runs_diagonally_(setti
         {"look_down", Action::LookDown},
         {"jump", Action::Jump},
         {"attack", Action::Attack},
+        {"block", Action::Block},
         {"use", Action::Use},
         {"camera", Action::Camera},
         {"camera_nearer", Action::CameraNearer},
@@ -87,8 +88,14 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         next_.zoom += event.wheel.y;
         return Command::None;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        next_.steering.strikes = next_.steering.strikes || event.button.button == SDL_BUTTON_LEFT;
+    case SDL_EVENT_MOUSE_BUTTON_UP: {
+        const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        if (event.button.button == SDL_BUTTON_RIGHT) {
+            holds_the_block_button_ = down;
+        }
+        next_.steering.strikes = next_.steering.strikes || (down && event.button.button == SDL_BUTTON_LEFT);
         return Command::None;
+    }
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         let_go();
         return Command::None;
@@ -145,6 +152,7 @@ Controls::Input Controls::take(float seconds) {
     // No key has a member walk: docs/systems/party-movement.md.
     next_.steering.runs = true;
     next_.steering.runs_diagonally = runs_diagonally_;
+    next_.steering.blocks = holds_the_block_button_ || held(Action::Block);
     next_.holds_the_swing = held(Action::Camera);
     return std::exchange(next_, {});
 }

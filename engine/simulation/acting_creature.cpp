@@ -272,6 +272,16 @@ std::optional<float> ActingCreature::away_from_a_blow(const Member& member, floa
     return 2.0F * aside + away;
 }
 
+bool ActingCreature::is_a_foe_ahead(const Member& member, float heading, float reach, float arc,
+                                    const Paths& paths) const {
+    const Vec3 feet = position();
+    const float aside =
+        std::abs(std::remainder(heading_towards(member.feet, feet) - heading, heading_units_per_turn));
+    return !dead() && !gone() && !hidden() && behaviour_.provoked && (!script_ || script_->can_be_struck()) &&
+           aside <= arc && walk_.distance_to(member.feet) <= reach &&
+           paths.sees(member.feet, member.body.height, feet, tall_);
+}
+
 bool ActingCreature::be_struck() {
     const bool struck = !script_ || script_->can_be_struck();
     // Its script hears of every blow that cannot strike it, and of the one that provokes it.

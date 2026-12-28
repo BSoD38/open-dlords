@@ -122,6 +122,9 @@ public:
     // the blow does not reach.
     std::optional<float> away_from_a_blow(const Member& member, float heading, float reach,
                                           const Paths& paths) const;
+    // Whether a member that faces along `heading` has it ahead as one to fight, within `reach` and `arc`
+    // units of angle to either side (1.5C `00494910`). One with a script that nothing provoked is none.
+    bool is_a_foe_ahead(const Member& member, float heading, float reach, float arc, const Paths& paths) const;
     // A blow of the member's has met it (1.5C `0041cdc0`): its script is told, and it turns on the
     // party unless no blow strikes it. False when the blow does it no harm.
     bool be_struck();

@@ -329,8 +329,9 @@
       ([systems/npc-scripts.md](systems/npc-scripts.md#what-the-code-here-does)). With that the
       opening runs from the messenger to the sewer under Fargrove. A new member has the kit
       of its class ([systems/character-growth.md](systems/character-growth.md#the-kit)). The
-      goblins on the way strike it, less for what it wears of that kit, and it dies of that
-      or strikes them dead with the weapon of it
+      goblins on the way strike it, less for what it wears of that kit and not at all
+      through the shield that it holds up, and it dies of that or strikes them dead with the
+      weapon of it
       ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is
       drawn in what it wears and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))

@@ -105,9 +105,27 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     CHECK(controls.handle(click) == Controls::Command::None);
     CHECK(controls.take(frame).steering.strikes);
     CHECK(!controls.take(frame).steering.strikes);
+    CHECK(!controls.take(frame).steering.blocks);
+    click.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    controls.handle(click);
+    CHECK(!controls.take(frame).steering.strikes);
+    // The right button and the block key hold the guard up for as long as they are down.
+    click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
     click.button.button = SDL_BUTTON_RIGHT;
     controls.handle(click);
     CHECK(!controls.take(frame).steering.strikes);
+    CHECK(controls.take(frame).steering.blocks);
+    click.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    controls.handle(click);
+    CHECK(!controls.take(frame).steering.blocks);
+    controls.handle(key(SDL_SCANCODE_KP_3, true));
+    CHECK(controls.take(frame).steering.blocks);
+    controls.handle(key(SDL_SCANCODE_KP_3, false));
+    CHECK(!controls.take(frame).steering.blocks);
+    click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    controls.handle(click);
+    controls.let_go();
+    CHECK(!controls.take(frame).steering.blocks);
     controls.handle(key(SDL_SCANCODE_KP_1, true));
     controls.handle(key(SDL_SCANCODE_KP_1, true, true));
     CHECK(controls.take(frame).steering.strikes);
@@ -711,6 +729,42 @@ RELEASE_TEST_CASE("game data: in the play scene the goblins of the opening strik
         play->load(before_the_gate);
         CHECK(!play->leader().dead());
         CHECK(play->character().hit_points == whole);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a new member holds the shield of its kit up, and goes on behind it") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto plays_after = [&](float seconds, const Controls::Input& input) {
+            for (int i = 0; i < static_cast<int>(seconds * 60.0F); ++i) {
+                play->advance(frame, input);
+            }
+            const auto* base = play->leader().playing().find(model::Playback::Role::Base);
+            REQUIRE(base != nullptr);
+            return static_cast<int>(base->number);
+        };
+        CHECK(rules::Fights(game.install.is_steam_release()).member(play->character(), game.tables.items).shield > 0);
+        Controls::Input guard;
+        guard.steering.blocks = true;
+        CHECK(plays_after(0.5F, guard) == 21);
+        CHECK(play->leader().guards());
+        guard.steering.forward = true;
+        CHECK(plays_after(1.0F, guard) == 45);
+        guard.steering.forward = false;
+        guard.steering.right = true;
+        CHECK(plays_after(1.0F, guard) == 27);
+        guard.steering.right = false;
+        guard.steering.back = true;
+        CHECK(plays_after(1.0F, guard) == 29);
+        // Nobody is there to fight beside the messenger.
+        CHECK(plays_after(1.0F, {}) == 0);
+        CHECK(!play->leader().guards());
     }
 }
 

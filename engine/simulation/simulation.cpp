@@ -213,9 +213,18 @@ void Simulation::open_doors(bool open) {
 void Simulation::step(float seconds, double now, const std::optional<Member>& member) {
     move_doors(seconds);
     if (leader_) {
-        if (steering_.strikes && fights_ && leader_->character != nullptr) {
-            leader_->strike(fights_->wait_after_a_blow(*leader_->character),
-                            fights_->quickness_of_swings(*leader_->character, leader_->style()));
+        if (fights_ && leader_->character != nullptr) {
+            const auto leader = leader_->as_member();
+            const float heading = leader_->movement.heading();
+            leader_->face_a_fight(std::ranges::any_of(actors_, [&](const Actor& actor) {
+                return actor.life.is_a_foe_ahead(leader, heading, fights_->reach_of_a_fight(),
+                                                 fights_->arc_of_a_fight(), paths_);
+            }));
+            leader_->hold_guard(steering_.blocks, fights_->guard());
+            if (steering_.strikes) {
+                leader_->strike(fights_->wait_after_a_blow(*leader_->character),
+                                fights_->quickness_of_swings(*leader_->character, leader_->style()));
+            }
         }
         leader_->update(seconds, now, steering_, paths_);
         steering_.turn = 0.0F;
@@ -253,10 +262,16 @@ void Simulation::strike(Actor& actor) {
         !actor.life.reaches(leader_->as_member())) {
         return;
     }
-    const auto harm = actor.strike(*fights_, fights_->member(*leader_->character, *items_)).harm;
+    // 1.5C `00426d60`: a guard wards off what comes from within an eighth of a turn of where it faces.
+    constexpr float half_the_arc_of_a_guard = 128.0F;
+    const auto& movement = leader_->movement;
+    auto target = fights_->member(*leader_->character, *items_);
+    const float aside = std::remainder(
+        heading_towards(movement.feet(), actor.creature.position) - movement.heading(), heading_units_per_turn);
+    target.guards = leader_->guards() && std::abs(aside) < half_the_arc_of_a_guard;
+    const auto harm = actor.strike(*fights_, target).harm;
     if (harm > 0) {
         leader_->lose(harm, *fights_);
-        const auto& movement = leader_->movement;
         show_blood(kinds_of_blood.front(), level::first_party_member, movement.drawn_feet(), movement.body().height,
                    movement.heading());
     }

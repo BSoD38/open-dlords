@@ -21,6 +21,10 @@ the code and nothing was tried in the running games.
 | The push | `00426890` | `00425d20` |
 | Harm round a point | `0041cf30`, `0041d300` | `0042ee40`, `0042f340` |
 | Starts an attack | `0042cbb0` | `004389d0` |
+| The block button | `00443a40` | `0044bd70` |
+| A guard goes up, comes down | `00424d70`, `00424c50` | `00424e50`, `00424cf0` |
+| A member goes on behind its guard | `00442420` | `0044ab40` |
+| Whom a member has to fight | `00494910` | `004a9e60` |
 | The wait after an attack | `0042bcd0`, `0042bb10` | `00437a10`, `00437860` |
 | Wear of armour, of a shield | `00425a40`, `00426020` | `00425380`, `00428f40` |
 | Wear of a weapon | none | `004258f0` |
@@ -129,6 +133,27 @@ is lost. The wait after a swing is the time between two blows, or the time that 
 takes when that is longer. A click after that time, while the next can still follow, takes
 the wait away, so that the next swing of the row starts at once (`0049a4a0` counts both
 times down).
+
+**The guard.** The block button, which the right button of the mouse presses as well, asks for
+the guard at a press, and the guard goes up once the member could swing: on its feet, well, not
+reeling, and its wait over (`0048ed70`). It stays up for as long as the button is held, and any
+flinch takes it down (`0041b760`): the member then has to press again. Behind it the member
+
+- starts no swing and does not jump;
+- only walks: forward at 0.45 of its speed, sideways at 0.6, and back as fast as ever;
+- stands in action 13, and moves in the steps of a fight: action 62 forward, 44 back, 42 to
+  the right and 43 to the left. When the guard comes down it stands or walks as before.
+
+Any member can hold its guard up, and only one with a shield blocks with it: one whose shield
+has a rating, or that a spell shields (`00418690`). A blow that the shield blocks throws
+sparks, wears the shield, and still has a big attacker make the member reel.
+
+**The stance of a fight.** A member stands in animation 9 in place of 0 while it has somebody
+to fight (`00449330`): the creature that is nearest by its distance and its angle of those
+within 24,576 units and an eighth of a turn to either side of where the member faces, that it
+sees, that a blow can strike, and whose script, if it has one, was provoked (`00494910`, asked
+by `00442700` in every frame). With a bow in its hand the animation is 62. It goes back to 0
+for a swing, and passes no time with the actions of one that waits.
 
 **What it strikes with** is the weapon in its hand. A hand that holds nothing holds item 1,
 the fist: 1 to 2 of harm, a reach of 1,536, the skill Fist.
@@ -387,6 +412,14 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - **Weapons wear** from level 5 on, and so does armour, which then gives less with its
   condition. At 0 a piece stays and does nothing.
 - The push is the same.
+- **The guard** is up for as long as the block button is held, so it goes up again by itself
+  after a flinch. The action button takes it down and swings (`0044bf70`), and it is up again
+  when the wait after the swing is over. Behind it a member goes forward and sideways at 0.75
+  of its speed and back at 0.9, and a dodge or a roll goes on under it. No key holds it up:
+  the command of the block button turns a mode of point and click on and off there, and the
+  right button of the mouse alone blocks.
+- **Whom a member has to fight** is looked for within 32,768 units and three sixteenths of a
+  turn to either side.
 
 ## Oddities of the original
 
@@ -413,6 +446,9 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - What sets the object flags `0x8000` and `0x9000`: the first gives an attacker S −5, and who has either of
   the second's is not pushed and does not reel. In the air, by the look of it.
 - In the Steam release, the range of a missile's speed and whether it learns that it hit.
+- In the Steam release, whether a member jumps behind its guard. The Collector's Edition puts it
+  in mode 5, in which it does not; the Steam release leaves its mode as it was. The code here
+  keeps it on the ground in both.
 - In the Steam release, the quality of an item of a kit: the routine that gives one (`0052cf40`) sets it
   to 1, or to 2 for an item whose lowest quality is above 2, when the item is of those that roll theirs.
   What an item that is found rolls was not read.
@@ -422,15 +458,18 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 
 ## What the code here does
 
-`odl::rules::collectors::chance_to_hit` is the chance above. `odl::rules::Fights` has the
-rules of a blow for either release: what a creature and a member bring to it, and how it
-ends. `odl::simulation::ActingCreature` has a creature start its blows and
-`odl::simulation::PartyMember` the member that the player leads, on the left button of the
-mouse or the key of `attack` in the settings, in the row of its way of holding
-(`odl::rules::way_of_holding`). `odl::simulation::Simulation` lands them: a
-creature's on that member, and the member's on the creature that it meets, whose script it
-tells, which it provokes and which the member is paid for when it dies of it
-([what a kill is worth](character-growth.md#what-a-kill-is-worth)). Who is hurt reels by
+`odl::rules::collectors::chance_to_hit` is the chance above. `odl::rules::Fights` has the rules
+of a blow for either release: what a creature and a member bring to it, how it ends, and how a
+member holds its guard up (`odl::rules::Guard`). `odl::simulation::ActingCreature` has a
+creature start its blows and `odl::simulation::PartyMember` the member that the player leads, on
+the left button of the mouse or the key of `attack` in the settings, in the row of its way of
+holding (`odl::rules::way_of_holding`). `odl::simulation::Simulation` lands them: a creature's
+on that member, and the member's on the creature that it meets, whose script it tells, which it
+provokes and which the member is paid for when it dies of it ([what a kill is
+worth](character-growth.md#what-a-kill-is-worth)). The member holds its guard up on the right
+button of the mouse or the key of `block`, and the simulation says whether a blow comes at that
+guard and whether somebody to fight is ahead
+(`odl::simulation::ActingCreature::is_a_foe_ahead`). Who is hurt reels by
 `odl::rules::Fights::reeling`, in each release by its own rule, and the simulation says whose
 [blood](effect-launching.md#blows-and-what-they-do) shows, which the scenes launch.
 
@@ -446,11 +485,14 @@ What counts so far:
 - **What a member wears** (`odl::rules::Fights::member`): the ratings of its armour and what
   its gear adds to the armour and to the parry, which is the dodge in the Steam release;
   there the rating of its shield, its skills of armour and the quality of the pieces as well.
+- **The guard of a member**, by the rule of each release, and its stance of a fight. A shield
+  with a rating blocks every blow that comes at the raised guard from within an eighth of a
+  turn of where the member faces.
 
 Not as in the game:
 
-- No status, no heraldry and no shield that is raised counts, and of the skills only those
-  of armour in the Steam release. What a member wears adds nothing to its strike, its harm
+- No status and no heraldry counts, and of the skills only those of armour in the Steam
+  release. What a member wears adds nothing to its strike, its harm
   and its wait, and a piece that asks for more than its wearer has takes nothing off. A
   piece is of the lowest quality that its kind is made with, and of its whole condition.
 - A member strikes with the weapon for blows that it wears, or with its fists, in the row of
@@ -459,7 +501,13 @@ Not as in the game:
   The style of a blow adds its reach and nothing else, a hit adds no effect, and there is no
   killing blow, no push and no wear.
 - A member cannot put a weapon on or take it off, and shoots and throws nothing.
-- A member does not stand as in a fight, and cannot block.
+- A blow that a shield blocks throws no sparks, wears nothing, and a big attacker does not
+  make the member reel through it. A shield is of its whole condition, so that in the Steam
+  release it blocks every blow and lets no share of one through. No spell shields.
+- The steps of a guard play at their own speed in the Steam release too, which asks for them
+  faster. One with a bow stands as any other does in a fight. The steps of a guard are those
+  of where the member goes, so that one that goes back and sideways steps back.
+- No creature holds a guard up.
 - The level of a member stays what it is, whatever it has earned.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt
   like any other.

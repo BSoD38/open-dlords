@@ -326,10 +326,10 @@ The engine keeps its own settings in one file, `settings.json`, beside the table
   that the engine does not have is an error, and so is a key that SDL has no name for.
 
 The actions are `forward`, `back`, `left`, `right`, `turn_left`, `turn_right`, `look_up`,
-`look_down`, `jump`, `attack`, `use`, `camera`, `camera_nearer`, `camera_farther`, `menu`,
-`quick_save` and `quick_load`. `attack` is the action button. The game has no command for the
-last two, which are F5 and F9 unless the file says otherwise, and a key that has another
-action as well does that one.
+`look_down`, `jump`, `attack`, `block`, `use`, `camera`, `camera_nearer`, `camera_farther`,
+`menu`, `quick_save` and `quick_load`. `attack` is the action button and `block` the block
+button. The game has no command for the last two, which are F5 and F9 unless the file says
+otherwise, and a key that has another action as well does that one.
 
 The importer writes the file when there is none (`odl::importer::import_settings`): the
 options of `gameopt.dat` or `config.dat`, and for each action the keys that `default.kbd`
@@ -337,7 +337,8 @@ binds to the command of that release. After that the file is the player's, and a
 leaves it alone. Not taken over:
 
 - an action that `default.kbd` gives no key keeps the engine's;
-- the Steam release has no command for `camera`, which keeps Control;
+- the Steam release has no command for `camera`, which keeps Control, and none that holds
+  the guard up, so `block` keeps Numpad 3;
 - the buttons of the mouse.
 
 The [game program](../systems/party-movement.md#the-game-program) takes its keys and its

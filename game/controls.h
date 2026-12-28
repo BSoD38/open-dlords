@@ -31,7 +31,10 @@ public:
     // What the last `seconds` are to bring.
     Input take(float seconds);
     // No key is held any more, as far as it knows: something else has the keys.
-    void let_go() { held_ = {}; }
+    void let_go() {
+        held_ = {};
+        holds_the_block_button_ = false;
+    }
 
 private:
     enum class Action : std::uint8_t {
@@ -46,6 +49,7 @@ private:
         LookDown,
         Jump,
         Attack,
+        Block,
         Use,
         Camera,
         CameraNearer,
@@ -60,6 +64,7 @@ private:
 
     std::array<Action, SDL_SCANCODE_COUNT> action_of_{};
     std::array<bool, SDL_SCANCODE_COUNT> held_{};
+    bool holds_the_block_button_ = false;
     Input next_;
     bool runs_diagonally_ = false;
     // By the keys, in units of angle a second.

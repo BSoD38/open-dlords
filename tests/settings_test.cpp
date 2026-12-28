@@ -85,10 +85,11 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
         take_keys(settings,
                   script("bind e run_toggle\nbind K_NUMPAD8 +forward\nbind K_HOME +cam_swingleft\n"
                          "bind K_INS +cam_zoomin\nbind q quit_game\nbind K_TILDE +safemode_override\n"
-                         "bind g +actionbutton\n"),
+                         "bind g +actionbutton\nbind h +blockbutton\n"),
                   false);
         CHECK(settings.keys["use"] == Keys{"E"});
         CHECK(settings.keys["attack"] == Keys{"G"});
+        CHECK(settings.keys["block"] == Keys{"H"});
         CHECK(settings.keys["forward"] == Keys{"Keypad 8"});
         CHECK(settings.keys["camera_nearer"] == Keys{"Home"});
         CHECK(settings.keys["menu"] == Keys{"Q"});
@@ -102,10 +103,12 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
         take_keys(settings,
                   script("bind e object_action\nbind K_DEL +cam_zoomin\nbind K_ESCAPE game_menu\n"
                          "bind K_LSHIFT run_toggle\nbind K_LCONTROL +safemode_override\nbind K_END +cam_swingright\n"
-                         "bind K_NUMPAD1 +actionbutton\n"),
+                         "bind K_NUMPAD1 +actionbutton\nbind K_LSHIFT +blockbutton\n"),
                   true);
         CHECK(settings.keys["use"] == Keys{"E"});
         CHECK(settings.keys["attack"] == Keys{"Keypad 1"});
+        // There the command turns a mode on and off, and no key holds the guard up.
+        CHECK(settings.keys["block"] == Settings().keys["block"]);
         CHECK(settings.keys["camera_nearer"] == Keys{"Delete"});
         CHECK(settings.keys["menu"] == Keys{"Escape"});
         CHECK(settings.keys["camera"] == Settings().keys["camera"]);
