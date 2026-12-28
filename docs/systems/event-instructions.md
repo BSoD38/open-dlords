@@ -72,7 +72,7 @@ editor is one of them. A slot holds the number of the object, or −1:
   loaded, and then read back from the state that the game keeps of the segment.
 
 The game uses one slot of one segment, for the Totem of the Tree over a prop of the
-overworld. The slot knows the item by its place in the list of objects alone, and the
+overworld, where script 92 asks for it with the flags 16 and 17. The slot knows the item by its place in the list of objects alone, and the
 overworld makes its items anew when the party comes back to them, so the slot may then name
 another object or none.
 
@@ -298,6 +298,10 @@ a row of four squares, go to and fro along it.
   anew, and the members of the party are put on eight places before the board, each with
   effect 123 where it was and where it comes to.
 
+The men do not walk to the board. Once flag 67 is set, their script, 42, has each fade out
+and teleports it to a place 2,509 units before the first square of its row, with effect 123
+at both ends.
+
 The squares, the starting places and the places of the party are tables of positions of the
 first level: `00611f28`, `00611e98` and `00611ec8` (Steam `007563d8`, `00756348` and
 `00756378`). The squares are 2,560 units apart.
@@ -386,8 +390,19 @@ Opcodes 58 and 96 only ever write the value for "yes". Something else has to cle
   so no event of the game shows a text this way. The text of an item that is picked up or
   used is shown the same way.
 - **The end of the game** (84): the party leaves the world, state flag 7 of segment 14 is set,
-  and `endgame.bik` and the credits play. Its operand is not read. Segments 14 and 35 have
-  it.
+  and `endgame.bik` and the credits play. Its operand is not read. Two triggers have it, the
+  same in both releases:
+  - **Segment 14** is the end of the story. Script 104, of Galdryn, sets flag 34 of segment 0
+    at the end of its last conversation, and trigger 101 there loads segment 14 a second
+    later. In it script 107, Galdryn again, says a farewell to a member who comes near and
+    sets flag 6, which trigger 20 follows.
+  - **Segment 35** ends the game when a chest is opened, prop 19 of its one level
+    (`DUNGC180AT512`): the chest's record in the [table of props that
+    open](../formats/scene-tables.md#traps-d6trapnndat) sets flag 28, which trigger 42
+    follows. No trigger of either release loads that segment.
+
+  The Steam release puts a letter for the language before the name of the film, always `E`
+  (`00755728`), so it plays `Eendgame.bik`; it ships the same film for `F` and `G`.
 - **The status of the game** (109): type 2 ends the game like 84 and type 3 without the film.
   Type 1 sets or clears a number (`006a33a4`, Steam `007dab08`) that stops healing: while it
   is set no creature gets hit points back by an amount, no cure works on a member, and a
@@ -447,9 +462,6 @@ fires, the beams and the chessmen are
 
 ## Open points
 
-- What sets the flags that start some of it: 16 and 17 of segment 0 (the Totem of the Tree),
-  6 of segment 14 (the end of the game), 14 of segment 48. No table
-  does, so a script of a character or the code has to.
 - Whether the Totem of the Tree is found by its slot after the party was away. Only the
   running game can say.
 - What a radius of 0 lets through in the test of a spot (76), which two triggers give.

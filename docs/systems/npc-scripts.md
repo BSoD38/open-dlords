@@ -4,9 +4,8 @@ What the NPC script VM does, worked out from the interpreters of the original ex
 and from how the shipped scripts use each instruction. The byte encoding is in
 [formats/npc-script.md](../formats/npc-script.md).
 
-Entries marked **?** are inferred from the keyword and its use in scripts; the routine they
-call has not been read yet. Everything else was read from the Collector's Edition interpreter and then
-compared, case by case, with the Steam one. The two behave the same except where
+Everything here was read from the Collector's Edition interpreter and then compared, case by
+case, with the Steam one. The two behave the same except where
 [Differences between the releases](#differences-between-the-releases) says otherwise.
 
 | | Interpreter | Evaluator | First run | Per-update driver |
@@ -126,8 +125,8 @@ for messages and trade.
 | `delay(ms)` | Suspends; the script resumes after the time has passed |
 | `greet` | Schedules a run from the top of the script for the current party member |
 | `killlocq(who)` | Drops the pending waits of one party member, or all of them when `who` is not a party member |
-| `killmsgq(who)` | Clears queued messages **?** |
-| `interrupt(n)` | Sets a per-party-member byte on the NPC. Scripts set it to 1 between the parts of a long speech and to 0 otherwise **?** |
+| `killmsgq(who)` | Takes back what the NPC still has to say to a party member, −1 for the current one, or to everybody for any `who` that is no slot: the messages and questions in the queue, and the question that is open (`004c6b40`; Steam sends it through `004c4d20`) |
+| `interrupt(n)` | While it is not 0, the current party member is offered no keywords to ask this NPC about (`004c62a0`, Steam `004e77c0`). Scripts set it to 1 between the parts of a long speech and to 0 otherwise |
 
 ### Dialogue
 
@@ -144,9 +143,9 @@ for messages and trade.
 | `npcaddnewkey(who)(npc) "keyword"` | Adds a keyword, marked as new, to the list the current party member knows for NPC `npc` |
 | `talkmode(n)` | Non-zero puts the NPC into conversation |
 | `cleardialog` | Empties the dialogue text buffers |
-| `goodbye` | Records that the current party member has finished talking **?** |
-| `showquest(q)` | Shows quest `q` to the player **?** |
-| `maptag(spoke)(tag)` | Marks a place on the player's map **?** |
+| `goodbye` | Ends the conversation with the current party member once the script has stopped: what is still queued for them is dropped, their dialogue closes and the [link](#who-is-greeted) goes (`004d0ba0`, called by `004d0d80`; Steam `004e71a0`, `004ed1c0`) |
+| `showquest(q)` | Opens the quest log of the party member's player at quest `q` alone (`004aa840`, `004e7ed0`; Steam `004c4af0`) |
+| `maptag(spoke)(tag)` | Marks a place of the map as told of, with [nothing to see](#what-has-no-effect) |
 
 ### Variables
 
@@ -176,8 +175,8 @@ for messages and trade.
 | `setpcdata(who)(field)(v)` | Changes a character: field 1 hit points by `v` (0 restores them fully), 2 maximum hit points, 3 raises attribute `v` by 1, 4 lowers attribute `v` by 1, 5 grants heraldry `v`, 6 removes heraldry `v`, 9 raises skill `v` by one level. `who` −2 is the NPC itself, which is how scripts heal their NPC; −4 is the current party member with attribute gains of 5 instead of 1. Scripts only ever change attribute 5 |
 | `setclass(slot)(class)` | Gives the class if the slot is empty or holds that class as a pending quest. Steam also hands out an ability item for classes 1–4 |
 | `questclass(slot)(class)` | Marks the class as pending in an empty slot |
-| `heraldry(n)` | Tells the player they may choose a new heraldry; `n` is 1 or 2 in scripts **?** |
-| `jailhouse(n)` | Sets a global jail state **?** |
+| `heraldry(n)` | Opens the screen where the player picks a new heraldry (`004aa9a0`, `004e8380`; Steam `004c4c10`). Nothing reads `n`, which is 1 or 2 in scripts |
+| `jailhouse(n)` | [Nothing](#what-has-no-effect) |
 
 ### Trade and training
 
@@ -185,8 +184,8 @@ for messages and trade.
 |---|---|
 | `tradeflag(n)` | Sets whether the NPC trades |
 | `tradepc` | Opens the trade screen if the NPC trades |
-| `cleartrainop`, `addtrainop(what)(b)(c)` | Maintain the list of up to 25 things the NPC can train. `b` and `c` are stored with each entry, probably price and limit **?** |
-| `trainpc` | Opens the training screen if the NPC trades |
+| `cleartrainop`, `addtrainop(what)(b)(c)` | Maintain a list of up to 25 things the NPC can train, with two numbers for each (`004c5ee0`, Steam `004e2540`). [Nothing shows it](#what-has-no-effect) |
+| `trainpc` | Asks for a training screen if the NPC trades. [There is none](#what-has-no-effect) |
 
 ### The NPC itself
 
@@ -210,10 +209,31 @@ for messages and trade.
 | `vanish(n)` | Removes the NPC; suspends |
 | `suicide` | Kills the NPC |
 | `playanim(n)` | Plays an animation on the NPC |
-| `propanimate(tag)(bsp)(anim)` | Plays an animation on the prop with that tag in that level **?** |
+| `propanimate(tag)(bsp)(anim)` | Has the prop with that tag in that level, 0 for the overworld, play one of the [eight actions](prop-animation.md#actions) (`0053c930`, Steam `0056fb50`). Scripts ask for 18, 20, 22, 23 and 24, for the talking heads |
 | `playefx(effect)(sound)(spell)`, `playsfx(sound)` | Play an effect or a sound at the NPC |
 | `equipitem(item)(n)` | Non-zero equips the item on the NPC, 0 removes it |
 | `dropitem(item)` | Drops an item on the ground |
+
+### What has no effect
+
+Four things that scripts ask for lead nowhere in the Collector's Edition:
+
+- **Training.** Fourteen scripts fill the list, each with 1002, 1006, 1008, 1011 and 1013 and
+  with numbers that look like a price of 100 to 200 and a limit of 10, and ask for the
+  screen. The member's player is set to activity 58, and the loop that opens the screens sets
+  that back to the conversation at once (`00444e20`). The list goes into saved games and to
+  the other players, and nothing else reads it. The Steam release sets activity 12
+  (`004c4450`), which nothing was found to test for.
+- **The jail.** Eleven scripts, those of guards, say "To jail with you" or the like and
+  follow it with `jailhouse(1)`. The main loop finds the number set, calls a routine that is
+  empty and sets it back to 0 (`00444800`, `004ad530`; Steam `0044c480`). What the script does
+  itself is all that happens.
+- **The marks of the map.** A table (`00613be0`, Steam `00757a58`) has ten places of the city,
+  segment 40, with the pixel of the map each is at and its name. `maptag` sets two bits of a
+  place, known and told of (`00461180`, Steam `00477570`), and in the Collector's Edition
+  coming within 32 pixels of one sets the first and clears the second (`00461410`). Neither
+  release reads the names or draws a mark.
+- **The number of `heraldry`**, as above.
 
 ## Expression functions
 
@@ -250,8 +270,10 @@ for messages and trade.
 ## Differences between the releases
 
 Found by comparing the interpreter, the evaluator and the per-update driver of both
-executables. The routines they call, such as the ones that hand over items or open the trade
-screen, were not compared.
+executables, and the routines behind the instructions for messages, screens, props and the
+end of a conversation. Those that the scripts share with the rest of the game, which hand
+over items, experience, harm and spells, are with [the
+formulas](../roadmap.md#phase-2-reverse-engineer-the-logic).
 
 Rules that differ, and that a reimplementation has to switch with the rule set:
 
@@ -277,10 +299,19 @@ Smaller differences:
 
 The scripts differ too: Steam's `NPCDATA.PAK` is about 5% larger than the Collector's Edition one.
 
+## What a saved game has
+
+The Collector's Edition writes the whole state of every character's script (`005134e0`): its
+flags, timers and `cflag`, its gold and stock, the ranges and the facing, who is linked,
+which ready-made questions are off, the training list, the handlers of `onact`, and the
+actions and waits in its queues. The flags of the world, `globalflag`, `wtimer` and `mbits`
+are written with it (`00516dc0`). What belongs to a party member is with the member.
+
+A script therefore goes on where it stood, with a `delay` half over.
+
 ## Not yet known
 
-- The leaf routines behind the entries marked **?**.
-- Whether the routines the interpreters call differ between the releases.
-- Which of this state is written to save games.
+- Whether the routines for items, experience, harm and spells differ between the releases.
+- What of this the Steam release writes to a saved game: with the format of the save.
 - The 31 opcodes and 17 functions no shipped script uses. They are deferred until modding
   work needs them.

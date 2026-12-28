@@ -268,7 +268,8 @@
 - [x] NPC script VM, first pass: execution model, state, and what each used instruction
       and function does ([systems/npc-scripts.md](systems/npc-scripts.md))
 - [x] Compare the Steam script interpreter with the Collector's Edition one
-- [ ] NPC script VM, second pass: behaviour modes and the helper routines still unread
+- [x] NPC script VM, second pass: the behaviour modes, the helper routines and what a saved
+      game has of a script ([systems/npc-scripts.md](systems/npc-scripts.md))
 - [x] Treasure rolls and shop stock ([systems/treasure.md](systems/treasure.md))
 - [x] Scene logic, first pass: areas, specials, switches, traps, triggers and how events
       run ([systems/scene-logic.md](systems/scene-logic.md))

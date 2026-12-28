@@ -65,7 +65,7 @@ milliseconds (`+0x13c`, `+0x140`).
 | 8, 9 | Stays where it is, as below |
 | 12 | Is held, or was just struck (`0041d8d0`). When the timer has run out it is free again, or stays where it is if it has flag `0x20` |
 | 13 | Is dormant |
-| 16 | Set by `0053c350`, which was not followed |
+| 16 | Is a party member with [the screen of a lock or a trap](scene-logic.md#the-screen-of-a-lock-or-a-trap) open (`0053c350`, called from `0053c3a0`) |
 | 17 | Is passed over |
 
 `setmode` of a script (`004c8f70`, Steam `004e4280`) takes −1, 0, 8, 9 and 17, and only for a
@@ -74,7 +74,8 @@ creature in one of those modes or in mode 1. **For 8 and 9** it sets both modes,
 creature then stands where it is, since only mode 1 walks (`00497f80`), and turns the way
 its script's `facedir` says. Nothing tells 8 from 9: the Collector's Edition fetches a
 number of the monster's record for each (`004c8f30`, fields 0x84 and 0x86) and drops it, and
-the Steam release does not fetch it. What sets the two apart from −1 is the flag: a creature
+the Steam release does not fetch it. No script of either release asks for one of the two: they
+ask for 0, −1 and, twice, 17. What sets the two apart from −1 is the flag: a creature
 in mode 8 or 9 that was held is free afterwards.
 
 ## Waking
@@ -411,7 +412,3 @@ Each step is checked against the props and creatures at once, on the thread that
 as the step needs the answer. That and the walk itself take about 0.75 µs for a creature of a
 level and 2 µs for one of the overworld. A creature that is stopped for half a second gives
 up, stands, and tries again after a second.
-
-## Open points
-
-- What mode 16 is, and which scripts ask for modes 8 and 9.
