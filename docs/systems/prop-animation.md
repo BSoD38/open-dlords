@@ -105,7 +105,7 @@ What asks for an action:
 | A prop that breaks when the party strikes it | `0053b420` | The second model, then 19 |
 | An opened or broken prop of a saved game | `0053b3e0` | The second model, then 20 |
 | An event | `004575d0` | The action that the trigger names, or the second model and 19 |
-| A device that turns a prop, of one kind | `0045f560` | 19 as it stops on a quarter turn, 21 later |
+| [A device that turns a prop](carried-emitters.md#what-else-sends-a-change), three props of segment 46 | `0045f560` | 19 as it stops on a quarter turn, 21 three seconds later |
 
 [scene-logic.md](scene-logic.md#switches) has the switches and their rings.
 

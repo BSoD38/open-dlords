@@ -61,6 +61,14 @@ no other part, and no item puts them on another part. Two names that an item doe
 for are missing: the gloves of kind 2 for the urgoth, the dwarf, the wylvan, the zaur
 and the thrall, and the torso of kind 12 for every body but the two women's.
 
+No member comes to ask for either. The dresser loads the file without a test, and a file
+that does not open ends the game: the loader reports it (1.5C `004024e0`, Steam `004045f0`)
+to the routine that writes the error to `debug.log` and leaves the program (1.5C
+`00551440`). But the gloves of kind 2 are those of item 163 alone, which has no model and
+no icons in either release and is in no shop, no treasure and no monster's gear, and the
+torso of kind 12 is that of items 407 and 703, which only a woman can wear. The engine
+keeps the texture that the part had, which nothing reaches.
+
 ## The textures of a member of the party
 
 The player picks one of three skins for a member of the party, and one of four colours

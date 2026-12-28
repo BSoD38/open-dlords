@@ -192,7 +192,7 @@ for messages and trade.
 
 | Keyword | Effect |
 |---|---|
-| `setmode(n)` | Sets the behaviour mode; only 0, 8, 9, 17 and −1 are accepted, and none while the NPC is dormant, but one that is given −1 then stays where it is [once it wakes](creature-behaviour.md#waking). In mode 0 it [strolls about](creature-behaviour.md#characters), in −1 it stays where it is; 8 and 9 are not mapped yet |
+| `setmode(n)` | Sets the behaviour mode; only 0, 8, 9, 17 and −1 are accepted, and none while the NPC is dormant, but one that is given −1 then stays where it is [once it wakes](creature-behaviour.md#waking). In mode 0 it [strolls about](creature-behaviour.md#characters), in −1, 8 and 9 it [stays where it is](creature-behaviour.md#the-modes-of-a-creature) |
 | `ignore(n)` | Non-zero makes the NPC ignore others and drops its target, so that it [notices](creature-behaviour.md#noticing) nobody |
 | `passive` | Forgets who provoked it and drops its target |
 | `attack` | Turns hostile to the current party member |
@@ -279,7 +279,7 @@ The scripts differ too: Steam's `NPCDATA.PAK` is about 5% larger than the Collec
 
 ## Not yet known
 
-- Behaviour modes 8 and 9, and the leaf routines behind the entries marked **?**.
+- The leaf routines behind the entries marked **?**.
 - Whether the routines the interpreters call differ between the releases.
 - Which of this state is written to save games.
 - The 31 opcodes and 17 functions no shipped script uses. They are deferred until modding

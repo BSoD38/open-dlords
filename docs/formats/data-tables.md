@@ -77,14 +77,12 @@ two columns name the routines that read the field in the record.
 | 0x26 | i16 | Height of the creature, in world units: of the cylinder that it [collides](../systems/creature-behaviour.md#collisions) by, and for the bounding sphere it has until its bounds are computed from its model's vertices. 1648 for 0 | `0047dff0` | `00495510` |
 | 0x28 | u32 | Speed: the creature [walks](../systems/creature-behaviour.md#the-way-there) 28 world units a second for each unit. 0 for one that stays where it is, up to 240 | set-up, `00497f80` | set-up, `004b1470` |
 | 0x2C | 6 × u16 | Attributes | set-up | set-up |
-| 0x4C | 6 × u16 | Resistances in percent, one for each of six types of harm: the routine that is asked how much harm of a type a creature takes leaves that share out (`00418a10`). At most 100. An [item](item-table.md) has six too, for magic, fire, petrifying, poison, ice and gas; that the order is the same was not checked | set-up | set-up |
+| 0x4C | 6 × u16 | Resistances in percent, one for each of six types of harm: the routine that is asked how much harm of a type a creature takes leaves that share out (`00418a10`). At most 100. They are in the order of an [item](item-table.md)'s six: magic, fire, petrification, poison, ice and gas. [Below](#the-resistances) | set-up | set-up |
 | 0x6C | 3 × u32 | Hit points as a roll: count, sides, base. The count is also the creature's level, which spells and strikes ask for and the Steam release shows. The engine's reader refuses a record with any of the three above 32767 | set-up, `0048ecf0` | set-up, `004a6320`, `004f8bf0`, `0050ab80` |
 | 0x7A | i16 | Attack: what the creature brings to the roll for whether its strike or its shot lands (`00426d60`, `00428ba0`). 0 to 80. Scaled with the difficulty setting, as the two below are | set-up | set-up |
 | 0x7C | i16 | What the creature brings against that roll where the routine has it ward the strike off, the first of two rolls. −2 to 50 | set-up | set-up |
 | 0x7E | i16 | Defence: what it brings against the second roll. −20 to 80. What the creature wears adds to it | set-up, `0047e580` | set-up, `004994a0` |
 | 0x82 | u16 | Blood: the [effect](../systems/effect-drawing.md) that a blow leaves on the creature, kind 107 for 0, 108 for 1 and 112 for 2. Any other number leaves none; 3 is on 24 records below 385 | `0041ba50` | `00427eb0` |
-| 0x84 | i16 | Given to the animation routine when a script puts the creature in state 8. 0 in every record from 385 on | `004c8f30` | not found |
-| 0x86 | i16 | The same for state 9 | `004c8f30` | not found |
 | 0x8A | i16 | Height that the creature keeps over the ground while it flies, in world units. 1536 where it is below 1. 256 to 2048 on 64 records | `00495e70`, `00497f80`, `0049a4a0` | `004ab840`, `004b1470` |
 | 0x90 | u16 | A spell that the creature casts from near: [below](#what-a-creature-does-in-a-fight) | `00429dc0` | `00435ac0` |
 | 0x92 | u16 | A second such spell | `00429dc0` | `00435ac0` |
@@ -181,19 +179,58 @@ A creature with a target and nothing under way picks what it does next (`00429dc
 | Offset | The creature | Records |
 |---|---|---|
 | 0x118 | Strikes at all. With 0 it never goes for a blow: 21 records, heads and stones that only talk or cast. 100 on the others | 414 |
-| 0x119 | Casts a spell of its sixteen at a target within 32768 units. The routine that picks one (`004194a0`) takes them at random and leaves out those the creature has too little left for | 147 |
+| 0x119 | Casts a spell of its sixteen at a target within 32768 units and no nearer than 3,072 ([some](#what-a-creature-does-in-a-fight) cast from nearer). The routine that picks one (`004194a0`) takes them at random and leaves out those the creature has too little left for | 147 |
 | 0x11A | Leaps at a target that is neither too near nor too far, when it walks or runs (`00497f80`, Steam `004b1470`): wolves, rats, spiders, scorpions, hounds | 38 |
 | 0x11B | Casts the spell at 0x90, where the target is within the reach at 0x94 | 72 |
 | 0x11C | Casts the spell at 0x92, where the target is within the reach at 0x12C | 14 |
-| 0x11D | Steals from a target within 1,632 units (`0042ac30`). What comes of it is settled when the animation is that far (`0042ad90`): from a member of the party the creature takes gold by its level, and may then run off. The nine thieves | 9 |
+| 0x11D | Steals from a target within 1,664 units (`0042ac30`). What comes of it is settled when the animation is that far (`0042ad90`): from a member of the party the creature takes gold by its level, and may then run off. The nine thieves | 9 |
 | 0x11E | Raises its shield, when it carries one | 276 |
 | 0x11F | Steps to one side (`00429b80`, Steam `00426570`) | 351 |
 | 0x120 | Steps back (the same) | 330 |
 | 0x121 | Takes to the air, each time the frame routine asks, when it is on the ground and may do both: [flag `0x20000`](#the-flags-of-a-creature). In the air it comes down with the rest of the chance, where the ground is as near as its flying height (`00497f80`, Steam `004b1470`) | 22 |
 
 The order is: stealing, the spell at 0x90, the spell at 0x92, a spell of the sixteen, the
-shield, and a blow when nothing else was picked. Three kinds of creature have rules of their
-own in that routine, by their record's number.
+shield, and a blow when nothing else was picked.
+
+Some creatures have rules of their own in that routine, two by the number of their record
+and the others by their body. The Steam routine has the same tests with the same numbers.
+
+- **Record 736, the Blessed Spirit**, picks no spell when its roll for one passes, and no
+  distance counts. It goes through the members of the party, takes the one that is alive
+  and well with the most hit points missing, makes that member its target and casts spell 4,
+  which heals. When nobody is hurt it casts nothing.
+- **Record 744, the Demonic Entity**, casts a spell of its sixteen at any distance within
+  32768, but at a target nearer than 2,048 units only one time in two.
+- **Bodies 37, 52, 69, 74, 83 and 124** cast one from 2,048 units on, where the others need
+  3,072. **Body 67**, Ikrella the Witch, casts one only between 1,536 and 5,192.
+- **Body 40**, the Swamp Fiend and Malokan, with a thrown weapon in its hand: nine times in
+  ten it leaves out the test of its reach and the blow, and always while a wait of its own
+  still runs (creature `+0x448`). One more test goes with it (`00511040`), which was not
+  read.
+- A creature in action 104 whose target is no member of the party and nearer than 7,168
+  units, and that picked nothing, steps aside (`00429b80`) and does not close in.
+
+#### The resistances
+
+The six at 0x4C are percentages against magic, fire, petrification, poison, ice and gas,
+types 0 to 5. The set-up copies them to the creature (`00492b60`, to `+0x36e`), and a member
+of the party gets its six from what it wears: the six of each [item](item-table.md) worn are
+added type by type, each up to 100, shields left out (`004defe0`, `00492190`, `004922f0`).
+The routine that is asked how much harm of a type a creature takes (`00418a10`, Steam
+`0041ec60`) reads both the same way, which is what gives the order.
+
+What passes it a type agrees: a weapon's hit effects (`00425250`) roll sleep, stun,
+paralysis, fear, blindness and vines against type 2, and stone too (`0042b900`), poison and
+disease against type 3, and freezing against type 4. A spell hurts by the type at the start
+of its record (`0041cf30`). A member also gets 10 for a heraldry, by the type that the
+heraldry's own line of text names (`00418900`, Steam `0041eb50`). So type 2 is what anything
+that holds a creature is rolled against, and not stone alone.
+
+The same routine does more with the number, which belongs with the formulas of
+[Phase 2](../roadmap.md): statuses add to it or raise it, a caster's level takes from it,
+100 or more leaves no harm, and the harm loses half the percentage and a random share of
+the other half, the percentage counted as 95 at most. Record 659 takes no harm from a member
+of the party.
 
 ### The flags of a creature
 
@@ -214,7 +251,7 @@ own in that routine, by their record's number.
 | `0x80000` | It can [hide in the ground](../systems/monsters-and-items.md#a-monster) | `0049c220`, `00464540` | `004ae200`, `0047a870` | 4 |
 | `0x100000` | It is exempt from the scaling with the difficulty setting, and gets the creature flags `0x10000001`. Ten records, all below 385 | set-up | set-up | 0 |
 | `0x400000` | It stays: one that the overworld made is not taken away when the party is far, and its entry in the [list of the overworld](terrain.md) keeps flag `0x20` | set-up, `00530350` | set-up, `00562150` | 160 |
-| `0x800000` | A bystander: no creature takes it for a target, and an encounter counts it apart from those that fight. The Steam release also has a creature give up what it was set to do to one (`0052d5a0`) | `00494f20`, `004637e0`, `00464540` | `004aa800`, `004799e0`, `0047a870` | 7 |
+| `0x800000` | A bystander: no creature takes it for a target, and an encounter counts it apart from those that fight. In the Steam release a member of the party that was sent to a creature also drops that order once it is near a bystander (`0052d5a0`, `0052d4d0`); nothing was found there that gives a member such an order but a message of the network | `00494f20`, `004637e0`, `00464540` | `004aa800`, `004799e0`, `0047a870` | 7 |
 
 Set-up turns `0x20000` into the creature flag `0x200`, `0x40000` into `0x400` and `0x400000`
 into `0x10000`, and those are what the frame routine tests.
@@ -229,7 +266,8 @@ The routines of both executables that hold the pointer of a record were listed i
 ways: by following the pointer through the registers and the stack in the disassembly, by
 searching the decompiled code of every routine for the creature table and the loader, and
 by reading each use of a pointer that walks the creature table. The fields below came up in
-none of them, in either release.
+none of them, in either release, but for the two at 0x84 and 0x86, which are read and not
+used.
 
 | Offset | Type | In the file |
 |---|---|---|
@@ -240,6 +278,7 @@ none of them, in either release.
 | 0x58 | 10 × u16 | The fifth is 25 to 75 on 68 records, most of them casters. The others are 0 from 385 on, and percentages below: likely ten more resistances of the other settings |
 | 0x78 | u16 | 500 on 232 records, most of them people, and 1000, 2000, 5000 or 20000 on the others |
 | 0x80 | u16 | 1 on 310 records and 3 on 100, casters and trolls among them |
+| 0x84, 0x86 | 2 × i16 | 0 in every record from 385 on. The Collector's Edition fetches the first when a script puts the creature in [mode](../systems/creature-behaviour.md#the-modes-of-a-creature) 8 and the second for mode 9, and drops the number (`004c8f30`, called by `004c8f70` alone); the Steam release does not fetch it (`004e4280`) |
 | 0x88 | i16 | −1 on 31 records below 385 |
 | 0x8C | u16 | 1280 on the two fish |
 | 0x8E | u16 | 1 to 5 on 60 records below 385 |
@@ -252,8 +291,7 @@ to 0xBB, 0x122 to 0x127 and 0x134 to 0x13B.
 264 of the 819 shared records differ. The fields changed most often are the hit point roll
 (216 records), the experience (236) and the roll of how many come at once (up to 37). Two
 records are added at the end. The Steam routines read the same fields and test the same
-flags as 1.5C's, but for the two at 0x84 and 0x86, which nothing in the Steam release was
-found to read.
+flags as 1.5C's, but for the two at 0x84 and 0x86, which the Steam release does not fetch.
 
 ## D6TREAS.DAT
 
@@ -326,7 +364,9 @@ number, "file name", sample rate, [R,]
 ```
 
 and a line with the number −1 ends the list. Numbers run from 0 to 741 with no gaps. The
-sample rate is 11025 or 22050. What the optional `R` marks is not established.
+sample rate is 11025 or 22050. A sound with `R` is loaded with the list and kept when the
+others are freed (`0051d150`, `0051db70`, `0051dcd0`); one without it is loaded when
+something that names it is made (`0051dc40`).
 
 ## D6PROP.DAT
 
@@ -385,8 +425,11 @@ The routine that finds what the leader of the party can reach for (`00461500`, S
 `00477e00`) takes only the props with `0x01`, `0x10`, `0x1000` or `0x4000`, and tells three
 sorts apart: a container or a prop that breaks, a prop to work, and a ladder.
 
-Nothing reads `0x1000000`, which is on the Moon Bridge, nor `0x4000000`, which is on the
-Fireplace, the Campfire and the Firestone. No other bit is set in either release.
+Two more are read by the routine that uses a prop (`00443640`, Steam `00453920`), and are
+not imported. `0x4000000`, on the Fireplace, the Campfire and the Firestone, has the party
+[rest](segment-table.md#the-random-encounters) there. `0x1000000`, on the Moon Bridge, has
+the routine call two more or show a message (`0044c3a0`, `004ad150`), which were not
+followed. No other bit is set in either release.
 
 The 11 records the Steam release adds are placeholders, named `DLII MON TEST`: their models
 are creatures the release has no files for.

@@ -97,8 +97,8 @@ nothing at 0. Below 50 the last row is divided by 1 + 4 × (50 − smoothing) / 
 ## The two releases
 
 The Steam release has the same arithmetic (`00476e40`) and a zoom of 1.3. Its loader
-passes the kept copy (`00786474`), not a number of its own, so a zoom changed by the keys
-(`004b4aa0`) stays over a load.
+passes the kept copy (`00786474`), not a number of its own. The routine of the view keys
+(`004b4aa0`) changes that copy only in a mode that is never set, so the zoom stays 1.3.
 
 | Aspect ratio | Horizontal field of view | Vertical field of view |
 |---|---|---|

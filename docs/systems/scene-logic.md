@@ -184,7 +184,13 @@ of the sound that plays, whether that has started, and whether the door is on it
   the same is dropped. A door does what it was told last, and the event that waited for it
   before does not go on.
 - **Open or shut** (opcodes 5 and 6): once the door is at its end, the waypoint named is
-  opened or shut, the sound stops and the event goes on.
+  opened or shut and the event goes on.
+- **The sound** (`0045acf0`). With the first move the game plays the sound for the way of
+  the instruction's [row](../formats/scene-tables.md#the-sounds-of-doors) and keeps its
+  handle. On arrival, a row with a sound for the arrival stops the first and plays that one;
+  a row without one lets the first play out. A sound is played at the middle of the door's
+  box (`00452320`), and not at all when that is more than 24,576 units from the creature
+  that the game follows (`0045ac40`).
 - When the door has [crushed somebody](party-movement.md#doors), it goes all the way back
   and then comes again.
 - **Two doors** (35 and 36) move together. The instruction is done when the first has
@@ -255,7 +261,7 @@ One rule of segment 45 is in the game's code and in no table: flag 137 is set on
 ## Not yet known
 
 - Most event opcodes. The interpreter is one routine with a case for each.
-- The sounds of doors.
+- Whether the sound for the way of a door loops.
 - The disarming sequence of traps. What a trap launches when it goes off is with [the
   effects](effect-launching.md#props-and-places).
 - Whether the Steam executable's routines behave the same.

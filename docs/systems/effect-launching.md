@@ -241,8 +241,18 @@ status.
 The other statuses put no effect on the creature. Statuses 21 and 22 keep an
 [emitter on its hand](carried-emitters.md#two-statuses).
 
+Status 28 runs on into the case of status 29 in the Collector's Edition and so launches
+kind 38 too, which [is kept](effect-drawing.md#models) by status 29 alone. The Steam release
+ends the case: its status 28 launches kind 40 alone (`004667c0`).
+
 The routine that hurts a creature by a type of harm puts a kind on it too (`0041dae0`):
-12 for type 0, 16 for 1, 10 for 2, 18 for 8 and 30 for 13.
+12 for type 0, 16 for 1, 10 for 2, 18 for 8 and 30 for 13. These sixteen types are a list of
+their own and not the six that a creature
+[resists](../formats/data-tables.md#d6monsdat): the routine that hurts (`0041ddc0`) takes one
+of each. The pairs that were read: harm of types 0, 3, 8 and 13 is rolled against the
+resistance to petrification, type 7 against gas and type 12 against ice (`0041e8c0`,
+`0041f7a0`, `00425250`). The Steam release's routine also launches a kind for type 3
+(`00429c70`).
 
 ## Props and places
 
@@ -275,8 +285,10 @@ spell among their arguments and launch it as they run (`004545a0`):
 | 97 | From a prop, 8,192 units along an angle |
 
 Opcodes 54 and 94 take an effect too and launch nothing as they run. Three routines launch
-the effect that a record of theirs names, on a timer (`0045cec0`, `0045f260`, `0045f560`);
-what fills those records was not followed.
+the effect that a record of theirs names, on a timer (`0045cec0`, `0045f260`, `0045f560`).
+The records of the third are [a table of the
+executable](carried-emitters.md#what-else-sends-a-change), three devices of segment 46 that
+launch kind 136; what fills those of the other two was not followed.
 
 The triggers of the game name eight kinds: 113 and 121 with opcode 38, 33 and 123 with 78,
 121 and 123 with 94, and 25, 124, 134 and 136 with 97. Opcodes 39 and 40 hurt what is

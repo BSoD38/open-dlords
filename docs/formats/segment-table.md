@@ -381,30 +381,59 @@ reads it:
 Three routines read the numbers. The addresses are those of the Collector's Edition; the
 Steam release has the same three at `0047b810`, `0044ab40` and `0044b830`.
 
-- The encounter routine (`004653f0`) does nothing while the flag is 1. It counts a wait
-  (`006b0188`) and a rest (`006b018c`) down by the time of the frame, and counts the time
-  since the rest ran out up (`006b0198`). Called by the clock it goes on only when the wait
-  has run out, and sets the wait to number 1 again. Then it makes creatures if fewer than
-  25 creatures with bit `0x04000000` of their flags are about (`004637e0` counts them; the
-  bit is taken for a creature made this way), if the party is in none of the boxes that a
-  table of the executable gives for the level (`00615028`, read by `00463690`), and if the
-  seconds since the rest ran out are no fewer than a number drawn at random: below 35 in a
-  level, and on the terrain below four times the difference of 15 and a number that was
-  not read (`0319efe4`). Two more tests in between were not followed. `00464540` makes the
-  creatures. Two more tables of the executable belong to it: one that gives a level of a
-  segment its table of encounters (`006154c8`) and one that was not read (`00615ef0`). The
-  rest is then number 4, and the wait 0.
+- The encounter routine (`004653f0`) does nothing while the flag is 1, nor while a second
+  flag holds it (`006b0184`, Steam `007f0ecc`), which the game sets for as long as one of
+  its screens is up (`004ecf40`), outside a network game. The member it is called for has to
+  be there and, outside a network game, alive. In a network game one who joined does
+  nothing, and the host takes a member at random among those that live (`00463f30`). It
+  counts a wait (`006b0188`) and a rest (`006b018c`) down by the time of the frame, and
+  counts the time since the rest ran out up (`006b0198`). Called by the clock it goes on
+  only when the wait has run out, and only while a count of milliseconds is at 0
+  (`00778b94`): one of the game's loops holds that count at 60,000 while it runs (`0043e300`,
+  taken for the talk with a character), and the frame counts it down afterwards
+  (`004d0d80`). It sets the wait to number 1 again. Then it makes creatures if all of this
+  holds:
+  - Fewer than 25 creatures with bit `0x04000000` of their flags are about (`004637e0`
+    counts them; the bit is taken for a creature made this way). The routine counts apart
+    those of them that fight, which are all but [the
+    bystanders](data-tables.md#the-flags-of-a-creature).
+  - In segment 0, for a member of level 1 or 2: no more of them fight than the member has
+    levels.
+  - The party is in none of the boxes that a table of the executable gives for the level
+    (`00615028`, read by `00463690`).
+  - Where n of them that fight are still about: a number drawn below (8 − members) × n is
+    0, which is one chance in that product. The number of members of the party is
+    `0319efe4`, 8 at the most.
+  - The seconds since the rest ran out are no fewer than a number drawn at random: below
+    35 in a level, and on the terrain below four times (15 − members), which is 56 for a
+    party of one and 28 for one of eight.
+
+  `00464540` makes the creatures. Two more tables of the executable belong to it: one that
+  gives a level of a segment its table of encounters (`006154c8`) and one that was not read
+  (`00615ef0`). The rest is then number 4, and the wait 0. The Steam routine has the same
+  tests with the same numbers.
 - The routine that moves the party (`00442420`) adds up how far it went (`006a3574`). Past
   number 2 it starts again from 0 and calls the encounter routine in a way that passes
   over the wait.
 - The frame's own routine (`00442a80`) calls the encounter routine by the clock. While a
   byte is set (`006a33ed`) it does not, and holds the wait at number 3 instead; the routine
   that moves the party does not add up the way then either. `00442380` sets the byte while
-  a creature outside the party is in a state other than 1, 8, 9,
-  [13 and 17](../systems/creature-behaviour.md#who-does-anything), state 0 counting only
-  with one of two numbers of the creature above 0. What states 0, 1, 8 and 9 are was not
-  read. The byte is taken here for a fight going on, which makes number 3 the wait after
-  one.
+  a creature outside the party is there and alive, is not a character whose script says to
+  leave it out, and is in a [mode](../systems/creature-behaviour.md#the-modes-of-a-creature)
+  other than going about (1), staying (−1, 8, 9), dormant (13) and passed over (17). A free
+  creature (0) counts only while one of its two timers runs, which a strike sets to its
+  wait and half a second more (`0042cbb0`). That leaves a creature with its shield up, one
+  that is held or was just struck, and one waiting out what it just did: the byte is taken
+  here for a fight going on, which makes number 3 the wait after one.
+- The rest at a fire (`004e8bd0`, the game's screen 18) calls it too, in a network game
+  alone: once for each hour of the game's clock that goes by, with one chance in 3, and in
+  the way that passes over the wait. It sets the second flag for as long as the party
+  rests, so outside a network game a rest brings no encounter. Using a prop with flag
+  `0x4000000` opens that screen. The Steam release has no such call, and its screen 18 is
+  empty; how it rests was not read.
+
+Picking up an item whose [trigger](item-table.md#record-layout-in-the-executable) has the number 2 turns the
+encounters on (`0042a810`, Steam `004365b0`): the Dragon Staff and the Sewer Bridge Key.
 
 An event can change the flag and the tables: [opcode
 104](scene-tables.md#event-scripts-eventsdcl-and-eventscod) of `EVENTS.DCL`, whose script is
@@ -415,9 +444,12 @@ of the segment when that is −1 (`00463310`). Nine triggers of each release run
 engine does not run it yet, and has no encounters to turn off: they are [for
 later](../roadmap.md#phase-2-reverse-engineer-the-logic).
 
-Two routines of each release take the addresses of the five globals without a name to tell
-them by (1.5C `00515020` and `005156b0`, Steam `00538860` and `00538ed0`). They were not
-read; a saved game would have to keep what an event has changed.
+The game keeps the flag and the four numbers with the state of the segment. The routine
+that writes a segment's own state file when the party leaves it, and for a saved game
+(`00515f20`), ends in one that writes the segment's number and then these five (`00515020`,
+Steam `00538860`); the one that reads the file (`00515fd0`) reads them back (`005156b0`,
+Steam `00538ed0`). The loader reads that file after its own stores. So what an event or a
+pick-up has changed holds when the party comes back, and in a saved game.
 
 ### Settings that are not imported
 
@@ -702,11 +734,20 @@ original data: it belongs in the user's data folder and never in the repository.
 ## Open points
 
 - The mist of the Steam release's segment 1, which the engine does not have.
-- Of the random encounters: the number of `0319efe4` that the encounter routine takes off
-  15 on the terrain and the tests it makes that were not followed, the tables of the
-  executable that the creatures are made from (`00615028`, `006154c8`, `00615ef0`), the
-  states that hold the wait, the two routines that take the addresses of the settings, and
-  two more that write and read the flag (`0042a810`, `004e8bd0`).
+- Of the random encounters: the tables of the executable that the creatures are made from
+  (`00615028`, `006154c8`, `00615ef0`) and the routine that makes them (`00464540`), that
+  the loop of `0043e300` is the talk with a character, and how the Steam release rests at a
+  fire.
+- The Steam release's fog after a change of its [view
+  distance](configuration.md#the-view-distance-of-the-steam-release). Its frame routine
+  (`00453d80`) compares the distance in tiles with the one it saw last, and on a change
+  sets the fog again (`0044deb0`): the loader's two starts, an end of 100 times the tiles
+  and Direct3D's end at the far plane, which is 1,024 times the tiles. A segment loaded
+  after one with another distance so gets 6400 and 65536 with 64 tiles, 4800 and 49152 with
+  48, 5200 and 53248 with 52, in place of the 6552 and 82178 that its loader passed; one
+  loaded after a segment with the same distance keeps the loader's. The table above has the
+  loader's numbers. Which of the two the game shows where was not worked out, and the
+  engine draws the loader's.
 - What the fifth number of the fog is for. Apart from the loader, only a routine that
   changes the five numbers step by step touches it (1.5C `0049ca10`).
 - How the overworld segments 0 to 3 are built, and the objects placed on the terrain.

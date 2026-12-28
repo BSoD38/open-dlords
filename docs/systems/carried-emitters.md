@@ -95,15 +95,17 @@ bytes:
 | 0x0C | i32 | The weapon, an item number, or 0 for an emitter at a socket |
 | 0x10 | i16 | Number of the emitter |
 | 0x12 | u16 | Bit 0: in use. Bit 1: stopped, and waiting for its last particle |
-| 0x14 | i32 | Kind of light, or -1 |
-| 0x18 | i32 | The light |
+| 0x14 | i32 | A sound that plays with it, or -1 |
+| 0x18 | i32 | The handle of that sound while it plays |
 | 0x1C | f32 × 3 | Position |
 | 0x28 | i32 | Opacity of its glow, 0 to 255 |
 
 **Making one** (`00529520`) takes the creature in ECX, the kind of emitter in EDX, and on
-the stack the place, three effect textures, a kind of light or -1, and the item number of a
-weapon or 0. An emitter that the creature already has at that place is freed first. The
-light is one of a table of the executable (`009c8060`) and follows the creature.
+the stack the place, three effect textures, a sound or -1, and the item number of a weapon
+or 0. An emitter that the creature already has at that place is freed first. The sound is a
+number of [`MONSOUND.DAT`](../formats/data-tables.md#monsounddat): the maker has it played
+at the creature (`00401be0`) and keeps its handle. The game's table of the sounds it has
+loaded is at `009c8060`.
 
 **Where it is** (`00529480`): with no weapon, at the socket. With a weapon it is on the
 blade, in the left hand for place 1 (`0052dd40`) and else in the right (`0052dc00`). The
@@ -113,7 +115,7 @@ item's blade shape ([item-table.md](../formats/item-table.md), record offset 0xA
 748 units for an item without one, and the emitter is 128 units short of the tip.
 
 **Each frame** (`005296d0`, `00529780`) every emitter in use moves to where its socket or
-its blade is now, and its light flickers by its kind (`005290b0`). One whose creature or
+its blade is now, and a light at it flickers by its kind of emitter (`005290b0`). One whose creature or
 whose model is gone is freed. One that was stopped is freed once its emitter has no particle
 left.
 
@@ -130,8 +132,9 @@ One routine frees all of them (`005299d0`).
 ### Asking for one
 
 What wants an emitter on a creature calls one routine (`00421380`): the creature in ECX, the
-kind of emitter in EDX, and on the stack the place, three textures, a sound or -1, a kind of
-light or -1, the item number of a weapon or 0, and a time in seconds. If the creature has no
+kind of emitter in EDX, and on the stack the place, three textures, a sound or -1, a second
+sound or -1 for the emitter to keep, the item number of a weapon or 0, and a time in
+seconds. If the creature has no
 emitter at that place yet:
 
 1. a sound that is not -1 is played at the creature (`004a6ed0`, message `0x4f`);
@@ -140,8 +143,8 @@ emitter at that place yet:
 3. with a time above 0, a [delayed action](effect-launching.md#delayed-actions) of type 43 is
    queued for that time, which stops the emitter at that place.
 
-Every call that was read asks for sound 17 and light 18 on the first hand, and for neither
-on the second.
+Every call that was read asks for sound 17 and, to keep, sound 18 on the first hand, and for
+neither on the second.
 
 ### A spell that is cast
 
@@ -180,7 +183,7 @@ of some kinds of monster, of the kinds above and with their textures.
 It also asks for one along a weapon that has a
 [strike effect](../formats/item-table.md#flags), item flag `0x10000`: the emitter is of the
 kind that the item's record names as its strike effect (offset 0x5C), with the weapon's item
-number, sound 17 and light 18, for the time of the blow and a quarter of a second. It is
+number, sound 17 and sound 18 to keep, for the time of the blow and a quarter of a second. It is
 asked for on the right hand, place 0, and likewise on the left for a weapon in the other
 hand.
 
@@ -207,12 +210,12 @@ sends it to the other players.
 |---|---|
 | 1 | A prop with an emitter: the emitter emits when the value is not 0, and not when it is 0 (`0050bae0`). A prop without one: it is drawn when the value is not 0, and not when it is 0 |
 | 2 | Its radius becomes 0: nothing collides with it any more |
-| 3 | Sets object flag `0x40000` when the value is not 0, and clears it when it is 0. A container with the flag cannot be picked as the one to use (`00417b50`) |
+| 3 | Sets object flag `0x40000` when the value is not 0, and clears it when it is 0. A container with the flag cannot be picked as the one to use (`00417b50`), nor an item as one to reach for (`00461500`) |
 | 4 | Gives it an emitter of the kind in the value, with the second number as its texture, 64 units over its position, unless it has one |
 | 5 | Sets object flag `0x4000` and swaps in the second model of its kind (`0053b310`), as for a crate that breaks |
 | 6 | Fades the opacity of its model down to the value, out of 255 |
 | 7 | Fades it up to the value |
-| 8 | Clears object flag `0x20` when the value is not 0, and sets it when it is 0 |
+| 8 | Clears object flag `0x20` when the value is not 0, and sets it when it is 0. Nothing collides with an object that has the flag |
 | 9 | Sets its angle about the up axis to the value plus a thousandth of the second number |
 
 The fades of 6 and 7 are queued (`0045e460`) and run each frame (`0045e500`) at 64 of the
@@ -223,6 +226,50 @@ flag of change 3 from the start.
 
 The Steam release has the nine, and two more: 10 gives a creature an emitter, and 11 sets or
 clears flags `0x40000` and `0x20` together.
+
+**A prop that is not drawn is in the world like any other.** Whether it is shown is one byte
+of the object, and of what plays the game only the routine that draws a prop reads it
+(`0048e030`); the saved game, the network and the unloading of a part of the world copy it.
+The maker (`0050e7e0`) gives such a prop its radius and height, its place in the collision
+grid, its sound and its path map as it does for any other, and clears the byte for record
+flag `0x40000` on a kind without an emitter. The level's loader does the same for option
+byte 0 (`005100c0`), and change 1 writes the byte or stops and starts the emitter, and
+nothing else. So a hidden prop stands in the way by its kind's radius, plays its animations,
+can be worked and can break, before an event shows it and after.
+
+The collision routine (`004d1a50`, Steam `004edc20`), which the mover of objects and
+creatures calls (`00542dd0`), passes over an object that is the mover or what the mover is
+tied to, one whose radius is under 1, one with object flag `0x20`, one with bit `0x40000000`
+of its identity, and one whose field at `+0xf0` is not 0, which only the constructor was
+found to write. What takes a prop out of the way is so a radius of 0, by record flag
+`0x80000`, a record without a radius, change 2 or the second model, and change 8.
+
+Of the 64 props that a level of the Collector's Edition hides from the start, 59 are locks
+and 4 are doors of one kind, which have record flag `0x80000` and never collide but can be
+worked, and one is a crate of `dungc193` that stands in the way and breaks. Of the kinds
+that start with their emitter stopped only one collides, a cylinder with a radius of 2,048
+units in its record, placed once in `DLShadowRuinsB97`.
+
+### What else sends a change
+
+Three routines send change 3, and none of them change 1.
+
+- **A device that turns a prop** (`0045f560`). A table of the executable (`00612030`, 13
+  numbers a record) names three props of segment 46 with a state flag each. While its flag
+  is set a device spins up to 2,048 units of angle a second for 5 to 10 seconds, slows to
+  256 and stops on a quarter turn. There it plays action 19, sends change 3 with the value 0
+  so that the prop can be used, and launches [effect
+  136](effect-launching.md#props-and-places) from three bones of the model with sound 19
+  and spell 18 (`004545a0`). Three seconds later it plays action 21 and sends the value 1.
+  The routines that set the devices up give the prop object flags `0x20000` and `0x40000`
+  (`0045f410`, `0045f490`).
+- **A trap that is an ambush** (`0053be80`): where the trap's record names no treasure and
+  the prop has a model, it sends the value 1 to the prop, plays action 19 and the prop's
+  sound (`0053b210`) and makes the monster (`00465340`).
+- **A switch that shows the key it took** (`00454d50`). With switch flag `0x08`, a switch
+  that goes on with a key makes that item at the bone `GemBase` of its prop (`0053d650`)
+  and sends the value 1 for the item, so that nobody picks it up. It removes the item when
+  the switch goes off (`004546e0`).
 
 ### An event changes a prop
 
@@ -290,13 +337,13 @@ Not there:
 
 ## Open points
 
-- Three more routines send the change and were not read: `0045f560`, `0053be80` and
-  `00454d50`.
+- The Steam release's counterparts of the three routines that send change 3.
 - What sends the Steam release's changes 10 and 11. One routine of it gives a creature an
   emitter through change 10 (`0056e3e0`, called from `004ac0a0`).
-- What object flags `0x20` and `0x4000` do.
+- What object flag `0x4000` does, and what field `+0xf0` of an object is.
 - Which attacks of which kinds of monster ask for a hand emitter, case by case.
-- The table of lights for an emitter on a creature (`009c8060`), and how each kind flickers.
+- How the light at an emitter on a creature flickers for each kind (`005290b0`), and whether
+  the sound that the emitter keeps loops.
 - The texture of the glow that is drawn with five kinds of emitter on a creature.
 - Whether the Steam release's spells and attacks ask for the same emitters. Its routines for
   the item, the level's loader and the change were compared; the others were only found.

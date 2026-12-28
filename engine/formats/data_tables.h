@@ -168,7 +168,7 @@ struct MonsterRecord {
     // A push loses 0.08% for each unit, up to 200 units.
     std::int16_t weight = 0;
     std::array<std::uint16_t, 6> attributes{};
-    // Percentages, in the order of the game's types of harm.
+    // Percentages against magic, fire, petrification, poison, ice and gas, as an item's six.
     std::array<std::uint16_t, harm_types> resistances{};
     // The count is also its level.
     Dice hit_points;

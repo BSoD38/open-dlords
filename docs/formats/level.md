@@ -158,7 +158,8 @@ is the child of exactly one node. Contents −3 marks 2,877 leaves, −4 marks 1
 
 The game asks what a point is in (`00405470`, Steam `00407c90`), and of the liquids it knows
 two: −3 is water and −5 is lava. No level has a leaf of lava. The lava of the two levels that
-have any, `dungc193` and `KhadsChamber34`, lies in leaves of contents −3 as water does.
+have any, `dungc193` and `KhadsChamber34`, lies in leaves of contents −3 as water does, and
+[is water](../systems/party-movement.md#in-water) to a member that walks into it.
 
 The 11 leaves of contents −4 are in two levels: a bed of hot coals and a pool of mercury in
 `moors79`, and the rubble that lies across `oldkeep79`. The faces on top of each have
@@ -446,7 +447,8 @@ it (`0050e7e0`):
   so before it makes the prop's [lights](prop-lights.md), which are so where the prop comes
   to rest. The Steam release has the same rule (`00533980`).
 - A prop with option byte 0 set is made and never drawn, and an emitter that its kind names
-  is stopped.
+  is stopped. It is [in the world all the same](../systems/carried-emitters.md#the-changes):
+  it collides, plays its animations and can be worked.
 - A prop whose record has flag `0x40000` **starts switched off**: the routine that draws a
   prop (`0048e030`) does not draw its model. For a kind without an emitter the game clears
   the byte of the prop that says it is shown. Something has to switch such a prop on, and a

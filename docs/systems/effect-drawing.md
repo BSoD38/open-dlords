@@ -111,7 +111,7 @@ The numbers are those of [effect textures](../formats/effect-table.md#the-textur
 | Burst | | 99, half size 1,536, by alpha | | | |
 | Fire missile | 110, half size 336 | 110 | Of smoke | 41 with texture 108; 42 with 110 | 43 with 108; 45 with 110 |
 | Bolt | 118, half size 440, opacity 180 of 255 | 115 | | 51 with 115, 116, 117; 42 with 115, at 0.85 | 52 and 53 with 115, 115, 116 |
-| Shadow missile | 126, half size 440, opacity 180 of 255 | 126 | Of shadow | 51 with 126; 42 with 128, at 0.85 | 52 with 126; 53 with 128 |
+| Shadow missile | 126, half size 440, opacity 180 of 255 | 126 | | 51 with 126; 42 with 128, at 0.85 | 52 with 126; 53 with 128 |
 | Orb | 118, half width 440 and half height 220 | 108, half width 256 and half height 64 | | Two of 54 with 108, 119, 120 | 53 with 115, 115, 121, at 0.65 |
 | Swirl | | | | 36 and 37 with 95 | 62 with 95, at 2; 63 with 95, at 3 |
 | Flare, shadow flare | | | | | |
@@ -147,27 +147,34 @@ the two of its end are made at its place.
 A missile with a trail leaves puffs behind it as it flies: so many a second, spread along
 what it flew in the frame.
 
-| | Fire | Shadow | Sparks | Smoke |
+| | Fire | Sparks | Smoke | Shadow |
 |---|---|---|---|---|
-| Of | The fire missile | The shadow missile | Kind 98 | Kind 106 |
-| Texture | 110 | 128 | 95 | 109 |
-| Blend | By alpha | Multiplied | By alpha | By alpha |
-| A puff every | 20 ms | 10 ms | 15 ms | 20 ms |
-| A puff lasts | 0.35 s | 0.5 s | 0.1 s | 0.5 s |
-| Half size | 256 | 16 | 256 | 64 |
-| Growth | 1 | 16 | 1 | 6 |
-| It rises, in units a second | | Up to 32 | | Up to 48 |
-| Opacity at first | Full | Full | 0.35 | Full |
+| Of | The fire missile | Kind 98 | Kind 106 | No kind |
+| Texture | 110 | 95 | 109 | 128 |
+| Blend | By alpha | By alpha | By alpha | Multiplied |
+| A puff every | 20 ms | 15 ms | 20 ms | 10 ms |
+| A puff lasts | 0.35 s | 0.1 s | 0.5 s | 0.5 s |
+| Half size | 256 | 256 | 64 | 16 |
+| Growth | 1 | 1 | 6 | 16 |
+| It rises, in units a second | | | Up to 48 | Up to 32 |
+| Opacity at first | Full | 0.35 | Full | Full |
 
 A puff starts on a random frame of the texture and takes a random share of the rise, and of
 the growth a random share between 0.5 and 0.975. Its opacity goes from the trail's to
 nothing over its life. Its half size goes from the trail's to that times its growth: a puff
-of fire shrinks a little and a puff of shadow grows to between 8 and 15.6 times its size.
+of fire shrinks a little and a puff of smoke grows to between 3 and 5.85 times its size.
 The game holds 47 puffs for an effect. The trail goes with its missile: the puffs are not
 drawn once the missile has ended.
 
-One more trail is set up, of texture 95 for 0.75 seconds at a half size of 64. No kind was
-found that has it.
+**The shadow missile leaves no puffs**, in either release. The trail of shadow is set up,
+and the routine that draws a missile asks for it for the shadow missile (`00522600`). But
+puffs are left and drawn only for an effect that was given a trail, and the routine that
+runs a missile gives one to kind 98 and to the fire missile alone (`00521e30`, Steam
+`00545900`). The only other call of the routine that gives a trail is kind 106's, and
+nothing else writes the effect's trail (Steam `00543770`, with the same two calls).
+
+One more trail is set up and given to no kind, of texture 95 for 0.75 seconds at a half
+size of 64.
 
 ## The kinds that are not lit
 
@@ -436,17 +443,36 @@ is. Where a socket is (`0051f1b0`):
   creature's height and 256.
 
 **How long.** Every frame the game gives the effect ten seconds more while the creature is
-there, its state (at 0x380 of its record) is under 3, and it has what the kind goes with.
-Once that fails the effect has two seconds left at the most, and fades out evenly over them.
+there, is [not dead](creature-behaviour.md#the-modes-of-a-creature) (its condition, at
+0x388 of the creature, is under 3), and has what the kind goes with. Once that fails the
+effect has two seconds left at the most, and fades out evenly over them.
 
-- A status is a bit of one word of the creature, bit 9 for status 9. Each of these kinds
-  asks for the bit of the status that [launches
+- A status is a bit of one word of the creature (at 0x350), bit 9 for status 9. Each of
+  these kinds asks for the bit of the status that [launches
   it](effect-launching.md#statuses-and-types-of-harm), kind 77 for either of statuses 3
-  and 4, and kind 38 for status 29 alone.
-- Kinds 10, 12, 16, 18 and 30 go with a type of harm. The creature keeps a number for each
-  type, four bytes each from 0x38c of its record, and the kind stays while the number of
-  its type is above zero: types 2, 0, 1, 8 and 13.
+  and 4, and kind 38 for status 29 alone. Status 28 launches kind 38 as well and does not
+  give status 29, so under status 28 alone that model fades out from the start.
+- Kinds 10, 12, 16, 18 and 30 go with a type of harm: types 2, 0, 1, 8 and 13. The creature
+  keeps a number for each of sixteen types, four bytes each from 0x394, and the kind stays
+  while the number of its type is above zero. For these five the number is the time that
+  the harm has left, in milliseconds.
 - The game looks for nothing for the other kinds, so they fade out from the start.
+
+The routine that gives a creature harm of a type adds its amount to the type's number
+(`0041dae0`, Steam `00429c70`). Types 0, 3 and 13 also hold the creature for that long
+(`0041d8d0`): they put it in mode 12 with its timers at the amount. What ends a number:
+
+- The frame counts the numbers of types 1, 2, 7 and 8 down by its time (`00496db0`).
+- Those of types 0, 3 and 13 are set to 0 when the timer of the hold has run out, and that
+  of type 12 too unless the creature is dead (`00497f80`, `0049a4a0`).
+- A blow ends types 0 and 8, unless type 3, 12 or 13 holds the creature (`0041ba50`).
+- A cure sets them to 0, a group of types at a time (`00419c70`).
+
+So kinds 12 and 30 end with the hold, and kinds 10, 16 and 18 when their time is up. Not
+every number is a time: that of type 6 is a level of 16 at the most, which takes a hit point
+at intervals and drops by a roll (`00497090`), and those of types 9 and 10 are sets of bits
+(`0041d990`). While the number of type 12 or 13 is above zero on a creature that lives, its
+animation stands still (`0041d9e0`).
 
 Kinds 44 and 46 to 49 take from the socket only where it is across the ground, and stand 180
 units above the creature's position. Kinds 60 to 65 are at the creature's position, turned
@@ -847,10 +873,8 @@ What is not done:
   where others of them were.
 - How fast the original ran on the machines of its day, which is what its particles were
   tuned at.
-- What the states of a creature under 3 are, which keep an effect on it.
-- What the numbers are that a creature keeps by type of harm, and what counts them down.
-- Whether status 28 gives status 29 as well: it launches kind 38, which stays only with
-  status 29.
+- What each of the sixteen types of harm is called and does in a fight, which belongs with
+  the formulas of [Phase 2](../roadmap.md).
 - What a kind of effect is for that [nothing
   launches](effect-launching.md#the-kinds-that-nothing-launches), kinds 39 and 51 to 55
   among them.

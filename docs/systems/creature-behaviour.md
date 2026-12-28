@@ -17,7 +17,8 @@ were not followed. The rest of it was not compared.
 ## Who does anything
 
 The main loop (`0049b520`) goes through the creatures. A member of the party gets a routine
-of its own (`0049a4a0`), any other creature `00497f80`, by the state it is in:
+of its own (`0049a4a0`), any other creature `00497f80`, by the
+[mode](#the-modes-of-a-creature) it is in:
 
 - **Dormant**, state 13: a creature placed with [spawn flag](monsters-and-items.md#a-monster)
   `0x01`, and one that hides. It stands until something [wakes](#waking) it. More than half
@@ -37,6 +38,44 @@ to 39), are those of the player's own character (`00490760`). No monster has the
 
 Ten monsters of one level are **statues**: a creature of body 35 with the instance number 99
 starts in action 81, and one with 98 in action 83, in the pose at once (`0049c220`).
+
+## The modes of a creature
+
+A creature keeps its condition and its mode apart. The offsets here count from the start of
+the creature (`0319fca0`, 1,224 bytes each), whose first field points to its monster record.
+
+**The condition** (i16 at `+0x388`) is 0 for a creature that is well, 2 for one turned to
+stone and 3 for a dead one: one whose hit points are at 0 or less (`0041ba50`), or a monster
+placed dead (`0049c220`). The blow that turns to stone rolls against the resistance to
+petrification, sets 2 and holds the creature for an hour (`0042b900`). Nothing was found
+that stores 1. The tests for "under 3" ask for a creature that is not dead, and those for 0
+for one that is alive and well.
+
+**The mode** (i16 at `+0x134`, and a second one at `+0x136`) says what the creature is
+doing. Each of the two has a step of its own (`+0x138`, `+0x13a`) and a timer in
+milliseconds (`+0x13c`, `+0x140`).
+
+| Mode | The creature |
+|---|---|
+| 0 | Is free. Its routine makes that 1 in the frame where it gets to walk |
+| 1 | Goes about by itself: it strolls, follows its route or goes after somebody |
+| −1 | Stays where it is |
+| 5 | Has its shield up (`00424d70`) |
+| 7 | Is dead |
+| 8, 9 | Stays where it is, as below |
+| 12 | Is held, or was just struck (`0041d8d0`). When the timer has run out it is free again, or stays where it is if it has flag `0x20` |
+| 13 | Is dormant |
+| 16 | Set by `0053c350`, which was not followed |
+| 17 | Is passed over |
+
+`setmode` of a script (`004c8f70`, Steam `004e4280`) takes −1, 0, 8, 9 and 17, and only for a
+creature in one of those modes or in mode 1. **For 8 and 9** it sets both modes, clears flag
+`0x20`, sets the steps and the timers to 0, and starts action 0 if the mode changed. The
+creature then stands where it is, since only mode 1 walks (`00497f80`), and turns the way
+its script's `facedir` says. Nothing tells 8 from 9: the Collector's Edition fetches a
+number of the monster's record for each (`004c8f30`, fields 0x84 and 0x86) and drops it, and
+the Steam release does not fetch it. What sets the two apart from −1 is the flag: a creature
+in mode 8 or 9 that was held is free afterwards.
 
 ## Waking
 
@@ -255,8 +294,8 @@ A character has a [script](npc-scripts.md), which starts when the character is m
 goes on after each `delay`. It also goes on when somebody [comes near or goes
 away](npc-scripts.md#who-is-greeted). What bears on where the character goes:
 
-- `setmode` sets the state of the first section (`004c8f70`). In mode 0 the character
-  strolls like a monster. In mode −1 it stays where it is.
+- `setmode` sets the [mode](#the-modes-of-a-creature) (`004c8f70`). In mode 0 the character
+  strolls like a monster. In modes −1, 8 and 9 it stays where it is.
 - `destnav` and `setdest` send it somewhere. It goes there and stays, whatever its mode is.
   Clearing the destination sets it free again.
 - `facedir` has it turn that way while it stands, and −1 leaves it as it is.
@@ -373,4 +412,4 @@ up, stands, and tries again after a second.
 
 ## Open points
 
-- What a creature does in modes 8 and 9.
+- What mode 16 is, and which scripts ask for modes 8 and 9.

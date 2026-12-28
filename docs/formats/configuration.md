@@ -49,9 +49,16 @@ A slider goes from 0 to 100. "In the settings" is the name of the option in the 
 | 19 | SOUND EFFECTS VOLUME | `sound_volume` | 100 | |
 | 20 | AMBIENT VOLUME | `ambient_volume` | 100 | Below 1 it turns the ambient sound off |
 
-The game keeps the view distance and the detail of trees and grass (`006a3290`,
-`006a3294`), and the one instruction that reads them puts them back on the screen. What they
-change in what is drawn was not found.
+The view distance and the detail of trees and grass change nothing, in either release. The
+options screen stores the two sliders in the array (`00434dd0`) and puts the two numbers
+back on the sliders when it opens (`004347b0`), and the array is saved and read whole.
+Nothing else has the address of either number (`006a3290`, `006a3294`): each is in the
+executable twice, for those two instructions. No instruction indexes the array by a
+register, its address is passed to the file routines alone, and of the second copy that the
+screen keeps (`006a32b0`) only the gamma is read. The routine of the sliders acts for the
+five volumes and the gamma (`00433960`). The Steam release is the same, with the two numbers
+at `007daa68` and `007daa6c` (`00441260`, `004410c0`). How far the game draws is the
+[segment's](segment-table.md#the-settings-in-each-release) view distance.
 
 ### `config.dat`, Steam release
 
@@ -71,16 +78,27 @@ change in what is drawn was not found.
 | 15 | Gamma | `gamma` | 25 | |
 | 16 | Shadows | `shadows` | 1 | |
 | 17 | Auto-swap melee and range weapon | `auto_swap_weapon` | 0 | Kept at `007d1924` |
-| 18, 19 | View distance, tree and grass detail | `view_distance`, `tree_and_grass_detail` | 50, 100 | |
+| 18, 19 | View distance, tree and grass detail | `view_distance`, `tree_and_grass_detail` | 50, 100 | Read by nothing but the options screen, as in 1.5C |
 | 20 to 24 | Master, music, speech, sound effects and ambient volume | as in 1.5C | 100, 50, 100, 100, 100 | A hundredth of each (`00440380`) |
 
 ### The mouse
 
 The Collector's Edition takes the mouse's counts in one routine (`0049d6a0`). A count to the
-side is turned round if the option says so, multiplied by the sensitivity, shared out over
-the next seven frames, and multiplied by 0.8; one up or down likewise, unless the lock drops
-it. So the member turns by 1.2 units for a count at a sensitivity of 50, and its look
-changes by 0.6 at one of 25. The Steam release's was not read.
+side is turned round if the option says so and multiplied by the sensitivity. The routine
+keeps seven numbers for each axis: each frame it halves all seven (`0049d630`), puts the new
+one in the next place, and gives a seventh of their sum times 0.8 (`0049d660`). A count so
+turns the member for seven frames, by half as much in each as in the one before, and in all
+by 0.8 × (2 − 1/64) ÷ 7 = 0.227 of itself: 0.34 units at a sensitivity of 50, and the look
+by 0.17 at one of 25. One up or down goes likewise, unless the lock drops it. The frame's
+number is added to what the keys turn the member by in that frame (`00404830`).
+
+The Steam release's routine (`004b5b00`) keeps three numbers for each axis, halves them the
+same way and gives a third of their sum, times 1: 0.58 of a count, which is 0.58 units on
+either axis at its sensitivity of 50. It has no lock of the Y axis. In point-and-click mode
+the counts move a pointer and turn nothing, unless the right button is held with the pointer
+off the regions of the screen (`004b5aa0`), or the left button has been held for 150 ms
+while two numbers are −1 (`00754930`, `00754934`), which were not read. In both releases a
+member with bit 2 of its flag byte set gets no turn.
 
 ## The console
 
@@ -229,9 +247,23 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 | `swap_weapon` | SWAP MELEE/RANGE WEAPON | Q | |
 | `centerview` | CENTER VIEW | The key left of 1, Numpad 5 | |
 | `+map_zoomin`, `+map_zoomout` | MAP ZOOM IN, OUT | Numpad −; Numpad + | |
-| `+cam_zoomin`, `+cam_zoomout` | ZOOM IN, OUT | Delete; End | |
-| `+cam_viewdistin`, `+cam_viewdistout` | VIEW DISTANCE IN, OUT | Numpad /; Numpad * | |
+| `+cam_zoomin`, `+cam_zoomout` | ZOOM IN, OUT | Delete; End | Ask for the follow camera nearer or farther (`004b4960`) |
+| `+cam_viewdistin`, `+cam_viewdistout` | VIEW DISTANCE IN, OUT | Numpad /; Numpad * | Each press takes 8 tiles off [the view distance](#the-view-distance-of-the-steam-release) or adds 8 (`004b4aa0`) |
 | `+vanity_camera`, `camera_lock`, `help_page`, `fly`, `debug`, `genenc`, `mon_freeze`, `+run`, `sneak_mode`, `pause_game` | | | Nothing: all have one empty routine (`004abee0`) |
+
+### The view distance of the Steam release
+
+The Steam release counts its view distance in tiles of 1,024 units (`00756660`). Its loader
+sets the number with every segment: 104 on the terrain, 64 for most segments, 48 and 52.
+The two keys change it by 8 a press, between 48 and 104, and a number above 104 becomes 104
+at a press of "out" (`004b4aa0`). The frame routine (`00453d80`) compares the number with
+the one it saw last, and on a change sets the far plane to it and [the fog
+again](segment-table.md#open-points). The number is not saved and has nothing to do with
+option 18. The Collector's Edition has no such keys.
+
+The same routine has modes that tune the fog, the brightness, the sky and the field of view
+with these keys. Its mode (`00786478`) is 3 in the file and nothing writes it, so none of
+them runs.
 
 ## `SSPATH.DAT`
 
@@ -301,11 +333,11 @@ file. It does nothing with the options yet.
 
 ## Open points
 
-- What the view distance and the detail of trees and grass change in the Collector's
-  Edition. No routine was found that reads the two numbers; to see it, the game has to be
-  run with each slider at both ends.
 - What the difficulty's factor multiplies belongs with the formulas of
   [Phase 2](../roadmap.md).
 - The routines behind the commands that open a screen were not read, nor the Steam
-  release's mouse and its `+cam_viewdistin` and `+cam_viewdistout`.
+  release's `+map_zoomin` and `+map_zoomout` (`00477870`, `004778d0`).
+- What three flags of the Steam release's mouse routine are for: a left press let go within
+  150 ms (`007dac50`), a second press within 200 ms (`008b8604`), and one that a count up or
+  down clears (`007dab24`).
 - The engine does nothing with the options, and has no screen to change them or the keys.

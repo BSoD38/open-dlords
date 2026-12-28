@@ -36,16 +36,18 @@ command of the Shift keys is named after a run toggle and uses what is ahead.
 Forward and back held together cancel each other, and so do left and right. Two presses of
 forward within 300 ms set a flag of their own, for a move that takes a skill.
 
-The mouse turns the member by 1.2 units for each count to the side, and its look by 0.6 for
-each count up or down, at the sensitivities the game ships with
-([the options](../formats/configuration.md#the-mouse), `0049d6a0`). The game shares a count
-out over the next seven frames. The keys turn it by 192 units a second, and its look by 128.
+The mouse turns the member by 0.34 units for each count to the side, and its look by 0.17
+for each count up or down, at the sensitivities the game ships with
+([the options](../formats/configuration.md#the-mouse), `0049d6a0`). The game spreads a count
+over seven frames, half as much in each as in the one before. The keys turn it by 192 units a second, and its look by 128.
 The look goes from 192 units up to 224 down. A member that jumps does not turn until it
 lands.
 
 ## On foot
 
-The speeds are of one that has no skill in it (`00490ad0`), in units a second:
+The speeds are of one that has no skill in it, in units a second. Four routines make them
+of the keys (`00403e70`, `00403f30`, `00404050`, `00404200`, called by `00404830`), and the
+routine that steers a member has it run and slows it in water (`00490760`):
 
 | | Speed |
 |---|---|
@@ -93,7 +95,17 @@ it rises until 0.8 of it is under. A jump lifts it by 3072 a second, which shrin
 factor of e in half a second.
 
 Lava holds a member up: it stands 16 over the surface. Lava is a leaf of contents −5 for
-the game, and [no level has one](../formats/level.md#leaf).
+the game, and [no level has one](../formats/level.md#leaf). The routines that ask for such a
+leaf hold the body up and stop its fall (`005419f0`), mark it as in a liquid (`0048f570`)
+and give the leader a sound of its own (`00490760`); none of them hurts.
+
+The lava of `dungc193` and `KhadsChamber34` is water to the game: two pools 384 and 768
+units deep in the first, and two of 1,024 and 1,536 in the second. A member wades or swims
+in it and the leader hears the sound of water. Nothing was found that hurts a member for
+being in it: no area of the segment lies over a pool, no object is placed in or near one,
+and no trigger of the segment runs an event that harms. What is left is what any water
+does. A member whose head is under and whose breath is gone loses hit points every four
+seconds (`00496ac0`).
 
 ## Collisions
 
@@ -121,8 +133,9 @@ who would be in it (`00452400`, `0050be50`):
 - A door that **rotates** waits until its way is clear.
 
 Being crushed costs hit points, once in half a second at most (`00497f80`): a roll of one die
-of five sides, plus 1. Six doors of one level, which the code names by their ids, take three
-dice of six sides, plus 12. A creature that was placed with another option of its record
+of five sides, plus 1. Six doors of one level take three dice of six sides, plus 12: doors
+36 to 41 of `dungc193`, which three triggers drive while a creature is in one area (the
+queue marks them, `0045ae10`, and `004523b0` reads the mark). A creature that was placed with another option of its record
 loses 1000; which records have it was not settled. It goes for creatures and the party alike.
 
 What a creature does when it is hurt, and dies, is in
@@ -210,6 +223,7 @@ first comes to it, and keeps it until the party leaves the segment. Not as in th
 
 - The Steam release's numbers.
 - The skills: what each adds to a speed, a jump or a fall, and the moves that take one.
-- What a fall costs.
+- What a fall costs. Four floors of `KhadsChamber34` fall away under the party and drop it
+  some 10,000 units into a pool.
 - Ladders and ledges.
 - Which creatures lose 1000 to a door.

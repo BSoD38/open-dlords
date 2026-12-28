@@ -280,9 +280,9 @@ arrived (`0045ae10`), as [scene-logic.md](../systems/scene-logic.md#doors) descr
 door is an object id made of the level's slot and the door's `d6entid`, and the speed is what
 the door moves in 35 ms. Once the door has opened the game clears bit 0 of the flags of the
 waypoint named, and sets it once the door has shut; a waypoint of 0 names none. The second
-door of opcodes 35 and 36 is looked up in the level of the first. The sound is a record of a
-table in the executable, which gives a sound for the way and one for the arrival; it was not
-taken out.
+door of opcodes 35 and 36 is looked up in the level of the first. The sound is a row of [a
+table in the executable](#the-sounds-of-doors), which gives a sound for the way and one for
+the arrival.
 
 Opcode 47 moves a door by the distance at most. A direction of 0 is towards open and any
 other towards shut. The instruction keeps how far the door has gone in the argument after
@@ -290,6 +290,28 @@ the distance, and writes the direction itself when the door meets its end or som
 Opcode 105 moves a door the way its direction says for as long as the state flag is set. Of
 the two events with opcode 47 only `@FALLENTITY` is called, by four triggers of segment 50,
 and no trigger of either release calls the one event with opcode 105.
+
+#### The sounds of doors
+
+The table has rows of three i16: the sound for the way, a number that is 0 in every row, and
+the sound for the arrival, both numbers of [`MONSOUND.DAT`](data-tables.md#monsounddat). Row
+0 is no sound. The Collector's Edition has 90 rows (`00611718`) and the Steam release rows 0
+to 5 alone (`007558bc`), the same six.
+
+| Row | Way | Arrival | The files | Triggers |
+|---|---|---|---|---|
+| 0 | | | | 15 |
+| 1 | 402 | 403 | `susdoor-a.wav`, `gatestop.wav` | 239 |
+| 2 | 404 | 405 | `dooropen.wav`, `mine-e-2.wav` | 59 |
+| 3 | 406 | 407 | `crusher1-a.wav`, `crusher1-b.wav` | 40 |
+| 4 | 408 | 409 | `woodgearlift.wav`, `liftstop.wav` | 17 |
+| 5 | 119 | 412 | `statue_fall.wav`, `pillarfallnew.wav` | 4 |
+| 34 | 457 | 458 | Two arrows that hit | 18, all of segment 32 |
+
+The triggers of both releases name these seven rows. The Steam release has no row 34 and the
+bytes there are 0, so the doors of segment 32 make no sound in it. When the events of a
+segment are loaded the game goes through every instruction and loads both sounds of each row
+that one names (`00455300`, `004552d0`).
 
 Opcode 42 names the segment, the level of it that the position is in or −1, a switch of the
 new segment with the position it is given or −1, an area, and where the party is put. The
@@ -353,7 +375,6 @@ release.
 ## Open points
 
 - The other 71 event opcodes in use.
-- The table of door sounds.
 - What the trap level feeds into.
 - Switch flags `0x04` and `0x40`.
 - The difference between the party list and creature slots 0 to 7 in the watch modes.

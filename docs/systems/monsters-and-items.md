@@ -222,6 +222,27 @@ member (`03117820`), and the routine of the head three numbers for each member
 one too: the skin of a member always comes from a loose file, and never from the
 texture inside its model.
 
+**When.** The game sets the memory of all eight members to -1 once as a game starts: a new
+game, a game that is joined and one that is loaded (`004449a0`, `00444850`, `005177e0`,
+`00518aa0`). It sets that of one member whenever the member's creature is made anew
+(`0049be30`). A change of segment does not, so there the dresser names only what changed.
+The dresser is called:
+
+- after a change of segment, once the party is placed, for every member that is there
+  (`004442f0`);
+- when a member's creature is set up from its record (`004922f0`), which is when the
+  creature is made and when a saved game is loaded;
+- from the pack screen, as something worn is put on or taken off (`004df810`) and as a
+  weapon is taken in hand (`004df580`);
+- when armour or a weapon that is worn leaves the pack (`004a82c0`);
+- for two more messages of a network game: the places of the members (`004a1b00`) and the
+  record of another player (`004a8620`).
+
+The figure of the screen where a character is made sets the head's memory of member 0 to
+-1 itself before each call (`004e2a00`). The Steam release has the same shape, with a
+routine before the dresser that works the member out again (`00509410`); its two resets
+are `004516b0` and `004addb0`.
+
 A member's substitute does not go through the list of swaps that a creature's object
 has. The game writes the image into the texture of the member's model itself
 (`00472bd0`; Steam `00486830`): into every texture whose name starts with the name it
@@ -403,12 +424,9 @@ dimensions of the one texture of the body that it replaces.
 
 - A party. No code here keeps a member's record, so the looks reach nothing but the
   viewer's options, and the mark of a left-handed member mirrors nothing yet.
-- What a member shows on a part whose kind of armour has no file: the gloves of kind 2
-  on five peoples and the torso of kind 12 on all but the women. The game's loader
-  reports the file and gives nothing. Whether the texture then stays was not read; here
-  it does.
-- When the game calls the routine that dresses a member, and when the one that sets
-  its memory of the last looks back to -1.
+- Whether a script, an event or the console can give [the one item that would end the
+  game](../formats/body-texture-table.md#armour-textures) by the file
+  it asks for. The shops, the treasures and what the monsters carry do not.
 - The looks were compared with the names in the code and the files, not with the game
   on the screen.
 - The face and the eyes of body 25, which the game takes from the monster's record. No
