@@ -55,6 +55,8 @@ struct Obstacle {
     formats::Vec3 from;
     formats::Vec3 to;
     float radius = 0;
+    // Another creature, and not a prop.
+    bool alive = false;
 
     // Of the line, over the ground.
     formats::Vec3 nearest_to(const formats::Vec3& place) const;

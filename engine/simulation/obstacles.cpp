@@ -265,15 +265,15 @@ std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, 
         return obstacles;
     }
     const float far = body.radius + reach;
-    const auto add = [&](const Body& other, const Vec3& position) {
+    const auto add = [&](const Body& other, const Vec3& position, bool alive) {
         if (flat_distance(feet, position) <= far + other.radius && feet.y < position.y + other.height &&
             position.y < feet.y + body.height) {
-            obstacles.push_back({position, position, other.radius});
+            obstacles.push_back({position, position, other.radius, alive});
         }
     };
     for (const auto& [other, creature] : creatures_) {
         if (other != number) {
-            add(creature.body, creature.position);
+            add(creature.body, creature.position, true);
         }
     }
     const float low = feet.y + std::max(highest_step, body.radius * step_for_its_width);
@@ -285,7 +285,7 @@ std::vector<Obstacle> Obstacles::around(std::uint32_t number, const Body& body, 
         }
         for (const auto& prop : block->props) {
             if (prop.body) {
-                add(*prop.body, prop.centre);
+                add(*prop.body, prop.centre, false);
             } else if (flat_distance(feet, prop.centre) <= far + prop.radius) {
                 add_outlines(obstacles, prop.triangles, feet, low, high, far);
             }

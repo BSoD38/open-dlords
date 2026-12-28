@@ -83,12 +83,15 @@ Vec3 place_of(const Vec3& centre, int column, int row) {
             centre.z + cell_size * static_cast<float>(row - cells_to_the_edge)};
 }
 
-// Makes obstacles so wide that a creature may be anywhere outside of them. One that it is in
+// Makes obstacles so wide that a creature may be anywhere outside of them. A prop that it stands
+// in is not in its way, so that it gets out whichever way it goes. Anything else that it is in
 // already only keeps it from going further in, by more than `slack`.
 std::vector<Obstacle> as_wide_as_the_way(std::vector<Obstacle> obstacles, const Vec3& position, float half_the_way,
                                          float slack) {
     for (auto& obstacle : obstacles) {
-        obstacle.radius = std::min(obstacle.radius + half_the_way, obstacle.distance_to(position) - slack);
+        const float away = obstacle.distance_to(position);
+        obstacle.radius =
+            !obstacle.alive && away < obstacle.radius ? 0.0F : std::min(obstacle.radius + half_the_way, away - slack);
     }
     return obstacles;
 }
@@ -136,7 +139,9 @@ void take(std::vector<Cell>& cells, const std::vector<Obstacle>& obstacles, cons
         return std::pair(static_cast<int>(std::ceil(cell(low))), static_cast<int>(std::floor(cell(high))));
     };
     for (const auto& obstacle : obstacles) {
-        const auto& [from, to, radius] = obstacle;
+        const auto& from = obstacle.from;
+        const auto& to = obstacle.to;
+        const float radius = obstacle.radius;
         const auto [left, right] =
             cells_from(std::min(from.x, to.x) - radius, std::max(from.x, to.x) + radius, centre.x);
         const auto [near, far] =

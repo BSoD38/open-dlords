@@ -479,10 +479,33 @@ TEST_CASE("a creature that cannot get on gives up, and one that can still get ne
     CHECK(still.places.size() < 45);
 }
 
-TEST_CASE("a creature walks out of what it stands in") {
+TEST_CASE("a creature walks out of the prop that it stands in, across its middle too") {
     const auto obstacles = with({round_prop({0, 0, 0}, {1000, 2000})});
     const auto paths = in_the_open(obstacles);
+    for (const float goal : {6000.0F, -6000.0F}) {
+        CAPTURE(goal);
+        auto walk = walker_at({300, 0, 0});
+        REQUIRE(walk.go_to({goal, 0, 0}, paths));
+        const auto way = way_of(walk, paths);
+        CHECK(!way.gave_up);
+        CHECK(walk.distance_to({goal, 0, 0}) <= Walk::arrival);
+        CHECK(way.length() < 6400.0F);
+    }
+    // From its rim it goes round it, as from anywhere else.
+    auto walk = walker_at({1350, 0, 0});
+    REQUIRE(walk.go_to({-6000, 0, 0}, paths));
+    const auto way = way_of(walk, paths);
+    CHECK(walk.distance_to({-6000, 0, 0}) <= Walk::arrival);
+    CHECK(way.nearest_to({0, 0, 0}) > 1299.0F);
+}
+
+TEST_CASE("a creature that stands in another does not walk through it") {
+    Obstacles obstacles;
+    obstacles.set_creature(2, {1000, 2000}, {0, 0, 0});
+    const auto paths = in_the_open(obstacles);
     auto walk = walker_at({300, 0, 0});
+    REQUIRE(walk.go_to({-6000, 0, 0}, paths));
+    CHECK(way_of(walk, paths).nearest_to({0, 0, 0}) > 298.0F);
     REQUIRE(walk.go_to({6000, 0, 0}, paths));
     CHECK(!way_of(walk, paths).gave_up);
     CHECK(walk.distance_to({6000, 0, 0}) <= Walk::arrival);

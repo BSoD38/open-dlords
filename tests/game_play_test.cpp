@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -253,5 +254,37 @@ RELEASE_TEST_CASE("game data: the play scene has the leader go about with the ca
             }
             CHECK(graphics->validation_messages() == 0);
         }
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene the goblin by Fargrove's gate comes out of the bush that he waits in") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        // The first place that his script sends him to, and the party beside it.
+        const formats::Vec3 place{10258.0F * 102.4F, 0.0F, 13418.0F * 102.4F};
+        auto save = play->save();
+        save.members.front().position = {place.x - 1200.0F, 0.0F, place.z - 1200.0F};
+        save.flags.push_back({0, 6, 1});
+        play->load(save);
+        const auto actors = std::as_const(*play).simulation().actors();
+        const auto goblin = std::ranges::find(actors, 330U, [](const auto& actor) { return actor.creature.object; });
+        REQUIRE(goblin != actors.end());
+        const auto away = [&] {
+            const auto at = goblin->life.position();
+            return std::hypot(at.x - place.x, at.z - place.z);
+        };
+        float nearest = away();
+        CHECK(nearest > 3000.0F);
+        for (int i = 0; i < 12 * 30; ++i) {
+            play->advance(1.0F / 30.0F, {});
+            nearest = std::min(nearest, away());
+        }
+        CHECK(nearest < 1024.0F);
     }
 }

@@ -252,6 +252,11 @@ The game searches a way around what stands in between (`004d53c0`). Without one 
 creature waits half a second and looks again, and one that has walked against the same thing
 for half a second gives up its goal (`00496700`).
 
+The game moves two cylinders that overlap apart at once, each away from the middle of the
+other (`004681c0`). Here a creature that stands inside the cylinder of a prop, as a goblin of
+the overworld waits in a bush, walks out of it whichever way it goes. One that overlaps
+another creature only steps away from it.
+
 ## Hurt
 
 A creature starts with the hit points that its record of [the monster
