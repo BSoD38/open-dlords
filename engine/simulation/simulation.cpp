@@ -106,8 +106,8 @@ void Simulation::update(float seconds, double now, const std::optional<Member>& 
 level::Clearance Simulation::clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                            const Vec3& by) {
     constexpr float units = 1.0F / level::world_units_per_level_unit;
-    // How far under the feet it is that one stands on.
-    constexpr float underfoot = 2.0F;
+    // How far under the feet it is that one stands on, in level units (1.5C `00452400`).
+    constexpr float underfoot = 4.0F;
     struct Met {
         // Nothing for the leader.
         Actor* actor;

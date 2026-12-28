@@ -127,8 +127,8 @@ Each frame the game moves every body by its speed and then sees where it may be
 An event moves a door a little each frame (`0045ae10`), and before each move the game looks
 who would be in it (`00452400`, `0050be50`):
 
-- A door that **slides** takes along who stands on it, as a lift, and pushes who is in its
-  way. When there is no room to push somebody into, the door does not move: it has crushed
+- A door that **slides** takes along who stands on it, as a lift, which is one with the door
+  no more than 4 level units under the feet, and pushes who is in its way. When there is no room to push somebody into, the door does not move: it has crushed
   them. It goes all the way back, and then comes again, for as long as they stand there.
 - A door that **rotates** waits until its way is clear.
 
