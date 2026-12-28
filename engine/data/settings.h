@@ -11,6 +11,15 @@
 
 namespace odl::data {
 
+// What the player has put right of the original, each by itself: docs/roadmap.md, Phase 4.
+struct Fixes {
+    // Forward and a sideways key together run at 45 degrees with the body turned that way, as in the
+    // Steam release. Sidestepping and going back are as the Collector's Edition has them.
+    bool run_diagonally = false;
+
+    bool operator==(const Fixes&) const = default;
+};
+
 // The engine's own settings, kept as JSON beside the imported tables. The importer makes the file
 // of the game's options and keys when there is none; after that it is the player's to change.
 // docs/formats/configuration.md has its layout.
@@ -21,6 +30,7 @@ struct Settings {
     static std::span<const std::string_view> actions();
 
     formats::GameOptions options;
+    Fixes fixes;
     // The keys of every action, by the names SDL has for where they are on the keyboard.
     std::map<std::string, std::vector<std::string>, std::less<>> keys;
 

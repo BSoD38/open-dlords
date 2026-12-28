@@ -3,6 +3,8 @@
 #include "engine/simulation/creature_animation.h"
 #include "engine/simulation/walking.h"
 
+#include <cmath>
+
 namespace odl::simulation {
 
 namespace {
@@ -92,7 +94,8 @@ level::Creature PartyMember::drawn() const {
     level::Creature creature;
     creature.body = body_;
     creature.position = movement.drawn_feet();
-    creature.heading = movement.heading();
+    creature.heading = std::fmod(movement.heading() + movement.body_turn() + heading_units_per_turn,
+                                 heading_units_per_turn);
     return creature;
 }
 

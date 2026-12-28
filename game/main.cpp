@@ -52,7 +52,9 @@ int usage() {
                  "Space to jump, Shift to use what is ahead or to speak to the character there, Delete and\n"
                  "End to have the camera nearer or farther, Escape to leave. The mouse turns and looks up\n"
                  "and down, and round the leader with Ctrl held; its wheel has the camera nearer or farther\n"
-                 "and its left button uses what is ahead. F opens and shuts the doors of a level.\n";
+                 "and its left button uses what is ahead. F opens and shuts the doors of a level.\n\n"
+                 "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
+                 "forward and a sideways key together run at 45 degrees, as in the Steam release.\n";
     return 2;
 }
 

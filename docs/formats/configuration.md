@@ -302,6 +302,9 @@ The engine keeps its own settings in one file, `settings.json`, beside the table
     "width": 800,
     "height": 600
   },
+  "fixes": {
+    "run_diagonally": false
+  },
   "keys": {
     "forward": ["W", "Up"],
     "use": ["Left Shift", "Right Shift"]
@@ -311,6 +314,12 @@ The engine keeps its own settings in one file, `settings.json`, beside the table
 
 - `options` has the options of both tables above, under the names given there. The size of
   the screen is always a width and a height.
+- `fixes` has what the player has put right of the original, each by itself and each off
+  until it is set to `true`. `run_diagonally` has forward and a sideways key together run at
+  45 degrees with the body turned that way, [as the Steam release
+  does](../systems/party-movement.md#what-the-code-here-does); stepping aside and going back
+  stay as the Collector's Edition has them. A file that was written before a fix was there
+  has no line for it: add the line by hand.
 - `keys` lists the keys of each action. A key is named as SDL names its place on the
   keyboard: `W`, `Left Shift`, `Keypad 4`, `PageUp`.
 - What the file leaves out keeps the value the Collector's Edition ships with. An action
@@ -328,8 +337,8 @@ leaves it alone. Not taken over:
 - the Steam release has no command for `camera`, which keeps Control;
 - the buttons of the mouse.
 
-The [game program](../systems/party-movement.md#the-game-program) takes its keys from the
-file. It does nothing with the options yet.
+The [game program](../systems/party-movement.md#the-game-program) takes its keys and its
+fixes from the file. It does nothing with the options yet.
 
 ## Open points
 

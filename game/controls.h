@@ -56,6 +56,7 @@ private:
     std::array<Action, SDL_SCANCODE_COUNT> action_of_{};
     std::array<bool, SDL_SCANCODE_COUNT> held_{};
     Input next_;
+    bool runs_diagonally_ = false;
     // By the keys, in units of angle a second.
     float turn_rate_ = 0;
     float look_rate_ = 0;

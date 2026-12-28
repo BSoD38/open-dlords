@@ -61,6 +61,14 @@ routine that steers a member has it run and slows it in water (`00490760`):
 A speed eases towards the one that is asked for: the difference shrinks by a factor of e in a
 fifth of a second. It starts at 480 at least, so that a member sets off at once.
 
+Forward and sideways together take a member some 16 degrees off straight ahead at a walk and
+9 at a run, as it goes forward at its whole speed. Its body turns a little that way: by 48
+units of angle while it also goes forward, by 64 the other way while it also goes back, and
+not at all while it goes sideways alone (`00404050`, `00404200`). The turn changes by 256
+units a second (`00404830`). It is not in the heading: the routine that draws a member adds
+it there (`0048e030`), and the camera and the way that the member goes stay as they are.
+The Steam release [runs at 45 degrees](#the-steam-release) instead.
+
 Going up a slope the way over the ground is shorter by the cosine of the slope. Going down it
 is so in a level, and not on the overworld. Ground steeper than 45 degrees does not hold a
 member, who slides down it, faster and faster over half a second, up to 5,800 a second.
@@ -172,8 +180,15 @@ Not as in the game:
   points.
 - It does not climb ladders, nor pull itself up a ledge. A jump in the water takes it onto a
   bank instead, one that is no higher than the jump goes.
-- Its body does not turn while it goes sideways.
 - Somebody whom a door pushes does not push others.
+- With the setting `run_diagonally` of [`settings.json`](../formats/configuration.md#what-the-code-here-does)
+  forward and a sideways key together run at 45 degrees, as in
+  [the Steam release](#the-steam-release): each of the two speeds is 0.7071 × 0.9 of the
+  forward speed, so 4234 at a run in place of 4704, and the body turns by 128 units, by 8
+  times what is left a second and 256 at the least. Nothing else changes with it. A member
+  that only steps aside, one that goes back, with or without a sideways key, and one that
+  jumps go as in the Collector's Edition, and turn their bodies as it has them. It is off
+  unless the player turns it on, and goes for whichever release is played.
 - The option `--doors-give-up` has a door that crushed somebody go back and stay there.
   Without it a creature that is stuck in a doorway is crushed until it dies, as in the game.
 
@@ -209,7 +224,9 @@ Without `--level` it starts on the overworld, at the first of its
 The keys are those of `settings.json`, which the importer makes of
 [the game's own](../formats/configuration.md#what-the-code-here-does): those of
 [the table](#the-commands) unless the player has others, by where they are on a QWERTY
-keyboard. There is no action and no blocking yet. It has these besides:
+keyboard. The same file has the fixes that the player turns on, so far
+[`run_diagonally`](#what-the-code-here-does). There is no action and no blocking yet. It
+has these besides:
 
 | Key | Does |
 |---|---|
@@ -245,7 +262,8 @@ The numbers differ:
 | Forward | 2688 | 3072. A skill adds up to 35%. With a sideways key held, 0.7071 × 0.9 of it |
 | Running | 1.75 times that, 4704 | 1.685 times, 5176 |
 | Back | 1056 | 1760 × 0.9, which is 1584, and 0.7071 of that with a sideways key held |
-| Sideways | 1650, and 750 while going forward or back | The forward speed times 1.1, which is 3379; 1700 × 0.7071 while going back |
+| Sideways | 1650, and 750 while going forward or back | The forward speed times 1.1, which is 3379. While going forward 0.7071 × 0.9 of the forward speed, which is 1955; while going back 1700 × 0.7071, which is 1202 |
+| The body turns towards the side | By 48 units while going forward, by 64 the other way while going back, not at all alone; 256 units a second | By 128 units while going forward, by 128 the other way while going back, by 256 alone; by 8 times what is left a second, and 256 a second at the least |
 | A speed eases by a factor of e in | A fifth of a second | An eighth while the key is held, a sixteenth once it is let go |
 | Turning by the keys | Eases towards 192 a second | 400 a second, at once |
 | The look | From 192 up to 224 down | 248 either way |
@@ -264,10 +282,17 @@ seconds where the Collector's Edition counts it twice as fast, so its routine ho
 numbers for the same `C`. It also takes a member up to a creature that it is told to go to,
 and eases the camera, in the routine of the speeds.
 
+**The Steam release runs to the side, where the Collector's Edition steps.** With forward
+and a sideways key held it goes forward and sideways at the same speed, 1955 each, which is
+45 degrees off straight ahead at 0.9 of its forward speed, and its body is turned those 45
+degrees (`00405b90`, `00405f00`, `004061c0`). With a sideways key alone it goes that way
+faster than it goes forward, with its body turned a quarter of a turn. As in the
+Collector's Edition the turn is not in the heading: the routine that draws a member adds it
+(`004a5710`), and `00406ba0` eases it. Which animation the body plays then was not read.
+
 Not set beside each other: the speed of a jump from a run, the heights of a step, the test
-of the walls, how deep the water is where a member starts to swim, the slope of the
-overworld, and what the Steam release does with a member that goes sideways, which looks
-like turning its body to run that way. [What a liquid does](#in-water) was: the same.
+of the walls, how deep the water is where a member starts to swim, and the slope of the
+overworld. [What a liquid does](#in-water) was: the same.
 
 ## Open points
 

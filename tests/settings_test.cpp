@@ -47,6 +47,7 @@ TEST_CASE("Settings") {
         settings.options.monster_difficulty = 3;
         settings.options.compass = false;
         settings.options.music_volume = 12;
+        settings.fixes.run_diagonally = true;
         settings.keys["use"] = {"E"};
         settings.keys["camera"] = {};
         const auto json = settings.serialize();
@@ -62,11 +63,15 @@ TEST_CASE("Settings") {
         CHECK(settings.options.view_distance == Settings().options.view_distance);
         CHECK(settings.keys.find("jump")->second == Keys{"J"});
         CHECK(settings.keys.find("forward")->second == Keys{"W", "Up"});
+        CHECK(!settings.fixes.run_diagonally);
+        CHECK(parsed(R"({"fixes": {"run_diagonally": true}})").fixes.run_diagonally);
+        CHECK(parsed(R"({"fixes": {}})") == Settings());
     }
     SUBCASE("refuse a file that is not theirs") {
         CHECK_THROWS_WITH_AS(parsed(R"({"keys": {"fly": ["F"]}})"), "settings: no action is called fly", FormatError);
         for (const std::string json : {"", "{", "[]", "7", R"({"keys": []})", R"({"keys": {"jump": "J"}})",
-                                       R"({"options": {"gamma": "bright"}})", R"({"options": 3})"}) {
+                                       R"({"options": {"gamma": "bright"}})", R"({"options": 3})",
+                                       R"({"fixes": {"run_diagonally": "yes"}})", R"({"fixes": []})"}) {
             CAPTURE(json);
             CHECK_THROWS_AS(parsed(json), FormatError);
         }

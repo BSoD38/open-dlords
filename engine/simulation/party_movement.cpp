@@ -22,6 +22,16 @@ constexpr float sideways_speed = 1500.0F;
 constexpr float sideways_on_the_move = 0.5F;
 // Of one without the skill, by which it goes back, and sideways while it does nothing else.
 constexpr float nimbleness = 1.1F;
+// Of the forward speed, for each of the two speeds of a diagonal (Steam `00405b90`, `00405f00`).
+constexpr float share_on_a_diagonal = 0.7071F * 0.9F;
+// How far the body turns to the side it goes to, in units of angle (1.5C `00404050`, Steam `00405f00`).
+constexpr float body_turn_going_forward = 48.0F;
+constexpr float body_turn_going_back = 64.0F;
+constexpr float body_turn_on_a_diagonal = 128.0F;
+// Units of angle a second, and on a diagonal this share of what is left where that is more
+// (1.5C `00404830`, Steam `00406ba0`).
+constexpr float body_turn_rate = 256.0F;
+constexpr float body_turn_ease_on_a_diagonal = 8.0F;
 // It sets off with at least 16 units a frame, at 30 frames a second.
 constexpr float least_speed = 480.0F;
 constexpr float next_to_nothing = 1.0F;
@@ -126,8 +136,12 @@ void PartyMovement::ease_speeds(float seconds, const Steering& steering) {
             forward = steering.back ? -back_speed * nimbleness : forward_speed * (steering.runs ? running : 1.0F);
         }
         if (steering.left != steering.right) {
-            sideways = std::copysign(sideways_speed * (on_the_move ? sideways_on_the_move : nimbleness),
-                                     steering.right ? 1.0F : -1.0F);
+            const bool diagonal = steering.runs_diagonally && on_the_move && !steering.back;
+            if (diagonal) {
+                forward *= share_on_a_diagonal;
+            }
+            const float speed = diagonal ? forward : sideways_speed * (on_the_move ? sideways_on_the_move : nimbleness);
+            sideways = steering.right ? speed : -speed;
         }
     }
     const auto ease_one = [&](float& speed, float target) {
@@ -141,6 +155,20 @@ void PartyMovement::ease_speeds(float seconds, const Steering& steering) {
     };
     ease_one(forward_speed_, forward);
     ease_one(sideways_speed_, sideways);
+}
+
+void PartyMovement::turn_the_body(float seconds, const Steering& steering) {
+    const bool diagonal = steering.runs_diagonally && !steering.back;
+    float wanted = 0.0F;
+    if (!jump_ && !in_the_air() && steering.left != steering.right && steering.forward != steering.back) {
+        const float forwards = diagonal ? body_turn_on_a_diagonal : body_turn_going_forward;
+        const float to_its_side = steering.back ? -body_turn_going_back : forwards;
+        wanted = steering.right ? to_its_side : -to_its_side;
+    }
+    const float left = wanted - body_turn_;
+    const float ease = diagonal ? body_turn_ease_on_a_diagonal * std::abs(left) : 0.0F;
+    const float most = std::max(body_turn_rate, ease) * seconds;
+    body_turn_ += std::clamp(left, -most, most);
 }
 
 Vec3 PartyMovement::across(const Vec3& by, float highest_step, const Paths& paths) const {
@@ -334,6 +362,7 @@ void PartyMovement::update(float seconds, const Steering& steering, const Paths&
         left -= taken;
         const float height = feet_.y;
         step(taken, steering, paths);
+        turn_the_body(taken, steering);
         if (grounded_) {
             behind_ = std::clamp(behind_ + feet_.y - height, 0.0F, most_behind);
         }

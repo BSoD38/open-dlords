@@ -21,7 +21,7 @@ constexpr float ease_of_keys = 5.0F;
 
 } // namespace
 
-Controls::Controls(const odl::data::Settings& settings) {
+Controls::Controls(const odl::data::Settings& settings) : runs_diagonally_(settings.fixes.run_diagonally) {
     constexpr std::array<std::pair<std::string_view, Action>, 14> actions{{
         {"forward", Action::Forward},
         {"back", Action::Back},
@@ -132,6 +132,7 @@ Controls::Input Controls::take(float seconds) {
     next_.steering.right = held(Action::Right);
     // No key has a member walk: docs/systems/party-movement.md.
     next_.steering.runs = true;
+    next_.steering.runs_diagonally = runs_diagonally_;
     next_.holds_the_swing = held(Action::Camera);
     return std::exchange(next_, {});
 }

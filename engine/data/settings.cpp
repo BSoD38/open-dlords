@@ -18,6 +18,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
 
 namespace odl::data {
 
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Fixes, run_diagonally)
+
 namespace {
 
 using Json = nlohmann::ordered_json;
@@ -71,6 +73,7 @@ Settings Settings::parse(std::span<const std::byte> json) {
         const auto file = Json::parse(std::string_view(reinterpret_cast<const char*>(json.data()), json.size()));
         Settings settings;
         settings.options = file.value("options", settings.options);
+        settings.fixes = file.value("fixes", settings.fixes);
         const auto keys_of_the_file = file.value("keys", Json::object());
         if (!keys_of_the_file.is_object()) {
             throw formats::FormatError("settings: the keys are not listed by action");
@@ -91,6 +94,7 @@ Settings Settings::parse(std::span<const std::byte> json) {
 std::string Settings::serialize() const {
     Json file;
     file["options"] = options;
+    file["fixes"] = fixes;
     for (const auto action : actions()) {
         const auto bound = keys.find(action);
         file["keys"][std::string(action)] = bound != keys.end() ? bound->second : std::vector<std::string>{};

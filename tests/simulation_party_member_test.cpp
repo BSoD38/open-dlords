@@ -115,6 +115,76 @@ TEST_CASE("a member of the party goes as fast as in the game, whichever way it f
     CHECK(std::abs(turned.feet().x) < 1.0F);
 }
 
+TEST_CASE("the body of a member turns to the side that it goes to") {
+    const World world({ground});
+    auto member = world.member_at({0, rest, 0});
+    auto steering = forward(true);
+    steering.right = true;
+    run(member, steering, world.paths, 0.1F);
+    CHECK(member.body_turn() == doctest::Approx(25.6F));
+    run(member, steering, world.paths, 1.0F);
+    CHECK(member.body_turn() == 48.0F);
+    CHECK(member.heading() == 0.0F);
+    steering.right = false;
+    steering.left = true;
+    run(member, steering, world.paths, 1.0F);
+    CHECK(member.body_turn() == -48.0F);
+
+    // The other way and further when it goes back, and not at all when it only steps aside.
+    steering.forward = false;
+    steering.back = true;
+    run(member, steering, world.paths, 1.0F);
+    CHECK(member.body_turn() == 64.0F);
+    steering.back = false;
+    run(member, steering, world.paths, 1.0F);
+    CHECK(member.body_turn() == 0.0F);
+
+    // Nor in the air.
+    steering = forward(true);
+    steering.right = true;
+    run(member, steering, world.paths, 1.0F);
+    steering.jumps = true;
+    member.update(frame, steering, world.paths);
+    steering.jumps = false;
+    run(member, steering, world.paths, 0.25F);
+    REQUIRE(member.in_the_air());
+    CHECK(member.body_turn() == 0.0F);
+}
+
+TEST_CASE("a member that is to run diagonally goes at 45 degrees, and steps aside and back as before") {
+    const World world({ground});
+    auto steering = forward(true);
+    steering.right = true;
+    steering.runs_diagonally = true;
+    auto member = world.member_at({0, rest, 0});
+    run(member, steering, world.paths, 0.1F);
+    CHECK(member.body_turn() > 64.0F);
+    CHECK(member.body_turn() < 128.0F);
+    run(member, steering, world.paths, 1.9F);
+    const auto from = member.feet();
+    run(member, steering, world.paths, 1.0F);
+    const auto by = member.feet() - from;
+    CHECK(by.x == doctest::Approx(by.z).epsilon(0.001));
+    CHECK(by.x > 0.0F);
+    CHECK(length(by) == doctest::Approx(0.9F * 4704.0F).epsilon(0.003));
+    CHECK(member.body_turn() == 128.0F);
+    CHECK(member.motion() == Motion::Runs);
+    steering.runs = false;
+    CHECK(speed_over_a_second(member, steering, world.paths) == doctest::Approx(0.9F * 2688.0F).epsilon(0.003));
+
+    steering.forward = false;
+    CHECK(speed_over_a_second(member, steering, world.paths) == doctest::Approx(1650.0F).epsilon(0.003));
+    run(member, steering, world.paths, 1.0F);
+    CHECK(member.body_turn() == 0.0F);
+    CHECK(member.motion() == Motion::StepsRight);
+
+    steering.back = true;
+    CHECK(speed_over_a_second(member, steering, world.paths) ==
+          doctest::Approx(std::hypot(1056.0F, 750.0F)).epsilon(0.003));
+    run(member, steering, world.paths, 1.0F);
+    CHECK(member.body_turn() == -64.0F);
+}
+
 TEST_CASE("how a member moves does not hang on the frame rate") {
     const World world({ground, box({100, 0, -4000}, {4000, 30, 4000})});
     std::vector<Vec3> ends;
@@ -393,6 +463,12 @@ TEST_CASE("what a member plays follows from how it moves") {
     CHECK(plays_after({}, 2.0F) == 70);
     CHECK(member.drawn().body == 30);
     CHECK(member.drawn().position == member.movement.feet());
+    // It is drawn turned as its body is, here to the left of where it heads.
+    auto aside = forward();
+    aside.left = true;
+    plays_after(aside, 1.0F);
+    CHECK(member.drawn().heading == 1024.0F - 48.0F);
+    CHECK(plays_after({}, 1.5F) == 0);
 
     member.movement.put({0, 3000, 0});
     CHECK(plays_after({}, 0.9F) == 19);

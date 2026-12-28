@@ -320,12 +320,19 @@
       Steam release's rule, read from its routines, which a player of the Collector's
       Edition can then turn on by itself. The second is what both releases have wrong: the
       fix is our own, and its page says what the original does and what the setting does
-      in its place. A candidate is written down here as the reading comes across it. To
-      weigh among what the Steam release does otherwise, as it was not settled which of it
-      is a fix: turning by the keys at once and not eased, and a lift that looks for its
-      rider from 1 level unit above the feet to 32 below, not 4 below
-      ([systems/party-movement.md](systems/party-movement.md#the-steam-release),
-      [systems/scene-logic.md](systems/scene-logic.md#the-steam-release)). Of the second
+      in its place. A candidate is written down here as the reading comes across it. Of
+      the first kind so far, and built: running at 45 degrees with the body turned that
+      way while forward and a sideways key are held, where the Collector's Edition goes
+      all but straight ahead and slides to the side; the setting is `run_diagonally`
+      ([systems/party-movement.md](systems/party-movement.md#what-the-code-here-does)). Two
+      more of the Steam release's ways with the sideways keys are kept apart from it, each
+      to be a setting of its own if it is wanted: running to the side with the body turned
+      a quarter of a turn where the Collector's Edition steps aside, and going back at an
+      angle ([systems/party-movement.md](systems/party-movement.md#the-steam-release)). To
+      weigh among what else the Steam release does otherwise, as it was not settled which
+      of it is a fix: turning by the keys at once and not eased, and a lift that looks for
+      its rider from 1 level unit above the feet to 32 below, not 4 below
+      ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)). Of the second
       kind so far: the door that crushes again and again, below
 - [ ] A view distance on the overworld longer than the game's, off unless the player asks
       for it: the viewer can already draw the ground and the water to any distance, with the

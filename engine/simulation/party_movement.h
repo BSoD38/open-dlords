@@ -17,6 +17,8 @@ struct Steering {
     bool left = false;
     bool right = false;
     bool runs = false;
+    // Forward and sideways together go at 45 degrees, as in the Steam release.
+    bool runs_diagonally = false;
     // To be set once for each jump.
     bool jumps = false;
     // How far it turns to the right and how far its look goes down, both in units of angle.
@@ -46,6 +48,8 @@ public:
     const Body& body() const { return body_; }
     // It faces along (sin heading, 0, cos heading), 1024 units being a full turn.
     float heading() const { return heading_; }
+    // How far to the right of its heading the body is drawn, in the same units.
+    float body_turn() const { return body_turn_; }
     // Where it is drawn: it comes up a step more slowly than its feet do.
     formats::Vec3 drawn_feet() const { return {feet_.x, feet_.y - behind_, feet_.z}; }
     // Above 0 it looks down.
@@ -59,6 +63,7 @@ public:
 private:
     void step(float seconds, const Steering& steering, const Paths& paths);
     void ease_speeds(float seconds, const Steering& steering);
+    void turn_the_body(float seconds, const Steering& steering);
     void walk(float seconds, const Paths& paths);
     void fly(float seconds, const Paths& paths);
     void swim(float seconds, float depth, const Paths& paths);
@@ -75,6 +80,7 @@ private:
     formats::Vec3 feet_;
     Body body_;
     float heading_ = 0;
+    float body_turn_ = 0;
     float look_ = 60.0F;
     // In world units a second.
     float forward_speed_ = 0;
