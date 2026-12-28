@@ -190,7 +190,7 @@ TEST_CASE("a fire missile is a glow under a sprite with a trail of smoke, and tw
     }
 }
 
-TEST_CASE("the bolt and the shadow missile have their own textures, emitters and trail") {
+TEST_CASE("the bolt and the shadow missile have their own textures and emitters, and no trail") {
     EffectSystem effects(table(), frames());
     SUBCASE("a bolt has no trail") {
         effects.launch(LitKind::Bolt, {}, {0.0F, 0.0F, 1.0F});
@@ -213,31 +213,15 @@ TEST_CASE("the bolt and the shadow missile have their own textures, emitters and
         REQUIRE(emitter_of_kind(effects, 53) != nullptr);
         CHECK(emitter_of_kind(effects, 53)->textures == std::vector<std::uint16_t>{115, 115, 116});
     }
-    SUBCASE("a shadow missile leaves a trail that darkens what is behind it, in puffs that rise and grow") {
+    SUBCASE("a shadow missile leaves no puffs behind it") {
         effects.launch(LitKind::ShadowMissile, {}, {0.0F, 0.0F, 1.0F});
         effects.advance(0.3F, {}, camera);
         const auto drawn = billboards_of(effects);
-        REQUIRE(drawn.size() > 3);
+        REQUIRE(drawn.size() > 2);
         CHECK(drawn[0].texture == 126);
         CHECK(drawn[1].texture == 126);
-        std::vector<Billboard> puffs;
-        for (std::size_t i = 2; i < drawn.size() && !drawn[i].fades_far_away; ++i) {
-            puffs.push_back(drawn[i]);
-        }
-        // One every hundredth of a second, for half a second.
-        CHECK(puffs.size() >= 29);
-        CHECK(puffs.size() <= 31);
-        bool risen = false;
-        for (const auto& puff : puffs) {
-            CHECK(puff.texture == 128);
-            CHECK(puff.blend == Blend::Multiply);
-            CHECK(puff.half_width >= 16.0F);
-            CHECK(puff.half_width <= 16.0F * 16.0F);
-            CHECK(puff.centre.y >= 0.0F);
-            CHECK(puff.centre.y <= 32.0F * 0.31F);
-            risen = risen || puff.centre.y > 0.0F;
-        }
-        CHECK(risen);
+        // After the glow and the sprite come the particles of its emitters.
+        CHECK(drawn[2].fades_far_away);
         REQUIRE(emitter_of_kind(effects, 42) != nullptr);
         CHECK(emitter_of_kind(effects, 42)->textures == std::vector<std::uint16_t>{128});
     }

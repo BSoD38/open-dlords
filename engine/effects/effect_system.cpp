@@ -252,7 +252,6 @@ constexpr float cloud_appearing_seconds = 1.5F;
 
 constexpr Trail smoke_trail{109, Blend::Alpha, 48.0F, 0.5F, 6.0F, 64.0F, 0.02F, 1.0F};
 constexpr Trail fire_trail{110, Blend::Alpha, 0.0F, 0.35F, 1.0F, 256.0F, 0.02F, 1.0F};
-constexpr Trail shadow_trail{128, Blend::Multiply, 32.0F, 0.5F, 16.0F, 16.0F, 0.01F, 1.0F};
 constexpr Trail spark_trail{95, Blend::Alpha, 0.0F, 0.1F, 1.0F, 256.0F, 0.015F, 0.35F};
 constexpr std::array<std::uint8_t, 6> wide_sprite_frames{0, 1, 0, 2, 3, 2};
 
@@ -446,7 +445,6 @@ Look look_of(EffectKind kind) {
     case 126:
         look.glow = {126, 440.0F, 440.0F, 180.0F};
         look.sprite = {126, 256.0F, 256.0F, Blend::Additive};
-        look.trail = shadow_trail;
         look.in_flight = {Follower{51, {126, 126, 126}, 1.0F}, Follower{42, {128}, 0.85F}};
         look.where_it_ends = {Follower{52, {126, 126, 126}, 1.0F}, Follower{53, {128, 128, 128}, 1.0F}};
         break;

@@ -576,7 +576,7 @@ their beams, their lightning, their streams and the particles of their emitters
 |---|---|---|
 | 1 | `fire` | A fire missile with a trail of smoke, of a warm light, which ends in a burst |
 | 2 | `bolt` | A bolt, of a warm light, which ends in a flare |
-| 3 | `shadow` | A shadow missile with a trail that darkens what is behind it, of a violet light, which ends in a shadow flare |
+| 3 | `shadow` | A shadow missile of a violet light, which leaves no trail and ends in a shadow flare |
 | 4 | `orb` | An orb between two jets of sparks that turn about it, which flies slowly for five seconds at most and ends in a flare |
 | 5 | `swirl` | A swirl, a column of large particles which stays for three seconds and leaves a flare above itself |
 
