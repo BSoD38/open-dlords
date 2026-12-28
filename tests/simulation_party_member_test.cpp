@@ -431,16 +431,18 @@ TEST_CASE("what a member plays follows from how it moves") {
     loops(action::jump, 7);
     table.actions[action::land].plays = {{Way::Once, 8, 8, std::uint8_t{0}, 0.0F, 0.0F}};
     table.actions[action::land_hard].plays = {{Way::Once, 19, 19, std::uint8_t{0}, 0.0F, 0.0F}};
-    for (std::size_t i = 0; i < action::idle_count; ++i) {
-        table.actions[action::first_idle + i].plays = {{Way::Once, 70, 70, std::nullopt, 0.0F, 0.0F}};
+    for (const std::uint8_t idle : {32, 33, 37, 38, 39}) {
+        const auto animation = static_cast<std::uint8_t>(idle + 100);
+        table.actions[idle].plays = {{Way::Once, animation, animation, std::nullopt, 0.0F, 0.0F}};
     }
+    table.actions[34].plays = {{Way::Over, 72, 72, std::nullopt, 0.0F, 0.0F}};
     const World world({ground});
     simulation::PartyMember member(30, {0, rest, 0}, 0.0F, table);
     model::AnimationSet set;
     for (const auto number : member.animations()) {
         set.animations[number].duration = 1.0F;
     }
-    CHECK(member.animations() == std::set<std::uint8_t>{0, 1, 7, 8, 19, 70, 170});
+    CHECK(member.animations() == std::set<std::uint8_t>{0, 1, 7, 8, 19, 132, 133, 137, 138, 139, 170});
     double now = 0.0;
     member.start(set, now);
     const auto plays_after = [&](const Steering& steering, float seconds) {
@@ -460,7 +462,26 @@ TEST_CASE("what a member plays follows from how it moves") {
     CHECK(plays_after(jumps, frame) == 7);
     CHECK(plays_after({}, 0.8F) == 8);
     CHECK(plays_after({}, 1.5F) == 0);
-    CHECK(plays_after({}, 2.0F) == 70);
+    CHECK(plays_after({}, 2.0F) == 132);
+    CHECK(plays_after(forward(), frame) == 1);
+    // From here on it does the game's actions in their order, none of them over its body.
+    std::vector<int> idles;
+    int before = 1;
+    for (int i = 0; i < 60 * 60; ++i) {
+        const int plays = plays_after({}, frame);
+        CHECK(member.playing().find(model::Playback::Role::Over) == nullptr);
+        if (plays != before && plays >= 100) {
+            idles.push_back(plays);
+        }
+        before = plays;
+    }
+    REQUIRE(idles.size() >= 11);
+    CHECK(idles[0] == 133);
+    CHECK(idles[1] == 139);
+    for (std::size_t i = 2; i + 2 < idles.size(); i += 3) {
+        const std::vector<int> row{idles[i], idles[i + 1], idles[i + 2]};
+        CHECK((row == std::vector<int>{132, 133, 139} || row == std::vector<int>{133, 132, 139}));
+    }
     CHECK(member.drawn().body == 30);
     CHECK(member.drawn().position == member.movement.feet());
     // It is drawn turned as its body is, here to the left of where it heads.

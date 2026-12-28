@@ -76,6 +76,18 @@ member, who slides down it, faster and faster over half a second, up to 5,800 a 
 A step up of 768 or less is taken without slowing. The member is there at once, and is drawn
 up to 192 lower and catches up, so that stairs do not jolt it.
 
+## At rest
+
+A member that stands at ease and does nothing passes the time with an action, the first after
+two seconds and each further one after two to four (`00490760`). The actions come from a
+table of two rows, `32 37 33 39` and `38 33 32 39`: it goes through the first row, and after
+each row through either of the two at random. It passes over 37 and 38 while it has nothing in
+its hand. The Steam release has the same table.
+
+Each of the five takes the whole body, so the action that the member sets off with takes its
+place at once. Action 34, which the [action table](../formats/action-table.md) plays over the
+body, is not among them.
+
 ## Jumps and falls
 
 A member that walks or stands rises by 2560 a second and goes forward at 2688, even one that
@@ -178,6 +190,7 @@ Not as in the game:
 - The leader has the body and the speeds of one without any skill, for as long as characters
   cannot be made. It therefore cannot dodge, or jump back or sideways, and loses no hit
   points.
+- It has nothing in its hand, so that it never passes the time with actions 37 and 38.
 - It does not climb ladders, nor pull itself up a ledge. A jump in the water takes it onto a
   bank instead, one that is no higher than the jump goes.
 - Somebody whom a door pushes does not push others.

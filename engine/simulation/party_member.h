@@ -37,6 +37,7 @@ public:
 
 private:
     std::size_t action_now() const;
+    std::size_t next_idle();
 
     std::size_t body_;
     const data::ActionTable* actions_;
@@ -45,6 +46,8 @@ private:
     // What it did last, of the actions that go on for as long as it moves so.
     std::optional<std::size_t> action_;
     float until_idle_;
+    std::size_t idle_row_ = 0;
+    std::size_t idle_ = 0;
     std::minstd_rand random_;
 };
 

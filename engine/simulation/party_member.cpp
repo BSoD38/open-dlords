@@ -3,6 +3,7 @@
 #include "engine/simulation/creature_animation.h"
 #include "engine/simulation/walking.h"
 
+#include <array>
 #include <cmath>
 
 namespace odl::simulation {
@@ -17,6 +18,14 @@ constexpr float hard_landing = 2048.0F;
 // It passes the time after two to four seconds in which it does nothing.
 constexpr float least_time_until_idle = 2.0F;
 constexpr std::size_t more_milliseconds_until_idle = 2000;
+// The actions that pass the time, in the order of a row; after a row comes either of the two at random
+// (1.5C `00490760`).
+constexpr std::array<std::array<std::size_t, 4>, 2> idles{{{32, 37, 33, 39}, {38, 33, 32, 39}}};
+// shortcut: no member holds anything, and the game passes over these two for one with an empty hand; ask
+// the member once it can hold an item.
+constexpr bool needs_a_full_hand(std::size_t idle) {
+    return idle == 37 || idle == 38;
+}
 
 } // namespace
 
@@ -29,8 +38,8 @@ std::set<std::uint8_t> PartyMember::animations() const {
     std::set<std::size_t> does{action::stand,     action::walk, action::run,  action::step_right, action::step_left,
                                action::step_back, action::jump, action::land, action::swim,       action::land_hard,
                                action::fall};
-    for (std::size_t i = 0; i < action::idle_count; ++i) {
-        does.insert(action::first_idle + i);
+    for (const auto& row : idles) {
+        does.insert(row.begin(), row.end());
     }
     auto numbers = animations_of(does, body_, *actions_);
     numbers.insert({creature_stance::at_ease, creature_stance::swimming});
@@ -42,6 +51,19 @@ void PartyMember::start(const model::AnimationSet& animations, double now) {
     playback_ = {};
     playback_.play(animations, creature_stance::at_ease, now);
     action_ = action::stand;
+}
+
+std::size_t PartyMember::next_idle() {
+    for (;;) {
+        const auto idle = idles[idle_row_][idle_];
+        if (++idle_ == idles[idle_row_].size()) {
+            idle_ = 0;
+            idle_row_ = random_below(random_, idles.size());
+        }
+        if (!needs_a_full_hand(idle)) {
+            return idle;
+        }
+    }
 }
 
 std::size_t PartyMember::action_now() const {
@@ -83,7 +105,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         until_idle_ -= seconds;
     }
     if (until_idle_ <= 0.0F) {
-        does(action::first_idle + random_below(random_, action::idle_count));
+        does(next_idle());
         until_idle_ = least_time_until_idle +
                       static_cast<float>(random_below(random_, more_milliseconds_until_idle)) / 1000.0F;
     }

@@ -45,9 +45,6 @@ inline constexpr std::size_t land = 8;
 inline constexpr std::size_t die = 12;
 // Walks up to somebody whom it is about to fight, if its body has an animation for that.
 inline constexpr std::size_t stalk = 17;
-// The first of eight ways for a member of the party to pass the time.
-inline constexpr std::size_t first_idle = 32;
-inline constexpr std::size_t idle_count = 8;
 inline constexpr std::size_t flinch = 76;
 // Gets up from the ground: a dormant character that does so is awake at the end of it.
 inline constexpr std::size_t get_up = 78;
