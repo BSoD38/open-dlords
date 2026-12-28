@@ -335,6 +335,15 @@ what is said of [such a prop](#a-prop) holds for it but for this:
   floors, up to 19,000 units above the ground under it.
 - **Switched off.** Five are of kinds that [start switched off](../formats/level.md#props)
   and are not drawn. Each has an emitter, which emits all the same.
+- **Bounding sphere.** The routine that makes the placed objects gives a large bush, kind
+  17, the doubled radius of the scenery's once more (`00530c70`): two are placed. The Steam
+  routine does so for kind 11 too (`005628d0`), of which neither release places one. Both
+  give kind 504 object flag `0x100000`, four props.
+
+The Steam routines for the list and its objects do the same as the Collector's Edition's but
+for that kind 11 (`005624b0`, `005628d0`, and `00535800`, `005357b0`, `005323f0` for a prop,
+an item and a monster): they have no place where props are halved and widen no tree, as
+[its routine for the scenery](#a-prop) does.
 
 209 kinds are placed. Eight are trees and bushes with [leaves](model-drawing.md#leaves).
 The models of 15 have animations, a chest's lid and a flag's cloth among them, and such a

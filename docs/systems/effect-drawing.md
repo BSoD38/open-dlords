@@ -474,6 +474,24 @@ at intervals and drops by a roll (`00497090`), and those of types 9 and 10 are s
 (`0041d990`). While the number of type 12 or 13 is above zero on a creature that lives, its
 animation stands still (`0041d9e0`).
 
+**The Steam release** runs these models otherwise (`005442c0`; it draws them the same,
+`00544890`):
+
+| Kind | Collector's Edition | Steam release |
+|---|---|---|
+| 1 | With status 1 | Fades out from the start |
+| 11 | Fades out from the start | With the harm of type 3 |
+| 13 | With status 10 | With the harm of type 6 |
+| 14 | With status 5 | With the number that follows those of the sixteen types |
+| 45 | Fades out from the start | With status 6, and 180 units above the creature's position as 44 and 46 to 49 are |
+| 77 | With status 3 or 4 | With status 3 alone |
+
+Its kind 6 is never more than half opaque: where the Collector's Edition draws it at an
+opacity `o`, the Steam release draws it at `o` × 127 ÷ 255. Its kinds 44 to 49 pulse: their
+opacity is that times a share that goes up to 79 of 255 and back down to 23 over two
+seconds, by 67.2 of 255 a second. What gives the Steam release's statuses and harm their kinds was
+not read, so which of these a player sees is not known.
+
 Kinds 44 and 46 to 49 take from the socket only where it is across the ground, and stand 180
 units above the creature's position. Kinds 60 to 65 are at the creature's position, turned
 as it is, and are drawn 320 units nearer the camera than they stand (`00520d70`,
@@ -556,7 +574,7 @@ Three kinds are an emitter that flies at a creature and turns to it on the way.
 |---|---|---|---|---|
 | 32 | 82 with 13, 14, 15, at 2 | 2,048 | 10 s | 1,024 |
 | 42 | 82 with 20, 21, 22, at 2 | 2,048 | 10 s | 1,024 |
-| 34 | 86 with 124, 109; 25 with 124, 109, at 5 | 1,024 | 30 s | 1,536 |
+| 34 | 86 with 124, 109; 25 with 124, 109, at 5 | 1,024, and 1,536 in the Steam release | 30 s | 1,536 |
 
 **It turns** (`0051df20`) to a point three quarters of the way up its target, each frame,
 for as long as the cosine of the angle it has to turn by is 0.83 or more. Once the target is
@@ -858,6 +876,8 @@ What is not done:
   the creature that made them and the one they are for.
 - The emitter that one kind of prop gets one time in two, and [the emitters of
   creatures](carried-emitters.md#the-emitters-of-a-creature).
+- What the Steam release does otherwise to [the models of the statuses](#models) and the
+  speed of kind 34: the engine has the Collector's Edition's for both releases.
 
 ## Open points
 
@@ -878,4 +898,15 @@ What is not done:
 - What a kind of effect is for that [nothing
   launches](effect-launching.md#the-kinds-that-nothing-launches), kinds 39 and 51 to 55
   among them.
-- The Steam release's routines.
+- Of the Steam release, the routines of the missiles, the streams, the clouds, the beams and
+  the lightning were not compared, nor what gives a status or a harm its kind. Those of the
+  effects on a creature were: the models (`005442c0`, `00544890`, `00543ca0`, `00543b70`),
+  the sockets (`00542880`, `005427b0`, `0055f890`), kind 30 (`00544a10`, `00544bf0`), kinds
+  60 to 65 (`00544c50`, `00544d50`), the rings that rise (`00544e30`, `005451e0`), the
+  bubbles (`0054ab50`, `005424a0`, `0054ac70`, `005426f0`), the emitters that go for a
+  creature (`00541eb0`, `00542210`, `0052ff40`, `0054aed0`, `0054b140`), kind 133
+  (`0054bb00`) and the blood (`005467f0`). They do the same with the same numbers, but for
+  [the models of the statuses](#models) and the speed of kind 34. Its routines of the other
+  rings (`00545330`, `00545510`) take a kind 20 that the Collector's Edition has not, and
+  widen kind 28 at 16,384 units a second against 32,768; they were read once and not set
+  against the engine's rings.

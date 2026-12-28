@@ -294,6 +294,11 @@
       crush or wait for who is in their way
       ([systems/party-movement.md](systems/party-movement.md))
 - [ ] Ladders, ledges, and the moves of the party that take a skill
+- [ ] The Steam release's own numbers for the party's movement, which the engine moves by the
+      Collector's Edition's ([systems/party-movement.md](systems/party-movement.md#the-steam-release)),
+      for the models of the statuses on a creature
+      ([systems/effect-drawing.md](systems/effect-drawing.md#models)) and for the fog after a
+      change of its view distance ([formats/segment-table.md](formats/segment-table.md#open-points))
 - [x] Going from level to level and to the overworld as the events have it, and events that
       move doors one by one ([systems/scene-logic.md](systems/scene-logic.md#doors),
       [systems/party-movement.md](systems/party-movement.md#the-game-program))

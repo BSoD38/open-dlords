@@ -359,7 +359,8 @@ A door occludes a light from an object by the door's position at that moment, se
 
 Both releases have the same code: the Steam release reads the entities at `0040ba50`, moves
 a door at `004674e0` and carries out the events' instructions at `00474c20`, with the same
-35 ms.
+35 ms. Where it looks who is in a door's way it differs [in two
+places](scene-logic.md#the-steam-release).
 
 ## Water
 

@@ -402,7 +402,7 @@ the game: nothing reads the file, and the ground within an extent is not level.
 | Reads the header and a block of `.QAD` | `0052f670`, `0052f6d0` | |
 | Reads the header and a texture of `.TEX` | `0052edd0`, `0052ef30` | |
 | Reads the header of `.OBJ` and makes a block's objects | `00531960`, `00531aa0` | `00563820` for the objects |
-| Loads `.LST` and makes a block's objects | `005306b0`, `00530c70` | `005635b0` |
+| Loads `.LST` and makes a block's objects | `005306b0`, `00530c70` | `005624b0`, `005628d0`; `005635b0` picks the file |
 | Decides between a node and its children | `00534470` | |
 | Draws a tile | `00535300` | |
 | Makes a vertex of a grid point | `00536760` | `00566cb0` |

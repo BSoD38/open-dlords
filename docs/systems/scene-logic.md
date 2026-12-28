@@ -2,31 +2,33 @@
 
 What the game does with the scene tables and event scripts. Their layouts are in
 [../formats/scene-tables.md](../formats/scene-tables.md). Everything here was read from the
-Collector's Edition executable; the Steam executable loads the same tables with the same
-record sizes, and its run-time routines were not compared.
+Collector's Edition executable. The Steam executable loads the same tables with the same
+record sizes, and its routines for the queue, the doors and the moves of the party were set
+beside these: [they do the same](#the-steam-release).
 
-| Routine | 1.5C |
-|---|---|
-| Scan the areas | `0045c170` |
-| Test the specials | `0045c630` |
-| Run triggers whose state flag changed | `0045c090` |
-| Run an event | `004575d0` |
-| Queue an instruction that takes time | `00455d40` |
-| Carry out the queued instructions | `0045ae10` |
-| Drop the queued instructions of a door | `00455eb0` |
-| Resume an event after a timed action | `00456190` |
-| Put the actor elsewhere | `00457060` |
-| Put the party elsewhere | `004571b0` |
-| Change segment | `004442f0` |
-| Find what a creature can use | `00442700`, `00494bf0` |
-| Open a prop | `0053c3a0` |
-| Operate a switch | `00454d50` |
-| Set a switch and its ring | `00454830`, `00454a20` |
-| Does a creature carry an item | `0044c3a0` |
-| Roll a trap when first touched | `0053be80` |
-| A trap goes off | `0053c0e0`, `0053bd30` |
-| A trap is dealt with | `0053c130` |
-| Treasure dropped beside a prop | `0053b860` |
+| Routine | 1.5C | Steam |
+|---|---|---|
+| Scan the areas | `0045c170` | |
+| Test the specials | `0045c630` | |
+| Run triggers whose state flag changed | `0045c090` | |
+| Run an event | `004575d0` | `0046f3f0` |
+| Queue an instruction that takes time | `00455d40` | `0046a3d0` |
+| Carry out the queued instructions | `0045ae10` | `00474c20` |
+| Play the sound of a door | `0045acf0` | `0046b9f0` |
+| Drop the queued instructions of a door | `00455eb0` | `0046a550` |
+| Resume an event after a timed action | `00456190` | `00474bb0` |
+| Put the actor elsewhere | `00457060` | `0046b300` |
+| Put the party elsewhere | `004571b0` | `0046b470` |
+| Change segment | `004442f0` | `00452730` |
+| Find what a creature can use | `00442700`, `00494bf0` | |
+| Open a prop | `0053c3a0` | |
+| Operate a switch | `00454d50` | |
+| Set a switch and its ring | `00454830`, `00454a20` | |
+| Does a creature carry an item | `0044c3a0` | |
+| Roll a trap when first touched | `0053be80` | |
+| A trap goes off | `0053c0e0`, `0053bd30` | |
+| A trap is dealt with | `0053c130` | |
+| Treasure dropped beside a prop | `0053b860` | |
 
 ## The pieces
 
@@ -258,10 +260,30 @@ event sends to another level stays where it is.
 One rule of segment 45 is in the game's code and in no table: flag 137 is set once 126 and
 136 are. It is not there either.
 
+## The Steam release
+
+The Steam routines of the table at the top were read beside the Collector's Edition's. They
+queue, carry out and drop the same instructions case by case, search for a free spot in the
+same steps (from 128 units out, 128 at a time, up to 4,096), put the party round a circle of
+1,280 units in the same order, and change segment in the same sequence. The interpreter has
+the same 113 opcodes, and those that the engine runs do the same. What differs:
+
+- **Who rides a lift.** For a door that slides, both look for what stands on it with a probe
+  down from the feet, 4 level units long. The Steam release does otherwise for a door that
+  slides up and down: its probe starts 1 level unit above the feet and reaches 32 below
+  (`004674e0`).
+- **Who is pushed on.** In the Steam release one object of segment 45 does not push others
+  on (`0052edb0`).
+- **Arriving.** A member that is placed after a change of segment looks 45 units down in the
+  Steam release and 60 in the Collector's Edition (`00449380`, `00440d80`).
+- The table of [the sounds of doors](../formats/scene-tables.md#the-sounds-of-doors) is
+  shorter.
+
 ## Not yet known
 
 - Most event opcodes. The interpreter is one routine with a case for each.
 - Whether the sound for the way of a door loops.
 - The disarming sequence of traps. What a trap launches when it goes off is with [the
   effects](effect-launching.md#props-and-places).
-- Whether the Steam executable's routines behave the same.
+- The Steam routines that scan the areas, test the specials, run the triggers of a state
+  flag, and those of the switches, the traps and the opcodes that the engine does not run.

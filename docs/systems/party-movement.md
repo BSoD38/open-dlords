@@ -2,7 +2,8 @@
 
 How a member of the party that the player leads walks, runs, jumps, falls and swims, what it
 collides with, and what a door does to those in its way. Read in the executable of the
-Collector's Edition (1.5C); addresses are its own. The Steam release's was not compared.
+Collector's Edition (1.5C); addresses are its own. The Steam release moves a member by
+[other numbers](#the-steam-release).
 
 Lengths are in world units, 16 to a unit of a level's files, and angles in units of 1024 to
 the full turn. A member faces along (sin heading, 0, cos heading).
@@ -219,9 +220,47 @@ first comes to it, and keeps it until the party leaves the segment. Not as in th
   segment, which belongs with its saved games.
 - An event that leads to a level that cannot be loaded is reported, and the party stays.
 
+## The Steam release
+
+The Steam routines were set beside those of this page: the one that makes the speeds of the
+keys (`00406ba0`, with `00405b90`, `00405d50`, `00405f00`, `004061c0`, `004069b0`,
+`00406a50`), the one that steers a member (`004af370`), the one that moves a body
+(`00576cb0`), the one of the falls and the jumps (`00575b10`) and the slide on steep ground
+(`00574da0`). They are built the same, and the last and the move of a body do the same.
+The numbers differ:
+
+| | Collector's Edition | Steam release |
+|---|---|---|
+| Forward | 2688 | 3072. A skill adds up to 35%. With a sideways key held, 0.7071 × 0.9 of it |
+| Running | 1.75 times that, 4704 | 1.685 times, 5176 |
+| Back | 1056 | 1760 × 0.9, which is 1584, and 0.7071 of that with a sideways key held |
+| Sideways | 1650, and half of it while going forward or back | The forward speed times 1.1, which is 3379; 1700 × 0.7071 while going back |
+| A speed eases by a factor of e in | A fifth of a second | An eighth while the key is held, a sixteenth once it is let go |
+| Turning by the keys | Eases towards 192 a second | 400 a second, at once |
+| The look | From 192 up to 224 down | 248 either way |
+| The look on arriving | 60 | 45, and the look eases back to 45 for half a second after something that was not read |
+| In water | 0.66 of the speeds | 0.85 |
+| `C` of a jump | 3277 | 3072 |
+| `C` of a jump from a run | 2662 | 2662 |
+| `C` of a jump back | 4096 | 3481 |
+| `C` of a fall | 12288 | 8192 in a level, and 2048 on the overworld |
+| A jump to the side | Rises by 512 a second | Counts as one from a run, and rises by 3200 |
+| Jumping from above the ground | Up to 256 | Up to 384 |
+
+The rises of 2560 and 3200 a second, the sinking of 500, the 512 and the 2048 of a fall and
+the slide down steep ground are the same. The Steam release counts the time in the air in
+seconds where the Collector's Edition counts it twice as fast, so its routine holds other
+numbers for the same `C`. It also takes a member up to a creature that it is told to go to,
+and eases the camera, in the routine of the speeds.
+
+Not set beside each other: the speed of a jump from a run, the heights of a step, the test
+of the walls, the test of the water, the slope of the overworld, and what the Steam release
+does with a member that goes sideways, which looks like turning its body to run that way.
+
 ## Open points
 
-- The Steam release's numbers.
+- Of the Steam release: the routines that were not set beside the Collector's Edition's,
+  and that the engine moves a party of either release by the Collector's Edition's numbers.
 - The skills: what each adds to a speed, a jump or a fall, and the moves that take one.
 - What a fall costs. Four floors of `KhadsChamber34` fall away under the party and drop it
   some 10,000 units into a pool.
