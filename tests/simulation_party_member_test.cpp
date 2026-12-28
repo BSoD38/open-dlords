@@ -96,7 +96,7 @@ TEST_CASE("a member of the party goes as fast as in the game, whichever way it f
     CHECK(speed_over_a_second(member, steering, world.paths) == doctest::Approx(1650.0F).epsilon(0.01));
     steering.forward = true;
     CHECK(speed_over_a_second(member, steering, world.paths) ==
-          doctest::Approx(std::hypot(2688.0F, 825.0F)).epsilon(0.01));
+          doctest::Approx(std::hypot(2688.0F, 750.0F)).epsilon(0.003));
 
     // A quarter of a turn to the right it faces along x, and its left is along z.
     auto turned = member;

@@ -20,7 +20,7 @@ constexpr float running = 1.75F;
 constexpr float back_speed = 960.0F;
 constexpr float sideways_speed = 1500.0F;
 constexpr float sideways_on_the_move = 0.5F;
-// Of one without the skill, by which it goes back and sideways.
+// Of one without the skill, by which it goes back, and sideways while it does nothing else.
 constexpr float nimbleness = 1.1F;
 // It sets off with at least 16 units a frame, at 30 frames a second.
 constexpr float least_speed = 480.0F;
@@ -126,7 +126,7 @@ void PartyMovement::ease_speeds(float seconds, const Steering& steering) {
             forward = steering.back ? -back_speed * nimbleness : forward_speed * (steering.runs ? running : 1.0F);
         }
         if (steering.left != steering.right) {
-            sideways = std::copysign(sideways_speed * nimbleness * (on_the_move ? sideways_on_the_move : 1.0F),
+            sideways = std::copysign(sideways_speed * (on_the_move ? sideways_on_the_move : nimbleness),
                                      steering.right ? 1.0F : -1.0F);
         }
     }

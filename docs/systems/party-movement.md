@@ -56,7 +56,7 @@ routine that steers a member has it run and slows it in water (`00490760`):
 | Forward, running | 4704 |
 | Back | 1056 |
 | Sideways | 1650 |
-| Sideways while going forward or back | 825 |
+| Sideways while going forward or back | 750 |
 
 A speed eases towards the one that is asked for: the difference shrinks by a factor of e in a
 fifth of a second. It starts at 480 at least, so that a member sets off at once.
@@ -245,7 +245,7 @@ The numbers differ:
 | Forward | 2688 | 3072. A skill adds up to 35%. With a sideways key held, 0.7071 × 0.9 of it |
 | Running | 1.75 times that, 4704 | 1.685 times, 5176 |
 | Back | 1056 | 1760 × 0.9, which is 1584, and 0.7071 of that with a sideways key held |
-| Sideways | 1650, and half of it while going forward or back | The forward speed times 1.1, which is 3379; 1700 × 0.7071 while going back |
+| Sideways | 1650, and 750 while going forward or back | The forward speed times 1.1, which is 3379; 1700 × 0.7071 while going back |
 | A speed eases by a factor of e in | A fifth of a second | An eighth while the key is held, a sixteenth once it is let go |
 | Turning by the keys | Eases towards 192 a second | 400 a second, at once |
 | The look | From 192 up to 224 down | 248 either way |
