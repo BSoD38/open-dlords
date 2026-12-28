@@ -33,7 +33,9 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
         "gold": 0,
         "carried": [{ "item": 120, "amount": 1, "worn": false }],
         "quests": [{ "quest": 83, "value": 1 }],
-        "acquaintances": [{ "script": 37, "flags": 2, "topics": ["Letter"] }]
+        "acquaintances": [
+          { "script": 37, "flags": 2, "topics": [{ "word": "Letter", "asked": true }] }
+        ]
       }
     }
   ],
@@ -72,7 +74,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `hit_points`, `gold` | |
 | `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn |
 | `quests` | The values that are not 0, of 256 |
-| `acquaintances` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, the newest first |
+| `acquaintances` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
 
 A race, a heraldry, a skill or a quest that the game has no number for is refused.
 

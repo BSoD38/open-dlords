@@ -47,6 +47,7 @@ std::size_t one_of(const Json& number, std::size_t count, const char* what) {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Save::Flag, segment, number, value)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Carried, item, amount, worn)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Topic, word, asked)
 
 void to_json(Json& json, const Character& character) {
     json["name"] = character.name;

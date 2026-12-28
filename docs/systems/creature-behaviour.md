@@ -330,7 +330,8 @@ draws a number and names the next waypoint.
   the way](#a-way-around).
 - `odl::simulation::CharacterScript` runs a character's script. It knows the instructions
   above, the flags of the character, of the member and of the world, and the timers. It
-  greets the member and hears them speak, and passes over all dialogue, items and quests.
+  greets the member, hears them speak and [talks with
+  them](npc-scripts.md#what-the-code-here-does).
 - `odl::simulation::SceneEvents` runs the [scene
   logic](scene-logic.md#what-the-code-here-does) of a segment, whose events wake creatures.
 - `odl::simulation::ActingCreature` puts them together: it wakes, notices, goes after its

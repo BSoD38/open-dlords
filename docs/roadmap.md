@@ -322,7 +322,9 @@
       the characters and what they carry, a list of saved games. The member that is played is
       in it with what it is, has and knows
       ([formats/engine-saves.md](formats/engine-saves.md#the-character-of-a-member))
-- [ ] Script VM, dialogue, quests, inventory
+- [ ] Script VM, dialogue, quests, inventory. The characters talk with the member that is
+      played: messages, topics, items given and taken, quest values
+      ([systems/npc-scripts.md](systems/npc-scripts.md#what-the-code-here-does))
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe)
 - [ ] Audio and video playback
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an

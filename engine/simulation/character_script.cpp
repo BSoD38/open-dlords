@@ -1,5 +1,6 @@
 #include "engine/simulation/character_script.h"
 
+#include "engine/formats/text.h"
 #include "engine/level/creatures.h"
 #include "engine/simulation/creature_animation.h"
 #include "engine/simulation/walking.h"
@@ -18,37 +19,52 @@ enum Opcode : std::uint8_t {
     Message = 0x08,
     Question = 0x09,
     SetFlag = 0x0B,
+    GiveItem = 0x0C,
+    TakeItem = 0x0D,
     Attack = 0x14,
     HandleEvent = 0x18,
     SetMemberBit = 0x1A,
     SetWorldFlag = 0x1B,
+    AskedAbout = 0x20,
     Delay = 0x21,
     Vanish = 0x22,
     DropWaits = 0x24,
     GoToWaypoint = 0x25,
     SetMode = 0x26,
     Ignore = 0x27,
+    HoldTopics = 0x28,
     BePassive = 0x29,
     FightFoe = 0x2B,
     FindTarget = 0x2C,
     Choose = 0x2D,
     AddToFlag = 0x2F,
     SubtractFromFlag = 0x30,
+    TakeBackMessages = 0x33,
+    SetMemberBitWithOthers = 0x35,
+    SetQuest = 0x37,
     SetGreetingRange = 0x3D,
     SetGoodbyeRange = 0x3E,
     Goodbye = 0x3F,
     SetBitOfParty = 0x40,
     BeVulnerable = 0x45,
+    Talk = 0x48,
     Blurb = 0x4D,
+    StartMessage = 0x4E,
+    AddToMessage = 0x4F,
     OutMessage = 0x50,
+    OfferTopic = 0x51,
+    OfferNoTopics = 0x53,
     SetFacing = 0x5A,
     Greet = 0x5B,
+    TeachTopic = 0x5C,
     Flee = 0x5D,
     PlayAction = 0x5E,
     UrgentQuestion = 0x61,
+    ShowQuest = 0x66,
     Run = 0x68,
     SetBit = 0x69,
     GoToPosition = 0x6E,
+    Fade = 0x6F,
     SetTimer = 0x72,
     SetMemberFlag = 0x73,
     AddToMemberFlag = 0x74,
@@ -58,14 +74,22 @@ enum Opcode : std::uint8_t {
 enum Function : std::uint8_t {
     Flag = 0x00,
     RandomBelow = 0x01,
+    Gender = 0x02,
+    Race = 0x03,
+    ClassInSlot = 0x04,
     MemberBit = 0x09,
     WorldFlag = 0x0A,
+    HasItem = 0x0B,
     IsAtDestination = 0x13,
     IsLinked = 0x14,
     Mode = 0x15,
     Target = 0x16,
     TargetRange = 0x18,
     HitPoints = 0x1A,
+    PartyHasItem = 0x1F,
+    MemberBitWithOthers = 0x20,
+    Quest = 0x21,
+    QuestOfParty = 0x22,
     WayToFlee = 0x2A,
     Instance = 0x2D,
     PartyRange = 0x2F,
@@ -74,12 +98,19 @@ enum Function : std::uint8_t {
     Bit = 0x34,
 };
 
-// The events that a script has handlers for: the member has gone away, nobody is left, and the
-// member has spoken to the character.
+// The events that a script has handlers for: the member has gone away, asks about a topic, nobody
+// is left, the member has spoken to the character, and has ended the conversation.
 constexpr std::size_t member_gone = 1;
+constexpr std::size_t asked_about = 9;
 constexpr std::size_t nobody_left = 11;
 constexpr std::size_t spoken_to = 12;
+constexpr std::size_t done_talking = 13;
 constexpr std::size_t most_waits = 16;
+// What it keeps of what it has said for somebody to take.
+constexpr std::size_t most_lines = 16;
+constexpr char topic_mark = '~';
+// Whom an instruction is about: itself, in place of a member of the party.
+constexpr std::int32_t itself = -2;
 
 // The modes in which a character greets nobody, but for the scripts of `greets_in_any_mode`.
 constexpr std::int32_t passed_over = 17;
@@ -123,6 +154,16 @@ std::size_t action_of(const NpcInstruction& play_action) {
     return static_cast<std::size_t>(std::max(play_action.operands[0].value, 0));
 }
 
+data::Character* character_of(const CharacterScript::Situation& situation) {
+    return situation.member ? situation.member->character : nullptr;
+}
+
+bool is_a_quest(std::int32_t number) {
+    return number >= 0 && number < std::int32_t{data::Character::quest_count};
+}
+
+std::uint32_t bit(std::int32_t number) { return 1U << (static_cast<std::uint32_t>(number) % 32U); }
+
 } // namespace
 
 void CharacterScript::update(float seconds, const Situation& situation) {
@@ -148,6 +189,21 @@ void CharacterScript::update(float seconds, const Situation& situation) {
         linked_ = true;
         run(*handlers_[spoken_to], situation);
     }
+    if (std::exchange(read_, false) && awaits_) {
+        run(*std::exchange(awaits_, std::nullopt), situation);
+    }
+    if (auto topic = std::exchange(asked_, std::nullopt); topic && talks_ && handlers_[asked_about]) {
+        if (auto* member = character_of(situation)) {
+            for (auto& known : member->acquaintances[number_].topics) {
+                known.asked = known.asked || formats::same_ignoring_case(known.word, *topic);
+            }
+        }
+        keyword_ = std::move(*topic);
+        run(*handlers_[asked_about], situation);
+    }
+    if (std::exchange(done_, false) && std::exchange(talks_, false) && handlers_[done_talking]) {
+        run(*handlers_[done_talking], situation);
+    }
     if (!waits_.empty()) {
         waits_.front().seconds -= seconds;
         if (const auto first = waits_.front(); first.greets || first.seconds <= 0.0F) {
@@ -161,6 +217,8 @@ void CharacterScript::update(float seconds, const Situation& situation) {
         linked_ = false;
         left_ = false;
         alone_ = true;
+        talks_ = false;
+        awaits_.reset();
         waits_.clear();
         if (!situation.behaviour.provoked) {
             situation.behaviour.has_target = false;
@@ -225,6 +283,62 @@ void CharacterScript::run(std::size_t from, const Situation& situation) {
     }
 }
 
+std::string_view CharacterScript::text(const NpcOperand& operand) const {
+    const auto& texts = operand.kind == NpcOperand::Kind::Keyword ? texts_.keywords : texts_.messages;
+    const auto index = static_cast<std::size_t>(operand.value);
+    return operand.value >= 0 && index < texts.size() ? std::string_view(texts[index]) : std::string_view();
+}
+
+void CharacterScript::show(std::string_view marked, bool overhead, const Situation& situation) {
+    Line line{{}, overhead};
+    for (bool in_a_topic = false; !marked.empty(); in_a_topic = !in_a_topic) {
+        const auto part = marked.substr(0, marked.find(topic_mark));
+        line.text += part;
+        const bool closed = part.size() < marked.size();
+        if (auto* member = character_of(situation); member != nullptr && in_a_topic && closed) {
+            member->learn(number_, part);
+        }
+        marked.remove_prefix(std::min(part.size() + 1, marked.size()));
+    }
+    if (lines_.size() == most_lines) {
+        lines_.erase(lines_.begin());
+    }
+    lines_.push_back(std::move(line));
+}
+
+bool CharacterScript::tell(std::string_view marked, const Situation& situation) {
+    if (situation.member) {
+        show(marked, false, situation);
+        awaits_ = next_;
+    }
+    return false;
+}
+
+std::vector<CharacterScript::Topic> CharacterScript::topics(const data::Character& member) const {
+    std::vector<Topic> topics;
+    if (!talks_ || holds_topics_) {
+        return topics;
+    }
+    for (const auto& offered : offered_) {
+        topics.push_back({offered, false});
+    }
+    const auto own = static_cast<std::ptrdiff_t>(topics.size());
+    if (const auto known = member.acquaintances.find(number_); known != member.acquaintances.end()) {
+        for (const auto& topic : known->second.topics) {
+            const auto answered = std::ranges::find_if(texts_.keywords, [&](const std::string& keyword) {
+                return formats::same_ignoring_case(keyword, topic.word);
+            });
+            if (answered != texts_.keywords.end()) {
+                topics.push_back({*answered, topic.asked});
+            }
+        }
+    }
+    std::ranges::sort(topics.begin() + own, topics.end(), {}, [](const Topic& topic) {
+        return std::pair(topic.asked, formats::lower(topic.text));
+    });
+    return topics;
+}
+
 std::set<std::size_t> CharacterScript::actions() const {
     std::set<std::size_t> actions;
     for (const auto& instruction : code_) {
@@ -242,19 +356,63 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
     const auto member_flag = [&] {
         return member_flags_.data() + (static_cast<std::uint32_t>(operand(0)) % member_flags_.size());
     };
-    const auto set_bit = [&](std::uint32_t& bits) {
-        const auto bit = 1U << (static_cast<std::uint32_t>(operand(0)) % 32U);
-        bits = operand(1) != 0 ? bits | bit : bits & ~bit;
+    const auto set_bit = [&](std::uint32_t& bits, std::size_t first = 0) {
+        bits = operand(first + 1) != 0 ? bits | bit(operand(first)) : bits & ~bit(operand(first));
     };
     const auto jump = [&](std::int32_t offset) { next_ = index_of(offset); };
     auto& behaviour = situation.behaviour;
+    auto* member = character_of(situation);
     switch (instruction.opcode) {
     case formats::npc_opcode_end:
-    case Message:
     case Question:
-    case UrgentQuestion:
-    case OutMessage: return false;
-    case Blurb: wait(*next_, 0.0F); return false;
+    case UrgentQuestion: return false;
+    case Message: return tell(text(operands[0]), situation);
+    case StartMessage: in_parts_ = text(operands[0]); break;
+    case AddToMessage: in_parts_ += text(operands[0]); break;
+    case OutMessage: return tell(std::exchange(in_parts_, {}) + std::string(text(operands[0])), situation);
+    case Blurb:
+        show(text(operands[0]), true, situation);
+        wait(*next_, 0.0F);
+        return false;
+    case AskedAbout:
+        if (formats::same_ignoring_case(text(operands[0]), keyword_)) {
+            next_ = *next_ + 1;
+        }
+        break;
+    case Talk: talks_ = operand(0) != 0 && situation.member.has_value(); break;
+    case HoldTopics: holds_topics_ = operand(0) != 0; break;
+    case TakeBackMessages:
+        awaits_.reset();
+        read_ = false;
+        break;
+    case OfferNoTopics: offered_.clear(); break;
+    case OfferTopic: offered_.emplace_back(text(operands[0])); break;
+    case TeachTopic:
+        if (member != nullptr) {
+            member->learn(operand(1) == itself ? number_ : operand(1), text(operands[2]));
+        }
+        break;
+    case GiveItem:
+        if (member != nullptr) {
+            member->give(operand(0));
+        }
+        break;
+    case TakeItem:
+        if (member != nullptr) {
+            member->take(operand(0));
+        }
+        break;
+    case SetQuest:
+        if (const auto quest = operand(1); member != nullptr && is_a_quest(quest)) {
+            member->quests[static_cast<std::size_t>(quest)] = static_cast<std::int8_t>(operand(2));
+        }
+        break;
+    case ShowQuest:
+        if (member != nullptr) {
+            shown_quest_ = operand(0);
+        }
+        break;
+    case Fade: orders_.unseen = operand(0) == 0; break;
     case Vanish: orders_.gone = true; return false;
     case Delay: wait(*next_, static_cast<float>(operand(0)) / 1000.0F); return false;
     case formats::npc_opcode_goto: jump(operand(0)); break;
@@ -284,7 +442,16 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
     case SubtractFromFlag: *flag() = wrapped(std::int64_t{*flag()} - operand(1)); break;
     case SetBit: set_bit(bits_); break;
     case SetMemberBit:
-    case SetBitOfParty: set_bit(member_bits_); break;
+    case SetBitOfParty:
+        if (member != nullptr) {
+            set_bit(member->acquaintances[number_].flags);
+        }
+        break;
+    case SetMemberBitWithOthers:
+        if (member != nullptr) {
+            set_bit(member->acquaintances[operand(0) == itself ? number_ : operand(0)].flags, 1);
+        }
+        break;
     case SetTimer:
         timers_[static_cast<std::uint32_t>(operand(0)) % timers_.size()] = static_cast<float>(operand(1));
         break;
@@ -334,14 +501,14 @@ bool CharacterScript::step(const NpcInstruction& instruction, const Situation& s
     case FightFoe: behaviour.has_target = situation.member.has_value(); break;
     case FindTarget: {
         const auto whom = operand(0);
-        const auto& member = situation.member;
+        const auto& them = situation.member;
         if (whom == whoever_attacked) {
             behaviour.ignores = false;
-            behaviour.provoked = behaviour.provoked || member;
-            behaviour.has_target = member && (behaviour.has_target || member->noticed);
+            behaviour.provoked = behaviour.provoked || them;
+            behaviour.has_target = them && (behaviour.has_target || them->noticed);
         } else {
-            behaviour.has_target = whom == party_member && member &&
-                                   member->distance < static_cast<float>(operand(1)) * range_unit;
+            behaviour.has_target =
+                whom == party_member && them && them->distance < static_cast<float>(operand(1)) * range_unit;
         }
         break;
     }
@@ -394,6 +561,22 @@ std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& 
         return known && situation.member ? static_cast<std::int32_t>(situation.member->distance / range_unit)
                                          : otherwise;
     };
+    const auto* member = character_of(situation);
+    // Of the member alone: nothing is known of anybody else.
+    const auto of_member = [&](std::int32_t who, auto&& what) {
+        return member != nullptr && who > itself ? static_cast<std::int32_t>(what(*member)) : 0;
+    };
+    const auto member_bit = [&](std::int32_t script, std::int32_t number) {
+        if (member == nullptr) {
+            return 0;
+        }
+        const auto known = member->acquaintances.find(script);
+        return known != member->acquaintances.end() && (known->second.flags & bit(number)) != 0 ? 1 : 0;
+    };
+    const auto quest = [&](std::int32_t number) {
+        return member != nullptr && is_a_quest(number) ? std::int32_t{member->quests[static_cast<std::size_t>(number)]}
+                                                       : 0;
+    };
     switch (function.function) {
     case Flag: return flags_[index % flags_.size()];
     case RandomBelow:
@@ -413,7 +596,19 @@ std::int32_t CharacterScript::call(const NpcOperand& function, const Situation& 
     case Instance: return instance_;
     case Timer: return static_cast<std::int32_t>(timers_[index % timers_.size()] * 1000.0F);
     case Bit: return static_cast<std::int32_t>((bits_ >> (index % 32U)) & 1U);
-    case MemberBit: return static_cast<std::int32_t>((member_bits_ >> (index % 32U)) & 1U);
+    case MemberBit: return member_bit(number_, argument());
+    case MemberBitWithOthers: return member_bit(argument() == itself ? number_ : argument(), argument(1));
+    case HasItem:
+    case PartyHasItem: return member != nullptr && member->carries(argument()) ? 1 : 0;
+    case Quest: return quest(argument(1));
+    // With 0: whether nobody has begun the quest.
+    case QuestOfParty: return quest(argument()) == argument(1) ? 1 : 0;
+    case Gender: return of_member(argument(), [](const data::Character& who) { return who.woman ? 1 : 0; });
+    case Race: return of_member(argument(), [](const data::Character& who) { return who.race; });
+    case ClassInSlot:
+        return of_member(-1, [&](const data::Character& who) {
+            return std::max<std::int32_t>(who.classes[index % who.classes.size()], 0);
+        });
     default: return 0;
     }
 }

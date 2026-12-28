@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace odl;
 
@@ -340,6 +341,108 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         play->load(saved);
         CHECK(play->character().name == "Adventurer");
         CHECK(play->leader().body() == 30);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene the messenger gives the letter once, and with it the guard of "
+                  "Fargrove sends the party away") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        const bool steam = game.install.is_steam_release();
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto wait = [&] {
+            for (int i = 0; i < 3; ++i) {
+                play->advance(frame, {});
+            }
+        };
+        const auto go_near = [&](const formats::Vec3& place) {
+            auto save = play->save();
+            save.members.front().position = place;
+            play->load(save);
+            wait();
+        };
+        // Has the leader stand in front of the character with a script, and speak to it.
+        const auto speak_to = [&](std::int32_t script) {
+            const auto actors = std::as_const(*play).simulation().actors();
+            const auto whom = std::ranges::find_if(actors, [&](const auto& actor) {
+                return actor.life.script() != nullptr && actor.life.script()->number() == script;
+            });
+            REQUIRE(whom != actors.end());
+            const float faces = whom->creature.heading * 6.2831853F / 1024.0F;
+            auto save = play->save();
+            save.members.front().position =
+                whom->creature.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 900.0F;
+            save.members.front().heading = std::fmod(whom->creature.heading + 512.0F, 1024.0F);
+            play->load(save);
+            wait();
+            play->use_what_is_ahead();
+            wait();
+        };
+        const auto sent_away = [&] {
+            const auto flags = play->save().flags;
+            return std::ranges::find(flags, data::Save::Flag{0, 6, 1}) != flags.end();
+        };
+        const formats::Vec3 start = play->leader().movement.feet();
+        // Beside the place where the goblin first shows himself.
+        const formats::Vec3 by_the_gate{10258.0F * 102.4F - 1200.0F, 0.0F, 13418.0F * 102.4F - 1200.0F};
+
+        // Without the letter the guard has nothing to say.
+        go_near(by_the_gate);
+        speak_to(87);
+        CHECK(play->talk() == nullptr);
+        play->end_talk();
+        wait();
+        CHECK(!sent_away());
+
+        go_near(start);
+        speak_to(37);
+        REQUIRE(play->talk() != nullptr);
+        CHECK(play->talk()->said.size() == 1);
+        CHECK(play->talk()->more_to_read);
+        CHECK(play->talk()->topics.empty());
+        play->read_on();
+        wait();
+        REQUIRE(play->talk() != nullptr);
+        const auto topics = play->talk()->topics;
+        CHECK(std::ranges::find(topics, "Letter", &simulation::CharacterScript::Topic::text) != topics.end());
+        CHECK(!play->character().carries(120));
+        play->ask("Letter");
+        wait();
+        CHECK(play->talk()->said.size() == 2);
+        CHECK(play->character().quests[82] == (steam ? 2 : 0));
+        CHECK(play->character().quests[83] == (steam ? 1 : 0));
+        CHECK(play->take_shown_quest() == (steam ? std::optional(83) : std::nullopt));
+        play->ask("Letter");
+        wait();
+        CHECK(play->talk()->said.size() == 3);
+        CHECK(play->character().carried == std::vector<data::Character::Carried>{{120, 1, false}});
+        play->end_talk();
+        wait();
+        CHECK(play->talk() == nullptr);
+        CHECK(!play->asides().empty());
+
+        // He does not give another to one who comes back, in a saved game either.
+        speak_to(37);
+        REQUIRE(play->talk() != nullptr);
+        play->ask("Letter");
+        wait();
+        CHECK(play->character().carried == std::vector<data::Character::Carried>{{120, 1, false}});
+
+        go_near(by_the_gate);
+        speak_to(87);
+        REQUIRE(play->talk() != nullptr);
+        CHECK(play->talk()->said.size() == 1);
+        CHECK(!sent_away());
+        play->end_talk();
+        wait();
+        CHECK(play->talk() == nullptr);
+        CHECK(sent_away());
         CHECK(graphics->validation_messages() == 0);
     }
 }

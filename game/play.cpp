@@ -33,6 +33,7 @@ constexpr float reach = 2048.0F;
 // The cosine of the angle to either side of where the leader faces.
 constexpr float in_front = 0.5F;
 constexpr float turn = 2.0F * std::numbers::pi_v<float>;
+constexpr float aside_seconds = 5.0F;
 
 float radians(float units) { return units * turn / data::SegmentArrival::heading_units_per_turn; }
 
@@ -146,6 +147,10 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     } else {
         overworld_->lead(body, spot.feet, spot.heading);
     }
+    simulation().leader()->character = &character_;
+    talking_.reset();
+    talk_.reset();
+    asides_.clear();
     if (level_ == nullptr) {
         overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
     }
@@ -284,6 +289,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
         overworld_->advance(seconds, camera_position(), std::nullopt);
         overworld_->stream(camera_position(), blocks_taken_a_frame);
     }
+    listen(seconds);
     if (auto* here = events()) {
         if (const auto moved = here->take_party_move()) {
             move(*moved);
@@ -295,6 +301,76 @@ void Play::advance(float seconds, const Controls::Input& input) {
     camera_.zoom(input.zoom);
     camera_.swing(input.swing);
     follow(seconds, input.holds_the_swing);
+}
+
+void Play::listen(float seconds) {
+    std::erase_if(asides_, [&](Said& aside) { return (aside.seconds_left -= seconds) <= 0.0F; });
+    const auto was_talking = std::exchange(talking_, std::nullopt);
+    const auto actors = simulation().actors();
+    for (std::size_t i = 0; i < actors.size(); ++i) {
+        auto* script = actors[i].life.script();
+        if (script == nullptr) {
+            continue;
+        }
+        if (const auto quest = script->take_shown_quest()) {
+            shown_quest_ = quest;
+        }
+        const bool talks = !talking_ && (script->talks() || script->waits_to_be_read());
+        if (talks && was_talking != i) {
+            talk_ = Talk{actors[i].creature.kind, {}, {}, false};
+        }
+        for (auto& line : script->take_lines()) {
+            if (line.overhead) {
+                std::erase_if(asides_, [&](const Said& aside) { return aside.actor == i; });
+                asides_.push_back({i, std::move(line.text), aside_seconds});
+            } else if (talks) {
+                talk_->said.push_back(std::move(line.text));
+            }
+        }
+        if (talks) {
+            talking_ = i;
+            talk_->more_to_read = script->waits_to_be_read();
+            talk_->topics = talk_->more_to_read ? std::vector<simulation::CharacterScript::Topic>()
+                                                : script->topics(character_);
+        }
+    }
+    if (!talking_) {
+        talk_.reset();
+    }
+}
+
+simulation::CharacterScript* Play::talking() {
+    return talking_ ? simulation().actors()[*talking_].life.script() : nullptr;
+}
+
+void Play::read_on() {
+    if (auto* script = talking()) {
+        script->read_on();
+    }
+}
+
+void Play::ask(const std::string& topic) {
+    if (auto* script = talking()) {
+        script->ask(topic);
+    }
+}
+
+void Play::end_talk() {
+    if (auto* script = talking()) {
+        script->leave();
+    }
+}
+
+std::vector<Play::Aside> Play::asides() const {
+    std::vector<Aside> asides;
+    const auto actors = simulation().actors();
+    for (const auto& said : asides_) {
+        const auto& actor = actors[said.actor];
+        if (actor.is_seen()) {
+            asides.push_back({actor.creature.position + Vec3{0.0F, actor.life.tall(), 0.0F}, said.text});
+        }
+    }
+    return asides;
 }
 
 std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {

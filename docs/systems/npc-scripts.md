@@ -311,6 +311,34 @@ A script therefore goes on where it stood, with a `delay` half over. The Steam r
 the same (`00536dd0`, `0053c540`), with its longer records of the stock.
 [Saved games](../formats/saved-games.md) has the layout.
 
+## What the code here does
+
+`odl::simulation::CharacterScript` runs the script of a character against the one member of
+the party that the player leads, whose `odl::data::Character` has what belongs to a member:
+the items, the quest values, and for each NPC number the `pflag` bits and the topics learned.
+A member without one has nothing, and nothing is kept of them.
+
+- `msg` and `outmsg` hand over a line and suspend until the member has read on; `blurbmsg`
+  hands over a line for over the head and goes on with the next update. The text is in UTF-8
+  and without the `~` marks, and each word between two marks becomes a topic that the member
+  knows for this NPC.
+- While `talkmode` is on and `interrupt` is 0, the member is offered topics: those of
+  `addlexiop` first, then the ones they know that the script has a `talkkey` for, the ones not
+  asked about before the others and each group by the alphabet. Asking runs `act-talk`, and
+  ending the conversation runs `act-donetalk`.
+- `giveitem`, `takeitem`, `haveitem`, `partyhaveitem`, `setqflag`, `qflag`, `partyqflag`,
+  `setpflag`, `partysetpflag`, `pflag`, `setnpcpflag`, `npcpflag`, `npcaddnewkey`, `gender`,
+  `race` and `class` read and write that sheet. `showquest` says which quest to show.
+- `setfade` makes the character unseen or seen at once: it is not drawn, is in nobody's way
+  and cannot be spoken to while unseen.
+
+The game shows the lines and the topics in [a window of its
+own](party-movement.md#the-game-program). Still passed over: `qa` and `priorityqa`, whose
+questions wait for ever, `enablelexiop` and `disablelexiop`, gold, trade and training, what a
+script does to the member's body and classes, `equipitem`, and every instruction about
+another creature. Nothing of a script's state is in a [saved
+game](../formats/engine-saves.md) yet: a segment begins anew when the party comes to it.
+
 ## Not yet known
 
 - Whether the routines for items, experience, harm and spells differ between the releases.

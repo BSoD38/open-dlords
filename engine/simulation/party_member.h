@@ -30,10 +30,12 @@ public:
     const model::Playback& playing() const { return playback_; }
     // As those that draw it have it.
     level::Creature drawn() const;
-    Member as_member() const { return {movement.feet(), movement.body()}; }
+    Member as_member() const { return {movement.feet(), movement.body(), character}; }
     std::size_t body() const { return body_; }
 
     PartyMovement movement;
+    // What it is, has and knows, which has to outlive it. Null for one that the scripts keep nothing of.
+    data::Character* character = nullptr;
 
 private:
     std::size_t action_now() const;

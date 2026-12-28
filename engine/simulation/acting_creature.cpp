@@ -192,8 +192,9 @@ void ActingCreature::follow_script(float seconds, const Surroundings& around, co
     const auto at_destination = [&](float range) {
         return !sent_away && (sent_to ? walk_.distance_to(*sent_to) : walk_.left_to_go()) <= range;
     };
-    const auto member =
-        around.member ? std::optional(CharacterScript::Member{distance_, in_sight_, notices()}) : std::nullopt;
+    const auto member = around.member ? std::optional(CharacterScript::Member{distance_, in_sight_, notices(),
+                                                                              around.member->character})
+                                      : std::nullopt;
     script_->update(seconds, {behaviour_, around.flags, around.random, at_destination, member});
     if (!gait_) {
         if (const auto asked = script_->take_action()) {

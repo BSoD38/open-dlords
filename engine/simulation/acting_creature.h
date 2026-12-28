@@ -22,6 +22,8 @@ inline constexpr std::int32_t the_open = -1;
 struct Member {
     formats::Vec3 feet;
     Body body;
+    // See `CharacterScript::Member`.
+    data::Character* character = nullptr;
 
     // As high as a creature's eyes are, and halfway up.
     formats::Vec3 eyes() const { return {feet.x, feet.y + Walk::eye_height, feet.z}; }
@@ -77,8 +79,11 @@ public:
     float tall() const { return tall_; }
     float record_radius() const { return record_radius_; }
     const Behaviour& behaviour() const { return behaviour_; }
-    // Whether it waits in the ground, and nothing shows of it.
-    bool hidden() const { return hides_; }
+    // Whether it waits in the ground or its script has it unseen, and nothing shows of it.
+    bool hidden() const { return hides_ || (script_ && script_->orders().unseen); }
+    // Null for one that has none.
+    CharacterScript* script() { return script_ ? &*script_ : nullptr; }
+    const CharacterScript* script() const { return script_ ? &*script_ : nullptr; }
     bool dead() const { return until_gone_.has_value(); }
     // Whether its script has taken it away, or its body no longer lies there.
     bool gone() const { return (script_ && script_->orders().gone) || (until_gone_ && *until_gone_ <= 0.0F); }

@@ -47,7 +47,7 @@ Character some_character() {
     character.carried = {{120, 1, false}, {60, 3, false}, {165, 1, true}};
     character.quests[82] = 2;
     character.quests[255] = -1;
-    character.acquaintances[37] = {0x80000002, {"Letter", "Fargrove"}};
+    character.acquaintances[37] = {0x80000002, {{"Letter", true}, {"Fargrove", false}}};
     character.acquaintances[88] = {30, {}};
     return character;
 }

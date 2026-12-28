@@ -1,12 +1,15 @@
 #pragma once
 
 #include "engine/data/character_rules.h"
+#include "engine/formats/text.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace odl::data {
@@ -26,12 +29,19 @@ struct Character {
         bool operator==(const Carried&) const = default;
     };
 
+    struct Topic {
+        std::string word;
+        bool asked = false;
+
+        bool operator==(const Topic&) const = default;
+    };
+
     // What a member has had to do with the characters of one script.
     struct Acquaintance {
         // The 32 bits that their script keeps of the member.
         std::uint32_t flags = 0;
-        // What the member can ask them about, the newest first.
-        std::vector<std::string> topics;
+        // What the member can ask them about, in the order learned.
+        std::vector<Topic> topics;
 
         bool operator==(const Acquaintance&) const = default;
     };
@@ -59,6 +69,35 @@ struct Character {
     std::array<std::int8_t, quest_count> quests{};
     // By the number of a script.
     std::map<std::int32_t, Acquaintance> acquaintances;
+
+    bool carries(std::int32_t item) const {
+        return std::ranges::find(carried, item, &Carried::item) != carried.end();
+    }
+    // One more of an item, with those of it that are not worn.
+    void give(std::int32_t item) {
+        const auto same =
+            std::ranges::find_if(carried, [&](const Carried& each) { return each.item == item && !each.worn; });
+        if (same != carried.end()) {
+            ++same->amount;
+        } else {
+            carried.push_back({item});
+        }
+    }
+    // One less, if it has any.
+    void take(std::int32_t item) {
+        const auto same = std::ranges::find(carried, item, &Carried::item);
+        if (same != carried.end() && --same->amount <= 0) {
+            carried.erase(same);
+        }
+    }
+    // A topic for the characters of a script, which it knows once whatever its case.
+    void learn(std::int32_t script, std::string_view topic) {
+        auto& topics = acquaintances[script].topics;
+        const auto known = [&](const Topic& each) { return formats::same_ignoring_case(each.word, topic); };
+        if (std::ranges::none_of(topics, known)) {
+            topics.push_back({std::string(topic)});
+        }
+    }
 
     bool operator==(const Character&) const = default;
 };

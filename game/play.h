@@ -23,6 +23,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <vector>
 
 // What is read of the installed game.
 struct Game {
@@ -55,6 +56,22 @@ struct Start {
 // saved games too, once fights and items change it for good, and have every level that is loaded go on.
 class Play {
 public:
+    // A conversation of the leader with a character.
+    struct Talk {
+        // The kind of monster that the character is.
+        std::uint16_t kind = 0;
+        // What it has said, the oldest first.
+        std::vector<std::string> said;
+        // What the leader can ask it about. Nothing while there is more to read.
+        std::vector<odl::simulation::CharacterScript::Topic> topics;
+        bool more_to_read = false;
+    };
+    // What a character says over its head for a while, and where its head is, in world units.
+    struct Aside {
+        odl::formats::Vec3 above;
+        std::string text;
+    };
+
     Play(const odl::render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start);
 
     void advance(float seconds, const Controls::Input& input);
@@ -62,6 +79,15 @@ public:
     void use_what_is_ahead();
     // Opens or shuts every door of the level.
     void move_doors();
+    // Null while the leader talks with nobody.
+    const Talk* talk() const { return talk_ ? &*talk_ : nullptr; }
+    // The leader has read what was said, asks about one of the topics, or ends the conversation.
+    void read_on();
+    void ask(const std::string& topic);
+    void end_talk();
+    std::vector<Aside> asides() const;
+    // The quest that a character has shown the leader since this was last asked.
+    std::optional<std::int32_t> take_shown_quest() { return std::exchange(shown_quest_, std::nullopt); }
     // Refuses a level that no segment has.
     odl::data::Save save() const;
     // Refuses a game of the other release, or one in a level that cannot be read, and goes on as it was.
@@ -106,6 +132,10 @@ private:
     // Leaves everything of the segment behind. Without a level, for the overworld.
     void change_segment(std::optional<odl::assets::Level> level);
     void follow(float seconds, bool holds_the_swing);
+    // Takes what the characters have said since the last update.
+    void listen(float seconds);
+    // Null while the leader talks with nobody.
+    odl::simulation::CharacterScript* talking();
     // How far in front of the leader a thing is that is within its reach, in world units.
     std::optional<float> in_reach(const odl::formats::Vec3& centre, float radius) const;
     // In the units of the scene that is on show, from world units.
@@ -129,4 +159,15 @@ private:
     odl::scene::LevelScene* level_ = nullptr;
     std::optional<odl::scene::OverworldScene> overworld_;
     odl::camera::FollowCamera camera_;
+
+    struct Said {
+        std::size_t actor = 0;
+        std::string text;
+        float seconds_left = 0;
+    };
+    // The actor that the leader talks with, among those of the simulation.
+    std::optional<std::size_t> talking_;
+    std::optional<Talk> talk_;
+    std::vector<Said> asides_;
+    std::optional<std::int32_t> shown_quest_;
 };

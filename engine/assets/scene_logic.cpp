@@ -1,11 +1,13 @@
 #include "engine/assets/scene_logic.h"
 
 #include "engine/formats/npc_script.h"
+#include "engine/formats/text.h"
 #include "engine/simulation/actor.h"
 
 #include <cstdint>
 #include <exception>
 #include <string>
+#include <vector>
 
 namespace odl::assets {
 
@@ -37,8 +39,16 @@ std::optional<simulation::CharacterScript> character_script(const Install& insta
         return std::nullopt;
     }
     try {
-        return simulation::CharacterScript(formats::disassemble_npc_script(tables.scripts->bytecode(kind.npc)),
-                                           static_cast<std::int32_t>(creature.instance), kind.npc);
+        const auto in_utf8 = [](std::vector<std::string> texts) {
+            for (auto& text : texts) {
+                text = formats::utf8_of(text);
+            }
+            return texts;
+        };
+        return simulation::CharacterScript(
+            formats::disassemble_npc_script(tables.scripts->bytecode(kind.npc)),
+            static_cast<std::int32_t>(creature.instance), kind.npc,
+            {in_utf8(tables.scripts->messages(kind.npc)), in_utf8(tables.scripts->keywords(kind.npc))});
     } catch (const std::exception& error) {
         install.report("the script of monster " + std::to_string(creature.kind) + ": " + error.what());
         return std::nullopt;

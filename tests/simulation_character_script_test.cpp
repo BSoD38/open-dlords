@@ -20,22 +20,40 @@ namespace {
 
 enum Opcode : std::uint8_t {
     End = formats::npc_opcode_end,
+    Message = 0x08,
     SetFlag = 0x0B,
+    GiveItem = 0x0C,
+    TakeItem = 0x0D,
     Attack = 0x14,
     HandleEvent = 0x18,
     SetMemberBit = 0x1A,
     SetWorldFlag = 0x1B,
+    AskedAbout = 0x20,
     DropWaits = 0x24,
     Ignore = 0x27,
+    HoldTopics = 0x28,
     BePassive = 0x29,
     FightFoe = 0x2B,
     FindTarget = 0x2C,
+    TakeBackMessages = 0x33,
+    SetMemberBitWithOthers = 0x35,
+    SetQuest = 0x37,
     SetGreetingRange = 0x3D,
     SetGoodbyeRange = 0x3E,
     Goodbye = 0x3F,
     SetBitOfParty = 0x40,
+    Talk = 0x48,
+    Blurb = 0x4D,
+    StartMessage = 0x4E,
+    AddToMessage = 0x4F,
+    OutMessage = 0x50,
+    OfferTopic = 0x51,
+    OfferNoTopics = 0x53,
     Greet = 0x5B,
+    TeachTopic = 0x5C,
     Flee = 0x5D,
+    ShowQuest = 0x66,
+    Fade = 0x6F,
     SetMemberFlag = 0x73,
     AddToMemberFlag = 0x74,
     SubtractFromMemberFlag = 0x75,
@@ -62,9 +80,14 @@ struct Running {
     simulation::WorldFlags flags;
     // Nobody for a start.
     std::optional<CharacterScript::Member> member;
+    data::Character sheet;
 
-    explicit Running(const ScriptBuilder& builder, std::int32_t instance = 0, std::int32_t number = 0)
-        : script(builder.code, instance, number) {}
+    explicit Running(const ScriptBuilder& builder, std::int32_t instance = 0, std::int32_t number = 0,
+                     CharacterScript::Texts texts = {})
+        : script(builder.code, instance, number, std::move(texts)) {}
+
+    // A member with a sheet comes, as near as it hears them and no nearer than it greets them.
+    void meet() { member = CharacterScript::Member{5000.0F, true, false, &sheet}; }
 
     const CharacterScript::Orders& after(float seconds) {
         script.update(seconds, {behaviour, flags, random,
@@ -493,7 +516,7 @@ TEST_CASE("a character's script asks about the member of the party") {
         builder.then(PlayAction, {5});
         Running running(builder);
         running.behaviour = behaviour;
-        running.member = CharacterScript::Member{5200.0F, true, true};
+        running.member = CharacterScript::Member{5200.0F, true, true, &running.sheet};
         running.after(0.0F);
         return running.script.take_action() == 5;
     };
@@ -557,4 +580,239 @@ TEST_CASE("a passive character minds nobody any more once it has said goodbye") 
         CHECK(running.behaviour.has_target == provoked);
         CHECK(!running.script.is_with_member());
     }
+}
+
+namespace {
+
+using Line = CharacterScript::Line;
+using Topic = CharacterScript::Topic;
+using Lines = std::vector<Line>;
+using Topics = std::vector<Topic>;
+
+ScriptBuilder::Operand message(std::int32_t number) { return {ScriptBuilder::Operand::Kind::Message, number, 0, {}}; }
+ScriptBuilder::Operand keyword(std::int32_t number) { return {ScriptBuilder::Operand::Kind::Keyword, number, 0, {}}; }
+ScriptBuilder::Operand word(std::int32_t number) { return {ScriptBuilder::Operand::Kind::Word, number, 0, {}}; }
+
+} // namespace
+
+TEST_CASE("a character's script says a message, and goes on once the member has read it") {
+    const CharacterScript::Texts texts{{"I carry a ~Letter~ for ~Fargrove~, and no ~more", "a", "~b~", "c"}, {}};
+    Running running(ScriptBuilder()
+                        .then(Message, {message(0)})
+                        .then(SetMode, {-1})
+                        .then(StartMessage, {message(1)})
+                        .then(AddToMessage, {message(2)})
+                        .then(OutMessage, {message(3)})
+                        .then(SetMode, {8})
+                        .then(Message, {message(9)}),
+                    0, 37, texts);
+    running.meet();
+    CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
+    CHECK(running.script.waits_to_be_read());
+    CHECK(running.script.take_lines() == Lines{{"I carry a Letter for Fargrove, and no more", false}});
+    CHECK(running.script.take_lines().empty());
+    CHECK(running.mode_after(100.0F) == Behaviour::goes_about);
+    const auto& known = running.sheet.acquaintances[37].topics;
+    REQUIRE(known.size() == 2);
+    CHECK(known[0].word == "Letter");
+    CHECK(known[1].word == "Fargrove");
+    CHECK(!known[0].asked);
+
+    running.script.read_on();
+    CHECK(running.mode_after(0.0F) == -1);
+    CHECK(running.script.take_lines() == Lines{{"abc", false}});
+    CHECK(known.size() == 3);
+    running.script.read_on();
+    CHECK(running.mode_after(0.0F) == 8);
+    // One that the script does not have is empty, and is still to be read.
+    CHECK(running.script.take_lines() == Lines{{"", false}});
+    CHECK(running.script.waits_to_be_read());
+
+    // It takes back what nobody has read yet.
+    Running taken(ScriptBuilder()
+                      .then(HandleEvent, {12, 30})
+                      .then(Message, {message(0)})
+                      .then(SetMode, {-1})
+                      .then(TakeBackMessages, {-1})
+                      .then(End),
+                  0, 37, texts);
+    taken.meet();
+    taken.after(0.0F);
+    REQUIRE(taken.script.waits_to_be_read());
+    REQUIRE(taken.script.speak({1000.0F, true, false}));
+    taken.after(0.0F);
+    CHECK(!taken.script.waits_to_be_read());
+    taken.script.read_on();
+    CHECK(taken.mode_after(0.0F) == Behaviour::goes_about);
+
+    // Having read on before there was anything to read does not count.
+    Running hasty(ScriptBuilder().then(Message, {message(0)}).then(SetMode, {-1}), 0, 37, texts);
+    hasty.meet();
+    hasty.script.read_on();
+    CHECK(hasty.mode_after(0.0F) == Behaviour::goes_about);
+    CHECK(hasty.mode_after(0.0F) == Behaviour::goes_about);
+}
+
+TEST_CASE("what a character says over its head it goes on from by itself") {
+    Running running(ScriptBuilder().then(Blurb, {message(0)}).then(SetMode, {-1}), 0, 87,
+                    {{"Closed, by order of ~Lord Davenmor~!"}, {}});
+    running.meet();
+    CHECK(running.mode_after(0.0F) == Behaviour::goes_about);
+    CHECK(!running.script.waits_to_be_read());
+    CHECK(running.script.take_lines() == Lines{{"Closed, by order of Lord Davenmor!", true}});
+    CHECK(running.sheet.acquaintances[87].topics.front().word == "Lord Davenmor");
+    CHECK(running.mode_after(0.1F) == -1);
+
+    // It keeps the last of what nobody takes.
+    ScriptBuilder chatty;
+    for (std::int32_t i = 0; i < 40; ++i) {
+        chatty.then(Blurb, {message(i % 2)});
+    }
+    Running unheard(chatty, 0, 0, {{"a", "b"}, {}});
+    for (int i = 0; i < 40; ++i) {
+        unheard.after(0.1F);
+    }
+    const auto kept = unheard.script.take_lines();
+    CHECK(kept.size() == 16);
+    CHECK(kept.back() == Line{"b", true});
+}
+
+TEST_CASE("a member asks a character about what it has spoken of, and ends the conversation") {
+    ScriptBuilder script;
+    script.then(HandleEvent, {12, 70})
+        .then(HandleEvent, {9, 120})
+        .then(HandleEvent, {13, 210})
+        .then(OfferNoTopics)
+        .then(OfferTopic, {message(2)})
+        .then(Delay, {30000})
+        .then(End);
+    script.then(Talk, {1}).then(HoldTopics, {1}).then(Message, {message(0)}).then(HoldTopics, {0}).then(End);
+    script.then(AskedAbout, {keyword(0)}).go_to(16).then(GiveItem, {120}).then(End);
+    script.then(AskedAbout, {keyword(1)}).go_to(20).then(Message, {message(1)}).then(End);
+    script.then(End);
+    script.then(SetMode, {7}).then(Goodbye).then(End);
+    Running running(script, 0, 37,
+                    {{"I carry a ~letter~ for ~Fargrove~, and ~nothing~ else.", "A town.", "Rumours"},
+                     {"Letter", "FARGROVE"}});
+    running.meet();
+    running.after(0.0F);
+    CHECK(!running.script.talks());
+    CHECK(running.script.topics(running.sheet).empty());
+    running.script.ask("Letter");
+    running.after(0.0F);
+    CHECK(!running.sheet.carries(120));
+
+    REQUIRE(running.script.speak({1000.0F, true, false}));
+    running.after(0.0F);
+    CHECK(running.script.talks());
+    CHECK(running.script.waits_to_be_read());
+    CHECK(running.script.topics(running.sheet).empty());
+    running.script.read_on();
+    running.after(0.0F);
+    CHECK(!running.script.waits_to_be_read());
+    // What it offers by itself, then what it has a word to say about, by the alphabet.
+    CHECK(running.script.topics(running.sheet) == Topics{{"Rumours", false}, {"FARGROVE", false}, {"Letter", false}});
+
+    running.script.ask("fargrove");
+    running.after(0.0F);
+    CHECK(running.script.take_lines().back() == Line{"A town.", false});
+    CHECK(running.script.topics(running.sheet) == Topics{{"Rumours", false}, {"Letter", false}, {"FARGROVE", true}});
+    // Asking reads what was said.
+    running.script.ask("LETTER");
+    running.after(0.0F);
+    CHECK(!running.script.waits_to_be_read());
+    CHECK(running.sheet.carries(120));
+    running.script.ask("Rumours");
+    running.after(0.0F);
+    CHECK(running.script.talks());
+    CHECK(running.behaviour.mode == Behaviour::goes_about);
+
+    running.script.leave();
+    running.after(0.0F);
+    CHECK(running.behaviour.mode == 7);
+    CHECK(!running.script.talks());
+    CHECK(!running.script.is_with_member());
+    CHECK(running.script.topics(running.sheet).empty());
+    // Another member has yet to hear of anything.
+    data::Character stranger;
+    REQUIRE(running.script.speak({1000.0F, true, false}));
+    running.after(0.0F);
+    running.script.read_on();
+    running.after(0.0F);
+    CHECK(running.script.topics(stranger) == Topics{{"Rumours", false}});
+}
+
+TEST_CASE("a character's script teaches a member topics for other characters too") {
+    Running running(ScriptBuilder().then(TeachTopic, {word(-1), word(-2), message(0)}).then(
+                        TeachTopic, {word(-1), word(52), message(1)}),
+                    0, 37, {{"Seers", "Ellowyn"}, {}});
+    running.meet();
+    running.after(0.0F);
+    CHECK(running.sheet.acquaintances[37].topics.front().word == "Seers");
+    CHECK(running.sheet.acquaintances[52].topics.front().word == "Ellowyn");
+}
+
+TEST_CASE("a character's script gives and takes items and sets quests, and asks about them") {
+    const auto answers = [](std::uint8_t function, std::vector<std::int16_t> arguments, std::int32_t expected,
+                            const ScriptBuilder& before = {}, bool with_a_sheet = true) {
+        auto builder = before;
+        const auto start = static_cast<std::int32_t>(builder.code.size());
+        builder.when(ScriptBuilder::call(function, std::move(arguments)), 0, expected).go_to(start + 3);
+        builder.then(PlayAction, {5});
+        Running running(builder, 0, 37);
+        running.sheet.race = 3;
+        running.sheet.woman = true;
+        running.sheet.classes = {2, 9, 0, 0, 0};
+        running.member = CharacterScript::Member{5000.0F, true, false, with_a_sheet ? &running.sheet : nullptr};
+        running.after(0.0F);
+        return running.script.take_action() == 5;
+    };
+    const auto given = ScriptBuilder().then(GiveItem, {120});
+    CHECK(answers(0x0B, {120}, 1, given));
+    CHECK(answers(0x1F, {120}, 1, given));
+    CHECK(answers(0x0B, {121}, 0, given));
+    CHECK(answers(0x0B, {120}, 0, ScriptBuilder().then(GiveItem, {120}).then(TakeItem, {120})));
+    CHECK(answers(0x0B, {120}, 1, ScriptBuilder().then(GiveItem, {120}).then(GiveItem, {120}).then(TakeItem, {120})));
+    CHECK(answers(0x0B, {120}, 0, given, false));
+
+    const auto begun = ScriptBuilder().then(SetQuest, {-1, 83, 2});
+    CHECK(answers(0x21, {-1, 83}, 2, begun));
+    CHECK(answers(0x21, {-1, 82}, 0, begun));
+    CHECK(answers(0x22, {83, 2}, 1, begun));
+    CHECK(answers(0x22, {83, 1}, 0, begun));
+    CHECK(answers(0x22, {82, 0}, 1, begun));
+    CHECK(answers(0x22, {83, 0}, 0, begun));
+    CHECK(answers(0x21, {-1, 83}, 0, begun, false));
+    // No quest has such a number.
+    CHECK(answers(0x21, {-1, 256}, 0, ScriptBuilder().then(SetQuest, {-1, 256, 1}).then(SetQuest, {-1, -1, 1})));
+
+    // What it keeps of the member for itself, and for another character.
+    CHECK(answers(0x09, {3}, 1, ScriptBuilder().then(SetMemberBitWithOthers, {-2, 3, 1})));
+    CHECK(answers(0x20, {-2, 3}, 1, ScriptBuilder().then(SetMemberBit, {3, 1})));
+    CHECK(answers(0x20, {52, 3}, 1, ScriptBuilder().then(SetMemberBitWithOthers, {52, 3, 1})));
+    CHECK(answers(0x09, {3}, 0, ScriptBuilder().then(SetMemberBitWithOthers, {52, 3, 1})));
+    CHECK(answers(0x09, {3}, 0, ScriptBuilder().then(SetMemberBit, {3, 1}).then(SetMemberBit, {3, 0})));
+    CHECK(answers(0x09, {3}, 0, ScriptBuilder().then(SetMemberBit, {3, 1}), false));
+
+    CHECK(answers(0x02, {-1}, 1));
+    CHECK(answers(0x03, {-1}, 3));
+    CHECK(answers(0x04, {1}, 9));
+    CHECK(answers(0x03, {-1}, 0, {}, false));
+}
+
+TEST_CASE("a character's script shows the member a quest, and what it keeps of them is in their sheet") {
+    Running running(ScriptBuilder().then(ShowQuest, {83}).then(SetMemberBit, {1, 1}).then(GiveItem, {120}), 0, 37);
+    running.meet();
+    running.after(0.0F);
+    CHECK(running.script.take_shown_quest() == 83);
+    CHECK(!running.script.take_shown_quest());
+    CHECK(running.sheet.acquaintances[37].flags == 2);
+    CHECK(running.sheet.carried == std::vector<data::Character::Carried>{{120, 1, false}});
+}
+
+TEST_CASE("a character's script has it fade until it is unseen, and come back") {
+    Running running(ScriptBuilder().then(Fade, {0}).then(Delay, {1000}).then(Fade, {1}));
+    CHECK(!running.script.orders().unseen);
+    CHECK(running.after(0.0F).unseen);
+    CHECK(!running.after(1.0F).unseen);
 }
