@@ -286,7 +286,7 @@
       [systems/statuses.md](systems/statuses.md), with the tables of the races, the skills,
       the classes and the spells imported
       ([formats/character-tables.md](formats/character-tables.md))
-- [ ] Save game format
+- [x] Save game format of both releases ([formats/saved-games.md](formats/saved-games.md))
 - [ ] Behaviour comparison against the original running under Wine
 
 ## Phase 3: playable engine
@@ -318,6 +318,13 @@
 - [ ] Audio and video playback
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.
+      The host's saved game has everything of every player, what each has seen of the maps
+      and has on its quick keys included, so a player can join from any computer and an older
+      saved game takes the whole party back. The maps must stay cheap to send: one bit a
+      cell, packed, once when a player joins or enters a segment, and after that only the
+      cells newly uncovered, gathered over a few seconds. The overworld is 1.2 MB as the
+      Steam release stores it, 140 KB at a bit a cell as the Collector's Edition does, and
+      less than 1 KB packed in the saved games at hand
 
 ## Phase 4: beyond parity
 
@@ -359,7 +366,12 @@
       healing saves up while nothing is missing, and blindness never ends by itself
       ([systems/statuses.md](systems/statuses.md#oddities-of-the-original)); 33 spells take
       their charge and do nothing, and Unpetrify does not cure stone
-      ([systems/spells.md](systems/spells.md#oddities-of-the-original)).
+      ([systems/spells.md](systems/spells.md#oddities-of-the-original)). One that is no
+      setting but simply how this engine does it: in a network game the original loses what
+      the other players have seen of the maps, and the Collector's Edition their quick keys
+      as well, at each new session
+      ([formats/saved-games.md](formats/saved-games.md#what-the-other-players-of-a-network-game-lose)).
+      Here the host keeps both for every player.
       Of the second kind so far: the door that crushes again and again, below. To weigh of
       that kind, read from the code and still to be seen in the running game: a blast that
       pushes less far at a higher frame rate

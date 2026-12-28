@@ -306,11 +306,12 @@ which ready-made questions are off, the training list, the handlers of `onact`, 
 actions and waits in its queues. The flags of the world, `globalflag`, `wtimer` and `mbits`
 are written with it (`00516dc0`). What belongs to a party member is with the member.
 
-A script therefore goes on where it stood, with a `delay` half over.
+A script therefore goes on where it stood, with a `delay` half over. The Steam release writes
+the same (`00536dd0`, `0053c540`), with its longer records of the stock.
+[Saved games](../formats/saved-games.md) has the layout.
 
 ## Not yet known
 
 - Whether the routines for items, experience, harm and spells differ between the releases.
-- What of this the Steam release writes to a saved game: with the format of the save.
 - The 31 opcodes and 17 functions no shipped script uses. They are deferred until modding
   work needs them.

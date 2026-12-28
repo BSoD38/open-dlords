@@ -258,7 +258,7 @@ first comes to it, and keeps it until the party leaves the segment. Not as in th
 - Nothing goes on in the levels of the segment that the party is not on.
 - A segment begins anew each time the party comes to it, with its creatures, props and doors
   as the files have them. Only the state flags are kept. The game keeps what became of a
-  segment, which belongs with its saved games.
+  segment [in a file](../formats/saved-games.md#the-state-of-a-segment).
 - An event that leads to a level that cannot be loaded is reported, and the party stays.
 
 ## The Steam release

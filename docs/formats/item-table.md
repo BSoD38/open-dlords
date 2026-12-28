@@ -378,12 +378,26 @@ differently, so a skill number has to be read with the strings of its own releas
 
 ## Item instances
 
-An item in an inventory is a small record that starts from the table. In the Collector's
-Edition it is 20 bytes: the item number, a flags word (1 equipped, 4 identified, 0x100
-duplicate), the condition, which starts as the durability at 0x3A, a count, which starts as
-the quantity at 0x62, and a float that times the recharging of a magic weapon. The Steam
-record is 48 bytes and also carries the item's own quality. Their full layout belongs with
-the save game format, which is not decoded.
+An item in an inventory is a small record that starts from the table (Steam `0045e6f0`): 20
+bytes in the Collector's Edition, 48 in the Steam release. A member's pack has 256 or 405
+places for them, and [a saved game](saved-games.md) holds them as they are.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | i16 | Item number, 0 for an empty place |
+| 0x02 | u16 | Flags: 1 equipped, 4 identified, 0x100 duplicate |
+| 0x04 | i32 | Condition, which starts as the durability at 0x3A |
+| 0x08 | i32 | Count or charges, which starts as the quantity at 0x62 (Steam 0x68) |
+| 0x0C | float | Time towards the next charge of an item that recharges |
+| 0x10 | 4 bytes | 1.5C: not read. Steam: i32, how long the item's cooldown is |
+| 0x14 | i32 | Steam: what is left of the cooldown |
+| 0x18 | u16 | Steam: quality, from 0xCE. An item whose quality there is 6 rolls its own |
+| 0x1A | i16 | Steam: from 0xD0. A number above 1 multiplies the harm and the price |
+| 0x1C | 5 × i16 | Steam: kinds of up to five bonuses, from 0xD2 |
+| 0x26 | 5 × i16 | Steam: their amounts, from 0xDC |
+
+The kinds of bonus (`004fae80`) are 1 to 6 for the attributes, 7 armour, 8 parry, 9 strike, 10
+and up the numbers that [gear adds](../systems/character-growth.md).
 
 When a player character receives a weapon, armour, shield, jewellery or key of which they
 already hold a copy, the new one is marked as a duplicate (`1.5C` `0044bdb0`). Duplicates are

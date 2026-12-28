@@ -34,6 +34,7 @@ installs under test.
 | `TERRDATA.TEX` | Overworld ground textures | [terrain.md](terrain.md#textures-terrdatatex) | `TerrainTextureIndex`, `TerrainTexture` |
 | `TERRDATA.OBJ`, `TERRDATA.LST` | Overworld scenery and placed props, items and monsters | [terrain.md](terrain.md#scenery-terrdataobj) | `TerrainObject`, `TerrainPlacement` |
 | `roadway/roadway.al8`, `terrmap/RGBBUMPMAP.BMP` | Overworld: the pieces of road, and the grain of colour on the ground | [terrain-drawing.md](../systems/terrain-drawing.md) | `AlTexture`, `read_indexed_bmp` |
+| `save/*.sav`, `save/*.svg` | Saved games: the party, the state of the world and of every segment it has been in | [saved-games.md](saved-games.md) | `SavedGame` |
 | `*.gr2` | Models and animations: meshes, skeletons, materials, animation curves and the compressed textures inside | [gr2.md](gr2.md) | `Gr2File`, `Gr2Object`, `Gr2Scene` |
 | `CacheTex/*.bmp`, `CacheTex/*.tga` | The textures of models that do not carry their own: 24-bit BMP, 32-bit TGA with alpha, neither compressed | [model-drawing.md](../systems/model-drawing.md#the-texture-of-a-group) | `read_image` |
 

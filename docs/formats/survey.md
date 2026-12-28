@@ -52,4 +52,5 @@ These are produced at run time and need no reader:
 - `.m3d` (6 files), `.vso`/`.pso` compiled shaders in `shaders/`, `.fx` effects in the Steam
   release.
 - Audio is `.wav` and `.mp3`; video is Bink `.bik`.
-- Saves are `.svg` files in `save/`, with thumbnails in `savegfx/`.
+- [Saved games](saved-games.md) are `.svg` files in `save/`, and `.sav` in the Collector's
+  Edition. `savegfx/` has the pictures of the screens that list them.

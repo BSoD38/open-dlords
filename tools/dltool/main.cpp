@@ -25,6 +25,7 @@
 #include "engine/formats/io.h"
 #include "engine/formats/npc_pak.h"
 #include "engine/formats/npc_script.h"
+#include "engine/formats/saved_game.h"
 #include "engine/formats/string_table.h"
 #include "engine/formats/text_pak.h"
 #include "engine/importer/import.h"
@@ -45,6 +46,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <optional>
 #include <span>
@@ -189,15 +191,17 @@ int cmd_config(std::span<const std::string> args) {
     return 0;
 }
 
+void save_image(const fs::path& path, Image image) {
+    for (std::size_t i = 0; i + 3 < image.rgba.size(); i += 4) {
+        std::swap(image.rgba[i], image.rgba[i + 2]);
+    }
+    write_tga(path, image.width, image.height, image.rgba);
+}
+
 int cmd_font(std::span<const std::string> args) {
     const auto path = fs::absolute(args[0]);
     const auto data = read_file(path);
-    const auto save = [&](Image image) {
-        for (std::size_t i = 0; i + 3 < image.rgba.size(); i += 4) {
-            std::swap(image.rgba[i], image.rgba[i + 2]);
-        }
-        write_tga(args[1], image.width, image.height, image.rgba);
-    };
+    const auto save = [&](Image image) { save_image(args[1], std::move(image)); };
 
     std::optional<BitmapFont> bitmap;
     try {
@@ -1143,6 +1147,97 @@ int cmd_rawitems(std::span<const std::string> args) {
     return 0;
 }
 
+int cmd_save(std::span<const std::string> args) {
+    if (args.empty() || args.size() > 2) {
+        throw std::runtime_error("expected <file.sav|file.svg> [picture.tga]");
+    }
+    const auto game = SavedGame::parse(read_file(args[0]));
+    const bool steam = game.release == SavedGame::Release::Steam;
+    std::cout << (steam ? "Steam" : "Collector's Edition") << ", version " << game.version
+              << (game.network_game ? ", network game" : "") << '\n'
+              << game.title << '\n'
+              << game.date << "\npicture " << game.picture.width << 'x' << game.picture.height << "\nin segment "
+              << game.segment << " at " << game.position.x << ' ' << game.position.y << ' ' << game.position.z
+              << "\nday " << game.clock / 86400 << ", " << game.clock / 3600 % 24 << ':' << std::setw(2)
+              << std::setfill('0') << game.clock / 60 % 60 << "\nmember " << game.played << " is played\n";
+
+    for (const auto& member : game.members) {
+        std::cout << "member " << member.slot << ": " << member.name << "\trace " << member.race << ", gender "
+                  << member.gender << ", classes";
+        for (const auto number : member.classes) {
+            std::cout << ' ' << int{number};
+        }
+        std::cout << "\n  level " << member.level << ", experience " << member.experience << ", points "
+                  << member.skill_points;
+        if (steam) {
+            std::cout << " for skills and " << member.attribute_points << " for attributes";
+        }
+        std::cout << ", gold " << member.gold << "\n  hit points " << member.hit_points << " of "
+                  << member.most_hit_points;
+        if (steam) {
+            std::cout << ", mana " << member.mana << " of " << member.most_mana;
+        }
+        std::cout << ", condition " << member.condition << "\n  attributes";
+        for (const auto& attribute : member.attributes) {
+            std::cout << ' ' << attribute.in_use << " (" << attribute.without_gear << ')';
+        }
+        std::cout << "\n  at " << member.position.x << ' ' << member.position.y << ' ' << member.position.z
+                  << ", heading " << member.heading << '\n';
+        for (const auto& item : member.items) {
+            std::cout << "  item " << item.number << (item.flags & SavedGame::Item::worn ? ", worn" : "")
+                      << (item.flags & SavedGame::Item::identified ? ", identified" : "") << ", condition "
+                      << item.condition << ", count " << item.count;
+            if (steam) {
+                std::cout << ", quality " << item.quality;
+            }
+            std::cout << '\n';
+        }
+    }
+
+    for (const auto& segment : game.visited) {
+        std::cout << "segment " << segment.number << ": " << segment.objects << " objects, " << segment.creatures
+                  << " creatures, " << segment.scripts << " scripts, " << segment.doors << " doors, "
+                  << segment.used_switches << " of " << segment.switches << " switches and " << segment.used_traps
+                  << " of " << segment.traps << " traps used, " << segment.triggers << " triggers, " << segment.areas
+                  << " areas, " << segment.specials << " specials, " << segment.queued_events << " events waiting\n";
+    }
+    for (const auto& map : game.fog_maps) {
+        std::cout << "map " << map.name << ", " << map.size << " bytes\n";
+    }
+    std::cout << game.fountains << " fountains\n";
+
+    std::cout << "flags set:";
+    for (std::size_t flag = 0; flag < game.flags.size(); ++flag) {
+        if (game.flags[flag] != std::byte{0}) {
+            std::cout << ' ' << flag / SavedGame::flags_per_segment << '.' << flag % SavedGame::flags_per_segment;
+        }
+    }
+    std::cout << "\nglobal flags:";
+    for (std::size_t flag = 0; flag < game.global_flags.size(); ++flag) {
+        if (game.global_flags[flag] != 0) {
+            std::cout << ' ' << flag << '=' << game.global_flags[flag];
+        }
+    }
+    std::cout << "\ntimers (ms):";
+    for (std::size_t timer = 0; timer < game.timers_ms.size(); ++timer) {
+        if (game.timers_ms[timer] != 0) {
+            std::cout << ' ' << timer << '=' << game.timers_ms[timer];
+        }
+    }
+    std::cout << "\ncharacters (condition, bits):";
+    for (std::size_t character = 0; character < SavedGame::characters; ++character) {
+        if (game.character_conditions[character] != 0 || game.character_bits[character] != 0) {
+            std::cout << ' ' << character << " (" << game.character_conditions[character] << ", " << std::hex
+                      << game.character_bits[character] << std::dec << ')';
+        }
+    }
+    std::cout << '\n';
+    if (args.size() > 1) {
+        save_image(args[1], game.picture);
+    }
+    return 0;
+}
+
 struct Command {
     std::string_view name;
     std::string_view usage;
@@ -1163,6 +1258,8 @@ constexpr Command commands[] = {
     {"font", "<file.FNT> [out.tga]",
      "List the glyphs of a font, optionally writing them out: the atlas of a Fonts/DLII font, a sheet of 16 to a row otherwise",
      cmd_font},
+    {"save", "<file.sav|file.svg> [picture.tga]",
+     "Show the party, the segments and the flags of a saved game, optionally writing its picture out", cmd_save},
     {"config", "<file>",
      "List the options of gameopt.dat or config.dat, or what the lines of a .kbd file bind and run", cmd_config},
     {"import", "<game-dir> <out-dir>",
