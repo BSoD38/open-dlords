@@ -155,8 +155,8 @@ of type 5 the creature flags `0x41`, one of type 12 `0x40` and one of type 14 `0
 creature of type 14 looks for a target although it has flag `0x01` (`004957e0`, Steam
 `004ab0f0`).
 
-The routines of spells and of strikes ask for the type, and what they do with it belongs
-with the formulas of Phase 2. What they single out:
+The routines of spells and of strikes ask for the type; what comes of it is in
+[combat.md](../systems/combat.md) and [spells.md](../systems/spells.md). What they single out:
 
 - A spell that is told to harm only some creatures harms types 2, 4 and 7 in one case and
   types 2, 3, 4, 6 and 7 in the other (`0041d300`, `0041f7a0`).
@@ -226,8 +226,7 @@ of its record (`0041cf30`). A member also gets 10 for a heraldry, by the type th
 heraldry's own line of text names (`00418900`, Steam `0041eb50`). So type 2 is what anything
 that holds a creature is rolled against, and not stone alone.
 
-The same routine does more with the number, which belongs with the formulas of
-[Phase 2](../roadmap.md): statuses add to it or raise it, a caster's level takes from it,
+The same routine does [more with the number](../systems/combat.md#harm-round-a-point): statuses add to it or raise it, a caster's level takes from it,
 100 or more leaves no harm, and the harm loses half the percentage and a random share of
 the other half, the percentage counted as 95 at most. Record 659 takes no harm from a member
 of the party.
@@ -243,7 +242,7 @@ of the party.
 | `0x200` | Something to ride: who is on it is drawn and moved with it. A horse and a mine trolley, both below 385 | `0043a030`, `0042b560`, `00495e70` | `00446970`, `00437370`, `004ab840` | 0 |
 | `0x800` | It stays in the water | `00494400`, `00496ac0`, `00497f80` | `004a99b0`, `004ac530`, `004b1470` | 8 |
 | `0x2000` | It goes in the water and out of it | `00494400`, `00497f80` | `004a99b0`, `004b1470` | 5 |
-| `0x4000` | A blow does not push it | `00426890` | `00425d20` | 24 |
+| `0x4000` | Its own blows push nobody | `00426890` | `00425d20` | 24 |
 | `0x8000` | It [hunts](../systems/creature-behaviour.md#noticing) the party wherever that is | `004957e0`, `00497f80` | `004ab0f0`, `004b1470` | 74 |
 | `0x10000` | A raft: ridden as with `0x200`, and whoever boards it is not set on its back. One record, below 385 | `0042b2d0`, `0042b390`, `0042b560`, `00495e70`, `0050a750` | `00437110`, `004371c0`, `00437370`, `004ab840` | 0 |
 | `0x20000` | It both walks and flies, and changes by the chance at 0x121 | set-up | set-up | 23 |

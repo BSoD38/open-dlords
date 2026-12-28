@@ -1,7 +1,7 @@
 #include "engine/importer/scene_rules_extraction.h"
 
 #include "engine/formats/byte_reader.h"
-#include "engine/importer/code_search.h"
+#include "engine/importer/table_search.h"
 
 #include <algorithm>
 #include <bit>
@@ -180,48 +180,17 @@ std::optional<ChessPuzzle> read_chess(ByteReader& reader) {
     return chess;
 }
 
-template <typename Read>
-auto find_table(const PeImage& image, const std::string& what, Read read) {
-    decltype(read(std::declval<ByteReader&>())) found;
-    for (const auto& section : image.sections()) {
-        if (section.executable) {
-            continue;
-        }
-        const auto data = image.file_data(section);
-        for (std::size_t at = 0; at < data.size(); at += 2) {
-            ByteReader reader(data.subspan(at));
-            decltype(found) table;
-            try {
-                table = read(reader);
-            } catch (const FormatError&) {
-                continue;
-            }
-            if (!table || !code_mentions(image, section.address + static_cast<std::uint32_t>(at))) {
-                continue;
-            }
-            if (found) {
-                throw FormatError("scene rules: more than one place in the executable looks like " + what);
-            }
-            found = std::move(table);
-        }
-    }
-    if (!found) {
-        throw FormatError("scene rules: nothing in the executable looks like " + what);
-    }
-    return std::move(*found);
-}
-
 } // namespace
 
 SceneRules extract_scene_rules(const PeImage& image) {
     SceneRules rules;
-    auto hazards = find_table(image, "the pools and the fires", read_pools_and_fires);
+    auto hazards = find_table(image, "scene rules", "the pools and the fires", read_pools_and_fires);
     rules.pools = std::move(hazards.pools);
     rules.fires = std::move(hazards.fires);
-    rules.trap_symbols = find_table(image, "the symbols of the traps", read_symbols);
-    rules.beams = find_table(image, "the kinds of beam", read_beams);
-    rules.door_sounds = find_table(image, "the sounds of the doors", read_door_sounds);
-    rules.chess = find_table(image, "the places of the chessmen", read_chess);
+    rules.trap_symbols = find_table(image, "scene rules", "the symbols of the traps", read_symbols);
+    rules.beams = find_table(image, "scene rules", "the kinds of beam", read_beams);
+    rules.door_sounds = find_table(image, "scene rules", "the sounds of the doors", read_door_sounds);
+    rules.chess = find_table(image, "scene rules", "the places of the chessmen", read_chess);
     rules.require_sense();
     return rules;
 }

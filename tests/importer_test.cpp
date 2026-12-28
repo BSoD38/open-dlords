@@ -9,7 +9,9 @@
 #include "segment_loader_code.h"
 #include "effect_code.h"
 #include "encounter_code.h"
+#include "character_rules_data.h"
 #include "scene_rules_data.h"
+#include "spell_data.h"
 #include "sky_model_code.h"
 #include "sprite_kind_code.h"
 #include "temporary_directory.h"
@@ -42,7 +44,9 @@
 #include "engine/importer/prop_light_extraction.h"
 #include "engine/importer/effect_extraction.h"
 #include "engine/importer/encounter_extraction.h"
+#include "engine/importer/character_rules_extraction.h"
 #include "engine/importer/scene_rules_extraction.h"
+#include "engine/importer/spell_extraction.h"
 #include "engine/importer/action_extraction.h"
 #include "engine/importer/sky_model_extraction.h"
 #include "engine/importer/sprite_extraction.h"
@@ -762,6 +766,11 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
     constexpr std::uint32_t encounters_at = 0x2F000 + test_action_memory_size;
     constexpr std::uint32_t scene_rules_at = encounters_at + 0x1000;
     const auto scene_rules = build_scene_rules(image_base + scene_rules_at + 0x1000, test_scene_rules());
+    constexpr std::uint32_t character_rules_at = scene_rules_at + 0x2000;
+    const auto character_rules =
+        build_character_rules(image_base + character_rules_at + 0x1000, test_character_rules());
+    constexpr std::uint32_t spells_at = character_rules_at + 0x2000;
+    const auto spells = build_spells(image_base + spells_at + 0x1000, test_spells());
     return build_pe(image_base, {{".text", 0x1000, 0x2000, builder_code(third_items_model), true},
                                  {".data", 0x3000, 0x10000, {}, false},
                                  {".text2", 0x14000, 0x1000, loader.code, true},
@@ -791,7 +800,11 @@ std::vector<std::byte> game_executable(const std::vector<TestModel>& models = te
                                  {".text14", encounters_at, 0x1000,
                                   build_encounter_code(image_base + encounters_at, test_encounters()), true},
                                  {".text15", scene_rules_at, 0x1000, scene_rules.code, true},
-                                 {".rdata3", scene_rules_at + 0x1000, 0x1000, scene_rules.data, false}});
+                                 {".rdata3", scene_rules_at + 0x1000, 0x1000, scene_rules.data, false},
+                                 {".text16", character_rules_at, 0x1000, character_rules.code, true},
+                                 {".rdata4", character_rules_at + 0x1000, 0x1000, character_rules.data, false},
+                                 {".text17", spells_at, 0x1000, spells.code, true},
+                                 {".rdata5", spells_at + 0x1000, 0x1000, spells.data, false}});
 }
 
 constexpr std::uint32_t sprite_code_address = 0x401000;
@@ -1229,6 +1242,102 @@ TEST_CASE("extract_encounters") {
         negative.tables[2][3][1] = 0x8000;
         CHECK_THROWS_WITH_AS(extract_encounters(image_with_encounters(negative)),
                              "encounters: a table with a monster that makes no sense", FormatError);
+    }
+}
+
+PeImage image_with_tables(const TestTables& built, const TestTables& more = {}) {
+    return PeImage::parse(build_pe(image_base, {{".text", 0x1000, 0x1000, built.code, true},
+                                                {".rdata", 0x2000, 0x2000, built.data, false},
+                                                {".text2", 0x4000, 0x1000, more.code, true},
+                                                {".rdata2", 0x5000, 0x2000, more.data, false}}));
+}
+
+TEST_CASE("extract_character_rules") {
+    using odl::data::CharacterRules;
+    using odl::importer::extract_character_rules;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const auto rules = test_character_rules(steam);
+        CHECK(extract_character_rules(image_with_tables(build_character_rules(0x402000, rules, steam))) == rules);
+    }
+    const auto rules = test_character_rules();
+    const auto built = build_character_rules(0x402000, rules);
+
+    SUBCASE("takes only a table that the code names") {
+        const auto copy = build_character_rules(0x405000, rules);
+        CHECK(extract_character_rules(image_with_tables(built, {{}, copy.data})) == rules);
+        CHECK_THROWS_WITH_AS(extract_character_rules(image_with_tables(built, copy)),
+                             "character rules: more than one place in the executable looks like the races",
+                             FormatError);
+        CHECK_THROWS_WITH_AS(extract_character_rules(image_with_tables({{}, built.data})),
+                             "character rules: nothing in the executable looks like the races", FormatError);
+    }
+    SUBCASE("does not take the later rows of a table for another") {
+        auto named_twice = built;
+        constexpr std::uint32_t races_size = 25 * 6 * 4;
+        constexpr std::uint32_t prices_at = 0x402000 + 4 + races_size + 4;
+        constexpr std::uint32_t level_in_second_row = 12 + 8;
+        ByteBuilder more;
+        more.u8(0xB8).u32(prices_at + level_in_second_row);
+        named_twice.code.insert(named_twice.code.end(), more.bytes.begin(), more.bytes.end());
+        CHECK(extract_character_rules(image_with_tables(named_twice)) == rules);
+    }
+    SUBCASE("refuses a game whose tables have other rows") {
+        const auto refused = [&](auto change, const std::string& table) {
+            auto other = rules;
+            change(other);
+            CHECK_THROWS_WITH_AS(
+                extract_character_rules(image_with_tables(build_character_rules(0x402000, other))),
+                ("character rules: nothing in the executable looks like " + table).c_str(), FormatError);
+        };
+        refused([](CharacterRules& r) { r.races[3].attributes[2] = 0; }, "the races");
+        refused([](CharacterRules& r) { r.races[7].resistances[5] = 101; }, "the races");
+        refused([](CharacterRules& r) { r.skill_order[3] = r.skill_order[2]; }, "the list of skills");
+        refused([](CharacterRules& r) { r.skills[5].price_factor = -1; }, "the prices of the skills");
+        refused([](CharacterRules& r) { r.classes[4].skills[1] = 64; }, "the skills of the classes");
+        refused([](CharacterRules& r) { r.classes[4].favoured_skills[0].price_factor = 1.0F; },
+                "the skills that a class favours");
+        refused([](CharacterRules& r) { r.classes[6].least_attributes[1] = 7; }, "what a class asks for");
+    }
+    SUBCASE("refuses a game with more prices than skills") {
+        auto shorter = rules;
+        shorter.skill_order.pop_back();
+        CHECK_THROWS_WITH_AS(extract_character_rules(image_with_tables(build_character_rules(0x402000, shorter))),
+                             "character rules: not a price for each skill", FormatError);
+    }
+}
+
+TEST_CASE("extract_spells") {
+    using odl::data::SpellTable;
+    using odl::importer::extract_spells;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const auto table = test_spells(steam);
+        CHECK(extract_spells(image_with_tables(build_spells(0x402000, table, steam))) == table);
+    }
+    const auto table = test_spells();
+    const auto built = build_spells(0x402000, table);
+
+    SUBCASE("takes only a table that the code names") {
+        CHECK_THROWS_WITH_AS(extract_spells(image_with_tables({{}, built.data})),
+                             "spells: nothing in the executable looks like the spells", FormatError);
+        CHECK_THROWS_WITH_AS(extract_spells(image_with_tables(built, build_spells(0x405000, table))),
+                             "spells: more than one place in the executable looks like the spells", FormatError);
+    }
+    SUBCASE("refuses a game whose tables have other rows") {
+        auto other = table;
+        other.spells[9].cast_time_ms = 30'000;
+        CHECK_THROWS_WITH_AS(extract_spells(image_with_tables(build_spells(0x402000, other))),
+                             "spells: nothing in the executable looks like the spells", FormatError);
+        other = table;
+        other.reagents[2].parts[1].kind = 64;
+        CHECK_THROWS_WITH_AS(extract_spells(image_with_tables(build_spells(0x402000, other))),
+                             "spells: nothing in the executable looks like the reagents that a spell is mixed from",
+                             FormatError);
+        other = table;
+        other.stones[2].parts.clear();
+        CHECK_THROWS_WITH_AS(extract_spells(image_with_tables(build_spells(0x402000, other))),
+                             "spells: nothing in the executable looks like the stones of the rune spells", FormatError);
     }
 }
 
@@ -2202,6 +2311,16 @@ TEST_CASE("import") {
         scene_rules.source = odl::data::SourceId::of(executable);
         CHECK(odl::data::SceneRules::parse(
                   odl::formats::read_file(imported.path / odl::data::SceneRules::file_name)) == scene_rules);
+
+        auto character_rules = test_character_rules();
+        character_rules.source = odl::data::SourceId::of(executable);
+        CHECK(odl::data::CharacterRules::parse(odl::formats::read_file(
+                  imported.path / odl::data::CharacterRules::file_name)) == character_rules);
+
+        auto spells = test_spells();
+        spells.source = odl::data::SourceId::of(executable);
+        CHECK(odl::data::SpellTable::parse(
+                  odl::formats::read_file(imported.path / odl::data::SpellTable::file_name)) == spells);
     }
     SUBCASE("is needed again when the executable changes or the import is damaged") {
         import_game(game.path, imported.path);

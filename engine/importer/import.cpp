@@ -2,6 +2,7 @@
 
 #include "engine/data/action_table.h"
 #include "engine/data/body_table.h"
+#include "engine/data/character_rules.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -11,6 +12,7 @@
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
 #include "engine/data/sky_model_table.h"
+#include "engine/data/spell_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/formats/byte_reader.h"
@@ -20,6 +22,7 @@
 #include "engine/importer/attachment_extraction.h"
 #include "engine/importer/body_extraction.h"
 #include "engine/importer/body_texture_extraction.h"
+#include "engine/importer/character_rules_extraction.h"
 #include "engine/importer/item_decoding.h"
 #include "engine/importer/item_extraction.h"
 #include "engine/importer/model_extraction.h"
@@ -31,6 +34,7 @@
 #include "engine/importer/effect_extraction.h"
 #include "engine/importer/encounter_extraction.h"
 #include "engine/importer/sky_model_extraction.h"
+#include "engine/importer/spell_extraction.h"
 #include "engine/importer/sprite_extraction.h"
 #include "engine/importer/texture_extraction.h"
 
@@ -70,7 +74,8 @@ struct Tables {
 using ImportedTables =
     Tables<data::ItemTable, data::SegmentTable, data::SpriteKindTable, data::ModelTable, data::ItemModelTable,
            data::TextureRules, data::BodyTable, data::PropLightTable, data::AttachmentTable, data::BodyTextureTable,
-           data::SkyModelTable, data::EffectTable, data::ActionTable, data::EncounterTable, data::SceneRules>;
+           data::SkyModelTable, data::EffectTable, data::ActionTable, data::EncounterTable, data::SceneRules,
+           data::CharacterRules, data::SpellTable>;
 
 } // namespace
 
@@ -129,6 +134,8 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
     effects.models = extract_effect_models(image);
     auto encounters = extract_encounters(image);
     auto scene_rules = extract_scene_rules(image);
+    auto character_rules = extract_character_rules(image);
+    auto spells = extract_spells(image);
     const auto is_a_kind = [&](std::optional<std::uint16_t> kind) { return !kind || *kind < sprites.kinds.size(); };
     const auto has_known_leaves = [&](const data::Model& model) {
         return is_a_kind(model.leaves) && is_a_kind(model.second_leaves);
@@ -143,7 +150,7 @@ void import_game(const fs::path& game_dir, const fs::path& output_dir) {
                           std::move(models), std::move(item_models), std::move(textures), std::move(bodies),
                           std::move(prop_lights), std::move(attachments), std::move(body_textures),
                           std::move(sky_models), std::move(effects), std::move(actions), std::move(encounters),
-                          std::move(scene_rules));
+                          std::move(scene_rules), std::move(character_rules), std::move(spells));
 
     // The settings are the player's once they are there.
     if (const auto settings = output_dir / data::Settings::file_name; !fs::exists(settings)) {

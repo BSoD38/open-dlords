@@ -155,14 +155,15 @@ interval. What it does is a row of one of two tables in the executable:
   as far. Without one it is whole everywhere.
 - A pool acts for the first time two seconds after the member came in, a fire at once. The
   timer starts over for a member who was out for a frame.
-- Fires 0, 1 and 3 leave a member with [status](creature-behaviour.md) 13 alone. A fire that
+- Fires 0, 1 and 3 leave a member with [status 13](statuses.md#the-statuses) alone. A fire that
   is not of kind 2 or 4 does nothing to a member who is not well.
 - The heal of a fire is not cut by the distance.
 - Fire 5 always hurts by 32. Its row says 8d8 + 32, and neither release rolls it.
 
 The triggers use pool 1 and fire 5 in segment 45, fire 1 in segment 9 and fires 3 and 4 in
 segment 47. What the harm comes to is with
-[the formulas](../roadmap.md#phase-2-reverse-engineer-the-logic).
+[harm round a point](combat.md#harm-round-a-point) and with
+[fire and poison](statuses.md#fire-and-wounds).
 
 ## Props
 
@@ -466,4 +467,3 @@ fires, the beams and the chessmen are
   running game can say.
 - What a radius of 0 lets through in the test of a spot (76), which two triggers give.
 - Whether walls stop a creature that is blasted away.
-- Status 13, and what the types of harm come to: with the formulas.

@@ -27,7 +27,7 @@ A slider goes from 0 to 100. "In the settings" is the name of the option in the 
 
 | Index | On the screen | In the settings | Default | What the game does with it |
 |---|---|---|---|---|
-| 0 | MONSTER DIFFICULTY: 0 easy, 1 normal, 2 hard | `monster_difficulty` | 1 | Sets a factor to 0.65, 1 or 1.75 (`00434970`, kept at `00603be8`). The routine that sets a monster up reads it (`00492b60`, by way of `00603be4`) |
+| 0 | MONSTER DIFFICULTY: 0 easy, 1 normal, 2 hard | `monster_difficulty` | 1 | Sets a factor to 0.65, 1 or 1.75 (`00434970`, kept at `00603be8`). [What it does](../systems/statuses.md#the-strength-of-a-creature) is done when a monster is made (`00492b60`, by way of `00603be4`) |
 | 1 | RANDOM ENCOUNTERS: 0 less, 1 normal, 2 more | `random_encounters` | 1 | Sets four numbers (`006a3384` to `006a3390`, `004349c0`): 5120, 120000, 5000 and 120000 for less, 0 for normal, −3072, −60000, −2000 and −60000 for more. The game adds each to one of the four numbers of [a segment's random encounters](segment-table.md#the-random-encounters) |
 | 2 | TARGET CONE | `target_cone` | 0 | Asked for by way of `00434a40` |
 | 3 | COMPASS | `compass` | 1 | Kept at `00601ddc` |
@@ -64,7 +64,7 @@ at `007daa68` and `007daa6c` (`00441260`, `004410c0`). How far the game draws is
 
 | Index | On the screen | In the settings | Default | What the game does with it |
 |---|---|---|---|---|
-| 0 | Difficulty: 0 novice, 1 normal, 2 advanced, 3 elite | `monster_difficulty` | 1 | A factor of 0.65, 1, 2 or 3 (`00440170`) |
+| 0 | Difficulty: 0 novice, 1 normal, 2 advanced, 3 elite | `monster_difficulty` | 1 | A [factor](../systems/statuses.md#the-strength-of-a-creature) of 0.65, 1, 2 or 3 (`00440170`) |
 | 1 | Random encounters: 0 less, 1 normal, 2 more | `random_encounters` | 1 | The same four numbers as in 1.5C (`004401f0`) |
 | 2 | Target cone | `target_cone` | 1 | |
 | 3 | TOON SHADER | `toon_shader` | 0 | Kept at `007cf154` |
@@ -342,8 +342,6 @@ fixes from the file. It does nothing with the options yet.
 
 ## Open points
 
-- What the difficulty's factor multiplies belongs with the formulas of
-  [Phase 2](../roadmap.md).
 - The routines behind the commands that open a screen were not read, nor the Steam
   release's `+map_zoomin` and `+map_zoomout` (`00477870`, `004778d0`).
 - What three flags of the Steam release's mouse routine are for: a left press let go within

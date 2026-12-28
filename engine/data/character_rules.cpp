@@ -1,0 +1,163 @@
+#include "engine/data/character_rules.h"
+
+#include "engine/data/imported_file.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace odl::data {
+
+using formats::ByteReader;
+using formats::FormatError;
+
+namespace {
+
+constexpr FileMagic magic{std::byte{'O'}, std::byte{'D'}, std::byte{'L'}, std::byte{'H'}};
+// Raise whenever the layout or the meaning of a field changes.
+constexpr std::uint32_t format_version = 1;
+
+template <typename Numbers>
+void read_bytes_into(ByteReader& reader, Numbers& numbers) {
+    for (auto& number : numbers) {
+        number = reader.read<typename Numbers::value_type>();
+    }
+}
+
+template <typename Numbers>
+void append_bytes(std::vector<std::byte>& file, const Numbers& numbers) {
+    for (const auto number : numbers) {
+        append(file, static_cast<std::uint8_t>(number), 1);
+    }
+}
+
+bool is_a_factor(float factor) {
+    return std::isfinite(factor) && factor > 0;
+}
+
+} // namespace
+
+void CharacterRules::require_sense() const {
+    if (skills.size() > max_skills || classes.size() > max_classes) {
+        throw FormatError("character rules: too many skills or classes");
+    }
+    const auto is_a_skill = [&](std::uint8_t skill) { return skill < skills.size(); };
+    if (!std::all_of(skills.begin(), skills.end(), [&](const Skill& skill) {
+            return is_a_factor(skill.price_factor) && skill.group < SkillGroup::count &&
+                   is_a_skill(skill.required_skill);
+        })) {
+        throw FormatError("character rules: a skill that makes no sense");
+    }
+    for (std::size_t number = 0; number < skills.size(); ++number) {
+        std::size_t steps = 0;
+        for (auto at = number; skills[at].required_level != 0; at = skills[at].required_skill) {
+            if (++steps > skills.size()) {
+                throw FormatError("character rules: skills that build on each other in a ring");
+            }
+        }
+    }
+    auto order = skill_order;
+    std::sort(order.begin(), order.end());
+    if (order.size() != skills.size() || std::adjacent_find(order.begin(), order.end()) != order.end() ||
+        !std::all_of(order.begin(), order.end(), is_a_skill)) {
+        throw FormatError("character rules: a list of skills that does not name each once");
+    }
+    for (const auto& each : classes) {
+        if (!std::all_of(each.skills.begin(), each.skills.end(), is_a_skill) ||
+            !std::all_of(each.least_skills.begin(), each.least_skills.end(),
+                         [&](const auto& least) { return is_a_skill(least.skill); }) ||
+            !std::all_of(each.favoured_skills.begin(), each.favoured_skills.end(), [&](const auto& favoured) {
+                return is_a_skill(favoured.skill) && is_a_factor(favoured.price_factor);
+            })) {
+            throw FormatError("character rules: a class with a skill that makes no sense");
+        }
+    }
+}
+
+CharacterRules CharacterRules::parse(std::span<const std::byte> file) {
+    ByteReader reader(file);
+    CharacterRules rules;
+    rules.source = read_imported_file_start(reader, magic, format_version, "character rules");
+    for (auto& race : rules.races) {
+        read_bytes_into(reader, race.attributes);
+        read_bytes_into(reader, race.affinities);
+        read_bytes_into(reader, race.resistances);
+    }
+    read_bytes_into(reader, rules.woman_affinities);
+    rules.skills.resize(reader.read<std::uint8_t>());
+    for (auto& skill : rules.skills) {
+        skill.price_factor = reader.read<float>();
+        skill.required_skill = reader.read<std::uint8_t>();
+        skill.required_level = reader.read<std::uint8_t>();
+        skill.group = static_cast<SkillGroup>(reader.read<std::uint8_t>());
+        skill.of_classes = reader.read<std::uint8_t>() != 0;
+    }
+    rules.skill_order.resize(rules.skills.size());
+    read_bytes_into(reader, rules.skill_order);
+    rules.classes.resize(reader.read<std::uint8_t>());
+    for (auto& each : rules.classes) {
+        read_bytes_into(reader, each.least_attributes);
+        each.least_skills.resize(reader.read<std::uint8_t>());
+        for (auto& least : each.least_skills) {
+            least.skill = reader.read<std::uint8_t>();
+            least.level = reader.read<std::uint8_t>();
+        }
+        each.favoured_skills.resize(reader.read<std::uint8_t>());
+        for (auto& favoured : each.favoured_skills) {
+            favoured.skill = reader.read<std::uint8_t>();
+            favoured.price_factor = reader.read<float>();
+        }
+        each.skills.resize(reader.read<std::uint8_t>());
+        read_bytes_into(reader, each.skills);
+    }
+    if (!reader.at_end()) {
+        throw FormatError("character rules: more data than the tables take");
+    }
+    rules.require_sense();
+    return rules;
+}
+
+std::vector<std::byte> CharacterRules::serialize() const {
+    require_sense();
+    auto file = start_imported_file(magic, format_version, source);
+    for (const auto& race : races) {
+        append_bytes(file, race.attributes);
+        append_bytes(file, race.affinities);
+        append_bytes(file, race.resistances);
+    }
+    append_bytes(file, woman_affinities);
+    append(file, skills.size(), 1);
+    for (const auto& skill : skills) {
+        append_float(file, skill.price_factor);
+        append(file, skill.required_skill, 1);
+        append(file, skill.required_level, 1);
+        append(file, static_cast<std::uint8_t>(skill.group), 1);
+        append(file, skill.of_classes ? 1 : 0, 1);
+    }
+    append_bytes(file, skill_order);
+    append(file, classes.size(), 1);
+    const auto append_count = [&](std::size_t count) {
+        if (count > std::numeric_limits<std::uint8_t>::max()) {
+            throw FormatError("character rules: a class with too many skills");
+        }
+        append(file, count, 1);
+    };
+    for (const auto& each : classes) {
+        append_bytes(file, each.least_attributes);
+        append_count(each.least_skills.size());
+        for (const auto& least : each.least_skills) {
+            append(file, least.skill, 1);
+            append(file, least.level, 1);
+        }
+        append_count(each.favoured_skills.size());
+        for (const auto& favoured : each.favoured_skills) {
+            append(file, favoured.skill, 1);
+            append_float(file, favoured.price_factor);
+        }
+        append_count(each.skills.size());
+        append_bytes(file, each.skills);
+    }
+    return file;
+}
+
+} // namespace odl::data

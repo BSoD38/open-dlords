@@ -68,6 +68,7 @@ The keys and the options are in
 | `engine/formats` | Readers for the game's file formats (`odl::formats`) |
 | `engine/data` | The engine's own data files (`odl::data`) |
 | `engine/importer` | One-time import of the data that the original executables build in code (`odl::importer`) |
+| `engine/rules` | The rules of growth, combat and spells that are written so far, a set for each release (`odl::rules`) |
 | `engine/model` | What the game draws of a model file, and the rules it draws by (`odl::model`) |
 | `engine/level` | What the game draws of a level's files, with the props, items and monsters placed in it, its lights, its floors and its doors (`odl::level`) |
 | `engine/simulation` | What goes on in a level or on the overworld: the party and the creatures, how they move and collide, the props that turn, the scripts of characters and the scene logic (`odl::simulation`) |
@@ -114,6 +115,10 @@ module includes a header of a module it does not use.
 - [Monsters and items: where the game puts them, and what a monster wears](docs/systems/monsters-and-items.md)
 - [NPC script behaviour](docs/systems/npc-scripts.md)
 - [Treasure and shop stock](docs/systems/treasure.md)
+- [How a character grows: attributes, skills, classes, heraldries and levels](docs/systems/character-growth.md)
+- [Combat: who hits, and what a blow does](docs/systems/combat.md)
+- [Spells](docs/systems/spells.md)
+- [Statuses, poison, healing, falls, death, and the strength of monsters](docs/systems/statuses.md)
 - [What the instructions of an event do](docs/systems/event-instructions.md)
 - [Random encounters: which creatures the game makes around the party, how many and where](docs/systems/random-encounters.md)
 - [Collector's Edition vs Steam inventory](docs/inventory.md)

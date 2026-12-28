@@ -2,6 +2,7 @@
 #include "engine/data/attachment_table.h"
 #include "engine/data/body_table.h"
 #include "engine/data/body_texture_table.h"
+#include "engine/data/character_rules.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -12,6 +13,7 @@
 #include "engine/data/encounter_table.h"
 #include "engine/data/scene_rules.h"
 #include "engine/data/sky_model_table.h"
+#include "engine/data/spell_table.h"
 #include "engine/data/sprite_kind_table.h"
 #include "engine/data/texture_rules.h"
 #include "engine/formats/al_texture.h"
@@ -579,6 +581,132 @@ int cmd_scene_rules(std::span<const std::string> args) {
     return 0;
 }
 
+// Names of a run of D6STRING.DAT, or nothing for those that the user gave no file for.
+class StringNames {
+public:
+    explicit StringNames(std::span<const std::string> file) {
+        if (!file.empty()) {
+            strings_ = StringTable::parse(read_file(file.front()));
+        }
+    }
+
+    std::string operator()(std::uint32_t first, std::size_t number) const {
+        const auto* name = strings_.find(first + static_cast<std::uint32_t>(number));
+        return std::to_string(number) + (name != nullptr ? " " + *name : "");
+    }
+
+private:
+    StringTable strings_;
+};
+
+int cmd_character_rules(std::span<const std::string> args) {
+    if (args.empty() || args.size() > 2) {
+        throw std::runtime_error("expected <character_rules.odl> [D6STRING.DAT]");
+    }
+    constexpr std::uint32_t race_names = 1300;
+    constexpr std::uint32_t class_names = 1400;
+    constexpr std::uint32_t skill_names = 1800;
+    const auto rules = odl::data::CharacterRules::parse(read_file(args[0]));
+    const StringNames name(args.subspan(1));
+    const auto print_numbers = [](const char* title, const auto& numbers) {
+        std::cout << '\t' << title;
+        for (const auto number : numbers) {
+            std::cout << ' ' << int{number};
+        }
+    };
+    std::cout << "races, by strength, intellect, dexterity, agility, vitality and honor:\n";
+    for (std::size_t number = 0; number < rules.races.size(); ++number) {
+        const auto& race = rules.races[number];
+        std::cout << "  " << name(race_names, number);
+        print_numbers("starts with", race.attributes);
+        print_numbers("affinities", race.affinities);
+        print_numbers("resists", race.resistances);
+        std::cout << '\n';
+    }
+    std::cout << "  a woman";
+    print_numbers("affinities", rules.woman_affinities);
+
+    constexpr std::array groups{"hidden", "weapons", "defence", "magic", "thief", "general", "special"};
+    std::cout << "\nskills:\n";
+    for (const auto number : rules.skill_order) {
+        const auto& skill = rules.skills[number];
+        std::cout << "  " << name(skill_names, number) << '\t' << groups[static_cast<std::size_t>(skill.group)]
+                  << "\tprice x " << skill.price_factor << (skill.of_classes ? "\tof its classes" : "");
+        if (skill.required_level != 0) {
+            std::cout << "\tasks for " << name(skill_names, skill.required_skill) << " at " << int{skill.required_level};
+        }
+        std::cout << '\n';
+    }
+    std::cout << "classes:\n";
+    for (std::size_t number = 0; number < rules.classes.size(); ++number) {
+        const auto& each = rules.classes[number];
+        std::cout << "  " << name(class_names, number);
+        print_numbers("asks for", each.least_attributes);
+        for (const auto& least : each.least_skills) {
+            std::cout << ", " << name(skill_names, least.skill) << " at " << int{least.level};
+        }
+        std::cout << "\n    has";
+        for (const auto skill : each.skills) {
+            std::cout << ' ' << name(skill_names, skill) << ',';
+        }
+        std::cout << "\n    learns cheaper";
+        for (const auto& favoured : each.favoured_skills) {
+            std::cout << ' ' << name(skill_names, favoured.skill) << " x " << favoured.price_factor << ',';
+        }
+        std::cout << '\n';
+    }
+    return 0;
+}
+
+int cmd_spells(std::span<const std::string> args) {
+    if (args.empty() || args.size() > 2) {
+        throw std::runtime_error("expected <spells.odl> [D6STRING.DAT]");
+    }
+    using odl::data::Spell;
+    constexpr std::uint32_t spell_names = 9000;
+    const auto table = odl::data::SpellTable::parse(read_file(args[0]));
+    const StringNames name(args.subspan(1));
+    constexpr std::array schools{"arcane", "celestial", "nether", "rune", "creatures"};
+    const auto purpose = [](Spell::Purpose what) {
+        switch (what) {
+        case Spell::Harms:
+            return "harms";
+        case Spell::Heals:
+            return "heals";
+        case Spell::Helps:
+            return "helps";
+        case Spell::Arms:
+            return "arms";
+        case Spell::Summons:
+            return "summons";
+        }
+        return "";
+    };
+    for (const auto& spell : table.spells) {
+        std::cout << name(spell_names, spell.number) << '\t' << schools[static_cast<std::size_t>(spell.school)] << ' '
+                  << int{spell.level} << '.' << int{spell.place} << '\t' << purpose(spell.purpose)
+                  << (spell.aims_at_an_enemy ? ", at an enemy" : "") << (spell.needs_a_clear_way ? ", clear way" : "")
+                  << "\t" << spell.cast_time_ms << " ms\taction " << spell.caster_action;
+        if (spell.learned_at_level != 0) {
+            std::cout << "\tlearned at " << int{spell.learned_at_level};
+        }
+        std::cout << '\n';
+    }
+    const auto print_recipes = [&](const char* title, const char* unit, const auto& recipes) {
+        std::cout << title << '\n';
+        for (const auto& recipe : recipes) {
+            std::cout << "  " << name(spell_names, recipe.spell) << "\titem " << recipe.item;
+            for (const auto& part : recipe.parts) {
+                std::cout << "\tkind " << int{part.kind} << ' ' << part.amount << unit;
+            }
+            std::cout << '\n';
+        }
+    };
+    print_recipes("reagents, with the chance that one is used up:", "%", table.reagents);
+    print_recipes("stones, with the charges they give:", "", table.stones);
+    return 0;
+}
+
 int cmd_encounters(std::span<const std::string> args) {
     if (args.empty() || args.size() > 2) {
         throw std::runtime_error("expected <encounters.odl> [mname.dat]");
@@ -1046,6 +1174,9 @@ constexpr Command commands[] = {
      "List the boxes, the tables of the places and the tables of monsters of the random encounters", cmd_encounters},
     {"scenerules", "<scene_rules.odl>",
      "List the pools, fires, beams, sounds of doors and other tables that the events of a scene go by", cmd_scene_rules},
+    {"characterrules", "<character_rules.odl> [D6STRING.DAT]",
+     "List the races, the skills and the classes with what they ask for", cmd_character_rules},
+    {"spells", "<spells.odl> [D6STRING.DAT]", "List the spells, and what each is made of", cmd_spells},
     {"sprites", "<sprites.odl>", "List the sprite kinds of an imported sprite table", cmd_sprites},
     {"actions", "<actions.odl>", "List what creatures play for each action of an imported table", cmd_actions},
     {"skymodels", "<sky_models.odl>", "List the models of the sky of an imported table, a line for each sky",

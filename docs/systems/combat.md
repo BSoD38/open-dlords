@@ -1,0 +1,310 @@
+# Combat
+
+From the roll of a blow or a missile to the harm that it does. The two releases go by
+different rules, so each has its own part. What a member brings to a fight is worked out in
+[character-growth.md](character-growth.md), what spells do is in [spells.md](spells.md), and
+what a status or a condition is in [statuses.md](statuses.md). Everything here was read from
+the code and nothing was tried in the running games.
+
+| Routine | 1.5C | Steam |
+|---|---|---|
+| The chance to hit | `00426cb0` | none |
+| A blow lands | `00426d60` | `0042b0d0` |
+| A missile lands | `00428ba0` | `0042d9b0` |
+| What a hit may add | `00425250` | `0042a2a0` |
+| The killing blow | `0042b7e0` | `00437510` |
+| Harm is done | `0041ba50` | `00427eb0` |
+| What armour takes off | none | `00426150` |
+| What resistance takes off | `00418a10` | `0041ec60` |
+| The flinch | `0041b760` | `00427b00` |
+| The push | `00426890` | `00425d20` |
+| Harm round a point | `0041cf30`, `0041d300` | `0042ee40`, `0042f340` |
+| Starts an attack | `0042cbb0` | `004389d0` |
+| The wait after an attack | `0042bcd0`, `0042bb10` | `00437a10`, `00437860` |
+| Wear of armour, of a shield | `00425a40`, `00426020` | `00425380`, `00428f40` |
+| Wear of a weapon | none | `004258f0` |
+
+"Random below `n`" is an integer from 0 to `n − 1`. Quotients and products are cut to a whole
+number towards zero unless it says otherwise.
+
+## The Collector's Edition
+
+### The chance to hit
+
+The attacker's total A against the defender's total D:
+
+1. c = 50 + (A − D) / 2.
+2. When A is above D, c + A / 100 × (100 − c) × (1 − D / A).
+3. Rounded, and held from 5 to 95.
+
+A number from 0 to 99 that is not above c succeeds, so the true chance is c + 1 percent. The
+second step takes away once c is above 100: against a D of 40 the chance is best for an A
+from 120 to 160, is down to 82 at 200 and to 5 from 280 on. See
+[the oddities](#oddities-of-the-original).
+
+### A blow
+
+One number is drawn for the whole blow and set against two chances:
+
+1. **Parry.** Above the chance of the strike against the parry: warded off.
+2. **The shield.** A target that holds its guard up, has a shield and faces the attacker
+   within an eighth of a turn blocks the blow whole.
+3. **Armour.** Above the chance of the strike, plus twice the weapon's accuracy and Kung Fu,
+   against the armour: stopped.
+
+What gets through does all its harm. **Armour never lessens a blow**, it only decides whether
+one gets through, and because one number serves both chances the smaller of the two is the
+chance of the blow.
+
+The totals:
+
+- **Strike**: the [sheet's](character-growth.md#what-the-attributes-give) attack + 2 × S. For the
+  second of two weapons the attack is 10 less, plus the skill for two weapons.
+- **Parry**: the sheet's + what the gear adds + 2 × Parry + Sneak / 2 + the heraldries + 5 with
+  status 12. A target that is asleep, held, in vines, of stone or blind has only what its
+  gear adds. Fear halves the part of the heraldries.
+- **Armour**: the sheet's + what the gear adds − the attacker's skill with the weapon, + 5 with
+  status 9, + 5 with status 12, + 10 in vines.
+
+S is the sum of these, and beside it the damage in percent:
+
+| What | S | Damage |
+|---|---|---|
+| The weapon's skill, half of it on the second blow | + skill | |
+| What the gear adds, less the shortfall | its sum | its sum |
+| Strength of a member | | Strength − 25 |
+| Heraldries | [their own](character-growth.md#the-heraldries) | their own |
+| Axe, for a Dwarf; for any other member | +1; −2 | +10 |
+| From behind with Sneak; from the side | + Sneak; half | 25 + 10 × Backstab, 200 at the most; a third |
+| Weapon made against the target's type | +5 | twice, at the end |
+| Attacker blind; afraid | −10; −2 | |
+| Target asleep, held or of stone | +10 | |
+| Target blind; afraid | +5; +2 | |
+| Target unseen; faint | −25; −15 | |
+| Attacker unseen; faint | +4; +2 | |
+| Target busy with its own attack | + a quarter of the seconds left, 5 at the most | |
+| Target reeling from a blow | +4 | |
+| Status 1; status 12 of the attacker | +2; +5 | ; +35 |
+| Status 3 of either; status 4 of either | | +100; +50 |
+| Status 10 of the attacker, last | S / 2 − 10, and the attack halved | |
+| Status 5 of the attacker, last | | P / 2 − 50 |
+
+Backstab counts for nothing without Sneak, and neither asks for hiding.
+
+**The style of a blow** adds to it: the last blow of a row of swings has S +4, damage +100 %
+and strikes everybody within an arc; a kick has +100 %; the last blow of bare hands +300 or
++400 %. A row's last blow needs level 5 in the skill.
+
+**The harm** is the roll of the weapon, 0x7A of [the item](../formats/item-table.md), and the
+damage in percent on top, with the fraction as a chance of one more. Bare hands add a roll
+from 1 to Kung Fu + 1 and half of Kung Fu. A creature's blow on a member does 1 less half
+the time.
+
+A blow lands a moment after it starts, so its target can move away. Its reach is 0x4E of the
+item in a cone of 51 degrees to each side.
+
+### A missile
+
+As a blow, with these changes:
+
+- The arrow counts and not the bow: its harm, its accuracy, its effects.
+- S is the skill with the bow or the throw and what the gear adds, less one for each 3,072
+  that the target is beyond the weapon's range and 1,024 a level of the skill.
+- The Parry skill counts once, and the heraldries of the defender by half. A creature has
+  parry and armour 10 less.
+- **The harm is the roll alone.** Strength, the damage of the gear, statuses, the type of the
+  target and Backstab add nothing. The Hunter's 25 % is all there is.
+- The aim beyond 2,048 is thrown off by up to ((distance − 2,048) − 512 × k) / 8 on each
+  axis, with k twice the skill, or a creature's level + 2.
+
+### What a hit may add
+
+A weapon has up to four effects, each with a chance and a strength (0x8A of the item): 1 sleep,
+2 and 3 stun, 4 paralysis, 5 fear, 6 blindness, 7 poison, 8 disease, 9 frost, 11 vines,
+12 stone, 13 a killing blow and 15 bleeding. Effects 10 and 14 do nothing in either release.
+
+Of the skills of a member, k being the level and c the chance of the weapon's own effect:
+
+- **Inflict Wounds** bleeds and **Crushing Blow** stuns, with c + 3 × k + 5 %, 50 at the most.
+- The Conqueror and The Vixen add 25 and 10 % of fear.
+
+**A weapon with a strike effect** (0x5C) works for a creature, and for a member whose Magic
+Weaponry reaches the item's level: a burn, a wound or a frost. The blow of a
+[claw](../formats/item-table.md#attack-flags) has such an effect of its own on some bodies.
+
+**A critical blow kills outright**, and does no more harm when it does not. Its chance is
+2 × k + 8 % with Critical Strike, or Hawkeye for a missile, 35 at the most; The Eagle, The
+Four Winds and The Serpent add 5 each. Then:
+
+1. X = 125 − the target's hit points, not below 0, − 2 × its level.
+2. X less its share of the petrification resistance, half of it in percent.
+3. The target dies when random below 150 is below X.
+
+So who has 125 hit points left cannot be killed that way.
+
+### Harm
+
+`0041ba50` takes the harm off: The Defender takes a fifth less and The Protector a tenth.
+Resistance is not asked for a blow. At 0 hit points the creature dies; there is no state in
+between. The Angel stops at 1.
+
+### The wait after an attack
+
+A member waits for the time between two blows of [the sheet](character-growth.md#what-the-attributes-give)
+with what the gear adds; the heraldries, status 12 (a quarter) and status 7 (half) take
+their shares off one after the other, and 200 ms are left at the least. A bow adds 1,166 or
+700 ms, a throw 600, a magic weapon its time of use.
+
+A creature waits 500 ms + field 0x128 of its record for a blow, 1,166 + that for a missile.
+
+### The flinch
+
+Harm makes its target reel, and that breaks off a spell. Not within three seconds of the
+last time when the harm is small (not above random below the hit points left, + 2). Iron
+Will takes random below the skill + 2 off first. The time grows with how often the harm can
+be divided by 3, from 100 ms to 1.5 seconds. A big creature takes no notice of less than 5
+to 9, and its own blows always get through.
+
+### The push
+
+A blow pushes its target away by 128 × the harm + 3,072 for a member, or 1,536 for a
+creature, 5,120 at the most. A big attacker pushes harder, a big target moves less, down to a
+sixteenth. **An attacker whose record has the flag `0x4000` pushes nobody**. The records that
+[a blast](event-instructions.md#a-blast) does not move are not pushed by a blow either.
+
+### Harm round a point
+
+Traps, spells and what burns on the ground: whole within an inner radius, then straight down
+to 0 at the outer one, with a roll for each target. A shield that faces the point blocks it,
+but for poison and gas. Then the resistance:
+
+1. R is the target's number for the type. A member adds [its heraldries](character-growth.md#the-heraldries),
+   100 at the most.
+2. Status 12 adds 30. A ward (statuses 16, 24, 25 and 26) makes it 90 + random below 20 at the
+   least, less random below 10 × Spellfire of the attacker.
+3. At 100 nothing gets through.
+4. For a condition, not for harm: − random below the attacker's level + random below the
+   target's.
+5. R is 95 at the most, and R / 2 + random below R / 2 percent come off.
+
+So 40 % of resistance takes off 20 to 39 %. **Drain Life** gives a member back 1 + random
+below the skill, a third of the harm + 1 at the most, with a chance of 10 + skill × harm
+percent. It works here and never with a blow.
+
+### Wear
+
+- **Armour** wears half the times that it is struck, one piece of it: the torso 35 %, the
+  legs, the shoulders and the helmet 15 each, the gloves 10, the boots and the belt 5.
+- **A shield** wears when the harm that it blocked is above its rating.
+- What has no durability left breaks. **Weapons never wear.**
+
+## The Steam release
+
+The levels decide who hits, there are misses and dodges, and armour takes harm off.
+
+### Who hits
+
+Two numbers are drawn. La and Ld are the levels of the attacker and the target, and
+G = (La − Ld) + 10 × ((La − Ld) / 3).
+
+1. **Miss**: 100 − (B + G + 0.2 × (Dexterity + skill + S) / (1 + (La − 1) / 100)) percent, from
+   0 to 95. B is 90; with the [difficulty](statuses.md#the-strength-of-a-creature) q above 1 it
+   is 90 − 5 × q for a member and 90 + 5 × q for a creature that strikes one. A blow under
+   status 1, 4, 11, 21 or 22 never misses.
+2. **Parry**: (Parry + half the skill with the weapon in hand) / (1 + Ld / 10) − G / 5. Only a member
+   that has the skill.
+3. **Dodge**: 0.2 × Agility / (1 + (Ld − 1) / 100) − G / 5 + what the gear adds + the heraldries + 5 with
+   status 12.
+
+The second number is set against the parry, and then against parry and dodge together. Who is
+asleep, held, of stone or blind does neither.
+
+S is the sum of the Collector's Edition but for this:
+
+| What | S in Steam |
+|---|---|
+| Axe | +2 for a Dwarf, nothing for others |
+| Weapon made against the target's type | +10 |
+| Attacker blind; afraid | −20; −5 |
+| Target asleep, held or of stone | +20 |
+| The weapon's skill | Not in S: it has its own term above |
+
+**Sneaking** is a status there (2), which any attack ends. Such an attack has S + 2 + Sneak and
+damage + 100 + 5 × Sneak %, and from behind + Backstab and + 25 + 10 × Backstab %.
+
+### The harm of a blow
+
+1. The roll of the weapon, less when it is worn: r × condition / durability + 1.
+2. + Strength / 10 × Q − Q, Q being the quality of the weapon. This is all that Strength does.
+   A strike spell puts [its own roll](spells.md#in-the-steam-release) in place of these two.
+3. The damage in percent: the style, sneaking, the heraldries, the gear, status 12 (+35) and
+   status 3 (+100).
+4. Kung Fu as in the Collector's Edition; twice for a weapon made against the type.
+5. **Critical**: twice the harm, with 3 % and a seventh of the Dexterity.
+6. A creature's harm on a member × q above 1.
+7. **The shield**: blocked whole with 10 × (its condition / 10 + 1) %, a tenth of the condition in
+   percent; else with 40 + 10 × its rating %; else up to that share comes off.
+8. **Armour**: T / (1 + Ld / 10) / (1 + Q / 10) − G percent, from 0 to 75, with T the armour and
+   the skill for its kind, changed by the accuracy of the weapon, and Q the quality of the
+   pieces. When nothing came off, 1 less half the time.
+
+The harm of spells and of what burns goes through the armour as well.
+
+A missile does (1 + La / 10) times its roll, and a shield always stops it.
+
+### What a hit may add in Steam
+
+The weapon's effects are those of the Collector's Edition. Of the skills, k being the level
+and c the chance of the weapon's own effect:
+
+| Skill | Chance, % | Does |
+|---|---|---|
+| Bleeding Wound | c + 3 × k + 5, 50 at the most | Bleeds |
+| Dragonfire | 3 × k + 5, 50 at the most | Burns, in place of bleeding |
+| Stun | c + 3 × k + 5, 50 at the most | Stuns for up to 5 seconds |
+| Terror | c + 3 × k + 5 | Fear for 8 to 15 seconds |
+| Entangle | c + 2 × k + 8 | Vines, 5 seconds or more |
+| Twisted Master | 2 × k + 8, 50 at the most | A creature fights for the member, 15 seconds |
+| Seduction | 2 × k + 8, 50 at the most | Charms, and draws the others' hate, 10 seconds |
+| Phantasm | 3 × k + 5, 50 at the most | The member is faint for 3 seconds |
+| Whirlwind | 3 × k + 5, 50 at the most | The member is fast for 5 seconds |
+| Cripple | 2 × k + 5 or 3 × k + 5 | One of seven at random: bleeding, fear, stun, weak, slow, blind, a killing blow |
+| Divine Mend | 10 + k × the harm | Gives back up to a third of the harm |
+| Lethal Strike, Hawkeye | 2 × k + 8, 35 at the most | The killing blow of the Collector's Edition |
+
+What holds a member lasts 8 seconds at the most, half as long for each hold within the last
+20 seconds, and does nothing after three.
+
+### Other rules in Steam
+
+- **The flinch** asks for harm above a twentieth of the most hit points. A spell that is being
+  cast is not lost: harm puts it off by up to 30 % of its time, then 20, then 10.
+- **Weapons wear** from level 5 on, and so does armour, which then gives less with its
+  condition. At 0 a piece stays and does nothing.
+- The push is the same.
+
+## Oddities of the original
+
+- Collector's Edition: **a much stronger attacker hits less often**, by the second step of the
+  chance. A member with an attack of 200 against an armour of 20 gets through two times in
+  three, and one with 260 one time in twenty.
+- Collector's Edition: one number serves for the parry and the armour.
+- Collector's Edition: Backstab does nothing without Sneak, and Drain Life nothing with a blow.
+- Collector's Edition: the skills of a trap's missile are read from the memory before the
+  first member.
+- Both: a trap's missile is always blocked by a raised shield, whatever way the shield faces.
+- Steam: the sheet shows a critical bonus of the gear (0xE8 of the item) that the blow never
+  reads, and nothing reads the power bonus (0xEA).
+- Steam: Kung Fu counts twice for the hit.
+
+## Open points
+
+- How long each style of a blow takes, and which stance goes with which pair of weapons.
+- What sets the object flags `0x8000` and `0x9000`: the first gives an attacker S −5, and who has either of
+  the second's is not pushed and does not reel. In the air, by the look of it.
+- In the Steam release, the range of a missile's speed and whether it learns that it hit.
+
+## What the code here does
+
+`odl::rules::collectors::chance_to_hit` is the chance above. The rest waits for fights in the
+engine.

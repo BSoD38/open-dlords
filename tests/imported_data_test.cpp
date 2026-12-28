@@ -1,6 +1,8 @@
 #include "byte_builder.h"
 #include "encounter_code.h"
+#include "character_rules_data.h"
 #include "scene_rules_data.h"
+#include "spell_data.h"
 
 #include "engine/data/action_table.h"
 #include "engine/data/attachment_table.h"
@@ -1503,6 +1505,95 @@ TEST_CASE("SceneRules file") {
         refused([](SceneRules& r) { r.chess.squares[3][3].y = std::numeric_limits<float>::infinity(); },
                 "scene rules: a place of the chessmen that makes no sense");
         refused([](SceneRules& r) { r.pools.resize(257, r.pools[0]); }, "scene rules: a table with too many rows");
+    }
+}
+
+TEST_CASE("CharacterRules file") {
+    using odl::data::CharacterRules;
+    auto rules = test_character_rules();
+    rules.source = {97531, 0x0F1E2D3C4B5A6978ULL};
+    const auto file = rules.serialize();
+
+    SUBCASE("survives a round trip") {
+        CHECK(CharacterRules::parse(file) == rules);
+        const auto steam = test_character_rules(true);
+        CHECK(CharacterRules::parse(steam.serialize()) == steam);
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(CharacterRules::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(CharacterRules::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(CharacterRules::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(CharacterRules::parse(longer), "character rules: more data than the tables take",
+                             FormatError);
+    }
+    SUBCASE("holds only tables that make sense") {
+        const auto refused = [&](auto change, const char* why) {
+            auto senseless = rules;
+            change(senseless);
+            CHECK_THROWS_WITH_AS(senseless.serialize(), why, FormatError);
+        };
+        refused([](CharacterRules& r) { r.classes.resize(65); }, "character rules: too many skills or classes");
+        refused([](CharacterRules& r) { r.skills[2].price_factor = 0; }, "character rules: a skill that makes no sense");
+        refused([](CharacterRules& r) { r.skills[2].required_skill = 18; },
+                "character rules: a skill that makes no sense");
+        refused([](CharacterRules& r) { r.skills[2] = {1.0F, 3, 1}; },
+                "character rules: skills that build on each other in a ring");
+        refused([](CharacterRules& r) { r.skill_order[0] = 1; },
+                "character rules: a list of skills that does not name each once");
+        refused([](CharacterRules& r) { r.classes[2].skills.push_back(18); },
+                "character rules: a class with a skill that makes no sense");
+    }
+}
+
+TEST_CASE("SpellTable file") {
+    using odl::data::Spell;
+    using odl::data::SpellTable;
+    auto table = test_spells();
+    table.source = {1234, 0x1122334455667788ULL};
+    const auto file = table.serialize();
+
+    SUBCASE("survives a round trip and finds a spell by its number") {
+        CHECK(SpellTable::parse(file) == table);
+        const auto steam = test_spells(true);
+        CHECK(SpellTable::parse(steam.serialize()) == steam);
+        REQUIRE(table.find(60) != nullptr);
+        CHECK(*table.find(60) == table.spells[0]);
+        CHECK(table.find(200) == nullptr);
+    }
+    SUBCASE("rejects other files, other versions and wrong sizes") {
+        auto wrong_magic = file;
+        wrong_magic[3] = std::byte{'X'};
+        CHECK_THROWS_AS(SpellTable::parse(wrong_magic), FormatError);
+        auto wrong_version = file;
+        wrong_version[4] = std::byte{99};
+        CHECK_THROWS_AS(SpellTable::parse(wrong_version), FormatError);
+        auto truncated = file;
+        truncated.pop_back();
+        CHECK_THROWS_AS(SpellTable::parse(truncated), FormatError);
+        auto longer = file;
+        longer.push_back(std::byte{0});
+        CHECK_THROWS_WITH_AS(SpellTable::parse(longer), "spells: more data than the tables take", FormatError);
+    }
+    SUBCASE("holds only tables that make sense") {
+        const auto refused = [&](auto change, const char* why) {
+            auto senseless = table;
+            change(senseless);
+            CHECK_THROWS_WITH_AS(senseless.serialize(), why, FormatError);
+        };
+        refused([](SpellTable& t) { t.stones.resize(257, t.stones[0]); }, "spells: a table with too many rows");
+        refused([](SpellTable& t) { t.spells[3].purpose = static_cast<Spell::Purpose>(1); },
+                "spells: a spell that makes no sense");
+        refused([](SpellTable& t) { t.spells[3].number = t.spells[4].number; }, "spells: two spells of one number");
+        refused([](SpellTable& t) { t.reagents[0].spell = 200; }, "spells: what a spell is made of makes no sense");
+        refused([](SpellTable& t) { t.stones[0].parts.clear(); }, "spells: what a spell is made of makes no sense");
     }
 }
 

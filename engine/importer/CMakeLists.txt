@@ -5,6 +5,7 @@ odl_module(importer
         attachment_extraction.cpp
         body_extraction.cpp
         body_texture_extraction.cpp
+        character_rules_extraction.cpp
         code.cpp
         code_search.cpp
         effect_extraction.cpp
@@ -21,6 +22,7 @@ odl_module(importer
         segment_extraction.cpp
         settings_import.cpp
         sky_model_extraction.cpp
+        spell_extraction.cpp
         sprite_extraction.cpp
         texture_extraction.cpp
         x86_decode.cpp

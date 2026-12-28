@@ -241,7 +241,8 @@ The outcome goes to the host with the object, the effect and the lockpick that w
 A trap that goes off (`0053c0e0`) launches [a missile with a spell of its
 effect](effect-launching.md#props-and-places) at the member, from 512 units above the
 prop. The spell is cast at the level of the record, 1 at the least, which the missile
-carries as a negative number; what a spell makes of it is with the formulas. The trap
+carries as a negative number. The spell makes nothing of it: its harm and its times are
+[those of the spell's own level](spells.md#how-a-spell-grows) (`0041c680`, `0041c980`). The trap
 stays armed.
 
 A record that wears out is dealt with when it goes off by outcome 2 with a count above

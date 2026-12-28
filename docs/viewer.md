@@ -626,7 +626,7 @@ looks at, or on the nearest one when it looks at none: `--launch 50` puts the ri
 status on it, `--launch 30` the vines about its feet, and `--launch 32` sends a swarm at it
 from the camera. The effect is at the socket where the game puts the effect of a status:
 over the head, on the right hand, at the shield or on the chest
-([systems/effect-launching.md](systems/effect-launching.md#statuses-and-types-of-harm)). It
+([systems/effect-launching.md](systems/effect-launching.md#statuses-and-conditions)). It
 goes with the creature, and one that the game holds for as long as a status lasts stays
 until the creature dies. Where there is no creature these kinds stand where a kind that
 stays is put. [The bubbles](systems/effect-drawing.md#bubbles) of kind 43 show only under

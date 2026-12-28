@@ -175,7 +175,7 @@ for messages and trade.
 | `setpcdata(who)(field)(v)` | Changes a character: field 1 hit points by `v` (0 restores them fully), 2 maximum hit points, 3 raises attribute `v` by 1, 4 lowers attribute `v` by 1, 5 grants heraldry `v`, 6 removes heraldry `v`, 9 raises skill `v` by one level. `who` −2 is the NPC itself, which is how scripts heal their NPC; −4 is the current party member with attribute gains of 5 instead of 1. Scripts only ever change attribute 5 |
 | `setclass(slot)(class)` | Gives the class if the slot is empty or holds that class as a pending quest. Steam also hands out an ability item for classes 1–4 |
 | `questclass(slot)(class)` | Marks the class as pending in an empty slot |
-| `heraldry(n)` | Opens the screen where the player picks a new heraldry (`004aa9a0`, `004e8380`; Steam `004c4c10`). Nothing reads `n`, which is 1 or 2 in scripts |
+| `heraldry(n)` | Opens the screen where the player picks a new heraldry (`004aa9a0`, `004e8380`; Steam `004c4c10`). `n`, 1 or 2 in scripts, is the rank of [the offer](character-growth.md#the-heraldries) (`004d8840`, Steam `004f4a10`) |
 | `jailhouse(n)` | [Nothing](#what-has-no-effect) |
 
 ### Trade and training
@@ -216,7 +216,7 @@ for messages and trade.
 
 ### What has no effect
 
-Four things that scripts ask for lead nowhere in the Collector's Edition:
+Three things that scripts ask for lead nowhere in the Collector's Edition:
 
 - **Training.** Fourteen scripts fill the list, each with 1002, 1006, 1008, 1011 and 1013 and
   with numbers that look like a price of 100 to 200 and a limit of 10, and ask for the
@@ -233,7 +233,6 @@ Four things that scripts ask for lead nowhere in the Collector's Edition:
   place, known and told of (`00461180`, Steam `00477570`), and in the Collector's Edition
   coming within 32 pixels of one sets the first and clears the second (`00461410`). Neither
   release reads the names or draws a mark.
-- **The number of `heraldry`**, as above.
 
 ## Expression functions
 
@@ -272,8 +271,8 @@ Four things that scripts ask for lead nowhere in the Collector's Edition:
 Found by comparing the interpreter, the evaluator and the per-update driver of both
 executables, and the routines behind the instructions for messages, screens, props and the
 end of a conversation. Those that the scripts share with the rest of the game, which hand
-over items, experience, harm and spells, are with [the
-formulas](../roadmap.md#phase-2-reverse-engineer-the-logic).
+over items, experience, harm and spells, are with [growth](character-growth.md),
+[combat](combat.md) and [spells](spells.md).
 
 Rules that differ, and that a reimplementation has to switch with the rule set:
 

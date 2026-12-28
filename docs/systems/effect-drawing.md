@@ -432,7 +432,7 @@ table](../formats/effect-table.md#the-models), at a scale of the kind:
 All but kind 106 are on a creature and go with it every frame (`005205e0`, `005209c0`). The
 effect has the creature, and with it one of the
 [sockets](../formats/attachment-table.md#sockets) of its body if [what launched
-it](effect-launching.md#statuses-and-types-of-harm) names one. The model is where the socket
+it](effect-launching.md#statuses-and-conditions) names one. The model is where the socket
 is, or at the creature's position without one, and turned about the vertical as the creature
 is. Where a socket is (`0051f1b0`):
 
@@ -449,10 +449,10 @@ effect has two seconds left at the most, and fades out evenly over them.
 
 - A status is a bit of one word of the creature (at 0x350), bit 9 for status 9. Each of
   these kinds asks for the bit of the status that [launches
-  it](effect-launching.md#statuses-and-types-of-harm), kind 77 for either of statuses 3
+  it](effect-launching.md#statuses-and-conditions), kind 77 for either of statuses 3
   and 4, and kind 38 for status 29 alone. Status 28 launches kind 38 as well and does not
   give status 29, so under status 28 alone that model fades out from the start.
-- Kinds 10, 12, 16, 18 and 30 go with a type of harm: types 2, 0, 1, 8 and 13. The creature
+- Kinds 10, 12, 16, 18 and 30 go with a [condition](statuses.md#the-conditions): 2, 0, 1, 8 and 13. The creature
   keeps a number for each of sixteen types, four bytes each from 0x394, and the kind stays
   while the number of its type is above zero. For these five the number is the time that
   the harm has left, in milliseconds.
@@ -893,8 +893,6 @@ What is not done:
   where others of them were.
 - How fast the original ran on the machines of its day, which is what its particles were
   tuned at.
-- What each of the sixteen types of harm is called and does in a fight, which belongs with
-  the formulas of [Phase 2](../roadmap.md).
 - What a kind of effect is for that [nothing
   launches](effect-launching.md#the-kinds-that-nothing-launches), kinds 39 and 51 to 55
   among them.

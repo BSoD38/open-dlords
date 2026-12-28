@@ -280,7 +280,12 @@
       that makes them ([systems/random-encounters.md](systems/random-encounters.md),
       [formats/encounter-table.md](formats/encounter-table.md); when the game decides on
       one is in [formats/segment-table.md](formats/segment-table.md#the-random-encounters))
-- [ ] Combat, spell, skill and levelling formulas of both releases, as two rulesets
+- [x] Combat, spell, skill and levelling formulas of both releases, as two rulesets:
+      [systems/character-growth.md](systems/character-growth.md),
+      [systems/combat.md](systems/combat.md), [systems/spells.md](systems/spells.md) and
+      [systems/statuses.md](systems/statuses.md), with the tables of the races, the skills,
+      the classes and the spells imported
+      ([formats/character-tables.md](formats/character-tables.md))
 - [ ] Save game format
 - [ ] Behaviour comparison against the original running under Wine
 
@@ -345,12 +350,27 @@
       that the Steam release put right: a trap that the member opens by the automatic
       attempt still goes off in the Collector's Edition, where the Steam release's forced
       trap does not ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)).
+      From the formulas, all read from the code and still to be seen in the running game:
+      an attacker much stronger than the armour hits less and less often, and one number
+      decides both the parry and the armour
+      ([systems/combat.md](systems/combat.md#oddities-of-the-original)); a level waits for
+      the character page to be opened
+      ([systems/character-growth.md](systems/character-growth.md#oddities-of-the-original));
+      healing saves up while nothing is missing, and blindness never ends by itself
+      ([systems/statuses.md](systems/statuses.md#oddities-of-the-original)); 33 spells take
+      their charge and do nothing, and Unpetrify does not cure stone
+      ([systems/spells.md](systems/spells.md#oddities-of-the-original)).
       Of the second kind so far: the door that crushes again and again, below. To weigh of
       that kind, read from the code and still to be seen in the running game: a blast that
       pushes less far at a higher frame rate
       ([systems/event-instructions.md](systems/event-instructions.md#a-blast)), and the Totem
       of the Tree, which its event may no longer find once the party was away
-      ([systems/event-instructions.md](systems/event-instructions.md#items))
+      ([systems/event-instructions.md](systems/event-instructions.md#items)). What the Steam
+      release alone has wrong goes with these: Divine Aura used up by a single slowness or
+      fire, mana and healing that come back faster at a low rate than at a higher one, and
+      two bonuses of gear that it shows and never reads
+      ([systems/statuses.md](systems/statuses.md#oddities-of-the-original),
+      [systems/combat.md](systems/combat.md#oddities-of-the-original))
 - [ ] A view distance on the overworld longer than the game's, off unless the player asks
       for it: the viewer can already draw the ground and the water to any distance, with the
       fog stretched as far

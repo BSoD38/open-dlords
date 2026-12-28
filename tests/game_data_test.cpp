@@ -11,7 +11,9 @@
 #include "engine/data/body_table.h"
 #include "engine/data/effect_table.h"
 #include "engine/data/encounter_table.h"
+#include "engine/data/character_rules.h"
 #include "engine/data/scene_rules.h"
+#include "engine/data/spell_table.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/model_table.h"
@@ -2079,6 +2081,58 @@ RELEASE_TEST_CASE("game data: the imported scene rules have the rows that the tr
         CHECK(fires == std::set<std::int32_t>{1, 3, 4, 5});
         CHECK(beams == std::set<std::int32_t>{0, 1});
         CHECK(sounds == std::set<std::int32_t>{0, 1, 2, 3, 4, 5, 34});
+    }
+}
+
+RELEASE_TEST_CASE("game data: the imported skills and spells are the ones that items and monsters name") {
+    using odl::data::CharacterRules;
+    using odl::data::ItemRecord;
+    using odl::data::ItemTable;
+    using odl::data::SpellRecipe;
+    using odl::data::SpellTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto imported = imported_from(root);
+        const auto rules = CharacterRules::parse(read_file(imported / CharacterRules::file_name));
+        const auto spells = SpellTable::parse(read_file(imported / SpellTable::file_name));
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        CHECK(rules.skills.size() == (steam ? 57 : 45));
+        CHECK(rules.classes.size() == (steam ? 43 : 35));
+        CHECK(spells.spells.size() == (steam ? 145 : 141));
+        CHECK(spells.reagents.size() == (steam ? 27 : 36));
+        CHECK(spells.stones.size() == (steam ? 0 : 24));
+
+        const auto asks = std::count_if(rules.classes.begin(), rules.classes.end(), [](const auto& each) {
+            return !each.least_skills.empty();
+        });
+        CHECK(asks == (steam ? 0 : 30));
+
+        for (std::size_t number = 1; number <= items.count(); ++number) {
+            CAPTURE(number);
+            const auto& item = items.item(number);
+            CHECK(item.skill < rules.skills.size());
+            if (item.use_effect == ItemRecord::AttackSpell || item.use_effect == ItemRecord::EnchantHeldWeapon ||
+                item.use_effect == ItemRecord::OtherSpell) {
+                CHECK(spells.find(item.use_parameter) != nullptr);
+            }
+        }
+        const auto are_made_by = [&](const std::vector<SpellRecipe>& recipes, ItemRecord::Category category) {
+            return std::all_of(recipes.begin(), recipes.end(), [&](const SpellRecipe& recipe) {
+                const auto& item = items.item(recipe.item);
+                return item.category == category && item.use_parameter == recipe.spell;
+            });
+        };
+        CHECK(are_made_by(spells.reagents, ItemRecord::NetherSpell));
+        CHECK(are_made_by(spells.stones, ItemRecord::RuneSpell));
+
+        const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
+        for (std::size_t number = 1; number <= monsters.count(); ++number) {
+            CAPTURE(number);
+            for (const auto spell : MonsterRecord::parse(monsters.record(number)).spells) {
+                CHECK(spells.find(spell) != nullptr);
+            }
+        }
     }
 }
 

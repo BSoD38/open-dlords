@@ -213,7 +213,7 @@ best witness, because it prints most fields next to a label.
 | 0x6E | u16 | Strength the item requires | code |
 | 0x72 | u16 | Ammunition kind the weapon uses up: 0 none, 1 arrows, 4 magic charges | code |
 | 0x74 | u16 | Item number of the arrow a bow fires. The bow's tooltip shows that arrow's damage and effects | code |
-| 0x76 | u16 | Accuracy, 0 to 8, on weapons and ammunition. Counted twice in the attacker's total of the [hit roll](#the-hit-roll), in melee and for missiles | code |
+| 0x76 | u16 | Accuracy, 0 to 8, on weapons and ammunition. Counted twice in the attacker's total of the [hit roll](../systems/combat.md#the-chance-to-hit), in melee and for missiles | code |
 | 0x7A | 3 × u32 | Damage as a roll: count, sides, base. Rolled by the routine that rolls [treasure](../systems/treasure.md) | code |
 | 0x86 | u32 | [Attack flags](#attack-flags) | code |
 | 0x8A | 4 × {u16, u16, u16} | Effects on a hit: effect, chance in percent, strength | code |
@@ -235,7 +235,8 @@ The bytes not listed are zero in every item of both releases.
 
 ### Requirements
 
-An item that asks for more than its wearer has is not refused. The shortfall in Strength
+In the Collector's Edition an item that asks for more than its wearer has is not refused, and
+in the Steam release nothing reads what it asks for. The shortfall in Strength
 (0x6E) and in skill level (0x6C), plus 5 or 10 when a skill that this one builds on is
 missing, becomes a penalty: it is taken off strike and parry, and 25 times it is added to
 the attack delay.
@@ -255,24 +256,13 @@ the attack delay.
 
 The Steam Edition has no item with 5, 6 or 8.
 
-### The hit roll
-
-Melee and missile attacks share one routine (`1.5C` `00426cb0`) that turns the attacker's
-total A and the defender's total D into a chance to hit in percent:
-
-- 50 + (A − D) / 2;
-- when A is larger than D, plus A / 100 × (100 − that chance) × (1 − D / A);
-- clamped to the range 5 to 95.
-
-A roll from 0 to 99 above the chance is a miss. The weapon's accuracy at 0x76 enters A twice.
-
 ### Regeneration
 
-A character heals one point of health every 10 − 0.05 × an attribute seconds, at least
-every 0.05 seconds. Items shorten that: an interval of *a* seconds combined with one of *b*
-gives *a* × *b* / (*a* + *b*), first among the items worn and then with the natural interval.
-The combined interval of the items is never less than 50 ms. Which attribute counts was not
-read.
+In the Collector's Edition items shorten the time in which a member
+[heals by itself](../systems/statuses.md#healing-by-itself): an interval of *a* seconds
+combined with one of *b* gives *a* × *b* / (*a* + *b*), first among the items worn and then
+with the natural interval. The combined interval of the items is never less than 50 ms. The
+Steam release takes the number for a factor instead.
 
 ### Fields only the Steam record has
 
@@ -323,7 +313,7 @@ Bits of the u32 at 0x86.
 | Bit | Meaning |
 |---|---|
 | 0x4 | A bite or a sting. The routine that starts an attack (`1.5C` `0042cbb0`) picks the movement of some kinds of creature by it. Set on 26 natural attacks |
-| 0x8 | A claw: as 0x4. Set on 17 natural attacks |
+| 0x8 | A claw: as 0x4, and the blow of [some bodies](../systems/combat.md#what-a-hit-may-add) carries an effect of its own. Set on 17 natural attacks |
 | 0x100 | Axe. A Dwarf wielding one gets +1 strike and 10 points more damage percentage; any other player character gets −2 strike. Set on 16 weapons |
 
 ## Categories
@@ -429,7 +419,6 @@ item quality are all new in this release.
   the tests of the flags were read and agree; the rest relies on the two builders storing
   the same fields.
 - Not decoded: what the middle distance at 0x52 and the flags 0x1000 and 0x2000 were meant
-  for, since nothing reads them; what a duplicate item instance is for; and the attribute
-  behind natural healing.
+  for, since nothing reads them; and what a duplicate item instance is for.
 - A record in `items.odl` has a fixed set of fields. Mods will need a way to override single
   fields of single items without replacing the file.

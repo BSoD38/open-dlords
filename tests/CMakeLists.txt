@@ -50,6 +50,7 @@ add_executable(odl_tests
     model_playback_test.cpp
     model_test.cpp
     npc_script_test.cpp
+    rules_test.cpp
     image_test.cpp
     scene_test.cpp
     segment_test.cpp
@@ -65,7 +66,7 @@ add_executable(odl_tests
 )
 target_link_libraries(odl_tests
     PRIVATE odl::assets odl::model odl::level odl::simulation odl::terrain odl::effects odl::sky
-            odl::camera odl::importer odl::data
+            odl::camera odl::importer odl::rules odl::data
             odl::formats doctest::doctest odl_warnings
 )
 

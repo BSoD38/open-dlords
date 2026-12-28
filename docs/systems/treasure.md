@@ -46,10 +46,10 @@ Otherwise it is the first.
 
 ### The better of two
 
-For containers and props, the game first asks whether the party member involved qualifies
-for better loot (`1.5C` `004eb3e0`; the condition itself is not read yet). If so, each item
-entry has one chance in three of being rolled a second time, and the more valuable of the
-two items is kept.
+For containers and props, the game first asks whether the party member involved has the
+heraldry [The Fool of Fortune](character-growth.md#the-heraldries) (`1.5C` `004eb3e0`). If so,
+each item entry has one chance in three of being rolled a second time, and the more valuable
+of the two items is kept.
 
 ## Where treasure is used
 

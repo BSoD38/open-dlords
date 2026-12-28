@@ -173,8 +173,8 @@ the overworld always, elsewhere when a creature of the kind was made before.
 
 - The factor that [scales a monster with the difficulty](../formats/configuration.md#gameoptdat-collectors-edition)
   is raised for the creature by a tenth of a number below the strength plus one
-  (`00603be4`, read by `00492b60`). What it scales belongs with
-  [the formulas](../roadmap.md#phase-2-reverse-engineer-the-logic).
+  (`00603be4`, read by `00492b60`).
+  [What it scales](statuses.md#the-strength-of-a-creature) is on a page of its own.
 - It gets flag `0x4000000`, by which the game counts the creatures made this way, and a
   routine sets it up as one that has noticed the party (`00463880`).
 - On the overworld it joins the list of the overworld's creatures (`00530350`), so that it
@@ -217,9 +217,6 @@ segment (`water_table_of`), and whether a box holds a position (`any_box_holds`)
 
 ## Open points
 
-- The member's number that is divided by 500 (`+0xAD` of its record, 1.5C `0311d8cd`) is
-  taken for its experience. [The formulas](../roadmap.md#phase-2-reverse-engineer-the-logic)
-  settle it.
 - What the routine after the making sets up in a creature (`00463880`) was not read
   further than its calls.
 - Whether the first group of an encounter in a level can stand out of sight of the spot:

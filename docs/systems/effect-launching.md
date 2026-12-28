@@ -24,7 +24,7 @@ effects.
 | Shows the kind for a blow that does not hurt | `00426340` |
 | Puts an effect at a creature's body | `0041b340` |
 | Hurts a creature | `0041ba50` |
-| Hurts a creature with a type of harm | `0041dae0` |
+| Gives a creature a [condition](statuses.md#the-conditions) | `0041dae0` |
 | Gives a creature a status, and puts the effect of one on it | `00451d60`, `00451c40` |
 | Hurts one creature of an area, and all those around a place | `0041cf30`, `0041d300` |
 | Launches an effect for an event or an NPC script | `004545a0` |
@@ -53,8 +53,8 @@ once and, when more than one player is in the game, sends it to the others.
 | Where on the source | `0x40000000` plus a [socket](../formats/attachment-table.md#sockets) of the source's body, `0x20000000` plus the number of an item, 0 or -1 |
 
 The spell is what the effect does where it ends: the routine that [applies a
-spell](#spells) takes it from there. It is the number of a record of the game's table of
-spells, 141 records of 52 bytes that the executable holds, which is not imported yet.
+spell](#spells) takes it from there. It is the number of a record of the game's [table of
+spells](../formats/character-tables.md#spells).
 
 ## Delayed actions
 
@@ -149,15 +149,14 @@ place (`00465740`).
 carries when the missile ends. That routine has a case for each first number too. What it
 shows comes from what it does:
 
-- A spell that gives a status shows [the kind of that status](#statuses-and-types-of-harm).
+- A spell that gives a status shows [the kind of that status](#statuses-and-conditions).
 - A spell that hurts around a place can show kind 102 on each creature that it hurts: the
   two routines that do the hurting show it when their caller asks for it (`0041cf30`,
-  `0041d300`). One case was seen to ask; the others were not followed.
+  `0041d300`). Blast Nova, Fire Nova and Dispel Evil ask.
 - The case for 90 launches kind 62 from the caster at each creature around that it takes
   from (`0041e400`).
 
-Which spell gives which status, and how much it hurts, was not followed: that belongs with
-the rules.
+Which spell gives which status, and how much it hurts, is in [spells.md](spells.md).
 
 ## Weapons and items
 
@@ -191,7 +190,7 @@ and hurts all around (`0042a810`).
 
 **A blow that does not hurt** shows kind 118 (`00426340`): when the creature it lands on
 cannot be hurt, when that creature blocks it with a shield, and when the [hit
-roll](../formats/item-table.md#the-hit-roll) fails. It is shown at the shield, or in front
+roll](combat.md#the-chance-to-hit) fails. It is shown at the shield, or in front
 of the creature at a distance that goes by its kind.
 
 **A hit effect** is shown at the body of the creature that the blow lands on, 512 units
@@ -219,7 +218,7 @@ kinds of creature: once or twice, between 0.75 and 4.03 seconds later. One kind 
 shows kind 120 as it dies (`00419710`). One attack of two kinds of creature queues kind 113
 as it lands.
 
-## Statuses and types of harm
+## Statuses and conditions
 
 Giving a creature a status that it does not have yet puts an effect on it, at a socket of
 its body (`00451d60`): 10, where a helm goes, for statuses 5, 8, 10 and 19, a hand or the
@@ -245,13 +244,13 @@ Status 28 runs on into the case of status 29 in the Collector's Edition and so l
 kind 38 too, which [is kept](effect-drawing.md#models) by status 29 alone. The Steam release
 ends the case: its status 28 launches kind 40 alone (`004667c0`).
 
-The routine that hurts a creature by a type of harm puts a kind on it too (`0041dae0`):
-12 for type 0, 16 for 1, 10 for 2, 18 for 8 and 30 for 13. These sixteen types are a list of
-their own and not the six that a creature
-[resists](../formats/data-tables.md#d6monsdat): the routine that hurts (`0041ddc0`) takes one
-of each. The pairs that were read: harm of types 0, 3, 8 and 13 is rolled against the
-resistance to petrification, type 7 against gas and type 12 against ice (`0041e8c0`,
-`0041f7a0`, `00425250`). The Steam release's routine also launches a kind for type 3
+The routine that gives a creature a [condition](statuses.md#the-conditions) puts a kind on it
+too (`0041dae0`): 12 for condition 0, 16 for 1, 10 for 2, 18 for 8 and 30 for 13.
+The conditions are a list of their own and not the six types that a creature
+[resists](../formats/data-tables.md#d6monsdat): the routine that gives one (`0041ddc0`) takes
+one of each. The pairs that were read: conditions 0, 3, 8 and 13 are rolled against the
+resistance to petrification, 7 against gas and 12 against ice (`0041e8c0`, `0041f7a0`,
+`00425250`). The Steam release's routine also launches a kind for condition 3
 (`00429c70`).
 
 ## Props and places
@@ -316,8 +315,8 @@ commands](npc-scripts.md). Every script of the game that does names kind 123.
 
 | Kinds | Launched by |
 |---|---|
-| 1, 6, 13 to 15, 17, 37, 38, 40, 44, 46 to 50, 77 | [A status](#statuses-and-types-of-harm) |
-| 10, 12, 16, 18, 30 | [A type of harm](#statuses-and-types-of-harm) |
+| 1, 6, 13 to 15, 17, 37, 38, 40, 44, 46 to 50, 77 | [A status](#statuses-and-conditions) |
+| 10, 12, 16, 18, 30 | [A condition](#statuses-and-conditions) |
 | 21 | [One item in one creature's hand](#weapons-and-items) |
 | 23, 26 to 29, 32, 34, 36, 41, 42, 67, 69, 88 to 91, 93, 94, 105, 117, 133 | [A spell](#spells) |
 | 24, 31, 35, 92, 126, 137 | A spell, and [a weapon that shoots magic](#weapons-and-items) |
@@ -356,8 +355,6 @@ nothing in the game starts it. An event or a script could name any of them.
 ## Not read
 
 - The code of the Steam Edition, which has more spells and its class abilities.
-- Which spell gives which status, what each spell does where it lands, and which of them
-  ask for kind 102.
 - The numbers that a weapon that shoots magic is given, and where the number of a hit
   effect comes from in each case.
 - The sounds that go with the effects.
