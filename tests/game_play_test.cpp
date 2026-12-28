@@ -529,6 +529,117 @@ RELEASE_TEST_CASE("game data: in the play scene the gate of the sewer goes up wh
     }
 }
 
+RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messenger to the attack of the goblins "
+                  "with nothing but running and talking") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
+        const auto with_object = [&](std::uint32_t object) {
+            const auto actors = there().actors();
+            const auto found = std::ranges::find(actors, object, [](const auto& actor) { return actor.creature.object; });
+            REQUIRE(found != actors.end());
+            return found;
+        };
+        const auto with_script = [&](std::int32_t script) {
+            const auto actors = there().actors();
+            const auto found = std::ranges::find_if(actors, [&](const auto& actor) {
+                return actor.life.script() != nullptr && actor.life.script()->number() == script;
+            });
+            REQUIRE(found != actors.end());
+            return found;
+        };
+        const auto flag_is_set = [&](std::int32_t number) {
+            const auto flags = play->save().flags;
+            return std::ranges::find(flags, data::Save::Flag{0, number, 1}) != flags.end();
+        };
+        const auto away_from = [&](const formats::Vec3& place) {
+            const auto feet = play->leader().movement.feet();
+            return std::hypot(place.x - feet.x, place.z - feet.z);
+        };
+        const auto wait = [&](float seconds) {
+            for (int i = 0; i < static_cast<int>(seconds * 60.0F); ++i) {
+                play->advance(frame, {});
+            }
+        };
+        const auto run_towards = [&](const formats::Vec3& place) {
+            const auto feet = play->leader().movement.feet();
+            const float wanted = std::atan2(place.x - feet.x, place.z - feet.z) * 1024.0F / 6.2831853F;
+            const float turn = std::remainder(wanted - play->leader().movement.heading(), 1024.0F);
+            Controls::Input input;
+            input.steering.turn = std::clamp(turn, -24.0F, 24.0F);
+            input.steering.forward = std::abs(turn) < 96.0F;
+            input.steering.runs = true;
+            play->advance(frame, input);
+        };
+        const auto run_to = [&](const formats::Vec3& place, float near, float seconds) {
+            for (int i = 0; i < static_cast<int>(seconds * 60.0F) && away_from(place) > near; ++i) {
+                run_towards(place);
+            }
+            return away_from(place) <= near;
+        };
+
+        REQUIRE(run_to(with_script(37)->life.position(), 1000.0F, 20.0F));
+        play->use_what_is_ahead();
+        wait(0.1F);
+        REQUIRE(play->talk() != nullptr);
+        play->read_on();
+        wait(0.1F);
+        play->ask("Letter");
+        wait(0.1F);
+        play->ask("Letter");
+        wait(0.1F);
+        play->end_talk();
+        CHECK(play->character().carries(120));
+
+        // The guard stands behind the gate of the town, and speaks through it.
+        REQUIRE(run_to(with_script(87)->life.position(), 2200.0F, 60.0F));
+        play->use_what_is_ahead();
+        wait(0.1F);
+        for (int i = 0; i < 10 && play->talk() != nullptr; ++i) {
+            if (play->talk()->more_to_read) {
+                play->read_on();
+            } else {
+                play->end_talk();
+            }
+            wait(0.1F);
+        }
+        wait(0.5F);
+        REQUIRE(flag_is_set(6));
+
+        // The goblin waits for the party at each place that he leads it to, and at the last calls
+        // the others, for whom the gate of the sewer goes up.
+        const auto goblin = with_object(330);
+        const auto gate_is_up = [&] { return there().prop_offset(331) == formats::Vec3{0.0F, 2048.0F, 0.0F}; };
+        for (int i = 0; i < 60 * 60 && there().prop_offset(331) == formats::Vec3{}; ++i) {
+            if (away_from(goblin->life.position()) > 1200.0F) {
+                run_towards(goblin->life.position());
+            } else {
+                play->advance(frame, {});
+            }
+        }
+        CHECK(flag_is_set(7));
+        wait(1.5F);
+        CHECK(gate_is_up());
+        const auto gate_at = 1352257.0F;
+        const auto one_is_out = [&] {
+            return std::ranges::any_of(std::array{333U, 334U, 335U, 336U}, [&](std::uint32_t object) {
+                return with_object(object)->life.position().z > gate_at + 1024.0F;
+            });
+        };
+        CHECK(!one_is_out());
+        for (int i = 0; i < 10 && !one_is_out(); ++i) {
+            wait(1.0F);
+        }
+        CHECK(one_is_out());
+    }
+}
+
 RELEASE_TEST_CASE("game data: the windows over the play scene take the keys while they are open, and give them back") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();

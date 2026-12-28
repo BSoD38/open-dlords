@@ -326,7 +326,9 @@
       ([formats/engine-saves.md](formats/engine-saves.md#the-character-of-a-member))
 - [ ] Script VM, dialogue, quests, inventory. The characters talk with the member that is
       played: messages, topics, items given and taken, quest values
-      ([systems/npc-scripts.md](systems/npc-scripts.md#what-the-code-here-does))
+      ([systems/npc-scripts.md](systems/npc-scripts.md#what-the-code-here-does)). With that the
+      opening runs from the messenger to the sewer under Fargrove; the goblins on the way
+      neither hurt nor can be hurt, as there are no fights yet
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe). Until
       then the game program has [plain windows](systems/party-movement.md#the-windows) for a
       new member, a conversation, the quests and what is carried
