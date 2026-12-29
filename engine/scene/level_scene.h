@@ -53,6 +53,9 @@ public:
     // the scene creates its own. With `state` the level resumes from it, and `doors` is 0.
     void load(assets::Level level, float doors = 0.0F, SegmentLogic* logic = nullptr,
               const data::LevelState* state = nullptr);
+    // Starts the current level again from `state`, with every door shut that it does not mention. The walls and the
+    // models stay loaded. `logic` is as for `load`. The previous logic is not used any more.
+    void restart(SegmentLogic* logic, const data::LevelState* state);
     // Adds the member that the player controls. `feet` is in world units, `style` is how it holds what is in its
     // hands and `dress` is what it is dressed by: see `simulation::Simulation::lead`. To be called once per level,
     // and only with tables and models.
@@ -192,7 +195,9 @@ private:
         bool used = false;
     };
 
-    void load_objects();
+    // Makes the simulation and the objects of the level.
+    void start(float doors, SegmentLogic* logic, const data::LevelState* state);
+    void add_objects();
     // The renderer's index of an item's model, which is loaded when it is first asked for. Empty for one that cannot
     // be shown.
     std::optional<std::size_t> item_model(std::size_t number);
@@ -282,6 +287,10 @@ private:
     std::unordered_map<std::size_t, std::size_t> bare_bodies_;
     std::vector<std::unique_ptr<OwnPose>> own_poses_;
     std::optional<level::MembersDress> leaders_dress_;
+    // The models of everything else. Empty for a level that has not been started.
+    std::unique_ptr<Loading> models_of_objects_;
+    // The props have painted their lights onto the walls.
+    bool walls_painted_ = false;
     // The models that the leader has been drawn with, by the weapon stance that their animations are for.
     std::map<std::uint8_t, std::unique_ptr<Loading>> leaders_models_;
 

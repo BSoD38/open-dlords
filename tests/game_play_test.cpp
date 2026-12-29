@@ -1202,6 +1202,69 @@ RELEASE_TEST_CASE("game data: in the play scene a member breaks one crate as it 
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene a game loaded on the map it was saved on is as one started from it") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto drawn = [&](Play& play) {
+            return target
+                .render([&](VkCommandBuffer commands, VkExtent2D extent) { play.draw(commands, extent); },
+                        play.clear_colour())
+                .rgba;
+        };
+        for (const auto& level : {std::optional<std::string>("INTERIOR_AGUSTUS08"), std::optional<std::string>()}) {
+            CAPTURE(level.value_or("the overworld"));
+            Start start;
+            start.level = level;
+            const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
+            if (level) {
+                constexpr std::uint32_t crate = 40;
+                const auto& props = play->level()->props.props;
+                auto before_it = play->save();
+                before_it.members.front().position =
+                    std::ranges::find(props, crate, &level::PlacedProp::object)->position -
+                    formats::Vec3{0.0F, 0.0F, 1500.0F};
+                before_it.members.front().heading = 0.0F;
+                play->load(before_it);
+            }
+            const auto* map = level ? static_cast<const void*>(play->level()) : nullptr;
+            const auto saved = play->save();
+
+            play->use_what_is_ahead();
+            Controls::Input onward;
+            onward.steering.forward = onward.steering.runs = onward.steering.strikes = true;
+            for (int i = 0; i < 120; ++i) {
+                play->advance(frame, onward);
+            }
+            CHECK(play->save() != saved);
+            CHECK(std::as_const(*play).simulation().state().broken.empty() == !level);
+
+            play->load(saved);
+            CHECK((level ? static_cast<const void*>(play->level()) : nullptr) == map);
+            start.save = saved;
+            const auto fresh = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
+            CHECK(play->save() == fresh->save());
+            const auto restarted_picture = drawn(*play);
+            const auto fresh_picture = drawn(*fresh);
+            std::size_t other_pixels = 0;
+            for (std::size_t i = 0; i < fresh_picture.size(); i += 4) {
+                const auto differs = [&](std::size_t channel) {
+                    return std::abs(std::to_integer<int>(restarted_picture[i + channel]) -
+                                    std::to_integer<int>(fresh_picture[i + channel])) > 8;
+                };
+                other_pixels += differs(0) || differs(1) || differs(2) ? 1 : 0;
+            }
+            // The wind in the grass and the flames do not start again.
+            CHECK(other_pixels < fresh_picture.size() / 4 / (level ? 50 : 5));
+            CHECK(graphics->validation_messages() == 0);
+        }
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the overworld and picks up what it held") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();

@@ -56,6 +56,10 @@ public:
     OverworldScene(const OverworldScene&) = delete;
     OverworldScene& operator=(const OverworldScene&) = delete;
 
+    // Starts the overworld again from `state`, or as the game begins. The blocks and the models stay loaded. Requires a
+    // simulation.
+    void restart(const data::SegmentState* state);
+
     // Requests the unloaded blocks within the view distance, the nearest first, unloads those out of range, and takes
     // at most `most` of those that are ready.
     void stream(const glm::dvec3& camera, std::size_t most);
@@ -181,6 +185,8 @@ private:
     Cast populate(const assets::ModelLibrary& models, const data::SegmentState* state);
     void drop(std::uint32_t block);
     void take(terrain::LoadedBlock block, bool in_range);
+    // Shows the placed props, the monsters and the items of a loaded block as the simulation has them.
+    void settle(const terrain::LoadedBlock& block);
     void add_emitters(const terrain::LoadedBlock& block);
     void add_solids(const terrain::LoadedBlock& block);
     std::optional<simulation::SolidProp> solid_of(const terrain::SceneryProp& prop) const;
@@ -193,7 +199,7 @@ private:
     // be shown.
     std::optional<std::size_t> item_model(std::size_t number);
     // Finds the acting monsters among those of a block that has been loaded.
-    void settle(std::uint32_t block, terrain::Monsters monsters);
+    void settle_monsters(std::uint32_t block, terrain::Monsters monsters);
     void show_inhabitants(const glm::dvec3& camera);
     void show_leader();
     // Puts one where it is now, with the ground's shade there. `centre` is that of its bounding
@@ -246,14 +252,9 @@ private:
     terrain::BlockLoader loader_;
     Effects effects_;
     std::map<std::uint32_t, std::vector<effects::Emitters::Id>> block_emitters_;
-    // Those placed by hand on each loaded block, where the block has them.
-    struct Placed {
-        std::vector<terrain::SceneryProp> props;
-        std::vector<terrain::ObjectLight> lights;
-    };
-    std::map<std::uint32_t, Placed> placed_;
-    // The items that each loaded block has from the start.
-    std::map<std::uint32_t, std::vector<terrain::SceneryProp>> placed_items_;
+    // The loaded blocks as their files have them, without what the renderers keep: the meshes, the textures, the
+    // models and the ground cover.
+    std::map<std::uint32_t, terrain::LoadedBlock> blocks_;
     // What `LyingItems::changes` was when the items were last shown.
     std::uint32_t item_changes_ = 0;
     EmittersOfItems emitters_of_items_;

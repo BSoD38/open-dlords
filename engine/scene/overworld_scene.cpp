@@ -187,8 +187,7 @@ void OverworldScene::drop(std::uint32_t block) {
         simulation_->obstacles().drop_props(block);
         simulation_->obstacles().drop_props(block | placed_solids);
     }
-    placed_.erase(block);
-    placed_items_.erase(block);
+    blocks_.erase(block);
     if (const auto dropped = block_emitters_.extract(block)) {
         for (const auto id : dropped.mapped()) {
             effects_.remove_emitter(id);
@@ -236,7 +235,21 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
     const auto corner = corner_of(block.number);
     renderer_.set_block(block.number, {corner.x, 0.0, corner.y}, block.mesh);
     scenery_.set_block(block.number, block.scenery.props, block.scenery.lights);
-    placed_[block.number] = {block.placed.props, block.placed.lights};
+    scenery_.set_cover(block.number, block.cover.sprites);
+    block.mesh = {};
+    block.textures.clear();
+    block.models.clear();
+    block.bodies.clear();
+    block.item_models.clear();
+    block.worn.clear();
+    block.dressed.clear();
+    block.cover = {};
+    block.images.clear();
+    const auto number = block.number;
+    settle(blocks_[number] = std::move(block));
+}
+
+void OverworldScene::settle(const terrain::LoadedBlock& block) {
     if (simulation_) {
         for (const auto& prop : block.placed.props) {
             simulation_->place_prop(prop.object, prop.position);
@@ -248,18 +261,32 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
     }
     show_placed(block.number);
     scenery_.set_monsters(block.number, block.monsters.monsters, block.monsters.pieces, block.monsters.dressed);
-    placed_items_[block.number] = std::move(block.items.items);
     show_items_of(block.number);
-    scenery_.set_cover(block.number, block.cover.sprites);
     add_emitters(block);
     if (simulation_) {
         add_solids(block);
-        settle(block.number, std::move(block.monsters));
+        settle_monsters(block.number, block.monsters);
     }
 }
 
+void OverworldScene::restart(const data::SegmentState* state) {
+    effects_.clear();
+    emitters_of_items_ = {};
+    block_emitters_.clear();
+    leader_.reset();
+    inhabited_.clear();
+    inhabitants_.clear();
+    simulation_.reset();
+    populate(*models_, state);
+    for (const auto& [number, block] : blocks_) {
+        settle(block);
+    }
+    item_changes_ = simulation_->items().changes();
+    show_dropped_items();
+}
+
 void OverworldScene::show_placed(std::uint32_t block) {
-    const auto& placed = placed_.at(block);
+    const auto& placed = blocks_.at(block).placed;
     if (!simulation_) {
         scenery_.set_placed(block, placed.props, placed.lights);
         return;
@@ -285,7 +312,7 @@ void OverworldScene::show_placed(std::uint32_t block) {
 }
 
 void OverworldScene::show_items_of(std::uint32_t block) {
-    auto items = placed_items_.at(block);
+    auto items = blocks_.at(block).items.items;
     if (simulation_) {
         std::erase_if(items, [&](const terrain::SceneryProp& item) {
             return std::ranges::none_of(simulation_->items().all(), [&](const simulation::LyingItems::Item& one) {
@@ -341,8 +368,8 @@ std::vector<OverworldScene::PlacedProp> OverworldScene::usable_props() const {
     if (!simulation_) {
         return usable;
     }
-    for (const auto& [block, placed] : placed_) {
-        for (const auto& prop : placed.props) {
+    for (const auto& [number, block] : blocks_) {
+        for (const auto& prop : block.placed.props) {
             if (simulation_->can_use(prop.object)) {
                 usable.push_back({prop.object, prop.centre + simulation_->prop_offset(prop.object), prop.radius});
             }
@@ -386,7 +413,7 @@ void OverworldScene::add_solids(const terrain::LoadedBlock& block) {
     simulation_->obstacles().set_props(block.number, std::move(solids));
 }
 
-void OverworldScene::settle(std::uint32_t block, terrain::Monsters monsters) {
+void OverworldScene::settle_monsters(std::uint32_t block, terrain::Monsters monsters) {
     bool inhabited = false;
     for (auto& inhabitant : inhabitants_) {
         if (inhabitant.block != block) {
@@ -429,16 +456,16 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
         launch_blow_effects(effects_, *simulation_, surroundings());
         emitters_of_items_.follow(effects_, *simulation_);
         if (const auto changes = simulation_->items().changes(); std::exchange(item_changes_, changes) != changes) {
-            for (const auto& [block, items] : placed_items_) {
-                show_items_of(block);
+            for (const auto& [number, block] : blocks_) {
+                show_items_of(number);
             }
             show_dropped_items();
         }
         const auto walked = simulation_->walked_props();
-        for (const auto& [block, placed] : placed_) {
-            if (std::ranges::find_first_of(placed.props, walked, {}, &terrain::SceneryProp::object) !=
-                placed.props.end()) {
-                show_placed(block);
+        for (const auto& [number, block] : blocks_) {
+            const auto& props = block.placed.props;
+            if (std::ranges::find_first_of(props, walked, {}, &terrain::SceneryProp::object) != props.end()) {
+                show_placed(number);
             }
         }
         show_inhabitants(camera);

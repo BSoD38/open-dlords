@@ -157,6 +157,8 @@ private:
     odl::simulation::SceneEvents* events();
     // Null for a segment that the party has not visited.
     const odl::data::SegmentState* state_of(std::size_t segment) const;
+    const odl::data::LevelState* state_of(const odl::assets::LevelPlace& place) const;
+    std::optional<odl::assets::LevelPlace> party_place() const;
     // The states of the visited segments, with the current segment's state up to date.
     std::vector<odl::data::SegmentState> segments_now() const;
     // Enters a level that the party has not visited since it came to the segment.
@@ -170,6 +172,8 @@ private:
     void travel(const odl::simulation::SceneEvents::Journey& journey);
     // Unloads the current segment and enters `level`, or the overworld without one.
     void change_segment(std::optional<odl::assets::Level> level);
+    // Starts the level or the overworld that the party is in again, from `segments_`.
+    void restart();
     void follow(float seconds, bool holds_the_swing);
     // Takes what the characters have said since the last update.
     void listen(float seconds);
@@ -207,7 +211,7 @@ private:
     // The states of the segments that the party has visited, as it left them.
     std::vector<odl::data::SegmentState> segments_;
     // The logic of the current segment. Empty on the overworld.
-    std::optional<odl::scene::SegmentLogic> logic_;
+    std::unique_ptr<odl::scene::SegmentLogic> logic_;
     // The visited levels of the current segment, keyed by level number.
     std::map<std::size_t, std::unique_ptr<odl::scene::LevelScene>> levels_;
     // The party's current level. Null on the overworld.

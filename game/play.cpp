@@ -138,9 +138,22 @@ const data::SegmentState* Play::state_of(std::size_t segment) const {
     return found != segments_.end() ? &*found : nullptr;
 }
 
+const data::LevelState* Play::state_of(const assets::LevelPlace& place) const {
+    const auto* segment = state_of(place.segment);
+    if (segment == nullptr) {
+        return nullptr;
+    }
+    const auto found = std::ranges::find(segment->levels, place.number, &data::LevelState::number);
+    return found != segment->levels.end() ? &*found : nullptr;
+}
+
+std::optional<assets::LevelPlace> Play::party_place() const {
+    return level_ != nullptr ? level_->level().place : assets::LevelPlace{scene::OverworldScene::segment, 0};
+}
+
 std::vector<data::SegmentState> Play::segments_now() const {
     auto all = segments_;
-    const auto place = level_ != nullptr ? level_->level().place : assets::LevelPlace{scene::OverworldScene::segment, 0};
+    const auto place = party_place();
     if (!place) {
         return all;
     }
@@ -167,19 +180,15 @@ std::vector<data::SegmentState> Play::segments_now() const {
 }
 
 void Play::enter(assets::Level level) {
-    const auto* segment = level.place ? state_of(level.place->segment) : nullptr;
     if (level.place && !logic_) {
-        logic_.emplace(game_.install, level.place->segment, &flags_, segment);
+        logic_ = std::make_unique<scene::SegmentLogic>(game_.install, level.place->segment, &flags_,
+                                                       state_of(level.place->segment));
     }
-    const data::LevelState* state = nullptr;
-    if (segment != nullptr) {
-        const auto found = std::ranges::find(segment->levels, level.place->number, &data::LevelState::number);
-        state = found != segment->levels.end() ? &*found : nullptr;
-    }
+    const auto* state = level.place ? state_of(*level.place) : nullptr;
     auto& scene = levels_[level.place ? level.place->number : 0];
     scene = std::make_unique<scene::LevelScene>(device_, render_pass_, game_.install, &game_.tables, &game_.models);
     scene->hour = hour_;
-    scene->load(std::move(level), 0.0F, logic_ ? &*logic_ : nullptr, state);
+    scene->load(std::move(level), 0.0F, logic_.get(), state);
     scene->simulation().set_blocked_doors_try_again(blocked_doors_try_again_);
     level_ = scene.get();
 }
@@ -285,6 +294,21 @@ void Play::change_segment(std::optional<assets::Level> level) {
     }
 }
 
+void Play::restart() {
+    if (level_ == nullptr) {
+        overworld_->restart(state_of(scene::OverworldScene::segment));
+        overworld_->hour = hour_;
+        return;
+    }
+    const auto place = *level_->level().place;
+    std::erase_if(levels_, [&](const auto& level) { return level.second.get() != level_; });
+    auto logic = std::make_unique<scene::SegmentLogic>(game_.install, place.segment, &flags_, state_of(place.segment));
+    level_->restart(logic.get(), state_of(place));
+    logic_ = std::move(logic);
+    level_->hour = hour_;
+    level_->simulation().set_blocked_doors_try_again(blocked_doors_try_again_);
+}
+
 void Play::travel(const SceneEvents::Journey& journey) {
     const auto& segments = game_.tables.segments.segments;
     const auto segment = static_cast<std::size_t>(journey.segment);
@@ -339,9 +363,15 @@ void Play::load(const data::Save& save) {
     if (save.steam_release != steam_release_) {
         throw std::runtime_error("the saved game is of the other release of the game");
     }
+    const auto& member = save.members.front();
+    auto character = member.character ? *member.character : new_member();
+    const assets::LevelPlace place{save.segment, save.level};
+    // The scenes keep the models of the body that they have been made with.
+    const bool stays = (level_ != nullptr || overworld_) && party_place() == place &&
+                       data::party_body(character.race, character.woman) == leader().body();
     std::optional<assets::Level> level;
-    if (save.level != 0 || save.segment != scene::OverworldScene::segment) {
-        level = game_.levels.load(assets::LevelPlace{save.segment, save.level});
+    if (!stays && place != assets::LevelPlace{scene::OverworldScene::segment, 0}) {
+        level = game_.levels.load(place);
     }
     flags_ = {};
     for (const auto& flag : save.flags) {
@@ -350,9 +380,12 @@ void Play::load(const data::Save& save) {
     segments_ = save.segments;
     hour_ = save.hour;
     swaps_weapons_ = false;
-    const auto& member = save.members.front();
-    character_ = member.character ? *member.character : new_member();
-    change_segment(std::move(level));
+    character_ = std::move(character);
+    if (stays) {
+        restart();
+    } else {
+        change_segment(std::move(level));
+    }
     const bool swims = std::as_const(*this).simulation().paths().liquid_at(member.position) == simulation::Liquid::Water;
     stand({member.position, member.heading, swims}, true);
 }

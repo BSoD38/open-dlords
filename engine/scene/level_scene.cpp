@@ -273,8 +273,10 @@ private:
         };
         const auto carried = level::carried_lights(tables_.prop_lights, prop, kind, bone_position);
         scene_.lights_.insert(scene_.lights_.end(), carried.begin(), carried.end());
-        for (const auto& light : level::wall_lights(tables_.prop_lights, prop, kind, bone_position)) {
-            level::paint(level_.mesh, level_.bsp, light);
+        if (!scene_.walls_painted_) {
+            for (const auto& light : level::wall_lights(tables_.prop_lights, prop, kind, bone_position)) {
+                level::paint(level_.mesh, level_.bsp, light);
+            }
         }
         return level::carried_emitter(tables_.prop_lights, prop, kind, bone_position);
     }
@@ -366,6 +368,30 @@ void LevelScene::load(assets::Level level, float doors, SegmentLogic* logic, con
     if (place) {
         level::mark_heavy(level_.doors, place->segment, place->number);
     }
+    object_renderer_.clear();
+    models_of_objects_.reset();
+    leaders_models_.clear();
+    item_models_.clear();
+    moving_props_.clear();
+    moving_monsters_.clear();
+    animations_.clear();
+    walls_painted_ = false;
+    start(doors, logic, state);
+    walls_painted_ = true;
+    renderer_.load(level_.mesh, level_.textures, level_.water ? &*level_.water : nullptr);
+    level_.textures.clear();
+    has_water_ = level_.water.has_value();
+    level_.water.reset();
+    under_the_sky_ = place && sky::over_level(tables_->segments, place->segment, place->number);
+}
+
+void LevelScene::restart(SegmentLogic* logic, const data::LevelState* state) {
+    simulation_.reset();
+    start(0.0F, logic, state);
+}
+
+void LevelScene::start(float doors, SegmentLogic* logic, const data::LevelState* state) {
+    const auto& place = level_.place;
     own_logic_.reset();
     if (logic == nullptr) {
         logic = &own_logic_.emplace(install_, place ? std::optional(place->segment) : std::nullopt);
@@ -385,30 +411,21 @@ void LevelScene::load(assets::Level level, float doors, SegmentLogic* logic, con
         emitters_of_items_ = {};
     }
     place_level_models();
-    load_objects();
+    add_objects();
     simulation_->settle(seconds_);
     if (effects_) {
         emitters_of_items_.follow(*effects_, *simulation_);
         effects_->advance(Effects::prop_warm_up_seconds, obstacle(), {});
     }
-    renderer_.load(level_.mesh, level_.textures, level_.water ? &*level_.water : nullptr);
-    level_.textures.clear();
-    has_water_ = level_.water.has_value();
-    level_.water.reset();
-    under_the_sky_ = place && sky::over_level(tables_->segments, place->segment, place->number);
 }
 
-void LevelScene::load_objects() {
+void LevelScene::add_objects() {
     objects_.clear();
     lit_objects_.clear();
     first_monster_ = 0;
     end_of_monsters_ = 0;
     first_item_ = 0;
     shown_items_.clear();
-    item_models_.clear();
-    moving_props_.clear();
-    moving_monsters_.clear();
-    animations_.clear();
     placed_props_.clear();
     showable_props_.clear();
     active_props_.clear();
@@ -417,12 +434,13 @@ void LevelScene::load_objects() {
     bare_bodies_.clear();
     own_poses_.clear();
     leaders_dress_.reset();
-    leaders_models_.clear();
-    object_renderer_.clear();
     lights_ = level_.lights;
     lasting_lights_ = lights_.size();
     if (effects_ && tables_->prop_kinds) {
-        Loading loading(*this);
+        if (!models_of_objects_) {
+            models_of_objects_ = std::make_unique<Loading>(*this);
+        }
+        auto& loading = *models_of_objects_;
         loading.add_props();
         lasting_lights_ = lights_.size();
         first_monster_ = objects_.size();

@@ -175,6 +175,11 @@ or `quick-steam.json` in the folder `saves` beside that of the import. `--load <
 from any file of either format. A game that cannot be loaded is reported, and the one that is
 going on stays.
 
+A game that was saved on the map where the party is loads in a few milliseconds: the walls or the
+blocks of the overworld and the models stay (`LevelScene::restart`, `OverworldScene::restart`), and
+what lives and lies there is made again from the file. The map is loaded whole for another one, or for
+a member with another body.
+
 A loaded segment is as it was, as [one that the party comes back
 to](../systems/party-movement.md#the-game-program) is. On the overworld the member is put on the ground, or on the prop
 that is under its saved height and no more than 4,096 units below it: the floor of a
