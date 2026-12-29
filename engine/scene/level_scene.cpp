@@ -157,8 +157,7 @@ public:
         const std::size_t monster = scene_.objects_.size() - 1;
         start(std::nullopt, monster);
         std::size_t pieces_skipped = 0;
-        for (auto attachment : level::attachments_of_member(number, dress, gear)) {
-            attachment.item = simulation::item_it_can_lose(attachment, dress.worn);
+        for (const auto& attachment : level::attachments_of_member(number, dress, gear)) {
             pieces_skipped += add_piece(attachment, creature, *body, monster, true) ? 0 : 1;
         }
         report(pieces_skipped, "pieces of what the member wears left out");
@@ -221,14 +220,23 @@ private:
     Loaded* body_of(std::size_t number) {
         return loaded(
             bodies_, number, "body", number, [&] { return models_.load_body(number); },
-            [&](const model::Model& model) { return cast_.animations(number, model); });
+            [&](const model::Model& model) { return animations_of_body(number, model); });
     }
 
     Loaded* dressed_body_of(const level::Creature& creature) {
         return loaded(
             dressed_bodies_, {creature.body, creature.swaps}, "body", creature.body,
             [&] { return models_.load_dressed_body(creature.body, creature.swaps); },
-            [&](const model::Model& model) { return cast_.animations(creature.body, model); });
+            [&](const model::Model& model) { return animations_of_body(creature.body, model); });
+    }
+
+    // A body has the same skeleton whatever its textures are.
+    const model::AnimationSet& animations_of_body(std::size_t body, const model::Model& model) {
+        const auto [found, is_new] = body_animations_.try_emplace(body);
+        if (is_new) {
+            found->second = cast_.animations(body, model);
+        }
+        return found->second;
     }
 
     Loaded* worn_model_of(std::size_t number, std::size_t body) {
@@ -313,7 +321,7 @@ private:
         scene_.pieces_.push_back({monster, *model, bone,
                                   model::size_against_body(tables_.item_models.find(attachment.model)->scale,
                                                            tables_.bodies.body(creature.body).model.scale),
-                                  attachment.model, attachment.item});
+                                  attachment.model});
         return true;
     }
 
@@ -330,6 +338,7 @@ private:
     Cast cast_;
     Cache<std::size_t> prop_models_;
     Cache<std::size_t> bodies_;
+    std::map<std::size_t, model::AnimationSet> body_animations_;
     // By the body and its texture swaps.
     Cache<std::pair<std::size_t, std::vector<data::TextureSwap>>> dressed_bodies_;
     // By the item's model and the body that wears it.
@@ -346,6 +355,8 @@ LevelScene::LevelScene(const render::Device& device, VkRenderPass render_pass, c
         sky_.load_models(*tables_, *models_);
     }
 }
+
+LevelScene::~LevelScene() = default;
 
 void LevelScene::load(assets::Level level, float doors, SegmentLogic* logic, const data::LevelState* state) {
     // Destroyed first: the monsters run pathfinding in the current level on other threads.
@@ -405,6 +416,8 @@ void LevelScene::load_objects() {
     pieces_.clear();
     bare_bodies_.clear();
     own_poses_.clear();
+    leaders_dress_.reset();
+    leaders_models_.clear();
     object_renderer_.clear();
     lights_ = level_.lights;
     lasting_lights_ = lights_.size();
@@ -467,10 +480,27 @@ void LevelScene::show_items() {
 void LevelScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
                       const level::MembersDress& dress) {
     simulation_->lead({body, feet, heading, tables_->actions, style});
+    dress_leader(style, dress);
+}
+
+void LevelScene::dress_leader(std::uint8_t style, const level::MembersDress& dress) {
+    auto& leader = *simulation_->leader();
+    if (leader.style() == style && leaders_dress_ == dress) {
+        return;
+    }
+    leader.change_style(style);
+    leaders_dress_ = dress;
+    std::erase_if(acting_monsters_, [](const ActingMonster& monster) { return !monster.actor; });
+    std::erase_if(pieces_, [&](const Piece& piece) { return piece.monster >= end_of_monsters_; });
+    first_item_ = end_of_monsters_;
     objects_.resize(first_item_);
     lit_objects_.resize(first_item_);
     shown_items_.clear();
-    Loading(*this).add_leader(dress);
+    auto& models = leaders_models_[style];
+    if (!models) {
+        models = std::make_unique<Loading>(*this);
+    }
+    models->add_leader(dress);
     first_item_ = objects_.size();
     show_items();
     find_lights_of_all();
@@ -876,9 +906,8 @@ void LevelScene::place(const ActingMonster& monster) {
     const auto transform = glm::make_mat4(level::transform_of(creature, tables_->bodies).data());
     objects_[monster.object].transform = transform;
     for (auto& piece : pieces_) {
-        if (piece.monster == monster.object && piece.bone) {
-            piece.lost = actor != nullptr ? simulation_->has_lost(*actor, piece.item_model)
-                                          : simulation_->leader()->has_lost(piece.item);
+        if (actor != nullptr && piece.monster == monster.object && piece.bone) {
+            piece.lost = simulation_->has_lost(*actor, piece.item_model);
         }
     }
     auto& object = lit_objects_[monster.object];

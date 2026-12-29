@@ -48,6 +48,8 @@ Character some_character() {
     character.under_water_for = 13.5F;
     character.carried = {{120, 1, false}, {60, 3, false}, {165, 1, true},
                          {401, 1, true, 17, odl::data::ItemMake{4, 6, {{12, 14}, {2, 12}}}}};
+    character.carried[1].cooldown = 7.25F;
+    character.ranged_in_hand = true;
     character.quests[82] = 2;
     character.quests[255] = -1;
     character.acquaintances[37] = {0x80000002, {{"Letter", true}, {"Fargrove", false}}};
@@ -205,6 +207,16 @@ TEST_CASE("a member of a saved game from before its breath was kept has all of i
     save.members.front().character->under_water_for = 0.0F;
     CHECK(parsed(with(R"("other": 1)")) == save);
     CHECK(parsed(with(R"("under_water_for": -100.0)")) == save);
+}
+
+TEST_CASE("a member of a saved game from before it could swap weapons has its melee weapon in hand") {
+    auto save = some_save();
+    auto json = save.serialize();
+    constexpr std::string_view kept = R"("ranged_in_hand": true)";
+    const auto at = json.find(kept);
+    REQUIRE(at != std::string::npos);
+    save.members.front().character->ranged_in_hand = false;
+    CHECK(parsed(json.replace(at, kept.size(), R"("other": 1)")) == save);
 }
 
 TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {

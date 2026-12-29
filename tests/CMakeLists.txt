@@ -54,6 +54,7 @@ add_executable(odl_tests
     save_test.cpp
     saved_game_test.cpp
     image_test.cpp
+    inventory_test.cpp
     scene_test.cpp
     segment_test.cpp
     settings_test.cpp

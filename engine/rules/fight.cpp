@@ -2,6 +2,7 @@
 
 #include "engine/rules/collectors_rules.h"
 #include "engine/rules/dice.h"
+#include "engine/rules/inventory.h"
 #include "engine/rules/item_quality.h"
 #include "engine/rules/steam_rules.h"
 
@@ -43,18 +44,6 @@ void each_worn(const data::Character& member, const data::ItemTable& items, Use 
     }
 }
 
-template <typename Use>
-void each_worn_weapon_for_blows(const data::Character& member, const data::ItemTable& items, Use use) {
-    using data::ItemRecord;
-    each_worn(member, items, [&](const ItemRecord& item, const data::Character::Carried& carried) {
-        const bool for_blows =
-            item.kind == 0 || (item.kind == 3 && (item.flags & ItemRecord::MagicWeaponUsableInMelee) != 0);
-        if (item.category == ItemRecord::Weapon && for_blows) {
-            use(item, carried);
-        }
-    });
-}
-
 // The place in `carried` of the last worn item that `is_it` accepts.
 template <typename Is>
 std::optional<std::size_t> place_of_worn(const data::Character& member, const data::ItemTable& items, Is is_it) {
@@ -65,11 +54,6 @@ std::optional<std::size_t> place_of_worn(const data::Character& member, const da
         }
     });
     return place;
-}
-
-int skill_of(const data::Character& member, int skill) {
-    const auto has = member.skills.find(static_cast<std::uint8_t>(skill));
-    return has != member.skills.end() ? has->second : 0;
 }
 
 // Steam `0041e5a0`: what an armour piece adds to the member's armour multiplier, based on the five armour skills. A
@@ -213,6 +197,7 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     const int quality = std::max(weapon.quality, 1);
     double harm = worn_rating(roll(weapon.harm, random), weapon.left) +
                   static_cast<int>(attacker.strength / 10.0 * quality) - quality;
+    harm += harm * attacker.more_harm / 100.0;
     if (attacker.member && below(random, 10000) < 300 + 100 * attacker.dexterity / 7) {
         harm *= 2.0;
     }
@@ -240,6 +225,13 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
     return {Blow::End::Hit, std::max(force - (off > 0 ? off : below(random, 2)), 0), force, on_shield, force};
 }
 
+steam::Classes classes_of(const data::Character& member) {
+    const auto taken = [&](std::size_t slot) {
+        return static_cast<std::uint8_t>(std::max<int>(member.classes[slot], 0));
+    };
+    return {taken(0), taken(1)};
+}
+
 // The damage that gets past an item which withstands `stands` points of it, and so wears the item. 0 for none.
 int damage_past(int harm, int stands, bool steam_release, std::minstd_rand& random) {
     if (harm <= 1 || harm <= (steam_release ? below(random, stands + 1) : stands)) {
@@ -261,6 +253,25 @@ std::int32_t condition_worn_by(int harm, const data::ItemRecord& item, std::int3
     }
     // An item with less than half of its durability left can break whenever it wears.
     return below(random, item.durability) < item.durability / 2 + left ? left : 0;
+}
+
+// The kinds of the bonuses of a find that count in a fight.
+enum Bonus : int { armour_bonus = 7, dodge_bonus = 8, strike_bonus = 9, delay_bonus = 11, harm_bonus = 12 };
+
+int bonus_of(const data::Character::Carried& carried, Bonus kind) {
+    return carried.make ? carried.make->bonus(kind) : 0;
+}
+
+// Calls `use` for each worn item that adds its bonuses. In the Collector's Edition the only weapon that does is the one
+// in the main hand.
+template <typename Use>
+void each_item_that_adds(const data::Character& member, const data::ItemTable& items, bool steam_release, Use use) {
+    const auto* in_hand = carried_in_hand(member, items);
+    each_worn(member, items, [&](const data::ItemRecord& item, const data::Character::Carried& carried) {
+        if (steam_release || item.category != data::ItemRecord::Weapon || &carried == in_hand) {
+            use(item, carried);
+        }
+    });
 }
 
 // The Steam release spares the armour and the weapons of members below this level.
@@ -295,25 +306,19 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
     Fighter fighter;
     fighter.member = true;
     fighter.level = character.level;
-    fighter.strength = character.attributes[data::Strength];
-    fighter.dexterity = character.attributes[data::Dexterity];
-    fighter.agility = character.attributes[data::Agility];
+    fighter.strength = attribute_in_use(character, data::Strength);
+    fighter.dexterity = attribute_in_use(character, data::Dexterity);
+    fighter.agility = attribute_in_use(character, data::Agility);
     fighter.strike = fighter.dexterity;
     fighter.parry = collectors::parry(fighter.dexterity, fighter.agility);
-    fighter.more_harm = fighter.strength - 25;
+    fighter.more_harm = steam_release_ ? 0 : fighter.strength - 25;
     fighter.magic_weaponry = skill_of(character, steam_release_ ? 25 : 34);
 
-    const auto* in_hand = weapon_in_hand(character, items);
-    bool hand_counted = false;
+    int strike = 0;
     int pieces = 0;
     int qualities = 0;
     double skill = 0.9;
-    each_worn(character, items, [&](const ItemRecord& item, const data::Character::Carried& carried) {
-        // Collector's Edition: of the weapons, only the one in hand adds its bonuses.
-        if (!steam_release_ && item.category == ItemRecord::Weapon &&
-            (&item != in_hand || std::exchange(hand_counted, true))) {
-            return;
-        }
+    each_item_that_adds(character, items, steam_release_, [&](const ItemRecord& item, const auto& carried) {
         const bool piece = item.category == ItemRecord::Armour ||
                            (item.category == ItemRecord::Jewellery &&
                             (item.kind == belt || (steam_release_ && item.kind == bracers)));
@@ -328,8 +333,10 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
             fighter.shield = item.armour;
             fighter.shield_left = left;
         }
-        fighter.armour += item.armour_bonus;
-        (steam_release_ ? fighter.dodge : fighter.parry) += item.parry_bonus;
+        fighter.armour += item.armour_bonus + bonus_of(carried, armour_bonus);
+        (steam_release_ ? fighter.dodge : fighter.parry) += item.parry_bonus + bonus_of(carried, dodge_bonus);
+        fighter.more_harm += item.damage_bonus_percent;
+        strike += item.strike_bonus + bonus_of(carried, strike_bonus);
         if (steam_release_ && piece) {
             const int grade = grade_of(item, carried.make);
             ++pieces;
@@ -337,7 +344,9 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
             skill += skill_with(item, grade, character);
         }
     });
+    fighter.strike += 2 * strike;
     if (steam_release_) {
+        fighter.skill += strike;
         fighter.armour_skill = std::clamp(skill, 0.25, 1.5);
         fighter.armour_quality = pieces > 0 ? qualities / pieces : 0;
     }
@@ -345,19 +354,19 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
 }
 
 std::int32_t Fights::most_hit_points(const data::Character& member) const {
-    const int vitality = member.attributes[data::Vitality];
-    if (!steam_release_) {
-        return collectors::most_hit_points(vitality);
-    }
-    const auto taken = [&](std::size_t slot) {
-        return static_cast<std::uint8_t>(std::max<int>(member.classes[slot], 0));
-    };
-    return steam::most_hit_points({taken(0), taken(1)}, member.level, vitality);
+    const int vitality = attribute_in_use(member, data::Vitality);
+    return steam_release_ ? steam::most_hit_points(classes_of(member), member.level, vitality)
+                          : collectors::most_hit_points(vitality);
+}
+
+std::int32_t Fights::most_mana(const data::Character& member) const {
+    const int intellect = attribute_in_use(member, data::Intellect);
+    return steam_release_ ? steam::most_mana(classes_of(member), member.level, intellect) : 0;
 }
 
 std::int32_t Fights::most_breath(const data::Character& member) const {
     constexpr int most_by_skill = 60;
-    const int unskilled = member.attributes[data::Vitality] + 10;
+    const int unskilled = attribute_in_use(member, data::Vitality) + 10;
     return unskilled + (steam_release_ ? 10 * (skill_of(member, 32) + 1)
                                        : std::min(10 * skill_of(member, 18), most_by_skill));
 }
@@ -369,7 +378,9 @@ std::int32_t Fights::harm_of_drowning(const data::Character& member, std::minstd
 
 Weapon Fights::weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make,
                       const std::optional<std::int32_t>& condition) const {
-    return {item.damage, item.accuracy, steam_release_ ? grade_of(item, make) : 1, percent_left(item, condition)};
+    auto harm = item.damage;
+    harm.base += static_cast<std::uint32_t>(make ? std::max(make->bonus(harm_bonus), 0) : 0);
+    return {harm, item.accuracy, steam_release_ ? grade_of(item, make) : 1, percent_left(item, condition)};
 }
 
 std::int32_t Fights::hit_points(const MonsterRecord& kind, std::int32_t rolled, std::minstd_rand& random) const {
@@ -383,8 +394,13 @@ float Fights::wait_after_a_blow(const MonsterRecord& kind, std::minstd_rand& ran
     return static_cast<float>((wait_of_a_blow_ms + of_its_record) / 1000.0);
 }
 
-float Fights::wait_after_a_blow(const data::Character& member) const {
-    return static_cast<float>(collectors::blow_interval_ms(member.attributes[data::Agility])) / 1000.0F;
+float Fights::wait_after_a_blow(const data::Character& member, const data::ItemTable& items) const {
+    constexpr int least_ms = 200;
+    int wait_ms = collectors::blow_interval_ms(attribute_in_use(member, data::Agility));
+    each_item_that_adds(member, items, steam_release_, [&](const data::ItemRecord& item, const auto& carried) {
+        wait_ms += item.attack_delay + bonus_of(carried, delay_bonus);
+    });
+    return static_cast<float>(std::max(wait_ms, least_ms)) / 1000.0F;
 }
 
 // Steam `004389d0`.
@@ -612,36 +628,6 @@ float push_of(const Blow& blow, const Fighter& striker, const Fighter& target) {
     const float push = std::min(128.0F * static_cast<float>(blow.force) + least, 5120.0F) + added;
     const auto weight = static_cast<float>(std::min(target.weight, 200));
     return push * share_of_a_push(target.body) * (1.0F - 0.0008F * weight);
-}
-
-const data::Character::Carried* carried_in_hand(const data::Character& member, const data::ItemTable& items) {
-    const data::Character::Carried* held = nullptr;
-    each_worn_weapon_for_blows(member, items,
-                               [&](const data::ItemRecord&, const data::Character::Carried& carried) {
-                                   held = held != nullptr ? held : &carried;
-                               });
-    return held;
-}
-
-const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items) {
-    const auto* held = carried_in_hand(member, items);
-    return held != nullptr ? &items.item(static_cast<std::size_t>(held->item)) : nullptr;
-}
-
-std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items) {
-    constexpr std::uint8_t fists = 0;
-    constexpr std::uint8_t two_daggers = 3;
-    constexpr std::uint16_t ways = 7;
-    const data::ItemRecord* held = nullptr;
-    bool shows_a_second = false;
-    each_worn_weapon_for_blows(member, items, [&](const data::ItemRecord& item, const data::Character::Carried&) {
-        shows_a_second = shows_a_second || (held != nullptr && (item.flags & data::ItemRecord::ShownOnCharacter) != 0);
-        held = held != nullptr ? held : &item;
-    });
-    if (held == nullptr) {
-        return fists;
-    }
-    return shows_a_second ? two_daggers : held->stance < ways ? static_cast<std::uint8_t>(held->stance) : fists;
 }
 
 std::optional<Reeling> Fights::reeling(const Harm& harm, bool shaken, std::size_t body,

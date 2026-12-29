@@ -255,7 +255,7 @@ flag `0x200`, by rules of its own:
 
 | Item | Where |
 |---|---|
-| A weapon | Socket 0 for the one in the member's hand slot, socket 1 for the one in its second-hand slot. A weapon in neither, as one to shoot with, is not shown |
+| A weapon | Socket 0 for the one [in the member's hand](inventory.md#the-hands), a ranged one as well, and socket 1 for the one in its second-hand slot. A weapon in neither is not shown |
 | A shield | Socket 15, whatever the body (`00425f00`; Steam `00425a70`): the routine that picks the socket by the body of a monster gives 15 for a member, and 3 for a member whose body is 1 |
 | Armour of kind 5, a helm | Socket 10. One with the item flag `0x80000` is worn in the place of the hair instead, and is attached after the hair |
 | Armour of kind 7, a pair of shoulder pieces | Sockets 16 and 17, the right first. A pair whose record names variant 6 goes to sockets 18 and 19 on the upper arms |
@@ -400,8 +400,9 @@ them: [carried-emitters.md](carried-emitters.md#an-item-that-lies-in-the-world).
 - `attachments_of_member` is the rule of what a member of the party shows of what it
   wears, by its people, its sex and its looks, and `armour_of_member` gives the kind of
   armour on each part of its body. A member here has no slots for its hands: the first
-  weapon for blows that it wears is in the hand of socket 0 and the second in the other.
-  The first ten items count, as for a monster.
+  weapon for blows that it wears is in the hand of socket 0, or the ranged one while the member
+  [holds that](inventory.md#what-the-code-here-does), and the second in the other. All that it
+  wears counts, where a monster shows the first ten items.
 - `texture_swaps_of_member` gives the texture swaps of a member of the party by its
   body, its looks (`odl::data::Look`) and the kind of armour on each part, and `hair_of`
   the hair of a look. The swaps come in the order that `Drawable::swap_textures` takes,

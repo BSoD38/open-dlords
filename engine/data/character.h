@@ -32,6 +32,8 @@ struct Character {
         std::optional<std::int32_t> condition{};
         // Empty for an item that is made as its record says.
         std::optional<ItemMake> make{};
+        // The seconds until it can be used again.
+        float cooldown = 0;
 
         bool operator==(const Carried&) const = default;
     };
@@ -75,6 +77,8 @@ struct Character {
     // How long the member has held its breath, in seconds.
     float under_water_for = 0;
     std::vector<Carried> carried;
+    // Whether the worn ranged weapon is in hand instead of the melee weapon.
+    bool ranged_in_hand = false;
     std::array<std::int8_t, quest_count> quests{};
     // By script number.
     std::map<std::int32_t, Acquaintance> acquaintances;

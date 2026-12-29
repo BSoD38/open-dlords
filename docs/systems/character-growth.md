@@ -379,7 +379,7 @@ the elves, 49 for a Dwarf, 64 for a Wylvan, 33 for an Urgoth, 76 for a Zaur and 
 Thrall.
 
 Nothing spends a point yet, and nothing reads a skill but the fight, for armour in the Steam
-release. A member cannot put anything on or take it off. What it wears is
+release, and [what a member may put on](inventory.md) there. What it wears is
 [drawn on it](monsters-and-items.md#what-a-member-wears-and-holds) and
 [protects it](combat.md#what-the-code-here-does), and its blows go by the weapon in its hand.
 

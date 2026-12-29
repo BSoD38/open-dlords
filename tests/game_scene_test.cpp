@@ -410,7 +410,7 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
     }
 }
 
-RELEASE_TEST_CASE("game data: a shield that the leader no longer has is no longer drawn, in a level and on the overworld") {
+RELEASE_TEST_CASE("game data: the leader is dressed again in a level and on the overworld as what it wears changes") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();
         if (graphics == nullptr) {
@@ -418,43 +418,65 @@ RELEASE_TEST_CASE("game data: a shield that the leader no longer has is no longe
         }
         const Game game(root);
         render::OffscreenTarget target(*graphics, picture_size);
-        std::uint16_t shield = 1;
-        while (game.tables.items.item(shield).category != data::ItemRecord::Shield ||
-               !game.tables.items.item(shield).has(data::ItemRecord::ShownOnCharacter)) {
-            ++shield;
-        }
-        const std::vector worn{shield};
-        level::MembersDress dress;
-        dress.worn = worn;
-        const auto vanishes = [&](simulation::Simulation& simulation, const auto& advance, const auto& draw) {
-            const auto drawn = [&] {
+        const auto first = [&](const auto& is_wanted) {
+            std::uint16_t number = 1;
+            while (!is_wanted(game.tables.items.item(number))) {
+                ++number;
+            }
+            return number;
+        };
+        const auto shown = [](const data::ItemRecord& item) { return item.has(data::ItemRecord::ShownOnCharacter); };
+        const auto shield =
+            first([&](const auto& item) { return item.category == data::ItemRecord::Shield && shown(item); });
+        const auto sword = first([&](const auto& item) {
+            return item.category == data::ItemRecord::Weapon && item.kind == 0 && item.stance == 1 && shown(item);
+        });
+        const auto jacket = first([&](const auto& item) {
+            return item.category == data::ItemRecord::Armour && item.kind == 0 && item.body_variant > 1;
+        });
+        const auto wearing = [](std::vector<std::uint16_t> worn) {
+            level::MembersDress dress;
+            dress.worn = std::move(worn);
+            return dress;
+        };
+        const auto check = [&](auto& scene, const auto& advance, const auto& draw) {
+            const auto drawn = [&](std::uint8_t style, const level::MembersDress& dress) {
+                scene.dress_leader(style, dress);
                 advance();
                 return target.render(draw, blue).rgba;
             };
-            data::Character character;
-            character.hit_points = 20;
-            character.carried = {{shield, 1, true}};
-            simulation.leader()->character = &character;
-            const auto with_it = drawn();
-            CHECK(drawn() == with_it);
-            character.carried.clear();
-            CHECK(drawn() != with_it);
-            simulation.leader()->character = nullptr;
+            const auto bare = drawn(0, {});
+            CHECK(drawn(0, {}) == bare);
+            const auto with_a_shield = drawn(0, wearing({shield}));
+            CHECK(with_a_shield != bare);
+            const auto with_a_jacket = drawn(0, wearing({jacket}));
+            CHECK(with_a_jacket != bare);
+            CHECK(with_a_jacket != with_a_shield);
+            const auto with_a_sword = drawn(1, wearing({sword}));
+            CHECK(with_a_sword != bare);
+            CHECK(drawn(0, wearing({shield})) == with_a_shield);
+            CHECK(drawn(0, wearing({jacket})) == with_a_jacket);
+            CHECK(drawn(1, wearing({sword})) == with_a_sword);
+            CHECK(drawn(0, {}) == bare);
         };
 
         scene::LevelScene in_a_level(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
         in_a_level.load(level_with_everything(game));
         const auto actors = in_a_level.simulation().actors();
         REQUIRE(!actors.empty());
-        const auto there = actors.front().creature.position;
-        in_a_level.lead(30, there, 0.0F, 0, dress);
+        // Beside the first creature, which hides whoever stands in it.
         constexpr double unit = level::world_units_per_level_unit;
-        vanishes(
-            in_a_level.simulation(), [&] { in_a_level.advance(0.0F, {}, std::nullopt); },
+        auto there = actors.front().creature.position;
+        there.x += static_cast<float>(40.0 * unit);
+        in_a_level.lead(30, there, 0.0F, 0);
+        const auto items = in_a_level.item_count();
+        check(
+            in_a_level, [&] { in_a_level.advance(0.0F, {}, std::nullopt); },
             [&](VkCommandBuffer commands, VkExtent2D extent) {
                 in_a_level.draw(commands, extent,
-                                from_above({there.x / unit, there.y / unit + 60.0, there.z / unit}, 120.0F), std::nullopt);
+                                from_above({there.x / unit, there.y / unit + 90.0, there.z / unit}, 120.0F), std::nullopt);
             });
+        CHECK(in_a_level.item_count() == items);
 
         scene::OverworldScene outside(*graphics, target.render_pass(), game.install, game.tables, &game.models);
         outside.view_distance = 8.0 * formats::Terrain::cell_size;
@@ -464,9 +486,9 @@ RELEASE_TEST_CASE("game data: a shield that the leader no longer has is no longe
         const auto height = static_cast<float>(outside.land().height_at(x, z));
         const glm::dvec3 over{x, height + 2400.0, z};
         outside.load_whole_view(over);
-        outside.lead(30, {x, height, z}, 0.0F, 0, dress);
-        vanishes(
-            *outside.simulation(), [&] { outside.advance(0.0F, over, std::nullopt); },
+        outside.lead(30, {x, height, z}, 0.0F, 0);
+        check(
+            outside, [&] { outside.advance(0.0F, over, std::nullopt); },
             [&](VkCommandBuffer commands, VkExtent2D extent) {
                 outside.draw(commands, extent, from_above(over, 3200.0F), std::nullopt);
             });

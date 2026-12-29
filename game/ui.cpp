@@ -9,7 +9,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <exception>
+#include <functional>
 #include <string_view>
 
 using namespace odl;
@@ -84,7 +86,7 @@ void choose(const char* label, std::uint8_t& chosen, std::uint8_t first, std::ui
 // The names of the item bonuses. The first one is for kind 1.
 constexpr std::array<const char*, 20> bonus_names{
     "strength", "intellect", "dexterity", "agility", "vitality", "honor", "armour", "parry", "strike",
-    "critical blows", "attack delay", "% harm", "power", "influence", "magic resistance", "fire resistance",
+    "critical blows", "attack delay", "harm", "power", "influence", "magic resistance", "fire resistance",
     "ice resistance", "poison resistance", "petrify resistance", "gas resistance"};
 
 std::string condition_and_make(const data::Character::Carried& carried, const data::ItemTable& items) {
@@ -170,7 +172,7 @@ void Ui::show(Play& play) {
     switch (window_) {
     case Window::NewMember: show_new_member(play); break;
     case Window::Quests: show_quests(play.character()); break;
-    case Window::Items: show_items(play.character()); break;
+    case Window::Items: show_items(play); break;
     case Window::None: break;
     }
 }
@@ -288,14 +290,45 @@ void Ui::show_quests(const data::Character& member) {
     window_ = open ? window_ : Window::None;
 }
 
-void Ui::show_items(const data::Character& member) {
+void Ui::show_items(Play& play) {
+    using Hand = rules::Inventory::Hand;
+    const auto& member = play.character();
+    const auto& inventory = play.inventory();
+    const auto* in_hand = rules::carried_in_hand(member, *item_table_);
+    // Performed after the list is shown, because it can change the list.
+    std::function<void()> asked_for;
     bool open = true;
-    ImGui::SetNextWindowSize({360.0F, 300.0F}, ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize({480.0F, 420.0F}, ImGuiCond_Appearing);
     ImGui::Begin((member.name + " carries###items").c_str(), &open,
                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
-    for (const auto& carried : member.carried) {
+    ImGui::BeginDisabled(play.leader().dead());
+    for (std::size_t i = 0; i < member.carried.size(); ++i) {
+        const auto& carried = member.carried[i];
+        const auto offer = [&](const std::string& label, std::function<void()> action) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton(label.c_str())) {
+                asked_for = std::move(action);
+            }
+        };
+        ImGui::PushID(static_cast<int>(i));
         ImGui::Text("%d x %s%s", carried.amount, name_of(items_, static_cast<std::uint32_t>(carried.item)).c_str(),
-                    carried.worn ? " (worn)" : "");
+                    &carried == in_hand ? " (in hand)" : carried.worn ? " (worn)" : "");
+        if (carried.worn) {
+            offer("Take off", [&play, i] { play.take_off(i); });
+        }
+        if (inventory.can_put_on(member, i)) {
+            offer("Put on", [&play, i] { play.put_on(i, Hand::Main); });
+        }
+        if (inventory.can_put_on(member, i, Hand::Second)) {
+            offer("Second hand", [&play, i] { play.put_on(i, Hand::Second); });
+        }
+        if (carried.cooldown > 0.0F) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%.0f s", std::ceil(carried.cooldown));
+        } else if (inventory.can_use(member, i)) {
+            offer("Use", [&play, i] { play.use_item(i); });
+        }
+        ImGui::PopID();
         if (const auto more = condition_and_make(carried, *item_table_); !more.empty()) {
             ImGui::TextDisabled("    %s", more.c_str());
         }
@@ -303,10 +336,14 @@ void Ui::show_items(const data::Character& member) {
     if (member.carried.empty()) {
         ImGui::TextDisabled("Nothing.");
     }
+    ImGui::EndDisabled();
     ImGui::Separator();
     ImGui::Text("Gold: %d", member.gold);
     ImGui::End();
     window_ = open ? window_ : Window::None;
+    if (asked_for) {
+        asked_for();
+    }
 }
 
 // shortcut: shows everything on one page, while the game shows four of the ten at a time.

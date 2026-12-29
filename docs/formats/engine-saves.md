@@ -96,7 +96,8 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `attribute_points`, `mana` | Of the Steam release, 0 in the Collector's Edition |
 | `hit_points`, `gold` | |
 | `under_water_for` | The seconds for which it has [held its breath](../systems/statuses.md#under-water). 0 in a file without the key |
-| `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount |
+| `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount. One that was [used](../systems/inventory.md#using-an-item) has `cooldown`, the seconds until it can be used again |
+| `ranged_in_hand` | Whether it holds [its ranged weapon](../systems/inventory.md#the-melee-and-the-ranged-weapon) and not the melee one. `false` in a file without the key |
 | `quests` | The values that are not 0, of 256 |
 | `acquaintances` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
 

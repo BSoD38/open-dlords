@@ -88,10 +88,6 @@ constexpr std::span<const Swing> row_of(std::uint8_t style) {
 
 } // namespace
 
-std::uint16_t item_it_can_lose(const level::Attachment& drawn, std::span<const std::uint16_t> worn) {
-    return std::ranges::find(worn, drawn.item) != worn.end() ? drawn.item : std::uint16_t{0};
-}
-
 PartyMember::PartyMember(std::size_t body, const formats::Vec3& feet, float heading,
                          const data::ActionTable& actions, std::uint8_t style)
     : movement(feet, heading, member_at(feet).body), body_(body), style_(style), actions_(&actions),
@@ -119,7 +115,8 @@ std::set<std::uint8_t> PartyMember::animations() const {
                                action::guard_to_the_right,
                                action::guard_to_the_left,
                                action::guard_back,
-                               action::guard_forward};
+                               action::guard_forward,
+                               action::use_item};
     for (const auto& row : idles) {
         does.insert(row.begin(), row.end());
     }
@@ -127,15 +124,28 @@ std::set<std::uint8_t> PartyMember::animations() const {
         does.insert(swing.action);
     }
     auto numbers = animations_of(does, body_, *actions_);
-    numbers.insert({creature_stance::at_ease, creature_stance::fighting, creature_stance::swimming});
+    numbers.insert({creature_stance::at_ease, creature_stance::fighting, creature_stance::fighting_with_bow,
+                    creature_stance::swimming});
     return numbers;
 }
 
 void PartyMember::start(const model::AnimationSet& animations, double now) {
     animations_ = &animations;
+    if (playback_.layers.empty()) {
+        playback_.play(animations, creature_stance::at_ease, now);
+        action_ = action::stand;
+    }
+}
+
+void PartyMember::change_style(std::uint8_t style) {
+    if (std::exchange(style_, style) == style) {
+        return;
+    }
     playback_ = {};
-    playback_.play(animations, creature_stance::at_ease, now);
-    action_ = action::stand;
+    next_swing_ = 0;
+    swings_ = false;
+    starts_action_.reset();
+    until_blow_.reset();
 }
 
 std::size_t PartyMember::next_idle() {
@@ -281,7 +291,7 @@ void PartyMember::strike(float wait, float quickness) {
     }
     const auto row = row_of(style_);
     const auto& swing = row[next_swing_];
-    starts_swing_ = swing.action;
+    starts_action_ = swing.action;
     swings_ = true;
     next_swing_ = (next_swing_ + 1) % row.size();
     until_swung_ = swing.takes / quickness;
@@ -299,12 +309,19 @@ void PartyMember::strike_at(std::uint32_t prop) {
     if (!gets_ready_to_strike()) {
         return;
     }
-    starts_swing_ = action::strike;
+    starts_action_ = action::strike;
     swings_ = false;
     next_swing_ = 0;
     until_ready_ = takes;
     until_blow_ = lands_after;
     struck_prop_ = prop;
+}
+
+void PartyMember::use_item(float seconds) {
+    starts_action_ = action::use_item;
+    swings_ = false;
+    next_swing_ = 0;
+    until_ready_ = seconds;
 }
 
 void PartyMember::hold_guard(bool held, const rules::Guard& rules) {
@@ -352,7 +369,8 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     movement.update(seconds, steered, paths);
     const Performer performer{body_, false,
                               movement.swims() ? creature_stance::swimming
-                              : foe_           ? creature_stance::fighting
+                              : foe_           ? holds_bow_ ? creature_stance::fighting_with_bow
+                                                            : creature_stance::fighting
                                                : creature_stance::at_ease};
     const auto does = [&](std::size_t number) {
         const auto* of_the_guard = guards_ ? step_of(guard_, number) : nullptr;
@@ -361,8 +379,8 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     };
     const auto next = dead() ? action::die : action_now();
     const auto landed_after = movement.landed_after();
-    if (const auto swing = std::exchange(starts_swing_, std::nullopt)) {
-        does(*swing);
+    if (const auto started = std::exchange(starts_action_, std::nullopt)) {
+        does(*started);
         until_idle_ = least_time_until_idle;
     }
     const auto reels = std::exchange(reels_, std::nullopt);

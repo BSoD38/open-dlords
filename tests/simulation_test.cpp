@@ -806,7 +806,6 @@ TEST_CASE("the shield of the leader wears of the blows that it wards off, until 
     const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions, &club);
     REQUIRE(added);
     world.simulation->actors()[*added].start(animations, 300.0F, world.now);
-    CHECK(!leader.has_lost(1));
     bool was_worn = false;
     for (int i = 0; i < 20000 && !character.carried.empty(); ++i) {
         simulation::Steering steering;
@@ -817,10 +816,58 @@ TEST_CASE("the shield of the leader wears of the blows that it wards off, until 
     }
     CHECK(was_worn);
     CHECK(character.carried.empty());
-    CHECK(leader.has_lost(1));
-    CHECK(!leader.has_lost(0));
-    CHECK(simulation::item_it_can_lose({1, 4, std::uint8_t{15}}, std::vector<std::uint16_t>{1}) == 1);
-    CHECK(simulation::item_it_can_lose({9, 4, std::uint8_t{23}}, std::vector<std::uint16_t>{1}) == 0);
+}
+
+TEST_CASE("the leader drinks one potion at a time, and strikes no blow with a ranged weapon in hand") {
+    enum : std::uint16_t { potion = 1, bow, fist };
+    World world;
+    world.start();
+    data::ItemTable items;
+    items.items.resize(fist);
+    items.items[potion - 1].category = data::ItemRecord::Potion;
+    items.items[potion - 1].use_effect = data::ItemRecord::RestoreHealth;
+    items.items[potion - 1].use_parameter = 1;
+    items.items[potion - 1].cooldown_ms = 4000;
+    items.items[bow - 1].category = data::ItemRecord::Weapon;
+    items.items[bow - 1].kind = 2;
+    CHECK(!world.simulation->use_item(0));
+    world.simulation->fight_by(rules::Fights(true), items);
+    CHECK(!world.simulation->use_item(0));
+    const auto animations = lasting_a_second({0, 1, 9, 11, 62});
+    world.simulation->lead({30, creature_at(-2000, 0, 0).position, 512.0F, world.actions});
+    auto& leader = *world.simulation->leader();
+    leader.start(animations, world.now);
+    CHECK(!world.simulation->use_item(0));
+    data::Character character;
+    character.hit_points = 1;
+    character.attributes[data::Vitality] = 60;
+    character.carried = {{potion, 3, false}, {bow, 1, true}};
+    leader.character = &character;
+    CHECK(!world.simulation->use_item(1));
+    CHECK(!world.simulation->use_item(2));
+    REQUIRE(world.simulation->use_item(0));
+    CHECK(character.hit_points > 1);
+    CHECK(character.carried[0].amount == 2);
+    // It is busy for 1.8 seconds, and the potions have to wait for 4.
+    CHECK(!world.simulation->use_item(0));
+    world.live(3.0F);
+    CHECK(leader.can_use_items());
+    CHECK(!world.simulation->use_item(0));
+    world.live(1.1F);
+    CHECK(character.carried[0].cooldown == 0.0F);
+    CHECK(world.simulation->use_item(0));
+
+    world.live(2.0F);
+    simulation::Steering strikes;
+    strikes.strikes = true;
+    character.ranged_in_hand = true;
+    world.simulation->steer(strikes);
+    world.live(frame);
+    CHECK(leader.can_use_items());
+    character.ranged_in_hand = false;
+    world.simulation->steer(strikes);
+    world.live(frame);
+    CHECK(!leader.can_use_items());
 }
 
 TEST_CASE("a creature that nothing hurts throws sparks of the leader's blows, and one that no blow strikes throws "

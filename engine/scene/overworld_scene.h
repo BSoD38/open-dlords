@@ -65,6 +65,8 @@ public:
     // is dressed by: see `simulation::Simulation::lead`. To be called once, and only when there is a simulation.
     void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
               const level::MembersDress& dress = {});
+    // Dresses the leader again. Does nothing when `style` and `dress` are what it has.
+    void dress_leader(std::uint8_t style, const level::MembersDress& dress);
     // Advances the overworld by `seconds`, with or without a party member in it.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
     // To be called inside the render pass, once per frame.
@@ -162,14 +164,15 @@ private:
 
     // The member whom the player leads, as it is drawn.
     struct Leader {
+        level::MembersDress dress;
         terrain::SceneryProp shown;
         glm::vec4 centre{0.0F, 0.0F, 0.0F, 1.0F};
-        model::AnimationSet animations;
+        const model::AnimationSet* animations = nullptr;
         model::Pose pose{};
-        // The items that the inhabitant holds or wears, each attached to a bone.
-        std::vector<terrain::WornPiece> pieces;
-        // For each of `pieces`, the item number to pass to `PartyMember::has_lost`.
-        std::vector<std::uint16_t> items;
+        // The items that it holds or wears, each attached to a bone.
+        std::vector<terrain::WornPiece> pieces{};
+        // The texture swaps of its body, if there are any.
+        std::vector<terrain::DressedMonster> dressed{};
     };
 
     std::optional<terrain::ScenerySource> scenery_source(const assets::ModelLibrary* models,
@@ -186,6 +189,9 @@ private:
     // Draws the items placed by hand on a block that still lie there, and those that have been dropped.
     void show_items_of(std::uint32_t block);
     void show_dropped_items();
+    // The scenery's number of an item's model, which is loaded when it is first asked for. Empty for one that cannot
+    // be shown.
+    std::optional<std::size_t> item_model(std::size_t number);
     // Finds the acting monsters among those of a block that has been loaded.
     void settle(std::uint32_t block, terrain::Monsters monsters);
     void show_inhabitants(const glm::dvec3& camera);
@@ -230,6 +236,8 @@ private:
     // Monsters collide only with the props of the loaded blocks.
     std::optional<simulation::Simulation> simulation_;
     std::optional<Leader> leader_;
+    // By weapon stance.
+    std::map<std::uint8_t, model::AnimationSet> leaders_animations_;
     // The monsters of the loaded blocks that inhabitants are placed on.
     std::map<std::uint32_t, terrain::Monsters> inhabited_;
     std::map<std::size_t, model::AnimationSet> body_animations_;

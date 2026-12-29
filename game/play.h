@@ -10,6 +10,7 @@
 #include "engine/data/save.h"
 #include "engine/render/device.h"
 #include "engine/render/targets.h"
+#include "engine/rules/inventory.h"
 #include "engine/rules/making.h"
 #include "engine/scene/level_scene.h"
 #include "engine/scene/overworld_scene.h"
@@ -112,6 +113,14 @@ public:
     // How long the leader can still hold its breath, and the maximum, in seconds.
     std::int32_t breath() const;
     std::int32_t most_breath() const;
+    // What the leader can put on and use. A dead leader does nothing of what follows. `place` is an index into
+    // `Character::carried`.
+    const odl::rules::Inventory& inventory() const { return inventory_; }
+    void put_on(std::size_t place, odl::rules::Inventory::Hand hand);
+    void take_off(std::size_t place);
+    void use_item(std::size_t place);
+    // Swaps the melee weapon in hand for the ranged weapon, or back, once the leader is done with what it is doing.
+    void swap_weapons();
     // Replaces the member with `character` at the same position. Every segment is reset.
     void play_as(odl::data::Character character);
     // The same, with a character created as for a new game. Throws std::out_of_range for a race that does not exist.
@@ -155,6 +164,8 @@ private:
     void enter_the_overworld();
     // Places the leader at `spot` in the current level or on the overworld.
     void stand(Spot spot, bool onto_the_ground);
+    // Shows on the leader what its character wears and holds now.
+    void dress_leader();
     void move(const odl::simulation::SceneEvents::Moved& moved);
     void travel(const odl::simulation::SceneEvents::Journey& journey);
     // Unloads the current segment and enters `level`, or the overworld without one.
@@ -188,6 +199,8 @@ private:
     const bool blocked_doors_try_again_;
     float hour_;
     const bool steam_release_;
+    const odl::rules::Inventory inventory_;
+    bool swaps_weapons_ = false;
     std::minstd_rand random_{std::random_device{}()};
     odl::data::Character character_;
     odl::simulation::WorldFlags flags_;

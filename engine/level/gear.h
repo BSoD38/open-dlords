@@ -103,14 +103,17 @@ struct MembersDress {
     bool woman = false;
     data::Look look{};
     // The items it wears, in order.
-    std::span<const std::uint16_t> worn{};
+    std::vector<std::uint16_t> worn{};
+    // Whether it holds its ranged weapon, and not the first melee weapon.
+    bool ranged_in_hand = false;
+
+    bool operator==(const MembersDress&) const = default;
 };
 
 // The attachments of a party member for the items it wears (1.5C `004825a0`, `00510920`), with the hair of its look.
 // A helm and a pair of shoulder pieces use the model for the member's people and sex, and any other piece has one
-// model. The first melee weapon goes in the hand of socket 0 and the second in the other. Magic weapons that can be
-// used in melee count as melee weapons. A ranged or thrown weapon is not shown.
-// shortcut: only the first `max_worn` items, as for a monster; raise the limit once a member can wear more.
+// model. The weapon in hand goes in the hand of socket 0 and a second melee weapon in the other. Magic weapons that can
+// be used in melee count as melee weapons. The other worn weapons are not shown.
 std::vector<Attachment> attachments_of_member(std::int32_t body, const MembersDress& dress,
                                               const GearTables& tables);
 

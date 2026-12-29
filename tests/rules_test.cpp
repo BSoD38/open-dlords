@@ -5,6 +5,7 @@
 
 #include "engine/rules/collectors_rules.h"
 #include "engine/rules/fight.h"
+#include "engine/rules/inventory.h"
 #include "engine/rules/item_quality.h"
 #include "engine/rules/making.h"
 #include "engine/rules/steam_rules.h"
@@ -644,7 +645,7 @@ TEST_CASE("a member waits by its Agility after a blow, swings quicker with its l
     character.attributes[Attribute::Agility] = 20;
     for (const bool steam : {false, true}) {
         const odl::rules::Fights fights(steam);
-        CHECK(fights.wait_after_a_blow(character) == doctest::Approx(0.61F));
+        CHECK(fights.wait_after_a_blow(character, {}) == doctest::Approx(0.61F));
         CHECK(fights.most_hit_points(character) ==
               (steam ? odl::rules::steam::most_hit_points({0, 0}, 5, 0) : odl::rules::collectors::most_hit_points(0)));
         CHECK(fights.quickness_of_swings(character, 0) == doctest::Approx(steam ? 1.1F : 1.0F));

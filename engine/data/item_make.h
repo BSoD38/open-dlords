@@ -21,6 +21,15 @@ struct ItemMake {
     std::int16_t grade = 0;
     std::vector<Bonus> bonuses; // at most five
 
+    // The sum of the bonuses of one kind.
+    int bonus(int kind) const {
+        int sum = 0;
+        for (const auto& each : bonuses) {
+            sum += each.kind == kind ? each.amount : 0;
+        }
+        return sum;
+    }
+
     bool operator==(const ItemMake&) const = default;
 };
 

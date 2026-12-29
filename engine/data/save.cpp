@@ -106,6 +106,9 @@ void to_json(Json& json, const Character::Carried& carried) {
     json["worn"] = carried.worn;
     write_if_any(json, "condition", carried.condition);
     write_if_any(json, "make", carried.make);
+    if (carried.cooldown > 0.0F) {
+        json["cooldown"] = carried.cooldown;
+    }
 }
 
 void from_json(const Json& json, Character::Carried& carried) {
@@ -114,6 +117,7 @@ void from_json(const Json& json, Character::Carried& carried) {
     json.at("worn").get_to(carried.worn);
     read_if_any(json, "condition", carried.condition);
     read_if_any(json, "make", carried.make);
+    carried.cooldown = json.value("cooldown", 0.0F);
 }
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Topic, word, asked)
@@ -186,6 +190,7 @@ void to_json(Json& json, const Character& character) {
     json["gold"] = character.gold;
     json["under_water_for"] = character.under_water_for;
     json["carried"] = character.carried;
+    json["ranged_in_hand"] = character.ranged_in_hand;
     auto& quests = json["quests"] = Json::array();
     for (std::size_t quest = 0; quest < character.quests.size(); ++quest) {
         if (character.quests[quest] != 0) {
@@ -221,6 +226,7 @@ void from_json(const Json& json, Character& character) {
     json.at("gold").get_to(character.gold);
     character.under_water_for = std::max(json.value("under_water_for", 0.0F), 0.0F);
     json.at("carried").get_to(character.carried);
+    character.ranged_in_hand = json.value("ranged_in_hand", false);
     for (const auto& quest : json.at("quests")) {
         quest.at("value").get_to(character.quests[one_of(quest.at("quest"), Character::quest_count, "quest")]);
     }

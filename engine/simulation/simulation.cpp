@@ -1,6 +1,7 @@
 #include "engine/simulation/simulation.h"
 
 #include "engine/level/floor.h"
+#include "engine/rules/inventory.h"
 #include "engine/rules/item_quality.h"
 #include "engine/simulation/collision.h"
 
@@ -388,11 +389,19 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
                     foe = actor.creature.number;
                 }
             }
-            leader_->face(foe);
+            const auto* weapon = rules::weapon_in_hand(*leader_->character, *items_);
+            constexpr std::uint16_t bow = 2;
+            leader_->face(foe, weapon != nullptr && weapon->kind == bow);
             leader_->hold_guard(steering_.blocks, fights_->guard());
-            if (steering_.strikes) {
-                leader_->strike(fights_->wait_after_a_blow(*leader_->character),
+            // shortcut: an attack with a ranged weapon in hand does nothing; add the missiles once members can shoot.
+            if (steering_.strikes && !rules::holds_ranged_weapon(*leader_->character, *items_)) {
+                leader_->strike(fights_->wait_after_a_blow(*leader_->character, *items_),
                                 fights_->quickness_of_swings(*leader_->character, leader_->style()));
+            }
+        }
+        if (leader_->character != nullptr) {
+            for (auto& carried : leader_->character->carried) {
+                carried.cooldown = std::max(carried.cooldown - seconds, 0.0F);
             }
         }
         leader_->update(seconds, now, steering_, paths_);
@@ -469,7 +478,8 @@ void Simulation::strike(Actor& actor) {
 void Simulation::strike_ahead() {
     // The item id that the game gives an empty hand.
     constexpr std::size_t empty_hand = 1;
-    if (!fights_ || leader_->character == nullptr || leader_->dead() || items_->count() < empty_hand) {
+    if (!fights_ || leader_->character == nullptr || leader_->dead() || items_->count() < empty_hand ||
+        rules::holds_ranged_weapon(*leader_->character, *items_)) {
         return;
     }
     const auto* in_hand = rules::carried_in_hand(*leader_->character, *items_);
@@ -509,6 +519,18 @@ void Simulation::strike_ahead() {
     if (met->life.dead()) {
         fights_->pay(*leader_->character, met->worth());
     }
+}
+
+bool Simulation::use_item(std::size_t place) {
+    if (!fights_ || !leader_ || leader_->character == nullptr || !leader_->can_use_items()) {
+        return false;
+    }
+    const rules::Inventory inventory(fights_->are_of_the_steam_release(), *items_);
+    if (!inventory.can_use(*leader_->character, place)) {
+        return false;
+    }
+    leader_->use_item(inventory.use(*leader_->character, place, random_));
+    return true;
 }
 
 // 1.5C `00496ac0`, Steam `004ac530`.

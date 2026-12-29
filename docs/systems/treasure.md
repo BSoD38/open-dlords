@@ -209,7 +209,8 @@ Not as in the game:
 - One that blows up hurts nobody.
 - Trigger 2 does nothing, and the text of an item is not shown.
 - An item that has charges comes as one item without them.
-- The bonuses of an item are rolled and kept, and add nothing yet to who wears it.
+- Of the bonuses of an item, those to the critical blows, the power, the influence and the resistances
+  add nothing yet to who wears it.
 - The difficulty is the normal one, whatever the settings say.
 - Items that are made alike are counted together, where the game has a place for each.
 - The bodies that are gone after 0.1 seconds lie there as long as any other.

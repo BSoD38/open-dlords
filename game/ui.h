@@ -37,7 +37,7 @@ private:
     void show_new_member(Play& play);
     void show_talk(const Play::Talk& talk, Play& play);
     void show_quests(const odl::data::Character& member);
-    void show_items(const odl::data::Character& member);
+    void show_items(Play& play);
     void show_body(const odl::simulation::Actor& body, Play& play);
     void show_gains(const Play& play) const;
     void show_asides(const Play& play) const;

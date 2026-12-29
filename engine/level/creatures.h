@@ -59,6 +59,8 @@ inline constexpr std::size_t fall_down = 76;
 inline constexpr std::size_t get_up = 78;
 inline constexpr std::size_t statue = 81;
 inline constexpr std::size_t second_statue = 83;
+// Drinks a potion or uses a crystal.
+inline constexpr std::size_t use_item = 52;
 inline constexpr std::size_t swim = 99;
 inline constexpr std::size_t wade = 100;
 // A party member's stagger animations: `wince` for a light hit, played over the current action, and `stagger` for a

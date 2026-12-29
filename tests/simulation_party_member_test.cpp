@@ -874,15 +874,67 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         Fighting fighting(table, world);
         auto& member = fighting.member;
         CHECK(member.animations().contains(simulation::creature_stance::fighting));
-        member.face(100);
+        member.face(100, false);
         for (int i = 0; i < 600; ++i) {
             fighting.live(frame, collectors.guard());
             REQUIRE(fighting.plays() == 9);
         }
         fighting.live(0.5F, collectors.guard(), forward());
         CHECK(fighting.plays() == 1);
-        member.face(std::nullopt);
+        // With a bow in hand it stands in another way.
+        member.face(100, true);
         fighting.live(1.0F, collectors.guard());
+        CHECK(fighting.plays() == 62);
+        member.face(std::nullopt, true);
+        fighting.live(1.0F, collectors.guard());
+        CHECK(fighting.plays() == 0);
+    }
+
+    SUBCASE("it drinks a potion with its guard down, and is busy with it for a time") {
+        table.actions[level::creature_action::use_item].plays = {
+            {data::ActionTable::Way::Over, 152, 152, std::nullopt, 0.0F, 0.0F}};
+        Fighting fighting(table, world);
+        auto& member = fighting.member;
+        fighting.live(1.0F, steam.guard(), blocks);
+        CHECK(member.guards());
+        CHECK(!member.can_use_items());
+        fighting.live(1.0F, steam.guard());
+        REQUIRE(member.can_use_items());
+        member.use_item(1.8F);
+        fighting.live(frame, steam.guard());
+        CHECK(fighting.plays(Role::Over) == 152);
+        CHECK(!member.can_use_items());
+        member.strike(wait, 1.0F);
+        CHECK(!fighting.live(1.7F, steam.guard()));
+        CHECK(!member.can_use_items());
+        fighting.live(0.2F, steam.guard());
+        CHECK(member.can_use_items());
+        member.strike(wait, 1.0F);
+        CHECK(fighting.live(1.0F, steam.guard()));
+        fighting.character.hit_points = 0;
+        CHECK(!member.can_use_items());
+    }
+
+    SUBCASE("another weapon stance breaks its swing off, and another model alone does not") {
+        Fighting fighting(table, world);
+        auto& member = fighting.member;
+        const auto swings = [&] {
+            fighting.live(2.0F, collectors.guard());
+            member.strike(wait, 1.0F);
+            fighting.live(frame, collectors.guard());
+            REQUIRE(fighting.plays(Role::Over) == 175);
+        };
+        swings();
+        member.change_style(member.style());
+        member.start(fighting.set, fighting.now);
+        CHECK(fighting.plays(Role::Over) == 175);
+        CHECK(fighting.live(1.0F, collectors.guard()));
+        swings();
+        member.change_style(5);
+        CHECK(member.style() == 5);
+        member.start(fighting.set, fighting.now);
+        CHECK(fighting.plays(Role::Over) == -1);
+        CHECK(!fighting.live(1.0F, collectors.guard()));
         CHECK(fighting.plays() == 0);
     }
 }
@@ -912,7 +964,7 @@ TEST_CASE("what a member plays follows from how it moves") {
     for (const auto number : member.animations()) {
         set.animations[number].duration = 1.0F;
     }
-    CHECK(member.animations() == std::set<std::uint8_t>{0, 1, 7, 8, 9, 19, 40, 132, 133, 137, 138, 139, 170});
+    CHECK(member.animations() == std::set<std::uint8_t>{0, 1, 7, 8, 9, 19, 40, 62, 132, 133, 137, 138, 139, 170});
     double now = 0.0;
     member.start(set, now);
     const auto plays_after = [&](const Steering& steering, float seconds) {

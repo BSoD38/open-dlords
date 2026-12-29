@@ -197,6 +197,9 @@ int play(const Options& options) {
             case Controls::Command::Doors:
                 play.move_doors();
                 break;
+            case Controls::Command::SwapWeapon:
+                play.swap_weapons();
+                break;
             case Controls::Command::Save:
                 or_say_why_not([&] {
                     const auto json = play.save().serialize();

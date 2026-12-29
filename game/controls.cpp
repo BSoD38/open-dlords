@@ -22,11 +22,12 @@ constexpr float ease_of_keys = 5.0F;
 } // namespace
 
 Controls::Controls(const odl::data::Settings& settings) : runs_diagonally_(settings.fixes.run_diagonally) {
-    constexpr std::array<std::pair<std::string_view, Action>, 18> actions{{
-        // Listed first, so that any other action wins a key that the player binds to both: the original game has
-        // neither of these two.
+    constexpr std::array<std::pair<std::string_view, Action>, 19> actions{{
+        // Listed first, so that any other action wins a key that is bound to both: an action that the settings file
+        // leaves out keeps its default key.
         {"quick_save", Action::QuickSave},
         {"quick_load", Action::QuickLoad},
+        {"swap_weapon", Action::SwapWeapon},
         {"forward", Action::Forward},
         {"back", Action::Back},
         {"left", Action::Left},
@@ -121,6 +122,8 @@ Controls::Command Controls::handle(const SDL_Event& event) {
         return Command::None;
     case Action::Use:
         return Command::Use;
+    case Action::SwapWeapon:
+        return Command::SwapWeapon;
     case Action::CameraNearer:
         next_.zoom += 1.0F;
         return Command::None;

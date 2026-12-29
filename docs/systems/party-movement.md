@@ -27,6 +27,7 @@ These are the commands that move a member, with the keys the game ships with:
 | Use what is ahead, or speak to who is there | Either Shift (`00415810`, `00443640`) |
 | Action: strikes at who is ahead, or at a [prop that breaks](prop-animation.md#a-prop-that-breaks) | Numpad 1 |
 | Block | Numpad 3 |
+| Change between the melee and the ranged weapon ([inventory.md](inventory.md#the-melee-and-the-ranged-weapon)) | Q |
 | Camera nearer, farther | Delete, End; or the wheel |
 | Swing the camera round the member | The mouse with Control held |
 
@@ -257,8 +258,8 @@ The keys are those of `settings.json`, which the importer makes of
 [the game's own](../formats/configuration.md#what-the-code-here-does): those of
 [the table](#the-commands) unless the player has others, by where they are on a QWERTY
 keyboard. The same file has the fixes that the player turns on, so far
-[`run_diagonally`](#what-the-code-here-does). The action button is `attack` there and the
-block button `block`. It has these besides:
+[`run_diagonally`](#what-the-code-here-does). The action button is `attack` there, the
+block button `block`, and the change of weapons `swap_weapon`. It has these besides:
 
 | Key | Does |
 |---|---|
@@ -282,7 +283,9 @@ English, that take nothing from it:
   member can ask about, those asked before in grey, and *Goodbye*.
 - **The quests** that have a value, with the text that the Steam release has for each, and
   those whose value is not 1 in grey with it. A script that shows a quest opens the list.
-- **What the member carries**, with what is left of each thing, how it is made, and its gold.
+- **What the member carries**, with what is left of each thing, how it is made, and its gold. Each has
+  the buttons that [apply to it](inventory.md): *Put on*, *Second hand*, *Take off* and *Use*, or the
+  seconds until it can be used again.
 - **A body** that the member searches, with [what is on it](treasure.md#what-the-dead-leave): a
   click takes one thing, and using the body again takes all. The keys stay with the leader, and
   walking away shuts the window.

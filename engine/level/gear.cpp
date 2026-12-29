@@ -94,10 +94,11 @@ bool is_one_of(const std::array<std::uint8_t, 3>& sockets, std::uint8_t socket) 
     return std::find(sockets.begin(), sockets.end(), socket) != sockets.end();
 }
 
-// Visits, in order, the first `max_worn` worn items that are in the item table.
-template <typename Visit> void each_worn(std::span<const std::uint16_t> worn, const GearTables& tables, Visit&& visit) {
-    for (std::size_t slot = 0; slot < std::min(worn.size(), max_worn); ++slot) {
-        const auto number = worn[slot];
+// Visits, in order, the first `most` worn items that are in the item table.
+template <typename Visit>
+void each_worn(std::span<const std::uint16_t> worn, const GearTables& tables, Visit&& visit,
+               std::size_t most = max_worn) {
+    for (const auto number : worn.first(std::min(worn.size(), most))) {
         if (number != 0 && number <= tables.items.count()) {
             visit(number, tables.items.item(number));
         }
@@ -276,7 +277,8 @@ std::vector<Attachment> attachments_of_member(std::int32_t body, const MembersDr
     std::uint16_t helm_kind = 0;
     // The game attaches it after the hair.
     std::optional<std::pair<std::uint16_t, std::int32_t>> helm_in_place_of_hair;
-    std::size_t held = 0;
+    std::size_t melee_weapons = 0;
+    bool shows_ranged = false;
     each_worn(dress.worn, tables, [&](std::uint16_t number, const ItemRecord& item) {
         if (!item.has(ItemRecord::ShownOnCharacter)) {
             return;
@@ -300,10 +302,14 @@ std::vector<Attachment> attachments_of_member(std::int32_t body, const MembersDr
             }
             break;
         case ItemRecord::Weapon:
-            if ((item.kind == melee_weapon ||
-                 (item.kind == magic_weapon && item.has(ItemRecord::MagicWeaponUsableInMelee))) &&
-                held < 2) {
-                attach(number, item.world_model, held++ == 0 ? RightHand : LeftHand);
+            if (item.kind == melee_weapon ||
+                (item.kind == magic_weapon && item.has(ItemRecord::MagicWeaponUsableInMelee))) {
+                ++melee_weapons;
+                if (melee_weapons == 1 ? !dress.ranged_in_hand : melee_weapons == 2) {
+                    attach(number, item.world_model, melee_weapons == 1 ? RightHand : LeftHand);
+                }
+            } else if (dress.ranged_in_hand && !std::exchange(shows_ranged, true)) {
+                attach(number, item.world_model, RightHand);
             }
             break;
         case ItemRecord::Shield:
@@ -315,7 +321,7 @@ std::vector<Attachment> attachments_of_member(std::int32_t body, const MembersDr
         default:
             break;
         }
-    });
+    }, dress.worn.size());
     if (const auto own = hair_of(body, dress.look, helm_kind, tables); own && shown.size() < max_attachments) {
         shown.push_back(*own);
     }
@@ -341,7 +347,7 @@ WornArmour armour_of_member(std::span<const std::uint16_t> worn, const GearTable
         } else if (item.category == ItemRecord::Jewellery && item.kind == belt) {
             armour[Table::Waist] = kind;
         }
-    });
+    }, worn.size());
     return armour;
 }
 

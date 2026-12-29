@@ -397,9 +397,9 @@ places for them, and [a saved game](saved-games.md) holds them as they are.
 | 0x26 | 5 × i16 | Steam: their amounts, from 0xDC |
 
 The kinds of bonus (`004fae80`) are 1 to 6 for the attributes, 7 armour, 8 parry, 9 strike, 10
-critical blows, 11 the attack delay, 12 the harm of that weapon in percent, 13 power, 14
-influence, and 15 to 20 the resistances against magic, fire, ice, poison, being turned to stone
-and gas. No record of the table has any: the items roll them.
+critical blows, 11 the attack delay in milliseconds, 12 what is added to the harm that the weapon
+rolls, 13 power, 14 influence, and 15 to 20 the resistances against magic, fire, ice, poison, being
+turned to stone and gas. No record of the table has any: the items roll them.
 
 When a player character receives a weapon, armour, shield, jewellery or key of which they
 already hold a copy, the new one is marked as a duplicate (`1.5C` `0044bdb0`). Duplicates are

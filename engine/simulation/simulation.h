@@ -114,6 +114,8 @@ public:
     // its index in `Actor::holds`. Nothing when the leader cannot take it.
     std::optional<Got> pick_up(std::uint32_t id);
     std::optional<Got> take_from(Actor& body, std::size_t which);
+    // The leader uses one of an item that it carries, by its index in `Character::carried`. False when it cannot now.
+    bool use_item(std::size_t place);
     const LyingItems& items() const { return lying_; }
     bool can_be_picked_up(const LyingItems::Item& item) const;
     // Whether a creature no longer has the item with this item model that was on one of its bones: its shield broke,

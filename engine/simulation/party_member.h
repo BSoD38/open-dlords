@@ -17,10 +17,6 @@
 
 namespace odl::simulation {
 
-// The item number of a drawn attachment that disappears when the member loses that item. 0 for an attachment that
-// is part of the body, such as hair.
-std::uint16_t item_it_can_lose(const level::Attachment& drawn, std::span<const std::uint16_t> worn);
-
 class PartyMember {
 public:
     // `body` is an index into the body table, and `style` is its weapon stance (rules::way_of_holding). The table of
@@ -28,8 +24,12 @@ public:
     PartyMember(std::size_t body, const formats::Vec3& feet, float heading, const data::ActionTable& actions,
                 std::uint8_t style = 0);
 
-    // Starts its animation, once its model is loaded. The animations have to outlive it.
+    // Starts its animation, once its model is loaded. To be called again when its model changes, which does not
+    // interrupt the animation. The animations have to outlive the member.
     void start(const model::AnimationSet& animations, double now);
+    // Changes its weapon stance, which breaks off a swing. `start` has to follow, with the animations of the new
+    // stance.
+    void change_style(std::uint8_t style);
     // Advances it by `seconds`, up to `now`.
     void update(float seconds, double now, const Steering& steering, const Paths& paths);
 
@@ -51,21 +51,29 @@ public:
     Breath breathe(float seconds, bool under_water, std::int32_t most);
     // The breath used up, in seconds. It reaches the maximum or more when the member drowns.
     std::int32_t breath_spent() const;
-    // Whether the member no longer wears an item. `item` comes from `item_it_can_lose`.
-    bool has_lost(std::uint16_t item) const { return item != 0 && character != nullptr && !character->wears(item); }
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
     // Swings at what is ahead, if it is on its feet and the attack delay is over. `wait` is the minimum delay after
     // an attack, in seconds. Swing times are divided by `quickness` (rules::Fights).
     void strike(float wait, float quickness);
     // Swings once to break the prop with this number, if it can attack.
     void strike_at(std::uint32_t prop);
+    // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left.
+    bool can_use_items() const {
+        return !dead() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_;
+    }
+    // Plays the animation of using an item, which keeps it busy for `seconds`.
+    void use_item(float seconds);
     // Raises the guard by the rules of a release while the block button is `held`. The guard goes up once the member
     // is on its feet and the attack delay is over. Staggering lowers it. A guard raised by a press lowers by itself
     // after a time.
     void hold_guard(bool held, const rules::Guard& rules);
     bool guards() const { return guards_; }
-    // The number of the creature ahead that is its foe. With a foe it takes the fighting stance.
-    void face(std::optional<std::uint32_t> foe) { foe_ = foe; }
+    // The number of the creature ahead that is its foe. With a foe it takes the fighting stance, which is another one
+    // with a bow in hand.
+    void face(std::optional<std::uint32_t> foe, bool holds_bow) {
+        foe_ = foe;
+        holds_bow_ = holds_bow;
+    }
     // Whether its attack hits in this update (true only once), and the extra reach of that swing.
     bool take_blow() { return std::exchange(blow_lands_, false); }
     // The prop that this blow is for. Nothing when the blow is for whatever creature it hits.
@@ -103,9 +111,10 @@ private:
     float until_recovered_ = 0;
     float until_steady_ = 0;
     std::optional<std::size_t> reels_;
-    // The index of the next swing in the combo, and the swing to start in the next update.
+    // The index of the next swing in the combo, and the action of a swing or of using an item to start in the next
+    // update.
     std::size_t next_swing_ = 0;
-    std::optional<std::size_t> starts_swing_;
+    std::optional<std::size_t> starts_action_;
     // Whether the current swing is an attack with a delay after it.
     bool swings_ = false;
     // The seconds until the attack delay is over, until the swing itself ends, and after that until the combo ends.
@@ -127,6 +136,7 @@ private:
     float until_guard_falls_ = 0;
     std::optional<std::size_t> guard_step_;
     std::optional<std::uint32_t> foe_;
+    bool holds_bow_ = false;
 };
 
 } // namespace odl::simulation

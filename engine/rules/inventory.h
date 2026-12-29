@@ -1,0 +1,64 @@
+#pragma once
+
+#include "engine/data/character.h"
+#include "engine/data/item_table.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <random>
+
+// What a party member wears, holds and uses (docs/systems/inventory.md).
+namespace odl::rules {
+
+// The weapon in the member's main hand: the worn ranged one while `Character::ranged_in_hand` is set, else the first
+// worn melee weapon. Null when it fights with its fists.
+const data::Character::Carried* carried_in_hand(const data::Character& member, const data::ItemTable& items);
+const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items);
+bool holds_ranged_weapon(const data::Character& member, const data::ItemTable& items);
+// Which of a body's seven weapon stances the member uses (1.5C `004825a0`, Steam `00498fb0`): that of its first worn
+// melee weapon, or the two-dagger stance when a second one is visible. A ranged weapon in hand does not change it.
+// shortcut: ignores skills, so a member with Kung Fu gets the plain fist stance.
+std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items);
+// The member's level in a skill, 0 without it.
+int skill_of(const data::Character& member, int skill);
+// An attribute with the bonuses of the worn items (Steam `004fae80`).
+int attribute_in_use(const data::Character& member, data::Attribute attribute);
+
+// How a member puts on, takes off, swaps and uses items, by the rules of one release. `place` is an index into
+// `Character::carried`. A change to what the member wears can change the order of `carried`.
+class Inventory {
+public:
+    enum class Hand : std::uint8_t { Main, Second };
+
+    // `items` has to outlive this object.
+    Inventory(bool steam_release, const data::ItemTable& items) : steam_release_(steam_release), items_(&items) {}
+
+    // Whether the member can put on an item that it does not wear yet (Steam `004f9a00` and `004f9ba0`). Only the
+    // Steam release lets the player choose the second hand.
+    // shortcut: refuses ammunition, which the Steam release has a place for; add it once members can shoot.
+    bool can_put_on(const data::Character& member, std::size_t place, Hand hand = Hand::Main) const;
+    // Puts on one item of a stack, and takes off what it replaces (1.5C `004df810` and `004df580`, Steam `00509800`
+    // and `00509580`). Does nothing unless `can_put_on`.
+    void put_on(data::Character& member, std::size_t place, Hand hand = Hand::Main) const;
+    void take_off(data::Character& member, std::size_t place) const;
+    // Swaps the melee weapon in hand for the worn ranged weapon, or back (1.5C `00419060`, Steam `00453d80`).
+    void swap_weapons(data::Character& member) const;
+
+    // Whether using the item does something, and its cooldown is over.
+    // shortcut: only potions and crystals that restore health or mana; add the other effects with the statuses and
+    // the spells.
+    bool can_use(const data::Character& member, std::size_t place) const;
+    // Uses one of the item, and returns how long the member is busy with it, in seconds (1.5C `00424070`, Steam
+    // `00435460`). A crystal is not used up. Requires `can_use`.
+    float use(data::Character& member, std::size_t place, std::minstd_rand& random) const;
+
+private:
+    const data::ItemRecord* item_at(const data::Character& member, std::size_t place) const;
+    void put_on_weapon(data::Character& member, std::size_t place, Hand hand) const;
+    void limit_health_and_mana(data::Character& member) const;
+
+    bool steam_release_;
+    const data::ItemTable* items_;
+};
+
+} // namespace odl::rules

@@ -115,6 +115,7 @@ module includes a header of a module it does not use.
 - [Monsters and items: where the game puts them, and what a monster wears](docs/systems/monsters-and-items.md)
 - [NPC script behaviour](docs/systems/npc-scripts.md)
 - [Treasure and shop stock](docs/systems/treasure.md)
+- [What a member wears, holds and uses](docs/systems/inventory.md)
 - [How a character grows: attributes, skills, classes, heraldries and levels](docs/systems/character-growth.md)
 - [Combat: who hits, and what a blow does](docs/systems/combat.md)
 - [Spells](docs/systems/spells.md)

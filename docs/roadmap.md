@@ -348,19 +348,23 @@ is built in this phase at the latest.
       drawn in what it wears and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
 - [ ] The rest of a fight hand to hand: the blow that ends a row, the second weapon of a pair,
-      the skills that count, what gear adds and asks for, the blows of every kind of body, and
+      the skills that count, what gear asks for, the blows of every kind of body, and
       the difficulty setting. What is there and what is not is in
       [systems/combat.md](systems/combat.md#what-the-code-here-does)
 - [ ] Shooting and throwing, by members and by creatures: the
       [missiles](systems/combat.md#a-missile), [harm round a
-      point](systems/combat.md#harm-round-a-point), and the stance with a bow
+      point](systems/combat.md#harm-round-a-point)
 - [ ] What creatures do besides striking and holding up a shield: leaping, stepping aside and
       back, stealing, minding other creatures and not the party alone, swimming, flying, and
       falling, without which a blow cannot push one off a ledge
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
 - [x] Loot: the [treasure](systems/treasure.md#what-the-code-here-does) that a container, a broken
       prop and the dead hold, and picking up what lies in the world
-- [ ] Putting on, taking off and using what is carried
+- [x] Putting on, taking off and changing what is worn, the weapon in the hand and the stance with a
+      bow, what worn items add to a fight, and the potions of health and mana
+      ([systems/inventory.md](systems/inventory.md#what-the-code-here-does))
+- [ ] The rest of using what is carried: cures and revival, scrolls, the enchantment of a weapon, the
+      crystals of the Collector's Edition, ammunition, and the quick slots
 - [ ] What picking an item up brings besides the item: its text, its charges, the harm of one that
       blows up, and items that fly to where they fall
       ([systems/treasure.md](systems/treasure.md#what-the-code-here-does))
@@ -368,7 +372,8 @@ is built in this phase at the latest.
       [wear](systems/combat.md#wear) of shields, of the armour of a member and there of its weapon,
       with what a worn one still does
 - [ ] The rest of the condition and the quality of an item: repairs, the wear of a creature's weapon in
-      the Steam release, and what the bonuses of a find add to who wears it
+      the Steam release, and what gear adds to the critical blows, the power, the influence and the
+      resistances
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
 - [ ] The growth of a member by the rules of each release: points to spend, levels, skills and
@@ -456,10 +461,12 @@ is built in this phase at the latest.
       of the Tree, which its event may no longer find once the party was away
       ([systems/event-instructions.md](systems/event-instructions.md#items)). What the Steam
       release alone has wrong goes with these: Divine Aura used up by a single slowness or
-      fire, mana and healing that come back faster at a low rate than at a higher one, and
-      two bonuses of gear that it shows and never reads
+      fire, mana and healing that come back faster at a low rate than at a higher one, two
+      bonuses of gear that it shows and never reads, and a bonus to the attack delay that
+      slows its wielder down
       ([systems/statuses.md](systems/statuses.md#oddities-of-the-original),
-      [systems/combat.md](systems/combat.md#oddities-of-the-original))
+      [systems/combat.md](systems/combat.md#oddities-of-the-original),
+      [systems/inventory.md](systems/inventory.md#oddities-of-the-original))
 - [ ] A view distance on the overworld longer than the game's, off unless the player asks
       for it: the viewer can already draw the ground and the water to any distance, with the
       fog stretched as far

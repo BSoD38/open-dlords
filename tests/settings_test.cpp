@@ -85,8 +85,9 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
         take_keys(settings,
                   script("bind e run_toggle\nbind K_NUMPAD8 +forward\nbind K_HOME +cam_swingleft\n"
                          "bind K_INS +cam_zoomin\nbind q quit_game\nbind K_TILDE +safemode_override\n"
-                         "bind g +actionbutton\nbind h +blockbutton\n"),
+                         "bind g +actionbutton\nbind h +blockbutton\nbind x attack_mode\nbind z swap_weapon\n"),
                   false);
+        CHECK(settings.keys["swap_weapon"] == Keys{"X"});
         CHECK(settings.keys["use"] == Keys{"E"});
         CHECK(settings.keys["attack"] == Keys{"G"});
         CHECK(settings.keys["block"] == Keys{"H"});
@@ -103,8 +104,9 @@ TEST_CASE("the keys of the game become those of the engine's actions") {
         take_keys(settings,
                   script("bind e object_action\nbind K_DEL +cam_zoomin\nbind K_ESCAPE game_menu\n"
                          "bind K_LSHIFT run_toggle\nbind K_LCONTROL +safemode_override\nbind K_END +cam_swingright\n"
-                         "bind K_NUMPAD1 +actionbutton\nbind K_LSHIFT +blockbutton\n"),
+                         "bind K_NUMPAD1 +actionbutton\nbind K_LSHIFT +blockbutton\nbind z swap_weapon\n"),
                   true);
+        CHECK(settings.keys["swap_weapon"] == Keys{"Z"});
         CHECK(settings.keys["use"] == Keys{"E"});
         CHECK(settings.keys["attack"] == Keys{"Keypad 1"});
         // In the Steam release the command toggles a mode and no key holds the guard up.

@@ -540,9 +540,6 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - Whether a held key presses the block button again and again, as a keyboard repeats a key.
   The command sets the bit of a press each time that it runs (`004156f0`); the mouse sets it
   once for a click.
-- In the Steam release, which nine of the twenty places for what is worn the quality and the skills of
-  armour are read from (`0041e520`, `0041e5a0`): the first nine, with the torso, the belt, the legs and
-  the boots among them. Whether bracers lie there was not read.
 
 ## What the code here does
 
@@ -573,8 +570,10 @@ What counts so far:
   takes off. A creature is made with the attributes, the hit points and the wait of that
   release.
 - **What a member wears** (`odl::rules::Fights::member`): the ratings of its armour and what
-  its gear adds to the armour and to the parry, which is the dodge in the Steam release;
-  there the rating of its shield, its skills of armour and the quality of the pieces as well.
+  its gear adds to the armour, the strike, the harm, the wait and to the parry, which is the dodge in
+  the Steam release; there the rating of its shield, its skills of armour and the quality of the
+  pieces as well. The [bonuses of a find](../formats/item-table.md#item-instances) add to the same
+  numbers and to the attributes, but for those named below.
 - **The guard of a member**, by the rule of each release, and its stance of a fight. A shield
   with a rating blocks every blow that comes at the raised guard from within an eighth of a
   turn of where the member faces.
@@ -595,9 +594,8 @@ What counts so far:
 Not as in the game:
 
 - No status and no heraldry counts, and of the skills only those of armour in the Steam
-  release. What a member wears adds nothing to its strike, its harm
-  and its wait, and a piece that asks for more than its wearer has takes nothing off. The
-  bonuses of a find add nothing.
+  release. A piece that asks for more than its wearer has takes nothing off. What gear adds to the
+  critical blows, the power, the influence and the resistances counts for nothing.
 - A member strikes with the weapon for blows that it wears, or with its fists, in the row of
   its way of holding whichever way it moves: a row never gets to the blow that ends it, the
   second weapon of a pair deals none, and one that knows Kung Fu has fists like any other.
@@ -607,9 +605,9 @@ Not as in the game:
 - A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
   stops where there is no floor within a step. The first creature of a level pushes like any
   other, and monster 744 is not pushed when it dies.
-- A member cannot put a weapon on or take it off, and shoots and throws nothing.
+- A member with a ranged weapon [in its hand](inventory.md#the-melee-and-the-ranged-weapon) shoots and
+  throws nothing, and does not strike.
 - Nothing is repaired. In the Steam release the weapon of a creature does not wear. No spell shields.
-- One with a bow stands as any other does in a fight: no member holds a bow yet.
 - The guard of the Steam release stays up without a break, where the game takes it down and
   puts it up again every second or two.
 - A creature that has no shield with a rating holds none up. The game has some bodies block with

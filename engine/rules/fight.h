@@ -17,13 +17,14 @@ struct Fighter {
     bool member = false;
     int level = 1;
     // Collector's Edition only. A hit is rolled as `strike` against the target's `parry`, then against its
-    // `armour`. `more_harm` is a damage bonus in percent.
+    // `armour`.
     int strike = 0;
     int parry = 0;
-    int more_harm = 0;
     int armour = 0;
+    // A damage bonus in percent.
+    int more_harm = 0;
     // Steam release only. A creature's `agility` is the parry value of its record. `skill` is the skill with
-    // the weapon in use.
+    // the weapon in use, plus the strike bonuses of worn items.
     int strength = 0;
     int dexterity = 0;
     int agility = 0;
@@ -164,12 +165,13 @@ public:
 
     // The stats of a newly created creature. The Steam release rolls its attributes and scales it by difficulty.
     Fighter creature(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
-    // Includes the armour of worn items (1.5C `004defe0`, Steam `004fae80`, `0041e5a0` and `0041e520`).
-    // shortcut: worn items give no bonus to strike, damage or attack delay, and there is no penalty for unmet
-    // item requirements (1.5C `004def50`); add both once members can level up. The bonuses in an item's `make` do
-    // not count; add them once a member can equip what it finds.
+    // Includes what worn items add (1.5C `004defe0`, Steam `004fae80`, `0041e5a0` and `0041e520`).
+    // shortcut: there is no penalty for unmet item requirements (1.5C `004def50`); add it once members can level up.
+    // Bonuses to influence, power, critical blows and resistances do not count; add them once something reads them.
     Fighter member(const data::Character& character, const data::ItemTable& items) const;
     std::int32_t most_hit_points(const data::Character& member) const;
+    // 0 in the Collector's Edition.
+    std::int32_t most_mana(const data::Character& member) const;
     // How long a member can hold its breath, in seconds (1.5C `004d7380`, Steam `004f31a0`).
     std::int32_t most_breath(const data::Character& member) const;
     // The damage a member takes each time it is hurt by drowning (1.5C `00496ac0`, Steam `004ac530`).
@@ -181,7 +183,7 @@ public:
     // The delay after a creature's attack, in seconds.
     float wait_after_a_blow(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
     // The minimum delay after a party member's attack, in seconds.
-    float wait_after_a_blow(const data::Character& member) const;
+    float wait_after_a_blow(const data::Character& member, const data::ItemTable& items) const;
     // Divides the duration of a member's swings. `holding` is a result of `way_of_holding`.
     float quickness_of_swings(const data::Character& member, std::uint8_t holding) const;
     // Gives a member the experience for a kill, as the party's only member.
@@ -230,13 +232,5 @@ private:
 
     bool steam_release_;
 };
-
-// The first melee weapon that the member has equipped. Null when it fights with its fists.
-const data::Character::Carried* carried_in_hand(const data::Character& member, const data::ItemTable& items);
-const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items);
-// Which of a body's seven weapon stances the member uses (1.5C `004825a0`, Steam `00498fb0`): that of
-// `weapon_in_hand`, or the two-dagger stance when a second melee weapon is visible.
-// shortcut: ignores skills, so a member with Kung Fu gets the plain fist stance.
-std::uint8_t way_of_holding(const data::Character& member, const data::ItemTable& items);
 
 } // namespace odl::rules

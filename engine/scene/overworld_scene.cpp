@@ -32,8 +32,9 @@ constexpr double block_size = Terrain::block_size;
 // block uses.
 constexpr std::uint32_t leaders_block = Terrain::block_count;
 constexpr std::size_t leaders_body = std::numeric_limits<std::size_t>::max();
-// Likewise, dropped items are drawn as items of that block, with their models numbered from here.
-constexpr std::size_t models_of_dropped_items = std::size_t{1} << 20U;
+// Likewise, dropped items are drawn as items of that block. Their models, and those of what the leader holds and wears,
+// are numbered from here.
+constexpr std::size_t first_item_model = std::size_t{1} << 20U;
 // A block is unloaded only this far beyond the distance within which blocks are loaded.
 constexpr double unload_margin = block_size / 4.0;
 // Marks the obstacle keys of the props placed by hand on a block, to keep them apart from those of its scenery.
@@ -295,29 +296,34 @@ void OverworldScene::show_items_of(std::uint32_t block) {
     scenery_.set_items(block, items);
 }
 
+std::optional<std::size_t> OverworldScene::item_model(std::size_t number) {
+    const auto model = first_item_model + number;
+    if (!scenery_.has_item_model(model)) {
+        try {
+            if (auto drawable = models_->load_item_model(number)) {
+                scenery_.set_item_model(model, std::move(*drawable));
+            }
+        } catch (const std::exception& error) {
+            install_.report("item model " + std::to_string(number) + ": " + error.what());
+        }
+    }
+    return scenery_.has_item_model(model) ? std::optional(model) : std::nullopt;
+}
+
 void OverworldScene::show_dropped_items() {
     std::vector<terrain::SceneryProp> dropped;
     for (const auto& [id, item, seconds_left, make] : simulation_->items().all()) {
         if (item.object != 0) {
             continue;
         }
-        const auto model = models_of_dropped_items + item.model;
-        if (!scenery_.has_item_model(model)) {
-            try {
-                if (auto drawable = models_->load_item_model(item.model)) {
-                    scenery_.set_item_model(model, std::move(*drawable));
-                }
-            } catch (const std::exception& error) {
-                install_.report("item model " + std::to_string(item.model) + ": " + error.what());
-            }
-        }
-        if (!scenery_.has_item_model(model)) {
+        const auto model = item_model(item.model);
+        if (!model) {
             continue;
         }
-        const auto& drawable = scenery_.item_model(model);
+        const auto& drawable = scenery_.item_model(*model);
         terrain::SceneryProp shown;
         shown.kind = item.item;
-        shown.model = model;
+        shown.model = *model;
         shown.position = shown.centre = item.position;
         shown.transform = item.transform;
         if (const auto sphere = level::bounding_sphere_of(drawable, drawable.initial_pose(), item.transform)) {
@@ -480,57 +486,73 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
     }
 }
 
-// shortcut: what the member wears in place of its hair is left out, because it needs a pose of its own; add it once a
-// member has looks.
 void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
                           const level::MembersDress& dress) {
     simulation_->lead({body, feet, heading, tables_.actions, style});
+    dress_leader(style, dress);
+}
+
+// shortcut: what the member wears in place of its hair is left out, because it needs a pose of its own; add it once a
+// member has looks.
+void OverworldScene::dress_leader(std::uint8_t style, const level::MembersDress& dress) {
     auto& member = *simulation_->leader();
-    const auto gear = tables_.gear();
+    if (leader_ && leader_->dress == dress && member.style() == style) {
+        return;
+    }
+    member.change_style(style);
+    const auto body = member.body();
     const auto number = static_cast<std::int32_t>(body);
-    const auto swaps =
-        level::texture_swaps_of_member(number, dress.look, level::armour_of_member(dress.worn, gear),
-                                       tables_.body_textures);
-    auto drawable = swaps.empty() ? std::nullopt : models_->load_dressed_body(body, swaps);
-    if (!drawable) {
-        drawable = models_->load_body(body);
+    const auto gear = tables_.gear();
+    if (!scenery_.has_body(leaders_body)) {
+        auto bare = models_->load_body(body);
+        if (!bare || bare->models.empty()) {
+            throw std::runtime_error("the game has no body " + std::to_string(body));
+        }
+        scenery_.set_body(leaders_body, std::move(*bare));
     }
-    if (!drawable || drawable->models.empty()) {
-        throw std::runtime_error("the game has no body " + std::to_string(body));
+    auto& leader = leader_.emplace();
+    leader.dress = dress;
+    if (auto swaps = level::texture_swaps_of_member(number, dress.look, level::armour_of_member(dress.worn, gear),
+                                                    tables_.body_textures);
+        !swaps.empty()) {
+        if (!scenery_.has_dressed_body(leaders_body, swaps)) {
+            if (auto dressed = models_->load_dressed_body(body, swaps)) {
+                scenery_.set_dressed_body(leaders_body, swaps, std::move(*dressed));
+            }
+        }
+        if (scenery_.has_dressed_body(leaders_body, swaps)) {
+            leader.dressed.push_back({0, std::move(swaps)});
+        }
     }
-    std::vector<terrain::WornPiece> pieces;
-    std::vector<std::uint16_t> items;
     for (const auto& attachment : level::attachments_of_member(number, dress, gear)) {
-        const auto bone =
-            attachment.socket ? drawable->bone_of(tables_.attachments.sockets[*attachment.socket]) : std::nullopt;
-        auto model = bone ? models_->load_item_model(attachment.model) : std::nullopt;
+        const auto bone = attachment.socket
+                              ? scenery_.body(leaders_body).bone_of(tables_.attachments.sockets[*attachment.socket])
+                              : std::nullopt;
+        const auto model = bone ? item_model(attachment.model) : std::nullopt;
         if (!model) {
             ++left_out_.pieces;
             continue;
         }
-        // Model numbers of its own, which no block uses.
-        const auto own_number = leaders_body - pieces.size();
-        items.push_back(simulation::item_it_can_lose(attachment, dress.worn));
-        scenery_.set_item_model(own_number, std::move(*model));
-        pieces.push_back({0, own_number, bone,
-                          model::size_against_body(tables_.item_models.find(attachment.model)->scale,
-                                                   tables_.bodies.body(body).model.scale)});
+        leader.pieces.push_back({0, *model, bone,
+                                 model::size_against_body(tables_.item_models.find(attachment.model)->scale,
+                                                          tables_.bodies.body(body).model.scale)});
     }
-    Cast cast(install_, tables_, *models_);
-    cast.add(member);
-    auto& leader = leader_.emplace();
-    leader.pieces = std::move(pieces);
-    leader.items = std::move(items);
-    leader.animations = cast.animations(body, drawable->models.front());
+    const auto& drawable = scenery_.body(leaders_body);
+    const auto [animations, is_new] = leaders_animations_.try_emplace(style);
+    if (is_new) {
+        Cast cast(install_, tables_, *models_);
+        cast.add(member);
+        animations->second = cast.animations(body, drawable.models.front());
+    }
+    leader.animations = &animations->second;
     const auto transform = level::transform_of(member.drawn(), tables_.bodies);
-    if (const auto sphere = level::bounding_sphere_of(*drawable, drawable->initial_pose(), transform)) {
+    if (const auto sphere = level::bounding_sphere_of(drawable, drawable.initial_pose(), transform)) {
         const auto centre = sphere->centre * level::world_units_per_level_unit;
         leader.centre = glm::inverse(to_world(transform)) * glm::vec4(centre.x, centre.y, centre.z, 1.0F);
         leader.shown.radius = sphere->radius * level::world_units_per_level_unit;
     }
     leader.shown.model = leaders_body;
-    scenery_.set_body(leaders_body, std::move(*drawable));
-    member.start(leader.animations, seconds_);
+    member.start(*leader.animations, seconds_);
     show_leader();
 }
 
@@ -539,15 +561,11 @@ void OverworldScene::show_leader() {
         return;
     }
     const auto& member = *simulation_->leader();
-    for (std::size_t i = 0; i < leader_->pieces.size(); ++i) {
-        if (member.has_lost(leader_->items[i])) {
-            leader_->pieces[i].scale_relative_to_body = 0.0F;
-        }
-    }
     place(leader_->shown, member.drawn(), leader_->centre);
     leader_->pose =
-        model::pose_at(scenery_.body(leaders_body), leader_->animations, member.playing(), seconds_);
-    scenery_.set_monsters(leaders_block, {leader_->shown}, leader_->pieces, {}, {{&leader_->pose}, {}});
+        model::pose_at(scenery_.body(leaders_body), *leader_->animations, member.playing(), seconds_);
+    scenery_.set_monsters(leaders_block, {leader_->shown}, leader_->pieces, leader_->dressed,
+                          {{&leader_->pose}, {}});
 }
 
 void OverworldScene::place(terrain::SceneryProp& monster, const level::Creature& creature,

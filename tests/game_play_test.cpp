@@ -6,6 +6,8 @@
 #include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
 #include "engine/rules/fight.h"
+#include "engine/rules/inventory.h"
+#include "engine/simulation/creature_animation.h"
 #include "game/controls.h"
 #include "game/play.h"
 #include "game/ui.h"
@@ -158,6 +160,7 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     CHECK(controls.handle(key(SDL_SCANCODE_LSHIFT, true, true)) == Controls::Command::None);
     CHECK(controls.handle(key(SDL_SCANCODE_F, true)) == Controls::Command::Doors);
     CHECK(controls.handle(key(SDL_SCANCODE_F, true, true)) == Controls::Command::None);
+    CHECK(controls.handle(key(SDL_SCANCODE_Q, true)) == Controls::Command::SwapWeapon);
     CHECK(controls.handle(key(SDL_SCANCODE_ESCAPE, true)) == Controls::Command::Leave);
     CHECK(controls.handle(key(SDL_SCANCODE_F5, true)) == Controls::Command::Save);
     CHECK(controls.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Load);
@@ -171,10 +174,12 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     settings.keys["use"] = {"E"};
     settings.keys["forward"] = {"Keypad 8"};
     settings.keys["menu"] = {"F9"};
+    settings.keys["back"] = {"Q"};
     Controls others(settings);
     CHECK(others.handle(key(SDL_SCANCODE_F9, true)) == Controls::Command::Leave);
     CHECK(others.handle(key(SDL_SCANCODE_E, true)) == Controls::Command::Use);
     CHECK(others.handle(key(SDL_SCANCODE_LSHIFT, true)) == Controls::Command::None);
+    CHECK(others.handle(key(SDL_SCANCODE_Q, true)) == Controls::Command::None);
     others.handle(key(SDL_SCANCODE_W, true));
     CHECK(!others.take(frame).steering.forward);
     others.handle(key(SDL_SCANCODE_KP_8, true));
@@ -1373,6 +1378,148 @@ RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut 
             CHECK(inside.z > -1500.0F);
             CHECK(std::abs(inside.x) < 1024.0F);
         }
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a member changes its weapons and drinks a potion, on the overworld and "
+                  "in a level") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto& items = game.tables.items;
+        // Skills that the Steam release asks for.
+        constexpr int two_hand = 7;
+        constexpr int bows = 10;
+        const auto first = [&](const auto& is_wanted) {
+            std::size_t number = 1;
+            while (!is_wanted(items.item(number))) {
+                ++number;
+            }
+            return static_cast<std::int32_t>(number);
+        };
+        const auto bow = first([](const data::ItemRecord& item) {
+            return item.category == data::ItemRecord::Weapon && item.kind == 2;
+        });
+        const auto claymore = first([](const data::ItemRecord& item) {
+            return item.category == data::ItemRecord::Weapon && item.kind == 0 && item.stance != 1 &&
+                   item.has(data::ItemRecord::TwoHanded);
+        });
+        const auto potion = first([](const data::ItemRecord& item) {
+            return item.category == data::ItemRecord::Potion && item.use_effect == data::ItemRecord::RestoreHealth;
+        });
+        for (const auto& level : {std::optional<std::string>(), std::optional<std::string>("INTERIOR_AGUSTUS08")}) {
+            Start start;
+            start.level = level;
+            const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
+            auto equipped = play->save();
+            auto& member = *equipped.members.front().character;
+            const auto of_the_claymore = items.item(static_cast<std::size_t>(claymore)).skill;
+            for (const int skill : {two_hand, bows, int{of_the_claymore}}) {
+                member.skills[static_cast<std::uint8_t>(skill)] = 1;
+            }
+            const auto place = member.carried.size();
+            member.carried.insert(member.carried.end(), {{bow, 1, false}, {claymore, 1, false}, {potion, 2, false}});
+            member.hit_points = 1;
+            play->load(equipped);
+            const auto run = [&](float seconds) {
+                for (int i = 0; i < static_cast<int>(seconds / frame); ++i) {
+                    play->advance(frame, {});
+                }
+            };
+            const auto drawn = [&] {
+                play->advance(0.0F, {});
+                return target.render(
+                    [&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                    play->clear_colour()).rgba;
+            };
+            const auto in_hand = [&] {
+                const auto* held = rules::carried_in_hand(play->character(), items);
+                return held != nullptr ? held->item : 0;
+            };
+            run(1.0F);
+            const auto sword = in_hand();
+            const auto with_the_sword = drawn();
+            CHECK(play->leader().style() == 1);
+
+            play->put_on(place, rules::Inventory::Hand::Main);
+            if (in_hand() != bow) {
+                play->swap_weapons();
+            }
+            const auto with_the_bow = drawn();
+            CHECK(in_hand() == bow);
+            CHECK(with_the_bow != with_the_sword);
+            // It strikes no blow with it.
+            Controls::Input strikes;
+            strikes.steering.strikes = true;
+            play->advance(frame, strikes);
+            CHECK(play->leader().can_use_items());
+            play->swap_weapons();
+            run(frame * 2.0F);
+            CHECK(in_hand() == sword);
+
+            play->put_on(place + 1, rules::Inventory::Hand::Main);
+            CHECK(in_hand() == claymore);
+            CHECK(drawn() != with_the_sword);
+            CHECK(play->leader().style() != 1);
+
+            play->use_item(place + 2);
+            CHECK(play->character().hit_points > 1);
+            CHECK(play->character().carried[place + 2].amount == 1);
+            CHECK(!play->leader().can_use_items());
+            // The swap waits until it has drunk.
+            play->swap_weapons();
+            run(1.0F);
+            CHECK(in_hand() == claymore);
+            run(1.0F);
+            CHECK(in_hand() == bow);
+            const auto over = play->leader().playing().find(model::Playback::Role::Over);
+            CHECK(over == nullptr);
+
+            // A saved game has all of it.
+            const auto saved = play->save();
+            play->load(saved);
+            CHECK(play->character() == *saved.members.front().character);
+            CHECK(in_hand() == bow);
+        }
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a member with a bow in hand stands before the goblins as one who draws "
+                  "it") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        auto before_the_gate = play->save();
+        before_the_gate.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_the_gate.flags.push_back({0, 7, 1});
+        auto& member = *before_the_gate.members.front().character;
+        std::int32_t bow = 1;
+        while (game.tables.items.item(static_cast<std::size_t>(bow)).category != data::ItemRecord::Weapon ||
+               game.tables.items.item(static_cast<std::size_t>(bow)).kind != 2) {
+            ++bow;
+        }
+        member.carried.push_back({bow, 1, true});
+        member.ranged_in_hand = true;
+        member.hit_points = 30000;
+        play->load(before_the_gate);
+        bool stood = false;
+        for (float waited = 0.0F; !stood; waited += frame) {
+            REQUIRE(waited < 60.0F);
+            play->advance(frame, {});
+            const auto* base = play->leader().playing().find(model::Playback::Role::Base);
+            stood = base != nullptr && base->number == simulation::creature_stance::fighting_with_bow;
+        }
+        CHECK(play->leader().as_member().foe.has_value());
     }
 }
 

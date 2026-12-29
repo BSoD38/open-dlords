@@ -46,6 +46,7 @@ public:
     // Without tables and models a level is empty and without fog or sky. All arguments have to outlive the scene.
     LevelScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                const assets::Tables* tables, const assets::ModelLibrary* models);
+    ~LevelScene();
 
     // Replaces the current level. `doors` is how far open the doors are, from 0 for shut to 1. `logic` is the logic
     // of the level's segment, where other levels of the segment share it, and has to outlive the level. Without it
@@ -57,6 +58,8 @@ public:
     // and only with tables and models.
     void lead(std::size_t body, const formats::Vec3& feet, float heading, std::uint8_t style,
               const level::MembersDress& dress = {});
+    // Dresses the leader again. Does nothing when `style` and `dress` are what it has.
+    void dress_leader(std::uint8_t style, const level::MembersDress& dress);
     // Advances the level by `seconds`, with or without a party member in it.
     void advance(float seconds, const glm::dvec3& camera, const std::optional<simulation::Member>& member);
     // To be called inside the render pass, once per frame.
@@ -174,9 +177,8 @@ private:
         // body's world transform.
         std::optional<std::size_t> bone;
         float scale_relative_to_body = 1.0F;
-        // Its model's index in the table of item models, its item number, and whether the monster no longer has it.
+        // Its model's index in the table of item models, and whether the monster no longer has it.
         std::size_t item_model = 0;
-        std::uint16_t item = 0;
         bool lost = false;
         // The pose of its own skeleton while the monster has its own pose.
         const model::Pose* pose = nullptr;
@@ -279,6 +281,9 @@ private:
     // renderer's index of its body without the swaps.
     std::unordered_map<std::size_t, std::size_t> bare_bodies_;
     std::vector<std::unique_ptr<OwnPose>> own_poses_;
+    std::optional<level::MembersDress> leaders_dress_;
+    // The models that the leader has been drawn with, by the weapon stance that their animations are for.
+    std::map<std::uint8_t, std::unique_ptr<Loading>> leaders_models_;
 
     // Every light of the level and of its props, followed by the per-frame lights.
     std::vector<level::PointLight> lights_;

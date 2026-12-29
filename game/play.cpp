@@ -82,11 +82,23 @@ Arrival arrival_on_the_overworld(const data::SegmentTable& segments) {
             static_cast<float>(arrival->heading)};
 }
 
+// shortcut: every member gets the default looks; read them from the member once it stores any.
+level::MembersDress dress_of(const data::Character& member, const data::ItemTable& items) {
+    level::MembersDress dress{member.race, member.woman, {}, {}, rules::holds_ranged_weapon(member, items)};
+    for (const auto& carried : member.carried) {
+        if (carried.worn && carried.item > 0) {
+            dress.worn.push_back(static_cast<std::uint16_t>(carried.item));
+        }
+    }
+    return dress;
+}
+
 } // namespace
 
 Play::Play(const render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start)
     : device_(device), render_pass_(render_pass), game_(game),
-      blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_release_(game.install.is_steam_release()) {
+      blocked_doors_try_again_(start.blocked_doors_try_again), hour_(start.hour), steam_release_(game.install.is_steam_release()),
+      inventory_(steam_release_, game.tables.items) {
     const auto& segments = game.tables.segments;
     character_ = new_member();
     if (start.save) {
@@ -197,17 +209,11 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     if (auto* leader = simulation().leader()) {
         leader->movement.put(spot.feet);
         leader->movement.face(spot.heading);
+        dress_leader();
     } else {
         const auto body = data::party_body(character_.race, character_.woman);
         const auto style = rules::way_of_holding(character_, game_.tables.items);
-        std::vector<std::uint16_t> worn;
-        for (const auto& carried : character_.carried) {
-            if (carried.worn && carried.item > 0) {
-                worn.push_back(static_cast<std::uint16_t>(carried.item));
-            }
-        }
-        // shortcut: every member gets the default looks; read them from the member once it stores any.
-        const level::MembersDress dress{character_.race, character_.woman, {}, worn};
+        const auto dress = dress_of(character_, game_.tables.items);
         if (level_ != nullptr) {
             level_->lead(body, spot.feet, spot.heading, style, dress);
         } else {
@@ -221,6 +227,32 @@ void Play::stand(Spot spot, bool onto_the_ground) {
     camera_.jump();
     follow(0.0F, false);
 }
+
+void Play::dress_leader() {
+    const auto style = rules::way_of_holding(character_, game_.tables.items);
+    const auto dress = dress_of(character_, game_.tables.items);
+    if (level_ != nullptr) {
+        level_->dress_leader(style, dress);
+    } else {
+        overworld_->dress_leader(style, dress);
+    }
+}
+
+void Play::put_on(std::size_t place, rules::Inventory::Hand hand) {
+    if (!leader().dead()) {
+        inventory_.put_on(character_, place, hand);
+    }
+}
+
+void Play::take_off(std::size_t place) {
+    if (!leader().dead()) {
+        inventory_.take_off(character_, place);
+    }
+}
+
+void Play::use_item(std::size_t place) { simulation().use_item(place); }
+
+void Play::swap_weapons() { swaps_weapons_ = true; }
 
 void Play::move(const SceneEvents::Moved& moved) {
     const float heading = leader().movement.heading();
@@ -317,6 +349,7 @@ void Play::load(const data::Save& save) {
     }
     segments_ = save.segments;
     hour_ = save.hour;
+    swaps_weapons_ = false;
     const auto& member = save.members.front();
     character_ = member.character ? *member.character : new_member();
     change_segment(std::move(level));
@@ -366,6 +399,10 @@ void Play::advance(float seconds, const Controls::Input& input) {
             steering.strikes = false;
         }
     }
+    if (swaps_weapons_ && leader().can_use_items()) {
+        inventory_.swap_weapons(character_);
+        swaps_weapons_ = false;
+    }
     simulation().steer(steering);
     if (level_ != nullptr) {
         level_->advance(seconds, camera_position(), std::nullopt);
@@ -373,6 +410,7 @@ void Play::advance(float seconds, const Controls::Input& input) {
         overworld_->advance(seconds, camera_position(), std::nullopt);
         overworld_->stream(camera_position(), blocks_taken_a_frame);
     }
+    dress_leader();
     listen(seconds);
     std::erase_if(gains_, [&](Gain& gain) { return (gain.seconds_left -= seconds) <= 0.0F; });
     if (const auto* body = searched();

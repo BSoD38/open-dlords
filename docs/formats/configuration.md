@@ -202,7 +202,7 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 | `realtime_turnbase` | EQUIP & INVENTORY | E | |
 | `group_party` | CHARACTER STATS | C | |
 | `cam_swinglock` | QUEST LOG | L | |
-| `attack_mode` | QUICK WEAPON | Q | |
+| `attack_mode` | QUICK WEAPON | Q | Changes between the [melee and the ranged weapon](../systems/inventory.md#the-melee-and-the-ranged-weapon) (`00415850`, `00419060`) |
 | `split_party` | FAST MAGIC MENU | F | |
 | `pc_kill` | REVIVE | R | |
 | `hotkey_talk` | CHAT (MULTIPLAYER) | Return | |
@@ -244,7 +244,7 @@ uses what is ahead, and `+cam_swingleft` brings the camera nearer.
 | `game_menu` | SAVEGAME & QUIT MENU | Escape | |
 | `mouse_menu` | INVENTORY TOGGLE | I | |
 | `chat_mode` | CHAT (MULTIPLAYER) | Return | |
-| `swap_weapon` | SWAP MELEE/RANGE WEAPON | Q | |
+| `swap_weapon` | SWAP MELEE/RANGE WEAPON | Q | The same (`00453d80`) |
 | `centerview` | CENTER VIEW | The key left of 1, Numpad 5 | |
 | `+map_zoomin`, `+map_zoomout` | MAP ZOOM IN, OUT | Numpad −; Numpad + | |
 | `+cam_zoomin`, `+cam_zoomout` | ZOOM IN, OUT | Delete; End | Ask for the follow camera nearer or farther (`004b4960`) |
