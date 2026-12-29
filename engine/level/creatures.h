@@ -42,6 +42,7 @@ inline constexpr std::size_t step_left = 4;
 inline constexpr std::size_t step_back = 5;
 inline constexpr std::size_t jump = 6;
 inline constexpr std::size_t land = 8;
+inline constexpr std::size_t strike = 10;
 inline constexpr std::size_t die = 12;
 inline constexpr std::size_t flinch = 11;
 // Holds its guard up where it stands, and behind it steps to the right, to the left and back, and goes on.

@@ -324,8 +324,8 @@ is built in this phase at the latest.
       engine's own format, and loading a saved game of either release into it
       ([formats/engine-saves.md](formats/engine-saves.md))
 - [x] What became of each segment that the party has been in, kept while the party is away and in
-      a saved game: who is dead, which doors, gates and containers are open, which triggers have
-      fired, how far each script has come
+      a saved game: who is dead, which doors, gates and containers are open, what is broken, which
+      triggers have fired, how far each script has come
       ([formats/engine-saves.md](formats/engine-saves.md#what-became-of-a-segment))
 - [ ] The rest of a saved game, as the engine comes to have it: the characters and what they
       carry, a list of saved games. The member that is played is
@@ -367,6 +367,8 @@ is built in this phase at the latest.
       and what goes with them: poison, healing by itself, resting, falls, drowning, and coming
       back from death ([systems/statuses.md](systems/statuses.md))
 - [ ] Spells, cast by members and by creatures ([systems/spells.md](systems/spells.md))
+- [ ] Props of the overworld that turn, open and break, as those of a level do
+      ([systems/prop-animation.md](systems/prop-animation.md#what-the-code-here-does))
 - [ ] Random encounters ([systems/random-encounters.md](systems/random-encounters.md))
 - [ ] The rest of what events do: monsters that they make, blasts, pools and fires, messages
       and what they do to a member

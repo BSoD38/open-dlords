@@ -408,7 +408,7 @@ and they are 0 in every record of both releases.
 | `0x200` | Where its path map is computed, the cells that are blocked are widened | `00511790` | `00533420` | 15 |
 | `0x800` | Creatures [collide](../systems/creature-behaviour.md#collisions) with a cylinder around the prop instead of with its triangles | `004d1a50` | `004edc20` | 78 |
 | `0x1000` | A ladder | `00461500` | `00477e00` | 3 |
-| `0x4000` | The prop breaks when the party strikes it. Two crates and two barrels | `00417b50`, `0042a640`, `0042a6f0`, `00443aa0`, `00461500` | `0041d900`, `004363b0`, `00436490`, `0044bde0`, `00477e00`, `005306e0` | 4 |
+| `0x4000` | The prop [breaks](../systems/prop-animation.md#a-prop-that-breaks) when the party strikes it or uses it. Two crates and two barrels | `00417b50`, `0042a640`, `0042a6f0`, `00443aa0`, `00461500` | `0041d900`, `004363b0`, `00436490`, `0044bde0`, `00477e00`, `005306e0` | 4 |
 | `0x8000` | A fountain: using it gives one of up to twelve changes. The Fountain of the Naga | `00460840` | `00476b30` | 1 |
 | `0x10000` | Tested by one routine; on no record | `005419f0` | `00575b10` | 0 |
 | `0x40000` | The prop [starts switched off](level.md#props) and is not drawn until something switches it on | the maker | the maker | 13 |
@@ -420,9 +420,9 @@ and they are 0 in every record of both releases.
 | `0x2000000` | On one of the 13 that start switched off: the prop is set on the ground and raised to a height the game computes (`0048f760`) where that is higher | the maker | the maker | 1 |
 | `0x8000000` | Creatures may be made within its bounds, where its path map leaves room. The largest buildings | `00463a80`, `00463bb0` | `00479c50`, `00479d80` | 9 |
 
-The routine that finds what the leader of the party can reach for (`00461500`, Steam
-`00477e00`) takes only the props with `0x01`, `0x10`, `0x1000` or `0x4000`, and tells three
-sorts apart: a container or a prop that breaks, a prop to work, and a ladder.
+The routine that draws the map (`00461500`, Steam `00477e00`) marks only the props with `0x01`,
+`0x10`, `0x1000` or `0x4000`, in three colours: one for a container or a prop that breaks, one
+for a prop to work, and one for a ladder.
 
 Two more are read by the routine that uses a prop (`00443640`, Steam `00453920`), and are
 not imported. `0x4000000`, on the Fireplace, the Campfire and the Firestone, has the party

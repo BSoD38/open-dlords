@@ -349,7 +349,15 @@ void Play::follow(float seconds, bool holds_the_swing) {
 }
 
 void Play::advance(float seconds, const Controls::Input& input) {
-    simulation().steer(input.steering);
+    auto steering = input.steering;
+    // 1.5C `00443af0`: with nobody ahead to fight, the blow is for what breaks there.
+    if (steering.strikes && !leader().as_member().foe) {
+        if (const auto prop = what_is_ahead().prop; prop && simulation().can_break(*prop)) {
+            use_what_is_ahead();
+            steering.strikes = false;
+        }
+    }
+    simulation().steer(steering);
     if (level_ != nullptr) {
         level_->advance(seconds, camera_position(), std::nullopt);
     } else {
@@ -451,9 +459,9 @@ std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {
     return away <= reach && (beside || ahead) ? std::optional(std::max(away, 0.0F)) : std::nullopt;
 }
 
-void Play::use_what_is_ahead() {
+Play::Ahead Play::what_is_ahead() {
     if (leader().dead()) {
-        return;
+        return {};
     }
     float nearest_so_far = std::numeric_limits<float>::infinity();
     const auto is_nearest = [&](const std::optional<float>& away) {
@@ -482,6 +490,11 @@ void Play::use_what_is_ahead() {
             character = &actor;
         }
     }
+    return character != nullptr ? Ahead{std::nullopt, character} : Ahead{prop, nullptr};
+}
+
+void Play::use_what_is_ahead() {
+    const auto [prop, character] = what_is_ahead();
     if (character != nullptr) {
         character->life.speak();
     } else if (prop && level_ != nullptr) {

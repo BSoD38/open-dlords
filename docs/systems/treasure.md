@@ -2,7 +2,7 @@
 
 How the records of `D6TREAS.DAT` and `D6TRLIST.DAT` become items. The file layouts are in
 [../formats/data-tables.md](../formats/data-tables.md). Everything here was read from the
-Collector's Edition executable; the list pick and the container routine were compared with
+Collector's Edition executable; the list pick and the routine of what breaks were compared with
 the Steam executable and behave the same there.
 
 | Routine | 1.5C | steam |
@@ -10,7 +10,7 @@ the Steam executable and behave the same there.
 | Roll `base + count × (1..sides)` | `004462f0` | `004588e0` |
 | Pick an item from the lists of one entry | `0053ca80` | `0056fca0` |
 | Read slot `n` of a list, for shop stock | `0053cc30` | `0056fef0` |
-| Treasure of a container | `0053b420` | `0056e610` |
+| Treasure of a prop that breaks | `0042a6f0`, `0053b420` | `00436490`, `0056e610` |
 | Treasure dropped beside a prop | `0053b860` | `0056eaa0` |
 | Items a creature carries | `00492930`, `00492810` | |
 | Pick one entry of a creature's first treasure | `0053e270` | |
@@ -53,8 +53,11 @@ of the two items is kept.
 
 ## Where treasure is used
 
-- **Containers.** Opening one rolls its treasure record and places the items beside it. The
-  container is marked so that it yields only once.
+- **Props that break.** [Breaking one](prop-animation.md#a-prop-that-breaks) rolls a treasure
+  record and places the items beside it, and the prop is marked so that it yields only once.
+  The record does not come from the prop: a number below 100 is drawn, with 5 added for prop 33,
+  the larger crate, and gives record 282 below 60, 283 below 90 and 284 from there. In segments
+  45 to 48 and 50 it is the next record two times in three.
 - **Props in a scene trap table.** A second routine does the same and spreads the items
   over five spots around the prop. It takes the treasure number from the prop's record in
   `D6TRAPnn.DAT` and runs when that prop is opened, see

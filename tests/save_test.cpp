@@ -70,6 +70,7 @@ SegmentState some_segment() {
     level.number = 2;
     level.doors = {{4, 160.5F, 32.0F}, {5, 320, {}}};
     level.waypoints = {{17, true}};
+    level.broken = {21, 30};
     auto& creature = level.creatures.emplace_back();
     creature.object = 9;
     creature.position = {100, 0, -200};

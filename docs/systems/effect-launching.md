@@ -29,7 +29,7 @@ effects.
 | Hurts one creature of an area, and all those around a place | `0041cf30`, `0041d300` |
 | Launches an effect for an event or an NPC script | `004545a0` |
 | A trap goes off | `0053bd30` |
-| A container opens | `0053b420` |
+| A prop breaks | `0053b420` |
 | An item is picked up | `0042a810` |
 | A party member under water | `00496ac0` |
 | A party member comes back to life | `00419890` |
@@ -68,7 +68,7 @@ These are the types that matter here:
 | 1 | A blow lands: the game works out [what it does](#blows-and-what-they-do) |
 | 2 | A missile leaves a creature that is not of the party |
 | 3 | A missile leaves a party member |
-| 4 | [A container opens](#props-and-places) |
+| 4 | [A prop breaks](#props-and-places) |
 | 5 | A shot or thrown item leaves. It is not an effect |
 | 20 | An effect at the creature, 16 units up. Only kind 113 is launched so |
 | 43 | The emitter on a hand of the creature stops |
@@ -282,8 +282,8 @@ the kind and the spell that the missile carries:
 | 7, 10, 12 | 111 | 3 |
 | 8, 9, 11 | 115 | 2 |
 
-**A container that opens** to drop its treasure launches the kind that a table of two
-entries gives for the number at 0x32 of the prop's
+**A [prop that breaks](prop-animation.md#a-prop-that-breaks)** launches the kind that a table of
+two entries gives for the number at 0x32 of the prop's
 [record](../formats/data-tables.md#d6propdat), 512 units above it (`0053b420`): kind 113
 for the first and nothing for the second, each with a sound.
 
@@ -349,7 +349,7 @@ commands](npc-scripts.md). Every script of the game that does names kind 123.
 | 107, 108, 112 | [A creature that is hurt](#blows-and-what-they-do) |
 | 109 | [A blow that does not hurt](#blows-and-what-they-do) |
 | 111 | A spell and a trap |
-| 113 | A creature that dies or lands a blow, a container that opens, and an event |
+| 113 | A creature that dies or lands a blow, a prop that breaks, and an event |
 | 115 | A spell, a weapon that shoots magic and a trap |
 | 116, 127 | What a lit kind leaves |
 | 118 | A hit effect, and a blow that some bodies ward off |

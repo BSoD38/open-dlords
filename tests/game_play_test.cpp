@@ -1125,6 +1125,74 @@ RELEASE_TEST_CASE("game data: in the play scene a goblin that was struck dead st
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene a member breaks one crate as it strikes at it and another as it uses "
+                  "it, and both stay in pieces") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        Start start;
+        start.level = "INTERIOR_AGUSTUS08";
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, start);
+        constexpr std::uint32_t struck = 39;
+        constexpr std::uint32_t used = 40;
+        const auto broken = [&] { return std::as_const(*play).simulation().state().broken; };
+        const auto stand_before = [&](std::uint32_t object, float heading) {
+            const auto& props = play->level()->props.props;
+            const auto prop = std::ranges::find(props, object, &level::PlacedProp::object);
+            REQUIRE(prop != props.end());
+            const float faces = heading * 6.2831853F / 1024.0F;
+            auto save = play->save();
+            save.members.front().position =
+                prop->position - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1500.0F;
+            save.members.front().heading = heading;
+            const auto json = save.serialize();
+            play->load(data::Save::parse(std::as_bytes(std::span(json))));
+            play->advance(frame, {});
+            REQUIRE(!play->leader().movement.in_the_air());
+            REQUIRE(length(play->leader().movement.feet() - save.members.front().position) < 100.0F);
+        };
+        // Gives how often the dust of what breaks was seen.
+        const auto wait = [&] {
+            int dust = 0;
+            for (int i = 0; i < 60; ++i) {
+                play->advance(frame, {});
+                dust += static_cast<int>(std::ranges::count(std::as_const(*play).simulation().blow_effects(), 113,
+                                                            &simulation::Simulation::BlowEffect::kind));
+            }
+            return dust;
+        };
+        Controls::Input strikes;
+        strikes.steering.strikes = true;
+
+        stand_before(struck, 0.0F);
+        CHECK(broken().empty());
+        play->advance(frame, strikes);
+        CHECK(broken().empty());
+        CHECK(play->leader().playing().find(model::Playback::Role::Over) != nullptr);
+        CHECK(wait() == 1);
+        CHECK(broken() == std::vector{struck});
+
+        // There is nothing left to break, or to make whole.
+        play->advance(frame, strikes);
+        CHECK(wait() == 0);
+        play->use_what_is_ahead();
+        CHECK(wait() == 0);
+        CHECK(broken() == std::vector{struck});
+
+        stand_before(used, 0.0F);
+        CHECK(broken() == std::vector{struck});
+        play->use_what_is_ahead();
+        CHECK(broken() == std::vector{struck});
+        CHECK(wait() == 1);
+        CHECK(broken() == std::vector{struck, used});
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut gate of the sewer, or under the "
                   "vault behind it, stays where a body can be") {
     for (const auto& root : install_dirs<Release>()) {

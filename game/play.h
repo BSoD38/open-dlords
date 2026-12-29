@@ -152,6 +152,12 @@ private:
     odl::simulation::CharacterScript* talking();
     // How far in front of the leader a thing is that is within its reach, in world units.
     std::optional<float> in_reach(const odl::formats::Vec3& centre, float radius) const;
+    // The nearest thing that the leader can use or speak to: a prop, a character or neither.
+    struct Ahead {
+        std::optional<std::uint32_t> prop;
+        odl::simulation::Actor* character = nullptr;
+    };
+    Ahead what_is_ahead();
     // In the units of the scene that is on show, from world units.
     float scene_units() const;
     glm::dvec3 camera_position() const;

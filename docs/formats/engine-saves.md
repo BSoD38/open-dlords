@@ -113,7 +113,7 @@ not as the tables have them are there.
 | `triggers` | Whether it is on, the value of its flag when that was last looked at, and its arguments if an event has changed them. A flag that was seen fires nothing again |
 | `areas` | Whether it is on, and whether the member is in it |
 | `switches` | How it stands, and whether it can be used |
-| `specials`, `traps` | The numbers of those that are over. Traps count from 0. The prop of one that is over is open, or in pieces |
+| `specials`, `traps` | The numbers of those that are over. Traps count from 0. The prop of one that is over is open |
 | `props` | Those that an event has shown, hidden or sent on a walk: how far each is from where it was made, where it goes and how fast |
 | `waiting` | The events that go on later: the trigger, the instruction, who set it off, and what it waits for |
 | `woken` | Creatures that an event woke on a level where the party has not been since |
@@ -124,8 +124,9 @@ not as the tables have them are there.
 | `doors` | Those that are not shut: how far each is open, and how far it still goes if it stops before its end |
 | `waypoints` | Those at a door that are not as with every door shut |
 | `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone |
+| `broken` | The [props in pieces](../systems/prop-animation.md#a-prop-that-breaks), by their numbers among the objects |
 
-A record, a door or a creature that the game's files do not have is passed over. A creature that
+A record, a door, a creature or a prop that the game's files do not have is passed over. A creature that
 is nowhere near the world is refused.
 
 Not kept: a blow on its way, the walk of a creature from waypoint to waypoint, which it plans

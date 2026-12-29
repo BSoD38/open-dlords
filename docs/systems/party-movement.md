@@ -25,7 +25,7 @@ These are the commands that move a member, with the keys the game ships with:
 | Look up, down | Page Up and Page Down |
 | Jump | Space, Numpad 0 |
 | Use what is ahead, or speak to who is there | Either Shift (`00415810`, `00443640`) |
-| Action | Numpad 1 |
+| Action: strikes at who is ahead, or at a [prop that breaks](prop-animation.md#a-prop-that-breaks) | Numpad 1 |
 | Block | Numpad 3 |
 | Camera nearer, farther | Delete, End; or the wheel |
 | Swing the camera round the member | The mouse with Control held |

@@ -84,9 +84,11 @@ public:
     // Has all go on for the last `seconds` before `now`, with a member of the party there or without.
     void update(float seconds, double now, const std::optional<Member>& member);
 
-    // The member of the party uses the prop of a number of the level. False when nothing can come of it.
+    // The member of the party uses the prop of a number of the level: the leader swings at one that breaks.
+    // False when nothing can come of it.
     bool use(std::uint32_t object, double now);
     bool can_use(std::uint32_t object) const;
+    bool can_break(std::uint32_t object) const;
     // All of them at once, whatever the events of the segment have them do.
     void open_doors(bool open);
     // See `MovingDoors::blocked_try_again`.
@@ -121,6 +123,7 @@ private:
     // The blow of a creature lands, and that of the leader.
     void strike(Actor& actor);
     void strike_ahead();
+    void break_prop(std::uint32_t object, double now);
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                    const formats::Vec3& by);
@@ -152,6 +155,7 @@ private:
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
     std::vector<data::CreatureState> remembered_;
+    std::vector<std::uint32_t> remembered_broken_;
     std::optional<PartyMember> leader_;
     Steering steering_;
 };

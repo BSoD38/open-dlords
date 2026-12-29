@@ -46,6 +46,8 @@ public:
     // Has it swing at what is ahead, if it is on its feet and its wait is over. It waits `wait` seconds
     // after a blow at the least, and the times of its swings are divided by `quickness` (rules::Fights).
     void strike(float wait, float quickness);
+    // Has it break the prop of a number with one swing, if it could strike.
+    void strike_at(std::uint32_t prop);
     // Has it hold its guard up by the rules of a release while the button for it is `held`: the guard
     // goes up once it is on its feet and its wait is over, and who reels loses it. A guard that goes up at
     // a press comes down by itself after a time.
@@ -55,6 +57,8 @@ public:
     void face(std::optional<std::uint32_t> foe) { foe_ = foe; }
     // Whether a blow of its lands with this update, once, and what its swing adds to the reach of its weapon.
     bool take_blow() { return std::exchange(blow_lands_, false); }
+    // The prop that this blow is for. Nothing for one that is for whomever it meets.
+    std::optional<std::uint32_t> prop_struck() const { return struck_prop_; }
     float more_reach() const { return more_reach_; }
     // The way of holding a weapon that its animations and its swings are those of.
     std::uint8_t style() const { return style_; }
@@ -67,6 +71,7 @@ public:
 private:
     std::size_t action_now() const;
     bool on_its_feet() const;
+    bool gets_ready_to_strike();
     void reel(const rules::Reeling& reeling);
     std::optional<std::size_t> step_behind_the_guard(const Steering& steering) const;
     std::size_t next_idle();
@@ -100,6 +105,7 @@ private:
     std::optional<float> until_blow_;
     float more_reach_ = 0;
     bool blow_lands_ = false;
+    std::optional<std::uint32_t> struck_prop_;
     // Whether its guard is up, is to go up once it can, and whether the button was held at the last call;
     // the seconds until one that went up at a press comes down, and the step that the keys ask for behind it.
     bool guards_ = false;

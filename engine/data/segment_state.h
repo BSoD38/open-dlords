@@ -166,6 +166,8 @@ struct LevelState {
     std::vector<Door> doors;
     std::vector<Waypoint> waypoints;
     std::vector<CreatureState> creatures;
+    // The props in pieces, by their numbers among the objects of the level.
+    std::vector<std::uint32_t> broken;
 
     bool operator==(const LevelState&) const = default;
 };

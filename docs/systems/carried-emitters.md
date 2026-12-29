@@ -210,7 +210,7 @@ sends it to the other players.
 |---|---|
 | 1 | A prop with an emitter: the emitter emits when the value is not 0, and not when it is 0 (`0050bae0`). A prop without one: it is drawn when the value is not 0, and not when it is 0 |
 | 2 | Its radius becomes 0: nothing collides with it any more |
-| 3 | Sets object flag `0x40000` when the value is not 0, and clears it when it is 0. A container with the flag cannot be picked as the one to use (`00417b50`), nor an item as one to reach for (`00461500`) |
+| 3 | Sets object flag `0x40000` when the value is not 0, and clears it when it is 0. A container with the flag cannot be picked as the one to use (`00417b50`), and an item with it is not on the map (`00461500`) |
 | 4 | Gives it an emitter of the kind in the value, with the second number as its texture, 64 units over its position, unless it has one |
 | 5 | Sets object flag `0x4000` and swaps in the second model of its kind (`0053b310`), as for a crate that breaks |
 | 6 | Fades the opacity of its model down to the value, out of 255 |

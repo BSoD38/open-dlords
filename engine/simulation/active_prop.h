@@ -39,6 +39,8 @@ public:
     // Whether it has something to show when it is on.
     bool can_turn() const;
     bool on() const { return on_; }
+    bool can_break() const { return !on_ && (made_.kind.flags & formats::PropRecord::Breakable) != 0; }
+    bool broken() const { return on_ && (made_.kind.flags & formats::PropRecord::Breakable) != 0; }
     bool shows_second_model() const { return on_ && made_.second_model; }
     const PropModel& shown() const { return shows_second_model() ? *made_.second_model : made_.model; }
     // Null while it is in the pose that its model is in by itself.

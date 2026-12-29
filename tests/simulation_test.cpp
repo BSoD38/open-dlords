@@ -1237,6 +1237,77 @@ TEST_CASE("creatures collide with a prop that moves where it is now, and with no
     }
 }
 
+TEST_CASE("the leader breaks a prop with one swing, whose blow may be broken off, and it stays in pieces") {
+    constexpr std::uint32_t crate = 1;
+    constexpr std::uint32_t chest = 2;
+    World world;
+    world.actions.actions[action::strike].plays = {
+        {data::ActionTable::Way::Over, 10, 10, std::nullopt, 0.0F, 0.0F}};
+    world.start();
+    const auto pieces = wall();
+    auto breaks = world.prop(crate, PropRecord::Breakable);
+    breaks.kind.breaking = 1;
+    breaks.prop.position = {100, 200, 300};
+    breaks.second_model = simulation::PropModel{&pieces, &world.animations, std::nullopt};
+    const std::vector given{breaks, world.prop(chest, PropRecord::Container)};
+    world.simulation->add_props(given);
+    const auto in_pieces = [&] { return world.simulation->props()[0].shows_second_model(); };
+
+    // Nobody is there to swing at it.
+    CHECK(world.simulation->can_break(crate));
+    CHECK(!world.simulation->can_break(chest));
+    CHECK(!world.simulation->use(crate, world.now));
+
+    const auto animations = lasting_a_second({0, 1, 10});
+    world.simulation->lead({30, creature_at(-2000, 0, 0).position, 512.0F, world.actions});
+    auto& leader = *world.simulation->leader();
+    leader.start(animations, world.now);
+    data::Character character;
+    character.hit_points = 20;
+    leader.character = &character;
+    CHECK(leader.animations().contains(10));
+    CHECK(!world.simulation->use(chest, world.now));
+
+    // Harm breaks the swing off, and the wait of it goes on.
+    CHECK(world.simulation->use(crate, world.now));
+    world.live(0.1F);
+    CHECK(!leader.as_member().strikes);
+    leader.lose(5, rules::Fights(false));
+    world.live(3.0F);
+    CHECK(!in_pieces());
+
+    CHECK(world.simulation->use(crate, world.now));
+    world.live(0.3F);
+    const auto* swing = leader.playing().find(Playback::Role::Over);
+    REQUIRE(swing != nullptr);
+    CHECK(swing->number == 10);
+    CHECK(!in_pieces());
+    CHECK(world.simulation->blow_effects().empty());
+    world.live(2.0F * frame);
+    CHECK(in_pieces());
+    REQUIRE(world.simulation->blow_effects().size() == 1);
+    const auto& dust = world.simulation->blow_effects().front();
+    CHECK(dust.kind == 113);
+    CHECK(dust.from == Vec3{100, 200, 300});
+    CHECK(dust.to == Vec3{100, 712, 300});
+    CHECK(!world.simulation->can_break(crate));
+    CHECK(!world.simulation->use(crate, world.now));
+
+    auto state = world.simulation->state();
+    CHECK(state.broken == std::vector{crate});
+    // Neither of these is a prop that breaks.
+    state.broken.insert(state.broken.end(), {chest, 99});
+    world.start();
+    world.simulation->resume(state);
+    world.simulation->add_props(given);
+    world.simulation->settle(world.now);
+    CHECK(in_pieces());
+    CHECK(!world.simulation->props()[1].on());
+    world.live(frame);
+    CHECK(played_by(world.simulation->props()[0].playing()) == animation::on);
+    CHECK(world.simulation->state().broken == std::vector{crate});
+}
+
 TEST_CASE("a prop can be turned if it has something to show for it") {
     World world;
     const model::AnimationSet none;

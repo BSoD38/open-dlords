@@ -688,6 +688,10 @@ std::vector<LevelScene::PlacedProp> LevelScene::usable_props() const {
     std::vector<PlacedProp> usable;
     for (const auto& [object, sphere] : placed_props_) {
         const auto* prop = active_prop(object);
+        // Without a leader, as in the viewer, using what is broken makes it whole again.
+        if (prop != nullptr && prop->broken() && simulation_->leader() != nullptr) {
+            continue;
+        }
         const bool turns = prop != nullptr && prop->can_turn();
         const auto& shown = turns ? prop->shown().sphere : sphere;
         if (shown && (turns || std::as_const(*simulation_).can_use(object))) {

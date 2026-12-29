@@ -128,6 +128,27 @@ Nine records of 1.5C and seven of the Steam release have a second model:
   model twice. The two others are switches that no level places, whose second model is the
   switch in its other position; the Steam release's records of them have none.
 
+### A prop that breaks
+
+A blow does not look for props. The game takes what the leader could
+[use](scene-logic.md#using-a-prop), and where that is a prop that breaks, both of these have
+the member strike at it:
+
+- the key that uses what is ahead (`00443640`, Steam `00453920`);
+- the action button, while the member has nobody to fight ahead (`00443af0`, `00443aa0`,
+  Steam `0044bf70`, `0044bde0`). With a foe ahead it strikes at that one as ever.
+
+A trap on the prop would come first, but no prop that breaks has one in either release. The
+member then plays action 10 over what it does and cannot act again for 0.5 seconds
+(`0042a640`, Steam `004363b0`). After 0.35 seconds the prop breaks, wherever the member is by
+then (`0042a6f0`, `0053b420`, Steam `00436490`, `0056e610`), unless a flinch has broken off
+the blow (`0044ad00`). It shows its second model and does action 19, launches [effect
+113](effect-launching.md#props-and-places) with a sound, and drops its
+[treasure](treasure.md#where-treasure-is-used). Every one breaks at the first blow, whatever
+the member holds.
+
+The levels have 655 such props and the overworld 27, the same in both releases.
+
 ## Props that move on their own
 
 A prop is not asked for anything to move: it loops the animation it starts in. 22 of the
@@ -159,7 +180,10 @@ It does not touch the animation.
   is on, and creatures no longer collide with it then.
 - `odl::simulation::Simulation` turns the props that the [scene
   logic](scene-logic.md#what-the-code-here-does) says: switches with their rings, and
-  containers once they are opened.
+  containers once they are opened. `use` has the leader swing at [one that
+  breaks](#a-prop-that-breaks), and `game/play.cpp` has the action button do the same. What is
+  broken stays so while the party is away and [in a saved
+  game](../formats/engine-saves.md#what-became-of-a-segment).
 - The [viewer](../viewer.md#levels) loops the animation that each prop starts in, in a level
   and over the overworld, all props of a model in one pose.
 
@@ -169,9 +193,11 @@ of their levels are of them.
 It does not do:
 
 - The rest pose of the records with flag `0x200000`.
-- The rest of what asks for an action: a blow of the party, events, the device that turns a
-  prop, and the traps' hits. The viewer's keys stand in for them, and it makes whole again
-  what it broke, which the game never does.
+- The treasure and the sound of a prop that breaks.
+- Props of the overworld: each keeps the pose of its model, and the 27 there that break do not.
+- The rest of what asks for an action: events, the device that turns a prop, and the traps'
+  hits. The viewer's keys stand in for them, and it makes whole again what it broke, which the
+  game never does.
 
 ## Open points
 

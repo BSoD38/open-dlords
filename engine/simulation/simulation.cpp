@@ -126,10 +126,16 @@ void Simulation::resume(data::LevelState state) {
         }
     }
     remembered_ = std::move(state.creatures);
+    remembered_broken_ = std::move(state.broken);
 }
 
 void Simulation::settle(double now) {
     constexpr double long_ago = 60.0;
+    for (const auto object : std::exchange(remembered_broken_, {})) {
+        if (can_break(object)) {
+            prop_that_turns(id_of(object))->turn(true, now - long_ago);
+        }
+    }
     if (events_ != nullptr) {
         see_to_the_outcome(now - long_ago);
         move_solids(0.0F, now);
@@ -144,6 +150,11 @@ data::LevelState Simulation::state() const {
     for (const auto& actor : actors_) {
         if (actor.creature.object != 0) {
             state.creatures.push_back(actor.state());
+        }
+    }
+    for (const auto& prop : props_) {
+        if (prop.broken()) {
+            state.broken.push_back(prop.prop().object);
         }
     }
     return state;
@@ -353,7 +364,11 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         steering_.strikes = false;
         obstacles_.set_creature(level::first_party_member, leader_->movement.body(), leader_->movement.feet());
         if (leader_->take_blow()) {
-            strike_ahead();
+            if (const auto prop = leader_->prop_struck()) {
+                break_prop(*prop, now);
+            } else {
+                strike_ahead();
+            }
         }
     }
     if (events_ != nullptr) {
@@ -445,6 +460,23 @@ void Simulation::strike_ahead() {
     }
 }
 
+// 1.5C `0053b420`, Steam `0056e610`.
+// shortcut: the treasure that the prop holds is not dropped, roll it once a member can pick things up.
+void Simulation::break_prop(std::uint32_t object, double now) {
+    constexpr std::int16_t with_an_effect = 1;
+    constexpr std::uint8_t dust = 113;
+    constexpr Vec3 up{0.0F, 512.0F, 0.0F};
+    if (!can_break(object)) {
+        return;
+    }
+    auto& prop = *prop_that_turns(id_of(object));
+    prop.turn(true, now);
+    if (prop.kind().breaking == with_an_effect) {
+        const auto& at = prop.prop().position;
+        blow_effects_.push_back({dust, at, at + up});
+    }
+}
+
 void Simulation::run_events(float seconds, const std::optional<Member>& member) {
     std::vector<SceneEvents::Occupant> occupants;
     if (member) {
@@ -533,11 +565,20 @@ ActiveProp* Simulation::prop_that_turns(formats::SceneObjectId id) {
 }
 
 bool Simulation::use(std::uint32_t object, double now) {
-    if (events_ == nullptr || !events_->operate(id_of(object))) {
-        return false;
+    if (events_ != nullptr && events_->operate(id_of(object))) {
+        see_to_the_outcome(now);
+        return true;
     }
-    see_to_the_outcome(now);
-    return true;
+    if (leader_ && can_break(object)) {
+        leader_->strike_at(object);
+        return true;
+    }
+    return false;
+}
+
+bool Simulation::can_break(std::uint32_t object) const {
+    return std::ranges::any_of(
+        props_, [&](const ActiveProp& prop) { return prop.can_break() && prop.prop().object == object; });
 }
 
 bool Simulation::can_use(std::uint32_t object) const {

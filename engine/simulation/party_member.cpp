@@ -95,6 +95,7 @@ std::set<std::uint8_t> PartyMember::animations() const {
                                action::step_back,
                                action::jump,
                                action::land,
+                               action::strike,
                                action::swim,
                                action::land_hard,
                                action::fall,
@@ -226,16 +227,21 @@ void PartyMember::reel(const rules::Reeling& reeling) {
     until_recovered_ = std::max(until_recovered_, reeling.seconds);
 }
 
-// 1.5C `00443af0` for the click, `0048ed70` for who is able to, and `0049a4a0` for the times of a row.
-void PartyMember::strike(float wait, float quickness) {
+// 1.5C `00443af0` for the click, and `0048ed70` for who is able to.
+bool PartyMember::gets_ready_to_strike() {
     if (dead() || until_recovered_ > 0.0F || !on_its_feet() || (guards_ && !guard_.while_held)) {
-        return;
+        return false;
     }
     guards_ = false;
     if (next_swing_ != 0 && until_swung_ <= 0.0F) {
         until_ready_ = 0.0F;
     }
-    if (until_ready_ > 0.0F) {
+    return until_ready_ <= 0.0F;
+}
+
+// 1.5C `0049a4a0` for the times of a row.
+void PartyMember::strike(float wait, float quickness) {
+    if (!gets_ready_to_strike()) {
         return;
     }
     const auto row = row_of(style_);
@@ -248,6 +254,22 @@ void PartyMember::strike(float wait, float quickness) {
     until_ready_ = std::max(wait, until_swung_);
     until_blow_ = swing.lands_after / quickness;
     more_reach_ = swing.more_reach;
+    struck_prop_.reset();
+}
+
+// 1.5C `0042a640`, Steam `004363b0`.
+void PartyMember::strike_at(std::uint32_t prop) {
+    constexpr float takes = 0.5F;
+    constexpr float lands_after = 0.35F;
+    if (!gets_ready_to_strike()) {
+        return;
+    }
+    starts_swing_ = action::strike;
+    swings_ = false;
+    next_swing_ = 0;
+    until_ready_ = takes;
+    until_blow_ = lands_after;
+    struck_prop_ = prop;
 }
 
 void PartyMember::hold_guard(bool held, const rules::Guard& rules) {

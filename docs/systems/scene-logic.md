@@ -118,8 +118,9 @@ member looks, 1,024 to a full turn. Three things change that (`00494bf0`):
 Both flags come from [the options of a placed prop](../formats/level.md#props).
 
 The prop then does what its records say: its [trap](#traps) first, as long as that is
-armed, or else its [switch](#switches). Nothing comes of using one with neither. That goes
-for 19 of the 324 chests of 1.5C's levels, which never open.
+armed, or else its [switch](#switches). [One that breaks](prop-animation.md#a-prop-that-breaks)
+is struck at. Nothing comes of using any other with neither. That goes for 19 of the 324 chests
+of 1.5C's levels, which never open.
 
 ## Switches
 
