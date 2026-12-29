@@ -65,7 +65,15 @@ add_executable(odl_tests
     terrain_loader_test.cpp
     terrain_scenery_test.cpp
     terrain_test.cpp
-    game_data_test.cpp
+    game_data_creature_test.cpp
+    game_data_effect_test.cpp
+    game_data_formats_test.cpp
+    game_data_gear_test.cpp
+    game_data_level_test.cpp
+    game_data_library_test.cpp
+    game_data_model_test.cpp
+    game_data_overworld_test.cpp
+    game_data_segment_test.cpp
 )
 target_link_libraries(odl_tests
     PRIVATE odl::assets odl::model odl::level odl::simulation odl::terrain odl::effects odl::sky
@@ -117,7 +125,15 @@ if(TARGET odl_render)
     # Draws made-up models with the graphics device of the machine and looks at the pixels.
     add_executable(odl_render_tests
         main.cpp
-        render_test.cpp
+        render_billboard_test.cpp
+        render_cover_test.cpp
+        render_device_test.cpp
+        render_leaf_test.cpp
+        render_level_test.cpp
+        render_model_test.cpp
+        render_scenery_test.cpp
+        render_sky_test.cpp
+        render_terrain_test.cpp
         drawn_scene_test.cpp
         game_play_test.cpp
         game_scene_test.cpp

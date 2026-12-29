@@ -1,0 +1,675 @@
+#include "game_data.h"
+#include "installs.h"
+#include "temporary_directory.h"
+
+#include "engine/data/encounter_table.h"
+#include "engine/data/character_rules.h"
+#include "engine/data/spell_table.h"
+#include "engine/data/item_table.h"
+#include "engine/data/segment_table.h"
+#include "engine/data/settings.h"
+#include "engine/formats/al_texture.h"
+#include "engine/formats/code_file.h"
+#include "engine/formats/configuration.h"
+#include "engine/formats/data_tables.h"
+#include "engine/formats/font.h"
+#include "engine/formats/io.h"
+#include "engine/formats/npc_pak.h"
+#include "engine/formats/npc_script.h"
+#include "engine/formats/image.h"
+#include "engine/formats/string_table.h"
+#include "engine/formats/text_pak.h"
+#include "engine/importer/import.h"
+#include "engine/importer/settings_import.h"
+#include "engine/rules/fight.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace odl::formats;
+
+namespace {
+
+template <typename Check>
+void for_each_game_file(const std::string& pattern, std::size_t minimum_per_install, Check check) {
+    for (const auto& root : install_dirs()) {
+        const auto files = files_matching(root, pattern);
+        CHECK_MESSAGE(files.size() >= minimum_per_install, root.string() << " has too few files matching " << pattern);
+        for (const auto& path : files) {
+            CAPTURE(path.string());
+            const auto data = read_file(path);
+            check(data);
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("game data: string tables parse and have ascending ids") {
+    for_each_game_file(R"(([a-z]?d6string|[a-z]?[imp]name)\.dat)", 4, [](const auto& data) {
+        const auto table = StringTable::parse(data);
+        CHECK(!table.entries.empty());
+        CHECK(std::is_sorted(table.entries.begin(), table.entries.end(),
+                             [](const auto& a, const auto& b) { return a.id < b.id; }));
+    });
+}
+
+TEST_CASE("game data: text paks parse") {
+    for_each_game_file(R"([a-z]?textpak\.000|[a-z]?questtext\.pak)", 1, [](const auto& data) {
+        CHECK(!TextPak::parse(data).entries.empty());
+    });
+}
+
+TEST_CASE("game data: npc paks parse and their slots cover the file") {
+    for_each_game_file(R"(.*npcdata\.pak)", 1, [](const auto& data) {
+        const auto pak = NpcPak::parse(data);
+        std::size_t total = pak.slots.size() * 8;
+        for (const auto& slot : pak.slots) {
+            total += slot.size();
+        }
+        CHECK(total == data.size());
+    });
+}
+
+RELEASE_TEST_CASE("game data: each code file fits inside the bytecode of the script with its number") {
+    for (const auto& root : install_dirs<Release>()) {
+        if (!fs::exists(root / "NPCDATA.PAK") || !fs::is_directory(root / "npccode")) {
+            continue;
+        }
+        const auto pak_data = read_file(root / "NPCDATA.PAK");
+        const auto pak = NpcPak::parse(pak_data);
+        for (const auto& path : files_matching(root / "npccode", R"(CODEFILE\.\d+)")) {
+            CAPTURE(path.string());
+            const auto script = static_cast<std::size_t>(std::stoul(path.extension().string().substr(1)));
+            REQUIRE(script <= pak.script_capacity());
+            const auto code_data = read_file(path);
+            const auto listing = CodeFile::parse(code_data);
+            REQUIRE(!listing.lines.empty());
+            CHECK(listing.lines.back().bytecode_offset < pak.bytecode(script).size());
+            CHECK_NOTHROW(pak.messages(script));
+            CHECK_NOTHROW(pak.keywords(script));
+        }
+    }
+}
+
+TEST_CASE("game data: every script disassembles with valid jump targets and string indices") {
+    for_each_game_file(R"(.*npcdata\.pak)", 1, [](const auto& data) {
+        const auto pak = NpcPak::parse(data);
+        for (std::size_t script = 1; script <= pak.script_capacity(); ++script) {
+            if (pak.bytecode(script).empty()) {
+                continue;
+            }
+            CAPTURE(script);
+            const auto instructions = disassemble_npc_script(pak.bytecode(script));
+            REQUIRE(!instructions.empty());
+            CHECK(instructions.back().opcode == npc_opcode_end);
+
+            std::set<std::uint32_t> starts;
+            for (const auto& instruction : instructions) {
+                starts.insert(instruction.offset);
+            }
+            const auto message_count = pak.messages(script).size();
+            const auto keyword_count = pak.keywords(script).size();
+            bool operands_valid = true;
+            for (const auto& instruction : instructions) {
+                for (const auto& operand : instruction.operands) {
+                    const auto value = static_cast<std::size_t>(operand.value);
+                    operands_valid &= operand.kind != NpcOperand::Kind::Target || starts.contains(operand.value);
+                    operands_valid &= operand.kind != NpcOperand::Kind::Message || value < message_count;
+                    operands_valid &= operand.kind != NpcOperand::Kind::Keyword || value < keyword_count;
+                }
+            }
+            CHECK(operands_valid);
+        }
+    });
+}
+
+RELEASE_TEST_CASE("game data: every listing line starts on an instruction boundary") {
+    for (const auto& root : install_dirs<Release>()) {
+        for (const auto& [pak_name, listing_dir] : {std::pair{"NPCDATA.PAK", "npccode"},
+                                                     std::pair{"DLCEV15_NPCDATA.PAK", "DLCEV15_npccode"}}) {
+            if (!fs::exists(root / pak_name) || !fs::is_directory(root / listing_dir)) {
+                continue;
+            }
+            const auto pak_data = read_file(root / pak_name);
+            const auto pak = NpcPak::parse(pak_data);
+            for (const auto& path : files_matching(root / listing_dir, R"(CODEFILE\.\d+)")) {
+                CAPTURE(path.string());
+                const auto script = static_cast<std::size_t>(std::stoul(path.extension().string().substr(1)));
+                const auto bytecode = pak.bytecode(script);
+                std::set<std::uint32_t> starts;
+                for (const auto& instruction : disassemble_npc_script(bytecode)) {
+                    starts.insert(instruction.offset);
+                }
+                const auto listing_data = read_file(path);
+                bool aligned = true;
+                for (const auto& line : CodeFile::parse(listing_data).lines) {
+                    aligned &= starts.contains(line.bytecode_offset);
+                }
+                CHECK(aligned);
+            }
+        }
+    }
+}
+
+TEST_CASE("game data: code files parse with ascending bytecode offsets") {
+    for_each_game_file(R"(CODEFILE\.\d+)", 100, [](const auto& data) {
+        const auto file = CodeFile::parse(data);
+        CHECK(std::is_sorted(file.lines.begin(), file.lines.end(),
+                             [](const auto& a, const auto& b) { return a.bytecode_offset < b.bytecode_offset; }));
+    });
+}
+
+TEST_CASE("game data: al textures parse") {
+    for_each_game_file(R"(.*\.al[48])", 100, [](const auto& data) {
+        const auto texture = AlTexture::parse(data);
+        CHECK(!texture.frames.empty());
+    });
+}
+
+TEST_CASE("game data: fonts and their palettes parse, and no file holds more than its reader takes") {
+    for_each_game_file(R"((dakfnt\d\d|d6fnt49)\.fnt)", 22, [](const auto& data) {
+        const auto font = BitmapFont::parse(data);
+        CHECK(data.size() == 14 + font.glyphs.size() * (2 + std::size_t{font.cell_width} * font.height));
+        CHECK((font.glyphs.size() == 128 || font.glyphs.size() == 256));
+    });
+    for_each_game_file(R"(.*\.p16)", 23, [](const auto& data) {
+        CHECK(data.size() == FontPalette::row_count * FontPalette::colours_per_row * 2);
+        const auto palette = FontPalette::parse(data);
+        const auto row = [&](std::size_t index) {
+            const auto colours = palette.row(index);
+            return std::vector(colours.begin(), colours.end());
+        };
+        CHECK(row(0) != row(FontPalette::drawn_row));
+    });
+    for_each_game_file(R"(deep6\.pal)", 1, [](const auto& data) {
+        const auto palette = FontPalette::shades_of(data);
+        CHECK(palette.row(FontPalette::drawn_row)[15] == 0xFFFF);
+    });
+    for (const auto& root : install_dirs<SteamEdition>()) {
+        const auto files = files_matching(root, R"(dlii_font\d\d\.fnt)");
+        CHECK(files.size() == 53);
+        for (const auto& path : files) {
+            CAPTURE(path.string());
+            const auto data = read_file(path);
+            const auto font = AtlasFont::parse(data);
+            CHECK(data.size() == 20 + font.glyphs.size() * 24 + font.atlas.rgba.size());
+            std::set<std::uint8_t> characters;
+            for (const auto& glyph : font.glyphs) {
+                characters.insert(glyph.character);
+            }
+            CHECK(characters.size() == font.glyphs.size());
+            CHECK(!characters.contains(' '));
+        }
+    }
+}
+
+RELEASE_TEST_CASE("game data: data tables parse and their references stay inside the tables they point to") {
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto npcs = load_table(root, R"(d6npc\.dat)", NpcRecord::size);
+        const auto lists = load_table(root, R"(d6trlist\.dat)", TreasureListRecord::size);
+        const auto treasures = load_table(root, R"(d6treas\.dat)", TreasureRecord::size);
+        const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
+        const auto sounds = load_table(root, R"(d6monsnd\.dat)", MonsterSoundRecord::size);
+        const auto props = load_table(root, R"(d6prop\.dat)", PropRecord::size);
+
+        for (std::size_t i = 1; i <= npcs.count(); ++i) {
+            for (const auto treasure : NpcRecord::parse(npcs.record(i)).stock_treasures) {
+                CHECK(treasure <= treasures.count());
+            }
+        }
+        for (std::size_t i = 1; i <= lists.count(); ++i) {
+            CHECK_NOTHROW(TreasureListRecord::parse(lists.record(i)));
+        }
+        bool treasure_references_valid = true;
+        for (std::size_t i = 1; i <= treasures.count(); ++i) {
+            for (const auto& entry : TreasureRecord::parse(treasures.record(i)).entries) {
+                treasure_references_valid &= entry.kind <= TreasureRecord::List;
+                if (entry.kind == TreasureRecord::List) {
+                    for (const auto list : entry.lists) {
+                        treasure_references_valid &= list <= lists.count();
+                    }
+                }
+            }
+        }
+        CHECK(treasure_references_valid);
+        bool monster_references_valid = true;
+        bool monster_values_valid = true;
+        for (std::size_t i = 1; i <= monsters.count(); ++i) {
+            const auto monster = MonsterRecord::parse(monsters.record(i));
+            for (const auto treasure : monster.treasures) {
+                monster_references_valid &= treasure >= 0 && static_cast<std::size_t>(treasure) <= treasures.count();
+            }
+            monster_references_valid &= monster.npc <= npcs.count();
+            monster_references_valid &= monster.sound_set >= 0 && static_cast<std::size_t>(monster.sound_set) <= sounds.count();
+            for (const auto companion : monster.companions) {
+                monster_references_valid &= companion >= 0 && static_cast<std::size_t>(companion) <= monsters.count();
+            }
+            monster_references_valid &= monster.companions[0] != 0 ||
+                                        (monster.companion_chance == 0 && monster.companions[1] == 0);
+            monster_values_valid &= monster.type < 16 && std::ranges::max(monster.resistances) <= 100;
+            monster_values_valid &= monster.companion_chance >= 0 && monster.companion_chance <= 100;
+            const auto& chances = monster.chances;
+            for (const auto chance : {chances.strike, chances.cast, chances.leap, chances.steal, chances.raise_shield,
+                                      chances.step_aside, chances.step_back, chances.fly, monster.near_spells[0].chance,
+                                      monster.near_spells[1].chance}) {
+                monster_values_valid &= chance >= 0 && chance <= 100;
+            }
+        }
+        CHECK(monster_references_valid);
+        CHECK(monster_values_valid);
+        std::size_t breaking = 0;
+        for (std::size_t i = 1; i <= props.count(); ++i) {
+            const auto prop = PropRecord::parse(props.record(i));
+            CHECK((prop.breaking != 0) == ((prop.flags & PropRecord::Breakable) != 0));
+            CHECK((prop.sound > 0 || prop.sound_range == 0));
+            breaking += prop.breaking == 1;
+        }
+        CHECK(breaking == 4);
+        for (std::size_t i = 1; i <= sounds.count(); ++i) {
+            CHECK_NOTHROW(MonsterSoundRecord::parse(sounds.record(i)));
+        }
+    }
+}
+
+RELEASE_TEST_CASE("game data: the options and the keys of the game read, and make the settings of its import") {
+    using odl::data::Settings;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        // The game writes this file when it first runs.
+        if (const auto file = find_file_ignoring_case(root, steam ? "config.dat" : "gameopt.dat")) {
+            const auto options = GameOptions::parse(read_file(*file));
+            CHECK(options.monster_difficulty <= (steam ? 3U : 2U));
+            CHECK(options.random_encounters <= 2);
+            for (const auto slider :
+                 {options.mouse_x_sensitivity, options.mouse_y_sensitivity, options.camera_smoothing, options.gamma,
+                  options.view_distance, options.tree_and_grass_detail, options.master_volume, options.music_volume,
+                  options.speech_volume, options.sound_volume, options.ambient_volume}) {
+                CHECK(slider <= 100);
+            }
+            CHECK(options.width >= 640);
+            CHECK(options.height >= 480);
+        }
+
+        const auto keys = KeyScript::parse(read_file(game_file(root, R"(default\.kbd)")));
+        CHECK(keys.executes.empty());
+        CHECK(keys.bindings.size() >= 20);
+        Settings unbound;
+        for (auto& [action, its_keys] : unbound.keys) {
+            its_keys.clear();
+        }
+        auto taken = unbound;
+        odl::importer::take_keys(taken, keys, steam);
+        for (const auto* action : {"forward", "back", "left", "right", "jump", "use", "menu"}) {
+            CAPTURE(action);
+            CHECK(!taken.keys[action].empty());
+        }
+        for (const auto& binding : keys.bindings) {
+            CAPTURE(binding.key_name);
+            CHECK(odl::importer::sdl_key_name(binding.key).has_value());
+        }
+
+        // The game's start-up never runs `autoexec.kbd`, which would have run `cheats.kbd`.
+        const auto autoexec = KeyScript::parse(read_file(game_file(root, R"(autoexec\.kbd)")));
+        CHECK(autoexec.bindings.empty());
+        CHECK(autoexec.executes == std::vector<std::string>{"cheats.kbd"});
+        const auto cheats = KeyScript::parse(read_file(game_file(root, R"(cheats\.kbd)")));
+        CHECK(cheats.bindings.size() == 4);
+        taken = unbound;
+        odl::importer::take_keys(taken, cheats, steam);
+        CHECK(taken == unbound);
+
+        CHECK(Settings::parse(read_file(imported_from(root) / Settings::file_name)) ==
+              odl::importer::import_settings(root, steam));
+    }
+}
+
+RELEASE_TEST_CASE("game data: the imported item table covers every item the data refers to") {
+    using odl::data::ItemRecord;
+    using odl::data::ItemTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const TemporaryDirectory imported;
+        CHECK(odl::importer::import_needed(root, imported.path));
+        odl::importer::import_game(root, imported.path);
+        CHECK(!odl::importer::import_needed(root, imported.path));
+        const auto items = ItemTable::parse(read_file(imported.path / ItemTable::file_name));
+
+        const auto names = StringTable::parse(read_file(game_file(root, R"(iname\.dat)")));
+        REQUIRE(!names.entries.empty());
+        CHECK(names.entries.size() == items.count());
+        CHECK(names.entries.back().id == items.count());
+
+        const bool steam = is_steam_edition(root);
+        std::size_t existing = 0;
+        std::size_t bows = 0;
+        std::size_t spells_with_mana_cost = 0;
+        std::size_t bites = 0;
+        std::size_t claws = 0;
+        std::size_t axes = 0;
+        std::map<int, int> weapons_showing;
+        bool numbers_in_range = true;
+        bool bows_fire_ammunition = true;
+        bool gold_amounts_ordered = true;
+        bool flags_fit_categories = true;
+        bool steam_fields_fit_release = true;
+        bool ranges_ordered = true;
+        for (std::size_t number = 1; number <= items.count(); ++number) {
+            const auto& item = items.item(number);
+            if (!item.exists()) {
+                continue;
+            }
+            ++existing;
+            numbers_in_range &= item.category <= ItemRecord::ClassAbility && item.skill < 64 &&
+                                item.charge_type < 13 && item.ammunition_kind < 6 && item.identify_level <= 20 &&
+                                item.use_effect <= ItemRecord::RestoreMana && item.accuracy <= 8 &&
+                                item.recharge_seconds >= 0 && item.regeneration_seconds >= 0;
+            if (item.category == ItemRecord::Weapon && (item.flags & ItemRecord::HasStrikeEffect) != 0) {
+                ++weapons_showing[odl::rules::hit_effect_of(item, {}).value_or(0)];
+            }
+            for (const auto& hit : item.hit_effects) {
+                numbers_in_range &= hit.effect < 16 && hit.chance <= 100;
+            }
+            for (const auto resistance : item.resistances) {
+                numbers_in_range &= resistance <= 100;
+            }
+            if (item.category == ItemRecord::Weapon && item.kind == 2) {
+                ++bows;
+                bows_fire_ammunition &= item.ammunition_kind == 1 && item.projectile_item >= 1 &&
+                                        item.projectile_item <= items.count() &&
+                                        items.item(item.projectile_item).category == ItemRecord::Ammunition;
+            }
+            if (item.medium_range != 0) {
+                ranges_ordered &= item.category == ItemRecord::Weapon && item.kind == 1 &&
+                                  item.reach <= item.medium_range && item.medium_range <= item.range;
+            }
+            if (item.category == ItemRecord::Gold) {
+                gold_amounts_ordered &= item.value >= 1 && item.value <= item.quantity;
+            }
+            if (item.has(ItemRecord::TwoHanded) || item.has(ItemRecord::MagicWeaponUsableInMelee) ||
+                item.has(ItemRecord::OffHand) || item.accuracy != 0) {
+                flags_fit_categories &= item.category == ItemRecord::Weapon || item.category == ItemRecord::Ammunition;
+            }
+            if (item.attack_flags != 0) {
+                flags_fit_categories &= item.category == ItemRecord::Weapon;
+                bites += item.attack_flags == ItemRecord::Bite;
+                claws += item.attack_flags == ItemRecord::Claw;
+                axes += item.attack_flags == ItemRecord::Axe;
+            }
+            if (item.has(ItemRecord::ReflectsProjectiles)) {
+                flags_fit_categories &= item.category == ItemRecord::Shield;
+            }
+            if (item.has(ItemRecord::FemaleOnly) || item.has(ItemRecord::WornInPlaceOfHair)) {
+                flags_fit_categories &= item.category == ItemRecord::Armour;
+            }
+            if (item.mana_cost != 0) {
+                ++spells_with_mana_cost;
+            }
+            if (steam) {
+                steam_fields_fit_release &= item.quality <= ItemRecord::rolled_quality && item.lowest_rolled_quality <= 5;
+            } else {
+                steam_fields_fit_release &= item.weight == 0 && item.cooldown_ms == 0 && item.quality == 0;
+            }
+        }
+        // Every strike effect of a weapon is one that its blows show.
+        CHECK(weapons_showing == std::map<int, int>{{68, 11}, {114, 8}, {118, 3}, {122, 16}, {125, 10}});
+        CHECK(existing == (steam ? 946 : 938));
+        CHECK(bites == 26);
+        CHECK(claws == 17);
+        CHECK(axes == 16);
+        CHECK(bows > 10);
+        CHECK(numbers_in_range);
+        CHECK(bows_fire_ammunition);
+        CHECK(gold_amounts_ordered);
+        CHECK(flags_fit_categories);
+        CHECK(steam_fields_fit_release);
+        CHECK(ranges_ordered);
+        CHECK((spells_with_mana_cost > 50) == steam);
+
+        bool references_valid = true;
+        const auto lists = load_table(root, R"(d6trlist\.dat)", TreasureListRecord::size);
+        for (std::size_t i = 1; i <= lists.count(); ++i) {
+            for (const auto slot : TreasureListRecord::parse(lists.record(i)).slots) {
+                references_valid &= slot <= items.count();
+            }
+        }
+        const auto treasures = load_table(root, R"(d6treas\.dat)", TreasureRecord::size);
+        for (std::size_t i = 1; i <= treasures.count(); ++i) {
+            for (const auto& entry : TreasureRecord::parse(treasures.record(i)).entries) {
+                if (entry.kind == TreasureRecord::Gold || entry.kind == TreasureRecord::Item) {
+                    references_valid &= entry.roll.base >= 1 && entry.roll.base <= items.count();
+                }
+            }
+        }
+        const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
+        for (std::size_t i = 1; i <= monsters.count(); ++i) {
+            for (const auto& gear : MonsterRecord::parse(monsters.record(i)).gear) {
+                references_valid &= gear.item >= 1 && gear.item <= items.count();
+            }
+        }
+        CHECK(references_valid);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the imported skills and spells are the ones that items and monsters name") {
+    using odl::data::CharacterRules;
+    using odl::data::ItemRecord;
+    using odl::data::ItemTable;
+    using odl::data::SpellRecipe;
+    using odl::data::SpellTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const bool steam = is_steam_edition(root);
+        const auto imported = imported_from(root);
+        const auto rules = CharacterRules::parse(read_file(imported / CharacterRules::file_name));
+        const auto spells = SpellTable::parse(read_file(imported / SpellTable::file_name));
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        CHECK(rules.skills.size() == (steam ? 57 : 45));
+        CHECK(rules.classes.size() == (steam ? 43 : 35));
+        CHECK(spells.spells.size() == (steam ? 145 : 141));
+        CHECK(spells.reagents.size() == (steam ? 27 : 36));
+        CHECK(spells.stones.size() == (steam ? 0 : 24));
+
+        const auto asks = std::count_if(rules.classes.begin(), rules.classes.end(), [](const auto& each) {
+            return !each.least_skills.empty();
+        });
+        CHECK(asks == (steam ? 0 : 30));
+
+        // The kit of a new member: every item of it exists in the game, and each of the four classes that a member
+        // starts as adds a melee weapon to the common kit, which has none.
+        const auto weapons_of = [&](const std::vector<odl::data::KitItem>& kit) {
+            return std::count_if(kit.begin(), kit.end(), [&](const odl::data::KitItem& given) {
+                REQUIRE(given.item >= 1);
+                REQUIRE(given.item <= items.count());
+                const auto& item = items.item(given.item);
+                return item.category == ItemRecord::Weapon && item.kind == 0;
+            });
+        };
+        CHECK(rules.kit.size() == 6);
+        CHECK(weapons_of(rules.kit) == 0);
+        for (std::size_t number = 0; number < rules.classes.size(); ++number) {
+            CAPTURE(number);
+            const bool starts = number >= 1 && number <= 4;
+            CHECK(rules.classes[number].kit.empty() == !starts);
+            CHECK((weapons_of(rules.classes[number].kit) >= 1) == starts);
+            CHECK(rules.classes[number].takes_off.size() == (number == 1 ? 1 : 0));
+        }
+
+        for (std::size_t number = 1; number <= items.count(); ++number) {
+            CAPTURE(number);
+            const auto& item = items.item(number);
+            CHECK(item.skill < rules.skills.size());
+            if (item.use_effect == ItemRecord::AttackSpell || item.use_effect == ItemRecord::EnchantHeldWeapon ||
+                item.use_effect == ItemRecord::OtherSpell) {
+                CHECK(spells.find(item.use_parameter) != nullptr);
+            }
+        }
+        const auto are_made_by = [&](const std::vector<SpellRecipe>& recipes, ItemRecord::Category category) {
+            return std::all_of(recipes.begin(), recipes.end(), [&](const SpellRecipe& recipe) {
+                const auto& item = items.item(recipe.item);
+                return item.category == category && item.use_parameter == recipe.spell;
+            });
+        };
+        CHECK(are_made_by(spells.reagents, ItemRecord::NetherSpell));
+        CHECK(are_made_by(spells.stones, ItemRecord::RuneSpell));
+
+        const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
+        for (std::size_t number = 1; number <= monsters.count(); ++number) {
+            CAPTURE(number);
+            for (const auto spell : MonsterRecord::parse(monsters.record(number)).spells) {
+                CHECK(spells.find(spell) != nullptr);
+            }
+        }
+    }
+}
+
+TEST_CASE("game data: the imported encounters name monsters and levels of the game") {
+    using odl::data::EncounterTable;
+    using odl::data::SegmentTable;
+    std::vector<EncounterTable> tables;
+    for (const auto& root : install_dirs()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto table = EncounterTable::parse(read_file(imported / EncounterTable::file_name));
+        const auto segments = SegmentTable::parse(read_file(imported / SegmentTable::file_name));
+        const auto monsters = load_table(root, R"(d6mons\.dat)", MonsterRecord::size);
+
+        // A spiral from the middle of the square outwards.
+        CHECK(table.cell_order.front() == 12);
+        for (std::size_t i = 1; i < table.cell_order.size(); ++i) {
+            const int from = table.cell_order[i - 1];
+            const int to = table.cell_order[i];
+            CHECK(std::abs(from % 5 - to % 5) + std::abs(from / 5 - to / 5) == 1);
+        }
+
+        const auto has_place = [&](std::uint8_t segment, std::optional<std::uint8_t> level) {
+            return !level || *level <= segments.segment(segment).levels.size();
+        };
+        REQUIRE(table.quiet_boxes.size() == 4);
+        REQUIRE(table.empty_boxes.size() == 2);
+        for (const auto* boxes : {&table.quiet_boxes, &table.empty_boxes}) {
+            for (const auto& box : *boxes) {
+                CHECK(has_place(box.segment, box.level));
+                CHECK(segments.segment(box.segment).settings.has_value());
+            }
+        }
+        CHECK(table.empty_boxes[1].segment == 45);
+        CHECK(table.empty_boxes[1].level == 1);
+
+        REQUIRE(table.tables.size() == 46);
+        CHECK(table.levels.size() == 64);
+        std::set<std::uint8_t> named(table.overworld.begin(), table.overworld.end());
+        std::set<std::uint8_t> with_a_table;
+        std::multiset<std::uint8_t> without_the_level;
+        for (const auto& level : table.levels) {
+            named.insert(level.table);
+            if (level.table != 0) {
+                with_a_table.insert(level.segment);
+            }
+            if (!has_place(level.segment, level.level)) {
+                without_the_level.insert(level.segment);
+            }
+        }
+        // The list names levels that the loader never reads.
+        CHECK(without_the_level == std::multiset<std::uint8_t>{32, 33, 39, 39});
+        // Four segments have encounters on but get no table from the loader: nothing spawns there.
+        std::set<std::uint8_t> on_without_a_table;
+        for (std::size_t number = 0; number < SegmentTable::segment_count; ++number) {
+            if (segments.segment(number).encounters.on && !with_a_table.contains(static_cast<std::uint8_t>(number))) {
+                on_without_a_table.insert(static_cast<std::uint8_t>(number));
+            }
+        }
+        CHECK(on_without_a_table == std::set<std::uint8_t>{1, 2, 3, 34});
+        // Only an event assigns table 13 to a place.
+        CHECK(named.size() == 45);
+        CHECK(!named.contains(13));
+
+        const auto is_a_monster = [&](std::uint16_t number) {
+            return number < monsters.count() && !MonsterRecord::parse(monsters.record(number)).name.empty();
+        };
+        for (const auto number : named) {
+            CAPTURE(int{number});
+            // Three tables have nothing in them, for the places without creatures. Table 12 has no
+            // common monster: six rolls in ten make nothing there.
+            const bool empty = number == 0 || number == 2 || number == 3;
+            for (const auto& row : table.tables[number]) {
+                for (std::size_t column = 0; column < row.size(); ++column) {
+                    const bool none = empty || (number == 12 && column == 0);
+                    CHECK((row[column] == 0) == none);
+                    CHECK((none || is_a_monster(row[column])));
+                }
+            }
+        }
+        for (const auto& water : table.water_tables) {
+            for (const auto& row : water) {
+                CHECK(std::all_of(row.begin(), row.end(), is_a_monster));
+            }
+        }
+        // Outside its blocks, the overworld uses the table of its own entry.
+        CHECK(table.table_at(0, std::nullopt, 17.0F * EncounterTable::block_size, 0.0F) == 1);
+        tables.push_back(table);
+    }
+    if (tables.size() == 2) {
+        // The Steam release has other monsters in five tables and nothing else changed.
+        std::vector<std::size_t> changed;
+        for (std::size_t number = 0; number < tables[0].tables.size(); ++number) {
+            if (tables[0].tables[number] != tables[1].tables[number]) {
+                changed.push_back(number);
+            }
+        }
+        CHECK(changed == std::vector<std::size_t>{14, 15, 16, 17, 20});
+        tables[1].tables = tables[0].tables;
+        tables[1].source = tables[0].source;
+        CHECK(tables[0] == tables[1]);
+    }
+}
+
+RELEASE_TEST_CASE("game data: the image files of the texture cache read as images") {
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto cache = find_file_ignoring_case(root, "CacheTex");
+        REQUIRE(cache);
+        std::size_t with_alpha = 0;
+        std::size_t without = 0;
+        for (const auto& entry : fs::directory_iterator(*cache)) {
+            auto extension = entry.path().extension().string();
+            std::transform(extension.begin(), extension.end(), extension.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (!entry.is_regular_file() || (extension != ".bmp" && extension != ".tga")) {
+                continue;
+            }
+            CAPTURE(entry.path().string());
+            const auto image = read_image(read_file(entry.path()));
+            CHECK(image.width <= 1024);
+            CHECK(image.height <= 1024);
+            REQUIRE(image.rgba.size() == std::size_t{image.width} * image.height * 4);
+            // The images with alpha are the TGA files.
+            CHECK(image.has_alpha == (extension == ".tga"));
+            (image.has_alpha ? with_alpha : without) += 1;
+            if (!image.has_alpha) {
+                bool opaque = true;
+                for (std::size_t i = 3; i < image.rgba.size(); i += 4) {
+                    opaque = opaque && image.rgba[i] == std::byte{255};
+                }
+                CHECK(opaque);
+            }
+        }
+        CHECK(with_alpha == 71);
+        CHECK(without == 390);
+    }
+}
