@@ -61,6 +61,11 @@ void each_worn_weapon_for_blows(const data::Character& member, const data::ItemT
     });
 }
 
+int skill_of(const data::Character& member, int skill) {
+    const auto has = member.skills.find(static_cast<std::uint8_t>(skill));
+    return has != member.skills.end() ? has->second : 0;
+}
+
 // Steam `0041e5a0`: what a piece adds to the factor of a member's armour, by the five skills of armour.
 // One with a skill near that of the piece counts for less the further off it is.
 double skill_with(const data::ItemRecord& piece, int quality, const data::Character& member) {
@@ -72,8 +77,7 @@ double skill_with(const data::ItemRecord& piece, int quality, const data::Charac
     }
     int known = -quality;
     for (int skill = cloth; skill <= plate; ++skill) {
-        const auto has = member.skills.find(static_cast<std::uint8_t>(skill));
-        known += (has != member.skills.end() ? has->second : 0) / (std::abs(asked - skill) + 1);
+        known += skill_of(member, skill) / (std::abs(asked - skill) + 1);
     }
     return 0.02 * (asked - 10) * (known <= 0 ? known : std::min(known * 0.5, 5.0));
 }
@@ -248,6 +252,7 @@ Fighter Fights::member(const data::Character& character, const data::ItemTable& 
     fighter.strike = fighter.dexterity;
     fighter.parry = collectors::parry(fighter.dexterity, fighter.agility);
     fighter.more_harm = fighter.strength - 25;
+    fighter.magic_weaponry = skill_of(character, steam_release_ ? 25 : 34);
 
     const auto* in_hand = weapon_in_hand(character, items);
     bool hand_counted = false;
@@ -358,6 +363,36 @@ bool is_felt_though_stopped(std::size_t body) {
     constexpr std::array<std::size_t, 20> big{8,  16, 25, 35, 36, 40, 44, 51,  61,  63,
                                               69, 72, 73, 74, 79, 83, 146, 149, 150, 152};
     return std::ranges::find(big, body) != big.end();
+}
+
+std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& striker) {
+    using data::ItemRecord;
+    const bool can_use_it = !striker.member || item.level == 0 || striker.magic_weaponry >= item.level;
+    if ((item.flags & ItemRecord::HasStrikeEffect) != 0 && can_use_it) {
+        switch (item.strike_effect) {
+        case 50: return 114;
+        case 57: return 118;
+        case 58: return 122;
+        case 74: return 68;
+        case 85: return 125;
+        default: return std::nullopt;
+        }
+    }
+    if (striker.member || (item.attack_flags & ItemRecord::Claw) == 0) {
+        return std::nullopt;
+    }
+    switch (striker.body) {
+    case 10: return 114;
+    case 45:
+    case 157: return 125;
+    case 57:
+    case 69:
+    case 72:
+    case 74:
+    case 156: return 122;
+    case 154: return 95;
+    default: return std::nullopt;
+    }
 }
 
 float push_of(const Blow& blow, const Fighter& striker, const Fighter& target) {

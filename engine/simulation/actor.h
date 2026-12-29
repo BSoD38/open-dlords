@@ -51,6 +51,8 @@ public:
     std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& member,
                                          const rules::Weapon& weapon);
     const rules::Fighter& fighter() const { return fighter_; }
+    // The kind of the effect that its blows show on whom they meet.
+    std::optional<std::uint8_t> hit_effect() const { return hit_effect_; }
     // What its death is worth to those who brought it about.
     std::int32_t worth() const { return worth_; }
     // A door crushes it, which costs it hit points at most twice a second.
@@ -93,6 +95,7 @@ private:
     rules::Fights rules_{false};
     rules::Fighter fighter_;
     rules::Weapon weapon_;
+    std::optional<std::uint8_t> hit_effect_;
     // The seconds until it can be crushed again, and until it is over the harm done to it last.
     float until_crushed_again_ = 0;
     float until_steady_ = 0;

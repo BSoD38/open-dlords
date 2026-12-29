@@ -39,6 +39,8 @@ struct Fighter {
     // For the push of a blow. The kind is the record of a creature, and its body is as in the table of bodies.
     int weight = 150;
     bool pushes = true;
+    // Of a member: what it has of the skill that the strike effects of weapons ask for.
+    int magic_weaponry = 0;
     std::size_t kind = 0;
     std::size_t body = 0;
 };
@@ -61,6 +63,7 @@ struct Blow {
     int force = 0;
 
     bool throws_sparks() const { return end == End::Blocked || end == End::Stopped; }
+    bool shows_hit_effect() const { return throws_sparks() || end == End::Hit; }
 
     bool operator==(const Blow&) const = default;
 };
@@ -93,6 +96,10 @@ Sparks sparks_of(std::size_t body);
 // Whether the blow of one of a body has its target reel even when a shield or armour stops it (1.5C `00426d60`,
 // Steam `0042b0d0`).
 bool is_felt_though_stopped(std::size_t body);
+// The kind of the effect that a blow with an item shows on its target: that of the claws of a few bodies, or that
+// of the weapon (1.5C `00426d60` and `00426780`, Steam `0042b0d0` and `00429580`). Nothing for most.
+// shortcut: no enchantment and no status gives one; ask those once an item or a fighter has them.
+std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fighter& striker);
 // How fast a blow throws its target back, in world units a second, and 0 for one that does not (1.5C `00426890`
 // and `00543ca0`, Steam `00425d20` and `005755b0`).
 float push_of(const Blow& blow, const Fighter& striker, const Fighter& target);

@@ -518,7 +518,8 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
         float creature_is_tall = 0;
         float thrown_back = 0;
     };
-    const auto fights = [&](bool steam, std::size_t body, std::int16_t shield, std::int16_t armour) {
+    const auto fights = [&](bool steam, std::size_t body, std::int16_t shield, std::int16_t armour,
+                            std::uint16_t strike_effect = 0) {
         World world;
         world.actions.actions.resize(action::stagger + 1);
         world.actions.actions[blow].plays = {{Way::Once, blow, blow, std::nullopt, 0.0F, 0.0F}};
@@ -544,6 +545,10 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
         kind.chances.strike = 100;
         data::ItemRecord club;
         club.damage = {0, 0, 3};
+        if (strike_effect != 0) {
+            club.flags = data::ItemRecord::HasStrikeEffect;
+            club.strike_effect = strike_effect;
+        }
         auto made = creature_at(-2000, 0, 1);
         made.reach = 1536.0F;
         made.body = body;
@@ -593,6 +598,17 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
             CHECK((blocked.thrown_back > 50.0F) == (body == giant));
         }
     }
+    // One with a strike effect shows that as well, on the leader and 512 units towards the creature.
+    const auto with_an_effect = fights(false, man, 0, 1000, 58);
+    REQUIRE(with_an_effect.effects.size() == 2);
+    CHECK(with_an_effect.effects.front().kind == sparks);
+    const auto& on_the_leader = with_an_effect.effects.back();
+    CHECK(on_the_leader.kind == 122);
+    CHECK(on_the_leader.creature == level::first_party_member);
+    const auto chest = with_an_effect.leaders_feet + formats::Vec3{0.0F, 0.75F * 1648.0F, 0.0F};
+    CHECK(on_the_leader.from.y == doctest::Approx(chest.y));
+    CHECK(on_the_leader.to.y == doctest::Approx(chest.y));
+    CHECK(on_the_leader.to.z == doctest::Approx(chest.z - 512.0F));
     for (const std::size_t body : {man, giant}) {
         CAPTURE(body);
         const auto stopped = fights(false, body, 0, 1000);
@@ -752,18 +768,26 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     sword.category = data::ItemRecord::Weapon;
     sword.reach = 1536;
     sword.damage = {0, 0, 10};
+    sword.flags = data::ItemRecord::HasStrikeEffect;
+    sword.strike_effect = 85;
     character.carried.push_back({2, 1, true});
     kind.hit_points = {0, 0, 10};
     const auto next = add(creature_at(-2000, 0, 3));
     const double armed_from = world.now;
+    std::set<int> shown;
     while (!world.simulation->actors()[next].life.dead()) {
         simulation::Steering steering;
         steering.strikes = true;
         world.simulation->steer(steering);
         world.live(frame);
+        for (const auto& effect : world.simulation->blow_effects()) {
+            CHECK(effect.creature == world.simulation->actors()[next].creature.number);
+            shown.insert(effect.kind);
+        }
         REQUIRE(world.now - armed_from < 5.0);
     }
     CHECK(world.now - armed_from < 1.6);
+    CHECK(shown == std::set<int>{108, 125});
     CHECK(character.experience == 140);
     // The blow that kills it throws it back, away from the leader: by half of what its speed of 3072 and 128
     // for each hit point is over that of 480 with which it stops.

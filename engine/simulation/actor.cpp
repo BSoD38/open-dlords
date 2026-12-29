@@ -72,6 +72,7 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
         return;
     }
     weapon_ = fights.weapon(*weapon);
+    hit_effect_ = rules::hit_effect_of(*weapon, fighter_);
     auto how = blow_of(creature.body);
     how.wait = fights.wait_after_a_blow(kind, random_);
     life.strike(how);

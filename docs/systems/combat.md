@@ -240,7 +240,8 @@ Of the skills of a member, k being the level and c the chance of the weapon's ow
 - The Conqueror and The Vixen add 25 and 10 % of fear.
 
 **A weapon with a strike effect** (0x5C) works for a creature, and for a member whose Magic
-Weaponry reaches the item's level: a burn, a wound or a frost. The blow of a
+Weaponry (skill 34, 25 in the Steam release) reaches the item's level: a burn, a wound or a
+frost, and [an effect that shows](effect-launching.md#blows-and-what-they-do). The blow of a
 [claw](../formats/item-table.md#attack-flags) has such an effect of its own on some bodies.
 
 **A critical blow kills outright**, and does no more harm when it does not. Its chance is
@@ -512,8 +513,9 @@ button of the mouse or the key of `block`, and the simulation says whether a blo
 guard and whether somebody to fight is ahead
 (`odl::simulation::ActingCreature::is_a_foe_ahead`). Who is hurt reels by
 `odl::rules::Fights::reeling`, in each release by its own rule, and the simulation says whose
-[blood](effect-launching.md#blows-and-what-they-do) shows and where a blow that does no harm
-throws its sparks, which the scenes launch.
+[blood](effect-launching.md#blows-and-what-they-do) shows, where a blow that does no harm
+throws its sparks and which weapons and claws show an effect of their own
+(`odl::rules::hit_effect_of`), all of which the scenes launch.
 
 What counts so far:
 
@@ -543,8 +545,10 @@ Not as in the game:
 - A member strikes with the weapon for blows that it wears, or with its fists, in the row of
   its way of holding whichever way it moves: a row never gets to the blow that ends it, the
   second weapon of a pair deals none, and one that knows Kung Fu has fists like any other.
-  The style of a blow adds its reach and nothing else, a hit adds no effect, and there is no
-  killing blow and no wear.
+  The style of a blow adds its reach and nothing else, and there is no killing blow and no
+  wear.
+- What a hit may add shows and does nothing: a weapon that burns has the flames of it, and
+  leaves no burn.
 - A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
   stops where there is no floor within a step. The first creature of a level pushes like any
   other, and monster 744 is not pushed when it dies.

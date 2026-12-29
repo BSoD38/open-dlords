@@ -63,6 +63,13 @@ Vec3 way_towards(const Vec3& from, const Vec3& to) {
     return apart > 0.0F ? way * (1.0F / apart) : Vec3{};
 }
 
+// 1.5C `0041b340`, as `00426780` calls it.
+Simulation::BlowEffect hit_effect_between(const Side& striker, const Side& struck, std::uint8_t kind) {
+    constexpr float apart = 512.0F;
+    const auto from = struck.chest();
+    return {kind, from, from + way_towards(struck.feet, striker.feet) * apart, struck.number};
+}
+
 // 1.5C `00426340`.
 Simulation::BlowEffect sparks_between(const Side& striker, const Side& struck, std::optional<std::uint8_t> shield) {
     constexpr std::uint8_t sparks = 109;
@@ -333,6 +340,9 @@ void Simulation::strike(Actor& actor) {
             leader_->feel(*fights_);
         }
     }
+    if (const auto kind = actor.hit_effect(); kind && blow.shows_hit_effect()) {
+        blow_effects_.push_back(hit_effect_between(side_of(actor), side_of(*leader_), *kind));
+    }
     leader_->movement.push(way_towards(actor.creature.position, movement.feet()) *
                            rules::push_of(blow, actor.fighter(), target));
 }
@@ -363,6 +373,9 @@ void Simulation::strike_ahead() {
     const auto blow = met->be_struck(*fights_, striker, fights_->weapon(held));
     if (blow && blow->throws_sparks()) {
         blow_effects_.push_back(sparks_between(side_of(*leader_), side_of(*met), std::nullopt));
+    }
+    if (const auto kind = rules::hit_effect_of(held, striker); kind && blow && blow->shows_hit_effect()) {
+        blow_effects_.push_back(hit_effect_between(side_of(*leader_), side_of(*met), *kind));
     }
     if (blow) {
         met->life.push(way_towards(leader_->movement.feet(), met->creature.position) *

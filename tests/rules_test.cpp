@@ -196,6 +196,55 @@ TEST_CASE("a blow pushes by its force, the harder the bigger the one that strike
     }
 }
 
+TEST_CASE("the claws of a few bodies and the strike effects of weapons show on whom they meet") {
+    using odl::data::ItemRecord;
+    using odl::rules::hit_effect_of;
+    using odl::rules::Blow;
+    odl::rules::Fighter creature;
+    creature.body = 154;
+    ItemRecord claw;
+    claw.attack_flags = ItemRecord::Claw;
+    CHECK(hit_effect_of(claw, creature) == 95);
+    CHECK(!hit_effect_of({}, creature));
+    creature.body = 20;
+    CHECK(!hit_effect_of(claw, creature));
+
+    ItemRecord blade;
+    blade.flags = ItemRecord::HasStrikeEffect;
+    blade.level = 3;
+    for (const auto& [effect, kind] : std::map<int, int>{{50, 114}, {57, 118}, {58, 122}, {74, 68}, {85, 125}}) {
+        blade.strike_effect = static_cast<std::uint16_t>(effect);
+        CHECK(hit_effect_of(blade, creature) == kind);
+    }
+    // A member needs the skill for it, which has another number in each release.
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const auto shows = [&](std::uint8_t skill, int level) {
+            odl::data::Character character;
+            character.skills[skill] = static_cast<std::uint8_t>(level);
+            return hit_effect_of(blade, odl::rules::Fights(steam).member(character, {})).has_value();
+        };
+        const std::uint8_t magic_weaponry = steam ? 25 : 34;
+        const std::uint8_t another = steam ? 34 : 25;
+        CHECK(!shows(magic_weaponry, 2));
+        CHECK(shows(magic_weaponry, 3));
+        CHECK(!shows(another, 3));
+    }
+    odl::rules::Fighter member;
+    member.member = true;
+    blade.level = 0;
+    CHECK(hit_effect_of(blade, member) == 125);
+    blade.flags = 0;
+    CHECK(!hit_effect_of(blade, member));
+
+    for (const auto end : {Blow::End::Hit, Blow::End::Blocked, Blow::End::Stopped}) {
+        CHECK(Blow{end}.shows_hit_effect());
+    }
+    for (const auto end : {Blow::End::Missed, Blow::End::Parried, Blow::End::Dodged}) {
+        CHECK(!Blow{end}.shows_hit_effect());
+    }
+}
+
 TEST_CASE("a shield and armour throw sparks, and a blow that gets through and does nothing throws none") {
     using odl::rules::Blow;
     for (const auto end : {Blow::End::Missed, Blow::End::Parried, Blow::End::Dodged, Blow::End::Hit}) {
