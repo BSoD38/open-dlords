@@ -145,11 +145,15 @@ if(TARGET odl_render)
     )
     add_test(NAME odl_render_tests COMMAND odl_render_tests "-tce=game data: *")
     set_tests_properties(odl_render_tests PROPERTIES SKIP_REGULAR_EXPRESSION "odl: skipped")
-    foreach(scene level overworld play)
+    # `other`: the game-data cases that name none of the three scenes.
+    foreach(scene level overworld play other)
         foreach(release Collector Steam)
-            add_test(NAME odl_scene_${scene}_${release}
-                COMMAND odl_render_tests "-tc=game data: *${scene} scene*${release}*"
-            )
+            if(scene STREQUAL other)
+                set(cases "-tc=game data: *${release}*" "-tce=*level scene*,*overworld scene*,*play scene*")
+            else()
+                set(cases "-tc=game data: *${scene} scene*${release}*")
+            endif()
+            add_test(NAME odl_scene_${scene}_${release} COMMAND odl_render_tests ${cases})
             set_tests_properties(odl_scene_${scene}_${release} PROPERTIES
                 FIXTURES_REQUIRED odl_imports ENVIRONMENT "ODL_TEST_IMPORTS=${imports}"
                 SKIP_REGULAR_EXPRESSION "odl: skipped"
