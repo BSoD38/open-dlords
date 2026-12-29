@@ -43,7 +43,8 @@ public:
     // after a blow at the least, and the times of its swings are divided by `quickness` (rules::Fights).
     void strike(float wait, float quickness);
     // Has it hold its guard up by the rules of a release while the button for it is `held`: the guard
-    // goes up once it is on its feet and its wait is over, and who reels loses it.
+    // goes up once it is on its feet and its wait is over, and who reels loses it. A guard that goes up at
+    // a press comes down by itself after a time.
     void hold_guard(bool held, const rules::Guard& rules);
     bool guards() const { return guards_; }
     // Whether one to fight is ahead, which has it stand as in a fight.
@@ -62,6 +63,7 @@ public:
 private:
     std::size_t action_now() const;
     bool on_its_feet() const;
+    std::optional<std::size_t> step_behind_the_guard(const Steering& steering) const;
     std::size_t next_idle();
 
     std::size_t body_;
@@ -91,11 +93,14 @@ private:
     std::optional<float> until_blow_;
     float more_reach_ = 0;
     bool blow_lands_ = false;
-    // Whether its guard is up, is to go up once it can, and whether the button was held at the last call.
+    // Whether its guard is up, is to go up once it can, and whether the button was held at the last call;
+    // the seconds until one that went up at a press comes down, and the step that the keys ask for behind it.
     bool guards_ = false;
     bool raises_guard_ = false;
     bool held_guard_ = false;
     rules::Guard guard_;
+    float until_guard_falls_ = 0;
+    std::optional<std::size_t> guard_step_;
     bool in_a_fight_ = false;
 };
 

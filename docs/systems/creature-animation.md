@@ -171,12 +171,13 @@ such a piece the animation that its body is in.
   pose can be had for any moment. `pose_at` gives that pose, blended by `blended_pose` as
   Granny does.
 - `odl::simulation::act` has a creature do an action by its body, whether it is mirrored and
-  the stance it is in, with what the game does before an action over the body; `update` takes
-  it back into its stance afterwards.
+  the stance it is in, with what the game does before an action over the body, and at a speed
+  for what the whole body is in; `update` takes it back into its stance afterwards.
 - The [viewer](../viewer.md#actions) has a body do the actions one after another.
 
 Not as in the game: Granny keeps the four values of a curve as bytes, the code here as they
-are; and all animations play at their own speed.
+are; and all animations play at their own speed, but for the steps behind a member's
+[guard](combat.md#other-rules-in-steam) in the Steam release.
 
 It does not do:
 
@@ -193,4 +194,5 @@ It does not do:
   off steps or other sounds at moments of the animation (`004491b0`).
 - When the game is run with others, a creature's action is passed on before it is played;
   how was not read.
-- The speed that the Steam release's routines take, and what gives it.
+- What gives the speed that the Steam release's routines take (`0045bb60`), besides the steps
+  behind a guard. Most calls give 1.

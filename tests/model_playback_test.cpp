@@ -474,6 +474,14 @@ TEST_CASE("pose_at poses a model by what it plays at a time") {
         CHECK(x_at(playback, 1.0) == doctest::Approx(8.0F));
         CHECK(x_at(playback, 3.0) == doctest::Approx(8.0F));
     }
+    SUBCASE("at a speed, an animation goes by so much faster and ends so much sooner") {
+        REQUIRE(playback.play(set, 101, 10.0, 1, 0.0F, 2.0F));
+        CHECK(x_at(playback, 10.25) == doctest::Approx(4.0F));
+        CHECK(x_at(playback, 10.99) == doctest::Approx(15.84F));
+        CHECK(x_at(playback, 11.0) == doctest::Approx(10.0F));
+        REQUIRE(playback.play(set, 101, 20.0, 0, 0.0F, 0.5F));
+        CHECK(x_at(playback, 22.0) == doctest::Approx(8.0F));
+    }
     SUBCASE("from one animation to the next over the time asked for") {
         REQUIRE(playback.play(set, 102, 3.5, 0, 0.5F));
         // The old one, at 22 and 24, has the weights 1 and 0.12875 against 0 and 0.5.

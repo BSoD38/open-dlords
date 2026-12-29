@@ -422,16 +422,27 @@ TEST_CASE("a shield wards off every blow that gets to one who holds its guard up
         behind_it.guards = false;
         CHECK(tally(fights, creature, sword, behind_it).of(End::Blocked) == 0);
     }
-    // Behind it a member of the Collector's Edition goes forward at 0.45 of its speed and never swings; one
-    // of the Steam release swings, which takes the guard down for as long.
-    CHECK(odl::rules::Fights(false).guard().forward == 0.45F);
-    CHECK(odl::rules::Fights(false).guard().sideways == 0.6F);
-    CHECK(odl::rules::Fights(false).guard().back == 1.0F);
-    CHECK(!odl::rules::Fights(false).guard().while_held);
-    CHECK(odl::rules::Fights(true).guard().forward == 0.75F);
-    CHECK(odl::rules::Fights(true).guard().sideways == 0.75F);
-    CHECK(odl::rules::Fights(true).guard().back == 0.9F);
-    CHECK(odl::rules::Fights(true).guard().while_held);
+    // The guard of the Collector's Edition comes down after one to two seconds; that of the Steam release stays
+    // for as long as the button is held, and the steps behind it play faster.
+    const auto collectors = odl::rules::Fights(false).guard();
+    CHECK(collectors.forward.pace == 0.45F);
+    CHECK(collectors.sideways.pace == 0.6F);
+    CHECK(collectors.back.pace == 1.0F);
+    CHECK(collectors.forward.speed == 1.0F);
+    CHECK(!collectors.while_held);
+    CHECK(!collectors.back_before_sideways);
+    CHECK(collectors.seconds == 1.0F);
+    CHECK(collectors.more_seconds == 1.0F);
+    const auto steam = odl::rules::Fights(true).guard();
+    CHECK(steam.forward.pace == 0.75F);
+    CHECK(steam.sideways.pace == 0.75F);
+    CHECK(steam.back.pace == 0.9F);
+    CHECK(steam.forward.speed == 1.675F);
+    CHECK(steam.sideways.speed == 1.5F);
+    CHECK(steam.back.speed == 1.35F);
+    CHECK(steam.while_held);
+    CHECK(steam.back_before_sideways);
+    CHECK(steam.seconds == 0.0F);
 }
 
 TEST_CASE("a member waits by its Agility after a blow, swings quicker with its level in the Steam release alone, "

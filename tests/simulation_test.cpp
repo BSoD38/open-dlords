@@ -439,7 +439,8 @@ TEST_CASE("a leader with a shield takes no harm of the blows that come at its ra
     items.items.resize(1);
     items.items[0].category = data::ItemRecord::Shield;
     items.items[0].armour = 1;
-    world.simulation->fight_by(rules::Fights(false), items);
+    // By the rules of the Steam release, whose guard stays up for as long as the button is held.
+    world.simulation->fight_by(rules::Fights(true), items);
     const auto animations = lasting_a_second({0, 1, 9, blow, 21, 139});
     world.simulation->lead({30, creature_at(-2000, 200, 0).position, towards_it, world.actions});
     auto& leader = *world.simulation->leader();
@@ -482,7 +483,6 @@ TEST_CASE("a leader with a shield takes no harm of the blows that come at its ra
     leader.movement.face(towards_it + 200.0F);
     world.live(4.0F);
     CHECK(character.hit_points < 10000);
-    CHECK(!leader.guards());
 
     // Without a shield the guard stops nothing.
     character.carried.clear();

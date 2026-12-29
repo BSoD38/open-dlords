@@ -587,7 +587,7 @@ TEST_CASE("a light blow keeps a member from striking and shows over what it does
     CHECK(length(member.movement.feet() - from) > 10.0F);
 }
 
-TEST_CASE("a member holds its guard up while the button is held, goes slowly behind it and stands as in a fight") {
+TEST_CASE("a member holds its guard up by the rule of each release, goes slowly behind it and stands as in a fight") {
     using Way = data::ActionTable::Way;
     using Role = model::Playback::Role;
     namespace action = level::creature_action;
@@ -642,6 +642,10 @@ TEST_CASE("a member holds its guard up while the button is held, goes slowly beh
             const auto* played = member.playing().find(role);
             return played != nullptr ? static_cast<int>(played->number) : -1;
         }
+        float playing_speed() const {
+            const auto* played = member.playing().find(Role::Base);
+            return played != nullptr ? played->speed : 0.0F;
+        }
         float speed(const rules::Guard& rules, const Steering& steering) {
             live(2.0F, rules, steering);
             const auto from = member.movement.feet();
@@ -668,7 +672,12 @@ TEST_CASE("a member holds its guard up while the button is held, goes slowly beh
     };
 
     SUBCASE("in the Collector's Edition") {
-        const auto rules = collectors.guard();
+        // Its paces are measured behind a guard that stays up.
+        const auto timed = collectors.guard();
+        CHECK(timed.seconds == 1.0F);
+        CHECK(timed.more_seconds == 1.0F);
+        auto rules = timed;
+        rules.seconds = 1000.0F;
         Fighting fighting(table, world);
         auto& member = fighting.member;
         CHECK(member.animations().contains(21));
@@ -680,7 +689,13 @@ TEST_CASE("a member holds its guard up while the button is held, goes slowly beh
         // It walks behind it at 0.45 of its speed, steps aside at 0.6 and back as ever, and does not jump.
         CHECK(fighting.speed(rules, going(&Steering::forward)) == doctest::Approx(2688.0F * 0.45F).epsilon(0.02));
         CHECK(fighting.plays() == 45);
+        CHECK(fighting.playing_speed() == 1.0F);
+        fighting.live(0.5F, rules, going(&Steering::forward, &Steering::right));
+        CHECK(fighting.plays() == 45);
         CHECK(fighting.speed(rules, going(&Steering::right)) == doctest::Approx(1650.0F * 0.6F).epsilon(0.02));
+        CHECK(fighting.plays() == 27);
+        // One that goes back and sideways steps aside.
+        fighting.live(0.5F, rules, going(&Steering::back, &Steering::right));
         CHECK(fighting.plays() == 27);
         CHECK(fighting.speed(rules, going(&Steering::left)) == doctest::Approx(1650.0F * 0.6F).epsilon(0.02));
         CHECK(fighting.plays() == 28);
@@ -720,6 +735,17 @@ TEST_CASE("a member holds its guard up while the button is held, goes slowly beh
         fighting.live(frame, rules, blocks);
         CHECK(member.guards());
 
+        // It comes down by itself after one to two seconds, and takes a new press then too.
+        for (int press = 0; press < 20; ++press) {
+            fighting.live(frame, timed);
+            fighting.live(0.95F, timed, blocks);
+            REQUIRE(member.guards());
+            fighting.live(1.1F, timed, blocks);
+            REQUIRE(!member.guards());
+        }
+        fighting.live(1.0F, timed, blocks);
+        CHECK(!member.guards());
+
         // Without the rules of a fight nobody asks for it.
         Fighting peaceful(table, world);
         peaceful.member.update(frame, frame, blocks, world.paths);
@@ -732,10 +758,29 @@ TEST_CASE("a member holds its guard up while the button is held, goes slowly beh
         auto& member = fighting.member;
         fighting.live(frame, rules, blocks);
         CHECK(member.guards());
+        // It stays up, and its steps play faster than they are.
         CHECK(fighting.speed(rules, going(&Steering::forward)) == doctest::Approx(2688.0F * 0.75F).epsilon(0.02));
+        CHECK(fighting.playing_speed() == 1.675F);
         CHECK(fighting.speed(rules, going(&Steering::right)) == doctest::Approx(1650.0F * 0.75F).epsilon(0.02));
+        CHECK(fighting.playing_speed() == 1.5F);
         CHECK(fighting.speed(rules, going(&Steering::back)) == doctest::Approx(1056.0F * 0.9F).epsilon(0.02));
+        CHECK(fighting.playing_speed() == 1.35F);
+        // One that goes back and sideways steps back.
+        fighting.live(0.5F, rules, going(&Steering::back, &Steering::right));
+        CHECK(fighting.plays() == 29);
         fighting.live(1.0F, rules, blocks);
+        CHECK(member.guards());
+        CHECK(fighting.plays() == 21);
+        CHECK(fighting.playing_speed() == 1.0F);
+
+        // It jumps behind it.
+        fighting.live(frame, rules, going(&Steering::jumps));
+        CHECK(member.movement.in_the_air());
+        CHECK(member.guards());
+        CHECK(fighting.plays() == 7);
+        fighting.live(2.0F, rules, blocks);
+        CHECK(!member.movement.in_the_air());
+        CHECK(fighting.plays() == 21);
 
         // A swing takes it down, and it is up again once the wait is over while the button is held.
         member.strike(wait, 1.0F);

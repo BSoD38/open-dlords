@@ -76,6 +76,8 @@ struct Playback {
         float weight = 1;
         std::optional<Ease> in = std::nullopt;
         std::optional<Ease> out = std::nullopt;
+        // How many seconds of the animation go by in one of the clock.
+        float speed = 1;
 
         // How far it is eased in, or not yet eased out: from 0 to 1.
         float eased(double now) const;
@@ -91,7 +93,8 @@ struct Playback {
 
     // As the base (1.5C `0046f6a0`), dropping what was to follow. Played `loops` times, it is eased
     // out over the same time at its end.
-    bool play(const AnimationSet& set, std::uint8_t number, double now, std::uint32_t loops = 0, float ease = 0);
+    bool play(const AnimationSet& set, std::uint8_t number, double now, std::uint32_t loops = 0, float ease = 0,
+              float speed = 1);
     // To loop from the end of the base (1.5C `00470770`), eased in over the last `ease` seconds
     // before: at once when the base has ended, and never when it loops without end. False as well
     // without a base.

@@ -135,14 +135,20 @@ the wait away, so that the next swing of the row starts at once (`0049a4a0` coun
 times down).
 
 **The guard.** The block button, which the right button of the mouse presses as well, asks for
-the guard at a press, and the guard goes up once the member could swing: on its feet, well, not
-reeling, and its wait over (`0048ed70`). It stays up for as long as the button is held, and any
-flinch takes it down (`0041b760`): the member then has to press again. Behind it the member
+the guard at a press, of a member that stands on the ground (`00443a40`), and the guard goes up
+once the member could swing: well, not reeling, and its wait over (`0048ed70`). **It stays up
+for between one and two seconds**: the routine that raises it sets a count of 1,000 to 1,999
+thousandths of a second, and the one that moves every creature takes the guard down when that
+has run out (`00497f80`). Nothing renews the count, so holding the button keeps the guard no
+longer. Letting go of the button takes it down sooner, and so does any flinch (`0041b760`).
+After each of the three the member has to press again. Behind it the member
 
 - starts no swing and does not jump;
 - only walks: forward at 0.45 of its speed, sideways at 0.6, and back as fast as ever;
 - stands in action 13, and moves in the steps of a fight: action 62 forward, 44 back, 42 to
-  the right and 43 to the left. When the guard comes down it stands or walks as before.
+  the right and 43 to the left. Forward comes before sideways, and sideways before back, so
+  one that goes back and to one side steps aside. When the guard comes down it stands or walks
+  as before.
 
 Any member can hold its guard up, and only one with a shield blocks with it: one whose shield
 has a rating, or that a spell shields (`00418690`). A blow that the shield blocks throws
@@ -412,12 +418,17 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - **Weapons wear** from level 5 on, and so does armour, which then gives less with its
   condition. At 0 a piece stays and does nothing.
 - The push is the same.
-- **The guard** is up for as long as the block button is held, so it goes up again by itself
-  after a flinch. The action button takes it down and swings (`0044bf70`), and it is up again
-  when the wait after the swing is over. Behind it a member goes forward and sideways at 0.75
-  of its speed and back at 0.9, and a dodge or a roll goes on under it. No key holds it up:
-  the command of the block button turns a mode of point and click on and off there, and the
-  right button of the mouse alone blocks.
+- **The guard** is up for as long as the block button is held. Its count runs out after one to
+  two seconds as in the Collector's Edition, but the button asks for it again in every frame
+  that it is held, so that it goes up again at once, and by itself after a flinch. The action
+  button takes it down and swings (`0044bf70`), and it is up again when the wait after the
+  swing is over. Behind it a member goes forward and sideways at 0.75 of its speed and back at
+  0.9, and back comes before sideways there. The steps are asked for faster than they are:
+  1.675 times forward, 1.5 times sideways and 1.35 times back (`0045bb60`). A member jumps
+  behind its guard, which stays up in the air (`004064b0`; its mode is not that of a guard, as
+  it is in the Collector's Edition), and a dodge or a roll goes on under it. No key holds it
+  up: the command of the block button turns a mode of point and click on and off there, and
+  the right button of the mouse alone blocks.
 - **Whom a member has to fight** is looked for within 32,768 units and three sixteenths of a
   turn to either side.
 
@@ -446,9 +457,9 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - What sets the object flags `0x8000` and `0x9000`: the first gives an attacker S −5, and who has either of
   the second's is not pushed and does not reel. In the air, by the look of it.
 - In the Steam release, the range of a missile's speed and whether it learns that it hit.
-- In the Steam release, whether a member jumps behind its guard. The Collector's Edition puts it
-  in mode 5, in which it does not; the Steam release leaves its mode as it was. The code here
-  keeps it on the ground in both.
+- Whether a held key presses the block button again and again, as a keyboard repeats a key.
+  The command sets the bit of a press each time that it runs (`004156f0`); the mouse sets it
+  once for a click.
 - In the Steam release, the quality of an item of a kit: the routine that gives one (`0052cf40`) sets it
   to 1, or to 2 for an item whose lowest quality is above 2, when the item is of those that roll theirs.
   What an item that is found rolls was not read.
@@ -504,9 +515,9 @@ Not as in the game:
 - A blow that a shield blocks throws no sparks, wears nothing, and a big attacker does not
   make the member reel through it. A shield is of its whole condition, so that in the Steam
   release it blocks every blow and lets no share of one through. No spell shields.
-- The steps of a guard play at their own speed in the Steam release too, which asks for them
-  faster. One with a bow stands as any other does in a fight. The steps of a guard are those
-  of where the member goes, so that one that goes back and sideways steps back.
+- One with a bow stands as any other does in a fight: no member holds a bow yet.
+- The guard of the Steam release stays up without a break, where the game takes it down and
+  puts it up again every second or two.
 - No creature holds a guard up.
 - The level of a member stays what it is, whatever it has earned.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt

@@ -93,7 +93,8 @@ void Playback::leave(Role role, double now, float ease) {
     layer->role = Role::Leaving;
 }
 
-bool Playback::play(const AnimationSet& set, std::uint8_t number, double now, std::uint32_t loops, float ease) {
+bool Playback::play(const AnimationSet& set, std::uint8_t number, double now, std::uint32_t loops, float ease,
+                    float speed) {
     const auto* animation = set.find(number);
     if (animation == nullptr) {
         return false;
@@ -102,8 +103,9 @@ bool Playback::play(const AnimationSet& set, std::uint8_t number, double now, st
     std::erase_if(layers, [](const Layer& layer) { return layer.role == Role::Next; });
     leave(Role::Base, now, ease);
     Layer layer{Role::Base, number, now, never, loops, 1.0F, easing(now, now + ease, smooth_rise), std::nullopt};
+    layer.speed = speed;
     if (loops != 0) {
-        layer.ends = now + double{animation->duration} * loops;
+        layer.ends = now + double{animation->duration} * loops / speed;
         layer.out = easing(layer.ends - ease, layer.ends, smooth_fall);
     }
     layers.push_back(layer);
@@ -176,7 +178,7 @@ Pose pose_at(const Drawable& drawable, const AnimationSet& set, const Playback& 
         const auto* animation = set.find(layer.number);
         const float weight = layer.weight_at(now);
         if (animation != nullptr && weight > least_weight) {
-            playing.push_back({animation, static_cast<float>(now - layer.started), layer.loops, weight});
+            playing.push_back({animation, static_cast<float>(now - layer.started) * layer.speed, layer.loops, weight});
         }
     }
     if (playing.empty() || drawable.models.empty()) {

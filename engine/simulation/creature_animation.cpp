@@ -65,7 +65,7 @@ std::set<std::uint8_t> animations_of(const std::set<std::size_t>& actions, std::
 }
 
 bool act(Playback& playback, const model::AnimationSet& set, const data::ActionTable& table, std::size_t action,
-         const Performer& creature, double now, float chance) {
+         const Performer& creature, double now, float chance, float speed) {
     const auto& plays = table.plays(action, creature.body);
     if (plays.empty()) {
         return false;
@@ -75,9 +75,9 @@ bool act(Playback& playback, const model::AnimationSet& set, const data::ActionT
     const auto animation = (creature.mirrored ? play.mirrored : play.animation).value_or(creature.stance);
     switch (play.way) {
     case Way::Loop:
-        return playback.play(set, animation, now, 0, play.ease);
+        return playback.play(set, animation, now, 0, play.ease, speed);
     case Way::Once: {
-        const bool played = playback.play(set, animation, now, 1, play.ease);
+        const bool played = playback.play(set, animation, now, 1, play.ease, speed);
         playback.queue(set, play.next.value_or(creature.stance), now, play.next_ease);
         return played;
     }

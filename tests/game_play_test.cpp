@@ -109,7 +109,7 @@ TEST_CASE("a jump is asked for once, a leader always runs, and a key does what t
     click.type = SDL_EVENT_MOUSE_BUTTON_UP;
     controls.handle(click);
     CHECK(!controls.take(frame).steering.strikes);
-    // The right button and the block key hold the guard up for as long as they are down.
+    // The right button and the block key ask for the guard for as long as they are down.
     click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
     click.button.button = SDL_BUTTON_RIGHT;
     controls.handle(click);
@@ -750,20 +750,30 @@ RELEASE_TEST_CASE("game data: in the play scene a new member holds the shield of
             return static_cast<int>(base->number);
         };
         CHECK(rules::Fights(game.install.is_steam_release()).member(play->character(), game.tables.items).shield > 0);
-        Controls::Input guard;
-        guard.steering.blocks = true;
-        CHECK(plays_after(0.5F, guard) == 21);
+        // Each step behind a new press: the guard of the Collector's Edition comes down after a second or two.
+        const auto behind_a_new_guard = [&](Controls::Input input) {
+            plays_after(0.05F, {});
+            input.steering.blocks = true;
+            return plays_after(0.6F, input);
+        };
+        Controls::Input going;
+        CHECK(behind_a_new_guard(going) == 21);
         CHECK(play->leader().guards());
-        guard.steering.forward = true;
-        CHECK(plays_after(1.0F, guard) == 45);
-        guard.steering.forward = false;
-        guard.steering.right = true;
-        CHECK(plays_after(1.0F, guard) == 27);
-        guard.steering.right = false;
-        guard.steering.back = true;
-        CHECK(plays_after(1.0F, guard) == 29);
-        // Nobody is there to fight beside the messenger.
-        CHECK(plays_after(1.0F, {}) == 0);
+        going.steering.forward = true;
+        CHECK(behind_a_new_guard(going) == 45);
+        going = {};
+        going.steering.right = true;
+        CHECK(behind_a_new_guard(going) == 27);
+        going = {};
+        going.steering.back = true;
+        CHECK(behind_a_new_guard(going) == 29);
+        // Nobody is there to fight beside the messenger, so one without a guard stands at ease.
+        const bool stays_up = game.install.is_steam_release();
+        Controls::Input held;
+        held.steering.blocks = true;
+        CHECK(plays_after(1.6F, held) == (stays_up ? 21 : 0));
+        CHECK(play->leader().guards() == stays_up);
+        CHECK(plays_after(0.3F, {}) == 0);
         CHECK(!play->leader().guards());
     }
 }

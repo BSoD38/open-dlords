@@ -259,7 +259,7 @@ block button `block`. It has these besides:
 | Key | Does |
 |---|---|
 | Left button | Swings at what is ahead, as the action button does |
-| Right button | Holds the guard up, as the block button does |
+| Right button | Raises the guard, as the block button does |
 | F | Opens or shuts the doors of the level, all of them |
 | F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what was saved |
 | L, I | Open and shut the list of quests, and of what the member carries |

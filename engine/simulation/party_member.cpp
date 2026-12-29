@@ -58,6 +58,16 @@ constexpr std::array<Swing, 4> with_a_pole{{{101, 0.66F, 0.7F, 0.4F, 256.0F},
                                             {103, 0.66F, 0.8F, 0.4F, 0.0F},
                                             {104, 0.53F, 0.6F, 0.4F, 0.0F}}};
 
+const rules::Guard::Step* step_of(const rules::Guard& guard, std::size_t step) {
+    switch (step) {
+    case action::guard_forward: return &guard.forward;
+    case action::guard_back: return &guard.back;
+    case action::guard_to_the_left:
+    case action::guard_to_the_right: return &guard.sideways;
+    default: return nullptr;
+    }
+}
+
 constexpr std::span<const Swing> row_of(std::uint8_t style) {
     switch (style) {
     case 0: return punches;
@@ -134,16 +144,29 @@ bool PartyMember::on_its_feet() const {
     return motion != Motion::Jumps && motion != Motion::Falls && motion != Motion::Swims;
 }
 
+// 1.5C `00442420`, Steam `0044ab40`: forward before any other, and back before or after sideways.
+std::optional<std::size_t> PartyMember::step_behind_the_guard(const Steering& steering) const {
+    const bool sideways = steering.left != steering.right;
+    if (steering.forward != steering.back && (steering.forward || !sideways || guard_.back_before_sideways)) {
+        return steering.forward ? action::guard_forward : action::guard_back;
+    }
+    if (sideways) {
+        return steering.right ? action::guard_to_the_right : action::guard_to_the_left;
+    }
+    return std::nullopt;
+}
+
 std::size_t PartyMember::action_now() const {
     using Motion = PartyMovement::Motion;
     if (guards_) {
+        // One that no key moves any more steps on as it went.
         switch (movement.motion()) {
         case Motion::Stands: return action::guard;
         case Motion::Walks:
-        case Motion::Runs: return action::guard_forward;
-        case Motion::StepsBack: return action::guard_back;
-        case Motion::StepsLeft: return action::guard_to_the_left;
-        case Motion::StepsRight: return action::guard_to_the_right;
+        case Motion::Runs: return guard_step_.value_or(action::guard_forward);
+        case Motion::StepsBack: return guard_step_.value_or(action::guard_back);
+        case Motion::StepsLeft: return guard_step_.value_or(action::guard_to_the_left);
+        case Motion::StepsRight: return guard_step_.value_or(action::guard_to_the_right);
         default: break;
         }
     }
@@ -234,17 +257,26 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
         blow_lands_ = true;
     }
     const bool reels_on = until_recovered_ > 0.0F && !dead();
-    // 1.5C `00424d70`, which the game calls once the member can act (`0048ed70`).
-    const bool can_guard = !dead() && !reels_on && on_its_feet();
-    guards_ = can_guard && (guards_ || (raises_guard_ && until_ready_ <= 0.0F));
+    // 1.5C `00424d70`, which the game calls once the member can act (`0048ed70`) and for a press on the
+    // ground alone (`00443a40`); `00497f80` takes the guard down when its time is over.
+    const bool was_up = guards_;
+    const bool can_raise = raises_guard_ && on_its_feet() && until_ready_ <= 0.0F;
+    guards_ = !dead() && !reels_on && !movement.swims() && (guards_ || can_raise);
     raises_guard_ = raises_guard_ && !guards_;
+    if (guards_ && !was_up) {
+        until_guard_falls_ =
+            guard_.seconds + guard_.more_seconds * static_cast<float>(random_below(random_, 1000)) / 1000.0F;
+    } else if (guards_ && guard_.seconds > 0.0F && (until_guard_falls_ -= seconds) <= 0.0F) {
+        guards_ = false;
+    }
     auto steered = dead() || reels_on ? Steering{} : steering;
+    const rules::Guard::Step* step = nullptr;
     if (guards_) {
+        guard_step_ = step_behind_the_guard(steered);
+        step = guard_step_ ? step_of(guard_, *guard_step_) : nullptr;
         steered.runs = false;
-        steered.jumps = false;
-        steered.pace = steered.forward && !steered.back    ? guard_.forward
-                       : steered.left != steered.right ? guard_.sideways
-                                                       : guard_.back;
+        steered.jumps = steered.jumps && guard_.while_held;
+        steered.pace = step != nullptr ? step->pace : 1.0F;
     }
     movement.update(seconds, steered, paths);
     const Performer performer{body_, false,
@@ -252,7 +284,9 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
                               : in_a_fight_    ? creature_stance::fighting
                                                : creature_stance::at_ease};
     const auto does = [&](std::size_t number) {
-        return act(playback_, *animations_, *actions_, number, performer, now);
+        const auto* of_the_guard = guards_ ? step_of(guard_, number) : nullptr;
+        return act(playback_, *animations_, *actions_, number, performer, now, 0.0F,
+                   of_the_guard != nullptr ? of_the_guard->speed : 1.0F);
     };
     const auto next = dead() ? action::die : action_now();
     const auto landed_after = movement.landed_after();

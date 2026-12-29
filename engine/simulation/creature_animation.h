@@ -33,10 +33,10 @@ std::set<std::uint8_t> animations_of(const std::set<std::size_t>& actions, std::
                                      const data::ActionTable& table);
 
 // Has a creature do an action of the table at `now` (1.5C `00449550` and `00449fb0`). `chance`, from
-// 0 to 1, picks one of the ways to do it. False when the number is no action of a creature or its
-// model lacks the animation.
+// 0 to 1, picks one of the ways to do it, and an animation that the whole body is in plays at `speed`
+// (Steam `0045bb60`). False when the number is no action of a creature or its model lacks the animation.
 bool act(model::Playback& playback, const model::AnimationSet& set, const data::ActionTable& table, std::size_t action,
-         const Performer& creature, double now, float chance = 0);
+         const Performer& creature, double now, float chance = 0, float speed = 1);
 
 // To be called for every frame: what a creature plays goes on to `now`, and one that stands
 // goes into its stance (1.5C `00497cc0`).
