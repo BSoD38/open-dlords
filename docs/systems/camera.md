@@ -82,14 +82,16 @@ divided by (1 + `s`) / 2 from 50 up, and by `s`⁵ below 50: twice as long at 10
 nothing at 0. Below 50 the last row is divided by 1 + 4 × (50 − smoothing) / 50 as well.
 
 - **Something in the way.** The game goes along five lines from the focus to the camera's
-  place, one to the middle and one to each corner of what it sees, 200 off. Walls, doors and
-  props stop them, and the camera stays in front of the nearest hit. The nearer it is than it
+  place, one to the middle and one to each corner of what it sees, 200 off. The lines go 200 past
+  that place (`0050c4d0`). Walls, doors and props stop them, and the camera stays 200 in front
+  of the nearest hit. The nearer it is than it
   is to be, the higher it and its focus go, by 768 at most, so that it looks over the
   member's shoulder and not into its back.
 - **A ceiling** over the member lowers the focus: the way up to it is looked at from 512 over
   the feet.
 - **The ground** of the overworld keeps it 256 above.
-- **Water.** It stays 200 from the surface, on the side of the focus.
+- **Water.** It and its focus stay 200 from the surface: under it once the whole member is, and
+  over it until then.
 - **Swinging.** The mouse with Control held turns it round the member. Once Control is let
   go it swings back, by a tenth a frame. While it swings it is farther away, by 1024 at
   most.
@@ -123,6 +125,10 @@ field of view of a 4 to 3 screen and shows more at the sides is for
 `odl::camera::FollowCamera` follows a member of the party. What it does goes by the time,
 where some of the game's goes by the frame, so it moves alike at any frame rate. It does not
 yet know that a member is on a lift.
+
+How far it is raised goes by the room that it would have without being raised, where the game goes
+by the distance that it has. By that distance the camera jumps to and fro at a wall that it sees
+over only once it is raised: it goes back over the wall, comes down as it does, and is cut off again.
 
 ## Open points
 

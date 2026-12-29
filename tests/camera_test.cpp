@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <numbers>
@@ -177,6 +178,73 @@ TEST_CASE("the camera stays over the ground, and on the member's side of the wat
     member.look = 224.0F;
     run(follower, member, barriers, 3.0F);
     CHECK(follower.position().y == doctest::Approx(1300.0F).epsilon(0.01));
+}
+
+TEST_CASE("the camera comes to rest against what is in its way") {
+    const auto comes_to_rest = [](const camera::Followed& member, const camera::Barriers& barriers) {
+        camera::FollowCamera follower;
+        run(follower, member, barriers, 6.0F);
+        const auto rest = follower.position();
+        float farthest = 0.0F;
+        for (int i = 0; i < 120; ++i) {
+            follower.update(frame, member, barriers);
+            farthest = std::max(farthest, length(follower.position() - rest));
+        }
+        CHECK(farthest < 2.0F);
+    };
+    camera::Followed member{{0, 0, 0}, 1648.0F};
+
+    SUBCASE("a wall behind the member") {
+        for (float z = -300.0F; z > -2800.0F; z -= 100.0F) {
+            CAPTURE(z);
+            comes_to_rest(member, wall_at(z));
+        }
+    }
+    SUBCASE("a wall that it sees over once it is raised") {
+        for (const float z : {-300.0F, -1000.0F, -1600.0F, -2200.0F}) {
+            for (float height = 1000.0F; height < 3000.0F; height += 100.0F) {
+                CAPTURE(z);
+                CAPTURE(height);
+                auto low = wall_at(z);
+                low.obstacle = [behind = low.obstacle, height](const Vec3& from, const Vec3& to) {
+                    const auto hit = behind(from, to);
+                    return hit && hit->y < height ? hit : std::nullopt;
+                };
+                comes_to_rest(member, low);
+                auto looks_down = member;
+                looks_down.look = 60.0F;
+                comes_to_rest(looks_down, low);
+            }
+        }
+    }
+    SUBCASE("a ceiling") {
+        for (float height = 1000.0F; height < 2600.0F; height += 100.0F) {
+            CAPTURE(height);
+            camera::Barriers barriers;
+            barriers.obstacle = [height](const Vec3& from, const Vec3& to) -> std::optional<Vec3> {
+                if (from.y >= height || to.y <= height) {
+                    return std::nullopt;
+                }
+                return from + (to - from) * ((height - from.y) / (to.y - from.y));
+            };
+            member.look = 128.0F;
+            comes_to_rest(member, barriers);
+        }
+    }
+    SUBCASE("the surface of the water, from above and from below") {
+        for (float surface = 200.0F; surface < 5000.0F; surface += 100.0F) {
+            for (const float look : {-192.0F, -60.0F, 0.0F, 60.0F, 224.0F}) {
+                CAPTURE(surface);
+                CAPTURE(look);
+                auto barriers = wall_at(-1000.0F);
+                barriers.under_water = [surface](const Vec3& place) { return place.y < surface; };
+                member.look = look;
+                comes_to_rest(member, barriers);
+                barriers.obstacle = {};
+                comes_to_rest(member, barriers);
+            }
+        }
+    }
 }
 
 TEST_CASE("the camera stays under a ceiling, never goes through a wall, and is at once where the member goes far") {

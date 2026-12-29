@@ -60,7 +60,7 @@ private:
     float wanted_distance_ = 2432.0F;
     float zoomed_ = 2432.0F;
     float distance_ = 2432.0F;
-    // How much higher it looks as it is nearer than it is to be.
+    // How much higher it looks as it has less room than it is to have.
     float raise_ = 0;
     // Where it looks, in radians: from +Z towards +X, and above the horizon.
     float facing_ = 0;

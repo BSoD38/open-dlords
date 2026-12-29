@@ -52,26 +52,47 @@ Vec3 behind(float yaw, float pitch, float distance) {
 }
 
 // For how much of the way from the focus to a place the camera has room, itself and what it sees at
-// its edges.
+// its edges. It looks `margin` past the place: else what is just behind that holds the camera off in one
+// frame and not in the next (1.5C `0050c4d0`).
 float room_on_the_way(const Vec3& focus, const Vec3& place, const Barriers& barriers) {
     const auto way = place - focus;
     const float distance = length(way);
     if (!barriers.obstacle || distance <= 0.0F) {
         return 1.0F;
     }
+    const auto ahead = way * (1.0F / distance);
     const float flat = std::hypot(way.x, way.z);
     const Vec3 right = flat > 0.0F ? Vec3{way.z / flat, 0.0F, -way.x / flat} : Vec3{1.0F, 0.0F, 0.0F};
-    const Vec3 up = cross(way * (1.0F / distance), right);
-    float share = 1.0F;
+    const Vec3 up = cross(ahead, right);
+    float room = distance + margin;
+    const auto end = focus + ahead * room;
     for (const auto& [across, over] : std::initializer_list<std::pair<float, float>>{
              {0.0F, 0.0F}, {-margin, -margin}, {margin, -margin}, {-margin, margin}, {margin, margin}}) {
-        const auto to = place + right * across + up * over;
-        if (const auto hit = barriers.obstacle(focus, to)) {
-            const float reached = length(*hit - focus);
-            share = std::min(share, std::max(reached - margin, 0.0F) / length(to - focus));
+        if (const auto hit = barriers.obstacle(focus, end + right * across + up * over)) {
+            room = std::min(room, dot(*hit - focus, ahead));
         }
     }
-    return share;
+    return std::max(room - margin, 0.0F) / distance;
+}
+
+// Keeps a place off the surface of the water, on the side of it that the member's head is on.
+void keep_off_the_surface(Vec3& place, const Vec3& head, const Barriers& barriers) {
+    if (!barriers.under_water) {
+        return;
+    }
+    const bool below = barriers.under_water(head);
+    const float off = below ? -from_the_surface : from_the_surface;
+    auto outside = place - Vec3{0.0F, off, 0.0F};
+    if (barriers.under_water(outside) == below) {
+        return;
+    }
+    auto inside = head;
+    constexpr int halvings = 12;
+    for (int i = 0; i < halvings; ++i) {
+        const auto middle = (inside + outside) * 0.5F;
+        (barriers.under_water(middle) == below ? inside : outside) = middle;
+    }
+    place.y = inside.y + off;
 }
 
 } // namespace
@@ -101,13 +122,24 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
     const float farther =
         std::min(std::abs(swing_) * (whom.walks_forward ? swing_of_a_walk : 1.0F), farther_in_a_swing);
     follow(distance_, zoomed_ + farther, ease_of_distance);
-    follow(raise_, std::clamp(1.0F - distance_ / zoomed_, 0.0F, 1.0F) * most_raise, ease_of_raise);
 
-    Vec3 focus{whom.feet.x, whom.feet.y + height_of_the_focus + raise_, whom.feet.z};
     const Vec3 chest{whom.feet.x, whom.feet.y + height_under_a_ceiling, whom.feet.z};
-    if (const auto ceiling = barriers.obstacle ? barriers.obstacle(chest, focus) : std::nullopt) {
-        focus.y = std::max(ceiling->y - margin, chest.y);
-    }
+    const Vec3 head{whom.feet.x, whom.feet.y + whom.height, whom.feet.z};
+    const auto focus_raised_by = [&](float raise) {
+        Vec3 focus{whom.feet.x, whom.feet.y + height_of_the_focus + raise, whom.feet.z};
+        const auto over_it = focus + Vec3{0.0F, margin, 0.0F};
+        if (const auto ceiling = barriers.obstacle ? barriers.obstacle(chest, over_it) : std::nullopt) {
+            focus.y = std::max(ceiling->y - margin, chest.y);
+        }
+        keep_off_the_surface(focus, head, barriers);
+        return focus;
+    };
+    // By the room that it has when it is not raised: by its own distance it would rise over a low wall, go
+    // back there, come down and be cut off again without end.
+    const auto unraised = focus_raised_by(0.0F);
+    const float room = room_on_the_way(unraised, unraised + behind(yaw_, pitch_, zoomed_), barriers);
+    follow(raise_, (1.0F - room) * most_raise, ease_of_raise);
+    const auto focus = focus_raised_by(raise_);
     distance_ *= room_on_the_way(focus, focus + behind(yaw_, pitch_, distance_), barriers);
     const auto place = focus + behind(yaw_, pitch_, distance_);
     if (at_once) {
@@ -116,17 +148,7 @@ void FollowCamera::update(float seconds, const Followed& whom, const Barriers& b
         position_ = place + (position_ - place) * std::exp(-ease_of_place * seconds);
         position_ = focus + (position_ - focus) * room_on_the_way(focus, position_, barriers);
     }
-    if (barriers.under_water && barriers.under_water(position_) != barriers.under_water(focus)) {
-        const bool from_below = barriers.under_water(focus);
-        auto inside = focus;
-        auto outside = position_;
-        constexpr int halvings = 12;
-        for (int i = 0; i < halvings; ++i) {
-            const auto middle = (inside + outside) * 0.5F;
-            (barriers.under_water(middle) == from_below ? inside : outside) = middle;
-        }
-        position_.y = inside.y + (from_below ? -from_the_surface : from_the_surface);
-    }
+    keep_off_the_surface(position_, head, barriers);
     if (barriers.ground) {
         position_.y = std::max(position_.y, barriers.ground(position_) + over_the_ground);
     }
