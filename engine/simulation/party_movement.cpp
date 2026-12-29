@@ -134,7 +134,7 @@ void PartyMovement::ease_speeds(float seconds, const Steering& steering) {
     } else {
         const bool on_the_move = steering.forward != steering.back;
         if (on_the_move) {
-            forward = steering.back ? -back_speed * nimbleness : forward_speed * (steering.runs ? running : 1.0F);
+            forward = steering.back ? -back_speed * nimbleness : forward_speed * (can_run(steering) ? running : 1.0F);
         }
         if (steering.left != steering.right) {
             const bool diagonal = steering.runs_diagonally && on_the_move && !steering.back;
@@ -200,7 +200,7 @@ void PartyMovement::take_off(const Steering& steering, const Paths& paths) {
     if (jump_ || (!grounded_ && !floor_near(paths, feet_, 0.0F, jumps_from))) {
         return;
     }
-    const bool runs = steering.forward && steering.runs;
+    const bool runs = steering.forward && can_run(steering);
     leave_the_ground();
     // One that stands goes forward too.
     jump_ = runs ? Jump{rise_of_a_running_jump, drop_in_a_jump * drag_of_a_running_jump,
@@ -314,7 +314,7 @@ PartyMovement::Motion PartyMovement::motion_now(const Steering& steering) const 
         return highest_ - feet_.y > recognised_as_a_fall ? Motion::Falls : motion_;
     }
     if (steering.forward != steering.back) {
-        return steering.back ? Motion::StepsBack : steering.runs ? Motion::Runs : Motion::Walks;
+        return steering.back ? Motion::StepsBack : can_run(steering) ? Motion::Runs : Motion::Walks;
     }
     if (steering.left != steering.right) {
         return steering.right ? Motion::StepsRight : Motion::StepsLeft;
@@ -327,6 +327,7 @@ PartyMovement::Motion PartyMovement::motion_now(const Steering& steering) const 
 void PartyMovement::step(float seconds, const Steering& steering, const Paths& paths) {
     ease_speeds(seconds, steering);
     const float depth = depth_in(Liquid::Water, paths);
+    in_water_ = depth > 0.0F;
     const bool swam = swims_;
     swims_ = depth >= body_.height * swims_from - (swam ? slack_of_a_swimmer : 0.0F);
     if (swims_) {

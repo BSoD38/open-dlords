@@ -64,6 +64,8 @@ public:
     float look() const { return look_; }
     Motion motion() const { return motion_; }
     bool swims() const { return swims_; }
+    // Its feet are in water that is too shallow to swim in.
+    bool wades() const { return in_water_ && !swims_; }
     bool in_the_air() const { return !swims_ && !grounded_; }
     // How far it fell before it landed with the last update.
     std::optional<float> landed_after() const { return landed_after_; }
@@ -83,6 +85,8 @@ private:
     formats::Vec3 velocity() const;
     // Of the liquid that it stands in: how far its surface is over the feet.
     float depth_in(Liquid liquid, const Paths& paths) const;
+    // Nobody runs in water (1.5C `00490760`, Steam `004af370`).
+    bool can_run(const Steering& steering) const { return steering.runs && !in_water_; }
     Motion motion_now(const Steering& steering) const;
 
     formats::Vec3 feet_;
@@ -109,6 +113,7 @@ private:
     float highest_ = 0;
     // How far it is drawn under its feet.
     float behind_ = 0;
+    bool in_water_ = false;
     bool swims_ = false;
     // What a jump in the water gives it.
     float buoyed_up_ = 0;

@@ -97,6 +97,7 @@ std::set<std::uint8_t> PartyMember::animations() const {
                                action::land,
                                action::strike,
                                action::swim,
+                               action::wade,
                                action::land_hard,
                                action::fall,
                                action::flinch,
@@ -171,7 +172,11 @@ std::size_t PartyMember::action_now() const {
         default: break;
         }
     }
-    switch (movement.motion()) {
+    const auto motion = movement.motion();
+    if (movement.wades() && (motion == Motion::Walks || motion == Motion::Runs)) {
+        return action::wade;
+    }
+    switch (motion) {
     case Motion::Walks: return action::walk;
     case Motion::Runs: return action::run;
     case Motion::StepsBack: return action::step_back;

@@ -379,6 +379,36 @@ TEST_CASE("a member swims with its head over the water, dives where it looks and
     CHECK(member.feet().y == doctest::Approx(rest));
 }
 
+TEST_CASE("a member does not run in water, however deep, and jumps from it as from a walk") {
+    const auto lake = [](float bottom) {
+        return World({box({-4000, bottom - 100.0F, -4000}, {4000, bottom, 4000})},
+                     box({-4000, bottom, -4000}, {4000, 0, 4000}));
+    };
+    const World shallow = lake(-30.0F);
+    auto member = shallow.member_at({0, -30.0F * units + rest, 0});
+    CHECK(speed_over_a_second(member, forward(true), shallow.paths) == doctest::Approx(2688.0F).epsilon(0.003));
+    run(member, forward(true), shallow.paths, 1.0F);
+    CHECK(member.wades());
+    CHECK(member.motion() == Motion::Walks);
+    CHECK(jump(member, forward(true), shallow.paths).highest == doctest::Approx(754.0F).epsilon(0.02));
+
+    const World deep = lake(-1000.0F);
+    auto swimmer = deep.member_at({0, -0.8F * height, 0});
+    CHECK(speed_over_a_second(swimmer, forward(true), deep.paths) == doctest::Approx(2688.0F * 0.66F).epsilon(0.05));
+    run(swimmer, forward(true), deep.paths, 1.0F);
+    CHECK(!swimmer.wades());
+
+    // It runs again once it is out.
+    const World shore({box({-4000, -100, -4000}, {4000, -10, 4000}), box({-4000, -100, 200}, {4000, 0, 4000})},
+                      box({-4000, -10, -4000}, {4000, -2, 200}));
+    auto leaves = shore.member_at({0, -10.0F * units + rest, 0});
+    run(leaves, forward(true), shore.paths, 0.5F);
+    CHECK(leaves.motion() == Motion::Walks);
+    run(leaves, forward(true), shore.paths, 2.5F);
+    CHECK(!leaves.wades());
+    CHECK(leaves.motion() == Motion::Runs);
+}
+
 TEST_CASE("one that is under water sinks, and one in lava stands on it") {
     World world({box({-4000, -1000, -4000}, {4000, -900, 4000})}, box({-4000, -900, -4000}, {4000, -10, 4000}));
     auto diver = world.member_at({0, -400.0F * units, 0});
@@ -864,6 +894,7 @@ TEST_CASE("what a member plays follows from how it moves") {
     };
     table.actions[action::stand].plays = {{Way::Loop, std::nullopt, std::nullopt, std::nullopt, 0.0F, 0.0F}};
     loops(action::walk, 1);
+    loops(action::wade, 40);
     loops(action::jump, 7);
     table.actions[action::land].plays = {{Way::Once, 8, 8, std::uint8_t{0}, 0.0F, 0.0F}};
     table.actions[action::land_hard].plays = {{Way::Once, 19, 19, std::uint8_t{0}, 0.0F, 0.0F}};
@@ -878,7 +909,7 @@ TEST_CASE("what a member plays follows from how it moves") {
     for (const auto number : member.animations()) {
         set.animations[number].duration = 1.0F;
     }
-    CHECK(member.animations() == std::set<std::uint8_t>{0, 1, 7, 8, 9, 19, 132, 133, 137, 138, 139, 170});
+    CHECK(member.animations() == std::set<std::uint8_t>{0, 1, 7, 8, 9, 19, 40, 132, 133, 137, 138, 139, 170});
     double now = 0.0;
     member.start(set, now);
     const auto plays_after = [&](const Steering& steering, float seconds) {
@@ -949,4 +980,14 @@ TEST_CASE("what a member plays follows from how it moves") {
     }
     REQUIRE(swimmer.playing().find(model::Playback::Role::Base) != nullptr);
     CHECK(swimmer.playing().find(model::Playback::Role::Base)->number == 170);
+
+    const World puddle({box({-4000, -100, -4000}, {4000, -10, 4000})}, box({-4000, -10, -4000}, {4000, 0, 4000}));
+    simulation::PartyMember wader(30, {0, -10.0F * units + rest, 0}, 0.0F, table);
+    wader.start(set, now);
+    for (int i = 0; i < 60; ++i) {
+        now += frame;
+        wader.update(frame, now, forward(true), puddle.paths);
+    }
+    REQUIRE(wader.playing().find(model::Playback::Role::Base) != nullptr);
+    CHECK(wader.playing().find(model::Playback::Role::Base)->number == 40);
 }

@@ -110,10 +110,14 @@ its own, and a harder one after more than 2048.
 
 ## In water
 
-A member swims where the water comes up to 0.8 of its height, at 0.66 of the speeds above,
-and goes up or down with its look. Under water it sinks by 500 a second, and at the surface
-it rises until 0.8 of it is under. A jump lifts it by 3072 a second, which shrinks by a
-factor of e in half a second.
+Nobody runs in water. With its feet in it a member goes forward at 2688, the speed of a walk,
+plays action 100 of the [action table](../formats/action-table.md) while it does, and jumps as
+from a walk (`00490760`, `0048f570`). Back and to the side it goes as on land.
+
+A member swims where the water comes up to 0.8 of its height, at 0.66 of the speeds of one that
+does not run, and goes up or down with its look. Under water it sinks by 500 a second, and at
+the surface it rises until 0.8 of it is under. A jump lifts it by 3072 a second, which shrinks
+by a factor of e in half a second.
 
 Lava holds a member up: it stands 16 over the surface. Lava is a leaf of contents −5 for
 the game, and [no level has one](../formats/level.md#leaf). The routines that ask for such a
@@ -330,6 +334,9 @@ The numbers differ:
 | `C` of a fall | 12288 | 8192 in a level, and 2048 on the overworld |
 | A jump to the side | Rises by 512 a second | Counts as one from a run, and rises by 3200 |
 | Jumping from above the ground | Up to 256 | Up to 384 |
+
+Nobody runs in water there either (`004af370`, `004a6940`), and a member that goes sideways in
+shallow water plays action 100 too, where the Collector's Edition has it step as on land.
 
 The rises of 2560 and 3200 a second, the sinking of 500, the 512 and the 2048 of a fall and
 the slide down steep ground are the same. The Steam release counts the time in the air in

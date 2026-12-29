@@ -61,6 +61,7 @@ inline constexpr std::size_t get_up = 78;
 inline constexpr std::size_t statue = 81;
 inline constexpr std::size_t second_statue = 83;
 inline constexpr std::size_t swim = 99;
+inline constexpr std::size_t wade = 100;
 // How a member takes a light blow, over what it does, and a hard one.
 inline constexpr std::size_t wince = 138;
 inline constexpr std::size_t stagger = 139;
