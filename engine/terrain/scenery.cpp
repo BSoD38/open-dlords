@@ -217,6 +217,7 @@ Scenery placed_scenery_of(std::span<const formats::TerrainPlacement> placements,
                  shade_at);
             if (scenery.props.size() > made_before) {
                 scenery.props.back().object = static_cast<std::uint32_t>(std::max(placement.id, 0));
+                scenery.props.back().heading = placement.angles.y;
             }
         }
     }
@@ -337,7 +338,35 @@ bool made_without_flags(const formats::TerrainPlacement& placement) {
     return (placement.id == 0x158 && placement.number == 0xD4) || (placement.id == 700 && placement.number == 0x395);
 }
 
+level::Lying lying(const formats::TerrainPlacement& placement, const data::ItemTable& items,
+                   const data::ItemModelTable& models, const GroundAt& ground) {
+    auto position = placement.position;
+    if (position.y == 0.0F && !made_without_flags(placement)) {
+        position.y = ground(position.x, position.z) + level::item_over_the_ground;
+    }
+    auto made = level::lying(placement.number, position, placement.angles, items, models);
+    if (made.item) {
+        made.item->object = static_cast<std::uint32_t>(std::max(placement.id, 0));
+    }
+    return made;
+}
+
 } // namespace
+
+std::vector<level::LyingItem> placed_items_of(std::span<const formats::TerrainPlacement> placements,
+                                              const data::ItemTable& items, const data::ItemModelTable& models,
+                                              const GroundAt& ground) {
+    std::vector<level::LyingItem> placed;
+    for (const auto& placement : placements) {
+        if (placement.kind == formats::TerrainPlacement::Kind::Item && made(placement) &&
+            block_at(placement.position)) {
+            if (auto item = lying(placement, items, models, ground).item) {
+                placed.push_back(std::move(*item));
+            }
+        }
+    }
+    return placed;
+}
 
 Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                       const formats::TerrainGrid& grid, const ItemTables& tables, const ShadeAt& shade_at) {
@@ -349,14 +378,9 @@ Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std
             !inside(placement.position, corner)) {
             continue;
         }
-        auto position = placement.position;
-        if (position.y == 0.0F && !made_without_flags(placement)) {
-            position.y = height_at(grid, position.x - corner.x, position.z - corner.z) + level::item_over_the_ground;
-        }
-        const auto made_item = level::lying(placement.number, position, placement.angles, tables.items, tables.models);
-        if (const auto emitter = made_item.item ? level::carried_emitter(*made_item.item) : std::nullopt) {
-            items.emitters.push_back(*emitter);
-        }
+        const auto made_item = lying(placement, tables.items, tables.models, [&](float x, float z) {
+            return height_at(grid, x - corner.x, z - corner.z);
+        });
         const auto* bounds_vertices = made_item.item ? tables.bounds_vertices(made_item.item->model) : nullptr;
         if (bounds_vertices == nullptr) {
             ++(made_item.item || made_item.refused == level::Lying::Refused::NothingToDraw ? items.without_model
@@ -366,8 +390,9 @@ Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std
         SceneryProp item;
         item.kind = made_item.item->item;
         item.model = made_item.item->model;
-        item.position = position;
+        item.position = made_item.item->position;
         item.transform = made_item.item->transform;
+        item.object = made_item.item->object;
         measure(item, *bounds_vertices, unmeasured, shade_at, grid, corner);
         items.items.push_back(item);
     }

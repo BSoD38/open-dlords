@@ -1,4 +1,5 @@
 #include "script_builder.h"
+#include "treasure_data.h"
 #include "walled_level.h"
 
 #include "engine/level/floor.h"
@@ -1306,6 +1307,308 @@ TEST_CASE("the leader breaks a prop with one swing, whose blow may be broken off
     world.live(frame);
     CHECK(played_by(world.simulation->props()[0].playing()) == animation::on);
     CHECK(world.simulation->state().broken == std::vector{crate});
+}
+
+namespace {
+
+// A world where things have treasure, and a leader who picks it up.
+struct WorldWithTreasure : World {
+    enum : std::uint16_t { fist = 1, sword, key, potion, gold, altar, bomb, relic, all = relic };
+    data::ItemTable items;
+    data::ItemModelTable item_models;
+    // The first is that of the creature and the chest, and those from 282 on that of what breaks.
+    formats::RecordTable treasures = treasures_of(std::vector<TreasureEntries>(
+        285, {{formats::TreasureRecord::Item, potion}, {formats::TreasureRecord::Gold, gold},
+              {formats::TreasureRecord::Experience, 50}}));
+    formats::RecordTable lists = treasure_lists_of({});
+    data::Character character;
+    model::AnimationSet moves = lasting_a_second({0, 1, 9, 10, 12});
+    const Vec3 chest_at = creature_at(-2000, 0, 0).position;
+
+    WorldWithTreasure() {
+        using data::ItemRecord;
+        items.items.resize(all);
+        for (auto& item : items.items) {
+            item.category = ItemRecord::Weapon;
+            item.world_model = 1;
+        }
+        const auto item = [&](std::uint16_t number) -> ItemRecord& { return items.items[number - 1U]; };
+        item(key).category = ItemRecord::Key;
+        item(key).flags = ItemRecord::QuestItem;
+        item(potion).category = ItemRecord::Potion;
+        item(potion).flags = ItemRecord::Stackable;
+        item(potion).quantity = 3;
+        item(gold).category = ItemRecord::Gold;
+        item(gold).value = 10;
+        item(gold).quantity = 20;
+        item(altar).flags = ItemRecord::CannotBePickedUp;
+        item(bomb).flags = ItemRecord::ConsumedWhenPickedUp;
+        item(relic).pickup_trigger = 0x8007;
+        item_models.models = {{"", 0.0F}, {"thing.gr2", 1.0F}};
+        character.hit_points = 20;
+    }
+    void begin(bool steam, const data::LevelState* state = nullptr) {
+        const auto was = events ? std::optional(events->state()) : std::nullopt;
+        simulation.reset();
+        events.emplace(segment, tables, scripts, flags, was ? &*was : nullptr);
+        simulation.emplace(bsp, waypoints, level::MovingDoors(), this_level, flags, &*events);
+        simulation->fight_by(rules::Fights(steam), items);
+        simulation->drop_by({treasures, lists, items}, item_models);
+        simulation->resume(state != nullptr ? *state : data::LevelState{});
+        auto place = chest_at;
+        place.z -= 1500.0F;
+        simulation->lead({30, place, 0.0F, actions});
+        simulation->leader()->start(moves, now);
+        simulation->leader()->character = &character;
+    }
+    std::vector<std::uint16_t> lying() const {
+        std::vector<std::uint16_t> numbers;
+        for (const auto& item : simulation->items().all()) {
+            numbers.push_back(item.lying.item);
+        }
+        return numbers;
+    }
+    // One that a door crushes to death with a touch, `sword` in its hand and `key` on its belt.
+    simulation::Actor& add_a_victim() {
+        auto victim = creature_at(-2000, 0, 1);
+        victim.worn = {sword, key};
+        victim.gear = {{sword, 1, std::uint8_t{3}}, {0, 1, std::nullopt}};
+        auto kind = monster();
+        kind.speed = 0;
+        kind.hit_points = {0, 0, 1};
+        kind.treasures = {1, 1};
+        const auto added = simulation->add_creature(victim, kind, std::nullopt, actions);
+        REQUIRE(added);
+        return simulation->actors()[*added];
+    }
+};
+
+} // namespace
+
+TEST_CASE("a container drops its treasure before it as it opens, where the leader picks it up") {
+    WorldWithTreasure world;
+    world.add_trap(1, 7);
+    world.tables.traps.traps.back().treasure = 1;
+    world.begin(false);
+    auto chest = world.prop(1, PropRecord::Container);
+    chest.prop.position = world.chest_at;
+    chest.prop.angles.y = 512.0F;
+    const std::vector given{chest};
+    world.simulation->add_props(given);
+    CHECK(world.simulation->use(1, world.now));
+    CHECK(world.lying() == std::vector<std::uint16_t>{world.potion, world.gold});
+    CHECK(world.character.experience == 50);
+    for (const auto& item : world.simulation->items().all()) {
+        const auto way = item.lying.position - world.chest_at;
+        CHECK(item.lying.position.y == doctest::Approx(1.5));
+        CHECK(way.z < -400.0F);
+        CHECK(std::hypot(way.x, way.z) == doctest::Approx(800.0).epsilon(0.15));
+        CHECK(item.lying.emitter == level::blue_stars);
+        CHECK(!item.seconds_left);
+    }
+    world.live(1.0F);
+
+    // It has dropped it for good, also for a party that has been away.
+    const auto left = world.simulation->state();
+    CHECK(left.dropped.size() == 2);
+    world.begin(false, &left);
+    world.simulation->add_props(given);
+    world.simulation->settle(world.now);
+    CHECK(world.simulation->props()[0].on());
+    CHECK(world.simulation->state().dropped == left.dropped);
+    CHECK(!world.simulation->use(1, world.now));
+
+    const auto potion_there = world.simulation->items().all()[0].id;
+    const auto got = world.simulation->pick_up(potion_there);
+    REQUIRE(got);
+    CHECK(got->item == world.potion);
+    CHECK(got->amount == 3);
+    CHECK(!got->gold);
+    CHECK(world.character.carried == std::vector<data::Character::Carried>{{world.potion, 3, false}});
+    CHECK(!world.simulation->pick_up(potion_there));
+    const auto purse = world.simulation->pick_up(world.simulation->items().all()[0].id);
+    REQUIRE(purse);
+    CHECK(purse->gold);
+    CHECK(purse->amount >= 10);
+    CHECK(world.character.gold == purse->amount);
+    CHECK(world.character.carried.size() == 1);
+    CHECK(world.simulation->state().dropped.empty());
+}
+
+TEST_CASE("a prop that breaks drops what it held with stars over it") {
+    WorldWithTreasure world;
+    world.actions.actions[action::strike].plays = {
+        {data::ActionTable::Way::Over, 10, 10, std::nullopt, 0.0F, 0.0F}};
+    world.begin(true);
+    const auto pieces = wall();
+    auto crate = world.prop(1, PropRecord::Breakable);
+    crate.kind.height = 200;
+    crate.prop.position = world.chest_at;
+    crate.second_model = simulation::PropModel{&pieces, &world.animations, std::nullopt};
+    const std::vector given{crate};
+    world.simulation->add_props(given);
+    CHECK(world.simulation->use(1, world.now));
+    CHECK(world.lying().empty());
+    world.live(1.0F);
+    CHECK(world.lying() == std::vector<std::uint16_t>{world.potion, world.gold});
+    CHECK(world.character.experience == 0);
+    for (const auto& item : world.simulation->items().all()) {
+        CHECK(length(item.lying.position - world.chest_at) < 600.0F);
+        CHECK(item.lying.position.y < 50.0F);
+        CHECK(item.lying.emitter == level::blue_stars);
+    }
+}
+
+TEST_CASE("the dead of the Collector's Edition let fall what they held, and what they kept once they are gone") {
+    WorldWithTreasure world;
+    world.begin(false);
+    auto& victim = world.add_a_victim();
+    world.live(0.1F);
+    CHECK(world.lying().empty());
+    victim.crush(true);
+    CHECK(!world.simulation->has_let_fall(world.simulation->actors()[0], 2));
+    world.live(0.1F);
+    CHECK(world.lying() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold});
+    CHECK(victim.holds.empty());
+    CHECK(!victim.can_be_searched());
+    CHECK(world.simulation->has_let_fall(victim, 1));
+    for (const auto& item : world.simulation->items().all()) {
+        const float apart = length(item.lying.position - world.chest_at);
+        CHECK(apart > 200.0F);
+        CHECK(apart < 520.0F);
+        CHECK(!item.lying.emitter);
+        CHECK(item.seconds_left == doctest::Approx(60.0).epsilon(0.01));
+    }
+
+    // The party comes back to a body that is still there.
+    world.live(2.0F);
+    const auto left = world.simulation->state();
+    world.begin(false, &left);
+    world.add_a_victim();
+    CHECK(world.simulation->has_let_fall(world.simulation->actors()[0], 1));
+    CHECK(world.lying().size() == 3);
+    world.live(3.5F);
+    CHECK(world.simulation->actors()[0].life.gone());
+    CHECK(world.lying() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold, world.key});
+    world.live(1.0F);
+    CHECK(world.lying().size() == 4);
+}
+
+TEST_CASE("the dead of the Steam Edition keep what they had on them until a member has taken all of it") {
+    WorldWithTreasure world;
+    world.begin(true);
+    world.add_a_victim().crush(true);
+    world.live(1.0F);
+    auto* body = &world.simulation->actors()[0];
+    const std::vector<std::uint16_t> had{world.key, world.sword, world.potion, world.gold};
+    CHECK(world.lying().empty());
+    CHECK(body->holds == had);
+    CHECK(!world.simulation->has_let_fall(*body, 1));
+    // Nobody searches it while it still falls.
+    CHECK(!body->can_be_searched());
+    CHECK(!world.simulation->take_from(*body, 0));
+    world.live(30.0F, 0.5F);
+    CHECK(body->is_seen());
+    CHECK(body->can_be_searched());
+
+    auto left = world.simulation->state();
+    REQUIRE(left.creatures.size() == 1);
+    CHECK(left.creatures[0].holds == had);
+    left.creatures[0].holds.push_back(900);
+    world.begin(true, &left);
+    world.add_a_victim();
+    body = &world.simulation->actors()[0];
+    CHECK(body->holds == had);
+    CHECK(!world.simulation->take_from(*body, 4));
+    const auto sword = world.simulation->take_from(*body, 1);
+    REQUIRE(sword);
+    CHECK(sword->item == world.sword);
+    CHECK(body->holds == std::vector<std::uint16_t>{world.key, world.potion, world.gold});
+    while (!body->holds.empty()) {
+        REQUIRE(world.simulation->take_from(*body, 0));
+    }
+    CHECK(world.character.carried.size() == 3);
+    CHECK(world.character.gold >= 10);
+    world.live(14.0F, 0.5F);
+    CHECK(body->is_seen());
+    world.live(2.0F, 0.5F);
+    CHECK(!body->is_seen());
+    CHECK(world.lying().empty());
+}
+
+TEST_CASE("an item that the level has is taken once, with what its trap and its trigger do") {
+    WorldWithTreasure world;
+    world.add_trap(5, 9);
+    const auto placed = [&](std::uint16_t item, std::uint32_t object) {
+        auto lying = *level::lying(item, world.chest_at, {}, world.items, world.item_models).item;
+        lying.object = object;
+        return lying;
+    };
+    const std::vector there{placed(world.relic, 5), placed(world.altar, 6), placed(world.bomb, 7)};
+    world.begin(false);
+    world.simulation->add_items(there);
+    const auto id_of = [&](std::uint16_t item) {
+        const auto all = world.simulation->items().all();
+        const auto found = std::ranges::find(all, item, [](const auto& one) { return one.lying.item; });
+        REQUIRE(found != all.end());
+        return found->id;
+    };
+    const auto before = world.simulation->items().changes();
+    CHECK(!world.simulation->pick_up(id_of(world.altar)));
+    CHECK(world.simulation->items().changes() == before);
+    CHECK(world.simulation->pick_up(id_of(world.relic)));
+    CHECK(world.simulation->items().changes() != before);
+    CHECK(world.flags.get(segment, 9) == 1);
+    CHECK(world.flags.get(0, 37) == 1);
+    // This one bursts, and nobody has it.
+    CHECK(!world.simulation->pick_up(id_of(world.bomb)));
+    world.live(frame);
+    REQUIRE(world.simulation->blow_effects().size() == 1);
+    CHECK(world.simulation->blow_effects().front().kind == 102);
+    CHECK(world.character.carried == std::vector<data::Character::Carried>{{world.relic, 1, false}});
+
+    const auto left = world.simulation->state();
+    CHECK(left.taken == std::vector<std::uint32_t>{5, 7});
+    CHECK(left.dropped.empty());
+    world.begin(false, &left);
+    world.simulation->add_items(there);
+    CHECK(world.lying() == std::vector<std::uint16_t>{world.altar});
+    CHECK(world.simulation->state() == left);
+
+    world.character.hit_points = 0;
+    world.simulation->leader()->lose(1, rules::Fights(false));
+    CHECK(!world.simulation->pick_up(id_of(world.altar)));
+}
+
+TEST_CASE("what lies there for a time goes once nobody is near, or at once when the party is far away") {
+    data::ItemTable items;
+    items.items.resize(2);
+    items.items[1].flags = data::ItemRecord::CannotBePickedUp;
+    simulation::LyingItems lying;
+    const auto thing = [](std::uint16_t item) {
+        level::LyingItem made;
+        made.item = item;
+        return made;
+    };
+    lying.drop(thing(1), 5.0F);
+    lying.drop(thing(2), 5.0F);
+    lying.drop(thing(1), std::nullopt);
+    REQUIRE(lying.all().size() == 3);
+    lying.pass_time(4.0F, Vec3{5000, 0, 0}, items);
+    CHECK(lying.all().size() == 3);
+    SUBCASE("one that nobody can have goes though they stand by it") {
+        lying.pass_time(2.0F, Vec3{2000, 0, 0}, items);
+        CHECK(lying.all().size() == 2);
+        lying.pass_time(60.0F, Vec3{2000, 0, 0}, items);
+        CHECK(lying.all().size() == 2);
+        lying.pass_time(0.1F, Vec3{2100, 0, 0}, items);
+        REQUIRE(lying.all().size() == 1);
+        CHECK(!lying.all()[0].seconds_left);
+    }
+    SUBCASE("far away") {
+        lying.pass_time(0.1F, Vec3{18500, 0, 0}, items);
+        CHECK(lying.all().size() == 1);
+    }
 }
 
 TEST_CASE("a prop can be turned if it has something to show for it") {

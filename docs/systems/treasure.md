@@ -2,8 +2,8 @@
 
 How the records of `D6TREAS.DAT` and `D6TRLIST.DAT` become items. The file layouts are in
 [../formats/data-tables.md](../formats/data-tables.md). Everything here was read from the
-Collector's Edition executable; the list pick and the routine of what breaks were compared with
-the Steam executable and behave the same there.
+Collector's Edition executable. Rolling a record, and what containers, broken props and the dead
+drop, were compared with the Steam executable; where that differs it is said.
 
 | Routine | 1.5C | steam |
 |---|---|---|
@@ -13,6 +13,11 @@ the Steam executable and behave the same there.
 | Treasure of a prop that breaks | `0042a6f0`, `0053b420` | `00436490`, `0056e610` |
 | Treasure dropped beside a prop | `0053b860` | `0056eaa0` |
 | Items a creature carries | `00492930`, `00492810` | |
+| What the dead leave, and how it is spread | `0053dd80`, `0053d540` | `00571230`, `005709b0` |
+| What a body leaves once it is gone | `0053e050` | |
+| How long an item lies there | `0053cc90`, `0053cda0` | `00570060`, `00570170` |
+| Picking an item up | `0042a810`, `0044be20` | `004365b0`, `0045ed20` |
+| The window of a body that is searched | | `00453920`, `0044c440`, `004c9550`, `004c9300` |
 | Pick one entry of a creature's first treasure | `0053e270` | |
 | Stock of a shop | `004cfbc0` | |
 
@@ -58,19 +63,70 @@ of the two items is kept.
   The record does not come from the prop: a number below 100 is drawn, with 5 added for prop 33,
   the larger crate, and gives record 282 below 60, 283 below 90 and 284 from there. In segments
   45 to 48 and 50 it is the next record two times in three.
-- **Props in a scene trap table.** A second routine does the same and spreads the items
-  over five spots around the prop. It takes the treasure number from the prop's record in
-  `D6TRAPnn.DAT` and runs when that prop is opened, see
+- **Props in a scene trap table.** A second routine throws the items out ahead of the prop,
+  the way it faces, to five spots side by side that are taken in turn. It takes the treasure
+  number from the prop's record in `D6TRAPnn.DAT` and runs when that prop is opened, see
   [scene-logic.md](scene-logic.md#traps).
 - **Creatures.** At spawn the two treasure records of the monster record are rolled into the
-  creature's inventory, which holds 10 items. Items from the second record are flagged
-  `0x40` in the inventory. A creature without a first record whose value at creature offset
-  0x0E is 87 to 90 gets a random record instead: 168 to 175 for 87 to 89, 202 to 210 for 90.
-  That value is set at spawn and not traced yet.
+  creature's inventory, which holds 10 items with what it wears. Items from the second record
+  are flagged `0x40` in the inventory, and nobody ever gets those: they are not dropped. A
+  creature without a first record whose body is 87 to 90 gets a random record instead: 168 to
+  175 for bodies 87 to 89, 202 to 210 for 90.
 - **One routine** picks a single entry of a creature's first treasure record. It considers
   kinds 1 and 3, and kind 2 only when its chance is below 100, and it accepts the item only
   if bit 0 of the item's flags is clear and its category is one of 1, 4, 5, 7, 8, 9, 11, 14,
   17, 20, 21 and 22. What triggers it is not read yet.
+
+## What the dead leave
+
+**In the Collector's Edition** nobody searches a body. What it had attached to a bone falls
+beside it as it dies, but for what is bound to its owner, and so does what its first treasure
+gave. Quest items that it wore and that did not fall then lie there once the body is gone.
+
+**In the Steam release** the body keeps up to 10 items: first its quest items, then what it had
+attached to a bone, then its treasure. Of what was attached, these are lost: what is bound to its
+owner, ammunition, thrown weapons, what cannot be picked up, and two times in three what the
+shops never run out of. Beside the body fall:
+
+- an item with a text or a [trigger](../formats/item-table.md) of its own for when it is
+  picked up;
+- whatever there is no more room for;
+- everything of bodies 53, 56, 85, 156 and 157, which are gone 0.1 seconds after they have
+  fallen, in both releases.
+
+Two seconds after its death the body can be searched: using it opens a window with what it
+holds. Blue stars rise over it, and it stays for as long as it holds anything.
+
+A body lies there for 5 seconds in the Collector's Edition (`0041ba50`). In the Steam release it
+does for 15 (`00427eb0`), which begin once it holds nothing.
+
+## How long an item lies there
+
+What a prop dropped stays. What a creature left stays when it is a quest item, and is gone
+otherwise after:
+
+| Item | Seconds |
+|---|---|
+| Ammunition | 0 |
+| A thrown weapon | 5 |
+| One with an effect when it is used | 120 |
+| Any other | 60 |
+
+It does not go while a member is within 2,048 units of it, unless it cannot be picked up. It
+goes at once when all are farther than 18,432 from it.
+
+## Picking an item up
+
+- **Gold** (category gold) becomes `value` and a random number below `quantity - value`, with up
+  to a quarter more for The Fool of Fortune. It is 1 at least.
+- **What stacks** comes as many times as its `quantity` says.
+- **A reagent** in the Collector's Edition comes in greater number to one with
+  [Alchemy](spells.md). The Steam release does not ask for the skill here.
+- **An item that blows up** is lost, see [effect-launching.md](effect-launching.md).
+- **A trigger** sets a state flag: 4 sets flag 65 of segment 49, 6 flag 23 of segment 48, 7 flag 37
+  of segment 0, 8 flag 136 of segment 45 and 9 flag 23 of segment 9. Trigger 3 sets flag 130 of
+  segment 45, for one item that is placed there. Trigger 2 switches [random
+  encounters](../formats/segment-table.md) on.
 
 ## Shop stock
 
@@ -94,11 +150,32 @@ The second record is read the same way with three differences: an entry that fai
 chance still passes half of the time, the items are flagged `0x40` in the stock, and filling
 continues up to the capacity, or 1 slot short of it for list items.
 
+## What the code here does
+
+- `odl::rules::rolled_treasure` rolls a record, and `remains_of` and `left_by_a_body` say what a
+  creature leaves, on its body and beside it.
+- `odl::simulation::LyingItems` has the items that lie in a level or on the overworld: those
+  that are placed there and those that something has dropped.
+- `odl::simulation::Simulation` drops them, has the leader pick one up (`pick_up`), and has it
+  take one from a body (`take_from`). What has become of them is in [a saved
+  game](../formats/engine-saves.md#what-became-of-a-segment).
+
+Not as in the game:
+
+- An item lies where it lands at once: it does not fly there.
+- One that blows up hurts nobody.
+- Trigger 2 does nothing, and the text of an item is not shown.
+- An item that has charges comes as one item without them, and none has a quality or a condition of
+  its own.
+- The bodies that are gone after 0.1 seconds lie there as long as any other.
+- A creature rolls its treasure as it dies, not as it is made. So nobody can steal any of it.
+- Nothing asks whether a wall is between the member and the item.
+
 ## Not yet known
 
-- What the `0x40` flag on carried and stocked items does.
+- What the `0x40` flag on stocked items does.
 - The condition for the second roll.
-- Whether the Steam routines for creatures and shops differ from the Collector's Edition ones. Their record
+- Whether the Steam routines for shops differ from the Collector's Edition ones. Their record
   sizes do: a stock entry is 20 bytes in 1.5C and 48 on Steam.
 - What the Steam routine that drops treasure beside a prop does with the level of the prop's
   [lock or trap](scene-logic.md#traps), which it is given and the Collector's Edition's is not.

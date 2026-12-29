@@ -38,6 +38,8 @@ inline constexpr float item_emitter_height = 64.0F;
 inline constexpr std::uint8_t item_smokes = 0x02;
 inline constexpr data::PropEmitterSetup smoke_of_an_item{67, 1.0F, {{128}}};
 
+inline constexpr data::PropEmitterSetup blue_stars{40, 1.0F, {{107}}};
+
 // An item that lies in the world, as the game makes it.
 struct LyingItem {
     // Its number in the item table and that of its model in the table of item models.
@@ -50,6 +52,8 @@ struct LyingItem {
     model::Matrix transform = model::identity;
     // The emitter that it carries, which emits for as long as it lies there.
     std::optional<data::PropEmitterSetup> emitter = std::nullopt;
+    // Its number among the objects of its level or of the overworld, 0 for one that is none of them.
+    std::uint32_t object = 0;
 
     bool operator==(const LyingItem&) const = default;
 };

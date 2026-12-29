@@ -123,11 +123,13 @@ not as the tables have them are there.
 |---|---|
 | `doors` | Those that are not shut: how far each is open, and how far it still goes if it stops before its end |
 | `waypoints` | Those at a door that are not as with every door shut |
-| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone |
+| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave) |
 | `broken` | The [props in pieces](../systems/prop-animation.md#a-prop-that-breaks), by their numbers among the objects |
+| `taken` | The items placed there that somebody has picked up, likewise |
+| `dropped` | What a prop or a creature has [dropped](../systems/treasure.md#how-long-an-item-lies-there): the number of the item, its place and heading, the seconds until it is gone for one that does not stay, and whether stars rise from it |
 
-A record, a door, a creature or a prop that the game's files do not have is passed over. A creature that
-is nowhere near the world is refused.
+A record, a door, a creature, a prop or an item that the game's files do not have is passed over. A
+creature or an item that is nowhere near the world is refused.
 
 Not kept: a blow on its way, the walk of a creature from waypoint to waypoint, which it plans
 anew, and an [area that an event has moved](../systems/event-instructions.md#an-area-that-goes-with-a-prop),

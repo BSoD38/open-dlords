@@ -309,6 +309,107 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene the effects 
     }
 }
 
+RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creature had in its hands can be taken once "
+                  "it is dead") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        render::OffscreenTarget target(*graphics, picture_size);
+        const auto can_leave_gear = [&](const simulation::Actor& actor) {
+            return actor.is_seen() && !actor.life.dead() &&
+                   std::ranges::any_of(actor.creature.gear, [&](const level::Attachment& gear) {
+                       return gear.socket && gear.item != 0 &&
+                              !game.tables.items.item(gear.item).has(data::ItemRecord::BoundToOwner);
+                   });
+        };
+        data::Character member;
+        member.hit_points = 30000;
+        // Gives how many things the member got.
+        const auto takes_all = [&](simulation::Simulation& simulation, std::size_t index,
+                                   const std::function<void(float seconds)>& advance,
+                                   const std::function<void()>& draw) {
+            auto& actor = simulation.actors()[index];
+            simulation.leader()->character = &member;
+            const auto lying = simulation.items().all().size();
+            for (int blows = 0; !actor.life.dead(); ++blows) {
+                REQUIRE(blows < 100);
+                actor.crush(true);
+                advance(0.6F);
+            }
+            draw();
+            const auto fallen = simulation.items().all().size() - lying;
+            CHECK((fallen == 0) == game.install.is_steam_release());
+            CHECK(actor.holds.empty() == !game.install.is_steam_release());
+            CHECK(!actor.can_be_searched());
+            for (int step = 0; step < 21; ++step) {
+                advance(0.1F);
+            }
+            std::size_t got = 0;
+            while (actor.can_be_searched() && simulation.take_from(actor, 0)) {
+                ++got;
+            }
+            CHECK(actor.holds.empty());
+            while (simulation.items().all().size() > lying && simulation.pick_up(simulation.items().all().back().id)) {
+                ++got;
+            }
+            CHECK(simulation.items().all().size() == lying);
+            advance(0.1F);
+            draw();
+            return got;
+        };
+
+        scene::LevelScene in_a_level(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+        in_a_level.load(level_with_everything(game));
+        const auto actors = in_a_level.simulation().actors();
+        const auto walker = std::ranges::find_if(actors, can_leave_gear);
+        REQUIRE(walker != actors.end());
+        const auto there = walker->creature.position;
+        in_a_level.lead(30, there, 0.0F, 0, {});
+        const auto items = in_a_level.item_count();
+        std::size_t most_items = 0;
+        CHECK(takes_all(
+                  in_a_level.simulation(), static_cast<std::size_t>(walker - actors.begin()),
+                  [&](float seconds) { in_a_level.advance(seconds, {}, std::nullopt); },
+                  [&] {
+                      constexpr double unit = level::world_units_per_level_unit;
+                      most_items = std::max(most_items, in_a_level.item_count());
+                      target.render(
+                          [&](VkCommandBuffer commands, VkExtent2D extent) {
+                              in_a_level.draw(commands, extent,
+                                              from_above({there.x / unit, there.y / unit + 100.0, there.z / unit}, 200.0F),
+                                              std::nullopt);
+                          },
+                          blue);
+                  }) != 0);
+        CHECK((most_items == items) == game.install.is_steam_release());
+        CHECK(in_a_level.item_count() == items);
+
+        scene::OverworldScene outside(*graphics, target.render_pass(), game.install, game.tables, &game.models);
+        outside.view_distance = 16.0 * formats::Terrain::cell_size;
+        const auto inhabitants = outside.simulation()->actors();
+        const auto inhabitant = std::ranges::find_if(inhabitants, can_leave_gear);
+        REQUIRE(inhabitant != inhabitants.end());
+        const auto at = inhabitant->creature.position;
+        const glm::dvec3 over{at.x, at.y + 4096.0, at.z};
+        outside.load_whole_view(over);
+        outside.lead(30, at, 0.0F, 0, {});
+        CHECK(takes_all(
+                  *outside.simulation(), static_cast<std::size_t>(inhabitant - inhabitants.begin()),
+                  [&](float seconds) { outside.advance(seconds, over, std::nullopt); },
+                  [&] {
+                      target.render(
+                          [&](VkCommandBuffer commands, VkExtent2D extent) {
+                              outside.draw(commands, extent, from_above(over, 4096.0F), std::nullopt);
+                          },
+                          blue);
+                  }) != 0);
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: the overworld scene has the blocks around the camera, with what is on them") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();

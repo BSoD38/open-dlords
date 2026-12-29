@@ -15,6 +15,13 @@ ByteReader reader_for(std::span<const std::byte> record, std::size_t size, const
     return ByteReader(record);
 }
 
+Dice checked(const Dice& dice, const char* error) {
+    if (std::max({dice.count, dice.sides, dice.base}) > Dice::most) {
+        throw FormatError(error);
+    }
+    return dice;
+}
+
 } // namespace
 
 RecordTable RecordTable::parse(std::span<const std::byte> data, std::size_t record_size) {
@@ -86,7 +93,10 @@ TreasureRecord TreasureRecord::parse(std::span<const std::byte> record) {
         for (auto& list : entry.lists) {
             list = reader.read<std::uint32_t>();
         }
-        entry.roll = {entry.lists[0], entry.lists[1], entry.lists[2]};
+        if (entry.kind != Empty && entry.kind != List) {
+            entry.roll = checked({entry.lists[0], entry.lists[1], entry.lists[2]},
+                                 "treasure table: an entry that cannot be rolled");
+        }
         for (auto& weight : entry.list_weights) {
             weight = reader.read<std::uint16_t>();
         }
@@ -101,10 +111,7 @@ MonsterRecord MonsterRecord::parse(std::span<const std::byte> record) {
         roll.count = reader.read<std::uint32_t>();
         roll.sides = reader.read<std::uint32_t>();
         roll.base = reader.read<std::uint32_t>();
-        if (std::max({roll.count, roll.sides, roll.base}) > Dice::most) {
-            throw FormatError(error);
-        }
-        return roll;
+        return checked(roll, error);
     };
 
     MonsterRecord monster;

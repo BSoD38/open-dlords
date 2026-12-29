@@ -305,4 +305,37 @@ void launch_blow_effects(Effects& effects, const simulation::Simulation& simulat
     }
 }
 
+void EmittersOfItems::follow(Effects& effects, const simulation::Simulation& simulation) {
+    const auto keep = [&](auto& emitting, const std::map<std::uint32_t, level::CarriedEmitter>& wanted) {
+        std::erase_if(emitting, [&](const auto& one) {
+            const bool gone = !wanted.contains(one.first);
+            if (gone && one.second) {
+                effects.remove_emitter(*one.second);
+            }
+            return gone;
+        });
+        for (const auto& [number, emitter] : wanted) {
+            if (!emitting.contains(number)) {
+                emitting.emplace(number, effects.add_emitter(emitter));
+            }
+        }
+    };
+    std::map<std::uint32_t, level::CarriedEmitter> wanted;
+    for (const auto& item : simulation.items().all()) {
+        if (const auto emitter = level::carried_emitter(item.lying)) {
+            wanted.emplace(item.id, *emitter);
+        }
+    }
+    keep(of_items_, wanted);
+    wanted.clear();
+    // Steam `0056e3e0`.
+    for (const auto& actor : simulation.actors()) {
+        if (!actor.holds.empty()) {
+            const auto over_it = actor.creature.position + formats::Vec3{0.0F, level::item_emitter_height, 0.0F};
+            wanted.emplace(actor.creature.number, level::CarriedEmitter{over_it, level::blue_stars});
+        }
+    }
+    keep(of_bodies_, wanted);
+}
+
 } // namespace odl::scene

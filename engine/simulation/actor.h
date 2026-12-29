@@ -16,6 +16,7 @@
 #include <random>
 #include <set>
 #include <utility>
+#include <vector>
 
 namespace odl::simulation {
 
@@ -59,6 +60,12 @@ public:
     std::optional<std::uint8_t> hit_effect() const { return hit_effect_; }
     // What its death is worth to those who brought it about.
     std::int32_t worth() const { return worth_; }
+    // The first record of its treasure.
+    std::int16_t treasure() const { return treasure_; }
+    // Whether it has died since this was last asked.
+    bool take_death() { return std::exchange(died_, false); }
+    // Whether a member can take what is on its body.
+    bool can_be_searched() const { return !holds.empty() && is_seen() && until_searched_ <= 0.0F; }
     // A door crushes it, which costs it hit points at most twice a second.
     void crush(bool heavy);
     // The kind of the effect that it shows of the harm done to it since this was last asked. Nothing for
@@ -76,6 +83,8 @@ public:
 
     level::Creature creature;
     ActingCreature life;
+    // The items on its body once it is dead, which lies there for as long as it has any.
+    std::vector<std::uint16_t> holds;
     // Whether it has moved, appeared or vanished since somebody last cleared this.
     bool moved = false;
 
@@ -96,6 +105,10 @@ private:
     std::optional<std::uint8_t> blood_;
     bool hurt_ = false;
     std::int32_t worth_ = 0;
+    std::int16_t treasure_ = 0;
+    bool died_ = false;
+    // The seconds until its body can be searched, once it is dead.
+    float until_searched_ = 0;
     rules::Fights rules_{false};
     rules::Fighter fighter_;
     rules::Weapon weapon_;

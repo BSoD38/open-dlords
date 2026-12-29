@@ -183,7 +183,9 @@ It does not touch the animation.
   containers once they are opened. `use` has the leader swing at [one that
   breaks](#a-prop-that-breaks), and `game/play.cpp` has the action button do the same. What is
   broken stays so while the party is away and [in a saved
-  game](../formats/engine-saves.md#what-became-of-a-segment).
+  game](../formats/engine-saves.md#what-became-of-a-segment). It drops [the
+  treasure](treasure.md#where-treasure-is-used) of what breaks and of a container that opens, of
+  one on the overworld too.
 - The [viewer](../viewer.md#levels) loops the animation that each prop starts in, in a level
   and over the overworld, all props of a model in one pose.
 
@@ -193,7 +195,7 @@ of their levels are of them.
 It does not do:
 
 - The rest pose of the records with flag `0x200000`.
-- The treasure and the sound of a prop that breaks.
+- The sound of a prop that breaks.
 - Props of the overworld: each keeps the pose of its model, and the 27 there that break do not.
 - The rest of what asks for an action: events, the device that turns a prop, and the traps'
   hits. The viewer's keys stand in for them, and it makes whole again what it broke, which the

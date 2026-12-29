@@ -1,6 +1,7 @@
 #include "drawing.h"
 #include "installs.h"
 
+#include "engine/assets/overworld.h"
 #include "engine/importer/settings_import.h"
 #include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
@@ -18,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
@@ -1193,6 +1195,77 @@ RELEASE_TEST_CASE("game data: in the play scene a member breaks one crate as it 
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the overworld and picks up what it held") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
+        const auto dropped = [&] {
+            std::vector<simulation::LyingItems::Item> items;
+            std::ranges::copy_if(there().items().all(), std::back_inserter(items),
+                                 [](const auto& item) { return item.lying.object == 0; });
+            return items;
+        };
+        const auto wait = [&](int frames) {
+            for (int i = 0; i < frames; ++i) {
+                play->advance(frame, {});
+                target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                              play->clear_colour());
+            }
+        };
+        const auto stand_before = [&](const formats::Vec3& place, float heading, float away) {
+            const float faces = heading * 6.2831853F / 1024.0F;
+            auto save = play->save();
+            save.members.front().position = place - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * away;
+            save.members.front().heading = heading;
+            const auto json = save.serialize();
+            play->load(data::Save::parse(std::as_bytes(std::span(json))));
+            wait(1);
+        };
+
+        // Its treasure is gold and an item, both for certain.
+        constexpr std::int32_t chest = 562;
+        const auto placements = assets::overworld_files(game.install).placements();
+        const auto placed = std::ranges::find(placements, chest, &formats::TerrainPlacement::id);
+        REQUIRE(placed != placements.end());
+        const float towards_it = std::fmod(placed->angles.y + 512.0F, 1024.0F);
+        stand_before(placed->position, towards_it, 1500.0F);
+        CHECK(dropped().empty());
+        play->use_what_is_ahead();
+        wait(120);
+        const auto held = dropped();
+        REQUIRE(held.size() == 2);
+
+        // Each is picked up from where it lies, and the other lies there still in a game that is loaded.
+        const auto gold = play->character().gold;
+        const auto carried = play->character().carried.size();
+        stand_before(held.front().lying.position, towards_it, 0.0F);
+        CHECK(dropped().size() == 2);
+        play->use_what_is_ahead();
+        CHECK(play->gains().size() == 1);
+        REQUIRE(dropped().size() == 1);
+        CHECK(dropped().front().lying.item == held.back().lying.item);
+        stand_before(held.back().lying.position, towards_it, 0.0F);
+        REQUIRE(dropped().size() == 1);
+        play->use_what_is_ahead();
+        CHECK(dropped().empty());
+        CHECK(play->character().gold > gold);
+        CHECK(play->character().carried.size() == carried + 1);
+
+        // It holds nothing more.
+        stand_before(placed->position, towards_it, 1500.0F);
+        play->use_what_is_ahead();
+        wait(120);
+        CHECK(dropped().empty());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut gate of the sewer, or under the "
                   "vault behind it, stays where a body can be") {
     for (const auto& root : install_dirs<Release>()) {
@@ -1290,6 +1363,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         };
         CHECK(!ui.is_open());
         CHECK(shown_after(1) == 0);
+        const auto at_the_start = play->save();
 
         ui.make_a_member();
         CHECK(ui.is_open());
@@ -1331,6 +1405,35 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(taken(SDL_SCANCODE_ESCAPE));
         CHECK(shown_after(4) == 0);
         CHECK(play->talk() == nullptr);
+        CHECK(!ui.is_open());
+
+        // The window over a body takes the mouse, and leaves the keys to the leader.
+        auto with_a_body = at_the_start;
+        auto& body = with_a_body.segments.front().levels.front().creatures.front();
+        const auto& member = with_a_body.members.front();
+        const float faces = member.heading * 6.2831853F / 1024.0F;
+        body.position = member.position + formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 800.0F;
+        body.lies_for = 60.0F;
+        body.holds = {228, 256};
+        play->load(with_a_body);
+        shown_after(2);
+        CHECK(!ui.is_open());
+        play->use_what_is_ahead();
+        CHECK(shown_after(3) > 0);
+        REQUIRE(play->searched() != nullptr);
+        CHECK(play->searched()->holds.size() == 2);
+        CHECK(ui.is_open());
+        CHECK(!taken(SDL_SCANCODE_W));
+        CHECK(!taken(SDL_SCANCODE_W, false));
+        CHECK(taken(SDL_SCANCODE_ESCAPE));
+        shown_after(2);
+        CHECK(!ui.is_open());
+        play->use_what_is_ahead();
+        CHECK(shown_after(2) > 0);
+        play->use_what_is_ahead();
+        CHECK(play->gains().size() == 2);
+        shown_after(2);
+        CHECK(play->searched() == nullptr);
         CHECK(!ui.is_open());
         CHECK(graphics->validation_messages() == 0);
     }

@@ -34,6 +34,9 @@ constexpr float reach = 2048.0F;
 constexpr float in_front = 0.5F;
 constexpr float turn = 2.0F * std::numbers::pi_v<float>;
 constexpr float aside_seconds = 5.0F;
+constexpr float gain_seconds = 5.0F;
+// An item that is nearer than this goes before everything else (1.5C `00494bf0`).
+constexpr float at_the_feet = 512.0F;
 
 float radians(float units) { return units * turn / data::SegmentArrival::heading_units_per_turn; }
 
@@ -175,6 +178,7 @@ void Play::enter_the_overworld() {
 }
 
 void Play::stand(Spot spot, bool onto_the_ground) {
+    end_search();
     if (level_ == nullptr) {
         // The props that one can stand on come with their blocks.
         overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
@@ -352,8 +356,8 @@ void Play::advance(float seconds, const Controls::Input& input) {
     auto steering = input.steering;
     // 1.5C `00443af0`: with nobody ahead to fight, the blow is for what breaks there.
     if (steering.strikes && !leader().as_member().foe) {
-        if (const auto prop = what_is_ahead().prop; prop && simulation().can_break(*prop)) {
-            use_what_is_ahead();
+        if (const auto prop = what_is_ahead(false).prop; prop && simulation().can_break(*prop)) {
+            use(*prop);
             steering.strikes = false;
         }
     }
@@ -365,6 +369,11 @@ void Play::advance(float seconds, const Controls::Input& input) {
         overworld_->stream(camera_position(), blocks_taken_a_frame);
     }
     listen(seconds);
+    std::erase_if(gains_, [&](Gain& gain) { return (gain.seconds_left -= seconds) <= 0.0F; });
+    if (const auto* body = searched();
+        body == nullptr || length(body->creature.position - leader().movement.feet()) > reach) {
+        end_search();
+    }
     if (auto* here = events()) {
         if (const auto moved = here->take_party_move()) {
             move(*moved);
@@ -459,7 +468,7 @@ std::optional<float> Play::in_reach(const Vec3& centre, float radius) const {
     return away <= reach && (beside || ahead) ? std::optional(std::max(away, 0.0F)) : std::nullopt;
 }
 
-Play::Ahead Play::what_is_ahead() {
+Play::Ahead Play::what_is_ahead(bool items_too) {
     if (leader().dead()) {
         return {};
     }
@@ -469,38 +478,92 @@ Play::Ahead Play::what_is_ahead() {
         nearest_so_far = nearer ? *away : nearest_so_far;
         return nearer;
     };
-    std::optional<std::uint32_t> prop;
+    Ahead ahead;
+    if (items_too) {
+        const auto& movement = leader().movement;
+        float nearest_at_the_feet = at_the_feet;
+        std::optional<std::uint32_t> item_at_the_feet;
+        for (const auto& item : simulation().items().all()) {
+            if (!simulation().can_be_picked_up(item)) {
+                continue;
+            }
+            const auto way = item.lying.position - movement.feet();
+            const float flat = std::hypot(way.x, way.z);
+            if (flat < nearest_at_the_feet && std::abs(way.y) <= movement.body().height) {
+                nearest_at_the_feet = flat;
+                item_at_the_feet = item.id;
+            } else if (is_nearest(in_reach(item.lying.position, 0.0F))) {
+                ahead = {.item = item.id};
+            }
+        }
+        if (item_at_the_feet) {
+            return {.item = item_at_the_feet};
+        }
+    }
     if (level_ != nullptr) {
         for (const auto& usable : level_->usable_props()) {
             if (is_nearest(in_reach(usable.sphere->centre, usable.sphere->radius))) {
-                prop = usable.object;
+                ahead = {.prop = usable.object};
             }
         }
     } else {
         for (const auto& usable : overworld_->usable_props()) {
             if (is_nearest(in_reach(usable.centre, usable.radius))) {
-                prop = usable.object;
+                ahead = {.prop = usable.object};
             }
         }
     }
-    simulation::Actor* character = nullptr;
-    for (auto& actor : simulation().actors()) {
-        if (actor.is_seen() && !actor.life.dead() &&
-            is_nearest(in_reach(actor.middle(), actor.life.body().height / 2.0F))) {
-            character = &actor;
+    const auto actors = simulation().actors();
+    for (std::size_t i = 0; i < actors.size(); ++i) {
+        const auto& actor = actors[i];
+        const bool lives = actor.is_seen() && !actor.life.dead();
+        if ((lives && is_nearest(in_reach(actor.middle(), actor.life.body().height / 2.0F))) ||
+            (actor.can_be_searched() && is_nearest(in_reach(actor.creature.position, actor.life.record_radius())))) {
+            ahead = {.creature = i};
         }
     }
-    return character != nullptr ? Ahead{std::nullopt, character} : Ahead{prop, nullptr};
+    return ahead;
+}
+
+void Play::use(std::uint32_t prop) {
+    if (level_ != nullptr) {
+        level_->use(prop);
+    } else {
+        overworld_->use(prop);
+    }
 }
 
 void Play::use_what_is_ahead() {
-    const auto [prop, character] = what_is_ahead();
-    if (character != nullptr) {
-        character->life.speak();
-    } else if (prop && level_ != nullptr) {
-        level_->use(*prop);
-    } else if (prop) {
-        overworld_->use(*prop);
+    const auto [prop, item, creature] = what_is_ahead();
+    if (prop) {
+        use(*prop);
+    } else if (item) {
+        gain(simulation().pick_up(*item));
+    } else if (!creature) {
+        return;
+    } else if (auto& actor = simulation().actors()[*creature]; !actor.life.dead()) {
+        actor.life.speak();
+    } else if (std::exchange(searched_, creature) == creature) {
+        for (auto left = actor.holds.size(); left > 0; --left) {
+            take_from_the_body(0);
+        }
+    }
+}
+
+const simulation::Actor* Play::searched() const {
+    const auto actors = simulation().actors();
+    return searched_ && actors[*searched_].can_be_searched() && !leader().dead() ? &actors[*searched_] : nullptr;
+}
+
+void Play::take_from_the_body(std::size_t which) {
+    if (searched_) {
+        gain(simulation().take_from(simulation().actors()[*searched_], which));
+    }
+}
+
+void Play::gain(const std::optional<simulation::Simulation::Got>& got) {
+    if (got) {
+        gains_.push_back({*got, gain_seconds});
     }
 }
 

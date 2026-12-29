@@ -61,6 +61,8 @@ bool are_somewhere(const SegmentState& segment) {
     return std::ranges::all_of(segment.levels, [](const LevelState& level) {
         return std::ranges::all_of(level.creatures, [](const CreatureState& creature) {
             return is_a_place(creature.position, creature.heading);
+        }) && std::ranges::all_of(level.dropped, [](const LevelState::Dropped& item) {
+            return is_a_place(item.position, item.heading);
         });
     });
 }
@@ -91,10 +93,11 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, gr
                                                 offered, awaits, read, done, asked, keyword, in_parts, lines,
                                                 shown_quest)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
-                                                hides, behaviour, script)
+                                                holds, hides, behaviour, script)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Door, door, position, left)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Waypoint, id, shut)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures, broken)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Dropped, item, position, heading, seconds_left, stars)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures, broken, taken, dropped)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_seen, arguments)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Area, number, active, inside)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Switch, number, on, enabled)
@@ -272,7 +275,7 @@ Save Save::parse(std::span<const std::byte> json) {
             throw formats::FormatError("saved game: its members are nowhere");
         }
         if (!std::ranges::all_of(save.segments, are_somewhere)) {
-            throw formats::FormatError("saved game: a creature is nowhere");
+            throw formats::FormatError("saved game: a creature or an item is nowhere");
         }
         if (!(save.hour >= 0.0F && save.hour <= static_cast<float>(hours_per_day))) {
             throw formats::FormatError("saved game: an hour that no day has");

@@ -283,11 +283,16 @@ English, that take nothing from it:
 - **The quests** that have a value, with the text that the Steam release has for each, and
   those whose value is not 1 in grey with it. A script that shows a quest opens the list.
 - **What the member carries**, with its gold.
+- **A body** that the member searches, with [what is on it](treasure.md#what-the-dead-leave): a
+  click takes one thing, and using the body again takes all. The keys stay with the leader, and
+  walking away shuts the window.
+- What the member has picked up is named at the upper left for a few seconds. It picks up what
+  lies at its feet, or ahead of it, with the key that uses things.
 - **The hit points** of the member, at the lower left. Once it is dead that says so: F9 goes
   back to the saved game, and F5 saves none.
 - What a character says over its head stays there for five seconds.
 
-While a window is open it has the mouse and the keys, and the leader stands. They are drawn
+While any other window is open it has the mouse and the keys, and the leader stands. They are drawn
 with Dear ImGui by `odl::platform::Overlay`, which the debug windows of the programs are to
 share.
 

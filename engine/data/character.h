@@ -73,14 +73,14 @@ struct Character {
     bool carries(std::int32_t item) const {
         return std::ranges::find(carried, item, &Carried::item) != carried.end();
     }
-    // One more of an item, with those of it that are not worn.
-    void give(std::int32_t item) {
+    // More of an item, with those of it that are not worn.
+    void give(std::int32_t item, std::int32_t amount = 1) {
         const auto same =
             std::ranges::find_if(carried, [&](const Carried& each) { return each.item == item && !each.worn; });
         if (same != carried.end()) {
-            ++same->amount;
+            same->amount += amount;
         } else {
-            carried.push_back({item});
+            carried.push_back({item, amount});
         }
     }
     // One less, if it has any.

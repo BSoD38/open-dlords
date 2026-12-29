@@ -14,14 +14,14 @@ namespace {
 // gem, and smoke over one crystal.
 std::optional<data::PropEmitterSetup> emitter_of(std::uint16_t item, std::size_t model) {
     constexpr std::array<std::size_t, 13> with_blue_stars{12, 17, 21, 22, 23, 26, 54, 55, 64, 134, 137, 139, 141};
-    const auto stars = [](std::uint16_t texture) { return data::PropEmitterSetup{40, 1.0F, {{texture}}}; };
+    constexpr data::PropEmitterSetup other_stars{blue_stars.kind, 1.0F, {{120}}};
     if (std::ranges::binary_search(with_blue_stars, model) || item == 546 || item == 566) {
-        return item == 262 ? std::nullopt : std::optional(stars(107));
+        return item == 262 ? std::nullopt : std::optional(blue_stars);
     }
     if (model == 146) {
         return smoke_of_an_item;
     }
-    return model == 348 ? std::optional(stars(120)) : std::nullopt;
+    return model == 348 ? std::optional(other_stars) : std::nullopt;
 }
 
 } // namespace
@@ -69,13 +69,16 @@ formats::Vec3 set_down_in_a_level(const formats::Vec3& position, std::uint32_t f
 PlacedItems placed_items(const formats::LevelObjects& objects, const data::ItemTable& items,
                          const data::ItemModelTable& models) {
     PlacedItems placed;
+    std::uint32_t object_number = 0;
     for (const auto& object : objects.objects) {
+        ++object_number;
         if (object.kind != formats::LevelObjects::Kind::Item) {
             continue;
         }
         const auto made = lying(object.number, object.position, object.angles, items, models);
         if (made.item) {
             placed.items.push_back(*made.item);
+            placed.items.back().object = object_number;
             if (auto& emitter = placed.items.back().emitter; !emitter && (object.options[0] & item_smokes) != 0) {
                 emitter = smoke_of_an_item;
             }

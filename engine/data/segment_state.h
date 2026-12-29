@@ -133,6 +133,8 @@ struct CreatureState {
     std::size_t action = 0;
     // The seconds that it still lies there, once it is dead: 0 when it is gone.
     std::optional<float> lies_for;
+    // The items on its body then.
+    std::vector<std::uint16_t> holds;
     // Under the ground, unseen until it wakes.
     bool hides = false;
     Behaviour behaviour;
@@ -160,6 +162,20 @@ struct LevelState {
         bool operator==(const Waypoint&) const = default;
     };
 
+    // An item that a creature or a prop has dropped.
+    struct Dropped {
+        std::uint16_t item = 0;
+        // In world units.
+        formats::Vec3 position;
+        float heading = 0;
+        // The seconds until it is gone, for one that does not stay.
+        std::optional<float> seconds_left;
+        // Whether stars rise from it, as from what a prop held.
+        bool stars = false;
+
+        bool operator==(const Dropped&) const = default;
+    };
+
     // In its segment, from 1, and 0 on the overworld.
     std::size_t number = 0;
     // The doors that are not shut, and the waypoints that are not as they are with every door shut.
@@ -168,6 +184,9 @@ struct LevelState {
     std::vector<CreatureState> creatures;
     // The props in pieces, by their numbers among the objects of the level.
     std::vector<std::uint32_t> broken;
+    // Likewise the items placed there that somebody has picked up.
+    std::vector<std::uint32_t> taken;
+    std::vector<Dropped> dropped;
 
     bool operator==(const LevelState&) const = default;
 };

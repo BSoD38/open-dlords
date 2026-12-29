@@ -32,6 +32,8 @@ constexpr double block_size = Terrain::block_size;
 // with a body of its own that no block brings.
 constexpr std::uint32_t leaders_block = Terrain::block_count;
 constexpr std::size_t leaders_body = std::numeric_limits<std::size_t>::max();
+// Likewise what has been dropped as items of that block, their models numbered from here on.
+constexpr std::size_t models_of_dropped_items = std::size_t{1} << 20U;
 // A block is unloaded only this far beyond the distance within which blocks are loaded.
 constexpr double unload_margin = block_size / 4.0;
 // Among the obstacles, those placed by hand on a block are apart from its scenery.
@@ -118,6 +120,9 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
         },
         [this](const formats::Vec3& feet) { return land_.under_water(feet); }, logic_->flags(), logic_->events());
     simulation_->fight_by(rules::Fights(install_.is_steam_release()), tables_.items);
+    if (tables_.treasures && tables_.treasure_lists) {
+        simulation_->drop_by({*tables_.treasures, *tables_.treasure_lists, tables_.items}, tables_.item_models);
+    }
     if (state != nullptr && !state->levels.empty()) {
         simulation_->resume(state->levels.front());
     }
@@ -130,6 +135,7 @@ Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::Se
             inhabitants_.push_back({*actor, static_cast<std::uint32_t>(block)});
         }
     }
+    simulation_->add_items(terrain::placed_items_of(files_.placements(), tables_.items, tables_.item_models, ground));
     return cast;
 }
 
@@ -181,6 +187,7 @@ void OverworldScene::drop(std::uint32_t block) {
         simulation_->obstacles().drop_props(block | placed_solids);
     }
     placed_.erase(block);
+    placed_items_.erase(block);
     if (const auto dropped = block_emitters_.extract(block)) {
         for (const auto id : dropped.mapped()) {
             effects_.remove_emitter(id);
@@ -232,11 +239,16 @@ void OverworldScene::take(terrain::LoadedBlock block, bool in_range) {
     if (simulation_) {
         for (const auto& prop : block.placed.props) {
             simulation_->place_prop(prop.object, prop.position);
+            const auto kind = formats::PropRecord::parse(tables_.prop_kinds->record(prop.kind));
+            if ((kind.flags & formats::PropRecord::Container) != 0) {
+                simulation_->add_container(prop.object, {prop.kind, prop.position, prop.heading});
+            }
         }
     }
     show_placed(block.number);
     scenery_.set_monsters(block.number, block.monsters.monsters, block.monsters.pieces, block.monsters.dressed);
-    scenery_.set_items(block.number, block.items.items);
+    placed_items_[block.number] = std::move(block.items.items);
+    show_items_of(block.number);
     scenery_.set_cover(block.number, block.cover.sprites);
     add_emitters(block);
     if (simulation_) {
@@ -271,6 +283,53 @@ void OverworldScene::show_placed(std::uint32_t block) {
     simulation_->obstacles().set_props(block | placed_solids, std::move(solids));
 }
 
+void OverworldScene::show_items_of(std::uint32_t block) {
+    auto items = placed_items_.at(block);
+    if (simulation_) {
+        std::erase_if(items, [&](const terrain::SceneryProp& item) {
+            return std::ranges::none_of(simulation_->items().all(), [&](const simulation::LyingItems::Item& one) {
+                return one.lying.object == item.object;
+            });
+        });
+    }
+    scenery_.set_items(block, items);
+}
+
+void OverworldScene::show_dropped_items() {
+    std::vector<terrain::SceneryProp> dropped;
+    for (const auto& [id, item, seconds_left] : simulation_->items().all()) {
+        if (item.object != 0) {
+            continue;
+        }
+        const auto model = models_of_dropped_items + item.model;
+        if (!scenery_.has_item_model(model)) {
+            try {
+                if (auto drawable = models_->load_item_model(item.model)) {
+                    scenery_.set_item_model(model, std::move(*drawable));
+                }
+            } catch (const std::exception& error) {
+                install_.report("item model " + std::to_string(item.model) + ": " + error.what());
+            }
+        }
+        if (!scenery_.has_item_model(model)) {
+            continue;
+        }
+        const auto& drawable = scenery_.item_model(model);
+        terrain::SceneryProp shown;
+        shown.kind = item.item;
+        shown.model = model;
+        shown.position = shown.centre = item.position;
+        shown.transform = item.transform;
+        if (const auto sphere = level::bounding_sphere_of(drawable, drawable.initial_pose(), item.transform)) {
+            shown.centre = sphere->centre * level::world_units_per_level_unit;
+            shown.radius = sphere->radius * level::world_units_per_level_unit;
+        }
+        shade(shown);
+        dropped.push_back(shown);
+    }
+    scenery_.set_items(leaders_block, dropped);
+}
+
 std::vector<OverworldScene::PlacedProp> OverworldScene::usable_props() const {
     std::vector<PlacedProp> usable;
     if (!simulation_) {
@@ -293,7 +352,7 @@ void OverworldScene::use(std::uint32_t object) {
 }
 
 void OverworldScene::add_emitters(const terrain::LoadedBlock& block) {
-    for (const auto* emitters : {&block.scenery.emitters, &block.placed.emitters, &block.items.emitters}) {
+    for (const auto* emitters : {&block.scenery.emitters, &block.placed.emitters}) {
         for (const auto& emitter : *emitters) {
             if (const auto id = effects_.add_emitter(emitter)) {
                 effects_.warm_up(*id, obstacle());
@@ -362,6 +421,13 @@ void OverworldScene::advance(float seconds, const glm::dvec3& camera, const std:
     if (simulation_) {
         simulation_->update(seconds, seconds_, member);
         launch_blow_effects(effects_, *simulation_, surroundings());
+        emitters_of_items_.follow(effects_, *simulation_);
+        if (const auto changes = simulation_->items().changes(); std::exchange(item_changes_, changes) != changes) {
+            for (const auto& [block, items] : placed_items_) {
+                show_items_of(block);
+            }
+            show_dropped_items();
+        }
         const auto walked = simulation_->walked_props();
         for (const auto& [block, placed] : placed_) {
             if (std::ranges::find_first_of(placed.props, walked, {}, &terrain::SceneryProp::object) !=
@@ -392,6 +458,14 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
             place(monster, actor.creature, inhabitant.centre);
             if (!actor.is_seen()) {
                 std::fill_n(monster.transform.begin(), 12, 0.0F);
+            }
+            if (actor.life.dead()) {
+                for (auto& piece : monsters.pieces) {
+                    if (piece.monster == *inhabitant.monster && piece.bone &&
+                        simulation_->has_let_fall(actor, piece.model)) {
+                        piece.scale_relative_to_body = 0.0F;
+                    }
+                }
             }
             if (playing == nullptr || distance_to(actor.creature.position, camera) > view_distance) {
                 continue;
@@ -477,9 +551,13 @@ void OverworldScene::place(terrain::SceneryProp& monster, const level::Creature&
     monster.transform = level::transform_of(creature, tables_.bodies);
     const auto centre = to_world(monster.transform) * centre_in_model;
     monster.centre = {centre.x, centre.y, centre.z};
-    monster.shade = terrain::smooth_shade_under(
-        [&](std::int32_t x, std::int32_t z) { return land_.shade_at(x, z); }, centre.x, centre.z);
-    monster.ground = static_cast<float>(land_.height_at(centre.x, centre.z));
+    shade(monster);
+}
+
+void OverworldScene::shade(terrain::SceneryProp& thing) const {
+    thing.shade = terrain::smooth_shade_under(
+        [&](std::int32_t x, std::int32_t z) { return land_.shade_at(x, z); }, thing.centre.x, thing.centre.z);
+    thing.ground = static_cast<float>(land_.height_at(thing.centre.x, thing.centre.z));
 }
 
 void OverworldScene::draw(VkCommandBuffer commands, VkExtent2D extent, const Camera& camera,

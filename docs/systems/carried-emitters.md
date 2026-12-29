@@ -334,13 +334,13 @@ Not there:
   what does will ask for them. Where a socket of a body is in a frame is there for them:
   `odl::scene::socket_transform`, which [the effects on a
   creature](effect-drawing.md#models) go by.
-- The stars on what a container drops, as nothing here drops treasure.
 
 ## Open points
 
 - The Steam release's counterparts of the three routines that send change 3.
-- What sends the Steam release's changes 10 and 11. One routine of it gives a creature an
-  emitter through change 10 (`0056e3e0`, called from `004ac0a0`).
+- What sends the Steam release's changes 10 and 11, besides the routine that has stars rise over
+  a [body that holds something](treasure.md#what-the-dead-leave) (`0056e3e0`, called from
+  `004ac0a0`), which goes through change 10.
 - What object flag `0x4000` does, and what field `+0xf0` of an object is.
 - Which attacks of which kinds of monster ask for a hand emitter, case by case.
 - How the light at an emitter on a creature flickers for each kind (`005290b0`), and whether

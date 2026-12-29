@@ -105,7 +105,8 @@ struct Creature {
     // The rating of the shield that it holds, 0 for none, and the socket of its body for one.
     int shield = 0;
     std::optional<std::uint8_t> shield_socket;
-    // The attachments drawn for what it wears and holds.
+    // The items that it wears and holds, and the attachments drawn for them.
+    std::vector<std::uint16_t> worn;
     std::vector<Attachment> gear;
     // The texture swaps applied to its body: see `texture_swaps_of`.
     std::vector<data::TextureSwap> swaps;

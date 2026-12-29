@@ -134,6 +134,7 @@ struct Guard {
 class Fights {
 public:
     explicit Fights(bool steam_release) : steam_release_(steam_release) {}
+    bool are_of_the_steam_release() const { return steam_release_; }
 
     // As it is made. The Steam release rolls its attributes, and makes it tougher by the difficulty.
     Fighter creature(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
@@ -166,6 +167,9 @@ public:
     // shortcut: the big bodies reel like any other, and Iron Will counts for nothing.
     std::optional<Reeling> reeling(const Harm& harm, bool shaken, std::size_t body, std::minstd_rand& random) const;
     float seconds_shaken() const { return steam_release_ ? 0.1F : 3.0F; }
+    // How long a body with nothing on it lies there (1.5C `0041ba50`, Steam `00427eb0`).
+    // shortcut: five kinds of body go as soon as they have fallen, tell them apart once bodies fade away.
+    float seconds_a_body_lies() const { return steam_release_ ? 15.0F : 5.0F; }
     Guard guard() const {
         return steam_release_ ? Guard{{0.75F, 1.675F}, {0.75F, 1.5F}, {0.9F, 1.35F}, true, true}
                               : Guard{{0.45F}, {0.6F}, {1.0F}, false, false, 1.0F, 1.0F};

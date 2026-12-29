@@ -28,6 +28,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <random>
@@ -99,8 +100,8 @@ public:
     void use(std::uint32_t object);
     // Of those that are drawn now.
     std::size_t prop_count() const;
-    std::size_t monster_count() const { return first_item_ - first_monster_; }
-    std::size_t item_count() const { return end_of_items_ - first_item_; }
+    std::size_t monster_count() const { return end_of_monsters_ - first_monster_; }
+    std::size_t item_count() const { return objects_.size() - first_item_; }
     // Whether a monster wears or holds anything.
     bool has_gear() const { return !pieces_.empty() || !bare_bodies_.empty(); }
     // Of the last frame.
@@ -178,6 +179,9 @@ private:
         // its own and shares the body's world transform.
         std::optional<std::size_t> bone;
         float scale_relative_to_body = 1.0F;
+        // The number of its model in the table of item models, and whether the monster has let it fall.
+        std::size_t item_model = 0;
+        bool fallen = false;
         // That skeleton's while the monster is in a pose of its own.
         const model::Pose* pose = nullptr;
     };
@@ -191,6 +195,11 @@ private:
     };
 
     void load_objects();
+    // The renderer's index of an item's model, which is read when it is first asked for. Nothing for one that
+    // cannot be shown.
+    std::optional<std::size_t> item_model(std::size_t number);
+    // Makes the items the last of the objects, as they lie there now.
+    void show_items();
     const model::AnimationSet& animations_of(std::size_t model) const;
     void place_level_models();
     void place(const ActingMonster& monster);
@@ -246,12 +255,17 @@ private:
     std::minstd_rand flickering_;
     unsigned flicker_ = 0;
 
-    // The props, from `first_monster_` on the monsters, from `first_item_` on the items, and from
-    // `end_of_items_` on the member whom the player leads.
+    // The props, from `first_monster_` on the monsters, from `end_of_monsters_` on the member whom the
+    // player leads, and from `first_item_` on the items.
     std::vector<render::ModelRenderer::Instance> objects_;
     std::size_t first_monster_ = 0;
+    std::size_t end_of_monsters_ = 0;
     std::size_t first_item_ = 0;
-    std::size_t end_of_items_ = 0;
+    // Which items those are, and what `LyingItems::changes` was then.
+    std::vector<std::uint32_t> shown_items_;
+    std::uint32_t item_changes_ = 0;
+    std::map<std::size_t, std::optional<std::size_t>> item_models_;
+    EmittersOfItems emitters_of_items_;
     // One for each of `objects_`.
     std::vector<Lit> lit_objects_;
     // The renderer's indices of the models of props and of monsters that move without being told to.

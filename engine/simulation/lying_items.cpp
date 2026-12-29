@@ -1,0 +1,80 @@
+#include "engine/simulation/lying_items.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace odl::simulation {
+
+void LyingItems::place(std::span<const level::LyingItem> items) {
+    for (const auto& item : items) {
+        if (item.object == 0 || std::ranges::find(taken_, item.object) == taken_.end()) {
+            items_.push_back({next_id_++, item});
+        }
+    }
+    ++changes_;
+}
+
+void LyingItems::drop(const level::LyingItem& item, std::optional<float> seconds_left) {
+    items_.push_back({next_id_++, item, seconds_left});
+    ++changes_;
+}
+
+const LyingItems::Item* LyingItems::find(std::uint32_t id) const {
+    const auto found = std::ranges::find(items_, id, &Item::id);
+    return found != items_.end() ? &*found : nullptr;
+}
+
+std::optional<level::LyingItem> LyingItems::take(std::uint32_t id) {
+    const auto found = std::ranges::find(items_, id, &Item::id);
+    if (found == items_.end()) {
+        return std::nullopt;
+    }
+    auto item = std::move(found->lying);
+    items_.erase(found);
+    if (item.object != 0) {
+        taken_.push_back(item.object);
+    }
+    ++changes_;
+    return item;
+}
+
+// 1.5C `0053cda0`, Steam `00570170`.
+void LyingItems::pass_time(float seconds, const std::optional<formats::Vec3>& member, const data::ItemTable& items) {
+    constexpr float nearby = 2048.0F;
+    constexpr float far_away = 18432.0F;
+    const auto gone = std::erase_if(items_, [&](Item& item) {
+        if (!item.seconds_left) {
+            return false;
+        }
+        *item.seconds_left = std::max(*item.seconds_left - seconds, 0.0F);
+        const float apart = member ? length(item.lying.position - *member) : far_away;
+        const bool waits = apart <= nearby && !items.item(item.lying.item).has(data::ItemRecord::CannotBePickedUp);
+        return apart >= far_away || (*item.seconds_left <= 0.0F && !waits);
+    });
+    changes_ += gone > 0 ? 1 : 0;
+}
+
+void LyingItems::put_into(data::LevelState& state) const {
+    state.taken = taken_;
+    for (const auto& [id, lying, seconds_left] : items_) {
+        if (lying.object == 0) {
+            state.dropped.push_back({lying.item, lying.position, lying.angles.y, seconds_left,
+                                     lying.emitter == level::blue_stars});
+        }
+    }
+}
+
+void LyingItems::resume(const data::LevelState& state, const data::ItemTable& items,
+                        const data::ItemModelTable& models) {
+    taken_ = state.taken;
+    for (const auto& was : state.dropped) {
+        if (auto made = level::lying(was.item, was.position, {0.0F, was.heading, 0.0F}, items, models).item) {
+            if (was.stars) {
+                made->emitter = level::blue_stars;
+            }
+            drop(*made, was.seconds_left);
+        }
+    }
+}
+
+} // namespace odl::simulation

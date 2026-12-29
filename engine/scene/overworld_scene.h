@@ -187,6 +187,9 @@ private:
     // Draws those placed by hand on a block, and has them stand in the way, where the events have
     // taken them.
     void show_placed(std::uint32_t block);
+    // Draws the items placed by hand on a block that still lie there, and those that something has dropped.
+    void show_items_of(std::uint32_t block);
+    void show_dropped_items();
     // Finds the monsters that act among those of a block that has been loaded.
     void settle(std::uint32_t block, terrain::Monsters monsters);
     // Shows the monsters where they are now.
@@ -195,6 +198,8 @@ private:
     // Puts one where it is now, with the ground's shade there. `centre` is that of its bounding
     // sphere, in model space.
     void place(terrain::SceneryProp& monster, const level::Creature& creature, const glm::vec4& centre) const;
+    // Gives it the shade and the ground under its centre.
+    void shade(terrain::SceneryProp& thing) const;
     const simulation::Actor& actor_of(const Inhabitant& inhabitant) const {
         return simulation_->actors()[inhabitant.actor];
     }
@@ -245,6 +250,11 @@ private:
         std::vector<terrain::ObjectLight> lights;
     };
     std::map<std::uint32_t, Placed> placed_;
+    // The items that each loaded block has from the start.
+    std::map<std::uint32_t, std::vector<terrain::SceneryProp>> placed_items_;
+    // What `LyingItems::changes` was when the items were last shown.
+    std::uint32_t item_changes_ = 0;
+    EmittersOfItems emitters_of_items_;
 };
 
 } // namespace odl::scene

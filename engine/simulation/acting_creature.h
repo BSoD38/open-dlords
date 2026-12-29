@@ -98,6 +98,7 @@ public:
     void wake();
     // It loses its last hit point. It lies there for a while, and is gone.
     void die();
+    void lie_for(float seconds) { until_gone_ = seconds; }
     // It loses others, and does nothing else for as long as it reels: its blow that is on its way never lands.
     void flinch(float seconds, bool thrown_down = false);
     // It has warded a blow off, and answers it: its guard comes down, and its wait is over.

@@ -1,11 +1,13 @@
 #include <doctest/doctest.h>
 
 #include "character_rules_data.h"
+#include "treasure_data.h"
 
 #include "engine/rules/collectors_rules.h"
 #include "engine/rules/fight.h"
 #include "engine/rules/making.h"
 #include "engine/rules/steam_rules.h"
+#include "engine/rules/treasure.h"
 
 #include <algorithm>
 #include <array>
@@ -901,4 +903,236 @@ TEST_CASE("a member of the party has the body of its race and sex") {
     CHECK(party_body(5, false) == 76);
     CHECK(party_body(6, true) == 75);
     CHECK(party_body(7, true) == 66);
+}
+
+namespace {
+
+using odl::data::ItemRecord;
+using odl::formats::TreasureRecord;
+using Numbers = std::vector<std::uint16_t>;
+
+// One of each kind that the rules of treasure tell apart, each worth ten times its number.
+enum : std::uint16_t {
+    sword = 1,
+    amulet,
+    key,
+    potion,
+    arrows,
+    knife,
+    tail,
+    altar,
+    relic,
+    letter,
+    spear,
+    items_of_treasure = spear,
+};
+
+odl::data::ItemTable treasure_items() {
+    odl::data::ItemTable items;
+    items.items.resize(items_of_treasure);
+    const auto item = [&](std::uint16_t number) -> ItemRecord& { return items.items[number - 1U]; };
+    for (std::uint16_t number = 1; number <= items_of_treasure; ++number) {
+        item(number).value = number * 10U;
+        item(number).category = ItemRecord::Weapon;
+    }
+    item(amulet).category = ItemRecord::Jewellery;
+    item(key).category = ItemRecord::Key;
+    item(key).flags = ItemRecord::QuestItem;
+    item(potion).category = ItemRecord::Potion;
+    item(potion).use_effect = ItemRecord::RestoreHealth;
+    item(arrows).category = ItemRecord::Ammunition;
+    item(knife).kind = 1;
+    item(tail).flags = ItemRecord::BoundToOwner;
+    item(altar).flags = ItemRecord::CannotBePickedUp;
+    item(relic).pickup_trigger = 0x8007;
+    item(letter).pickup_text = 12;
+    item(spear).flags = ItemRecord::EndlessShopStock;
+    return items;
+}
+
+} // namespace
+
+TEST_CASE("a treasure record yields what each of its entries rolls by its chance") {
+    const auto items = treasure_items();
+    const auto lists = treasure_lists_of({{amulet, amulet, potion, knife}});
+    const auto records = treasures_of({{{TreasureRecord::Item, sword},
+                                        {TreasureRecord::Empty, amulet},
+                                        {TreasureRecord::Gold, key},
+                                        {TreasureRecord::Item, amulet, 0},
+                                        {TreasureRecord::Experience, 70},
+                                        {TreasureRecord::Item, 900}},
+                                       {{TreasureRecord::List, 1}},
+                                       {{TreasureRecord::Item, sword, 25}},
+                                       {{TreasureRecord::List, 9}}});
+    const odl::rules::TreasureTables tables{records, lists, items};
+    std::minstd_rand random;
+    const auto first = odl::rules::rolled_treasure(1, tables, false, random);
+    CHECK(first.items == Numbers{sword, key});
+    CHECK(first.experience == 70);
+    for (const std::size_t none : {0, 4, 5}) {
+        CHECK(odl::rules::rolled_treasure(none, tables, false, random).items.empty());
+    }
+
+    // One pair of the list or the other, and then any item from the first of it to the second.
+    std::map<std::uint16_t, int> drawn;
+    std::map<std::uint16_t, int> drawn_by_the_lucky;
+    std::size_t by_chance = 0;
+    constexpr int rolls = 6000;
+    for (int i = 0; i < rolls; ++i) {
+        ++drawn[odl::rules::rolled_treasure(2, tables, false, random).items.at(0)];
+        ++drawn_by_the_lucky[odl::rules::rolled_treasure(2, tables, true, random).items.at(0)];
+        by_chance += odl::rules::rolled_treasure(3, tables, false, random).items.size();
+    }
+    CHECK(drawn.size() == 4);
+    CHECK(drawn[amulet] == doctest::Approx(rolls / 2.0).epsilon(0.1));
+    CHECK(drawn[knife] == doctest::Approx(rolls / 6.0).epsilon(0.15));
+    CHECK(static_cast<double>(by_chance) == doctest::Approx(rolls / 4.0).epsilon(0.1));
+    // The amulet, which is worth the least, is kept unless a second roll has another: 1/2 x (1 - 1/3 x 1/2).
+    CHECK(drawn_by_the_lucky[amulet] == doctest::Approx(rolls * 5.0 / 12.0).epsilon(0.1));
+
+    odl::data::Character member;
+    CHECK(!odl::rules::finds_better_treasure(member));
+    member.heraldries = 0x10;
+    CHECK(odl::rules::finds_better_treasure(member));
+}
+
+TEST_CASE("a prop that breaks has one of three treasures, and often a better one in the last segments") {
+    std::minstd_rand random;
+    const auto shares = [&](std::size_t kind, std::size_t segment) {
+        std::map<std::size_t, double> found;
+        for (int i = 0; i < 10000; ++i) {
+            found[odl::rules::treasure_of_a_broken_prop(kind, segment, random)] += 0.0001;
+        }
+        return found;
+    };
+    auto usual = shares(1, 7);
+    CHECK(usual[282] == doctest::Approx(0.6).epsilon(0.05));
+    CHECK(usual[283] == doctest::Approx(0.3).epsilon(0.05));
+    CHECK(usual[284] == doctest::Approx(0.1).epsilon(0.15));
+    CHECK(shares(33, 7)[282] == doctest::Approx(0.55).epsilon(0.05));
+    auto late = shares(1, 45);
+    CHECK(late[282] == doctest::Approx(0.2).epsilon(0.1));
+    CHECK(late[285] == doctest::Approx(0.2 / 3.0).epsilon(0.2));
+    CHECK(shares(1, 49).size() == 3);
+}
+
+TEST_CASE("the dead leave what they had: about them in the Collector's Edition, and most on the body in the Steam "
+          "Edition") {
+    const auto items = treasure_items();
+    const auto lists = treasure_lists_of({});
+    const auto records = treasures_of({{{TreasureRecord::Item, potion}, {TreasureRecord::Item, altar}}});
+    const odl::rules::TreasureTables tables{records, lists, items};
+    std::minstd_rand random;
+    const Numbers worn{sword, amulet, key, arrows, knife, tail, relic, letter};
+    const Numbers attached{sword, arrows, knife, tail, relic, letter};
+    const odl::rules::Belongings had{1, 20, worn, attached};
+
+    const auto collectors = odl::rules::remains_of(had, tables, false, random);
+    CHECK(collectors.beside == Numbers{sword, arrows, knife, relic, letter, potion, altar});
+    CHECK(collectors.on_the_body.empty());
+    CHECK(odl::rules::left_by_a_body(had, items, false) == Numbers{key});
+
+    const auto steam = odl::rules::remains_of(had, tables, true, random);
+    CHECK(steam.on_the_body == Numbers{key, sword, potion});
+    CHECK(steam.beside == Numbers{relic, letter});
+    CHECK(odl::rules::left_by_a_body(had, items, true).empty());
+
+    SUBCASE("some bodies hold nothing") {
+        const auto of_one = odl::rules::remains_of({1, 85, worn, attached}, tables, true, random);
+        CHECK(of_one.on_the_body.empty());
+        CHECK(of_one.beside == Numbers{key, sword, relic, letter, potion});
+    }
+    SUBCASE("what a shop never runs out of is left one time in three") {
+        int left = 0;
+        const Numbers one{spear};
+        for (int i = 0; i < 3000; ++i) {
+            left += static_cast<int>(
+                odl::rules::remains_of({0, 20, one, one}, tables, true, random).on_the_body.size());
+        }
+        CHECK(left == doctest::Approx(1000.0).epsilon(0.1));
+    }
+    SUBCASE("a pack has room for ten with what is worn") {
+        const Numbers nine(9, amulet);
+        CHECK(odl::rules::remains_of({1, 20, nine, {}}, tables, false, random).beside == Numbers{potion});
+        const Numbers eleven(11, amulet);
+        CHECK(odl::rules::remains_of({1, 20, eleven, {}}, tables, false, random).beside.empty());
+    }
+    SUBCASE("two bodies without a treasure of their own have one all the same") {
+        std::vector<TreasureEntries> many(210);
+        for (std::size_t record = 168; record <= 175; ++record) {
+            many[record - 1] = {{TreasureRecord::Item, amulet}};
+        }
+        for (std::size_t record = 202; record <= 210; ++record) {
+            many[record - 1] = {{TreasureRecord::Item, sword}};
+        }
+        const auto theirs = treasures_of(many);
+        const odl::rules::TreasureTables of_many{theirs, lists, items};
+        for (int i = 0; i < 50; ++i) {
+            CHECK(odl::rules::remains_of({0, 88, {}, {}}, of_many, false, random).beside == Numbers{amulet});
+            CHECK(odl::rules::remains_of({0, 90, {}, {}}, of_many, false, random).beside == Numbers{sword});
+            CHECK(odl::rules::remains_of({0, 91, {}, {}}, of_many, false, random).beside.empty());
+        }
+    }
+}
+
+TEST_CASE("what the dead leave lies there for a time by what it is, and a quest item for ever") {
+    const auto items = treasure_items();
+    CHECK(odl::rules::seconds_to_lie(items.item(key)) == std::nullopt);
+    CHECK(odl::rules::seconds_to_lie(items.item(arrows)) == 0.0F);
+    CHECK(odl::rules::seconds_to_lie(items.item(knife)) == 5.0F);
+    CHECK(odl::rules::seconds_to_lie(items.item(potion)) == 120.0F);
+    CHECK(odl::rules::seconds_to_lie(items.item(sword)) == 60.0F);
+}
+
+TEST_CASE("a few items set a flag of a segment as they are picked up") {
+    ItemRecord item;
+    CHECK(!odl::rules::flag_of_a_pickup(item, 0, 0));
+    item.pickup_trigger = 7;
+    CHECK(!odl::rules::flag_of_a_pickup(item, 0, 0));
+    item.pickup_trigger = 0x8007;
+    CHECK(odl::rules::flag_of_a_pickup(item, 3, 0) == odl::rules::PickupFlag{0, 37});
+    // One counts only where the game has placed it.
+    item.pickup_trigger = 0x8003;
+    CHECK(odl::rules::flag_of_a_pickup(item, 45, 100139) == odl::rules::PickupFlag{45, 130});
+    CHECK(!odl::rules::flag_of_a_pickup(item, 45, 100140));
+    CHECK(!odl::rules::flag_of_a_pickup(item, 44, 100139));
+}
+
+TEST_CASE("a member gets a whole stack or a whole purse, and with Alchemy more of a reagent where the release has it") {
+    std::minstd_rand random;
+    odl::data::Character member;
+    ItemRecord item;
+    item.category = ItemRecord::Weapon;
+    item.quantity = 20;
+    CHECK(odl::rules::amount_picked_up(item, member, false, random) == 1);
+    item.flags = ItemRecord::Stackable;
+    CHECK(odl::rules::amount_picked_up(item, member, false, random) == 20);
+    item.quantity = 0;
+    CHECK(odl::rules::amount_picked_up(item, member, false, random) == 1);
+
+    const auto most_and_least = [&](bool steam) {
+        std::pair<int, int> found{1 << 30, 0};
+        for (int i = 0; i < 3000; ++i) {
+            const int amount = odl::rules::amount_picked_up(item, member, steam, random);
+            found = {std::min(found.first, amount), std::max(found.second, amount)};
+        }
+        return found;
+    };
+    item.category = ItemRecord::Gold;
+    item.value = 10;
+    item.quantity = 20;
+    CHECK(most_and_least(false) == std::pair(10, 19));
+    member.heraldries = 0x10;
+    CHECK(most_and_least(false) == std::pair(10, 22));
+    item.value = item.quantity = 0;
+    CHECK(most_and_least(false) == std::pair(1, 1));
+
+    item.category = ItemRecord::Reagent;
+    item.quantity = 1;
+    item.value = 5;
+    CHECK(most_and_least(false) == std::pair(1, 1));
+    member.skills[37] = 4;
+    CHECK(most_and_least(false).first == 1);
+    CHECK(most_and_least(false).second > 2);
+    CHECK(most_and_least(true) == std::pair(1, 1));
 }

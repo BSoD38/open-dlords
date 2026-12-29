@@ -1,6 +1,7 @@
 #include "engine/rules/fight.h"
 
 #include "engine/rules/collectors_rules.h"
+#include "engine/rules/dice.h"
 #include "engine/rules/steam_rules.h"
 
 #include <algorithm>
@@ -18,19 +19,7 @@ using formats::MonsterRecord;
 // The wait of every creature after a blow, on top of that of its record (1.5C `0042cbb0`).
 constexpr double wait_of_a_blow_ms = 500.0;
 
-int below(std::minstd_rand& random, int count) {
-    return count > 0 ? static_cast<int>((random() >> 8) % static_cast<std::uint32_t>(count)) : 0;
-}
-
 double percent(std::minstd_rand& random) { return below(random, 10000) / 100.0; }
-
-int roll(const formats::Dice& dice, std::minstd_rand& random) {
-    auto sum = static_cast<int>(dice.base);
-    for (std::uint32_t i = 0; i < dice.count; ++i) {
-        sum += below(random, static_cast<int>(dice.sides)) + (dice.sides > 0 ? 1 : 0);
-    }
-    return sum;
-}
 
 // The factor of the normal difficulty in the Steam release, drawn anew at each use (`0047a790`).
 double difficulty(std::minstd_rand& random) {

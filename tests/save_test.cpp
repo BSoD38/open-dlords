@@ -71,6 +71,8 @@ SegmentState some_segment() {
     level.doors = {{4, 160.5F, 32.0F}, {5, 320, {}}};
     level.waypoints = {{17, true}};
     level.broken = {21, 30};
+    level.taken = {40};
+    level.dropped = {{81, {1, 2, 3}, 128, 59.5F, false}, {546, {-4, 5, 6}, 0, {}, true}};
     auto& creature = level.creatures.emplace_back();
     creature.object = 9;
     creature.position = {100, 0, -200};
@@ -78,6 +80,7 @@ SegmentState some_segment() {
     creature.hit_points = 12;
     creature.action = 3;
     creature.lies_for = 4.5F;
+    creature.holds = {12, 81};
     creature.hides = true;
     creature.behaviour = {12, true, true, true, true};
     auto& script = creature.script.emplace();

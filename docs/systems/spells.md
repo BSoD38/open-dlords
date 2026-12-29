@@ -51,10 +51,10 @@ for each level of Scribe (pages) or Channel (crystals and stones), and by
 fills every other crystal at once.
 
 **Mixing** asks for exactly the reagents of one recipe, in any order, and makes as many as
-there are reagents for. It cannot fail and asks for no skill. Alchemy counts when a reagent
-is picked up (`0044be20`): with c = 5 × the skill, one more is found as long as random below
-c + the reagent's value stays below a limit, which starts at c and halves each time. Cheap
-reagents come in greater number.
+there are reagents for. It cannot fail and asks for no skill. In the Collector's Edition Alchemy
+counts when a reagent is picked up (`0044be20`; Steam's `0045ed20` does not ask for it): with
+c = 5 × the skill, one more is found as long as random below c + the reagent's value stays below
+a limit, which starts at c and halves each time. Cheap reagents come in greater number.
 
 **Who can cast:**
 

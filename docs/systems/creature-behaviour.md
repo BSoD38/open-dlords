@@ -272,8 +272,9 @@ One that is hurt [flinches](combat.md#the-flinch) (`0041ba50`, `0041b760`), whic
 A few bodies are thrown on their backs instead, which is action 76. The blow
 [pushes](combat.md#the-push) it as well, also the one that kills it.
 
-One without hit points dies, with action 12, lets go of what it holds over its body, and is
-gone five seconds later. Nothing collides
+One without hit points dies, with action 12, and lets go of what it holds over its body. It is
+gone five seconds later in the Collector's Edition, and in the Steam release 15 seconds after
+[nothing is left on its body](treasure.md#what-the-dead-leave). Nothing collides
 with a dead one. The script instruction `vulnerable` with an operand other than 0 has a
 character lose none (`004cd452`), the other way round from its name, and so has [an
 instruction of an event](event-instructions.md#what-cannot-be-hurt).

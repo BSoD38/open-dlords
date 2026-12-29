@@ -45,6 +45,8 @@ struct Tables {
     // What its own files have; nothing for a file that it lacks or that cannot be read.
     std::optional<formats::RecordTable> prop_kinds;
     std::optional<formats::RecordTable> monsters;
+    std::optional<formats::RecordTable> treasures;
+    std::optional<formats::RecordTable> treasure_lists;
     std::optional<formats::NpcPak> scripts;
 
     // `import_dir` is filled when it does not hold an import of this game. Throws when the game

@@ -56,6 +56,9 @@ public:
     const model::Drawable& body(std::size_t number) const { return models_.drawable(bodies_by_number_.at(number)); }
     void set_item_model(std::size_t number, model::Drawable drawable);
     bool has_item_model(std::size_t number) const { return item_models_by_number_.contains(number); }
+    const model::Drawable& item_model(std::size_t number) const {
+        return models_.drawable(item_models_by_number_.at(number));
+    }
     // The model of an item as a body wears it on the body's skeleton, by the numbers of the two:
     // its animation is the one that poses a monster of the body.
     void set_worn_model(std::size_t item_model, std::size_t body, model::Drawable drawable);

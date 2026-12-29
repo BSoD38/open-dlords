@@ -5,4 +5,5 @@ odl_module(rules
         fight.cpp
         making.cpp
         steam_rules.cpp
+        treasure.cpp
 )

@@ -87,6 +87,13 @@ public:
 
         bool operator==(const Journey&) const = default;
     };
+    // The treasure that comes out of a prop that a member has opened: a record of D6TREAS.DAT.
+    struct Treasure {
+        formats::SceneObjectId prop;
+        std::size_t record = 0;
+
+        bool operator==(const Treasure&) const = default;
+    };
     // What the events have done to the objects of one level of the segment.
     struct Outcome {
         std::vector<formats::SceneObjectId> woken;
@@ -94,6 +101,7 @@ public:
         std::vector<SwitchedProp> switched;
         // The props whose traps have been dealt with, or have turned out harmless.
         std::vector<formats::SceneObjectId> opened;
+        std::vector<Treasure> treasures;
         std::vector<SentDoor> doors;
         // Doors that stay where they are.
         std::vector<formats::SceneObjectId> stopped;
@@ -110,6 +118,7 @@ public:
                 const data::SegmentState* state = nullptr);
     // Without its number and its levels.
     data::SegmentState state() const;
+    std::int32_t segment() const { return segment_; }
 
     // Has the last `seconds` pass. `level` is the number of the level that the occupants are on, or
     // `SceneBounds::terrain`. `gone` tells whether a creature is dead or no longer there.

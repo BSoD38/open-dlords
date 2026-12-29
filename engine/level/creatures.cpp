@@ -57,7 +57,8 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
     if (gear != nullptr) {
         creature.mirrored = mirrored(spawn.number, kind.body, gear->attachments);
         const auto roll = seeded_roll(spawn.number * 0x10001U + spawn.monster);
-        const auto worn = rolled_gear(kind, roll);
+        creature.worn = rolled_gear(kind, roll);
+        const auto& worn = creature.worn;
         creature.weapon = weapon_of(kind, worn, gear->items);
         creature.reach = weapon_reach(kind, worn, gear->items);
         creature.shield = shield_rating(worn, gear->items);

@@ -374,4 +374,7 @@ TEST_CASE("the items of a level lie where its object file has them, and smoke wh
     CHECK(placed.items[1].position.y == 800.0F);
     CHECK(placed.items[1].emitter == std::optional(level::smoke_of_an_item));
     CHECK(!placed.items[2].emitter);
+    CHECK(placed.items[0].object == 1);
+    CHECK(placed.items[1].object == 3);
+    CHECK(placed.items[2].object == 7);
 }

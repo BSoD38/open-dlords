@@ -4587,7 +4587,6 @@ RELEASE_TEST_CASE("game data: the monsters placed on the overworld stand on its 
                                                                  shade_at);
             CHECK(its_items.refused == 0);
             CHECK(its_items.without_model == 0);
-            CHECK(its_items.emitters.empty());
             for (const auto& item : its_items.items) {
                 ++lying;
                 CHECK(item.radius > 0.0F);
@@ -6502,6 +6501,8 @@ RELEASE_TEST_CASE("game data: the tables are those of one import, and go without
         CHECK(tables.prop_kinds);
         CHECK(tables.monsters);
         CHECK(tables.scripts);
+        CHECK(tables.treasures);
+        CHECK(tables.treasure_lists);
         for (const auto& source :
              {tables.actions.source, tables.attachments.source, tables.bodies.source, tables.body_textures.source,
               tables.effects.source, tables.item_models.source, tables.items.source, tables.prop_lights.source,
@@ -6521,7 +6522,9 @@ RELEASE_TEST_CASE("game data: the tables are those of one import, and go without
         CHECK(!lacking.prop_kinds);
         CHECK(!lacking.monsters);
         CHECK(!lacking.scripts);
-        CHECK(reports.size() == 3);
+        CHECK(!lacking.treasures);
+        CHECK(!lacking.treasure_lists);
+        CHECK(reports.size() == 5);
     }
 }
 

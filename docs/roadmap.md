@@ -353,9 +353,12 @@ is built in this phase at the latest.
       back, stealing, minding other creatures and not the party alone, swimming, flying, and
       falling, without which a blow cannot push one off a ledge
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
-- [ ] Loot: the [treasure](systems/treasure.md) that a container, a broken prop and the dead
-      hold, picking up what lies in the world, and putting on, taking off and using what is
-      carried
+- [x] Loot: the [treasure](systems/treasure.md#what-the-code-here-does) that a container, a broken
+      prop and the dead hold, and picking up what lies in the world
+- [ ] Putting on, taking off and using what is carried
+- [ ] What picking an item up brings besides the item: its text, its charges, the harm of one that
+      blows up, and items that fly to where they fall
+      ([systems/treasure.md](systems/treasure.md#what-the-code-here-does))
 - [ ] The quality and the condition of an item: the [wear](systems/combat.md#wear) of armour and
       shields, repairs, and in the Steam release the wear of weapons and the share of a blow
       that a worn shield lets through
@@ -380,6 +383,8 @@ is built in this phase at the latest.
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe). Until
       then the game program has [plain windows](systems/party-movement.md#the-windows) for a
       new member, a conversation, the quests and what is carried
+- [ ] The [screen of a lock or a trap](systems/scene-logic.md#the-screen-of-a-lock-or-a-trap), in
+      that UI layer: until then every lock opens and every trap is disarmed at the first use
 - [ ] Audio and video playback, with the sounds of blows, doors, props and events
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.

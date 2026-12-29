@@ -15,6 +15,8 @@ const model::AnimationSet no_animations;
 constexpr formats::Dice crushing{1, 5, 1};
 constexpr formats::Dice heavy_crushing{3, 6, 12};
 constexpr float time_between_crushes = 0.5F;
+// Steam `00427eb0`.
+constexpr float time_until_searched = 2.0F;
 
 std::int32_t roll(const formats::Dice& dice, std::minstd_rand& random) {
     auto sum = static_cast<std::int32_t>(dice.base);
@@ -54,6 +56,7 @@ Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, s
     : creature(which), life(creature, kind, 0.0F, script), actions_(&actions), animations_(&no_animations),
       numbers_(animations_of(creature, script, actions)), action_(which.action), random_(which.number) {
     creature.position = life.position();
+    treasure_ = kind.treasures[0];
     hit_points_ = most_hit_points_ = hit_points_of(kind, random_);
     if (kind.blood < kinds_of_blood.size()) {
         blood_ = kinds_of_blood[kind.blood];
@@ -89,6 +92,7 @@ data::CreatureState Actor::state() const {
     auto state = life.state();
     state.object = creature.object;
     state.hit_points = hit_points_;
+    state.holds = holds;
     return state;
 }
 
@@ -96,6 +100,7 @@ void Actor::resume(const data::CreatureState& was) {
     hit_points_ = std::clamp(was.hit_points, 1, most_hit_points_);
     life.resume(was);
     if (life.dead()) {
+        holds = was.holds;
         action_ = level::creature_action::die;
     } else if (was.action != action_) {
         action_ = level::creature_action::stand;
@@ -135,6 +140,9 @@ void Actor::lose(std::int32_t hit_points) {
     hurt_ = true;
     if (hit_points_ <= 0) {
         life.die();
+        life.lie_for(rules_.seconds_a_body_lies());
+        until_searched_ = time_until_searched;
+        died_ = true;
         moved = true;
         return;
     }
@@ -163,6 +171,10 @@ void Actor::update(float seconds, double now, const Paths& paths, std::int32_t l
     const bool was_seen = is_seen();
     until_crushed_again_ -= seconds;
     until_steady_ -= seconds;
+    until_searched_ -= seconds;
+    if (!holds.empty()) {
+        life.lie_for(rules_.seconds_a_body_lies());
+    }
     life.update(seconds, {paths, level, flags, random_, member});
     const Performer performer{creature.body, creature.mirrored,
                               life.fights() ? creature_stance::fighting : creature_stance::at_ease};

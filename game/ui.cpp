@@ -91,12 +91,16 @@ Ui::Ui(const Game& game)
       quests_(names_in<formats::TextPak>(game, game.install.is_steam_release() ? "QUESTTEXT.PAK" : "TEXTPAK.000")) {}
 
 bool Ui::handle(const SDL_Event& event, Play& play) {
-    const bool was_open = is_open();
+    const bool had_mouse = is_open();
+    const bool had_keys = takes_keys();
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !ImGui::GetIO().WantTextInput) {
         const auto key = event.key.scancode;
         const auto asked_for = key == SDL_SCANCODE_L ? Window::Quests : key == SDL_SCANCODE_I ? Window::Items : Window::None;
         if (key == SDL_SCANCODE_ESCAPE && window_ != Window::None) {
             window_ = Window::None;
+        } else if (key == SDL_SCANCODE_ESCAPE && searches_ && !talks_) {
+            play.end_search();
+            return true;
         } else if (key == SDL_SCANCODE_ESCAPE) {
             play.end_talk();
         } else if (asked_for != Window::None && window_ != Window::NewMember) {
@@ -107,11 +111,11 @@ bool Ui::handle(const SDL_Event& event, Play& play) {
     switch (event.type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-    case SDL_EVENT_TEXT_INPUT:
+    case SDL_EVENT_TEXT_INPUT: return had_keys;
     case SDL_EVENT_MOUSE_MOTION:
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-    case SDL_EVENT_MOUSE_WHEEL: return was_open;
+    case SDL_EVENT_MOUSE_WHEEL: return had_mouse;
     default: return false;
     }
 }
@@ -124,6 +128,12 @@ void Ui::show(Play& play) {
     talks_ = talk != nullptr;
     show_asides(play);
     show_hit_points(play);
+    show_gains(play);
+    const auto* body = play.searched();
+    searches_ = body != nullptr;
+    if (body != nullptr) {
+        show_body(*body, play);
+    }
     if (talk != nullptr) {
         show_talk(*talk, play);
     } else {
@@ -266,6 +276,47 @@ void Ui::show_items(const data::Character& member) {
     ImGui::Text("Gold: %d", member.gold);
     ImGui::End();
     window_ = open ? window_ : Window::None;
+}
+
+// shortcut: all on one page, where the game shows four of the ten at a time.
+void Ui::show_body(const simulation::Actor& body, Play& play) {
+    const auto& display = ImGui::GetIO().DisplaySize;
+    bool open = true;
+    ImGui::SetNextWindowPos({display.x / 2.0F, display.y / 2.0F}, ImGuiCond_Appearing, {0.5F, 0.0F});
+    ImGui::Begin((name_of(monsters_, body.creature.kind) + "###body").c_str(), &open,
+                 in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+    std::optional<std::size_t> taken;
+    for (std::size_t i = 0; i < body.holds.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::Button(name_of(items_, body.holds[i]).c_str())) {
+            taken = i;
+        }
+        ImGui::PopID();
+    }
+    ImGui::TextDisabled("Use the body again to take all.");
+    ImGui::End();
+    if (taken) {
+        play.take_from_the_body(*taken);
+    }
+    if (!open) {
+        play.end_search();
+    }
+}
+
+void Ui::show_gains(const Play& play) const {
+    auto* behind = ImGui::GetBackgroundDrawList();
+    float y = 2.0F * aside_padding;
+    for (const auto& [got, seconds_left] : play.gains()) {
+        const auto text = got.gold ? std::to_string(got.amount) + " gold"
+                                   : (got.amount > 1 ? std::to_string(got.amount) + " x " : "") +
+                                         name_of(items_, got.item) + " picked up";
+        const auto size = ImGui::CalcTextSize(text.c_str());
+        behind->AddRectFilled({aside_padding, y - aside_padding},
+                              {size.x + 3.0F * aside_padding, y + size.y + aside_padding}, IM_COL32(0, 0, 0, 170),
+                              4.0F);
+        behind->AddText({2.0F * aside_padding, y}, IM_COL32_WHITE, text.c_str());
+        y += size.y + 2.0F * aside_padding;
+    }
 }
 
 void Ui::show_hit_points(const Play& play) const {

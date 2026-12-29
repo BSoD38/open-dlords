@@ -147,4 +147,16 @@ private:
 void launch_blow_effects(Effects& effects, const simulation::Simulation& simulation,
                          const effects::Surroundings& around);
 
+// The emitters of the items that lie in a simulation, and of the bodies there that hold any.
+class EmittersOfItems {
+public:
+    // Adds and removes emitters as the items come and go.
+    void follow(Effects& effects, const simulation::Simulation& simulation);
+
+private:
+    // By the id of an item, or the number of a creature.
+    std::map<std::uint32_t, std::optional<effects::Emitters::Id>> of_items_;
+    std::map<std::uint32_t, std::optional<effects::Emitters::Id>> of_bodies_;
+};
+
 } // namespace odl::scene

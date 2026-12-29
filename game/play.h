@@ -75,7 +75,8 @@ public:
     Play(const odl::render::Device& device, VkRenderPass render_pass, const Game& game, const Start& start);
 
     void advance(float seconds, const Controls::Input& input);
-    // Has the leader use the nearest prop in front of it, or speak to the nearest character there.
+    // Has the leader pick up the item at its feet, or else use the nearest thing in front of it: a prop, an item,
+    // a character to speak to, or a body to search. To use a body that it searches takes all.
     void use_what_is_ahead();
     // Opens or shuts every door of the level.
     void move_doors();
@@ -86,6 +87,17 @@ public:
     void ask(const std::string& topic);
     void end_talk();
     std::vector<Aside> asides() const;
+    // The body that the leader searches. Null while it searches none.
+    const odl::simulation::Actor* searched() const;
+    // By its place in `Actor::holds`.
+    void take_from_the_body(std::size_t which);
+    void end_search() { searched_.reset(); }
+    // What the leader has got lately, the oldest first.
+    struct Gain {
+        odl::simulation::Simulation::Got got;
+        float seconds_left = 0;
+    };
+    const std::vector<Gain>& gains() const { return gains_; }
     // Where a place of the world is in a picture as wide as `aspect` times its height, from 0 at
     // the left and the top to 1. Nothing for one that is not in it.
     std::optional<glm::vec2> on_screen(const odl::formats::Vec3& place, float aspect) const;
@@ -152,12 +164,17 @@ private:
     odl::simulation::CharacterScript* talking();
     // How far in front of the leader a thing is that is within its reach, in world units.
     std::optional<float> in_reach(const odl::formats::Vec3& centre, float radius) const;
-    // The nearest thing that the leader can use or speak to: a prop, a character or neither.
+    // The nearest thing that the leader can use: one of these or none.
     struct Ahead {
-        std::optional<std::uint32_t> prop;
-        odl::simulation::Actor* character = nullptr;
+        std::optional<std::uint32_t> prop{};
+        // The id of an item that lies there.
+        std::optional<std::uint32_t> item{};
+        // The index of a creature among the actors, one to speak to or a body to search.
+        std::optional<std::size_t> creature{};
     };
-    Ahead what_is_ahead();
+    Ahead what_is_ahead(bool items_too = true);
+    void use(std::uint32_t prop);
+    void gain(const std::optional<odl::simulation::Simulation::Got>& got);
     // In the units of the scene that is on show, from world units.
     float scene_units() const;
     glm::dvec3 camera_position() const;
@@ -192,5 +209,8 @@ private:
     std::optional<std::size_t> talking_;
     std::optional<Talk> talk_;
     std::vector<Said> asides_;
+    // Likewise the one whose body it searches.
+    std::optional<std::size_t> searched_;
+    std::vector<Gain> gains_;
     std::optional<std::int32_t> shown_quest_;
 };

@@ -5,8 +5,10 @@
 #include "engine/formats/level_navigation.h"
 #include "engine/level/doors.h"
 #include "engine/rules/fight.h"
+#include "engine/rules/treasure.h"
 #include "engine/simulation/active_prop.h"
 #include "engine/simulation/actor.h"
+#include "engine/simulation/lying_items.h"
 #include "engine/simulation/party_member.h"
 #include "engine/simulation/scene_events.h"
 #include "engine/simulation/walking.h"
@@ -14,7 +16,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <random>
 #include <set>
 #include <span>
 #include <utility>
@@ -66,12 +70,20 @@ public:
         fights_ = rules;
         items_ = &items;
     }
+    // What the dead, the containers and the broken props leave, once it fights by rules. Without it they
+    // leave nothing.
+    void drop_by(const rules::TreasureTables& treasures, const data::ItemModelTable& models) {
+        treasures_.emplace(treasures);
+        item_models_ = &models;
+    }
     // Gives the index in `actors()` of one that acts. `weapon` is the item that it fights with, null for none.
     std::optional<std::size_t> add_creature(const level::Creature& creature, const formats::MonsterRecord& kind,
                                             std::optional<CharacterScript> script, const data::ActionTable& actions,
                                             const data::ItemRecord* weapon = nullptr);
     // Those of the level that are drawn. Gives for each of `props()` its index among them.
     std::vector<std::size_t> add_props(std::span<const ModelledProp> props);
+
+    void add_items(std::span<const level::LyingItem> items) { lying_.place(items); }
 
     // Puts the member there whom the player leads. The creatures then mind that one and no other.
     void lead(PartyMember leader);
@@ -89,6 +101,20 @@ public:
     bool use(std::uint32_t object, double now);
     bool can_use(std::uint32_t object) const;
     bool can_break(std::uint32_t object) const;
+    // What the leader has got: so many of an item, or so much gold.
+    struct Got {
+        std::uint16_t item = 0;
+        std::int32_t amount = 0;
+        bool gold = false;
+    };
+    // The leader picks up what lies there, by its number among `items()`, or takes one thing from the body of a
+    // creature, by its place in `Actor::holds`. Nothing when it cannot have it.
+    std::optional<Got> pick_up(std::uint32_t id);
+    std::optional<Got> take_from(Actor& body, std::size_t which);
+    const LyingItems& items() const { return lying_; }
+    bool can_be_picked_up(const LyingItems::Item& item) const;
+    // Whether it has let what is drawn on a bone of its with a model of the item models fall as it died.
+    bool has_let_fall(const Actor& actor, std::size_t item_model) const;
     // All of them at once, whatever the events of the segment have them do.
     void open_doors(bool open);
     // See `MovingDoors::blocked_try_again`.
@@ -99,6 +125,16 @@ public:
     std::vector<std::pair<std::uint32_t, bool>> take_shown_props() { return std::exchange(shown_props_, {}); }
     // Says where a prop of a number of the level was made, for the events that go by where it is.
     void place_prop(std::uint32_t object, const formats::Vec3& position);
+    // A prop of the overworld that opens to drop its treasure.
+    struct Container {
+        // Its record of D6PROP.DAT.
+        std::size_t kind = 0;
+        formats::Vec3 position;
+        float heading = 0;
+    };
+    void add_container(std::uint32_t object, const Container& container) {
+        containers_.insert_or_assign(object, container);
+    }
     // How far the events have taken a prop from there, and those that they moved with the last
     // update. The scene has what is drawn and what is solid of them follow.
     formats::Vec3 prop_offset(std::uint32_t object) const;
@@ -124,6 +160,17 @@ private:
     void strike(Actor& actor);
     void strike_ahead();
     void break_prop(std::uint32_t object, double now);
+    // Has an item lie where it lands: raised over `place`, and then sent `by` over the ground.
+    void drop(std::uint16_t item, const formats::Vec3& place, float raised, const formats::Vec3& by,
+              std::optional<float> seconds_left = std::nullopt, bool with_stars = false);
+    void drop_from_a_broken_prop(const ActiveProp& prop);
+    void drop_from_a_container(const SceneEvents::Treasure& treasure);
+    // One that has died leaves what it had, and once its body is gone what was still on it.
+    void leave_remains(Actor& actor);
+    void leave_the_rest(const Actor& actor);
+    void drop_beside(const Actor& actor, std::span<const std::uint16_t> items);
+    Got give_to_the_leader(std::uint16_t item);
+    formats::Vec3 somewhere(float least, float most);
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,
                                    const formats::Vec3& by);
@@ -138,6 +185,12 @@ private:
     SceneEvents* events_;
     std::optional<rules::Fights> fights_;
     const data::ItemTable* items_ = nullptr;
+    std::optional<rules::TreasureTables> treasures_;
+    const data::ItemModelTable* item_models_ = nullptr;
+    std::minstd_rand random_{std::random_device{}()};
+    LyingItems lying_;
+    // By their numbers.
+    std::map<std::uint32_t, Container> containers_;
     // `the_open` for the overworld.
     std::int32_t level_ = the_open;
     level::MovingDoors doors_;
@@ -152,6 +205,8 @@ private:
     std::vector<std::pair<std::uint32_t, bool>> shown_props_;
     std::vector<std::uint32_t> walked_props_;
     std::vector<BlowEffect> blow_effects_;
+    // For the next update.
+    std::vector<BlowEffect> effects_to_come_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
     std::vector<data::CreatureState> remembered_;

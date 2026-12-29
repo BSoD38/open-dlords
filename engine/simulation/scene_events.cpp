@@ -343,6 +343,7 @@ SceneEvents::Outcome SceneEvents::take_outcome(std::uint32_t level) {
     return {on_level(outcome_.woken, level, std::identity{}),
             on_level(outcome_.switched, level, &SwitchedProp::prop),
             on_level(outcome_.opened, level, std::identity{}),
+            on_level(outcome_.treasures, level, &Treasure::prop),
             on_level(outcome_.doors, level, &SentDoor::door),
             on_level(outcome_.stopped, level, std::identity{}),
             on_level(outcome_.waypoints, level, &DoorWaypoint::door),
@@ -360,6 +361,9 @@ bool SceneEvents::operate(SceneObjectId prop) {
             set_flag(trap->state, 1);
         }
         outcome_.opened.push_back(prop);
+        if (trap->treasure > 0) {
+            outcome_.treasures.push_back({prop, static_cast<std::size_t>(trap->treasure)});
+        }
     }
     const auto found = std::ranges::find_if(tables_.switches.switches, [&](const auto& candidate) {
         return !candidate.level_part && candidate.object == prop;

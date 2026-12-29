@@ -11,6 +11,7 @@
 #include "engine/formats/vec3.h"
 #include "engine/level/creatures.h"
 #include "engine/level/gear.h"
+#include "engine/level/items.h"
 #include "engine/level/lighting.h"
 #include "engine/model/pose.h"
 #include "engine/terrain/object_light.h"
@@ -49,8 +50,10 @@ struct SceneryProp {
     std::optional<data::LightFactors> factors;
     // Its kind has no specular highlight from a light that gives an object one.
     bool without_highlight = false;
-    // Of one placed by hand, the number that the scene logic knows it by.
+    // Of a prop or an item placed by hand, the number that the scene logic knows it by.
     std::uint32_t object = 0;
+    // In the game's units of angle, of a prop placed by hand.
+    float heading = 0;
     // How many times its kind's radius it is wide to what walks into it.
     float widening = 1.0F;
 
@@ -200,8 +203,6 @@ std::vector<PlacedCreature> placed_creatures_of(std::span<const formats::Terrain
 // item models. See `level::lying`.
 struct Items {
     std::vector<SceneryProp> items;
-    // Of every item that carries one, drawn or not.
-    std::vector<level::CarriedEmitter> emitters;
     // Items that the game's table does not have.
     std::size_t refused = 0;
     // Items with nothing to draw: without a model, or of a model that cannot be had.
@@ -216,6 +217,11 @@ struct ItemTables {
 
 Items placed_items_of(std::span<const formats::TerrainPlacement> placements, std::size_t block,
                       const formats::TerrainGrid& grid, const ItemTables& tables, const ShadeAt& shade_at);
+
+// The same items as they lie there, those of every block and those that are not drawn as well.
+std::vector<level::LyingItem> placed_items_of(std::span<const formats::TerrainPlacement> placements,
+                                              const data::ItemTable& items, const data::ItemModelTable& models,
+                                              const GroundAt& ground);
 
 // How far from the camera the game still draws an object at a view distance of `view_distance`:
 // it fades the object out over the range before that (1.5C `0048df40`).
