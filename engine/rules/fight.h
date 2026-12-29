@@ -52,6 +52,8 @@ struct Weapon {
     int accuracy = 0;
     // Steam release only. At least 1.
     int quality = 1;
+    // Its remaining condition in percent, which limits the roll of `harm`.
+    float left = 100.0F;
 };
 
 struct Blow {
@@ -66,6 +68,8 @@ struct Blow {
     int force = 0;
     // The damage that hit a raised shield. A worn shield can let part of it through.
     int on_shield = 0;
+    // The damage that reached the armour, whether or not the armour stopped it.
+    int on_armour = 0;
     // Steam release only: a creature blocked the whole blow and strikes back at once.
     bool answered = false;
 
@@ -170,9 +174,8 @@ public:
     std::int32_t most_breath(const data::Character& member) const;
     // The damage a member takes each time it is hurt by drowning (1.5C `00496ac0`, Steam `004ac530`).
     std::int32_t harm_of_drowning(const data::Character& member, std::minstd_rand& random) const;
-    // shortcut: the condition of a weapon has no effect; make a worn weapon do less damage in the Steam release once
-    // weapons wear.
-    Weapon weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make = std::nullopt) const;
+    Weapon weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make = std::nullopt,
+                  const std::optional<std::int32_t>& condition = std::nullopt) const;
     // A creature's hit points: `rolled`, from its record's dice, scaled by difficulty in the Steam release.
     std::int32_t hit_points(const formats::MonsterRecord& kind, std::int32_t rolled, std::minstd_rand& random) const;
     // The delay after a creature's attack, in seconds.
@@ -190,9 +193,16 @@ public:
     // breaks in the Collector's Edition. In the Steam release it stays, but blocks little.
     std::int32_t condition_after(const Blow& blow, const HeldShield& shield, std::minstd_rand& random) const;
     // Wears the member's shield, and removes it if it breaks.
-    // shortcut: armour does not wear, and neither do weapons in the Steam release (1.5C `00425a40`, Steam `00425380`
-    // and `004258f0`); add both along with repairs.
     void wear_shield(data::Character& member, const data::ItemTable& items, const Blow& blow,
+                     std::minstd_rand& random) const;
+    // Wears one random piece of the member's armour, and removes it if it breaks (1.5C `00425a40`, Steam
+    // `00425380`).
+    void wear_armour(data::Character& member, const data::ItemTable& items, const Blow& blow,
+                     std::minstd_rand& random) const;
+    // Wears the weapon that the member struck `target` with, in the Steam release only (`004258f0`).
+    // shortcut: the weapons of creatures do not wear; add it once a member can reach level 5, below which they lose
+    // at most one point a blow.
+    void wear_weapon(data::Character& member, const data::ItemTable& items, const Blow& blow, const Fighter& target,
                      std::minstd_rand& random) const;
     // Rolls whether a creature that avoided this blow lowers its guard and can strike back without waiting.
     bool answers_at_once(const Blow& blow, std::minstd_rand& random) const;
@@ -216,6 +226,8 @@ public:
     float arc_of_a_fight() const { return steam_release_ ? 192.0F : 128.0F; }
 
 private:
+    void set_condition(data::Character& member, std::size_t place, std::int32_t left) const;
+
     bool steam_release_;
 };
 

@@ -364,8 +364,12 @@ percent. It works here and never with a blow.
 
 ### Wear
 
-- **Armour** wears half the times that it is struck, one piece of it: the torso 35 %, the
-  legs, the shoulders and the helmet 15 each, the gloves 10, the boots and the belt 5.
+- **Armour** wears half the times that a blow of 2 or more reaches it, whether or not it stops the
+  blow. One piece of it does: the torso 35 %, the legs, the shoulders and the helmet 15 each, the
+  gloves 10, the boots and the belt 5. The share of a piece that is not worn goes to the next in that
+  order, and nothing wears when none comes after it. Robes never wear. The piece loses its durability,
+  and breaks, by the two rules of a shield below, with n its rating, one random number below 3 more and
+  another less, 1 at the least.
 - **A shield** wears when the harm that it blocked is above its rating n. A random number below 2, one
   below 3, and so on, n of them, come off the harm, down to 2 at the least. It loses a random number
   below what is left.
@@ -474,8 +478,15 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
   4 plainly for 700 ms or hard for 1,300 one time in two each, and hard from 5 on. The same
   bodies are thrown on their backs. One that casts a spell does not reel and the spell is not
   lost: harm puts it off by up to 30 % of its time, then 20, then 10.
-- **Weapons wear** from level 5 on, and so does armour, which then gives less with its
-  condition. At 0 a piece stays and does nothing.
+- **Armour** wears from level 5 on, every time that a blow of 2 or more reaches it. The piece is the
+  one that the Collector's Edition picks, and it loses its durability by the rule of a shield below. For
+  that n is its rating as its condition leaves it, with the member's level in the skill of the piece less
+  its grade for one of cloth to plate, and one random number below 3 more and another less, 1 at the
+  least. It then gives less with its condition. At 0 it stays and does nothing.
+- **Weapons wear** from level 5 on, with a harm of 2 or more. The weapon loses a random number from 0 to
+  m, m being a random number below n or half the harm, whichever is less. n is the rating of the shield
+  that blocked the blow, as its condition leaves it, else half the armour of who is struck, and 2 at the
+  least. The roll of a worn one is less, as [above](#the-harm-of-a-blow). At 0 it stays.
 - **A shield** wears at any level (`00428f40`), by its rating n as its condition leaves it. For a member
   with s levels in Shield n is n × (2 + (s − the grade of the shield) / 10), s at the most; it is 1
   at the least. Nothing comes of harm that is not above a random number up to n. Then n random
@@ -573,6 +584,10 @@ What counts so far:
   rule of each release. One that breaks is no longer drawn, and one of the Steam release that is worn
   lets its share through and is less armour. The [grade](treasure.md#how-a-find-is-made) of the
   weapon and of the pieces counts there.
+- **The wear of a member's armour** (`odl::rules::Fights::wear_armour`), by the rule of each release, and
+  in the Steam release that of its weapon (`odl::rules::Fights::wear_weapon`), which then rolls less
+  harm. No member gets to level 5 by itself yet, so neither shows there but with a saved game of the
+  original.
 - **The push** (`odl::rules::push_of` and `odl::simulation::Push`), of a member and of
   creatures, dead or alive. It wears off as in the game at 30 frames a second, whatever the
   frame rate is.
@@ -593,8 +608,7 @@ Not as in the game:
   stops where there is no floor within a step. The first creature of a level pushes like any
   other, and monster 744 is not pushed when it dies.
 - A member cannot put a weapon on or take it off, and shoots and throws nothing.
-- Armour does not wear, nor do the weapons of the Steam release, and one that is worn does as much as
-  a whole one. Nothing repairs a shield. No spell shields.
+- Nothing is repaired. In the Steam release the weapon of a creature does not wear. No spell shields.
 - One with a bow stands as any other does in a fight: no member holds a bow yet.
 - The guard of the Steam release stays up without a break, where the game takes it down and
   puts it up again every second or two.

@@ -360,10 +360,10 @@ is built in this phase at the latest.
       blows up, and items that fly to where they fall
       ([systems/treasure.md](systems/treasure.md#what-the-code-here-does))
 - [x] The [make of a find](systems/treasure.md#how-a-find-is-made) in the Steam release, and the
-      [wear](systems/combat.md#wear) of shields, with the share of a blow that a worn one lets through
-      there
-- [ ] The rest of the condition and the quality of an item: the wear of armour, and of weapons in the
-      Steam release, repairs, and what the bonuses of a find add to who wears it
+      [wear](systems/combat.md#wear) of shields, of the armour of a member and there of its weapon,
+      with what a worn one still does
+- [ ] The rest of the condition and the quality of an item: repairs, the wear of a creature's weapon in
+      the Steam release, and what the bonuses of a find add to who wears it
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
 - [ ] The growth of a member by the rules of each release: points to spend, levels, skills and

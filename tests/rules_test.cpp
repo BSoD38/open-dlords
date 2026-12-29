@@ -1435,3 +1435,119 @@ TEST_CASE("the shield of a member wears on its arm, and is gone once it breaks")
         CHECK(fights.member(member, items).shield_left == (steam ? 0.0F : 100.0F));
     }
 }
+
+TEST_CASE("a blow that reaches the armour of a member wears one piece of it") {
+    using odl::data::Character;
+    using odl::data::ItemRecord;
+    using odl::rules::Blow;
+    using odl::rules::Fights;
+    odl::data::ItemTable items;
+    // Torso, legs, helmet and a belt, then robes, which never wear.
+    constexpr std::array<std::uint16_t, 5> kinds{0, 1, 5, 2, 2};
+    for (const auto kind : kinds) {
+        ItemRecord item;
+        item.category = ItemRecord::Armour;
+        item.kind = kind;
+        item.armour = 2;
+        item.durability = 10000;
+        items.items.push_back(item);
+    }
+    items.items[3].category = ItemRecord::Jewellery;
+    std::minstd_rand random(1);
+    const auto worn_by = [&](const Fights& fights, const Blow& blow, int level) {
+        std::array<int, kinds.size()> times{};
+        for (int i = 0; i < 10000; ++i) {
+            Character member;
+            member.level = level;
+            for (std::int32_t item = 1; item <= std::int32_t{kinds.size()}; ++item) {
+                member.carried.push_back({item, 1, true});
+            }
+            fights.wear_armour(member, items, blow, random);
+            for (std::size_t place = 0; place < kinds.size(); ++place) {
+                times[place] += member.carried[place].condition ? 1 : 0;
+            }
+        }
+        return times;
+    };
+    // Of 1000 points of damage nearly every blow wears something: half the blows in the Collector's Edition, and
+    // every blow in the Steam release from level 5 on. A roll for shoulders that are not worn goes to the helmet, and
+    // one for gloves or boots to the belt.
+    const Blow hard{Blow::End::Hit, 1000, 1000, 0, 1000};
+    const auto collectors = worn_by(Fights(false), hard, 1);
+    const auto steam = worn_by(Fights(true), hard, 5);
+    constexpr std::array<int, kinds.size()> shares{3500, 1500, 3000, 2000, 0};
+    for (std::size_t place = 0; place < kinds.size(); ++place) {
+        CAPTURE(place);
+        CHECK(about(collectors[place], shares[place] / 2));
+        CHECK(about(steam[place], shares[place]));
+    }
+    CHECK(worn_by(Fights(true), hard, 4) == std::array<int, kinds.size()>{});
+    // Armour that stops the blow wears too. A blow that a shield blocks never reaches it.
+    CHECK(about(worn_by(Fights(false), {Blow::End::Stopped, 0, 1000, 0, 1000}, 1)[0], 1750));
+    CHECK(worn_by(Fights(false), {Blow::End::Blocked, 0, 1000, 1000}, 1) == std::array<int, kinds.size()>{});
+
+    // A worn piece breaks in the Collector's Edition. In the Steam release it stays and gives no armour.
+    items.items.front().durability = 40;
+    for (const bool release : {false, true}) {
+        CAPTURE(release);
+        const Fights fights(release);
+        Character member;
+        member.level = 5;
+        member.carried = {{1, 1, false}, {1, 1, true}};
+        for (int blows = 0; blows < 1000; ++blows) {
+            fights.wear_armour(member, items, {Blow::End::Hit, 20, 20, 0, 20}, random);
+        }
+        CHECK(member.carried.front() == Character::Carried{1, 1, false});
+        CHECK(member.wears(1) == release);
+        CHECK(fights.member(member, items).armour == 0);
+    }
+}
+
+TEST_CASE("the weapon of a member wears in the Steam release, and does less damage") {
+    using odl::data::Character;
+    using odl::data::ItemRecord;
+    using odl::rules::Blow;
+    using odl::rules::Fights;
+    odl::data::ItemTable items;
+    ItemRecord sword;
+    sword.category = ItemRecord::Weapon;
+    sword.durability = 100;
+    sword.damage = {0, 0, 40};
+    items.items = {sword};
+    std::minstd_rand random(1);
+    odl::rules::Fighter target;
+    target.armour = 40;
+    target.shield = 6;
+    const auto most_lost = [&](const Fights& fights, const Blow& blow, int level) {
+        std::int32_t least = 100;
+        for (int i = 0; i < 10000; ++i) {
+            Character member;
+            member.level = level;
+            member.carried = {{1, 1, true}};
+            fights.wear_weapon(member, items, blow, target, random);
+            least = std::min(least, member.carried.front().condition.value_or(100));
+        }
+        return 100 - least;
+    };
+    // It loses less than half the armour of the target or than the rating of its shield, and at most half the damage.
+    const Blow hit{Blow::End::Hit, 60, 60, 0, 60};
+    CHECK(most_lost(Fights(true), hit, 5) == 19);
+    CHECK(most_lost(Fights(true), {Blow::End::Hit, 9, 9, 0, 9}, 5) == 4);
+    CHECK(most_lost(Fights(true), {Blow::End::Blocked, 0, 60, 60}, 5) == 5);
+    CHECK(most_lost(Fights(true), {Blow::End::Hit, 1, 1, 0, 1}, 5) == 0);
+    CHECK(most_lost(Fights(true), {Blow::End::Missed}, 5) == 0);
+    CHECK(most_lost(Fights(true), hit, 4) == 0);
+    CHECK(most_lost(Fights(false), hit, 5) == 0);
+
+    const Fights fights(true);
+    odl::rules::Fighter striker;
+    striker.member = true;
+    striker.dexterity = 1000;
+    const odl::rules::Fighter bare;
+    const auto whole = tally(fights, striker, fights.weapon(sword), bare);
+    const auto half = tally(fights, striker, fights.weapon(sword, std::nullopt, 50), bare);
+    const auto broken = tally(fights, striker, fights.weapon(sword, std::nullopt, 0), bare);
+    CHECK(whole.most == 2 * (40 - 1));
+    CHECK(half.most == 2 * (21 - 1));
+    CHECK(broken.most == 0);
+}

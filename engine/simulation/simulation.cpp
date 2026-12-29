@@ -446,6 +446,7 @@ void Simulation::strike(Actor& actor) {
     target.guards = leader_->guards() && is_at_the_guard_of(side_of(*leader_), actor.creature.position);
     const auto blow = actor.strike(*fights_, target);
     fights_->wear_shield(*leader_->character, *items_, blow, random_);
+    fights_->wear_armour(*leader_->character, *items_, blow, random_);
     if (blow.harm > 0) {
         leader_->lose(blow.harm, *fights_);
         blow_effects_.push_back(blood_of(side_of(*leader_), kinds_of_blood.front()));
@@ -473,7 +474,8 @@ void Simulation::strike_ahead() {
     }
     const auto* in_hand = rules::carried_in_hand(*leader_->character, *items_);
     const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : empty_hand);
-    const auto weapon = fights_->weapon(held, in_hand != nullptr ? in_hand->make : std::nullopt);
+    const auto weapon = in_hand != nullptr ? fights_->weapon(held, in_hand->make, in_hand->condition)
+                                           : fights_->weapon(held);
     const float reach = static_cast<float>(held.reach) + leader_->more_reach();
     Actor* met = nullptr;
     float nearest = std::numeric_limits<float>::infinity();
@@ -490,6 +492,7 @@ void Simulation::strike_ahead() {
     const auto striker = fights_->member(*leader_->character, *items_);
     const bool at_its_guard =
         met->life.guards() && is_at_the_guard_of(side_of(*met), leader_->movement.feet());
+    const auto target = met->fighter();
     const auto blow = met->be_struck(*fights_, striker, weapon, at_its_guard);
     if (blow && blow->throws_sparks()) {
         blow_effects_.push_back(
@@ -499,6 +502,7 @@ void Simulation::strike_ahead() {
         blow_effects_.push_back(hit_effect_between(side_of(*leader_), side_of(*met), *kind));
     }
     if (blow) {
+        fights_->wear_weapon(*leader_->character, *items_, *blow, target, random_);
         met->life.push(way_towards(leader_->movement.feet(), met->creature.position) *
                        rules::push_of(*blow, striker, met->fighter()));
     }
