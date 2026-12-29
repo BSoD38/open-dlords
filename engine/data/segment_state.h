@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/item_make.h"
 #include "engine/formats/scene_tables.h"
 #include "engine/formats/vec3.h"
 
@@ -135,6 +136,8 @@ struct CreatureState {
     std::optional<float> lies_for;
     // The items on its body then.
     std::vector<std::uint16_t> holds;
+    // What is left of the durability of its shield: nothing for all of it.
+    std::optional<std::int32_t> shield_condition;
     // Under the ground, unseen until it wakes.
     bool hides = false;
     Behaviour behaviour;
@@ -172,6 +175,8 @@ struct LevelState {
         std::optional<float> seconds_left;
         // Whether stars rise from it, as from what a prop held.
         bool stars = false;
+        // Nothing for one that is made as its record says.
+        std::optional<ItemMake> make{};
 
         bool operator==(const Dropped&) const = default;
     };

@@ -359,9 +359,11 @@ is built in this phase at the latest.
 - [ ] What picking an item up brings besides the item: its text, its charges, the harm of one that
       blows up, and items that fly to where they fall
       ([systems/treasure.md](systems/treasure.md#what-the-code-here-does))
-- [ ] The quality and the condition of an item: the [wear](systems/combat.md#wear) of armour and
-      shields, repairs, and in the Steam release the wear of weapons and the share of a blow
-      that a worn shield lets through
+- [x] The [make of a find](systems/treasure.md#how-a-find-is-made) in the Steam release, and the
+      [wear](systems/combat.md#wear) of shields, with the share of a blow that a worn one lets through
+      there
+- [ ] The rest of the condition and the quality of an item: the wear of armour, and of weapons in the
+      Steam release, repairs, and what the bonuses of a find add to who wears it
 - [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
       ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
 - [ ] The growth of a member by the rules of each release: points to spend, levels, skills and

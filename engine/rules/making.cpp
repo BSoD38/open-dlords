@@ -1,11 +1,13 @@
 #include "engine/rules/making.h"
 
 #include "engine/rules/collectors_rules.h"
+#include "engine/rules/item_quality.h"
 #include "engine/rules/steam_rules.h"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <optional>
 
 namespace odl::rules {
 
@@ -42,13 +44,15 @@ void give(data::Character& character, const std::vector<data::KitItem>& kit, con
     using data::ItemRecord;
     constexpr std::uint16_t belt = 2;
     for (const auto& given : kit) {
+        const bool known = given.item != 0 && given.item <= items.count();
         bool worn = false;
-        if (given.placement != -1 && given.item != 0 && given.item <= items.count()) {
+        if (given.placement != -1 && known) {
             const auto& item = items.item(given.item);
             worn = item.category == ItemRecord::Armour || item.category == ItemRecord::Weapon ||
                    item.category == ItemRecord::Shield || (item.category == ItemRecord::Jewellery && item.kind == belt);
         }
-        character.carried.push_back({given.item, std::max(given.amount, 1), worn});
+        character.carried.push_back({given.item, std::max(given.amount, 1), worn, std::nullopt,
+                                     known ? make_in_a_kit(items.item(given.item)) : std::nullopt});
     }
 }
 

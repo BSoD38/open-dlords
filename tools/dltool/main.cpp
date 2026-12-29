@@ -1213,7 +1213,12 @@ int cmd_save(std::span<const std::string> args) {
                       << (item.flags & SavedGame::Item::identified ? ", identified" : "") << ", condition "
                       << item.condition << ", count " << item.count;
             if (steam) {
-                std::cout << ", quality " << item.quality;
+                std::cout << ", quality " << item.quality << ", grade " << item.grade;
+                for (const auto& bonus : item.bonuses) {
+                    if (bonus.kind != 0) {
+                        std::cout << ", bonus " << bonus.kind << ": " << bonus.amount;
+                    }
+                }
             }
             std::cout << '\n';
         }

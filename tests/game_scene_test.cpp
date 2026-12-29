@@ -410,6 +410,70 @@ RELEASE_TEST_CASE("game data: in a level and in the overworld scene what a creat
     }
 }
 
+RELEASE_TEST_CASE("game data: a shield that the leader no longer has is no longer drawn, in a level and on the overworld") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root);
+        render::OffscreenTarget target(*graphics, picture_size);
+        std::uint16_t shield = 1;
+        while (game.tables.items.item(shield).category != data::ItemRecord::Shield ||
+               !game.tables.items.item(shield).has(data::ItemRecord::ShownOnCharacter)) {
+            ++shield;
+        }
+        const std::vector worn{shield};
+        level::MembersDress dress;
+        dress.worn = worn;
+        const auto vanishes = [&](simulation::Simulation& simulation, const auto& advance, const auto& draw) {
+            const auto drawn = [&] {
+                advance();
+                return target.render(draw, blue).rgba;
+            };
+            data::Character character;
+            character.hit_points = 20;
+            character.carried = {{shield, 1, true}};
+            simulation.leader()->character = &character;
+            const auto with_it = drawn();
+            CHECK(drawn() == with_it);
+            character.carried.clear();
+            CHECK(drawn() != with_it);
+            simulation.leader()->character = nullptr;
+        };
+
+        scene::LevelScene in_a_level(*graphics, target.render_pass(), game.install, &game.tables, &game.models);
+        in_a_level.load(level_with_everything(game));
+        const auto actors = in_a_level.simulation().actors();
+        REQUIRE(!actors.empty());
+        const auto there = actors.front().creature.position;
+        in_a_level.lead(30, there, 0.0F, 0, dress);
+        constexpr double unit = level::world_units_per_level_unit;
+        vanishes(
+            in_a_level.simulation(), [&] { in_a_level.advance(0.0F, {}, std::nullopt); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                in_a_level.draw(commands, extent,
+                                from_above({there.x / unit, there.y / unit + 60.0, there.z / unit}, 120.0F), std::nullopt);
+            });
+
+        scene::OverworldScene outside(*graphics, target.render_pass(), game.install, game.tables, &game.models);
+        outside.view_distance = 8.0 * formats::Terrain::cell_size;
+        const auto& arrival = game.tables.segments.segment(scene::OverworldScene::segment).entries.front().arrival;
+        const auto x = static_cast<float>(arrival.x);
+        const auto z = static_cast<float>(arrival.z);
+        const auto height = static_cast<float>(outside.land().height_at(x, z));
+        const glm::dvec3 over{x, height + 2400.0, z};
+        outside.load_whole_view(over);
+        outside.lead(30, {x, height, z}, 0.0F, 0, dress);
+        vanishes(
+            *outside.simulation(), [&] { outside.advance(0.0F, over, std::nullopt); },
+            [&](VkCommandBuffer commands, VkExtent2D extent) {
+                outside.draw(commands, extent, from_above(over, 3200.0F), std::nullopt);
+            });
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: the overworld scene has the blocks around the camera, with what is on them") {
     for (const auto& root : install_dirs<Release>()) {
         const auto* graphics = device();

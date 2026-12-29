@@ -699,6 +699,130 @@ TEST_CASE("a creature with a shield holds it up before a leader that strikes, an
     }
 }
 
+TEST_CASE("the shield of a creature wears of the leader's blows, and of the Collector's Edition it breaks") {
+    using Way = data::ActionTable::Way;
+    constexpr std::uint8_t raised = 13;
+    enum : std::uint16_t { fist = 1, buckler, sword };
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        World world;
+        world.actions.actions[action::guard].plays = {{Way::Loop, raised, raised, std::nullopt, 0.0F, 0.0F}};
+        data::ItemTable items;
+        items.items.resize(sword);
+        items.items[fist - 1].reach = 1536;
+        items.items[fist - 1].damage = {0, 0, 20};
+        items.items[buckler - 1].category = data::ItemRecord::Shield;
+        items.items[buckler - 1].armour = 1;
+        items.items[buckler - 1].durability = 40;
+        const auto animations = lasting_a_second({0, 1, 9, 11, raised});
+        data::Character character;
+        character.hit_points = 20;
+        character.attributes[data::Dexterity] = 60;
+        auto kind = monster();
+        kind.speed = 0;
+        kind.hit_points = {0, 0, 30000};
+        kind.chances.raise_shield = 100;
+        const auto begin = [&](const data::LevelState* state) -> simulation::Actor& {
+            world.start();
+            world.simulation->fight_by(rules::Fights(steam), items);
+            if (state != nullptr) {
+                world.simulation->resume(*state);
+            }
+            auto place = creature_at(-2000, 0, 0).position;
+            place.z += 1200.0F;
+            world.simulation->lead({30, place, 512.0F, world.actions});
+            world.simulation->leader()->start(animations, world.now);
+            world.simulation->leader()->character = &character;
+            auto made = creature_at(-2000, 0, 1);
+            made.kind = 500;
+            made.shield = 1;
+            made.shield_socket = 3;
+            made.worn = {sword, buckler};
+            made.gear = {{sword, 7, std::uint8_t{0}}, {buckler, 8, std::uint8_t{3}}};
+            const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
+            REQUIRE(added);
+            auto& actor = world.simulation->actors()[*added];
+            actor.start(animations, 300.0F, world.now);
+            return actor;
+        };
+        auto* actor = &begin(nullptr);
+        const auto condition = [&] { return actor->state().shield_condition; };
+        CHECK(!condition());
+        CHECK(!world.simulation->has_lost(*actor, 8));
+        const auto strike_until = [&](const auto& done) {
+            for (int i = 0; i < 20000 && !done(); ++i) {
+                simulation::Steering steering;
+                steering.strikes = true;
+                world.simulation->steer(steering);
+                world.live(frame);
+            }
+            REQUIRE(done());
+        };
+        strike_until([&] { return condition().has_value(); });
+        const auto worn = world.simulation->state();
+        strike_until([&] { return condition() == 0; });
+        CHECK(world.simulation->has_lost(*actor, 8) == !steam);
+        CHECK(!world.simulation->has_lost(*actor, 7));
+        CHECK((actor->fighter().shield > 0) == steam);
+        CHECK(actor->creature.worn == (steam ? std::vector<std::uint16_t>{sword, buckler}
+                                             : std::vector<std::uint16_t>{sword}));
+
+        // It is as worn, and as broken, when the party comes back.
+        const auto broken = world.simulation->state();
+        actor = &begin(&worn);
+        CHECK(condition() == worn.creatures[0].shield_condition);
+        actor = &begin(&broken);
+        CHECK(condition() == 0);
+        CHECK(world.simulation->has_lost(*actor, 8) == !steam);
+    }
+}
+
+TEST_CASE("the shield of the leader wears of the blows that it wards off, until it has none") {
+    World world;
+    world.start();
+    data::ItemTable items;
+    items.items.resize(1);
+    items.items[0].category = data::ItemRecord::Shield;
+    items.items[0].armour = 1;
+    items.items[0].durability = 30;
+    world.simulation->fight_by(rules::Fights(false), items);
+    const auto animations = lasting_a_second({0, 1, 9, 11, 13});
+    auto place = creature_at(-2000, 0, 0).position;
+    place.z += 1200.0F;
+    world.simulation->lead({30, place, 512.0F, world.actions});
+    auto& leader = *world.simulation->leader();
+    leader.start(animations, world.now);
+    data::Character character;
+    character.hit_points = 1'000'000;
+    character.carried = {{1, 1, true}};
+    leader.character = &character;
+    auto kind = monster();
+    kind.attack = 100;
+    kind.chances.strike = 100;
+    data::ItemRecord club;
+    club.damage = {0, 0, 20};
+    auto made = creature_at(-2000, 0, 1);
+    made.reach = 1536.0F;
+    const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions, &club);
+    REQUIRE(added);
+    world.simulation->actors()[*added].start(animations, 300.0F, world.now);
+    CHECK(!leader.has_lost(1));
+    bool was_worn = false;
+    for (int i = 0; i < 20000 && !character.carried.empty(); ++i) {
+        simulation::Steering steering;
+        steering.blocks = leader.guards() || i % 2 == 0;
+        world.simulation->steer(steering);
+        world.live(frame);
+        was_worn = was_worn || (!character.carried.empty() && character.carried[0].condition);
+    }
+    CHECK(was_worn);
+    CHECK(character.carried.empty());
+    CHECK(leader.has_lost(1));
+    CHECK(!leader.has_lost(0));
+    CHECK(simulation::item_it_can_lose({1, 4, std::uint8_t{15}}, std::vector<std::uint16_t>{1}) == 1);
+    CHECK(simulation::item_it_can_lose({9, 4, std::uint8_t{23}}, std::vector<std::uint16_t>{1}) == 0);
+}
+
 TEST_CASE("a creature that nothing hurts throws sparks of the leader's blows, and one that no blow strikes throws "
           "none") {
     constexpr std::uint8_t cannot_be_hurt = 0x45;
@@ -1372,7 +1496,7 @@ struct WorldWithTreasure : World {
     simulation::Actor& add_a_victim() {
         auto victim = creature_at(-2000, 0, 1);
         victim.worn = {sword, key};
-        victim.gear = {{sword, 1, std::uint8_t{3}}, {0, 1, std::nullopt}};
+        victim.gear = {{sword, 1, std::uint8_t{3}}, {0, 1, std::nullopt}, {0, 2, std::uint8_t{4}}};
         auto kind = monster();
         kind.speed = 0;
         kind.hit_points = {0, 0, 1};
@@ -1439,6 +1563,7 @@ TEST_CASE("a prop that breaks drops what it held with stars over it") {
     WorldWithTreasure world;
     world.actions.actions[action::strike].plays = {
         {data::ActionTable::Way::Over, 10, 10, std::nullopt, 0.0F, 0.0F}};
+    world.items.items[WorldWithTreasure::potion - 1].quality = data::ItemRecord::rolled_quality;
     world.begin(true);
     const auto pieces = wall();
     auto crate = world.prop(1, PropRecord::Breakable);
@@ -1451,11 +1576,68 @@ TEST_CASE("a prop that breaks drops what it held with stars over it") {
     CHECK(world.lying().empty());
     world.live(1.0F);
     CHECK(world.lying() == std::vector<std::uint16_t>{world.potion, world.gold});
+    CHECK(!world.simulation->items().all()[0].make);
     CHECK(world.character.experience == 0);
     for (const auto& item : world.simulation->items().all()) {
         CHECK(length(item.lying.position - world.chest_at) < 600.0F);
         CHECK(item.lying.position.y < 50.0F);
         CHECK(item.lying.emitter == level::blue_stars);
+    }
+}
+
+TEST_CASE("what the leader finds in the Steam release is made by the level of its lock or of whom it was on") {
+    const auto make_it_rolled = [](WorldWithTreasure& world) {
+        for (auto& item : world.items.items) {
+            item.quality = data::ItemRecord::rolled_quality;
+            item.lowest_rolled_quality = 3;
+        }
+    };
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        // A chest and a crate with one thing each, and a chest of a level that always gives a better one in time.
+        bool better = false;
+        for (int i = 0; i < 200 && !better; ++i) {
+            WorldWithTreasure world;
+            make_it_rolled(world);
+            world.add_trap(1, 7);
+            world.tables.traps.traps.back().treasure = 1;
+            world.tables.traps.traps.back().level = 10;
+            world.begin(steam);
+            auto chest = world.prop(1, PropRecord::Container);
+            chest.prop.position = world.chest_at;
+            const std::vector given{chest};
+            world.simulation->add_props(given);
+            REQUIRE(world.simulation->use(1, world.now));
+            const auto thing = world.simulation->items().all()[0];
+            REQUIRE(thing.make.has_value() == steam);
+            better = !steam || thing.make->grade > 6;
+            if (!better) {
+                continue;
+            }
+            const auto left = world.simulation->state();
+            CHECK(left.dropped[0].make == thing.make);
+            world.begin(steam, &left);
+            CHECK(world.simulation->items().all()[0].make == thing.make);
+            REQUIRE(world.simulation->pick_up(world.simulation->items().all()[0].id));
+            CHECK(world.character.carried ==
+                  std::vector<data::Character::Carried>{{world.potion, 3, false, std::nullopt, thing.make}});
+        }
+        CHECK(better);
+
+        WorldWithTreasure world;
+        make_it_rolled(world);
+        world.begin(steam);
+        world.add_a_victim().crush(true);
+        world.live(3.0F);
+        if (steam) {
+            auto& body = world.simulation->actors()[0];
+            REQUIRE(world.simulation->take_from(body, 1));
+        } else {
+            REQUIRE(world.simulation->pick_up(world.simulation->items().all()[0].id));
+        }
+        REQUIRE(world.character.carried.size() == 1);
+        CHECK(world.character.carried[0].item == world.sword);
+        CHECK(world.character.carried[0].make.has_value() == steam);
     }
 }
 
@@ -1466,12 +1648,12 @@ TEST_CASE("the dead of the Collector's Edition let fall what they held, and what
     world.live(0.1F);
     CHECK(world.lying().empty());
     victim.crush(true);
-    CHECK(!world.simulation->has_let_fall(world.simulation->actors()[0], 2));
+    CHECK(!world.simulation->has_lost(world.simulation->actors()[0], 2));
     world.live(0.1F);
     CHECK(world.lying() == std::vector<std::uint16_t>{world.sword, world.potion, world.gold});
     CHECK(victim.holds.empty());
     CHECK(!victim.can_be_searched());
-    CHECK(world.simulation->has_let_fall(victim, 1));
+    CHECK(world.simulation->has_lost(victim, 1));
     for (const auto& item : world.simulation->items().all()) {
         const float apart = length(item.lying.position - world.chest_at);
         CHECK(apart > 200.0F);
@@ -1485,7 +1667,7 @@ TEST_CASE("the dead of the Collector's Edition let fall what they held, and what
     const auto left = world.simulation->state();
     world.begin(false, &left);
     world.add_a_victim();
-    CHECK(world.simulation->has_let_fall(world.simulation->actors()[0], 1));
+    CHECK(world.simulation->has_lost(world.simulation->actors()[0], 1));
     CHECK(world.lying().size() == 3);
     world.live(3.5F);
     CHECK(world.simulation->actors()[0].life.gone());
@@ -1503,7 +1685,7 @@ TEST_CASE("the dead of the Steam Edition keep what they had on them until a memb
     const std::vector<std::uint16_t> had{world.key, world.sword, world.potion, world.gold};
     CHECK(world.lying().empty());
     CHECK(body->holds == had);
-    CHECK(!world.simulation->has_let_fall(*body, 1));
+    CHECK(!world.simulation->has_lost(*body, 1));
     // Nobody searches it while it still falls.
     CHECK(!body->can_be_searched());
     CHECK(!world.simulation->take_from(*body, 0));

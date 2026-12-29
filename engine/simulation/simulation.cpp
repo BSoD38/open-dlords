@@ -1,6 +1,7 @@
 #include "engine/simulation/simulation.h"
 
 #include "engine/level/floor.h"
+#include "engine/rules/item_quality.h"
 #include "engine/simulation/collision.h"
 
 #include <algorithm>
@@ -196,7 +197,7 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
     }
     auto& actor = actors_.emplace_back(creature, kind, std::move(script), actions);
     if (fights_) {
-        actor.arm(*fights_, kind, weapon);
+        actor.arm(*fights_, kind, weapon, *items_);
     }
     const auto was = std::ranges::find(remembered_, creature.object, &data::CreatureState::object);
     if (was != remembered_.end() && creature.object != 0) {
@@ -442,13 +443,14 @@ void Simulation::strike(Actor& actor) {
     auto target = fights_->member(*leader_->character, *items_);
     target.guards = leader_->guards() && is_at_the_guard_of(side_of(*leader_), actor.creature.position);
     const auto blow = actor.strike(*fights_, target);
+    fights_->wear_shield(*leader_->character, *items_, blow, random_);
     if (blow.harm > 0) {
         leader_->lose(blow.harm, *fights_);
         blow_effects_.push_back(blood_of(side_of(*leader_), kinds_of_blood.front()));
     }
     if (blow.throws_sparks()) {
         blow_effects_.push_back(
-            sparks_between(side_of(actor), side_of(*leader_), blow.end == rules::Blow::End::Blocked));
+            sparks_between(side_of(actor), side_of(*leader_), blow.meets_shield()));
         if (rules::is_felt_though_stopped(actor.creature.body)) {
             leader_->feel(*fights_);
         }
@@ -467,8 +469,9 @@ void Simulation::strike_ahead() {
     if (!fights_ || leader_->character == nullptr || leader_->dead() || items_->count() < empty_hand) {
         return;
     }
-    const auto* in_hand = rules::weapon_in_hand(*leader_->character, *items_);
-    const auto& held = in_hand != nullptr ? *in_hand : items_->item(empty_hand);
+    const auto* in_hand = rules::carried_in_hand(*leader_->character, *items_);
+    const auto& held = items_->item(in_hand != nullptr ? static_cast<std::size_t>(in_hand->item) : empty_hand);
+    const auto weapon = fights_->weapon(held, in_hand != nullptr ? in_hand->make : std::nullopt);
     const float reach = static_cast<float>(held.reach) + leader_->more_reach();
     Actor* met = nullptr;
     float nearest = std::numeric_limits<float>::infinity();
@@ -485,10 +488,10 @@ void Simulation::strike_ahead() {
     const auto striker = fights_->member(*leader_->character, *items_);
     const bool at_its_guard =
         met->life.guards() && is_at_the_guard_of(side_of(*met), leader_->movement.feet());
-    const auto blow = met->be_struck(*fights_, striker, fights_->weapon(held), at_its_guard);
+    const auto blow = met->be_struck(*fights_, striker, weapon, at_its_guard);
     if (blow && blow->throws_sparks()) {
         blow_effects_.push_back(
-            sparks_between(side_of(*leader_), side_of(*met), blow->end == rules::Blow::End::Blocked));
+            sparks_between(side_of(*leader_), side_of(*met), blow->meets_shield()));
     }
     if (const auto kind = rules::hit_effect_of(held, striker); kind && blow && blow->shows_hit_effect()) {
         blow_effects_.push_back(hit_effect_between(side_of(*leader_), side_of(*met), *kind));
@@ -548,7 +551,7 @@ void Simulation::break_prop(std::uint32_t object, double now) {
 
 // shortcut: an item is where it lands at once, have it fly there once something else falls through the air.
 void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, const Vec3& by,
-                      std::optional<float> seconds_left, bool with_stars) {
+                      std::optional<float> seconds_left, bool with_stars, std::optional<data::ItemMake> make) {
     constexpr float over_a_floor = 1.0F;
     const auto from = raised(place, headroom(paths_, {}, place, raised_by));
     auto at = slide(paths_, {}, from, by, 0.0F);
@@ -565,8 +568,14 @@ void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, co
         if (with_stars) {
             made->emitter = level::blue_stars;
         }
-        lying_.drop(*made, seconds_left);
+        lying_.drop(*made, seconds_left, std::move(make));
     }
+}
+
+std::optional<data::ItemMake> Simulation::make_of_a_find(std::uint16_t item, int level) {
+    return fights_ && fights_->are_of_the_steam_release()
+               ? rules::rolled_make(items_->item(item), level, random_)
+               : std::nullopt;
 }
 
 Vec3 Simulation::somewhere(float least, float most) {
@@ -610,14 +619,17 @@ void Simulation::drop_from_a_container(const SceneEvents::Treasure& treasure) {
     for (const auto item : found.items) {
         const float aside = 64.0F * static_cast<float>(slots[next++ % slots.size()]) - 128.0F;
         drop(item, position, raised_by, way_of(heading + aside) * thrown + somewhere(0.0F, 96.0F), std::nullopt,
-             true);
+             true, make_of_a_find(item, treasure.level));
     }
     if (fights_ && character != nullptr && found.experience > 0) {
         fights_->pay(*character, found.experience);
     }
 }
 
-bool Simulation::has_let_fall(const Actor& actor, std::size_t item_model) const {
+bool Simulation::has_lost(const Actor& actor, std::size_t item_model) const {
+    if (std::ranges::find(actor.creature.gear, item_model, &level::Attachment::model) == actor.creature.gear.end()) {
+        return true;
+    }
     return actor.life.dead() && treasures_ && fights_ && !fights_->are_of_the_steam_release() &&
            std::ranges::any_of(actor.creature.gear, [&](const level::Attachment& gear) {
                return gear.socket && gear.item != 0 && gear.model == item_model &&
@@ -650,7 +662,8 @@ void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> 
     constexpr float raised_by = 256.0F;
     for (const auto item : items) {
         drop(item, actor.creature.position, raised_by, somewhere(256.0F, 512.0F),
-             rules::seconds_to_lie(items_->item(item)));
+             rules::seconds_to_lie(items_->item(item)), false,
+             make_of_a_find(item, rules::level_of_remains(actor.level(), random_)));
     }
 }
 
@@ -667,7 +680,8 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
         leader_->dead()) {
         return std::nullopt;
     }
-    const auto taken = *lying_.take(id);
+    auto picked = *lying_.take(id);
+    const auto& taken = picked.lying;
     const auto object = taken.object != 0 ? id_of(taken.object) : formats::SceneObjectId{};
     if (events_ != nullptr) {
         if (taken.object != 0) {
@@ -681,7 +695,7 @@ std::optional<Simulation::Got> Simulation::pick_up(std::uint32_t id) {
         effects_to_come_.push_back({bursts, taken.position, taken.position});
         return std::nullopt;
     }
-    return give_to_the_leader(taken.item);
+    return give_to_the_leader(taken.item, std::move(picked.make));
 }
 
 std::optional<Simulation::Got> Simulation::take_from(Actor& body, std::size_t which) {
@@ -691,10 +705,10 @@ std::optional<Simulation::Got> Simulation::take_from(Actor& body, std::size_t wh
     }
     const auto item = body.holds[which];
     body.holds.erase(body.holds.begin() + static_cast<std::ptrdiff_t>(which));
-    return give_to_the_leader(item);
+    return give_to_the_leader(item, make_of_a_find(item, rules::level_of_remains(body.level(), random_)));
 }
 
-Simulation::Got Simulation::give_to_the_leader(std::uint16_t number) {
+Simulation::Got Simulation::give_to_the_leader(std::uint16_t number, std::optional<data::ItemMake> make) {
     const auto& item = items_->item(number);
     auto& member = *leader_->character;
     const auto amount =
@@ -703,7 +717,7 @@ Simulation::Got Simulation::give_to_the_leader(std::uint16_t number) {
     if (gold) {
         member.gold += amount;
     } else {
-        member.give(number, amount);
+        member.give(number, amount, std::move(make));
     }
     return {number, amount, gold};
 }

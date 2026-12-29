@@ -33,8 +33,10 @@ struct Fighter {
     int dodge = 0;
     double armour_skill = 1.0;
     int armour_quality = 1;
-    // The rating of the shield that it wears, and whether it holds its guard up towards the one that strikes.
+    // The rating of the shield that it wears while that is whole, how much of it is left, in percent, and
+    // whether it holds its guard up towards the one that strikes.
     int shield = 0;
+    float shield_left = 100.0F;
     bool guards = false;
     // For the push of a blow. The kind is the record of a creature, and its body is as in the table of bodies.
     int weight = 150;
@@ -61,8 +63,13 @@ struct Blow {
     int harm = 0;
     // The harm that it would do past a shield and armour, by which it pushes.
     int force = 0;
+    // The harm that came at a raised shield, which may let some of it through.
+    int on_shield = 0;
+    // The Steam release: a creature has warded it off by striking back, which leaves nothing to come through.
+    bool answered = false;
 
-    bool throws_sparks() const { return end == End::Blocked || end == End::Stopped; }
+    bool meets_shield() const { return end == End::Blocked || on_shield > 0; }
+    bool throws_sparks() const { return meets_shield() || end == End::Stopped; }
     bool shows_hit_effect() const { return throws_sparks() || end == End::Hit; }
 
     bool operator==(const Blow&) const = default;
@@ -96,6 +103,9 @@ struct Sparks {
     std::uint8_t kind_at_its_guard = 109;
 };
 Sparks sparks_of(std::size_t body);
+// Whether one of a body guards with a shield that wears: a few have magic or their own hide for one (1.5C
+// `00426020`, Steam `00428f40`).
+bool wears_out_its_shield(std::size_t body);
 // Whether the blow of one of a body has its target reel even when a shield or armour stops it (1.5C `00426d60`,
 // Steam `0042b0d0`).
 bool is_felt_though_stopped(std::size_t body);
@@ -106,6 +116,15 @@ std::optional<std::uint8_t> hit_effect_of(const data::ItemRecord& item, const Fi
 // How fast a blow throws its target back, in world units a second, and 0 for one that does not (1.5C `00426890`
 // and `00543ca0`, Steam `00425d20` and `005755b0`).
 float push_of(const Blow& blow, const Fighter& striker, const Fighter& target);
+
+// A shield that one holds up.
+struct HeldShield {
+    const data::ItemRecord& item;
+    std::int32_t condition = 0;
+    // Of a member: its skill with shields, and the grade of this one.
+    std::optional<int> skill{};
+    int grade = 1;
+};
 
 // How a member holds up its guard (1.5C `00443e00`, `00442420` and `00497f80`; Steam `0044bf70`, `0044ab40`
 // and `004064b0`).
@@ -140,16 +159,17 @@ public:
     Fighter creature(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
     // With what it wears to protect it (1.5C `004defe0`, Steam `004fae80`, `0041e5a0` and `0041e520`).
     // shortcut: what it wears adds nothing to its strike, its harm and its wait, a piece that asks for more
-    // than its wearer has takes nothing off (1.5C `004def50`), and a piece is of the lowest quality of its
-    // kind; add the first two with a member that grows, and the third with items that keep their own.
+    // than its wearer has takes nothing off (1.5C `004def50`), and the bonuses of a piece's make count for
+    // nothing; add the first two with a member that grows, and the third once a member can put on what it finds.
     Fighter member(const data::Character& character, const data::ItemTable& items) const;
     std::int32_t most_hit_points(const data::Character& member) const;
     // The seconds for which it can hold its breath (1.5C `004d7380`, Steam `004f31a0`).
     std::int32_t most_breath(const data::Character& member) const;
     // What the water does to one without any left (1.5C `00496ac0`, Steam `004ac530`).
     std::int32_t harm_of_drowning(const data::Character& member, std::minstd_rand& random) const;
-    // What a creature strikes with.
-    Weapon weapon(const data::ItemRecord& item) const;
+    // What one strikes with.
+    // shortcut: a worn weapon does as much as a whole one; have the Steam release's do less once weapons wear.
+    Weapon weapon(const data::ItemRecord& item, const std::optional<data::ItemMake>& make = std::nullopt) const;
     // Of a creature, from those that its record rolled.
     std::int32_t hit_points(const formats::MonsterRecord& kind, std::int32_t rolled, std::minstd_rand& random) const;
     // The seconds that a creature waits after a blow.
@@ -163,6 +183,14 @@ public:
     void pay(data::Character& member, std::int32_t worth) const;
 
     Blow blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) const;
+    // The condition of a shield once a blow has met it (1.5C `00426020`, Steam `00428f40`). At 0 it breaks, but
+    // in the Steam release, where it stays and wards off little.
+    std::int32_t condition_after(const Blow& blow, const HeldShield& shield, std::minstd_rand& random) const;
+    // Has the shield of a member wear, which is gone if it breaks.
+    // shortcut: armour does not wear, nor weapons in the Steam release (1.5C `00425a40`, Steam `00425380` and
+    // `004258f0`); have them do so along with repairs.
+    void wear_shield(data::Character& member, const data::ItemTable& items, const Blow& blow,
+                     std::minstd_rand& random) const;
     // Whether a creature that such a blow came at takes its guard down and need wait no longer before it
     // strikes.
     bool answers_at_once(const Blow& blow, std::minstd_rand& random) const;
@@ -188,6 +216,7 @@ private:
 };
 
 // What a member strikes with: the first weapon for blows that it wears. Null for its fists.
+const data::Character::Carried* carried_in_hand(const data::Character& member, const data::ItemTable& items);
 const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items);
 // How it holds what is in its hands, of the seven ways that a body has animations for (1.5C `004825a0`,
 // Steam `00498fb0`): as that weapon is held, or as two daggers with a second weapon for blows that shows.

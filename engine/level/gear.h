@@ -75,6 +75,8 @@ std::uint16_t weapon_of(const formats::MonsterRecord& record, std::span<const st
 float weapon_reach(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
                    const data::ItemTable& items);
 
+// The number of the first shield that it holds, 0 for none.
+std::uint16_t shield_of(std::span<const std::uint16_t> worn, const data::ItemTable& items);
 // The rating of the shield that it holds, 0 for none (1.5C `0047e580`).
 int shield_rating(std::span<const std::uint16_t> worn, const data::ItemTable& items);
 

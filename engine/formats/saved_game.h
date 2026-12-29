@@ -45,7 +45,14 @@ struct SavedGame {
         std::uint16_t flags = 0;
         std::int32_t condition = 0;
         std::int32_t count = 0;
-        std::uint16_t quality = 0; // none in the Collector's Edition
+        // The Collector's Edition has none of these.
+        struct Bonus {
+            std::int16_t kind = 0;
+            std::int16_t amount = 0;
+        };
+        std::int16_t quality = 0;
+        std::int16_t grade = 0;
+        std::array<Bonus, 5> bonuses{};
     };
 
     struct Member {

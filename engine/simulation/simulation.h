@@ -115,8 +115,9 @@ public:
     std::optional<Got> take_from(Actor& body, std::size_t which);
     const LyingItems& items() const { return lying_; }
     bool can_be_picked_up(const LyingItems::Item& item) const;
-    // Whether it has let what is drawn on a bone of its with a model of the item models fall as it died.
-    bool has_let_fall(const Actor& actor, std::size_t item_model) const;
+    // Whether it no longer has what is drawn on a bone of its with a model of the item models: a shield that
+    // broke, or what fell as it died.
+    bool has_lost(const Actor& actor, std::size_t item_model) const;
     // All of them at once, whatever the events of the segment have them do.
     void open_doors(bool open);
     // See `MovingDoors::blocked_try_again`.
@@ -166,14 +167,17 @@ private:
     void break_prop(std::uint32_t object, double now);
     // Has an item lie where it lands: raised over `place`, and then sent `by` over the ground.
     void drop(std::uint16_t item, const formats::Vec3& place, float raised, const formats::Vec3& by,
-              std::optional<float> seconds_left = std::nullopt, bool with_stars = false);
+              std::optional<float> seconds_left = std::nullopt, bool with_stars = false,
+              std::optional<data::ItemMake> make = std::nullopt);
+    // Nothing in the Collector's Edition, where each is made as its record says.
+    std::optional<data::ItemMake> make_of_a_find(std::uint16_t item, int level);
     void drop_from_a_broken_prop(const ActiveProp& prop);
     void drop_from_a_container(const SceneEvents::Treasure& treasure);
     // One that has died leaves what it had, and once its body is gone what was still on it.
     void leave_remains(Actor& actor);
     void leave_the_rest(const Actor& actor);
     void drop_beside(const Actor& actor, std::span<const std::uint16_t> items);
-    Got give_to_the_leader(std::uint16_t item);
+    Got give_to_the_leader(std::uint16_t item, std::optional<data::ItemMake> make);
     formats::Vec3 somewhere(float least, float most);
     void move_doors(float seconds);
     level::Clearance clear_the_way(const level::Door& door, const std::vector<level::ModelPlacement>& next,

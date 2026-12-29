@@ -17,6 +17,7 @@ drop, were compared with the Steam executable; where that differs it is said.
 | What a body leaves once it is gone | `0053e050` | |
 | How long an item lies there | `0053cc90`, `0053cda0` | `00570060`, `00570170` |
 | Picking an item up | `0042a810`, `0044be20` | `004365b0`, `0045ed20` |
+| How a find is made | | `0045e020` |
 | The window of a body that is searched | | `00453920`, `0044c440`, `004c9550`, `004c9300` |
 | Pick one entry of a creature's first treasure | `0053e270` | |
 | Stock of a shop | `004cfbc0` | |
@@ -115,6 +116,46 @@ otherwise after:
 It does not go while a member is within 2,048 units of it, unless it cannot be picked up. It
 goes at once when all are farther than 18,432 from it.
 
+## How a find is made
+
+In the Collector's Edition every item is as its record says, and whole. In the Steam release the
+weapons, the armour, the shields and the jewellery have [quality 6 in the item
+table](../formats/item-table.md), which stands for one that is rolled. The roll goes by a level:
+
+| Found | Level |
+|---|---|
+| In a prop with a [lock or a trap](scene-logic.md#traps) | That of its record |
+| On a dead creature, or beside it | That of the creature / 5 + random below 3 − 1, 1 at the least. What is on the body is rolled when it is taken |
+| In a prop that breaks, placed in a level, or given by a script | None: it is not rolled, and stays at quality 6 |
+
+With g the level, from 1 to 10:
+
+1. **Below 3**: quality 2 with 5 × g percent, else 1. At g = 2 one in ten of the better ones is of
+   quality 3.
+2. **From 3 on** a number r below 100 is drawn. Below 90, g falls by 1 + random below 3, to 2 at the
+   least. If r is then below 95 − 2 × g, the quality is 2 one time in ten and else 1. Otherwise
+   it is 3; with 5 % and 3 % more for the normal difficulty it is 4, and of those, with g above
+   5, by the same chance 5.
+3. **Quality 1** becomes the lowest quality of the record, when that is above 0. It has no grade and
+   no bonus.
+4. **The grade** of any other is g. It is what [combat](combat.md#the-harm-of-a-blow) calls the
+   quality of a weapon or a piece of armour, where one without a grade counts as 1.
+
+One of quality 2 or better has bonuses, with t = 1, or 2 for quality 4 and 3 for quality 5:
+
+- A weapon does (g + 1) × t percent more harm. Anything else adds armour: 3 × g for quality 2, else
+  5 × g × t. Quality 2 has nothing more.
+- Then one of four mixes, each part by g × t: an attribute (below 4); an attribute and
+  something of the gear (4); something of the gear and two different attributes; or two different
+  attributes and a resistance. At 5 a weapon has the third mix, and anything else the third or the
+  fourth. Above 5 any of them comes up, but a weapon never has the fourth.
+- The attributes are any but Honor. What is of the gear is the parry, the strike, critical
+  blows, the attack delay, the influence or the power. The [numbers of the
+  bonuses](../formats/item-table.md#item-instances) are with the item's record.
+
+**The kit of a new member** (`0052cf40`) is not rolled: an item of quality 6 gets its lowest quality,
+and grade 1, or 2 when that quality is above 2.
+
 ## Picking an item up
 
 - **Gold** (category gold) becomes `value` and a random number below `quantity - value`, with up
@@ -154,6 +195,8 @@ continues up to the capacity, or 1 slot short of it for list items.
 
 - `odl::rules::rolled_treasure` rolls a record, and `remains_of` and `left_by_a_body` say what a
   creature leaves, on its body and beside it.
+- `odl::rules::rolled_make` makes a find, and `make_in_a_kit` what a new member is given. An
+  `odl::data::ItemMake` goes with the item from where it lies to who carries it.
 - `odl::simulation::LyingItems` has the items that lie in a level or on the overworld: those
   that are placed there and those that something has dropped.
 - `odl::simulation::Simulation` drops them, has the leader pick one up (`pick_up`), and has it
@@ -165,8 +208,10 @@ Not as in the game:
 - An item lies where it lands at once: it does not fly there.
 - One that blows up hurts nobody.
 - Trigger 2 does nothing, and the text of an item is not shown.
-- An item that has charges comes as one item without them, and none has a quality or a condition of
-  its own.
+- An item that has charges comes as one item without them.
+- The bonuses of an item are rolled and kept, and add nothing yet to who wears it.
+- The difficulty is the normal one, whatever the settings say.
+- Items that are made alike are counted together, where the game has a place for each.
 - The bodies that are gone after 0.1 seconds lie there as long as any other.
 - A creature rolls its treasure as it dies, not as it is made. So nobody can steal any of it.
 - Nothing asks whether a wall is between the member and the item.
@@ -177,5 +222,3 @@ Not as in the game:
 - The condition for the second roll.
 - Whether the Steam routines for shops differ from the Collector's Edition ones. Their record
   sizes do: a stock entry is 20 bytes in 1.5C and 48 on Steam.
-- What the Steam routine that drops treasure beside a prop does with the level of the prop's
-  [lock or trap](scene-logic.md#traps), which it is given and the Collector's Edition's is not.

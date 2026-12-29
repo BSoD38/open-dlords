@@ -3,10 +3,12 @@
 #include "engine/formats/string_table.h"
 #include "engine/formats/text.h"
 #include "engine/formats/text_pak.h"
+#include "engine/rules/item_quality.h"
 
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <exception>
 #include <string_view>
 
@@ -80,12 +82,39 @@ void choose(const char* label, std::uint8_t& chosen, std::uint8_t first, std::ui
     ImGui::EndCombo();
 }
 
+// Of the bonuses of an item, by their kinds from 1 on.
+constexpr std::array<const char*, 20> bonus_names{
+    "strength", "intellect", "dexterity", "agility", "vitality", "honor", "armour", "parry", "strike",
+    "critical blows", "attack delay", "% harm", "power", "influence", "magic resistance", "fire resistance",
+    "ice resistance", "poison resistance", "petrify resistance", "gas resistance"};
+
+std::string condition_and_make(const data::Character::Carried& carried, const data::ItemTable& items) {
+    std::string text;
+    const auto number = static_cast<std::size_t>(std::max(carried.item, 0));
+    if (number != 0 && number <= items.count() && rules::can_wear(items.item(number))) {
+        const auto& item = items.item(number);
+        text = "condition " + std::to_string(rules::condition_of(item, carried.condition)) + " of " +
+               std::to_string(item.durability);
+    }
+    if (carried.make) {
+        text += std::string(text.empty() ? "" : ", ") + "quality " + std::to_string(carried.make->quality) + ", grade " +
+                std::to_string(carried.make->grade);
+        for (const auto& [kind, amount] : carried.make->bonuses) {
+            const bool known = kind >= 1 && static_cast<std::size_t>(kind) <= bonus_names.size();
+            text += ", " + std::to_string(amount) + ' ' +
+                    (known ? std::string(bonus_names[static_cast<std::size_t>(kind) - 1])
+                           : "of kind " + std::to_string(kind));
+        }
+    }
+    return text;
+}
+
 bool has_women(std::uint8_t race) { return data::party_body(race, true) != data::party_body(race, false); }
 
 } // namespace
 
 Ui::Ui(const Game& game)
-    : strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
+    : item_table_(&game.tables.items), strings_(names_in<formats::StringTable>(game, "D6STRING.DAT")),
       items_(names_in<formats::StringTable>(game, "iname.dat")),
       monsters_(names_in<formats::StringTable>(game, "mname.dat")),
       quests_(names_in<formats::TextPak>(game, game.install.is_steam_release() ? "QUESTTEXT.PAK" : "TEXTPAK.000")) {}
@@ -268,6 +297,9 @@ void Ui::show_items(const data::Character& member) {
     for (const auto& carried : member.carried) {
         ImGui::Text("%d x %s%s", carried.amount, name_of(items_, static_cast<std::uint32_t>(carried.item)).c_str(),
                     carried.worn ? " (worn)" : "");
+        if (const auto more = condition_and_make(carried, *item_table_); !more.empty()) {
+            ImGui::TextDisabled("    %s", more.c_str());
+        }
     }
     if (member.carried.empty()) {
         ImGui::TextDisabled("Nothing.");

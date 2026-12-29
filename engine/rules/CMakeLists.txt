@@ -3,6 +3,7 @@ odl_module(rules
     SOURCES
         collectors_rules.cpp
         fight.cpp
+        item_quality.cpp
         making.cpp
         steam_rules.cpp
         treasure.cpp

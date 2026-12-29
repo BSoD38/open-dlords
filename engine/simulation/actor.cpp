@@ -1,5 +1,7 @@
 #include "engine/simulation/actor.h"
 
+#include "engine/level/gear.h"
+#include "engine/rules/item_quality.h"
 #include "engine/simulation/creature_animation.h"
 
 #include <algorithm>
@@ -63,7 +65,8 @@ Actor::Actor(const level::Creature& which, const formats::MonsterRecord& kind, s
     }
 }
 
-void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon) {
+void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
+                const data::ItemTable& items) {
     constexpr std::uint16_t for_blows = 0;
     fighter_ = fights.creature(kind, random_);
     fighter_.kind = creature.kind;
@@ -72,6 +75,11 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     rules_ = fights;
     hit_points_ = most_hit_points_ = fights.hit_points(kind, hit_points_, random_);
     fighter_.shield = creature.shield;
+    if (const auto shield = level::shield_of(creature.worn, items);
+        shield != 0 && rules::wears_out_its_shield(creature.body)) {
+        shield_ = &items.item(shield);
+        shield_item_ = shield;
+    }
     if (creature.shield > 0) {
         life.hold_shield(kind.chances.raise_shield);
         numbers_.merge(simulation::animations_of({level::creature_action::guard}, creature.body, *actions_));
@@ -93,11 +101,32 @@ data::CreatureState Actor::state() const {
     state.object = creature.object;
     state.hit_points = hit_points_;
     state.holds = holds;
+    state.shield_condition = shield_condition_;
     return state;
+}
+
+void Actor::wear_shield(std::int32_t condition) {
+    if (condition == rules::condition_of(*shield_, shield_condition_)) {
+        return;
+    }
+    shield_condition_ = condition;
+    fighter_.shield_left = rules::percent_left(*shield_, condition);
+    if (condition > 0 || rules_.are_of_the_steam_release()) {
+        return;
+    }
+    std::erase(creature.worn, shield_item_);
+    std::erase_if(creature.gear, [&](const level::Attachment& gear) { return gear.item == shield_item_; });
+    creature.shield = fighter_.shield = 0;
+    life.hold_shield(0);
+    shield_ = nullptr;
+    moved = true;
 }
 
 void Actor::resume(const data::CreatureState& was) {
     hit_points_ = std::clamp(was.hit_points, 1, most_hit_points_);
+    if (shield_ != nullptr && was.shield_condition) {
+        wear_shield(rules::condition_of(*shield_, was.shield_condition));
+    }
     life.resume(was);
     if (life.dead()) {
         holds = was.holds;
@@ -119,6 +148,10 @@ std::optional<rules::Blow> Actor::be_struck(const rules::Fights& fights, const r
     auto target = fighter_;
     target.guards = at_its_guard;
     const auto blow = fights.blow(member, weapon, target, random_);
+    if (shield_ != nullptr && blow.meets_shield()) {
+        wear_shield(fights.condition_after(
+            blow, {*shield_, rules::condition_of(*shield_, shield_condition_)}, random_));
+    }
     if (blow.harm > 0) {
         lose(blow.harm);
     }

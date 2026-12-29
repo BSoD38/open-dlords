@@ -394,7 +394,14 @@ SavedGame::Member read_sheet(std::span<const std::byte> bytes, const Layout& lay
         item.condition = sheet.read<std::int32_t>();
         item.count = sheet.read<std::int32_t>();
         if (release == SavedGame::Release::Steam) {
-            item.quality = read_at<std::uint16_t>(sheet, start + 0x18);
+            item.quality = read_at<std::int16_t>(sheet, start + 0x18);
+            item.grade = sheet.read<std::int16_t>();
+            for (auto& bonus : item.bonuses) {
+                bonus.kind = sheet.read<std::int16_t>();
+            }
+            for (auto& bonus : item.bonuses) {
+                bonus.amount = sheet.read<std::int16_t>();
+            }
         }
         member.items.push_back(item);
     }

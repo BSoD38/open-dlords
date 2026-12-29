@@ -12,9 +12,13 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
 #include <utility>
 
 namespace odl::simulation {
+
+// The item that a member no longer has once what is drawn of it is to go: 0 for what is its own, like its hair.
+std::uint16_t item_it_can_lose(const level::Attachment& drawn, std::span<const std::uint16_t> worn);
 
 // A member of the party, and what it plays.
 class PartyMember {
@@ -48,6 +52,8 @@ public:
     Breath breathe(float seconds, bool under_water, std::int32_t most);
     // In seconds, and more than it can hold for one that drowns.
     std::int32_t breath_spent() const;
+    // Whether it no longer wears an item: see `item_it_can_lose`.
+    bool has_lost(std::uint16_t item) const { return item != 0 && character != nullptr && !character->wears(item); }
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
     // Has it swing at what is ahead, if it is on its feet and its wait is over. It waits `wait` seconds
     // after a blow at the least, and the times of its swings are divided by `quickness` (rules::Fights).

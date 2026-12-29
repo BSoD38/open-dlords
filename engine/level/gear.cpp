@@ -162,6 +162,13 @@ float weapon_reach(const MonsterRecord& record, std::span<const std::uint16_t> w
     return static_cast<float>(weapon.kind == melee_weapon ? weapon.reach : weapon.range);
 }
 
+std::uint16_t shield_of(std::span<const std::uint16_t> worn, const data::ItemTable& items) {
+    const auto held = std::ranges::find_if(worn, [&](std::uint16_t number) {
+        return number != 0 && number <= items.count() && items.item(number).category == ItemRecord::Shield;
+    });
+    return held != worn.end() ? *held : std::uint16_t{0};
+}
+
 int shield_rating(std::span<const std::uint16_t> worn, const data::ItemTable& items) {
     int rating = 0;
     for (const auto number : worn) {

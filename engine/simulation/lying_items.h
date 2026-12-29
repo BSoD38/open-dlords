@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/item_make.h"
 #include "engine/data/item_model_table.h"
 #include "engine/data/item_table.h"
 #include "engine/data/segment_state.h"
@@ -22,12 +23,15 @@ public:
         level::LyingItem lying;
         // Nothing for one that stays.
         std::optional<float> seconds_left{};
+        // Nothing for one that is made as its record says.
+        std::optional<data::ItemMake> make{};
     };
 
     // Those that the level or the overworld has from the start, but for what somebody has taken.
     void place(std::span<const level::LyingItem> items);
-    void drop(const level::LyingItem& item, std::optional<float> seconds_left);
-    std::optional<level::LyingItem> take(std::uint32_t id);
+    void drop(const level::LyingItem& item, std::optional<float> seconds_left,
+              std::optional<data::ItemMake> make = std::nullopt);
+    std::optional<Item> take(std::uint32_t id);
     // Has those go whose time is over. `member` is where the party is.
     void pass_time(float seconds, const std::optional<formats::Vec3>& member, const data::ItemTable& items);
 

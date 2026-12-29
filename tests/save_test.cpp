@@ -46,7 +46,8 @@ Character some_character() {
     character.mana = 55;
     character.gold = 12;
     character.under_water_for = 13.5F;
-    character.carried = {{120, 1, false}, {60, 3, false}, {165, 1, true}};
+    character.carried = {{120, 1, false}, {60, 3, false}, {165, 1, true},
+                         {401, 1, true, 17, odl::data::ItemMake{4, 6, {{12, 14}, {2, 12}}}}};
     character.quests[82] = 2;
     character.quests[255] = -1;
     character.acquaintances[37] = {0x80000002, {{"Letter", true}, {"Fargrove", false}}};
@@ -73,7 +74,7 @@ SegmentState some_segment() {
     level.waypoints = {{17, true}};
     level.broken = {21, 30};
     level.taken = {40};
-    level.dropped = {{81, {1, 2, 3}, 128, 59.5F, false}, {546, {-4, 5, 6}, 0, {}, true}};
+    level.dropped = {{81, {1, 2, 3}, 128, 59.5F, false}, {546, {-4, 5, 6}, 0, {}, true, odl::data::ItemMake{2, 1, {{7, 3}}}}};
     auto& creature = level.creatures.emplace_back();
     creature.object = 9;
     creature.position = {100, 0, -200};
@@ -82,6 +83,7 @@ SegmentState some_segment() {
     creature.action = 3;
     creature.lies_for = 4.5F;
     creature.holds = {12, 81};
+    creature.shield_condition = 0;
     creature.hides = true;
     creature.behaviour = {12, true, true, true, true};
     auto& script = creature.script.emplace();
@@ -114,6 +116,14 @@ Save some_save() {
     save.flags = {{0, 3, 1}, {63, 255, -2}};
     save.segments = {some_segment(), {}};
     return save;
+}
+
+int count_of(std::string_view text, std::string_view part) {
+    int count = 0;
+    for (auto at = text.find(part); at != std::string_view::npos; at = text.find(part, at + 1)) {
+        ++count;
+    }
+    return count;
 }
 
 SegmentTable two_levels() {
@@ -164,6 +174,11 @@ TEST_CASE("a saved game of this engine comes back from its JSON as it was") {
     CHECK(parsed(json) == save);
     CHECK(Save::read(std::as_bytes(std::span(json)), {}) == save);
     CHECK(parsed(Save().serialize()) == Save());
+
+    // The usual is left out, as in one from before there was any of it.
+    CHECK(count_of(json, "\"condition\"") == 1);
+    CHECK(count_of(json, "\"make\"") == 2);
+    CHECK(count_of(json, "\"shield_condition\"") == 1);
 
     // One that a later program of the same version adds to.
     json.insert(json.find('{') + 1, R"("fog": [1, 2], )");
@@ -293,8 +308,20 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     character.hit_points = 30;
     character.mana = 44;
     character.gold = 250;
-    character.carried = {{120, 1, false}, {165, 1, true}, {60, 3, false}};
+    character.carried = {{120, 1, false, 0}, {165, 1, true}, {60, 3, false}};
     CHECK(save.members[0].character == character);
+
+    // The Steam release has how they are made as well, but for one that has yet to be rolled.
+    auto steams = original(0, {500000, 0, 600000});
+    steams.release = SavedGame::Release::Steam;
+    steams.members[1].items = {{.number = 191, .condition = 125, .quality = 3, .grade = 5,
+                                .bonuses = {{{7, 25}, {3, 5}}}},
+                               {.number = 401, .condition = 200, .quality = 6, .grade = 3},
+                               {.number = 60, .count = 3}};
+    CHECK(Save::from_original(steams, table).members[0].character->carried ==
+          std::vector<Character::Carried>{{191, 1, false, 125, odl::data::ItemMake{3, 5, {{7, 25}, {3, 5}}}},
+                                          {401, 1, false, 200},
+                                          {60, 3, false}});
 
     // The footprint of the second and the third begins a cell before their origin, where the first ends.
     save = Save::from_original(original(7, {13.5F * 1024, -300, 21 * 1024}), table);

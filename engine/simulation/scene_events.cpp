@@ -362,7 +362,7 @@ bool SceneEvents::operate(SceneObjectId prop) {
         }
         outcome_.opened.push_back(prop);
         if (trap->treasure > 0) {
-            outcome_.treasures.push_back({prop, static_cast<std::size_t>(trap->treasure)});
+            outcome_.treasures.push_back({prop, static_cast<std::size_t>(trap->treasure), trap->level});
         }
     }
     const auto found = std::ranges::find_if(tables_.switches.switches, [&](const auto& candidate) {

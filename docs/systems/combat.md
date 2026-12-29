@@ -366,8 +366,16 @@ percent. It works here and never with a blow.
 
 - **Armour** wears half the times that it is struck, one piece of it: the torso 35 %, the
   legs, the shoulders and the helmet 15 each, the gloves 10, the boots and the belt 5.
-- **A shield** wears when the harm that it blocked is above its rating.
-- What has no durability left breaks. **Weapons never wear.**
+- **A shield** wears when the harm that it blocked is above its rating n. A random number below 2, one
+  below 3, and so on, n of them, come off the harm, down to 2 at the least. It loses a random number
+  below what is left.
+- Of a shield that has lost anything, with c left of its durability d, a number below d is drawn:
+  **it breaks** when that is d / 2 + c or more, and when nothing is left. So one that is not yet half
+  worn never does. It is gone from the arm and from the pack, or from the creature.
+- Harm of a type that the record of the shield resists by R percent wears it less by R / 2 + random
+  below R / 2 percent, and not at all from 100 on, in either release. A blow has no type.
+- What has no durability left breaks. **Weapons never wear.** Nor do the shields of bodies 25, 40, 43,
+  61, 63, 87 to 90, 149, 150 and 152, in either release.
 
 ## The Steam release
 
@@ -414,7 +422,9 @@ damage + 100 + 5 × Sneak %, and from behind + Backstab and + 25 + 10 × Backsta
 5. **Critical**: twice the harm, with 3 % and a seventh of the Dexterity.
 6. A creature's harm on a member × q above 1.
 7. **The shield**: blocked whole with 10 × (its condition / 10 + 1) %, a tenth of the condition in
-   percent; else with 40 + 10 × its rating %; else up to that share comes off.
+   percent; else with p = 40 + 10 × its rating %, 100 at the most; else p / 2 + random below
+   p / 2 percent comes off, and the rest goes on to the armour. A creature that answers the
+   blow (below) takes nothing of it.
 8. **Armour**: T / (1 + Ld / 10) / (1 + Q / 10) − G percent, from 0 to 75, with T the armour and
    the skill for its kind, changed by the accuracy of the weapon, and Q the quality of the
    pieces. When nothing came off, 1 less half the time.
@@ -422,7 +432,8 @@ damage + 100 + 5 × Sneak %, and from behind + Backstab and + 25 + 10 × Backsta
 The harm of spells and of what burns goes through the armour as well.
 
 **The armour of a member** (`004fae80`). T is the rating of the armour, the belt, the bracers
-and the shield that it wears, each less with its condition, and what the gear adds. **The
+and the shield that it wears, each less with its condition (`0041e920`): 1 + rating × what is
+left of it, the rating at the most and 0 when nothing is. What the gear adds comes on top. **The
 shield need not be raised for that.** T is taken times f (`0041e5a0`), from 0.25 to 1.5: 0.9,
 and for each piece whose skill n is one of the five of armour, 11 for cloth to 15 for plate,
 0.02 × (n − 10) × e more. With x the sum of the member's level in each of the five, divided by
@@ -465,6 +476,11 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
   lost: harm puts it off by up to 30 % of its time, then 20, then 10.
 - **Weapons wear** from level 5 on, and so does armour, which then gives less with its
   condition. At 0 a piece stays and does nothing.
+- **A shield** wears at any level (`00428f40`), by its rating n as its condition leaves it. For a member
+  with s levels in Shield n is n × (2 + (s − the grade of the shield) / 10), s at the most; it is 1
+  at the least. Nothing comes of harm that is not above a random number up to n. Then n random
+  numbers come off, below 2, 3, 3, 4, 4 and so on. When less than 2 is left, it wears one time in
+  two, as of 2. It loses a random number below what is left, and does not break.
 - The push is the same, by the harm before armour takes its share: a blow of which nothing is
   left pushes too.
 - **A creature** raises its shield by the same rule. It answers a blow that its shield blocked one
@@ -513,9 +529,6 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - Whether a held key presses the block button again and again, as a keyboard repeats a key.
   The command sets the bit of a press each time that it runs (`004156f0`); the mouse sets it
   once for a click.
-- In the Steam release, the quality of an item of a kit: the routine that gives one (`0052cf40`) sets it
-  to 1, or to 2 for an item whose lowest quality is above 2, when the item is of those that roll theirs.
-  What an item that is found rolls was not read.
 - In the Steam release, which nine of the twenty places for what is worn the quality and the skills of
   armour are read from (`0041e520`, `0041e5a0`): the first nine, with the torso, the belt, the legs and
   the boots among them. Whether bracers lie there was not read.
@@ -556,6 +569,10 @@ What counts so far:
   turn of where the member faces.
 - **The guard of a creature** (`odl::simulation::ActingCreature::raises_shield`), and its answer to
   a blow that it wards off.
+- **The wear of shields** (`odl::rules::Fights::condition_after`), of the member and of creatures, by the
+  rule of each release. One that breaks is no longer drawn, and one of the Steam release that is worn
+  lets its share through and is less armour. The [grade](treasure.md#how-a-find-is-made) of the
+  weapon and of the pieces counts there.
 - **The push** (`odl::rules::push_of` and `odl::simulation::Push`), of a member and of
   creatures, dead or alive. It wears off as in the game at 30 frames a second, whatever the
   frame rate is.
@@ -564,21 +581,20 @@ Not as in the game:
 
 - No status and no heraldry counts, and of the skills only those of armour in the Steam
   release. What a member wears adds nothing to its strike, its harm
-  and its wait, and a piece that asks for more than its wearer has takes nothing off. A
-  piece is of the lowest quality that its kind is made with, and of its whole condition.
+  and its wait, and a piece that asks for more than its wearer has takes nothing off. The
+  bonuses of a find add nothing.
 - A member strikes with the weapon for blows that it wears, or with its fists, in the row of
   its way of holding whichever way it moves: a row never gets to the blow that ends it, the
   second weapon of a pair deals none, and one that knows Kung Fu has fists like any other.
-  The style of a blow adds its reach and nothing else, and there is no killing blow and no
-  wear.
+  The style of a blow adds its reach and nothing else, and there is no killing blow.
 - What a hit may add shows and does nothing: a weapon that burns has the flames of it, and
   leaves no burn.
 - A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
   stops where there is no floor within a step. The first creature of a level pushes like any
   other, and monster 744 is not pushed when it dies.
 - A member cannot put a weapon on or take it off, and shoots and throws nothing.
-- A blow that a shield blocks wears nothing. A shield is of its whole condition, so that in the
-  Steam release it blocks every blow and lets no share of one through. No spell shields.
+- Armour does not wear, nor do the weapons of the Steam release, and one that is worn does as much as
+  a whole one. Nothing repairs a shield. No spell shields.
 - One with a bow stands as any other does in a fight: no member holds a bow yet.
 - The guard of the Steam release stays up without a break, where the game takes it down and
   puts it up again every second or two.

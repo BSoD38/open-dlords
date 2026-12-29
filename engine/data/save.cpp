@@ -1,5 +1,6 @@
 #include "engine/data/save.h"
 
+#include "engine/data/item_table.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/text.h"
 
@@ -79,7 +80,42 @@ std::size_t one_of(const Json& number, std::size_t count, const char* what) {
 } // namespace
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Save::Flag, segment, number, value)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Carried, item, amount, worn)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ItemMake::Bonus, kind, amount)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ItemMake, quality, grade, bonuses)
+
+namespace {
+
+template <typename Value>
+void write_if_any(Json& json, const char* key, const std::optional<Value>& value) {
+    if (value) {
+        json[key] = *value;
+    }
+}
+
+template <typename Value>
+void read_if_any(const Json& json, const char* key, std::optional<Value>& value) {
+    const auto found = json.find(key);
+    value = found != json.end() ? std::optional(found->get<Value>()) : std::nullopt;
+}
+
+} // namespace
+
+void to_json(Json& json, const Character::Carried& carried) {
+    json["item"] = carried.item;
+    json["amount"] = carried.amount;
+    json["worn"] = carried.worn;
+    write_if_any(json, "condition", carried.condition);
+    write_if_any(json, "make", carried.make);
+}
+
+void from_json(const Json& json, Character::Carried& carried) {
+    json.at("item").get_to(carried.item);
+    json.at("amount").get_to(carried.amount);
+    json.at("worn").get_to(carried.worn);
+    read_if_any(json, "condition", carried.condition);
+    read_if_any(json, "make", carried.make);
+}
+
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Topic, word, asked)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Behaviour, mode, stays_awake_in_place, has_target, provoked, ignores)
@@ -93,10 +129,28 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, gr
                                                 offered, awaits, read, done, asked, keyword, in_parts, lines,
                                                 shown_quest)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
-                                                holds, hides, behaviour, script)
+                                                holds, shield_condition, hides, behaviour, script)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Door, door, position, left)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Waypoint, id, shut)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Dropped, item, position, heading, seconds_left, stars)
+
+void to_json(Json& json, const LevelState::Dropped& dropped) {
+    json["item"] = dropped.item;
+    json["position"] = dropped.position;
+    json["heading"] = dropped.heading;
+    json["seconds_left"] = dropped.seconds_left;
+    json["stars"] = dropped.stars;
+    write_if_any(json, "make", dropped.make);
+}
+
+void from_json(const Json& json, LevelState::Dropped& dropped) {
+    json.at("item").get_to(dropped.item);
+    json.at("position").get_to(dropped.position);
+    json.at("heading").get_to(dropped.heading);
+    json.at("seconds_left").get_to(dropped.seconds_left);
+    json.at("stars").get_to(dropped.stars);
+    read_if_any(json, "make", dropped.make);
+}
+
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures, broken, taken, dropped)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_seen, arguments)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Area, number, active, inside)
@@ -225,10 +279,20 @@ Json json_of(const std::vector<SegmentState>& segments) {
     return json;
 }
 
+ItemMake make_of(const formats::SavedGame::Item& item) {
+    ItemMake make{item.quality, item.grade, {}};
+    for (const auto& [kind, amount] : item.bonuses) {
+        if (kind != 0) {
+            make.bonuses.push_back({kind, amount});
+        }
+    }
+    return make;
+}
+
 // shortcut: without the skills, the heraldries, the quests and what the characters know of the
 // member, which the reader of the original's saved games passes over; read them there once a game
 // of the original is to go on where it was.
-Character character_of(const formats::SavedGame::Member& member) {
+Character character_of(const formats::SavedGame::Member& member, bool steam_release) {
     Character character;
     character.name = formats::utf8_of(member.name);
     character.race = static_cast<std::uint8_t>(
@@ -245,8 +309,18 @@ Character character_of(const formats::SavedGame::Member& member) {
     character.mana = member.mana;
     character.gold = member.gold;
     for (const auto& item : member.items) {
-        character.carried.push_back(
-            {item.number, std::max(item.count, 1), (item.flags & formats::SavedGame::Item::worn) != 0});
+        auto& carried = character.carried.emplace_back();
+        carried.item = item.number;
+        carried.amount = std::max(item.count, 1);
+        carried.worn = (item.flags & formats::SavedGame::Item::worn) != 0;
+        // One that counts never wears, and is as its record says.
+        if (item.count > 0) {
+            continue;
+        }
+        carried.condition = item.condition;
+        if (steam_release && item.quality != ItemRecord::rolled_quality) {
+            carried.make = make_of(item);
+        }
     }
     return character;
 }
@@ -316,7 +390,7 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
         position.z -= static_cast<float>(on->z) * SegmentLevel::cell_size;
     }
     save.members = {{position, std::fmod(member->heading, float{SegmentArrival::heading_units_per_turn}),
-                     character_of(*member)}};
+                     character_of(*member, save.steam_release)}};
     if (!is_somewhere(save.members.front())) {
         throw formats::FormatError("saved game: its members are nowhere");
     }

@@ -96,7 +96,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `attribute_points`, `mana` | Of the Steam release, 0 in the Collector's Edition |
 | `hit_points`, `gold` | |
 | `under_water_for` | The seconds for which it has [held its breath](../systems/statuses.md#under-water). 0 in a file without the key |
-| `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn |
+| `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn. One that has worn has `condition`, what is left of its durability, and one that is not made as its record says has `make`: its `quality`, its `grade` and its `bonuses`, each with its [kind](item-table.md#item-instances) and its amount |
 | `quests` | The values that are not 0, of 256 |
 | `acquaintances` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
 
@@ -125,10 +125,10 @@ not as the tables have them are there.
 |---|---|
 | `doors` | Those that are not shut: how far each is open, and how far it still goes if it stops before its end |
 | `waypoints` | Those at a door that are not as with every door shut |
-| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave) |
+| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone, and `holds`, the numbers of the [items on its body](../systems/treasure.md#what-the-dead-leave). One whose shield has worn has `shield_condition`, 0 for one that broke |
 | `broken` | The [props in pieces](../systems/prop-animation.md#a-prop-that-breaks), by their numbers among the objects |
 | `taken` | The items placed there that somebody has picked up, likewise |
-| `dropped` | What a prop or a creature has [dropped](../systems/treasure.md#how-long-an-item-lies-there): the number of the item, its place and heading, the seconds until it is gone for one that does not stay, and whether stars rise from it |
+| `dropped` | What a prop or a creature has [dropped](../systems/treasure.md#how-long-an-item-lies-there): the number of the item, its place and heading, the seconds until it is gone for one that does not stay, whether stars rise from it, and its `make` as of one that is carried |
 
 A record, a door, a creature, a prop or an item that the game's files do not have is passed over. A
 creature or an item that is nowhere near the world is refused.
@@ -158,10 +158,10 @@ time of the day; and the state flags. The level is the first of the segment
 
 Of the member's sheet it takes the name, the race and the sex, the classes, the attributes
 without gear, the level, the experience, the points, the hit points, the mana, the gold and
-what it carries. Its skills, heraldries and quests, and what the characters know of it, are
-left out: [the reader](saved-games.md) does not give them yet, so a game of the original does
-not go on with its quests where they were. The other members and what became of the segments
-are left out too.
+what it carries, with the condition and the make of each. Its skills, heraldries and quests,
+and what the characters know of it, are left out: [the reader](saved-games.md) does not give
+them yet, so a game of the original does not go on with its quests where they were. The other
+members and what became of the segments are left out too.
 
 A game in segments 1 to 3 is refused. They are terrain with coordinates of their own, and the
 engine has segment 0 alone.

@@ -297,7 +297,7 @@ void OverworldScene::show_items_of(std::uint32_t block) {
 
 void OverworldScene::show_dropped_items() {
     std::vector<terrain::SceneryProp> dropped;
-    for (const auto& [id, item, seconds_left] : simulation_->items().all()) {
+    for (const auto& [id, item, seconds_left, make] : simulation_->items().all()) {
         if (item.object != 0) {
             continue;
         }
@@ -459,12 +459,9 @@ void OverworldScene::show_inhabitants(const glm::dvec3& camera) {
             if (!actor.is_seen()) {
                 std::fill_n(monster.transform.begin(), 12, 0.0F);
             }
-            if (actor.life.dead()) {
-                for (auto& piece : monsters.pieces) {
-                    if (piece.monster == *inhabitant.monster && piece.bone &&
-                        simulation_->has_let_fall(actor, piece.model)) {
-                        piece.scale_relative_to_body = 0.0F;
-                    }
+            for (auto& piece : monsters.pieces) {
+                if (piece.monster == *inhabitant.monster && piece.bone && simulation_->has_lost(actor, piece.model)) {
+                    piece.scale_relative_to_body = 0.0F;
                 }
             }
             if (playing == nullptr || distance_to(actor.creature.position, camera) > view_distance) {
@@ -502,6 +499,7 @@ void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float hea
         throw std::runtime_error("the game has no body " + std::to_string(body));
     }
     std::vector<terrain::WornPiece> pieces;
+    std::vector<std::uint16_t> items;
     for (const auto& attachment : level::attachments_of_member(number, dress, gear)) {
         const auto bone =
             attachment.socket ? drawable->bone_of(tables_.attachments.sockets[*attachment.socket]) : std::nullopt;
@@ -512,6 +510,7 @@ void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float hea
         }
         // Numbers of its own, which no block gives a model.
         const auto own_number = leaders_body - pieces.size();
+        items.push_back(simulation::item_it_can_lose(attachment, dress.worn));
         scenery_.set_item_model(own_number, std::move(*model));
         pieces.push_back({0, own_number, bone,
                           model::size_against_body(tables_.item_models.find(attachment.model)->scale,
@@ -521,6 +520,7 @@ void OverworldScene::lead(std::size_t body, const formats::Vec3& feet, float hea
     cast.add(member);
     auto& leader = leader_.emplace();
     leader.pieces = std::move(pieces);
+    leader.items = std::move(items);
     leader.animations = cast.animations(body, drawable->models.front());
     const auto transform = level::transform_of(member.drawn(), tables_.bodies);
     if (const auto sphere = level::bounding_sphere_of(*drawable, drawable->initial_pose(), transform)) {
@@ -539,6 +539,11 @@ void OverworldScene::show_leader() {
         return;
     }
     const auto& member = *simulation_->leader();
+    for (std::size_t i = 0; i < leader_->pieces.size(); ++i) {
+        if (member.has_lost(leader_->items[i])) {
+            leader_->pieces[i].scale_relative_to_body = 0.0F;
+        }
+    }
     place(leader_->shown, member.drawn(), leader_->centre);
     leader_->pose =
         model::pose_at(scenery_.body(leaders_body), leader_->animations, member.playing(), seconds_);

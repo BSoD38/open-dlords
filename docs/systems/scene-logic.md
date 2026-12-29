@@ -417,7 +417,7 @@ same but for the first two of these points. What differs:
 - **The levels of the records.** 105 of the 398 trap records have another level in the
   Steam release, 99 of them a lower one.
 - **The treasure** dropped beside the prop is given the level of the record as well
-  (`0056eaa0`). What it does with it was not read.
+  (`0056eaa0`), and [is made the better by it](treasure.md#how-a-find-is-made).
 - **Who rides a lift.** For a door that slides, both look for what stands on it with a probe
   down from the feet, 4 level units long. The Steam release does otherwise for a door that
   slides up and down: its probe starts 1 level unit above the feet and reaches 32 below

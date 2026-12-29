@@ -5,6 +5,7 @@
 
 #include "engine/rules/collectors_rules.h"
 #include "engine/rules/fight.h"
+#include "engine/rules/item_quality.h"
 #include "engine/rules/making.h"
 #include "engine/rules/steam_rules.h"
 #include "engine/rules/treasure.h"
@@ -210,7 +211,7 @@ TEST_CASE("a creature that wards a blow off answers it now and then, by the rule
     };
     CHECK(about(answers(false, Blow::End::Blocked), 3000));
     CHECK(about(answers(false, Blow::End::Parried), 3000));
-    CHECK(about(answers(true, Blow::End::Blocked), 3000));
+    CHECK(answers(true, Blow::End::Blocked) == 0);
     for (const auto end : {Blow::End::Missed, Blow::End::Parried, Blow::End::Dodged}) {
         CHECK(about(answers(true, end), 2000));
     }
@@ -571,6 +572,22 @@ TEST_CASE("a shield wards off every blow that gets to one who holds its guard up
         behind_it.guards = false;
         CHECK(tally(fights, creature, sword, behind_it).of(End::Blocked) == 0);
     }
+    // Of the Steam release a creature strikes back at once of every other blow at its shield.
+    odl::rules::Fighter shielded;
+    shielded.shield = 1;
+    shielded.guards = true;
+    const odl::rules::Fights steams(true);
+    std::minstd_rand random(1);
+    int blocks = 0;
+    int answers = 0;
+    for (int i = 0; i < 6000; ++i) {
+        const auto blow = steams.blow(member, sword, shielded, random);
+        blocks += blow.end == End::Blocked ? 1 : 0;
+        answers += steams.answers_at_once(blow, random) && blow.end == End::Blocked ? 1 : 0;
+    }
+    CHECK(blocks > 3000);
+    CHECK(about(answers, blocks / 2));
+
     // The guard of the Collector's Edition comes down after one to two seconds; that of the Steam release stays
     // for as long as the button is held, and the steps behind it play faster.
     const auto collectors = odl::rules::Fights(false).guard();
@@ -1159,4 +1176,259 @@ TEST_CASE("a member gets a whole stack or a whole purse, and with Alchemy more o
     CHECK(most_and_least(false).first == 1);
     CHECK(most_and_least(false).second > 2);
     CHECK(most_and_least(true) == std::pair(1, 1));
+}
+
+TEST_CASE("an item that somebody finds is made the better the higher the level of what held it") {
+    using odl::data::ItemMake;
+    using odl::data::ItemRecord;
+    std::minstd_rand random(1);
+    ItemRecord item;
+    item.category = ItemRecord::Weapon;
+    CHECK(!odl::rules::rolled_make(item, 5, random));
+    item.quality = ItemRecord::rolled_quality;
+    const auto rolled = [&](int level) {
+        std::map<int, int> qualities;
+        for (int i = 0; i < 10000; ++i) {
+            const auto make = odl::rules::rolled_make(item, level, random);
+            REQUIRE(make);
+            ++qualities[make->quality];
+        }
+        return qualities;
+    };
+    auto low = rolled(1);
+    CHECK(about(low[1], 9500));
+    CHECK(about(low[2], 500));
+    CHECK(low.size() == 2);
+    auto next = rolled(2);
+    CHECK(about(next[2], 900));
+    CHECK(about(next[3], 100));
+    // One in ten keeps the level 10 and is of the better ones; the rest falls to 7, 8 or 9, of which as many
+    // are as twice the level and 5 more go beyond what the ten leave.
+    auto high = rolled(99);
+    CHECK(about(high[1], 7110));
+    CHECK(about(high[2], 790));
+    CHECK(about(high[3], 1932));
+    CHECK(about(high[4], 155));
+    CHECK(high[5] > 0);
+
+    item.lowest_rolled_quality = 2;
+    CHECK(rolled(1).contains(1) == false);
+    item.lowest_rolled_quality = 0;
+
+    const auto is_attribute = [](const ItemMake::Bonus& bonus) { return bonus.kind >= 1 && bonus.kind <= 5; };
+    const auto is_of_gear = [](const ItemMake::Bonus& bonus) {
+        return bonus.kind >= 8 && bonus.kind <= 14 && bonus.kind != 12;
+    };
+    const auto is_resistance = [](const ItemMake::Bonus& bonus) { return bonus.kind >= 15 && bonus.kind <= 20; };
+    for (const auto category : {ItemRecord::Weapon, ItemRecord::Armour}) {
+        CAPTURE(category);
+        item.category = category;
+        const bool weapon = category == ItemRecord::Weapon;
+        std::set<std::vector<int>> mixes;
+        for (int i = 0; i < 20000; ++i) {
+            const int level = 1 + i % 10;
+            const auto make = *odl::rules::rolled_make(item, level, random);
+            const auto& bonuses = make.bonuses;
+            if (make.quality == 1) {
+                CHECK(make == ItemMake{});
+                continue;
+            }
+            CHECK(make.grade >= 1);
+            CHECK(make.grade <= level);
+            const int times = std::max(make.quality - 2, 1);
+            REQUIRE(!bonuses.empty());
+            CHECK(bonuses[0].kind == (weapon ? 12 : 7));
+            CHECK(bonuses[0].amount == (weapon              ? (make.grade + 1) * times
+                                        : make.quality == 2 ? 3 * make.grade
+                                                            : 5 * make.grade * times));
+            CHECK((bonuses.size() == 1) == (make.quality == 2));
+            std::vector<int> mix(3);
+            std::set<int> kinds;
+            for (const auto& bonus : bonuses) {
+                kinds.insert(bonus.kind);
+                mix[0] += is_attribute(bonus) ? 1 : 0;
+                mix[1] += is_of_gear(bonus) ? 1 : 0;
+                mix[2] += is_resistance(bonus) ? 1 : 0;
+                CHECK((&bonus == bonuses.data() || bonus.amount == make.grade * times));
+            }
+            CHECK(kinds.size() == bonuses.size());
+            CHECK(mix[0] + mix[1] + mix[2] + 1 == static_cast<int>(bonuses.size()));
+            if (make.quality > 2) {
+                mixes.insert(mix);
+                CHECK((make.grade > 3 || mix == std::vector{1, 0, 0}));
+                CHECK((make.grade != 4 || mix == std::vector{1, 1, 0}));
+            }
+        }
+        auto all = std::set<std::vector<int>>{{1, 0, 0}, {1, 1, 0}, {2, 1, 0}};
+        if (!weapon) {
+            all.insert({2, 0, 1});
+        }
+        CHECK(mixes == all);
+    }
+
+    std::set<int> levels;
+    for (int i = 0; i < 100; ++i) {
+        levels.insert(odl::rules::level_of_remains(24, random));
+        CHECK(odl::rules::level_of_remains(1, random) == 1);
+    }
+    CHECK(levels == std::set{3, 4, 5});
+}
+
+TEST_CASE("the kit of a member is made as its records say, and the grade of an item counts in a fight") {
+    using odl::data::ItemMake;
+    odl::data::ItemRecord item;
+    CHECK(!odl::rules::make_in_a_kit(item));
+    item.quality = odl::data::ItemRecord::rolled_quality;
+    CHECK(odl::rules::make_in_a_kit(item) == ItemMake{0, 1, {}});
+    item.lowest_rolled_quality = 2;
+    CHECK(odl::rules::make_in_a_kit(item) == ItemMake{2, 1, {}});
+    item.lowest_rolled_quality = 3;
+    CHECK(odl::rules::make_in_a_kit(item) == ItemMake{3, 2, {}});
+
+    CHECK(odl::rules::grade_of(item, std::nullopt) == 3);
+    CHECK(odl::rules::grade_of(item, ItemMake{1, 0, {}}) == 1);
+    CHECK(odl::rules::Fights(true).weapon(item, ItemMake{4, 7, {}}).quality == 7);
+    CHECK(odl::rules::Fights(false).weapon(item, ItemMake{4, 7, {}}).quality == 1);
+}
+
+TEST_CASE("what is left of an item takes its share of the rating") {
+    odl::data::ItemRecord item;
+    CHECK(odl::rules::percent_left(item, 0) == 100.0F);
+    item.durability = 40;
+    CHECK(odl::rules::percent_left(item, std::nullopt) == 100.0F);
+    CHECK(odl::rules::percent_left(item, 10) == 25.0F);
+    CHECK(odl::rules::percent_left(item, 90) == 100.0F);
+    CHECK(odl::rules::percent_left(item, -3) == 0.0F);
+    item.flags = odl::data::ItemRecord::NeverWears;
+    CHECK(odl::rules::percent_left(item, 10) == 100.0F);
+
+    CHECK(odl::rules::worn_rating(8, 100.0F) == 8);
+    CHECK(odl::rules::worn_rating(8, 50.0F) == 5);
+    CHECK(odl::rules::worn_rating(8, 1.0F) == 1);
+    CHECK(odl::rules::worn_rating(8, 0.0F) == 0);
+    CHECK(odl::rules::worn_rating(0, 100.0F) == 0);
+}
+
+TEST_CASE("a shield wears of the blows at it that are harder than it is, and breaks in the Collector's Edition") {
+    using odl::rules::Blow;
+    using odl::rules::Fights;
+    odl::data::ItemRecord shield;
+    shield.category = odl::data::ItemRecord::Shield;
+    shield.armour = 4;
+    shield.durability = 100;
+    std::minstd_rand random(1);
+    struct Left {
+        std::int32_t least = 1000;
+        std::int32_t most = 0;
+        int untouched = 0;
+        int broken = 0;
+    };
+    const auto after = [&](bool steam, int harm, std::int32_t condition, std::optional<int> skill = std::nullopt) {
+        Left left;
+        for (int i = 0; i < 10000; ++i) {
+            const auto now = Fights(steam).condition_after({Blow::End::Blocked, 0, harm, harm},
+                                                           {shield, condition, skill}, random);
+            left.least = std::min(left.least, now);
+            left.most = std::max(left.most, now);
+            left.untouched += now == condition ? 1 : 0;
+            left.broken += now == 0 ? 1 : 0;
+        }
+        return left;
+    };
+    // The Collector's Edition: up to the rating nothing. Beyond it the shield takes 0 to 10 off and wears by
+    // less than what is left, which counts for 2 at the least.
+    CHECK(after(false, 4, 100).untouched == 10000);
+    CHECK(about(after(false, 5, 100).untouched, 4767));
+    const auto hard = after(false, 20, 100);
+    CHECK(hard.least == 100 - 19);
+    CHECK(hard.most == 100);
+    CHECK(hard.broken == 0);
+    // Of 100 points 20 are left: it breaks unless a number of the hundred is below 70 less what it loses.
+    const auto weak = after(false, 5, 20);
+    CHECK(weak.untouched > 4500);
+    CHECK(about(weak.broken, (10000 - weak.untouched) * 31 / 100));
+    CHECK(after(false, 200, 20).broken > 9000);
+
+    // The Steam release: never broken, and the better for a member that knows shields.
+    const auto worn = after(true, 200, 20);
+    CHECK(worn.broken > 8000);
+    CHECK(worn.least == 0);
+    CHECK(after(true, 1, 100).untouched == 10000);
+    CHECK(after(true, 20, 100, 0).untouched < after(true, 20, 100, 60).untouched);
+    CHECK(after(true, 20, 100).most == 100);
+
+    CHECK(Fights(true).condition_after({Blow::End::Hit, 9, 9}, {shield, 50}, random) == 50);
+    shield.flags = odl::data::ItemRecord::NeverWears;
+    CHECK(after(false, 200, 20).untouched == 10000);
+    CHECK(odl::rules::wears_out_its_shield(30));
+    CHECK(!odl::rules::wears_out_its_shield(63));
+}
+
+TEST_CASE("a worn shield of the Steam release lets a share of some blows through, and is less armour") {
+    using End = odl::rules::Blow::End;
+    const odl::rules::Fights fights(true);
+    odl::rules::Fighter creature;
+    creature.dexterity = 1000;
+    creature.level = 1;
+    odl::rules::Fighter member;
+    member.member = true;
+    member.shield = 2;
+    member.guards = true;
+    const odl::rules::Weapon club{{0, 0, 1000}, 0, 1};
+    CHECK(tally(fights, creature, club, member).of(End::Hit) == 0);
+    // Half of it is left: 60 of a hundred stay out at once, and 60 of the rest; 30 to 59 percent come off.
+    member.shield_left = 50.0F;
+    const auto half = tally(fights, creature, club, member);
+    const int met = half.of(End::Hit) + half.of(End::Blocked);
+    CHECK(about(half.of(End::Hit), met * 16 / 100));
+    CHECK(half.least >= 400);
+    CHECK(half.most <= 1750 * 7 / 10);
+    // Nothing is left of it: nothing comes off.
+    member.shield_left = 0.0F;
+    const auto none = tally(fights, creature, club, member);
+    CHECK(about(none.of(End::Hit), (none.of(End::Hit) + none.of(End::Blocked)) * 9 / 10));
+    CHECK(none.least == static_cast<int>((1000 - 1) * 1.25) - 1);
+    std::minstd_rand random(1);
+    for (int i = 0; i < 100; ++i) {
+        const auto blow = fights.blow(creature, club, member, random);
+        CHECK(blow.meets_shield() == (blow.end == End::Hit || blow.end == End::Blocked));
+        CHECK(blow.throws_sparks() == blow.meets_shield());
+    }
+}
+
+TEST_CASE("the shield of a member wears on its arm, and is gone once it breaks") {
+    using odl::data::Character;
+    using odl::data::ItemRecord;
+    odl::data::ItemTable items;
+    items.items.resize(2);
+    for (auto& item : items.items) {
+        item.category = ItemRecord::Shield;
+        item.armour = 3;
+        item.durability = 30;
+    }
+    items.items[0].category = ItemRecord::Armour;
+    const odl::rules::Blow blow{odl::rules::Blow::End::Blocked, 0, 40, 40};
+    const std::vector<Character::Carried> with_one{{2, 1, false}, {1, 1, true}, {2, 1, true}};
+    std::minstd_rand random(1);
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        const odl::rules::Fights fights(steam);
+        Character member;
+        member.carried = with_one;
+        fights.wear_shield(member, items, {odl::rules::Blow::End::Hit, 40, 40}, random);
+        CHECK(member.carried == with_one);
+        int blows = 0;
+        while (member.carried.size() == 3 && member.carried[2].condition != 0 && blows < 1000) {
+            fights.wear_shield(member, items, blow, random);
+            ++blows;
+        }
+        CHECK(blows > 1);
+        CHECK(blows < 1000);
+        CHECK(member.carried[0] == with_one[0]);
+        CHECK(member.carried[1] == with_one[1]);
+        CHECK(member.wears(2) == steam);
+        CHECK(fights.member(member, items).shield == (steam ? 3 : 0));
+        CHECK(fights.member(member, items).armour == 3);
+        CHECK(fights.member(member, items).shield_left == (steam ? 0.0F : 100.0F));
+    }
 }

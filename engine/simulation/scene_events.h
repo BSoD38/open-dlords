@@ -87,10 +87,12 @@ public:
 
         bool operator==(const Journey&) const = default;
     };
-    // The treasure that comes out of a prop that a member has opened: a record of D6TREAS.DAT.
+    // The treasure that comes out of a prop that a member has opened: a record of D6TREAS.DAT, and the level
+    // of what kept it shut.
     struct Treasure {
         formats::SceneObjectId prop;
         std::size_t record = 0;
+        int level = 0;
 
         bool operator==(const Treasure&) const = default;
     };

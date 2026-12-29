@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/data/character_rules.h"
+#include "engine/data/item_make.h"
 #include "engine/formats/text.h"
 
 #include <algorithm>
@@ -8,8 +9,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace odl::data {
@@ -25,6 +28,10 @@ struct Character {
         std::int32_t item = 0;
         std::int32_t amount = 1;
         bool worn = false;
+        // What is left of the durability of its record: nothing for all of it.
+        std::optional<std::int32_t> condition{};
+        // Nothing for one that is made as its record says.
+        std::optional<ItemMake> make{};
 
         bool operator==(const Carried&) const = default;
     };
@@ -75,14 +82,19 @@ struct Character {
     bool carries(std::int32_t item) const {
         return std::ranges::find(carried, item, &Carried::item) != carried.end();
     }
-    // More of an item, with those of it that are not worn.
-    void give(std::int32_t item, std::int32_t amount = 1) {
-        const auto same =
-            std::ranges::find_if(carried, [&](const Carried& each) { return each.item == item && !each.worn; });
+    bool wears(std::int32_t item) const {
+        return std::ranges::any_of(carried, [&](const Carried& each) { return each.item == item && each.worn; });
+    }
+    // More of an item, with those of it that are the same and not worn.
+    void give(std::int32_t item, std::int32_t amount = 1, std::optional<ItemMake> make = std::nullopt) {
+        const Carried given{item, amount, false, std::nullopt, std::move(make)};
+        const auto same = std::ranges::find_if(carried, [&](const Carried& each) {
+            return each.item == given.item && !each.worn && !each.condition && each.make == given.make;
+        });
         if (same != carried.end()) {
             same->amount += amount;
         } else {
-            carried.push_back({item, amount});
+            carried.push_back(given);
         }
     }
     // One less, if it has any.

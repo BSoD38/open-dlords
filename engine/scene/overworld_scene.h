@@ -173,6 +173,8 @@ private:
         model::Pose pose{};
         // What it holds and wears at a bone.
         std::vector<terrain::WornPiece> pieces;
+        // Of each, the item for `PartyMember::has_lost`.
+        std::vector<std::uint16_t> items;
     };
 
     std::optional<terrain::ScenerySource> scenery_source(const assets::ModelLibrary* models,

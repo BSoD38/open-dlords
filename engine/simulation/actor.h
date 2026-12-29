@@ -41,9 +41,11 @@ public:
     void update(float seconds, double now, const Paths& paths, std::int32_t level, WorldFlags& flags,
                 const std::optional<Member>& member);
 
-    // Has it fight by the rules of a release, with the item that it fights with: null for none.
+    // Has it fight by the rules of a release, with the item that it fights with: null for none. The items
+    // have to outlive it.
     // shortcut: only one with a weapon for blows strikes; have the others shoot and throw.
-    void arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon);
+    void arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon,
+             const data::ItemTable& items);
     // What a saved game has of it, and how it goes on from there: once it is armed, and before it starts.
     data::CreatureState state() const;
     void resume(const data::CreatureState& was);
@@ -58,6 +60,7 @@ public:
     const rules::Fighter& fighter() const { return fighter_; }
     // The kind of the effect that its blows show on whom they meet.
     std::optional<std::uint8_t> hit_effect() const { return hit_effect_; }
+    int level() const { return fighter_.level; }
     // What its death is worth to those who brought it about.
     std::int32_t worth() const { return worth_; }
     // The first record of its treasure.
@@ -90,6 +93,7 @@ public:
 
 private:
     void lose(std::int32_t hit_points);
+    void wear_shield(std::int32_t condition);
 
     const data::ActionTable* actions_;
     const model::AnimationSet* animations_;
@@ -112,6 +116,10 @@ private:
     rules::Fights rules_{false};
     rules::Fighter fighter_;
     rules::Weapon weapon_;
+    // Null without one, and for one that never wears.
+    const data::ItemRecord* shield_ = nullptr;
+    std::uint16_t shield_item_ = 0;
+    std::optional<std::int32_t> shield_condition_;
     std::optional<std::uint8_t> hit_effect_;
     // The seconds until it can be crushed again, and until it is over the harm done to it last.
     float until_crushed_again_ = 0;

@@ -44,6 +44,7 @@ private:
     void show_asides(const Play& play) const;
     void show_hit_points(const Play& play) const;
 
+    const odl::data::ItemTable* item_table_;
     // In UTF-8, by their numbers in the game's files.
     Names strings_;
     Names items_;

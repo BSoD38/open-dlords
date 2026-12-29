@@ -157,7 +157,8 @@ public:
         const std::size_t monster = scene_.objects_.size() - 1;
         start(std::nullopt, monster);
         std::size_t pieces_skipped = 0;
-        for (const auto& attachment : level::attachments_of_member(number, dress, gear)) {
+        for (auto attachment : level::attachments_of_member(number, dress, gear)) {
+            attachment.item = simulation::item_it_can_lose(attachment, dress.worn);
             pieces_skipped += add_piece(attachment, creature, *body, monster, true) ? 0 : 1;
         }
         report(pieces_skipped, "pieces of what the member wears left out");
@@ -314,7 +315,7 @@ private:
         scene_.pieces_.push_back({monster, *model, bone,
                                   model::size_against_body(tables_.item_models.find(attachment.model)->scale,
                                                            tables_.bodies.body(creature.body).model.scale),
-                                  attachment.model});
+                                  attachment.model, attachment.item});
         return true;
     }
 
@@ -443,7 +444,7 @@ void LevelScene::show_items() {
     const auto shown_before = std::exchange(shown_items_, {});
     objects_.resize(first_item_);
     lit_objects_.resize(first_item_);
-    for (const auto& [id, item, seconds_left] : simulation_->items().all()) {
+    for (const auto& [id, item, seconds_left, make] : simulation_->items().all()) {
         const auto model = item_model(item.model);
         if (!model) {
             continue;
@@ -624,7 +625,7 @@ void LevelScene::draw_objects(VkCommandBuffer commands, VkExtent2D extent, const
         }
     }
     for (const auto& piece : pieces_) {
-        if (dressed && visible[piece.monster] && !piece.fallen) {
+        if (dressed && visible[piece.monster] && !piece.lost) {
             drawn_.push_back(worn_by(objects_[piece.monster], piece));
         }
     }
@@ -876,11 +877,10 @@ void LevelScene::place(const ActingMonster& monster) {
     const auto creature = actor != nullptr ? actor->creature : simulation_->leader()->drawn();
     const auto transform = glm::make_mat4(level::transform_of(creature, tables_->bodies).data());
     objects_[monster.object].transform = transform;
-    if (actor != nullptr && actor->life.dead()) {
-        for (auto& piece : pieces_) {
-            if (piece.monster == monster.object && piece.bone) {
-                piece.fallen = simulation_->has_let_fall(*actor, piece.item_model);
-            }
+    for (auto& piece : pieces_) {
+        if (piece.monster == monster.object && piece.bone) {
+            piece.lost = actor != nullptr ? simulation_->has_lost(*actor, piece.item_model)
+                                          : simulation_->leader()->has_lost(piece.item);
         }
     }
     auto& object = lit_objects_[monster.object];

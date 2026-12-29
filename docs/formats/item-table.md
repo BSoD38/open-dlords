@@ -391,13 +391,15 @@ places for them, and [a saved game](saved-games.md) holds them as they are.
 | 0x0C | float | Time towards the next charge of an item that recharges |
 | 0x10 | 4 bytes | 1.5C: not read. Steam: i32, how long the item's cooldown is |
 | 0x14 | i32 | Steam: what is left of the cooldown |
-| 0x18 | u16 | Steam: quality, from 0xCE. An item whose quality there is 6 rolls its own |
-| 0x1A | i16 | Steam: from 0xD0. A number above 1 multiplies the harm and the price |
+| 0x18 | u16 | Steam: quality, from 0xCE. An item whose quality there is 6 [rolls its own](../systems/treasure.md#how-a-find-is-made) |
+| 0x1A | i16 | Steam: its grade, from 0xD0. A number above 1 multiplies the harm and the price |
 | 0x1C | 5 × i16 | Steam: kinds of up to five bonuses, from 0xD2 |
 | 0x26 | 5 × i16 | Steam: their amounts, from 0xDC |
 
 The kinds of bonus (`004fae80`) are 1 to 6 for the attributes, 7 armour, 8 parry, 9 strike, 10
-and up the numbers that [gear adds](../systems/character-growth.md).
+critical blows, 11 the attack delay, 12 the harm of that weapon in percent, 13 power, 14
+influence, and 15 to 20 the resistances against magic, fire, ice, poison, being turned to stone
+and gas. No record of the table has any: the items roll them.
 
 When a player character receives a weapon, armour, shield, jewellery or key of which they
 already hold a copy, the new one is marked as a duplicate (`1.5C` `0044bdb0`). Duplicates are

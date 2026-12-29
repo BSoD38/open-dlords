@@ -14,8 +14,9 @@ void LyingItems::place(std::span<const level::LyingItem> items) {
     ++changes_;
 }
 
-void LyingItems::drop(const level::LyingItem& item, std::optional<float> seconds_left) {
-    items_.push_back({next_id_++, item, seconds_left});
+void LyingItems::drop(const level::LyingItem& item, std::optional<float> seconds_left,
+                      std::optional<data::ItemMake> make) {
+    items_.push_back({next_id_++, item, seconds_left, std::move(make)});
     ++changes_;
 }
 
@@ -24,15 +25,15 @@ const LyingItems::Item* LyingItems::find(std::uint32_t id) const {
     return found != items_.end() ? &*found : nullptr;
 }
 
-std::optional<level::LyingItem> LyingItems::take(std::uint32_t id) {
+std::optional<LyingItems::Item> LyingItems::take(std::uint32_t id) {
     const auto found = std::ranges::find(items_, id, &Item::id);
     if (found == items_.end()) {
         return std::nullopt;
     }
-    auto item = std::move(found->lying);
+    auto item = std::move(*found);
     items_.erase(found);
-    if (item.object != 0) {
-        taken_.push_back(item.object);
+    if (item.lying.object != 0) {
+        taken_.push_back(item.lying.object);
     }
     ++changes_;
     return item;
@@ -56,10 +57,10 @@ void LyingItems::pass_time(float seconds, const std::optional<formats::Vec3>& me
 
 void LyingItems::put_into(data::LevelState& state) const {
     state.taken = taken_;
-    for (const auto& [id, lying, seconds_left] : items_) {
+    for (const auto& [id, lying, seconds_left, make] : items_) {
         if (lying.object == 0) {
             state.dropped.push_back({lying.item, lying.position, lying.angles.y, seconds_left,
-                                     lying.emitter == level::blue_stars});
+                                     lying.emitter == level::blue_stars, make});
         }
     }
 }
@@ -72,7 +73,7 @@ void LyingItems::resume(const data::LevelState& state, const data::ItemTable& it
             if (was.stars) {
                 made->emitter = level::blue_stars;
             }
-            drop(*made, was.seconds_left);
+            drop(*made, was.seconds_left, was.make);
         }
     }
 }

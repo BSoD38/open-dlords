@@ -179,9 +179,11 @@ private:
         // its own and shares the body's world transform.
         std::optional<std::size_t> bone;
         float scale_relative_to_body = 1.0F;
-        // The number of its model in the table of item models, and whether the monster has let it fall.
+        // The number of its model in the table of item models, that of the item, and whether the monster no
+        // longer has it.
         std::size_t item_model = 0;
-        bool fallen = false;
+        std::uint16_t item = 0;
+        bool lost = false;
         // That skeleton's while the monster is in a pose of its own.
         const model::Pose* pose = nullptr;
     };

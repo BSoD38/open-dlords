@@ -282,7 +282,7 @@ English, that take nothing from it:
   member can ask about, those asked before in grey, and *Goodbye*.
 - **The quests** that have a value, with the text that the Steam release has for each, and
   those whose value is not 1 in grey with it. A script that shows a quest opens the list.
-- **What the member carries**, with its gold.
+- **What the member carries**, with what is left of each thing, how it is made, and its gold.
 - **A body** that the member searches, with [what is on it](treasure.md#what-the-dead-leave): a
   click takes one thing, and using the body again takes all. The keys stay with the leader, and
   walking away shuts the window.

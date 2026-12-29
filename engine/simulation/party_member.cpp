@@ -88,6 +88,10 @@ constexpr std::span<const Swing> row_of(std::uint8_t style) {
 
 } // namespace
 
+std::uint16_t item_it_can_lose(const level::Attachment& drawn, std::span<const std::uint16_t> worn) {
+    return std::ranges::find(worn, drawn.item) != worn.end() ? drawn.item : std::uint16_t{0};
+}
+
 PartyMember::PartyMember(std::size_t body, const formats::Vec3& feet, float heading,
                          const data::ActionTable& actions, std::uint8_t style)
     : movement(feet, heading, member_at(feet).body), body_(body), style_(style), actions_(&actions),
