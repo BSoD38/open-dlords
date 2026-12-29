@@ -1247,12 +1247,19 @@ RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the ov
         const auto gold = play->character().gold;
         const auto carried = play->character().carried.size();
         stand_before(held.front().lying.position, towards_it, 0.0F);
-        CHECK(dropped().size() == 2);
+        const auto both = dropped();
+        REQUIRE(both.size() == 2);
+        // They can lie so close together that the member stands nearer to the second one.
+        const auto away = [&](const simulation::LyingItems::Item& item) {
+            const auto way = item.lying.position - play->leader().movement.feet();
+            return std::hypot(way.x, way.z);
+        };
+        const auto& farther = away(both[0]) <= away(both[1]) ? both[1] : both[0];
         play->use_what_is_ahead();
         CHECK(play->gains().size() == 1);
         REQUIRE(dropped().size() == 1);
-        CHECK(dropped().front().lying.item == held.back().lying.item);
-        stand_before(held.back().lying.position, towards_it, 0.0F);
+        CHECK(dropped().front().lying.item == farther.lying.item);
+        stand_before(farther.lying.position, towards_it, 0.0F);
         REQUIRE(dropped().size() == 1);
         play->use_what_is_ahead();
         CHECK(dropped().empty());
