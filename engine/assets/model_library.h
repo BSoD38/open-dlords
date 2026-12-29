@@ -2,6 +2,7 @@
 
 #include "engine/assets/install.h"
 #include "engine/assets/tables.h"
+#include "engine/formats/gr2_scene.h"
 #include "engine/formats/image.h"
 #include "engine/model/animation.h"
 #include "engine/model/drawable.h"
@@ -10,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -23,6 +25,14 @@ class ModelLibrary {
 public:
     // `install` and `tables` must outlive the library. Throws for a game without a model folder.
     ModelLibrary(const Install& install, const Tables& tables);
+
+    // Loads the files that are needed at once or often and keeps them in memory as long as the library exists: the
+    // bodies of party members, the props and bodies in many parts of the world, and the models of effects, each with
+    // all their animations. Every function below then takes them from memory. To be called before other threads use
+    // the library.
+    void load_resident();
+    // Whether the file is kept in memory.
+    bool is_resident(const std::filesystem::path& file) const;
 
     // The file that the game opens for a name from one of its tables. Empty for an empty name.
     std::optional<std::filesystem::path> file_of(std::string_view name) const;
@@ -77,6 +87,8 @@ public:
     formats::Image sprite(std::string_view file) const;
 
 private:
+    formats::Gr2Scene scene(const std::filesystem::path& file) const;
+    model::Drawable read(const std::filesystem::path& file) const;
     // Returns a reader of the game's Granny files by the names that its tables use.
     model::AnimationSet::SceneSource scenes() const;
     // Gives `drawable` the standing animation of a body's monsters, if the game has the file and
@@ -87,6 +99,8 @@ private:
 
     const Install* install_;
     const Tables* tables_;
+    std::map<std::filesystem::path, model::Drawable> resident_models_;
+    std::map<std::filesystem::path, formats::Gr2Scene> resident_animations_;
 };
 
 } // namespace odl::assets

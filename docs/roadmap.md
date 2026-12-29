@@ -16,6 +16,8 @@
   in `docs/`. Players never need it.
 - **Import once.** Data that the original keeps inside its executable is imported into the
   engine's own files at first run. The running engine never opens the executable.
+- **Resident memory.** What play needs often or at once is loaded when the game starts and stays in
+  memory until it ends (`ModelLibrary::load_resident`).
 - **Saved games** have a [format of the engine's own](formats/engine-saves.md). Those of the
   original can be loaded, and the original does not have to read the engine's.
 
@@ -264,6 +266,9 @@
       the rigid meshes of a model's instances drawn instanced
 - [x] Renderer: reversed depth, from far to near, which stays precise far away
       ([viewer.md](viewer.md#parts))
+- [x] Resident memory: the bodies of party members, the models of effects, and the props and
+      bodies that five or more levels or blocks of the overworld have, each with its animations,
+      loaded when the game starts and kept until it ends
 
 ## Phase 2: reverse-engineer the logic
 

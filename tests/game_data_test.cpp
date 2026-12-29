@@ -1,4 +1,5 @@
 #include "engine/assets/effect_textures.h"
+#include "engine/assets/frequent_models.h"
 #include "engine/assets/install.h"
 #include "engine/assets/level_library.h"
 #include "engine/assets/model_library.h"
@@ -6562,6 +6563,85 @@ RELEASE_TEST_CASE("game data: the scene tables load, and the textures of the sky
                   (game.install.find(name) || game.install.find("scenedata/" + name)));
         }
         CHECK(odl::assets::scene_logic(game.install, 0).has_value());
+    }
+}
+
+RELEASE_TEST_CASE("game data: the models that many parts of the world have are counted") {
+    for (const auto& root : install_dirs<Release>()) {
+        const LoadedGame game(root);
+        const auto in_parts = [&](std::size_t least) {
+            return odl::assets::frequent_models(game.install, game.tables, least);
+        };
+        const auto [every_prop, every_body] = in_parts(1);
+        const odl::assets::LevelLibrary levels(game.install, &game.tables);
+        const auto inn = levels.load(levels.find("Inn21"));
+        CHECK(!inn.props.props.empty());
+        CHECK(std::ranges::all_of(inn.props.props, [&](const auto& prop) {
+            return every_prop.contains(prop.model) && (!prop.second_model || every_prop.contains(*prop.second_model));
+        }));
+        CHECK(!inn.creatures.creatures.empty());
+        CHECK(std::ranges::all_of(inn.creatures.creatures,
+                                  [&](const auto& creature) { return every_body.contains(creature.body); }));
+
+        const auto frequent = in_parts(5);
+        CHECK(!frequent.bodies.empty());
+        CHECK(frequent.props.size() < every_prop.size());
+        CHECK(std::ranges::includes(every_prop, frequent.props));
+        const auto is_frequent = [&](std::uint32_t flag) {
+            for (std::size_t kind = 1; kind <= game.tables.prop_kinds->count(); ++kind) {
+                const auto prop = PropRecord::parse(game.tables.prop_kinds->record(kind));
+                if ((prop.flags & flag) != 0 && prop.model > 0 &&
+                    frequent.props.contains(static_cast<std::size_t>(prop.model))) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        CHECK(is_frequent(PropRecord::Container));
+        CHECK(is_frequent(PropRecord::Breakable));
+        CHECK(in_parts(100000).props.empty());
+    }
+}
+
+RELEASE_TEST_CASE("game data: the bodies of party members stay in memory with all their animations") {
+    for (const auto& root : install_dirs<Release>()) {
+        const LoadedGame game(root);
+        const odl::assets::ModelLibrary from_files(game.install, game.tables);
+        odl::assets::ModelLibrary resident(game.install, game.tables);
+        resident.load_resident();
+        const auto kept = [&](const std::string& name) {
+            const auto file = resident.file_of(name);
+            return !file || resident.is_resident(*file);
+        };
+        const auto& bodies = game.tables.bodies;
+        for (std::size_t race = 0; race <= 7; ++race) {
+            for (const bool woman : {false, true}) {
+                const auto number = odl::data::party_body(race, woman);
+                CAPTURE(number);
+                const auto& body = bodies.body(number);
+                CHECK(resident.is_resident(resident.file_of(body.model.file).value()));
+                for (std::uint8_t style = 0; style < odl::data::BodyTable::style_count; ++style) {
+                    CHECK(std::ranges::all_of(bodies.animations(body, style),
+                                              [&](const auto& animation) { return kept(animation.file); }));
+                }
+            }
+        }
+        CHECK(std::ranges::all_of(game.tables.effects.models, [&](const auto& model) { return kept(model.file); }));
+        for (const auto prop : odl::assets::frequent_models(game.install, game.tables, 5).props) {
+            CHECK(kept(game.tables.models.model(prop).file));
+        }
+        CHECK(!resident.is_resident(resident.file_of(game.tables.item_models.find(1)->file).value()));
+
+        const auto read = from_files.load_body(30).value();
+        const auto shared = resident.load_body(30).value();
+        CHECK(shared.textures == read.textures);
+        CHECK(shared.meshes.size() == read.meshes.size());
+        const auto of_files = from_files.body_animations(30, 1, read.models.front()).animations;
+        const auto of_memory = resident.body_animations(30, 1, shared.models.front()).animations;
+        CHECK(!of_files.empty());
+        CHECK(std::ranges::equal(of_files, of_memory, [](const auto& a, const auto& b) {
+            return a.first == b.first && a.second.duration == b.second.duration;
+        }));
     }
 }
 

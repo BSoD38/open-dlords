@@ -154,8 +154,9 @@ void or_say_why_not(const Work& work) {
 }
 
 int play(const Options& options) {
-    const Game game(options.game_dir, options.import_dir,
-                    [](const std::string& message) { std::cerr << "open-dlords: " << message << '\n'; });
+    Game game(options.game_dir, options.import_dir,
+              [](const std::string& message) { std::cerr << "open-dlords: " << message << '\n'; });
+    game.models.load_resident();
     const platform::Sdl sdl;
     const platform::Window window("open-dlords", options.size);
     const render::Device device(platform::for_window(options.device, window));

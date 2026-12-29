@@ -1,15 +1,18 @@
 #include "engine/assets/model_library.h"
 
+#include "engine/assets/frequent_models.h"
 #include "engine/formats/al_texture.h"
 #include "engine/formats/byte_reader.h"
-#include "engine/formats/gr2_scene.h"
 #include "engine/formats/io.h"
 
+#include <algorithm>
+#include <atomic>
 #include <concepts>
 #include <exception>
-#include <map>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 
 namespace fs = std::filesystem;
@@ -21,6 +24,8 @@ namespace {
 const std::string model_folder = "grn_model";
 const std::string texture_cache = "CacheTex/";
 const std::string sprite_folder = "sprites/";
+// A model in this many levels or blocks of the overworld stays in memory.
+constexpr std::size_t frequent = 5;
 
 // Empty when the game lacks the file or it is not a valid image.
 template <std::invocable<std::vector<std::byte>> Read>
@@ -36,6 +41,37 @@ std::optional<formats::Image> image_in(const Install& install, const std::string
     }
 }
 
+// Reads each of `files` on all cores. A file that cannot be read is left out.
+template <typename Contents, std::invocable<const fs::path&> Read>
+std::map<fs::path, Contents> read_all(const std::set<fs::path>& files, Read read) {
+    std::vector<std::pair<const fs::path*, std::optional<Contents>>> contents;
+    for (const auto& file : files) {
+        contents.emplace_back(&file, std::nullopt);
+    }
+    std::atomic<std::size_t> next = 0;
+    {
+        std::vector<std::jthread> workers(std::max(std::thread::hardware_concurrency(), 1U));
+        for (auto& worker : workers) {
+            worker = std::jthread([&] {
+                for (auto i = next++; i < contents.size(); i = next++) {
+                    try {
+                        contents[i].second = read(*contents[i].first);
+                    } catch (const std::exception&) {
+                        // Reported when something asks for the file.
+                    }
+                }
+            });
+        }
+    }
+    std::map<fs::path, Contents> all;
+    for (auto& [file, read_contents] : contents) {
+        if (read_contents) {
+            all.emplace(*file, std::move(*read_contents));
+        }
+    }
+    return all;
+}
+
 } // namespace
 
 ModelLibrary::ModelLibrary(const Install& install, const Tables& tables) : install_(&install), tables_(&tables) {
@@ -48,15 +84,68 @@ std::optional<fs::path> ModelLibrary::file_of(std::string_view name) const {
     return install_->find(model_folder + "/" + data::ModelTable::opened_file(name));
 }
 
-model::Drawable ModelLibrary::load(const fs::path& file) const {
-    const auto scene = formats::Gr2Scene::parse(formats::read_file(file));
-    return model::Drawable::build(scene, tables_->texture_rules, [this](std::string_view name) {
+void ModelLibrary::load_resident() {
+    std::set<fs::path> models;
+    std::set<fs::path> animations;
+    const auto add = [&](std::set<fs::path>& files, std::string_view name) {
+        if (auto file = file_of(name)) {
+            files.insert(std::move(*file));
+        }
+    };
+    const auto add_all = [&](std::span<const data::Model::Animation> listed) {
+        for (const auto& animation : listed) {
+            add(animations, animation.file);
+        }
+    };
+    const auto add_model = [&](const data::Model& entry) {
+        add(models, entry.file);
+        add_all(entry.animations);
+    };
+    for (const auto& member : tables_->body_textures.members) {
+        const auto& body = tables_->bodies.body(static_cast<std::size_t>(member.body));
+        add(models, body.model.file);
+        for (std::uint8_t style = 0; style < data::BodyTable::style_count; ++style) {
+            add_all(tables_->bodies.animations(body, style));
+        }
+    }
+    const auto [props, bodies] = frequent_models(*install_, *tables_, frequent);
+    for (const auto prop : props) {
+        add_model(tables_->models.model(prop));
+    }
+    for (const auto number : bodies) {
+        const auto& body = tables_->bodies.body(number);
+        add(models, body.model.file);
+        add_all(tables_->bodies.animations(body, body.style));
+    }
+    std::ranges::for_each(tables_->effects.models, add_model);
+    resident_models_ = read_all<model::Drawable>(models, [this](const fs::path& file) { return read(file); });
+    resident_animations_ =
+        read_all<formats::Gr2Scene>(animations, [this](const fs::path& file) { return scene(file); });
+}
+
+bool ModelLibrary::is_resident(const fs::path& file) const {
+    return resident_models_.contains(file) || resident_animations_.contains(file);
+}
+
+formats::Gr2Scene ModelLibrary::scene(const fs::path& file) const {
+    const auto resident = resident_animations_.find(file);
+    return resident != resident_animations_.end() ? resident->second
+                                                  : formats::Gr2Scene::parse(formats::read_file(file));
+}
+
+model::Drawable ModelLibrary::read(const fs::path& file) const {
+    return model::Drawable::build(scene(file), tables_->texture_rules, [this](std::string_view name) {
         return image_in(*install_, texture_cache + std::string(name), formats::read_image);
     });
 }
 
+model::Drawable ModelLibrary::load(const fs::path& file) const {
+    const auto resident = resident_models_.find(file);
+    return resident != resident_models_.end() ? resident->second : read(file);
+}
+
 std::optional<model::Animation> ModelLibrary::animation(const fs::path& file, const model::Model& model) const {
-    return model::Animation::bind(formats::Gr2Scene::parse(formats::read_file(file)), 0, model);
+    return model::Animation::bind(scene(file), 0, model);
 }
 
 std::optional<model::Drawable> ModelLibrary::load_model(std::size_t number) const {
@@ -161,7 +250,7 @@ void ModelLibrary::bind_standing_animation(model::Drawable& drawable, const data
 model::AnimationSet::SceneSource ModelLibrary::scenes() const {
     return [this](std::string_view name) -> std::optional<formats::Gr2Scene> {
         const auto file = file_of(name);
-        return file ? std::optional(formats::Gr2Scene::parse(formats::read_file(*file))) : std::nullopt;
+        return file ? std::optional(scene(*file)) : std::nullopt;
     };
 }
 
