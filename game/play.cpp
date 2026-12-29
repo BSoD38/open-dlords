@@ -1,5 +1,6 @@
 #include "play.h"
 
+#include "engine/data/character_id.h"
 #include "engine/camera/perspective.h"
 #include "engine/platform/window.h"
 #include "engine/render/model_renderer.h"
@@ -332,7 +333,7 @@ void Play::travel(const SceneEvents::Journey& journey) {
     }
 }
 
-data::Save Play::save() const {
+data::Save Play::save() {
     if (leader().dead()) {
         throw std::runtime_error("the game cannot be saved once " + character_.name + " is dead");
     }
@@ -347,6 +348,9 @@ data::Save Play::save() const {
         save.level = place->number;
     }
     save.hour = hour_;
+    if (character_.id.empty()) {
+        character_.id = data::new_character_id();
+    }
     save.members = {{leader().movement.feet(), leader().movement.heading(), character_}};
     for (std::int32_t segment = 0; segment < std::int32_t{simulation::WorldFlags::segments}; ++segment) {
         for (std::int32_t flag = 0; flag < std::int32_t{formats::scene_state_count}; ++flag) {

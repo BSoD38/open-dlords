@@ -2,6 +2,7 @@
 #include "installs.h"
 
 #include "engine/assets/overworld.h"
+#include "engine/data/character_id.h"
 #include "engine/importer/settings_import.h"
 #include "engine/platform/overlay.h"
 #include "engine/platform/window.h"
@@ -398,8 +399,11 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         CHECK(first.skills.empty() == !steam);
         CHECK(first.quests[82] == (steam ? 1 : 0));
         CHECK(play->leader().body() == 30);
+        CHECK(first.id.empty());
         auto saved = play->save();
-        CHECK(saved.members.front().character == first);
+        const auto id = play->character().id;
+        CHECK(data::is_character_id(id));
+        CHECK(play->save() == saved);
 
         auto elf = first;
         elf.name = "Elwen";
@@ -411,6 +415,7 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         const auto feet = play->leader().movement.feet();
         play->play_as(rules::Choice{"Brom", 2, false, 4, 3});
         CHECK(play->character().name == "Brom");
+        CHECK(play->character().id.empty());
         CHECK(play->character().classes.front() == 4);
         CHECK(play->character().heraldries == 8);
         CHECK(play->leader().body() == 49);
@@ -421,8 +426,12 @@ RELEASE_TEST_CASE("game data: the play scene starts with a member of the party, 
         CHECK(play->leader().body() == 66);
         CHECK(length(play->leader().movement.feet() - feet) < 40.0F);
         const auto json = play->save().serialize();
+        elf.id = play->character().id;
+        CHECK(data::is_character_id(elf.id));
+        CHECK(elf.id != id);
         play->load(saved);
-        CHECK(play->character() == first);
+        CHECK(play->character() == saved.members.front().character);
+        CHECK(play->character().id == id);
         play->load(data::Save::parse(std::as_bytes(std::span(json))));
         CHECK(play->character() == elf);
         CHECK(play->leader().body() == 66);
@@ -1635,7 +1644,7 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
         CHECK(shown_after(1) == 0);
         const auto at_the_start = play->save();
 
-        ui.make_a_member();
+        ui.make_a_member({});
         CHECK(ui.is_open());
         CHECK(shown_after(2) > 0);
         CHECK(taken(SDL_SCANCODE_W));
@@ -1657,6 +1666,21 @@ RELEASE_TEST_CASE("game data: the windows over the play scene take the keys whil
             CHECK(!ui.is_open());
             CHECK(shown_after(1) == 0);
         }
+
+        // A click on a saved game shuts the window and is reported once.
+        ui.choose_a_save({{"quick.json", "Brom, level 3"}});
+        CHECK(shown_after(2) > 0);
+        CHECK(!ui.take_chosen_save());
+        auto& io = ImGui::GetIO();
+        const float below_the_title = ImGui::GetFrameHeight() / 2.0F;
+        io.AddMousePosEvent(io.DisplaySize.x / 2.0F, io.DisplaySize.y / 2.0F + below_the_title);
+        for (const bool down : {true, false}) {
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+            shown_after(1);
+        }
+        CHECK(!ui.is_open());
+        CHECK(ui.take_chosen_save() == "quick.json");
+        CHECK(!ui.take_chosen_save());
 
         // A conversation opens its window by itself. Space advances the text, and Escape ends the conversation.
         stand_before(*play, 37);

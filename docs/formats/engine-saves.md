@@ -17,6 +17,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
       "position": { "x": 3584.0, "y": -300.0, "z": 1024.0 },
       "heading": 256.0,
       "character": {
+        "id": "0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3",
         "name": "Adventurer",
         "race": 0,
         "woman": false,
@@ -85,6 +86,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 
 | Key | Meaning |
 |---|---|
+| `id` | A random UUID in lower case, which the character gets the first time that it is saved and keeps. [Its saved games](#what-the-game-program-does) are kept by it. A file without the key is of a character that has none yet |
 | `name` | In UTF-8, as every text of the file |
 | `race`, `woman` | The race, 0 to 7, and the sex |
 | `classes` | The five places for a class, in the order taken: 0 for none, and below 0 while the quest for the class is open |
@@ -101,7 +103,8 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `quests` | The values that are not 0, of 256 |
 | `acquaintances` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
 
-A race, a heraldry, a skill or a quest that the game has no number for is refused.
+A race, a heraldry, a skill or a quest that the game has no number for is refused, and so is an
+`id` that is no UUID: it becomes the name of a folder.
 
 ## What became of a segment
 
@@ -170,10 +173,19 @@ engine has segment 0 alone.
 ## What the game program does
 
 F5 saves and F9 loads, or the keys of the actions `quick_save` and `quick_load` in
-[`settings.json`](configuration.md#what-the-code-here-does). The file is `quick-collectors.json`
-or `quick-steam.json` in the folder `saves` beside that of the import. `--load <file>` starts
-from any file of either format. A game that cannot be loaded is reported, and the one that is
-going on stays.
+[`settings.json`](configuration.md#what-the-code-here-does). Each character has a folder for its
+saved games, named by its `id`, in the folder `saves` beside that of the import:
+
+```
+saves/collectors/0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3/quick.json
+saves/steam/…
+```
+
+F9 loads the quick save of the character that is played. If it has none, a window lists those of
+all characters, the newest first, and so does the window in which a new game begins. `--load <file>`
+starts from any file of either format, wherever it is. A character without an `id`, as one of the
+original has, gets one when it is saved, so that loading its file again and saving makes another
+folder. A game that cannot be loaded is reported, and the one that is going on stays.
 
 A game that was saved on the map where the party is loads in a few milliseconds: the walls or the
 blocks of the overworld and the models stay (`LevelScene::restart`, `OverworldScene::restart`), and

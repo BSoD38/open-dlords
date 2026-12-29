@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -60,5 +61,10 @@ struct Save {
 
     bool operator==(const Save&) const = default;
 };
+
+// `folder` has a folder for each character that has saved, named by the character's id.
+std::filesystem::path quick_save_of(const std::filesystem::path& folder, std::string_view character_id);
+// The quick saves of all characters, the newest first. Empty when `folder` does not exist.
+std::vector<std::filesystem::path> quick_saves_in(const std::filesystem::path& folder);
 
 } // namespace odl::data

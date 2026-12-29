@@ -10,7 +10,9 @@
 #include "engine/platform/window.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <iostream>
@@ -65,9 +67,9 @@ int usage() {
                  "nearer or farther, Escape to leave. The mouse turns and looks up and down, and round\n"
                  "the leader with Ctrl held; its wheel has the camera nearer or farther, its left button\n"
                  "strikes at what is ahead and its right one raises the guard. F opens and shuts the\n"
-                 "doors of a level. F5 saves the game and F9 goes back to where it was saved. L shows the\n"
-                 "quests and I what the member carries. Escape shuts a window or ends a conversation\n"
-                 "before it leaves.\n\n"
+                 "doors of a level. F5 saves the game and F9 goes back to where the member was saved, or\n"
+                 "shows the saved games of all members if it has none. L shows the quests and I what the\n"
+                 "member carries. Escape shuts a window or ends a conversation before it leaves.\n\n"
                  "settings.json also has the fixes, each off until it is set to true: run_diagonally has\n"
                  "forward and a sideways key together run at 45 degrees, as in the Steam release.\n";
     return 2;
@@ -143,6 +145,20 @@ data::Save saved_in(const std::filesystem::path& file, const Game& game) {
     return data::Save::read(formats::read_file(file), game.tables.segments);
 }
 
+// In local time, to the minute.
+std::string time_of(const std::filesystem::path& file) {
+    SDL_PathInfo info;
+    SDL_DateTime time;
+    if (!SDL_GetPathInfo(formats::text_of(file).c_str(), &info) ||
+        !SDL_TimeToDateTime(info.modify_time, &time, true)) {
+        return "?";
+    }
+    std::array<char, 32> text{};
+    std::snprintf(text.data(), text.size(), "%04d-%02d-%02d %02d:%02d", time.year, time.month, time.day, time.hour,
+                  time.minute);
+    return text.data();
+}
+
 // A failed save or load is reported, and the game continues.
 template <typename Work>
 void or_say_why_not(const Work& work) {
@@ -151,6 +167,18 @@ void or_say_why_not(const Work& work) {
     } catch (const std::exception& error) {
         std::cerr << "open-dlords: " << error.what() << '\n';
     }
+}
+
+std::vector<Ui::SavedGame> quick_saves(const std::filesystem::path& folder, const Game& game) {
+    std::vector<Ui::SavedGame> saves;
+    for (const auto& file : data::quick_saves_in(folder)) {
+        or_say_why_not([&] {
+            const auto character = saved_in(file, game).members.front().character.value();
+            saves.push_back({file, character.name + ", level " + std::to_string(character.level) + ", saved " +
+                                       time_of(file)});
+        });
+    }
+    return saves;
 }
 
 int play(const Options& options) {
@@ -166,14 +194,13 @@ int play(const Options& options) {
         start.save = saved_in(options.load, game);
     }
     Play play(device, target.render_pass(), game, start);
-    const auto quick_save =
-        platform::save_dir() / (game.install.is_steam_release() ? "quick-steam.json" : "quick-collectors.json");
+    const auto saves = platform::save_dir() / (game.install.is_steam_release() ? "steam" : "collectors");
     Controls controls(
         data::Settings::parse(formats::read_file(options.import_dir / data::Settings::file_name)));
     platform::Overlay overlay(window.handle, device, target.render_pass());
     Ui ui(game);
     if (!start.save) {
-        ui.make_a_member();
+        ui.make_a_member(quick_saves(saves, game));
     }
     // True while a window has the mouse cursor. Otherwise the mouse turns the leader.
     bool mouse_is_free = true;
@@ -203,12 +230,20 @@ int play(const Options& options) {
             case Controls::Command::Save:
                 or_say_why_not([&] {
                     const auto json = play.save().serialize();
-                    std::filesystem::create_directories(quick_save.parent_path());
-                    formats::replace_file(quick_save, std::as_bytes(std::span(json)));
+                    const auto file = data::quick_save_of(saves, play.character().id);
+                    std::filesystem::create_directories(file.parent_path());
+                    formats::replace_file(file, std::as_bytes(std::span(json)));
                 });
                 break;
             case Controls::Command::Load:
-                or_say_why_not([&] { play.load(saved_in(quick_save, game)); });
+                or_say_why_not([&] {
+                    const auto file = data::quick_save_of(saves, play.character().id);
+                    if (!play.character().id.empty() && std::filesystem::exists(file)) {
+                        play.load(saved_in(file, game));
+                    } else {
+                        ui.choose_a_save(quick_saves(saves, game));
+                    }
+                });
                 break;
             case Controls::Command::Leave:
                 running = false;
@@ -223,6 +258,9 @@ int play(const Options& options) {
         play.advance(passed, controls.take(passed));
         overlay.begin_frame();
         ui.show(play);
+        if (const auto file = ui.take_chosen_save()) {
+            or_say_why_not([&] { play.load(saved_in(*file, game)); });
+        }
         if (std::exchange(mouse_is_free, ui.is_open()) != ui.is_open()) {
             SDL_SetWindowRelativeMouseMode(window.handle, !mouse_is_free);
             controls.let_go();

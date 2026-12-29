@@ -423,9 +423,9 @@ is built in this phase at the latest.
         long does not hold up the others, and comes in when ready, as one who joins does
       - The host alone decides what happens in the world, dice included. The players'
         computers never have to roll the same numbers
-      - Each member in the file names its player. A member whose player is away stays in the
-        file and not in the world. A player whom the file does not have comes in as one who
-        joins for the first time
+      - A player takes the member that has the [`id`](formats/engine-saves.md) of their
+        character. A member whose player is away stays in the file and not in the world. A
+        player whose character is not in the file comes in as one who joins for the first time
       - Only the host saves and loads
 
 ## Phase 4: beyond parity

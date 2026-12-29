@@ -266,7 +266,7 @@ block button `block`, and the change of weapons `swap_weapon`. It has these besi
 | Left button | Swings at what is ahead, as the action button does |
 | Right button | Raises the guard, as the block button does |
 | F | Opens or shuts the doors of the level, all of them |
-| F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what was saved |
+| F5, F9 | [Saves, and loads](../formats/engine-saves.md#what-the-game-program-does) what the member has saved |
 | L, I | Open and shut the list of quests, and of what the member carries |
 | Escape | Shuts a window or ends a conversation, and leaves when there is none |
 
@@ -277,7 +277,10 @@ English, that take nothing from it:
 
 - **A new member.** A game that is not loaded begins with the choice of a name, a race, a
   sex where the race has two, one of the first four classes and one of the first five
-  heraldries, or of the human Fighter that is there already. The world goes on behind it.
+  heraldries, or of the human Fighter that is there already, or of a saved game of another
+  character. The world goes on behind it.
+- **The saved games** of all characters, with the level of each and when it was saved, for a member
+  that F9 finds no saved game of.
 - **A conversation** opens when a character has something to say to the member: what it has
   said, then *Continue* (Space or Enter) while there is more to read, or the topics that the
   member can ask about, those asked before in grey, and *Goodbye*.

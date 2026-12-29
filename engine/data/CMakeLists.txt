@@ -5,6 +5,7 @@ odl_module(data
         attachment_table.cpp
         body_table.cpp
         body_texture_table.cpp
+        character_id.cpp
         character_rules.cpp
         effect_table.cpp
         encounter_table.cpp

@@ -102,8 +102,9 @@ public:
     std::optional<glm::vec2> on_screen(const odl::formats::Vec3& place, float aspect) const;
     // The quest that a character has shown the leader since the last call.
     std::optional<std::int32_t> take_shown_quest() { return std::exchange(shown_quest_, std::nullopt); }
-    // Throws when the leader is dead, or when the current level belongs to no segment.
-    odl::data::Save save() const;
+    // Gives the member an id if it has none. Throws when the leader is dead, or when the current level belongs to no
+    // segment.
+    odl::data::Save save();
     // Throws for a save from the other release, or in a level that cannot be read, and leaves the game unchanged. A
     // saved member without a character gets a new game's starting character.
     void load(const odl::data::Save& save);

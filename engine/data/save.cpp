@@ -1,14 +1,21 @@
 #include "engine/data/save.h"
 
+#include "engine/data/character_id.h"
 #include "engine/data/item_table.h"
 #include "engine/formats/byte_reader.h"
+#include "engine/formats/io.h"
 #include "engine/formats/text.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <iterator>
 #include <optional>
+#include <ranges>
+#include <system_error>
+#include <utility>
 
 template <typename T>
 struct nlohmann::adl_serializer<std::optional<T>> {
@@ -166,6 +173,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, 
                                                 waiting, woken, levels)
 
 void to_json(Json& json, const Character& character) {
+    if (!character.id.empty()) {
+        json["id"] = character.id;
+    }
     json["name"] = character.name;
     json["race"] = character.race;
     json["woman"] = character.woman;
@@ -205,6 +215,10 @@ void to_json(Json& json, const Character& character) {
 
 void from_json(const Json& json, Character& character) {
     character = {};
+    character.id = json.value("id", "");
+    if (!character.id.empty() && !is_character_id(character.id)) {
+        throw formats::FormatError("saved game: the id of a character is no UUID");
+    }
     json.at("name").get_to(character.name);
     character.race = static_cast<std::uint8_t>(one_of(json.at("race"), CharacterRules::race_count, "race"));
     json.at("woman").get_to(character.woman);
@@ -426,6 +440,28 @@ std::string Save::serialize() const {
     file["flags"] = flags;
     file["segments"] = json_of(segments);
     return file.dump(2) + '\n';
+}
+
+std::filesystem::path quick_save_of(const std::filesystem::path& folder, std::string_view character_id) {
+    return folder / character_id / "quick.json";
+}
+
+std::vector<std::filesystem::path> quick_saves_in(const std::filesystem::path& folder) {
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> found;
+    std::error_code none;
+    for (const auto& character : std::filesystem::directory_iterator(folder, none)) {
+        const auto id = formats::text_of(character.path().filename());
+        const auto file = quick_save_of(folder, id);
+        std::error_code error;
+        const auto written = std::filesystem::last_write_time(file, error);
+        if (is_character_id(id) && !error) {
+            found.emplace_back(written, file);
+        }
+    }
+    std::ranges::sort(found, std::greater());
+    std::vector<std::filesystem::path> files;
+    std::ranges::move(found | std::views::values, std::back_inserter(files));
+    return files;
 }
 
 } // namespace odl::data

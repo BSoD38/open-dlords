@@ -1,6 +1,7 @@
 #include "installs.h"
 #include "temporary_directory.h"
 
+#include "engine/data/character_id.h"
 #include "engine/data/save.h"
 #include "engine/formats/byte_reader.h"
 #include "engine/formats/io.h"
@@ -8,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <iterator>
@@ -31,6 +33,7 @@ Save parsed(std::string_view json) { return Save::parse(std::as_bytes(std::span(
 
 Character some_character() {
     Character character;
+    character.id = "0b9e6c1a-5f27-4d38-9a64-e1c07d52b8f3";
     character.name = "Ælfwynn";
     character.race = 6;
     character.woman = true;
@@ -265,7 +268,7 @@ TEST_CASE("a character of a saved game has to be one that the game could have") 
          {with(R"("race": 6)", R"("race": 8)"), with(R"("race": 6)", R"("race": -1)"), with("39", "40"),
           with(R"("skill": 63)", R"("skill": 64)"), with(R"("quest": 255)", R"("quest": 256)"),
           with(R"("name")", R"("title")"), with("-17,", ""), with(R"("flags": 30)", R"("flags": "all")"),
-          with(R"("woman": true)", R"("woman": 1)")}) {
+          with(R"("woman": true)", R"("woman": 1)"), with("0b9e6c1a", "../../..")}) {
         CAPTURE(wrong);
         CHECK_THROWS_AS(parsed(wrong), FormatError);
     }
@@ -351,6 +354,34 @@ TEST_CASE("a saved game of the original becomes one of this engine") {
     auto without_its_member = original(0, {});
     without_its_member.played = 5;
     CHECK_THROWS_AS(Save::from_original(without_its_member, table), FormatError);
+}
+
+TEST_CASE("every character gets an id of its own, which is a UUID") {
+    const auto id = odl::data::new_character_id();
+    CHECK(odl::data::is_character_id(id));
+    CHECK(id[14] == '4');
+    CHECK(id != odl::data::new_character_id());
+    CHECK_FALSE(odl::data::is_character_id(""));
+    CHECK_FALSE(odl::data::is_character_id(id + "0"));
+    CHECK_FALSE(odl::data::is_character_id("0B9E6C1A-5f27-4d38-9a64-e1c07d52b8f3"));
+    CHECK_FALSE(odl::data::is_character_id("0b9e6c1a/5f27/4d38/9a64/e1c07d52b8f3"));
+}
+
+TEST_CASE("each character has its saved games in a folder of its own, and the newest comes first") {
+    const TemporaryDirectory folder;
+    CHECK(odl::data::quick_saves_in(folder.path / "none").empty());
+    std::vector<std::filesystem::path> files;
+    const auto now = std::filesystem::file_time_type::clock::now();
+    for (int i = 0; i < 3; ++i) {
+        files.push_back(odl::data::quick_save_of(folder.path, odl::data::new_character_id()));
+        std::filesystem::create_directories(files.back().parent_path());
+        odl::formats::write_file(files.back(), {});
+        std::filesystem::last_write_time(files.back(), now - std::chrono::hours(i));
+    }
+    std::filesystem::create_directories(folder.path / odl::data::new_character_id());
+    std::filesystem::create_directories(folder.path / "other");
+    odl::formats::write_file(folder.path / "other" / "quick.json", {});
+    CHECK(odl::data::quick_saves_in(folder.path) == files);
 }
 
 TEST_CASE("a file is replaced as a whole") {

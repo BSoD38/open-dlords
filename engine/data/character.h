@@ -55,6 +55,8 @@ struct Character {
         bool operator==(const Acquaintance&) const = default;
     };
 
+    // A UUID, which the first save gives. Empty before.
+    std::string id;
     std::string name;
     std::uint8_t race = 0;
     bool woman = false;

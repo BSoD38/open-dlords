@@ -171,6 +171,7 @@ void Ui::show(Play& play) {
     }
     switch (window_) {
     case Window::NewMember: show_new_member(play); break;
+    case Window::Saves: show_saves(); break;
     case Window::Quests: show_quests(play.character()); break;
     case Window::Items: show_items(play); break;
     case Window::None: break;
@@ -208,7 +209,37 @@ void Ui::show_new_member(Play& play) {
     if (ImGui::Button("Play as a human Fighter")) {
         window_ = Window::None;
     }
+    if (!saves_.empty()) {
+        ImGui::SeparatorText("Or go on with");
+        list_saves();
+    }
     ImGui::End();
+}
+
+void Ui::show_saves() {
+    const auto& display = ImGui::GetIO().DisplaySize;
+    bool open = true;
+    ImGui::SetNextWindowPos({display.x / 2.0F, display.y / 2.0F}, ImGuiCond_Always, {0.5F, 0.5F});
+    ImGui::Begin("Saved games", &open, in_its_place | ImGuiWindowFlags_AlwaysAutoResize);
+    if (saves_.empty()) {
+        ImGui::TextDisabled("No character has a saved game yet.");
+    }
+    if (!open) {
+        window_ = Window::None;
+    }
+    list_saves();
+    ImGui::End();
+}
+
+void Ui::list_saves() {
+    for (const auto& save : saves_) {
+        ImGui::PushID(&save);
+        if (ImGui::Button(save.label.c_str())) {
+            chosen_save_ = save.file;
+            window_ = Window::None;
+        }
+        ImGui::PopID();
+    }
 }
 
 void Ui::show_talk(const Play::Talk& talk, Play& play) {
