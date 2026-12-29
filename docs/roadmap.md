@@ -293,6 +293,9 @@
 
 ## Phase 3: playable engine
 
+At its end the whole game can be played in either release, so every system that the game needs
+is built in this phase at the latest.
+
 - [x] Run the import at first start and whenever the game's executable changes, into the
       user's data directory ([viewer.md](viewer.md#the-import))
 - [ ] One folder per install for the import, so both releases can sit side by side: they share
@@ -335,10 +338,43 @@
       ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is
       drawn in what it wears and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
+- [ ] The rest of a fight hand to hand: the blow that ends a row, the second weapon of a pair,
+      the skills that count, what gear adds and asks for, the blows of every kind of body, and
+      the difficulty setting. What is there and what is not is in
+      [systems/combat.md](systems/combat.md#what-the-code-here-does)
+- [ ] Shooting and throwing, by members and by creatures: the
+      [missiles](systems/combat.md#a-missile), [harm round a
+      point](systems/combat.md#harm-round-a-point), and the stance with a bow
+- [ ] What creatures do besides striking and holding up a shield: leaping, stepping aside and
+      back, stealing, minding other creatures and not the party alone, swimming, flying, and
+      falling, without which a blow cannot push one off a ledge
+      ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
+- [ ] Loot: the [treasure](systems/treasure.md) that a container, a broken prop and the dead
+      hold, picking up what lies in the world, and putting on, taking off and using what is
+      carried
+- [ ] The quality and the condition of an item: the [wear](systems/combat.md#wear) of armour and
+      shields, repairs, and in the Steam release the wear of weapons and the share of a blow
+      that a worn shield lets through
+- [ ] Buying, selling and training, with the [stock of the shops](systems/treasure.md#shop-stock)
+      ([systems/npc-scripts.md](systems/npc-scripts.md#trade-and-training))
+- [ ] The growth of a member by the rules of each release: points to spend, levels, skills and
+      further classes ([systems/character-growth.md](systems/character-growth.md))
+- [ ] Statuses and conditions, those that shield and what a burn or a frost does among them,
+      and what goes with them: poison, healing by itself, resting, falls, drowning, and coming
+      back from death ([systems/statuses.md](systems/statuses.md))
+- [ ] Spells, cast by members and by creatures ([systems/spells.md](systems/spells.md))
+- [ ] Random encounters ([systems/random-encounters.md](systems/random-encounters.md))
+- [ ] The rest of what events do: monsters that they make, blasts, pools and fires, messages
+      and what they do to a member
+      ([systems/event-instructions.md](systems/event-instructions.md)), and the keys, the locks
+      and what a trap does ([systems/scene-logic.md](systems/scene-logic.md#traps))
+- [ ] A party of more than one member
+- [ ] The map that uncovers itself as the party goes
+      ([formats/saved-games.md](formats/saved-games.md#the-maps))
 - [ ] UI layer with swappable skins (Collector's Edition, Steam, widescreen-safe). Until
       then the game program has [plain windows](systems/party-movement.md#the-windows) for a
       new member, a conversation, the quests and what is carried
-- [ ] Audio and video playback
+- [ ] Audio and video playback, with the sounds of blows, doors, props and events
 - [ ] Multiplayer between copies of this engine only: direct IP and LAN first, then an
       optional Steamworks backend. Interoperating with the original clients is a non-goal.
       The host's saved game has everything of every player, what each has seen of the maps

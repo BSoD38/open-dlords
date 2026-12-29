@@ -269,4 +269,4 @@ A record with the flag `0x100000` is left as it is in the Collector's Edition.
 
 ## What the code here does
 
-Nothing yet: nobody in the engine has hit points to lose.
+Nothing yet.
