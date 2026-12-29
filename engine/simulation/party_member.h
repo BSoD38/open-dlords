@@ -38,6 +38,8 @@ public:
     // It loses hit points and reels by the rules of a release, or dies when none are left. One without a
     // character loses none.
     void lose(std::int32_t hit_points, const rules::Fights& fights);
+    // It feels a blow that does it no harm, and reels as of the least.
+    void feel(const rules::Fights& fights);
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
     // Has it swing at what is ahead, if it is on its feet and its wait is over. It waits `wait` seconds
     // after a blow at the least, and the times of its swings are divided by `quickness` (rules::Fights).
@@ -63,6 +65,7 @@ public:
 private:
     std::size_t action_now() const;
     bool on_its_feet() const;
+    void reel(const rules::Reeling& reeling);
     std::optional<std::size_t> step_behind_the_guard(const Steering& steering) const;
     std::size_t next_idle();
 

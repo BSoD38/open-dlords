@@ -152,7 +152,13 @@ After each of the three the member has to press again. Behind it the member
 
 Any member can hold its guard up, and only one with a shield blocks with it: one whose shield
 has a rating, or that a spell shields (`00418690`). A blow that the shield blocks throws
-sparks, wears the shield, and still has a big attacker make the member reel.
+[sparks](effect-launching.md#blows-and-what-they-do) and wears the shield.
+
+**A big attacker** is felt all the same when a shield blocks its blow or armour stops it: the
+target [reels](#the-flinch) as of no harm at all, whenever it was hurt last, which has a
+member wince for 0.1 seconds and takes its guard down, and [it is pushed](#the-push). The big
+bodies are 8, 16, 25, 35, 36, 40, 44, 51, 61, 63, 69, 72, 73, 74, 79, 83, 146, 149, 150 and
+152. In the Steam release nobody reels of no harm, so the push alone is left there.
 
 **The stance of a fight.** A member stands in animation 9 in place of 0 while it has somebody
 to fight (`00449330`): the creature that is nearest by its distance and its angle of those
@@ -482,7 +488,8 @@ button of the mouse or the key of `block`, and the simulation says whether a blo
 guard and whether somebody to fight is ahead
 (`odl::simulation::ActingCreature::is_a_foe_ahead`). Who is hurt reels by
 `odl::rules::Fights::reeling`, in each release by its own rule, and the simulation says whose
-[blood](effect-launching.md#blows-and-what-they-do) shows, which the scenes launch.
+[blood](effect-launching.md#blows-and-what-they-do) shows and where a blow that does no harm
+throws its sparks, which the scenes launch.
 
 What counts so far:
 
@@ -512,9 +519,9 @@ Not as in the game:
   The style of a blow adds its reach and nothing else, a hit adds no effect, and there is no
   killing blow, no push and no wear.
 - A member cannot put a weapon on or take it off, and shoots and throws nothing.
-- A blow that a shield blocks throws no sparks, wears nothing, and a big attacker does not
-  make the member reel through it. A shield is of its whole condition, so that in the Steam
-  release it blocks every blow and lets no share of one through. No spell shields.
+- A blow that a shield blocks wears nothing, and a big attacker makes the member reel through
+  it but does not push it. A shield is of its whole condition, so that in the Steam release it
+  blocks every blow and lets no share of one through. No spell shields.
 - One with a bow stands as any other does in a fight: no member holds a bow yet.
 - The guard of the Steam release stays up without a break, where the game takes it down and
   puts it up again every second or two.

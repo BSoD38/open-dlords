@@ -2,7 +2,7 @@
 
 Every [effect](effect-drawing.md) is made from a request: a kind, two places and what it
 belongs to. This page has what a request holds, the routines that send one, and for [each
-kind](#kind-by-kind) what the game launches it for. Forty kinds are [launched by
+kind](#kind-by-kind) what the game launches it for. Thirty-nine kinds are [launched by
 nothing](#the-kinds-that-nothing-launches).
 
 It was read from the code of the Collector's Edition (1.5C). The code of the Steam Edition
@@ -188,10 +188,20 @@ and hurts all around (`0042a810`).
 
 ## Blows and what they do
 
-**A blow that does not hurt** shows kind 118 (`00426340`): when the creature it lands on
-cannot be hurt, when that creature blocks it with a shield, and when the [hit
-roll](combat.md#the-chance-to-hit) fails. It is shown at the shield, or in front
-of the creature at a distance that goes by its kind.
+**A blow that does not hurt** throws sparks, kind 109 (`00426340`, Steam `00429290`), at a
+place and on no creature: when the creature it lands on cannot be hurt, when that creature
+blocks it with a shield, and in the Collector's Edition when the armour stops it. In the
+Steam release a parry by the skill of that name throws them too. A blow that misses, that the
+Collector's Edition has parried, or that gets through and does nothing throws none.
+
+- **At a shield** they are 128 units from the socket that holds it, towards the attacker's
+  chest: socket 15 of a member's body, and of a creature's the one that a table by its body
+  gives (`00425f00`). There the kind goes by what shields the target: 114 with status 27, 95
+  with 28, 96 with 29, and 118, 1,024 units higher, for bodies 63, 149 and 150.
+- **Elsewhere**, and for a body without such a socket, they are some way from the target's feet
+  towards the attacker's, and higher by three quarters of the attacker's height: 380 units; 640
+  for bodies 43 and 61; 1,024 for 25, 40, 63, 87 to 90, 149 and 150; and 1,280 for 152. Bodies
+  63, 149 and 150 have them 768 units lower.
 
 **A hit effect** is shown at the body of the creature that the blow lands on, 512 units
 towards the one that struck (`00426780`, `0041b340`). The routine for a blow picks its
@@ -331,11 +341,12 @@ commands](npc-scripts.md). Every script of the game that does names kind 123.
 | 96, 125 | A hit effect, and the code of a level |
 | 102 | A spell that hurts around a place, an item that blows up, and what a lit kind leaves |
 | 107, 108, 112 | [A creature that is hurt](#blows-and-what-they-do) |
+| 109 | [A blow that does not hurt](#blows-and-what-they-do) |
 | 111 | A spell and a trap |
 | 113 | A creature that dies or lands a blow, a container that opens, and an event |
 | 115 | A spell, a weapon that shoots magic and a trap |
 | 116, 127 | What a lit kind leaves |
-| 118 | A blow that does not hurt, and a hit effect |
+| 118 | A hit effect, and a blow that some bodies ward off |
 | 120 | One kind of monster that dies |
 | 121 | An event, and the code of a level |
 | 123 | An event, an NPC script and the code of a level |
@@ -346,9 +357,9 @@ commands](npc-scripts.md). Every script of the game that does names kind 123.
 
 No routine of 1.5C names these kinds, and no trigger or NPC script of either release:
 2 to 5, 7 to 9, 11, 22, 39, 45, 51 to 55, 60, 70 to 76, 78, 97 to 101, 103, 104, 106,
-109, 110, 129 to 132 and 135.
+110, 129 to 132 and 135.
 
-Among them are five missiles, the second burst, three kinds that are only emitters, and
+Among them are five missiles, the second burst, two kinds that are only emitters, and
 the beam that lasts: [that beam](effect-drawing.md#beams) has no end of its own, and
 nothing in the game starts it. An event or a script could name any of them.
 

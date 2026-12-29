@@ -3,6 +3,7 @@
 #include "engine/model/world_transform.h"
 #include "engine/render/culling.h"
 #include "engine/simulation/prop_animation.h"
+#include "engine/simulation/simulation.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -283,6 +284,24 @@ void Effects::light_the_frame(bool flicker_anew) {
                     : std::nullopt) {
             lights_.push_back({alive[i].position, *light});
         }
+    }
+}
+
+void launch_blow_effects(Effects& effects, const simulation::Simulation& simulation,
+                         const effects::Surroundings& around) {
+    constexpr float before_a_shield = 128.0F;
+    for (const auto& effect : simulation.blow_effects()) {
+        auto from = effect.from;
+        auto to = effect.to;
+        const auto socket =
+            effect.shield ? around.socket_of(effect.shield->creature, effect.shield->socket) : std::nullopt;
+        if (socket) {
+            const auto place = effects::position_of(*socket);
+            const auto way = effect.shield->struck_from - place;
+            const float apart = length(way);
+            from = to = place + (apart > 0.0F ? way * (before_a_shield / apart) : formats::Vec3{});
+        }
+        effects.launch(effects::EffectKind{effect.kind}, from, to, {{}, effect.creature});
     }
 }
 

@@ -25,6 +25,52 @@ constexpr float farthest_ground = 4096.0F;
 constexpr std::uint32_t still_props = 0;
 constexpr std::uint32_t block_of(std::size_t moving) { return static_cast<std::uint32_t>(moving) + 1; }
 
+// One side of a blow, as the effects of it need it.
+struct Side {
+    std::uint32_t number = 0;
+    std::size_t body = 0;
+    Vec3 feet;
+    float tall = 0;
+    float heading = 0;
+
+    // Three quarters up its body (1.5C `00426300`).
+    Vec3 chest() const { return feet + Vec3{0.0F, 0.75F * tall, 0.0F}; }
+};
+
+Side side_of(const Actor& actor) {
+    const auto& creature = actor.creature;
+    return {creature.number, creature.body, creature.position, actor.life.tall(), creature.heading};
+}
+
+Side side_of(const PartyMember& member) {
+    const auto& movement = member.movement;
+    return {level::first_party_member, member.body(), movement.drawn_feet(), movement.body().height,
+            movement.heading()};
+}
+
+// 1.5C `0041b340`, as `0041ba50` calls it.
+Simulation::BlowEffect blood_of(const Side& hurt, std::uint8_t kind) {
+    constexpr float before_it = 212.0F;
+    const float angle = hurt.heading * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
+    const auto from = hurt.chest();
+    return {kind, from, from + Vec3{std::sin(angle), 0.0F, std::cos(angle)} * before_it, hurt.number};
+}
+
+// 1.5C `00426340`.
+Simulation::BlowEffect sparks_between(const Side& striker, const Side& struck, std::optional<std::uint8_t> shield) {
+    constexpr std::uint8_t sparks = 109;
+    const auto where = rules::sparks_of(struck.body);
+    const auto way = striker.feet - struck.feet;
+    const float apart = length(way);
+    const auto at = struck.feet + (apart > 0.0F ? way * (where.apart / apart) : Vec3{}) +
+                    Vec3{0.0F, striker.chest().y - striker.feet.y - where.lower, 0.0F};
+    Simulation::BlowEffect effect{sparks, at, at};
+    if (shield) {
+        effect.shield = {struck.number, *shield, striker.chest()};
+    }
+    return effect;
+}
+
 } // namespace
 
 Simulation::Simulation(const formats::LevelBsp& bsp, const formats::LevelNavigation& navigation,
@@ -104,7 +150,7 @@ void Simulation::lead(PartyMember leader) {
 void Simulation::update(float seconds, double now, const std::optional<Member>& member) {
     doors_moved_ = false;
     walked_props_.clear();
-    blood_.clear();
+    blow_effects_.clear();
     for (float left = seconds; left > 0.0F;) {
         const float taken = std::min(left, longest_step);
         left -= taken;
@@ -247,8 +293,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
             strike(actor);
         }
         if (const auto blood = actor.take_blood()) {
-            show_blood(*blood, actor.creature.number, actor.creature.position, actor.life.tall(),
-                       actor.creature.heading);
+            blow_effects_.push_back(blood_of(side_of(actor), *blood));
         }
         if (actor.moved || had_moved) {
             actor.stand_in_the_way(obstacles_);
@@ -269,22 +314,20 @@ void Simulation::strike(Actor& actor) {
     const float aside = std::remainder(
         heading_towards(movement.feet(), actor.creature.position) - movement.heading(), heading_units_per_turn);
     target.guards = leader_->guards() && std::abs(aside) < half_the_arc_of_a_guard;
-    const auto harm = actor.strike(*fights_, target).harm;
-    if (harm > 0) {
-        leader_->lose(harm, *fights_);
-        show_blood(kinds_of_blood.front(), level::first_party_member, movement.drawn_feet(), movement.body().height,
-                   movement.heading());
+    const auto blow = actor.strike(*fights_, target);
+    if (blow.harm > 0) {
+        leader_->lose(blow.harm, *fights_);
+        blow_effects_.push_back(blood_of(side_of(*leader_), kinds_of_blood.front()));
     }
-}
-
-// 1.5C `0041b340`, as `0041ba50` calls it.
-void Simulation::show_blood(std::uint8_t kind, std::uint32_t creature, const formats::Vec3& feet, float tall,
-                            float heading) {
-    constexpr float up_its_body = 0.75F;
-    constexpr float before_it = 212.0F;
-    const float angle = heading * 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
-    const auto from = feet + formats::Vec3{0.0F, up_its_body * tall, 0.0F};
-    blood_.push_back({kind, from, from + formats::Vec3{std::sin(angle), 0.0F, std::cos(angle)} * before_it, creature});
+    if (blow.throws_sparks()) {
+        const bool blocked = blow.end == rules::Blow::End::Blocked;
+        blow_effects_.push_back(sparks_between(side_of(actor), side_of(*leader_),
+                                               blocked ? std::optional<std::uint8_t>(level::MembersShield)
+                                                       : std::nullopt));
+        if (rules::is_felt_though_stopped(actor.creature.body)) {
+            leader_->feel(*fights_);
+        }
+    }
 }
 
 // 1.5C `00417e90` for whom it meets.
@@ -306,7 +349,14 @@ void Simulation::strike_ahead() {
             met = &actor;
         }
     }
-    if (met != nullptr && met->be_struck(*fights_, fights_->member(*leader_->character, *items_), fights_->weapon(held))) {
+    if (met == nullptr) {
+        return;
+    }
+    const auto blow = met->be_struck(*fights_, fights_->member(*leader_->character, *items_), fights_->weapon(held));
+    if (blow && blow->throws_sparks()) {
+        blow_effects_.push_back(sparks_between(side_of(*leader_), side_of(*met), std::nullopt));
+    }
+    if (met->life.dead()) {
         fights_->pay(*leader_->character, met->worth());
     }
 }

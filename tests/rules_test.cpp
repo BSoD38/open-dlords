@@ -106,7 +106,7 @@ Tally tally(const odl::rules::Fights& fights, const odl::rules::Fighter& attacke
     for (int i = 0; i < 10000; ++i) {
         const auto blow = fights.blow(attacker, weapon, target, random);
         ++all.ends[blow.end];
-        CHECK((blow.harm > 0) == (blow.end == odl::rules::Blow::End::Hit));
+        CHECK((blow.harm == 0 || blow.end == odl::rules::Blow::End::Hit));
         if (blow.harm > 0) {
             all.least = std::min(all.least, blow.harm);
             all.most = std::max(all.most, blow.harm);
@@ -147,6 +147,32 @@ TEST_CASE("a blow of the Collector's Edition gets through by the smaller of its 
     // The accuracy of the weapon counts twice against the armour: 45 in place of 40.
     const auto aimed = tally(fights, creature, {{1, 4, 1}, 5, 1}, member);
     CHECK(about(aimed.of(End::Stopped), 2300));
+}
+
+TEST_CASE("a shield and armour throw sparks, and a blow that gets through and does nothing throws none") {
+    using odl::rules::Blow;
+    for (const auto end : {Blow::End::Missed, Blow::End::Parried, Blow::End::Dodged, Blow::End::Hit}) {
+        CHECK(!Blow{end}.throws_sparks());
+    }
+    CHECK(Blow{Blow::End::Blocked}.throws_sparks());
+    CHECK(Blow{Blow::End::Stopped}.throws_sparks());
+    // The weak arm of a member takes its blow of 1 to nothing.
+    odl::rules::Fighter member;
+    member.member = true;
+    member.strike = 100;
+    member.more_harm = -100;
+    const auto weak = tally(odl::rules::Fights(false), member, {{0, 0, 1}, 0, 1}, {});
+    CHECK(weak.most == 0);
+    CHECK(weak.of(Blow::End::Hit) > 9000);
+    CHECK(weak.of(Blow::End::Stopped) == 0);
+
+    constexpr std::size_t man = 30;
+    constexpr std::size_t dragon = 63;
+    CHECK(odl::rules::sparks_of(man).apart == 380.0F);
+    CHECK(odl::rules::sparks_of(dragon).apart == 1024.0F);
+    CHECK(odl::rules::sparks_of(dragon).lower == 768.0F);
+    CHECK(!odl::rules::is_felt_though_stopped(man));
+    CHECK(odl::rules::is_felt_though_stopped(dragon));
 }
 
 TEST_CASE("the Strength of a member of the Collector's Edition adds to the harm in percent, the rest as a chance") {

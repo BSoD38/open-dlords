@@ -184,9 +184,7 @@ std::size_t PartyMember::action_now() const {
     return action::stand;
 }
 
-// 1.5C `0041b760`: a light blow only keeps it from striking, and shows over what it does.
 void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights) {
-    using How = rules::Reeling::How;
     if (character == nullptr || dead() || hit_points <= 0) {
         return;
     }
@@ -196,21 +194,35 @@ void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights) {
         return;
     }
     const bool shaken = std::exchange(until_steady_, fights.seconds_shaken()) > 0.0F;
-    const auto reeling = fights.reeling({hit_points, character->hit_points, fights.most_hit_points(*character)},
-                                        shaken, body_, random_);
-    if (!reeling) {
+    if (const auto reeling = fights.reeling({hit_points, character->hit_points, fights.most_hit_points(*character)},
+                                            shaken, body_, random_)) {
+        reel(*reeling);
+    }
+}
+
+void PartyMember::feel(const rules::Fights& fights) {
+    if (character == nullptr || dead()) {
         return;
     }
+    if (const auto reeling = fights.reeling({0, character->hit_points, fights.most_hit_points(*character)}, false,
+                                            body_, random_)) {
+        reel(*reeling);
+    }
+}
+
+// 1.5C `0041b760`: a light blow only keeps it from striking, and shows over what it does.
+void PartyMember::reel(const rules::Reeling& reeling) {
+    using How = rules::Reeling::How;
     until_blow_.reset();
     guards_ = false;
     raises_guard_ = false;
-    if (reeling->how == How::Lightly) {
+    if (reeling.how == How::Lightly) {
         reels_ = action::wince;
-        until_ready_ = std::max(until_ready_, reeling->seconds);
+        until_ready_ = std::max(until_ready_, reeling.seconds);
         return;
     }
-    reels_ = reeling->how == How::Hard ? action::stagger : action::flinch;
-    until_recovered_ = std::max(until_recovered_, reeling->seconds);
+    reels_ = reeling.how == How::Hard ? action::stagger : action::flinch;
+    until_recovered_ = std::max(until_recovered_, reeling.seconds);
 }
 
 // 1.5C `00443af0` for the click, `0048ed70` for who is able to, and `0049a4a0` for the times of a row.

@@ -77,14 +77,17 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
                                              *actions_));
 }
 
-bool Actor::be_struck(const rules::Fights& fights, const rules::Fighter& member, const rules::Weapon& weapon) {
+std::optional<rules::Blow> Actor::be_struck(const rules::Fights& fights, const rules::Fighter& member,
+                                            const rules::Weapon& weapon) {
+    const bool spared = life.script() != nullptr && !life.script()->can_be_struck();
     if (!life.be_struck()) {
-        return false;
+        return spared ? std::nullopt : std::optional(rules::Blow{rules::Blow::End::Stopped});
     }
-    if (const auto blow = fights.blow(member, weapon, fighter_, random_); blow.harm > 0) {
+    const auto blow = fights.blow(member, weapon, fighter_, random_);
+    if (blow.harm > 0) {
         lose(blow.harm);
     }
-    return life.dead();
+    return blow;
 }
 
 void Actor::crush(bool heavy) {

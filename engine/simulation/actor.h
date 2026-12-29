@@ -47,8 +47,9 @@ public:
     rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member) {
         return fights.blow(fighter_, weapon_, member, random_);
     }
-    // A blow of a member's meets it, and provokes it. Whether it dies of it.
-    bool be_struck(const rules::Fights& fights, const rules::Fighter& member, const rules::Weapon& weapon);
+    // A blow of a member's meets it, and provokes it. Nothing for one that no blow strikes.
+    std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& member,
+                                         const rules::Weapon& weapon);
     // What its death is worth to those who brought it about.
     std::int32_t worth() const { return worth_; }
     // A door crushes it, which costs it hit points at most twice a second.

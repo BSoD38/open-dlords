@@ -385,7 +385,7 @@ TEST_CASE("the blows of a creature cost the leader hit points and have it reel, 
         const auto before = character.hit_points;
         world.live(frame);
         REQUIRE(world.now < 30.0);
-        const auto blood = world.simulation->blood();
+        const auto blood = world.simulation->blow_effects();
         REQUIRE(blood.size() == (character.hit_points != before ? 1 : 0));
         if (character.hit_points != before) {
             // The club does 30, and a creature up to 1 less to a member.
@@ -495,6 +495,158 @@ TEST_CASE("a leader with a shield takes no harm of the blows that come at its ra
     CHECK(character.hit_points < before);
 }
 
+TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big creature has the leader wince all "
+          "the same and lose its guard by the rules of the Collector's Edition") {
+    using Way = data::ActionTable::Way;
+    constexpr std::uint8_t blow = 10;
+    constexpr std::uint8_t sparks = 109;
+    constexpr std::uint8_t winces = 138;
+    constexpr std::size_t man = 30;
+    constexpr std::size_t giant = 8;
+    struct Fought {
+        std::vector<simulation::Simulation::BlowEffect> effects;
+        bool winced = false;
+        bool lost_its_guard = false;
+        formats::Vec3 leaders_feet;
+        formats::Vec3 creatures_feet;
+        float creature_is_tall = 0;
+    };
+    const auto fights = [&](bool steam, std::size_t body, std::int16_t shield, std::int16_t armour) {
+        World world;
+        world.actions.actions.resize(action::stagger + 1);
+        world.actions.actions[blow].plays = {{Way::Once, blow, blow, std::nullopt, 0.0F, 0.0F}};
+        world.actions.actions[action::wince].plays = {{Way::Over, winces, winces, std::nullopt, 0.0F, 0.0F}};
+        world.start();
+        data::ItemTable items;
+        items.items.resize(2);
+        items.items[0].category = data::ItemRecord::Shield;
+        items.items[0].armour = shield;
+        items.items[1].category = data::ItemRecord::Armour;
+        items.items[1].armour = armour;
+        world.simulation->fight_by(rules::Fights(steam), items);
+        const auto animations = lasting_a_second({0, 1, 9, blow, winces});
+        world.simulation->lead({man, creature_at(-2000, 200, 0).position, 512.0F, world.actions});
+        auto& leader = *world.simulation->leader();
+        leader.start(animations, world.now);
+        data::Character character;
+        character.hit_points = 10000;
+        character.carried = {{1, 1, true}, {2, 1, true}};
+        leader.character = &character;
+        auto kind = monster();
+        kind.attack = 100;
+        kind.chances.strike = 100;
+        data::ItemRecord club;
+        club.damage = {0, 0, 3};
+        auto made = creature_at(-2000, 0, 1);
+        made.reach = 1536.0F;
+        made.body = body;
+        const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions, &club);
+        REQUIRE(added);
+        const auto& actor = world.simulation->actors()[*added];
+        world.simulation->actors()[*added].start(animations, 300.0F, world.now);
+
+        Fought fought;
+        simulation::Steering steering;
+        steering.blocks = shield > 0;
+        for (int i = 0; i < 300 && fought.effects.empty(); ++i) {
+            // A guard that has come down by itself takes a new press.
+            steering.blocks = shield > 0 && (leader.guards() || i % 2 == 0);
+            world.simulation->steer(steering);
+            const bool guarded = leader.guards();
+            world.live(frame);
+            const auto effects = world.simulation->blow_effects();
+            fought.effects.assign(effects.begin(), effects.end());
+            fought.lost_its_guard = guarded && !leader.guards();
+        }
+        world.live(frame);
+        fought.winced = leader.playing().find(Playback::Role::Over) != nullptr;
+        fought.leaders_feet = leader.movement.feet();
+        fought.creatures_feet = actor.creature.position;
+        fought.creature_is_tall = actor.life.tall();
+        CHECK(character.hit_points == 10000);
+        return fought;
+    };
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        for (const std::size_t body : {man, giant}) {
+            CAPTURE(body);
+            const auto blocked = fights(steam, body, 1, 0);
+            REQUIRE(blocked.effects.size() == 1);
+            const auto& at_the_shield = blocked.effects.front();
+            CHECK(at_the_shield.kind == sparks);
+            CHECK(!at_the_shield.creature);
+            REQUIRE(at_the_shield.shield);
+            CHECK(at_the_shield.shield->creature == level::first_party_member);
+            CHECK(at_the_shield.shield->socket == level::MembersShield);
+            CHECK(at_the_shield.shield->struck_from ==
+                  blocked.creatures_feet + formats::Vec3{0.0F, 0.75F * blocked.creature_is_tall, 0.0F});
+            CHECK(blocked.winced == (body == giant && !steam));
+            CHECK(blocked.lost_its_guard == (body == giant && !steam));
+        }
+    }
+    for (const std::size_t body : {man, giant}) {
+        CAPTURE(body);
+        const auto stopped = fights(false, body, 0, 1000);
+        REQUIRE(stopped.effects.size() == 1);
+        const auto& before_it = stopped.effects.front();
+        CHECK(before_it.kind == sparks);
+        CHECK(!before_it.shield);
+        CHECK(before_it.from == before_it.to);
+        // 380 units from the leader towards the creature, which is down the z axis, and as high as its chest.
+        const auto at = stopped.leaders_feet + formats::Vec3{0.0F, 0.75F * stopped.creature_is_tall, -380.0F};
+        CHECK(before_it.to.x == doctest::Approx(at.x));
+        CHECK(before_it.to.y == doctest::Approx(at.y));
+        CHECK(before_it.to.z == doctest::Approx(at.z));
+        CHECK(stopped.winced == (body == giant));
+    }
+}
+
+TEST_CASE("a creature that nothing hurts throws sparks of the leader's blows, and one that no blow strikes throws "
+          "none") {
+    constexpr std::uint8_t cannot_be_hurt = 0x45;
+    constexpr std::uint8_t set_bit = 0x69;
+    constexpr std::int32_t no_blow_strikes_it = 2;
+    for (const bool struck : {true, false}) {
+        CAPTURE(struck);
+        World world;
+        world.start();
+        data::ItemTable items;
+        auto& fist = items.items.emplace_back();
+        fist.reach = 1536;
+        fist.damage = {0, 0, 4};
+        world.simulation->fight_by(rules::Fights(true), items);
+        auto place = creature_at(-2000, 0, 0).position;
+        place.z += 1200.0F;
+        world.simulation->lead({30, place, 512.0F, world.actions});
+        data::Character character;
+        character.hit_points = 20;
+        world.simulation->leader()->character = &character;
+        auto kind = monster();
+        kind.speed = 0;
+        kind.hit_points = {0, 0, 1};
+        auto script = ScriptBuilder().then(cannot_be_hurt, {1});
+        if (!struck) {
+            script.then(set_bit, {no_blow_strikes_it, 1});
+        }
+        const auto added = world.simulation->add_creature(
+            creature_at(-2000, 0, 1), kind, simulation::CharacterScript(script.code, 0), world.actions);
+        REQUIRE(added);
+        int thrown = 0;
+        for (int i = 0; i < 90; ++i) {
+            simulation::Steering steering;
+            steering.strikes = true;
+            world.simulation->steer(steering);
+            world.live(frame);
+            for (const auto& effect : world.simulation->blow_effects()) {
+                CHECK(effect.kind == 109);
+                ++thrown;
+            }
+        }
+        CHECK((thrown > 0) == struck);
+        CHECK(!world.simulation->actors()[*added].life.dead());
+    }
+}
+
 TEST_CASE("the blows of the leader meet the creature ahead until it is dead, which it is paid for") {
     using Way = data::ActionTable::Way;
     World world;
@@ -554,11 +706,12 @@ TEST_CASE("the blows of the leader meet the creature ahead until it is dead, whi
     leader.character = &character;
     const double from = world.now;
     std::set<std::uint8_t> played;
-    std::vector<simulation::Simulation::Blood> bled;
+    std::vector<simulation::Simulation::BlowEffect> bled;
     while (!actors[ahead].life.dead()) {
         strike_for(frame);
         played.insert(played_by(actors[ahead].playing()));
-        bled.insert(bled.end(), world.simulation->blood().begin(), world.simulation->blood().end());
+        const auto effects = world.simulation->blow_effects();
+        bled.insert(bled.end(), effects.begin(), effects.end());
         REQUIRE(world.now - from < 30.0);
     }
     // Each of its blows takes 4 of the 10 hit points, and the third lands after the wait of the second:

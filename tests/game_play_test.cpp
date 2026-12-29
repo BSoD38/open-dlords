@@ -778,6 +778,61 @@ RELEASE_TEST_CASE("game data: in the play scene a new member holds the shield of
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene a goblin's blow at the raised shield of a new member throws sparks, and "
+                  "costs no hit points") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        auto save = play->save();
+        save.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        save.members.front().character->hit_points = 30000;
+        save.flags.push_back({0, 7, 1});
+        play->load(save);
+        const auto& simulation = std::as_const(*play).simulation();
+        const auto at_the_shield = [](const auto& effect) { return effect.shield.has_value(); };
+        const auto nearest_foe = [&] {
+            const auto feet = play->leader().movement.feet();
+            const simulation::Actor* nearest = nullptr;
+            for (const auto& actor : simulation.actors()) {
+                if (actor.life.fights() && (nearest == nullptr || length(actor.life.position() - feet) <
+                                                                      length(nearest->life.position() - feet))) {
+                    nearest = &actor;
+                }
+            }
+            return nearest;
+        };
+        bool sparked = false;
+        for (float waited = 0.0F; !sparked; waited += frame) {
+            REQUIRE(waited < 60.0F);
+            const auto& leader = play->leader();
+            Controls::Input input;
+            // A guard that has come down by itself takes a new press.
+            input.steering.blocks = leader.guards() || std::fmod(waited, 0.1F) < 0.05F;
+            if (const auto* foe = nearest_foe()) {
+                input.steering.turn = std::remainder(
+                    simulation::heading_towards(leader.movement.feet(), foe->life.position()) -
+                        leader.movement.heading(),
+                    1024.0F);
+            }
+            const auto before = play->character().hit_points;
+            const auto emitting = play->effects()->emitting();
+            play->advance(frame, input);
+            const auto effects = simulation.blow_effects();
+            sparked = std::ranges::any_of(effects, at_the_shield);
+            if (sparked && effects.size() == 1) {
+                CHECK(play->character().hit_points == before);
+                CHECK(play->effects()->emitting() > emitting);
+            }
+        }
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene the messenger and the guard of Fargrove take no harm of a member's "
                   "blows, and only tell them off") {
     for (const auto& root : install_dirs<Release>()) {

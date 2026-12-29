@@ -101,7 +101,7 @@ Blow collectors_blow(const Fighter& attacker, const Weapon& weapon, const Fighte
     if (!attacker.member && target.member && harm > 1) {
         harm -= below(random, 2);
     }
-    return harm > 0 ? Blow{Blow::End::Hit, harm} : Blow{Blow::End::Stopped};
+    return {Blow::End::Hit, std::max(harm, 0)};
 }
 
 // Steam `0042b0d0`, and `00427eb0` for what the armour takes off.
@@ -148,7 +148,7 @@ Blow steam_blow(const Fighter& attacker, const Weapon& weapon, const Fighter& ta
         std::clamp(armour / (1.0 + target.level / 10.0) / (1.0 + armour_quality / 10.0) - gap, 0.0, 75.0);
     const auto off = static_cast<int>(std::floor(left * share / 100.0));
     left -= off > 0 ? off : below(random, 2);
-    return left > 0 ? Blow{Blow::End::Hit, left} : Blow{Blow::End::Stopped};
+    return {Blow::End::Hit, std::max(left, 0)};
 }
 
 } // namespace
@@ -270,6 +270,30 @@ Blow Fights::blow(const Fighter& attacker, const Weapon& weapon, const Fighter& 
                   std::minstd_rand& random) const {
     return steam_release_ ? steam_blow(attacker, weapon, target, random)
                           : collectors_blow(attacker, weapon, target, random);
+}
+
+Sparks sparks_of(std::size_t body) {
+    switch (body) {
+    case 43:
+    case 61: return {640.0F};
+    case 25:
+    case 40:
+    case 87:
+    case 88:
+    case 89:
+    case 90: return {1024.0F};
+    case 63:
+    case 149:
+    case 150: return {1024.0F, 768.0F};
+    case 152: return {1280.0F};
+    default: return {};
+    }
+}
+
+bool is_felt_though_stopped(std::size_t body) {
+    constexpr std::array<std::size_t, 20> big{8,  16, 25, 35, 36, 40, 44, 51,  61,  63,
+                                              69, 72, 73, 74, 79, 83, 146, 149, 150, 152};
+    return std::ranges::find(big, body) != big.end();
 }
 
 const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items) {

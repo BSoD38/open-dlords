@@ -33,6 +33,10 @@
 #include <string>
 #include <vector>
 
+namespace odl::simulation {
+class Simulation;
+}
+
 namespace odl::scene {
 
 // The world transform of a socket of a body, as `effects::Surroundings::socket_of` gives it: that
@@ -138,5 +142,9 @@ private:
     std::vector<Lit> lights_;
     double seconds_ = 0.0;
 };
+
+// Launches the effects that the blows of the last update of a simulation show.
+void launch_blow_effects(Effects& effects, const simulation::Simulation& simulation,
+                         const effects::Surroundings& around);
 
 } // namespace odl::scene

@@ -46,11 +46,14 @@ struct Weapon {
 };
 
 struct Blow {
+    // `Stopped` is by what the target wears, or because nothing hurts it.
     enum class End : std::uint8_t { Missed, Parried, Dodged, Blocked, Stopped, Hit };
 
     End end = End::Hit;
-    // The hit points that it takes off.
+    // The hit points that it takes off. A hit can take none.
     int harm = 0;
+
+    bool throws_sparks() const { return end == End::Blocked || end == End::Stopped; }
 
     bool operator==(const Blow&) const = default;
 };
@@ -72,6 +75,17 @@ struct Harm {
     std::int32_t left = 0;
     std::int32_t most = 0;
 };
+
+// Where a blow throws its sparks: so far from its target towards the one that strikes, and so far under the
+// height that it comes from (1.5C `00426340`, Steam `00429290`).
+struct Sparks {
+    float apart = 380;
+    float lower = 0;
+};
+Sparks sparks_of(std::size_t body);
+// Whether the blow of one of a body has its target reel even when a shield or armour stops it (1.5C `00426d60`,
+// Steam `0042b0d0`).
+bool is_felt_though_stopped(std::size_t body);
 
 // How a member holds up its guard (1.5C `00443e00`, `00442420` and `00497f80`; Steam `0044bf70`, `0044ab40`
 // and `004064b0`).
