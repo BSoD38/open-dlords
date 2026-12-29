@@ -48,10 +48,11 @@ public:
     static constexpr std::size_t segment = 0;
 
     // Without models, or unless `with_scenery`, there is nothing on the ground. With `flags` its
-    // logic goes by what has happened in the world so far. All have to outlive the scene.
+    // logic goes by what has happened in the world so far. All have to outlive the scene, but for `state`,
+    // which it goes on from.
     OverworldScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                    const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery = true,
-                   simulation::WorldFlags* flags = nullptr);
+                   simulation::WorldFlags* flags = nullptr, const data::SegmentState* state = nullptr);
     // Its simulation and its loader refer to it.
     OverworldScene(const OverworldScene&) = delete;
     OverworldScene& operator=(const OverworldScene&) = delete;
@@ -79,6 +80,7 @@ public:
     simulation::Simulation* simulation() { return simulation_ ? &*simulation_ : nullptr; }
     // Null where nothing happens.
     simulation::SceneEvents* events() { return logic_ ? logic_->events() : nullptr; }
+    const simulation::SceneEvents* events() const { return logic_ ? logic_->events() : nullptr; }
     const simulation::Simulation* simulation() const { return simulation_ ? &*simulation_ : nullptr; }
     Effects& effects() { return effects_; }
     const Effects& effects() const { return effects_; }
@@ -173,9 +175,10 @@ private:
         std::vector<terrain::WornPiece> pieces;
     };
 
-    std::optional<terrain::ScenerySource> scenery_source(const assets::ModelLibrary* models);
+    std::optional<terrain::ScenerySource> scenery_source(const assets::ModelLibrary* models,
+                                                         const data::SegmentState* state);
     // Makes the monsters that act, and gives what these play.
-    Cast populate(const assets::ModelLibrary& models);
+    Cast populate(const assets::ModelLibrary& models, const data::SegmentState* state);
     void drop(std::uint32_t block);
     void take(terrain::LoadedBlock block, bool in_range);
     void add_emitters(const terrain::LoadedBlock& block);

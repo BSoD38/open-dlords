@@ -114,20 +114,60 @@ SceneEvents* Play::events() {
     return logic_ ? logic_->events() : nullptr;
 }
 
+const data::SegmentState* Play::state_of(std::size_t segment) const {
+    const auto found = std::ranges::find(segments_, segment, &data::SegmentState::number);
+    return found != segments_.end() ? &*found : nullptr;
+}
+
+std::vector<data::SegmentState> Play::segments_now() const {
+    auto all = segments_;
+    const auto place = level_ != nullptr ? level_->level().place : assets::LevelPlace{scene::OverworldScene::segment, 0};
+    if (!place) {
+        return all;
+    }
+    auto was = std::ranges::find(all, place->segment, &data::SegmentState::number);
+    if (was == all.end()) {
+        was = all.insert(was, data::SegmentState{});
+    }
+    const auto* events = level_ == nullptr ? overworld_->events() : logic_ ? logic_->events() : nullptr;
+    auto now = events != nullptr ? events->state() : data::SegmentState{};
+    now.number = place->segment;
+    now.levels = std::move(was->levels);
+    const auto keep = [&](data::LevelState level) {
+        std::erase_if(now.levels, [&](const data::LevelState& each) { return each.number == level.number; });
+        now.levels.push_back(std::move(level));
+    };
+    if (level_ == nullptr) {
+        keep(overworld_->simulation()->state());
+    }
+    for (const auto& [number, scene] : levels_) {
+        keep(scene->simulation().state());
+    }
+    *was = std::move(now);
+    return all;
+}
+
 void Play::enter(assets::Level level) {
+    const auto* segment = level.place ? state_of(level.place->segment) : nullptr;
     if (level.place && !logic_) {
-        logic_.emplace(game_.install, level.place->segment, &flags_);
+        logic_.emplace(game_.install, level.place->segment, &flags_, segment);
+    }
+    const data::LevelState* state = nullptr;
+    if (segment != nullptr) {
+        const auto found = std::ranges::find(segment->levels, level.place->number, &data::LevelState::number);
+        state = found != segment->levels.end() ? &*found : nullptr;
     }
     auto& scene = levels_[level.place ? level.place->number : 0];
     scene = std::make_unique<scene::LevelScene>(device_, render_pass_, game_.install, &game_.tables, &game_.models);
     scene->hour = hour_;
-    scene->load(std::move(level), 0.0F, logic_ ? &*logic_ : nullptr);
+    scene->load(std::move(level), 0.0F, logic_ ? &*logic_ : nullptr, state);
     scene->simulation().set_blocked_doors_try_again(blocked_doors_try_again_);
     level_ = scene.get();
 }
 
 void Play::enter_the_overworld() {
-    overworld_.emplace(device_, render_pass_, game_.install, game_.tables, &game_.models, true, &flags_);
+    overworld_.emplace(device_, render_pass_, game_.install, game_.tables, &game_.models, true, &flags_,
+                       state_of(scene::OverworldScene::segment));
     if (overworld_->simulation() == nullptr) {
         throw std::runtime_error("the overworld needs the game's props and monsters");
     }
@@ -220,6 +260,7 @@ void Play::travel(const SceneEvents::Journey& journey) {
             return;
         }
     }
+    segments_ = segments_now();
     change_segment(std::move(level));
     stand({journey.position, heading}, true);
     if (auto* there = events(); there != nullptr && journey.turned) {
@@ -250,6 +291,7 @@ data::Save Play::save() const {
             }
         }
     }
+    save.segments = segments_now();
     return save;
 }
 
@@ -265,6 +307,7 @@ void Play::load(const data::Save& save) {
     for (const auto& flag : save.flags) {
         flags_.set(flag.segment, flag.number, flag.value);
     }
+    segments_ = save.segments;
     hour_ = save.hour;
     const auto& member = save.members.front();
     character_ = member.character ? *member.character : new_member();
@@ -275,6 +318,7 @@ void Play::load(const data::Save& save) {
 void Play::play_as(data::Character character) {
     auto here = save();
     here.members.front().character = std::move(character);
+    here.segments.clear();
     load(here);
 }
 

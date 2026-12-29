@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/segment_state.h"
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_navigation.h"
 #include "engine/level/doors.h"
@@ -51,6 +52,13 @@ public:
     // The creatures look for ways by its paths.
     Simulation(const Simulation&) = delete;
     Simulation& operator=(const Simulation&) = delete;
+
+    // Has the doors be as they were, those that events wait for go on, and the creatures that are added
+    // from now on be as they were.
+    void resume(data::LevelState state);
+    // Has what the events did here before the level was there be long done: once all of it is added.
+    void settle(double now);
+    data::LevelState state() const;
 
     // The rules that blows go by, for the creatures that are added from now on, and the items that the
     // leader strikes with, which have to outlive it. Without them nobody strikes.
@@ -118,6 +126,7 @@ private:
                                    const formats::Vec3& by);
     void run_events(float seconds, const std::optional<Member>& member);
     void see_to_the_outcome(double now);
+    void send(const SceneEvents::SentDoor& sent);
     void move_solids(float seconds, double now);
     formats::SceneObjectId id_of(std::uint32_t object) const;
     ActiveProp* prop_that_turns(formats::SceneObjectId id);
@@ -142,6 +151,7 @@ private:
     std::vector<BlowEffect> blow_effects_;
     float until_props_move_ = 0;
     std::vector<Actor> actors_;
+    std::vector<data::CreatureState> remembered_;
     std::optional<PartyMember> leader_;
     Steering steering_;
 };

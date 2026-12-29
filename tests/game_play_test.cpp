@@ -66,6 +66,27 @@ void stand_before(Play& play, std::int32_t script) {
     play.load(save);
 }
 
+// Has the leader turn to the nearest creature with the body that lives, and swing.
+void strike_at_the_nearest(Play& play, std::size_t body) {
+    const auto& leader = play.leader();
+    const auto feet = leader.movement.feet();
+    const simulation::Actor* nearest = nullptr;
+    for (const auto& actor : std::as_const(play).simulation().actors()) {
+        const bool is_one = actor.creature.body == body && actor.is_seen() && actor.life.can_be_hurt();
+        if (is_one && (nearest == nullptr ||
+                       length(actor.life.position() - feet) < length(nearest->life.position() - feet))) {
+            nearest = &actor;
+        }
+    }
+    Controls::Input input;
+    input.steering.strikes = true;
+    if (nearest != nullptr) {
+        input.steering.turn = std::remainder(
+            simulation::heading_towards(feet, nearest->life.position()) - leader.movement.heading(), 1024.0F);
+    }
+    play.advance(frame, input);
+}
+
 } // namespace
 
 TEST_CASE("the keys of the game steer the leader for as long as they are held") {
@@ -650,6 +671,11 @@ RELEASE_TEST_CASE("game data: the opening of the play scene goes from the messen
         wait(0.5F);
         REQUIRE(flag_is_set(6));
 
+        // A saved game that is made and loaded on the way changes nothing of what follows.
+        const auto json = play->save().serialize();
+        play->load(data::Save::parse(std::as_bytes(std::span(json))));
+        CHECK(play->character().carries(120));
+
         // The goblin waits for the party at each place that he leads it to, and at the last calls
         // the others, for whom the gate of the sewer goes up.
         const auto goblin = with_object(330);
@@ -933,24 +959,7 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         float fought = 0.0F;
         for (; dead() < 3; fought += frame) {
             REQUIRE(fought < 240.0F);
-            // It turns to the nearest goblin that lives and swings.
-            const auto& leader = play->leader();
-            const auto feet = leader.movement.feet();
-            const simulation::Actor* nearest = nullptr;
-            for (const auto& actor : actors) {
-                const bool is_one = actor.creature.body == goblin && actor.is_seen() && actor.life.can_be_hurt();
-                if (is_one && (nearest == nullptr || length(actor.life.position() - feet) <
-                                                         length(nearest->life.position() - feet))) {
-                    nearest = &actor;
-                }
-            }
-            Controls::Input input;
-            input.steering.strikes = true;
-            if (nearest != nullptr) {
-                input.steering.turn = std::remainder(
-                    simulation::heading_towards(feet, nearest->life.position()) - leader.movement.heading(), 1024.0F);
-            }
-            play->advance(frame, input);
+            strike_at_the_nearest(*play, goblin);
             swung.insert(over(&play->leader().playing()));
             for (std::size_t i = 0; i < actors.size(); ++i) {
                 const auto& actor = actors[i];
@@ -1013,6 +1022,106 @@ RELEASE_TEST_CASE("game data: in the play scene a new member strikes the goblins
         CHECK(play->character().experience > 0);
         CHECK(play->character().points - before_the_gate.members.front().character->points ==
               (game.install.is_steam_release() ? 0 : play->character().experience));
+    }
+}
+
+RELEASE_TEST_CASE("game data: in the play scene a goblin that was struck dead stays dead, and the gate that rose for it "
+                  "up, in a saved game and once the party has been in the sewer and the town") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        const auto there = [&]() -> const simulation::Simulation& { return std::as_const(*play).simulation(); };
+        const auto wait = [&] {
+            for (int i = 0; i < 90; ++i) {
+                play->advance(frame, {});
+            }
+        };
+        const auto the_dead = [&] {
+            std::set<std::uint32_t> dead;
+            for (const auto& actor : there().actors()) {
+                if (actor.life.dead()) {
+                    dead.insert(actor.creature.object);
+                }
+            }
+            return dead;
+        };
+        // Takes the leader 1500 units from a place, facing it, and has it use what is there.
+        const auto use = [&](data::Save save, const formats::Vec3& place, float heading) {
+            const float faces = heading * 6.2831853F / 1024.0F;
+            save.members.front().position = place - formats::Vec3{std::sin(faces), 0.0F, std::cos(faces)} * 1500.0F;
+            save.members.front().heading = heading;
+            play->load(save);
+            play->advance(frame, {});
+            play->use_what_is_ahead();
+            wait();
+        };
+        const formats::Vec3 gate_is_up{0.0F, 2048.0F, 0.0F};
+
+        auto before_the_gate = play->save();
+        before_the_gate.members.front().position = {1074438.0F, 0.0F, 1355257.0F};
+        before_the_gate.members.front().character->hit_points = 30000;
+        before_the_gate.flags.push_back({0, 7, 1});
+        play->load(before_the_gate);
+        for (float fought = 0.0F; the_dead().empty(); fought += frame) {
+            REQUIRE(fought < 120.0F);
+            strike_at_the_nearest(*play, 20);
+        }
+        const auto dead = the_dead();
+        REQUIRE(there().prop_offset(331) == gate_is_up);
+        const auto saved = play->save();
+        const auto json = saved.serialize();
+        const auto read = data::Save::parse(std::as_bytes(std::span(json)));
+        CHECK(read == saved);
+
+        play->load(read);
+        CHECK(the_dead() == dead);
+        CHECK(there().prop_offset(331) == gate_is_up);
+        const auto lives_at = [&](const data::Save& save) {
+            std::vector<formats::Vec3> places;
+            for (const auto& creature : save.segments.front().levels.front().creatures) {
+                places.push_back(creature.position);
+            }
+            return places;
+        };
+        CHECK(lives_at(play->save()) == lives_at(saved));
+        wait();
+        CHECK(the_dead().contains(*dead.begin()));
+        CHECK(there().prop_offset(331) == gate_is_up);
+
+        // Prop 25 leads down to the sewer, and the way out of the town is its prop 7.
+        const formats::Vec3 lever{1070453.0F, 0.0F, 1332444.0F};
+        const auto roof = there().obstacles().surface_at(lever.x, lever.z + 1500.0F, 0.0F);
+        REQUIRE(roof);
+        const auto floor = there().obstacles().surface_at(lever.x, lever.z + 1500.0F, *roof - 1.0F);
+        REQUIRE(floor);
+        use(play->save(), {lever.x, *floor, lever.z}, 512.0F);
+        REQUIRE(play->level() != nullptr);
+        CHECK(play->level()->place == assets::LevelPlace{44, 1});
+        auto in_town = play->save();
+        in_town.segment = 36;
+        in_town.level = 1;
+        in_town.members.front().position = {-45056.0F, 1024.0F, 4736.0F};
+        play->load(in_town);
+        const auto& props = play->level()->props.props;
+        const auto way_out = std::ranges::find(props, 7U, &level::PlacedProp::object);
+        REQUIRE(way_out != props.end());
+        const auto place = way_out->position;
+        const formats::Vec3 arrival{-45056.0F, 1024.0F, 4736.0F};
+        use(play->save(), {place.x, arrival.y, place.z}, simulation::heading_towards(arrival, place));
+        REQUIRE(play->level() == nullptr);
+        CHECK(the_dead().contains(*dead.begin()));
+        CHECK(there().prop_offset(331) == gate_is_up);
+
+        // Another member begins in a world where nothing has happened yet.
+        auto anew = play->save().members.front().character;
+        play->play_as(*anew);
+        CHECK(the_dead().empty());
+        CHECK(graphics->validation_messages() == 0);
     }
 }
 

@@ -296,10 +296,12 @@ The game loads all levels of a segment together. The program loads a level when 
 first comes to it, and keeps it until the party leaves the segment. Not as in the game:
 
 - Nothing goes on in the levels of the segment that the party is not on.
-- A segment begins anew each time the party comes to it, with its creatures, props and doors
-  as the files have them. Only the state flags are kept. The game keeps what became of a
-  segment [in a file](../formats/saved-games.md#the-state-of-a-segment).
 - An event that leads to a level that cannot be loaded is reported, and the party stays.
+
+What [became of a segment](../formats/engine-saves.md#what-became-of-a-segment) is kept when the
+party leaves it, and is there again when the party comes back: who is dead, which doors, gates
+and containers are open, and which triggers have fired. No time passes there in between. The
+game keeps the same [in a file](../formats/saved-games.md#the-state-of-a-segment).
 
 ## The Steam release
 

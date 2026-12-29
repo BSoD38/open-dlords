@@ -112,6 +112,39 @@ void ActingCreature::start(std::size_t action) {
     }
 }
 
+data::CreatureState ActingCreature::state() const {
+    data::CreatureState state;
+    state.position = walk_.position;
+    state.heading = walk_.heading;
+    state.action = gait_ || fights() ? level::creature_action::stand : doing_;
+    if (until_gone_) {
+        state.lies_for = std::max(*until_gone_, 0.0F);
+    }
+    state.hides = hides_;
+    state.behaviour = behaviour_;
+    if (script_) {
+        state.script = script_->state();
+    }
+    return state;
+}
+
+void ActingCreature::resume(const data::CreatureState& was) {
+    put(was.position);
+    walk_.heading = was.heading;
+    until_gone_ = was.lies_for;
+    hides_ = was.hides;
+    depth_ = hides_ ? depth_ : 0.0F;
+    behaviour_ = was.behaviour;
+    if (script_ && was.script) {
+        script_->resume(*was.script);
+    }
+    if (dead()) {
+        doing_ = level::creature_action::die;
+    } else if (was.action != doing_) {
+        start(was.action);
+    }
+}
+
 void ActingCreature::wake() {
     if (behaviour_.mode != Behaviour::dormant) {
         return;

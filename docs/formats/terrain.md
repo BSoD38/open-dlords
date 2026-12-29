@@ -318,6 +318,14 @@ corner up to the next block's, 131,072 units on. A saved game keeps its own copy
 list for each segment as `D6SEGnn.LST`, with a `D6SEGnn.NFO` beside it; without one the
 game reads `TERRDATA.LST`.
 
+The `.NFO` has the state of each object, which the value at offset 48 finds. In 1.5C it is
+written when the block of the object is unloaded (`005310e0`) and into a saved game
+(`00531460`). A monster is kept whole (`00539930`, read by `0053a2b0`), with the state of its
+script (`00538c70`); a prop by `00538450`, read by `00538780`. One that was opened or broken
+shows that at once when it is made again (`0053b3e0`). A monster with one of the flags `0x02`,
+`0x04` and `0x08` that is dead, or that lacks `0x20`, is struck off the list for good
+(`00530520`). Steam's `00562d70` makes the same two tests; its other routines were not read.
+
 The props are the towns and what stands in them: walls, gates, houses, bridges and tents,
 and the chests, tables, signs and lanterns in and around them, 209 kinds in 124 of the 256
 blocks. A prop is made by the routine that makes a prop of the scenery and of a level, by

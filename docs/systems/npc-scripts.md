@@ -352,9 +352,8 @@ A member without one has nothing, and nothing is kept of them.
 The game shows the lines and the topics in [a window](party-movement.md#the-windows). Still
 passed over: `qa` and `priorityqa`, whose questions wait for ever, `enablelexiop` and
 `disablelexiop`, gold, trade and training, what a script does to the member's body and
-classes, `equipitem`, and every instruction about another creature. Nothing of a script's
-state is in a [saved game](../formats/engine-saves.md) yet: a segment begins anew when the
-party comes to it.
+classes, `equipitem`, and every instruction about another creature. How far a script has come is
+kept with [what became of its segment](../formats/engine-saves.md#what-became-of-a-segment).
 
 ## Not yet known
 

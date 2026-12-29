@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/segment_state.h"
 #include "engine/formats/event_scripts.h"
 #include "engine/formats/scene_tables.h"
 #include "engine/formats/vec3.h"
@@ -31,12 +32,7 @@ struct SceneTables {
 // about items never hold, and a switch needs no key. Add each with what it needs.
 class SceneEvents {
 public:
-    struct Occupant {
-        // Halfway up, in world units from the origin of the level.
-        formats::Vec3 position;
-        // None for the member of the party.
-        std::optional<formats::SceneObjectId> creature;
-    };
+    using Occupant = data::SegmentState::Occupant;
     struct SwitchedProp {
         formats::SceneObjectId prop;
         bool on = false;
@@ -108,8 +104,12 @@ public:
         std::vector<formats::SceneObjectId> walked;
     };
 
-    // `scripts` and `flags` have to outlive it.
-    SceneEvents(std::int32_t segment, SceneTables tables, const formats::EventScripts& scripts, WorldFlags& flags);
+    // `scripts` and `flags` have to outlive it. With `state` it goes on from there, and what became of the
+    // props is an outcome again for each level.
+    SceneEvents(std::int32_t segment, SceneTables tables, const formats::EventScripts& scripts, WorldFlags& flags,
+                const data::SegmentState* state = nullptr);
+    // Without its number and its levels.
+    data::SegmentState state() const;
 
     // Has the last `seconds` pass. `level` is the number of the level that the occupants are on, or
     // `SceneBounds::terrain`. `gone` tells whether a creature is dead or no longer there.
@@ -122,6 +122,8 @@ public:
     bool can_operate(formats::SceneObjectId prop) const;
     // A door has done what `SentDoor` had it do: see `level::MovingDoors::Arrival`.
     void door_arrived(formats::SceneObjectId door, bool open, bool at_the_end);
+    // The doors of a level that events wait for, sent as at first. They are no outcome any more.
+    std::vector<SentDoor> take_doors_under_way(std::uint32_t level);
     // As an event sets a switch: for the one that the party's arrival in the segment turns.
     void turn_switch(std::int32_t number, bool on) { turn_by_event(number, on); }
     // Says where a prop was made, in world units from the origin of its level, for the events that
@@ -143,18 +145,7 @@ private:
     bool inside(const formats::SceneBounds::Area& area, const Occupant& occupant) const;
     // None for an event that nobody set off.
     using Actor = std::optional<Occupant>;
-    // An event that goes on once time has passed or a door has arrived.
-    struct Waiting {
-        // The index of its trigger, and in its event that of the instruction it waits at.
-        std::size_t trigger = 0;
-        std::size_t at = 0;
-        Actor actor;
-        float seconds_left = 0;
-        // What a door instruction waits for.
-        std::optional<formats::SceneObjectId> door;
-        // The flag that it waits to be clear, of a door that goes on and on.
-        std::optional<std::int32_t> while_set = {};
-    };
+    using Waiting = data::SegmentState::Waiting;
 
     // A prop that an event goes by or has moved.
     struct Prop {
@@ -164,8 +155,11 @@ private:
         formats::Vec3 walks_to;
         // In world units a second. It stands still at 0.
         float speed = 0;
+        // As an event had it last.
+        std::optional<bool> shown;
     };
 
+    void resume(const data::SegmentState& state);
     void pass_time(float seconds);
     void walk_props(float seconds);
     void run(Trigger& trigger, const Actor& actor, std::size_t from = 0);
@@ -174,6 +168,9 @@ private:
     // False when the event has nothing to wait for.
     bool send_door(Trigger& trigger, const formats::EventScripts::Instruction& instruction, std::size_t at,
                    const Actor& actor);
+    static SentDoor order_of(Trigger& trigger, const formats::EventScripts::Instruction& instruction);
+    // The prop of a switch turns with it, if it is one that does.
+    void show_switch(const formats::SceneSwitches::Switch& one, bool on);
     // Has a switch and those of its ring take a position, and the flag of the first follow it.
     void turn(std::int32_t number, bool on);
     // As an event does it: triggers that follow the flag run even if it was so before.
@@ -183,6 +180,7 @@ private:
     void set_flag(std::int32_t number, std::int32_t value) { flags_->set(segment_, number, value); }
 
     std::int32_t segment_ = 0;
+    SceneTables as_made_;
     SceneTables tables_;
     const formats::EventScripts* scripts_;
     WorldFlags* flags_;

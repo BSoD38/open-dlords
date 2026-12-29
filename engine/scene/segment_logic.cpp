@@ -9,11 +9,12 @@
 namespace odl::scene {
 
 SegmentLogic::SegmentLogic(const assets::Install& install, std::optional<std::size_t> segment,
-                           simulation::WorldFlags* flags)
+                           simulation::WorldFlags* flags, const data::SegmentState* state)
     : flags_(flags != nullptr ? flags : &own_flags_),
       logic_(segment ? assets::scene_logic(install, *segment) : std::nullopt) {
     if (logic_) {
-        events_.emplace(static_cast<std::int32_t>(*segment), std::move(logic_->tables), logic_->scripts, *flags_);
+        events_.emplace(static_cast<std::int32_t>(*segment), std::move(logic_->tables), logic_->scripts, *flags_,
+                        state);
     }
 }
 

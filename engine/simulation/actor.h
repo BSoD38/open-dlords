@@ -43,6 +43,9 @@ public:
     // Has it fight by the rules of a release, with the item that it fights with: null for none.
     // shortcut: only one with a weapon for blows strikes; have the others shoot and throw.
     void arm(const rules::Fights& fights, const formats::MonsterRecord& kind, const data::ItemRecord* weapon);
+    // What a saved game has of it, and how it goes on from there: once it is armed, and before it starts.
+    data::CreatureState state() const;
+    void resume(const data::CreatureState& was);
     // What a blow of its does to a member.
     rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member) {
         return fights.blow(fighter_, weapon_, member, random_);

@@ -74,7 +74,7 @@ glm::mat4 to_world(const model::Matrix& transform) {
 
 OverworldScene::OverworldScene(const render::Device& device, VkRenderPass render_pass, const assets::Install& install,
                                const assets::Tables& tables, const assets::ModelLibrary* models, bool with_scenery,
-                               simulation::WorldFlags* flags)
+                               simulation::WorldFlags* flags, const data::SegmentState* state)
     : install_(install), tables_(tables), models_(models), steam_release_(install.is_steam_release()),
       rules_(steam_release_ ? terrain::steam_rules : terrain::collectors_rules),
       party_light_(steam_release_ ? terrain::steam_party_light : terrain::collectors_party_light),
@@ -82,7 +82,7 @@ OverworldScene::OverworldScene(const render::Device& device, VkRenderPass render
       renderer_(device, render_pass), scenery_(device, render_pass), sky_(device, render_pass, install),
       has_scenery_(with_scenery && models != nullptr && tables.prop_kinds), flags_(flags),
       loader_(terrain::BlockSource::reading(files_), assets::ground_noise(install),
-              scenery_source(models)),
+              scenery_source(models, state)),
       effects_(device, render_pass, install, tables.effects, models) {
     view_distance = game_view_distance();
     scenery_.rules = rules_;
@@ -99,24 +99,28 @@ OverworldScene::OverworldScene(const render::Device& device, VkRenderPass render
     renderer_.texture_inset = rules_.texture_inset;
 }
 
-std::optional<terrain::ScenerySource> OverworldScene::scenery_source(const assets::ModelLibrary* models) {
+std::optional<terrain::ScenerySource> OverworldScene::scenery_source(const assets::ModelLibrary* models,
+                                                                     const data::SegmentState* state) {
     auto source = has_scenery_ ? assets::scenery_source(install_, tables_, *models, rules_) : std::nullopt;
     if (source && source->inhabitants) {
-        source->inhabitants->animations = [cast = populate(*models)](std::size_t body, const model::Model& model) {
+        source->inhabitants->animations = [cast = populate(*models, state)](std::size_t body, const model::Model& model) {
             return cast.animations(body, model);
         };
     }
     return source;
 }
 
-Cast OverworldScene::populate(const assets::ModelLibrary& models) {
-    logic_.emplace(install_, segment, flags_);
+Cast OverworldScene::populate(const assets::ModelLibrary& models, const data::SegmentState* state) {
+    logic_.emplace(install_, segment, flags_, state);
     simulation_.emplace(
         [this](const formats::Vec3& feet, const simulation::Obstacles& obstacles) {
             return land_.floor_under(feet, obstacles);
         },
         [this](const formats::Vec3& feet) { return land_.under_water(feet); }, logic_->flags(), logic_->events());
     simulation_->fight_by(rules::Fights(install_.is_steam_release()), tables_.items);
+    if (state != nullptr && !state->levels.empty()) {
+        simulation_->resume(state->levels.front());
+    }
     Cast cast(install_, tables_, models);
     const auto gear = tables_.gear();
     const auto ground = [this](float x, float z) { return static_cast<float>(land_.height_at(x, z)); };

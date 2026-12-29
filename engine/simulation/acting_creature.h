@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/segment_state.h"
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
 #include "engine/simulation/character_script.h"
@@ -84,6 +85,11 @@ public:
     void strike(const Striking& how) { strikes_ = how; }
     // And holds its shield up now and then: `chance` is that of its record, in percent.
     void hold_shield(int chance) { shield_chance_ = chance; }
+
+    // What a saved game has of it, but for its number and its hit points, and how it goes on from there.
+    // A blow or a walk that is on its way is not in it.
+    data::CreatureState state() const;
+    void resume(const data::CreatureState& was);
 
     void update(float seconds, const Surroundings& around);
     // The member of the party speaks to it. False when it does not hear them.

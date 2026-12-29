@@ -7,10 +7,32 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+
+template <typename T>
+struct nlohmann::adl_serializer<std::optional<T>> {
+    template <typename Json>
+    static void to_json(Json& json, const std::optional<T>& value) {
+        json = value ? Json(*value) : Json(nullptr);
+    }
+    template <typename Json>
+    static void from_json(const Json& json, std::optional<T>& value) {
+        value = json.is_null() ? std::nullopt : std::optional(json.template get<T>());
+    }
+};
 
 namespace odl::formats {
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Vec3, x, y, z)
+
+template <typename Json>
+void to_json(Json& json, const SceneObjectId& id) {
+    json = id.value;
+}
+template <typename Json>
+void from_json(const Json& json, SceneObjectId& id) {
+    json.get_to(id.value);
+}
 
 } // namespace odl::formats
 
@@ -28,10 +50,19 @@ constexpr std::int32_t version_without_characters = 1;
 
 const char* release_name(bool steam) { return steam ? "steam" : "collectors"; }
 
-bool is_a_place(const Save::Member& member) {
+bool is_a_place(const formats::Vec3& position, float heading) {
     const auto near_enough = [](float value) { return std::abs(value) <= farthest_place; };
-    return near_enough(member.position.x) && near_enough(member.position.y) && near_enough(member.position.z) &&
-           near_enough(member.heading);
+    return near_enough(position.x) && near_enough(position.y) && near_enough(position.z) && near_enough(heading);
+}
+
+bool is_somewhere(const Save::Member& member) { return is_a_place(member.position, member.heading); }
+
+bool are_somewhere(const SegmentState& segment) {
+    return std::ranges::all_of(segment.levels, [](const LevelState& level) {
+        return std::ranges::all_of(level.creatures, [](const CreatureState& creature) {
+            return is_a_place(creature.position, creature.heading);
+        });
+    });
 }
 
 // A number of a list that has `count` of them.
@@ -48,6 +79,30 @@ std::size_t one_of(const Json& number, std::size_t count, const char* what) {
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Save::Flag, segment, number, value)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Carried, item, amount, worn)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Character::Topic, word, asked)
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Behaviour, mode, stays_awake_in_place, has_target, provoked, ignores)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Wait, next, seconds, greets)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Destination, level, waypoint, position)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Orders, destination, facing, runs, flees, gone, cannot_be_hurt, unseen)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ScriptState::Line, text, overhead)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScriptState, waits, handlers, greets_within, lets_go_beyond, linked,
+                                                left, goes, alone, spoken_to, attacked, said_goodbye, flags,
+                                                member_flags, bits, timers, orders, action, talks, holds_topics,
+                                                offered, awaits, read, done, asked, keyword, in_parts, lines,
+                                                shown_quest)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CreatureState, object, position, heading, hit_points, action, lies_for,
+                                                hides, behaviour, script)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Door, door, position, left)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(LevelState::Waypoint, id, shut)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LevelState, number, doors, waypoints, creatures)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Trigger, number, active, last_seen, arguments)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Area, number, active, inside)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Switch, number, on, enabled)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Prop, prop, shown, offset, walks_to, speed)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Occupant, position, creature)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SegmentState::Waiting, trigger, at, actor, seconds_left, door, while_set)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SegmentState, number, triggers, areas, switches, specials, traps, props,
+                                                waiting, woken, levels)
 
 void to_json(Json& json, const Character& character) {
     json["name"] = character.name;
@@ -136,6 +191,35 @@ void from_json(const Json& json, Save::Member& member) {
 
 namespace {
 
+// Leaves out what is as in a fresh one, which is how it is read without it.
+template <typename State>
+void leave_out_the_usual(Json& json, const char* always) {
+    auto usual = Json(State());
+    usual.erase(always);
+    for (const auto& [key, value] : usual.items()) {
+        if (json.at(key) == value) {
+            json.erase(key);
+        }
+    }
+}
+
+Json json_of(const std::vector<SegmentState>& segments) {
+    Json json = segments;
+    for (auto& segment : json) {
+        for (auto& level : segment.at("levels")) {
+            for (auto& creature : level.at("creatures")) {
+                if (auto& script = creature.at("script"); !script.is_null()) {
+                    leave_out_the_usual<ScriptState>(script, "waits");
+                }
+                leave_out_the_usual<CreatureState>(creature, "object");
+            }
+            leave_out_the_usual<LevelState>(level, "number");
+        }
+        leave_out_the_usual<SegmentState>(segment, "number");
+    }
+    return json;
+}
+
 // shortcut: without the skills, the heraldries, the quests and what the characters know of the
 // member, which the reader of the original's saved games passes over; read them there once a game
 // of the original is to go on where it was.
@@ -183,8 +267,12 @@ Save Save::parse(std::span<const std::byte> json) {
         save.hour = file.at("hour").get<float>();
         save.members = file.at("members").get<std::vector<Member>>();
         save.flags = file.at("flags").get<std::vector<Flag>>();
-        if (save.members.empty() || !std::ranges::all_of(save.members, is_a_place)) {
+        save.segments = file.value("segments", std::vector<SegmentState>());
+        if (save.members.empty() || !std::ranges::all_of(save.members, is_somewhere)) {
             throw formats::FormatError("saved game: its members are nowhere");
+        }
+        if (!std::ranges::all_of(save.segments, are_somewhere)) {
+            throw formats::FormatError("saved game: a creature is nowhere");
         }
         if (!(save.hour >= 0.0F && save.hour <= static_cast<float>(hours_per_day))) {
             throw formats::FormatError("saved game: an hour that no day has");
@@ -224,7 +312,7 @@ Save Save::from_original(const formats::SavedGame& game, const SegmentTable& seg
     }
     save.members = {{position, std::fmod(member->heading, float{SegmentArrival::heading_units_per_turn}),
                      character_of(*member)}};
-    if (!is_a_place(save.members.front())) {
+    if (!is_somewhere(save.members.front())) {
         throw formats::FormatError("saved game: its members are nowhere");
     }
     constexpr auto day = seconds_per_hour * hours_per_day;
@@ -252,6 +340,7 @@ std::string Save::serialize() const {
     file["hour"] = hour;
     file["members"] = members;
     file["flags"] = flags;
+    file["segments"] = json_of(segments);
     return file.dump(2) + '\n';
 }
 

@@ -1321,3 +1321,97 @@ TEST_CASE("on the overworld the scene logic has the creatures by their numbers a
     simulation.update(frame, 0.1, std::nullopt);
     CHECK(simulation.actors()[0].life.behaviour().mode != simulation::Behaviour::dormant);
 }
+
+TEST_CASE("a level goes on from its state: its doors, its waypoints, and who lives or lies dead there") {
+    World world;
+    world.bsp.models.resize(3);
+    world.bsp.models[1].head_nodes.fill(formats::LevelBsp::ClipNode::empty);
+    world.bsp.models[2].head_nodes.fill(formats::LevelBsp::ClipNode::empty);
+    world.scripts.events.push_back({"open",
+                                    {},
+                                    {},
+                                    {{EventScripts::OpenDoor, true, {0, 1, 2, 3}, std::nullopt},
+                                     {EventScripts::SetState, false, {4, 5}, std::nullopt}}});
+    formats::SceneTriggers::Trigger trigger;
+    trigger.event = "open";
+    trigger.active = true;
+    trigger.state = 9;
+    // The door of id 4 at a speed of 8, which takes 1.4 s.
+    trigger.arguments = {static_cast<std::int32_t>(this_level * 100000 + 4), 8, 100, 0, 7, 1};
+    world.tables.triggers.triggers.push_back(trigger);
+    const level::Door open{1, 3, level::Door::Kind::Sliding, 1, 320.0F, {}};
+    const level::Door opening{2, 4, level::Door::Kind::Sliding, 1, 320.0F, {}};
+    const auto doors = [&] { return level::MovingDoors(world.bsp, {open, opening}, 0.0F); };
+    world.start(doors());
+    CHECK(world.simulation->state().doors.empty());
+
+    data::LevelState was;
+    was.number = this_level;
+    was.doors = {{3, 320.0F, {}}, {99, 1.0F, {}}};
+    world.simulation->resume(was);
+    world.add(creature_at(-200, 0, 1));
+    world.add(creature_at(-200, 200, 2));
+    world.flags.set(segment, 9, 1);
+    world.live(0.7F);
+
+    auto state = world.simulation->state();
+    CHECK(state.number == this_level);
+    REQUIRE(state.doors.size() == 2);
+    CHECK(state.doors[0] == data::LevelState::Door{3, 320.0F, {}});
+    REQUIRE(state.creatures.size() == 2);
+    const float reached = state.doors[1].position;
+    CHECK(reached > 50.0F);
+    CHECK(reached < 320.0F);
+    state.creatures[0].lies_for = 0.0F;
+    state.creatures[1].hit_points = 1;
+    const auto place = state.creatures[1].position;
+
+    const auto events = world.events->state();
+    world.simulation.reset();
+    world.events.emplace(segment, world.tables, world.scripts, world.flags, &events);
+    world.simulation.emplace(world.bsp, world.waypoints, doors(), this_level, world.flags, &*world.events);
+    world.simulation->resume(state);
+    CHECK(world.simulation->obstacles().doors()[1].translation.y == 320.0F);
+    CHECK(world.simulation->obstacles().doors()[2].translation.y == reached);
+    const auto& dead = world.add(creature_at(-200, 0, 1));
+    CHECK(dead.life.dead());
+    CHECK(!dead.is_seen());
+    world.add(creature_at(-200, 200, 2));
+    const auto now = world.simulation->state();
+    CHECK(now.creatures[1].hit_points == 1);
+    CHECK(now.creatures[1].position == place);
+    CHECK(world.flags.get(segment, 7) == 0);
+    world.live(1.0F);
+    CHECK(world.simulation->obstacles().doors()[2].translation.y == 320.0F);
+    CHECK(world.flags.get(segment, 7) == 1);
+    CHECK(world.simulation->actors()[0].life.dead());
+}
+
+TEST_CASE("a level that is come back to shows what was opened and turned on there as long done") {
+    World world;
+    world.add_trap(1, 7);
+    world.add_switch(2, 8, formats::SceneSwitches::Switch::turns_prop);
+    world.start();
+    const std::vector given{world.prop(1, PropRecord::Container), world.prop(2), world.prop(3)};
+    world.simulation->add_props(given);
+    CHECK(world.simulation->use(1, world.now));
+    CHECK(world.simulation->use(2, world.now));
+
+    const auto events = world.events->state();
+    const auto level = world.simulation->state();
+    world.simulation.reset();
+    world.events.emplace(segment, world.tables, world.scripts, world.flags, &events);
+    world.simulation.emplace(world.bsp, world.waypoints, level::MovingDoors(), this_level, world.flags, &*world.events);
+    world.simulation->resume(level);
+    world.simulation->add_props(given);
+    world.simulation->settle(world.now);
+    const auto props = world.simulation->props();
+    CHECK(props[0].on());
+    CHECK(props[1].on());
+    CHECK(!props[2].on());
+    world.live(frame);
+    CHECK(played_by(props[0].playing()) == animation::on);
+    CHECK(!world.simulation->can_use(1));
+    CHECK(world.simulation->use(2, world.now));
+    CHECK(!props[1].on());
+}

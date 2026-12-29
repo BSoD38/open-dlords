@@ -39,7 +39,7 @@ std::vector<std::uint32_t> cell_orders(const PeImage& image) {
             for (std::size_t at = start; seen != every_cell; at += 4) {
                 const bool is_a_cell = data[at] < std::byte{EncounterTable::cell_count} && data[at + 1] == std::byte{0} &&
                                        data[at + 2] == std::byte{0} && data[at + 3] == std::byte{0};
-                const auto cell = 1U << std::to_integer<std::uint32_t>(data[at]);
+                const auto cell = is_a_cell ? 1U << std::to_integer<std::uint32_t>(data[at]) : 0U;
                 if (!is_a_cell || (seen & cell) != 0) {
                     break;
                 }

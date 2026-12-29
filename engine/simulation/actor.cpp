@@ -85,6 +85,26 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
                                              *actions_));
 }
 
+data::CreatureState Actor::state() const {
+    auto state = life.state();
+    state.object = creature.object;
+    state.hit_points = hit_points_;
+    return state;
+}
+
+void Actor::resume(const data::CreatureState& was) {
+    hit_points_ = std::clamp(was.hit_points, 1, most_hit_points_);
+    life.resume(was);
+    if (life.dead()) {
+        action_ = level::creature_action::die;
+    } else if (was.action != action_) {
+        action_ = level::creature_action::stand;
+    }
+    creature.position = life.position();
+    creature.heading = life.heading();
+    moved = true;
+}
+
 std::optional<rules::Blow> Actor::be_struck(const rules::Fights& fights, const rules::Fighter& member,
                                             const rules::Weapon& weapon, bool at_its_guard) {
     const bool spared = life.script() != nullptr && !life.script()->can_be_struck();
@@ -133,8 +153,8 @@ void Actor::start(const model::AnimationSet& animations, float radius, double no
         playback_ = as_made_;
         return;
     }
-    // It is in the pose from the start: the easing is over.
-    constexpr double already = 1.0;
+    // It is in the pose from the start: the easing is over, and so is the fall of a dead one.
+    const double already = life.dead() ? 10.0 : 1.0;
     act(playback_, animations, *actions_, action_, {creature.body, creature.mirrored}, now - already);
 }
 

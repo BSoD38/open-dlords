@@ -4,6 +4,7 @@
 #include "engine/assets/model_library.h"
 #include "engine/assets/scene_logic.h"
 #include "engine/assets/tables.h"
+#include "engine/data/segment_state.h"
 #include "engine/effects/effect_lives.h"
 #include "engine/level/creatures.h"
 #include "engine/model/animation.h"
@@ -26,9 +27,10 @@ namespace odl::scene {
 class SegmentLogic {
 public:
     // Nothing ever happens in a level that no segment has. With `flags`, which have to outlive it,
-    // it goes by what has happened in the world so far, and not by flags of its own.
+    // it goes by what has happened in the world so far, and not by flags of its own. With `state` it goes
+    // on from there.
     SegmentLogic(const assets::Install& install, std::optional<std::size_t> segment,
-                 simulation::WorldFlags* flags = nullptr);
+                 simulation::WorldFlags* flags = nullptr, const data::SegmentState* state = nullptr);
     // The events read the rest of it.
     SegmentLogic(const SegmentLogic&) = delete;
     SegmentLogic& operator=(const SegmentLogic&) = delete;
@@ -36,6 +38,7 @@ public:
     simulation::WorldFlags& flags() { return *flags_; }
     // Null where nothing happens.
     simulation::SceneEvents* events() { return events_ ? &*events_ : nullptr; }
+    const simulation::SceneEvents* events() const { return events_ ? &*events_ : nullptr; }
 
 private:
     simulation::WorldFlags own_flags_;

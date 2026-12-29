@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/segment_state.h"
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/vec3.h"
 
@@ -128,6 +129,11 @@ public:
     bool update(float seconds, const AskClearance& ask = {});
     // Of those that were sent by themselves, since the last call.
     std::vector<Arrival> take_arrivals() { return std::exchange(arrivals_, {}); }
+
+    // Those that are not shut, or are on their way for a distance.
+    std::vector<data::LevelState::Door> state() const;
+    // Has one that the level has be there, and stay.
+    void put(const data::LevelState::Door& where);
 
     // None for a level without doors.
     const std::vector<ModelPlacement>& placements() const { return placements_; }

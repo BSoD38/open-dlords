@@ -326,9 +326,10 @@ does the same with every member of the party (`004571b0`).
 
 Opcode 42 asks for another segment, and the game's main loop changes to it. The arrival is
 in [segment-table.md](../formats/segment-table.md#what-the-game-does-with-it). The scene
-tables of a segment are read from their files each time it is loaded (`0045c810`): its
-areas, switches and triggers are as the files have them again. The state flags of every
-segment stay as they were.
+tables of a segment are read from their files each time it is loaded (`0045c810`). For one
+that the party has been in, [what became of it](../formats/saved-games.md#the-state-of-a-segment)
+is read next (`00515fd0`) and goes over them: its areas, switches and triggers are as the party
+left them. The state flags of every segment stay as they were.
 
 ## What the code here does
 
@@ -364,9 +365,11 @@ overworld draws a prop that is placed by hand where its walk has it, and has it 
 the party goes under a gate that has gone up. A walk does not take the lights and the
 emitters of its prop along. On a level the walk is counted and the prop stays, and as nobody
 says where the props of a level were made, opcode 95 and a walk to a place of the level do
-nothing there. As [a loaded segment begins
-anew](../formats/engine-saves.md#what-the-game-program-does), a prop whose flag is still set
-walks again from where it was made.
+nothing there.
+
+`SceneEvents::state` gives [what became of the segment](../formats/engine-saves.md#what-became-of-a-segment),
+and one that is made with it goes on from there. What it says of switches, traps and props goes to
+each level as an outcome once more, and `Simulation::settle` has a level show it as long over.
 
 Events that call each other in a circle, which no file has, end after 4,096 instructions.
 

@@ -19,6 +19,7 @@
 
 using odl::data::Character;
 using odl::data::Save;
+using odl::data::SegmentState;
 using odl::data::SegmentTable;
 using odl::formats::FormatError;
 using odl::formats::SavedGame;
@@ -52,6 +53,52 @@ Character some_character() {
     return character;
 }
 
+// Everything in it is other than in a fresh one, but for the second creature.
+SegmentState some_segment() {
+    SegmentState segment;
+    segment.number = 7;
+    segment.triggers = {{3, true, -2, {}}, {4, false, 0, {200007, 0, 0, 0, 0, 0, 0, 1}}};
+    segment.areas = {{12, true, true}};
+    segment.switches = {{1, true, false}};
+    segment.specials = {5};
+    segment.traps = {0, 8};
+    segment.props = {{{331}, std::nullopt, {0, 2048, 0}, {0, 4096, 0}, 1024}, {{200020}, false, {}, {}, 0}};
+    segment.waiting = {{2, 1, SegmentState::Occupant{{1, 2, 3}, odl::formats::SceneObjectId{200007}}, 0.5F, {}, {}},
+                       {3, 0, {}, 0, odl::formats::SceneObjectId{200004}, 9}};
+    segment.woken = {{100003}};
+    auto& level = segment.levels.emplace_back();
+    level.number = 2;
+    level.doors = {{4, 160.5F, 32.0F}, {5, 320, {}}};
+    level.waypoints = {{17, true}};
+    auto& creature = level.creatures.emplace_back();
+    creature.object = 9;
+    creature.position = {100, 0, -200};
+    creature.heading = 256;
+    creature.hit_points = 12;
+    creature.action = 3;
+    creature.lies_for = 4.5F;
+    creature.hides = true;
+    creature.behaviour = {12, true, true, true, true};
+    auto& script = creature.script.emplace();
+    script.waits = {{7, 1.5F, true}};
+    script.handlers[16] = 40;
+    script.greets_within = 1000;
+    script.linked = true;
+    script.flags[31] = -1;
+    script.bits = 0x80000001;
+    script.timers[2] = 2.5F;
+    script.orders.destination = {{-1, 33, {4, 5, 6}}};
+    script.orders.facing = 512.0F;
+    script.orders.runs = true;
+    script.offered = {"Letter"};
+    script.awaits = 12;
+    script.asked = "Fargrove";
+    script.lines = {{"Halt!", true}};
+    script.shown_quest = 82;
+    level.creatures.emplace_back().object = 10;
+    return segment;
+}
+
 Save some_save() {
     Save save;
     save.steam_release = true;
@@ -60,6 +107,7 @@ Save some_save() {
     save.hour = 21.25F;
     save.members = {{{1.5F, -200.125F, 3000}, 700.5F, some_character()}, {{4, 5, 6}, 0, Character()}};
     save.flags = {{0, 3, 1}, {63, 255, -2}};
+    save.segments = {some_segment(), {}};
     return save;
 }
 
@@ -122,6 +170,40 @@ TEST_CASE("a saved game from before there were characters has members without on
         "members": [{"position": {"x": 1.0, "y": 2.0, "z": 3.0}, "heading": 512.0}], "flags": []})");
     CHECK(save.hour == 9.5F);
     CHECK(save.members == std::vector<Save::Member>{{{1, 2, 3}, 512, std::nullopt}});
+}
+
+TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {
+    Save save;
+    save.segments = {some_segment()};
+    const auto json = save.serialize();
+    CHECK(json.find("greets_within") != std::string::npos);
+    CHECK(json.find("lets_go_beyond") == std::string::npos);
+    save.segments = {{}};
+    CHECK(save.serialize().find("creatures") == std::string::npos);
+    CHECK(parsed(save.serialize()) == save);
+
+    // One from before the segments were kept.
+    auto older = Save().serialize();
+    const auto at = older.find("\"segments\"");
+    REQUIRE(at != std::string::npos);
+    older.replace(at, 10, "\"others\"");
+    CHECK(parsed(older) == Save());
+}
+
+TEST_CASE("the segments of a saved game have to be ones that the game could have") {
+    const auto json = some_save().serialize();
+    const auto with = [&](std::string_view old, std::string_view fresh) {
+        auto changed = json;
+        const auto at = changed.find(old);
+        REQUIRE(at != std::string::npos);
+        return changed.replace(at, old.size(), fresh);
+    };
+    for (const auto& wrong :
+         {with(R"("last_seen")", R"("seen")"), with(R"("hit_points": 12)", R"("hit_points": "all")"),
+          with(R"("z": -200.0)", R"("z": 1e30)"), with(R"("Fargrove")", "7"), with(R"("lies_for": 4.5)", R"("lies_for": [])"),
+          with(R"("segments": [)", R"("segments": [3, )")}) {
+        CHECK_THROWS_AS(parsed(wrong), FormatError);
+    }
 }
 
 TEST_CASE("a character of a saved game has to be one that the game could have") {

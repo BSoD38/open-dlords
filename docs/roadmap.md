@@ -323,8 +323,12 @@ is built in this phase at the latest.
 - [x] Saving and loading the place of the party, the hour and the state flags, in the
       engine's own format, and loading a saved game of either release into it
       ([formats/engine-saves.md](formats/engine-saves.md))
-- [ ] The rest of a saved game, as the engine comes to have it: what became of each segment,
-      the characters and what they carry, a list of saved games. The member that is played is
+- [x] What became of each segment that the party has been in, kept while the party is away and in
+      a saved game: who is dead, which doors, gates and containers are open, which triggers have
+      fired, how far each script has come
+      ([formats/engine-saves.md](formats/engine-saves.md#what-became-of-a-segment))
+- [ ] The rest of a saved game, as the engine comes to have it: the characters and what they
+      carry, a list of saved games. The member that is played is
       in it with what it is, has and knows
       ([formats/engine-saves.md](formats/engine-saves.md#the-character-of-a-member))
 - [ ] Script VM, dialogue, quests, inventory. The characters talk with the member that is

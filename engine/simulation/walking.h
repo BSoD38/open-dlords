@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/data/segment_state.h"
 #include "engine/formats/level_bsp.h"
 #include "engine/formats/level_navigation.h"
 #include "engine/formats/vec3.h"
@@ -63,6 +64,8 @@ public:
     void open_doors(bool open);
     // Of the door at the waypoint of an id.
     void shut_door_at(std::uint16_t id, bool shut);
+    // The waypoints that are not as they are with every door shut.
+    std::vector<data::LevelState::Waypoint> changed_waypoints() const;
 
     std::optional<std::size_t> with_id(std::uint16_t id) const;
     const formats::Vec3& position(std::size_t waypoint) const { return waypoints_[waypoint].position; }

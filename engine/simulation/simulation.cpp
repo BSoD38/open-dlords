@@ -108,6 +108,47 @@ Simulation::Simulation(const formats::LevelBsp& bsp, const formats::LevelNavigat
 Simulation::Simulation(GroundUnder ground, UnderWater under_water, WorldFlags& flags, SceneEvents* events)
     : flags_(&flags), events_(events), paths_(std::move(ground), std::move(under_water), obstacles_) {}
 
+void Simulation::resume(data::LevelState state) {
+    for (const auto& door : state.doors) {
+        doors_.put(door);
+    }
+    obstacles_.set_doors(doors_.placements());
+    for (const auto& [id, shut] : state.waypoints) {
+        paths_.shut_door_at(id, shut);
+    }
+    if (events_ != nullptr) {
+        for (auto& sent : events_->take_doors_under_way(id_of(0).level())) {
+            const auto was = std::ranges::find(state.doors, sent.door.record(), &data::LevelState::Door::door);
+            if (was != state.doors.end() && was->left) {
+                sent.at_most = was->left;
+            }
+            send(sent);
+        }
+    }
+    remembered_ = std::move(state.creatures);
+}
+
+void Simulation::settle(double now) {
+    constexpr double long_ago = 60.0;
+    if (events_ != nullptr) {
+        see_to_the_outcome(now - long_ago);
+        move_solids(0.0F, now);
+    }
+}
+
+data::LevelState Simulation::state() const {
+    data::LevelState state;
+    state.number = id_of(0).level();
+    state.doors = doors_.state();
+    state.waypoints = paths_.changed_waypoints();
+    for (const auto& actor : actors_) {
+        if (actor.creature.object != 0) {
+            state.creatures.push_back(actor.state());
+        }
+    }
+    return state;
+}
+
 std::optional<std::size_t> Simulation::add_creature(const level::Creature& creature, const formats::MonsterRecord& kind,
                                                     std::optional<CharacterScript> script,
                                                     const data::ActionTable& actions,
@@ -118,13 +159,15 @@ std::optional<std::size_t> Simulation::add_creature(const level::Creature& creat
     if (!acts(creature)) {
         return std::nullopt;
     }
-    if (!creature.hides) {
-        obstacles_.set_creature(creature.number, body_of(kind), creature.position);
-    }
-    actors_.emplace_back(creature, kind, std::move(script), actions);
+    auto& actor = actors_.emplace_back(creature, kind, std::move(script), actions);
     if (fights_) {
-        actors_.back().arm(*fights_, kind, weapon);
+        actor.arm(*fights_, kind, weapon);
     }
+    const auto was = std::ranges::find(remembered_, creature.object, &data::CreatureState::object);
+    if (was != remembered_.end() && creature.object != 0) {
+        actor.resume(*was);
+    }
+    actor.stand_in_the_way(obstacles_);
     return actors_.size() - 1;
 }
 
@@ -448,13 +491,7 @@ void Simulation::see_to_the_outcome(double now) {
         walked_props_.push_back(id.record());
     }
     for (const auto& sent : outcome.doors) {
-        if (const auto door = doors_.with_id(sent.door.record())) {
-            doors_.send(*door, {sent.open, sent.speed, sent.at_most, sent.on_and_on},
-                        sent.with ? doors_.with_id(sent.with->record()) : std::nullopt);
-        } else if (!sent.on_and_on) {
-            // The game takes a door that the level does not have for one that has arrived.
-            events_->door_arrived(sent.door, sent.open, true);
-        }
+        send(sent);
     }
     for (const auto id : outcome.stopped) {
         if (const auto door = doors_.with_id(id.record())) {
@@ -476,6 +513,16 @@ void Simulation::see_to_the_outcome(double now) {
                                                   : std::nullopt;
         found->life.put({moved.position.x, ground ? ground->height : moved.position.y, moved.position.z});
         found->moved = true;
+    }
+}
+
+void Simulation::send(const SceneEvents::SentDoor& sent) {
+    if (const auto door = doors_.with_id(sent.door.record())) {
+        doors_.send(*door, {sent.open, sent.speed, sent.at_most, sent.on_and_on},
+                    sent.with ? doors_.with_id(sent.with->record()) : std::nullopt);
+    } else if (!sent.on_and_on) {
+        // The game takes a door that the level does not have for one that has arrived.
+        events_->door_arrived(sent.door, sent.open, true);
     }
 }
 

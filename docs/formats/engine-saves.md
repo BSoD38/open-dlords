@@ -41,6 +41,27 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
   ],
   "flags": [
     { "segment": 7, "number": 12, "value": 1 }
+  ],
+  "segments": [
+    {
+      "number": 7,
+      "triggers": [{ "number": 3, "active": true, "last_seen": 1, "arguments": [] }],
+      "switches": [{ "number": 1, "on": true, "enabled": true }],
+      "levels": [
+        {
+          "number": 2,
+          "doors": [{ "door": 4, "position": 320.0, "left": null }],
+          "creatures": [
+            {
+              "object": 9,
+              "position": { "x": 100.0, "y": 0.0, "z": -200.0 },
+              "heading": 256.0,
+              "lies_for": 0.0
+            }
+          ]
+        }
+      ]
+    }
   ]
 }
 ```
@@ -54,6 +75,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `members` | The party, the one that is played first. `position` is in world units from the origin of the level, or on the overworld from its corner; `heading` is 1024 to a full turn |
 | `character` | [What the member is, has and knows](#the-character-of-a-member). One without it gets the character that a new game starts with |
 | `flags` | The [state flags](../systems/scene-logic.md) that are not 0 |
+| `segments` | [What became of each segment](#what-became-of-a-segment) that the party has been in. Any other, and all of them in a file without the key, are as the game's files have them |
 
 ## The character of a member
 
@@ -77,6 +99,38 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `acquaintances` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
 
 A race, a heraldry, a skill or a quest that the game has no number for is refused.
+
+## What became of a segment
+
+`odl::data::SegmentState`, in `engine/data/segment_state.h`. A list that is empty and a value
+that is as in a fresh object are left out. The records of the
+[scene tables](scene-tables.md) are named by their numbers, from 1, and only those that are
+not as the tables have them are there.
+
+| Key | Meaning |
+|---|---|
+| `number` | Of the segment, 0 for the overworld |
+| `triggers` | Whether it is on, the value of its flag when that was last looked at, and its arguments if an event has changed them. A flag that was seen fires nothing again |
+| `areas` | Whether it is on, and whether the member is in it |
+| `switches` | How it stands, and whether it can be used |
+| `specials`, `traps` | The numbers of those that are over. Traps count from 0. The prop of one that is over is open, or in pieces |
+| `props` | Those that an event has shown, hidden or sent on a walk: how far each is from where it was made, where it goes and how fast |
+| `waiting` | The events that go on later: the trigger, the instruction, who set it off, and what it waits for |
+| `woken` | Creatures that an event woke on a level where the party has not been since |
+| `levels` | The levels that the party has been on, and 0 for the overworld |
+
+| Key of a level | Meaning |
+|---|---|
+| `doors` | Those that are not shut: how far each is open, and how far it still goes if it stops before its end |
+| `waypoints` | Those at a door that are not as with every door shut |
+| `creatures` | All of them, by their numbers among the objects: place, heading, hit points, what it does, [how it behaves](../systems/creature-behaviour.md) and how far [its script](../systems/npc-scripts.md) has come. A dead one has `lies_for`, the seconds until it is gone |
+
+A record, a door or a creature that the game's files do not have is passed over. A creature that
+is nowhere near the world is refused.
+
+Not kept: a blow on its way, the walk of a creature from waypoint to waypoint, which it plans
+anew, and an [area that an event has moved](../systems/event-instructions.md#an-area-that-goes-with-a-prop),
+which the original does not keep either.
 
 ## Rules
 
@@ -115,8 +169,7 @@ or `quick-steam.json` in the folder `saves` beside that of the import. `--load <
 from any file of either format. A game that cannot be loaded is reported, and the one that is
 going on stays.
 
-A loaded segment begins anew, as [one that the party comes back
-to](../systems/party-movement.md#the-game-program) does: doors, props and creatures are as the
-game's files have them. On the overworld the member is put on the ground, or on the prop
+A loaded segment is as it was, as [one that the party comes back
+to](../systems/party-movement.md#the-game-program) is. On the overworld the member is put on the ground, or on the prop
 that is under its saved height and no more than 4,096 units below it: the floor of a
 building that stands over the ground.

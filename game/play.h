@@ -52,9 +52,8 @@ struct Start {
 
 // The game as it is played: the leader of the party in a level or on the overworld, going from one
 // to another as the events have it, and the camera that follows. All it is made from has to outlive it.
-// shortcut: a segment begins anew each time the party comes to it or a saved game is loaded, and
-// nothing goes on in those of its levels that the party is not on; keep what was in a segment, in
-// saved games too, once fights and items change it for good, and have every level that is loaded go on.
+// shortcut: nothing goes on in those levels of a segment that the party is not on; have every level that
+// is loaded go on.
 class Play {
 public:
     // A conversation of the leader with a character.
@@ -100,7 +99,7 @@ public:
     // The member that the player leads, and the most hit points that it can have.
     const odl::data::Character& character() const { return character_; }
     std::int32_t most_hit_points() const;
-    // Another in its place, where it stands. The segment begins anew, as when a game is loaded.
+    // Another in its place, where it stands. Every segment begins anew.
     void play_as(odl::data::Character character);
     // One that is made as a new game makes it. Throws std::out_of_range for a race that there is not.
     void play_as(const odl::rules::Choice& choice);
@@ -133,6 +132,10 @@ private:
     odl::data::Character new_member();
     // Null where nothing happens.
     odl::simulation::SceneEvents* events();
+    // Null for a segment that the party has not been in.
+    const odl::data::SegmentState* state_of(std::size_t segment) const;
+    // What has become of those that it has been in, with the one that it is in as that is now.
+    std::vector<odl::data::SegmentState> segments_now() const;
     // Has the party be on a level that it has not been on since it came to the segment.
     void enter(odl::assets::Level level);
     void enter_the_overworld();
@@ -163,6 +166,8 @@ private:
     std::minstd_rand random_{std::random_device{}()};
     odl::data::Character character_;
     odl::simulation::WorldFlags flags_;
+    // Those that the party has been in, as it left them.
+    std::vector<odl::data::SegmentState> segments_;
     // Of the segment that the party is in, unless that is the overworld.
     std::optional<odl::scene::SegmentLogic> logic_;
     // Those of its levels that the party has been on, by their numbers in the segment.

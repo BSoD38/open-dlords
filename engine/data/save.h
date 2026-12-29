@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/data/character.h"
+#include "engine/data/segment_state.h"
 #include "engine/data/segment_table.h"
 #include "engine/formats/saved_game.h"
 #include "engine/formats/vec3.h"
@@ -46,6 +47,8 @@ struct Save {
     // The first one is played. Never empty.
     std::vector<Member> members{1};
     std::vector<Flag> flags;
+    // Those that the party has been in. Any other is as the files of the game have it.
+    std::vector<SegmentState> segments;
 
     static Save parse(std::span<const std::byte> json);
     // Of the original's, only what this engine has a use for so far and its reader gives.

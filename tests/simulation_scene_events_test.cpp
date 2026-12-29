@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -133,7 +134,13 @@ struct Scene {
         return static_cast<std::int16_t>(tables.switches.switches.size());
     }
 
-    void start() { running.emplace(segment, tables, scripts, flags); }
+    void start(const data::SegmentState* state = nullptr) { running.emplace(segment, tables, scripts, flags, state); }
+    // Goes on from what has become of the segment, as when the party comes back to it.
+    void start_again() {
+        const auto state = running->state();
+        start(&state);
+        CHECK(running->state() == state);
+    }
     void update(std::int32_t level = this_level, float seconds = 0.0F) {
         if (!running) {
             start();
@@ -782,4 +789,97 @@ TEST_CASE("a door goes on and on while a flag is set, and the event goes on once
     CHECK(outcome.doors.empty());
     CHECK(outcome.stopped == std::vector{door});
     CHECK(scene.flag(5) == 1);
+}
+
+TEST_CASE("a segment goes on from its state: what is over stays over, and what is set fires nothing again") {
+    Scene scene;
+    scene.trigger("wake", {200007}, 9, SceneRepeat::Always, Condition::Rising);
+    const auto once = scene.trigger("toggle", {20}, 0, SceneRepeat::Once);
+    scene.area(0, once);
+    const auto always = scene.trigger("toggle", {21}, 0, SceneRepeat::Always, Condition::Rising);
+    scene.area(0, always);
+    scene.start();
+    CHECK(scene.running->state() == data::SegmentState{});
+    scene.member_at(50);
+    scene.change(9);
+    CHECK(scene.woken() == Ids{sleeper.value});
+    CHECK(scene.flag(20) == 1);
+    CHECK(scene.flag(21) == 1);
+
+    // Everything would happen once more in one that begins anew.
+    scene.start_again();
+    scene.update();
+    CHECK(scene.woken().empty());
+    CHECK(scene.flag(20) == 1);
+    CHECK(scene.flag(21) == 1);
+    scene.member_at(500);
+    scene.update();
+    scene.member_at(50);
+    scene.update();
+    CHECK(scene.flag(20) == 1);
+    CHECK(scene.flag(21) == 0);
+
+    scene.start();
+    scene.update();
+    CHECK(scene.woken() == Ids{sleeper.value});
+}
+
+TEST_CASE("a segment goes on with its switches, traps and props as they were, and shows them so") {
+    Scene scene;
+    scene.add_switch(prop, 30);
+    // It is on in the table, and its flag is for the game to clear.
+    scene.add_switch({200021}, 31, 0, true);
+    formats::SceneTraps::Trap trap;
+    trap.object = {200022};
+    trap.state = 32;
+    trap.armed = true;
+    scene.tables.traps.traps.push_back(trap);
+    scene.trigger("change", {200023, 1, 0, 0}, 9);
+    scene.start();
+    CHECK(scene.flag(31) == 1);
+    CHECK(scene.running->operate(prop));
+    CHECK(scene.running->operate({200022}));
+    scene.change(9);
+    scene.flags.set(segment, 31, 0);
+    const auto before = scene.running->state();
+    CHECK(before.switches.size() == 1);
+    CHECK(before.traps == std::vector<std::size_t>{0});
+
+    scene.start_again();
+    CHECK(scene.flag(31) == 0);
+    const auto outcome = scene.running->take_outcome(this_level);
+    REQUIRE(outcome.switched.size() == 1);
+    CHECK(outcome.switched.front().prop == prop);
+    CHECK(outcome.switched.front().on);
+    CHECK(outcome.opened == std::vector<SceneObjectId>{{200022}});
+    CHECK(outcome.shown == std::vector<SceneEvents::ShownProp>{{{200023}, false}});
+}
+
+TEST_CASE("an event that waits goes on once a segment has come back, for as long as was left") {
+    Scene scene;
+    scene.trigger("wait", {500, 1, 2, 1}, 9);
+    scene.start();
+    scene.change(9);
+    scene.update(this_level, 0.4F);
+    scene.start_again();
+    scene.update(this_level, 0.05F);
+    CHECK(scene.flag(2) == 0);
+    scene.update(this_level, 0.1F);
+    CHECK(scene.flag(2) == 1);
+}
+
+TEST_CASE("the state of a segment that its tables do not have is passed over") {
+    Scene scene;
+    scene.trigger("set", {20, 1}, 9);
+    data::SegmentState state;
+    state.triggers = {{0, false, 1, {}}, {2, false, 1, {}}, {-1, false, 1, {}}, {1, true, 0, {1, 2}}};
+    state.areas = {{1, true, true}};
+    state.switches = {{7, true, true}};
+    state.specials = {1};
+    state.traps = {0, std::size_t{1} << 40};
+    state.waiting = {{5, 0, {}, 0, {}, {}}, {0, 9, {}, 0, {}, {}}, {0, 0, {}, 0, {}, 3}};
+    scene.start(&state);
+    CHECK(scene.running->state() == data::SegmentState{});
+    scene.change(9);
+    CHECK(scene.flag(20) == 1);
 }

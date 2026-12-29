@@ -237,6 +237,29 @@ void MovingDoors::stop(std::size_t door) {
     moving.on_and_on = false;
 }
 
+std::vector<data::LevelState::Door> MovingDoors::state() const {
+    std::vector<data::LevelState::Door> state;
+    for (const auto& moving : doors_) {
+        if (moving.position != 0.0F || moving.left) {
+            state.push_back({moving.door.id, moving.position, moving.left});
+        }
+    }
+    return state;
+}
+
+void MovingDoors::put(const data::LevelState::Door& where) {
+    const auto which = with_id(where.door);
+    if (!which) {
+        return;
+    }
+    auto& moving = doors_[*which];
+    const auto [shut, open] = std::minmax({0.0F, moving.door.open_at});
+    moving.position = moving.door.rotates_endlessly() ? where.position : std::clamp(where.position, shut, open);
+    moving.opens = moving.position != 0.0F;
+    moving.course = Course::Stopped;
+    placements_[moving.door.model] = moving.door.placement(moving.position);
+}
+
 void MovingDoors::open(bool wanted) {
     for (auto& moving : doors_) {
         moving = {moving.door, moving.position, wanted};

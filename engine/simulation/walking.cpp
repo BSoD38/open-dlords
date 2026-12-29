@@ -376,6 +376,16 @@ void Paths::shut_door_at(std::uint16_t id, bool shut) {
     }
 }
 
+std::vector<data::LevelState::Waypoint> Paths::changed_waypoints() const {
+    std::vector<data::LevelState::Waypoint> changed;
+    for (const auto& waypoint : waypoints_) {
+        if (waypoint.shut != waypoint.at_a_door) {
+            changed.push_back({waypoint.id, waypoint.shut});
+        }
+    }
+    return changed;
+}
+
 std::optional<std::size_t> Paths::nearest(const Vec3& eyes, Medium medium) const {
     std::vector<std::pair<float, std::size_t>> candidates;
     for (std::size_t i = 0; i < waypoints_.size(); ++i) {
