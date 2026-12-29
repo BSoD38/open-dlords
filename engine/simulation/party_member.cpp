@@ -123,6 +123,9 @@ std::set<std::uint8_t> PartyMember::animations() const {
     for (const auto& swing : row_of(style_)) {
         does.insert(swing.action);
     }
+    for (const bool thrown : {false, true}) {
+        does.insert(rules::shot_of_a_member(thrown).action);
+    }
     auto numbers = animations_of(does, body_type_, *actions_);
     numbers.insert({creature_stance::at_ease, creature_stance::fighting, creature_stance::fighting_with_bow,
                     creature_stance::swimming});
@@ -317,6 +320,18 @@ void PartyMember::strike_at(std::uint32_t prop) {
     struck_prop_ = prop;
 }
 
+// A stagger does not stop a missile that is about to leave, as for a creature.
+void PartyMember::shoot(const rules::Shot& shot, float wait) {
+    if (!gets_ready_to_strike()) {
+        return;
+    }
+    starts_action_ = shot.action;
+    swings_ = false;
+    next_swing_ = 0;
+    until_ready_ = std::max(wait, shot.leaves);
+    until_shot_ = shot.leaves;
+}
+
 void PartyMember::use_item(float seconds) {
     starts_action_ = action::use_item;
     swings_ = false;
@@ -343,6 +358,10 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     if (until_blow_ && (*until_blow_ -= seconds) <= 0.0F) {
         until_blow_.reset();
         blow_lands_ = true;
+    }
+    if (until_shot_ && (*until_shot_ -= seconds) <= 0.0F) {
+        until_shot_.reset();
+        shot_leaves_ = !dead();
     }
     const bool reels_on = until_recovered_ > 0.0F && !dead();
     // 1.5C `00424d70` raises the guard. The game calls it only once the member can act (`0048ed70`), and only for a

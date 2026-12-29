@@ -25,6 +25,10 @@ constexpr float time_between_moves_of_props = 0.1F;
 // How far below a position the ground is searched for.
 constexpr float farthest_ground = 4096.0F;
 
+// Kinds of weapon.
+constexpr std::uint16_t thrown_weapon = 1;
+constexpr std::uint16_t bow = 2;
+
 // The obstacle blocks of a level: one for all the props that never move, and one for each prop that does.
 constexpr std::uint32_t still_props = 0;
 constexpr std::uint32_t block_of(std::size_t moving) { return static_cast<std::uint32_t>(moving) + 1; }
@@ -377,26 +381,18 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
     move_doors(seconds);
     if (leader_) {
         if (fights_ && leader_->character != nullptr) {
-            const auto leader = leader_->as_member();
-            const float heading = leader_->movement.heading();
-            std::optional<std::uint32_t> foe;
-            float nearest = std::numeric_limits<float>::infinity();
-            for (const auto& actor : actors_) {
-                const auto away = actor.life.away_as_a_foe(leader, heading, fights_->reach_of_a_fight(),
-                                                           fights_->arc_of_a_fight(), paths_);
-                if (away && *away < nearest) {
-                    nearest = *away;
-                    foe = actor.creature.number;
-                }
-            }
-            const auto* weapon = rules::weapon_in_hand(*leader_->character, *items_);
-            constexpr std::uint16_t bow = 2;
-            leader_->face(foe, weapon != nullptr && weapon->kind == bow);
+            const auto& character = *leader_->character;
+            const auto* weapon = rules::weapon_in_hand(character, *items_);
+            leader_->face(foe_ahead(fights_->reach_of_a_fight()), weapon != nullptr && weapon->kind == bow);
             leader_->hold_guard(steering_.blocks, fights_->guard());
-            // shortcut: an attack with a ranged weapon in hand does nothing; add the missiles once members can shoot.
-            if (steering_.strikes && !rules::holds_ranged_weapon(*leader_->character, *items_)) {
-                leader_->strike(fights_->wait_after_a_blow(*leader_->character, *items_),
-                                fights_->quickness_of_swings(*leader_->character, leader_->style()));
+            if (steering_.strikes && !rules::holds_ranged_weapon(character, *items_)) {
+                leader_->strike(fights_->wait_after_a_blow(character, *items_),
+                                fights_->quickness_of_swings(character, leader_->style()));
+            } else if (steering_.strikes && rules::missile_in_hand(character, *items_) != 0) {
+                // shortcut: an attack with a magic weapon in hand does nothing; add it with the spells.
+                const bool throws = weapon->kind == thrown_weapon;
+                leader_->shoot(rules::shot_of_a_member(throws),
+                               fights_->wait_after_a_shot(character, *items_, throws));
             }
         }
         if (leader_->character != nullptr) {
@@ -416,6 +412,9 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
             } else {
                 strike_ahead();
             }
+        }
+        if (leader_->take_shot()) {
+            loose_from_the_leader();
         }
         breathe(seconds);
     }
@@ -450,7 +449,66 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
     fly(seconds);
 }
 
+std::optional<std::uint32_t> Simulation::foe_ahead(float reach) const {
+    std::optional<std::uint32_t> foe;
+    float nearest = std::numeric_limits<float>::infinity();
+    for (const auto& actor : actors_) {
+        const auto away = actor.life.away_as_a_foe(leader_->as_member(), leader_->movement.heading(), reach,
+                                                   fights_->arc_of_a_fight(), paths_);
+        if (away && *away < nearest) {
+            nearest = *away;
+            foe = actor.creature.number;
+        }
+    }
+    return foe;
+}
+
 void Simulation::loose(std::size_t shooter, const std::optional<Member>& target) {
+    const auto& actor = actors_[shooter];
+    if (!target) {
+        return;
+    }
+    Missile missile;
+    missile.shooter = shooter;
+    missile.lying.item = actor.missile();
+    launch(std::move(missile), actor.missile() == actor.creature.ranged_weapon, side_of(actor).chest(),
+           target->feet + Vec3{0.0F, 0.75F * target->body.height, 0.0F}, actor.level() + 2);
+}
+
+// The game takes whatever the hand shows when the time comes, so a member that has put its ranged weapon away since
+// shoots nothing.
+void Simulation::loose_from_the_leader() {
+    // Without a foe the missile flies this much above where the leader looks, in units of angle.
+    constexpr float above_its_look = 32.0F;
+    const auto& character = *leader_->character;
+    const auto item = rules::missile_in_hand(character, *items_);
+    if (item == 0) {
+        return;
+    }
+    const auto* held = rules::carried_in_hand(character, *items_);
+    const auto& weapon = items_->item(static_cast<std::size_t>(held->item));
+    const bool throws = weapon.kind == thrown_weapon;
+    const auto& flying = items_->item(item);
+    const auto from = side_of(*leader_).chest();
+    // The Steam release looks for a foe as far as the weapon carries (`00437f40`), the Collector's Edition as far as
+    // for a blow (`0042c1e0`).
+    const auto foe =
+        foe_ahead(fights_->is_steam_version() ? static_cast<float>(weapon.range) : fights_->reach_of_a_fight());
+    const auto target = std::ranges::find(actors_, foe, [](const Actor& actor) {
+        return std::optional(actor.creature.number);
+    });
+    const float turn = 2.0F * std::numbers::pi_v<float> / heading_units_per_turn;
+    const float rise = (above_its_look - leader_->movement.look()) * turn;
+    const auto to = target != actors_.end()
+                        ? side_of(*target).chest()
+                        : from + way_of(leader_->movement.heading()) * std::cos(rise) + Vec3{0.0F, std::sin(rise), 0.0F};
+    Missile missile;
+    missile.lying.item = item;
+    missile.weapon = throws ? fights_->weapon(flying, held->make, held->condition) : fights_->weapon(flying);
+    launch(std::move(missile), throws, from, to, 2 * rules::skill_of(character, flying.skill));
+}
+
+void Simulation::launch(Missile missile, bool thrown, const Vec3& from, Vec3 to, int steadiness) {
     constexpr float sure_within = 2048.0F;
     constexpr float sure_for_a_level = 512.0F;
     constexpr float longest_flight = 10.0F;
@@ -458,14 +516,10 @@ void Simulation::loose(std::size_t shooter, const std::optional<Member>& target)
     // The world models of the thrown weapons that fly upright, and of the one that flies sideways (1.5C `0048c550`).
     constexpr std::array<std::size_t, 9> upright{19, 793, 825, 826, 891, 892, 893, 894, 895};
     constexpr std::size_t sideways = 1213;
-    const auto& actor = actors_[shooter];
-    if (!target || items_ == nullptr || item_models_ == nullptr) {
+    if (items_ == nullptr || item_models_ == nullptr) {
         return;
     }
-    const auto from = side_of(actor).chest();
-    auto to = target->feet + Vec3{0.0F, 0.75F * target->body.height, 0.0F};
-    const float wide =
-        (length(to - from) - sure_within - sure_for_a_level * static_cast<float>(actor.level() + 2)) / 8.0F;
+    const float wide = (length(to - from) - sure_within - sure_for_a_level * static_cast<float>(steadiness)) / 8.0F;
     if (wide > 0.0F) {
         const auto astray = [&] {
             return static_cast<float>(random_below(random_, static_cast<std::size_t>(wide))) - wide / 2.0F;
@@ -474,17 +528,21 @@ void Simulation::loose(std::size_t shooter, const std::optional<Member>& target)
     }
     const float rise = std::atan2(to.y - from.y, std::hypot(to.x - from.x, to.z - from.z)) * heading_units_per_turn /
                        (2.0F * std::numbers::pi_v<float>);
+    const auto item = missile.lying.item;
     Vec3 angles{-rise, heading_towards(from, to), 0.0F};
-    auto missile = level::lying(actor.missile(), from, angles, *items_, *item_models_).item;
-    if (!missile) {
+    auto lying = level::lying(item, from, angles, *items_, *item_models_).item;
+    if (!lying) {
         return;
     }
-    if (actor.missile() == actor.creature.ranged_weapon) {
-        angles.x += std::ranges::find(upright, missile->model) != upright.end() ? quarter_turn : 0.0F;
-        angles.y -= missile->model == sideways ? quarter_turn : 0.0F;
-        missile = level::lying(actor.missile(), from, angles, *items_, *item_models_).item;
+    if (thrown) {
+        angles.x += std::ranges::find(upright, lying->model) != upright.end() ? quarter_turn : 0.0F;
+        angles.y -= lying->model == sideways ? quarter_turn : 0.0F;
+        lying = level::lying(item, from, angles, *items_, *item_models_).item;
     }
-    missiles_.push_back({shooter, *missile, way_towards(from, to), false, longest_flight});
+    missile.lying = *lying;
+    missile.way = way_towards(from, to);
+    missile.seconds_left = longest_flight;
+    missiles_.push_back(std::move(missile));
 }
 
 void Simulation::fly(float seconds) {
@@ -497,21 +555,26 @@ void Simulation::fly(float seconds) {
     std::erase_if(missiles_, [&](Missile& missile) {
         auto& lying = missile.lying;
         auto by = missile.way * (speed * seconds);
-        if (missile.has_passed) {
+        if (missile.passed) {
             by.y = -sinking_speed * seconds;
         }
         const auto to = lying.position + by;
         if (const auto met = paths_.meets(lying.position, to)) {
             if (items_->item(lying.item).category != data::ItemRecord::Ammunition) {
-                drop(lying.item, *met - missile.way * back_from_a_wall, 0.0F, {}, time_a_thrown_weapon_lies);
+                drop(lying.item, *met - missile.way * back_from_a_wall, 0.0F, {}, time_a_thrown_weapon_lies, false,
+                     std::nullopt, true);
             }
             return true;
         }
-        const auto shooter = actors_[missile.shooter].creature.number;
-        if (!missile.has_passed &&
-            obstacles_.first_creature_on(lying.position, to, width, shooter) == level::first_party_member) {
-            missile.has_passed = true;
-            return land(missile);
+        const auto shooter = missile.shooter ? actors_[*missile.shooter].creature.number : level::first_party_member;
+        const auto met = obstacles_.first_creature_on(lying.position, to, width, shooter);
+        if (met && met != missile.passed) {
+            if (land(missile, *met)) {
+                return true;
+            }
+            // It goes back to where it was before the step.
+            missile.passed = met;
+            return false;
         }
         missile.seconds_left -= seconds;
         lying = *level::lying(lying.item, to, lying.angles, *items_, *item_models_).item;
@@ -519,14 +582,65 @@ void Simulation::fly(float seconds) {
     });
 }
 
-bool Simulation::land(const Missile& missile) {
+bool Simulation::land(const Missile& missile, std::uint32_t on) {
+    if (!fights_) {
+        return false;
+    }
+    if (on == level::first_party_member) {
+        return land_on_the_leader(missile);
+    }
+    const auto target = std::ranges::find(actors_, on, [](const Actor& actor) { return actor.creature.number; });
+    return target != actors_.end() && land_on(*target, missile);
+}
+
+bool Simulation::land_on(Actor& target, const Missile& missile) {
+    // The game takes this much off the distance for each level of a member's skill with the missile.
+    constexpr float nearer_for_a_level = 1024.0F;
+    using End = rules::Blow::End;
+    const auto& flying = items_->item(missile.lying.item);
+    const auto struck = side_of(target);
+    const auto range = static_cast<float>(flying.range);
+    if (missile.shooter) {
+        auto& shooter = actors_[*missile.shooter];
+        auto fighter = target.fighter();
+        fighter.guards = target.life.guards() && is_at_the_guard_of(struck, shooter.creature.position);
+        const auto blow = shooter.shoot(*fights_, fighter, length(struck.feet - shooter.creature.position) - range);
+        target.suffer(blow);
+        return blow.end == End::Hit || blow.end == End::Blocked;
+    }
+    if (leader_->character == nullptr) {
+        return false;
+    }
+    auto& character = *leader_->character;
+    const auto shooter = side_of(*leader_);
+    const auto striker = fights_->member(character, *items_);
+    const float beyond = length(struck.feet - shooter.feet) - range -
+                         nearer_for_a_level * static_cast<float>(rules::skill_of(character, flying.skill));
+    const auto blow = target.be_struck(*fights_, striker, missile.weapon,
+                                       target.life.guards() && is_at_the_guard_of(struck, shooter.feet), beyond);
+    if (!blow) {
+        return false;
+    }
+    if (blow->throws_sparks()) {
+        blow_effects_.push_back(sparks_between(shooter, struck, blow->meets_shield()));
+    }
+    if (const auto kind = rules::hit_effect_of(flying, striker); kind && blow->shows_hit_effect()) {
+        blow_effects_.push_back(hit_effect_between(shooter, struck, *kind));
+    }
+    if (target.life.dead()) {
+        fights_->pay(character, target.worth());
+    }
+    return blow->end == End::Hit || blow->end == End::Blocked;
+}
+
+bool Simulation::land_on_the_leader(const Missile& missile) {
     // The missiles that push whoever they meet, and make it reel when they do no damage.
     constexpr std::array<std::uint16_t, 2> pushing{324, 356};
-    if (!fights_ || !leader_ || leader_->character == nullptr || leader_->dead()) {
+    if (!missile.shooter || !leader_ || leader_->character == nullptr || leader_->dead()) {
         return false;
     }
     using End = rules::Blow::End;
-    auto& actor = actors_[missile.shooter];
+    auto& actor = actors_[*missile.shooter];
     const auto& feet = leader_->movement.feet();
     auto target = fights_->member(*leader_->character, *items_);
     target.guards = leader_->guards() && is_at_the_guard_of(side_of(*leader_), actor.creature.position);
@@ -689,7 +803,8 @@ void Simulation::break_prop(std::uint32_t object, double now) {
 
 // shortcut: an item appears where it lands at once; make it fly there once something else falls through the air.
 void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, const Vec3& by,
-                      std::optional<float> seconds_left, bool with_stars, std::optional<data::ItemMake> make) {
+                      std::optional<float> seconds_left, bool with_stars, std::optional<data::ItemMake> make,
+                      bool flew) {
     constexpr float over_a_floor = 1.0F;
     const auto from = raised(place, headroom(paths_, {}, place, raised_by));
     auto at = slide(paths_, {}, from, by, 0.0F);
@@ -706,7 +821,7 @@ void Simulation::drop(std::uint16_t item, const Vec3& place, float raised_by, co
         if (with_stars) {
             made->emitter = level::blue_stars;
         }
-        lying_.drop(*made, seconds_left, std::move(make));
+        lying_.drop(*made, seconds_left, std::move(make), flew);
     }
 }
 
@@ -806,8 +921,10 @@ void Simulation::drop_beside(const Actor& actor, std::span<const std::uint16_t> 
     }
 }
 
+// shortcut: an item that has flown is never picked up, as in the Steam release (`004365b0`). The routine of the
+// Collector's Edition does not ask (`0042a810`); follow it once the original is seen to hand a thrown weapon back.
 bool Simulation::can_be_picked_up(const LyingItems::Item& item) const {
-    return items_ != nullptr && !items_->item(item.lying.item).has(data::ItemRecord::CannotBePickedUp);
+    return items_ != nullptr && !item.flew && !items_->item(item.lying.item).has(data::ItemRecord::CannotBePickedUp);
 }
 
 // 1.5C `0042a810`, Steam `004365b0`.

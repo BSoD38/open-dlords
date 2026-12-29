@@ -15,8 +15,8 @@ void LyingItems::place(std::span<const level::LyingItem> items) {
 }
 
 void LyingItems::drop(const level::LyingItem& item, std::optional<float> seconds_left,
-                      std::optional<data::ItemMake> make) {
-    items_.push_back({next_id_++, item, seconds_left, std::move(make)});
+                      std::optional<data::ItemMake> make, bool flew) {
+    items_.push_back({next_id_++, item, seconds_left, std::move(make), flew});
     ++changes_;
 }
 
@@ -49,7 +49,8 @@ void LyingItems::pass_time(float seconds, const std::optional<formats::Vec3>& me
         }
         *item.seconds_left = std::max(*item.seconds_left - seconds, 0.0F);
         const float apart = member ? length(item.lying.position - *member) : far_away;
-        const bool waits = apart <= nearby && !items.item(item.lying.item).has(data::ItemRecord::CannotBePickedUp);
+        const bool waits = apart <= nearby && !item.flew &&
+                           !items.item(item.lying.item).has(data::ItemRecord::CannotBePickedUp);
         return apart >= far_away || (*item.seconds_left <= 0.0F && !waits);
     });
     changes_ += gone > 0 ? 1 : 0;
@@ -57,8 +58,8 @@ void LyingItems::pass_time(float seconds, const std::optional<formats::Vec3>& me
 
 void LyingItems::put_into(data::LevelState& state) const {
     state.taken = taken_;
-    for (const auto& [id, lying, seconds_left, make] : items_) {
-        if (lying.object == 0) {
+    for (const auto& [id, lying, seconds_left, make, flew] : items_) {
+        if (lying.object == 0 && !flew) {
             state.dropped.push_back({lying.item, lying.position, lying.angles.y, seconds_left,
                                      lying.emitter == level::blue_stars, make});
         }

@@ -120,7 +120,9 @@ of what the member carries ([the windows](party-movement.md#the-windows)) has th
 
 Not as in the game:
 
-- An attack with a ranged weapon in the hand does nothing, and ammunition cannot be put on.
+- An attack with a magic weapon in the hand does nothing. Ammunition cannot be put on, which the Steam
+  release has a place for; a bow [shoots the arrow that it names](combat.md#how-a-member-shoots-and-throws)
+  in either release.
 - Potions of health work in both releases, and those of mana and the crystal in the Steam one. Other
   items cannot be used: cures, scrolls, revival, the enchantment of a weapon, and the crystals of the
   Collector's Edition.

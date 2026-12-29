@@ -427,13 +427,21 @@ float Fights::wait_after(double of_the_attack_ms, const MonsterRecord& kind, std
     return static_cast<float>((of_the_attack_ms + of_its_record) / 1000.0);
 }
 
-float Fights::wait_after_a_blow(const data::Character& member, const data::ItemTable& items) const {
-    constexpr int least_ms = 200;
+int Fights::delay_ms(const data::Character& member, const data::ItemTable& items) const {
     int wait_ms = collectors::blow_interval_ms(attribute_in_use(member, data::Agility));
     each_item_that_adds(member, items, steam_version_, [&](const data::ItemRecord& item, const auto& carried) {
         wait_ms += item.attack_delay + bonus_of(carried, delay_bonus);
     });
-    return static_cast<float>(std::max(wait_ms, least_ms)) / 1000.0F;
+    return wait_ms;
+}
+
+float Fights::wait_after_a_blow(const data::Character& member, const data::ItemTable& items) const {
+    constexpr int least_ms = 200;
+    return static_cast<float>(std::max(delay_ms(member, items), least_ms)) / 1000.0F;
+}
+
+float Fights::wait_after_a_shot(const data::Character& member, const data::ItemTable& items, bool thrown) const {
+    return static_cast<float>(std::max(delay_ms(member, items), 0) + (thrown ? 600 : 700)) / 1000.0F;
 }
 
 // Steam `004389d0`.

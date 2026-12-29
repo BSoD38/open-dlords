@@ -3,6 +3,7 @@
 #include "engine/data/action_table.h"
 #include "engine/level/creatures.h"
 #include "engine/model/playback.h"
+#include "engine/rules/creature_moves.h"
 #include "engine/rules/fight.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/party_movement.h"
@@ -58,6 +59,10 @@ public:
     void strike(float wait, float quickness);
     // Swings once to break the prop with this number, if it can attack.
     void strike_at(std::uint32_t prop);
+    // Shoots or throws, if it can attack. `wait` is the minimum delay after the shot, in seconds.
+    void shoot(const rules::Shot& shot, float wait);
+    // Whether its missile leaves its hand in this update. Returned once.
+    bool take_shot() { return std::exchange(shot_leaves_, false); }
     // Whether it can use an item (1.5C `0048ed70`): it is well, its guard is down and no delay is left.
     bool can_use_items() const {
         return !dead() && until_recovered_ <= 0.0F && until_ready_ <= 0.0F && !guards_;
@@ -126,6 +131,8 @@ private:
     std::optional<float> until_blow_;
     float more_reach_ = 0;
     bool blow_lands_ = false;
+    std::optional<float> until_shot_;
+    bool shot_leaves_ = false;
     std::optional<std::uint32_t> struck_prop_;
     // Whether the guard is up, whether it should go up when possible, and whether the button was held at the last
     // call. Then the seconds until a guard raised by a press lowers, and the guard step that the movement keys ask

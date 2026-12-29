@@ -113,8 +113,9 @@ otherwise after:
 | One with an effect when it is used | 120 |
 | Any other | 60 |
 
-It does not go while a member is within 2,048 units of it, unless it cannot be picked up. It
-goes at once when all are farther than 18,432 from it.
+It does not go while a member is within 2,048 units of it, unless it cannot be picked up or
+was [shot or thrown](combat.md#how-a-missile-flies). It goes at once when all are farther than
+18,432 from it.
 
 ## How a find is made
 

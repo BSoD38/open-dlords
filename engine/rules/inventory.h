@@ -15,6 +15,10 @@ namespace odl::rules {
 const data::Character::Carried* carried_in_hand(const data::Character& member, const data::ItemTable& items);
 const data::ItemRecord* weapon_in_hand(const data::Character& member, const data::ItemTable& items);
 bool holds_ranged_weapon(const data::Character& member, const data::ItemTable& items);
+// The item that flies when the member attacks with the bow or the weapon to throw in its hand: the arrow that the bow
+// names, or the weapon itself. 0 when it holds neither, or a bow that names no arrow. Nothing is used up (1.5C
+// `0042bb00`, Steam `00437850`).
+std::uint16_t missile_in_hand(const data::Character& member, const data::ItemTable& items);
 // Which of a body type's seven weapon stances the member uses (1.5C `004825a0`, Steam `00498fb0`): that of its first
 // worn melee weapon, or the two-dagger stance when a second one is visible. A ranged weapon in hand does not change it.
 // shortcut: ignores skills, so a member with Kung Fu gets the plain fist stance.
@@ -35,7 +39,8 @@ public:
 
     // Whether the member can put on an item that it does not wear yet (Steam `004f9a00` and `004f9ba0`). Only the
     // Steam release lets the player choose the second hand.
-    // shortcut: refuses ammunition, which the Steam release has a place for; add it once members can shoot.
+    // shortcut: refuses ammunition, which the Steam release has a place for; add it once something is found to
+    // read that place, as a bow shoots the arrow that it names.
     bool can_put_on(const data::Character& member, std::size_t place, Hand hand = Hand::Main) const;
     // Puts on one item of a stack, and takes off what it replaces (1.5C `004df810` and `004df580`, Steam `00509800`
     // and `00509580`). Does nothing unless `can_put_on`.

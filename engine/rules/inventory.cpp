@@ -116,6 +116,18 @@ bool holds_ranged_weapon(const Character& member, const data::ItemTable& items) 
     return weapon != nullptr && !is_for_melee(*weapon);
 }
 
+std::uint16_t missile_in_hand(const Character& member, const data::ItemTable& items) {
+    constexpr std::uint16_t bow = 2;
+    const auto* held = carried_in_hand(member, items);
+    const auto* weapon = weapon_in_hand(member, items);
+    if (weapon == nullptr || (weapon->kind != thrown_weapon && weapon->kind != bow)) {
+        return 0;
+    }
+    const auto item =
+        weapon->kind == thrown_weapon ? static_cast<std::uint16_t>(held->item) : weapon->projectile_item;
+    return item <= items.count() ? item : std::uint16_t{0};
+}
+
 std::uint8_t way_of_holding(const Character& member, const data::ItemTable& items) {
     constexpr std::uint8_t fists = 0;
     constexpr std::uint8_t two_daggers = 3;

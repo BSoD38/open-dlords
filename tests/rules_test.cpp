@@ -1775,3 +1775,32 @@ TEST_CASE("a creature waits longer after a shot than after a blow, and each body
     // This body type takes its weapon out for each throw.
     CHECK(shot_of(79, true) == Shot{.action = 60, .appears = 0.43F, .leaves = 1.36F});
 }
+
+TEST_CASE("a member shoots and throws in its own time, and waits 700 and 600 ms longer than its gear has it wait") {
+    using odl::rules::Shot;
+    CHECK(odl::rules::shot_of_a_member(false) == Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F});
+    CHECK(odl::rules::shot_of_a_member(true) ==
+          Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .appears_again = 1.0F});
+
+    odl::data::ItemTable items;
+    auto& bow = items.items.emplace_back();
+    bow.category = odl::data::ItemRecord::Weapon;
+    bow.kind = 2;
+    bow.attack_delay = 150;
+    odl::data::Character character;
+    character.attributes[Attribute::Agility] = 20;
+    for (const bool steam : {false, true}) {
+        const odl::rules::Fights fights(steam);
+        const float bare = fights.wait_after_a_blow(character, items);
+        CHECK(fights.wait_after_a_shot(character, items, false) == doctest::Approx(bare + 0.7F));
+        CHECK(fights.wait_after_a_shot(character, items, true) == doctest::Approx(bare + 0.6F));
+        character.carried = {{1, 1, true}};
+        character.ranged_in_hand = true;
+        CHECK(fights.wait_after_a_shot(character, items, false) == doctest::Approx(bare + 0.85F));
+        character.carried.clear();
+    }
+    // A delay below 0 counts as none.
+    bow.attack_delay = -5000;
+    character.carried = {{1, 1, true}};
+    CHECK(odl::rules::Fights(false).wait_after_a_shot(character, items, false) == doctest::Approx(0.7F));
+}

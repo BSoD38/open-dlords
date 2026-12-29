@@ -795,6 +795,11 @@ Shot shot_of(std::size_t body_type, bool thrown) {
     return shot;
 }
 
+Shot shot_of_a_member(bool thrown) {
+    return thrown ? Shot{.action = 60, .ready = true, .appears = 0.01F, .leaves = 0.43F, .appears_again = 1.0F}
+                  : Shot{.action = 61, .appears = 0.3F, .leaves = 0.6F};
+}
+
 std::set<std::size_t> attack_actions(Attacker who) {
     std::set<std::size_t> actions;
     std::set<std::uint8_t> rows{0};

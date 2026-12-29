@@ -356,7 +356,11 @@ is built in this phase at the latest.
       [systems/combat.md](systems/combat.md#what-the-code-here-does)
 - [ ] Shooting and throwing, by members and by creatures: the
       [missiles](systems/combat.md#a-missile), [harm round a
-      point](systems/combat.md#harm-round-a-point)
+      point](systems/combat.md#harm-round-a-point). Creatures and the member that the player
+      leads shoot and throw, and a missile lands on whom it meets. Left: the arrow in a
+      member's hand, magic weapons, a missile that stays in whom it hit, what a hit may add,
+      the sounds, and harm round a point
+      ([systems/combat.md](systems/combat.md#what-the-code-here-does))
 - [ ] What creatures do besides striking, holding up a shield and [stepping aside and
       back](systems/creature-behaviour.md#steps-aside-and-back): leaping and flying, with
       the blows that each has, the steps on their way, running after the creature that they
@@ -474,8 +478,8 @@ is built in this phase at the latest.
       ([systems/combat.md](systems/combat.md#oddities-of-the-original)); from the missiles,
       on the same page: one has no weight and sinks at a flat rate once it has missed, an
       arrow flies on through the armour that stopped it, monsters shoot each other, nothing
-      calls a shot off, a creature never runs out of arrows, and the goblin ballista stands
-      unloaded until its target is in range; a level waits for
+      calls a shot off, neither a creature nor a member ever runs out of arrows or of weapons
+      to throw, and the goblin ballista stands unloaded until its target is in range; a level waits for
       the character page to be opened
       ([systems/character-growth.md](systems/character-growth.md#oddities-of-the-original));
       healing saves up while nothing is missing, and blindness never ends by itself

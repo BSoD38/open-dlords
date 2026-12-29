@@ -194,6 +194,9 @@ public:
     float wait_after_a_shot(const formats::MonsterRecord& kind, std::minstd_rand& random) const;
     // The minimum delay after a party member's attack, in seconds.
     float wait_after_a_blow(const data::Character& member, const data::ItemTable& items) const;
+    // The same after it shoots a bow, or throws a weapon (1.5C `0042c1e0` and `0042c620`, Steam `00437f40` and
+    // `004383c0`).
+    float wait_after_a_shot(const data::Character& member, const data::ItemTable& items, bool thrown) const;
     // Divides the duration of a member's swings. `holding` is a result of `way_of_holding`.
     float quickness_of_swings(const data::Character& member, std::uint8_t holding) const;
     // Gives a member the experience for a kill, as the party's only member.
@@ -251,6 +254,7 @@ public:
 
 private:
     void set_condition(data::Character& member, std::size_t place, std::int32_t left) const;
+    int delay_ms(const data::Character& member, const data::ItemTable& items) const;
     float wait_after(double of_the_attack_ms, const formats::MonsterRecord& kind, std::minstd_rand& random) const;
 
     bool steam_version_;

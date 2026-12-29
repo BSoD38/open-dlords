@@ -1524,10 +1524,16 @@ RELEASE_TEST_CASE("game data: in the play scene a member changes its weapons and
             const auto with_the_bow = drawn();
             CHECK(in_hand() == bow);
             CHECK(with_the_bow != with_the_sword);
-            // It strikes no blow with it.
+            // It shoots the arrow of the bow, and can do nothing else until its wait is over.
             Controls::Input strikes;
             strikes.steering.strikes = true;
             play->advance(frame, strikes);
+            CHECK(!play->leader().can_use_items());
+            const auto& simulation = std::as_const(*play).simulation();
+            run(0.7F);
+            REQUIRE(simulation.missiles().size() == 1);
+            CHECK(simulation.missiles().front().lying.item == items.item(static_cast<std::size_t>(bow)).projectile_item);
+            run(3.0F);
             CHECK(play->leader().can_use_items());
             play->swap_weapons();
             run(frame * 2.0F);

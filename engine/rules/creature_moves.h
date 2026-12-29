@@ -125,5 +125,7 @@ struct Shot {
 // shortcut: a creature of body type 40 throws like any other; the game has it take out its weapon with an action of
 // its own and throw only one time in ten, add that with the first creature of that body type that the party meets.
 Shot shot_of(std::size_t body_type, bool thrown);
+// How a party member shoots or throws, whatever its body type.
+Shot shot_of_a_member(bool thrown);
 
 } // namespace odl::rules

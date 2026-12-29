@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <string>
@@ -2236,6 +2237,179 @@ TEST_CASE("an arrow wears the shield that wards it off in the Steam release, and
         REQUIRE(world.character.carried.size() == 1);
         CHECK(world.character.carried[0].condition.has_value() == steam);
     }
+}
+
+TEST_CASE("the leader shoots the arrow of its bow at the foe ahead until that is dead, and uses no arrow up") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        WorldWithTreasure world;
+        const std::uint16_t bow = world.sword;
+        const std::uint16_t arrow = world.altar;
+        auto& shoots = world.items.items[bow - 1U];
+        shoots.kind = 2;
+        shoots.range = 16384;
+        shoots.projectile_item = arrow;
+        auto& flies = world.items.items[arrow - 1U];
+        flies.category = data::ItemRecord::Ammunition;
+        flies.damage = {0, 0, 5};
+        flies.range = 12288;
+        world.character.attributes[data::Dexterity] = 60;
+        world.character.attributes[data::Agility] = 20;
+        world.character.carried = {{bow, 1, true}};
+        world.character.ranged_in_hand = true;
+        world.moves = lasting_a_second({0, 1, 9, 11, 12, 61, 62});
+        world.begin(steam);
+        const auto& leader = *world.simulation->leader();
+        const auto at = leader.movement.feet();
+
+        // Within 2,048 units no aim strays, whatever the skill.
+        auto made = creature_at(-2000, 0, 1);
+        made.position.z = at.z + 2000.0F;
+        auto kind = monster();
+        kind.speed = 0;
+        kind.experience = 70;
+        kind.hit_points = {0, 0, 8};
+        const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
+        REQUIRE(added);
+        auto& actor = world.simulation->actors()[*added];
+        actor.start(world.moves, 300.0F, world.now);
+
+        std::vector<double> left_at;
+        bool in_the_air = false;
+        const double from = world.now;
+        while (!actor.life.dead()) {
+            simulation::Steering steering;
+            steering.strikes = true;
+            world.simulation->steer(steering);
+            world.live(frame);
+            REQUIRE(world.now - from < 60.0);
+            for (const auto& missile : world.simulation->missiles()) {
+                CHECK(missile.lying.item == arrow);
+                // Straight at the creature, which is as tall as the leader.
+                CHECK(missile.lying.position.x == doctest::Approx(at.x));
+                CHECK(missile.way.z == doctest::Approx(1.0F));
+            }
+            if (!in_the_air && !world.simulation->missiles().empty()) {
+                left_at.push_back(world.now);
+            }
+            in_the_air = !world.simulation->missiles().empty();
+        }
+        REQUIRE(left_at.size() >= 2);
+        CHECK(left_at[0] - from == doctest::Approx(0.6).epsilon(0.1));
+        // The wait of its Agility, 0.61 s, and 0.7 s for the bow.
+        CHECK(left_at[1] - left_at[0] == doctest::Approx(1.31).epsilon(0.05));
+        CHECK(world.character.experience == 70);
+        CHECK(world.character.carried == std::vector<data::Character::Carried>{{bow, 1, true}});
+        // No arrow lies about, whether it hit or flew on.
+        world.live(3.0F);
+        CHECK(std::ranges::count(world.lying(), arrow) == 0);
+    }
+}
+
+TEST_CASE("without a foe the leader throws where it looks, keeps its weapons, and cannot pick up what it threw") {
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        WorldWithTreasure world;
+        const std::uint16_t knife = world.sword;
+        world.items.items[knife - 1U].kind = 1;
+        world.items.items[knife - 1U].range = 16384;
+        world.character.carried = {{knife, 3, true}};
+        world.character.ranged_in_hand = true;
+        world.moves = lasting_a_second({0, 1, 9, 11, 12, 60});
+        world.begin(steam);
+        // It faces the wall that begins at x = -10, in level units.
+        world.simulation->lead({30, creature_at(-500, 50, 0).position, 256.0F, world.actions});
+        auto& leader = *world.simulation->leader();
+        leader.start(world.moves, world.now);
+        leader.character = &world.character;
+
+        // A look of 32 units downwards throws level, and each unit below that one unit upwards.
+        constexpr float level_look = 32.0F;
+        simulation::Steering steering;
+        steering.strikes = true;
+        steering.look = level_look - leader.movement.look();
+        world.simulation->steer(steering);
+        std::optional<Vec3> way;
+        for (int i = 0; i < 300 && world.lying().empty(); ++i) {
+            world.live(frame);
+            if (!world.simulation->missiles().empty()) {
+                way = world.simulation->missiles().front().way;
+            }
+        }
+        REQUIRE(way);
+        CHECK(way->x == doctest::Approx(1.0F));
+        CHECK(way->y == doctest::Approx(0.0F));
+        REQUIRE(world.lying() == std::vector<std::uint16_t>{knife});
+        CHECK(world.character.carried.front().amount == 3);
+        const auto lies = world.simulation->items().all().front();
+        CHECK(lies.lying.position.x == doctest::Approx(-10.0F * units - 64.0F).epsilon(0.01));
+        CHECK(!world.simulation->can_be_picked_up(lies));
+        CHECK(!world.simulation->pick_up(lies.id));
+        CHECK(world.character.carried == std::vector<data::Character::Carried>{{knife, 3, true}});
+
+        steering.look = -64.0F;
+        for (int i = 0; i < 300 && world.simulation->missiles().empty(); ++i) {
+            world.simulation->steer(steering);
+            steering.look = 0.0F;
+            world.live(frame);
+        }
+        REQUIRE(!world.simulation->missiles().empty());
+        CHECK(world.simulation->missiles().front().way.y ==
+              doctest::Approx(std::sin(64.0F / 1024.0F * 2.0F * std::numbers::pi_v<float>)).epsilon(0.001));
+        // What has flown is gone after its five seconds, though the leader stands near it.
+        world.live(8.0F);
+        CHECK(world.lying().empty());
+    }
+}
+
+TEST_CASE("the arrow of a creature hurts another creature that comes into its way, which nobody is paid for") {
+    WorldWithTreasure world;
+    const std::uint16_t bow = world.sword;
+    const std::uint16_t arrow = world.altar;
+    auto& shoots = world.items.items[bow - 1U];
+    shoots.kind = 2;
+    shoots.reach = 1000;
+    shoots.range = 16384;
+    shoots.projectile_item = arrow;
+    auto& flies = world.items.items[arrow - 1U];
+    flies.category = data::ItemRecord::Ammunition;
+    flies.damage = {0, 0, 5};
+    flies.range = 12288;
+    world.character.hit_points = 1'000'000;
+    world.begin(false);
+    const auto at = world.simulation->leader()->movement.feet();
+
+    auto kind = monster();
+    kind.speed = 0;
+    kind.attack = 100;
+    kind.chances.strike = 100;
+    auto archer = creature_at(-2000, 0, 1);
+    archer.position.z = at.z + 6000.0F;
+    archer.heading = 512.0F;
+    archer.ranged_weapon = bow;
+    archer.put_away = {{bow, 1, std::uint8_t{0}}, {arrow, 1, std::uint8_t{1}}};
+    REQUIRE(world.simulation->add_creature(archer, kind, std::nullopt, world.actions));
+    kind.chances.strike = 0;
+    kind.hit_points = {0, 0, 1};
+    kind.experience = 70;
+    auto bystander = creature_at(-2000, 0, 2);
+    const Vec3 aside = at + Vec3{4000.0F, 0.0F, 3000.0F};
+    const Vec3 in_the_way = at + Vec3{0.0F, 0.0F, 3000.0F};
+    bystander.position = aside;
+    REQUIRE(world.simulation->add_creature(bystander, kind, std::nullopt, world.actions));
+    for (auto& actor : world.simulation->actors()) {
+        actor.start(world.moves, 300.0F, world.now);
+    }
+    auto& struck = world.simulation->actors()[1];
+
+    // It steps into the way of each arrow that is in the air, and out again, as no archer shoots past somebody.
+    for (int i = 0; i < 20000 && !struck.life.dead(); ++i) {
+        struck.life.put(world.simulation->missiles().empty() ? aside : in_the_way);
+        world.live(frame);
+    }
+    CHECK(struck.life.dead());
+    CHECK(world.simulation->missiles().empty());
+    CHECK(world.character.experience == 0);
 }
 
 TEST_CASE("a thrown weapon flies on past where its target stood, and lies for five seconds where a wall stops it") {

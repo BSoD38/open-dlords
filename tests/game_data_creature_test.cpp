@@ -19,6 +19,7 @@
 #include "engine/formats/scene_tables.h"
 #include "engine/formats/terrain_files.h"
 #include "engine/rules/creature_moves.h"
+#include "engine/rules/inventory.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/character_script.h"
 #include "engine/simulation/creature_animation.h"
@@ -911,5 +912,67 @@ RELEASE_TEST_CASE("game data: a monster with a bow or a weapon to throw has the 
         CHECK(throwing.size() > 20);
         CHECK(without_the_animation.empty());
         CHECK(without_a_model.empty());
+    }
+}
+
+RELEASE_TEST_CASE("game data: the bodies of the party have the animations of a shot and of a throw, and every bow "
+                  "and weapon to throw of a member has something to fly") {
+    using odl::data::ActionTable;
+    using odl::data::BodyTable;
+    using odl::data::ItemModelTable;
+    using odl::data::ItemRecord;
+    using odl::data::ItemTable;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        const auto item_models = ItemModelTable::parse(read_file(imported / ItemModelTable::file_name));
+        const auto actions = ActionTable::parse(read_file(imported / ActionTable::file_name));
+
+        // The body type and the way of holding, as body type x 10 + way.
+        std::set<std::size_t> without_the_animation;
+        for (std::size_t race = 0; race <= 7; ++race) {
+            for (const bool woman : {false, true}) {
+                const auto number = odl::data::party_body_type(race, woman);
+                for (std::uint8_t style = 0; style < BodyTable::style_count; ++style) {
+                    const auto had = bodies.animations(bodies.body_type(number), style);
+                    for (const bool thrown : {false, true}) {
+                        const auto wanted = odl::simulation::animations_of(
+                            {odl::rules::shot_of_a_member(thrown).action}, number, actions);
+                        const bool has_it = !wanted.empty() && std::ranges::all_of(wanted, [&](std::uint8_t one) {
+                            return std::ranges::any_of(had, [&](const auto& has) { return has.number == one; });
+                        });
+                        if (!has_it) {
+                            without_the_animation.insert(number * 10 + style);
+                        }
+                    }
+                }
+            }
+        }
+        CHECK(without_the_animation.empty());
+
+        std::set<std::size_t> bows;
+        std::set<std::size_t> thrown_weapons;
+        std::set<std::size_t> with_nothing_to_fly;
+        for (std::size_t id = 1; id <= items.count(); ++id) {
+            const auto& weapon = items.item(id);
+            if (weapon.category != ItemRecord::Weapon || (weapon.kind != 1 && weapon.kind != 2) ||
+                weapon.has(ItemRecord::CannotBePickedUp)) {
+                continue;
+            }
+            (weapon.kind == 1 ? thrown_weapons : bows).insert(id);
+            odl::data::Character member;
+            member.carried = {{static_cast<std::int32_t>(id), 1, true}};
+            member.ranged_in_hand = true;
+            const auto missile = odl::rules::missile_in_hand(member, items);
+            if (missile == 0 || item_models.find(items.item(missile).world_model) == nullptr ||
+                (items.item(missile).category == ItemRecord::Ammunition) != (weapon.kind == 2)) {
+                with_nothing_to_fly.insert(id);
+            }
+        }
+        CHECK(bows.size() > 10);
+        CHECK(thrown_weapons.size() > 5);
+        CHECK(with_nothing_to_fly.empty());
     }
 }

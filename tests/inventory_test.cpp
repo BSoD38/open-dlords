@@ -332,6 +332,23 @@ TEST_CASE("the weapons of a member in the Steam release") {
     }
 }
 
+TEST_CASE("what flies from a member's hand is the arrow that its bow names, or the weapon that it throws") {
+    auto items = table();
+    auto& arrow_of_the_bow = items.items[bow - 1].projectile_item;
+    arrow_of_the_bow = letter;
+    Character member;
+    member.carried = {{sword, 1, true}, {bow, 1, true}};
+    CHECK(odl::rules::missile_in_hand(member, items) == 0);
+    member.ranged_in_hand = true;
+    CHECK(odl::rules::missile_in_hand(member, items) == letter);
+    arrow_of_the_bow = letter + 1;
+    CHECK(odl::rules::missile_in_hand(member, items) == 0);
+    arrow_of_the_bow = 0;
+    CHECK(odl::rules::missile_in_hand(member, items) == 0);
+    member.carried[1].item = knives;
+    CHECK(odl::rules::missile_in_hand(member, items) == knives);
+}
+
 TEST_CASE("the bonuses of what a member wears count in its attributes, its strike, its harm and its delay") {
     const auto items = table();
     Character member = member_with({jacket, sword});

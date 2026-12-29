@@ -12,7 +12,8 @@ the code and nothing was tried in the running games.
 | A blow lands | `00426d60` | `0042b0d0` |
 | A missile lands | `00428ba0` | `0042d9b0` |
 | Which weapon a creature takes in its hand | `00419360` | `0041f6c0` |
-| A creature shoots, throws | `0042c1e0`, `0042c620` | `00437f40`, `004383c0` |
+| A creature or a member shoots, throws | `0042c1e0`, `0042c620` | `00437f40`, `004383c0` |
+| Whether there is ammunition | `0042bb00` | `00437850` |
 | A clear line for a shot | `004299b0` | `004263b0` |
 | A shot or thrown item leaves | in `0044ae80` | in `0045d0a0` |
 | A missile flies, ends | `0048c7c0`, `0048cc30` | `004a3ae0`, `004a3f60` |
@@ -649,6 +650,31 @@ nothing; the next one throws.
 Sound 480 plays as the arrow shows, and 481 or 482 as it leaves. A throw has sound 483,
 0.05 to 0.1 s before the weapon leaves, and body type 40 a sound of its own.
 
+### How a member shoots and throws
+
+The same two routines serve a member, with one set of times whatever its body type:
+
+| | Action | The item shows after | Leaves after | Added to the wait |
+|---|---|---|---|---|
+| A bow | 61 | 0.3 s, the arrow | 0.6 s | 700 ms |
+| A throw | 60 | 1.0 s, the weapon again | 0.43 s | 600 ms |
+
+A member whose sheet has body type 1 shoots in the times of any other creature, with 1,166 ms;
+no body type of the party is 1.
+
+**Nothing is used up.** The routine that says whether there is ammunition says yes whatever
+it is asked (`0042bb00`, Steam `00437850`), and no shot and no throw takes anything out of the
+pack. A bow shoots the arrow that its record names for as long as it is held. A weapon to
+throw is in the hand again after 1.0 s, and the one that flew lies where the world stopped it.
+
+**The target** is the foe ahead. The Collector's Edition takes the one that [the stance of a
+fight](#a-blow) goes by, within 24,576 units (`00494910`); the Steam release looks as far as
+the weapon in the hand carries (`004a9e60`). With nobody there the missile flies the way the
+member faces, 32 units of angle above where it looks, and nothing throws its aim off.
+
+A member needs no clear line. Its k for [the aim](#a-missile) is twice its skill with the item
+that flies.
+
 ### How a missile flies
 
 **It leaves** by a [delayed action](effect-launching.md#delayed-actions) of type
@@ -992,6 +1018,9 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
   that dies, still lets its arrow go when the time is up, since the action that was queued
   is not taken back.
 - Both: a creature's arrows are counted and never used up.
+- Both: a member uses nothing up either. It shoots without an arrow in its pack, and a weapon
+  to throw is back in its hand a second after it left. This is from the code; the running
+  game was not seen.
 - Both: a creature with a weapon to throw and none for blows has an empty hand until its
   target first comes within range. The goblin ballista stands unloaded until then.
 - Collector's Edition: the item that leaves is whatever the hand shows by then. A creature
@@ -1015,6 +1044,13 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
   compared with the game's routine for a member or with the running game.
 - The blows of the body types, the steps aside and back and the rule of giving ground are read
   from the code and were not compared with the running game.
+- Whether the Collector's Edition hands back a weapon that was thrown. The Steam release
+  refuses to pick up an item that flew (`004365b0`). The routine of the Collector's Edition
+  does not ask (`0042a810`), and it gives a new item for an object that has no instance, so a
+  weapon that is never used up could be picked up over and over. What finds the object ahead
+  of the member was not read.
+- The offset of the heading of a member's missile that flies at nobody (`006a3530`), which was
+  not followed.
 - Whether a creature that dies with a shot under way still lets it go. Nothing that was read takes
   the queued action back.
 - What state 0x12 is, in which a creature of the Steam release may shoot as well.
@@ -1082,11 +1118,19 @@ What counts so far:
   member that the player leads, by the roll of each release (`odl::rules::Fights::missile`),
   with the push of items 324 and 356. The scenes draw the arrow in the hand and the missile
   in the air.
+- **The bow and the weapon to throw of the member that the player leads.** An attack with
+  either in the hand shoots or throws in the times above (`odl::rules::shot_of_a_member`,
+  `odl::rules::Fights::wait_after_a_shot`), at the foe ahead by the rule of each release or
+  where the member looks, and uses nothing up (`odl::rules::missile_in_hand`). The missile
+  lands on the first creature in its way by the roll of a missile, with the range and the aim
+  of the member's skill, and one that misses flies on past that creature and sinks. The
+  missile of a creature lands the same way on another creature. A weapon that was thrown lies
+  for 5 seconds and cannot be picked up.
 
 Not as in the game:
 
 - No status and no heraldry counts, and of the skills only those of armour in the Steam
-  release. A piece that asks for more than its wearer has takes nothing off. What gear adds to the
+  release and that of a missile for its aim and its range. A piece that asks for more than its wearer has takes nothing off. What gear adds to the
   critical blows, the power, the influence and the resistances counts for nothing.
 - A member strikes with the weapon for blows that it wears, or with its fists, in the row of
   its way of holding whichever way it moves: a row never gets to the blow that ends it, the
@@ -1097,8 +1141,11 @@ Not as in the game:
 - A push goes along the ground alone, also in the air. A creature is not pushed off a ledge: it
   stops where there is no floor within a step. The first creature of a level pushes like any
   other, and monster 744 is not pushed when it dies.
-- A member with a ranged weapon [in its hand](inventory.md#the-melee-and-the-ranged-weapon) shoots and
-  throws nothing, and does not strike.
+- A member with a magic weapon [in its hand](inventory.md#the-melee-and-the-ranged-weapon) does
+  nothing with it. One that shoots shows no arrow in its hand, and one that throws keeps its
+  weapon in sight.
+- A weapon that was thrown cannot be picked up in the Collector's Edition either, which the
+  game was [not read](#open-points) to settle.
 - Nothing is repaired. In the Steam release the weapon of a creature does not wear. No spell shields.
 - The guard of the Steam release stays up without a break, where the game takes it down and
   puts it up again every second or two.
@@ -1120,10 +1167,11 @@ Not as in the game:
   reels like any other, as none casts yet.
 - Nothing is hurt by harm round a point.
 - A missile starts 0.75 of the creature's height up, not in its hand, and meets a cylinder
-  round the member, not the triangles of its model. It goes through every creature and can
-  hurt only the member that the player leads. It does not stay in whom it hits, adds nothing
-  of [what a hit may add](#what-a-hit-may-add), and makes no sound. One that is in the air
-  is not saved with the game.
+  round whom it meets, not the triangles of a model. The missile of a creature that lands on
+  another creature hurts it and nothing more: it wears no shield, provokes nobody and makes
+  nobody flinch. Items 324 and 356 push the member alone. A missile does not stay in whom it
+  hits, adds nothing of [what a hit may add](#what-a-hit-may-add), and makes no sound. One
+  that is in the air is not saved with the game.
 - Body type 40 throws in one attack, at its first try. A creature that dies with a shot under
   way does not let it go, which the game was [not read](#open-points) to settle.
 - Of what settles [which weapon a creature holds](#which-weapon-a-creature-holds), the count of

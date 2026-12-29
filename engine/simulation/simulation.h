@@ -52,15 +52,18 @@ public:
 
     // An item in flight: an arrow, or a thrown weapon (1.5C `0048c7c0`, Steam `004a3ae0`). It is not saved.
     struct Missile {
-        // The index in `actors()` of the creature that shot it.
-        std::size_t shooter = 0;
+        // The index in `actors()` of the creature that shot it. Nothing for the leader.
+        std::optional<std::size_t> shooter;
         // The item as it is drawn now.
         level::LyingItem lying;
         // The direction of its flight, a unit vector.
         formats::Vec3 way;
-        // It has gone by its target without hitting it. From then on it sinks.
-        bool has_passed = false;
         float seconds_left = 0;
+        // The damage and accuracy of a missile of the leader. A creature keeps those of its own.
+        rules::Weapon weapon{};
+        // The number of the creature that it has gone by without hitting it, which it does not meet again. From then
+        // on it sinks.
+        std::optional<std::uint32_t> passed{};
     };
 
     // A level, where `number` is its number in the segment. `events` is null when the segment has none.
@@ -178,22 +181,33 @@ private:
     // Resolves a blow that hits: of a creature, and of the leader.
     void strike(Actor& actor, const Landing& landing);
     void strike_ahead();
+    // The number of the creature that the leader faces as its foe, among those within `reach` world units.
+    std::optional<std::uint32_t> foe_ahead(float reach) const;
     // The missile of a creature leaves its hand, towards `target` (1.5C `0044ae80`, Steam `0045d0a0`).
-    // shortcut: it starts from three quarters up the creature, where the game has it start from the hand; take the
-    // hand's place from the pose once a missile is seen to start beside it.
     void loose(std::size_t shooter, const std::optional<Member>& target);
-    // shortcut: a missile flies through every creature but the leader, and none stays stuck in its target; add both
-    // once creatures fight each other.
+    // The same for the leader: at the foe ahead, or without one where the leader looks.
+    void loose_from_the_leader();
+    // A missile starts at `from`, aimed at `to`. Beyond 2,048 world units the aim strays, less for a higher
+    // `steadiness`: twice a member's skill, or a creature's level + 2.
+    // shortcut: it starts from three quarters up the shooter, where the game has it start from the hand; take the
+    // hand's place from the pose once a missile is seen to start beside it.
+    void launch(Missile missile, bool thrown, const formats::Vec3& from, formats::Vec3 to, int steadiness);
+    // shortcut: no missile stays stuck in its target; add it once a scene can attach an item to a bone for a time.
     void fly(float seconds);
-    // The missile meets the leader. False when it flies on (1.5C `00428ba0`, Steam `0042d9b0`).
-    bool land(const Missile& missile);
+    // The missile meets the creature with this number, or the leader. False when it flies on (1.5C `00428ba0`,
+    // Steam `0042d9b0`).
+    bool land(const Missile& missile, std::uint32_t on);
+    bool land_on_the_leader(const Missile& missile);
+    // shortcut: a creature's missile only costs another creature hit points; add the provoking and the wear once
+    // creatures fight each other.
+    bool land_on(Actor& target, const Missile& missile);
     // The leader holds its breath while its head is under water, and drowns when the breath runs out.
     void breathe(float seconds);
     void break_prop(std::uint32_t object, double now);
     // Places a dropped item where it lands: it starts `raised` above `place` and then moves `by` horizontally.
     void drop(std::uint16_t item, const formats::Vec3& place, float raised, const formats::Vec3& by,
               std::optional<float> seconds_left = std::nullopt, bool with_stars = false,
-              std::optional<data::ItemMake> make = std::nullopt);
+              std::optional<data::ItemMake> make = std::nullopt, bool flew = false);
     // Rolls the quality of a found item. Empty in the Collector's Edition, where every item is made as its record
     // says.
     std::optional<data::ItemMake> make_of_a_find(std::uint16_t item, int level);

@@ -54,14 +54,18 @@ public:
     // once.
     std::uint16_t missile() const { return missile_; }
     bool take_shot() { return life.take_shot(); }
-    // Its missile meets a member, `beyond` world units past the missile's range from it.
+    // Its missile meets a member or another creature, `beyond` world units past the missile's range from it.
     // shortcut: the effects of the missile's item (poison and the like) are left out; add them with the effects that
     // members suffer.
-    rules::Blow shoot(const rules::Fights& fights, const rules::Fighter& member, float beyond);
-    // A member's blow hits it and provokes it. `at_its_guard`: its shield is raised towards that member. Nothing when
-    // no blow can hit it.
+    rules::Blow shoot(const rules::Fights& fights, const rules::Fighter& target, float beyond);
+    // A member's blow hits it and provokes it. `at_its_guard`: its shield is raised towards that member. `beyond`:
+    // the blow is that of a missile, which met it this far past its range, in world units. Nothing when no blow can
+    // hit it.
     std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& member,
-                                         const rules::Weapon& weapon, bool at_its_guard);
+                                         const rules::Weapon& weapon, bool at_its_guard,
+                                         const std::optional<float>& beyond = std::nullopt);
+    // Takes the damage of a blow that provokes nobody: that of another creature's missile.
+    void suffer(const rules::Blow& blow);
     const rules::Fighter& fighter() const { return fighter_; }
     // The kind of the effect that its attacks show on their target.
     std::optional<std::uint8_t> hit_effect() const { return hit_effect_; }

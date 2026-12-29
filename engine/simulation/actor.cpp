@@ -161,8 +161,8 @@ void Actor::hold() {
     show(creature.weapon, !in_hand || !in_the_weapon_hand);
 }
 
-rules::Blow Actor::shoot(const rules::Fights& fights, const rules::Fighter& member, float beyond) {
-    return fights.missile(fighter_, missile_weapon_, member, beyond, random_);
+rules::Blow Actor::shoot(const rules::Fights& fights, const rules::Fighter& target, float beyond) {
+    return fights.missile(fighter_, missile_weapon_, target, beyond, random_);
 }
 
 rules::Blow Actor::strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style) {
@@ -218,15 +218,18 @@ void Actor::resume(const data::CreatureState& was) {
 }
 
 std::optional<rules::Blow> Actor::be_struck(const rules::Fights& fights, const rules::Fighter& member,
-                                            const rules::Weapon& weapon, bool at_its_guard) {
+                                            const rules::Weapon& weapon, bool at_its_guard,
+                                            const std::optional<float>& beyond) {
     const bool spared = life.script() != nullptr && !life.script()->can_be_struck();
     if (!life.be_struck()) {
         return spared ? std::nullopt : std::optional(rules::Blow{rules::Blow::End::Stopped});
     }
     auto target = fighter_;
     target.guards = at_its_guard;
-    const auto blow = fights.blow(member, weapon, target, random_);
-    if (shield_ != nullptr && blow.meets_shield()) {
+    const auto blow = beyond ? fights.missile(member, weapon, target, *beyond, random_)
+                             : fights.blow(member, weapon, target, random_);
+    // A missile wears a shield in the Steam release alone (`0042d9b0`; 1.5C `00428ba0` wears none).
+    if (shield_ != nullptr && blow.meets_shield() && (!beyond || fights.is_steam_version())) {
         wear_shield(fights.condition_after(
             blow, {*shield_, rules::condition_of(*shield_, shield_condition_)}, random_));
     }
@@ -237,6 +240,12 @@ std::optional<rules::Blow> Actor::be_struck(const rules::Fights& fights, const r
         life.answer();
     }
     return blow;
+}
+
+void Actor::suffer(const rules::Blow& blow) {
+    if (blow.harm > 0 && life.can_be_hurt()) {
+        lose(blow.harm);
+    }
 }
 
 void Actor::crush(bool heavy) {
