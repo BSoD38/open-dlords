@@ -190,7 +190,10 @@ No cost was found for a creature that falls. A door that closes on somebody does
 A member can hold its breath for Vitality + 10 points and 10 a level of Athletics, 60 at the
 most; in the Steam release 10 × (the level + 1), with no most. Four go every 4 seconds with the
 head under. At 0 the water does q + 1 to 2 × q every 4 seconds, q being a tenth of the most hit
-points. Breath is full again at once above it.
+points. Breath is full again at once above it. The head is 192 under the top of the member, and
+as much lower as half its height times its look over 256 (248 in the Steam release). Every four
+seconds with breath left it [sends up bubbles](effect-launching.md#the-rest), so none come in the
+first four.
 
 ## Death and coming back
 
@@ -269,4 +272,10 @@ A record with the flag `0x100000` is left as it is in the Collector's Edition.
 
 ## What the code here does
 
-Nothing yet.
+[Holding the breath and drowning](#under-water), by the rules of each release
+(`Simulation::breathe`, `PartyMember::breathe`). The window with the hit points shows the breath
+once some is spent. Not as in the game: Breath of Air does not keep it full, items 9998 and 9999,
+which lengthen it, add nothing, and creatures do not drown. What a member has spent goes with it
+to another level and is [saved](../formats/engine-saves.md#the-character-of-a-member).
+
+Nothing else yet.

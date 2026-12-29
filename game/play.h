@@ -111,6 +111,9 @@ public:
     // The member that the player leads, and the most hit points that it can have.
     const odl::data::Character& character() const { return character_; }
     std::int32_t most_hit_points() const;
+    // The seconds for which it can still hold its breath, and the most of them.
+    std::int32_t breath() const;
+    std::int32_t most_breath() const;
     // Another in its place, where it stands. Every segment begins anew.
     void play_as(odl::data::Character character);
     // One that is made as a new game makes it. Throws std::out_of_range for a race that there is not.
@@ -135,6 +138,8 @@ private:
     struct Spot {
         odl::formats::Vec3 feet;
         float heading = 0;
+        // It stays there, and is not put on what is under it.
+        bool swims = false;
     };
 
     odl::simulation::Simulation& simulation() {

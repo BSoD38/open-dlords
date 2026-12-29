@@ -405,6 +405,7 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
                 strike_ahead();
             }
         }
+        breathe(seconds);
     }
     if (events_ != nullptr) {
         run_events(seconds, member);
@@ -498,6 +499,30 @@ void Simulation::strike_ahead() {
     }
     if (met->life.dead()) {
         fights_->pay(*leader_->character, met->worth());
+    }
+}
+
+// 1.5C `00496ac0`, Steam `004ac530`.
+// shortcut: Breath of Air does not keep it full, ask for it once a member has statuses.
+void Simulation::breathe(float seconds) {
+    constexpr std::uint8_t bubbles = 43;
+    constexpr float under_its_top = 192.0F;
+    if (!fights_ || leader_->character == nullptr || leader_->dead()) {
+        return;
+    }
+    const auto& movement = leader_->movement;
+    const float height = movement.body().height;
+    const float bent = height / 2.0F * movement.look() / (fights_->are_of_the_steam_release() ? 248.0F : 256.0F);
+    const auto head = raised(movement.feet(), height - under_its_top - bent);
+    switch (leader_->breathe(seconds, paths_.liquid_at(head) == Liquid::Water,
+                             fights_->most_breath(*leader_->character))) {
+    case PartyMember::Breath::Lasts: break;
+    case PartyMember::Breath::Bubbles:
+        blow_effects_.push_back({bubbles, head, head, std::nullopt, std::nullopt, level::first_party_member});
+        break;
+    case PartyMember::Breath::Drowns:
+        leader_->lose(fights_->harm_of_drowning(*leader_->character, random_), *fights_);
+        break;
     }
 }
 

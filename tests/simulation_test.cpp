@@ -1789,3 +1789,78 @@ TEST_CASE("a level that is come back to shows what was opened and turned on ther
     CHECK(world.simulation->use(2, world.now));
     CHECK(!props[1].on());
 }
+
+TEST_CASE("a member sends up bubbles while it holds its breath under water, drowns without any, and draws it again above") {
+    const auto actions = table_of_actions();
+    const data::ItemTable no_items;
+    simulation::WorldFlags flags;
+    float surface = 6000.0F;
+    simulation::Simulation simulation([](const Vec3&, const simulation::Obstacles&) { return 0.0F; },
+                                      [&](const Vec3& place) { return place.y < surface; }, flags, nullptr);
+    simulation.fight_by(rules::Fights(false), no_items);
+    simulation.lead({30, {}, 0.0F, actions});
+    auto& leader = *simulation.leader();
+    data::Character character;
+    character.hit_points = 9;
+    leader.character = &character;
+    double now = 0.0;
+    std::vector<simulation::Simulation::BlowEffect> shown;
+    const auto live = [&](float seconds) {
+        shown.clear();
+        for (int i = 0; i < static_cast<int>(std::lround(seconds / frame)); ++i) {
+            now += frame;
+            simulation.update(frame, now, std::nullopt);
+            const auto effects = simulation.blow_effects();
+            shown.insert(shown.end(), effects.begin(), effects.end());
+        }
+    };
+
+    live(3.9F);
+    CHECK(shown.empty());
+    CHECK(leader.breath_spent() == 0);
+    live(0.2F);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].kind == 43);
+    CHECK(shown[0].source == level::first_party_member);
+    CHECK(shown[0].from.y > leader.movement.body().height / 2.0F);
+    CHECK(shown[0].from.y < leader.movement.body().height);
+    CHECK(leader.breath_spent() == 4);
+
+    SUBCASE("without Vitality it has 10 seconds, and loses hit points every four after them") {
+        live(4.0F);
+        CHECK(shown.size() == 1);
+        CHECK(character.hit_points == 9);
+        live(4.0F);
+        CHECK(shown.empty());
+        CHECK(leader.breath_spent() == 12);
+        CHECK(character.hit_points >= 5);
+        CHECK(character.hit_points <= 6);
+        live(12.0F);
+        CHECK(shown.empty());
+        CHECK(leader.dead());
+    }
+    SUBCASE("it has no more of it on another level") {
+        live(3.0F);
+        simulation::Simulation elsewhere([](const Vec3&, const simulation::Obstacles&) { return 0.0F; },
+                                         [&](const Vec3& place) { return place.y < surface; }, flags, nullptr);
+        elsewhere.fight_by(rules::Fights(false), no_items);
+        elsewhere.lead({30, {}, 0.0F, actions});
+        elsewhere.leader()->character = &character;
+        CHECK(elsewhere.leader()->breath_spent() == 4);
+        elsewhere.update(1.0F, now + 1.0, std::nullopt);
+        CHECK(elsewhere.leader()->breath_spent() == 8);
+    }
+    SUBCASE("it has all its breath again as soon as its head is out") {
+        surface = 1000.0F;
+        live(0.1F);
+        CHECK(leader.breath_spent() == 0);
+        live(20.0F);
+        CHECK(shown.empty());
+        CHECK(character.hit_points == 9);
+        surface = 6000.0F;
+        live(3.9F);
+        CHECK(shown.empty());
+        live(0.2F);
+        CHECK(shown.size() == 1);
+    }
+}

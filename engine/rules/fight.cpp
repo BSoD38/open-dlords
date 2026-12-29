@@ -291,6 +291,18 @@ std::int32_t Fights::most_hit_points(const data::Character& member) const {
     return steam::most_hit_points({taken(0), taken(1)}, member.level, vitality);
 }
 
+std::int32_t Fights::most_breath(const data::Character& member) const {
+    constexpr int most_by_skill = 60;
+    const int unskilled = member.attributes[data::Vitality] + 10;
+    return unskilled + (steam_release_ ? 10 * (skill_of(member, 32) + 1)
+                                       : std::min(10 * skill_of(member, 18), most_by_skill));
+}
+
+std::int32_t Fights::harm_of_drowning(const data::Character& member, std::minstd_rand& random) const {
+    const int tenth = most_hit_points(member) / 10;
+    return std::max(tenth, 1) + 1 + below(random, std::max(tenth, 2));
+}
+
 Weapon Fights::weapon(const data::ItemRecord& item) const {
     return {item.damage, item.accuracy, steam_release_ ? std::max<int>(item.lowest_rolled_quality, 1) : 1};
 }

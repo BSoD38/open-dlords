@@ -110,6 +110,10 @@ data::Character Play::new_member() {
 
 std::int32_t Play::most_hit_points() const { return rules::Fights(steam_release_).most_hit_points(character_); }
 
+std::int32_t Play::most_breath() const { return rules::Fights(steam_release_).most_breath(character_); }
+
+std::int32_t Play::breath() const { return std::max(most_breath() - leader().breath_spent(), 0); }
+
 SceneEvents* Play::events() {
     if (level_ == nullptr) {
         return overworld_->events();
@@ -183,11 +187,11 @@ void Play::stand(Spot spot, bool onto_the_ground) {
         // The props that one can stand on come with their blocks.
         overworld_->load_whole_view({spot.feet.x, spot.feet.y, spot.feet.z});
     }
-    if (const auto floor = onto_the_ground || level_ == nullptr
+    if (const auto floor = !spot.swims && (onto_the_ground || level_ == nullptr)
                                ? simulation::floor_near(simulation().paths(), spot.feet, 0.0F, farthest_floor)
                                : std::nullopt) {
         spot.feet.y = floor->height;
-    } else if (level_ == nullptr) {
+    } else if (level_ == nullptr && !spot.swims) {
         spot.feet.y = static_cast<float>(overworld_->land().height_at(spot.feet.x, spot.feet.z));
     }
     if (auto* leader = simulation().leader()) {
@@ -316,7 +320,8 @@ void Play::load(const data::Save& save) {
     const auto& member = save.members.front();
     character_ = member.character ? *member.character : new_member();
     change_segment(std::move(level));
-    stand({member.position, member.heading}, true);
+    const bool swims = std::as_const(*this).simulation().paths().liquid_at(member.position) == simulation::Liquid::Water;
+    stand({member.position, member.heading, swims}, true);
 }
 
 void Play::play_as(data::Character character) {

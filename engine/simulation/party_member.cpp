@@ -58,6 +58,13 @@ constexpr std::array<Swing, 4> with_a_pole{{{101, 0.66F, 0.7F, 0.4F, 256.0F},
                                             {103, 0.66F, 0.8F, 0.4F, 0.0F},
                                             {104, 0.53F, 0.6F, 0.4F, 0.0F}}};
 
+constexpr std::int32_t seconds_between_breaths = 4;
+
+std::int32_t breaths_in(float seconds) {
+    constexpr float longest = 3600.0F;
+    return static_cast<std::int32_t>(std::min(seconds, longest)) / seconds_between_breaths;
+}
+
 const rules::Guard::Step* step_of(const rules::Guard& guard, std::size_t step) {
     switch (step) {
     case action::guard_forward: return &guard.forward;
@@ -204,6 +211,25 @@ void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights) {
                                             shaken, body_, random_)) {
         reel(*reeling);
     }
+}
+
+std::int32_t PartyMember::breath_spent() const {
+    return character != nullptr ? breaths_in(character->under_water_for) * seconds_between_breaths : 0;
+}
+
+// 1.5C `00496ac0`, Steam `004ac530`.
+PartyMember::Breath PartyMember::breathe(float seconds, bool under_water, std::int32_t most) {
+    auto& held_for = character->under_water_for;
+    if (!under_water) {
+        held_for = 0.0F;
+        return Breath::Lasts;
+    }
+    const auto before = breath_spent();
+    held_for += seconds;
+    if (breath_spent() == before) {
+        return Breath::Lasts;
+    }
+    return breath_spent() < most ? Breath::Bubbles : Breath::Drowns;
 }
 
 void PartyMember::feel(const rules::Fights& fights) {

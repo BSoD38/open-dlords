@@ -301,7 +301,7 @@ void launch_blow_effects(Effects& effects, const simulation::Simulation& simulat
             const float apart = length(way);
             from = to = place + (apart > 0.0F ? way * (before_a_shield / apart) : formats::Vec3{});
         }
-        effects.launch(effects::EffectKind{effect.kind}, from, to, {{}, effect.creature});
+        effects.launch(effects::EffectKind{effect.kind}, from, to, {effect.source, effect.creature});
     }
 }
 

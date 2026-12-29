@@ -45,6 +45,7 @@ Character some_character() {
     character.hit_points = 31;
     character.mana = 55;
     character.gold = 12;
+    character.under_water_for = 13.5F;
     character.carried = {{120, 1, false}, {60, 3, false}, {165, 1, true}};
     character.quests[82] = 2;
     character.quests[255] = -1;
@@ -174,6 +175,21 @@ TEST_CASE("a saved game from before there were characters has members without on
         "members": [{"position": {"x": 1.0, "y": 2.0, "z": 3.0}, "heading": 512.0}], "flags": []})");
     CHECK(save.hour == 9.5F);
     CHECK(save.members == std::vector<Save::Member>{{{1, 2, 3}, 512, std::nullopt}});
+}
+
+TEST_CASE("a member of a saved game from before its breath was kept has all of it, and none has more") {
+    auto save = some_save();
+    const auto json = save.serialize();
+    const auto with = [&](std::string_view fresh) {
+        constexpr std::string_view kept = R"("under_water_for": 13.5)";
+        auto changed = json;
+        const auto at = changed.find(kept);
+        REQUIRE(at != std::string::npos);
+        return changed.replace(at, kept.size(), fresh);
+    };
+    save.members.front().character->under_water_for = 0.0F;
+    CHECK(parsed(with(R"("other": 1)")) == save);
+    CHECK(parsed(with(R"("under_water_for": -100.0)")) == save);
 }
 
 TEST_CASE("a saved game leaves out of its segments what is as in a fresh one") {

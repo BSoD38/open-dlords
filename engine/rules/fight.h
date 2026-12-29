@@ -144,6 +144,10 @@ public:
     // kind; add the first two with a member that grows, and the third with items that keep their own.
     Fighter member(const data::Character& character, const data::ItemTable& items) const;
     std::int32_t most_hit_points(const data::Character& member) const;
+    // The seconds for which it can hold its breath (1.5C `004d7380`, Steam `004f31a0`).
+    std::int32_t most_breath(const data::Character& member) const;
+    // What the water does to one without any left (1.5C `00496ac0`, Steam `004ac530`).
+    std::int32_t harm_of_drowning(const data::Character& member, std::minstd_rand& random) const;
     // What a creature strikes with.
     Weapon weapon(const data::ItemRecord& item) const;
     // Of a creature, from those that its record rolled.

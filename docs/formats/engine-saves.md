@@ -31,6 +31,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
         "hit_points": 48,
         "mana": 0,
         "gold": 0,
+        "under_water_for": 0.0,
         "carried": [{ "item": 120, "amount": 1, "worn": false }],
         "quests": [{ "quest": 83, "value": 1 }],
         "acquaintances": [
@@ -94,6 +95,7 @@ loaded into it, and the original cannot read what it writes: that is not a goal.
 | `points` | To spend: on anything in the Collector's Edition, on skills in the Steam release |
 | `attribute_points`, `mana` | Of the Steam release, 0 in the Collector's Edition |
 | `hit_points`, `gold` | |
+| `under_water_for` | The seconds for which it has [held its breath](../systems/statuses.md#under-water). 0 in a file without the key |
 | `carried` | Each item by its [number](item-table.md), how many of it, and whether it is worn |
 | `quests` | The values that are not 0, of 256 |
 | `acquaintances` | For the characters of each [script](../systems/npc-scripts.md) that had to do with the member: the 32 bits that the script keeps of it (`pflag`), and what the member can ask them about, in the order learned, with whether it has asked |
@@ -175,4 +177,4 @@ going on stays.
 A loaded segment is as it was, as [one that the party comes back
 to](../systems/party-movement.md#the-game-program) is. On the overworld the member is put on the ground, or on the prop
 that is under its saved height and no more than 4,096 units below it: the floor of a
-building that stands over the ground.
+building that stands over the ground. One that was saved with its feet in water stays where it was.

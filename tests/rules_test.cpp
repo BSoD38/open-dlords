@@ -594,6 +594,30 @@ TEST_CASE("a shield wards off every blow that gets to one who holds its guard up
     CHECK(steam.seconds == 0.0F);
 }
 
+TEST_CASE("a member holds its breath by its Vitality and its Athletics, and water costs one without any a tenth or two") {
+    odl::data::Character character;
+    character.attributes[Attribute::Vitality] = 40;
+    const odl::rules::Fights collectors(false);
+    const odl::rules::Fights steam(true);
+    CHECK(collectors.most_breath(character) == 50);
+    CHECK(steam.most_breath(character) == 60);
+    character.skills = {{18, 3}, {32, 9}};
+    CHECK(collectors.most_breath(character) == 80);
+    CHECK(steam.most_breath(character) == 150);
+    character.skills[18] = 9;
+    CHECK(collectors.most_breath(character) == 110);
+
+    // A tenth of its 100 hit points and 1 to 10 more.
+    std::minstd_rand random;
+    std::set<int> harms;
+    for (int i = 0; i < 1000; ++i) {
+        harms.insert(collectors.harm_of_drowning(character, random));
+    }
+    CHECK(harms.size() == 10);
+    CHECK(*harms.begin() == 11);
+    CHECK(*harms.rbegin() == 20);
+}
+
 TEST_CASE("a member waits by its Agility after a blow, swings quicker with its level in the Steam release alone, "
           "and is paid for a kill") {
     odl::data::Character character;

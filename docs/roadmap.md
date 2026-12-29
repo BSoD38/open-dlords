@@ -367,8 +367,8 @@ is built in this phase at the latest.
 - [ ] The growth of a member by the rules of each release: points to spend, levels, skills and
       further classes ([systems/character-growth.md](systems/character-growth.md))
 - [ ] Statuses and conditions, those that shield and what a burn or a frost does among them,
-      and what goes with them: poison, healing by itself, resting, falls, drowning, and coming
-      back from death ([systems/statuses.md](systems/statuses.md))
+      and what goes with them: poison, healing by itself, resting, falls, and coming back from
+      death. Drowning is there ([systems/statuses.md](systems/statuses.md#what-the-code-here-does))
 - [ ] Spells, cast by members and by creatures ([systems/spells.md](systems/spells.md))
 - [ ] Props of the overworld that turn, open and break, as those of a level do
       ([systems/prop-animation.md](systems/prop-animation.md#what-the-code-here-does))

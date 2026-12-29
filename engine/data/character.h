@@ -65,6 +65,8 @@ struct Character {
     std::int32_t hit_points = 0;
     std::int32_t mana = 0;
     std::int32_t gold = 0;
+    // For how many seconds it has held its breath.
+    float under_water_for = 0;
     std::vector<Carried> carried;
     std::array<std::int8_t, quest_count> quests{};
     // By the number of a script.

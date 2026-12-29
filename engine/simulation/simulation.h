@@ -46,6 +46,8 @@ public:
         // The number of the creature that it stays with.
         std::optional<std::uint32_t> creature{};
         std::optional<Shield> shield{};
+        // The number of the creature that it comes from.
+        std::optional<std::uint32_t> source{};
     };
 
     // Of a level, `number` being its number in the segment. `events` is null where the segment has none.
@@ -159,6 +161,8 @@ private:
     // The blow of a creature lands, and that of the leader.
     void strike(Actor& actor);
     void strike_ahead();
+    // The leader holds its breath while its head is under water, and drowns without any.
+    void breathe(float seconds);
     void break_prop(std::uint32_t object, double now);
     // Has an item lie where it lands: raised over `place`, and then sent `by` over the ground.
     void drop(std::uint16_t item, const formats::Vec3& place, float raised, const formats::Vec3& by,

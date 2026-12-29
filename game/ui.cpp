@@ -324,6 +324,9 @@ void Ui::show_hit_points(const Play& play) const {
     const auto& member = play.character();
     auto text = member.name + ": " + std::to_string(member.hit_points) + " of " +
                 std::to_string(play.most_hit_points()) + " hit points";
+    if (play.breath() < play.most_breath()) {
+        text += ", breath " + std::to_string(play.breath()) + " of " + std::to_string(play.most_breath());
+    }
     if (play.leader().dead()) {
         text += ". Dead: F9 goes back to the saved game.";
     }

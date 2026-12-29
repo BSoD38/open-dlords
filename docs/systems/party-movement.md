@@ -199,8 +199,8 @@ Not as in the game:
 
 - The leader has the body and the speeds of one without any skill. It therefore cannot dodge,
   or jump back or sideways.
-- It loses hit points to [the blows of creatures](combat.md#what-the-code-here-does) alone:
-  not to a fall, to water or to a door. One that is struck reels for as long as a creature
+- It loses hit points to [the blows of creatures](combat.md#what-the-code-here-does) and to
+  [water](statuses.md#under-water) without breath: not to a fall or to a door. One that is struck reels for as long as a creature
   would, and stands meanwhile. Without hit points it dies and stays where it fell, and no
   creature minds it any more. A blow [pushes](combat.md#the-push) it, on top of where it goes.
 - It [swings](combat.md#what-the-code-here-does) the weapon of its kit, or its fists, at what
@@ -288,7 +288,7 @@ English, that take nothing from it:
   walking away shuts the window.
 - What the member has picked up is named at the upper left for a few seconds. It picks up what
   lies at its feet, or ahead of it, with the key that uses things.
-- **The hit points** of the member, at the lower left. Once it is dead that says so: F9 goes
+- **The hit points** of the member, at the lower left, and its breath once it has spent some. Once it is dead that says so: F9 goes
   back to the saved game, and F5 saves none.
 - What a character says over its head stays there for five seconds.
 

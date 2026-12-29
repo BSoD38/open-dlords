@@ -42,6 +42,12 @@ public:
     void lose(std::int32_t hit_points, const rules::Fights& fights);
     // It feels a blow that does it no harm, and reels as of the least.
     void feel(const rules::Fights& fights);
+    // What comes of the last `seconds` with its head under water, `most` being those for which it can hold its
+    // breath. Out of the water it has all of it again at once. For one with a character alone.
+    enum class Breath : std::uint8_t { Lasts, Bubbles, Drowns };
+    Breath breathe(float seconds, bool under_water, std::int32_t most);
+    // In seconds, and more than it can hold for one that drowns.
+    std::int32_t breath_spent() const;
     bool dead() const { return character != nullptr && character->hit_points <= 0; }
     // Has it swing at what is ahead, if it is on its feet and its wait is over. It waits `wait` seconds
     // after a blow at the least, and the times of its swings are divided by `quickness` (rules::Fights).

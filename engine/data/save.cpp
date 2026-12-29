@@ -130,6 +130,7 @@ void to_json(Json& json, const Character& character) {
     json["hit_points"] = character.hit_points;
     json["mana"] = character.mana;
     json["gold"] = character.gold;
+    json["under_water_for"] = character.under_water_for;
     json["carried"] = character.carried;
     auto& quests = json["quests"] = Json::array();
     for (std::size_t quest = 0; quest < character.quests.size(); ++quest) {
@@ -164,6 +165,7 @@ void from_json(const Json& json, Character& character) {
     json.at("hit_points").get_to(character.hit_points);
     json.at("mana").get_to(character.mana);
     json.at("gold").get_to(character.gold);
+    character.under_water_for = std::max(json.value("under_water_for", 0.0F), 0.0F);
     json.at("carried").get_to(character.carried);
     for (const auto& quest : json.at("quests")) {
         quest.at("value").get_to(character.quests[one_of(quest.at("quest"), Character::quest_count, "quest")]);

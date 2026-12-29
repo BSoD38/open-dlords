@@ -1266,6 +1266,57 @@ RELEASE_TEST_CASE("game data: in the play scene a member opens a chest on the ov
     }
 }
 
+RELEASE_TEST_CASE("game data: in the play scene a member at the bottom of the sea sends up bubbles until it drowns") {
+    for (const auto& root : install_dirs<Release>()) {
+        const auto* graphics = device();
+        if (graphics == nullptr) {
+            return;
+        }
+        const Game game(root, imported_from(root), [](const std::string&) {});
+        render::OffscreenTarget target(*graphics, {320, 180});
+        const auto play = std::make_unique<Play>(*graphics, target.render_pass(), game, Start{});
+        auto save = play->save();
+        save.members.front().position = {1998848.0F, 0.0F, 1712128.0F};
+        // One that has little breath.
+        save.members.front().character->attributes[data::Vitality] = 0;
+        save.members.front().character->hit_points = 1;
+        play->load(save);
+        const auto wait = [&](float seconds) {
+            for (int i = 0; i < static_cast<int>(seconds * 60.0F); ++i) {
+                play->advance(frame, {});
+            }
+        };
+        const auto bubbles = [&] {
+            return std::ranges::count_if(play->effects()->launched(), [](const effects::Effect& effect) {
+                return effect.kind.number == 43 && effect.bound.source == level::first_party_member;
+            });
+        };
+        const auto most = static_cast<float>(play->most_breath());
+        CHECK(most >= 10.0F);
+        wait(3.5F);
+        CHECK(bubbles() == 0);
+        wait(1.0F);
+        CHECK(bubbles() == 1);
+        CHECK(play->leader().breath_spent() == 4);
+        target.render([&](VkCommandBuffer commands, VkExtent2D extent) { play->draw(commands, extent); },
+                      play->clear_colour());
+
+        // A load gives it no breath back, and leaves it where it swam.
+        auto up_in_the_water = play->save();
+        up_in_the_water.members.front().position.y += 5000.0F;
+        const auto json = up_in_the_water.serialize();
+        play->load(data::Save::parse(std::as_bytes(std::span(json))));
+        CHECK(play->leader().movement.feet().y == up_in_the_water.members.front().position.y);
+        CHECK(play->breath() == play->most_breath() - 4);
+
+        wait(most - 5.5F);
+        CHECK(!play->leader().dead());
+        wait(5.0F);
+        CHECK(play->leader().dead());
+        CHECK(graphics->validation_messages() == 0);
+    }
+}
+
 RELEASE_TEST_CASE("game data: in the play scene a member that jumps at the shut gate of the sewer, or under the "
                   "vault behind it, stays where a body can be") {
     for (const auto& root : install_dirs<Release>()) {
