@@ -32,6 +32,7 @@ struct Side {
     Vec3 feet;
     float tall = 0;
     float heading = 0;
+    std::optional<std::uint8_t> shield_socket;
 
     // Three quarters up its body (1.5C `00426300`).
     Vec3 chest() const { return feet + Vec3{0.0F, 0.75F * tall, 0.0F}; }
@@ -39,13 +40,21 @@ struct Side {
 
 Side side_of(const Actor& actor) {
     const auto& creature = actor.creature;
-    return {creature.number, creature.body, creature.position, actor.life.tall(), creature.heading};
+    return {creature.number,   creature.body,    creature.position,
+            actor.life.tall(), creature.heading, creature.shield_socket};
 }
 
 Side side_of(const PartyMember& member) {
     const auto& movement = member.movement;
-    return {level::first_party_member, member.body(), movement.drawn_feet(), movement.body().height,
-            movement.heading()};
+    return {level::first_party_member, member.body(),       movement.drawn_feet(),
+            movement.body().height,    movement.heading(), level::MembersShield};
+}
+
+// 1.5C `00426d60`: a guard wards off what comes from within an eighth of a turn of where it faces.
+bool is_at_the_guard_of(const Side& struck, const Vec3& from) {
+    constexpr float half_the_arc = 128.0F;
+    return std::abs(std::remainder(heading_towards(struck.feet, from) - struck.heading, heading_units_per_turn)) <
+           half_the_arc;
 }
 
 // 1.5C `0041b340`, as `0041ba50` calls it.
@@ -71,14 +80,17 @@ Simulation::BlowEffect hit_effect_between(const Side& striker, const Side& struc
 }
 
 // 1.5C `00426340`.
-Simulation::BlowEffect sparks_between(const Side& striker, const Side& struck, std::optional<std::uint8_t> shield) {
-    constexpr std::uint8_t sparks = 109;
+Simulation::BlowEffect sparks_between(const Side& striker, const Side& struck, bool blocked) {
+    constexpr float up_from_a_shield_of_magic = 1024.0F;
     const auto where = rules::sparks_of(struck.body);
     const auto at = struck.feet + way_towards(struck.feet, striker.feet) * where.apart +
                     Vec3{0.0F, striker.chest().y - striker.feet.y - where.lower, 0.0F};
-    Simulation::BlowEffect effect{sparks, at, at};
-    if (shield) {
-        effect.shield = {struck.number, *shield, striker.chest()};
+    Simulation::BlowEffect effect{blocked ? where.kind_at_its_guard : where.kind, at, at};
+    if (effect.kind != where.kind) {
+        effect.to.y += up_from_a_shield_of_magic;
+    }
+    if (blocked && struck.shield_socket) {
+        effect.shield = {struck.number, *struck.shield_socket, striker.chest()};
     }
     return effect;
 }
@@ -274,10 +286,17 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         if (fights_ && leader_->character != nullptr) {
             const auto leader = leader_->as_member();
             const float heading = leader_->movement.heading();
-            leader_->face_a_fight(std::ranges::any_of(actors_, [&](const Actor& actor) {
-                return actor.life.is_a_foe_ahead(leader, heading, fights_->reach_of_a_fight(),
-                                                 fights_->arc_of_a_fight(), paths_);
-            }));
+            std::optional<std::uint32_t> foe;
+            float nearest = std::numeric_limits<float>::infinity();
+            for (const auto& actor : actors_) {
+                const auto away = actor.life.away_as_a_foe(leader, heading, fights_->reach_of_a_fight(),
+                                                           fights_->arc_of_a_fight(), paths_);
+                if (away && *away < nearest) {
+                    nearest = *away;
+                    foe = actor.creature.number;
+                }
+            }
+            leader_->face(foe);
             leader_->hold_guard(steering_.blocks, fights_->guard());
             if (steering_.strikes) {
                 leader_->strike(fights_->wait_after_a_blow(*leader_->character),
@@ -319,23 +338,17 @@ void Simulation::strike(Actor& actor) {
         !actor.life.reaches(leader_->as_member())) {
         return;
     }
-    // 1.5C `00426d60`: a guard wards off what comes from within an eighth of a turn of where it faces.
-    constexpr float half_the_arc_of_a_guard = 128.0F;
     const auto& movement = leader_->movement;
     auto target = fights_->member(*leader_->character, *items_);
-    const float aside = std::remainder(
-        heading_towards(movement.feet(), actor.creature.position) - movement.heading(), heading_units_per_turn);
-    target.guards = leader_->guards() && std::abs(aside) < half_the_arc_of_a_guard;
+    target.guards = leader_->guards() && is_at_the_guard_of(side_of(*leader_), actor.creature.position);
     const auto blow = actor.strike(*fights_, target);
     if (blow.harm > 0) {
         leader_->lose(blow.harm, *fights_);
         blow_effects_.push_back(blood_of(side_of(*leader_), kinds_of_blood.front()));
     }
     if (blow.throws_sparks()) {
-        const bool blocked = blow.end == rules::Blow::End::Blocked;
-        blow_effects_.push_back(sparks_between(side_of(actor), side_of(*leader_),
-                                               blocked ? std::optional<std::uint8_t>(level::MembersShield)
-                                                       : std::nullopt));
+        blow_effects_.push_back(
+            sparks_between(side_of(actor), side_of(*leader_), blow.end == rules::Blow::End::Blocked));
         if (rules::is_felt_though_stopped(actor.creature.body)) {
             leader_->feel(*fights_);
         }
@@ -370,9 +383,12 @@ void Simulation::strike_ahead() {
         return;
     }
     const auto striker = fights_->member(*leader_->character, *items_);
-    const auto blow = met->be_struck(*fights_, striker, fights_->weapon(held));
+    const bool at_its_guard =
+        met->life.guards() && is_at_the_guard_of(side_of(*met), leader_->movement.feet());
+    const auto blow = met->be_struck(*fights_, striker, fights_->weapon(held), at_its_guard);
     if (blow && blow->throws_sparks()) {
-        blow_effects_.push_back(sparks_between(side_of(*leader_), side_of(*met), std::nullopt));
+        blow_effects_.push_back(
+            sparks_between(side_of(*leader_), side_of(*met), blow->end == rules::Blow::End::Blocked));
     }
     if (const auto kind = rules::hit_effect_of(held, striker); kind && blow && blow->shows_hit_effect()) {
         blow_effects_.push_back(hit_effect_between(side_of(*leader_), side_of(*met), *kind));

@@ -100,6 +100,9 @@ struct Creature {
     // The item that it fights with, 0 for none, and how far that reaches, in world units.
     std::uint16_t weapon = 0;
     float reach = 0;
+    // The rating of the shield that it holds, 0 for none, and the socket of its body for one.
+    int shield = 0;
+    std::optional<std::uint8_t> shield_socket;
     // The attachments drawn for what it wears and holds.
     std::vector<Attachment> gear;
     // The texture swaps applied to its body: see `texture_swaps_of`.

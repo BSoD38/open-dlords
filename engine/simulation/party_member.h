@@ -34,7 +34,9 @@ public:
     const model::Playback& playing() const { return playback_; }
     // As those that draw it have it.
     level::Creature drawn() const;
-    Member as_member() const { return {movement.feet(), movement.body(), character}; }
+    Member as_member() const {
+        return {movement.feet(), movement.body(), character, swings_ && until_ready_ > 0.0F, foe_};
+    }
     // It loses hit points and reels by the rules of a release, or dies when none are left. One without a
     // character loses none.
     void lose(std::int32_t hit_points, const rules::Fights& fights);
@@ -49,8 +51,8 @@ public:
     // a press comes down by itself after a time.
     void hold_guard(bool held, const rules::Guard& rules);
     bool guards() const { return guards_; }
-    // Whether one to fight is ahead, which has it stand as in a fight.
-    void face_a_fight(bool faces) { in_a_fight_ = faces; }
+    // The number of the creature that it has ahead to fight, which has it stand as in a fight.
+    void face(std::optional<std::uint32_t> foe) { foe_ = foe; }
     // Whether a blow of its lands with this update, once, and what its swing adds to the reach of its weapon.
     bool take_blow() { return std::exchange(blow_lands_, false); }
     float more_reach() const { return more_reach_; }
@@ -88,6 +90,8 @@ private:
     // The swing of its row that comes next, and the one that it starts with the next update.
     std::size_t next_swing_ = 0;
     std::optional<std::size_t> starts_swing_;
+    // Whether it is a swing that its wait follows.
+    bool swings_ = false;
     // The seconds until its wait is over, for which its swing still keeps it, and after those in which the
     // next of the row follows; then those until its blow lands, and what the swing adds to its reach.
     float until_ready_ = 0;
@@ -104,7 +108,7 @@ private:
     rules::Guard guard_;
     float until_guard_falls_ = 0;
     std::optional<std::size_t> guard_step_;
-    bool in_a_fight_ = false;
+    std::optional<std::uint32_t> foe_;
 };
 
 } // namespace odl::simulation

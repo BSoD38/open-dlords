@@ -505,6 +505,127 @@ TEST_CASE("the blow of a monster that reels does not land, and it strikes again 
     CHECK(living.started().back() == action::flinch);
 }
 
+TEST_CASE("a monster holds its shield up by its chance and by what its target does, and does nothing else then") {
+    namespace action = level::creature_action;
+    constexpr std::size_t blow = 10;
+    struct Fought {
+        // Of 600 seconds: how often it held its shield up and struck.
+        int guards = 0;
+        int blows = 0;
+        float longest = 0;
+        float shortest = 100;
+    };
+    const auto fight = [&](int chance, bool strikes, std::optional<std::uint32_t> foe) {
+        auto made = creature_at(-1000, 300);
+        made.heading = 256.0F;
+        made.reach = 1536.0F;
+        Living living(made, kind_of(64));
+        living.creature.strike({{blow, 0.35F}, 1.5F});
+        living.creature.hold_shield(chance);
+        living.member = member_at(-912, 300);
+        living.member->strikes = strikes;
+        living.member->foe = foe;
+        Fought fought;
+        std::optional<float> since;
+        while (living.now < 600.0F) {
+            const auto before = living.creature.position();
+            const auto started = living.actions.size();
+            const auto landed = living.blows.size();
+            const bool was_up = living.creature.guards();
+            living.live(frame);
+            const bool is_up = living.creature.guards();
+            if (is_up && !was_up) {
+                since = living.now;
+                ++fought.guards;
+                CHECK(living.started().back() == action::guard);
+            } else if (is_up) {
+                CHECK(living.creature.position() == before);
+                CHECK(living.actions.size() == started);
+                CHECK(living.blows.size() == landed);
+            } else if (was_up) {
+                fought.longest = std::max(fought.longest, living.now - *since);
+                fought.shortest = std::min(fought.shortest, living.now - *since);
+            }
+        }
+        fought.blows = static_cast<int>(living.blows.size());
+        return fought;
+    };
+    const auto number = level::first_placed_creature;
+    CHECK(fight(0, true, number).guards == 0);
+    // It does not before one that neither strikes nor minds it.
+    CHECK(fight(100, false, std::nullopt).guards == 0);
+    CHECK(fight(100, false, number + 1).guards == 0);
+
+    const auto always = fight(100, true, number);
+    CHECK(always.guards > 150);
+    CHECK(always.shortest >= 1.0F - 2.0F * frame);
+    CHECK(always.longest <= 2.0F + 2.0F * frame);
+    CHECK(always.longest - always.shortest > 0.8F);
+    // Each time that it thinks of it, it does so four times in five, two in three and one in two. It thinks
+    // before each blow, but for the one that it strikes as soon as its guard is down.
+    const auto share = [](const Fought& fought) {
+        return static_cast<float>(fought.guards) / static_cast<float>(fought.blows);
+    };
+    CHECK(share(always) == doctest::Approx(0.8F).epsilon(0.1));
+    CHECK(share(fight(100, false, number)) == doctest::Approx(2.0F / 3.0F).epsilon(0.1));
+    CHECK(share(fight(100, true, std::nullopt)) == doctest::Approx(0.5F).epsilon(0.12));
+    CHECK(share(fight(25, true, number)) == doctest::Approx(0.2F).epsilon(0.25));
+}
+
+TEST_CASE("a monster loses its guard when it reels, dies or answers a blow, which it does at once") {
+    namespace action = level::creature_action;
+    constexpr std::size_t blow = 10;
+    const auto with_its_shield_up = [&](auto&& then) {
+        auto made = creature_at(-1000, 300);
+        made.heading = 256.0F;
+        made.reach = 1536.0F;
+        Living living(made, kind_of(64));
+        living.creature.strike({{blow, 0.35F}, 5.0F});
+        living.creature.hold_shield(100);
+        living.member = member_at(-912, 300);
+        living.member->strikes = true;
+        living.member->foe = level::first_placed_creature;
+        while (!living.creature.guards()) {
+            living.live(frame);
+            REQUIRE(living.now < 60.0F);
+        }
+        living.actions.clear();
+        then(living);
+        CHECK(!living.creature.guards());
+    };
+    with_its_shield_up([&](Living& living) {
+        living.creature.flinch(0.3F);
+        living.live(frame);
+        CHECK(living.started() == Started{action::flinch});
+    });
+    with_its_shield_up([&](Living& living) {
+        living.creature.die();
+        living.live(frame);
+        CHECK(living.started() == Started{action::die});
+    });
+    with_its_shield_up([&](Living& living) {
+        living.creature.answer();
+        living.live(2.0F * frame);
+        CHECK(living.started() == Started{blow});
+    });
+    // One that has just struck need not wait for its next blow either, but the one on its way still lands.
+    auto made = creature_at(-1000, 300);
+    made.heading = 256.0F;
+    made.reach = 1536.0F;
+    Living living(made, kind_of(64));
+    living.creature.strike({{blow, 0.35F}, 5.0F});
+    living.member = member_at(-912, 300);
+    while (living.started().empty() || living.started().back() != blow) {
+        living.live(frame);
+        REQUIRE(living.now < 30.0F);
+    }
+    living.actions.clear();
+    living.creature.answer();
+    living.live(0.5F);
+    CHECK(living.started() == Started{blow});
+    CHECK(living.blows.size() == 1);
+}
+
 TEST_CASE("the second blow of a row follows the first two times in three, once that has taken its time") {
     constexpr std::size_t first = 10;
     constexpr std::size_t second = 11;

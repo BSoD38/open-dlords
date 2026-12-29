@@ -216,11 +216,11 @@ the spell that the weapon carries. A shot or thrown item that lands does the sam
 | 4 | 125 | | 9 | 95 |
 | 5 | 122 | | 10 | 96 |
 
-It is shown of a blow that hits, whatever harm it does, and of one that a shield or armour stops, but
-not of one that misses or is warded off. A weapon with a [strike effect](combat.md#what-a-hit-may-add)
-that its bearer can use has number 7 for 50, 2 for 57, 3 for 58, 6 for 74 and 8 for 85: 48
-weapons in either release. Otherwise the claw of a creature has 1 for body 10, 4 for 45 and
-157, 5 for 57, 69, 72, 74 and 156, and 9 for 154.
+It is shown of a blow that hits, whatever harm it does, and of one that a shield or armour
+stops, but not of one that misses or is warded off. A weapon with a [strike
+effect](combat.md#what-a-hit-may-add) that its bearer can use has number 7 for 50, 2 for 57, 3
+for 58, 6 for 74 and 8 for 85: 48 weapons in either release. Otherwise the claw of a creature
+has 1 for body 10, 4 for 45 and 157, 5 for 57, 69, 72, 74 and 156, and 9 for 154.
 
 A creature with status 28 that blocks a blow hurts the one that struck, which shows kind 95
 on it.

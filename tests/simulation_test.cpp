@@ -627,6 +627,77 @@ TEST_CASE("a blow that a shield or armour stops throws sparks, and one of a big 
     }
 }
 
+TEST_CASE("a creature with a shield holds it up before a leader that strikes, and takes no harm of the blows at it") {
+    using Way = data::ActionTable::Way;
+    constexpr std::uint8_t raised = 13;
+    constexpr std::uint8_t in_its_hand = 3;
+    for (const bool steam : {false, true}) {
+        CAPTURE(steam);
+        World world;
+        world.actions.actions[action::guard].plays = {{Way::Loop, raised, raised, std::nullopt, 0.0F, 0.0F}};
+        world.start();
+        data::ItemTable items;
+        auto& fist = items.items.emplace_back();
+        fist.reach = 1536;
+        fist.damage = {0, 0, 1};
+        world.simulation->fight_by(rules::Fights(steam), items);
+        const auto animations = lasting_a_second({0, 1, 9, 11, raised});
+        auto place = creature_at(-2000, 0, 0).position;
+        place.z += 1200.0F;
+        world.simulation->lead({30, place, 512.0F, world.actions});
+        world.simulation->leader()->start(animations, world.now);
+        data::Character character;
+        character.hit_points = 20;
+        character.attributes[data::Dexterity] = 60;
+        world.simulation->leader()->character = &character;
+
+        auto kind = monster();
+        kind.speed = 0;
+        kind.hit_points = {0, 0, 30000};
+        kind.chances.raise_shield = 100;
+        const auto add = [&](std::uint32_t object, float x, int shield) {
+            auto made = creature_at(x, 0, object);
+            made.kind = 500;
+            made.shield = shield;
+            made.shield_socket = in_its_hand;
+            const auto added = world.simulation->add_creature(made, kind, std::nullopt, world.actions);
+            REQUIRE(added);
+            return *added;
+        };
+        const auto shielded = add(1, -2000, 4);
+        const auto without = add(2, 2500, 0);
+        CHECK(world.simulation->actors()[shielded].animations().contains(raised));
+        CHECK(!world.simulation->actors()[without].animations().contains(raised));
+        world.simulation->actors()[shielded].start(animations, 300.0F, world.now);
+
+        int at_the_shield = 0;
+        bool played = false;
+        for (int i = 0; i < 3000; ++i) {
+            simulation::Steering steering;
+            steering.strikes = true;
+            world.simulation->steer(steering);
+            const bool was_up = world.simulation->actors()[shielded].life.guards();
+            world.live(frame);
+            for (const auto& effect : world.simulation->blow_effects()) {
+                if (effect.kind != 109) {
+                    CHECK(!was_up);
+                    continue;
+                }
+                // Nothing else stops a blow here.
+                CHECK(was_up);
+                REQUIRE(effect.shield);
+                CHECK(effect.shield->creature == 101);
+                CHECK(effect.shield->socket == in_its_hand);
+                ++at_the_shield;
+            }
+            const auto* playing = world.simulation->actors()[shielded].playing();
+            played = played || (playing != nullptr && played_by(playing) == raised);
+        }
+        CHECK(at_the_shield > 10);
+        CHECK(played);
+    }
+}
+
 TEST_CASE("a creature that nothing hurts throws sparks of the leader's blows, and one that no blow strikes throws "
           "none") {
     constexpr std::uint8_t cannot_be_hurt = 0x45;

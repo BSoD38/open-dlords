@@ -214,6 +214,7 @@ void PartyMember::feel(const rules::Fights& fights) {
 void PartyMember::reel(const rules::Reeling& reeling) {
     using How = rules::Reeling::How;
     until_blow_.reset();
+    swings_ = false;
     guards_ = false;
     raises_guard_ = false;
     if (reeling.how == How::Lightly) {
@@ -240,6 +241,7 @@ void PartyMember::strike(float wait, float quickness) {
     const auto row = row_of(style_);
     const auto& swing = row[next_swing_];
     starts_swing_ = swing.action;
+    swings_ = true;
     next_swing_ = (next_swing_ + 1) % row.size();
     until_swung_ = swing.takes / quickness;
     until_row_ends_ = swing.followed_within;
@@ -293,7 +295,7 @@ void PartyMember::update(float seconds, double now, const Steering& steering, co
     movement.update(seconds, steered, paths);
     const Performer performer{body_, false,
                               movement.swims() ? creature_stance::swimming
-                              : in_a_fight_    ? creature_stance::fighting
+                              : foe_           ? creature_stance::fighting
                                                : creature_stance::at_ease};
     const auto does = [&](std::size_t number) {
         const auto* of_the_guard = guards_ ? step_of(guard_, number) : nullptr;

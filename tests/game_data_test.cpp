@@ -4799,6 +4799,10 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         std::size_t without_a_bone = 0;
         std::size_t without_a_model = 0;
         std::size_t without_a_texture = 0;
+        std::size_t with_a_shield = 0;
+        std::size_t without_a_guard = 0;
+        const auto actions =
+            odl::data::ActionTable::parse(read_file(imported / odl::data::ActionTable::file_name));
         for (const auto& path : files_matching(root, R"(.*\.bsp)")) {
             CAPTURE(path.string());
             const auto objects_path = find_file_ignoring_case(path.parent_path(), path.stem().string() + ".bol");
@@ -4825,6 +4829,17 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
                     ++in_the_levels.with_other_textures;
                     without_a_texture += !can_be_dressed(creature.body, creature.swaps);
                 }
+                if (creature.shield > 0) {
+                    ++with_a_shield;
+                    const auto& body = bodies.body(creature.body);
+                    const auto had = bodies.animations(body, body.style);
+                    const auto wanted = odl::simulation::animations_of({odl::level::creature_action::guard},
+                                                                       creature.body, actions);
+                    without_a_guard += !std::ranges::all_of(wanted, [&](std::uint8_t number) {
+                        return std::ranges::any_of(
+                            had, [&](const auto& animation) { return animation.number == number; });
+                    });
+                }
                 ++in_the_levels.creatures;
                 in_the_levels.mirrored += creature.mirrored;
                 in_the_levels.dressed += !creature.gear.empty();
@@ -4844,6 +4859,8 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         }
         CHECK(without_a_bone == 0);
         CHECK(without_a_model == 0);
+        CHECK(with_a_shield == 97);
+        CHECK(without_a_guard == 0);
         CHECK(in_the_levels.creatures == (steam ? 256 : 254));
         CHECK(in_the_levels.mirrored == (steam ? 99 : 98));
         CHECK(in_the_levels.dressed == (steam ? 130 : 129));

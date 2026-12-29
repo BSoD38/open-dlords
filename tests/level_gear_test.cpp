@@ -159,6 +159,16 @@ TEST_CASE("a monster starts with the pieces of its record's gear that its rolls 
     }
 }
 
+TEST_CASE("the rating of a monster's shield is that of the one it wears") {
+    data::ItemTable items;
+    items.items = {item(ItemRecord::Armour, 0, 1), item(ItemRecord::Shield, 0, 1)};
+    items.items[0].armour = 7;
+    items.items[1].armour = 5;
+    CHECK(level::shield_rating(std::vector<std::uint16_t>{1, 2}, items) == 5);
+    CHECK(level::shield_rating(std::vector<std::uint16_t>{1}, items) == 0);
+    CHECK(level::shield_rating(std::vector<std::uint16_t>{0, 9}, items) == 0);
+}
+
 TEST_CASE("how far a monster strikes is the reach of its weapon, or how far that shoots") {
     data::ItemTable items;
     items.items = {item(ItemRecord::Weapon, 0, 1), item(ItemRecord::Weapon, 2, 1), item(ItemRecord::Shield, 0, 1)};

@@ -60,6 +60,8 @@ std::optional<Creature> spawned(const Spawn& spawn, const formats::RecordTable& 
         const auto worn = rolled_gear(kind, roll);
         creature.weapon = weapon_of(kind, worn, gear->items);
         creature.reach = weapon_reach(kind, worn, gear->items);
+        creature.shield = shield_rating(worn, gear->items);
+        creature.shield_socket = gear->attachments.rules(kind.body).shield;
         creature.gear = attachments_of(kind, worn, *gear);
         creature.swaps = texture_swaps_of(kind, spawn.monster, worn, *gear);
     }

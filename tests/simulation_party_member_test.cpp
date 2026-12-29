@@ -841,14 +841,14 @@ TEST_CASE("a member holds its guard up by the rule of each release, goes slowly 
         Fighting fighting(table, world);
         auto& member = fighting.member;
         CHECK(member.animations().contains(simulation::creature_stance::fighting));
-        member.face_a_fight(true);
+        member.face(100);
         for (int i = 0; i < 600; ++i) {
             fighting.live(frame, collectors.guard());
             REQUIRE(fighting.plays() == 9);
         }
         fighting.live(0.5F, collectors.guard(), forward());
         CHECK(fighting.plays() == 1);
-        member.face_a_fight(false);
+        member.face(std::nullopt);
         fighting.live(1.0F, collectors.guard());
         CHECK(fighting.plays() == 0);
     }

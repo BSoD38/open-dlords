@@ -855,8 +855,8 @@ What is not done:
 
 - Flag 0x100000 changes nothing: the renderer draws without multisample antialiasing.
 - The game's own scenes launch the blood of one that a blow or a door hurts, the sparks of a
-  blow that does no harm, and the hit effect of a weapon or a claw. No status is given, and a member of the party under water sends up
-  no bubbles. The viewer launches the others.
+  blow that does no harm, and the hit effect of a weapon or a claw. No status is given, and a
+  member of the party under water sends up no bubbles. The viewer launches the others.
 - Of the creatures only its own target stops an effect that goes for one, where it comes
   within 256 units of the line up the creature's middle. The game tests the model of every
   creature near its way, and a creature that guards sends it back.

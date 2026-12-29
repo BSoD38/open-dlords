@@ -49,6 +49,11 @@ constexpr float next_to_it = 64.0F;
 // A blow meets what is no farther than this to either side of where the creature faces (1.5C `00417e90`).
 constexpr float half_the_arc_of_a_blow = 144.0F;
 
+// It chooses what to do in a fight while its target is no farther to either side than this (1.5C `00492010`).
+constexpr float half_the_arc_of_a_choice = 192.0F;
+constexpr float time_between_thoughts_of_a_shield = 0.5F;
+constexpr float time_after_a_guard = 0.2F;
+
 // One that hides is this far under the ground with its head, and rises by so many world units a second.
 constexpr float deep_enough = 512.0F;
 constexpr float rising_speed = 768.0F;
@@ -119,6 +124,7 @@ void ActingCreature::wake() {
 
 void ActingCreature::die() {
     until_gone_ = time_to_lie;
+    until_guard_falls_ = 0.0F;
     until_blow_.reset();
     until_second_.reset();
     behaviour_.has_target = false;
@@ -127,7 +133,22 @@ void ActingCreature::die() {
     start(level::creature_action::die);
 }
 
+void ActingCreature::answer() {
+    if (dead()) {
+        return;
+    }
+    // Its blow that is on its way still lands.
+    until_ready_ = until_blow_.value_or(0.0F);
+    until_shield_ = time_after_a_guard;
+    if (guards()) {
+        until_guard_falls_ = 0.0F;
+        start(level::creature_action::stand);
+    }
+}
+
 void ActingCreature::flinch(float seconds, bool thrown_down) {
+    until_guard_falls_ = 0.0F;
+    until_shield_ = time_after_a_guard;
     until_recovered_ = std::max(until_recovered_, seconds);
     until_blow_.reset();
     until_second_.reset();
@@ -273,14 +294,16 @@ std::optional<float> ActingCreature::away_from_a_blow(const Member& member, floa
     return 2.0F * aside + away;
 }
 
-bool ActingCreature::is_a_foe_ahead(const Member& member, float heading, float reach, float arc,
-                                    const Paths& paths) const {
+std::optional<float> ActingCreature::away_as_a_foe(const Member& member, float heading, float reach, float arc,
+                                                   const Paths& paths) const {
     const Vec3 feet = position();
     const float aside =
         std::abs(std::remainder(heading_towards(member.feet, feet) - heading, heading_units_per_turn));
-    return !dead() && !gone() && !hidden() && behaviour_.provoked && (!script_ || script_->can_be_struck()) &&
-           aside <= arc && walk_.distance_to(member.feet) <= reach &&
-           paths.sees(member.feet, member.body.height, feet, tall_);
+    const float away = walk_.distance_to(member.feet);
+    const bool is_one = !dead() && !gone() && !hidden() && behaviour_.provoked &&
+                        (!script_ || script_->can_be_struck()) && aside <= arc && away <= reach &&
+                        paths.sees(member.feet, member.body.height, feet, tall_);
+    return is_one ? std::optional(away + aside) : std::nullopt;
 }
 
 bool ActingCreature::be_struck() {
@@ -409,7 +432,48 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         const bool keeps_it = behaviour_.has_target && distance_ <= farthest_seen;
         behaviour_.has_target = hunts_ || keeps_it || notices();
     }
+    if (guards()) {
+        if (behaviour_.has_target && around.member) {
+            walk_.turn_to(heading_towards(walk_.position, around.member->feet), seconds);
+        }
+        until_guard_falls_ -= seconds;
+        if (!guards()) {
+            until_shield_ = time_after_a_guard;
+            start(level::creature_action::stand);
+        }
+        return;
+    }
+    until_shield_ -= seconds;
+    if (raises_shield(around)) {
+        until_guard_falls_ = 1.0F + static_cast<float>(random_below(around.random, 1000)) / 1000.0F;
+        until_second_.reset();
+        until_choice_ = 0.0F;
+        walk_.stay();
+        gait_.reset();
+        start(level::creature_action::guard);
+        return;
+    }
     move(seconds, around, destination(around));
+}
+
+bool ActingCreature::raises_shield(const Surroundings& around) {
+    if (shield_chance_ <= 0 || !fights() || !around.member || !in_sight_ || until_ready_ > 0.0F ||
+        until_shield_ > 0.0F) {
+        return false;
+    }
+    const auto& target = *around.member;
+    const float aside = heading_towards(walk_.position, target.feet) - walk_.heading;
+    if (std::abs(std::remainder(aside, heading_units_per_turn)) >= half_the_arc_of_a_choice) {
+        return false;
+    }
+    const bool thinks_of_it = random_below(around.random, 100) < static_cast<std::size_t>(shield_chance_);
+    if (thinks_of_it || !strikes_ || !reaches(target)) {
+        until_shield_ = time_between_thoughts_of_a_shield;
+    }
+    // It never does before one that minds somebody else and does not strike.
+    const std::size_t strikes = target.strikes ? 1 : 0;
+    const std::size_t minds_it = target.foe == walk_.number ? 2 + strikes : 0;
+    return thinks_of_it && random_below(around.random, 1 + strikes + minds_it) != 0;
 }
 
 void ActingCreature::move(float seconds, const Surroundings& around, const std::optional<Vec3>& sent_to) {

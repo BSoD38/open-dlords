@@ -91,6 +91,9 @@ struct Harm {
 struct Sparks {
     float apart = 380;
     float lower = 0;
+    // The kind of the effect, and that of a blow that its guard blocks: three bodies have a shield of magic.
+    std::uint8_t kind = 109;
+    std::uint8_t kind_at_its_guard = 109;
 };
 Sparks sparks_of(std::size_t body);
 // Whether the blow of one of a body has its target reel even when a shield or armour stops it (1.5C `00426d60`,
@@ -155,6 +158,9 @@ public:
     void pay(data::Character& member, std::int32_t worth) const;
 
     Blow blow(const Fighter& attacker, const Weapon& weapon, const Fighter& target, std::minstd_rand& random) const;
+    // Whether a creature that such a blow came at takes its guard down and need wait no longer before it
+    // strikes.
+    bool answers_at_once(const Blow& blow, std::minstd_rand& random) const;
     // How one of a body reels of harm (1.5C `0041ba50` and `0041b760`, Steam `00427eb0` and `00427b00`).
     // Nothing when it takes it steadily: `shaken` is whether it was hurt within `seconds_shaken` before.
     // shortcut: the big bodies reel like any other, and Iron Will counts for nothing.

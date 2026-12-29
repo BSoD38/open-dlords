@@ -47,9 +47,10 @@ public:
     rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member) {
         return fights.blow(fighter_, weapon_, member, random_);
     }
-    // A blow of a member's meets it, and provokes it. Nothing for one that no blow strikes.
+    // A blow of a member's meets it, and provokes it: `at_its_guard` when it holds its shield up towards that
+    // member. Nothing for one that no blow strikes.
     std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& member,
-                                         const rules::Weapon& weapon);
+                                         const rules::Weapon& weapon, bool at_its_guard);
     const rules::Fighter& fighter() const { return fighter_; }
     // The kind of the effect that its blows show on whom they meet.
     std::optional<std::uint8_t> hit_effect() const { return hit_effect_; }

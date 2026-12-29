@@ -68,6 +68,11 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     worth_ = static_cast<std::int32_t>(kind.experience);
     rules_ = fights;
     hit_points_ = most_hit_points_ = fights.hit_points(kind, hit_points_, random_);
+    fighter_.shield = creature.shield;
+    if (creature.shield > 0) {
+        life.hold_shield(kind.chances.raise_shield);
+        numbers_.merge(simulation::animations_of({level::creature_action::guard}, creature.body, *actions_));
+    }
     if (weapon == nullptr || weapon->kind != for_blows || kind.chances.strike <= 0) {
         return;
     }
@@ -81,14 +86,19 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
 }
 
 std::optional<rules::Blow> Actor::be_struck(const rules::Fights& fights, const rules::Fighter& member,
-                                            const rules::Weapon& weapon) {
+                                            const rules::Weapon& weapon, bool at_its_guard) {
     const bool spared = life.script() != nullptr && !life.script()->can_be_struck();
     if (!life.be_struck()) {
         return spared ? std::nullopt : std::optional(rules::Blow{rules::Blow::End::Stopped});
     }
-    const auto blow = fights.blow(member, weapon, fighter_, random_);
+    auto target = fighter_;
+    target.guards = at_its_guard;
+    const auto blow = fights.blow(member, weapon, target, random_);
     if (blow.harm > 0) {
         lose(blow.harm);
+    }
+    if (fights.answers_at_once(blow, random_)) {
+        life.answer();
     }
     return blow;
 }

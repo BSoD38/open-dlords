@@ -162,6 +162,16 @@ float weapon_reach(const MonsterRecord& record, std::span<const std::uint16_t> w
     return static_cast<float>(weapon.kind == melee_weapon ? weapon.reach : weapon.range);
 }
 
+int shield_rating(std::span<const std::uint16_t> worn, const data::ItemTable& items) {
+    int rating = 0;
+    for (const auto number : worn) {
+        if (number != 0 && number <= items.count() && items.item(number).category == ItemRecord::Shield) {
+            rating += items.item(number).armour;
+        }
+    }
+    return rating;
+}
+
 std::vector<Attachment> attachments_of(const MonsterRecord& record, std::span<const std::uint16_t> worn,
                                        const GearTables& tables) {
     const std::int32_t body = record.body;

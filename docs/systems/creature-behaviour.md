@@ -269,7 +269,8 @@ that the player leads take some away here.
 
 One that is hurt [flinches](combat.md#the-flinch) (`0041ba50`, `0041b760`), which is action
 11, and stands still for as long as it reels. The blow that it had on its way does not land.
-A few bodies are thrown on their backs instead, which is action 76.
+A few bodies are thrown on their backs instead, which is action 76. The blow
+[pushes](combat.md#the-push) it as well, also the one that kills it.
 
 One without hit points dies, with action 12, lets go of what it holds over its body, and is
 gone five seconds later. Nothing collides
@@ -385,10 +386,10 @@ Not as in the game:
 
 It does not do:
 
-- Anything next to its target but [strike](combat.md#what-the-code-here-does): there are no
-  leaps, no steps aside or back, no raised shields, no shots and no spells. The chances that
-  the game rolls for each are in the
-  [record of the kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
+- Anything next to its target but [strike](combat.md#what-the-code-here-does) and hold up its
+  [shield](combat.md#a-blow): there are no leaps, no steps aside or back, no shots and no
+  spells. The chances that the game rolls for each are in the [record of the
+  kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
 - Noticing other creatures: monsters that fight each other in the game, or go for a
   character, leave each other alone.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.

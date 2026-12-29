@@ -196,6 +196,28 @@ TEST_CASE("a blow pushes by its force, the harder the bigger the one that strike
     }
 }
 
+TEST_CASE("a creature that wards a blow off answers it now and then, by the rule of each release") {
+    using odl::rules::Blow;
+    const auto answers = [](bool steam, Blow::End end) {
+        std::minstd_rand random(1);
+        int count = 0;
+        for (int i = 0; i < 6000; ++i) {
+            count += odl::rules::Fights(steam).answers_at_once({end}, random) ? 1 : 0;
+        }
+        return count;
+    };
+    CHECK(about(answers(false, Blow::End::Blocked), 3000));
+    CHECK(about(answers(false, Blow::End::Parried), 3000));
+    CHECK(about(answers(true, Blow::End::Blocked), 3000));
+    for (const auto end : {Blow::End::Missed, Blow::End::Parried, Blow::End::Dodged}) {
+        CHECK(about(answers(true, end), 2000));
+    }
+    for (const bool steam : {false, true}) {
+        CHECK(answers(steam, Blow::End::Hit) == 0);
+        CHECK(answers(steam, Blow::End::Stopped) == 0);
+    }
+}
+
 TEST_CASE("the claws of a few bodies and the strike effects of weapons show on whom they meet") {
     using odl::data::ItemRecord;
     using odl::rules::hit_effect_of;
@@ -267,6 +289,9 @@ TEST_CASE("a shield and armour throw sparks, and a blow that gets through and do
     CHECK(odl::rules::sparks_of(man).apart == 380.0F);
     CHECK(odl::rules::sparks_of(dragon).apart == 1024.0F);
     CHECK(odl::rules::sparks_of(dragon).lower == 768.0F);
+    CHECK(odl::rules::sparks_of(man).kind_at_its_guard == 109);
+    CHECK(odl::rules::sparks_of(dragon).kind == 109);
+    CHECK(odl::rules::sparks_of(dragon).kind_at_its_guard == 118);
     CHECK(!odl::rules::is_felt_though_stopped(man));
     CHECK(odl::rules::is_felt_though_stopped(dragon));
 }

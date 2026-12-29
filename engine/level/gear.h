@@ -75,6 +75,9 @@ std::uint16_t weapon_of(const formats::MonsterRecord& record, std::span<const st
 float weapon_reach(const formats::MonsterRecord& record, std::span<const std::uint16_t> worn,
                    const data::ItemTable& items);
 
+// The rating of the shield that it holds, 0 for none (1.5C `0047e580`).
+int shield_rating(std::span<const std::uint16_t> worn, const data::ItemTable& items);
+
 // What a monster of a record shows of the items it wears (1.5C `0047e580`, `00510920`): each
 // with the model the game attaches for a creature of its body. A piece the game has no model
 // or no socket for is skipped. A monster that the game dresses as it dresses the party has

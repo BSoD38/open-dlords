@@ -341,6 +341,18 @@ Blow Fights::blow(const Fighter& attacker, const Weapon& weapon, const Fighter& 
                           : collectors_blow(attacker, weapon, target, random);
 }
 
+bool Fights::answers_at_once(const Blow& blow, std::minstd_rand& random) const {
+    switch (blow.end) {
+    case Blow::End::Blocked: return below(random, 2) == 0;
+    case Blow::End::Missed:
+    case Blow::End::Parried:
+    case Blow::End::Dodged: return below(random, steam_release_ ? 3 : 2) == 0;
+    case Blow::End::Stopped:
+    case Blow::End::Hit: return false;
+    }
+    return false;
+}
+
 Sparks sparks_of(std::size_t body) {
     switch (body) {
     case 43:
@@ -353,7 +365,7 @@ Sparks sparks_of(std::size_t body) {
     case 90: return {1024.0F};
     case 63:
     case 149:
-    case 150: return {1024.0F, 768.0F};
+    case 150: return {1024.0F, 768.0F, 109, 118};
     case 152: return {1280.0F};
     default: return {};
     }

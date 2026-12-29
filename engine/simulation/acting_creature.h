@@ -25,6 +25,9 @@ struct Member {
     Body body;
     // See `CharacterScript::Member`.
     data::Character* character = nullptr;
+    // Whether it swings, and the number of the creature that it has ahead to fight.
+    bool strikes = false;
+    std::optional<std::uint32_t> foe{};
 
     // As high as a creature's eyes are, and halfway up.
     formats::Vec3 eyes() const { return {feet.x, feet.y + Walk::eye_height, feet.z}; }
@@ -69,8 +72,8 @@ Striking blow_of(std::size_t body);
 // A creature and what it does by itself: it strolls about by the waypoints of its level or does
 // what its script has it do, wakes, notices the party, goes after it, and strikes at it. How is in
 // docs/systems/creature-behaviour.md.
-// shortcut: next to its target it does nothing but strike; have it step aside or back, raise its
-// shield, leap, shoot and cast as its record has the chances for.
+// shortcut: next to its target it does nothing but strike and hold its shield up; have it step aside or
+// back, leap, shoot and cast as its record has the chances for.
 class ActingCreature {
 public:
     // `radius` is that of its bounding sphere, in world units.
@@ -79,6 +82,8 @@ public:
     void set_radius(float radius) { walk_.radius = radius; }
     // From now on it strikes at a target that it fights.
     void strike(const Striking& how) { strikes_ = how; }
+    // And holds its shield up now and then: `chance` is that of its record, in percent.
+    void hold_shield(int chance) { shield_chance_ = chance; }
 
     void update(float seconds, const Surroundings& around);
     // The member of the party speaks to it. False when it does not hear them.
@@ -89,6 +94,8 @@ public:
     void die();
     // It loses others, and does nothing else for as long as it reels: its blow that is on its way never lands.
     void flinch(float seconds, bool thrown_down = false);
+    // It has warded a blow off, and answers it: its guard comes down, and its wait is over.
+    void answer();
     // A blow throws it back, dead or alive, by so much a second at first.
     void push(const formats::Vec3& velocity) { push_.add(velocity); }
     // A door pushes or carries it to a place.
@@ -113,6 +120,8 @@ public:
     // Whether its script has taken it away, or its body no longer lies there.
     bool gone() const { return (script_ && script_->orders().gone) || (until_gone_ && *until_gone_ <= 0.0F); }
     bool can_be_hurt() const { return !dead() && !gone() && !(script_ && script_->orders().cannot_be_hurt); }
+    // Whether its shield is up.
+    bool guards() const { return until_guard_falls_ > 0.0F; }
     // Whether it stands as in a fight.
     bool fights() const { return behaviour_.has_target && behaviour_.provoked; }
     // The action that it starts with this update, once.
@@ -125,9 +134,11 @@ public:
     // the blow does not reach.
     std::optional<float> away_from_a_blow(const Member& member, float heading, float reach,
                                           const Paths& paths) const;
-    // Whether a member that faces along `heading` has it ahead as one to fight, within `reach` and `arc`
-    // units of angle to either side (1.5C `00494910`). One with a script that nothing provoked is none.
-    bool is_a_foe_ahead(const Member& member, float heading, float reach, float arc, const Paths& paths) const;
+    // How far it is from a member that faces along `heading` and has it ahead as one to fight, within `reach`
+    // and `arc` units of angle to either side: the least is its target (1.5C `00494910`). Nothing for one
+    // that is not ahead, and for one with a script that nothing provoked.
+    std::optional<float> away_as_a_foe(const Member& member, float heading, float reach, float arc,
+                                       const Paths& paths) const;
     // A blow of the member's has met it (1.5C `0041cdc0`): its script is told, and it turns on the
     // party unless no blow strikes it. False when the blow does it no harm.
     bool be_struck();
@@ -139,6 +150,8 @@ private:
     bool notices() const;
     void follow_script(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
     void come_to(float seconds, const Surroundings& around);
+    // It may hold its shield up in place of what it does next (1.5C `00429dc0`, Steam `00435ac0`).
+    bool raises_shield(const Surroundings& around);
     void move(float seconds, const Surroundings& around, const std::optional<formats::Vec3>& sent_to);
     // Where its script sends it, when that is in this level.
     std::optional<formats::Vec3> destination(const Surroundings& around) const;
@@ -173,6 +186,10 @@ private:
     std::optional<float> until_gone_;
     float until_recovered_ = 0;
     std::optional<Striking> strikes_;
+    // The seconds until its shield comes down, and until it thinks of it again.
+    int shield_chance_ = 0;
+    float until_guard_falls_ = 0;
+    float until_shield_ = 0;
     // The seconds until it may strike again, until the blow that it has started lands, and until the
     // second blow of a row is due.
     float until_ready_ = 0;

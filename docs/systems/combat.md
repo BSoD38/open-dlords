@@ -154,6 +154,26 @@ Any member can hold its guard up, and only one with a shield blocks with it: one
 has a rating, or that a spell shields (`00418690`). A blow that the shield blocks throws
 [sparks](effect-launching.md#blows-and-what-they-do) and wears the shield.
 
+**The guard of a creature** goes up in place of what it would do next (`00429dc0`, Steam
+`00435ac0`). It thinks of it whenever it is free to strike, sees its target and has it within 192
+units of angle, and nothing else came up that it does first: a leap, a spell or a theft.
+
+1. It holds a shield with a rating, and random below 100 is below the chance of
+   [its record](../formats/data-tables.md#what-a-creature-does-in-a-fight), 0x11E.
+2. n is 1, and 1 more when its target is swinging or shooting, 2 more when that target has this
+   very creature for its own, and another 1 for both. The guard goes up when random below n is
+   not 0: never before one that minds somebody else and does not strike, and four times in five
+   before one that strikes at it.
+3. When the first roll came up, or when it does not reach its target, it thinks of it again after
+   half a second at the soonest.
+
+The guard lasts one to two seconds as a member's does. The creature stands in action 13
+meanwhile and turns with its target. Then, and after a flinch, it thinks of its shield again after
+0.2 seconds at the soonest, but may strike at once. It blocks as a member does.
+
+**A creature that wards a blow off** answers it one time in two, whether by its parry or with its
+shield: its guard comes down, and what is left of its own wait is gone.
+
 **A big attacker** is felt all the same when a shield blocks its blow or armour stops it: the
 target [reels](#the-flinch) as of no harm at all, whenever it was hurt last, which has a
 member wince for 0.1 seconds and takes its guard down, and [it is pushed](#the-push). The big
@@ -447,17 +467,19 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
   condition. At 0 a piece stays and does nothing.
 - The push is the same, by the harm before armour takes its share: a blow of which nothing is
   left pushes too.
-- **The guard** is up for as long as the block button is held. Its count runs out after one to
-  two seconds as in the Collector's Edition, but the button asks for it again in every frame
-  that it is held, so that it goes up again at once, and by itself after a flinch. The action
-  button takes it down and swings (`0044bf70`), and it is up again when the wait after the
-  swing is over. Behind it a member goes forward and sideways at 0.75 of its speed and back at
-  0.9, and back comes before sideways there. The steps are asked for faster than they are:
-  1.675 times forward, 1.5 times sideways and 1.35 times back (`0045bb60`). A member jumps
-  behind its guard, which stays up in the air (`004064b0`; its mode is not that of a guard, as
-  it is in the Collector's Edition), and a dodge or a roll goes on under it. No key holds it
-  up: the command of the block button turns a mode of point and click on and off there, and
-  the right button of the mouse alone blocks.
+- **A creature** raises its shield by the same rule. It answers a blow that its shield blocked one
+  time in two, and one that missed or that it parried or dodged one time in three.
+- **The guard** of a member is up for as long as the block button is held. Its count runs out
+  after one to two seconds as in the Collector's Edition, but the button asks for it again in
+  every frame that it is held, so that it goes up again at once, and by itself after a flinch.
+  The action button takes it down and swings (`0044bf70`), and it is up again when the wait
+  after the swing is over. Behind it a member goes forward and sideways at 0.75 of its speed
+  and back at 0.9, and back comes before sideways there. The steps are asked for faster than
+  they are: 1.675 times forward, 1.5 times sideways and 1.35 times back (`0045bb60`). A member
+  jumps behind its guard, which stays up in the air (`004064b0`; its mode is not that of a
+  guard, as it is in the Collector's Edition), and a dodge or a roll goes on under it. No key
+  holds it up: the command of the block button turns a mode of point and click on and off
+  there, and the right button of the mouse alone blocks.
 - **Whom a member has to fight** is looked for within 32,768 units and three sixteenths of a
   turn to either side.
 
@@ -532,6 +554,8 @@ What counts so far:
 - **The guard of a member**, by the rule of each release, and its stance of a fight. A shield
   with a rating blocks every blow that comes at the raised guard from within an eighth of a
   turn of where the member faces.
+- **The guard of a creature** (`odl::simulation::ActingCreature::raises_shield`), and its answer to
+  a blow that it wards off.
 - **The push** (`odl::rules::push_of` and `odl::simulation::Push`), of a member and of
   creatures, dead or alive. It wears off as in the game at 30 frames a second, whatever the
   frame rate is.
@@ -558,7 +582,8 @@ Not as in the game:
 - One with a bow stands as any other does in a fight: no member holds a bow yet.
 - The guard of the Steam release stays up without a break, where the game takes it down and
   puts it up again every second or two.
-- No creature holds a guard up.
+- A creature that has no shield with a rating holds none up. The game has some bodies block with
+  none, but none of those would raise it by itself.
 - The level of a member stays what it is, whatever it has earned.
 - The four characters that the game lets nobody hurt, or only with one item, can be hurt
   like any other.
