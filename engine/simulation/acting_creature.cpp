@@ -46,7 +46,6 @@ constexpr std::array<std::size_t, 14> big_body_types{8, 16, 25, 35, 36, 40, 44, 
 
 // How close it approaches (1.5C `0053ae90`, and `0049a0b6` for one that only wants to talk).
 constexpr float least_radius = 512.0F;
-constexpr float hit_through = 1024.0F;
 constexpr float talking_distance = 2560.0F;
 constexpr float next_to_it = 64.0F;
 // An attack hits only within this angle to either side of where the creature faces (1.5C `00417e90`).
@@ -335,7 +334,7 @@ bool ActingCreature::is_near_enough(const Member& member) const {
     if (!in_sight_) {
         return false;
     }
-    return gets_to(member, reach_, hit_through);
+    return gets_to(member, reach_, depth_of_a_hit_);
 }
 
 bool ActingCreature::gets_to(const Member& member, float reach, float through) const {

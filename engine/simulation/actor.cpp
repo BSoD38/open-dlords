@@ -74,6 +74,7 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     fighter_.body_type = creature.body_type;
     worth_ = static_cast<std::int32_t>(kind.experience);
     rules_ = fights;
+    life.hit_to(fights.depth_of_a_hit());
     hit_points_ = most_hit_points_ = fights.hit_points(kind, hit_points_, random_);
     fighter_.shield = creature.shield;
     if (const auto shield = level::shield_of(creature.worn, items);

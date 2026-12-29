@@ -91,6 +91,8 @@ public:
     // Gives it a ranged weapon, which it takes in its hand for a target that it can shoot and cannot strike (1.5C
     // `00419360`, Steam `0041f6c0`).
     void shoot(const Shooting& how) { shoots_ = how; }
+    // Sets `rules::Fights::depth_of_a_hit` of the game version.
+    void hit_to(float depth) { depth_of_a_hit_ = depth; }
     // Lets it raise its shield now and then. `chance` is the value of its record, in percent.
     void hold_shield(int chance) { shield_chance_ = chance; }
     // Lets it step aside and back while it waits to attack. The chances are those of its record, in percent.
@@ -213,6 +215,7 @@ private:
     float record_radius_ = 0;
     float reach_ = 0;
     float melee_reach_ = 0;
+    float depth_of_a_hit_ = 1024.0F;
     bool can_run_ = false;
     bool stalks_from_afar_ = false;
     bool never_holds_back_ = false;

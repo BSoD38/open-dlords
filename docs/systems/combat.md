@@ -1135,5 +1135,3 @@ Not as in the game:
   is drawn beside what that hand holds, where the game shows it in its place.
 - In the Steam release a missile wears a shield and armour by the rule of a blow; the numbers
   that the game's routine for a missile hands over were not compared with those of a blow.
-- A creature attacks from as near in the Steam release as in the Collector's Edition, where
-  the Steam release [has it 64 units farther](creature-behaviour.md#going-after-somebody).

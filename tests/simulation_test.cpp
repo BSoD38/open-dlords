@@ -341,6 +341,27 @@ TEST_CASE("a creature whose body type cannot stalk walks up to its target, and s
     CHECK(played_on_the_way(lasting_a_second({0, 1, 9, 40})) == std::set<std::uint8_t>{40, 9});
 }
 
+TEST_CASE("a creature of the Steam release stops 64 units farther from whom it attacks") {
+    const auto stops_at = [](bool steam_version) {
+        World world;
+        world.start();
+        const data::ItemTable no_items;
+        world.simulation->fight_by(rules::Fights(steam_version), no_items);
+        world.member = simulation::member_at(creature_at(-2000, 200, 0).position);
+        auto made = creature_at(-2000, 200, 1);
+        made.position.z -= 1700.0F;
+        made.reach = 1536.0F;
+        constexpr std::uint32_t slow = 2;
+        const auto& actor = world.add(made, std::nullopt, slow);
+        world.live(5.0F);
+        REQUIRE(actor.life.fights());
+        return world.member->feet.z - actor.life.position().z;
+    };
+    const float in_collectors = stops_at(false);
+    CHECK(in_collectors == doctest::Approx(1536.0F).epsilon(0.005));
+    CHECK(stops_at(true) - in_collectors == doctest::Approx(64.0F).epsilon(0.1));
+}
+
 TEST_CASE("the blows of a creature cost the leader hit points and have it reel, and the last of them its life") {
     using Way = data::ActionTable::Way;
     constexpr std::uint8_t blow = 10;
