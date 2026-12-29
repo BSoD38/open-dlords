@@ -7,6 +7,8 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numbers>
+#include <tuple>
 
 namespace odl::simulation {
 
@@ -52,6 +54,16 @@ constexpr float half_the_arc_of_a_blow = 144.0F;
 
 // It chooses its next action in a fight only while its target is within this angle to either side (1.5C `00492010`).
 constexpr float half_the_arc_of_a_choice = 192.0F;
+// Steps aside and back (1.5C `00429b80`, `00493bf0` and `00497f80`).
+constexpr float time_between_steps = 0.5F;
+constexpr float time_until_a_step_after_giving_ground = 0.25F;
+constexpr float length_of_a_step = 1024.0F;
+constexpr float end_of_a_step = 64.0F;
+constexpr float pace_aside = 1.25F;
+constexpr float time_to_stand_after_a_step_back = 0.5F;
+// Beyond this distance a creature that holds back closes in on its target again.
+constexpr float too_far_to_hold_back = 6000.0F;
+constexpr std::size_t body_that_never_holds_back = 9;
 constexpr float time_between_thoughts_of_a_shield = 0.5F;
 constexpr float time_after_a_guard = 0.2F;
 
@@ -78,17 +90,13 @@ Medium medium_of(const MonsterRecord& kind) {
 
 } // namespace
 
-Striking blow_of(std::size_t body) {
-    constexpr std::size_t goblin = 20;
-    return body == goblin ? Striking{{71, 0.45F}, 0.0F, Striking::Blow{72, 0.25F}, 0.6F} : Striking{{10, 0.35F}};
-}
-
 ActingCreature::ActingCreature(const level::Creature& creature, const MonsterRecord& kind, float radius,
                                std::optional<CharacterScript> script)
     : script_(std::move(script)), tall_(height_of(kind)),
       record_radius_(kind.radius > 0 ? static_cast<float>(kind.radius) : least_radius), reach_(creature.reach),
       can_run_((kind.flags & MonsterRecord::NeverRuns) == 0),
       stalks_from_afar_(std::ranges::find(big_bodies, creature.body) != big_bodies.end()),
+      never_holds_back_(creature.body == body_that_never_holds_back),
       hunts_((kind.flags & MonsterRecord::Hunts) != 0), hides_(creature.hides),
       comes_out_by_itself_(creature.comes_out_by_itself), depth_(creature.hides ? tall_ + deep_enough : 0.0F),
       until_look_(time_between_looks * static_cast<float>(creature.number % looks_at_once) / looks_at_once),
@@ -159,8 +167,10 @@ void ActingCreature::wake() {
 void ActingCreature::die() {
     until_gone_ = time_to_lie;
     until_guard_falls_ = 0.0F;
-    until_blow_.reset();
-    until_second_.reset();
+    coming_.clear();
+    landed_.clear();
+    step_.reset();
+    row_ = 0;
     behaviour_.has_target = false;
     walk_.stay();
     gait_.reset();
@@ -172,7 +182,11 @@ void ActingCreature::answer() {
         return;
     }
     // An attack in progress still hits.
-    until_ready_ = until_blow_.value_or(0.0F);
+    until_ready_ = 0.0F;
+    for (const auto& coming : coming_) {
+        until_ready_ = std::max(until_ready_, coming.after);
+    }
+    until_free_ = std::min(until_free_, until_ready_);
     until_shield_ = time_after_a_guard;
     if (guards()) {
         until_guard_falls_ = 0.0F;
@@ -180,14 +194,31 @@ void ActingCreature::answer() {
     }
 }
 
-void ActingCreature::flinch(float seconds, bool thrown_down) {
+void ActingCreature::flinch(float seconds, rules::Reeling::How how) {
+    using How = rules::Reeling::How;
     until_guard_falls_ = 0.0F;
     until_shield_ = time_after_a_guard;
     until_recovered_ = std::max(until_recovered_, seconds);
-    until_blow_.reset();
-    until_second_.reset();
+    coming_.clear();
+    until_free_ = 0.0F;
+    if (how != How::Lightly) {
+        row_ = 0;
+    }
+    step_.reset();
+    until_step_ = 0.0F;
+    stands_for_ = 0.0F;
+    gives_ground_ = false;
     gait_.reset();
-    start(thrown_down ? level::creature_action::fall_down : level::creature_action::flinch);
+    start(how == How::ThrownDown ? level::creature_action::fall_down : level::creature_action::flinch);
+}
+
+std::optional<Landing> ActingCreature::take_blow() {
+    if (landed_.empty()) {
+        return std::nullopt;
+    }
+    const auto landing = landed_.front();
+    landed_.erase(landed_.begin());
+    return landing;
 }
 
 void ActingCreature::put(const Vec3& feet) {
@@ -302,14 +333,133 @@ bool ActingCreature::is_near_enough(const Member& member) const {
     return (as_high && away < strikes_within) || away <= walk_.body.radius + member.body.radius + next_to_it;
 }
 
-bool ActingCreature::reaches(const Member& member) const {
-    const float reach = reach_ + std::max(record_radius_ - least_radius, 0.0F);
+bool ActingCreature::is_within(const Member& member, float reach) const {
+    reach += std::max(record_radius_ - least_radius, 0.0F);
     const bool as_high = height_ - reach <= member.feet.y + member.body.height &&
                          member.feet.y <= height_ + tall_ + reach;
+    return in_sight_ && as_high && walk_.distance_to(member.feet) - least_radius <= reach;
+}
+
+bool ActingCreature::reaches(const Member& member, float more_reach) const {
     const float aside =
         std::remainder(heading_towards(walk_.position, member.feet) - walk_.heading, heading_units_per_turn);
-    return in_sight_ && as_high && std::abs(aside) < half_the_arc_of_a_blow &&
-           walk_.distance_to(member.feet) - least_radius <= reach;
+    return std::abs(aside) < half_the_arc_of_a_blow && is_within(member, reach_ + more_reach);
+}
+
+void ActingCreature::attack(const Member& target, std::minstd_rand& random) {
+    auto who = strikes_->who;
+    who.row = until_next_ <= 0.0F ? row_ : std::uint8_t{0};
+    who.distance = distance_;
+    const auto move = rules::next_move(who, [&random](std::size_t below) { return random_below(random, below); });
+    row_ = move.row;
+    until_next_ = move.takes + move.takes_more * static_cast<float>(random_below(random, 100)) / 100.0F;
+    until_free_ = move.busy;
+    until_ready_ = std::max({strikes_->wait, move.least_wait, move.busy, until_next_});
+    holds_back_ = !never_holds_back_;
+    step_.reset();
+    for (const auto& hit : move.hits) {
+        const Landing landing{move.bonus, hit.sweep.has_value()};
+        if (!hit.sweep) {
+            coming_.push_back({hit.after, landing});
+        } else if (const auto swept =
+                       rules::met_along(*hit.sweep, heading_towards(walk_.position, target.feet) - walk_.heading);
+                   swept && is_within(target, reach_)) {
+            coming_.push_back({hit.after + *swept * hit.sweep->seconds, landing});
+        }
+    }
+    if (move.action) {
+        start(*move.action);
+    }
+}
+
+void ActingCreature::think_of_a_step(const Surroundings& around) {
+    if (until_ready_ <= 0.0F) {
+        holds_back_ = false;
+    }
+    const bool gives_ground = std::exchange(gives_ground_, false);
+    if (!fights() || !around.member || walk_.speed <= 0.0F) {
+        return;
+    }
+    if (gives_ground) {
+        until_free_ = 0.0F;
+        start_step(Side::Back, around);
+        until_step_ = time_until_a_step_after_giving_ground;
+        return;
+    }
+    if (until_ready_ <= 0.0F || step_ || until_step_ > 0.0F) {
+        return;
+    }
+    until_step_ = time_between_steps;
+    const auto& target = *around.member;
+    const std::size_t minds_it = 1 + (target.strikes ? 1 : 0) + (target.foe == walk_.number ? 2 : 0);
+    auto& random = around.random;
+    if (random_below(random, minds_it + 1) == 0) {
+        holds_back_ = holds_back_ && distance_ <= too_far_to_hold_back;
+        return;
+    }
+    holds_back_ = !never_holds_back_;
+    const auto wants = [&random](int chance) {
+        return static_cast<int>(random_below(random, 100)) < chance;
+    };
+    if (random_below(random, 4) == 0) {
+        if (wants(step_back_chance_)) {
+            start_step(Side::Back, around);
+        }
+    } else if (wants(step_aside_chance_)) {
+        start_step(random_below(random, 2) == 0 ? Side::Left : Side::Right, around);
+    }
+}
+
+void ActingCreature::start_step(Side side, const Surroundings& around) {
+    namespace action = level::creature_action;
+    constexpr float quarter_turn = heading_units_per_turn / 4.0F;
+    // The game plays action 3 for a step towards the side at -256 units of angle, and action 4 for the other side
+    // (1.5C `00497f80`).
+    const auto [turn, shown, pace] = side == Side::Back   ? std::tuple{2.0F * quarter_turn, action::step_back, 1.0F}
+                                     : side == Side::Left ? std::tuple{-quarter_turn, action::step_right, pace_aside}
+                                                          : std::tuple{quarter_turn, action::step_left, pace_aside};
+    const auto& from = walk_.position;
+    const float way = (heading_towards(from, around.member->feet) + turn) * 2.0F * std::numbers::pi_v<float> /
+                      heading_units_per_turn;
+    const Vec3 to{from.x + std::sin(way) * length_of_a_step, from.y, from.z + std::cos(way) * length_of_a_step};
+    const auto stands = around.paths.walkable(from, to) ? around.paths.footing(to) : std::nullopt;
+    if (!stands || !around.paths.allows(*stands, walk_.body.height, walk_.medium)) {
+        return;
+    }
+    step_ = Step{to, shown, pace};
+    walk_.stay();
+}
+
+void ActingCreature::take_step(float seconds, const Surroundings& around) {
+    const auto& paths = around.paths;
+    const auto& from = walk_.position;
+    walk_.turn_to(heading_towards(from, around.member->feet), seconds);
+    const float left = walk_.distance_to(step_->to);
+    const float stride = std::min(walk_.speed * Walk::speed_unit * step_->pace * seconds, left);
+    const Vec3 by{(step_->to.x - from.x) * stride / left, 0.0F, (step_->to.z - from.z) * stride / left};
+    const auto beside = out_of_the_way(paths, walk_.number, walk_.body, from,
+                                       slide(paths, walk_.body, from, by, Walk::highest_step), Walk::highest_step);
+    const auto stands = beside ? paths.footing(*beside) : std::nullopt;
+    constexpr float least_share_of_a_stride = 0.5F;
+    if (!stands || !paths.allows(*stands, walk_.body.height, walk_.medium) ||
+        walk_.distance_to(*stands) < least_share_of_a_stride * stride) {
+        step_.reset();
+        until_step_ = time_between_steps;
+        return;
+    }
+    walk_.position = *stands;
+    if (gait_ != step_->action) {
+        gait_ = step_->action;
+        start(*gait_);
+    }
+    until_standing_ = time_to_stand;
+    if (walk_.distance_to(step_->to) <= end_of_a_step) {
+        if (step_->action == level::creature_action::step_back) {
+            stands_for_ = std::max(until_step_, time_to_stand_after_a_step_back);
+        }
+        until_step_ = 0.0F;
+        step_.reset();
+    }
 }
 
 std::optional<float> ActingCreature::away_from_a_blow(const Member& member, float heading, float reach,
@@ -390,13 +540,13 @@ void ActingCreature::choose_pace() {
     if (!can_run_) {
         return;
     }
+    // A character that its script has sent somewhere never starts to run because its target is far away.
+    const bool sent = script_ && script_->orders().destination;
     if (script_ && (script_->orders().runs || script_->orders().flees)) {
         walk_.runs = true;
-    } else if (!pursues_) {
-        walk_.runs = false;
     } else if (!walk_.runs) {
-        walk_.runs = distance_ >= runs_from && until_running_ <= 0.0F;
-    } else if (distance_ < walks_from) {
+        walk_.runs = behaviour_.has_target && !sent && distance_ >= runs_from && until_running_ <= 0.0F;
+    } else if (!behaviour_.has_target || distance_ < walks_from) {
         walk_.runs = false;
         until_running_ = time_between_runs;
     }
@@ -442,14 +592,28 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
         return;
     }
     until_ready_ -= seconds;
-    second_is_due_ = until_second_ && (*until_second_ -= seconds) <= 0.0F;
-    if (second_is_due_) {
-        until_second_.reset();
+    until_free_ -= seconds;
+    until_step_ = std::max(until_step_ - seconds, 0.0F);
+    stands_for_ -= seconds;
+    if (row_ != 0 && until_next_ <= 0.0F) {
+        row_ = 0;
+    } else if (row_ != 0 && (until_next_ -= seconds) <= 0.0F) {
+        // Two times in three the next move of the combo follows at once, if its target is then in reach.
+        if (random_below(around.random, 3) != 0) {
+            until_ready_ = 0.0F;
+            until_free_ = 0.0F;
+        } else {
+            row_ = 0;
+        }
     }
-    if (until_blow_ && (*until_blow_ -= seconds) <= 0.0F) {
-        until_blow_.reset();
-        blow_lands_ = true;
-    }
+    landed_.clear();
+    std::erase_if(coming_, [&](Coming& coming) {
+        coming.after -= seconds;
+        if (coming.after <= 0.0F) {
+            landed_.push_back(coming.hit);
+        }
+        return coming.after <= 0.0F;
+    });
     look(seconds, around);
     if (script_) {
         follow_script(seconds, around, destination(around));
@@ -471,6 +635,7 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
             walk_.turn_to(heading_towards(walk_.position, around.member->feet), seconds);
         }
         until_guard_falls_ -= seconds;
+        step_.reset();
         if (!guards()) {
             until_shield_ = time_after_a_guard;
             start(level::creature_action::stand);
@@ -480,18 +645,23 @@ void ActingCreature::act(float seconds, const Surroundings& around) {
     until_shield_ -= seconds;
     if (raises_shield(around)) {
         until_guard_falls_ = 1.0F + static_cast<float>(random_below(around.random, 1000)) / 1000.0F;
-        until_second_.reset();
+        step_.reset();
         until_choice_ = 0.0F;
         walk_.stay();
         gait_.reset();
         start(level::creature_action::guard);
         return;
     }
+    think_of_a_step(around);
+    if (step_ && around.member && until_free_ <= 0.0F) {
+        take_step(seconds, around);
+        return;
+    }
     move(seconds, around, destination(around));
 }
 
 bool ActingCreature::raises_shield(const Surroundings& around) {
-    if (shield_chance_ <= 0 || !fights() || !around.member || !in_sight_ || until_ready_ > 0.0F ||
+    if (shield_chance_ <= 0 || !fights() || !around.member || !in_sight_ || until_ready_ > 0.0F || row_ != 0 ||
         until_shield_ > 0.0F) {
         return false;
     }
@@ -522,7 +692,8 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
             walk_.stay();
             until_choice_ = 0.0F;
         }
-        if (pursues && is_near_enough(*around.member)) {
+        const bool stays = until_free_ > 0.0F || stands_for_ > 0.0F;
+        if (stays || (pursues && (holds_back_ || is_near_enough(*around.member)))) {
             walk_.stay();
         } else if (until_choice_ <= 0.0F) {
             until_choice_ = time_between_choices;
@@ -559,14 +730,8 @@ void ActingCreature::move(float seconds, const Surroundings& around, const std::
     }
     if (behaviour_.has_target && around.member) {
         walk_.turn_to(heading_towards(walk_.position, around.member->feet), seconds);
-        if (strikes_ && fights() && !gait_ && (until_ready_ <= 0.0F || second_is_due_) && reaches(*around.member)) {
-            const auto& blow = second_is_due_ ? *strikes_->second : strikes_->blow;
-            until_ready_ = strikes_->wait;
-            until_blow_ = blow.lands_after;
-            start(blow.action);
-            if (!second_is_due_ && strikes_->second && random_below(around.random, 3) != 0) {
-                until_second_ = strikes_->first_takes + static_cast<float>(random_below(around.random, 100)) / 1000.0F;
-            }
+        if (strikes_ && fights() && !gait_ && until_ready_ <= 0.0F && reaches(*around.member)) {
+            attack(*around.member, around.random);
         }
     } else if (script_ && script_->orders().facing) {
         walk_.turn_to(*script_->orders().facing, seconds);

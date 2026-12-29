@@ -41,8 +41,9 @@ public:
         return {movement.feet(), movement.body(), character, swings_ && until_ready_ > 0.0F, foe_};
     }
     // It loses hit points and staggers by the rules of a release, or dies when none are left. A member without a
-    // character loses none.
-    void lose(std::int32_t hit_points, const rules::Fights& fights);
+    // character loses none. `from_a_big_body`: the attacker's body is one of `rules::is_felt_though_stopped`, whose
+    // damage staggers a member that was hurt a moment ago like any other.
+    void lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body = false);
     // A blow that does no damage still staggers it, like a blow of 0 damage.
     void feel(const rules::Fights& fights);
     // Advances its breathing by `seconds`. `most` is how long it can hold its breath, in seconds. Out of the water

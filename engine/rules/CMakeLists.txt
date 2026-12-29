@@ -2,6 +2,7 @@ odl_module(rules
     USES data
     SOURCES
         collectors_rules.cpp
+        creature_moves.cpp
         fight.cpp
         inventory.cpp
         item_quality.cpp

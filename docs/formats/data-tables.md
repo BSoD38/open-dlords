@@ -185,8 +185,8 @@ A creature with a target and nothing under way picks what it does next (`00429dc
 | 0x11C | Casts the spell at 0x92, where the target is within the reach at 0x12C | 14 |
 | 0x11D | Steals from a target within 1,664 units (`0042ac30`). What comes of it is settled when the animation is that far (`0042ad90`): from a member of the party the creature takes gold by its level, and may then run off. The nine thieves | 9 |
 | 0x11E | Raises its shield, when it carries one | 276 |
-| 0x11F | Steps to one side (`00429b80`, Steam `00426570`) | 351 |
-| 0x120 | Steps back (the same) | 330 |
+| 0x11F | [Steps to one side](../systems/creature-behaviour.md#steps-aside-and-back) while it waits after a blow, three times in four that it thinks of a step (`00429b80`, Steam `00426570`) | 351 |
+| 0x120 | Steps back, the fourth time (the same) | 330 |
 | 0x121 | Takes to the air, each time the frame routine asks, when it is on the ground and may do both: [flag `0x20000`](#the-flags-of-a-creature). In the air it comes down with the rest of the chance, where the ground is as near as its flying height (`00497f80`, Steam `004b1470`) | 22 |
 
 The order is: stealing, the spell at 0x90, the spell at 0x92, a spell of the sixteen, the

@@ -211,7 +211,7 @@ std::size_t PartyMember::action_now() const {
     return action::stand;
 }
 
-void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights) {
+void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights, bool from_a_big_body) {
     if (character == nullptr || dead() || hit_points <= 0) {
         return;
     }
@@ -220,7 +220,7 @@ void PartyMember::lose(std::int32_t hit_points, const rules::Fights& fights) {
         until_blow_.reset();
         return;
     }
-    const bool shaken = std::exchange(until_steady_, fights.seconds_shaken()) > 0.0F;
+    const bool shaken = std::exchange(until_steady_, fights.seconds_shaken()) > 0.0F && !from_a_big_body;
     if (const auto reeling = fights.reeling({hit_points, character->hit_points, fights.most_hit_points(*character)},
                                             shaken, body_, random_)) {
         reel(*reeling);

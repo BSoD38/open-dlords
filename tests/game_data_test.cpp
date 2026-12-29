@@ -51,6 +51,7 @@
 #include "engine/formats/text_pak.h"
 #include "engine/importer/import.h"
 #include "engine/importer/settings_import.h"
+#include "engine/rules/creature_moves.h"
 #include "engine/rules/fight.h"
 #include "engine/simulation/acting_creature.h"
 #include "engine/simulation/actor.h"
@@ -4947,6 +4948,87 @@ RELEASE_TEST_CASE("game data: what the monsters of the levels and of the overwor
         CHECK(on_the_overworld.with_other_textures == 6);
         CHECK(std::all_of(looks.begin(), looks.end(), [](const auto& look) { return look.second; }));
         CHECK(looks.size() == 8);
+    }
+}
+
+RELEASE_TEST_CASE("game data: every monster that strikes has the animations of each move of its body type") {
+    using odl::data::ActionTable;
+    using odl::data::AttachmentTable;
+    using odl::data::BodyTable;
+    using odl::data::BodyTextureTable;
+    using odl::data::ItemModelTable;
+    using odl::data::ItemRecord;
+    using odl::data::ItemTable;
+    namespace action = odl::level::creature_action;
+    for (const auto& root : install_dirs<Release>()) {
+        CAPTURE(root.string());
+        const auto& imported = imported_from(root);
+        const auto bodies = BodyTable::parse(read_file(imported / BodyTable::file_name));
+        const auto items = ItemTable::parse(read_file(imported / ItemTable::file_name));
+        const auto item_models = ItemModelTable::parse(read_file(imported / ItemModelTable::file_name));
+        const auto attachments = AttachmentTable::parse(read_file(imported / AttachmentTable::file_name));
+        const auto textures = BodyTextureTable::parse(read_file(imported / BodyTextureTable::file_name));
+        const auto actions = ActionTable::parse(read_file(imported / ActionTable::file_name));
+        const auto monsters = RecordTable::parse(read_file(root / "D6MONS.DAT"), MonsterRecord::size);
+        const odl::level::GearTables gear{items, item_models, attachments, textures};
+
+        // The records that strike, the body types that lack an animation for a move, and the records that lack one
+        // for a move of a leap or for a step.
+        std::set<std::size_t> strike;
+        std::set<std::size_t> without_a_move;
+        std::set<std::size_t> without_a_leaping_move;
+        std::set<std::size_t> without_a_step;
+        // A record rolls what it holds, so each is made several times.
+        constexpr std::uint32_t makes = 16;
+        for (std::size_t id = 1; id <= monsters.count(); ++id) {
+            const auto kind = MonsterRecord::parse(monsters.record(id));
+            for (std::uint32_t number = 0; number < makes; ++number) {
+                odl::level::Spawn spawn;
+                spawn.monster = static_cast<std::uint16_t>(id);
+                spawn.number = odl::level::first_placed_creature + number;
+                const auto creature = odl::level::spawned(
+                    spawn, monsters, bodies, false, [](const Vec3&) { return std::optional<Vec3>(); }, &gear);
+                if (!creature || creature->weapon == 0 || kind.chances.strike <= 0) {
+                    continue;
+                }
+                const auto& weapon = items.item(creature->weapon);
+                if (weapon.kind != 0) {
+                    continue;
+                }
+                const auto& body = bodies.body(creature->body);
+                const auto had = bodies.animations(body, body.style);
+                const auto has_all = [&](const std::set<std::size_t>& of) {
+                    return std::ranges::all_of(
+                        odl::simulation::animations_of(of, creature->body, actions), [&](std::uint8_t wanted) {
+                            return std::ranges::any_of(had, [&](const auto& one) { return one.number == wanted; });
+                        });
+                };
+                odl::rules::Attacker who{.body_type = creature->body,
+                                         .kind = creature->kind,
+                                         .instance = creature->instance,
+                                         .weapon = creature->weapon,
+                                         .stance = weapon.stance,
+                                         .claws = weapon.has(ItemRecord::Claw),
+                                         .bites = weapon.has(ItemRecord::Bite)};
+                strike.insert(id);
+                if (!has_all(odl::rules::attack_actions(who))) {
+                    without_a_move.insert(creature->body);
+                }
+                who.leaps = true;
+                if (kind.chances.leap > 0 && !has_all(odl::rules::attack_actions(who))) {
+                    without_a_leaping_move.insert(id);
+                }
+                const bool steps = kind.chances.step_aside > 0 || kind.chances.step_back > 0;
+                if (steps && !has_all({action::step_right, action::step_left, action::step_back})) {
+                    without_a_step.insert(id);
+                }
+            }
+        }
+        CHECK(strike.size() > 300);
+        // Five body types share one set of animations, which has none for the plain attack that is their only move.
+        CHECK(without_a_move == std::set<std::size_t>{32, 49, 64, 66, 75});
+        CHECK(without_a_leaping_move.empty());
+        CHECK(without_a_step.empty());
     }
 }
 

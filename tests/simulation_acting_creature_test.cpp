@@ -60,8 +60,9 @@ struct Living {
     std::optional<simulation::Member> member;
     // Each action that the creature has started, with its start time.
     std::vector<std::pair<float, std::size_t>> actions;
-    // When each of its blows landed.
+    // When each of its blows landed, and how many of them were those of a sweep.
     std::vector<float> blows;
+    int sweeps = 0;
     float now = 0.0F;
 
     Living(const level::Creature& made, const MonsterRecord& kind, std::optional<ScriptBuilder> script = std::nullopt,
@@ -79,8 +80,9 @@ struct Living {
             if (const auto started = creature.take_action()) {
                 actions.emplace_back(now, *started);
             }
-            if (creature.take_blow()) {
+            while (const auto landing = creature.take_blow()) {
                 blows.push_back(now);
+                sweeps += landing->sweeps ? 1 : 0;
             }
         }
     }
@@ -432,7 +434,7 @@ TEST_CASE("a monster strikes at whom it fights once it stands in reach, and agai
     CHECK(std::ranges::count(living.started(), blow) == 0);
     CHECK(living.blows.empty());
 
-    living.creature.strike({{blow, 0.35F}, 1.5F});
+    living.creature.strike({{}, 1.5F});
     living.actions.clear();
     living.live(4.0F);
     std::vector<float> starts;
@@ -467,7 +469,7 @@ TEST_CASE("a dead monster's blow does not land") {
     made.heading = 256.0F;
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
-    living.creature.strike({{10, 0.35F}, 1.5F});
+    living.creature.strike({{}, 1.5F});
     living.member = member_at(-200, 300);
     while (living.started().empty() || living.started().back() != 10) {
         living.live(frame);
@@ -484,14 +486,14 @@ TEST_CASE("the blow of a monster that reels does not land, and it strikes again 
     made.heading = 256.0F;
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
-    living.creature.strike({{10, 0.35F}, 1.5F});
+    living.creature.strike({{}, 1.5F});
     living.member = member_at(-200, 300);
     while (living.started().empty() || living.started().back() != 10) {
         living.live(frame);
         REQUIRE(living.now < 30.0F);
     }
     const float fell = living.now;
-    living.creature.flinch(1.75F, true);
+    living.creature.flinch(1.75F, rules::Reeling::How::ThrownDown);
     living.live(1.7F);
     CHECK(living.blows.empty());
     CHECK(living.started().back() == action::fall_down);
@@ -506,7 +508,6 @@ TEST_CASE("the blow of a monster that reels does not land, and it strikes again 
 
 TEST_CASE("a monster holds its shield up by its chance and by what its target does, and does nothing else then") {
     namespace action = level::creature_action;
-    constexpr std::size_t blow = 10;
     struct Fought {
         // Counted over 600 seconds: how often it raised its shield and how often it attacked.
         int guards = 0;
@@ -519,7 +520,7 @@ TEST_CASE("a monster holds its shield up by its chance and by what its target do
         made.heading = 256.0F;
         made.reach = 1536.0F;
         Living living(made, kind_of(64));
-        living.creature.strike({{blow, 0.35F}, 1.5F});
+        living.creature.strike({{}, 1.5F});
         living.creature.hold_shield(chance);
         living.member = member_at(-912, 300);
         living.member->strikes = strikes;
@@ -580,7 +581,7 @@ TEST_CASE("a monster loses its guard when it reels, dies or answers a blow, whic
         made.heading = 256.0F;
         made.reach = 1536.0F;
         Living living(made, kind_of(64));
-        living.creature.strike({{blow, 0.35F}, 5.0F});
+        living.creature.strike({{}, 5.0F});
         living.creature.hold_shield(100);
         living.member = member_at(-912, 300);
         living.member->strikes = true;
@@ -614,7 +615,7 @@ TEST_CASE("a monster loses its guard when it reels, dies or answers a blow, whic
     made.heading = 256.0F;
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
-    living.creature.strike({{blow, 0.35F}, 5.0F});
+    living.creature.strike({{}, 5.0F});
     living.member = member_at(-912, 300);
     while (living.started().empty() || living.started().back() != blow) {
         living.live(frame);
@@ -628,18 +629,16 @@ TEST_CASE("a monster loses its guard when it reels, dies or answers a blow, whic
 }
 
 TEST_CASE("the second blow of a row follows the first two times in three, once that has taken its time") {
-    constexpr std::size_t first = 10;
-    constexpr std::size_t second = 11;
-    CHECK(simulation::blow_of(20).blow.action == 71);
-    CHECK(simulation::blow_of(20).second->action == 72);
-    CHECK(!simulation::blow_of(1).second);
+    constexpr std::size_t goblin = 20;
+    constexpr std::size_t first = 71;
+    constexpr std::size_t second = 72;
 
     auto made = creature_at(-1000, 300);
     made.heading = 256.0F;
     made.reach = 1536.0F;
     Living living(made, kind_of(64));
     living.member = member_at(-200, 300);
-    living.creature.strike({{first, 0.35F}, 2.0F, simulation::Striking::Blow{second, 0.25F}, 0.6F});
+    living.creature.strike({{.body_type = goblin}, 2.0F});
     living.live(600.0F);
     std::erase_if(living.actions,
                   [&](const auto& started) { return started.second != first && started.second != second; });
@@ -662,6 +661,118 @@ TEST_CASE("the second blow of a row follows the first two times in three, once t
     CHECK(seconds * 100 < firsts * 78);
     // The last may not have landed yet.
     CHECK(living.blows.size() + 1 >= living.actions.size());
+}
+
+TEST_CASE("a monster that waits to strike again holds back, and steps aside or back by the chances of its kind") {
+    constexpr std::size_t blow = 10;
+    constexpr float wait = 30.0F;
+    struct Waiting {
+        Living living;
+        float struck_from = 0;
+
+        Waiting(int aside, int back) : living(facing_east(), kind_of(64)) {
+            living.member = member_at(-200, 300);
+            living.creature.strike({{}, wait});
+            living.creature.step(aside, back);
+            while (living.started().empty() || living.started().back() != blow) {
+                living.live(frame);
+                REQUIRE(living.now < 30.0F);
+            }
+            living.actions.clear();
+            struck_from = living.from(living.member->feet);
+        }
+        static level::Creature facing_east() {
+            auto made = creature_at(-1000, 300);
+            made.heading = 256.0F;
+            made.reach = 1536.0F;
+            return made;
+        }
+        // The farthest from its target that it gets in the next seconds.
+        float farthest_in(float seconds) {
+            float farthest = 0;
+            for (const float until = living.now + seconds; living.now < until;) {
+                living.live(frame);
+                farthest = std::max(farthest, living.from(living.member->feet));
+            }
+            return farthest;
+        }
+        bool started(std::size_t number) const { return std::ranges::count(living.started(), number) > 0; }
+    };
+    const auto moves_on = [](const Waiting& waiting) {
+        return waiting.started(action::walk) || waiting.started(action::stalk) || waiting.started(action::run);
+    };
+
+    SUBCASE("one that never steps stays where it struck, though its target goes a little away") {
+        Waiting still(0, 0);
+        still.living.member = member_at(-20, 300);
+        const auto stood = still.living.creature.position();
+        still.farthest_in(wait - 2.0F);
+        CHECK(still.living.creature.position() == stood);
+        CHECK(!moves_on(still));
+        // Once it can strike again it goes after its target.
+        still.farthest_in(6.0F);
+        CHECK(moves_on(still));
+        CHECK(still.living.from(still.living.member->feet) < still.struck_from + 100.0F);
+    }
+    SUBCASE("it closes in again on a target that has gone far away") {
+        Waiting left_behind(0, 0);
+        left_behind.living.member = member_at(-200, 1000);
+        left_behind.farthest_in(10.0F);
+        CHECK(moves_on(left_behind));
+    }
+    SUBCASE("one that steps aside goes a step to its left or right, with its face to its target") {
+        Waiting aside(100, 0);
+        CHECK(aside.farthest_in(wait - 2.0F) > aside.struck_from + 200.0F);
+        CHECK((aside.started(action::step_right) || aside.started(action::step_left)));
+        CHECK(!aside.started(action::step_back));
+        CHECK(!moves_on(aside));
+        const auto& creature = aside.living.creature;
+        const float towards = simulation::heading_towards(creature.position(), aside.living.member->feet);
+        CHECK(std::abs(std::remainder(creature.heading() - towards, 1024.0F)) < 16.0F);
+    }
+    SUBCASE("one that steps back goes a step away, and one that slight harm makes give ground does too") {
+        Waiting back(0, 100);
+        CHECK(back.farthest_in(wait - 2.0F) > back.struck_from + 900.0F);
+        CHECK(back.started(action::step_back));
+        CHECK(!back.started(action::step_right));
+        CHECK(!back.started(action::step_left));
+
+        Waiting hurt(0, 0);
+        hurt.living.creature.give_ground();
+        CHECK(is_near(hurt.farthest_in(5.0F), hurt.struck_from + 1024.0F, 80.0F));
+        CHECK(hurt.living.started() == Started{action::step_back, action::stand});
+    }
+}
+
+TEST_CASE("a sweep of a monster meets somebody beside it, where its plain blow needs them in front") {
+    constexpr std::size_t lashing = 43;
+    auto made = creature_at(-1000, 300);
+    made.heading = 256.0F;
+    made.reach = 1536.0F;
+    Living living(made, kind_of(64));
+    living.member = member_at(-200, 300);
+    living.creature.strike({{.body_type = lashing}, 4.0F});
+    living.live(120.0F);
+    CHECK(living.sweeps > 5);
+    CHECK(static_cast<int>(living.blows.size()) > living.sweeps);
+}
+
+TEST_CASE("a character that its script has sent somewhere does not run because its target is far away") {
+    constexpr std::uint8_t has_member_in_mind = 0x2B;
+    constexpr std::uint8_t attack = 0x14;
+    const auto starts_with = [](ScriptBuilder script) {
+        Living living(creature_at(-200, 0), kind_of(64), script.then(delay, {30000}));
+        living.member = member_at(-1000, 300);
+        living.live(1.0F);
+        return living.started();
+    };
+    CHECK(starts_with(ScriptBuilder().then(has_member_in_mind).then(go_to_waypoint, {this_level, 103})) ==
+          Started{action::walk});
+    SUBCASE("not even when it goes after them") {
+        CHECK(starts_with(ScriptBuilder().then(attack)) == Started{action::run});
+        CHECK(starts_with(ScriptBuilder().then(attack).then(go_to_waypoint, {this_level, 103})) ==
+              Started{action::stalk});
+    }
 }
 
 TEST_CASE("a member's blow meets a creature that is in front of it, in reach, at its height and in sight") {

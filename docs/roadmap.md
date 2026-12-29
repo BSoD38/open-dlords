@@ -347,15 +347,20 @@ is built in this phase at the latest.
       ([systems/combat.md](systems/combat.md#what-the-code-here-does)). It is
       drawn in what it wears and holds
       ([systems/monsters-and-items.md](systems/monsters-and-items.md#what-a-member-wears-and-holds))
-- [ ] The rest of a fight hand to hand: the blow that ends a row, the second weapon of a pair,
-      the skills that count, what gear asks for, the blows of every kind of body, and
-      the difficulty setting. What is there and what is not is in
+- [ ] The rest of a fight hand to hand: the blow that ends a row of a member, the second
+      weapon of a pair, of a member and of a creature, the skills that count, what gear asks
+      for, the light that claws take before a row, and the difficulty setting. Every body type
+      has its own blows already
+      ([systems/combat.md](systems/combat.md#the-moves-of-each-body-type)).
+      What is there and what is not is in
       [systems/combat.md](systems/combat.md#what-the-code-here-does)
 - [ ] Shooting and throwing, by members and by creatures: the
       [missiles](systems/combat.md#a-missile), [harm round a
       point](systems/combat.md#harm-round-a-point)
-- [ ] What creatures do besides striking and holding up a shield: leaping, stepping aside and
-      back, stealing, minding other creatures and not the party alone, swimming, flying, and
+- [ ] What creatures do besides striking, holding up a shield and [stepping aside and
+      back](systems/creature-behaviour.md#steps-aside-and-back): leaping and flying, with
+      the blows that each has, the steps on their way, running after the creature that they
+      follow, stealing, minding other creatures and not the party alone, swimming, and
       falling, without which a blow cannot push one off a ledge
       ([systems/creature-behaviour.md](systems/creature-behaviour.md#what-the-code-here-does))
 - [x] Loot: the [treasure](systems/treasure.md#what-the-code-here-does) that a container, a broken
@@ -461,7 +466,8 @@ is built in this phase at the latest.
       trap does not ([systems/scene-logic.md](systems/scene-logic.md#the-steam-release)).
       From the formulas, all read from the code and still to be seen in the running game:
       an attacker much stronger than the armour hits less and less often, and one number
-      decides both the parry and the armour
+      decides both the parry and the armour, and five body types strike with an action that
+      they have no animation for
       ([systems/combat.md](systems/combat.md#oddities-of-the-original)); a level waits for
       the character page to be opened
       ([systems/character-growth.md](systems/character-growth.md#oddities-of-the-original));

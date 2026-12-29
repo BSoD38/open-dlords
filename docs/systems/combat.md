@@ -114,9 +114,10 @@ from 1 to Kung Fu + 1 and half of Kung Fu. A creature's blow on a member does 1 
 the time.
 
 A blow lands a moment after it starts, so its target can move away. The routine that starts
-one (`0042cbb0`) has blows of its own for some sixty bodies, by the number of the body: the
-action that plays, when the blow lands, and for some a second blow or a row of them. A
-creature of any other body plays action 10, and its blow lands 0.35 seconds later. The
+one (`0042cbb0`) has blows of its own for about 120 body types, picked by the number of the
+creature's body: the action that plays, when the blow lands, and for some a second hit, a sweep
+or a row of blows. [The moves of each body type](#the-moves-of-each-body-type) has them all. A
+creature of any other body type plays action 10, and its blow lands 0.35 seconds later. The
 goblins, body 20, play action 71, and theirs lands after 0.45; their second, action 72, lands
 after 0.25.
 
@@ -124,7 +125,9 @@ after 0.25.
 that the next of the row can still follow. For the first chop of a goblin they are 0.6 to 0.7
 seconds and 0.2. Once the first has run out a creature goes on with its next blow two times
 in three, in that same turn of the loop and so only if it still reaches its target; else the
-row is over, and its next blow is the first again (`00497f80`).
+row is over, and its next blow is the first again (`00497f80`). Going on takes what is left of
+its wait away, and of the time for which its last blow keeps it from walking. A creature raises
+no shield while its row can go on.
 
 **A member** swings on the action button (`00443af0`), which the left button of the mouse
 presses as well (`00443e00`); the right one is the block button. A click starts a swing when
@@ -234,6 +237,323 @@ A character with a script [is told of the blow](npc-scripts.md#who-is-told-of-a-
 anything is rolled, and one with `bflag` 2 is not struck at all. One that cannot be hurt is
 met like any other, so that a blow ends with it.
 
+### The moves of each body type
+
+The routine that starts a blow (`0042cbb0`, Steam `004389d0`) picks the blow of a creature by its
+**body type**: the number of the [body](../formats/body-table.md) that it is drawn as, which is a
+model with its animations. Many records of the monster table share one: body 20 is that of the
+goblins. Both releases have the same blows with the same times for every body type of a monster.
+A blow has
+
+- a **style**, which sets the action that plays, [what the blow adds](#a-blow) and which blow
+  can follow it;
+- one or more **hits**, each with the seconds after the start of the blow at which it lands;
+- for some, the seconds for which the creature **cannot walk**, and it starts nothing else
+  before they are over;
+- for a blow of a row, the seconds after which the **next** can follow, and for how long.
+
+**The wait.** After a blow a creature waits as [below](#the-wait-after-an-attack), and at least
+for as long as it cannot walk and as its blow of a row takes.
+
+**A sweep** is a hit that meets everybody inside an arc, where a plain hit meets the one in
+front (`004181f0`). It has two angles, counted from where the attacker faces as its heading
+counts, 1,024 to a turn, and a time. The game looks for who is inside the arc when the blow
+starts. Each of them is hit later by the share of that time that the arc has gone when it comes
+to them: of a hit after 0.5 seconds with a sweep from 0 to 1,023 in 0.58, one straight ahead is
+hit after 0.5 seconds and one right behind after 0.79. An arc whose second angle is the smaller
+goes the other way round. The reach is that of the weapon by the rule of a plain hit, without
+what the style adds, and the heights and the clear line are asked for alike.
+
+**What a style adds**, besides those of [a member](#a-blow): style 1 and 0x10 S +1; style 9
+S +2; styles 4, 5, 0xf and 0x15 a reach of 256 more; 0xf of bodies 25 and 152 also S +2 and
+damage +100 %; 0x11 of body 79 S +4, damage +200 % and a reach of 512 more; 0x3c and 0x3d S +2,
+damage +100 % and a reach of 256 more. Of the bare hands, 0x2b has S +2, damage +400 % and a
+reach of 256 more, 0x2c and 0x2d S +2, +300 % and 768 more, the kicks 0x30, 0x32, 0x34, 0x36,
+0x38 and 0x3a +100 %, and the blow of a leap, 0x3b, S +2, +50 to 99 % and 256 more.
+
+**A weapon with claws** (flag `0x8` of the attacks of its item) lights an effect up before a
+first blow, for bodies 10, 12, 13, 38, 45, 57, 69, 72, 74, 85, 154, 156 and 157: the try that
+lights it starts no blow, and the creature waits 0.4 seconds, 0.3 for bodies 69, 72 and 74, and
+bodies 10, 12 and 13 their whole wait.
+
+The table has the blows of each body type. A line without a style before it is a first blow, and
+one with it is the blow that follows that style in a row. Where a body type has several to pick
+from, each has its chance. Under a condition only the blows that differ are listed, all first blows
+together or all that follow one style together; the others are as without it. The times are
+in seconds. A sweep is written with its two angles and its time after the time of its hit, and
+"waits" is the least wait before the next blow.
+
+| Body types | When | After style | Chance | Style | Action | Hits after | Cannot walk for | Next after | For |
+|---|---|---|---|---|---|---|---|---|---|
+| any other |  |  |  | 0 | 10 | 0.35 |  |  |  |
+| 4, 5 |  |  |  | none | none | 0.35 |  |  |  |
+| 8 |  |  | 1 in 2 | 0 | 10 | 0.35 |  |  |  |
+|  |  |  | 1 in 2 | 1 | 26 | 0.525 |  |  |  |
+| 9, 145 |  |  |  | 2 | 27 | 0.1 |  |  |  |
+| 10, 12, 13 |  |  |  | 0 | 10 | 0.35 |  |  |  |
+|  | with claws |  |  | 3 | 28 | 0.45 |  |  |  |
+| 14, 54 to 56 |  |  | 1 in 2 | 0xc | 73 | 0.4 |  | 0.4 | 0.5 |
+|  |  |  | 1 in 4 | 0 | 10 | 0.35 |  |  |  |
+|  |  |  | 1 in 6 | 4 | 40 | 0.4 |  |  |  |
+|  |  |  | 1 in 12 | 1 | 26 | 0.525 |  |  |  |
+|  |  | 0xc |  | 0xd | 74 | 0.4 |  | 0.4 | 0.4 |
+|  |  | 0xd |  | 0xe | 75 | 0.33 |  |  |  |
+| 15, 17, 22, 23, 28 |  |  | 1 in 2 | 0 | 10 | 0.35 |  |  |  |
+|  |  |  | 1 in 6 | 1 | 26 | 0.525 |  |  |  |
+|  |  |  | 1 in 3 | 4 | 40 | 0.4 |  |  |  |
+| 16 |  |  |  | 2 | 27 | 0.35 | 0.9 |  |  |
+|  | with claws |  |  | 8 | 67 | 0.3, 0.6 | 1.2 |  |  |
+|  | with claws, in a leap |  |  | 9 | 70 | 0.3, 0.6 | 1.2 |  |  |
+| 19 |  |  | 1 in 3 | 0xa | 71 | 0.45 |  | 0.6 to 0.7 | 0.2 |
+|  |  |  | 2 in 9 | 0 | 10 | 0.5 |  |  |  |
+|  |  |  | 4 in 9 | 0xc | 73 | 0.45 |  | 0.55 to 0.65 | 0.2 |
+|  |  | 0xa |  | 0xb | 72 | 0.25 |  |  |  |
+|  |  | 0xc |  | 0xd | 74 | 0.45 |  | 0.5 to 0.6 | 0.2 |
+|  |  | 0xd |  | 0xe | 75 | 0.45 |  |  |  |
+| 20 |  |  |  | 0xa | 71 | 0.45 |  | 0.6 to 0.7 | 0.2 |
+|  |  | 0xa |  | 0xb | 72 | 0.25 |  |  |  |
+| 21 |  |  |  | 2 | 27 | 0.3 | 0.9 |  |  |
+| 25, 152 |  |  | 1 in 5 | 0xf | 41 | 0.95 | 1.6 |  |  |
+|  |  |  | 4 in 5 | 0xa | 71 | 0.6 | 1.5 | 0.85 | 0.3 |
+|  |  | 0xa |  | 0xb | 72 | 0.45 | 1.5 |  |  |
+|  | record 416 |  | 1 in 5 | 0xf | 41 | 0.95 | 1.6 |  |  |
+|  |  |  | 1 in 10 | 0xa | 71 | 0.6 | 3, waits 3 | 0.85 | 0.3 |
+|  |  |  | 7 in 10 | 0xa | 71 | 0.6 | 1.5 | 0.85 | 0.3 |
+|  |  | 0xa | 1 in 8 | 0xb | 72 | 0.45 | 3, waits 3 |  |  |
+|  |  | 0xa | 7 in 8 | 0xb | 72 | 0.45 | 1.5 |  |  |
+| 26 |  |  | 1 in 2 | 0xf | 41 | 0.7 | 1.36 |  |  |
+|  |  |  | 1 in 2 | 0x10 | 79 | 0.62 | 1.16 |  |  |
+|  | with claws |  |  | 8 | 67 | 0.33, 0.6 | 1 |  |  |
+|  | with a bite |  |  | 2 | 27 | 0.3 | 0.9 |  |  |
+| 27, 47, 53 |  |  | 1 in 6 | 0xf | 41 | 0.66 | 1 |  |  |
+|  |  |  | 1 in 6 | 0x10 | 79 | 0.63 | 1 |  |  |
+|  |  |  | 2 in 3 | 0xc | 73 | 0.4 |  | 0.6 to 0.65 | 0.35 |
+|  |  | 0xc |  | 0xd | 74 | 0.4 |  | 0.65 to 0.7 | 0.35 |
+|  |  | 0xd |  | 0xe | 75 | 0.36 |  |  |  |
+| 29, 50 |  |  |  | 2 | 27 | 0.96 | 1.8 |  |  |
+| 34, 151 |  |  | 1 in 2 | 2 | 27 | 0.75 | 2 |  |  |
+|  |  |  | 1 in 6 | 5 | 64 | 0.45, 0.75 | 1.6 | 1.3 | 0.6 |
+|  |  |  | 1 in 6 | 0xa | 71 | 0.33 | 0.6 | 0.5 | 0.3 |
+|  |  |  | 1 in 6 | 0xc | 73 | 0.43 | 0.8 | 0.6 to 0.7 | 0.4 |
+|  |  | 5 |  | 6 | 65 | 0.42 | 0.6 | 0.5 | 0.4 |
+|  |  | 0xa |  | 0xb | 72 | 0.26 | 0.56 |  |  |
+|  |  | 0xc |  | 0xd | 74 | 0.26 | 0.6 | 0.33 to 0.43 | 0.3 |
+|  |  | 6 |  | 7 | 66 | 0.52 | 1.3 |  |  |
+|  |  | 0xd |  | 0xe | 75 | 0.11 | 0.6 |  |  |
+|  | with claws |  | 1 in 2 | 8 | 67 | 0.3 | 0.5 |  |  |
+|  |  |  | 1 in 6 | 5 | 64 | 0.45, 0.75 | 1.6 | 1.3 | 0.6 |
+|  |  |  | 1 in 6 | 0xa | 71 | 0.33 | 0.6 | 0.5 | 0.3 |
+|  |  |  | 1 in 6 | 0xc | 73 | 0.43 | 0.8 | 0.6 to 0.7 | 0.4 |
+|  | with claws, in a leap |  | 1 in 2 | 9 | 70 | 0.45, 0.75 | 1.6 |  |  |
+|  |  |  | 1 in 6 | 5 | 64 | 0.45, 0.75 | 1.6 | 1.3 | 0.6 |
+|  |  |  | 1 in 6 | 0xa | 71 | 0.33 | 0.6 | 0.5 | 0.3 |
+|  |  |  | 1 in 6 | 0xc | 73 | 0.43 | 0.8 | 0.6 to 0.7 | 0.4 |
+| 35 |  |  | 1 in 2 | 0xf | 41 | 1.06 | 1.6 |  |  |
+|  |  |  | 1 in 2 | 0x10 | 79 | 0.9 | 1.6 |  |  |
+|  | instance 98 |  |  | 0x12 | 84 | 0.5 | 1 |  |  |
+|  | instance 99 |  |  | 0x11 | 82 | 0.45 | 1 |  |  |
+| 36, 146 |  |  |  | 2 | 27 | 0.46 | 1.8 |  |  |
+|  | in flight |  |  | 0x13 | 96 | 0.63 | 1.2 |  |  |
+| 37 |  |  | 1 in 2 | 0x11 | 82 | 0.5, 0.76 | 2 |  |  |
+|  |  |  | 1 in 4 | 0xa | 71 | 0.56, 0.96 |  | 1.15 | 0.3 |
+|  |  |  | 1 in 4 | 0x10 | 79 | 2.3 sweep 1024 to 768 in 0.36, 1.66 | 3.8 |  |  |
+|  |  | 0xa |  | 0xb | 72 | 0.56, 0.6 |  |  |  |
+| 38, 57 |  |  | 1 in 2 | 0xc | 73 | 0.63 |  | 0.65 to 0.75 | 0.3 |
+|  |  |  | 1 in 2 | 0xa | 71 | 0.53 | 1.2 | 0.65 | 0.3 |
+|  |  | 0xc |  | 0xe | 75 | 0.23 |  |  |  |
+|  |  | 0xa |  | 0xb | 72 | 0.7 | 1.8 |  |  |
+|  | weapon of stance 5 |  | 1 in 2 | 0xf | 41 | 1.13 | 2.5 |  |  |
+|  |  |  | 1 in 2 | 0x11 | 82 | 0.96 | 2.5 |  |  |
+| 39, 153 |  |  |  | 2 | 27 | 0.66 | 1.3 |  |  |
+|  | with claws |  | 1 in 2 | 0xf | 41 | 0.63 | 1 |  |  |
+|  |  |  | 1 in 2 | 8 | 67 | 0.83 | 1.2 |  |  |
+|  | with claws, in a leap |  |  | 9 | 70 | 0.93 | 1.4 |  |  |
+| 40 |  |  | 1 in 2 | 0xf | 41 | 0.36 | 0.75 |  |  |
+|  |  |  | 1 in 2 | 0x10 | 79 | 0.43 | 1 |  |  |
+| 41 |  |  | 1 in 3 | 2 | 27 | 0.43 | 1.6 |  |  |
+|  |  |  | 1 in 3 | 0xf | 41 | 0.43 | 1.6 |  |  |
+|  |  |  | 1 in 3 | 0x10 | 79 | 0.5 | 1.5 |  |  |
+|  | with claws |  |  | 8 | 67 | 0.5, 0.6 | 1 |  |  |
+|  | with claws, in a leap |  |  | 9 | 70 | 0.5, 0.6 | 1 |  |  |
+| 42, 159 |  |  | 1 in 2 | 0xc | 73 | 0.33 | 0.5 | 0.4 to 0.45 | 0.3 |
+|  |  |  | 1 in 2 | 5 | 64 | 0.36 | 0.5 | 0.45 | 0.35 |
+|  |  | 0xc |  | 0xd | 74 | 0.33 | 0.4 | 0.35 | 0.2 |
+|  |  | 5 |  | 6 | 65 | 0.2 | 0.5 | 0.4 | 0.3 |
+|  |  | 0xd |  | 0xe | 75 | 0.16 | 0.33 |  |  |
+|  |  | 6 |  | 7 | 66 | 0.83, 1.5 | 1.73 |  |  |
+|  | with claws, in a leap |  |  | 9 | 70 | 0.83, 1.5 | 1.73 |  |  |
+|  | with a bite |  |  | 2 | 27 | 0.6 | 1 |  |  |
+| 43 |  |  | 1 in 3 | 8 | 67 | 0.13, 0.5 | 1.5 |  |  |
+|  |  |  | 1 in 3 | 0x10 | 79 | 0.5 sweep 0 to 1023 in 0.58, 1.08, 1.08 sweep 0 to 1023 in 0.58 | 3 |  |  |
+|  |  |  | 1 in 3 | 0x11 | 82 | 0.33, 0.43 sweep 0 to 1023 in 0.83, 1.26, 1.26 sweep 0 to 1023 in 0.83 | 4 |  |  |
+|  | with a bite |  | 1 in 2 | 2 | 27 | 0.23, 0.4 | 1.5 |  |  |
+|  |  |  | 1 in 2 | 0xf | 41 | 0.4, 0.53 | 1.5 |  |  |
+| 44 |  |  | 1 in 3 | 2 | 27 | 0.53 | 1 |  |  |
+|  |  |  | 2 in 9 | 5 | 64 | 0.5 | 1.65 | 1.15 | 0.3 |
+|  |  |  | 2 in 9 | 8 | 67 | 0.26, 0.5 | 1.5 |  |  |
+|  |  |  | 2 in 9 | 0xc | 73 | 0.56 | 1.35 | 0.85 | 0.3 |
+|  |  | 5 |  | 6 | 65 | 0.63 | 1.7 | 1.2 | 0.3 |
+|  |  | 0xc |  | 0xd | 74 | 0.26, 1 | 1.7 | 1.2 | 0.3 |
+|  |  | 6 |  | 7 | 66 | 0.56, 0.66 | 1.7 |  |  |
+|  |  | 0xd |  | 0xe | 75 | 0.33 | 1 |  |  |
+|  | in a leap |  |  | 9 | 70 | 0.26, 0.5 | 1.5 |  |  |
+|  | weapon 365 |  | 1 in 2 | 0x10 | 79 | 0.76 | 1.6 |  |  |
+|  |  |  | 1 in 2 | 0xf | 41 | 0.5 | 1.5 |  |  |
+| 45, 154 |  |  | 1 in 3 | 0xa | 71 | 0.45 |  | 0.5 | 0.4 |
+|  |  |  | 2 in 3 | 0xc | 73 | 0.36 |  | 0.5 | 0.4 |
+|  |  | 0xa |  | 0xb | 72 | 0.53 |  |  |  |
+|  |  | 0xc |  | 0xd | 74 | 0.3 |  | 0.4 | 0.4 |
+|  |  | 0xd |  | 0xe | 75 | 0.53 |  |  |  |
+| 46, 147, 148 |  |  | 1 in 2 | 0x15 | 101 | 0.26 | 1 | 0.45 | 0.3 |
+|  |  |  | 1 in 2 | 0x1b | 106 | 0.3 | 1.06 | 0.5 | 0.3 |
+|  |  | 0x15 |  | 0x16 | 102 | 0.3 | 0.93 | 0.4 | 0.3 |
+|  |  | 0x1b |  | 0x1c | 107 | 0.2 | 1.36 | 0.8 | 0.3 |
+|  |  | 0x16 |  | 0x17 | 103 | 0.23, 0.36 | 1.13 | 0.6 | 0.3 |
+|  |  | 0x1c |  | 0x1d | 108 | 0.13 | 0.86 | 0.3 | 0.3 |
+|  |  | 0x17 |  | 0x18 | 104 | 0.26 | 1.2 |  |  |
+|  |  | 0x1d |  | 0x1e | 109 | 0.13 | 1.3 |  |  |
+| 48 |  |  | 1 in 7 | 0x10 | 79 | 0.43 | 2.3 |  |  |
+|  |  |  | 3 in 7 | 0xc | 73 | 0.56 |  | 0.7 | 0.3 |
+|  |  |  | 3 in 7 | 5 | 64 | 0.6 |  | 1 | 0.4 |
+|  |  | 0xc |  | 0xd | 74 | 0.83 |  | 1.4 | 0.3 |
+|  |  | 5 |  | 6 | 65 | 0.4 |  | 0.6 | 0.3 |
+|  |  | 0xd |  | 0xe | 75 | 0.66 |  | 1.1 | 0.3 |
+|  |  | 6 |  | 7 | 66 | 0.93 |  | 1.4 | 0.3 |
+|  |  | 0xe |  | 0x3d | 124 | 1.13 | 2.3 |  |  |
+|  |  | 7 |  | 0x3c | 123 | 1.06 | 2.2 |  |  |
+|  | weapon of stance 0 |  | 1 in 7 | 0x10 | 79 | 0.43 | 2.3 |  |  |
+|  |  |  | 3 in 7 | 0x1b | 106 | 0.5 |  | 0.6 | 0.3 |
+|  |  |  | 3 in 7 | 0x15 | 101 | 0.33 |  | 0.6 | 0.3 |
+|  |  | 0x1b |  | 0x1c | 107 | 0.43 |  | 0.65 | 0.3 |
+|  |  | 0x15 |  | 0x16 | 102 | 0.23 |  | 0.35 | 0.3 |
+|  |  | 0x1c |  | 0x1d | 108 | 0.33 |  | 0.8 | 0.3 |
+|  |  | 0x16 |  | 0x17 | 103 | 0.7 |  | 0.9 | 0.3 |
+|  |  | 0x1d |  | 0x20 | 122 | 0.73 | 1.6 |  |  |
+|  |  | 0x17 |  | 0x1a | 121 | 1.16 | 2.5 |  |  |
+| 51 |  |  | 1 in 2 | 0xc | 73 | 0.16 | 1.4 | 0.9 | 0.3 |
+|  |  |  | 1 in 2 | 5 | 64 | 0.4 | 1.45 | 0.95 | 0.3 |
+|  |  | 0xc |  | 0xd | 74 | 0.4 | 1.5 | 1 | 0.3 |
+|  |  | 5 |  | 6 | 65 | 0.16 | 1.35 | 0.83 | 0.3 |
+|  |  | 0xd |  | 0xe | 75 | 0.4 | 1.45 |  |  |
+|  |  | 6 |  | 7 | 66 | 0.13 | 0.7 |  |  |
+| 52 |  |  |  | 0xc | 73 | 0.5 |  | 0.6 | 0.3 |
+|  |  | 0xc |  | 0xd | 74 | 0.56 |  | 0.8 | 0.3 |
+|  |  | 0xd |  | 0xe | 75 | 0.63 |  |  |  |
+| 58 |  |  |  | 2 | 27 | 0.66 | 1.3 |  |  |
+| 59 |  |  | 1 in 3 | 2 | 27 | 0.36 | 1.2 |  |  |
+|  |  |  | 1 in 3 | 0xf | 41 | 0.66 | 1.6 |  |  |
+|  |  |  | 1 in 3 | 0x10 | 79 | 0.73 | 1.8 |  |  |
+| 60 |  |  |  | 2 | 27 | 0.6 | 1 |  |  |
+| 61 |  |  |  | 0x10 | 79 | 1.73 | 2.8 |  |  |
+| 62, 78, 81, 84, 98, 100, 102, 108, 110, 112, 113, 116, 117, 123, 129, 130, 132, 135, 137 to 139, 142, 143, 158, 161 |  |  | 1 in 2 | 0x15 | 101 | 0.43 |  | 0.4 | 0.4 |
+|  |  |  | 1 in 2 | 0x1b | 106 | 0.4 |  | 0.55 | 0.4 |
+|  |  | 0x15 |  | 0x16 | 102 | 0.36 |  | 0.4 | 0.4 |
+|  |  | 0x1b |  | 0x1c | 107 | 0.4 |  | 0.55 | 0.4 |
+|  |  | 0x16 |  | 0x17 | 103 | 0.33 |  | 0.5 | 0.4 |
+|  |  | 0x1c |  | 0x1d | 108 | 0.4 |  | 0.55 | 0.4 |
+|  |  | 0x17 |  | 0x1a | 121 | 0.33, 0.95 | 1.4 |  |  |
+|  |  | 0x1d |  | 0x20 | 122 | 0.33 sweep 1023 to 0 in 0.43, 0.76 | 1.6 |  |  |
+| 63, 149, 150 |  |  |  | 2 | 27 | 0.56 | 1.1 |  |  |
+| 67 |  |  |  | 0xf | 41 | 0.2, 1.06 | 1.7 |  |  |
+| 68 |  |  |  | 0 | 10 | 0.4 |  |  |  |
+| 69, 72, 74 |  |  |  | 0x15 | 101 | 0.6 |  | 0.8 | 0.3 |
+|  |  | 0x15 |  | 0x16 | 102 | 0.2 |  | 0.6 | 0.3 |
+|  |  | 0x16 |  | 0x17 | 103 | 0.6 |  | 0.8 | 0.3 |
+|  |  | 0x17 |  | 0x18 | 104 | 0.2 |  |  |  |
+|  | with a second weapon |  | 1 in 3 | 0xa | 71 | 1.43 | 2.6 | 2 | 0.3 |
+|  |  |  | 2 in 3 | 0xc | 73 | 0.6 |  | 0.8 | 0.3 |
+|  |  | 0xa |  | 0xb | 72 | 0.23 | 1.5 |  |  |
+|  |  | 0xc |  | 0xd | 74 | 0.26, 0.5 |  | 0.7 | 0.3 |
+|  |  | 0xd |  | 0xe | 75 | 0.53, 0.76 |  |  |  |
+| 70 |  |  | 1 in 4 | 2 | 27 | 0.5 | 1.7 |  |  |
+|  |  |  | 3 in 4 | 0xc | 73 | 0.53 |  | 0.55 | 0.3 |
+|  |  | 0xc |  | 0xd | 74 | 0.36 |  | 0.8 | 0.3 |
+|  |  | 0xd |  | 0xe | 75 | 0.33 |  |  |  |
+|  | in flight |  |  | 0xc | 73 | 0.53 |  | 0.55 | 0.3 |
+|  | record 797 |  | 1 in 2 | 2 | 27 | 0.5 | 1.7 |  |  |
+|  |  |  | 1 in 2 | 0xc | 73 | 0.53 |  | 0.55 | 0.3 |
+|  | target within 1,720 |  | 1 in 4 | 8 | 67 | 0.5 | 1.7 |  |  |
+|  |  |  | 3 in 4 | 0xc | 73 | 0.53 |  | 0.55 | 0.3 |
+| 71, 82, 133 |  |  | 1 in 2 | 0x15 | 101 | 0.66 |  | 0.7 | 0.4 |
+|  |  |  | 1 in 2 | 0x1b | 106 | 0.66 |  | 0.7 | 0.4 |
+|  |  | 0x15 |  | 0x16 | 102 | 0.76 |  | 0.7 | 0.4 |
+|  |  | 0x1b |  | 0x1c | 107 | 0.36 |  | 0.4 | 0.4 |
+|  |  | 0x16 |  | 0x17 | 103 | 0.66 |  | 0.8 | 0.4 |
+|  |  | 0x1c |  | 0x1d | 108 | 0.63 |  | 0.5 | 0.4 |
+|  |  | 0x17 |  | 0x18 | 104 | 0.53 |  | 0.6 | 0.4 |
+|  |  | 0x1d |  | 0x20 | 122 | 0.63 sweep 768 to 1280 in 0.23, 1.43 sweep 1280 to 768 in 0.16 | 2.5 |  |  |
+|  |  | 0x18 |  | 0x1a | 121 | 0.83, 1.7 | 2.5 |  |  |
+| 73 |  |  | 1 in 2 | 0x15 | 101 | 0.33 | 1.5 | 1 | 0.3 |
+|  |  |  | 1 in 2 | 0xc | 73 | 0.53 | 1.65 | 1.15 | 0.3 |
+|  |  | 0x15 |  | 0x16 | 102 | 0.33 | 1.25 | 0.75 | 0.3 |
+|  |  | 0xc |  | 0xd | 74 | 0.46 | 1.25 | 0.75 | 0.3 |
+|  |  | 0x16 |  | 0x17 | 103 | 0.33 | 1 | 0.55 | 0.3 |
+|  |  | 0xd |  | 0xe | 75 | 0.56, 1.1 | 1.8 |  |  |
+|  |  | 0x17 |  | 0x18 | 104 | 0.54 | 2.5 |  |  |
+|  | in a leap |  |  | 9 | 70 | 0.56, 1.1 | 1.8 |  |  |
+| 77 |  |  |  | 0x2f | 111 | 0.43 | 0.85 | 0.8 | 0.4 |
+|  |  | 0x2f |  | 0x30 | 112 | 0.13 | 0.35 | 0.3 | 0.4 |
+|  |  | 0x30 |  | 0x31 | 113 | 0.23 | 0.7 | 0.65 | 0.4 |
+|  |  | 0x31 |  | 0x32 | 114 | 0.46 | 1.6 |  |  |
+| 79 |  |  | 1 in 2 | 5 | 64 | 0.43, 0.48 | 1.2 | 0.85 | 0.3 |
+|  |  |  | 1 in 4 | 0x10 | 79 | 0.6, 0.65 | 1.2 |  |  |
+|  |  |  | 1 in 8 | 0xf | 41 | 0.6 | 1.3 |  |  |
+|  |  |  | 1 in 8 | 0x11 | 82 | 1.43 | 3 |  |  |
+|  |  | 5 |  | 6 | 65 | 0.56, 0.58 | 1 | 0.7 | 0.3 |
+|  |  | 6 |  | 7 | 66 | 0.56 | 1.5 |  |  |
+| 80, 94, 107, 109, 118, 144 |  |  | 1 in 2 | 0x15 | 101 | 0.5 |  | 0.75 | 0.35 |
+|  |  |  | 1 in 2 | 0x1b | 106 | 0.46 |  | 0.75 | 0.4 |
+|  |  | 0x15 |  | 0x16 | 102 | 0.3 |  | 0.5 | 0.4 |
+|  |  | 0x1b |  | 0x1c | 107 | 0.3 |  | 0.5 | 0.4 |
+|  |  | 0x16 |  | 0x17 | 103 | 0.36 |  | 0.5 | 0.4 |
+|  |  | 0x1c |  | 0x1d | 108 | 0.2 |  | 0.35 | 0.4 |
+|  |  | 0x17 |  | 0x18 | 104 | 0.36 |  | 0.5 | 0.4 |
+|  |  | 0x1d |  | 0x1e | 109 | 0.16 |  | 0.3 | 0.4 |
+|  |  | 0x18 |  | 0x1a | 121 | 0.73, 1.66 | 2.2 |  |  |
+|  |  | 0x1e |  | 0x20 | 122 | 0.23 sweep 1023 to 256 in 0.33, 0.96 | 1.5 |  |  |
+| 83 |  |  | 1 in 2 | 0xf | 41 | 1.1 | 1.6 |  |  |
+|  |  |  | 1 in 4 | 0xc | 73 | 0.8, 1.2 | 2 | 1.5 | 0.3 |
+|  |  |  | 1 in 4 | 0xa | 71 | 0.76 | 1.4 | 0.95 | 0.3 |
+|  |  | 0xc |  | 0xd | 74 | 1.33, 1.35 | 2.2 |  |  |
+|  |  | 0xa |  | 0xb | 72 | 0.4, 0.9 | 1.5 |  |  |
+| 85, 156, 157 |  |  | 1 in 2 | 0xc | 73 | 0.76 | 1.6 | 1.1 | 0.3 |
+|  |  |  | 1 in 2 | 0x15 | 101 | 1.13 | 1.8 | 1.25 | 0.3 |
+|  |  | 0xc |  | 0xd | 74 | 0.5 | 1.3 | 0.8 | 0.3 |
+|  |  | 0x15 |  | 0x16 | 102 | 1 | 1.6 | 1.1 | 0.3 |
+|  |  | 0xd |  | 0xe | 75 | 0.46 | 1.6 |  |  |
+|  |  | 0x16 |  | 0x17 | 103 | 0.9 | 1.5 | 1 | 0.3 |
+|  |  | 0x17 |  | 0x18 | 104 | 1.13 | 1.6 |  |  |
+| 86 |  |  |  | 2 | 27 | 0.6 | 1.4 |  |  |
+| 87 to 90 |  |  |  | 2 | 27 | 0.45 | 1.2 |  |  |
+| 101, 114, 134 |  |  | 1 in 2 | 0x15 | 101 | 0.3, 0.73 |  | 0.8 | 0.3 |
+|  |  |  | 1 in 2 | 0x1b | 106 | 0.33, 0.66 |  | 0.8 | 0.3 |
+|  |  | 0x15 |  | 0x16 | 102 | 0.2, 0.5 |  | 0.65 | 0.3 |
+|  |  | 0x1b |  | 0x1c | 107 | 0.23, 0.36 |  | 0.6 | 0.3 |
+|  |  | 0x16 |  | 0x17 | 103 | 0.36, 0.4 |  | 0.4 | 0.3 |
+|  |  | 0x1c |  | 0x1d | 108 | 0.16, 0.33 |  | 0.45 | 0.3 |
+|  |  | 0x17 |  | 0x1a | 121 | 0.73, 0.76, 1.1 sweep 0 to 256 in 0.16, 1.1 sweep 1024 to 768 in 0.16 | 1.8 |  |  |
+|  |  | 0x1d |  | 0x20 | 122 | 0.3 sweep 1023 to 0 in 0.53, 0.16 sweep 1023 to 0 in 0.36 | 1.5 |  |  |
+| 136, 140, 141 |  |  | 1 in 2 | 0x2f | 10 | 0.2, 0.53 |  | 0.6 | 0.35 |
+|  |  |  | 1 in 4 | 0x33 | 10 | 0.2, 0.53 |  | 0.6 | 0.35 |
+|  |  |  | 1 in 4 | 0x37 | 10 | 0.2, 0.53 |  | 0.6 | 0.35 |
+|  |  | 0x2f | 1 in 3 | 0x30 | 111 | 0.33 | 0.66 | 0.5 | 0.35 |
+|  |  | 0x2f | 1 in 3 | 0x30 | 112 | 0.3 | 0.76 | 0.6 | 0.35 |
+|  |  | 0x2f | 1 in 3 | 0x30 | 113 | 0.43, 0.76 | 1.06 | 0.9 | 0.35 |
+|  |  | 0x33 |  | 0x34 | 114 | 0.2, 1.03 | 1.46 | 1.35 | 0.35 |
+|  |  | 0x37 |  | 0x38 | 115 | 0.2, 1.03 | 1.46 | 1.35 | 0.35 |
+|  |  | 0x30 |  | 0x31 | 10 | 0.2, 0.53 |  | 0.6 | 0.35 |
+|  |  | 0x34 |  | 0x35 | 10 | 0.2, 0.53 |  | 0.6 | 0.35 |
+|  |  | 0x38 |  | 0x39 | 10 | 0.2, 0.53 |  | 0.6 | 0.35 |
+|  |  | 0x31 |  | 0x2b | 134 | 0.5 | 1.3 |  |  |
+|  |  | 0x35 |  | 0x2c | 135 | 1.03 sweep 256 to 1279 in 0.36 | 1.7 |  |  |
+|  |  | 0x39 |  | 0x2d | 136 | 1.03 sweep 1792 to 769 in 0.36 | 1.7 |  |  |
+|  | in a leap |  |  | 0x3b | 160 | 0.23 |  |  |  |
+
+"In a leap" is a creature that is in the air from its leap, and "in flight" one that flies. A
+record is that of [the monster table](../formats/data-tables.md), an instance the number of the
+creature in its level, and a weapon the number of its item. A bite is flag `0x4` of the attacks
+of the item, and the target's distance is in world units. Bodies 4 and 5 play no action.
+
 ### A missile
 
 As a blow, with these changes:
@@ -288,13 +608,23 @@ their shares off one after the other, and 200 ms are left at the least. A bow ad
 700 ms, a throw 600, a magic weapon its time of use.
 
 A creature waits 500 ms + field 0x128 of its record for a blow, 1,166 + that for a missile.
+After a blow it waits no less than the time for which [that blow](#the-moves-of-each-body-type)
+keeps it from walking, and than the time that a blow of a row takes. While it waits it [holds
+back, and may step aside or back](creature-behaviour.md#steps-aside-and-back).
 
 ### The flinch
 
 Harm makes its target reel, and that breaks off a spell and the blow that it has on its way.
 Not within three seconds of the last harm when the harm is small (not above random below the
-hit points left, + 2). Iron Will takes random below the skill + 2 off first. A big creature
-takes no notice of less than 5 to 9, and its own blows always get through.
+hit points left, + 2). Iron Will takes random below the skill + 2 off first. A big creature, of
+the [bodies](#a-blow) whose blows are felt though they are stopped, takes no notice of harm below
+5 + random below 5, and its own blows make their target reel however lately it was hurt.
+
+**A creature that gives ground.** When the harm is too small for a creature to reel within those
+three seconds, it steps back one time in three (`0041ba50`): if the attacker is its target or has
+it for a target, and it stands, walks or is kept from walking by its own blow. That blow keeps it
+no longer, it takes a [step back](creature-behaviour.md#steps-aside-and-back), and thinks of
+its next step a quarter of a second later. Its wait goes on.
 
 How hard it reels goes by n, how often the harm can be divided by 3 before nothing is left,
 6 at the most:
@@ -336,6 +666,7 @@ kills it too. How hard, from the harm that it does:
    does not move are not pushed by a blow either.
 4. 0.08 % goes for each unit of the target's weight, of which 200 count at most. A member
    weighs 150, whoever it is.
+5. Half of that is left for a blow whose style has two hits.
 
 What is left is a speed, which carries the target on and wears off as a blast's does: some
 1,200 units for a light blow of a member on a goblin, and 600 for one of a goblin on a member.
@@ -477,7 +808,10 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
   the most hit points: nothing below 2, lightly at 2 for 300 ms, plainly at 3 for 600 ms, at
   4 plainly for 700 ms or hard for 1,300 one time in two each, and hard from 5 on. The same
   bodies are thrown on their backs. One that casts a spell does not reel and the spell is not
-  lost: harm puts it off by up to 30 % of its time, then 20, then 10.
+  lost: harm puts it off by up to 30 % of its time, then 20, then 10. A creature gives ground
+  one time in three, by the rule of the Collector's Edition, when the harm comes within those
+  100 ms or is no more than a twentieth of its most hit points, and a big creature takes no
+  notice of the same small harm (`00427eb0`).
 - **Armour** wears from level 5 on, every time that a blow of 2 or more reaches it. The piece is the
   one that the Collector's Edition picks, and it loses its durability by the rule of a shield below. For
   that n is its rating as its condition leaves it, with the member's level in the skill of the piece less
@@ -525,6 +859,9 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 - Steam: the sheet shows a critical bonus of the gear (0xE8 of the item) that the blow never
   reads, and nothing reads the power bonus (0xEA).
 - Steam: Kung Fu counts twice for the hit.
+- Both: the monsters of bodies 32, 49, 64, 66 and 75 that strike have the plain blow alone,
+  action 10, and the set of animations that the five share has none for it. This is from the
+  files; what the running game shows was not seen.
 
 ## Open points
 
@@ -536,6 +873,11 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
   `004acd10` in place of a swing.
 - What sets the object flag `0x8000`: it gives an attacker S −5, and who has it, or `0x1000` as a
   member that hangs on a ledge does, is not pushed and does not reel.
+- Which side a step aside shows on. A creature plays action 3 for a step to its heading − 256
+  and action 4 for + 256 (`00497f80`). The member here plays action 3 for + 256, which was not
+  compared with the game's routine for a member or with the running game.
+- The blows of the body types, the steps aside and back and the rule of giving ground are read
+  from the code and were not compared with the running game.
 - In the Steam release, the range of a missile's speed and whether it learns that it hit.
 - Whether a held key presses the block button again and again, as a keyboard repeats a key.
   The command sets the bit of a press each time that it runs (`004156f0`); the mouse sets it
@@ -545,19 +887,21 @@ What holds a member lasts 8 seconds at the most, half as long for each hold with
 
 `odl::rules::collectors::chance_to_hit` is the chance above. `odl::rules::Fights` has the rules
 of a blow for either release: what a creature and a member bring to it, how it ends, and how a
-member holds its guard up (`odl::rules::Guard`). `odl::simulation::ActingCreature` has a
-creature start its blows and `odl::simulation::PartyMember` the member that the player leads, on
-the left button of the mouse or the key of `attack` in the settings, in the row of its way of
-holding (`odl::rules::way_of_holding`). `odl::simulation::Simulation` lands them: a creature's
-on that member, and the member's on the creature that it meets, whose script it tells, which it
-provokes and which the member is paid for when it dies of it ([what a kill is
+member holds its guard up (`odl::rules::Guard`). `odl::rules::next_move` has [the moves of each
+body type](#the-moves-of-each-body-type), which are code and not read from the game's files,
+since the game has them in its program alone. `odl::simulation::ActingCreature` has a creature
+start them, with their hits, sweeps and rows, and `odl::simulation::PartyMember` the member that
+the player leads, on the left button of the mouse or the key of `attack` in the settings, in the
+row of its way of holding (`odl::rules::way_of_holding`). `odl::simulation::Simulation` lands
+them: a creature's on that member, and the member's on the creature that it meets, whose script
+it tells, which it provokes and which the member is paid for when it dies of it ([what a kill is
 worth](character-growth.md#what-a-kill-is-worth)). The member holds its guard up on the right
 button of the mouse or the key of `block`, and the simulation says whether a blow comes at that
 guard and whether somebody to fight is ahead
 (`odl::simulation::ActingCreature::is_a_foe_ahead`). Who is hurt reels by
-`odl::rules::Fights::reeling`, in each release by its own rule, and the simulation says whose
-[blood](effect-launching.md#blows-and-what-they-do) shows, where a blow that does no harm
-throws its sparks and which weapons and claws show an effect of their own
+`odl::rules::Fights::shock`, in each release by its own rule, and the simulation says whose
+[blood](effect-launching.md#blows-and-what-they-do) shows, where a blow that does no harm throws
+its sparks and which weapons and claws show an effect of their own
 (`odl::rules::hit_effect_of`), all of which the scenes launch.
 
 What counts so far:
@@ -617,8 +961,13 @@ Not as in the game:
   like any other.
 - The difficulty is the normal one, whatever the settings say.
 - A creature strikes with a weapon for blows alone: one with a bow, a thrown weapon or a
-  spell does nothing. It strikes as soon as its wait is over, with the plain blow or those of
-  the goblins: the blows that the game has for the other bodies are not read yet.
-- Iron Will counts for nothing when one reels, a big creature reels like any other, and one
-  that takes harm steadily does not strike back the sooner for it.
+  spell does nothing. It strikes with its first weapon, on the ground: the blows of a leap, of
+  a flight and with a second weapon are in the rules and nothing gets to them, since no creature
+  leaps, flies or uses its second weapon yet.
+- A weapon with claws lights nothing up before a row, and so costs no first try. The bare hands
+  of bodies 136, 140 and 141 count as a Kung Fu of 1 in the game and as none here, and a blow of
+  two hits pushes as hard with each as a blow of one, where the game halves it.
+- A sweep meets the member that the player leads alone, as every blow of a creature does.
+- Iron Will counts for nothing when one reels. In the Steam release a creature that casts
+  reels like any other, as none casts yet.
 - Nothing is hurt by a missile or by harm round a point.

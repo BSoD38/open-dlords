@@ -427,8 +427,8 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
         const bool had_moved = std::exchange(actor.moved, false);
         const bool was_gone = actor.life.gone();
         actor.update(seconds, now, paths_, level_, *flags_, member);
-        if (actor.life.take_blow()) {
-            strike(actor);
+        while (const auto landing = actor.life.take_blow()) {
+            strike(actor, *landing);
         }
         if (const auto blood = actor.take_blood()) {
             blow_effects_.push_back(blood_of(side_of(actor), *blood));
@@ -445,19 +445,19 @@ void Simulation::step(float seconds, double now, const std::optional<Member>& me
     }
 }
 
-void Simulation::strike(Actor& actor) {
+void Simulation::strike(Actor& actor, const Landing& landing) {
     if (!fights_ || !leader_ || leader_->character == nullptr || leader_->dead() ||
-        !actor.life.reaches(leader_->as_member())) {
+        !(landing.sweeps || actor.life.reaches(leader_->as_member(), landing.bonus.more_reach))) {
         return;
     }
     const auto& movement = leader_->movement;
     auto target = fights_->member(*leader_->character, *items_);
     target.guards = leader_->guards() && is_at_the_guard_of(side_of(*leader_), actor.creature.position);
-    const auto blow = actor.strike(*fights_, target);
+    const auto blow = actor.strike(*fights_, target, landing.bonus);
     fights_->wear_shield(*leader_->character, *items_, blow, random_);
     fights_->wear_armour(*leader_->character, *items_, blow, random_);
     if (blow.harm > 0) {
-        leader_->lose(blow.harm, *fights_);
+        leader_->lose(blow.harm, *fights_, rules::is_felt_though_stopped(actor.creature.body));
         blow_effects_.push_back(blood_of(side_of(*leader_), kinds_of_blood.front()));
     }
     if (blow.throws_sparks()) {

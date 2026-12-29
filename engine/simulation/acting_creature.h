@@ -3,6 +3,8 @@
 #include "engine/data/segment_state.h"
 #include "engine/formats/data_tables.h"
 #include "engine/level/creatures.h"
+#include "engine/rules/creature_moves.h"
+#include "engine/rules/fight.h"
 #include "engine/simulation/character_script.h"
 #include "engine/simulation/push.h"
 #include "engine/simulation/walking.h"
@@ -14,6 +16,7 @@
 #include <optional>
 #include <random>
 #include <utility>
+#include <vector>
 
 namespace odl::simulation {
 
@@ -51,29 +54,22 @@ struct Surroundings {
     std::optional<Member> member;
 };
 
-// The attack timing of a creature, in seconds.
+// How a creature attacks.
 struct Striking {
-    // The attack action, and the time from its start to the hit.
-    struct Blow {
-        std::size_t action = 0;
-        float lands_after = 0;
-    };
-    Blow blow;
-    // The delay between an attack and the next one.
+    // What decides its moves. The creature itself fills in `row` and `distance`.
+    rules::Attacker who;
+    // The delay between an attack and the next one, in seconds. A move can make it longer.
     float wait = 0;
-    // For a body with a two-hit combo: two times in three, the second attack follows `first_takes` to `first_takes` +
-    // 0.1 seconds after the first, if the target is then still in reach.
-    std::optional<Blow> second = std::nullopt;
-    float first_takes = 0;
 };
-// The attack timing of a creature with this body, without the delay (1.5C `0042cbb0`, and `00498090` for the second
-// attack).
-// shortcut: only the goblins' attacks and the basic attack of most bodies exist. The game's routine has combos and
-// special attacks for some sixty bodies; import them like the action table.
-Striking blow_of(std::size_t body);
+// A hit of a creature's attack that lands.
+struct Landing {
+    rules::StyleBonus bonus;
+    // A hit of a sweep meets its target wherever that now stands. Any other hit only meets a target in reach.
+    bool sweeps = false;
+};
 // A creature and its AI. It strolls along the waypoints of its level or follows its script, wakes, notices the party,
 // chases it and attacks it. See docs/systems/creature-behaviour.md.
-// shortcut: next to its target it only attacks and raises its shield; add stepping aside or back, leaping, shooting
+// shortcut: next to its target it attacks, raises its shield and steps aside or back; add leaping, flying, shooting
 // and casting, with the chances in its record.
 class ActingCreature {
 public:
@@ -85,6 +81,11 @@ public:
     void strike(const Striking& how) { strikes_ = how; }
     // Lets it raise its shield now and then. `chance` is the value of its record, in percent.
     void hold_shield(int chance) { shield_chance_ = chance; }
+    // Lets it step aside and back while it waits to attack. The chances are those of its record, in percent.
+    void step(int aside, int back) {
+        step_aside_chance_ = aside;
+        step_back_chance_ = back;
+    }
 
     // Saving and restoring. The state leaves out the object number and the hit points. An attack or walk in progress
     // is not saved.
@@ -100,7 +101,9 @@ public:
     void die();
     void lie_for(float seconds) { until_gone_ = seconds; }
     // Staggers it from damage: it does nothing else for `seconds`, and an attack in progress never lands.
-    void flinch(float seconds, bool thrown_down = false);
+    void flinch(float seconds, rules::Reeling::How how = rules::Reeling::How::Plainly);
+    // Damage that does not stagger it makes it step back from its target, if it has room behind it.
+    void give_ground() { gives_ground_ = true; }
     // It has avoided a blow and counters: it lowers its guard and need not wait to attack.
     void answer();
     // Knocks it back, dead or alive. `velocity` is the initial velocity.
@@ -132,10 +135,10 @@ public:
     bool fights() const { return behaviour_.has_target && behaviour_.provoked; }
     // The action that it starts in this update. Returned once.
     std::optional<std::size_t> take_action() { return std::exchange(action_, std::nullopt); }
-    // Whether its attack hits in this update. True only once.
-    bool take_blow() { return std::exchange(blow_lands_, false); }
-    // Whether its attack would hit the member (1.5C `00417e90`).
-    bool reaches(const Member& member) const;
+    // The next hit of its attack that lands in this update. Each is returned once.
+    std::optional<Landing> take_blow();
+    // Whether its attack would hit the member, with a reach longer by `more_reach` (1.5C `00417e90`).
+    bool reaches(const Member& member, float more_reach = 0) const;
     // A score for a member's blow with this `reach`: the blow hits the creature with the lowest score. Nothing when
     // the blow cannot reach it.
     std::optional<float> away_from_a_blow(const Member& member, float heading, float reach,
@@ -162,6 +165,13 @@ private:
     // The destination that its script sends it to, if that is in this level.
     std::optional<formats::Vec3> destination(const Surroundings& around) const;
     bool is_near_enough(const Member& member) const;
+    bool is_within(const Member& member, float reach) const;
+    void attack(const Member& target, std::minstd_rand& random);
+    // While it cannot attack, it may stop closing in on its target and step aside or back (1.5C `00429b80`).
+    void think_of_a_step(const Surroundings& around);
+    enum class Side : std::uint8_t { Back, Left, Right };
+    void start_step(Side side, const Surroundings& around);
+    void take_step(float seconds, const Surroundings& around);
     void choose_way(const Surroundings& around, const std::optional<formats::Vec3>& destination);
     void choose_pace();
     std::size_t gait() const;
@@ -180,6 +190,7 @@ private:
     float reach_ = 0;
     bool can_run_ = false;
     bool stalks_from_afar_ = false;
+    bool never_holds_back_ = false;
     bool hunts_ = false;
     bool hides_ = false;
     bool comes_out_by_itself_ = false;
@@ -195,13 +206,37 @@ private:
     int shield_chance_ = 0;
     float until_guard_falls_ = 0;
     float until_shield_ = 0;
-    // The seconds until it may attack again, until the current attack hits, and until the second attack of a combo
-    // starts.
+    // The seconds until it may attack again, and those for which its attack keeps it where it stands.
     float until_ready_ = 0;
-    std::optional<float> until_blow_;
-    std::optional<float> until_second_;
-    bool second_is_due_ = false;
-    bool blow_lands_ = false;
+    float until_free_ = 0;
+    // `rules::Move::row` of its last move, or 0 when no move can follow it, and the seconds until the next move of
+    // the combo can start. That move starts only in the update in which the time runs out.
+    std::uint8_t row_ = 0;
+    float until_next_ = 0;
+    // The hits of its attacks that have not landed, with the seconds until each lands, and those that landed in this
+    // update.
+    struct Coming {
+        float after = 0;
+        Landing hit;
+    };
+    std::vector<Coming> coming_;
+    std::vector<Landing> landed_;
+    // A step aside or back that is under way: its destination, its action, and its speed as a multiple of the
+    // walking speed.
+    struct Step {
+        formats::Vec3 to;
+        std::size_t action = 0;
+        float pace = 1;
+    };
+    std::optional<Step> step_;
+    int step_aside_chance_ = 0;
+    int step_back_chance_ = 0;
+    // The seconds until it considers a step again, and those for which it stands still after a step back.
+    float until_step_ = 0;
+    float stands_for_ = 0;
+    // Whether it has stopped closing in on its target until it can attack again.
+    bool holds_back_ = false;
+    bool gives_ground_ = false;
     // What it knows about the party member: the distance between them, and from its last check whether it has line of
     // sight.
     float distance_ = std::numeric_limits<float>::infinity();

@@ -99,6 +99,14 @@ struct Harm {
     std::int32_t most = 0;
 };
 
+// What damage does to the bearing of its target.
+struct Shock {
+    std::optional<Reeling> reeling{};
+    // The damage is too little to stagger a target that was hurt a moment ago, or in the Steam release any target. A
+    // creature then steps back from its attacker one time in three.
+    bool slight = false;
+};
+
 // Where a blow makes sparks: `apart` world units from the target towards the attacker, and `lower` units below
 // the height of the blow (1.5C `00426340`, Steam `00429290`).
 struct Sparks {
@@ -114,7 +122,8 @@ Sparks sparks_of(std::size_t body);
 // hide instead (1.5C `00426020`, Steam `00428f40`).
 bool wears_out_its_shield(std::size_t body);
 // Whether attackers with this body stagger their target even when a shield or armour stops the blow
-// (1.5C `00426d60`, Steam `0042b0d0`).
+// (1.5C `00426d60`, Steam `0042b0d0`). The same bodies stagger a target that was hurt a moment ago like any other,
+// and do not stagger from little damage themselves (1.5C `0041ba50`, Steam `00427eb0`).
 bool is_felt_though_stopped(std::size_t body);
 // The effect shown on the target of a blow with this item: the weapon's own, or that of the claws of a few
 // bodies. Most have none (1.5C `00426d60` and `00426780`, Steam `0042b0d0` and `00429580`).
@@ -211,8 +220,11 @@ public:
     // How a target with this body staggers from damage, or nothing if it does not. `shaken` is whether it was
     // already hurt in the last `seconds_shaken` (1.5C `0041ba50` and `0041b760`, Steam `00427eb0` and
     // `00427b00`).
-    // shortcut: big bodies stagger like any other, and the Iron Will skill is ignored.
-    std::optional<Reeling> reeling(const Harm& harm, bool shaken, std::size_t body, std::minstd_rand& random) const;
+    // shortcut: the Iron Will skill is ignored; add it once members have skills that count in a fight.
+    Shock shock(const Harm& harm, bool shaken, std::size_t body, std::minstd_rand& random) const;
+    std::optional<Reeling> reeling(const Harm& harm, bool shaken, std::size_t body, std::minstd_rand& random) const {
+        return shock(harm, shaken, body, random).reeling;
+    }
     float seconds_shaken() const { return steam_release_ ? 0.1F : 3.0F; }
     // How long a corpse with no loot stays (1.5C `0041ba50`, Steam `00427eb0`).
     // shortcut: five bodies should disappear as soon as they have fallen; handle them once corpses fade out.

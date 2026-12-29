@@ -4,6 +4,7 @@
 #include "treasure_data.h"
 
 #include "engine/rules/collectors_rules.h"
+#include "engine/rules/creature_moves.h"
 #include "engine/rules/fight.h"
 #include "engine/rules/inventory.h"
 #include "engine/rules/item_quality.h"
@@ -715,9 +716,137 @@ TEST_CASE("the harder a blow, the worse and the longer its target reels, by the 
                 CHECK(ways(steam, light, false, goblin).contains({How::ThrownDown, 1750}) == steam);
             }
             CHECK(ways(steam, hard, false, borloth).contains({How::ThrownDown, 4000}));
-            CHECK(ways(steam, harder, false, borloth) == ways(steam, harder));
+            // A borloth is one of the big bodies, which the harm of 3 never staggers.
+            CHECK(ways(steam, harder, false, borloth) == (steam ? ways(steam, harder) : steadily));
             CHECK(ways(steam, harder) == ways(steam, harder, false, 41));
         }
+    }
+    SUBCASE("a big body does not reel from harm below 5 to 9, and harm too slight to stagger is told apart") {
+        constexpr std::size_t ogre = 25;
+        for (const bool steam : {false, true}) {
+            CAPTURE(steam);
+            CHECK(ways(steam, {4, 1000, 20}, false, ogre) == steadily);
+            CHECK(ways(steam, {7, 1000, 20}, false, ogre).contains({std::nullopt, 0}));
+            CHECK(ways(steam, {7, 1000, 20}, false, ogre).size() > 1);
+            CHECK(!ways(steam, {9, 1000, 20}, false, ogre).contains({std::nullopt, 0}));
+            CHECK(!Fights(steam).shock({4, 1000, 1000}, true, ogre, random).slight);
+        }
+        CHECK(Fights(false).shock({2, 1000, 1000}, true, 30, random).slight);
+        CHECK(!Fights(false).shock({2, 1000, 1000}, false, 30, random).slight);
+        CHECK(Fights(true).shock({99, 50, 100}, true, 30, random).slight);
+        CHECK(Fights(true).shock({5, 50, 100}, false, 30, random).slight);
+        CHECK(!Fights(true).shock({6, 50, 100}, false, 30, random).slight);
+    }
+}
+
+TEST_CASE("each body type has its own moves: a goblin's two in a row, an ogre's heavy one, a man's row of swings") {
+    using odl::rules::Attacker;
+    using odl::rules::Hit;
+    using odl::rules::Move;
+    using odl::rules::StyleBonus;
+    using odl::rules::every_move;
+    using odl::rules::next_move;
+    using Actions = std::set<std::size_t>;
+    const auto lowest = [](std::size_t) { return std::size_t{0}; };
+    const auto highest = [](std::size_t below) { return below - 1; };
+
+    SUBCASE("a body type without moves of its own strikes plainly, and two body types show nothing") {
+        const auto plain = next_move({.body_type = 3}, lowest);
+        CHECK(plain.action == 10);
+        CHECK(plain.hits == std::vector<Hit>{{0.35F}});
+        CHECK(plain.row == 0);
+        CHECK(plain.bonus == StyleBonus{});
+        CHECK(every_move({.body_type = 3}).size() == 1);
+        CHECK(!next_move({.body_type = 4}, lowest).action);
+        CHECK(odl::rules::attack_actions({.body_type = 4}).empty());
+    }
+    SUBCASE("a goblin") {
+        constexpr std::size_t goblin = 20;
+        const auto first = next_move({.body_type = goblin}, lowest);
+        CHECK(first.action == 71);
+        CHECK(first.hits == std::vector<Hit>{{0.45F}});
+        CHECK(first.takes == doctest::Approx(0.6F));
+        CHECK(first.takes_more == doctest::Approx(0.1F));
+        CHECK(first.window == doctest::Approx(0.2F));
+        CHECK(first.row != 0);
+        const auto second = next_move({.body_type = goblin, .row = first.row}, lowest);
+        CHECK(second.action == 72);
+        CHECK(second.hits == std::vector<Hit>{{0.25F}});
+        CHECK(second.row == 0);
+        CHECK(odl::rules::attack_actions({.body_type = goblin}) == Actions{71, 72});
+    }
+    SUBCASE("an ogre") {
+        constexpr std::size_t ogre = 25;
+        const auto heavy = next_move({.body_type = ogre}, lowest);
+        CHECK(heavy.action == 41);
+        CHECK(heavy.busy == doctest::Approx(1.6F));
+        CHECK(heavy.bonus == StyleBonus{2, 100, 256.0F});
+        const auto moves = every_move({.body_type = ogre});
+        REQUIRE(moves.size() == 5);
+        CHECK(std::ranges::count(moves, std::optional<std::size_t>(71), &Move::action) == 4);
+        CHECK(moves.back().busy == doctest::Approx(1.5F));
+        CHECK(odl::rules::attack_actions({.body_type = ogre}) == Actions{41, 71, 72});
+        // One kind of ogre rests for three seconds after one swing in eight.
+        const auto rests = next_move({.body_type = ogre, .kind = 416, .row = moves.back().row}, lowest);
+        CHECK(rests.action == 72);
+        CHECK(rests.least_wait == doctest::Approx(3.0F));
+        CHECK(every_move({.body_type = ogre, .kind = 416}).size() == 1 + 4 * 8);
+    }
+    SUBCASE("a man with a weapon in one hand") {
+        constexpr std::size_t man = 62;
+        Attacker who{.body_type = man};
+        Actions standing;
+        for (int i = 0; i < 4; ++i) {
+            const auto move = next_move(who, lowest);
+            REQUIRE(move.action);
+            standing.insert(*move.action);
+            who.row = move.row;
+        }
+        CHECK(standing == Actions{101, 102, 103, 121});
+        CHECK(who.row == 0);
+        // The swing that ends the other row sweeps round the man, then strikes ahead.
+        Move last;
+        for (int i = 0; i < 4; ++i) {
+            last = next_move(who, highest);
+            who.row = last.row;
+        }
+        CHECK(last.action == 122);
+        REQUIRE(last.hits.size() == 2);
+        CHECK(last.hits[0].sweep == Hit::Sweep{1023.0F, 0.0F, 0.43F});
+        CHECK(!last.hits[1].sweep);
+        CHECK(last.bonus == StyleBonus{4, 100, 256.0F});
+        CHECK(odl::rules::attack_actions({.body_type = man}) == Actions{101, 102, 103, 106, 107, 108, 121, 122});
+    }
+    SUBCASE("a sweep meets whoever is inside its arc, the later the further along") {
+        using odl::rules::met_along;
+        const Hit::Sweep round{0.0F, 1023.0F, 0.58F};
+        CHECK(met_along(round, 0.0F) == doctest::Approx(0.0F));
+        CHECK(met_along(round, -512.0F) == doctest::Approx(512.0F / 1023.0F));
+        const Hit::Sweep back_round{1023.0F, 0.0F, 0.43F};
+        CHECK(met_along(back_round, 0.0F) == doctest::Approx(1.0F));
+        CHECK(met_along(back_round, 256.0F) == doctest::Approx(767.0F / 1023.0F));
+        // A quarter of a turn to the one side, and to the other.
+        const Hit::Sweep quarter{0.0F, 256.0F, 0.16F};
+        CHECK(met_along(quarter, 128.0F) == doctest::Approx(0.5F));
+        CHECK(!met_along(quarter, -128.0F));
+        CHECK(!met_along(quarter, 300.0F));
+        const Hit::Sweep other_quarter{1024.0F, 768.0F, 0.16F};
+        CHECK(met_along(other_quarter, -128.0F) == doctest::Approx(0.5F));
+        CHECK(met_along(other_quarter, 896.0F) == doctest::Approx(0.5F));
+        CHECK(!met_along(other_quarter, 128.0F));
+        // The half in front, from one side to the other.
+        const Hit::Sweep front{768.0F, 1280.0F, 0.23F};
+        CHECK(met_along(front, 0.0F) == doctest::Approx(0.5F));
+        CHECK(met_along(front, 2048.0F - 256.0F) == doctest::Approx(0.0F));
+        CHECK(!met_along(front, 512.0F));
+    }
+    SUBCASE("what it holds and how far its target is change the moves of some body types") {
+        CHECK(next_move({.body_type = 10}, lowest).action == 10);
+        CHECK(next_move({.body_type = 10, .claws = true}, lowest).action == 28);
+        CHECK(next_move({.body_type = 0x26, .stance = 5}, lowest).action == 41);
+        CHECK(next_move({.body_type = 0x46, .distance = 1000.0F}, lowest).action == 67);
+        CHECK(next_move({.body_type = 0x46, .distance = 3000.0F}, lowest).action == 27);
+        CHECK(odl::rules::attack_actions({.body_type = 0x46}) == Actions{27, 67, 73, 74, 75});
     }
 }
 

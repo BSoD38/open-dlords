@@ -39,8 +39,9 @@ std::int32_t hit_points_of(const formats::MonsterRecord& kind, std::minstd_rand&
 std::set<std::uint8_t> animations_of(const level::Creature& creature, const std::optional<CharacterScript>& script,
                                      const data::ActionTable& table) {
     namespace action = level::creature_action;
-    std::set<std::size_t> actions{action::stand,  action::walk,      action::run, action::stalk,
-                                  action::flinch, action::fall_down, action::die, creature.action};
+    std::set<std::size_t> actions{action::stand,     action::walk,      action::run,    action::stalk,
+                                  action::step_back, action::flinch,    action::fall_down, action::die,
+                                  creature.action};
     if (script) {
         actions.merge(script->actions());
     }
@@ -89,11 +90,29 @@ void Actor::arm(const rules::Fights& fights, const formats::MonsterRecord& kind,
     }
     weapon_ = fights.weapon(*weapon);
     hit_effect_ = rules::hit_effect_of(*weapon, fighter_);
-    auto how = blow_of(creature.body);
-    how.wait = fights.wait_after_a_blow(kind, random_);
-    life.strike(how);
-    numbers_.merge(simulation::animations_of({how.blow.action, how.second.value_or(how.blow).action}, creature.body,
-                                             *actions_));
+    // shortcut: a creature never leaps or flies, and attacks only with its first weapon; fill in the rest of the
+    // attacker once creatures can do these.
+    const rules::Attacker who{.body_type = creature.body,
+                              .kind = creature.kind,
+                              .instance = creature.instance,
+                              .weapon = creature.weapon,
+                              .stance = weapon->stance,
+                              .claws = weapon->has(data::ItemRecord::Claw),
+                              .bites = weapon->has(data::ItemRecord::Bite)};
+    life.strike({who, fights.wait_after_a_blow(kind, random_)});
+    life.step(kind.chances.step_aside, kind.chances.step_back);
+    auto shown = rules::attack_actions(who);
+    shown.insert({level::creature_action::step_right, level::creature_action::step_left});
+    numbers_.merge(simulation::animations_of(shown, creature.body, *actions_));
+}
+
+rules::Blow Actor::strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style) {
+    auto fighter = fighter_;
+    // The Collector's Edition reads `strike` and the Steam release `skill`, as for what a member wears.
+    fighter.strike += 2 * style.strike;
+    fighter.skill += style.strike;
+    fighter.more_harm += style.more_harm;
+    return fights.blow(fighter, weapon_, member, random_);
 }
 
 data::CreatureState Actor::state() const {
@@ -180,9 +199,11 @@ void Actor::lose(std::int32_t hit_points) {
         return;
     }
     const bool shaken = std::exchange(until_steady_, rules_.seconds_shaken()) > 0.0F;
-    if (const auto reeling = rules_.reeling({hit_points, hit_points_, most_hit_points_}, shaken, creature.body,
-                                            random_)) {
-        life.flinch(reeling->seconds, reeling->how == rules::Reeling::How::ThrownDown);
+    const auto shock = rules_.shock({hit_points, hit_points_, most_hit_points_}, shaken, creature.body, random_);
+    if (shock.reeling) {
+        life.flinch(shock.reeling->seconds, shock.reeling->how);
+    } else if (shock.slight && random_below(random_, 3) == 0) {
+        life.give_ground();
     }
 }
 

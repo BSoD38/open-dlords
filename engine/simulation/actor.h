@@ -48,9 +48,8 @@ public:
     // Saving and restoring. Call `resume` after `arm` and before `start`.
     data::CreatureState state() const;
     void resume(const data::CreatureState& was);
-    rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member) {
-        return fights.blow(fighter_, weapon_, member, random_);
-    }
+    // Its attack hits a member, with what the style of the attack adds to it.
+    rules::Blow strike(const rules::Fights& fights, const rules::Fighter& member, const rules::StyleBonus& style);
     // A member's blow hits it and provokes it. `at_its_guard`: its shield is raised towards that member. Nothing when
     // no blow can hit it.
     std::optional<rules::Blow> be_struck(const rules::Fights& fights, const rules::Fighter& member,

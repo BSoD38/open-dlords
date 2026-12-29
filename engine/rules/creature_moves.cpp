@@ -1,0 +1,760 @@
+#include "engine/rules/creature_moves.h"
+
+#include <array>
+#include <cmath>
+#include <utility>
+
+namespace odl::rules {
+
+namespace {
+
+constexpr std::uint8_t no_style = 0xFF;
+
+std::size_t action_of(std::uint8_t style) {
+    switch (style) {
+    case 1: return 26;
+    case 2: return 27;
+    case 3: return 28;
+    case 4: return 40;
+    case 5: return 64;
+    case 6: return 65;
+    case 7: return 66;
+    case 8: return 67;
+    case 9: return 70;
+    case 10: return 71;
+    case 0xB: return 72;
+    case 0xC: return 73;
+    case 0xD: return 74;
+    case 0xE: return 75;
+    case 0xF: return 41;
+    case 0x10: return 79;
+    case 0x11: return 82;
+    case 0x12: return 84;
+    case 0x13: return 96;
+    case 0x14: return 95;
+    case 0x15: return 101;
+    case 0x16: return 102;
+    case 0x17: return 103;
+    case 0x18: return 104;
+    case 0x19: return 105;
+    case 0x1A: return 121;
+    case 0x1B: return 106;
+    case 0x1C: return 107;
+    case 0x1D: return 108;
+    case 0x1E: return 109;
+    case 0x1F: return 110;
+    case 0x20: return 122;
+    case 0x2B: return 134;
+    case 0x2C: return 135;
+    case 0x2D: return 136;
+    case 0x2E: return 137;
+    case 0x3B: return 160;
+    case 0x3C: return 123;
+    case 0x3D: return 124;
+    default: return 10;
+    }
+}
+
+std::uint8_t row_after(std::uint8_t style, std::size_t body_type) {
+    const auto is_one_of = [body_type](std::initializer_list<std::size_t> body_types) {
+        for (const auto each : body_types) {
+            if (each == body_type) {
+                return true;
+            }
+        }
+        return false;
+    };
+    switch (style) {
+    case 5: return 1;
+    case 6: return 2;
+    case 7: return body_type == 0x30 ? 3 : 0;
+    case 10: return 0x15;
+    case 0xC: return 0xB;
+    case 0xD: return body_type == 0x53 ? 0 : 0xC;
+    case 0xE: return body_type == 0x30 ? 0xD : 0;
+    case 0x15: return 0x3D;
+    case 0x16: return 0x3E;
+    case 0x17: return 0x3F;
+    case 0x18: return is_one_of({0x2E, 0x93, 0x94, 0x45, 0x49, 0x55, 0x9C, 0x9D}) ? 0 : 0x40;
+    case 0x19: return 0x41;
+    case 0x1B: return 0x47;
+    case 0x1C: return 0x48;
+    case 0x1D: return 0x49;
+    case 0x1E: return is_one_of({0x2E, 0x93, 0x94}) ? 0 : 0x4A;
+    case 0x1F: return 0x4B;
+    case 0x2F: return 0x1F;
+    case 0x30: return 0x20;
+    case 0x31: return 0x21;
+    case 0x32: return body_type == 0x4D ? 0 : 0x22;
+    case 0x33: return 0x29;
+    case 0x34: return 0x2A;
+    case 0x35: return 0x2B;
+    case 0x36: return 0x2C;
+    case 0x37: return 0x33;
+    case 0x38: return 0x34;
+    case 0x39: return 0x35;
+    case 0x3A: return 0x36;
+    default: return 0;
+    }
+}
+
+StyleBonus bonus_of(std::uint8_t style, std::size_t body_type, const Roll& roll) {
+    switch (style) {
+    case 1:
+    case 0x10: return {.strike = 1};
+    case 9: return {.strike = 2};
+    case 4:
+    case 5:
+    case 0x15: return {.more_reach = 256};
+    case 0xF:
+        return body_type == 0x19 || body_type == 0x98 ? StyleBonus{.strike = 2, .more_harm = 100, .more_reach = 256}
+                                            : StyleBonus{.more_reach = 256};
+    case 0x11: return body_type == 0x4F ? StyleBonus{.strike = 4, .more_harm = 200, .more_reach = 512} : StyleBonus{};
+    case 0x1A:
+    case 0x20: return {.strike = 4, .more_harm = 100, .more_reach = 256};
+    case 0x2B: return {.strike = 2, .more_harm = 400, .more_reach = 256};
+    case 0x2C:
+    case 0x2D: return {.strike = 2, .more_harm = 300, .more_reach = 768};
+    case 0x30:
+    case 0x32:
+    case 0x34:
+    case 0x36:
+    case 0x38:
+    case 0x3A: return {.more_harm = 100};
+    case 0x3B: return {.strike = 2, .more_harm = 50 + static_cast<int>(roll(50)), .more_reach = 256};
+    case 0x3C:
+    case 0x3D: return {.strike = 2, .more_harm = 100, .more_reach = 256};
+    default: return {};
+    }
+}
+
+Move hit(std::uint8_t style, float after, float busy = 0) {
+    Move move;
+    move.style = style;
+    move.action = action_of(style);
+    move.hits.push_back({after});
+    move.busy = busy;
+    return move;
+}
+
+Move twice(Move move, float after) {
+    move.hits.push_back({after});
+    return move;
+}
+
+Move swept(Move move, float after, const Hit::Sweep& sweep) {
+    move.hits.push_back({after, sweep});
+    return move;
+}
+
+Move only_swept(std::uint8_t style, float after, const Hit::Sweep& sweep, float busy) {
+    auto move = hit(style, after, busy);
+    move.hits.front().sweep = sweep;
+    return move;
+}
+
+// The times of a combo are in milliseconds here, as the game has them.
+Move combo(Move move, float takes, float window, float takes_more = 0) {
+    move.takes = takes / 1000.0F;
+    move.takes_more = takes_more / 1000.0F;
+    move.window = window / 1000.0F;
+    return move;
+}
+
+Move showing(Move move, std::size_t action) {
+    move.action = action;
+    return move;
+}
+
+// The way of holding that gives a human-shaped body type the swings of a party member (docs/formats/body-table.md,
+// "Styles"): 1, 2, 3, 5 or 6. 0 for a body type that does not fight like a member.
+int hold_of(std::size_t body_type) {
+    switch (body_type) {
+    case 0x3E:
+    case 0x4E:
+    case 0x51:
+    case 0x54:
+    case 0x62:
+    case 0x64:
+    case 0x66:
+    case 0x6C:
+    case 0x6E:
+    case 0x70:
+    case 0x71:
+    case 0x74:
+    case 0x75:
+    case 0x7B:
+    case 0x81:
+    case 0x82:
+    case 0x84:
+    case 0x87:
+    case 0x89:
+    case 0x8A:
+    case 0x8B:
+    case 0x8E:
+    case 0x8F:
+    case 0x9E:
+    case 0xA1: return 1;
+    case 0x50:
+    case 0x5E:
+    case 0x6B:
+    case 0x6D:
+    case 0x76:
+    case 0x90: return 2;
+    case 0x65:
+    case 0x72:
+    case 0x86: return 3;
+    case 0x47:
+    case 0x52:
+    case 0x85: return 5;
+    case 0x88:
+    case 0x8C:
+    case 0x8D: return 6;
+    default: return 0;
+    }
+}
+
+Move fist_move(const Attacker& who, const Roll& roll) {
+    const auto punch = [](std::uint8_t style) { return combo(twice(hit(style, 0.2F), 0.53F), 600, 350); };
+    const auto low_kick = [&roll](std::uint8_t style) {
+        switch (roll(3)) {
+        case 0: return showing(combo(hit(style, 0.33F, 0.66F), 500, 350), 111);
+        case 1: return showing(combo(hit(style, 0.3F, 0.76F), 600, 350), 112);
+        default: return showing(combo(twice(hit(style, 0.43F, 1.06F), 0.76F), 900, 350), 113);
+        }
+    };
+    const auto high_kick = [](std::uint8_t style, std::size_t action) {
+        return showing(combo(twice(hit(style, 0.2F, 1.46F), 1.03F), 1350, 350), action);
+    };
+    if (who.leaps) {
+        return hit(0x3B, 0.23F);
+    }
+    switch (who.row) {
+    case 0x1F: return low_kick(0x30);
+    case 0x20: return punch(0x31);
+    case 0x21:
+    case 0x22: return hit(0x2B, 0.5F, 1.3F);
+    case 0x29: return high_kick(0x34, 114);
+    case 0x2A: return punch(0x35);
+    case 0x2B:
+    case 0x2C: return only_swept(0x2C, 1.03F, {256, 1279, 0.36F}, 1.7F);
+    case 0x33: return high_kick(0x38, 115);
+    case 0x34: return punch(0x39);
+    case 0x35:
+    case 0x36: return only_swept(0x2D, 1.03F, {1792, 769, 0.36F}, 1.7F);
+    default: break;
+    }
+    const auto opener = roll(4);
+    return punch(opener < 2 ? 0x2F : opener == 2 ? 0x33 : 0x37);
+}
+
+Move human_move(int hold, const Attacker& who, const Roll& roll) {
+    if (hold == 6) {
+        return fist_move(who, roll);
+    }
+    const auto style = [&]() -> std::uint8_t {
+        switch (who.row) {
+        case 0x3D: return 0x16;
+        case 0x3E: return 0x17;
+        case 0x3F: return hold == 1 || hold == 3 ? 0x1A : 0x18;
+        case 0x40: return 0x1A;
+        case 0x47: return 0x1C;
+        case 0x48: return 0x1D;
+        case 0x49: return hold == 2 ? 0x1E : 0x20;
+        case 0x4A: return 0x20;
+        default: return roll(2) == 0 ? 0x15 : 0x1B;
+        }
+    }();
+    if (style == 0x1A) {
+        switch (hold) {
+        case 1: return twice(hit(style, 0.33F, 1.4F), 0.95F);
+        case 2: return twice(hit(style, 0.73F, 2.2F), 1.66F);
+        case 3:
+            return swept(swept(twice(hit(style, 0.73F, 1.8F), 0.76F), 1.1F, {0, 256, 0.16F}), 1.1F,
+                         {1024, 768, 0.16F});
+        default: return twice(hit(style, 0.83F, 2.5F), 1.7F);
+        }
+    }
+    if (style == 0x20) {
+        switch (hold) {
+        case 1: return twice(only_swept(style, 0.33F, {1023, 0, 0.43F}, 1.6F), 0.76F);
+        case 2: return twice(only_swept(style, 0.23F, {1023, 256, 0.33F}, 1.5F), 0.96F);
+        case 3: return swept(only_swept(style, 0.3F, {1023, 0, 0.53F}, 1.5F), 0.16F, {1023, 0, 0.36F});
+        default: return swept(only_swept(style, 0.63F, {768, 1280, 0.23F}, 2.5F), 1.43F, {1280, 768, 0.16F});
+        }
+    }
+    struct Swing {
+        float lands;
+        float takes;
+        float window;
+        float second = 0;
+    };
+    // By hold: 1, 2, 3 and 5.
+    using Swings = std::array<Swing, 4>;
+    const auto swings = [style]() -> Swings {
+        switch (style) {
+        case 0x15: return {{{0.43F, 400, 400}, {0.5F, 750, 350}, {0.3F, 800, 300, 0.73F}, {0.66F, 700, 400}}};
+        case 0x16: return {{{0.36F, 400, 400}, {0.3F, 500, 400}, {0.2F, 650, 300, 0.5F}, {0.76F, 700, 400}}};
+        case 0x17: return {{{0.33F, 500, 400}, {0.36F, 500, 400}, {0.36F, 400, 300, 0.4F}, {0.66F, 800, 400}}};
+        case 0x18: return {{{0.36F, 400, 400}, {0.36F, 500, 400}, {0.36F, 400, 400}, {0.53F, 600, 400}}};
+        case 0x1B: return {{{0.4F, 550, 400}, {0.46F, 750, 400}, {0.33F, 800, 300, 0.66F}, {0.66F, 700, 400}}};
+        case 0x1C: return {{{0.4F, 550, 400}, {0.3F, 500, 400}, {0.23F, 600, 300, 0.36F}, {0.36F, 400, 400}}};
+        case 0x1D: return {{{0.4F, 550, 400}, {0.2F, 350, 400}, {0.16F, 450, 300, 0.33F}, {0.63F, 500, 400}}};
+        default: return {{{0.33F, 400, 400}, {0.16F, 300, 400}, {0.33F, 400, 400}, {0.33F, 400, 400}}};
+        }
+    }();
+    const auto& swing = swings.at(hold == 5 ? 3 : static_cast<std::size_t>(hold) - 1);
+    auto move = combo(hit(style, swing.lands), swing.takes, swing.window);
+    return swing.second > 0 ? twice(std::move(move), swing.second) : move;
+}
+
+Move move_of(const Attacker& who, const Roll& roll) {
+    const auto coin = [&roll] { return roll(2) == 0; };
+    const auto row = who.row;
+    switch (who.body_type) {
+    case 4:
+    case 5: {
+        auto move = hit(no_style, 0.35F);
+        move.action.reset();
+        return move;
+    }
+    case 8: return coin() ? hit(0, 0.35F) : hit(1, 0.525F);
+    case 9:
+    case 0x91: return hit(2, 0.1F);
+    case 10:
+    case 0xC:
+    case 0xD: return who.claws ? hit(3, 0.45F) : hit(0, 0.35F);
+    case 0xE:
+    case 0x36:
+    case 0x37:
+    case 0x38: {
+        if (row == 0xB) {
+            return combo(hit(0xD, 0.4F), 400, 400);
+        }
+        if (row == 0xC) {
+            return hit(0xE, 0.33F);
+        }
+        const auto opener = roll(12);
+        return opener < 6    ? combo(hit(0xC, 0.4F), 400, 500)
+               : opener < 9  ? hit(0, 0.35F)
+               : opener < 11 ? hit(4, 0.4F)
+                             : hit(1, 0.525F);
+    }
+    case 0xF:
+    case 0x11:
+    case 0x16:
+    case 0x17:
+    case 0x1C: {
+        const auto opener = roll(6);
+        return opener < 3 ? hit(0, 0.35F) : opener == 3 ? hit(1, 0.525F) : hit(4, 0.4F);
+    }
+    case 0x10: return who.claws ? twice(hit(who.leaps ? 9 : 8, 0.3F, 1.2F), 0.6F) : hit(2, 0.35F, 0.9F);
+    case 0x13: {
+        if (row == 0x15) {
+            return hit(0xB, 0.25F);
+        }
+        if (row == 0xB) {
+            return combo(hit(0xD, 0.45F), 500, 200, 100);
+        }
+        if (row == 0xC) {
+            return hit(0xE, 0.45F);
+        }
+        const auto opener = roll(9);
+        return opener < 3   ? combo(hit(10, 0.45F), 600, 200, 100)
+               : opener < 5 ? hit(0, 0.5F)
+                            : combo(hit(0xC, 0.45F), 550, 200, 100);
+    }
+    case 0x14: return row == 0x15 ? hit(0xB, 0.25F) : combo(hit(10, 0.45F), 600, 200, 100);
+    case 0x15: return hit(2, 0.3F, 0.9F);
+    case 0x19:
+    case 0x98: {
+        if (row != 0x15 && roll(5) == 0) {
+            return hit(0xF, 0.95F, 1.6F);
+        }
+        auto move = row == 0x15 ? hit(0xB, 0.45F) : combo(hit(10, 0.6F), 850, 300);
+        const auto rests = who.kind == 416 && roll(8) == 0;
+        move.busy = rests ? 3.0F : 1.5F;
+        move.least_wait = rests ? 3.0F : 0;
+        return move;
+    }
+    case 0x1A:
+        if (who.claws) {
+            return twice(hit(8, 0.33F, 1.0F), 0.6F);
+        }
+        if (who.bites) {
+            return hit(2, 0.3F, 0.9F);
+        }
+        return coin() ? hit(0xF, 0.7F, 1.36F) : hit(0x10, 0.62F, 1.16F);
+    case 0x1B:
+    case 0x2F:
+    case 0x35:
+        if (row == 0xB) {
+            return combo(hit(0xD, 0.4F), 650, 350, 50);
+        }
+        if (row == 0xC) {
+            return hit(0xE, 0.36F);
+        }
+        if (roll(3) == 0) {
+            return coin() ? hit(0xF, 0.66F, 1.0F) : hit(0x10, 0.63F, 1.0F);
+        }
+        return combo(hit(0xC, 0.4F), 600, 350, 50);
+    case 0x1D:
+    case 0x32: return hit(2, 0.96F, 1.8F);
+    case 0x22:
+    case 0x97:
+        switch (row) {
+        case 1: return combo(hit(6, 0.42F, 0.6F), 500, 400);
+        case 2: return hit(7, 0.52F, 1.3F);
+        case 0xB: return combo(hit(0xD, 0.26F, 0.6F), 330, 300, 100);
+        case 0xC: return hit(0xE, 0.11F, 0.6F);
+        case 0x15: return hit(0xB, 0.26F, 0.56F);
+        default: break;
+        }
+        switch (roll(6)) {
+        case 0:
+        case 1:
+        case 2:
+            if (!who.claws) {
+                return hit(2, 0.75F, 2.0F);
+            }
+            return who.leaps ? twice(hit(9, 0.45F, 1.6F), 0.75F) : hit(8, 0.3F, 0.5F);
+        case 3: return twice(combo(hit(5, 0.45F, 1.6F), 1300, 600), 0.75F);
+        case 4: return combo(hit(10, 0.33F, 0.6F), 500, 300);
+        default: return combo(hit(0xC, 0.43F, 0.8F), 600, 400, 100);
+        }
+    case 0x23:
+        if (who.instance == 99) {
+            return hit(0x11, 0.45F, 1.0F);
+        }
+        if (who.instance == 98) {
+            return hit(0x12, 0.5F, 1.0F);
+        }
+        return coin() ? hit(0xF, 1.06F, 1.6F) : hit(0x10, 0.9F, 1.6F);
+    case 0x24:
+    case 0x92: return who.flies ? hit(0x13, 0.63F, 1.2F) : hit(2, 0.46F, 1.8F);
+    case 0x25:
+        if (row == 0x15) {
+            return twice(hit(0xB, 0.56F), 0.6F);
+        }
+        switch (roll(4)) {
+        case 0:
+        case 1: return twice(hit(0x11, 0.5F, 2.0F), 0.76F);
+        case 2: return twice(combo(hit(10, 0.56F), 1150, 300), 0.96F);
+        default: return twice(only_swept(0x10, 2.3F, {1024, 768, 0.36F}, 3.8F), 1.66F);
+        }
+    case 0x26:
+    case 0x39:
+        if (row == 0xB) {
+            return hit(0xE, 0.23F);
+        }
+        if (row == 0x15) {
+            return hit(0xB, 0.7F, 1.8F);
+        }
+        if (who.stance == 5) {
+            return coin() ? hit(0xF, 1.13F, 2.5F) : hit(0x11, 0.96F, 2.5F);
+        }
+        return coin() ? combo(hit(0xC, 0.63F), 650, 300, 100) : combo(hit(10, 0.53F, 1.2F), 650, 300);
+    case 0x27:
+    case 0x99:
+        if (!who.claws) {
+            return hit(2, 0.66F, 1.3F);
+        }
+        if (who.leaps) {
+            return hit(9, 0.93F, 1.4F);
+        }
+        return coin() ? hit(0xF, 0.63F, 1.0F) : hit(8, 0.83F, 1.2F);
+    case 0x28: return coin() ? hit(0xF, 0.36F, 0.75F) : hit(0x10, 0.43F, 1.0F);
+    case 0x29:
+        if (who.claws) {
+            return twice(hit(who.leaps ? 9 : 8, 0.5F, 1.0F), 0.6F);
+        }
+        switch (roll(3)) {
+        case 0: return hit(2, 0.43F, 1.6F);
+        case 1: return hit(0xF, 0.43F, 1.6F);
+        default: return hit(0x10, 0.5F, 1.5F);
+        }
+    case 0x2A:
+    case 0x9F:
+        switch (row) {
+        case 1: return combo(hit(6, 0.2F, 0.5F), 400, 300);
+        case 2: return twice(hit(7, 0.83F, 1.73F), 1.5F);
+        case 0xB: return combo(hit(0xD, 0.33F, 0.4F), 350, 200);
+        case 0xC: return hit(0xE, 0.16F, 0.33F);
+        default: break;
+        }
+        if (who.claws && who.leaps) {
+            return twice(hit(9, 0.83F, 1.73F), 1.5F);
+        }
+        if (who.bites) {
+            return hit(2, 0.6F, 1.0F);
+        }
+        return coin() ? combo(hit(0xC, 0.33F, 0.5F), 400, 300, 50) : combo(hit(5, 0.36F, 0.5F), 450, 350);
+    case 0x2B:
+        if (who.bites) {
+            return coin() ? twice(hit(2, 0.23F, 1.5F), 0.4F) : twice(hit(0xF, 0.4F, 1.5F), 0.53F);
+        }
+        switch (roll(3)) {
+        case 0: return twice(hit(8, 0.13F, 1.5F), 0.5F);
+        case 1:
+            return swept(twice(only_swept(0x10, 0.5F, {0, 1023, 0.58F}, 3.0F), 1.08F), 1.08F, {0, 1023, 0.58F});
+        default:
+            return swept(twice(swept(hit(0x11, 0.33F, 4.0F), 0.43F, {0, 1023, 0.83F}), 1.26F), 1.26F,
+                         {0, 1023, 0.83F});
+        }
+    case 0x2C: {
+        if (who.weapon == 365) {
+            return coin() ? hit(0x10, 0.76F, 1.6F) : hit(0xF, 0.5F, 1.5F);
+        }
+        if (who.leaps) {
+            return twice(hit(9, 0.26F, 1.5F), 0.5F);
+        }
+        switch (row) {
+        case 1: return combo(hit(6, 0.63F, 1.7F), 1200, 300);
+        case 2: return twice(hit(7, 0.56F, 1.7F), 0.66F);
+        case 0xB: return twice(combo(hit(0xD, 0.26F, 1.7F), 1200, 300), 1.0F);
+        case 0xC: return hit(0xE, 0.33F, 1.0F);
+        default: break;
+        }
+        const auto opener = roll(9);
+        return opener < 3   ? hit(2, 0.53F, 1.0F)
+               : opener < 5 ? combo(hit(5, 0.5F, 1.65F), 1150, 300)
+               : opener < 7 ? twice(hit(8, 0.26F, 1.5F), 0.5F)
+                            : combo(hit(0xC, 0.56F, 1.35F), 850, 300);
+    }
+    case 0x2D:
+    case 0x9A:
+        switch (row) {
+        case 0x15: return hit(0xB, 0.53F);
+        case 0xB: return combo(hit(0xD, 0.3F), 400, 400);
+        case 0xC: return hit(0xE, 0.53F);
+        default: return roll(3) == 0 ? combo(hit(10, 0.45F), 500, 400) : combo(hit(0xC, 0.36F), 500, 400);
+        }
+    case 0x2E:
+    case 0x93:
+    case 0x94:
+        switch (row) {
+        case 0x3D: return combo(hit(0x16, 0.3F, 0.93F), 400, 300);
+        case 0x3E: return twice(combo(hit(0x17, 0.23F, 1.13F), 600, 300), 0.36F);
+        case 0x3F: return hit(0x18, 0.26F, 1.2F);
+        case 0x47: return combo(hit(0x1C, 0.2F, 1.36F), 800, 300);
+        case 0x48: return combo(hit(0x1D, 0.13F, 0.86F), 300, 300);
+        case 0x49: return hit(0x1E, 0.13F, 1.3F);
+        default:
+            return coin() ? combo(hit(0x15, 0.26F, 1.0F), 450, 300) : combo(hit(0x1B, 0.3F, 1.06F), 500, 300);
+        }
+    case 0x30:
+        switch (row) {
+        case 1: return combo(hit(6, 0.4F), 600, 300);
+        case 2: return combo(hit(7, 0.93F), 1400, 300);
+        case 3: return hit(0x3C, 1.06F, 2.2F);
+        case 0xB: return combo(hit(0xD, 0.83F), 1400, 300);
+        case 0xC: return combo(hit(0xE, 0.66F), 1100, 300);
+        case 0xD: return hit(0x3D, 1.13F, 2.3F);
+        case 0x3D: return combo(hit(0x16, 0.23F), 350, 300);
+        case 0x3E: return combo(hit(0x17, 0.7F), 900, 300);
+        case 0x3F: return hit(0x1A, 1.16F, 2.5F);
+        case 0x47: return combo(hit(0x1C, 0.43F), 650, 300);
+        case 0x48: return combo(hit(0x1D, 0.33F), 800, 300);
+        case 0x49: return hit(0x20, 0.73F, 1.6F);
+        default: break;
+        }
+        if (roll(7) == 0) {
+            return hit(0x10, 0.43F, 2.3F);
+        }
+        if (who.stance == 0) {
+            return coin() ? combo(hit(0x1B, 0.5F), 600, 300) : combo(hit(0x15, 0.33F), 600, 300);
+        }
+        return coin() ? combo(hit(0xC, 0.56F), 700, 300) : combo(hit(5, 0.6F), 1000, 400);
+    case 0x33:
+        switch (row) {
+        case 0xB: return combo(hit(0xD, 0.4F, 1.5F), 1000, 300);
+        case 0xC: return hit(0xE, 0.4F, 1.45F);
+        case 1: return combo(hit(6, 0.16F, 1.35F), 830, 300);
+        case 2: return hit(7, 0.13F, 0.7F);
+        default:
+            return coin() ? combo(hit(0xC, 0.16F, 1.4F), 900, 300) : combo(hit(5, 0.4F, 1.45F), 950, 300);
+        }
+    case 0x34:
+        switch (row) {
+        case 0xB: return combo(hit(0xD, 0.56F), 800, 300);
+        case 0xC: return hit(0xE, 0.63F);
+        default: return combo(hit(0xC, 0.5F), 600, 300);
+        }
+    case 0x3A: return hit(2, 0.66F, 1.3F);
+    case 0x3B:
+        switch (roll(3)) {
+        case 0: return hit(2, 0.36F, 1.2F);
+        case 1: return hit(0xF, 0.66F, 1.6F);
+        default: return hit(0x10, 0.73F, 1.8F);
+        }
+    case 0x3C: return hit(2, 0.6F, 1.0F);
+    case 0x3D: return hit(0x10, 1.73F, 2.8F);
+    case 0x3F:
+    case 0x95:
+    case 0x96: return hit(2, 0.56F, 1.1F);
+    case 0x43: return twice(hit(0xF, 0.2F, 1.7F), 1.06F);
+    case 0x44: return hit(0, 0.4F);
+    case 0x45:
+    case 0x48:
+    case 0x4A:
+        switch (row) {
+        case 0x3D: return combo(hit(0x16, 0.2F), 600, 300);
+        case 0x3E: return combo(hit(0x17, 0.6F), 800, 300);
+        case 0x3F: return hit(0x18, 0.2F);
+        case 0xB: return twice(combo(hit(0xD, 0.26F), 700, 300), 0.5F);
+        case 0xC: return twice(hit(0xE, 0.53F), 0.76F);
+        case 0x15: return hit(0xB, 0.23F, 1.5F);
+        default: break;
+        }
+        if (!who.has_second_weapon) {
+            return combo(hit(0x15, 0.6F), 800, 300);
+        }
+        return roll(3) == 0 ? combo(hit(10, 1.43F, 2.6F), 2000, 300) : combo(hit(0xC, 0.6F), 800, 300);
+    case 0x46:
+        if (row == 0xB) {
+            return combo(hit(0xD, 0.36F), 800, 300);
+        }
+        if (row == 0xC) {
+            return hit(0xE, 0.33F);
+        }
+        if (!who.flies && roll(who.kind == 797 ? 2 : 4) == 0) {
+            return hit(who.distance <= 1720 ? 8 : 2, 0.5F, 1.7F);
+        }
+        return combo(hit(0xC, 0.53F), 550, 300);
+    case 0x49:
+        if (who.leaps) {
+            return twice(hit(9, 0.56F, 1.8F), 1.1F);
+        }
+        switch (row) {
+        case 0x3D: return combo(hit(0x16, 0.33F, 1.25F), 750, 300);
+        case 0x3E: return combo(hit(0x17, 0.33F, 1.0F), 550, 300);
+        case 0x3F: return hit(0x18, 0.54F, 2.5F);
+        case 0xB: return combo(hit(0xD, 0.46F, 1.25F), 750, 300);
+        case 0xC: return twice(hit(0xE, 0.56F, 1.8F), 1.1F);
+        default:
+            return coin() ? combo(hit(0x15, 0.33F, 1.5F), 1000, 300) : combo(hit(0xC, 0.53F, 1.65F), 1150, 300);
+        }
+    case 0x4D:
+        switch (row) {
+        case 0x1F: return showing(combo(hit(0x30, 0.13F, 0.35F), 300, 400), 112);
+        case 0x20: return showing(combo(hit(0x31, 0.23F, 0.7F), 650, 400), 113);
+        case 0x21: return showing(hit(0x32, 0.46F, 1.6F), 114);
+        default: return showing(combo(hit(0x2F, 0.43F, 0.85F), 800, 400), 111);
+        }
+    case 0x4F: {
+        if (row == 1) {
+            return twice(combo(hit(6, 0.56F, 1.0F), 700, 300), 0.58F);
+        }
+        if (row == 2) {
+            return hit(7, 0.56F, 1.5F);
+        }
+        const auto opener = roll(8);
+        return opener < 4    ? twice(combo(hit(5, 0.43F, 1.2F), 850, 300), 0.48F)
+               : opener < 6  ? twice(hit(0x10, 0.6F, 1.2F), 0.65F)
+               : opener == 6 ? hit(0xF, 0.6F, 1.3F)
+                             : hit(0x11, 1.43F, 3.0F);
+    }
+    case 0x53: {
+        if (row == 0xB) {
+            return twice(hit(0xD, 1.33F, 2.2F), 1.35F);
+        }
+        if (row == 0x15) {
+            return twice(hit(0xB, 0.4F, 1.5F), 0.9F);
+        }
+        const auto opener = roll(4);
+        return opener < 2    ? hit(0xF, 1.1F, 1.6F)
+               : opener == 2 ? twice(combo(hit(0xC, 0.8F, 2.0F), 1500, 300), 1.2F)
+                             : combo(hit(10, 0.76F, 1.4F), 950, 300);
+    }
+    case 0x55:
+    case 0x9C:
+    case 0x9D:
+        switch (row) {
+        case 0x3D: return combo(hit(0x16, 1.0F, 1.6F), 1100, 300);
+        case 0x3E: return combo(hit(0x17, 0.9F, 1.5F), 1000, 300);
+        case 0x3F: return hit(0x18, 1.13F, 1.6F);
+        case 0xB: return combo(hit(0xD, 0.5F, 1.3F), 800, 300);
+        case 0xC: return hit(0xE, 0.46F, 1.6F);
+        default:
+            return coin() ? combo(hit(0xC, 0.76F, 1.6F), 1100, 300) : combo(hit(0x15, 1.13F, 1.8F), 1250, 300);
+        }
+    case 0x56: return hit(2, 0.6F, 1.4F);
+    case 0x57:
+    case 0x58:
+    case 0x59:
+    case 0x5A: return hit(2, 0.45F, 1.2F);
+    default: break;
+    }
+    const auto hold = hold_of(who.body_type);
+    return hold != 0 ? human_move(hold, who, roll) : hit(0, 0.35F);
+}
+
+} // namespace
+
+std::optional<float> met_along(const Hit::Sweep& sweep, float aside) {
+    constexpr float turn = 1024.0F;
+    const auto within_a_turn = [](float angle) {
+        const float left = std::fmod(angle, turn);
+        return left < 0.0F ? left + turn : left;
+    };
+    const bool backwards = sweep.to < sweep.from;
+    const float arc = within_a_turn(backwards ? sweep.from - sweep.to : sweep.to - sweep.from);
+    const float swept = within_a_turn(backwards ? sweep.from - aside : aside - sweep.from);
+    if (swept > arc) {
+        return std::nullopt;
+    }
+    return arc > 0.0F ? swept / arc : 0.0F;
+}
+
+Move next_move(const Attacker& who, const Roll& roll) {
+    auto move = move_of(who, roll);
+    move.row = move.window > 0 ? row_after(move.style, who.body_type) : std::uint8_t{0};
+    move.bonus = bonus_of(move.style, who.body_type, roll);
+    return move;
+}
+
+std::vector<Move> every_move(const Attacker& who) {
+    struct Rolled {
+        std::size_t result;
+        std::size_t below;
+    };
+    std::vector<Move> moves;
+    std::vector<Rolled> rolls;
+    do {
+        std::size_t next = 0;
+        moves.push_back(next_move(who, [&](std::size_t below) {
+            if (next == rolls.size()) {
+                rolls.push_back({0, below});
+            }
+            return rolls[next++].result;
+        }));
+        while (!rolls.empty() && ++rolls.back().result >= rolls.back().below) {
+            rolls.pop_back();
+        }
+    } while (!rolls.empty());
+    return moves;
+}
+
+std::set<std::size_t> attack_actions(Attacker who) {
+    std::set<std::size_t> actions;
+    std::set<std::uint8_t> rows{0};
+    std::vector<std::uint8_t> open{0};
+    while (!open.empty()) {
+        who.row = open.back();
+        open.pop_back();
+        for (const auto distance : {0.0F, 4096.0F}) {
+            who.distance = distance;
+            for (const auto& move : every_move(who)) {
+                if (move.action) {
+                    actions.insert(*move.action);
+                }
+                if (rows.insert(move.row).second) {
+                    open.push_back(move.row);
+                }
+            }
+        }
+    }
+    return actions;
+}
+
+} // namespace odl::rules

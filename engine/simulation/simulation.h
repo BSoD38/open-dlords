@@ -162,7 +162,7 @@ public:
 private:
     void step(float seconds, double now, const std::optional<Member>& member);
     // Resolves a blow that hits: of a creature, and of the leader.
-    void strike(Actor& actor);
+    void strike(Actor& actor, const Landing& landing);
     void strike_ahead();
     // The leader holds its breath while its head is under water, and drowns when the breath runs out.
     void breathe(float seconds);

@@ -137,6 +137,8 @@ struct Walk {
     static constexpr float arrival = 32.0F;
     // The highest step that it climbs.
     static constexpr float highest_step = 768.0F;
+    // World units a second for each unit of a record's speed.
+    static constexpr float speed_unit = 28.0F;
 
     formats::Vec3 position;
     float heading = 0;

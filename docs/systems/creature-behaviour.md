@@ -148,9 +148,12 @@ forgets them; if they are nearer, it looks for a way again half a second later. 
 that its script sends somewhere goes there first, unless it is provoked.
 
 **Pace.** From 4,096 units away it runs. Within 1,536 it walks, and does not run again for four
-seconds. As it walks up to its target it stalks: its movement is of kind 17, for which the game
-asks for state 63, the advance of a fight, animation 46 (`00497f80`, Steam `004b2f90`). A body
-without that animation walks. One that never runs, by flag `0x08` of its record, stalks within
+seconds; one that has nobody to go after any more walks again by the same rule. A character that
+its script has sent somewhere does not start to run because its target is far away, not even when it
+is provoked and goes after them; it runs when its script says so alone (`00497f80`, Steam
+`004b1470`). As a creature walks up to its target it stalks: its movement is of kind 17, for which
+the game asks for state 63, the advance of a fight, animation 46 (`00497f80`, Steam `004b2f90`). A
+body without that animation walks. One that never runs, by flag `0x08` of its record, stalks within
 4,096 units, 14 large bodies within 8,192, and walks when it is farther away.
 
 **How near.** It stops where it could strike (`0053ae90`): the distance seen from above is
@@ -163,6 +166,46 @@ also has to have a clear line. A character that is not provoked stops within 2,5
 so too: the ten statues of one level turn with whoever they were woken for. A creature that
 is out for a fight stands in animation 9, the [stance of a
 fight](creature-animation.md#the-idle-animation).
+
+## Steps aside and back
+
+**Holding back.** A creature that has started a blow does not close in on its target while it
+waits for the next. The routine that decides what it does (`00429dc0`, Steam `00435ac0`) clears
+the flag that has it go to its target, `0x8000` of the flags at `+0x10`, and sets it again when
+it picks going there, and that routine runs only for a creature that is free to act. So the
+creature stands where its blow left it and turns with its target.
+
+**A step.** Every half second of that wait the game thinks of a step (`00429b80`, Steam
+`00426570`), for a creature whose target is alive, that is on no step and is not
+[charmed](statuses.md#the-conditions). n is 1,
+1 more when its target is swinging or shooting, and 2 more when that target has this very
+creature for its own. When random below n + 1 is 0 it takes no step, and if its target is then
+farther than 6,000 units away it closes in again. Else it stops closing in, but for body 9, and
+
+- one time in four it steps back, when random below 100 is below the chance at 0x120 of [its
+  record](../formats/data-tables.md#what-a-creature-does-in-a-fight);
+- the other three it steps aside, when random below 100 is below the chance at 0x11F, to
+  either side one time in two.
+
+A step goes 1,024 units: aside, at a quarter of a turn to the line to its target, and back,
+straight away from the target (`00493bf0`). The game drops a step whose way is blocked or that
+ends where there is no floor. The creature keeps facing its target as it goes, at 1.25 times its
+walking speed aside and at its walking speed back. It plays action 3 for the step to its heading
+− 256, action 4 for + 256 and action 5 back (`00497f80`). The step is over within 64 units of
+its end, and after one back the creature stands for half a second. A step that something stops
+is over, and the creature thinks of the next half a second later. Raising its shield ends a
+step as well.
+
+A creature that [gives ground](combat.md#the-flinch) takes the same step back.
+
+**On its way** a creature steps by a rule of the routine that moves it (`00497f80`): with
+between 384 and 1,280 units left to go, a target that is alive and no step, it takes the angle
+from the line to its target to the way to its next point. Up to 128 units of angle it walks on,
+up to 384 it steps aside to that side, and beyond that it steps back, and it asks again half a
+second later.
+
+A creature that is [afraid](statuses.md#the-conditions) gets to decide what it does one time
+in twenty alone, and thinks of a step the other times.
 
 ## Strolling
 
@@ -334,7 +377,8 @@ draws a number and names the next waypoint.
 - `odl::simulation::SceneEvents` runs the [scene
   logic](scene-logic.md#what-the-code-here-does) of a segment, whose events wake creatures.
 - `odl::simulation::ActingCreature` puts them together: it wakes, notices, goes after its
-  target, and says which action starts when.
+  target, holds back and steps aside or back while it waits after a blow, and says which action
+  starts when.
 - `odl::simulation::Actor` is a creature with that and the animations it plays, and
   `odl::simulation::Simulation` has all those of a level or of the overworld, with the props,
   the doors and the scene logic.
@@ -381,16 +425,20 @@ Not as in the game:
 - A creature forgets somebody it has no way to only when it does not notice them just then.
   In the game it would forget them and notice them again, over and over.
 - A dead creature is gone at once after its five seconds. The game fades it, and five bodies
-  go after a tenth of a second. Some big bodies do not flinch at a small loss.
+  go after a tenth of a second.
+- A creature steps aside or back while it waits after a blow alone. The steps that the game has
+  it take on its way are left out: the way around is this engine's own, and they would go by
+  its corners. A step is dropped where the straight line to its end cannot be walked.
 - Where a prop that moves is, creatures learn ten times a second, and as often they look
   whether anything is between them and the member of the party.
 
 It does not do:
 
-- Anything next to its target but [strike](combat.md#what-the-code-here-does) and hold up its
-  [shield](combat.md#a-blow): there are no leaps, no steps aside or back, no shots and no
-  spells. The chances that the game rolls for each are in the [record of the
-  kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
+- Anything next to its target but [strike](combat.md#the-moves-of-each-body-type), hold up its
+  [shield](combat.md#a-blow) and [step aside or back](#steps-aside-and-back): there are no
+  leaps, no shots and no spells. The chances that the game rolls for each are in the [record
+  of the kind](../formats/data-tables.md#what-a-creature-does-in-a-fight).
+- The run of a creature that follows another one, from 6,144 units away.
 - Noticing other creatures: monsters that fight each other in the game, or go for a
   character, leave each other alone.
 - A stroll on the overworld, which nothing there needs. A creature free to stroll stands.

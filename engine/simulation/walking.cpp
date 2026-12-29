@@ -35,8 +35,6 @@ constexpr float far_enough = 18432.0F;
 // A creature has reached a waypoint when it is nearer than this, or than its radius plus `reach_beyond_the_radius`.
 constexpr float reach_of_a_waypoint = 384.0F;
 constexpr float reach_beyond_the_radius = 512.0F;
-// World units a second for each unit of a record's speed.
-constexpr float speed_unit = 28.0F;
 constexpr float running = 1.75F;
 // It turns on the spot while it faces this far away from where it goes.
 constexpr float turns_on_the_spot = 128.0F;

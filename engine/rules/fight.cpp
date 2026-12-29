@@ -630,18 +630,23 @@ float push_of(const Blow& blow, const Fighter& striker, const Fighter& target) {
     return push * share_of_a_push(target.body) * (1.0F - 0.0008F * weight);
 }
 
-std::optional<Reeling> Fights::reeling(const Harm& harm, bool shaken, std::size_t body,
-                                       std::minstd_rand& random) const {
+Shock Fights::shock(const Harm& harm, bool shaken, std::size_t body, std::minstd_rand& random) const {
     using How = Reeling::How;
+    if (is_felt_though_stopped(body) && harm.lost < 5 + below(random, 5)) {
+        return {};
+    }
     int hardness = 0;
     if (steam_release_) {
-        hardness = shaken ? 0 : static_cast<int>(std::int64_t{harm.lost} * 20 / std::max(harm.most, 1));
+        if (shaken || std::int64_t{harm.lost} * 20 <= harm.most) {
+            return {.slight = true};
+        }
+        hardness = static_cast<int>(std::int64_t{harm.lost} * 20 / std::max(harm.most, 1));
         if (hardness < 2) {
-            return std::nullopt;
+            return {};
         }
     } else {
         if (shaken && harm.lost <= below(random, harm.left) + 2) {
-            return std::nullopt;
+            return {.slight = true};
         }
         for (auto lost = harm.lost; lost > 0; lost /= 3) {
             ++hardness;
@@ -655,10 +660,10 @@ std::optional<Reeling> Fights::reeling(const Harm& harm, bool shaken, std::size_
     constexpr std::size_t borloth = 73;
     if ((body == goblin || body == goblin_mage || body == goblin_mage_of_flame) && hardness > 1 &&
         below(random, 2) == 0) {
-        return Reeling{How::ThrownDown, 1.75F};
+        return {Reeling{How::ThrownDown, 1.75F}};
     }
     if (body == borloth && hardness >= 4 && below(random, 3) == 0) {
-        return Reeling{How::ThrownDown, 4.0F};
+        return {Reeling{How::ThrownDown, 4.0F}};
     }
     // At the boundary between two stagger levels, a coin flip decides.
     const bool coin = below(random, 2) != 0;
@@ -670,7 +675,7 @@ std::optional<Reeling> Fights::reeling(const Harm& harm, bool shaken, std::size_
         how = How::Plainly;
     }
     constexpr std::array<int, 3> more_tenths{1, 3, 9};
-    return Reeling{how, static_cast<float>(hardness + more_tenths[static_cast<std::size_t>(how)]) / 10.0F};
+    return {Reeling{how, static_cast<float>(hardness + more_tenths[static_cast<std::size_t>(how)]) / 10.0F}};
 }
 
 } // namespace odl::rules
